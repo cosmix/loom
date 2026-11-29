@@ -216,11 +216,20 @@
 .diff-side[data-diff-side="before"] {
   --diff-tone: var(--diff-del);
   --diff-wash: var(--diff-del-wash);
+  --diff-mark: var(--diff-del-mark);
 }
 
 .diff-side[data-diff-side="after"] {
   --diff-tone: var(--diff-add);
   --diff-wash: var(--diff-add-wash);
+  --diff-mark: var(--diff-add-mark);
+}
+
+/* The changed words inside a changed block: the source view's changed run, as a fill. */
+.diff-side .diff-word {
+  background: var(--diff-mark);
+  color: var(--foreground);
+  border-radius: 2px;
 }
 
 /* A changed definition (`[ref]: url`) draws as nothing in Markdown, so its source stands in. */

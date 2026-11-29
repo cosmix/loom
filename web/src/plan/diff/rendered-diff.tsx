@@ -25,6 +25,7 @@ import {
   withDefinitions,
   type DiffSide,
 } from "./definitions";
+import { wordMarks, type WordMarks } from "./word-diff";
 
 export interface RenderedDiffProps {
   /** The document's blocks in order, from `diffBlocks`. */
@@ -151,7 +152,12 @@ function rowsOf(blocks: DiffBlock[]): Row[] {
   return rows;
 }
 
-function BlockText(props: { source: string; path: string; side: DiffSide }): JSX.Element {
+function BlockText(props: {
+  source: string;
+  path: string;
+  side: DiffSide;
+  wordMarks?: WordMarks;
+}): JSX.Element {
   const { path, side } = props;
   const { docPaths, onNavigate } = useContext(LinksContext);
   const definitions = useContext(DefinitionsContext)[side];
@@ -168,12 +174,19 @@ function BlockText(props: { source: string; path: string; side: DiffSide }): JSX
       anchorsOf={noAnchors}
       onNavigate={onNavigate}
       headingIds={false}
+      wordMarks={props.wordMarks}
     />
   );
 }
 
 /** One side of a change: the removed text in a `del`, the added text in an `ins`. */
-function Side(props: { side: DiffSide; label: string; source: string; path: string }) {
+function Side(props: {
+  side: DiffSide;
+  label: string;
+  source: string;
+  path: string;
+  wordMarks?: WordMarks;
+}) {
   const Tag = props.side === "before" ? "del" : "ins";
   return (
     <Tag className="diff-side" data-diff-side={props.side}>
@@ -185,14 +198,37 @@ function Side(props: { side: DiffSide; label: string; source: string; path: stri
         // Markdown draws a definition as nothing, which would leave a change with no text.
         <code className="diff-side__definition">{props.source}</code>
       ) : (
-        <BlockText source={props.source} path={props.path} side={props.side} />
+        <BlockText
+          source={props.source}
+          path={props.path}
+          side={props.side}
+          wordMarks={props.wordMarks}
+        />
       )}
     </Tag>
   );
 }
 
+/**
+ * The changed words of a `changed` block, computed against the exact strings `BlockText` renders
+ * (the block behind its side's definitions) so the offsets line up. Null for any other block, and
+ * when the two sides share too little for words to mean anything.
+ */
+function useWordMarks(block: DiffBlock): { before: WordMarks; after: WordMarks } | null {
+  const definitions = useContext(DefinitionsContext);
+  return useMemo(() => {
+    if (block.kind !== "changed" || block.before === null || block.after === null) return null;
+    if (isDefinitionBlock(block.before) || isDefinitionBlock(block.after)) return null;
+    return wordMarks(
+      withDefinitions(block.before, definitions.before),
+      withDefinitions(block.after, definitions.after),
+    );
+  }, [block, definitions]);
+}
+
 function Block({ block, path }: { block: DiffBlock; path: string }): JSX.Element | null {
   const changed = block.kind === "changed";
+  const words = useWordMarks(block);
   // An unchanged definition has nothing to show; it only feeds the links of the blocks around it.
   if (block.kind === "same" && isDefinitionBlock(block.after ?? "")) return null;
   return (
@@ -204,6 +240,7 @@ function Block({ block, path }: { block: DiffBlock; path: string }): JSX.Element
           label={changed ? "Changed from:" : "Removed:"}
           source={block.before}
           path={path}
+          wordMarks={words?.before}
         />
       )}
       {block.kind !== "same" && block.after !== null && (
@@ -212,6 +249,7 @@ function Block({ block, path }: { block: DiffBlock; path: string }): JSX.Element
           label={changed ? "Changed to:" : "Added:"}
           source={block.after}
           path={path}
+          wordMarks={words?.after}
         />
       )}
     </div>

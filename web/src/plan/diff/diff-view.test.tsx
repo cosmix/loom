@@ -238,7 +238,8 @@ describe("DiffView", () => {
         <DiffView before="Old words here." after="New words here." path="doc/x.md" />
       </Provider>,
     );
-    const paragraph = screen.getByText("New words here.");
+    // Word marks split the changed paragraph into spans, so find it by its side.
+    const paragraph = document.querySelector('[data-diff-side="after"] p') as Element;
     const range = document.createRange();
     range.selectNodeContents(paragraph);
     const selection = window.getSelection() as Selection;

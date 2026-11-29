@@ -1,4 +1,4 @@
-import type { PhrasingContent } from "mdast";
+import type { PhrasingContent, Text } from "mdast";
 import { Fragment, type JSX, type MouseEvent, type ReactNode } from "react";
 
 import { visibleBidi } from "@/lib/visible-bidi";
@@ -129,6 +129,31 @@ function markText(value: string, pattern: RegExp | null): ReactNode {
   return parts;
 }
 
+/**
+ * A text node with its diff words in `diff-word` spans, search marks applied inside each piece.
+ * Only text nodes carry diff words: inline code and code blocks stay whole.
+ */
+function wordText(node: Text, context: RenderContext): ReactNode {
+  const offset = node.position?.start.offset;
+  const ranges = offset === undefined ? undefined : context.wordMarks?.get(offset);
+  const piece = (from: number, to: number) =>
+    markText(visibleBidi(node.value.slice(from, to)), context.marks);
+  if (ranges === undefined || ranges.length === 0) return piece(0, node.value.length);
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const [start, end] of ranges) {
+    parts.push(
+      <Fragment key={`gap${start}`}>{piece(last, start)}</Fragment>,
+      <span key={start} className="diff-word">
+        {piece(start, end)}
+      </span>,
+    );
+    last = end;
+  }
+  parts.push(<Fragment key="rest">{piece(last, node.value.length)}</Fragment>);
+  return parts;
+}
+
 /** Inline code that is exactly a document's path links to that document. */
 function CodeSpan({ value, context }: { value: string; context: RenderContext }): JSX.Element {
   const target = repoRel(value);
@@ -152,7 +177,7 @@ function renderInline(
 ): ReactNode {
   switch (node.type) {
     case "text":
-      return markText(visibleBidi(node.value), context.marks);
+      return wordText(node, context);
     case "emphasis":
       return <em>{renderInlines(node.children, context, insideLink)}</em>;
     case "strong":

@@ -5,6 +5,7 @@ import { gfm } from "micromark-extension-gfm";
 import { type JSX, useMemo } from "react";
 
 import type { SectionView } from "@/plan/api/schema-files";
+import type { WordMarks } from "@/plan/diff/word-diff";
 import {
   collectDefinitions,
   headingAnchorLookup,
@@ -38,6 +39,8 @@ export type MarkdownProps = {
   suppressTitle?: string | null;
   /** Spec sections by number; when set, `Covers:` lines are drawn as the headings they name. */
   covers?: CoverLookup | null;
+  /** Changed words of a rendered diff side, by text node start offset in `source`. */
+  wordMarks?: WordMarks;
 };
 
 export function parseMarkdown(source: string): Root {
@@ -61,6 +64,7 @@ export function Markdown({
   headingIds = true,
   suppressTitle,
   covers = null,
+  wordMarks,
 }: MarkdownProps): JSX.Element {
   const root = useMemo(() => parseMarkdown(source), [source]);
   const definitions = useMemo(() => collectDefinitions(root), [root]);
@@ -78,6 +82,7 @@ export function Markdown({
     headingIds,
     suppressTitle,
     marks: marked,
+    wordMarks,
     definitions,
     covers: covers === null ? null : { lookup: covers, source },
   };
