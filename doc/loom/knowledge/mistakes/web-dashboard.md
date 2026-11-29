@@ -149,7 +149,7 @@
 
 **Why:** the web package's tooling was assumed instead of read from `web/package.json` and the knowledge files. The project uses `oxlint` and `oxfmt`, and has no eslint or prettier config.
 
-**Prevention:** run `cd web && bun run check` (typecheck, lint, format:check, test), then `bun run build` and `git status --short dist`; commit a changed bundle on its own as `chore(web): rebuild the dashboard bundle`. Format only with `bunx oxfmt <paths>`. Read `package.json` scripts before running any lint or format tool.
+**Prevention:** run `cd web && bun run check` (typecheck, lint, format:check, test), then `bun run build` and `git status --short dist`; commit a changed bundle on its own as `chore(web): rebuild the dashboard bundle`. Format only with `web/node_modules/.bin/oxfmt <paths>` (`bunx oxfmt` re-fetches from the npm registry, which the sandbox denies). Read `package.json` scripts before running any lint or format tool.
 
 **Fix:** formatting redone with oxfmt and the bundle rebuilt in the commits after 2eb4100c.
 

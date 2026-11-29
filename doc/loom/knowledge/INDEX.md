@@ -43,7 +43,7 @@
 | [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 302 |
 | [plan-server](architecture/plan-server.md) | Chat | 293 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
-| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 147 |
+| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 149 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
 | [planning-session-bridge](architecture/planning-session-bridge.md) |  | 355 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 148 |
