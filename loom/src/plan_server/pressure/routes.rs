@@ -167,7 +167,7 @@ fn confirm_route(req: &ApiRequest<'_>) -> ApiResponse {
 }
 
 fn runs(ctx: &PlanContext) -> Result<std::sync::Arc<PressureRuns>, ApiResponse> {
-    let runs = ctx.extensions().get::<PressureRuns>();
+    let runs = ctx.services().pressure_runs();
     runs.ok_or_else(|| refuse(503, "unavailable", "Pressure runs are unavailable."))
 }
 

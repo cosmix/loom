@@ -1,4 +1,4 @@
-//! The gate's checks in order, the route table lookup, query decoding and typed extensions,
+//! The gate's checks in order, the route table lookup and query decoding,
 //! without sockets.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -7,7 +7,6 @@ use std::sync::Arc;
 use tempfile::TempDir;
 
 use super::context::{BindInfo, PlanContext};
-use super::extensions::Extensions;
 use super::gate::{
     access_cookie_name, admit, browser_cookie_name, check_route, origin_matches, Admitted, Denied,
 };
@@ -361,18 +360,4 @@ fn query_params_decode_and_cap_each_value() {
         let refused = QueryParams::parse(Some(&bad)).expect_err(&bad);
         assert_eq!(refused.status, 400, "{bad}");
     }
-}
-
-#[test]
-fn extensions_hold_one_value_per_type() {
-    let extensions = Extensions::default();
-    assert!(extensions.get::<String>().is_none());
-    extensions.insert(Arc::new(String::from("one")));
-    extensions.insert(Arc::new(7_u32));
-    extensions.insert(Arc::new(String::from("two")));
-    assert_eq!(
-        extensions.get::<String>().as_deref().map(String::as_str),
-        Some("two")
-    );
-    assert_eq!(extensions.get::<u32>().as_deref(), Some(&7));
 }

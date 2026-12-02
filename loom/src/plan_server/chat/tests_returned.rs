@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use super::guidance::FixedGuidance;
 use super::install_with;
 use super::returned::{load, on_returned, tag, Returned, RETURNED_FILE};
 use super::tests::{browser, wait_until, FakeHost, Fixture};
@@ -15,7 +16,7 @@ use crate::plan_server::authoring::{FreeReason, Take};
 use crate::plan_server::context::{BindInfo, PlanContext};
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::prereq::ReadOnly;
-use crate::plan_session::bridge::{take_unsaved, Bridge};
+use crate::plan_session::bridge::take_unsaved;
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under};
 use crate::planning::watch::OwnWrites;
 
@@ -26,7 +27,7 @@ fn expected() -> Value {
 }
 
 fn state_of(f: &Fixture) -> Arc<ChatState> {
-    f.ctx.extensions().get::<ChatState>().unwrap()
+    Arc::clone(f.ctx.services().chat_state())
 }
 
 /// `f` as a restarted server sees it: `holder` held authoring before the restart.
@@ -162,12 +163,17 @@ fn input_returned_after_the_context_dropped_is_reported_unsaved() {
         OwnWrites::default(),
     );
     let ctx = Arc::new(ctx.unwrap().with_runtime(runtime.clone()));
-    install_with(&ctx, Arc::new(FakeHost::default()), move |config| {
-        config.runtime = runtime;
-        config.home = root.join("home");
-        config.tick = Duration::from_millis(20);
-    });
-    let bridge = ctx.extensions().get::<Bridge>().unwrap();
+    install_with(
+        &ctx,
+        Arc::new(FakeHost::default()),
+        Arc::new(FixedGuidance),
+        move |config| {
+            config.runtime = runtime;
+            config.home = root.join("home");
+            config.tick = Duration::from_millis(20);
+        },
+    );
+    let bridge = ctx.services().bridge().unwrap();
     let (tx, rx) = mpsc::channel();
     bridge.on_recovered(Box::new(move |_| tx.send(()).unwrap_or_default()));
     rx.recv_timeout(Duration::from_secs(5)).expect("recovery");

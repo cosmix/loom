@@ -20,8 +20,8 @@ use crate::planning::runtime::{server_runtime_paths, RuntimePaths};
 use crate::planning::slug::{PlanEntry, PlanState};
 use crate::pressure::models::resolve_for;
 
-/// Install once in `PlanContext::extensions`; the driver sets this from acceptance
-/// through cleanup, including the gaps between pressure sessions.
+/// The driver sets this from acceptance through cleanup, including the gaps between
+/// pressure sessions.
 #[derive(Default)]
 pub struct PressureRunning(pub AtomicBool);
 
@@ -41,10 +41,7 @@ fn options_with_prerequisites(
     codex: bool,
     skill: bool,
 ) -> PressureOptions {
-    let running = ctx
-        .extensions()
-        .get::<PressureRunning>()
-        .is_some_and(|state| state.0.load(Ordering::SeqCst));
+    let running = ctx.services().pressure_running().0.load(Ordering::SeqCst);
     let other_holder = ctx
         .authoring()
         .holder_browser()

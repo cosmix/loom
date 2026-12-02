@@ -105,7 +105,7 @@ impl Turns {
     }
 }
 
-/// The texts the server holds, stored in `ctx.extensions()`.
+/// The document texts held by the server.
 #[derive(Default)]
 pub struct TextStore {
     /// The repository root `load` read; `None` for an empty store, which has nothing to re-read.

@@ -34,7 +34,7 @@ fn operator_pressure_run_records_one_line() {
     }
     let scratch = Scratch::new();
     let (server, browser) = serve(&scratch);
-    let bridge = server.ctx.extensions().get::<Bridge>().unwrap();
+    let bridge = server.ctx.services().bridge().unwrap();
     let first = first_session(&bridge);
     start_run(&browser);
     let deadline = Instant::now() + Duration::from_secs(60 * 60);
@@ -96,7 +96,7 @@ fn operator_stopped_run_writes_no_record() {
     }
     let scratch = Scratch::new();
     let (server, browser) = serve(&scratch);
-    let bridge = server.ctx.extensions().get::<Bridge>().unwrap();
+    let bridge = server.ctx.services().bridge().unwrap();
     let (sender, turns) = mpsc::channel();
     bridge.subscribe(Box::new(move |event: &BridgeEvent| {
         if matches!(event, BridgeEvent::TurnStarted { .. }) {

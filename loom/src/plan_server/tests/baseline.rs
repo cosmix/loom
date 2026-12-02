@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use super::support::project;
 use crate::plan_server::context::{BindInfo, PlanContext};
-use crate::plan_server::files::texts::TextStore;
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::{loading, watch};
 use crate::planning::watch::OwnWrites;
@@ -34,10 +33,7 @@ fn an_edit_made_after_the_stores_load_reaches_the_text_store() {
         "the baseline was taken after the stores loaded"
     );
     watch::apply_batch(&ctx, &batch);
-    let texts = ctx
-        .extensions()
-        .get::<TextStore>()
-        .expect("file mode installed");
+    let texts = ctx.services().text_store().expect("file mode installed");
     let current = texts.current(rel).expect("the document has a text");
     assert_eq!(current.text.as_ref(), edited);
     ctx.stop_workers()

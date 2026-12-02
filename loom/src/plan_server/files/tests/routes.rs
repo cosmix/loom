@@ -8,7 +8,6 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use super::validate::{plan, SELF_DEPENDENCY};
-use crate::plan_server::files::validate::ValidationCache;
 use crate::plan_server::tests::support::{
     self, bootstrap, connect_ws, get, json_body, origin, read_until, request, send, skip, status,
     WAIT,
@@ -22,11 +21,7 @@ use crate::planning::sections::normalized_hash;
 fn serve(dir: &TempDir) -> RunningServer {
     let server = support::serve(dir);
     let plans = written_plans(dir);
-    let cache = server
-        .ctx
-        .extensions()
-        .get::<ValidationCache>()
-        .expect("installed");
+    let cache = server.ctx.services().validation();
     let deadline = Instant::now() + WAIT;
     while !plans.iter().all(|rel| cache.view(rel).is_some()) {
         assert!(Instant::now() < deadline, "{plans:?} never validated");
@@ -225,11 +220,7 @@ fn the_cache_holds_unlocked_plans_only() {
         ("doc/plans/notes.md", "# Notes\n"),
     ]);
     let server = serve(&dir);
-    let cache = server
-        .ctx
-        .extensions()
-        .get::<ValidationCache>()
-        .expect("installed");
+    let cache = server.ctx.services().validation();
     let mut paths: Vec<_> = cache.error_counts().into_keys().collect();
     paths.sort();
     assert_eq!(paths, vec![Path::new("doc/plans/PLAN-x.md").to_path_buf()]);

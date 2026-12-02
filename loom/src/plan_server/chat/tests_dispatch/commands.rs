@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use super::super::tests::{browser, wait_until, Tab};
 use super::fixture;
 use crate::plan_server::commands::tests::call_route;
-use crate::plan_server::commands::{Builder, Catalogue};
+use crate::plan_server::commands::Builder;
 use crate::plan_session::bridge::{EndCause, EndMode};
 use crate::plan_session::commands::{CatalogueState, SideSpec};
 
@@ -129,7 +129,7 @@ fn a_chat_has_one_side_process_whose_lists_reach_the_gate_the_route_and_new_tabs
     };
     let f = fixture(false);
     let base = tempfile::tempdir().unwrap();
-    let catalogue = f.ctx.extensions().get::<Catalogue>().unwrap();
+    let catalogue = f.ctx.services().catalogue();
     catalogue.set_builder(builder(base.path(), &answering_body(base.path())));
     let tab = f.connect(&browser());
     let spec = f.start(&tab);
@@ -162,7 +162,7 @@ fn a_side_process_that_never_answers_makes_the_list_unavailable_with_the_native_
     };
     let f = fixture(false);
     let base = tempfile::tempdir().unwrap();
-    let catalogue = f.ctx.extensions().get::<Catalogue>().unwrap();
+    let catalogue = f.ctx.services().catalogue();
     catalogue.set_builder(builder(base.path(), "exec sleep 60\n"));
     catalogue.set_deadline(Duration::from_millis(300));
     let tab = f.connect(&browser());
@@ -199,6 +199,6 @@ fn a_session_whose_settings_cannot_be_read_gets_an_unavailable_list() {
     assert_eq!(frames(&tab)[0]["state"], "unavailable");
     let unavailable = matches!(state_of(&f, &spec.id), CatalogueState::Unavailable { .. });
     assert!(unavailable);
-    let catalogue = f.ctx.extensions().get::<Catalogue>().unwrap();
+    let catalogue = f.ctx.services().catalogue();
     assert!(catalogue.pids().is_empty());
 }

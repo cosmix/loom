@@ -17,7 +17,6 @@ use loom::plan_server::wire::message::{ClientMessage, PlanMessage};
 use loom::plan_server::{start, RunningServer, ServerOptions};
 use loom::plan_session::attachments::{AttachmentInput, AttachmentKind, DocumentAttachmentInput};
 use loom::plan_session::bridge::registry::read_record;
-use loom::plan_session::bridge::Bridge;
 use loom::plan_session::kind::SessionDir;
 use loom::planning::runtime::server_runtime_paths;
 use loom::process::{run_bounded, BoundedOutput};
@@ -136,7 +135,7 @@ impl ServerGuard {
 impl Drop for ServerGuard {
     fn drop(&mut self) {
         if let Some(server) = self.server.take() {
-            if let Some(bridge) = server.ctx.extensions().get::<Bridge>() {
+            if let Some(bridge) = server.ctx.services().bridge() {
                 bridge.abort();
             }
             let root = server.ctx.root().to_path_buf();

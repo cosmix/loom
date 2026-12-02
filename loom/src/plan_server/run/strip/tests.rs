@@ -1,10 +1,7 @@
 use super::*;
 use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::models::stage::{Stage, StageStatus, StageType};
-use crate::plan_server::context::BindInfo;
 use crate::plan_server::ids::BrowserId;
-use crate::plan_server::prereq::ReadOnly;
-use crate::planning::watch::OwnWrites;
 use std::fs;
 use tempfile::TempDir;
 
@@ -179,18 +176,6 @@ fn removed_workspace_clears_the_previous_strip_once() {
     );
 }
 
-fn context(root: &std::path::Path) -> Arc<PlanContext> {
-    Arc::new(
-        PlanContext::new(
-            root.to_path_buf(),
-            ReadOnly::from_problems(Vec::new()),
-            BindInfo::new("127.0.0.1:7272".parse().unwrap(), "token"),
-            OwnWrites::default(),
-        )
-        .unwrap(),
-    )
-}
-
 /// The frames a tab opening now would receive first, as the WebSocket sends them.
 fn opening_frames(ctx: &PlanContext) -> Vec<String> {
     let conn = ctx.conn_ctx(BrowserId::mint().unwrap());
@@ -214,7 +199,7 @@ fn opening_strips(ctx: &PlanContext) -> Vec<RunStrip> {
 #[test]
 fn a_tab_opened_during_a_stable_run_receives_the_last_strip() {
     let (temp, work_dir) = fixture();
-    let ctx = context(temp.path());
+    let ctx = PlanContext::for_test(temp.path());
     let published = install_replay(&ctx);
     assert_eq!(opening_strips(&ctx), Vec::new());
 
@@ -237,7 +222,7 @@ fn a_tab_opened_during_a_stable_run_receives_the_last_strip() {
 #[test]
 fn a_changed_strip_replaces_the_one_a_new_tab_receives() {
     let (temp, work_dir) = fixture();
-    let ctx = context(temp.path());
+    let ctx = PlanContext::for_test(temp.path());
     let published = install_replay(&ctx);
     let first = build_strip(&work_dir, None).unwrap();
     published.publish(&ctx, first.clone());
@@ -253,7 +238,7 @@ fn a_changed_strip_replaces_the_one_a_new_tab_receives() {
 #[test]
 fn the_installed_poller_feeds_tabs_that_open_later() {
     let (temp, _work_dir) = fixture();
-    let ctx = context(temp.path());
+    let ctx = PlanContext::for_test(temp.path());
     spawn_strip(Arc::clone(&ctx));
 
     let deadline = Instant::now() + Duration::from_secs(5);

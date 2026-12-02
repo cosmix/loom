@@ -70,7 +70,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Catalogue {
-    pub(super) fn new() -> Self {
+    pub(in crate::plan_server) fn new() -> Self {
         let tuning = Tuning {
             deadline: STARTUP_DEADLINE,
             build: Arc::new(|spec: &LaunchSpec| side_spec(spec)),

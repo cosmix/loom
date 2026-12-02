@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use super::super::guidance::{FixedGuidance, GuidanceProvider, GuidanceSlot};
+use super::super::guidance::{FixedGuidance, GuidanceProvider};
 use super::super::tests::Fixture;
 use crate::plan_server::context::PlanContext;
 use crate::plan_session::bridge::LaunchGuidance;
@@ -40,9 +40,9 @@ impl GuidanceProvider for RecordingGuidance {
 pub(super) fn record_guidance(f: &Fixture) -> Arc<RecordingGuidance> {
     let provider = Arc::new(RecordingGuidance::default());
     f.ctx
-        .extensions()
-        .get::<GuidanceSlot>()
-        .unwrap()
-        .set(provider.clone());
+        .services()
+        .chat_state()
+        .guidance
+        .replace(provider.clone());
     provider
 }

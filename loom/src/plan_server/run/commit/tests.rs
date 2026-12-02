@@ -73,7 +73,7 @@ impl Repo {
         } else {
             Vec::new()
         };
-        let ctx = Arc::new(
+        Arc::new(
             PlanContext::new(
                 self.0.path().to_owned(),
                 ReadOnly::from_problems(problems),
@@ -81,10 +81,7 @@ impl Repo {
                 OwnWrites::default(),
             )
             .unwrap(),
-        );
-        child::install_jobs(&ctx);
-        install(&ctx);
-        ctx
+        )
     }
 }
 

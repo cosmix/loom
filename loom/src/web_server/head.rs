@@ -23,8 +23,8 @@ enum HeadAttempt {
 }
 
 /// Write a plain-text HTTP error response and report the head as failed.
-fn fail_head(stream: &mut TcpStream, status: u16, reason: &str, body: &[u8]) -> HeadAttempt {
-    fail(stream, status, reason, body);
+fn fail_head(stream: &mut TcpStream, status: u16, body: &[u8]) -> HeadAttempt {
+    fail(stream, status, body);
     HeadAttempt::Failed
 }
 
@@ -46,24 +46,19 @@ fn is_transient_peek_error(kind: ErrorKind) -> bool {
 fn peek_head(stream: &mut TcpStream, buffer: &mut [u8], started: Instant) -> HeadAttempt {
     match stream.peek(buffer) {
         Ok(0) => {
-            tracing::debug!("dashboard client closed before sending a request head");
+            tracing::debug!("web server client closed before sending a request head");
             HeadAttempt::Failed
         }
         Ok(read) => match http::parse_head(&buffer[..read]) {
             Ok(Some(head)) => HeadAttempt::Ready(Box::new(head)),
-            Ok(None) if read >= MAX_HEAD_BYTES => fail_head(
-                stream,
-                431,
-                "Request Header Fields Too Large",
-                b"request head too large",
-            ),
+            Ok(None) if read >= MAX_HEAD_BYTES => fail_head(stream, 431, b"request head too large"),
             Ok(None) if started.elapsed() >= HEAD_TIMEOUT => {
-                fail_head(stream, 408, "Request Timeout", b"request head timed out")
+                fail_head(stream, 408, b"request head timed out")
             }
             Ok(None) => HeadAttempt::Retry,
             Err(error) => {
-                tracing::debug!("dashboard request head was invalid: {error}");
-                fail_head(stream, 400, "Bad Request", b"bad request")
+                tracing::debug!("web server request head was invalid: {error}");
+                fail_head(stream, 400, b"bad request")
             }
         },
         // A client that connects and then says nothing times out every peek;
@@ -72,11 +67,11 @@ fn peek_head(stream: &mut TcpStream, buffer: &mut [u8], started: Instant) -> Hea
             if started.elapsed() < HEAD_TIMEOUT {
                 HeadAttempt::Retry
             } else {
-                fail_head(stream, 408, "Request Timeout", b"request head timed out")
+                fail_head(stream, 408, b"request head timed out")
             }
         }
         Err(error) => {
-            tracing::debug!("dashboard request peek failed: {error}");
+            tracing::debug!("web server request peek failed: {error}");
             HeadAttempt::Failed
         }
     }

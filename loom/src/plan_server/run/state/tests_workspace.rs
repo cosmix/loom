@@ -13,7 +13,7 @@ fn workspace_naming_no_plan_is_an_initialized_start_that_needs_clean() {
         (W::Initialized, O::Start, None)
     );
 
-    let response = get(&context(dir.path()));
+    let response = get(&PlanContext::for_test(dir.path()));
 
     assert_eq!(response.status, 200);
     let view: RunStateView = serde_json::from_slice(&response.body).unwrap();
@@ -39,7 +39,7 @@ fn nameless_view(kept: impl FnOnce(&Path)) -> RunStateView {
     put(dir.path(), ".loom/work/config.toml", "[plan]\n");
     ordered_plans(dir.path());
     kept(dir.path());
-    state_view(&context(dir.path())).unwrap()
+    state_view(&PlanContext::for_test(dir.path())).unwrap()
 }
 
 /// Starting must not offer `--clean`, which would delete the kept run state unconfirmed; the
@@ -83,7 +83,7 @@ fn start_refusal_for_a_nameless_workspace_is_the_entrys_own_status() {
     let dir = repo();
     put(dir.path(), ".loom/work/stages/01-build.md", "# Stage\n");
     ordered_plans(dir.path());
-    let view = state_view(&context(dir.path())).unwrap();
+    let view = state_view(&PlanContext::for_test(dir.path())).unwrap();
 
     let message = blocked_message(dir.path(), &view);
 
@@ -133,7 +133,7 @@ fn clean_notice_stays_off_for_an_initialized_plan() {
     let dir = repo();
     workspace(dir.path(), "doc/plans/PLAN-a.md");
 
-    let view = state_view(&context(dir.path())).unwrap();
+    let view = state_view(&PlanContext::for_test(dir.path())).unwrap();
 
     assert_eq!(view.active_plan.as_deref(), Some("doc/plans/PLAN-a.md"));
     assert!(!view.clean_notice);
@@ -145,7 +145,7 @@ fn detached_head_names_head_as_the_branch() {
     commit_empty(dir.path());
     git(dir.path(), &["checkout", "-q", "--detach"]);
 
-    let response = get(&context(dir.path()));
+    let response = get(&PlanContext::for_test(dir.path()));
 
     assert_eq!(response.status, 200);
     let view: RunStateView = serde_json::from_slice(&response.body).unwrap();

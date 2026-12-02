@@ -166,7 +166,7 @@ fn commit_while_another_job_runs_returns_busy() {
         http::status(&http::send(server.local, take.as_bytes())),
         200
     );
-    let jobs = super::child::jobs(&server.ctx);
+    let jobs = server.ctx.services().run_jobs();
     let guard = jobs.begin(RunJob::Start).expect("reserve the running job");
 
     let response = http::post_json(

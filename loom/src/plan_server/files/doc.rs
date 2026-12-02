@@ -13,7 +13,6 @@ use serde::Serialize;
 
 use super::plan_view::{last_change, plan_view, product_sections};
 use super::texts::{PinnedText, TextStore};
-use super::validate::ValidationCache;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::files::{
@@ -166,12 +165,9 @@ fn section_views(sections: &DocSections) -> Vec<SectionView> {
 }
 
 /// The plan's validation from the cache, which holds unlocked plans only (one the startup
-/// pass has not reached is validated from `text` now); `None` for a locked plan, or when the
-/// cache is not installed.
+/// pass has not reached is validated from `text` now); `None` for a locked plan.
 fn cached_validation(ctx: &PlanContext, rel: &Path, text: &str) -> Option<ValidationView> {
-    ctx.extensions()
-        .get::<ValidationCache>()?
-        .view_or_validate(ctx, rel, text)
+    ctx.services().validation().view_or_validate(ctx, rel, text)
 }
 
 /// Whether file mode may edit `rel` (repo-relative, discovered) at its current size: Markdown,
@@ -297,9 +293,9 @@ fn not_found(rel: &Path) -> ApiResponse {
     ApiResponse::error(404, "not_found", &message)
 }
 
-/// The `TextStore` `files::install` put in the extensions; 500 when it is missing.
+/// The text store installed by file mode; 500 when it is missing.
 pub(crate) fn text_store(ctx: &PlanContext) -> Result<Arc<TextStore>, ApiResponse> {
-    ctx.extensions().get::<TextStore>().ok_or_else(|| {
+    ctx.services().text_store().ok_or_else(|| {
         tracing::warn!("file mode: the text store is not installed");
         ApiResponse::error(500, "internal", "the text store is not available")
     })

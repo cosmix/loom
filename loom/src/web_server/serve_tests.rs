@@ -1,4 +1,5 @@
 use super::*;
+use crate::process::sandbox_probe::{loopback_bindable, skip_unless};
 
 struct EmptyRouter;
 
@@ -20,7 +21,6 @@ impl Router for EmptyRouter {
 
 #[test]
 fn zero_slots_still_waits_for_the_worker_resource_owner() {
-    use crate::process::sandbox_probe::{loopback_bindable, skip_unless};
     use crate::web_server::listener::rebind_when_released;
 
     if skip_unless(
@@ -32,15 +32,7 @@ fn zero_slots_still_waits_for_the_worker_resource_owner() {
     }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let local = listener.local_addr().unwrap();
-    let shared = Arc::new(Shared {
-        listener,
-        router: Arc::new(EmptyRouter),
-        policy: AccessPolicy::new(local, None),
-        limits: Limits::new(1024),
-        running: Arc::new(AtomicBool::new(false)),
-        thread_name: "resource-owner-test",
-        completion: Completion(Arc::new(AtomicBool::new(false))),
-    });
+    let shared = empty_server(listener, false);
     // The exact teardown interleaving: handle has returned and dropped its
     // Slot, but the connection thread still owns its Shared clone.
     let worker = Arc::clone(&shared);
@@ -54,4 +46,69 @@ fn zero_slots_still_waits_for_the_worker_resource_owner() {
     drop(shared);
     assert!(pending.is_complete());
     rebind_when_released(local).expect("success releases the address");
+}
+
+#[test]
+fn accept_loop_parks_in_poll_and_wakes_on_connect() {
+    check_accept_stop("accept_loop_parks_in_poll_and_wakes_on_connect", true);
+}
+
+#[test]
+fn accept_loop_stops_within_the_backstop_without_a_wake() {
+    check_accept_stop(
+        "accept_loop_stops_within_the_backstop_without_a_wake",
+        false,
+    );
+}
+
+fn check_accept_stop(test_name: &str, wake_listener: bool) {
+    if skip_unless(loopback_bindable(), test_name, "loopback unavailable") {
+        return;
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let local = listener.local_addr().unwrap();
+    let shared = empty_server(listener, true);
+    let worker_shared = Arc::clone(&shared);
+    let (finished, stopped) = std::sync::mpsc::channel();
+    let worker = thread::spawn(move || {
+        accept_loop(&worker_shared);
+        finished.send(()).unwrap();
+    });
+
+    thread::sleep(Duration::from_millis(600));
+    let idle_returns = shared.idle_returns.load(Ordering::Relaxed);
+    let stop_started = Instant::now();
+    shared.running.store(false, Ordering::SeqCst);
+    let budget = if wake_listener {
+        wake(local);
+        // Under what is left of the poll running at the stop, so only the wake can meet it.
+        ACCEPT_BACKSTOP / 4
+    } else {
+        ACCEPT_BACKSTOP * 3
+    };
+    stopped
+        .recv_timeout(budget.saturating_sub(stop_started.elapsed()))
+        .expect("accept loop exited within its stop budget");
+    worker.join().unwrap();
+    if wake_listener {
+        assert!(
+            idle_returns <= 1,
+            "accept returned WouldBlock {idle_returns} times"
+        );
+    }
+}
+
+fn empty_server(listener: TcpListener, running: bool) -> Arc<Shared> {
+    let local = listener.local_addr().unwrap();
+    Arc::new(Shared {
+        listener,
+        router: Arc::new(EmptyRouter),
+        policy: AccessPolicy::new(local, None),
+        limits: Limits::new(1024),
+        running: Arc::new(AtomicBool::new(running)),
+        thread_name: "resource-owner-test",
+        idle_returns: AtomicUsize::new(0),
+        completion: Completion(Arc::new(AtomicBool::new(false))),
+    })
 }

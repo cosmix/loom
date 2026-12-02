@@ -265,22 +265,15 @@ fn the_last_failed_seal_names_the_error() {
 /// One naming: the `(session, turn)` it belongs to, if any, and the rebuilt ids.
 type Naming = (Option<(String, String)>, Vec<String>);
 
-/// Records every naming of rebuilt summaries.
-#[derive(Default)]
-struct Recorded(Mutex<Vec<Naming>>);
-
-impl RebuildingSink for Recorded {
-    fn set_rebuilding(&self, turn: Option<(&str, &str)>, ids: Vec<String>) {
-        let turn = turn.map(|(session, turn)| (session.to_owned(), turn.to_owned()));
-        self.0.lock().unwrap().push((turn, ids));
-    }
-}
-
 #[test]
 fn a_chat_turn_hears_the_summaries_its_subagents_rebuilt() {
     let (tmp, paths) = runtime();
-    let sink = Arc::new(Recorded::default());
-    let mut attribution = Attribution::new(paths.clone()).with_sink(sink.clone());
+    let sink = Arc::new(Mutex::new(Vec::<Naming>::new()));
+    let recorded = Arc::clone(&sink);
+    let mut attribution = Attribution::new(paths.clone()).with_sink(move |turn, ids| {
+        let turn = turn.map(|(session, turn)| (session.to_owned(), turn.to_owned()));
+        recorded.lock().unwrap().push((turn, ids));
+    });
     attribution.chat_started("a1");
     attribution.turn_started("a1", "t1");
     let running = [bash("u1", "loom plan summary brief plans/r")];
@@ -293,7 +286,7 @@ fn a_chat_turn_hears_the_summaries_its_subagents_rebuilt() {
         .expect("x");
     let named = |ids: &[&str]| (Some(("a1".to_owned(), "t1".to_owned())), owned(ids));
     let expected = vec![named(&["plans/r"]), named(&["plans/r", "plans/x"])];
-    assert_eq!(*sink.0.lock().unwrap(), expected);
+    assert_eq!(*sink.lock().unwrap(), expected);
     let cost = attributed.turn_cost.expect("the turn's rows");
     assert_eq!((cost.session.as_str(), cost.turn.as_str()), ("a1", "t1"));
     assert_eq!(cost.rows.len(), 1);
@@ -304,7 +297,7 @@ fn a_chat_turn_hears_the_summaries_its_subagents_rebuilt() {
     );
     assert_eq!(attributed.lines[0].trigger, Trigger::Refinement);
     attribution.turn_ended("a1", "t1", &[("r".to_owned(), running)]);
-    assert_eq!(sink.0.lock().unwrap().len(), 2, "a subagent named once");
+    assert_eq!(sink.lock().unwrap().len(), 2, "a subagent named once");
 }
 
 #[test]

@@ -94,7 +94,7 @@ pub(crate) fn reject_unavailable(stream: &mut TcpStream, body: &[u8]) {
     let written = http::write_response(
         stream,
         503,
-        "Service Unavailable",
+        http::reason_phrase(503),
         "text/plain; charset=utf-8",
         body,
         true,
@@ -120,12 +120,12 @@ fn read_available(stream: &mut TcpStream) {
 }
 
 /// Drain the unread request bytes, then write a plain-text error response.
-pub(crate) fn fail(stream: &mut TcpStream, status: u16, reason: &str, body: &[u8]) {
+pub(crate) fn fail(stream: &mut TcpStream, status: u16, body: &[u8]) {
     drain_pending(stream);
     let _ = http::write_response(
         stream,
         status,
-        reason,
+        http::reason_phrase(status),
         "text/plain; charset=utf-8",
         body,
         true,
@@ -137,14 +137,13 @@ pub(crate) fn respond(
     stream: &mut TcpStream,
     head: &RequestHead,
     status: u16,
-    reason: &str,
     content_type: &str,
     body: &[u8],
 ) {
     let _ = http::write_response(
         stream,
         status,
-        reason,
+        http::reason_phrase(status),
         content_type,
         body,
         head.method != "HEAD",

@@ -29,7 +29,6 @@ use tempfile::TempDir;
 
 use self::fake::FakeSessions;
 use super::install::{install_with, PressureRuns, Tools};
-use crate::plan_server::chat::lease::AuthoringLeases;
 use crate::plan_server::context::{BindInfo, PlanContext};
 use crate::plan_server::ids::{BrowserId, ConnCtx};
 use crate::plan_server::prereq::ReadOnly;
@@ -152,9 +151,7 @@ impl Fixture {
         let summaries = Arc::new(CountingSpawner::default());
         let broadcast = Arc::new(|_: &crate::plan_server::wire::message::PlanMessage| {});
         let rebuilds = Rebuilds::new_for_test(summaries.clone(), None, broadcast);
-        ctx.extensions().insert(Arc::clone(&rebuilds));
-        ctx.extensions()
-            .insert(Arc::new(AuthoringLeases::default()));
+        ctx.services().set_rebuilds(Arc::clone(&rebuilds));
         let fake = FakeSessions::new(ctx.runtime().sessions.clone());
         install_with(&ctx, fake.clone(), tools_at(&tools));
         let holder = BrowserId::mint().unwrap();
@@ -183,7 +180,7 @@ impl Fixture {
     }
 
     pub(super) fn runs(&self) -> Arc<PressureRuns> {
-        self.ctx.extensions().get::<PressureRuns>().unwrap()
+        self.ctx.services().pressure_runs().unwrap()
     }
 
     /// Give the fake `codex` a behaviour file.
@@ -309,7 +306,7 @@ fn script(path: &Path, text: &str) {
 }
 
 pub(super) fn call_on(
-    ctx: &PlanContext,
+    ctx: &Arc<PlanContext>,
     path: &str,
     browser: &BrowserId,
     body: Option<Value>,

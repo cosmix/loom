@@ -19,11 +19,9 @@ use super::dashboard_parse::STARTUP_LINES;
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_LINE_BYTES: u64 = 16 * 1024;
-// Extensions has get/insert rather than get-or-insert; serialize installation.
-static INSTALL: Mutex<()> = Mutex::new(());
 
 #[derive(Default)]
-struct Dashboard {
+pub(in crate::plan_server) struct Dashboard {
     state: Mutex<DashboardState>,
 }
 
@@ -82,12 +80,7 @@ impl Dashboard {
 }
 
 pub(crate) fn install_dashboard(ctx: &PlanContext) {
-    let _install = INSTALL.lock().unwrap_or_else(PoisonError::into_inner);
-    if ctx.extensions().get::<Dashboard>().is_some() {
-        return;
-    }
-    let dashboard = Arc::new(Dashboard::default());
-    ctx.extensions().insert(Arc::clone(&dashboard));
+    let dashboard = Arc::clone(ctx.services().dashboard());
     let drain = Arc::clone(&dashboard);
     ctx.shutdown().register(ShutdownHook {
         name: "dashboard",
@@ -98,7 +91,7 @@ pub(crate) fn install_dashboard(ctx: &PlanContext) {
 
 /// The child-reported URL, including its token; callers must redact broadcasts.
 pub(crate) fn current_url(ctx: &PlanContext) -> Option<String> {
-    let dashboard = ctx.extensions().get::<Dashboard>()?;
+    let dashboard = ctx.services().dashboard();
     let mut state = dashboard
         .state
         .lock()
@@ -122,10 +115,7 @@ fn post_dashboard_with_bin(
     loom_bin: &Path,
     timeout: Duration,
 ) -> ApiResponse {
-    install_dashboard(req.ctx);
-    let Some(dashboard) = req.ctx.extensions().get::<Dashboard>() else {
-        return unavailable();
-    };
+    let dashboard = req.ctx.services().dashboard();
     match dashboard.url(req.ctx, loom_bin, timeout) {
         Ok(url) => {
             let env = EnvView::current();

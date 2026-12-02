@@ -2,17 +2,15 @@
 //! names beyond the changed summaries.
 
 use std::fs;
-use std::net::SocketAddr;
 use std::sync::Arc;
 
 use super::engine::{install_with, ConceptState};
 use super::fixtures::{self, Fixture, ID1, META, S1};
-use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
-use crate::plan_server::prereq::ReadOnly;
 use crate::planning::summary::evaluate::SummaryState;
 use crate::planning::summary::store;
-use crate::planning::watch::{Batch, OwnWrites};
+use crate::planning::watch::Batch;
 
 const PLAN_X: &str = "doc/plans/demo/PLAN-x.md";
 const ARCHIVED_X: &str = "doc/plans/demo/archive/DONE-PLAN-x.md";
@@ -20,12 +18,9 @@ const ARCHIVED_X: &str = "doc/plans/demo/archive/DONE-PLAN-x.md";
 /// A context over `fixture` with concept mode installed on the fixture's scratch runtime
 /// directory.
 pub(super) fn installed(fixture: &Fixture) -> (Arc<PlanContext>, Arc<ConceptState>) {
-    let bind = BindInfo::new(SocketAddr::from(([127, 0, 0, 1], 0)), "t");
-    let read_only = ReadOnly::from_problems(Vec::new());
-    let ctx = PlanContext::new(fixture.root.clone(), read_only, bind, OwnWrites::default());
-    let ctx = Arc::new(ctx.expect("context"));
+    let ctx = PlanContext::for_test(&fixture.root);
     install_with(&ctx, fixture.paths.clone());
-    let state = ctx.extensions().get::<ConceptState>().expect("state");
+    let state = ctx.services().concept().expect("state");
     (ctx, state)
 }
 
@@ -308,4 +303,13 @@ fn a_no_plan_flip_names_every_section_page_of_the_product_scope() {
     for page in [ID1, fixtures::ID2, "demo/product/section_03"] {
         assert!(delta.pages.iter().any(|p| p == page), "{page}: {delta:?}");
     }
+}
+
+#[test]
+fn a_refused_install_registers_no_batch_hook() {
+    let fixture = fixtures::fixture(&[(PLAN_X, "# Plan: X\n\nDoes x.\n")]);
+    let (ctx, _state) = installed(&fixture);
+    let hooks = ctx.batch_hooks().len();
+    install_with(&ctx, fixture.paths.clone());
+    assert_eq!(ctx.batch_hooks().len(), hooks);
 }

@@ -1,4 +1,4 @@
-//! Shared state of the review loop, held in the context's extensions by `routes::install`.
+//! Shared state of the review loop, held in the context's services by `routes::install`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};

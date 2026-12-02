@@ -7,7 +7,6 @@ use tempfile::TempDir;
 
 use super::doc::{context, write_files};
 use crate::plan_server::files::plan_view::plan_view;
-use crate::plan_server::files::texts::TextStore;
 use crate::plan_server::files::validate::{
     is_plan_file, validate_plan, CachedValidation, ValidationCache, NO_METADATA_NOTE,
 };
@@ -179,7 +178,7 @@ fn touched(paths: &[&str]) -> BTreeSet<PathBuf> {
 fn a_batch_revalidates_a_plan_only_when_it_touches_an_input() {
     let dir = write_files(&[(PLAN, &plan_with_shared_brief())]);
     let ctx = context(&dir);
-    let texts = ctx.extensions().get::<TextStore>().unwrap();
+    let texts = ctx.services().text_store().unwrap();
     let cache = ValidationCache::default();
     cache.revalidate(&ctx, &texts, &BTreeSet::new());
     assert!(mentions_shared_brief(&cache), "the input is missing");
@@ -204,7 +203,7 @@ fn a_batch_revalidates_a_plan_only_when_it_touches_an_input() {
 fn a_batch_revalidates_a_changed_plan_and_drops_unlisted_ones() {
     let dir = write_files(&[(PLAN, &plan(".", "true", ""))]);
     let ctx = context(&dir);
-    let texts = ctx.extensions().get::<TextStore>().unwrap();
+    let texts = ctx.services().text_store().unwrap();
     let mut entries = HashMap::new();
     let gone = PathBuf::from("doc/plans/PLAN-gone.md");
     let stale = CachedValidation {
@@ -249,7 +248,7 @@ fn knowledge_warnings(cache: &ValidationCache) -> Vec<String> {
 fn a_batch_under_the_knowledge_tree_revalidates_every_plan() {
     let dir = write_files(&[(PLAN, &plan(".", "true", ""))]);
     let ctx = context(&dir);
-    let texts = ctx.extensions().get::<TextStore>().unwrap();
+    let texts = ctx.services().text_store().unwrap();
     let cache = ValidationCache::default();
     cache.revalidate(&ctx, &texts, &BTreeSet::new());
     assert!(!knowledge_warnings(&cache).is_empty(), "the tree is empty");
@@ -280,7 +279,7 @@ fn a_failed_input_discovery_leaves_every_brief_watched() {
     // Not UTF-8: discovery fails reading the brief, which lies outside the plan's own bundle.
     std::fs::write(dir.path().join(SHARED_BRIEF), [0xff, 0xfe, b'\n']).unwrap();
     let ctx = context(&dir);
-    let texts = ctx.extensions().get::<TextStore>().unwrap();
+    let texts = ctx.services().text_store().unwrap();
     let cache = ValidationCache::default();
     cache.revalidate(&ctx, &texts, &BTreeSet::new());
     assert!(
@@ -306,7 +305,7 @@ fn feature_plan_validation_watches_its_own_brief_bundle() {
         (brief.to_str().unwrap(), "# Common\n"),
     ]);
     let ctx = context(&dir);
-    let texts = ctx.extensions().get::<TextStore>().unwrap();
+    let texts = ctx.services().text_store().unwrap();
     let cache = ValidationCache::default();
     cache.revalidate(&ctx, &texts, &BTreeSet::new());
     let inputs = cache.error_counts();

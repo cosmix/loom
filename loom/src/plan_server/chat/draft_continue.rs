@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::dispatch::{bridge, chat_state, launch, take_authoring, ChatOwner, Outcome};
+use super::dispatch::{bridge, launch, take_authoring, ChatOwner, Outcome};
 use super::draft_cmd::{known_draft, writable, SIZE_MISMATCH};
 use super::drafts::{self, Draft, Seed};
 use super::kickoff_cmd::record_owner;
@@ -24,12 +24,13 @@ use crate::planning::guidance::{continuation_message, DraftContinuation};
 /// `continue_kickoff`: start a new kickoff that carries the draft of `session`.
 pub(super) fn resume(ctx: &Arc<PlanContext>, conn: &ConnCtx, session: &str) -> Outcome {
     writable(ctx)?;
-    let (bridge, state) = (bridge(ctx)?, chat_state(ctx)?);
+    let bridge = bridge(ctx)?;
+    let state = ctx.services().chat_state();
     // Read under the start lock, as a discard does: whichever runs second sees the other's work.
     let _starting = state.starting();
-    let draft = known_draft(ctx, &state, session)?;
+    let draft = known_draft(ctx, state, session)?;
     let took = take_authoring(ctx, conn)?;
-    let started = continue_draft(ctx, conn, &bridge, &state, &draft);
+    let started = continue_draft(ctx, conn, &bridge, state, &draft);
     if started.is_err() {
         give_back(ctx, conn, &bridge, took);
     }

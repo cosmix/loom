@@ -180,8 +180,8 @@ fn feature_kickoff_keeps_feature_size() {
 
     assert_eq!(view["shape"]["size"], "feature", "the published view");
     assert_eq!(stored(&f, &s.id)["size"], "feature");
-    let state = f.ctx.extensions().get::<ChatState>().unwrap();
-    let listed = drafts::list(&f.ctx, &state);
+    let state = f.ctx.services().chat_state();
+    let listed = drafts::list(&f.ctx, state);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].size, KickoffSize::Feature, "the draft listing");
 }

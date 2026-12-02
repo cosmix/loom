@@ -56,18 +56,13 @@ impl DashboardRouter {
             .policy
             .origin_allowed(conn.local, peeked, OriginRequirement::Required)
         {
-            fail(&mut stream, 403, "Forbidden", b"origin not allowed");
+            fail(&mut stream, 403, b"origin not allowed");
             return;
         }
         // Held until this subscription ends, so open tabs cannot consume the
         // connection slots ordinary requests need.
         let Some(_slot) = Slot::acquire(conn.limits, Lane::WebSocket) else {
-            fail(
-                &mut stream,
-                503,
-                "Service Unavailable",
-                b"dashboard subscription limit reached",
-            );
+            fail(&mut stream, 503, b"dashboard subscription limit reached");
             return;
         };
         if stream.set_read_timeout(None).is_ok() {

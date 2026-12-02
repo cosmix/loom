@@ -53,18 +53,19 @@ pub fn routes() -> Vec<RouteSpec> {
     ]
 }
 
-/// Build the text store and an empty validation cache into `ctx.extensions()`, start the
-/// validation pass, and register the batch hook that keeps all of it current and tells the
-/// browsers what changed. Runs before `search::install`, which reads the text store.
+/// Install the text store, start the validation pass, and register the batch hook that
+/// keeps the texts and validation cache current and tells browsers what changed. Runs
+/// before `search::install`, which reads the text store.
 pub fn install(ctx: &Arc<PlanContext>) {
     let loaded = TextStore::load(ctx.root(), &ctx.project());
     let texts = Arc::new(loaded.unwrap_or_else(|error| {
         tracing::warn!("file mode could not load the document texts: {error:#}");
         TextStore::default()
     }));
-    ctx.extensions().insert(Arc::clone(&texts));
-    let cache = Arc::new(ValidationCache::default());
-    ctx.extensions().insert(Arc::clone(&cache));
+    if !ctx.services().set_text_store(Arc::clone(&texts)) {
+        return;
+    }
+    let cache = Arc::clone(ctx.services().validation());
     let state = Arc::new(FileMode::new(texts, cache));
     spawn_validation(ctx, &state);
     ctx.on_batch(Box::new(move |ctx, batch| state.follow(ctx, batch)));
@@ -92,10 +93,8 @@ fn tree_route(req: &ApiRequest<'_>) -> ApiResponse {
         Ok(texts) => texts,
         Err(refusal) => return refusal,
     };
-    match req.ctx.extensions().get::<ValidationCache>() {
-        Some(cache) => ApiResponse::json(200, &current_tree(req.ctx, &texts, &cache)),
-        None => ApiResponse::error(500, "internal", "file mode is not installed"),
-    }
+    let cache = req.ctx.services().validation();
+    ApiResponse::json(200, &current_tree(req.ctx, &texts, cache))
 }
 
 /// The tree from the project view, the stored texts and the cached error counts; no file is

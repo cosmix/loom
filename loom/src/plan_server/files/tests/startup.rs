@@ -9,7 +9,6 @@ use std::thread;
 use super::doc::{context, write_files};
 use super::validate::{plan, SELF_DEPENDENCY};
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::files::texts::TextStore;
 use crate::plan_server::files::validate::ValidationCache;
 use crate::plan_server::files::FileMode;
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId, PublicId};
@@ -34,7 +33,7 @@ fn project() -> (tempfile::TempDir, PlanContext) {
 }
 
 fn file_mode(ctx: &PlanContext) -> FileMode {
-    let texts = ctx.extensions().get::<TextStore>().expect("text store");
+    let texts = ctx.services().text_store().expect("text store");
     FileMode::new(texts, Arc::new(ValidationCache::default()))
 }
 
@@ -150,4 +149,13 @@ fn a_stopping_server_ends_the_pass_before_validating_or_publishing() {
     state.validate_all(&ctx);
     assert!(queued(&frames).is_empty());
     assert!(state.cache.error_counts().is_empty());
+}
+
+#[test]
+fn a_refused_install_registers_no_batch_hook() {
+    // `project` already holds a text store, so the install's own is refused.
+    let (_dir, ctx) = project();
+    let ctx = Arc::new(ctx);
+    crate::plan_server::files::install(&ctx);
+    assert!(ctx.batch_hooks().is_empty());
 }

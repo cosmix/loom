@@ -20,7 +20,6 @@ use self::guard::{codex_snapshot, guarded_outcome};
 use self::registry::{
     discard, force_stopped, lock, register, terminate, terminate_all, Job, Jobs, Registry,
 };
-use super::rebuilds::Rebuilds;
 use super::scheduler::SessionSpawner;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::lifecycle::{line, safe};
@@ -163,7 +162,7 @@ impl CodexSummarySpawner {
                 let status = lock(&waiting).wait();
                 let outcome = settle_outcome(&jobs, &root, &id, status, &log);
                 if let Some(ctx) = weak.upgrade() {
-                    if let Some(rebuilds) = ctx.extensions().get::<Rebuilds>() {
+                    if let Some(rebuilds) = ctx.services().rebuilds() {
                         rebuilds.codex_session_ended(&id, &outcome);
                     }
                 }

@@ -8,8 +8,8 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use super::super::guidance::{FixedGuidance, GuidanceProvider};
+use super::super::lock;
 use super::super::tests::{browser, wait_for, wait_until, Fixture};
-use super::super::{lock, ChatState};
 use super::kickoff::{launch, offer};
 use super::{fixture, opening, received_frames, record_guidance, refused};
 use crate::plan_session::bridge::host::LaunchSpec;
@@ -246,7 +246,7 @@ fn team_events_publish_run_documents_replay_on_open_and_clear_with_the_session()
     assert!(!opened
         .iter()
         .any(|frame| { frame["type"] == "kickoff" || frame["type"] == "draft_team" }));
-    let state = f.ctx.extensions().get::<ChatState>().unwrap();
+    let state = f.ctx.services().chat_state();
     assert!(lock(&state.team).is_none());
 }
 
@@ -280,7 +280,7 @@ fn teammates_outside_team_scopes_are_neither_broadcast_nor_replayed() {
             .opened
             .iter()
             .any(|frame| frame["type"] == "draft_team"));
-        let state = f.ctx.extensions().get::<ChatState>().unwrap();
+        let state = f.ctx.services().chat_state();
         assert!(lock(&state.team).is_none());
     }
 }

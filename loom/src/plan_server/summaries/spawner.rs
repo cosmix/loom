@@ -14,7 +14,7 @@ use crate::planning::project::Project;
 use crate::planning::summary::claims::clear_session_claims;
 use crate::planning::summary::store::validate_id;
 
-/// Starts summary sessions through the bridge in `ctx.extensions()`.
+/// Starts summary sessions through the context's session bridge.
 pub struct RealSpawner {
     ctx: Weak<PlanContext>,
 }
@@ -28,7 +28,7 @@ impl RealSpawner {
 
     fn parts(&self) -> anyhow::Result<(Arc<PlanContext>, Arc<Bridge>)> {
         let ctx = self.ctx.upgrade().context("the planning server is gone")?;
-        let bridge = ctx.extensions().get::<Bridge>();
+        let bridge = ctx.services().bridge();
         let bridge = bridge.context("the planning server runs no session bridge")?;
         Ok((ctx, bridge))
     }
@@ -129,7 +129,6 @@ mod tests {
     use super::{batch_feature, summary_feature, RealSpawner, SessionSpawner};
     use crate::plan_server::context::{BindInfo, PlanContext};
     use crate::plan_server::prereq::ReadOnly;
-    use crate::plan_session::bridge::Bridge;
     use crate::planning::project::Project;
     use crate::planning::runtime::runtime_paths_under;
     use crate::planning::watch::OwnWrites;
@@ -171,7 +170,7 @@ mod tests {
             .expect_err("an installed test spawner must not launch the real claude");
 
         assert_eq!(error.to_string(), "no claude binary is configured");
-        let bridge = ctx.extensions().get::<Bridge>().unwrap();
+        let bridge = ctx.services().bridge().unwrap();
         assert!(
             bridge.sessions().is_empty(),
             "no process can be queued to launch"

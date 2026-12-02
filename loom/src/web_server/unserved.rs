@@ -14,7 +14,7 @@ pub(super) fn spawn_connection(mut stream: TcpStream, shared: &Arc<Shared>) {
         return;
     };
     let Some(slot) = Slot::acquire(&shared.limits, Lane::Connection) else {
-        connection::reject_unavailable(&mut stream, b"dashboard connection limit reached");
+        connection::reject_unavailable(&mut stream, b"web server connection limit reached");
         return;
     };
     let thread_shared = Arc::clone(shared);
@@ -25,7 +25,7 @@ pub(super) fn spawn_connection(mut stream: TcpStream, shared: &Arc<Shared>) {
         .name(shared.thread_name.to_owned())
         .spawn(move || serve::handle(stream, &thread_shared, local, slot))
     {
-        tracing::warn!("dashboard could not spawn a connection thread: {error}");
+        tracing::warn!("web server could not spawn a connection thread: {error}");
         if let Some(stream) = fallback.as_mut() {
             answer_unserved(stream);
         }
@@ -36,7 +36,7 @@ pub(super) fn spawn_connection(mut stream: TcpStream, shared: &Arc<Shared>) {
 /// `None` when either step fails, in which case the connection is dropped.
 fn prepare_socket(stream: &TcpStream) -> Option<SocketAddr> {
     if let Err(error) = stream.set_nonblocking(false) {
-        tracing::warn!("dashboard could not configure a client socket: {error}");
+        tracing::warn!("web server could not configure a client socket: {error}");
         return None;
     }
     stream.local_addr().ok()
@@ -46,7 +46,7 @@ fn prepare_socket(stream: &TcpStream) -> Option<SocketAddr> {
 /// it. `connection::reject_unavailable` reads what has already arrived without
 /// waiting and bounds the write, so the accept loop never stalls on the client.
 pub(super) fn answer_unserved(stream: &mut TcpStream) {
-    connection::reject_unavailable(stream, b"dashboard could not serve this connection");
+    connection::reject_unavailable(stream, b"web server could not serve this connection");
 }
 
 #[cfg(test)]

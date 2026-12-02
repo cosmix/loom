@@ -3,6 +3,7 @@
 
 use crate::process::sandbox_probe::skip_without_group_signals;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 use serial_test::serial;
@@ -257,7 +258,7 @@ fn stop_without_a_run_and_confirm_without_a_block_are_refused() {
 const CONFIRM: &str = "/api/pressure/confirm-config";
 
 /// Confirm as `browser`'s request does: through the gate's role check, then the handler.
-fn confirm_through_the_gate(ctx: &PlanContext, browser: &BrowserId) -> (u16, Value) {
+fn confirm_through_the_gate(ctx: &Arc<PlanContext>, browser: &BrowserId) -> (u16, Value) {
     let route = all()
         .into_iter()
         .find(|route| route.path == CONFIRM)

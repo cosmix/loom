@@ -2,6 +2,7 @@
 
 use std::net::TcpStream;
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -23,7 +24,7 @@ const JSON: &str = "application/json";
 
 /// One admitted API request.
 pub struct ApiRequest<'a> {
-    pub ctx: &'a PlanContext,
+    pub ctx: &'a Arc<PlanContext>,
     pub head: &'a RequestHead,
     /// The browser cookie's id. Never put it in a response: it is the browser's secret.
     pub browser: &'a BrowserId,
@@ -128,7 +129,7 @@ pub(crate) fn write_response(
         headers.push(("Set-Cookie", cookie));
     }
     let send_body = head.method != "HEAD";
-    let reason = reason_phrase(status);
+    let reason = crate::web_server::http::reason_phrase(status);
     let written = http::write_response_with_headers(
         stream,
         status,
@@ -140,31 +141,6 @@ pub(crate) fn write_response(
     );
     if let Err(error) = written {
         tracing::debug!("planning response write failed: {error}");
-    }
-}
-
-/// The reason phrase for every status the planning server answers with.
-pub(crate) fn reason_phrase(status: u16) -> &'static str {
-    match status {
-        200 => "OK",
-        201 => "Created",
-        204 => "No Content",
-        302 => "Found",
-        400 => "Bad Request",
-        401 => "Unauthorized",
-        403 => "Forbidden",
-        404 => "Not Found",
-        405 => "Method Not Allowed",
-        409 => "Conflict",
-        411 => "Length Required",
-        413 => "Content Too Large",
-        415 => "Unsupported Media Type",
-        422 => "Unprocessable Content",
-        429 => "Too Many Requests",
-        503 => "Service Unavailable",
-        507 => "Insufficient Storage",
-        _ if status >= 500 => "Internal Server Error",
-        _ => "Unknown",
     }
 }
 
@@ -249,7 +225,8 @@ pub(crate) fn read_body(
 
 #[cfg(test)]
 mod tests {
-    use super::{reason_phrase, QueryParams};
+    use super::QueryParams;
+    use crate::web_server::http::reason_phrase;
 
     #[test]
     fn insufficient_storage_has_its_own_reason_phrase() {

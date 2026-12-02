@@ -10,7 +10,7 @@ pub mod sections;
 pub mod suggest;
 
 mod setup;
-mod state;
+pub(super) mod state;
 mod turn_routes;
 
 pub use routes::{install, routes};

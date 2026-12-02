@@ -17,7 +17,6 @@ use anyhow::Result;
 use chrono::{SecondsFormat, Utc};
 
 use crate::plan_server::wire::summaries::{SummaryTurnCost, TurnCostRow};
-use crate::plan_session::bridge::Bridge;
 use crate::planning::runtime::RuntimePaths;
 use crate::planning::summary::claims::{clear_session_claims, delete_claim, list_claims};
 use crate::planning::summary::cost::estimate::fresh_tokens;
@@ -26,16 +25,7 @@ use crate::planning::summary::store::is_overview;
 
 pub use scan::last_seal_error;
 
-/// Where the summaries a chat turn rebuilt are named: the session bridge (a recorder in tests).
-pub trait RebuildingSink: Send + Sync {
-    fn set_rebuilding(&self, turn: Option<(&str, &str)>, ids: Vec<String>);
-}
-
-impl RebuildingSink for Bridge {
-    fn set_rebuilding(&self, turn: Option<(&str, &str)>, ids: Vec<String>) {
-        Bridge::set_rebuilding(self, turn, ids);
-    }
-}
+type NameRebuilt = dyn Fn(Option<(&str, &str)>, Vec<String>) + Send + Sync;
 
 /// What a stop recorded.
 #[derive(Debug, Default)]
@@ -77,7 +67,7 @@ pub struct Attribution {
     sessions: HashMap<String, Role>,
     /// Source bytes by summary id, recorded on single-summary lines for estimates.
     sizes: BTreeMap<String, u64>,
-    sink: Option<Arc<dyn RebuildingSink>>,
+    sink: Option<Arc<NameRebuilt>>,
 }
 
 impl Attribution {
@@ -92,8 +82,11 @@ impl Attribution {
     }
 
     /// Name rebuilt summaries on chat turns through `sink`.
-    pub fn with_sink(mut self, sink: Arc<dyn RebuildingSink>) -> Self {
-        self.sink = Some(sink);
+    pub fn with_sink(
+        mut self,
+        sink: impl Fn(Option<(&str, &str)>, Vec<String>) + Send + Sync + 'static,
+    ) -> Self {
+        self.sink = Some(Arc::new(sink));
         self
     }
 
@@ -314,7 +307,7 @@ impl Attribution {
             }
         }
         if let Some(sink) = &self.sink {
-            sink.set_rebuilding(Some((session, turn.as_str())), rebuilt.clone());
+            sink(Some((session, turn.as_str())), rebuilt.clone());
         }
         Some(turn.clone())
     }

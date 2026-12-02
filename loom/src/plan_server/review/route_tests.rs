@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use crate::plan_server::authoring::Take;
 use crate::plan_server::files::doc::DONE_NOTICE;
-use crate::plan_server::files::texts::{TextStore, TurnId};
+use crate::plan_server::files::texts::TurnId;
 use crate::plan_server::gate::browser_cookie_name;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::start_with_routes;
@@ -62,11 +62,7 @@ fn take_authoring(server: &RunningServer, cookie: &str) -> Result<()> {
 }
 
 fn pin_turn(dir: &TempDir, server: &RunningServer, path: &str) -> Result<()> {
-    let store = server
-        .ctx
-        .extensions()
-        .get::<TextStore>()
-        .context("text store")?;
+    let store = server.ctx.services().text_store().context("text store")?;
     let key = TurnId("session/turn".to_owned());
     store.begin_turn(&key);
     write(dir, path, END_TEXT)?;

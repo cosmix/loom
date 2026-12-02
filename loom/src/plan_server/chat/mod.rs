@@ -1,6 +1,6 @@
 //! Chat wiring of the planning server: installs the bridge, dispatches browser chat commands and publishes chat frames.
 
-mod background;
+pub(super) mod background;
 mod dispatch;
 mod draft_cmd;
 mod draft_continue;
@@ -40,20 +40,20 @@ pub use drafts::routes;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
 
-use self::guidance::{ChecklistGuidance, GuidanceSlot};
+use self::guidance::GuidanceProvider;
 use self::lease::AuthoringLeases;
 use self::lines::{describe, ended_line, started_line};
 use self::pins::TextPins;
 use super::authoring::{AuthoringEvent, FreeReason};
 use super::context::PlanContext;
-use super::files::texts::TextStore;
 use super::ids::{BrowserId, PublicId};
 use super::lifecycle;
+use super::services::Slot;
 use super::shutdown::ShutdownHook;
 use super::wire::{chat::ChatFrame, message::PlanMessage, team::DraftTeamView};
 use crate::plan_session::bridge::host::SessionHost;
@@ -68,7 +68,8 @@ use crate::planning::runtime::RuntimePaths;
 
 /// What the chat wiring remembers between commands and events.
 #[derive(Default)]
-struct ChatState {
+pub(super) struct ChatState {
+    pub(in crate::plan_server) guidance: Slot<dyn GuidanceProvider>,
     /// The browser that started each authoring chat, by session id (px-state-R02).
     starters: Mutex<HashMap<String, PublicId>>,
     /// The last browser seen holding authoring: the hub addresses the holder by browser.
@@ -120,44 +121,40 @@ impl ChatState {
     }
 }
 
-/// Stops the bridge's driver when the context, which owns this through its extensions, drops.
-struct DriverStop(Arc<AtomicBool>);
-
-impl Drop for DriverStop {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-}
-
 /// Build the bridge over tmux and wire it to the hub, authoring and shutdown.
 pub fn install(ctx: &Arc<PlanContext>) {
-    install_with(ctx, Arc::new(TmuxHost), |_config| {
-        #[cfg(not(test))]
-        {
-            _config.claude_bin = crate::claude::find_claude_path().unwrap_or_default();
-        }
-    });
+    install_with(
+        ctx,
+        Arc::new(TmuxHost),
+        super::guidance::provider(ctx),
+        |_config| {
+            #[cfg(not(test))]
+            {
+                _config.claude_bin = crate::claude::find_claude_path().unwrap_or_default();
+            }
+        },
+    );
 }
 
 /// [`install`] over `host`, with `config_overrides` applied to the bridge's configuration.
 pub(crate) fn install_with(
     ctx: &Arc<PlanContext>,
     host: Arc<dyn SessionHost>,
+    guidance: Arc<dyn GuidanceProvider>,
     config_overrides: impl FnOnce(&mut BridgeConfig),
-) {
-    let slot = Arc::new(GuidanceSlot::new(Arc::new(ChecklistGuidance)));
-    let leases = Arc::new(AuthoringLeases::default());
-    let state = Arc::new(ChatState::default());
-    *lock(&state.returned) = returned::load(ctx);
-    drafts::sweep(ctx);
-    let mut config = bridge_config(ctx, &slot);
+) -> bool {
+    let state = Arc::clone(ctx.services().chat_state());
+    let leases = Arc::clone(ctx.services().leases());
+    state.guidance.set(guidance);
+    let mut config = bridge_config(ctx, &state);
     config_overrides(&mut config);
     let runtime = config.runtime.clone();
     let bridge = Bridge::new(config, host, turn_pins(ctx));
-    ctx.extensions().insert(slot);
-    ctx.extensions().insert(Arc::clone(&leases));
-    ctx.extensions().insert(Arc::clone(&state));
-    ctx.extensions().insert(Arc::clone(&bridge));
+    if !ctx.services().set_bridge(Arc::clone(&bridge)) {
+        return false;
+    }
+    *lock(&state.returned) = returned::load(ctx);
+    drafts::sweep(ctx);
     publish::subscribe(ctx, &bridge, &state);
     returned::follow_holder(ctx);
     open_snapshots(ctx, &bridge, &state);
@@ -174,17 +171,18 @@ pub(crate) fn install_with(
     let stop = Arc::new(AtomicBool::new(false));
     let driver = bridge.run(Arc::clone(&stop));
     ctx.own_worker("chat driver", driver, Some(Arc::clone(&stop)));
-    ctx.extensions().insert(Arc::new(DriverStop(stop)));
+    ctx.services().set_driver_stop(stop);
     spawn_recovery(ctx, &bridge);
+    true
 }
 
-fn bridge_config(ctx: &PlanContext, slot: &Arc<GuidanceSlot>) -> BridgeConfig {
+fn bridge_config(ctx: &PlanContext, state: &Arc<ChatState>) -> BridgeConfig {
     let loom_bin = std::env::current_exe().and_then(|exe| exe.canonicalize());
     let loom_bin = loom_bin.unwrap_or_else(|error| {
         tracing::warn!("chat sessions cannot run their hooks: no loom binary path: {error}");
         PathBuf::new()
     });
-    let slot = Arc::clone(slot);
+    let state = Arc::clone(state);
     BridgeConfig {
         project_root: ctx.root().to_path_buf(),
         runtime: ctx.runtime().clone(),
@@ -194,8 +192,13 @@ fn bridge_config(ctx: &PlanContext, slot: &Arc<GuidanceSlot>) -> BridgeConfig {
         home: std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_default(),
-        // Read when delivered, so a provider set later (plan 8) supplies the text.
-        closing_message: Arc::new(move || slot.get().closing_message()),
+        closing_message: Arc::new(move || {
+            state
+                .guidance
+                .get()
+                .map(|provider| provider.closing_message())
+                .unwrap_or_default()
+        }),
         delivery_timeout: Duration::from_secs(10),
         final_write_bound: Duration::from_secs(600),
         permission_deny_after: Duration::from_secs(3590),
@@ -207,7 +210,7 @@ fn bridge_config(ctx: &PlanContext, slot: &Arc<GuidanceSlot>) -> BridgeConfig {
 
 /// Turn diffs need plan 3's text store; without it turns carry no changed files.
 fn turn_pins(ctx: &Arc<PlanContext>) -> Option<Arc<dyn TurnPins>> {
-    let store = ctx.extensions().get::<TextStore>()?;
+    let store = ctx.services().text_store()?;
     Some(Arc::new(TextPins::new(store, Arc::downgrade(ctx))))
 }
 

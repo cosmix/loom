@@ -140,24 +140,24 @@ fn authorize<'a>(
     // happens to sit above it. Policy-aware so a remote bind's stricter
     // socket-identity check applies here too.
     if !policy.host_allowed(local, head) {
-        fail(stream, 403, "Forbidden", b"host not allowed");
+        fail(stream, 403, b"host not allowed");
         return None;
     }
     let Some(lane) = lane else {
-        fail(stream, 404, "Not Found", b"not found");
+        fail(stream, 404, b"not found");
         return None;
     };
     if !origin_matches_host(head.origin.as_deref(), head.host.as_deref()) {
-        fail(stream, 403, "Forbidden", b"origin not allowed");
+        fail(stream, 403, b"origin not allowed");
         return None;
     }
     if !lane.cookie_matches(head.cookie.as_deref()) {
-        fail(stream, 401, "Unauthorized", b"dashboard token required");
+        fail(stream, 401, b"dashboard token required");
         return None;
     }
     let route = terminal_path(&head.path);
     if route.is_none() {
-        fail(stream, 404, "Not Found", b"not found");
+        fail(stream, 404, b"not found");
     }
     route
 }

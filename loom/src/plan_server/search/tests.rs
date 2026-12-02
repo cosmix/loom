@@ -1,16 +1,13 @@
 //! Search indexing and updates.
 
 use std::fs;
-use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::Arc;
 
 use super::index::{Scope, SearchIndex};
-use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::texts::TextStore;
-use crate::plan_server::prereq::ReadOnly;
 use crate::planning::project::Project;
-use crate::planning::watch::{Batch, OwnWrites};
+use crate::planning::watch::Batch;
 use tempfile::TempDir;
 
 fn write(root: &Path, path: &str, text: &str) {
@@ -157,13 +154,9 @@ fn a_literal_snippet_shows_the_case_sensitive_match_that_was_counted() {
 fn install_without_a_text_store_installs_nothing() {
     let temp = TempDir::new().unwrap();
     write(temp.path(), "doc/product/index.md", "# Demo\n");
-    let local = SocketAddr::from(([127, 0, 0, 1], 0));
-    let read_only = ReadOnly::from_problems(Vec::new());
-    let bind = BindInfo::new(local, "t");
-    let root = temp.path().to_path_buf();
-    let ctx = Arc::new(PlanContext::new(root, read_only, bind, OwnWrites::default()).unwrap());
+    let ctx = PlanContext::for_test(temp.path());
     super::install(&ctx);
-    assert!(ctx.extensions().get::<SearchIndex>().is_none());
+    assert!(ctx.services().search().is_none());
 }
 
 /// A document with one huge line goes through the chunker like any other and stays searchable.
@@ -180,4 +173,15 @@ fn a_document_with_one_huge_line_is_chunked_and_found() {
     let results = index.query("needle", Scope::All);
     assert_eq!(results.hits.len(), 1);
     assert_eq!(results.hits[0].path, "doc/data.json");
+}
+
+#[test]
+fn a_refused_install_registers_no_batch_hook() {
+    let temp = TempDir::new().unwrap();
+    let ctx = PlanContext::for_test(temp.path());
+    crate::plan_server::files::install(&ctx);
+    super::install(&ctx);
+    let hooks = ctx.batch_hooks().len();
+    super::install(&ctx);
+    assert_eq!(ctx.batch_hooks().len(), hooks);
 }

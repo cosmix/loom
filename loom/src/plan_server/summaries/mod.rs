@@ -34,16 +34,7 @@ const TICK: Duration = Duration::from_secs(5);
 /// How often the tick thread looks for the server stopping.
 const TICK_SLICE: Duration = Duration::from_millis(250);
 
-/// Ends the quota poller when the context, which owns this through its extensions, drops.
-struct PollerStop(Arc<AtomicBool>);
-
-impl Drop for PollerStop {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-}
-
-/// Put [`Rebuilds`] into `ctx.extensions()` and feed it: the start-up sweep after the bridge's
+/// Install [`Rebuilds`] and feed it: the start-up sweep after the bridge's
 /// recovery, every summary engine update, the bridge's events, a 5 s tick, the quota poller
 /// and the server's stop. Needs concept mode's `ConceptState` and the chat's `Bridge`, so it
 /// is installed after both.
@@ -53,9 +44,11 @@ impl Drop for PollerStop {
 /// `plan.summary_backend`.
 pub fn install(ctx: &Arc<PlanContext>) {
     let rebuilds = Rebuilds::with_spawner(ctx, Arc::new(BackendSpawner::new(ctx)));
-    ctx.extensions().insert(Arc::clone(&rebuilds));
-    let concept = ctx.extensions().get::<ConceptState>();
-    let bridge = ctx.extensions().get::<Bridge>();
+    if !ctx.services().set_rebuilds(Arc::clone(&rebuilds)) {
+        return;
+    }
+    let concept = ctx.services().concept();
+    let bridge = ctx.services().bridge();
     match (&concept, &bridge) {
         (Some(concept), Some(bridge)) => {
             // Subscribed first: the recovery callback below runs at once when recovery is
@@ -73,7 +66,7 @@ pub fn install(ctx: &Arc<PlanContext>) {
     register_shutdown(ctx, &rebuilds, stop);
 }
 
-/// Start the quota poller detached from the server's stop, and return its stop flag.
+/// Start the quota poller detached from the server's stop if its stop flag can be installed.
 ///
 /// Stop holds the listener until owned work has settled, so a stopped server's state is
 /// final when its address frees. The poller writes only the quota caches (the project's
@@ -85,12 +78,13 @@ pub fn install(ctx: &Arc<PlanContext>) {
 fn start_quota_poller(
     ctx: &Arc<PlanContext>,
     spawn: impl FnOnce(PathBuf, Arc<AtomicBool>) -> JoinHandle<()>,
-) -> Arc<AtomicBool> {
+) -> Option<Arc<AtomicBool>> {
     let stop = Arc::new(AtomicBool::new(false));
+    if !ctx.services().set_poller_stop(Arc::clone(&stop)) {
+        return None;
+    }
     drop(spawn(ctx.runtime().dir.clone(), Arc::clone(&stop)));
-    ctx.extensions()
-        .insert(Arc::new(PollerStop(Arc::clone(&stop))));
-    stop
+    Some(stop)
 }
 
 /// Plan 7's recovery ends the sessions of the last server before this callback runs (at once
@@ -175,21 +169,29 @@ fn run_ticks(ctx: &Weak<PlanContext>, rebuilds: &Weak<Rebuilds>) {
 /// drain ends bridge sessions; this drain also stops the Codex jobs, which the bridge does not
 /// know, and stays until they are gone: up to [`FORCE_AFTER`], then they are forced. The abort
 /// ends that wait and forces them itself, without blocking, since the process exits right after.
-fn register_shutdown(ctx: &Arc<PlanContext>, rebuilds: &Arc<Rebuilds>, stop: Arc<AtomicBool>) {
+fn register_shutdown(
+    ctx: &Arc<PlanContext>,
+    rebuilds: &Arc<Rebuilds>,
+    stop: Option<Arc<AtomicBool>>,
+) {
     let (weak, abort_weak) = (Arc::downgrade(rebuilds), Arc::downgrade(rebuilds));
-    let (abort_stop, aborted) = (Arc::clone(&stop), Arc::new(AtomicBool::new(false)));
+    let (abort_stop, aborted) = (stop.clone(), Arc::new(AtomicBool::new(false)));
     let wait_aborted = Arc::clone(&aborted);
     ctx.shutdown().register(ShutdownHook {
         name: "summaries",
         drain: Box::new(move || {
-            stop.store(true, Ordering::SeqCst);
+            if let Some(stop) = &stop {
+                stop.store(true, Ordering::SeqCst);
+            }
             if let Some(rebuilds) = weak.upgrade() {
                 rebuilds.server_stopping();
                 rebuilds.force_stopped_jobs(FORCE_AFTER, &wait_aborted);
             }
         }),
         abort: Box::new(move || {
-            abort_stop.store(true, Ordering::SeqCst);
+            if let Some(stop) = &abort_stop {
+                stop.store(true, Ordering::SeqCst);
+            }
             aborted.store(true, Ordering::SeqCst);
             if let Some(rebuilds) = abort_weak.upgrade() {
                 rebuilds.force_stopped_jobs(Duration::ZERO, &aborted);

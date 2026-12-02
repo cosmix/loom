@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use loom::plan_check::report::verify_text;
 use loom::plan_server::files::save::{save_document, SaveOutcome, SaveRefusal, SaveRequest};
-use loom::plan_server::files::texts::{TextStore, TurnId};
+use loom::plan_server::files::texts::TurnId;
 use loom::plan_server::ids::BrowserId;
 use loom::plan_server::prereq::ReadOnly;
-use loom::plan_server::search::{Scope, SearchIndex};
+use loom::plan_server::search::Scope;
 use loom::plan_server::{start, RunningServer, ServerOptions};
 use loom::planning::sections::normalized_hash;
 use tempfile::TempDir;
@@ -312,8 +312,8 @@ fn doc_and_diff_routes_refuse_bad_paths() {
 fn search(server: &RunningServer, q: &str, scope: Scope) -> Vec<String> {
     let index = server
         .ctx
-        .extensions()
-        .get::<SearchIndex>()
+        .services()
+        .search()
         .expect("SearchIndex installed");
     index
         .query(q, scope)
@@ -371,8 +371,8 @@ fn end_turn_sees_a_write_made_just_before() {
     let server = serve(&repo);
     let store = server
         .ctx
-        .extensions()
-        .get::<TextStore>()
+        .services()
+        .text_store()
         .expect("TextStore installed");
     let turn = TurnId("t1".to_owned());
     store.begin_turn(&turn);

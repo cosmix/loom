@@ -2,7 +2,7 @@
 //! pass, flattened, broadcast when it changes and replayed to a new tab.
 
 mod groups;
-mod state;
+pub(in crate::plan_server) mod state;
 #[cfg(test)]
 mod tests;
 
@@ -57,9 +57,7 @@ fn view(task: &BackgroundTask, flow: Option<&AgentFlow>) -> BackgroundTaskView {
 
 /// Publish the chat's background frames and run the planner token pass behind them.
 pub(super) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) {
-    let board = Arc::new(Board::default());
-    // The context owns the board; the listener, the hook and the thread hold it weakly.
-    ctx.extensions().insert(Arc::clone(&board));
+    let board = Arc::clone(ctx.services().board());
     follow_bridge(ctx, bridge, &board);
     replay_to_new_tabs(ctx, &board);
     spawn_tokens(ctx, bridge, &board);

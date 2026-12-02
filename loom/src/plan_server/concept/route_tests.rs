@@ -1,14 +1,13 @@
 //! Tests for the concept routes and the engine driver.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use super::engine::ConceptState;
 use super::fixtures::{self, Fixture, ID1};
 use super::page::{load_page, page_key_of, PageContext, PageKey};
 use super::{install, page_keys, routes};
-use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::start_with_routes;
@@ -18,7 +17,7 @@ use crate::plan_server::wire::server::{MissingPrereq, PrereqKind};
 use crate::plan_server::ServerOptions;
 use crate::planning::summary::evaluate::evaluate;
 use crate::planning::summary::store;
-use crate::planning::watch::{Batch, OwnWrites};
+use crate::planning::watch::Batch;
 
 fn served(fixture: &Fixture, read_only: ReadOnly) -> crate::plan_server::RunningServer {
     let options = ServerOptions {
@@ -128,10 +127,7 @@ fn post_refused() {
 }
 
 fn context(fixture: &Fixture) -> Arc<PlanContext> {
-    let local = SocketAddr::from(([127, 0, 0, 1], 0));
-    let bind = BindInfo::new(local, "t");
-    let ctx = PlanContext::new(fixture.root.clone(), open(), bind, OwnWrites::default());
-    Arc::new(ctx.expect("context"))
+    PlanContext::for_test(&fixture.root)
 }
 
 fn edit_batch(ctx: &PlanContext, rel: &str) -> Batch {
@@ -149,7 +145,7 @@ fn delta_once_then_none() {
     fixtures::seal_document(&fixture.root, ID1, &[("Alpha holds.", "a")]);
     let ctx = context(&fixture);
     install(&ctx);
-    let state = ctx.extensions().get::<ConceptState>().expect("state");
+    let state = ctx.services().concept().expect("state");
     let conn = ctx.conn_ctx(BrowserId::mint().expect("browser id"));
     let frames = ctx.hub().register(&conn);
 
@@ -182,7 +178,7 @@ fn resealed_summary_with_unchanged_state_is_in_pages() {
     fixtures::seal_document(&fixture.root, ID1, &[("Alpha holds.", "a")]);
     let ctx = context(&fixture);
     install(&ctx);
-    let state = ctx.extensions().get::<ConceptState>().expect("state");
+    let state = ctx.services().concept().expect("state");
     fixtures::seal_document(&fixture.root, ID1, &[("Alpha still holds.", "a")]);
     let changed = state
         .handle(&ctx, &Batch::default())
@@ -201,7 +197,7 @@ fn subscribe_receives_engine_update() {
     let fixture = fixtures::two_sections();
     let ctx = context(&fixture);
     install(&ctx);
-    let state = ctx.extensions().get::<ConceptState>().expect("state");
+    let state = ctx.services().concept().expect("state");
     let seen = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&seen);
     state.subscribe(Box::new(move |_, update| {
@@ -216,7 +212,7 @@ fn engine_error_keeps_the_previous_evaluation() {
     let fixture = fixtures::two_sections();
     let ctx = context(&fixture);
     install(&ctx);
-    let state = ctx.extensions().get::<ConceptState>().expect("state");
+    let state = ctx.services().concept().expect("state");
     let before = state.latest();
     let result = Err(anyhow::anyhow!("claims unreadable"));
     assert!(state.apply(&ctx, &Batch::default(), result).is_empty());

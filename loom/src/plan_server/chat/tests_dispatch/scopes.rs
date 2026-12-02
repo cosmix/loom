@@ -5,9 +5,9 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use super::super::guidance::{GuidanceProvider, GuidanceSlot};
+use super::super::guidance::GuidanceProvider;
+use super::super::lock;
 use super::super::tests::{browser, wait_for};
-use super::super::{lock, ChatState};
 use super::kickoff::offer;
 use super::ok_result;
 use super::recording::RecordingGuidance;
@@ -44,10 +44,10 @@ fn a_scope_write_failure_refuses_kickoff_and_team_starts() {
         let f = team_fixture();
         let tab = f.connect(&browser());
         f.ctx
-            .extensions()
-            .get::<GuidanceSlot>()
-            .unwrap()
-            .set(Arc::new(ScopeObstacle(RecordingGuidance::default())));
+            .services()
+            .chat_state()
+            .guidance
+            .replace(Arc::new(ScopeObstacle(RecordingGuidance::default())));
 
         let result = f.command(&tab, offer(id, Some("demo")));
 
@@ -55,7 +55,7 @@ fn a_scope_write_failure_refuses_kickoff_and_team_starts() {
         assert!(result["error"].as_str().unwrap().contains("scope.json"));
         assert!(f.bridge.chat_session_id().is_none());
         assert!(f.ctx.authoring().holder().is_none());
-        let state = f.ctx.extensions().get::<ChatState>().unwrap();
+        let state = f.ctx.services().chat_state();
         assert!(lock(&state.team).is_none());
     }
 }
@@ -94,10 +94,10 @@ fn the_team_scope_the_guidance_wrote_is_kept() {
     let documents = vec!["doc/product/demo/section_01.md".into(), ledger.clone()];
     let written = SessionScope::address(documents, ledger).unwrap();
     f.ctx
-        .extensions()
-        .get::<GuidanceSlot>()
-        .unwrap()
-        .set(Arc::new(ScopedGuidance(
+        .services()
+        .chat_state()
+        .guidance
+        .replace(Arc::new(ScopedGuidance(
             RecordingGuidance::default(),
             written.clone(),
         )));
@@ -153,10 +153,10 @@ fn scope_creation_waits_for_the_provider_and_precedes_launch() {
         recording: RecordingGuidance::default(),
     });
     f.ctx
-        .extensions()
-        .get::<GuidanceSlot>()
-        .unwrap()
-        .set(provider.clone());
+        .services()
+        .chat_state()
+        .guidance
+        .replace(provider.clone());
 
     thread::scope(|threads| {
         let starting = threads.spawn(|| f.command(&tab, offer("kickoff-small", None)));

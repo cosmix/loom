@@ -71,12 +71,10 @@ fn dirty_repo() -> (TestRepo, Arc<PlanContext>) {
         .unwrap()
         .with_runtime(runtime),
     );
-    child::install_jobs(&ctx);
-    install(&ctx);
     (repo, ctx)
 }
 
-fn post_body(ctx: &PlanContext, body: Vec<u8>) -> ApiResponse {
+fn post_body(ctx: &Arc<PlanContext>, body: Vec<u8>) -> ApiResponse {
     let head = RequestHead {
         method: "POST".into(),
         path: "/api/run/start".into(),
@@ -107,7 +105,7 @@ fn start_body(extra: Option<(&str, &str)>) -> Vec<u8> {
     serde_json::to_vec(&body).unwrap()
 }
 
-fn assert_start_refused(ctx: &PlanContext, code: &str) {
+fn assert_start_refused(ctx: &Arc<PlanContext>, code: &str) {
     let response = post_body(ctx, start_body(None));
     assert_eq!(response.status, 409);
     let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
@@ -117,7 +115,7 @@ fn assert_start_refused(ctx: &PlanContext, code: &str) {
 #[test]
 fn a_start_while_a_job_runs_is_busy_before_any_state_read() {
     let (_repo, ctx) = dirty_repo();
-    let jobs = child::jobs(&ctx);
+    let jobs = ctx.services().run_jobs();
     let _guard = jobs.begin(RunJob::Commit).unwrap();
 
     assert_start_refused(&ctx, "busy");
@@ -129,7 +127,7 @@ fn a_refused_start_leaves_no_job_active() {
     let (_repo, ctx) = dirty_repo();
 
     assert_start_refused(&ctx, "blocked");
-    assert_eq!(child::jobs(&ctx).current(), None);
+    assert_eq!(ctx.services().run_jobs().current(), None);
 }
 
 #[test]
@@ -141,7 +139,7 @@ fn a_start_naming_a_backend_is_a_client_error_before_any_job_begins() {
     assert_eq!(response.status, 400);
     let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
     assert_eq!(body["error"], "bad_request");
-    assert_eq!(child::jobs(&ctx).current(), None);
+    assert_eq!(ctx.services().run_jobs().current(), None);
     // The jobs guard is free: a valid start gets past the guard to the state check.
     assert_start_refused(&ctx, "blocked");
 }

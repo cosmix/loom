@@ -5,9 +5,8 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use super::super::guidance::{FixedGuidance, GuidanceProvider, GuidanceSlot};
+use super::super::guidance::{FixedGuidance, GuidanceProvider};
 use super::super::tests::{browser, ok_result, start, wait_for, wait_until, Fixture, Tab};
-use super::super::ChatState;
 use super::refused;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
@@ -107,36 +106,14 @@ fn a_start_with_blank_text_and_no_offer_is_refused_and_launches_nothing() {
 }
 
 #[test]
-fn a_start_with_an_id_the_checklist_does_not_offer_is_refused_by_the_provider() {
-    let f = Fixture::new(false);
-    let tab = f.connect(&browser());
-    let offer = "refine:doc/product/index.md";
-    let cmd = ChatCommand::Start {
-        client_id: Some("c1".into()),
-        offer: Some(offer.into()),
-        feature: None,
-        plan: None,
-        text: None,
-        attachments: Vec::new(),
-    };
-
-    let result = f.command(&tab, cmd);
-
-    assert_eq!(
-        result,
-        refused(format!("the step \"{offer}\" is not offered now"))
-    );
-    assert!(f.ctx.authoring().holder().is_none());
-    assert!(f.bridge.chat_session_id().is_none());
-}
-
-#[test]
 fn a_replaced_provider_decides_which_offer_ids_start_a_chat() {
     let f = Fixture::new(false);
     let tab = f.connect(&browser());
-    let slot = f.ctx.extensions().get::<GuidanceSlot>().unwrap();
-    // FixedGuidance accepts every id, as plan 8's provider accepts its own start ids.
-    slot.set(Arc::new(FixedGuidance));
+    f.ctx
+        .services()
+        .chat_state()
+        .guidance
+        .replace(Arc::new(FixedGuidance));
     let offer = "refine:doc/product/index.md";
     let cmd = ChatCommand::Start {
         client_id: Some("c1".into()),
@@ -163,7 +140,7 @@ fn reserve_held(f: &Fixture, other: &Tab) -> (mpsc::Receiver<()>, mpsc::Sender<(
     let guidance = Box::new(move |dir: &SessionDir| {
         entered_tx.send(()).unwrap();
         release_rx.recv().unwrap();
-        let state = ctx.extensions().get::<ChatState>().unwrap();
+        let state = ctx.services().chat_state();
         let id = dir
             .path()
             .file_name()
@@ -240,8 +217,11 @@ fn a_second_start_waits_for_a_refused_start_to_give_authoring_back() {
         release: Mutex::new(Some(release_rx)),
         held: Mutex::default(),
     });
-    let slot = f.ctx.extensions().get::<GuidanceSlot>().unwrap();
-    slot.set(provider.clone());
+    f.ctx
+        .services()
+        .chat_state()
+        .guidance
+        .replace(provider.clone());
     let (done_tx, done) = mpsc::channel();
 
     thread::scope(|scope| {
@@ -349,7 +329,7 @@ fn a_chat_ending_during_a_start_frees_authoring_once_the_start_gives_up() {
     let holder = browser();
     let tab = f.connect(&holder);
     let first = f.start(&tab);
-    let state = f.ctx.extensions().get::<ChatState>().unwrap();
+    let state = f.ctx.services().chat_state();
     let starting = state.starting();
     let ended = f.bridge.end(&first.id, EndMode::Teardown, EndCause::Caller);
     assert!(ended.is_ok(), "{ended:?}");

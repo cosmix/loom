@@ -5,8 +5,8 @@ use std::io::Write;
 
 use serde_json::{json, Value};
 
+use super::super::publish;
 use super::super::tests::{browser, wait_for, wait_until, Fixture, Tab};
-use super::super::{publish, ChatState};
 use super::{fixture, ok_result, opening, received_frames, record_guidance, refused};
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::wire::chat::ChatCommand;
@@ -353,7 +353,7 @@ fn replacing_a_text_item_publishes_the_latest_kickoff_shape() {
     let f = fixture(false);
     let tab = f.connect(&browser());
     let s = ready_proposal(&f, &tab, "kickoff");
-    let state = f.ctx.extensions().get::<ChatState>().unwrap();
+    let state = f.ctx.services().chat_state();
     let turn_id = f
         .bridge
         .chat_snapshot(true)
@@ -370,7 +370,7 @@ fn replacing_a_text_item_publishes_the_latest_kickoff_shape() {
         },
     };
 
-    publish::delta(&f.ctx, &state, &f.bridge, &delta);
+    publish::delta(&f.ctx, state, &f.bridge, &delta);
 
     let frames = received_frames(&f, &tab);
     assert!(frames.iter().any(|frame| {

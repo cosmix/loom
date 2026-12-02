@@ -26,14 +26,17 @@ fn context() -> (TempDir, Arc<PlanContext>) {
     fs::create_dir_all(temp.path().join("doc/product")).unwrap();
     fs::write(temp.path().join("doc/product/index.md"), "# Demo\n").unwrap();
     fs::create_dir_all(temp.path().join(".loom/work")).unwrap();
-    let ctx = PlanContext::new(
-        temp.path().to_path_buf(),
-        ReadOnly::from_problems(vec![]),
-        BindInfo::new("127.0.0.1:7272".parse().unwrap(), "plan-token"),
-        OwnWrites::default(),
-    )
-    .unwrap();
-    (temp, Arc::new(ctx))
+    let ctx = Arc::new(
+        PlanContext::new(
+            temp.path().to_path_buf(),
+            ReadOnly::from_problems(vec![]),
+            BindInfo::new("127.0.0.1:7272".parse().unwrap(), "plan-token"),
+            OwnWrites::default(),
+        )
+        .unwrap(),
+    );
+    install_dashboard(&ctx);
+    (temp, ctx)
 }
 
 fn fake(root: &Path, body: &str) -> std::path::PathBuf {
@@ -69,7 +72,7 @@ fn head() -> RequestHead {
 }
 
 fn request<'a>(
-    ctx: &'a PlanContext,
+    ctx: &'a Arc<PlanContext>,
     head: &'a RequestHead,
     browser: &'a BrowserId,
     public_id: &'a PublicId,
@@ -84,7 +87,7 @@ fn request<'a>(
     }
 }
 
-fn call(ctx: &PlanContext, bin: &Path) -> ApiResponse {
+fn call(ctx: &Arc<PlanContext>, bin: &Path) -> ApiResponse {
     post_dashboard_with_bin(
         &request(ctx, &head(), &BrowserId::mint().unwrap(), &PublicId::mint()),
         bin,
@@ -148,15 +151,8 @@ fn two_calls_reuse_child_and_installation() {
     };
     let (temp, ctx) = context();
     let bin = live_fake(temp.path());
-    install_dashboard(&ctx);
-    let first_state = ctx.extensions().get::<Dashboard>().unwrap();
     assert_eq!(current_url(&ctx), None);
-    install_dashboard(&ctx);
 
-    assert!(Arc::ptr_eq(
-        &first_state,
-        &ctx.extensions().get::<Dashboard>().unwrap()
-    ));
     let first = call(&ctx, &bin);
     let second = call(&ctx, &bin);
 
@@ -311,7 +307,7 @@ fn ssh_hint_uses_dashboard_port_and_is_omitted_locally() {
 }
 
 fn wait_until_child_exits(ctx: &PlanContext) {
-    let dashboard = ctx.extensions().get::<Dashboard>().unwrap();
+    let dashboard = ctx.services().dashboard();
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         let exited = {

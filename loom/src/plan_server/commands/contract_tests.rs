@@ -4,15 +4,14 @@
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::{BrowserId, PublicId};
-use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::request::{ApiRequest, ApiResponse, QueryParams};
 use crate::plan_server::routes::{all_routes, Method, Role, RouteSpec};
-use crate::planning::watch::OwnWrites;
 use crate::web_server::http::parse_head;
 
 const PATH: &str = "/api/session/commands";
@@ -45,7 +44,7 @@ fn commands_route() -> RouteSpec {
     route
 }
 
-fn call(route: &RouteSpec, ctx: &PlanContext, query: &str) -> ApiResponse {
+fn call(route: &RouteSpec, ctx: &Arc<PlanContext>, query: &str) -> ApiResponse {
     let raw = format!("GET {PATH}{query} HTTP/1.1\r\nHost: localhost\r\n\r\n");
     let head = parse_head(raw.as_bytes()).unwrap().unwrap();
     let browser = BrowserId::parse(&"ab".repeat(16)).unwrap();
@@ -82,9 +81,7 @@ fn the_commands_route_answers_loading_for_an_unknown_session() {
     let _home = HomeGuard::set(&temp.path().join("home"));
     let root = temp.path().join("project");
     fs::create_dir_all(root.join("doc/plans")).unwrap();
-    let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
-    let read_only = ReadOnly::from_problems(Vec::new());
-    let ctx = PlanContext::new(root, read_only, bind, OwnWrites::default()).unwrap();
+    let ctx = PlanContext::for_test(&root);
 
     let route = commands_route();
     for query in ["?session=nope", ""] {

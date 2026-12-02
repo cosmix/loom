@@ -24,8 +24,8 @@ use super::{csrf, error_body};
 /// The JSON content type every response on this route carries.
 const JSON: &str = "application/json; charset=utf-8";
 
-/// A refused request: status, reason phrase, and the body to serve.
-struct Rejection(u16, &'static str, String);
+/// A refused request: status and the body to serve.
+struct Rejection(u16, String);
 
 /// Serve `GET`/`HEAD /api/config`.
 ///
@@ -43,11 +43,11 @@ pub(in crate::commands::status::web) fn serve_get(
 ) {
     if !policy.origin_allowed(local, head, OriginRequirement::Optional) {
         let body = error_body("origin not allowed");
-        respond(stream, head, 403, "Forbidden", JSON, body.as_bytes());
+        respond(stream, head, 403, JSON, body.as_bytes());
         return;
     }
     match super::payload(base) {
-        Ok(body) => respond(stream, head, 200, "OK", JSON, body.as_bytes()),
+        Ok(body) => respond(stream, head, 200, JSON, body.as_bytes()),
         Err(error) => {
             // Names absolute config paths, so it is logged rather than served.
             // The served message says which file to look at and where the
@@ -57,14 +57,7 @@ pub(in crate::commands::status::web) fn serve_get(
             let body = error_body(
                 "config unavailable: a config file could not be read; the reason is on the loom status --web terminal",
             );
-            respond(
-                stream,
-                head,
-                500,
-                "Internal Server Error",
-                JSON,
-                body.as_bytes(),
-            );
+            respond(stream, head, 500, JSON, body.as_bytes());
         }
     }
 }
@@ -90,20 +83,19 @@ fn handle_post_with_update(
     conn: &ConnInfo<'_>,
     update: impl FnOnce(&Path, &[u8]) -> (u16, String),
 ) {
-    let (status, reason, body) = match gate(head, conn.policy, conn.local) {
-        Err(Rejection(status, reason, body)) => (status, reason, body),
+    let (status, body) = match gate(head, conn.policy, conn.local) {
+        Err(Rejection(status, body)) => (status, body),
         Ok(length) => match http::read_body(stream, prefix, length, conn.running) {
             Ok(body) if conn.running.load(Ordering::SeqCst) => {
                 // This load admits the mutation. The connection owns its slot
                 // and server resources until update finishes, including when
                 // bounded shutdown reports ShutdownPending to its caller.
-                let (status, body) = update(base, &body);
-                (status, reason_for(status), body)
+                update(base, &body)
             }
-            Ok(_) => (503, "Service Unavailable", error_body("server stopping")),
+            Ok(_) => (503, error_body("server stopping")),
             Err(error) => {
                 tracing::debug!("dashboard could not read a config request body: {error}");
-                (400, "Bad Request", error_body("incomplete request body"))
+                (400, error_body("incomplete request body"))
             }
         },
     };
@@ -113,7 +105,14 @@ fn handle_post_with_update(
     // receive buffer makes Linux answer RST instead of FIN, which discards the
     // response before it arrives.
     drain_pending(stream);
-    let _ = http::write_response(stream, status, reason, JSON, body.as_bytes(), true);
+    let _ = http::write_response(
+        stream,
+        status,
+        http::reason_phrase(status),
+        JSON,
+        body.as_bytes(),
+        true,
+    );
 }
 
 #[cfg(test)]
@@ -123,32 +122,22 @@ mod lifecycle_tests;
 /// Check every gate a write must clear, yielding the body length to read.
 fn gate(head: &RequestHead, policy: &AccessPolicy, local: SocketAddr) -> Result<usize, Rejection> {
     if !policy.origin_allowed(local, head, OriginRequirement::Required) {
-        return Err(Rejection(
-            403,
-            "Forbidden",
-            error_body("origin not allowed"),
-        ));
+        return Err(Rejection(403, error_body("origin not allowed")));
     }
     if !policy.authenticated(head.cookie.as_deref()) {
         return Err(Rejection(
             401,
-            "Unauthorized",
             error_body(
                 "dashboard cookie required: open the tokenized URL printed when the dashboard started",
             ),
         ));
     }
     if !csrf::verify(head.csrf_token.as_deref()) {
-        return Err(Rejection(
-            403,
-            "Forbidden",
-            error_body("csrf token missing or invalid"),
-        ));
+        return Err(Rejection(403, error_body("csrf token missing or invalid")));
     }
     if !is_json(head.content_type.as_deref()) {
         return Err(Rejection(
             415,
-            "Unsupported Media Type",
             error_body("expected Content-Type: application/json"),
         ));
     }
@@ -162,23 +151,17 @@ fn gate(head: &RequestHead, policy: &AccessPolicy, local: SocketAddr) -> Result<
 /// request it cannot honestly read.
 fn length(head: &RequestHead) -> Result<usize, Rejection> {
     let Some(declared) = head.content_length.as_deref() else {
-        return Err(Rejection(
-            411,
-            "Length Required",
-            error_body("Content-Length is required"),
-        ));
+        return Err(Rejection(411, error_body("Content-Length is required")));
     };
     let Some(length) = http::parse_content_length(declared) else {
         return Err(Rejection(
             400,
-            "Bad Request",
             error_body("Content-Length is not a byte count"),
         ));
     };
     if length > http::MAX_BODY_BYTES {
         return Err(Rejection(
             413,
-            "Content Too Large",
             error_body(&format!(
                 "request body exceeds {} bytes",
                 http::MAX_BODY_BYTES
@@ -203,14 +186,4 @@ fn is_json(content_type: Option<&str>) -> bool {
             .trim()
             .eq_ignore_ascii_case("application/json")
     })
-}
-
-/// The reason phrase for a status the update path produced.
-fn reason_for(status: u16) -> &'static str {
-    match status {
-        200 => "OK",
-        400 => "Bad Request",
-        409 => "Conflict",
-        _ => "Internal Server Error",
-    }
 }

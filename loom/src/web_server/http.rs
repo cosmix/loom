@@ -165,6 +165,34 @@ pub fn parse_content_length(raw: &str) -> Option<usize> {
     raw.parse().ok()
 }
 
+/// The standard reason phrase for statuses served by loom.
+pub fn reason_phrase(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        201 => "Created",
+        204 => "No Content",
+        302 => "Found",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        408 => "Request Timeout",
+        409 => "Conflict",
+        411 => "Length Required",
+        413 => "Content Too Large",
+        415 => "Unsupported Media Type",
+        422 => "Unprocessable Content",
+        429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
+        500 => "Internal Server Error",
+        503 => "Service Unavailable",
+        507 => "Insufficient Storage",
+        _ if status >= 500 => "Internal Server Error",
+        _ => "Unknown",
+    }
+}
+
 /// The dashboard's Content-Security-Policy.
 ///
 /// `base-uri`, `form-action` and `frame-ancestors` have no `default-src`
@@ -182,17 +210,20 @@ fn response_head(
     content_type: &str,
     content_length: usize,
     location: Option<&str>,
-    set_cookie: Option<&str>,
+    set_cookies: &[&str],
     extra_headers: &[(&str, &str)],
 ) -> String {
+    let cookies: String = set_cookies
+        .iter()
+        .map(|value| format!("Set-Cookie: {value}\r\n"))
+        .collect();
     let extra: String = extra_headers
         .iter()
         .map(|(name, value)| format!("{name}: {value}\r\n"))
         .collect();
     format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Length: {content_length}\r\nContent-Type: {content_type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: {CONTENT_SECURITY_POLICY}\r\n{}{}{extra}Connection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Length: {content_length}\r\nContent-Type: {content_type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: {CONTENT_SECURITY_POLICY}\r\n{}{cookies}{extra}Connection: close\r\n\r\n",
         location.map(|value| format!("Location: {value}\r\n")).unwrap_or_default(),
-        set_cookie.map(|value| format!("Set-Cookie: {value}\r\n")).unwrap_or_default(),
     )
 }
 
@@ -203,7 +234,7 @@ fn response_head(
 #[cfg(test)]
 pub fn response_bytes(status: u16, reason: &str, content_type: &str, body: &[u8]) -> Vec<u8> {
     let mut bytes =
-        response_head(status, reason, content_type, body.len(), None, None, &[]).into_bytes();
+        response_head(status, reason, content_type, body.len(), None, &[], &[]).into_bytes();
     bytes.extend_from_slice(body);
     bytes
 }
@@ -240,7 +271,7 @@ pub fn write_response_with_headers(
         content_type,
         body.len(),
         None,
-        None,
+        &[],
         extra_headers,
     )
     .into_bytes();
@@ -251,22 +282,22 @@ pub fn write_response_with_headers(
     stream.flush()
 }
 
-/// Drain a peeked request, then redirect while setting an optional cookie and
+/// Drain a peeked request, then redirect while setting the supplied cookies and
 /// any `extra_headers`.
 pub(crate) fn write_redirect(
     stream: &mut TcpStream,
     location: &str,
-    set_cookie: Option<&str>,
+    set_cookies: &[&str],
     extra_headers: &[(&str, &str)],
 ) -> std::io::Result<()> {
     super::connection::drain_pending(stream);
     let bytes = response_head(
         302,
-        "Found",
+        reason_phrase(302),
         "text/plain; charset=utf-8",
         0,
         Some(location),
-        set_cookie,
+        set_cookies,
         extra_headers,
     );
     stream.write_all(bytes.as_bytes())?;

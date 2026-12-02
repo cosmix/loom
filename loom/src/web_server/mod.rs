@@ -19,6 +19,8 @@ pub(crate) mod bootstrap;
 pub(crate) mod connection;
 pub(crate) mod head;
 pub mod http;
+#[cfg(test)]
+mod http_tests;
 pub mod hub;
 pub(crate) mod interfaces;
 pub mod limits;
@@ -29,5 +31,5 @@ pub(crate) mod token;
 mod unserved;
 pub(crate) mod ws;
 
-pub use serve::{serve, ConnInfo, Router, ServeConfig};
+pub use serve::{serve, wake, ConnInfo, Router, ServeConfig};
 pub use shutdown::ShutdownPending;

@@ -3,9 +3,7 @@
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
-use crate::plan_server::summaries::rebuilds::Rebuilds;
 
-use super::engine::ConceptState;
 use super::page::{load_page, PageContext, PageKey};
 
 const PREFIX: &str = "/api/concept/";
@@ -30,7 +28,7 @@ pub(crate) fn page_context(ctx: &PlanContext) -> PageContext {
             .problems()
             .first()
             .map(|problem| problem.message.clone()),
-        rebuilds: ctx.extensions().get::<Rebuilds>(),
+        rebuilds: ctx.services().rebuilds(),
         ..Default::default()
     }
 }
@@ -40,7 +38,7 @@ fn page(req: &ApiRequest<'_>) -> ApiResponse {
     let Some(key) = PageKey::parse(rest) else {
         return ApiResponse::error(400, "bad_page", "not a concept page key");
     };
-    let Some(state) = req.ctx.extensions().get::<ConceptState>() else {
+    let Some(state) = req.ctx.services().concept() else {
         return ApiResponse::error(500, "internal", "concept mode is unavailable");
     };
     let eval = state.latest();

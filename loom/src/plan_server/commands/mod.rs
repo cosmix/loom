@@ -1,7 +1,7 @@
 //! The chat session's command catalogue on the wire: the `GET /api/session/commands` route,
 //! the `commands` frame and the owner of the side process that reads the session's list.
 
-mod owner;
+pub(super) mod owner;
 
 use std::sync::Arc;
 
@@ -37,11 +37,9 @@ pub fn routes() -> Vec<RouteSpec> {
 /// parameter, an unknown session, a session whose list has not arrived). Never a 404: the menu
 /// always has the native rows to show.
 fn commands(req: &ApiRequest<'_>) -> ApiResponse {
-    let catalogue = req.ctx.extensions().get::<Catalogue>();
+    let catalogue = req.ctx.services().catalogue();
     let session = req.query.get("session");
-    let table = catalogue
-        .zip(session)
-        .and_then(|(catalogue, id)| catalogue.table(id));
+    let table = session.and_then(|id| catalogue.table(id));
     let table = table.unwrap_or_else(|| Arc::new(CommandTable::loading()));
     ApiResponse::json(200, &view(&table))
 }
@@ -104,8 +102,7 @@ fn frame(session: &str, table: &CommandTable) -> PlanMessage {
 /// Own the chat session's catalogue: a side process per chat session, its tables published to
 /// the session's gate and to every tab, the latest frame replayed to a new tab.
 pub(crate) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) {
-    let catalogue = Arc::new(Catalogue::new());
-    ctx.extensions().insert(Arc::clone(&catalogue));
+    let catalogue = Arc::clone(ctx.services().catalogue());
     let requests = owner::listen(bridge);
     owner::spawn(ctx, bridge, &catalogue, requests);
     replay_to_new_tabs(ctx, bridge, &catalogue);

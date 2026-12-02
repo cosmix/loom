@@ -55,7 +55,7 @@ pub(super) fn dispatch(
         "POST" if route == Route::Config => {
             config_api::handle_post(stream, head, body_prefix, base, conn)
         }
-        _ => fail(stream, 405, "Method Not Allowed", b"GET required"),
+        _ => fail(stream, 405, b"GET required"),
     }
 }
 
@@ -72,15 +72,8 @@ fn handle_route(
     match route {
         Route::Api => serve_api(stream, head, broadcaster, base, policy, local),
         Route::Config => config_api::serve_get(stream, head, base, policy, local),
-        Route::Asset { body, mime } => respond(stream, head, 200, "OK", mime, body),
-        Route::Missing => respond(
-            stream,
-            head,
-            404,
-            "Not Found",
-            "text/plain; charset=utf-8",
-            b"not found",
-        ),
+        Route::Asset { body, mime } => respond(stream, head, 200, mime, body),
+        Route::Missing => respond(stream, head, 404, "text/plain; charset=utf-8", b"not found"),
         Route::Spa => serve_index(stream, head),
     }
 }
@@ -98,7 +91,6 @@ fn serve_api(
             stream,
             head,
             403,
-            "Forbidden",
             "text/plain; charset=utf-8",
             b"origin not allowed",
         );
@@ -114,7 +106,6 @@ fn serve_api(
             stream,
             head,
             200,
-            "OK",
             "application/json; charset=utf-8",
             frame.as_bytes(),
         ),
@@ -124,7 +115,6 @@ fn serve_api(
                 stream,
                 head,
                 500,
-                "Internal Server Error",
                 "text/plain; charset=utf-8",
                 SNAPSHOT_UNAVAILABLE,
             );
@@ -134,23 +124,16 @@ fn serve_api(
 
 /// The response for the SPA entry page: the embedded page, or a 503 naming
 /// what to build when the bundle is absent.
-pub(super) fn index_response(
-    page: Option<&'static [u8]>,
-) -> (u16, &'static str, &'static str, &'static [u8]) {
-    match page {
-        Some(body) => (200, "OK", "text/html; charset=utf-8", body),
-        None => (
-            503,
-            "Service Unavailable",
-            "text/plain; charset=utf-8",
-            b"dashboard assets are not embedded; build web/dist and rebuild loom",
-        ),
-    }
+pub(super) fn index_response(page: Option<&'static [u8]>) -> (u16, &'static str, &'static [u8]) {
+    assets::page_response(
+        page,
+        "dashboard assets are not embedded; build web/dist and rebuild loom",
+    )
 }
 
 fn serve_index(stream: &mut TcpStream, head: &RequestHead) {
-    let (status, reason, content_type, body) = index_response(assets::index_html());
-    respond(stream, head, status, reason, content_type, body);
+    let (status, content_type, body) = index_response(assets::index_html());
+    respond(stream, head, status, content_type, body);
 }
 
 /// Resolve `path` to an embedded asset, leaving `/` to the SPA branch.

@@ -125,11 +125,9 @@ impl PlanRouter {
                 }
             },
         };
-        let mut headers = vec![REFERRER_POLICY];
-        if let Some(cookie) = &minted {
-            headers.push(("Set-Cookie", cookie.as_str()));
-        }
-        if let Err(error) = http::write_redirect(stream, "/", Some(access.as_str()), &headers) {
+        let mut cookies = vec![access.as_str()];
+        cookies.extend(minted.as_deref());
+        if let Err(error) = http::write_redirect(stream, "/", &cookies, &[REFERRER_POLICY]) {
             tracing::debug!("planning bootstrap redirect failed: {error}");
         }
         true
@@ -154,10 +152,7 @@ impl PlanRouter {
                 None => (404, PLAIN, b"not found".as_slice()),
             }
         } else {
-            match assets::page(APP_PAGE) {
-                Some(body) => (200, "text/html; charset=utf-8", body),
-                None => (503, PLAIN, NOT_EMBEDDED.as_bytes()),
-            }
+            assets::page_response(assets::page(APP_PAGE), NOT_EMBEDDED)
         };
         request::write_response(stream, head, status, mime, body, None);
     }

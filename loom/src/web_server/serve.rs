@@ -2,13 +2,18 @@
 //! anything.
 
 use std::io;
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::os::fd::AsFd;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Result};
+use nix::errno::Errno;
+use nix::poll::{poll, PollFd, PollFlags, PollTimeout};
 
 use super::access::AccessPolicy;
 use super::connection::{fail, PEEK_TIMEOUT, WRITE_TIMEOUT};
@@ -20,6 +25,23 @@ use super::unserved;
 
 /// How long [`serve`] waits, once stopped, for in-flight connections to end.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How long a stop without a wake can leave the accept loop parked.
+pub(super) const ACCEPT_BACKSTOP: Duration = Duration::from_secs(1);
+
+/// Wake the accept loop after clearing its running flag.
+pub fn wake(local: SocketAddr) {
+    let target = match local {
+        SocketAddr::V4(addr) if addr.ip().is_unspecified() => {
+            SocketAddr::from((Ipv4Addr::LOCALHOST, addr.port()))
+        }
+        SocketAddr::V6(addr) if addr.ip().is_unspecified() => {
+            SocketAddr::from((Ipv6Addr::LOCALHOST, addr.port()))
+        }
+        _ => local,
+    };
+    let _ = TcpStream::connect_timeout(&target, ACCEPT_BACKSTOP);
+}
 
 /// What one server answers. [`serve`] calls it only for requests that already
 /// passed the timeout, head and `Host` gates.
@@ -102,11 +124,11 @@ pub fn serve(
         limits: config.limits,
         running,
         thread_name: config.thread_name,
+        #[cfg(test)]
+        idle_returns: AtomicUsize::new(0),
         completion: Completion(Arc::new(AtomicBool::new(false))),
     });
-    while shared.running.load(Ordering::SeqCst) {
-        accept_connection(&shared.listener, &shared);
-    }
+    accept_loop(&shared);
     drain_connections(&shared, local)
 }
 
@@ -120,18 +142,44 @@ pub(super) struct Shared {
     pub(super) limits: Arc<Limits>,
     pub(super) running: Arc<AtomicBool>,
     pub(super) thread_name: &'static str,
+    #[cfg(test)]
+    pub(super) idle_returns: AtomicUsize,
     // Must stay last: completion follows release of the listener and router.
     completion: Completion,
 }
 
-fn accept_connection(listener: &TcpListener, shared: &Arc<Shared>) {
-    match listener.accept() {
+fn accept_loop(shared: &Arc<Shared>) {
+    let mut fds = [PollFd::new(shared.listener.as_fd(), PollFlags::POLLIN)];
+    let timeout = PollTimeout::try_from(ACCEPT_BACKSTOP).expect("accept backstop fits poll");
+    while shared.running.load(Ordering::SeqCst) {
+        let ready = poll(&mut fds, timeout);
+        if !shared.running.load(Ordering::SeqCst) {
+            break;
+        }
+        match ready {
+            Ok(0) | Err(Errno::EINTR) => {}
+            Ok(_) => accept_connection(shared),
+            Err(error) => {
+                tracing::warn!("web server listener poll failed: {error}");
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+}
+
+fn accept_connection(shared: &Arc<Shared>) {
+    let accepted = shared.listener.accept();
+    let running = shared.running.load(Ordering::SeqCst);
+    match accepted {
+        Ok(_) if !running => {}
         Ok((stream, _)) => unserved::spawn_connection(stream, shared),
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-            thread::sleep(Duration::from_millis(50));
+            #[cfg(test)]
+            shared.idle_returns.fetch_add(1, Ordering::Relaxed);
         }
+        Err(_) if !running => {}
         Err(error) => {
-            tracing::warn!("dashboard accept failed: {error}");
+            tracing::warn!("web server accept failed: {error}");
             // A persistent failure (EMFILE) returns at once every time: without a pause this
             // loop spins and floods the log. It is shared by the long-lived planning server.
             thread::sleep(Duration::from_millis(50));
@@ -181,7 +229,7 @@ pub(super) fn handle(mut stream: TcpStream, shared: &Shared, local: SocketAddr, 
         return;
     };
     if !shared.policy.host_allowed(local, &peeked) {
-        fail(&mut stream, 403, "Forbidden", b"host not allowed");
+        fail(&mut stream, 403, b"host not allowed");
         return;
     }
     let conn = ConnInfo {
@@ -194,7 +242,7 @@ pub(super) fn handle(mut stream: TcpStream, shared: &Shared, local: SocketAddr, 
         return;
     };
     let Ok((head, body_prefix)) = http::read_head(&mut stream) else {
-        fail(&mut stream, 400, "Bad Request", b"bad request");
+        fail(&mut stream, 400, b"bad request");
         return;
     };
     if let Err(error) = shared.router.handle(&mut stream, &head, body_prefix, &conn) {

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use super::guidance::{validate_feature, validate_plan, GuidanceSlot};
+use super::guidance::{validate_feature, validate_plan};
 use super::message::{checked, checked_against, Message};
 use super::release::give_back;
 use super::{draft_cmd, draft_continue, fetch_cmd, kickoff_cmd, ChatState};
@@ -191,14 +191,13 @@ fn start(
     let message = typed
         .then(|| checked_against(ctx, &text, inputs, &loading))
         .transpose()?;
-    let (bridge, state) = (bridge(ctx)?, chat_state(ctx)?);
+    let bridge = bridge(ctx)?;
+    let state = ctx.services().chat_state();
     let _starting = state.starting();
     let took = take_authoring(ctx, conn)?;
-    // The offer is the guidance provider's to accept: plan 7's refuses one the checklist
-    // does not offer now, plan 8's also knows its own start ids.
-    let started = launch(ctx, conn, &bridge, &state, offer, message, owner);
+    let started = launch(ctx, conn, &bridge, state, offer, message, owner);
     match &started {
-        Ok(id) => draft.record(ctx, &state, id),
+        Ok(id) => draft.record(ctx, state, id),
         Err(_) => give_back(ctx, conn, &bridge, took),
     }
     started.map(|_| Vec::new())
@@ -213,7 +212,8 @@ fn send(
 ) -> Outcome {
     refuse_new_work(ctx)?;
     let message = checked(ctx, text, inputs)?;
-    let (bridge, state) = (bridge(ctx)?, chat_state(ctx)?);
+    let bridge = bridge(ctx)?;
+    let state = ctx.services().chat_state();
     // Only a send that may start the chat waits behind a start; under the lock the second
     // look sees the chat that start opened. A chat that ends after the first look refuses
     // the send, as one ending during the send does.
@@ -224,13 +224,13 @@ fn send(
         Some(id) => {
             let sent = bridge.send(&id, message.formatted, message.attachments);
             if sent.is_ok() {
-                draft_cmd::on_send(ctx, &state, &id, text);
+                draft_cmd::on_send(ctx, state, &id, text);
             }
             sent.map(|_| Vec::new()).map_err(|error| error.to_string())
         }
         None => {
             let owner = retained_owner(ctx, &bridge);
-            let started = launch(ctx, conn, &bridge, &state, None, Some(message), owner);
+            let started = launch(ctx, conn, &bridge, state, None, Some(message), owner);
             if started.is_err() {
                 give_back(ctx, conn, &bridge, took);
             }
@@ -267,14 +267,14 @@ pub(super) fn launch(
         resume,
     }: ChatOwner,
 ) -> Result<String, String> {
-    let Some(slot) = ctx.extensions().get::<GuidanceSlot>() else {
+    let Some(provider) = state.guidance.get() else {
         return Err(UNAVAILABLE.to_owned());
     };
     // An offer, or the user's own first message (no origin); `start` refuses neither.
     let opening_origin = offer.is_some().then_some(Origin::Offer);
     let extra_env = super::team::extra_env(offer.as_deref(), feature.as_deref())?;
     let first_message = message.map(|message| message.formatted);
-    let (provider, guide_ctx, guide_offer) = (slot.get(), Arc::clone(ctx), offer.clone());
+    let (guide_ctx, guide_offer) = (Arc::clone(ctx), offer.clone());
     let (starter, state) = (conn.public_id.clone(), Arc::clone(state));
     let (session_feature, session_plan) = (feature.clone(), plan.clone());
     let guidance = Box::new(move |dir: &SessionDir| -> anyhow::Result<LaunchGuidance> {
@@ -339,19 +339,11 @@ pub(super) fn take_authoring(ctx: &PlanContext, conn: &ConnCtx) -> Result<bool, 
 }
 
 pub(super) fn remember_holder(ctx: &PlanContext, conn: &ConnCtx) {
-    if let Some(state) = ctx.extensions().get::<ChatState>() {
-        state.remember_holder(&conn.browser);
-    }
+    ctx.services().chat_state().remember_holder(&conn.browser);
 }
 
 pub(super) fn bridge(ctx: &PlanContext) -> Result<Arc<Bridge>, String> {
-    ctx.extensions()
-        .get::<Bridge>()
-        .ok_or_else(|| UNAVAILABLE.to_owned())
-}
-
-pub(super) fn chat_state(ctx: &PlanContext) -> Result<Arc<ChatState>, String> {
-    ctx.extensions()
-        .get::<ChatState>()
+    ctx.services()
+        .bridge()
         .ok_or_else(|| UNAVAILABLE.to_owned())
 }

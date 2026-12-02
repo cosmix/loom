@@ -30,7 +30,7 @@ const STOPPED_FIRST: &str = "loom plan stopped before the commit ran; settle aga
 const PANICKED: &str = "the commit failed unexpectedly; settle again";
 
 /// The queue of one server's settle commits.
-pub(super) struct SettleQueue {
+pub(in crate::plan_server) struct SettleQueue {
     ctx: Weak<PlanContext>,
     /// This server's token, which leads every job id.
     token: String,
@@ -60,7 +60,9 @@ pub(super) fn install(ctx: &Arc<PlanContext>) {
         stop: Arc::new(AtomicBool::new(false)),
         last_job: AtomicU64::new(0),
     });
-    ctx.extensions().insert(Arc::clone(&queue));
+    if !ctx.services().set_settle_queue(Arc::clone(&queue)) {
+        return;
+    }
     let drain = Arc::clone(&queue);
     ctx.shutdown().register(ShutdownHook {
         name: "settle commits",
@@ -71,7 +73,7 @@ pub(super) fn install(ctx: &Arc<PlanContext>) {
 
 /// Queue `job` behind every earlier settle; where its commit stands, for the settle's answer.
 pub(super) fn push(ctx: &PlanContext, job: SettleJob) -> SettleCommitStart {
-    match ctx.extensions().get::<SettleQueue>() {
+    match ctx.services().settle_queue() {
         Some(queue) => queue.push(job),
         None => SettleCommitStart::NotCommitted {
             reason: "the commit worker is not running".to_owned(),

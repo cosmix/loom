@@ -12,7 +12,6 @@ use serial_test::serial;
 use super::fake::{Call, Script};
 use super::{wait_until, Fixture};
 use crate::plan_server::authoring::{Take, GRACE};
-use crate::plan_server::chat::lease::AuthoringLeases;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::pressure::view::HOLDER_AWAY;
 use crate::plan_server::wire::pressure::RunEndKind;
@@ -90,7 +89,7 @@ fn the_starter_keeps_authoring_through_the_chat_end_and_every_step_end() {
     *f.fake.after_ended.lock().unwrap() = Some(Box::new(move |id: &str| {
         let ctx = ctx.upgrade().unwrap();
         let held = ctx.authoring().holder().map(|(holder, _)| holder) == Some(starter.clone());
-        let lease = ctx.extensions().get::<AuthoringLeases>().unwrap().held();
+        let lease = ctx.services().leases().held();
         record.lock().unwrap().push((id.to_owned(), held, lease));
     }));
     f.start(2);
@@ -103,7 +102,7 @@ fn the_starter_keeps_authoring_through_the_chat_end_and_every_step_end() {
         "{seen:?}"
     );
     assert_eq!(f.ctx.authoring().holder(), None);
-    assert!(!f.ctx.extensions().get::<AuthoringLeases>().unwrap().held());
+    assert!(!f.ctx.services().leases().held());
 }
 
 #[test]
