@@ -1,8 +1,11 @@
 use super::*;
+#[cfg(feature = "source-graph")]
 use crate::context::extract::{extract_file, registry};
+#[cfg(feature = "source-graph")]
 use crate::context::graph_store::FileEntry;
 use crate::test_git::{git, TestRepo};
 
+#[cfg(feature = "source-graph")]
 fn extracted(files: &[(&str, &str)]) -> ResolvedGraph {
     let extractors = registry();
     let mut graph = ResolvedGraph::default();
