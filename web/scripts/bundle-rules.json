@@ -11,16 +11,7 @@
       "node_modules/@fontsource-variable/piazzolla/**",
       "src/plan/editor/codemirror.ts"
     ],
-    "forbidText": [
-      "Source Serif 4 Variable",
-      "Literata Variable",
-      "Piazzolla Variable",
-      "data-loom-plan",
-      "loom-plan-name",
-      "/api/share",
-      "plan socket: invalid frame",
-      "cm-editor"
-    ]
+    "forbidModules": ["src/plan/**", "node_modules/@codemirror/**", "node_modules/@lezer/**"]
   },
   "plan.html": {
     "forbidChunks": [
@@ -36,18 +27,22 @@
       "src/plan/trace/coverage-page.tsx",
       "src/plan/trace/findings-page.tsx"
     ],
-    "forbidText": [
-      "xterm-helper-textarea",
-      "terminal-takeover-cue",
-      "Saved terminal history",
-      "cm-editor",
-      "Your kept text",
-      "took authoring. Your text is kept as a draft.",
-      "Delete branches with unmerged commits?",
-      "Could not load pressure options",
-      "Commit or stash the blocking changes first",
-      "No heading matches this filter.",
-      "Commit the changes under doc/ first"
+    "forbidModules": [
+      "node_modules/@xterm/**",
+      "node_modules/@codemirror/**",
+      "node_modules/@lezer/**",
+      "src/components/terminal/terminal-view.tsx",
+      "src/components/terminal/history-labels.ts",
+      "src/plan/editor/codemirror.ts",
+      "src/plan/editor/edit-mode.tsx",
+      "src/plan/editor/edit-panels.tsx",
+      "src/plan/editor/edit-body.tsx",
+      "src/plan/run/handoff-dialogs.tsx",
+      "src/plan/run/run-dialog.tsx",
+      "src/plan/run/abandon-dialog.tsx",
+      "src/plan/chat/pressure/pressure-dialog.tsx",
+      "src/plan/trace/coverage-page.tsx",
+      "src/plan/trace/findings-page.tsx"
     ]
   }
 }

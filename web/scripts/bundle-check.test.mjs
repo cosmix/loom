@@ -4,21 +4,17 @@ import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { checkRules, initialClosure, runBundleCheck, staleSentinels } from "./bundle-check.mjs";
+import { checkRules, initialClosure, runBundleCheck, staleGlobs } from "./bundle-check.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const webDir = resolve(scriptDir, "..");
 const rules = JSON.parse(readFileSync(resolve(scriptDir, "bundle-rules.json"), "utf8"));
-// A sentinel both entries forbid (CodeMirror's `cm-editor`) belongs only in a lazy chunk.
-const indexText = rules["index.html"].forbidText;
-const planText = rules["plan.html"].forbidText;
-const planOnly = indexText.filter((text) => !planText.includes(text));
-const lazyOnly = planText;
 const XTERM = "node_modules/@xterm/xterm/lib/xterm.mjs";
+const PLAN_SHELL = "src/plan/shell.tsx";
+const CM_VIEW = "node_modules/@codemirror/view/dist/index.js";
+const LEZER_COMMON = "node_modules/@lezer/common/dist/index.js";
 
-// Shaped like web/dist/.vite/manifest.json: only entry and dynamic-entry chunks
-// carry `src`; the static chunk both entries import has `file` and nothing to
-// glob against, and the terminal library is reachable only through dynamicImports.
+// The static shared chunk has no `src`. Terminal and editor chunks load dynamically.
 const manifest = {
   "_shared.js": { file: "assets/shared.js", name: "shared", dynamicImports: [XTERM] },
   "index.html": {
@@ -34,29 +30,40 @@ const manifest = {
     src: "plan.html",
     isEntry: true,
     imports: ["_shared.js"],
+    dynamicImports: ["src/plan/editor/edit-mode.tsx"],
   },
   [XTERM]: { file: "assets/xterm.js", name: "xterm", src: XTERM, isDynamicEntry: true },
+  "src/plan/editor/edit-mode.tsx": {
+    file: "assets/edit-mode.js",
+    src: "src/plan/editor/edit-mode.tsx",
+    isDynamicEntry: true,
+  },
 };
-// A healthy bundle: plan code only in plan.js, terminal code only in the dynamic
-// chunk, and the shared chunk holding nothing but a loader reference to it.
+
 const clean = {
-  "assets/shared.js": "react;import(`./xterm.js`)",
-  "assets/index.js": "dashboard",
-  "assets/plan.js": planOnly.join(" "),
-  "assets/xterm.js": lazyOnly.join(" "),
+  "assets/shared.js": ["node_modules/react/index.js"],
+  "assets/index.js": ["src/main.tsx"],
+  "assets/plan.js": [PLAN_SHELL],
+  "assets/xterm.js": [
+    XTERM,
+    "src/components/terminal/terminal-view.tsx",
+    "src/components/terminal/history-labels.ts",
+  ],
+  "assets/edit-mode.js": [
+    CM_VIEW,
+    LEZER_COMMON,
+    "src/plan/editor/codemirror.ts",
+    "src/plan/editor/edit-mode.tsx",
+    "src/plan/editor/edit-panels.tsx",
+    "src/plan/editor/edit-body.tsx",
+    "src/plan/run/handoff-dialogs.tsx",
+    "src/plan/run/run-dialog.tsx",
+    "src/plan/run/abandon-dialog.tsx",
+    "src/plan/chat/pressure/pressure-dialog.tsx",
+    "src/plan/trace/coverage-page.tsx",
+    "src/plan/trace/findings-page.tsx",
+  ],
 };
-const reader = (files) => (file) => {
-  if (!(file in files)) throw new Error(`unexpected read of ${file}`);
-  return files[file];
-};
-const sentinels = Object.entries(rules).flatMap(([entry, entryRules]) =>
-  entryRules.forbidText.map((text) => [entry, text]),
-);
-// The shared chunk sits in both closures, so a sentinel both entries forbid is
-// reported twice there; that table takes the sentinels unique to one entry.
-const ownSentinels = sentinels.filter(
-  ([, text]) => sentinels.filter(([, other]) => other === text).length === 1,
-);
 
 describe("initial closure", () => {
   it("follows static imports, survives cycles, and skips dynamic imports", () => {
@@ -72,41 +79,46 @@ describe("initial closure", () => {
 
 describe("rule checks over a manifest shaped like Vite's", () => {
   it("passes a clean bundle and counts every closure chunk", () => {
-    expect(runBundleCheck(manifest, rules, reader(clean))).toEqual({
+    expect(runBundleCheck(manifest, clean, rules)).toEqual({
       violations: [],
       entries: 2,
       chunks: 4,
     });
   });
 
-  it.each(ownSentinels)(
-    "%s fails when %s sits in the shared chunk of its closure",
-    (entry, text) => {
-      const files = { ...clean, "assets/shared.js": `react;${text}` };
-      expect(runBundleCheck(manifest, rules, reader(files)).violations).toEqual([
-        `${entry}: assets/shared.js matches ${text}`,
-      ]);
-    },
-  );
+  it("reports each forbidden module in a shared chunk for every affected entry", () => {
+    const modules = { ...clean, "assets/shared.js": [PLAN_SHELL, CM_VIEW, LEZER_COMMON] };
+    expect(runBundleCheck(manifest, modules, rules).violations).toEqual([
+      `index.html: assets/shared.js contains ${PLAN_SHELL} (matches src/plan/**)`,
+      `index.html: assets/shared.js contains ${CM_VIEW} (matches node_modules/@codemirror/**)`,
+      `index.html: assets/shared.js contains ${LEZER_COMMON} (matches node_modules/@lezer/**)`,
+      `plan.html: assets/shared.js contains ${CM_VIEW} (matches node_modules/@codemirror/**)`,
+      `plan.html: assets/shared.js contains ${LEZER_COMMON} (matches node_modules/@lezer/**)`,
+    ]);
+  });
 
-  it.each(sentinels)("%s fails when %s is merged into its entry chunk", (entry, text) => {
-    const file = manifest[entry].file;
-    const files = { ...clean, [file]: `${clean[file]};${text}` };
-    expect(runBundleCheck(manifest, rules, reader(files)).violations).toEqual([
-      `${entry}: ${file} matches ${text}`,
+  it.each(
+    Object.entries(rules).flatMap(([entry, { forbidModules }]) =>
+      forbidModules.map((glob) => [entry, glob]),
+    ),
+  )("%s fails when a module matching %s is merged into its entry chunk", (entry, glob) => {
+    const { file } = manifest[entry];
+    const id = glob.replace("**", "pkg/index.js");
+    const modules = { ...clean, [file]: [...clean[file], id] };
+    expect(runBundleCheck(manifest, modules, rules).violations).toEqual([
+      `${entry}: ${file} contains ${id} (matches ${glob})`,
     ]);
   });
 
   it("flags a forbidden chunk glob on a statically imported dynamic entry", () => {
     const plan = { ...manifest["plan.html"], imports: ["_shared.js", XTERM] };
     const chunks = initialClosure({ ...manifest, "plan.html": plan }, "plan.html");
-    expect(checkRules("plan.html", chunks, rules["plan.html"], () => "")).toEqual([
+    const modules = { ...clean, "assets/xterm.js": [] };
+    expect(checkRules("plan.html", chunks, rules["plan.html"], modules)).toEqual([
       "plan.html: assets/xterm.js matches node_modules/@xterm/**",
     ]);
   });
 
-  // The editor chunks come from manualChunks groups: no manifest `src`, so only their `file`
-  // can name them.
   it.each([
     ["index.html", "assets/cm-view.js"],
     ["index.html", "assets/cm-lang.js"],
@@ -119,56 +131,67 @@ describe("rule checks over a manifest shaped like Vite's", () => {
       "_editor.js": { file, name: "editor" },
       [entry]: { ...manifest[entry], imports },
     };
-    const files = { ...clean, [file]: "editor" };
-    expect(runBundleCheck(withEditor, rules, reader(files)).violations).toEqual([
+    const modules = { ...clean, [file]: [] };
+    expect(runBundleCheck(withEditor, modules, rules).violations).toEqual([
       `${entry}: ${file} matches ${file}`,
     ]);
   });
 
-  it("reads only JavaScript chunks", () => {
+  it("requires module manifest records only for JavaScript chunks", () => {
     const chunks = [{ file: "assets/index.js" }, { file: "assets/style.css" }];
-    const read = reader({ "assets/index.js": "dashboard" });
-    expect(checkRules("index.html", chunks, rules["index.html"], read)).toEqual([]);
+    expect(checkRules("index.html", chunks, rules["index.html"], clean)).toEqual([]);
+  });
+
+  it("flags every entry whose closure reaches an unrecorded JavaScript chunk", () => {
+    const { "assets/shared.js": _shared, ...modules } = clean;
+    expect(runBundleCheck(manifest, modules, rules).violations).toEqual([
+      "index.html: modules.json has no entry for assets/shared.js",
+      "plan.html: modules.json has no entry for assets/shared.js",
+    ]);
   });
 });
 
 describe("the check cannot pass vacuously", () => {
   it("fails when an entry is missing from the manifest", () => {
     const { "plan.html": _plan, ...withoutPlan } = manifest;
-    expect(() => runBundleCheck(withoutPlan, rules, reader(clean))).toThrow(
-      /missing chunk: plan.html/,
-    );
+    expect(() => runBundleCheck(withoutPlan, clean, rules)).toThrow(/missing chunk: plan.html/);
   });
 
-  it("fails when the rules list no entries or an entry has no sentinel", () => {
-    expect(() => runBundleCheck(manifest, {}, reader(clean))).toThrow(/no entries/);
-    const noSentinel = { "index.html": { forbidChunks: ["src/plan/**"], forbidText: [] } };
-    expect(() => runBundleCheck(manifest, noSentinel, reader(clean))).toThrow(
-      /forbidText sentinel/,
-    );
+  it("fails when the rules list no entries", () => {
+    expect(() => runBundleCheck(manifest, clean, {})).toThrow(/no entries/);
   });
+
+  it.each([{ forbidChunks: ["src/plan/**"] }, { forbidModules: [] }])(
+    "fails when an entry has no module globs (%j)",
+    (entryRules) => {
+      expect(() => runBundleCheck(manifest, clean, { "index.html": entryRules })).toThrow(
+        /needs a forbidModules glob/,
+      );
+    },
+  );
 
   it("fails when an entry's closure holds no JavaScript chunk", () => {
-    const styleOnly = { "index.html": { file: "assets/index.css" } };
-    expect(() => runBundleCheck(styleOnly, rules, reader(clean))).toThrow(/no JavaScript chunk/);
+    const styleOnly = { ...manifest, "index.html": { file: "assets/index.css" } };
+    expect(() => runBundleCheck(styleOnly, clean, rules)).toThrow(/no JavaScript chunk/);
   });
 
-  it("fails when a sentinel occurs in no chunk", () => {
-    const files = { ...clean, "assets/plan.js": planOnly.slice(1).join(" ") };
-    expect(staleSentinels(manifest, rules, reader(files))).toEqual([
-      `index.html: sentinel ${planOnly[0]} occurs in no chunk`,
-    ]);
-    expect(runBundleCheck(manifest, rules, reader(files)).violations).toHaveLength(1);
+  it("reports a module glob that matches no module in any chunk", () => {
+    const glob = "src/plan/trace/findings-page.tsx";
+    const modules = {
+      ...clean,
+      "assets/edit-mode.js": clean["assets/edit-mode.js"].filter((id) => id !== glob),
+    };
+    expect(staleGlobs(modules, rules)).toEqual([`plan.html: glob ${glob} matches no module`]);
+    expect(runBundleCheck(manifest, modules, rules).violations).toHaveLength(1);
   });
 });
 
 describe("bundle-check CLI", () => {
-  function writeDist(files) {
+  function writeDist(modules, chunks = manifest) {
     const dist = mkdtempSync(resolve(tmpdir(), "bundle-check-"));
     mkdirSync(resolve(dist, ".vite"));
-    mkdirSync(resolve(dist, "assets"));
-    writeFileSync(resolve(dist, ".vite/manifest.json"), JSON.stringify(manifest));
-    for (const [file, text] of Object.entries(files)) writeFileSync(resolve(dist, file), text);
+    writeFileSync(resolve(dist, ".vite/manifest.json"), JSON.stringify(chunks));
+    if (modules) writeFileSync(resolve(dist, ".vite/modules.json"), JSON.stringify(modules));
     return dist;
   }
   const run = (dist, cwd) =>
@@ -179,7 +202,6 @@ describe("bundle-check CLI", () => {
     });
   const outcome = ({ status, stdout, stderr }) => ({ status, stdout, stderr });
 
-  // No override: a sentinel that occurs in no chunk of the real build must fail here.
   it.skipIf(!existsSync(resolve(webDir, "dist/.vite/manifest.json")))(
     "passes against the committed dist",
     () => {
@@ -207,24 +229,36 @@ describe("bundle-check CLI", () => {
   });
 
   it("exits 1 and names the chunk when plan code leaks into the shared chunk", () => {
-    const dist = writeDist({ ...clean, "assets/shared.js": `react;${planOnly[1]}` });
+    const dist = writeDist({ ...clean, "assets/shared.js": [PLAN_SHELL] });
     try {
       const result = run(dist, webDir);
       expect(result.status).toBe(1);
       expect(result.stdout).toBe("");
-      expect(result.stderr).toBe(`index.html: assets/shared.js matches ${planOnly[1]}\n`);
+      expect(result.stderr).toBe(
+        `index.html: assets/shared.js contains ${PLAN_SHELL} (matches src/plan/**)\n`,
+      );
     } finally {
       rmSync(dist, { recursive: true, force: true });
     }
   });
 
   it("exits 1 when an entry is missing from the manifest", () => {
-    const dist = writeDist(clean);
-    writeFileSync(resolve(dist, ".vite/manifest.json"), JSON.stringify({}));
+    const dist = writeDist(clean, {});
     try {
       const result = run(dist, webDir);
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("manifest is missing chunk: index.html");
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+
+  it("exits 1 when modules.json is missing", () => {
+    const dist = writeDist(null);
+    try {
+      const result = run(dist, webDir);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(resolve(dist, ".vite/modules.json"));
     } finally {
       rmSync(dist, { recursive: true, force: true });
     }

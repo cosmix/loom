@@ -38,14 +38,11 @@ function globRegex(glob) {
 
 const SCRIPT = /\.m?js$/;
 
-// Vite writes `src` only for entry and dynamic-entry chunks. A static chunk
-// shared by two entries (for example `_help-shortcuts.js`) has just `file`, so
-// `forbidChunks` cannot see code that was merged into one. The `forbidText`
-// sentinels are the guard for that code: strings that survive minification and
-// occur only in the code an entry must not carry.
-export function checkRules(entry, chunks, rules, readChunk) {
-  if ((rules.forbidText ?? []).length === 0) {
-    throw new Error(`${entry}: needs a forbidText sentinel (forbidChunks misses shared chunks)`);
+// Vite writes `src` only for entry and dynamic-entry chunks. Module globs
+// also guard code that gets merged into shared chunks.
+export function checkRules(entry, chunks, rules, modules) {
+  if ((rules.forbidModules ?? []).length === 0) {
+    throw new Error(`${entry}: needs a forbidModules glob`);
   }
   const scripts = chunks.filter((chunk) => SCRIPT.test(chunk.file));
   if (scripts.length === 0) throw new Error(`${entry}: no JavaScript chunk in its closure`);
@@ -59,32 +56,38 @@ export function checkRules(entry, chunks, rules, readChunk) {
     }
   }
   for (const chunk of scripts) {
-    const text = readChunk(chunk.file);
-    for (const rule of rules.forbidText) {
-      if (text.includes(rule)) violations.push(`${entry}: ${chunk.file} matches ${rule}`);
+    const ids = modules[chunk.file];
+    if (!ids) {
+      violations.push(`${entry}: modules.json has no entry for ${chunk.file}`);
+      continue;
+    }
+    for (const glob of rules.forbidModules) {
+      const pattern = globRegex(glob);
+      for (const id of ids) {
+        if (pattern.test(id)) {
+          violations.push(`${entry}: ${chunk.file} contains ${id} (matches ${glob})`);
+        }
+      }
     }
   }
   return violations;
 }
 
-// A sentinel found in no chunk guards nothing: the string was renamed or the
-// code was removed, and the check would pass for any bundle.
-export function staleSentinels(manifest, rules, readChunk) {
-  const texts = Object.values(manifest)
-    .filter((chunk) => SCRIPT.test(chunk.file))
-    .map((chunk) => readChunk(chunk.file));
+export function staleGlobs(modules, rules) {
+  const ids = Object.values(modules).flat();
   const stale = [];
   for (const [entry, entryRules] of Object.entries(rules)) {
-    for (const rule of entryRules.forbidText ?? []) {
-      if (!texts.some((text) => text.includes(rule))) {
-        stale.push(`${entry}: sentinel ${rule} occurs in no chunk`);
+    for (const glob of entryRules.forbidModules) {
+      const pattern = globRegex(glob);
+      if (!ids.some((id) => pattern.test(id))) {
+        stale.push(`${entry}: glob ${glob} matches no module`);
       }
     }
   }
   return stale;
 }
 
-export function runBundleCheck(manifest, rules, readChunk) {
+export function runBundleCheck(manifest, modules, rules) {
   const entries = Object.entries(rules);
   if (entries.length === 0) throw new Error("bundle-rules.json lists no entries");
   const violations = [];
@@ -92,9 +95,9 @@ export function runBundleCheck(manifest, rules, readChunk) {
   for (const [entry, entryRules] of entries) {
     const chunks = initialClosure(manifest, entry);
     chunkCount += chunks.length;
-    violations.push(...checkRules(entry, chunks, entryRules, readChunk));
+    violations.push(...checkRules(entry, chunks, entryRules, modules));
   }
-  violations.push(...staleSentinels(manifest, rules, readChunk));
+  violations.push(...staleGlobs(modules, rules));
   return { violations, entries: entries.length, chunks: chunkCount };
 }
 
@@ -103,10 +106,16 @@ function main() {
     ? resolve(process.env.LOOM_BUNDLE_CHECK_DIST)
     : resolve(scriptDir, "../dist");
   const manifest = JSON.parse(readFileSync(resolve(dist, ".vite/manifest.json"), "utf8"));
+  const modulesPath = resolve(dist, ".vite/modules.json");
+  let modules;
+  try {
+    modules = JSON.parse(readFileSync(modulesPath, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    throw new Error(`${modulesPath} is missing; run bun run build`);
+  }
   const rules = JSON.parse(readFileSync(resolve(scriptDir, "bundle-rules.json"), "utf8"));
-  const { violations, entries, chunks } = runBundleCheck(manifest, rules, (file) =>
-    readFileSync(resolve(dist, file), "utf8"),
-  );
+  const { violations, entries, chunks } = runBundleCheck(manifest, modules, rules);
   if (violations.length) {
     for (const violation of violations) console.error(violation);
     process.exitCode = 1;
