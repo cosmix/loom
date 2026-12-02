@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: ad193490a12b stub c82c00632c35
+Settled: 5046c55d7f9e stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -95,6 +95,7 @@ A hosted planner's settings, each given by flag where one exists or in the confi
 | Feature creators | Optional. The provider group or claim whose holders may create features. When unset, everyone the provider admits may create features ([section 02](section_02.md#creating-a-feature)). |
 | Default owner | Optional. The stable identifier of the person who owns every feature that has no owner, such as one already in the repository when the planner first starts, or one that arrives through git ([section 02](section_02.md#creating-a-feature)). The same person, among others, may take ownership of a possibly orphaned feature ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
 | Orphan period | Optional, 90 days by default. How long none of a feature's owners may sign in before the feature is marked possibly orphaned ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
+| Version pause | Optional, 45 seconds by default. How long nobody may edit a document before the planner makes a version of it ([section 07](section_07.md#when-a-version-is-made)). |
 | Claude turns at once | Optional. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
 | Web fetch rules | Optional. The planner-wide fetch policy and the hosts every session may fetch without asking (below, [Planner settings](#planner-settings)). |
 
