@@ -16,10 +16,10 @@ use super::environment::{
 };
 use super::mounts::{self, codex_package, CodexPackage};
 use super::{tmpdir, BoundarySpec, SpawnedBoundary, BOUNDARY_TMPDIR};
+use crate::os_confine::bwrap;
+use crate::os_confine::roots::{self, EnvView, ReadRoots};
+use crate::os_confine::scratch::CargoScratch;
 use crate::stage_cache::{host_env_from, seed_read_roots, toolchain_read_roots, StageCache};
-use crate::verify::criteria::{
-    bind_read_roots, bubblewrap, read_roots, CargoScratch, NetworkAccess,
-};
 
 /// Where the proxy socket directory is mounted inside the boundary: on the
 /// read-only root, so no sandboxed command can rename it or an ancestor and
@@ -180,11 +180,13 @@ pub(super) fn command(
         .and_then(|package| package.helper_dir.as_deref());
     refuse_exposed_tmpdir(plan, host)?;
     let env = environment(host, plan.launch.is_some(), codex_path);
-    // `read_roots` and the Cargo scratch read the environment from a command.
+    // The read roots and the Cargo scratch read the environment from a command.
     let mut probe = Command::new(&plan.program);
     probe.env_clear().envs(env.iter().map(|(k, v)| (k, v)));
+    // Discovered once; every step below that needs the roots takes this list.
+    let roots = ReadRoots::for_command(&EnvView::from_command(&probe));
     // Without `--size` support the native lane is not qualified (`probe.rs`).
-    let mut command = bubblewrap(NetworkAccess::Denied, Some(TMPFS_BYTES))?;
+    let mut command = bwrap::base(false, Some(TMPFS_BYTES))?;
     // The only writable temporary directory, on the private `/tmp` tmpfs.
     // `/tmp` itself stays outside the Codex turn policy's writable roots, so a
     // sandboxed command cannot rename anything bound below it.
@@ -197,22 +199,21 @@ pub(super) fn command(
     // Private to this boundary: its commands may write the Cargo home.
     let scratch = CargoScratch::prepare_private(&scratch_env, &plan.worktree)?;
     command.arg("--info-fd").arg(info_fd.to_string());
-    bind_read_roots(&mut command, &probe, &scratch);
+    bwrap::bind_read_roots(&mut command, roots.roots(), scratch.cargo_mount());
     if let Some(home) = scratch.linked_cargo_home() {
-        command.arg("--bind").arg(home).arg(home);
+        bwrap::bind(&mut command, home);
         command.env("CARGO_HOME", home);
     }
-    bind_stage_cache(&mut command, plan, &probe, &env, host, &scratch)?;
+    bind_stage_cache(&mut command, plan, &roots, &env, host, &scratch)?;
     mounts::worktree(&mut command, &plan.worktree, plan.codex_home.is_some())?;
     if let Some(codex_home) = &plan.codex_home {
-        bind_codex_home(&mut command, plan, codex_home, &probe)?;
+        bind_codex_home(&mut command, plan, codex_home, &roots)?;
     }
     if let Some(launch) = &plan.launch {
         bind_launch(&mut command, &launch.loom_program, &launch.proxy_dir);
     }
     command.arg("--chdir").arg(&plan.worktree);
-    command.args(["--remount-ro", "/", "--"]);
-    command.arg(&plan.program).args(&plan.args);
+    bwrap::finish(&mut command, &plan.program, &plan.args);
     tmpdir::refuse_mount_targets(&command)?;
     Ok((command, scratch))
 }
@@ -223,9 +224,9 @@ fn bind_codex_home(
     command: &mut Command,
     plan: &Plan,
     codex_home: &Path,
-    probe: &Command,
+    roots: &ReadRoots,
 ) -> Result<()> {
-    let roots = read_roots(probe);
+    let roots = roots.roots();
     let package_root = plan
         .package
         .as_ref()
@@ -243,7 +244,7 @@ fn bind_codex_home(
 fn bind_stage_cache(
     command: &mut Command,
     plan: &Plan,
-    probe: &Command,
+    installed: &ReadRoots,
     env: &[(OsString, OsString)],
     host: &[(OsString, OsString)],
     scratch: &CargoScratch,
@@ -252,7 +253,6 @@ fn bind_stage_cache(
         return Ok(());
     };
     let canonical_root = cache.ensure()?;
-    let installed = read_roots(probe);
     let writable: Vec<&Path> = [canonical_root.as_path(), plan.worktree.as_path()]
         .into_iter()
         .chain(plan.codex_home.as_deref())
@@ -265,7 +265,7 @@ fn bind_stage_cache(
         cache.root(),
         &canonical_root,
         &plan.worktree,
-        &installed,
+        installed.roots(),
         host_roots,
     ));
     Ok(())
@@ -289,7 +289,7 @@ fn stage_cache_args(
     for host_root in host_roots {
         let overlaps = writable
             .iter()
-            .any(|path| host_root.starts_with(path) || path.starts_with(&host_root));
+            .any(|path| roots::overlaps(&host_root, path));
         let covered = installed.iter().any(|read| host_root.starts_with(read));
         if !overlaps && !covered && !bound.contains(&host_root) {
             args.extend([

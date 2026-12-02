@@ -1,13 +1,44 @@
 //! Unit tests for `session_settings/contents.rs`: what a capsule carries over
 //! from the checkout's own settings.
 
-use super::tests_contents::{build, sandbox, strings};
+use std::path::Path;
+
+use super::contents::{capsule_settings, CapsuleInputs};
+use super::tests_contents::{build, denies, sandbox, strings, HOOKS_DIR};
 use crate::models::session::SessionType;
 use crate::sandbox::MergedSandboxConfig;
 use serde_json::{json, Value};
 
 fn stage_with_checkout(config: &MergedSandboxConfig, checkout: &Value, rooted: bool) -> Value {
     build(SessionType::Stage, config, &[], Some(checkout), rooted)
+}
+
+#[test]
+fn a_checkout_path_holding_rule_syntax_refuses_the_capsule() {
+    let error = capsule_settings(&CapsuleInputs {
+        kind: SessionType::Stage,
+        sandbox: &sandbox(false),
+        worktree_rooted: true,
+        cwd: Path::new("/repo/.worktrees/s1"),
+        state_root: Path::new("/repo/.loom/work"),
+        repo_root: Path::new("/repo (copy)"),
+        hooks_dir: Path::new(HOOKS_DIR),
+        scratch_dir: Path::new("/scratch/session-1"),
+        approved: &[],
+        checkout_settings: None,
+        denies: &denies(true, false),
+        python3: None,
+        python_hooks: &[],
+        hidden_sockets: &[],
+        workflow_licensed: false,
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("/repo (copy)"), "{error}");
+    assert!(
+        error.contains("holds permission-rule syntax characters"),
+        "{error}"
+    );
 }
 
 #[test]

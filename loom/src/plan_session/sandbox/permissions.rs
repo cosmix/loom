@@ -28,6 +28,7 @@ use crate::plan_session::kind::SessionKind;
 use crate::plan_session::scope::SessionScope;
 use crate::planning::paths::LockReason;
 use crate::planning::slug::plan_slug;
+use crate::sandbox::settings::emit::{abs_rule, command_hook, hook_entry, rule_syntax_chars};
 
 pub(super) const ASK_USER_QUESTION: &str = "AskUserQuestion";
 /// Tools that address another local Claude Code session, a self-approval route; pressure and
@@ -59,8 +60,6 @@ const AUTHORING_DOC_WRITER_BASH: [&str; 2] = [KNOWLEDGE_BASH, SUMMARY_BASH];
 /// Directories under `doc/` the authoring per-directory allow skips: `loom` is never allowed,
 /// `product` and `plans` have their own rules.
 const NOT_PER_DIR: [&str; 3] = ["loom", "product", "plans"];
-/// Characters a permission-rule path treats as pattern syntax or rule delimiters.
-const RULE_SYNTAX: [char; 10] = ['*', '?', '[', ']', '{', '}', '(', ')', '\\', '!'];
 
 /// The tool denies of a kind: the stage capsule's (`SESSION_TOOL_DENIES`), `Workflow`,
 /// and, when `peer_tools`, `SendMessage` and `ListAgents`.
@@ -85,7 +84,7 @@ pub fn permission_mode(kind: &SessionKind) -> &'static str {
 pub(super) fn permissions(build: &Build<'_>) -> Result<Value> {
     let (allow, ask, deny) = match &build.target {
         Target::Authoring => authoring(build)?,
-        Target::Summary => summary(build),
+        Target::Summary => summary(build)?,
         Target::Pressure { plan, bundle } => pressure(build, plan, bundle)?,
     };
     Ok(json!({
@@ -102,21 +101,21 @@ type Rules = (Vec<String>, Vec<String>, Vec<String>);
 fn authoring(build: &Build<'_>) -> Result<Rules> {
     let doc = build.inputs.project_root.join("doc");
     let mut allow = vec![
-        path_rule("Edit", &doc.join("product"), "/**"),
-        path_rule("Edit", &doc.join("plans"), "/**"),
+        abs_rule("Edit", &doc.join("product"), "/**")?,
+        abs_rule("Edit", &doc.join("plans"), "/**")?,
     ];
     for dir in doc_entries(build, EntryKind::Directory)? {
         if !NOT_PER_DIR.contains(&dir.as_str()) {
-            allow.push(path_rule("Edit", &doc.join(dir), "/**"));
+            allow.push(abs_rule("Edit", &doc.join(dir), "/**")?);
         }
     }
     // Each top-level file by its literal path: `Edit` paths match with gitignore semantics, so
     // `doc/*` would match the directory `doc/loom` and so everything beneath it. A file created
     // later matches no rule: it reaches the classifier, and the guard decides it.
     for file in doc_entries(build, EntryKind::File)? {
-        allow.push(path_rule("Edit", &doc.join(file), ""));
+        allow.push(abs_rule("Edit", &doc.join(file), "")?);
     }
-    allow.extend(runtime_rules(build));
+    allow.extend(runtime_rules(build)?);
     let mut ask = vec![WEB_FETCH.to_owned()];
     match build.scope {
         SessionScope::Open => allow.extend(AUTHORING_DOC_WRITER_BASH.map(String::from)),
@@ -137,12 +136,12 @@ fn authoring(build: &Build<'_>) -> Result<Rules> {
     Ok((allow, ask, deny))
 }
 
-fn summary(build: &Build<'_>) -> Rules {
-    let mut allow = runtime_rules(build);
+fn summary(build: &Build<'_>) -> Result<Rules> {
+    let mut allow = runtime_rules(build)?;
     allow.push(SUMMARY_BASH.to_owned());
     let mut deny = base_denies(true);
     deny.extend([WEB_SEARCH, WEB_FETCH].map(String::from));
-    (allow, Vec::new(), deny)
+    Ok((allow, Vec::new(), deny))
 }
 
 fn pressure(build: &Build<'_>, plan: &Path, bundle: &Path) -> Result<Rules> {
@@ -157,9 +156,9 @@ fn pressure(build: &Build<'_>, plan: &Path, bundle: &Path) -> Result<Rules> {
     let root = build.inputs.project_root;
     let marker = build.inputs.session_dir.marker();
     let mut allow = vec![
-        path_rule("Edit", &root.join(plan), ""),
-        path_rule("Edit", &root.join(bundle), "/**"),
-        path_rule("Edit", &root.join(OMISSIONS), ""),
+        abs_rule("Edit", &root.join(plan), "")?,
+        abs_rule("Edit", &root.join(bundle), "/**")?,
+        abs_rule("Edit", &root.join(OMISSIONS), "")?,
         // Exactly the command `commands/pressure/spawn.rs::completion_instruction` asks for.
         format!("Bash(touch {})", marker.display()),
     ];
@@ -184,7 +183,7 @@ fn pressure(build: &Build<'_>, plan: &Path, bundle: &Path) -> Result<Rules> {
 /// directory): layer 1 lists it literally and the guard decides it.
 fn file_tool_asks(build: &Build<'_>, allowed: &[&str]) -> Result<Vec<String>> {
     let root = build.inputs.project_root;
-    let mut asks = vec![path_rule("Edit", &root.join("doc/loom"), "/**")];
+    let mut asks = vec![abs_rule("Edit", &root.join("doc/loom"), "/**")?];
     for (name, kind) in rule_safe_entries(build, Path::new(""))? {
         if name != "doc" && !allowed.contains(&name.as_str()) {
             let suffix = if kind == EntryKind::Directory {
@@ -192,25 +191,20 @@ fn file_tool_asks(build: &Build<'_>, allowed: &[&str]) -> Result<Vec<String>> {
             } else {
                 ""
             };
-            asks.push(path_rule("Edit", &root.join(name), suffix));
+            asks.push(abs_rule("Edit", &root.join(name), suffix)?);
         }
     }
     Ok(asks)
 }
 
-/// `<tool>(/` + the absolute `abs` + `suffix` + `)`: the `//` comes from `abs`'s own root.
-fn path_rule(tool: &str, abs: &Path, suffix: &str) -> String {
-    format!("{tool}(/{}{suffix})", abs.display())
-}
-
-fn runtime_rules(build: &Build<'_>) -> Vec<String> {
+fn runtime_rules(build: &Build<'_>) -> Result<Vec<String>> {
     let rt = build.inputs.runtime;
-    vec![
-        path_rule("Edit", &rt.drafts, "/**"),
-        path_rule("Read", &rt.drafts, "/**"),
-        path_rule("Read", &rt.claims, "/**"),
-        path_rule("Read", &rt.attachments, "/**"),
-    ]
+    Ok(vec![
+        abs_rule("Edit", &rt.drafts, "/**")?,
+        abs_rule("Read", &rt.drafts, "/**")?,
+        abs_rule("Read", &rt.claims, "/**")?,
+        abs_rule("Read", &rt.attachments, "/**")?,
+    ])
 }
 
 fn base_denies(peer_tools: bool) -> Vec<String> {
@@ -260,14 +254,14 @@ fn locked_denies(build: &Build<'_>) -> Result<Vec<String>> {
             )
         })
         .filter(|rel| rule_syntax_chars(&rel.to_string_lossy()).is_empty());
-    let mut deny: Vec<String> = files
-        .map(|rel| path_rule("Edit", &root.join(rel), ""))
-        .collect();
+    let mut deny = files
+        .map(|rel| abs_rule("Edit", &root.join(rel), ""))
+        .collect::<Result<Vec<_>>>()?;
     let existing_bundles = locked_bundles(build)?;
     for home in build.tree.plan_homes()? {
         let plans = root.join(&home);
-        deny.push(path_rule("Edit", &plans.join("REVIEW-*.md"), ""));
-        deny.push(path_rule("Edit", &plans.join("archive"), "/**"));
+        deny.push(abs_rule("Edit", &plans, "/REVIEW-*.md")?);
+        deny.push(abs_rule("Edit", &plans.join("archive"), "/**")?);
         let mut bundles = locked_plan_bundles(build, &home)?;
         let briefs = home.join("briefs");
         bundles.extend(
@@ -276,12 +270,12 @@ fn locked_denies(build: &Build<'_>) -> Result<Vec<String>> {
                 .filter(|(dir, _)| dir.parent() == Some(briefs.as_path()))
                 .map(|(_, slug)| briefs.join(slug)),
         );
-        deny.extend(
-            bundles
-                .iter()
-                .filter(|rel| rule_syntax_chars(&rel.to_string_lossy()).is_empty())
-                .map(|rel| path_rule("Edit", &root.join(rel), "/**")),
-        );
+        for rel in bundles
+            .iter()
+            .filter(|rel| rule_syntax_chars(&rel.to_string_lossy()).is_empty())
+        {
+            deny.push(abs_rule("Edit", &root.join(rel), "/**")?);
+        }
     }
     Ok(deny)
 }
@@ -311,17 +305,6 @@ fn locked_plan_bundles(build: &Build<'_>, home: &Path) -> Result<BTreeSet<PathBu
     Ok(bundles)
 }
 
-/// The permission-rule syntax characters `text` holds, in order of appearance, without repeats.
-pub(super) fn rule_syntax_chars(text: &str) -> String {
-    let mut found = String::new();
-    for c in text.chars().filter(|c| RULE_SYNTAX.contains(c)) {
-        if !found.contains(c) {
-            found.push(c);
-        }
-    }
-    found
-}
-
 /// The `hooks` object: the guard's `PreToolUse` first, then each of `extra` in order.
 pub(super) fn hooks(build: &Build<'_>, extra: &[HookSpec]) -> Result<Value> {
     if let Some(spec) = extra.iter().find(|spec| spec.event == PRE_TOOL_USE) {
@@ -338,14 +321,11 @@ pub(super) fn hooks(build: &Build<'_>, extra: &[HookSpec]) -> Result<Value> {
     let (bin, dir) = (build.inputs.loom_bin, build.inputs.session_dir.path());
     let mut hooks = Map::new();
     for spec in std::iter::once(&guard).chain(extra) {
-        let mut hook = json!({"type": "command", "command": hook_command(bin, spec.event, dir)});
-        if let Some(timeout) = spec.timeout_secs {
-            hook["timeout"] = json!(timeout);
-        }
-        let mut entry = json!({"hooks": [hook]});
-        if let Some(matcher) = spec.matcher {
-            entry["matcher"] = json!(matcher);
-        }
+        let hook = command_hook(
+            &hook_command(bin, spec.event, dir),
+            spec.timeout_secs.map(u64::from),
+        );
+        let entry = hook_entry(spec.matcher, hook);
         let list = hooks.entry(spec.event).or_insert_with(|| json!([]));
         if let Some(list) = list.as_array_mut() {
             list.push(entry);

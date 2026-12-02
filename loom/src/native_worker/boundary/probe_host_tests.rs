@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use super::super::super::linux::{self, Plan};
 use super::super::super::tests::{canonical_tempdir, no_boundary, sh};
 use super::{finish_within, retire};
+use crate::os_confine::pid_namespace::members;
 use crate::process::OwnedProcess;
-use crate::verify::criteria::pid_namespace::members;
 
 /// A probe still running at its timeout has its namespace killed and empty,
 /// and its scratch removed, by the time the run returns.

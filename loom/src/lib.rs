@@ -21,6 +21,7 @@ pub mod map;
 pub mod models;
 pub mod native_worker;
 pub mod orchestrator;
+pub(crate) mod os_confine;
 pub mod parser;
 pub mod plan;
 pub mod plan_check;

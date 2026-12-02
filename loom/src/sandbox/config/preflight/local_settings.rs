@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::hooks::HookEvent;
 use crate::sandbox::grant_paths::edit_rule;
+use crate::sandbox::settings::emit::abs_rule;
 
 /// What a settings document carries of the loom-written keys.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -127,7 +128,7 @@ fn plan_read_rules(repo_root: &Path) -> Vec<String> {
     roots.extend(repo_root.canonicalize().ok());
     roots
         .iter()
-        .map(|root| format!("Read(/{}/**)", root.join("doc").join("plans").display()))
+        .filter_map(|root| abs_rule("Read", &root.join("doc").join("plans"), "/**").ok())
         .collect()
 }
 

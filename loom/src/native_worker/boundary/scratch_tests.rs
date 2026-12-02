@@ -7,9 +7,9 @@ use std::process::Command;
 use super::launch::{launch, started_then_failed};
 use super::tests::{canonical_tempdir, no_boundary, no_bwrap, sh};
 use super::{keep_scratch_unless_released, spawn_payload, spawn_started, Quiescence};
-use crate::verify::criteria::CargoScratch;
+use crate::os_confine::scratch::CargoScratch;
 
-/// The marker file the scratch sweep reads (`confine_scratch/marker.rs`).
+/// The marker file the scratch sweep reads (`os_confine/scratch/marker.rs`).
 const MARKER: &str = ".loom-boundary";
 
 fn marker(scratch: &Path) -> String {

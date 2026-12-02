@@ -9,6 +9,7 @@ use std::process::Command;
 
 #[cfg(target_os = "linux")]
 use super::BOUNDARY_TMPDIR;
+use crate::os_confine::env::fixed_tool_env;
 #[cfg(target_os = "linux")]
 use crate::stage_cache::{host_env_from, Consumer, StageCache};
 
@@ -99,18 +100,14 @@ fn search_path(first: Vec<PathBuf>, host: &[(OsString, OsString)], system: &[&st
 
 /// The fixed variables of every boundary, its temporary directory `tmp`.
 fn fixed(tmp: &Path) -> Vec<(OsString, OsString)> {
-    let mut env: Vec<(OsString, OsString)> = [
+    let own = [
         ("LANG", "C.UTF-8"),
         ("TERM", "dumb"),
-        ("GIT_CONFIG_GLOBAL", "/dev/null"),
         ("LOOM_CODEX_FORWARD", "1"),
     ]
-    .map(|(key, value)| (key.into(), value.into()))
-    .into();
-    for key in ["TMPDIR", "TMP", "TEMP"] {
-        env.push((key.into(), tmp.into()));
-    }
-    env
+    .map(|(key, value)| (key.into(), value.into()));
+    let tool = fixed_tool_env(tmp).map(|(key, value)| (key.into(), value));
+    own.into_iter().chain(tool).collect()
 }
 
 /// `RUSTUP_HOME` and `CARGO_HOME` of `host`, where set.

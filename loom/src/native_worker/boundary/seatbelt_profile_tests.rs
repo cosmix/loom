@@ -7,7 +7,8 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use super::seatbelt_profile::{profile, quote, spellings, SeatbeltBoundarySpec};
+use super::seatbelt_profile::{profile, SeatbeltBoundarySpec};
+use crate::os_confine::seatbelt::{quote, spellings};
 
 const PORT: u16 = 40123;
 

@@ -23,15 +23,12 @@ use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::host::cargo_home;
+use crate::os_confine::roots::{cargo_home, overlaps};
 
 #[cfg(unix)]
-#[path = "confine_linked_home.rs"]
-pub(super) mod linked_home;
+pub(crate) mod linked_home;
 #[cfg(target_os = "linux")]
-#[path = "confine_scratch/overlay.rs"]
 mod overlay;
-#[path = "confine_scratch/reclaim.rs"]
 mod reclaim;
 
 pub(crate) struct CargoScratch {
@@ -147,7 +144,7 @@ impl CargoScratch {
     /// bubblewrap, so no session sees it and `/tmp/h.sock` always fits
     /// `sun_path`. macOS: the command's scratch, fresh and randomly named,
     /// which the Seatbelt profile lets the command bind and connect in.
-    pub(super) fn sccache_socket_dir(&self) -> &Path {
+    pub(crate) fn sccache_socket_dir(&self) -> &Path {
         if cfg!(target_os = "linux") {
             Path::new("/tmp")
         } else {
@@ -157,7 +154,7 @@ impl CargoScratch {
 
     /// The private directory bound writable at the host Cargo home, and that path.
     #[cfg(target_os = "linux")]
-    pub(super) fn cargo_mount(&self) -> Option<(PathBuf, &Path)> {
+    pub(crate) fn cargo_mount(&self) -> Option<(PathBuf, &Path)> {
         match &self.cargo {
             CargoHome::Mounted(home) => Some((self.path().join("cargo"), home)),
             CargoHome::Linked { .. } | CargoHome::Host(_) => None,
@@ -175,23 +172,20 @@ impl CargoScratch {
 
     /// The host Cargo home the command reads in place ([`CargoHome::Host`]).
     #[cfg(target_os = "macos")]
-    pub(super) fn host_cargo_home(&self) -> Option<&Path> {
+    pub(crate) fn host_cargo_home(&self) -> Option<&Path> {
         match &self.cargo {
             CargoHome::Host(home) => Some(home),
             CargoHome::Mounted(_) | CargoHome::Linked { .. } => None,
         }
     }
 
-    pub(super) fn apply_environment(&self, command: &mut Command) {
+    pub(crate) fn apply_environment(&self, command: &mut Command) {
         let cargo = match &self.cargo {
             CargoHome::Mounted(home) | CargoHome::Host(home) | CargoHome::Linked { home, .. } => {
                 home
             }
         };
         command.env("CARGO_HOME", cargo);
-        for key in ["TMPDIR", "TMP", "TEMP"] {
-            command.env(key, self.path());
-        }
         for (key, child) in [
             ("XDG_CACHE_HOME", "cache"),
             ("UV_CACHE_DIR", "uv-cache"),
@@ -202,7 +196,7 @@ impl CargoScratch {
     }
 
     #[cfg(target_os = "linux")]
-    pub(super) fn cache_overlays(&self) -> Vec<(PathBuf, PathBuf, PathBuf, PathBuf)> {
+    pub(crate) fn cache_overlays(&self) -> Vec<(PathBuf, PathBuf, PathBuf, PathBuf)> {
         self.cache_lowers
             .iter()
             .map(|(name, source)| {
@@ -252,13 +246,6 @@ impl Drop for CargoScratch {
             reclaim::make_removable(self.path());
         }
     }
-}
-
-/// Whether one path contains the other: a Cargo home inside the tree, or a tree
-/// inside the Cargo home, cannot be mounted over without hiding part of the tree.
-fn overlaps(host: &Path, tree: &Path) -> bool {
-    let host = host.canonicalize().unwrap_or_else(|_| host.to_path_buf());
-    host.starts_with(tree) || tree.starts_with(&host)
 }
 
 /// The host's Cargo sources at the paths the launcher grants them: bubblewrap
@@ -322,9 +309,7 @@ fn stable_cargo_home(tree: &Path) -> Result<PathBuf> {
 }
 
 #[cfg(all(test, target_os = "linux"))]
-#[path = "confine_scratch/cache_tests.rs"]
 mod cache_tests;
 
 #[cfg(all(test, unix))]
-#[path = "confine_scratch/tests.rs"]
 mod tests;

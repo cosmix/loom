@@ -6,9 +6,8 @@
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
-use super::ancestors;
-use crate::native_worker::boundary::seatbelt_profile::{quote, quote_checked};
-use crate::verify::criteria::confine::scratch::linked_home::STATE_FILES;
+use super::{ancestors, quote, quote_checked};
+use crate::os_confine::scratch::linked_home::STATE_FILES;
 
 /// Git's per-user ignore and attributes files, which it and Cargo's Git
 /// library read by default when no config names others (the user's config is
@@ -67,7 +66,7 @@ pub(crate) fn host_cargo_home_rules(home: &Path) -> Result<String> {
 
 /// Rules hiding each existing file of `paths`, metadata included, at its path
 /// and at its symlink target.
-pub(super) fn hidden_rules(paths: &[PathBuf]) -> Result<String> {
+pub(crate) fn hidden_rules(paths: &[PathBuf]) -> Result<String> {
     let mut hidden = Vec::new();
     for path in paths {
         if path.symlink_metadata().is_err() {

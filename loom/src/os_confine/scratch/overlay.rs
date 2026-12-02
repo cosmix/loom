@@ -1,5 +1,5 @@
 //! Linux overlays of the host's uv and Bun caches beneath a command's private
-//! caches (see `confine_scratch.rs`), used only when no stage cache replaces them.
+//! caches (see `scratch.rs`), used only when no stage cache replaces them.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,7 +23,7 @@ pub(super) fn supported_lowers(command: &Command, scratch: &Path) -> Vec<(&'stat
 }
 
 pub(super) fn cache_lowers(command: &Command) -> Vec<(&'static str, PathBuf)> {
-    let value = |key: &str| super::super::host::environment_path(command, key);
+    let value = |key: &str| crate::os_confine::roots::environment_path(command, key);
     // Reuse only roots already exposed by the host policy. An arbitrary
     // command-provided cache path must not grant access to private host files.
     let Some(home) = value("HOME") else {

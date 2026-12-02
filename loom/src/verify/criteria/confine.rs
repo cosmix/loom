@@ -20,8 +20,6 @@ mod levels;
 #[cfg(test)]
 #[path = "confine_policy.rs"]
 mod policy;
-#[path = "confine_scratch.rs"]
-mod scratch;
 #[path = "confine_spec.rs"]
 mod spec;
 
@@ -34,8 +32,6 @@ pub use spec::CommandSpec;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use host::git_roots::git_dirs;
 pub(super) use host::git_roots::GitDirs;
-#[cfg(target_os = "linux")]
-pub(crate) use scratch::CargoScratch;
 
 #[cfg(test)]
 pub(crate) use policy::{confined_policy, ConfinedPolicy};
@@ -57,6 +53,7 @@ use std::os::unix::process::CommandExt;
 
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::CommandConfinement;
+use crate::os_confine::scratch::CargoScratch;
 use crate::stage_cache::{DeveloperTools, StageCache};
 
 use super::MemoryJournals;
@@ -70,7 +67,7 @@ pub(super) struct PreparedCommand {
     display: String,
     spec: CommandSpec,
     wrapped: Option<Command>,
-    scratch: Option<host::CargoScratch>,
+    scratch: Option<CargoScratch>,
     git: Option<GitDirs>,
     group_anchor: Option<super::spawn_observer::GroupAnchor>,
 }
@@ -111,12 +108,9 @@ impl PreparedCommand {
             .wrapped
             .as_ref()
             .map(|command| command.get_args().collect::<Vec<_>>());
-        let revision = format!("host-os-boundary-v9:{arguments:?}");
+        let revision = format!("host-os-boundary-v10:{arguments:?}");
         match &self.scratch {
-            Some(scratch) => revision.replace(
-                scratch.path().to_string_lossy().as_ref(),
-                "$LOOM_COMMAND_SCRATCH",
-            ),
+            Some(scratch) => without_scratch(revision, scratch.path()),
             None => revision,
         }
     }
@@ -188,12 +182,26 @@ impl PreparedCommand {
     }
 }
 
+/// `revision` with every spelling of the private `scratch` named as
+/// `$LOOM_COMMAND_SCRATCH`, so a random scratch name leaves the cache identity
+/// alone. The Seatbelt profile names the scratch in each of its spellings
+/// (`os_confine::seatbelt::spellings`); the longest go first, since a shorter
+/// spelling can be the tail of a longer one (`/var/x` of
+/// `/System/Volumes/Data/var/x`).
+fn without_scratch(revision: String, scratch: &Path) -> String {
+    let mut spellings = crate::os_confine::seatbelt::spellings(scratch);
+    spellings.sort_by_key(|spelling| std::cmp::Reverse(spelling.as_os_str().len()));
+    spellings.iter().fold(revision, |revision, spelling| {
+        revision.replace(spelling.to_string_lossy().as_ref(), "$LOOM_COMMAND_SCRATCH")
+    })
+}
+
 /// An owned confined child: dropping it retires its process group before
 /// removing its private tool state. Borrow the child for pipe and wait APIs.
 pub struct ConfinedChild {
     process: crate::process::OwnedProcess,
     _group_anchor: Option<super::spawn_observer::GroupAnchor>,
-    _scratch: Option<host::CargoScratch>,
+    _scratch: Option<CargoScratch>,
 }
 
 impl fmt::Debug for ConfinedChild {

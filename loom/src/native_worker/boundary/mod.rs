@@ -115,7 +115,7 @@ pub(crate) struct SpawnedBoundary {
     /// The private scratch (Cargo home) bound inside, marked with the
     /// namespace (`CargoScratch::mark_boundary`).
     #[cfg(target_os = "linux")]
-    pub(crate) scratch: crate::verify::criteria::CargoScratch,
+    pub(crate) scratch: crate::os_confine::scratch::CargoScratch,
     /// The bridge's control channel, the reserved listener and the identity.
     #[cfg(target_os = "macos")]
     pub(crate) mac: macos::MacLaunch,
@@ -150,7 +150,7 @@ impl SpawnedBoundary {
 /// sweep reclaims it once that namespace is gone.
 #[cfg(target_os = "linux")]
 pub(crate) fn keep_scratch_unless_released(
-    scratch: &mut crate::verify::criteria::CargoScratch,
+    scratch: &mut crate::os_confine::scratch::CargoScratch,
     quiescence: &Quiescence,
 ) {
     if *quiescence != Quiescence::Released {
@@ -291,3 +291,6 @@ mod quiescence_scan_contract_tests;
 
 #[cfg(test)]
 mod probe_contract_tests;
+
+#[cfg(test)]
+mod read_roots_contract_tests;

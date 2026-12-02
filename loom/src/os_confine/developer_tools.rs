@@ -9,7 +9,7 @@ use crate::stage_cache::DeveloperTools;
 /// The selected developer directory, widened to Xcode's `Contents` directory
 /// (whose sibling paths its frameworks link into), and the SDK when it lies
 /// outside it. Empty when the tools are not detected.
-pub(super) fn developer_tools() -> Vec<PathBuf> {
+pub(crate) fn developer_tools() -> Vec<PathBuf> {
     let Some(tools) = DeveloperTools::detect() else {
         return Vec::new();
     };

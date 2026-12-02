@@ -18,6 +18,7 @@ use crate::codex::CodexBackend;
 use crate::hooks::{session_event_rules, HookEvent};
 use crate::models::session::SessionType;
 use crate::sandbox::control_surfaces::SessionDenies;
+use crate::sandbox::settings::emit::{abs_rule, command_hook, hook_entry};
 use crate::sandbox::{MergedSandboxConfig, SettingsTarget};
 
 /// The relay hook every kind registers (PostToolUse, matcher `Bash`).
@@ -125,7 +126,7 @@ pub(super) fn capsule_settings(inputs: &CapsuleInputs<'_>) -> Result<Value> {
         backend,
     )?;
     let plans = inputs.repo_root.join("doc").join("plans");
-    let plans_read = format!("Read(/{}/**)", utf8(&plans)?);
+    let plans_read = abs_rule("Read", &plans, "/**")?;
     extend_strings(&mut settings, &["permissions", "allow"], &[plans_read]);
     add_scratch_grant(&mut settings, inputs.scratch_dir)?;
     if legacy_codex {
@@ -174,16 +175,13 @@ fn history_dir_denial(state_root: &Path) -> Result<String> {
 /// absolute spelling (a single leading `/` is project-relative there).
 fn add_scratch_grant(settings: &mut Value, scratch_dir: &Path) -> Result<()> {
     let dir = utf8(scratch_dir)?;
+    let rule = abs_rule("Edit", scratch_dir, "/**")?;
     extend_strings(
         settings,
         &["sandbox", "filesystem", "allowWrite"],
         &[dir.to_string()],
     );
-    extend_strings(
-        settings,
-        &["permissions", "allow"],
-        &[format!("Edit(/{dir}/**)")],
-    );
+    extend_strings(settings, &["permissions", "allow"], &[rule]);
     Ok(())
 }
 
@@ -251,12 +249,9 @@ fn drop_script(hooks: &mut Value, script: &str) {
 }
 
 fn push_rule(hooks: &mut Value, event: &str, matcher: &str, script: &Path) {
-    let rule = json!({
-        "matcher": matcher,
-        "hooks": [{"type": "command", "command": escape(Cow::Owned(script.display().to_string()))}],
-    });
+    let hook = command_hook(&escape(Cow::Owned(script.display().to_string())), None);
     if let Some(entries) = entry(hooks, event, json!([])).as_array_mut() {
-        entries.push(rule);
+        entries.push(hook_entry(Some(matcher), hook));
     }
 }
 

@@ -12,8 +12,8 @@ use super::linux::{self, Plan, TMPFS_BYTES};
 use super::tests::{bind_sources, canonical_tempdir, finish, host, no_boundary, no_bwrap};
 use super::tests::{position, sh};
 use super::{spawn_payload, tmpdir, BOUNDARY_TMPDIR};
+use crate::os_confine::bwrap;
 use crate::process::sandbox_probe::{path_writable, skip_unless};
-use crate::verify::criteria::{bubblewrap, NetworkAccess};
 
 #[test]
 fn argv_private_tmp_holds_tmpdir_under_every_bind() {
@@ -135,7 +135,7 @@ fn confined_gate_tmpfs_stays_unsized() {
     if no_bwrap("confined_gate_tmpfs_stays_unsized") {
         return;
     }
-    let command = bubblewrap(NetworkAccess::Denied, None).unwrap();
+    let command = bwrap::base(false, None).unwrap();
     assert!(!command.get_args().any(|arg| arg == "--size"));
     assert!(command.get_args().any(|arg| arg == "--tmpfs"));
 }

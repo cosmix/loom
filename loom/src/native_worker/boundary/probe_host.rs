@@ -12,7 +12,7 @@ use super::super::mounts::{codex_package, CodexPackage};
 use super::super::quiescence::kill_namespace;
 use super::super::{keep_scratch_unless_released, SpawnedBoundary};
 use super::{HostProbes, Nesting};
-use crate::verify::criteria::read_roots;
+use crate::os_confine::roots::read_roots;
 
 /// How long one probe boundary may run.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);

@@ -10,11 +10,11 @@ use super::{settle_unrecorded, stop_unrecorded};
 use crate::native_worker::boundary::{kill_namespace, spawn_payload, Quiescence, SpawnedBoundary};
 use crate::native_worker::model::{NativeEvent, Outcome};
 use crate::native_worker::store::read_events;
+use crate::os_confine::pid_namespace::members;
 use crate::process::sandbox_probe::{
     confined_commands_runnable, skip_unless, skip_without_group_signals,
 };
 use crate::process::OwnedProcess;
-use crate::verify::criteria::pid_namespace::members;
 
 /// A boundary running `sleep 30` in `worktree`, with its real bubblewrap held
 /// aside (returned) and a stand-in in its place, so retiring the boundary's

@@ -66,7 +66,7 @@ pub(super) fn may_live_since(scratch: &Path, boot: Option<i64>) -> bool {
         return false;
     }
     match fields.next().map(str::parse::<u64>) {
-        Some(Ok(namespace)) => !crate::verify::criteria::pid_namespace::members(namespace)
+        Some(Ok(namespace)) => !crate::os_confine::pid_namespace::members(namespace)
             .is_ok_and(|members| members.is_empty()),
         _ => true,
     }
