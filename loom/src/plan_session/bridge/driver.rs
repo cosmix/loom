@@ -5,7 +5,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde_json::Value;
 
 use super::background::Change;
@@ -54,6 +54,7 @@ impl Bridge {
         self.identity_step(id);
         self.end_step(id);
         self.press_step(id);
+        self.enter_step(id);
         self.deliver_step(id);
         self.record_step(id);
         self.flush();
@@ -152,14 +153,14 @@ impl Session {
                 self.on_idle(true, step);
             }
             "PreCompact" => self.on_pre_compact(&event.payload, step),
-            "SessionEnd" if self.flow.close_ready.is_none() => {
+            "SessionEnd" if self.flow.ending.close_ready.is_none() => {
                 let confirmed = self.closing() == Some(Closing::Confirmed);
                 let outcome = if confirmed {
                     EndOutcome::Closed
                 } else {
                     EndOutcome::TornDown
                 };
-                self.flow.close_ready = Some(outcome);
+                self.flow.ending.close_ready = Some(outcome);
             }
             _ => {}
         }
@@ -184,31 +185,20 @@ impl Session {
         }
     }
 
-    fn on_prompt(&mut self, at: DateTime<Utc>, prompt: Option<&str>, step: &mut Step) {
-        self.confirm_prompt(prompt, step);
-        if self.flow.turn.is_some() && !self.flow.prompted {
-            // The records of this prompt arrived first and already opened its turn.
-            self.flow.prompted = true;
-        } else {
-            self.begin_turn(at, step);
-            self.flow.prompted = true;
-        }
-    }
-
     /// A Stop or StopFailure, an idle prompt or an interrupt record that won: the turn is over.
     pub(super) fn on_idle(&mut self, stop: bool, step: &mut Step) {
         self.settle_now();
         self.end_turn(step);
-        self.flow.paused = false;
-        if self.flow.quiet_until.take().is_some() {
-            self.flow.skip_delivery = true;
+        self.flow.delivery.paused = false;
+        if self.flow.delivery.quiet_until.take().is_some() {
+            self.flow.delivery.skip_delivery = true;
         }
         if stop {
             // A summary session still owes a turn for its agents' hand-backs, so only a
             // Stop with the background table already drained latches its close.
             let drained =
                 !matches!(self.kind, SessionKind::Summary) || self.background.blocking() == 0;
-            self.flow.closing_stopped = self.closing_done() && drained;
+            self.flow.ending.closing_stopped = self.closing_done() && drained;
         }
         self.check_close();
     }
@@ -217,12 +207,15 @@ impl Session {
         let closing_done = matches!(self.closing(), Some(Closing::Confirmed | Closing::Skip));
         match self.kind {
             SessionKind::Pressure { .. } => false,
-            SessionKind::Summary => self.flow.opening.is_none() && self.flow.delivering.is_none(),
+            SessionKind::Summary => {
+                self.flow.delivery.opening.is_none() && self.flow.delivery.delivering.is_none()
+            }
             SessionKind::Authoring => {
                 closing_done
                     && self
                         .flow
-                        .end
+                        .ending
+                        .plan
                         .as_ref()
                         .is_some_and(|plan| plan.mode == EndMode::FinalWrite)
             }
@@ -231,21 +224,21 @@ impl Session {
 
     /// Closing is a state check: background work can drain after the main Stop.
     fn check_close(&mut self) {
-        if self.flow.closing_stopped
+        if self.flow.ending.closing_stopped
             && self.closing_done()
             && matches!(self.phase, Phase::Live)
             && self.machine.activity() == Activity::Idle
-            && self.flow.opening.is_none()
-            && self.flow.delivering.is_none()
+            && self.flow.delivery.opening.is_none()
+            && self.flow.delivery.delivering.is_none()
             && self.background.blocking() == 0
-            && self.flow.close_ready.is_none()
+            && self.flow.ending.close_ready.is_none()
         {
-            self.flow.close_ready = Some(EndOutcome::Closed);
+            self.flow.ending.close_ready = Some(EndOutcome::Closed);
         }
     }
 
     pub(super) fn closing(&self) -> Option<Closing> {
-        self.flow.end.as_ref().map(|plan| plan.closing)
+        self.flow.ending.plan.as_ref().map(|plan| plan.closing)
     }
 
     /// One `SubagentStopped` per agent id that ended for the first time, at once; the table
@@ -272,14 +265,14 @@ impl Session {
         match mark {
             RecordMark::Main { at } => {
                 self.settle_now();
-                let fresh = self.after_idle(at) && self.flow.delivering.is_none();
+                let fresh = self.after_idle(at) && self.flow.delivery.delivering.is_none();
                 self.machine.apply(Input::Record { at, main: true });
                 self.begin_unprompted(fresh, at, step);
             }
             RecordMark::SelfStartedTurn { at } => {
                 // Hand-backs after the final Stop update the table without opening a turn.
                 // A real prompt or main record still starts work and holds the close gate.
-                if self.flow.closing_stopped && self.flow.turn.is_none() {
+                if self.flow.ending.closing_stopped && self.flow.turn.id.is_none() {
                     return;
                 }
                 self.settle_now();
@@ -298,18 +291,6 @@ impl Session {
             }
             RecordMark::HumanUser { text, .. } => self.confirm_text(&text, step),
             RecordMark::Command(mark) => self.on_command(mark, step),
-        }
-    }
-
-    fn after_idle(&self, at: DateTime<Utc>) -> bool {
-        self.machine.last_idle_at().is_none_or(|idle| at > idle)
-    }
-
-    /// A turn Claude Code started without a prompt opens through the prompt path (px-state-08).
-    fn begin_unprompted(&mut self, fresh: bool, at: DateTime<Utc>, step: &mut Step) {
-        if fresh && self.flow.turn.is_none() {
-            self.begin_turn(at, step);
-            self.flow.prompted = false;
         }
     }
 
@@ -347,8 +328,13 @@ impl Session {
         let now = Instant::now();
         self.expire_requests(step);
         self.time_out_delivery(config, now, step);
-        if self.flow.quiet_until.is_some_and(|until| now >= until) {
-            self.flow.quiet_until = None;
+        if self
+            .flow
+            .delivery
+            .quiet_until
+            .is_some_and(|until| now >= until)
+        {
+            self.flow.delivery.quiet_until = None;
         }
         self.settle_due(now, step);
         self.check_close();

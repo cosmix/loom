@@ -39,11 +39,18 @@ impl Session {
     /// After every step: resolve requests by their tool's result, close the cards the machine
     /// no longer waits on, publish the state.
     pub(super) fn settle(&mut self, step: &mut Step) {
-        if self.flow.requests.values().any(|request| request.open) {
+        if self
+            .flow
+            .requests
+            .by_id
+            .values()
+            .any(|request| request.open)
+        {
             self.bind_requests();
             let resolved: Vec<String> = self
                 .flow
                 .requests
+                .by_id
                 .iter()
                 .filter(|(_, request)| request.open)
                 .filter(|(_, request)| {
@@ -60,6 +67,7 @@ impl Session {
                 let gone: Vec<String> = self
                     .flow
                     .requests
+                    .by_id
                     .iter()
                     .filter(|(id, request)| request.open && !pending.contains(*id))
                     .map(|(id, _)| id.clone())
@@ -78,18 +86,20 @@ impl Session {
         let mut bound: HashSet<String> = self
             .flow
             .requests
+            .by_id
             .values()
             .filter_map(|request| request.tool_use.clone())
             .collect();
         let unbound: Vec<String> = self
             .flow
             .requests
+            .by_id
             .iter()
             .filter(|(_, request)| request.open && request.tool_use.is_none())
             .map(|(id, _)| id.clone())
             .collect();
         for request_id in unbound {
-            let Some(request) = self.flow.requests.get(&request_id) else {
+            let Some(request) = self.flow.requests.by_id.get(&request_id) else {
                 continue;
             };
             let turns = self.mapper.turns();
@@ -97,7 +107,7 @@ impl Session {
                 continue;
             };
             bound.insert(tool_use.clone());
-            if let Some(request) = self.flow.requests.get_mut(&request_id) {
+            if let Some(request) = self.flow.requests.by_id.get_mut(&request_id) {
                 request.tool_use = Some(tool_use);
             }
         }
@@ -129,7 +139,7 @@ impl Session {
             tracing::warn!(session = %self.id, "a permission request without a usable id");
             return;
         };
-        if self.flow.requests.contains_key(&request_id) {
+        if self.flow.requests.by_id.contains_key(&request_id) {
             return;
         }
         let tool = event.payload.get("tool_name").and_then(Value::as_str);
@@ -153,7 +163,7 @@ impl Session {
         let card = card(&request_id, &request, PermissionStatus::Pending, None, None);
         let deltas = self.mapper.add_server_item(card);
         self.emit(deltas, step);
-        self.flow.requests.insert(request_id.clone(), request);
+        self.flow.requests.by_id.insert(request_id.clone(), request);
         self.answer_on_arrival(&request_id, step);
     }
 
@@ -162,10 +172,11 @@ impl Session {
     /// the uncut call; an ending session that denies new requests denies this one at once
     /// (px-state-06, -12).
     fn answer_on_arrival(&mut self, request_id: &str, step: &mut Step) {
-        let recovered = self.flow.recovered.as_ref();
+        let recovered = self.flow.requests.recovered.as_ref();
         let cut = self
             .flow
             .requests
+            .by_id
             .get(request_id)
             .is_some_and(|request| shown_input(&request.input).1);
         if let Some(answer) = recovered
@@ -177,7 +188,9 @@ impl Session {
             self.machine.apply(Input::PermissionAnswered { request_id });
         } else if cut {
             self.deny(request_id, DenyReason::HookError, TOO_LARGE, step);
-        } else if let Some((reason, message)) = self.flow.end.as_ref().and_then(|e| e.deny_new) {
+        } else if let Some((reason, message)) =
+            self.flow.ending.plan.as_ref().and_then(|e| e.deny_new)
+        {
             self.deny(request_id, reason, message, step);
         }
     }
@@ -237,6 +250,7 @@ impl Session {
         let open = self
             .flow
             .requests
+            .by_id
             .iter()
             .filter(|(_, request)| request.open);
         let open: Vec<String> = open.map(|(id, _)| id.clone()).collect();
@@ -249,7 +263,7 @@ impl Session {
     /// machine's set holds.
     pub(super) fn expire_requests(&mut self, step: &mut Step) {
         let now = Utc::now();
-        let due = self.flow.requests.iter();
+        let due = self.flow.requests.by_id.iter();
         let due = due.filter(|(_, request)| request.open && request.expires_at <= now);
         let due: Vec<String> = due.map(|(id, _)| id.clone()).collect();
         for request_id in due {
@@ -259,7 +273,7 @@ impl Session {
     }
 
     fn close_card(&mut self, request_id: &str, answer: &Answer, step: &mut Step) {
-        let Some(request) = self.flow.requests.get_mut(request_id) else {
+        let Some(request) = self.flow.requests.by_id.get_mut(request_id) else {
             return;
         };
         request.open = false;

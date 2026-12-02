@@ -21,7 +21,7 @@ impl Bridge {
         cause: EndCause,
         bound: Duration,
     ) -> Result<Vec<String>, BridgeError> {
-        let stopped = self.with_session(id, |session, step| match session.flow.end {
+        let stopped = self.with_session(id, |session, step| match session.flow.ending.plan {
             Some(_) => Ok(Vec::new()),
             None => session.interrupt(step),
         });
@@ -51,7 +51,14 @@ impl Bridge {
     /// The planned end's own bound, if `id` has an end planned with one.
     #[cfg(test)]
     pub(crate) fn planned_end_bound(&self, id: &str) -> Option<Duration> {
-        self.lock().sessions.get(id)?.flow.end.as_ref()?.bound
+        self.lock()
+            .sessions
+            .get(id)?
+            .flow
+            .ending
+            .plan
+            .as_ref()?
+            .bound
     }
 }
 
@@ -69,16 +76,16 @@ impl Session {
         if !matches!(self.phase, Phase::Live | Phase::Spawning(_)) {
             return None;
         }
-        let plan = self.flow.end.as_ref();
+        let plan = self.flow.ending.plan.as_ref();
         let reason = match stopping {
             true => DenyReason::ServerStopping,
             false => plan.map_or(DenyReason::SessionEnded, |plan| plan.reason),
         };
-        if let Some(outcome) = self.flow.close_ready.take() {
+        if let Some(outcome) = self.flow.ending.close_ready.take() {
             return Some((outcome, reason));
         }
         let unlaunched = matches!(self.phase, Phase::Spawning(_));
-        let unopened = self.flow.opening.is_some();
+        let unopened = self.flow.delivery.opening.is_some();
         let due = match plan {
             Some(plan) => {
                 let late =
@@ -99,7 +106,7 @@ impl Session {
         deny_new: Option<(DenyReason, &'static str)>,
     ) {
         let reason = deny_new.map_or(DenyReason::SessionEnded, |(reason, _)| reason);
-        if let Some(plan) = &mut self.flow.end {
+        if let Some(plan) = &mut self.flow.ending.plan {
             if mode == EndMode::Teardown {
                 plan.mode = mode;
             }
@@ -111,7 +118,7 @@ impl Session {
         self.machine.apply(Input::EndRequested);
         // The closing write needs something to write: a session the user never wrote in
         // (and that was not recovered, whose transcript is not read back yet) is torn down.
-        let writable = self.flow.recovered.is_some() || self.user_wrote();
+        let writable = self.flow.requests.recovered.is_some() || self.user_wrote();
         let closing = match self.kind {
             SessionKind::Authoring if cause == EndCause::Agent => Closing::Skip,
             SessionKind::Authoring if writable => Closing::NotSent,
@@ -121,7 +128,7 @@ impl Session {
             }
             _ => Closing::Skip,
         };
-        self.flow.end = Some(EndPlan {
+        self.flow.ending.plan = Some(EndPlan {
             mode,
             requested_at: Instant::now(),
             closing,
@@ -134,7 +141,7 @@ impl Session {
 
     /// Lower the end's own bound to `bound`; a later call never raises it.
     pub(super) fn bound_end(&mut self, bound: Duration) {
-        if let Some(plan) = &mut self.flow.end {
+        if let Some(plan) = &mut self.flow.ending.plan {
             plan.bound = Some(plan.bound.map_or(bound, |existing| existing.min(bound)));
         }
     }

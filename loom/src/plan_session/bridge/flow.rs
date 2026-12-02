@@ -1,29 +1,25 @@
 //! The conversation flow: what the driver pastes into the pane (the opening, the queue, the
-//! closing message), how a paste is confirmed or times out, and the Escape press. An opening
-//! pasted but not submitted is `opening.rs`.
+//! closing message), the Enter that submits a paste, and the Escape press. How a paste is
+//! confirmed or times out is `confirm.rs`; an opening pasted but not submitted is `opening.rs`.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::commands::Step;
 use super::session::{Closing, Delivering, Phase, Queued, Session, Slash};
-use super::{Bridge, BridgeConfig, EndMode};
-use crate::plan_session::attachments::{parse_message, parse_unwrapped, Attachment};
+use super::{Bridge, EndMode};
+use crate::plan_session::attachments::{parse_unwrapped, Attachment};
 use crate::plan_session::input::{check_delivered, match_key, sanitize};
 use crate::plan_session::model::{
     Activity, CommandRef, Delivery, FailureKind, Item, NoticeKind, Origin, SessionState,
 };
 use crate::plan_session::state::Input;
-use crate::plan_session::transcript::{cap_chars, BACKGROUND_TAGS, LINE_CHARS};
+use crate::plan_session::transcript::{cap_chars, LINE_CHARS};
 
-/// Deliveries that timed out and may still be confirmed late.
-const UNDELIVERED_KEPT: usize = 8;
-
-/// The prompt Claude Code submits for a background task's `<task-notification>` or an
-/// agent's `<agent-message>` hand-back (probe P1), or a message that starts the same way.
-fn background_prompt(prompt: &str) -> bool {
-    let lead = prompt.trim_start();
-    BACKGROUND_TAGS.iter().any(|tag| lead.starts_with(tag))
-}
+/// The pause between a paste and the Enter that submits it. Claude Code takes a bracketed paste
+/// into its input box asynchronously; an Enter that reaches the pane before the paste is in the
+/// box is lost, and the text sits typed but never submitted. The bridge presses Enter again for
+/// an opening that still has no `UserPromptSubmit`.
+pub(super) const ENTER_AFTER_PASTE: Duration = Duration::from_millis(150);
 
 /// A paste the driver claimed.
 struct Paste {
@@ -51,11 +47,23 @@ impl Bridge {
         }
     }
 
+    /// Press the Enter that submits the last paste once it is due. A deadline rather than a
+    /// sleep: one tick serves every session. A failed Enter is only logged (the missing
+    /// `UserPromptSubmit` times the delivery out).
+    pub(super) fn enter_step(&self, id: &str) {
+        let claim = self.with_session(id, |session, _| session.claim_enter(Instant::now()));
+        if let Some(Some((socket, target))) = claim {
+            if let Err(error) = self.host.submit_paste(&socket, &target) {
+                tracing::warn!(session = %id, %error, "cannot submit the paste");
+            }
+        }
+    }
+
     /// Press Escape for an interrupt the command accepted.
     pub(super) fn press_step(&self, id: &str) {
         let claim = self.with_session(id, |session, _| {
-            let due = session.flow.press_pending && matches!(session.phase, Phase::Live);
-            session.flow.press_pending = false;
+            let due = session.flow.turn.press_pending && matches!(session.phase, Phase::Live);
+            session.flow.turn.press_pending = false;
             due.then(|| (session.socket().to_owned(), session.target().to_owned()))
         });
         if let Some(Some((socket, target))) = claim {
@@ -67,33 +75,44 @@ impl Bridge {
 }
 
 impl Session {
+    /// The pane whose paste is due its Enter; only a live session is pressed.
+    fn claim_enter(&mut self, now: Instant) -> Option<(String, String)> {
+        if !matches!(self.phase, Phase::Live) {
+            return None;
+        }
+        self.flow.delivery.enter_due.take_if(|due| *due <= now)?;
+        Some((self.socket().to_owned(), self.target().to_owned()))
+    }
+
     /// Ending, idle, opened, with its closing message not yet sent. A session whose opening
     /// never went out had no turn: `end_due` tears it down instead.
     fn closing_due(&self) -> bool {
         matches!(self.phase, Phase::Live)
-            && self.flow.opening.is_none()
-            && self.flow.delivering.is_none()
+            && self.flow.delivery.enter_due.is_none()
+            && self.flow.delivery.opening.is_none()
+            && self.flow.delivery.delivering.is_none()
             && self.closing() == Some(Closing::NotSent)
             && self.machine.activity() == Activity::Idle
     }
 
     fn take_paste(&mut self, closing: Option<String>, step: &mut Step) -> Option<Paste> {
-        if !matches!(self.phase, Phase::Live) {
+        // The next paste must not reach the pane before the last one's Enter.
+        if !matches!(self.phase, Phase::Live) || self.flow.delivery.enter_due.is_some() {
             return None;
         }
-        if self.flow.delivering.is_none() {
-            self.flow.delivering = match closing.filter(|_| self.closing_due()) {
+        if self.flow.delivery.delivering.is_none() {
+            self.flow.delivery.delivering = match closing.filter(|_| self.closing_due()) {
                 Some(text) => self.closing_delivery(text, step),
                 None => self.next_delivery(step),
             };
         }
-        let ending = self.flow.end.is_some();
+        let ending = self.flow.ending.plan.is_some();
         let ready = if ending {
             self.machine.activity() == Activity::Idle
         } else {
             self.state() == SessionState::Idle
         };
-        let delivering = self.flow.delivering.as_mut()?;
+        let delivering = self.flow.delivery.delivering.as_mut()?;
         // While ending only the closing message goes out (px-state-07).
         if delivering.sent_at.is_some() || !ready || (ending && !delivering.closing) {
             return None;
@@ -108,17 +127,17 @@ impl Session {
 
     /// The opening first, then the queue head unless the queue waits (px-state-04, -08).
     fn next_delivery(&mut self, step: &mut Step) -> Option<Delivering> {
-        if self.flow.end.is_some() || self.state() != SessionState::Idle {
+        if self.flow.ending.plan.is_some() || self.state() != SessionState::Idle {
             return None;
         }
-        if let Some(opening) = self.flow.opening.take() {
+        if let Some(opening) = self.flow.delivery.opening.take() {
             let mut delivering = self.opening_delivery(opening, step);
             delivering.opening = Some(0);
             return Some(delivering);
         }
-        let skip = std::mem::take(&mut self.flow.skip_delivery);
-        let waits = self.flow.paused || self.flow.quiet_until.is_some();
-        if skip || waits || self.flow.queue.is_empty() {
+        let skip = std::mem::take(&mut self.flow.delivery.skip_delivery);
+        let waits = self.flow.delivery.paused || self.flow.delivery.quiet_until.is_some();
+        if skip || waits || self.flow.delivery.queue.is_empty() {
             return None;
         }
         let taken = self.next_queued(step);
@@ -132,7 +151,7 @@ impl Session {
     /// item the table refuses now is dropped, never pasted, with a notice naming it, and the
     /// next item is eligible at once (B-D2, "Checked again at delivery").
     fn next_queued(&mut self, step: &mut Step) -> Option<(Queued, Option<Slash>)> {
-        while let Some(queued) = self.flow.queue.pop_front() {
+        while let Some(queued) = self.flow.delivery.queue.pop_front() {
             match self.slash_of(&queued.user_text) {
                 Some(Err(reason)) => {
                     let line = queued.user_text.lines().next().unwrap_or_default();
@@ -153,13 +172,13 @@ impl Session {
             tracing::warn!(session = %self.id, %refusal, "the closing message cannot be sent");
             let why = format!("The closing message cannot be sent: {refusal}");
             self.notice(NoticeKind::Info, &why, step);
-            if let Some(plan) = &mut self.flow.end {
+            if let Some(plan) = &mut self.flow.ending.plan {
                 (plan.mode, plan.closing) = (EndMode::Teardown, Closing::Skip);
             }
             return None;
         }
         self.mapper.expect_closing(text.clone());
-        if let Some(plan) = &mut self.flow.end {
+        if let Some(plan) = &mut self.flow.ending.plan {
             plan.closing = Closing::Sent;
         }
         let mut delivering = self.delivery(text, Vec::new(), Some(Origin::Closing), step);
@@ -223,8 +242,10 @@ impl Session {
     fn pasted(&mut self, pasted: Result<(), String>, step: &mut Step) -> Option<String> {
         match pasted {
             Ok(()) => {
+                self.flow.delivery.enter_due = Some(Instant::now() + ENTER_AFTER_PASTE);
                 if self
                     .flow
+                    .delivery
                     .delivering
                     .as_ref()
                     .is_some_and(Delivering::is_compact)
@@ -235,98 +256,12 @@ impl Session {
             }
             Err(error) => {
                 tracing::warn!(session = %self.id, %error, "cannot paste into the session");
-                let failed = self.flow.delivering.take()?;
+                let failed = self.flow.delivery.delivering.take()?;
                 self.set_delivery(&failed.item_ids, Delivery::Undelivered, step);
-                self.flow.paused = true;
+                self.flow.delivery.paused = true;
                 let why = format!("the opening message cannot be sent: {error}");
                 failed.opening.is_some().then_some(why)
             }
-        }
-    }
-
-    /// No `UserPromptSubmit` within the timeout: undelivered, and the queue waits. A Summary
-    /// session's opening fails the session instead (`Bridge::opening_step`).
-    pub(super) fn time_out_delivery(
-        &mut self,
-        config: &BridgeConfig,
-        now: Instant,
-        step: &mut Step,
-    ) {
-        let overdue = self
-            .waited(now)
-            .is_some_and(|waited| waited >= config.delivery_timeout);
-        if !overdue || self.opening_fails() {
-            return;
-        }
-        if let Some(late) = self.flow.delivering.take() {
-            self.set_delivery(&late.item_ids, Delivery::Undelivered, step);
-            self.flow.undelivered.push(late);
-            if self.flow.undelivered.len() > UNDELIVERED_KEPT {
-                self.flow.undelivered.remove(0);
-            }
-            self.flow.paused = true;
-        }
-    }
-
-    /// A `UserPromptSubmit`: the pasted message arrived, or a late one (matched by its text).
-    /// A background task's prompt confirms only a message with its text (one the user wrote
-    /// starting with the same tag): Claude Code can start that turn between the bridge's idle
-    /// and the paste, and the pasted message then waits behind it unsubmitted. A local command
-    /// fires no prompt, so none confirms it; any prompt but its own settles one that runs.
-    pub(super) fn confirm_prompt(&mut self, prompt: Option<&str>, step: &mut Step) {
-        let text = prompt.map(|prompt| match_key(&parse_message(prompt).0));
-        if self.own_local_prompt(text.as_deref()) {
-            return;
-        }
-        self.settle_now();
-        let background = prompt.is_some_and(background_prompt);
-        let ours = |d: &Delivering| {
-            let typed = !background || text.as_deref() == Some(&d.match_text);
-            d.sent_at.is_some() && d.local.is_none() && typed
-        };
-        if self.flow.delivering.as_ref().is_some_and(ours) {
-            if let Some(done) = self.flow.delivering.take() {
-                self.delivered(&done.item_ids, done.closing, step);
-                self.await_record(done);
-            }
-        } else if let Some(text) = text {
-            self.late_confirm(&text, true, step);
-        }
-    }
-
-    /// The transcript's user record of a delivery (the mapper already replaced its item). A
-    /// slash delivery is left to its prompt and command records: a record body is no typed line.
-    pub(super) fn confirm_text(&mut self, text: &str, step: &mut Step) {
-        let ours =
-            |d: &Delivering| d.sent_at.is_some() && d.slash.is_none() && d.match_text == text;
-        if self.flow.delivering.as_ref().is_some_and(ours) {
-            if let Some(done) = self.flow.delivering.take() {
-                self.delivered(&done.item_ids, done.closing, step);
-            }
-        } else {
-            self.late_confirm(text, false, step);
-        }
-    }
-
-    /// A timed-out delivery confirmed after all by its text (a slash one only by its `prompt`,
-    /// a local one never); a late closing message still closes.
-    fn late_confirm(&mut self, text: &str, prompt: bool, step: &mut Step) {
-        let waiting = |d: &Delivering| {
-            let by_text = prompt || d.slash.is_none();
-            d.match_text == text && d.local.is_none() && by_text
-        };
-        let found = self.flow.undelivered.iter().rposition(waiting);
-        if let Some(at) = found {
-            let late = self.flow.undelivered.remove(at);
-            self.delivered(&late.item_ids, late.closing, step);
-            self.await_record(late);
-        }
-    }
-
-    pub(super) fn delivered(&mut self, item_ids: &[String], closing: bool, step: &mut Step) {
-        self.set_delivery(item_ids, Delivery::Delivered, step);
-        if let Some(plan) = self.flow.end.as_mut().filter(|_| closing) {
-            plan.closing = Closing::Confirmed;
         }
     }
 
@@ -370,9 +305,9 @@ impl Session {
     /// The queue and a message not yet pasted go back to the caller (px-state-07).
     pub(super) fn return_unsent(&mut self, step: &mut Step) -> Vec<String> {
         let mut texts = self.take_queue(step);
-        let unsent = self.flow.delivering.as_ref();
+        let unsent = self.flow.delivery.delivering.as_ref();
         if unsent.is_some_and(|d| d.sent_at.is_none() && !d.closing) {
-            if let Some(unsent) = self.flow.delivering.take() {
+            if let Some(unsent) = self.flow.delivery.delivering.take() {
                 self.set_delivery(&unsent.item_ids, Delivery::Undelivered, step);
                 texts.insert(0, parse_unwrapped(&unsent.text).0);
             }
@@ -381,10 +316,16 @@ impl Session {
     }
 
     fn take_queue(&mut self, step: &mut Step) -> Vec<String> {
-        if self.flow.queue.is_empty() {
+        if self.flow.delivery.queue.is_empty() {
             return Vec::new();
         }
-        let texts: Vec<String> = self.flow.queue.drain(..).map(|q| q.user_text).collect();
+        let texts: Vec<String> = self
+            .flow
+            .delivery
+            .queue
+            .drain(..)
+            .map(|q| q.user_text)
+            .collect();
         self.publish_queue(step);
         texts
     }

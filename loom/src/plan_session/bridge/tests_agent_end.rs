@@ -132,7 +132,7 @@ fn a_summary_done_fence_uses_the_normal_summary_end() {
     assert_eq!(h.ended(&s.id), None, "ended before the main Stop");
     h.spool(&s, "Stop", running());
     h.wait_state(&s, SessionState::Idle);
-    assert!(h.bridge.lock().sessions[&s.id].flow.end.is_none());
+    assert!(h.bridge.lock().sessions[&s.id].flow.ending.plan.is_none());
 
     finish_agent(&h, &s);
     settle();
@@ -165,8 +165,8 @@ fn a_delivering_user_message_cancels_the_agent_end() {
     assert_eq!(h.ended(&s.id), None);
     let inner = h.bridge.lock();
     let session = inner.sessions.get(&s.id).unwrap();
-    assert!(session.flow.end.is_none());
-    assert!(session.flow.delivering.is_some());
+    assert!(session.flow.ending.plan.is_none());
+    assert!(session.flow.delivery.delivering.is_some());
     assert_eq!(h.sent(&s), ["Keep working"]);
 }
 
@@ -180,7 +180,7 @@ fn a_stop_failure_does_not_plan_an_agent_end() {
     h.wait_state(&s, SessionState::Idle);
     settle();
     assert_eq!(h.ended(&s.id), None);
-    assert!(h.bridge.lock().sessions[&s.id].flow.end.is_none());
+    assert!(h.bridge.lock().sessions[&s.id].flow.ending.plan.is_none());
     assert!(h.sent(&s).is_empty());
 }
 

@@ -156,6 +156,7 @@ fn a_long_paste_reaches_the_pane_and_teardown_removes_the_socket() {
     let text = long_text();
     assert!(text.len() > 120_000);
     paste_text(&socket, "plan-io", &text).unwrap();
+    press(&socket, "plan-io", "Enter").unwrap();
     // paste-buffer turns each newline into Enter and the tty turns it back; the final Enter
     // submits the last line.
     let expected = format!("{text}\n");

@@ -10,7 +10,7 @@ use loom::plan_server::lock::{acquire, Acquired};
 use loom::plan_server::wire::checklist::{ChecklistView, ProjectChecklistView};
 use loom::plan_session::hook_cli;
 use loom::plan_session::kind::{SessionDir, SessionKind};
-use loom::plan_session::owner_watch::{self, read_holder_pid, OwnerProbe};
+use loom::plan_session::owner_watch::{self, read_holder_pid, OwnerWatchProbe};
 use loom::plan_session::sandbox::{write_session_sandbox, SandboxInputs};
 use loom::plan_session::scope::{self, KickoffSize, SessionScope};
 use loom::plan_session::spool::{SpoolReader, SPOOL_EVENTS};
@@ -155,7 +155,7 @@ impl World {
     }
 }
 
-impl OwnerProbe for World {
+impl OwnerWatchProbe for World {
     fn owner_alive(&mut self) -> bool {
         let second = self.second();
         self.owner_seen

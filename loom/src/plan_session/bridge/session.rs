@@ -1,7 +1,7 @@
 //! One session's bookkeeping behind the bridge's lock: its record, state machine, mapper,
 //! queue, permission requests and timers. `publish.rs` holds how a step publishes it.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -11,17 +11,16 @@ use serde_json::Value;
 
 use super::background::BackgroundTasks;
 use super::commands::Out;
+use super::flow_state::Flow;
 use super::host::LaunchSpec;
 use super::registry::SessionRecord;
-use super::{team::TeamTracker, EndCause, EndMode, EndOutcome, RecoveryReport};
+use super::{team::TeamTracker, EndCause, EndMode, RecoveryReport};
 use crate::plan_session::attachments::Attachment;
 use crate::plan_session::commands::{CommandCell, CommandClass, CommandTable};
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{
-    ChangedFile, Delivery, DenyReason, EndedChat, Failure, FetchView, Item, Origin, SessionState,
-    SessionView,
+    Delivery, DenyReason, EndedChat, Failure, FetchView, Item, Origin, SessionState, SessionView,
 };
-use crate::plan_session::permission::Answer;
 use crate::plan_session::state::StateMachine;
 use crate::plan_session::transcript::Mapper;
 
@@ -194,50 +193,6 @@ pub(super) struct EndPlan {
 
 /// `received_at`, event, request id and a hash of the payload of an applied spool event.
 pub(super) type EventKey = (DateTime<Utc>, String, Option<String>, u64);
-
-/// The conversation's moving parts: deliveries, requests, turns, timers and the end.
-#[derive(Default)]
-pub(super) struct Flow {
-    pub(super) opening: Option<Opening>,
-    pub(super) queue: VecDeque<Queued>,
-    pub(super) delivering: Option<Delivering>,
-    /// Deliveries that timed out, latest last.
-    pub(super) undelivered: Vec<Delivering>,
-    /// Slash deliveries their `UserPromptSubmit` confirmed, waiting for their command record
-    /// (the chip, or a fork skill's launch), oldest first.
-    pub(super) awaiting_record: Vec<Delivering>,
-    /// After a delivery timeout the queue waits for the next Stop or idle prompt.
-    pub(super) paused: bool,
-    /// After an Escape the queue waits for the interrupt's idle, at most until this instant.
-    pub(super) quiet_until: Option<Instant>,
-    /// The idle that ended an interrupted turn delivers nothing.
-    pub(super) skip_delivery: bool,
-    pub(super) counter: u64,
-    pub(super) requests: BTreeMap<String, Request>,
-    pub(super) applied: HashSet<EventKey>,
-    /// The turn `TurnStarted` was published for and not yet ended.
-    pub(super) turn: Option<String>,
-    /// That turn's `UserPromptSubmit` arrived (a turn opened by its records has not seen it).
-    pub(super) prompted: bool,
-    pub(super) changed: HashMap<String, Vec<ChangedFile>>,
-    pub(super) press_pending: bool,
-    /// Escape was pressed in this turn: no second press until it ends.
-    pub(super) pressed: bool,
-    pub(super) end: Option<EndPlan>,
-    pub(super) close_ready: Option<EndOutcome>,
-    /// The final turn reached its Stop; background work may still hold the close gate.
-    pub(super) closing_stopped: bool,
-    /// A recovered session: the answers its spool's requests had at recovery.
-    pub(super) recovered: Option<HashMap<String, Answer>>,
-    /// The background table changed since its last `Background` event (one per driver tick).
-    pub(super) background_changed: bool,
-    /// The holder allowed this session's fetches from a card; never set by the session, never
-    /// carried into another one (a recovered session starts without it).
-    pub(super) fetch_grant: bool,
-    /// What `pending.json` holds; empty when it is absent. A recovered session starts empty, so
-    /// its file keeps the texts recovery read until the directory goes.
-    pub(super) pending_saved: Vec<String>,
-}
 
 pub(super) struct Session {
     pub(super) id: String,

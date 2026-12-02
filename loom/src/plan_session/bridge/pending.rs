@@ -62,13 +62,14 @@ impl Session {
     /// queue. An opening (the start's first message) is not covered: the draft keeps its
     /// kickoff text. A closing message and a local command already confirmed are not input.
     pub(super) fn pending_texts(&self) -> Vec<String> {
-        let delivering = self.flow.delivering.as_ref().filter(|d| {
+        let delivering = self.flow.delivery.delivering.as_ref().filter(|d| {
             let confirmed = d.local.as_ref().is_some_and(|l| l.confirmed_at.is_some());
             !d.closing && d.opening.is_none() && !confirmed
         });
         let delivering = delivering.map(|d| parse_unwrapped(&d.text).0);
         let queued = self
             .flow
+            .delivery
             .queue
             .iter()
             .map(|queued| queued.user_text.clone());

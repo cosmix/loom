@@ -9,19 +9,42 @@ use super::BridgeEvent;
 use crate::plan_session::model::{ChangedFile, ChatDelta};
 
 impl Session {
+    pub(super) fn on_prompt(&mut self, at: DateTime<Utc>, prompt: Option<&str>, step: &mut Step) {
+        self.confirm_prompt(prompt, step);
+        if self.flow.turn.id.is_some() && !self.flow.turn.prompted {
+            // The records of this prompt arrived first and already opened its turn.
+            self.flow.turn.prompted = true;
+        } else {
+            self.begin_turn(at, step);
+            self.flow.turn.prompted = true;
+        }
+    }
+
+    pub(super) fn after_idle(&self, at: DateTime<Utc>) -> bool {
+        self.machine.last_idle_at().is_none_or(|idle| at > idle)
+    }
+
+    /// A turn Claude Code started without a prompt opens through the prompt path (px-state-08).
+    pub(super) fn begin_unprompted(&mut self, fresh: bool, at: DateTime<Utc>, step: &mut Step) {
+        if fresh && self.flow.turn.id.is_none() {
+            self.begin_turn(at, step);
+            self.flow.turn.prompted = false;
+        }
+    }
+
     /// Open (or adopt) a turn, pin it, announce it.
     pub(super) fn begin_turn(&mut self, at: DateTime<Utc>, step: &mut Step) {
-        if self.flow.turn.is_some() {
+        if self.flow.turn.id.is_some() {
             self.end_turn(step);
         }
         let (turn, deltas) = self.mapper.begin_turn(at);
         self.emit(deltas, step);
-        self.flow.pressed = false;
-        self.flow.closing_stopped = false;
+        self.flow.turn.pressed = false;
+        self.flow.ending.closing_stopped = false;
         step.effects.push(Effect::BeginPins { turn: turn.clone() });
         let (id, turn_id) = (self.id.clone(), turn.clone());
         step.event(BridgeEvent::TurnStarted { id, turn_id });
-        self.flow.turn = Some(turn);
+        self.flow.turn.id = Some(turn);
     }
 
     /// Close the mapper's open turn; a started turn also gets its pins ended and, after them,
@@ -29,10 +52,10 @@ impl Session {
     pub(super) fn end_turn(&mut self, step: &mut Step) {
         let deltas = self.mapper.end_turn();
         self.emit(deltas, step);
-        if let Some(turn) = self.flow.turn.take() {
+        if let Some(turn) = self.flow.turn.id.take() {
             step.effects.push(Effect::EndPins { turn });
         }
-        self.flow.pressed = false;
+        self.flow.turn.pressed = false;
     }
 
     /// Merge the pins' changes with the tool-reported paths; publish them and `TurnEnded`.
@@ -62,7 +85,10 @@ impl Session {
             }
         }
         changed.sort_by(|a, b| a.path.cmp(&b.path));
-        self.flow.changed.insert(turn.to_owned(), changed.clone());
+        self.flow
+            .turn
+            .changed
+            .insert(turn.to_owned(), changed.clone());
         if let Some(found) = self.mapper.turns().iter().find(|found| found.id == turn) {
             let delta = ChatDelta::TurnUpdated {
                 turn_id: found.id.clone(),

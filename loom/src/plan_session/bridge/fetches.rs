@@ -24,7 +24,7 @@ impl Bridge {
         let policy = self.config.fetch_policy.get();
         let granted = self.with_session_io(id, |session, step| {
             session.open_fetch(request_id)?;
-            session.flow.fetch_grant = true;
+            session.flow.requests.fetch_grant = true;
             session.answer_open_fetches(&policy, step);
             Ok(())
         });
@@ -34,7 +34,7 @@ impl Bridge {
 
     /// "Ask again": the session's fetches show a card again, unless Settings answer them.
     pub fn revoke_fetches(&self, id: &str) -> Result<(), BridgeError> {
-        let revoked = self.with_session(id, |session, _| session.flow.fetch_grant = false);
+        let revoked = self.with_session(id, |session, _| session.flow.requests.fetch_grant = false);
         self.flush();
         revoked.ok_or(BridgeError::NoSession)
     }
@@ -85,11 +85,12 @@ impl Session {
         config: &BridgeConfig,
     ) -> Option<(FetchRule, FetchView)> {
         let fetch = request.fetch.as_ref()?;
-        let recovered = self.flow.recovered.as_ref();
+        let recovered = self.flow.requests.recovered.as_ref();
         let recovered = recovered.is_some_and(|answers| answers.contains_key(request_id));
         let ending = self
             .flow
-            .end
+            .ending
+            .plan
             .as_ref()
             .is_some_and(|end| end.deny_new.is_some());
         if recovered || ending || shown_input(&request.input).1 {
@@ -98,7 +99,7 @@ impl Session {
         config
             .fetch_policy
             .get()
-            .settle(fetch, self.flow.fetch_grant)
+            .settle(fetch, self.flow.requests.fetch_grant)
     }
 
     /// Show the request already answered by `rule`, write its answer and tell the machine: no
@@ -123,13 +124,13 @@ impl Session {
         );
         let deltas = self.mapper.add_server_item(shown);
         self.emit(deltas, step);
-        self.flow.requests.insert(request_id.clone(), request);
+        self.flow.requests.by_id.insert(request_id.clone(), request);
         self.reply(&request_id, answer, false, step);
     }
 
     /// The open `WebFetch` request `request_id`, or why a fetch command cannot act on it.
     fn open_fetch(&self, request_id: &str) -> Result<&FetchView, BridgeError> {
-        let request = self.flow.requests.get(request_id);
+        let request = self.flow.requests.by_id.get(request_id);
         let request = request.filter(|request| request.open);
         let request = request.ok_or_else(|| BridgeError::Refused(GONE.to_owned()))?;
         let fetch = request.fetch.as_ref();
@@ -138,10 +139,11 @@ impl Session {
 
     /// Close every open fetch card `policy` and the session's grant now answer.
     fn answer_open_fetches(&mut self, policy: &FetchPolicy, step: &mut Step) {
-        let granted = self.flow.fetch_grant;
+        let granted = self.flow.requests.fetch_grant;
         let due: Vec<(String, FetchRule, FetchView)> = self
             .flow
             .requests
+            .by_id
             .iter()
             .filter(|(_, request)| request.open)
             .filter_map(|(id, request)| {
@@ -150,7 +152,7 @@ impl Session {
             })
             .collect();
         for (request_id, rule, settled) in due {
-            if let Some(request) = self.flow.requests.get_mut(&request_id) {
+            if let Some(request) = self.flow.requests.by_id.get_mut(&request_id) {
                 request.fetch = Some(settled);
             }
             self.answer(&request_id, rule_answer(rule), false, step);

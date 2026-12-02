@@ -129,10 +129,13 @@ fn deliver(p: &Probe, text: &str) -> String {
         SendOutcome::Queued { queue_id } => {
             let withdrawn = p.r().bridge.withdraw(&p.id, &queue_id);
             let socket = socket_of(&p.id);
-            let pasted = paste_text(&socket, &p.tmux_session, &sanitize(text));
+            let pasted = paste_text(&socket, &p.tmux_session, &sanitize(text)).and_then(|()| {
+                thread::sleep(Duration::from_millis(150));
+                press(&socket, &p.tmux_session, "Enter")
+            });
             format!(
                 "the bridge queued it (its queue waits after an unconfirmed paste); \
-                 withdrawn: {withdrawn:?}; pasted with tmux_io::paste_text: {pasted:?}"
+                 withdrawn: {withdrawn:?}; pasted with tmux_io::paste_text, then Enter: {pasted:?}"
             )
         }
     }

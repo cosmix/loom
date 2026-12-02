@@ -1,8 +1,8 @@
 //! An opening pasted but not yet submitted: Enter again while it waits for its
 //! `UserPromptSubmit`, and the failure of a Summary session whose opening never went in.
 //!
-//! The paste's own Enter can miss the input box (`tmux_io::paste_text`), leaving the opening
-//! typed but unsent. Unhandled, a Summary session would idle until its scheduler gives up.
+//! The Enter that submits a paste can miss the input box (`flow::ENTER_AFTER_PASTE`), leaving
+//! the opening typed but unsent. Unhandled, a Summary session would idle until its scheduler gives up.
 
 use std::time::{Duration, Instant};
 
@@ -77,7 +77,7 @@ impl Session {
     /// How long the pasted delivery has waited for its confirmation; a confirmed local command
     /// waits for none.
     pub(super) fn waited(&self, now: Instant) -> Option<Duration> {
-        let delivering = self.flow.delivering.as_ref();
+        let delivering = self.flow.delivery.delivering.as_ref();
         let sent = delivering
             .filter(|d| !d.settling())
             .and_then(|d| d.sent_at)?;
@@ -89,10 +89,11 @@ impl Session {
     pub(super) fn opening_fails(&self) -> bool {
         let opening = self
             .flow
+            .delivery
             .delivering
             .as_ref()
             .is_some_and(|d| d.opening.is_some());
-        opening && matches!(self.kind, SessionKind::Summary) && self.flow.end.is_none()
+        opening && matches!(self.kind, SessionKind::Summary) && self.flow.ending.plan.is_none()
     }
 
     /// The failure of a live Summary session whose opening is unsubmitted at the timeout. Only
@@ -108,7 +109,7 @@ impl Session {
         if !overdue || !self.opening_fails() || !self.idle_and_live() {
             return None;
         }
-        let late = self.flow.delivering.take()?;
+        let late = self.flow.delivery.delivering.take()?;
         self.set_delivery(&late.item_ids, Delivery::Undelivered, step);
         Some(format!("{OPENING_NOT_SUBMITTED} within {timeout:?}"))
     }
@@ -127,7 +128,7 @@ impl Session {
         if !self.idle_and_live() {
             return None;
         }
-        let presses = self.flow.delivering.as_mut()?.opening.as_mut()?;
+        let presses = self.flow.delivery.delivering.as_mut()?.opening.as_mut()?;
         let due = ENTER_AGAIN_AFTER * (u32::from(*presses) + 1);
         if *presses >= ENTER_AGAIN_TIMES || waited < due {
             return None;
