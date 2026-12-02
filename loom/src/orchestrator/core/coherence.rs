@@ -39,7 +39,7 @@ impl Orchestrator {
     pub(super) fn begin_scheduling_pass(&mut self) {
         self.recover_deferred_orphans();
         self.reconcile_executing_stages();
-        crate::commands::stage::complete::strip_privileged_env_for_runtime();
+        crate::fs::admin_proof::strip_privileged_env_for_runtime();
     }
 
     /// Every tick: an `Executing` stage must name a live worker session of its

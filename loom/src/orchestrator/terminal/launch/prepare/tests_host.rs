@@ -74,7 +74,7 @@ fn every_stages_cache_root_is_a_writable_root() {
     let work_dir = repo.join(".loom/work");
     fs::create_dir_all(&work_dir).unwrap();
     let stage = crate::models::stage::Stage::new("cache-stage".to_string(), None);
-    crate::verify::save_stage(&stage, &work_dir).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
 
     let roots = writable_roots(&work_dir, &repo, &temp.path().join("scratch"), None);
 

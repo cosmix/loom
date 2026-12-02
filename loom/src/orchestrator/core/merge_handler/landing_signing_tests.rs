@@ -30,7 +30,7 @@ fn a_first_auto_merge_signing_failure_routes_to_review() {
 fn daemon_rejects_signing_result_after_completion_proof_changes() {
     let (_repo, mut orchestrator) = worktree_stage();
     let mut observed = on_disk(&orchestrator);
-    crate::verify::transitions::update_stage(ID, &orchestrator.config.work_dir, |current| {
+    crate::fs::stage_store::update_stage(ID, &orchestrator.config.work_dir, |current| {
         current.completed_commit = Some("replacement".into());
         Ok(())
     })

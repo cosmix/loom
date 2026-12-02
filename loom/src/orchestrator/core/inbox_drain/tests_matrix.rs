@@ -6,7 +6,7 @@
 
 use chrono::Utc;
 
-use crate::fs::stage_request::StageRequest;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::runner::run_git_checked;
 use crate::git::worktree::capture_main_identity;
 use crate::host_verify::store::load_current;
@@ -16,9 +16,9 @@ use crate::models::session::{SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
 use crate::native_worker::store;
 use crate::relay::RequestKind;
+use crate::stage_service::StageRequest;
 use crate::verify::contracts::store::load_freeze;
 use crate::verify::contracts::test_support::{contract_stage, contract_worktree};
-use crate::verify::transitions::{load_stage, save_stage};
 
 use super::test_support::{fixture, payload_for, seed_native_invocation, FakeHost, Fixture, STAGE};
 use super::{run_pass, Settle};

@@ -4,8 +4,8 @@
 use anyhow::Result;
 use std::path::Path;
 
+use crate::fs::stage_store::update_stage;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::update_stage;
 
 use super::next_step::{print_daemon_next_step, print_fix_limit_options};
 

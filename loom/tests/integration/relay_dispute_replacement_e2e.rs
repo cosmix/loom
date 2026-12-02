@@ -8,11 +8,11 @@
 
 use chrono::Utc;
 use loom::fs::inbox::{read_ledger, LedgerOutcome};
-use loom::fs::stage_request::StageRequest;
 use loom::models::dispute::{DisputeKind, FileReplacement, MAX_REPLACEMENT_BYTES};
 use loom::orchestrator::adjudication::read_request;
 use loom::process::sandbox_probe::{skip_unless, skip_without_process_tree};
 use loom::relay::{new_request_id, RelayLine, RequestKind, Ticket, MAX_TICKET_BYTES};
+use loom::stage_service::StageRequest;
 use serial_test::serial;
 
 use super::helpers;

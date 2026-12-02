@@ -11,12 +11,12 @@ use std::ffi::OsString;
 use std::process::Command;
 
 use loom::claude::auth::{parse_auth_status, AuthProbe};
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::fs::work_dir::WorkDir;
 use loom::models::stage::{Stage, StageStatus};
 use loom::process::{
     agent_session_environment_from, apply_stage_environment_from, AGENT_SESSION_ENV_NAMES,
 };
-use loom::verify::transitions::{load_stage, save_stage};
 use tempfile::TempDir;
 
 /// `claude auth status --json` from claude 2.1.291 with an empty HOME (exit 1).

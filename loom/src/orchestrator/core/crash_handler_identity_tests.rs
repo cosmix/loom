@@ -8,11 +8,11 @@
 //! and working — two agents in one worktree.
 
 use super::Orchestrator;
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 use serial_test::serial;
 use std::path::Path;
 

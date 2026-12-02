@@ -23,6 +23,7 @@ use super::submit::{submit, Submission, SubmitRequest};
 use super::verdict_reuse::{self, counted_result, latest_of};
 use super::{digest, gates, store, JobKind, JobRecord, JobResult, JobState};
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::worktree::{stage_worktree_path, WorktreeGit};
 use crate::handoff::completion::content::committed_content;
 use crate::models::stage::{Stage, StageStatus};
@@ -30,7 +31,6 @@ use crate::orchestrator::adjudication::{
     hand_back_held_stage, is_held_for_completion, is_verdict_held,
 };
 use crate::verify::contracts::refusal::run_output_line;
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// The record `session_id` of a job bound to its stage instead of a session.
 pub(crate) const STAGE_BOUND_SESSION: &str = "daemon";

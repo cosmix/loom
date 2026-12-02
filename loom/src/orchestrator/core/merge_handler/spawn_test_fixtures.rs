@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::save_stage;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::merge_handler::resolver_attempts::ReservedAttempt;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::plan::ExecutionGraph;
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::save_stage;
 
 /// A repo with `main` at a seed commit and a `loom/<id>` branch for each of
 /// `stage_ids`, all at that commit.

@@ -4,7 +4,8 @@ use anyhow::{bail, Context, Result};
 use std::path::Path;
 
 use crate::daemon::Response;
-use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd, StageRequest};
+use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd};
+use crate::fs::stage_store::update_stage;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::session_registry::{
@@ -13,8 +14,8 @@ use crate::orchestrator::session_registry::{
 use crate::orchestrator::terminal::backend::SessionBackend;
 use crate::orchestrator::terminal::launch;
 use crate::relay::emit::{mode, EnvSnapshot, StdSink};
+use crate::stage_service::StageRequest;
 use crate::verify::contracts::refusal::{self, Standing};
-use crate::verify::transitions::update_stage;
 
 #[path = "state/loop_recovery/mod.rs"]
 mod loop_recovery;

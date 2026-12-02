@@ -19,8 +19,8 @@ use anyhow::{bail, Context, Result};
 use tempfile::TempDir;
 
 use crate::fs::safe_read::open_regular_no_follow;
+use crate::git::tool_artifacts::is_tool_artifact;
 use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit};
-use crate::verify::tool_artifacts::is_tool_artifact;
 
 /// Global options for every git call here: no index refresh written back,
 /// and no fsmonitor command taken from a config the stage can edit.

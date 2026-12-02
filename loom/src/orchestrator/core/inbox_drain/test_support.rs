@@ -16,6 +16,7 @@ use tempfile::TempDir;
 use crate::fs::inbox::{read_ledger, write_entry, LedgerOutcome, LedgerRecord, WriteOutcome};
 use crate::fs::memory::{MemoryEntry, MemoryEntryType};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::save_stage;
 use crate::models::dispute::{request_file, DisputeKind, DisputeRequest};
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
@@ -26,7 +27,6 @@ use crate::plan::schema::AcceptanceCriterion;
 use crate::relay::{new_request_id, AgentRole, InboxEntry, RequestKind};
 use crate::verify::contracts::store::{write_freeze, FreezeRecord, FrozenContract};
 use crate::verify::contracts::test_support::{contract_stage, red_reports, CONTRACT_ID};
-use crate::verify::transitions::save_stage;
 
 use super::{InboxHost, Settle, Tick};
 

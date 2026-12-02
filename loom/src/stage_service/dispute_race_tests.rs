@@ -1,4 +1,5 @@
 use super::*;
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{CriterionField, DisputeKind};
 use crate::models::stage::{dispute_budgets, Stage, StageStatus};
@@ -6,7 +7,6 @@ use crate::plan::schema::AcceptanceCriterion;
 use crate::verify::contracts::store::{
     write_freeze, FreezeRecord, FrozenContract, FREEZE_RECORD_VERSION,
 };
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 use anyhow::Result;
 use std::cell::RefCell;
 use std::os::unix::fs::PermissionsExt;

@@ -3,9 +3,9 @@
 use super::helpers::{
     git_checked, init_test_repo, loom_bin_path, loom_cmd, write_main_checkout_identity,
 };
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::fs::work_dir::WorkDir;
 use loom::models::stage::{AcceptanceCriterion, Stage, StageStatus, StageType};
-use loom::verify::transitions::{load_stage, save_stage};
 
 const SESSION: &str = "knowledge-session";
 

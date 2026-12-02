@@ -8,13 +8,14 @@ use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::count::{self, matchers, BaseTestFile};
+use super::current_sha256;
 use super::moves::FileDelta;
 use super::ratchet_diff::ratchet_loosens;
 use super::statements::{assertion_statements, Statement};
-use super::{current_sha256, EventKind, IntegrityEvent};
 use crate::git::changes::read_only;
 use crate::git::worktree::WorktreeGit;
 use crate::models::dispute::truncate_to_byte_limit;
+use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::testrun::languages;
 use crate::verify::review::fingerprint::ChangeFingerprint;
 

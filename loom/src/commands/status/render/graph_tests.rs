@@ -1,8 +1,8 @@
 use super::*;
-use crate::commands::status::data::{
+use crate::models::session::SessionType;
+use crate::status::data::{
     CompletionBlockerState, CompletionBlockerSummary, MergeSummary, ProgressSummary, StageType,
 };
-use crate::models::session::SessionType;
 
 fn make_stage_summary(id: &str, deps: Vec<&str>, status: StageStatus) -> StageSummary {
     StageSummary {

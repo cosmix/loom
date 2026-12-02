@@ -265,7 +265,7 @@ fn claude_provider_ledger_never_serializes_project_path_or_slug() {
         "message": {"id": "m1", "model": "claude", "content": [], "usage": {"input_tokens": 1}}
     });
     fs::write(&path, format!("{line}\n")).unwrap();
-    let slug = crate::commands::subagents::resolve::project_slug(&project);
+    let slug = crate::provider_data::resolve::project_slug(&project);
     let transcript = transcript::parse(
         &discovery::DiscoveredFile {
             path,

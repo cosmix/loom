@@ -84,7 +84,7 @@ fn incoherent_stage_retains_id_and_reason_after_wording_changes() {
     std::fs::create_dir_all(work.join("stages")).unwrap();
     let mut stage = Stage::new("stage-one".into(), None);
     stage.status = StageStatus::Executing;
-    crate::verify::transitions::save_stage(&stage, &work).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work).unwrap();
     let mut issues = repair_coherence::check_incoherent_executing_stages(root.path());
     assert_eq!(issues.len(), 1);
     assert!(matches!(&issues[0].action,
@@ -92,7 +92,7 @@ fn incoherent_stage_retains_id_and_reason_after_wording_changes() {
             if stage_id == &stage.id && reason == "Executing with no session assigned"));
     issues[0].description = "Changed wording".into();
     assert!(fix_issue(root.path(), &issues[0]).unwrap());
-    let repaired = crate::verify::transitions::load_stage(&stage.id, &work).unwrap();
+    let repaired = crate::fs::stage_store::load_stage(&stage.id, &work).unwrap();
     assert_eq!(repaired.status, StageStatus::Blocked);
 }
 
@@ -326,7 +326,7 @@ fn stage_audit_manual_findings_remain_manual() {
     let mut stage = Stage::new("missing-commit".into(), None);
     stage.id = "missing-commit".into();
     stage.merged = true;
-    crate::verify::transitions::save_stage(&stage, &work).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work).unwrap();
     assert_action(
         &merge_state::check(root.path()),
         "Stage missing-commit marked merged",

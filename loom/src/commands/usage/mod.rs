@@ -18,7 +18,6 @@ mod args;
 mod bounded_lines;
 mod claude_provider;
 mod claude_usage;
-pub(crate) mod codex_discovery;
 mod codex_provider;
 mod codex_scope;
 mod codex_tokens;
@@ -67,6 +66,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Result};
 
+use crate::provider_data::codex_discovery;
+
 pub use args::{ProviderSelection, UsageArgs};
 use work_dirs::{project_work_dir, usage_work_dir};
 
@@ -78,8 +79,7 @@ fn parse_all(
     work_dir: Option<&Path>,
     forward_join: &forward_join::ForwardJoin,
 ) -> Vec<transcript::Transcript> {
-    let started_agent_types =
-        crate::commands::subagents::ledger::StartedAgentTypeIndex::load(work_dir);
+    let started_agent_types = crate::provider_data::ledger::StartedAgentTypeIndex::load(work_dir);
     let requested_models = spawn_join::RequestedModels::load(work_dir);
     let mut parent_spawns = parent_spawns::ParentSpawns::new(work_dir);
     let mut transcripts = Vec::with_capacity(files.len());

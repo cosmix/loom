@@ -110,7 +110,7 @@ fn active_child_forbids_takedown() {
     assert!(crate::process::is_process_alive(pid));
     assert_eq!(
         (
-            crate::verify::transitions::load_stage("test-stage", &fixture.work)
+            crate::fs::stage_store::load_stage("test-stage", &fixture.work)
                 .unwrap()
                 .status,
             load_session_exact(&fixture.work, &fixture.session.id)
@@ -188,7 +188,7 @@ fn park_native_active_worker_forbids_takedown() {
         SessionStatus::Running
     );
     assert_eq!(
-        crate::verify::transitions::load_stage("test-stage", &fixture.work)
+        crate::fs::stage_store::load_stage("test-stage", &fixture.work)
             .unwrap()
             .status,
         StageStatus::Executing

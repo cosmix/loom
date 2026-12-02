@@ -16,9 +16,9 @@ use super::{
 };
 use crate::commands::status::web::broadcast::Broadcaster;
 use crate::commands::status::web::model::{DaemonState, SnapshotSource, WebSnapshot};
+use crate::fs::stage_store::create_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::Stage;
-use crate::verify::transitions::create_stage;
 use crate::web_server::http;
 
 fn split_request(port: u16, first: &str, headers: &str) -> TcpStream {

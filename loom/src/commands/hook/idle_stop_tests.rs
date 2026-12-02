@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::create_stage;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::Stage;
 use crate::orchestrator::monitor::{write_heartbeat, Heartbeat};
-use crate::verify::transitions::create_stage;
 
 fn blocking() -> StopFacts {
     StopFacts {

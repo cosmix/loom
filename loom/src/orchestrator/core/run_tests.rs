@@ -6,6 +6,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::core::OrchestratorConfig;
@@ -13,7 +14,6 @@ use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
 use crate::verify::contracts::refusal::{daemon_refusal, record_daemon_refusal, RefusalSource};
 use crate::verify::contracts::test_support::contract;
-use crate::verify::transitions::{create_stage, load_stage};
 
 const STAGE: &str = "test-stage";
 

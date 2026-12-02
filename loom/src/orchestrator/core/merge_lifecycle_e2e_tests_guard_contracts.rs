@@ -8,6 +8,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::merge_lifecycle_e2e_tests_support::*;
+use crate::fs::stage_store::{save_stage, update_stage};
 use crate::git::hooks::install_reference_transaction_hook;
 use crate::git::merge::lock::MergeLock;
 use crate::git::target_guard::{
@@ -21,7 +22,6 @@ use crate::orchestrator::scheduling_report::{alerts, Severity};
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
 use crate::test_git::git_with_env;
-use crate::verify::transitions::{save_stage, update_stage};
 
 fn guard(orchestrator: &mut Orchestrator) -> Option<Hold> {
     orchestrator.check_target_guard()

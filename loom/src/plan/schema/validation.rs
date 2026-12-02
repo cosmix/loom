@@ -21,7 +21,6 @@ mod knowledge_recommendations;
 mod path_checks;
 mod preflight_commands;
 mod search_args;
-pub(crate) mod shell_lex;
 pub(super) mod v2_fields;
 pub(crate) mod v2_lints;
 use criterion_hazards::criterion_needs_ungrantable_resource;

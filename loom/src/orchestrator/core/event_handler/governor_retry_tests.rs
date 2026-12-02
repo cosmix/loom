@@ -6,11 +6,11 @@ use super::tests::{
 };
 use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::handoff::{parse_handoff_document, HandoffOrigin};
 use crate::models::session::{Session, SessionStatus};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::test_stand_in::{orphan, require_orphan_signals};
-use crate::verify::transitions::{load_stage, update_stage};
 
 fn handoff_count(work: &std::path::Path) -> usize {
     std::fs::read_dir(work.join("handoffs"))

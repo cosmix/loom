@@ -1,7 +1,7 @@
 //! The blocked stage of the dashboard fixture: a long reason with a command in
 //! it, and the history of a tmux session that ended.
 use super::*;
-use crate::commands::status::data::{BlockDetail, FailingCriterion};
+use crate::status::data::{BlockDetail, FailingCriterion};
 
 /// What the stage agent wrote with `loom stage block`.
 const REASON: &str = "Adjudicator needs an unsandboxed run only the operator can do. From the \

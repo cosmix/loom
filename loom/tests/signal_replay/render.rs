@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{bail, Context, Result};
+use loom::fs::stage_store::update_stage;
 use loom::models::session::Session;
 use loom::models::stage::{Stage, StageStatus, StageType};
 use loom::models::worktree::Worktree;
 use loom::orchestrator::signals::{
     generate_signal_with_metrics, generate_signal_with_skills, DependencyStatus,
 };
-use loom::verify::transitions::update_stage;
 use serde_json::{json, Value};
 
 use super::{helpers, input};

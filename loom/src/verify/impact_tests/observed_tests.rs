@@ -2,9 +2,10 @@
 
 use super::*;
 use crate::models::dispute::FAILURE_OUTPUT_MAX_BYTES;
+use crate::models::impact::FailureKind;
 use crate::testrun::{registry, TestTarget};
 use crate::verify::impact_tests::failure::failure_id;
-use crate::verify::impact_tests::{selection_digest, FailureKind};
+use crate::verify::impact_tests::selection_digest;
 use tempfile::TempDir;
 
 fn target(name: &str) -> TestTarget {

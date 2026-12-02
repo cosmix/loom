@@ -7,12 +7,11 @@ use tempfile::TempDir;
 
 use super::super::Settle;
 use super::settle;
-use crate::daemon::Response;
+use crate::fs::stage_store::{create_stage, load_stage, update_stage};
 use crate::models::stage::StageStatus;
-use crate::stage_service::FREEZE_BUSY;
+use crate::stage_service::{Response, FREEZE_BUSY};
 use crate::verify::contracts::refusal::{daemon_refusal, RefusalSource};
 use crate::verify::contracts::test_support::contract_stage;
-use crate::verify::transitions::{create_stage, load_stage, update_stage};
 
 const STAGE: &str = "s1";
 const OWNER: &str = "writer-1";

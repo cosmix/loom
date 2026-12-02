@@ -5,11 +5,11 @@
 //! `recovery_sync_tests.rs` use.
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::StageType;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::save_stage;
 use tempfile::TempDir;
 
 fn stage_definition(id: &str, dependencies: Vec<String>) -> StageDefinition {
@@ -116,7 +116,7 @@ fn an_old_orphan_whose_wrapper_was_just_written_is_skipped() {
 
 /// `alpha`'s dependency check is exempt from git ancestry by using a
 /// `Knowledge`-typed dependency (see `are_all_dependencies_satisfied` in
-/// `verify::transitions::state`, which only requires `Completed` + `merged`
+/// `stage_state`, which only requires `Completed` + `merged`
 /// for a knowledge stage) — this keeps the guard test a pure file-state
 /// check with no git repo to set up.
 fn save_knowledge_dependency(work_dir: &std::path::Path, status: StageStatus, merged: bool) {
@@ -218,7 +218,7 @@ fn sync_queued_status_to_files_does_not_write_queued_over_unmet_file_dependencie
         .expect("sync must not error when a queued-writeback dependency check fails closed");
 
     assert_eq!(
-        crate::verify::transitions::load_stage("beta", &work_dir)
+        crate::fs::stage_store::load_stage("beta", &work_dir)
             .unwrap()
             .status,
         StageStatus::WaitingForDeps,

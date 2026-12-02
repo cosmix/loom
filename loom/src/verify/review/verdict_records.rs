@@ -113,8 +113,8 @@ pub(crate) fn with_reviews_locked<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::verify::integrity::EventKind;
-    use crate::verify::review::store::RulingKind;
+    use crate::models::integrity::EventKind;
+    use crate::models::review::RulingKind;
 
     fn accepted(current: u64, dispute: u32) -> AcceptedEvent {
         AcceptedEvent {

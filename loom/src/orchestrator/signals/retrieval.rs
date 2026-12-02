@@ -106,7 +106,7 @@ fn paths_from_changes(changes: &[DependencyChange]) -> Vec<String> {
 /// What one accepted dependency changed, as far as the repository can tell.
 #[derive(Debug, Clone)]
 pub(super) struct DependencyChange {
-    /// The record `verify::transitions::load_stage` read.
+    /// The record `fs::stage_store::load_stage` read.
     pub(super) stage: Stage,
     /// `(base, completed)` when `paths` came from git.
     pub(super) range: Option<(String, String)>,
@@ -195,7 +195,7 @@ pub(super) fn dependency_changes(work_dir: &Path, stage: &Stage) -> Vec<Dependen
     stage
         .dependencies
         .iter()
-        .filter_map(|id| crate::verify::transitions::load_stage(id, work_dir).ok())
+        .filter_map(|id| crate::fs::stage_store::load_stage(id, work_dir).ok())
         .map(|dependency| dependency_change(work_dir, dependency))
         .collect()
 }

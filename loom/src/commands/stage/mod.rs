@@ -3,12 +3,10 @@
 
 pub(crate) mod acceptance_runner;
 mod adjudicate;
-pub(crate) mod admin_proof;
 pub(crate) mod amend;
 pub mod commit;
 pub mod complete;
 pub(crate) mod contracts;
-pub(crate) mod criterion_output;
 mod dispute_criteria;
 mod dispute_kinds;
 mod dispute_transport;
@@ -17,7 +15,6 @@ mod integrity_status;
 mod knowledge_complete;
 mod merge;
 mod merge_resolver;
-pub(crate) mod native_gate;
 #[cfg(test)]
 pub(crate) use merge_resolver::{
     spawn_merge_resolver as test_spawn_merge_resolver, MergeResolverResult,

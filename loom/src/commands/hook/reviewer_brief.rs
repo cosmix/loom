@@ -13,9 +13,10 @@ use super::reviewer_brief_plan::{clean, render_integration, IntegrationContext};
 use super::target::non_empty_env;
 use crate::context::render::fence_for;
 use crate::fs::work_dir::WorkDir;
+use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::models::stage::{Stage, StageType};
 use crate::validation::validate_id;
-use crate::verify::integrity::{self, EventKind, IntegrityEvent};
+use crate::verify::integrity;
 
 /// Cut applied to each lost statement; statements are agent-written.
 const MAX_STATEMENT_BYTES: usize = 400;
@@ -49,7 +50,7 @@ impl Config {
         if !work_dir.is_dir() {
             return None;
         }
-        let stage = crate::verify::load_stage(&stage_id, &work_dir).ok()?;
+        let stage = crate::fs::stage_store::load_stage(&stage_id, &work_dir).ok()?;
         Some(Self { work_dir, stage })
     }
 }
@@ -105,7 +106,7 @@ fn integration_context(
     worktree: &std::path::Path,
     target: &str,
 ) -> IntegrationContext {
-    let stages = crate::verify::transitions::list_all_stages(&config.work_dir);
+    let stages = crate::fs::stage_store::list_all_stages(&config.work_dir);
     IntegrationContext::collect(&config.work_dir, worktree, target, stages, &config.stage.id)
 }
 

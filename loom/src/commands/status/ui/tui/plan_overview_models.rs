@@ -5,10 +5,10 @@ use ratatui::text::{Line, Span};
 
 use super::ledger::compact_tokens;
 use super::ledger::text::{padded, text_width};
-use crate::commands::common::model_display::model_with_effort;
 use crate::commands::status::ui::theme::{StatusColors, Theme};
 use crate::plan_stats::{ModelStats, PlanStatsRecord};
 use crate::tokens::share_percent;
+use crate::utils::model_display::model_with_effort;
 
 /// Cells of the agents, fresh, cache read and output columns.
 const AGENTS_CELLS: usize = 6;

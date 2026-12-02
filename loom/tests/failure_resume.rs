@@ -8,9 +8,10 @@
 //! - Resume from handoff
 //! - Valid state machine transitions
 
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::models::stage::{Stage, StageStatus};
 use loom::plan::schema::AcceptanceCriterion;
-use loom::verify::transitions::{load_stage, save_stage, transition_stage, trigger_dependents};
+use loom::stage_state::{transition_stage, trigger_dependents};
 use std::fs;
 use tempfile::TempDir;
 

@@ -152,7 +152,7 @@ mod tests {
                 files: files.into_iter().map(str::to_string).collect(),
                 ..Stage::default()
             };
-            crate::verify::transitions::save_stage(&dependency, &work).unwrap();
+            crate::fs::stage_store::save_stage(&dependency, &work).unwrap();
         }
         let stage = Stage {
             stage_type: StageType::IntegrationVerify,

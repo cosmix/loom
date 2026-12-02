@@ -4,6 +4,7 @@
 
 use serde_json::{json, Value};
 
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{ContractRulingKind, DisputeKind, DisputeVerdict, FileReplacement};
 use crate::orchestrator::adjudication::apply_contract_tests::fixture_of;
 use crate::orchestrator::adjudication::verdict::{
@@ -11,7 +12,6 @@ use crate::orchestrator::adjudication::verdict::{
 };
 use crate::plan::schema::ContractSpec;
 use crate::verify::contracts::test_support::{contract, CONTRACT_FILE};
-use crate::verify::transitions::load_stage;
 
 const Y_FILE: &str = "tests/y_contract.rs";
 const HARNESS_FILE: &str = "tests/support/helper.rs";

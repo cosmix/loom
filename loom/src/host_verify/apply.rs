@@ -26,10 +26,10 @@ use super::{
 };
 use crate::fs::locking::locked_dir_update;
 use crate::fs::session_files::load_session_exact;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::stage_service::ownership::owns_stage_as;
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// The job file whose presence marks a job as applied; its content says how.
 pub const APPLIED_MARKER: &str = "applied";

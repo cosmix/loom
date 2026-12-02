@@ -4,6 +4,7 @@
 use chrono::Utc;
 
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::load_stage;
 use crate::host_verify::apply::{apply_finished, Applied};
 use crate::host_verify::store::{load_current, save_current};
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
@@ -11,7 +12,6 @@ use crate::host_verify::{JobKind, JobState};
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
 use crate::relay::AgentRole;
-use crate::verify::transitions::load_stage;
 
 use super::super::test_support::{fixture, Fixture, STAGE};
 use super::super::Settle;

@@ -1,8 +1,13 @@
 use super::*;
+#[cfg(feature = "source-graph")]
 use crate::context::graph_store::ResolvedGraph;
+#[cfg(feature = "source-graph")]
 use crate::context::source_graph::body_hash;
+#[cfg(feature = "source-graph")]
 use crate::context::window::read_window;
-use crate::git::runner::{run_git_checked, run_git_checked_bytes};
+use crate::git::runner::run_git_checked;
+#[cfg(feature = "source-graph")]
+use crate::git::runner::run_git_checked_bytes;
 
 fn isolated_stores(root: &Path, name: &str) -> (ContextStore, GraphStore) {
     let store = ContextStore::with_root(root.join(".loom").join(name));
@@ -84,6 +89,7 @@ fn oversized_blob_and_worktree_share_streamed_identity() {
     ));
 }
 
+#[cfg(feature = "source-graph")]
 fn local_scope(root: &Path) -> SourceGraphScope {
     let (plan, stage) = crate::context::local_overlay::local_overlay_key(root);
     SourceGraphScope::Overlay { plan, stage }

@@ -9,11 +9,11 @@ use super::governor_tests::assign_stage_session;
 use super::tests::{executing_stage, handoff_work_dir, orchestrator_for, recorded_session};
 use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::test_stand_in::{orphan, require_orphan_signals, Orphan};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// An orchestrator that tracks `session` as the live session of `test-stage`.
 fn tracking_orchestrator(
@@ -219,8 +219,8 @@ fn an_agent_block_retires_the_live_session() {
     let mut orchestrator = tracking_orchestrator(&work, temp.path(), &session);
 
     let response =
-        crate::daemon::handle_block_stage(&work, "test-stage", "spec is ambiguous").unwrap();
-    assert!(matches!(response, crate::daemon::Response::Ok));
+        crate::stage_service::handle_block_stage(&work, "test-stage", "spec is ambiguous").unwrap();
+    assert!(matches!(response, crate::stage_service::Response::Ok));
     orchestrator
         .handle_events(vec![MonitorEvent::StageBlocked {
             stage_id: "test-stage".into(),

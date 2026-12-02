@@ -5,8 +5,7 @@ fn qualified_agent_type_stop_is_terminal_and_must_match_start() -> Result<()> {
     let fixture = Fixture::new("qualified-stop")?;
     fs::write(&fixture.worker, "{\"message\":\"done\"}\n")?;
     fixture.write_start("worker-a", "codex:codex-rescue")?;
-    let starts =
-        crate::commands::subagents::ledger::StartedAgentTypeIndex::load(Some(&fixture.work));
+    let starts = crate::provider_data::ledger::StartedAgentTypeIndex::load(Some(&fixture.work));
     let mut payload = serde_json::json!({
         "session_id": PARENT, "agent_id": "worker-a", "agent_type": "codex:codex-rescue",
         "transcript_path": fixture.parent.display().to_string(),

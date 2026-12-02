@@ -7,10 +7,10 @@ use anyhow::{Context, Result};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{applied_marker, dispute_dir, CriterionField, DisputeKind};
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan::amendment::{apply_amendment, AmendmentRequest};
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::apply_kinds::apply_by_kind;
 use super::apply_receipt::{

@@ -348,7 +348,7 @@ fn writable_roots(
     let mut allow_write = Vec::new();
     let mut cache_roots = Vec::new();
     let mut codex_licensed = false;
-    for stage in crate::verify::list_all_stages(work_dir).unwrap_or_default() {
+    for stage in crate::fs::stage_store::list_all_stages(work_dir).unwrap_or_default() {
         if let Ok(cache) = resolve_stage_cache(work_dir, repo_root, &stage.id) {
             cache_roots.push(cache.root().to_path_buf());
         }

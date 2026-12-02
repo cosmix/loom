@@ -56,7 +56,7 @@ pub(super) struct RunHost<'a> {
 /// cannot be resolved are a refusal.
 pub(super) fn confinement_findings(host: &RunHost<'_>) -> Result<HookFindings> {
     let plan = crate::fs::work_dir::read_plan_sandbox(host.work_dir)?.unwrap_or_default();
-    let stages = crate::verify::list_all_stages(host.work_dir)?;
+    let stages = crate::fs::stage_store::list_all_stages(host.work_dir)?;
     let mut refusals = preflight::sandbox_policy_refusals(&plan, &stages);
     refusals.extend(preflight::unix_socket_grant_refusals(
         &plan,

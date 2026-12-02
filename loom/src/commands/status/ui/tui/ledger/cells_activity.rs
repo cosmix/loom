@@ -3,12 +3,10 @@
 
 use ratatui::style::Style;
 
-use crate::commands::status::{
-    data::{ActivityStatus, CompletionBlockerState, StageSummary},
-    render::attention_model::{failure_label, is_contract_phase},
-    ui::theme::Theme,
-};
+use crate::commands::status::ui::theme::Theme;
 use crate::models::stage::StageStatus;
+use crate::status::attention_model::{failure_label, is_contract_phase};
+use crate::status::data::{ActivityStatus, CompletionBlockerState, StageSummary};
 use crate::utils::format_elapsed;
 
 use super::super::text::{text_width, truncate};

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::fs::session_files::{load_session_exact, mark_session_terminal_reason};
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::orchestrator::adjudication::{
     close_open_disputes_except_locked, lock_stage_dispute_dir,
@@ -17,7 +18,6 @@ use crate::orchestrator::session_registry::{
 use crate::orchestrator::terminal::backend::SessionBackend;
 use crate::orchestrator::terminal::launch::{session_process_status, SessionProcessStatus};
 use crate::orchestrator::DEFAULT_KILL_CONFIRM_TIMEOUT;
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::{apply_reset, live_agent_refusal, live_agents_for, LiveAgent};
 
@@ -129,7 +129,7 @@ pub(super) fn reset_under_admission(
     runtime: &impl ResetRuntime,
 ) -> Result<()> {
     let stage = load_stage(stage_id, work_dir)?;
-    crate::commands::stage::native_gate::ensure_no_native_workers(work_dir, stage_id)?;
+    crate::native_worker::gate::ensure_no_native_workers(work_dir, stage_id)?;
     if !kill_session {
         let live = live_agents_for(work_dir, stage_id)?;
         if !live.is_empty() {
@@ -332,8 +332,8 @@ mod identityless_tests;
 #[cfg(test)]
 mod native_gate_tests {
     use super::*;
+    use crate::fs::stage_store::create_stage;
     use crate::models::stage::{Stage, StageStatus};
-    use crate::verify::transitions::create_stage;
 
     struct Runtime;
     impl ResetRuntime for Runtime {
@@ -355,7 +355,7 @@ mod native_gate_tests {
         stage.id = "s1".into();
         stage.status = StageStatus::Executing;
         create_stage(&stage, work).unwrap();
-        crate::commands::stage::native_gate::tests::seed_active_worker(work, "s1", "unit");
+        crate::native_worker::gate::tests::seed_active_worker(work, "s1", "unit");
         for kill in [true, false] {
             let error = reset_with(work, "s1", false, kill, &Runtime).unwrap_err();
             assert!(format!("{error:#}").contains("running native Codex workers"));

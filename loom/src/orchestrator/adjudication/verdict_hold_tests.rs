@@ -9,14 +9,15 @@ use tempfile::TempDir;
 use super::contract_verdict_fixtures::{contract_kind, rulings_verdict};
 use super::tests::{make_stage, write_request, write_stage, write_verdict};
 use super::{feedback, hand_back_held_stage, is_held_for_completion, AdjudicatorRegistry};
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
     Citation, ContractRulingKind, DisputeKind, DisputeVerdict, FindingSnapshot, PlanPatch,
 };
+use crate::models::impact::{FailureKind, ImpactFailure};
+use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::models::stage::{Stage, StageStatus};
 use crate::testrun::TestTarget;
-use crate::verify::impact_tests::{selection_digest, FailureKind, ImpactFailure};
-use crate::verify::integrity::{EventKind, IntegrityEvent};
-use crate::verify::transitions::load_stage;
+use crate::verify::impact_tests::selection_digest;
 
 fn work_dir() -> TempDir {
     let tmp = TempDir::new().unwrap();

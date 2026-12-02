@@ -45,6 +45,7 @@ use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 
 use crate::fs::safe_fs;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::{WiringCheck, WiringTest};
 use crate::plan::amendment_catch_up;
@@ -54,7 +55,6 @@ use crate::plan::amendment_fields::{
 };
 use crate::plan::parser::{extract_yaml_metadata_with_ranges, fence_len_for, parse_and_validate};
 use crate::plan::schema::{AcceptanceCriterion, ContractSpec, LoomMetadata, ReachableCheck};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// Which field of a stage is being amended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

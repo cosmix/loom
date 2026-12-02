@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 
+use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::git::worktree::stage_worktree_path;
 use crate::handoff::completion::content::committed_content;
@@ -23,7 +24,6 @@ use crate::host_verify::{store, JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::relay::emit::{RelayContext, RelayMode};
 use crate::relay::{HostJobRequest, RequestKind};
-use crate::verify::transitions::load_stage;
 
 const POLL: Duration = Duration::from_secs(1);
 const PRIVILEGED_REFUSAL: &str = "sandboxed completion runs verification only; --no-verify, \

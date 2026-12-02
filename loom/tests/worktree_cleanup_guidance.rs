@@ -1,5 +1,5 @@
+use loom::fs::stage_store::save_stage;
 use loom::models::stage::{Stage, StageStatus};
-use loom::verify::transitions::save_stage;
 use std::path::Path;
 use std::process::{Command, Output};
 

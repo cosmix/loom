@@ -1,8 +1,8 @@
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::{StageStatus, SuccessCriteria, WiringCheck, WiringTest};
 use crate::plan::schema::AcceptanceCriterion;
-use crate::verify::transitions::save_stage;
 use tempfile::TempDir;
 
 #[path = "dispute_artifacts_tests.rs"]
@@ -174,7 +174,7 @@ fn a_refused_transition_writes_no_request_and_spends_no_budget() {
 
     assert!(message.contains("cannot dispute stage"), "msg: {message}");
     assert!(!work_dir.join("disputes/stage-disp/1").exists());
-    let stage = crate::verify::transitions::load_stage("stage-disp", &work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage("stage-disp", &work_dir).unwrap();
     assert_eq!(stage.dispute_count, 0);
     assert_eq!(stage.status, StageStatus::Completed);
 }
@@ -217,7 +217,7 @@ fn dispute_does_not_create_verdict_md_or_applied_marker() {
 fn dispute_transitions_to_needs_adjudication() {
     let (_tmp, work_dir) = setup(StageStatus::Executing, 1);
     file_acceptance(&work_dir, "stage-disp", 0, "x");
-    let stage = crate::verify::transitions::load_stage("stage-disp", &work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage("stage-disp", &work_dir).unwrap();
     assert_eq!(stage.status, StageStatus::NeedsAdjudication);
 }
 
@@ -244,7 +244,7 @@ fn dispute_rejects_when_budget_exhausted() {
     // Budget-exhausted MUST escalate the stage to NeedsHumanReview so
     // the agent does not loop futilely. (The state-machine allows the
     // direct Executing → NeedsHumanReview transition used here.)
-    let after = crate::verify::transitions::load_stage("stage-disp", &work_dir).unwrap();
+    let after = crate::fs::stage_store::load_stage("stage-disp", &work_dir).unwrap();
     assert_eq!(
         after.status,
         StageStatus::NeedsHumanReview,

@@ -4,8 +4,8 @@
 //! a server the same command started. A host's own loopback service is out of
 //! reach, which is why a loopback probe is still reported.
 
-use super::super::shell_lex::Word;
 use super::visit_argvs;
+use crate::parser::shell_lex::Word;
 
 /// What a command's every invocation of a network tool turns out to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

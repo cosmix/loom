@@ -5,12 +5,11 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::daemon::Response;
+use crate::fs::stage_store::load_stage;
 use crate::host_verify::store::job_for_request;
 use crate::models::stage::StageStatus;
-use crate::stage_service::FREEZE_BUSY;
+use crate::stage_service::{Response, FREEZE_BUSY};
 use crate::verify::contracts::refusal::{problem_lines, record_daemon_refusal, RefusalSource};
-use crate::verify::transitions::load_stage;
 
 use super::apply::failed;
 use super::Settle;

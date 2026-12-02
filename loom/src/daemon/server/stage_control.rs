@@ -70,7 +70,7 @@ fn serve_file_dispute(
 /// operator's, with an empty session id, blocks unconditionally.
 fn serve_block_stage(work_dir: &Path, stage_id: &str, session_id: &str, reason: &str) -> Response {
     let blocked = if session_id.is_empty() {
-        super::control_block::handle_block_stage(work_dir, stage_id, reason)
+        crate::stage_service::handle_block_stage(work_dir, stage_id, reason)
     } else {
         crate::stage_service::handle_agent_block_for_session(
             work_dir,
@@ -78,11 +78,12 @@ fn serve_block_stage(work_dir: &Path, stage_id: &str, session_id: &str, reason: 
             reason,
             Some(session_id),
         )
-        .map(Into::into)
     };
-    blocked.unwrap_or_else(|error| Response::Error {
-        message: format!("Block transition failed: {error:#}"),
-    })
+    blocked
+        .map(Into::into)
+        .unwrap_or_else(|error| Response::Error {
+            message: format!("Block transition failed: {error:#}"),
+        })
 }
 
 /// Serve one `FreezeContracts`: queue the host contract run. Every refusal
@@ -98,7 +99,7 @@ fn serve_freeze_contracts(
     choices: &ContractChoices,
 ) -> Response {
     let request_id = crate::host_verify::new_job_id();
-    super::contracts::handle_freeze_contracts(
+    crate::stage_service::handle_freeze_contracts(
         work_dir,
         stage_id,
         session_id,
@@ -107,6 +108,7 @@ fn serve_freeze_contracts(
         &request_id,
         choices,
     )
+    .map(Into::into)
     .unwrap_or_else(|error| Response::Error {
         message: format!("Contract run request failed: {error:#}"),
     })

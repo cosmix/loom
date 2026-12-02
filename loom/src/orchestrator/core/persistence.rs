@@ -17,7 +17,7 @@ pub(super) trait Persistence {
     fn persistence_work_dir(&self) -> &Path;
     /// Load stage definition from .loom/work/stages/
     fn load_stage(&self, stage_id: &str) -> Result<Stage> {
-        crate::verify::transitions::load_stage(stage_id, self.persistence_work_dir())
+        crate::fs::stage_store::load_stage(stage_id, self.persistence_work_dir())
             .with_context(|| format!("Failed to load canonical stage record: {stage_id}"))
     }
 
@@ -26,7 +26,7 @@ pub(super) trait Persistence {
     where
         F: FnOnce(&mut Stage) -> Result<()>,
     {
-        crate::verify::transitions::update_stage(stage_id, self.persistence_work_dir(), modify)
+        crate::fs::stage_store::update_stage(stage_id, self.persistence_work_dir(), modify)
     }
 
     /// Save session state to .loom/work/sessions/

@@ -1,8 +1,8 @@
 //! Main execution entry point for loom init command.
 
-use crate::commands::common::resolve_state_dir;
 use crate::commands::repair::workspace::{repair_workspace, AppliedRepair};
 use crate::fs::permissions::ensure_loom_permissions;
+use crate::fs::state_dir::resolve_state_dir;
 use crate::fs::work_dir::WorkDir;
 use crate::fs::work_integrity::validate_work_dir_state;
 use anyhow::{bail, Result};
@@ -47,7 +47,7 @@ impl InitGuard {
 impl Drop for InitGuard {
     fn drop(&mut self) {
         if self.work_created && !self.disarmed {
-            let work_dir = crate::commands::common::resolve_state_dir(&self.repo_root);
+            let work_dir = resolve_state_dir(&self.repo_root);
             println!(
                 "  {} Cleaning up {} due to initialization failure",
                 "→".yellow().bold(),

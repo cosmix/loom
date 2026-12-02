@@ -10,11 +10,11 @@ use crate::models::forward_receipt::locator::{
 use crate::models::forward_receipt::{
     load_receipts, receipts_path, ForwardBackend, ForwardIdentity, ForwardReceipt, ForwardState,
 };
+use crate::provider_data::ledger;
 
 #[cfg(test)]
 use super::forward_jobs_transcript;
 use super::forward_jobs_transcript::ForwardTranscript;
-use super::ledger;
 
 #[path = "forward_jobs_status.rs"]
 mod status;

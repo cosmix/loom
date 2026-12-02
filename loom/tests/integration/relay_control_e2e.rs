@@ -14,12 +14,12 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, SystemTime};
 
 use loom::fs::session_files::save_session;
+use loom::fs::stage_store::save_stage;
 use loom::models::session::{Session, SessionStatus, SessionType};
 use loom::models::stage::{Stage, StageStatus};
 use loom::plan::schema::AcceptanceCriterion;
 use loom::process::sandbox_probe::{skip_unless, skip_without_process_tree};
 use loom::relay::{RelayLine, RequestKind, MAX_UNCONSUMED_TICKETS};
-use loom::verify::transitions::save_stage;
 use serial_test::serial;
 use tempfile::TempDir;
 use uuid::Uuid;

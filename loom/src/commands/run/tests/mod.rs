@@ -1,11 +1,11 @@
 //! Shared fixtures for the run command tests, split into preflight behavior
 //! and the snapshot reuse-regression suite.
 
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::Stage;
 use crate::plan::schema::{LoomConfig, LoomMetadata, StageDefinition, StageSandboxConfig};
 use crate::test_git::{git, TestRepo};
-use crate::verify::serialize_stage_to_markdown;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

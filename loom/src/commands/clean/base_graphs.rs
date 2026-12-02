@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use crate::context::config::RetrievalConfig;
 use crate::context::graph_store::GraphStore;
 use crate::context::store::{ContextStore, CACHE_RELATIVE_DIR};
+use crate::fs::state_dir::resolve_state_dir;
 
 /// Prune stale base graph layers, and the resolved views of the revisions
 /// removed, under `repo_root`'s context cache.
@@ -33,7 +34,7 @@ use crate::context::store::{ContextStore, CACHE_RELATIVE_DIR};
 pub(super) fn prune_base_graphs(repo_root: &Path) -> Result<(usize, u64)> {
     let cache_root = repo_root.join(CACHE_RELATIVE_DIR);
     let store = ContextStore::with_root(&cache_root);
-    let graph_store = GraphStore::new(&cache_root, &super::resolve_state_dir(repo_root));
+    let graph_store = GraphStore::new(&cache_root, &resolve_state_dir(repo_root));
     let dirs = [graph_store.base_dir(), graph_store.view_dir()];
 
     let before = layer_sizes(&dirs);

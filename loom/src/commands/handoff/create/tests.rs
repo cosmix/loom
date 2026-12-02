@@ -91,7 +91,7 @@ fn test_build_handoff_content() {
 
 #[test]
 fn ceiling_trigger_marks_an_executing_stage_needing_handoff() {
-    use crate::verify::transitions::create_stage;
+    use crate::fs::stage_store::create_stage;
 
     let temp = tempfile::tempdir().unwrap();
     let work_dir = temp.path();
@@ -108,7 +108,7 @@ fn ceiling_trigger_marks_an_executing_stage_needing_handoff() {
 
 #[test]
 fn ceiling_trigger_leaves_a_stage_that_already_moved_on() {
-    use crate::verify::transitions::create_stage;
+    use crate::fs::stage_store::create_stage;
 
     let temp = tempfile::tempdir().unwrap();
     let work_dir = temp.path();
@@ -156,7 +156,7 @@ fn a_failed_transition_is_an_error_that_says_the_document_stands() {
 #[serial]
 fn a_cli_handoff_for_a_stage_with_a_journal_carries_its_memory() {
     use crate::fs::memory::{append_entry, MemoryEntry, MemoryEntryType};
-    use crate::verify::transitions::create_stage;
+    use crate::fs::stage_store::create_stage;
 
     let _guard = CwdGuard::new();
     let temp = tempfile::tempdir().unwrap();

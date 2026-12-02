@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 
 use chrono::{TimeZone, Utc};
 use loom::fs::memory::{append_entry, read_journal, MemoryEntry, MemoryEntryType};
+use loom::fs::stage_store::save_stage;
 use loom::git::merge::{merge_stage, MergeGate};
 use loom::models::session::Session;
 use loom::models::stage::{Stage, StageStatus};
 use loom::models::worktree::Worktree;
 use loom::orchestrator::signals::generate_signal;
-use loom::verify::transitions::save_stage;
 use tempfile::TempDir;
 
 #[path = "test_support/mod.rs"]

@@ -4,6 +4,7 @@
 //! stage admission lock that `loom stage reset` holds.
 
 use super::*;
+use crate::fs::stage_store::{create_stage, load_stage, update_stage};
 use crate::host_verify::apply::{apply_finished, Applied};
 use crate::host_verify::store::load_current;
 use crate::host_verify::submit::{cancel, submit, Submission, SubmitRequest};
@@ -13,7 +14,6 @@ use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::adjudication::feedback::read_feedback;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{create_stage, load_stage, update_stage};
 
 #[test]
 fn a_submission_error_hands_the_stage_back_with_the_error_as_its_failure() {

@@ -1,8 +1,8 @@
 use super::*;
 use crate::commands::stage::progressive_complete::Landing;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::failure::FailureType;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{load_stage, save_stage};
 
 fn executing_stage() -> Stage {
     Stage {

@@ -105,7 +105,7 @@ pub fn run(request: WatchRequest) -> Result<()> {
 /// timeout, else [`DEFAULT_STALL_SECS`].
 fn stall_budget(stall_secs: Option<u64>, work_dir: &Path, stage_id: &str) -> Duration {
     let secs = stall_secs.unwrap_or_else(|| {
-        crate::verify::load_stage(stage_id, work_dir)
+        crate::fs::stage_store::load_stage(stage_id, work_dir)
             .ok()
             .and_then(|stage| stage.subagent_timeout_secs)
             .unwrap_or(DEFAULT_STALL_SECS)

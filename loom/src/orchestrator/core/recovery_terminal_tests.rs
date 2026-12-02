@@ -12,12 +12,12 @@
 //! shut the daemon down with the `Queued` stage left unspawned.
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::orchestrator::core::merge_handler::resolver_attempts::{attempts_dir, attempts_file};
 use crate::orchestrator::core::{OrchestratorConfig, MAX_MERGE_RESOLVER_ATTEMPTS};
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::save_stage;
 use tempfile::TempDir;
 
 fn minimal_stage_definition(id: &str) -> StageDefinition {

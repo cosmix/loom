@@ -6,10 +6,10 @@ use crate::test_git::TestRepo;
 use std::process::Command;
 use tempfile::TempDir;
 
+use crate::fs::stage_store::update_stage_at_path;
 use crate::git::branch::{
     branch_name_for_stage, commits_ahead_of, get_branch_head, is_ancestor_of,
 };
-use crate::verify::transitions::update_stage_at_path;
 
 #[test]
 fn stage_enumeration_and_direct_load_remain_linear_at_scale() {
@@ -20,7 +20,7 @@ fn stage_enumeration_and_direct_load_remain_linear_at_scale() {
                 id: format!("stage-{index}"),
                 ..Stage::default()
             };
-            let content = crate::verify::transitions::serialize_stage_to_markdown(&stage).unwrap();
+            let content = crate::fs::stage_store::serialize_stage_to_markdown(&stage).unwrap();
             std::fs::write(
                 temp.path().join(format!("{index:04}-stage-{index}.md")),
                 content,
@@ -82,7 +82,7 @@ fn verified_commit_and_merge_reconciliation_preserve_each_other() {
     recovery.join().unwrap();
     merge.join().unwrap();
 
-    let stage = crate::verify::transitions::load_stage("recovery-merge-race", &work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage("recovery-merge-race", &work_dir).unwrap();
     assert_eq!(stage.completed_commit.as_deref(), Some("verified-commit"));
     assert_eq!(stage.status, StageStatus::MergeConflict);
     assert!(stage.merge_conflict);
@@ -96,7 +96,7 @@ fn create_completed_recovery_stage(work_dir: &std::path::Path) -> std::path::Pat
         status: StageStatus::Completed,
         ..Stage::default()
     };
-    crate::verify::transitions::create_stage(&stage, work_dir).unwrap();
+    crate::fs::stage_store::create_stage(&stage, work_dir).unwrap();
     crate::fs::stage_files::find_stage_file(&work_dir.join("stages"), "recovery-merge-race")
         .unwrap()
         .unwrap()

@@ -12,11 +12,11 @@ use tempfile::TempDir;
 
 use super::child::run_job;
 use super::{digest, new_job_id, store, JobKind, JobRecord, JobResult, JobState};
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus, StageType};
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 pub(super) use crate::test_git::git;
 use crate::test_git::TestRepo;
-use crate::verify::transitions::save_stage;
 
 mod invalid_requests;
 

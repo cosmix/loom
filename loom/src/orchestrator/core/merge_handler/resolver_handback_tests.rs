@@ -8,13 +8,13 @@ use super::super::resolver_spawn::test_fixtures::{
 };
 use crate::fs::session_files::load_session_exact;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// An orchestrator whose graph holds `stage_id` as `MergeConflict`, over a
 /// stage file that records a completed commit.

@@ -1,7 +1,7 @@
+use crate::fs::stage_store::load_stage;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::Stage;
 use crate::parser::frontmatter::parse_from_markdown;
-use crate::verify::transitions::load_stage;
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 const MAX_SESSION_FILE_BYTES: usize = 1024 * 1024;

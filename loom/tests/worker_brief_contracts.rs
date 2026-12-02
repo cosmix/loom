@@ -8,8 +8,8 @@ mod helpers;
 
 use loom::commands::hook::worker_brief::{worker_query_text, WORKER_QUERY_MAX_BYTES};
 use loom::context::delivery::{delivery_dir, load_deliveries, plan_key, worker_recipient_id};
+use loom::fs::stage_store::create_stage;
 use loom::models::stage::Stage;
-use loom::verify::transitions::create_stage;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;

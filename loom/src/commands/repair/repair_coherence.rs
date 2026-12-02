@@ -9,11 +9,11 @@ use std::path::Path;
 use anyhow::Result;
 
 use super::{DetectedIssue, RepairAction, Severity};
-use crate::commands::common::resolve_state_dir;
+use crate::fs::stage_store::list_all_stages;
+use crate::fs::state_dir::resolve_state_dir;
 use crate::orchestrator::coherence::{
     block_incoherent_stage, executing_stage_incoherence, load_assigned_session,
 };
-use crate::verify::transitions::list_all_stages;
 
 /// An `Executing` stage that does not name a live worker session of its own
 /// kind, for every stage under `repo_root`'s state directory. Mirrors the

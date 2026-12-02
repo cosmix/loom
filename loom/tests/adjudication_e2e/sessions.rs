@@ -32,7 +32,7 @@ fn a_dead_session_is_replaced_until_the_budget_runs_out() {
     assert_eq!(pending.escalations.len(), 1);
     pending.escalations[0].write(work);
 
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     assert!(!verdict_file(&work.join("disputes"), "s1", 1).exists());
 }
@@ -56,7 +56,7 @@ fn an_escalated_dispute_does_not_shadow_the_next_one() {
     pending.escalations[0].write(work);
 
     // Approved, re-run, and disputed again by the fresh session.
-    loom::verify::transitions::update_stage("s1", work, |stage| {
+    loom::fs::stage_store::update_stage("s1", work, |stage| {
         stage.try_approve_review()?;
         stage.try_mark_executing()?;
         stage.try_request_adjudication(None)

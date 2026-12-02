@@ -14,7 +14,6 @@ mod session_io;
 #[cfg(test)]
 mod tests;
 
-pub use crate::verify::transitions::parse_stage_from_markdown;
 pub use context::{
     load_handoff_content, load_handoff_v2, prepare_continuation, ContinuationContext,
 };

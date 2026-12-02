@@ -13,12 +13,12 @@ use anyhow::Result;
 use std::fs;
 use std::path::Path;
 
+use crate::fs::stage_store::list_all_stages;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::terminal::tmux::viewer::tmux_session_name;
 use crate::orchestrator::terminal::tmux::TmuxBackend;
 use crate::parser::frontmatter::parse_from_markdown;
-use crate::verify::transitions::list_all_stages;
 
 /// Every session record in `<work_dir>/sessions`, regardless of whether it is
 /// currently attachable — the raw input to the per-record diagnosis below.

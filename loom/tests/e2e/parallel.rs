@@ -5,10 +5,9 @@
 
 use super::helpers::complete_stage;
 use crate::stage_fixture::stage as fixture_stage;
+use loom::fs::stage_store::{load_stage, save_stage, update_stage};
 use loom::models::stage::{Stage, StageStatus, StageType};
-use loom::verify::transitions::{
-    load_stage, save_stage, transition_stage, trigger_dependents, update_stage,
-};
+use loom::stage_state::{transition_stage, trigger_dependents};
 use tempfile::TempDir;
 
 fn set_parallel_group(work_dir: &std::path::Path, stage_id: &str, group: Option<&str>) {

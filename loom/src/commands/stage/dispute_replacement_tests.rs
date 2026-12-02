@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::Stage;
 use crate::verify::contracts::test_support::{contract_worktree, CONTRACT_FILE};
-use crate::verify::transitions::save_stage;
 
 /// A repository with stage `s1`'s worktree and a scratch directory beside it:
 /// `(temp dir, state directory, worktree, scratch)`.

@@ -1,9 +1,8 @@
 //! Integration tests for stage transitions and dependency triggering
 
+use loom::fs::stage_store::{list_all_stages, load_stage, save_stage, update_stage};
 use loom::models::stage::{Stage, StageStatus, StageType};
-use loom::verify::transitions::{
-    list_all_stages, load_stage, save_stage, transition_stage, trigger_dependents, update_stage,
-};
+use loom::stage_state::{transition_stage, trigger_dependents};
 use tempfile::TempDir;
 
 #[path = "stage_fixture/mod.rs"]

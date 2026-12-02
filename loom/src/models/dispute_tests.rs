@@ -1,5 +1,5 @@
 use super::*;
-use crate::verify::integrity::EventKind;
+use crate::models::integrity::EventKind;
 
 fn request(kind: DisputeKind) -> DisputeRequest {
     DisputeRequest {

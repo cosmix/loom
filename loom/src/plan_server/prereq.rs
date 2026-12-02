@@ -17,7 +17,7 @@ impl ReadOnly {
         #[cfg(target_os = "linux")]
         let sandbox = {
             let version = std::fs::read_to_string("/proc/version").ok();
-            crate::commands::run::sandbox_preflight::sandbox_prerequisite_problem(
+            crate::sandbox::prerequisites::sandbox_prerequisite_problem(
                 version.as_deref(),
                 which::which("bwrap").is_ok(),
                 which::which("socat").is_ok(),

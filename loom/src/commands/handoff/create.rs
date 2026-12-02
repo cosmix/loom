@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::commands::common::work_dir_path;
 use crate::fs::memory::format_memory_for_handoff;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::branch::current_branch;
 use crate::git::status_entries::{parse_porcelain_v1_z, PORCELAIN_V1_Z};
 use crate::git::worktree::WorktreeGit;
@@ -15,7 +16,6 @@ use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::monitor::stage_context_tokens;
 use crate::relay::emit::{mode, EnvSnapshot, RelayContext, RelayMode, RelaySink, StdSink};
 use crate::relay::{HandoffRequest, RequestKind};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// What the daemon is told when the stage transition below cannot be written.
 ///

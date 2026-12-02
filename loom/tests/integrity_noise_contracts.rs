@@ -4,9 +4,8 @@
 //! collects it and it runs identically; a cancelling partner joins the
 //! accepted pin; a ratchet file raises only when it loosens.
 
-use loom::verify::integrity::{
-    current_events, shortfall, Accepted, AcceptedEvent, EventKind, IntegrityEvent,
-};
+use loom::models::integrity::{EventKind, IntegrityEvent};
+use loom::verify::integrity::{current_events, shortfall, Accepted, AcceptedEvent};
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;

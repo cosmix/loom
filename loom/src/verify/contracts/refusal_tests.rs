@@ -7,10 +7,10 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::relay::ensure_dir_0700;
 use crate::verify::contracts::test_support::{contract_stage, write_test_freeze};
-use crate::verify::transitions::{create_stage, load_stage};
 
 const STAGE: &str = "s1";
 

@@ -86,7 +86,7 @@ fn test_build_session_summary() {
 
 #[test]
 fn test_build_merge_summary_from_report() {
-    let mut report = crate::status::merge_status::MergeStatusReport::new();
+    let mut report = crate::git::merge::MergeStatusReport::new();
     report.merged.push("stage-1".to_string());
     report.pending.push("stage-2".to_string());
     report.conflicts.push("stage-3".to_string());

@@ -14,10 +14,9 @@ use std::fs;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::commands::skill_index;
 use crate::completions;
 use crate::fs::permissions::install_loom_hooks_to;
-use crate::skills::SkillLayout;
+use crate::skills::{keyword_index::execute_in_agent_dir, SkillLayout};
 
 pub(crate) use codex::codex_skill_dir_names;
 pub use resolve::{claude_hooks_dir, claude_hooks_dir_text, default_paths, try_claude_hooks_dir};
@@ -74,8 +73,8 @@ pub fn install_all(
     )?;
     backups.extend(install_doctrine(paths)?);
     claude::write_layout(&paths.claude_dir, layout)?;
-    skill_index::execute_in_agent_dir(&paths.claude_dir, false)?;
-    skill_index::execute_in_agent_dir(&paths.codex_dir, false)?;
+    execute_in_agent_dir(&paths.claude_dir, false)?;
+    execute_in_agent_dir(&paths.codex_dir, false)?;
     if refresh_completions {
         let home = dirs::home_dir().context("Failed to determine home directory")?;
         completions::install::refresh_existing_in(&home)?;

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::confine::{CommandSpec, PreparedCommand};
-use crate::plan::schema::validation::shell_lex::{lex, Token, Word};
+use crate::parser::shell_lex::{lex, Token, Word};
 
 /// Where `env` finds its command once the environment it passes on has no
 /// `PATH` (`-i`, `-u PATH`): the C library's default search path, which

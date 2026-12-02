@@ -33,7 +33,7 @@ fn save_completed_unmerged_stage(stage_id: &str, work_dir: &Path) {
         .unwrap();
     stage.completed_commit =
         Some(crate::git::get_branch_head(&format!("loom/{stage_id}"), &root).unwrap());
-    crate::verify::transitions::save_stage(&stage, work_dir).unwrap();
+    crate::fs::stage_store::save_stage(&stage, work_dir).unwrap();
 }
 
 /// A repo with `main` at a seed commit and a `loom/<stage_id>` branch, built
@@ -100,7 +100,7 @@ fn assert_held(root: &Path, work_dir: &Path, stage_id: &str, offending_path: &st
         !orchestrator.try_auto_merge(stage_id),
         "a control-path-touching branch must not merge"
     );
-    let reloaded = crate::verify::transitions::load_stage(stage_id, work_dir).unwrap();
+    let reloaded = crate::fs::stage_store::load_stage(stage_id, work_dir).unwrap();
     assert_eq!(reloaded.status, StageStatus::NeedsHumanReview);
     assert!(!reloaded.merged);
     let reason = reloaded
@@ -180,7 +180,7 @@ fn a_branch_touching_only_ordinary_source_merges_as_before() {
         orchestrator.try_auto_merge(stage_id),
         "a branch touching no control path must merge exactly as before"
     );
-    let reloaded = crate::verify::transitions::load_stage(stage_id, &work_dir).unwrap();
+    let reloaded = crate::fs::stage_store::load_stage(stage_id, &work_dir).unwrap();
     assert!(reloaded.merged);
     assert!(git_unchecked(root, &["show", "main:src/x.rs"])
         .status

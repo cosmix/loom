@@ -10,9 +10,9 @@ use chrono::Utc;
 use tempfile::TempDir;
 
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, load_stage, update_stage};
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{create_stage, load_stage, update_stage};
 
 const STAGE_ID: &str = "phased";
 

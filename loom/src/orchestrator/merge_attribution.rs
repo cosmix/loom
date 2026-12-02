@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
 
+use crate::fs::stage_store::{list_all_stages, update_stage};
 use crate::git::branch::{branch_name_for_stage, get_branch_head};
 use crate::git::merge::{
     detect_in_progress_merge_at, merge_head_exists, ActiveMergeState, InProgressMerge,
@@ -17,7 +18,6 @@ use crate::git::merge::{
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::parser::frontmatter::parse_from_markdown;
-use crate::verify::transitions::{list_all_stages, update_stage};
 
 /// How attribution was reached for an active main-repo merge.
 #[derive(Debug, Clone, PartialEq, Eq)]

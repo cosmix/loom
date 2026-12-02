@@ -3,8 +3,8 @@
 use colored::Colorize;
 use std::io::Write;
 
-use crate::commands::status::data::StatusData;
 use crate::orchestrator::{context_health, ContextHealth};
+use crate::status::data::StatusData;
 use crate::utils::truncate_for_display;
 
 /// Most characters of one blocker line.

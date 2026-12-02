@@ -12,9 +12,9 @@
 use chrono::Utc;
 use std::path::Path;
 
+use crate::fs::stage_store::update_stage;
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::update_stage;
 
 use super::{close_open_disputes_except_locked, lock_stage_dispute_dir, MAX_EVIDENCE_ROUNDS};
 use std::os::fd::OwnedFd;

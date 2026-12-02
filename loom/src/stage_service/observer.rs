@@ -7,7 +7,7 @@ use std::path::Path;
 pub(crate) fn integrity_events(
     work_dir: &Path,
     stage: &Stage,
-) -> Result<Vec<integrity::IntegrityEvent>> {
+) -> Result<Vec<crate::models::integrity::IntegrityEvent>> {
     let (repo, target_branch) = stage_worktree_and_target(work_dir, stage)?;
     let changes = fingerprint::compute_local(&repo, &target_branch)
         .context("failed to list the worktree's changes for the test-integrity check")?;

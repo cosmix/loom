@@ -3,9 +3,9 @@ use super::super::tests::{
     make_stage, reject_verdict, write_dispute_request, write_request, write_stage, write_verdict,
 };
 use super::super::AdjudicatorRegistry;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{DisputeKind, DisputeVerdict};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{load_stage, update_stage};
 
 fn arrange(kind: DisputeKind) -> tempfile::TempDir {
     let tmp = tempfile::tempdir().unwrap();
@@ -195,7 +195,7 @@ fn cap_receipt_recovers_marker_and_closure_after_crash() {
     ));
     let work = tmp.path();
     write_dispute_request(work, "s1", 2, 0);
-    crate::verify::transitions::update_stage("s1", work, |stage| {
+    crate::fs::stage_store::update_stage("s1", work, |stage| {
         stage.status = StageStatus::NeedsHumanReview;
         stage
             .tally

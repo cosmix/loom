@@ -1,7 +1,7 @@
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::fs::work_dir::WorkDir;
 use crate::handoff::{find_continuation_handoff, load_handoff_content};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{load_stage, update_stage};
 use anyhow::{bail, Result};
 use std::io::{stdin, stdout, Write};
 use std::path::Path;
@@ -77,8 +77,8 @@ pub fn execute(stage_id: String) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::stage_store::create_stage;
     use crate::models::stage::Stage;
-    use crate::verify::transitions::create_stage;
 
     #[test]
     fn queuing_preserves_the_predecessor_and_spawns_nothing() {

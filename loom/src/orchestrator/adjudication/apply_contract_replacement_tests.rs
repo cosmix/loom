@@ -7,6 +7,7 @@ use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 
 use super::FAIL_AFTER_WRITE;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{ContractRulingKind, DisputeVerdict, FileReplacement, PlanPatch};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::adjudication::apply_contract_rulings;
@@ -21,7 +22,6 @@ use crate::orchestrator::adjudication::{feedback, AdjudicatorRegistry};
 use crate::utils::sha256_hex;
 use crate::verify::contracts::store as contract_store;
 use crate::verify::contracts::test_support::{CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// CRLF, trailing whitespace, a bare `---` line and no final newline: bytes
 /// a text round trip would normalise.

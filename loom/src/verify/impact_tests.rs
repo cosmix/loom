@@ -59,8 +59,8 @@ use crate::verify::review::fingerprint::{checkout_git, local_git};
 
 pub(in crate::verify) use accepted::ACCEPTED_FILE;
 pub use accepted::{load_accepted, AcceptedFailure, AcceptedImpact};
+pub use failure::check_failure_id;
 pub(crate) use failure::selection_digest;
-pub use failure::{check_failure_id, FailureKind, ImpactFailure};
 pub use observed::{load_observed, record_observed, ObservedImpact};
 pub(crate) use replay::{Replay, ReplayPlan};
 pub use report::ImpactTestsFailed;

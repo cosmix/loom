@@ -2,34 +2,19 @@
 
 use anyhow::{bail, Result};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-mod checks;
+use crate::plan_check::report::{verify_path, VerifyReport};
+
 pub mod dry_run;
 mod dry_run_classify;
 mod dry_run_exec;
 mod human;
-mod inputs;
-pub mod report;
-#[cfg(test)]
-mod report_tests;
 #[cfg(test)]
 mod tests;
 
-use report::VerifyReport;
-
 fn should_fail(errors: usize, warnings: usize, strict: bool) -> bool {
     errors > 0 || (strict && warnings > 0)
-}
-
-/// Walk up from plan_path.parent() looking for a directory containing `.git`.
-/// Handles both `.git` directories and `.git` files (worktrees).
-fn find_repo_root(plan_path: &Path) -> Option<PathBuf> {
-    plan_path
-        .parent()?
-        .ancestors()
-        .find(|dir| dir.join(".git").exists())
-        .map(Path::to_path_buf)
 }
 
 fn emit_json(output: &VerifyReport) {
@@ -58,7 +43,7 @@ pub fn execute(path: &Path, strict: bool, json: bool, no_color: bool, dry_run: b
     if no_color {
         colored::control::set_override(false);
     }
-    let mut report = report::verify_path(path).unwrap_or_else(VerifyReport::from);
+    let mut report = verify_path(path).unwrap_or_else(VerifyReport::from);
     if dry_run {
         run_dry_run_when_sound(path, &mut report)?;
     }

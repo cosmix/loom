@@ -17,8 +17,9 @@ mod tests_status;
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
-use crate::commands::common::{resolve_state_dir, resolve_work_dir};
+use crate::commands::common::resolve_work_dir;
 use crate::fs::resolve_target_branch_from_config;
+use crate::fs::state_dir::resolve_state_dir;
 use crate::git::cleanup::branch_exists_strict;
 use crate::git::target_guard::{pending_hold, recorded_targets, Hold, RECORD_FILE};
 

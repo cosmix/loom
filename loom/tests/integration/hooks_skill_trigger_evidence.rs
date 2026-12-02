@@ -229,7 +229,7 @@ fn stopwords_match_between_shell_and_rust_index() {
         .enumerate()
         .filter_map(|(i, s)| (i % 2 == 1).then_some(s))
         .collect();
-    let rust_words: BTreeSet<&str> = loom::commands::skill_index::STOPWORDS
+    let rust_words: BTreeSet<&str> = loom::skills::keyword_index::STOPWORDS
         .iter()
         .copied()
         .collect();

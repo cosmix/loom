@@ -9,9 +9,9 @@ mod plans;
 #[path = "criteria_authoring_contracts/support.rs"]
 mod support;
 
-use loom::commands::plan::verify::report::VerifyReport;
 use loom::models::stage::{PlanIdentity, Stage};
 use loom::plan::schema::StageDefinition;
+use loom::plan_check::report::VerifyReport;
 use plans::{consumer_deferred, standard, v1_plan, v2_plan, wiring, ARTIFACTS, REACHABLE};
 use support::{all_warnings, verify};
 

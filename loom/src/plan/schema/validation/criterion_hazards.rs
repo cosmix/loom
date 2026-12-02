@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 
 use super::super::types::{StageDefinition, ValidationError};
 use super::search_args::SearchArgs;
-use super::shell_lex::{lex, simple_commands, SimpleCommand, Word};
+use crate::parser::shell_lex::{lex, simple_commands, SimpleCommand, Word};
 
 mod masked_exit;
 mod negated_search;

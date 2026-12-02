@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use crate::daemon::DaemonServer;
 use crate::fs::permissions::fold_back_approvals;
 use crate::fs::session_files::find_session_for_stage;
+use crate::fs::stage_store::{list_all_stages, load_stage, update_stage};
 use crate::git::merge::{detect_in_progress_merge_at_worktree, ActiveMergeState, MergeLocation};
 use crate::git::worktree::find_repo_root_from_cwd;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::merge_attribution::{attribute_main_repo_merge, MergeAttribution};
 use crate::relay::emit::{mode, EnvSnapshot};
-use crate::verify::transitions::{list_all_stages, load_stage, update_stage};
 
 use super::acceptance_runner::{
     resolve_stage_execution_paths, run_acceptance_with_display, AcceptanceDisplayOptions,
@@ -41,10 +41,6 @@ pub(crate) mod complete_verification;
 use complete_authorization::authorize_privileged_completion;
 use complete_cache::bypass_acceptance_cache;
 use complete_force::handle_force_unsafe_completion;
-
-pub(crate) use super::admin_proof::{
-    mint_completion_proof_from_env, strip_privileged_env_for_runtime,
-};
 
 #[path = "complete_resolved.rs"]
 mod complete_resolved;
@@ -91,7 +87,7 @@ pub fn complete(
     bypass_acceptance_cache(no_cache);
     if stage.stage_type == StageType::Knowledge {
         // Knowledge completion skips `complete_stage`, which holds the same gate for other stages.
-        super::native_gate::ensure_no_native_workers(work_dir, &stage.id)?;
+        crate::native_worker::gate::ensure_no_native_workers(work_dir, &stage.id)?;
         return complete_knowledge_stage(&stage.id, session_id.as_deref(), no_verify, force_unsafe);
     }
     complete_pipeline::complete_stage(

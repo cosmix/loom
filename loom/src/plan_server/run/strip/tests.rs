@@ -1,10 +1,10 @@
 use super::*;
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::plan_server::context::BindInfo;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::prereq::ReadOnly;
 use crate::planning::watch::OwnWrites;
-use crate::verify::transitions::serialize_stage_to_markdown;
 use std::fs;
 use tempfile::TempDir;
 

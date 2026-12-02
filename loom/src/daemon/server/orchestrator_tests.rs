@@ -49,7 +49,7 @@ fn cyclic_graph_fails_at_supervised_initialization_boundary() {
         };
         fs::write(
             dir.join(format!("{id}.md")),
-            crate::verify::transitions::serialize_stage_to_markdown(&stage).unwrap(),
+            crate::fs::stage_store::serialize_stage_to_markdown(&stage).unwrap(),
         )
         .unwrap();
     }
@@ -96,7 +96,7 @@ fn merged_run(root: &Path) -> (WorkDir, PathBuf, OrchestratorResult) {
     };
     fs::write(
         work.root().join("stages/test.md"),
-        crate::verify::transitions::serialize_stage_to_markdown(&stage).unwrap(),
+        crate::fs::stage_store::serialize_stage_to_markdown(&stage).unwrap(),
     )
     .unwrap();
     fs::create_dir_all(work.root().join("memory")).unwrap();

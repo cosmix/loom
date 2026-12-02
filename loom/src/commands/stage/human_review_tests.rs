@@ -20,7 +20,7 @@ fn setup_stage(temp: &TempDir, status: StageStatus, review_reason: Option<&str>)
         ..Default::default()
     };
 
-    crate::verify::transitions::save_stage(&stage, temp.path()).unwrap();
+    crate::fs::stage_store::save_stage(&stage, temp.path()).unwrap();
     stage
 }
 
@@ -48,7 +48,7 @@ fn test_human_review_approve_resets_an_unfrozen_stage_contract_budget() {
     let mut stage = contract_stage("test-stage", "writer-1");
     stage.status = StageStatus::NeedsHumanReview;
     stage.tally.freeze_refusal_disputes = 3;
-    crate::verify::transitions::save_stage(&stage, temp.path()).unwrap();
+    crate::fs::stage_store::save_stage(&stage, temp.path()).unwrap();
     for _ in 0..3 {
         spend_attempt(temp.path(), "test-stage").unwrap();
     }
@@ -81,7 +81,7 @@ fn approval_allows_a_new_freeze_refusal_without_resetting_other_budgets() {
     stage.session = None;
     stage.tally.freeze_refusal_disputes = MAX_DISPUTES_PER_KIND;
     stage.tally.contract_disputes = 2;
-    crate::verify::transitions::save_stage(&stage, temp.path()).unwrap();
+    crate::fs::stage_store::save_stage(&stage, temp.path()).unwrap();
 
     handle_approve("test-stage", temp.path()).unwrap();
     let writer = Session::new_contract("test-stage");
@@ -122,7 +122,7 @@ fn test_human_review_approve_refused_transition_leaves_budget_unspent() {
     // inner `NeedsHumanReview -> Queued` transition refuses it (Completed is
     // terminal, mirroring `test_human_review_wrong_state`).
     stage.status = StageStatus::Completed;
-    crate::verify::transitions::save_stage(&stage, temp.path()).unwrap();
+    crate::fs::stage_store::save_stage(&stage, temp.path()).unwrap();
     for _ in 0..3 {
         spend_attempt(temp.path(), "test-stage").unwrap();
     }
@@ -163,7 +163,7 @@ fn approval_waits_for_dispute_closure_before_requeue() {
     let error = handle_approve("test-stage", temp.path()).unwrap_err();
     assert!(format!("{error:#}").contains("injected dispute closure failure"));
     assert_eq!(
-        crate::verify::transitions::load_stage("test-stage", temp.path())
+        crate::fs::stage_store::load_stage("test-stage", temp.path())
             .unwrap()
             .status,
         StageStatus::NeedsHumanReview
@@ -354,7 +354,7 @@ fn test_human_review_approve_resets_stall_recoveries() {
 fn test_human_review_approve_resets_handbacks_and_keeps_the_refusal() {
     let temp = TempDir::new().unwrap();
     setup_stage(&temp, StageStatus::NeedsHumanReview, Some("Escalated"));
-    crate::verify::transitions::update_stage("test-stage", temp.path(), |stage| {
+    crate::fs::stage_store::update_stage("test-stage", temp.path(), |stage| {
         stage.merge.handbacks = 2;
         stage.merge.handback_refusal = Some("tests failed".to_string());
         Ok(())

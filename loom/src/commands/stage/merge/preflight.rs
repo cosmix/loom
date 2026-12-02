@@ -5,9 +5,9 @@
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::merge::merge_head_exists;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// Everything a merge retry needs, resolved and validated up front.
 pub(super) struct RetryPreflight {
@@ -163,7 +163,7 @@ mod tests {
         let mut stage = Stage::new("stage-a".to_string(), None);
         stage.id = "stage-a".to_string();
         stage.status = StageStatus::MergeConflict;
-        crate::verify::transitions::create_stage(&stage, &work_dir).unwrap();
+        crate::fs::stage_store::create_stage(&stage, &work_dir).unwrap();
         (temp, work_dir)
     }
 
@@ -175,7 +175,7 @@ mod tests {
         stage.status = StageStatus::MergeConflict;
         stage.max_fix_attempts = Some(3);
         stage.fix_attempts = 2;
-        crate::verify::transitions::create_stage(&stage, temp.path()).unwrap();
+        crate::fs::stage_store::create_stage(&stage, temp.path()).unwrap();
         let barrier = std::sync::Barrier::new(3);
         std::thread::scope(|scope| {
             let handles: Vec<_> = (0..2)
@@ -242,7 +242,7 @@ mod tests {
         stage.status = StageStatus::Completed;
         stage.merged = true;
         stage.fix_attempts = 1;
-        crate::verify::transitions::create_stage(&stage, temp.path()).unwrap();
+        crate::fs::stage_store::create_stage(&stage, temp.path()).unwrap();
         assert!(admit_retry("stage-a", temp.path()).is_err());
         assert_eq!(load_stage("stage-a", temp.path()).unwrap().fix_attempts, 1);
     }
@@ -321,7 +321,7 @@ mod tests {
             let mut stage = Stage::new(id.to_string(), None);
             stage.id = id.to_string();
             stage.status = status.clone();
-            crate::verify::transitions::create_stage(&stage, temp.path()).unwrap();
+            crate::fs::stage_store::create_stage(&stage, temp.path()).unwrap();
             let RetryAdmission::Admitted(admitted) = admit_retry(id, temp.path()).unwrap() else {
                 panic!("{id} should be admitted");
             };

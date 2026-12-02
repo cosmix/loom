@@ -1,10 +1,10 @@
 //! `block_stage` edges the frozen contract tests leave open: the defaults of
 //! `StageBlock::new`, a stage the graph does not hold, and a missing stage file.
 use super::*;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::stage::Stage;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
-use crate::verify::transitions::{load_stage, save_stage};
 use tempfile::TempDir;
 
 /// An orchestrator over `on_disk` stage files whose graph holds `in_graph`.

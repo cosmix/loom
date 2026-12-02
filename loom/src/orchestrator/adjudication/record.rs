@@ -32,9 +32,9 @@
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{dispute_dir, verdict_file, DisputeKind};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::{
     close_open_disputes_except_locked, is_closed, lock_stage_dispute_dir, persist_verdict,

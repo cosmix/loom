@@ -37,7 +37,7 @@ fn orchestrator() -> (TempDir, PathBuf, Orchestrator) {
         status: StageStatus::Executing,
         ..Stage::default()
     };
-    crate::verify::transitions::save_stage(&stage, &work).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work).unwrap();
     let config = OrchestratorConfig {
         work_dir: work.clone(),
         repo_root: temp.path().to_path_buf(),
@@ -146,7 +146,7 @@ fn failing_freeze(work: &Path, orchestrator: &mut Orchestrator) -> JobRecord {
     writer.id = "session-a".to_string();
     writer.status = SessionStatus::Running;
     save_session(&writer, work).unwrap();
-    crate::verify::transitions::update_stage(STAGE, work, |stage| {
+    crate::fs::stage_store::update_stage(STAGE, work, |stage| {
         stage.session = Some(writer.id.clone());
         Ok(())
     })
@@ -179,7 +179,7 @@ fn contract_writer(work: &Path) {
     writer.id = "session-a".to_string();
     writer.status = SessionStatus::Running;
     save_session(&writer, work).unwrap();
-    crate::verify::transitions::update_stage(STAGE, work, |stage| {
+    crate::fs::stage_store::update_stage(STAGE, work, |stage| {
         stage.session = Some(writer.id.clone());
         Ok(())
     })
@@ -252,7 +252,7 @@ fn a_second_orchestrator_recovers_only_the_durable_unapplied_job() {
 fn obsolete_freeze_binding_does_not_publish_a_refusal() {
     let (_temp, work, orchestrator) = orchestrator();
     let old = terminal_freeze(&work);
-    crate::verify::transitions::update_stage(STAGE, &work, |stage| {
+    crate::fs::stage_store::update_stage(STAGE, &work, |stage| {
         stage.session = Some("session-b".to_string());
         Ok(())
     })
@@ -332,7 +332,7 @@ fn an_application_that_fails_twice_is_applied_on_the_third_tick() {
         marker(&work, &job).is_some(),
         "the third attempt applies it"
     );
-    let stage = crate::verify::transitions::load_stage(STAGE, &work).unwrap();
+    let stage = crate::fs::stage_store::load_stage(STAGE, &work).unwrap();
     assert_eq!(
         stage.status,
         StageStatus::Executing,
@@ -363,7 +363,7 @@ fn an_application_that_fails_ten_times_is_marked_failed() {
 
     let marked = marker(&work, &job).unwrap_or_default();
     assert!(marked.starts_with("apply failed: "), "{marked}");
-    let stage = crate::verify::transitions::load_stage(STAGE, &work).unwrap();
+    let stage = crate::fs::stage_store::load_stage(STAGE, &work).unwrap();
     assert_eq!(stage.status, StageStatus::Executing, "never applied again");
     assert!(daemon_refusal(&work, STAGE).unwrap().is_some());
 }

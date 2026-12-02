@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use super::{minimal_stage_definition, restart_session, restart_stage, resume_orchestrator};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::session::Session;
 use crate::models::stage::StageStatus;
@@ -17,7 +18,6 @@ use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::liveness::LivenessService;
 use crate::orchestrator::terminal::launch::{tracking_and_pid_key, wrapper_script_path};
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 /// An orchestrator whose graph has `alpha` executing and whose backend finds
 /// no process.

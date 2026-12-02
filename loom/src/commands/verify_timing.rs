@@ -9,7 +9,7 @@
 //! - a full check once a review round is recorded.
 //!
 //! The worker evidence is `starts.jsonl` against `lifecycle.jsonl` of the
-//! stage's subagent ledgers, plus the native Codex workers `native_gate`
+//! stage's subagent ledgers, plus the native Codex workers `native_worker::gate`
 //! reads. It does not classify transcripts as `loom subagents list` does, so
 //! a worker whose stop event was dropped reads as outstanding: `--force` is
 //! the way out.
@@ -21,10 +21,10 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::CheckSelection;
-use crate::commands::stage::native_gate::ensure_no_native_workers;
 use crate::host_verify::{CriterionOutcome, JobState};
 use crate::models::session::SessionType;
 use crate::models::stage::{Stage, StageType};
+use crate::native_worker::gate::ensure_no_native_workers;
 use crate::provider_data::ledger::json_lines;
 use crate::relay::emit::RelayContext;
 use crate::subagent_lifecycle::{LifecycleRecord, LifecycleState, WorkerIdentity};

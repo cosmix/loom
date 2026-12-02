@@ -25,6 +25,7 @@ pub mod signing;
 pub mod stage_commit;
 pub(crate) mod status_entries;
 pub mod target_guard;
+pub mod tool_artifacts;
 pub(crate) mod user_git;
 pub mod worktree;
 

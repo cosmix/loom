@@ -32,7 +32,7 @@ fn merged_run_with_transcript(root: &Path) -> (WorkDir, OrchestratorResult) {
         merged: true,
         ..Default::default()
     };
-    let text = crate::verify::transitions::serialize_stage_to_markdown(&stage).expect("stage");
+    let text = crate::fs::stage_store::serialize_stage_to_markdown(&stage).expect("stage");
     fs::write(work.root().join("stages/test.md"), text).expect("stage file");
     fs::create_dir_all(work.root().join("memory")).expect("memory dir");
     fs::write(work.root().join("memory/test.md"), "journal").expect("journal");

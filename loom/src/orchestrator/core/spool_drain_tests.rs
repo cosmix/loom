@@ -4,12 +4,12 @@ use serial_test::serial;
 
 use crate::fs::memory::{self, MemoryEntry, MemoryEntryType};
 use crate::fs::stage_request;
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::{Stage, StageStatus};
 use crate::models::worktree::Worktree;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::plan::ExecutionGraph;
 use crate::telemetry::{self, TelemetryEvent, TelemetryRecord};
-use crate::verify::transitions::save_stage;
 
 use super::Orchestrator;
 
@@ -231,7 +231,7 @@ fn spool_block(worktree_root: &Path, reason: &str) {
     std::fs::create_dir_all(worktree_root).unwrap();
     stage_request::append_to_spool_for_session(
         worktree_root,
-        &stage_request::StageRequest::Block {
+        &crate::stage_service::StageRequest::Block {
             reason: reason.to_string(),
         },
         "session-test",
@@ -255,7 +255,7 @@ fn a_spooled_block_is_applied_on_the_poll_tick_and_the_spool_is_emptied() {
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
     orchestrator.drain_stage_spools();
 
-    let stage = crate::verify::transitions::load_stage(stage_id, &work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage(stage_id, &work_dir).unwrap();
     assert_eq!(stage.status, StageStatus::Blocked);
     assert_eq!(
         stage.close_reason.as_deref(),
@@ -286,13 +286,13 @@ fn a_request_is_attributed_to_the_worktree_it_was_spooled_in_not_a_sibling_stage
     orchestrator.drain_stage_spools();
 
     assert_eq!(
-        crate::verify::transitions::load_stage("req-stage-a", &work_dir)
+        crate::fs::stage_store::load_stage("req-stage-a", &work_dir)
             .unwrap()
             .status,
         StageStatus::Blocked
     );
     assert_eq!(
-        crate::verify::transitions::load_stage("req-stage-b", &work_dir)
+        crate::fs::stage_store::load_stage("req-stage-b", &work_dir)
             .unwrap()
             .status,
         StageStatus::Executing,
@@ -316,13 +316,13 @@ fn one_stages_unappliable_request_does_not_stop_another_stages_drain() {
     orchestrator.drain_stage_spools();
 
     assert_eq!(
-        crate::verify::transitions::load_stage("req-refused", &work_dir)
+        crate::fs::stage_store::load_stage("req-refused", &work_dir)
             .unwrap()
             .status,
         StageStatus::Completed
     );
     assert_eq!(
-        crate::verify::transitions::load_stage("req-applied", &work_dir)
+        crate::fs::stage_store::load_stage("req-applied", &work_dir)
             .unwrap()
             .status,
         StageStatus::Blocked
@@ -343,7 +343,7 @@ fn a_stage_with_only_a_memory_spool_is_unaffected_by_the_request_drain() {
     orchestrator.drain_stage_spools();
 
     assert_eq!(
-        crate::verify::transitions::load_stage(stage_id, &work_dir)
+        crate::fs::stage_store::load_stage(stage_id, &work_dir)
             .unwrap()
             .status,
         StageStatus::Executing

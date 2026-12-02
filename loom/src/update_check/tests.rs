@@ -175,6 +175,17 @@ fn worker_lock_excludes_other_workers_until_owner_exits() {
 }
 
 #[test]
+fn dropping_the_lock_releases_it_while_a_duplicate_descriptor_is_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = acquire_refresh_lock(dir.path()).unwrap();
+    // Shares the open file description, as a forked child does until it execs.
+    let inherited = lock.0.try_clone().unwrap();
+    drop(lock);
+    assert!(acquire_refresh_lock(dir.path()).is_some());
+    drop(inherited);
+}
+
+#[test]
 fn refresh_lock_survives_launcher_exit() {
     use std::process::{Command, Stdio};
     use std::time::{Duration as Wait, Instant};

@@ -114,7 +114,7 @@ fn advisory_sccache_preflight() {
 /// boilerplate and simple unit tests to haiku (the fallback branch of `format_codex_implementers_section`),
 /// so this is notice, not enforcement.
 pub fn advisory_codex_lane_preflight(work_dir: &Path) {
-    let Ok(stages) = crate::verify::transitions::list_all_stages(work_dir) else {
+    let Ok(stages) = crate::fs::stage_store::list_all_stages(work_dir) else {
         return;
     };
     let codex_stage_ids: Vec<&str> = stages

@@ -30,9 +30,7 @@ use crate::verify::contracts::freeze::{
     check_changes, check_formatting, judge_run, refuse, FreezeInputs,
 };
 #[cfg(test)]
-mod prepared;
-#[cfg(test)]
-use prepared::{prepare_contract, run_prepared};
+use crate::verify::contracts::freeze::{prepare_contract, run_prepared};
 
 use super::{send_freeze, ContractSite, FreezeCall};
 

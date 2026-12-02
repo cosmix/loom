@@ -26,7 +26,6 @@ use std::time::Duration;
 
 use anyhow::Result;
 
-use crate::daemon::{handle_block_stage, Response};
 use crate::fs::resolve_target_branch_from_config;
 use crate::git::branch::branch_ref;
 use crate::git::merge::lock::MergeLock;
@@ -36,6 +35,7 @@ use crate::git::worktree::{stage_worktree_path, WorktreeGit};
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::relay::CommitPayload;
+use crate::stage_service::{handle_block_stage, Response};
 
 use super::apply::{require_merge_resolver, require_owner};
 use super::{InboxHost, Settle};
@@ -307,8 +307,8 @@ fn attest_knowledge_commit(work_dir: &Path, scope: &CommitScope, from: &str, to:
 #[cfg(test)]
 mod native_gate_tests {
     use super::*;
+    use crate::fs::stage_store::{create_stage, load_stage};
     use crate::models::session::SessionStatus;
-    use crate::verify::transitions::{create_stage, load_stage};
 
     #[test]
     fn daemon_commit_refuses_active_worker() {
@@ -321,7 +321,7 @@ mod native_gate_tests {
         stage.status = StageStatus::Executing;
         stage.session = Some(session.id.clone());
         create_stage(&stage, work).unwrap();
-        crate::commands::stage::native_gate::tests::seed_active_worker(work, "s1", "unit");
+        crate::native_worker::gate::tests::seed_active_worker(work, "s1", "unit");
         let site = CommitSite {
             work_dir: work,
             repo_root: work,

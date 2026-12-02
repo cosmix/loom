@@ -1,5 +1,4 @@
 mod daemon_line;
-pub mod data;
 mod diagnostics;
 mod display;
 pub mod render;
@@ -73,7 +72,7 @@ pub fn execute(live: bool, compact: bool, verbose: bool) -> Result<()> {
 
 /// Execute compact mode - single line output for scripting
 fn execute_compact(work_dir: &WorkDir) -> Result<()> {
-    use data::collect_status_data;
+    use crate::status::data::collect_status_data;
     use std::io::stdout;
 
     let status_data = collect_status_data(work_dir)?;
@@ -83,7 +82,7 @@ fn execute_compact(work_dir: &WorkDir) -> Result<()> {
 
 /// Show static status dashboard
 fn execute_static(work_dir: &WorkDir, verbose: bool) -> Result<()> {
-    use data::collect_status_data;
+    use crate::status::data::collect_status_data;
     use std::io::stdout;
 
     let status_data = collect_status_data(work_dir)?;

@@ -36,7 +36,7 @@ fn a_real_stage_resolves_one_stage_overlay_and_snapshot_policy() {
         plan_id: Some("test-plan".to_string()),
         ..Stage::default()
     };
-    crate::verify::transitions::create_stage(&stage, &work_dir).unwrap();
+    crate::fs::stage_store::create_stage(&stage, &work_dir).unwrap();
     enter(&work_dir, Some(&stage.id));
 
     let target = HookTarget::from_environment();

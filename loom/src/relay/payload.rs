@@ -2,9 +2,9 @@
 
 use super::kind::RequestKind;
 use crate::fs::memory::MemoryEntry;
-use crate::fs::stage_request::StageRequest;
 use crate::models::dispute::{FileReplacement, MAX_REPLACEMENT_BYTES};
 use crate::plan::schema::ContractChoices;
+use crate::stage_service::StageRequest;
 use crate::telemetry::TelemetryEvent;
 use crate::validation::validate_id;
 use crate::verify::contracts::choices::MAX_CHOICE_IDS;

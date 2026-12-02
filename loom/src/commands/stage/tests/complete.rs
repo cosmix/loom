@@ -1,14 +1,14 @@
 //! Tests for complete command
 
-use super::super::admin_proof::{mint_admin_proof, AdminProofRequest};
 use super::super::complete::complete_relay::{route, SessionCall};
 use super::super::complete::{complete, complete_authorization::require_admin_capability};
 use super::{create_test_stage, save_test_stage, setup_work_dir};
+use crate::fs::admin_proof::{mint_admin_proof, AdminProofRequest};
+use crate::fs::stage_store::load_stage;
 use crate::models::stage::{StageStatus, StageType};
 use crate::plan::schema::AcceptanceCriterion;
 use crate::relay::emit::{RelayContext, RelayMode};
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::load_stage;
 use anyhow::Result;
 use serial_test::serial;
 use std::path::{Path, PathBuf};

@@ -6,7 +6,7 @@
 //! chain does too. A `|| true` earlier in the script — guarding cleanup,
 //! say — never reaches the caller, so it is not this hazard.
 
-use super::super::shell_lex::{Token, Word};
+use crate::parser::shell_lex::{Token, Word};
 
 /// Whether the final top-level statement of `tokens` can never fail. Ending
 /// in `|| true`, `|| :` or `|| exit 0` always counts: that guards a real

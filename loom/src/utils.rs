@@ -6,6 +6,7 @@ use colored::Colorize;
 use sha2::{Digest, Sha256};
 
 pub(crate) mod hmac;
+pub(crate) mod model_display;
 mod terminal_recovery;
 pub mod text;
 #[cfg(test)]

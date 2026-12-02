@@ -7,9 +7,9 @@ use super::record::record_verdict_text;
 use super::tests::{make_stage, reject_verdict, write_dispute_request, write_stage, write_verdict};
 use super::tests_verdicts::arrange_unnormalisable_accept_verdict;
 use super::{AdjudicatorRegistry, Escalation, MAX_APPLY_ATTEMPTS};
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{applied_marker, dispute_dir};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{load_stage, update_stage};
 use std::path::Path;
 
 fn closed(work: &Path, dispute_id: u32) -> bool {

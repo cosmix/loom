@@ -7,7 +7,7 @@
 use anyhow::Result;
 use std::path::Path;
 
-use crate::commands::stage::admin_proof::{
+use crate::fs::admin_proof::{
     admin_credential_exists, verify_and_consume_admin_proof, AdminProofRequest,
 };
 

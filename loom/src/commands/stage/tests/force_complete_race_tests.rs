@@ -103,7 +103,7 @@ fn a_failed_record_after_a_landed_merge_names_the_recovery() {
     std::env::set_current_dir(temp_dir.path()).unwrap();
     let probe_dir = work_dir.clone();
     set_window_probe(move || {
-        crate::verify::transitions::update_stage("test-stage", &probe_dir, |stage| {
+        crate::fs::stage_store::update_stage("test-stage", &probe_dir, |stage| {
             stage.force_status_with_reason(StageStatus::Blocked, "a concurrent writer");
             Ok(())
         })

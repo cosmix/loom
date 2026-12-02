@@ -5,11 +5,11 @@ use anyhow::{Context, Result};
 use std::path::Path;
 
 use super::Landing;
+use crate::fs::stage_store::update_stage;
 use crate::git::branch::branch_name_for_stage;
 use crate::git::cleanup::CleanupConfig;
 use crate::models::stage::Stage;
 use crate::orchestrator::merge_lifecycle::{CleanupOutcome, MergeLifecycle};
-use crate::verify::transitions::update_stage;
 
 /// Mark a merged stage completed, trigger its dependents and clean up.
 pub(super) fn finish_completion(
@@ -66,13 +66,9 @@ fn trigger_and_clean_up(stage_id: &str, repo_root: &Path, work_dir: &Path) -> Re
     let target_branch = crate::fs::resolve_target_branch_from_config(work_dir, repo_root)?;
     MergeLifecycle::new(stage_id, repo_root, work_dir).reconcile_base(&target_branch);
 
-    let triggered = crate::verify::transitions::trigger_dependents(
-        stage_id,
-        work_dir,
-        repo_root,
-        &target_branch,
-    )
-    .context("Failed to trigger dependent stages")?;
+    let triggered =
+        crate::stage_state::trigger_dependents(stage_id, work_dir, repo_root, &target_branch)
+            .context("Failed to trigger dependent stages")?;
 
     if !triggered.is_empty() {
         println!("Triggered {} dependent stage(s):", triggered.len());

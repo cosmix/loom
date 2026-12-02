@@ -10,9 +10,9 @@
 //! reproduction checks. Each test clones the repository and builds a source graph, so all
 //! three are ignored by default: run with `--ignored --nocapture`.
 
-#[path = "tests_dependency_harness/fixture.rs"]
+#[path = "tests_dependency_harness/tests/fixture.rs"]
 mod fixture;
-#[path = "tests_dependency_harness/packs.rs"]
+#[path = "tests_dependency_harness/tests/packs.rs"]
 mod packs;
 
 use std::collections::{BTreeMap, BTreeSet};

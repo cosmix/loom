@@ -4,11 +4,11 @@ use super::cleanup::{cleanup_work_directory, prune_stale_worktrees};
 use super::plan_setup::{
     create_stage_from_definition, initialize_with_plan, preflight_plan, tmux_advisory,
 };
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::fs::work_dir::WorkDir;
 use crate::git::target_guard::test_support::repo;
 use crate::models::stage::{Implementer, Implementers, PlanIdentity, Stage, StageStatus};
 use crate::plan::schema::{AcceptanceCriterion, LoomConfig, LoomMetadata, StageDefinition};
-use crate::verify::serialize_stage_to_markdown;
 use serial_test::serial;
 use std::fs;
 use std::path::{Path, PathBuf};

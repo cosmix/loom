@@ -4,10 +4,9 @@
 //! execute in the correct order and respect dependency constraints.
 
 use super::helpers::complete_stage;
+use loom::fs::stage_store::{list_all_stages, load_stage, save_stage};
 use loom::models::stage::{Stage, StageStatus};
-use loom::verify::transitions::{
-    list_all_stages, load_stage, save_stage, transition_stage, trigger_dependents,
-};
+use loom::stage_state::{transition_stage, trigger_dependents};
 use tempfile::TempDir;
 
 /// Test that a sequential 3-stage plan maintains correct stage order

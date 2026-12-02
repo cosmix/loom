@@ -1,7 +1,7 @@
 //! Project complete stage snapshots into the disposable graph and apply guarded retries.
 use super::{recovery::check_retry_eligibility, Orchestrator};
+use crate::fs::stage_store::{load_stage, update_stage_at_path};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, update_stage_at_path};
 use anyhow::{Context, Result};
 use std::path::Path;
 

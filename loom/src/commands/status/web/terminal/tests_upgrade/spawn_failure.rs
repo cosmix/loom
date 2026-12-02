@@ -13,6 +13,7 @@ use tungstenite::Message;
 
 use crate::commands::status::web::tests::{skip_without_loopback, start_with, stop, workspace};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::create_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::Stage;
@@ -20,7 +21,6 @@ use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::orchestrator::terminal::tmux::socket::tests::TmuxTmpDirGuard;
 use crate::orchestrator::terminal::tmux::{socket_name, socket_path_for};
 use crate::process::sandbox_probe::skip_without_pty;
-use crate::verify::transitions::create_stage;
 
 use super::super::protocol::CLOSE_ATTACH_FAILED;
 use super::super::tmux_program::OverrideGuard;

@@ -6,11 +6,12 @@ use tempfile::TempDir;
 
 use super::super::tests::{make_stage, reject_verdict, write_request, write_stage, write_verdict};
 use super::super::{feedback, AdjudicatorRegistry};
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{Citation, DisputeKind, DisputeVerdict, PlanPatch};
+use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::models::stage::StageStatus;
 use crate::testrun::TestTarget;
-use crate::verify::impact_tests::{load_accepted, selection_digest, FailureKind, ImpactFailure};
-use crate::verify::transitions::load_stage;
+use crate::verify::impact_tests::{load_accepted, selection_digest};
 
 const ID: &str = "IT-pytest:deps/kit";
 

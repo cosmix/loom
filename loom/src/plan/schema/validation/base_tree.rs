@@ -17,11 +17,11 @@ use regex::{Regex, RegexBuilder};
 use super::super::detect::detect_stage_type;
 use super::super::types::{AcceptanceCriterion, StageDefinition, StageType};
 use super::search_args::SearchArgs;
-use super::shell_lex::{lex, Token, Word};
 use crate::git::changes::{changed_names, DiffNames};
 use crate::git::revision::has_commits;
 use crate::git::runner::{run_git, run_git_checked};
 use crate::git::worktree::WorktreeGit;
+use crate::parser::shell_lex::{lex, Token, Word};
 
 /// The only short options an evaluable criterion may use.
 const EVALUABLE_FLAGS: &str = "qFinwe";

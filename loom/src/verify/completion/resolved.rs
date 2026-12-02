@@ -4,6 +4,7 @@ use anyhow::{bail, Context, Result};
 use std::path::Path;
 
 use super::{run_checks, OutputStream, VerificationChecks};
+use crate::fs::stage_store::update_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::stage::{Stage, StageStatus};
 use crate::utils::truncate_for_display;
@@ -13,7 +14,6 @@ use crate::verify::criteria::{
     resolve_confinement, run_acceptance_with_config, CriteriaConfig, CriterionResult,
 };
 use crate::verify::execution_paths::resolve_acceptance_dir;
-use crate::verify::transitions::update_stage;
 
 /// Verify a resolver's result for a landing the daemon decides alone: a wiring
 /// or duplicate detector that cannot run fails the completion, as it does for

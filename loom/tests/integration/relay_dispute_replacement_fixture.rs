@@ -10,6 +10,7 @@ use std::process::{Command, Output, Stdio};
 
 use chrono::Utc;
 use loom::fs::session_files::save_session;
+use loom::fs::stage_store::save_stage;
 use loom::git::worktree::WorktreeGit;
 use loom::host_verify::{digest, new_job_id, store, JobKind, JobRecord, JobResult, JobState};
 use loom::models::session::{Session, SessionStatus, SessionType};
@@ -18,7 +19,6 @@ use loom::orchestrator::{Orchestrator, OrchestratorConfig};
 use loom::plan::schema::{AcceptanceCriterion, ContractSpec};
 use loom::verify::contracts::store::{write_freeze, FreezeRecord, FrozenContract, FrozenFile};
 use loom::verify::contracts::trial::{TrialFile, TrialReceipt, RECEIPT_FILE};
-use loom::verify::transitions::save_stage;
 use tempfile::TempDir;
 use uuid::Uuid;
 

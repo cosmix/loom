@@ -5,10 +5,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::commands::plan::verify::report::{
-    verify_text, MetadataPresence, VerifyError, VerifyReport,
-};
 use crate::plan::inputs::collect_inputs_with_text;
+use crate::plan_check::report::{verify_text, MetadataPresence, VerifyError, VerifyReport};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::wire::files::{
     MetadataView, ValidationChanged, ValidationItem, ValidationView, ValidationWarnings,

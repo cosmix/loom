@@ -25,10 +25,10 @@ use tempfile::TempDir;
 
 use super::app::TuiApp;
 use crate::daemon::{write_message, CompletionSummary, Response, ResponseFrameReader};
+use crate::fs::stage_store::create_stage;
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan_stats::{finish_plan, read_current, PlanStatsRecord};
 use crate::user_config::redirect_user_config;
-use crate::verify::transitions::create_stage;
 
 /// More timeline rows than a 24-row terminal holds.
 const STAGES: usize = 30;

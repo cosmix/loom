@@ -9,8 +9,8 @@
 mod test_support;
 use test_support::git_repo::{git, git_unchecked, TestRepo};
 
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::models::stage::{Stage, StageStatus};
-use loom::verify::transitions::{load_stage, save_stage};
 use serial_test::serial;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

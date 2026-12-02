@@ -5,10 +5,10 @@
 
 use super::*;
 use loom::models::dispute::{DisputeKind, DisputeVerdict, DisputeVerdictRecord, FindingSnapshot};
+use loom::models::review::{Finding, RulingKind};
 use loom::process::sandbox_probe::skip_without_plan_locks;
 use loom::verify::contracts::store::load_freeze;
-use loom::verify::review::report::Finding;
-use loom::verify::review::store::{self, RecordedFinding, ReviewRound, RulingKind};
+use loom::verify::review::store::{self, RecordedFinding, ReviewRound};
 
 fn finding() -> Finding {
     Finding {
@@ -99,7 +99,7 @@ fn findings_dispute_round_trip() {
     assert_eq!(rulings[0].ruling, RulingKind::Dismiss);
     assert_eq!(rulings[0].dispute, 1);
     assert!(store::open_findings(work, "s1").unwrap().is_empty());
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsAdjudication);
     assert!(applied_marker(&work.join("disputes"), "s1", 1).exists());
 }
@@ -264,7 +264,7 @@ fn record_reload_apply(fx: &Refused, verdict: &serde_json::Value) -> DisputeVerd
 /// The conditions under which the next spawn is a contract writer on the
 /// same worktree: queued, v2 with contracts, nothing frozen.
 fn assert_queued_for_a_contract_writer(fx: &Refused) -> Stage {
-    let stage = loom::verify::transitions::load_stage("s1", &fx.work).unwrap();
+    let stage = loom::fs::stage_store::load_stage("s1", &fx.work).unwrap();
     assert_eq!(stage.status, StageStatus::Queued);
     assert_eq!(stage.plan_version, 2);
     assert!(!stage.contracts.is_empty());
@@ -387,6 +387,6 @@ fn freeze_refusal_harness_patch_over_production_source_is_refused_at_recording()
         "{error:#}"
     );
     assert!(!verdict_file(&fx.work.join("disputes"), "s1", 1).exists());
-    let stage = loom::verify::transitions::load_stage("s1", &fx.work).unwrap();
+    let stage = loom::fs::stage_store::load_stage("s1", &fx.work).unwrap();
     assert_eq!(stage.status, StageStatus::NeedsAdjudication);
 }

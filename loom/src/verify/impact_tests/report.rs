@@ -9,10 +9,10 @@ use std::fmt;
 
 use super::accepted::{AcceptedImpact, Standing};
 use super::base::{compare, BaseProbe};
-use super::failure::ImpactFailure;
 use super::observed::MAX_OBSERVED_FAILURES;
 use super::runs::{Failed, Selection};
 use super::{ImpactOutcome, FULL_SUITE};
+use crate::models::impact::ImpactFailure;
 use crate::testrun::command::shell_word;
 
 /// A completion check's selections, judged.

@@ -1,11 +1,12 @@
 //! Plan initialization and stage creation for loom init.
 
 use crate::fs::stage_files::stage_file_path;
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::fs::work_dir::{self, WorkDir};
+use crate::models::levels::compute_all_levels;
 use crate::models::stage::{PlanIdentity, Stage};
 use crate::orchestrator::provision::persist_plan_snapshots;
 use crate::orchestrator::terminal::{require_tmux, tmux_on_path, TMUX_MISSING_MESSAGE};
-use crate::plan::graph::levels::compute_all_levels;
 use crate::plan::parser::{parse_plan, ParsedPlan};
 use crate::plan::schema::{
     check_knowledge_recommendations, check_sandbox_recommendations, detect_stage_type,
@@ -13,7 +14,6 @@ use crate::plan::schema::{
 };
 use crate::sandbox::preflight::{sandbox_policy_refusals, SandboxPreflightRefusal};
 use crate::sandbox::{merge_config as merge_sandbox_config, validate_emittable};
-use crate::verify::serialize_stage_to_markdown;
 use anyhow::{Context, Result};
 use colored::Colorize;
 use std::fs;

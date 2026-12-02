@@ -3,10 +3,11 @@
 
 use super::*;
 use crate::models::dispute::DisputeRequest;
+use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::models::stage::Stage;
 use crate::orchestrator::adjudication::prompt::ExecutionSite;
 use crate::testrun::TestTarget;
-use crate::verify::impact_tests::{selection_digest, FailureKind, ImpactFailure, ReplayPlan};
+use crate::verify::impact_tests::{selection_digest, ReplayPlan};
 use chrono::Utc;
 use std::path::Path;
 

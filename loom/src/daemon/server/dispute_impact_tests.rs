@@ -7,14 +7,13 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{DISPUTE_REASON_MAX_BYTES, FAILURE_OUTPUT_MAX_BYTES};
+use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::models::stage::StageStatus;
 use crate::testrun::TestTarget;
-use crate::verify::impact_tests::{
-    record_observed, selection_digest, FailureKind, ImpactFailure, ObservedImpact,
-};
-use crate::verify::transitions::save_stage;
+use crate::verify::impact_tests::{record_observed, selection_digest, ObservedImpact};
 
 const STAGE: &str = "stage-impact";
 const ID: &str = "IT-cargo-test:.";

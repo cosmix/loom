@@ -56,8 +56,6 @@ mod config;
 mod confine;
 mod criterion_eval;
 #[cfg(test)]
-mod environment;
-#[cfg(test)]
 mod environment_contract_tests;
 mod escapees;
 mod executor;

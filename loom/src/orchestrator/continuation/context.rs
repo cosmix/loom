@@ -68,7 +68,7 @@ pub fn load_handoff_v2(handoff_path: &Path) -> Result<Option<HandoffV2>> {
 
 /// Load a stage from .loom/work/stages/
 fn load_stage(work_dir: &Path, stage_id: &str) -> Result<Stage> {
-    crate::verify::transitions::load_stage(stage_id, work_dir).with_context(|| {
+    crate::fs::stage_store::load_stage(stage_id, work_dir).with_context(|| {
         format!("Stage file not found for: {stage_id}. Run 'loom stage create' first.")
     })
 }

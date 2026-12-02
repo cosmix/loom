@@ -15,7 +15,8 @@ use std::path::Path;
 use super::base_move;
 use super::fingerprint::{self, ChangeFingerprint};
 use super::frozen_cover::{frozen_digests, only_intact_frozen};
-use super::store::{self, OpenFinding, ReviewRound};
+use super::store::{self, ReviewRound};
+use crate::models::review::OpenFinding;
 use crate::models::stage::{Stage, StageType};
 use crate::utils::text::single_line;
 
@@ -277,7 +278,7 @@ fn failure_message(
 #[cfg(test)]
 mod test_support {
     use super::*;
-    use crate::verify::review::report::Finding;
+    use crate::models::review::Finding;
     use crate::verify::review::store::{finding_id, RecordedFinding, RECORD_VERSION};
 
     fn finding(claim: &str) -> Finding {

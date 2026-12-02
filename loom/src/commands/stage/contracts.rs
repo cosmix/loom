@@ -27,15 +27,16 @@ use serde_json::Value;
 use crate::daemon::{
     current_session_id, try_send_request, user_credential, DaemonReach, Request, Response,
 };
-use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd, StageRequest};
+use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd};
+use crate::fs::stage_store::load_stage;
 use crate::host_verify::wait::{self, TicketSink, WaitOutcome, WaitSite};
 use crate::host_verify::{JobKind, JobState};
 use crate::plan::schema::ContractChoices;
 use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
 use crate::relay::{HostJobRequest, RequestKind};
+use crate::stage_service::StageRequest;
 use crate::verify::contracts::refusal;
 use crate::verify::contracts::site::ContractSite;
-use crate::verify::transitions::load_stage;
 
 use super::acceptance_runner::resolve_stage_execution_paths;
 

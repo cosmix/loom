@@ -13,11 +13,11 @@ use super::apply::{self, Applied};
 use super::tests_complete_support::{ignored, Fixture, STAGE};
 use super::verdict_complete::{submit_verdict_completion, VerdictStart, STAGE_BOUND_SESSION};
 use super::{store, JobKind, JobRecord, JobState};
+use crate::fs::stage_store::update_stage;
 use crate::models::dispute::{request_file, DisputeKind, DisputeRequest};
 use crate::models::session::SessionStatus;
 use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::adjudication::feedback;
-use crate::verify::transitions::update_stage;
 
 /// A fixture whose stage the verdict pass held: `NeedsAdjudication`, no session.
 fn held(plan_version: u32) -> Fixture {

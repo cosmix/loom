@@ -10,10 +10,10 @@ use super::entries::entry_lines;
 use super::legend::LEGEND;
 use super::text::{cut_line, spans_width};
 use super::{quota, LedgerView};
-use crate::commands::status::render::attention_model::AttentionEntry;
 use crate::commands::status::ui::theme::Theme;
 use crate::commands::status::ui::tui::state::TuiActivityLog;
 use crate::models::stage::StageStatus;
+use crate::status::attention_model::AttentionEntry;
 
 /// Render the needs-attention panel.
 pub fn render_attention(frame: &mut Frame, area: Rect, entries: &[AttentionEntry]) {

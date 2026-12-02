@@ -3,7 +3,7 @@
 use colored::Colorize;
 use std::io::Write;
 
-use crate::commands::status::data::MergeSummary;
+use crate::status::data::MergeSummary;
 
 /// Render merge status (only pending/conflicts that need action)
 pub fn render_merge_status<W: Write>(w: &mut W, merge: &MergeSummary) -> std::io::Result<()> {

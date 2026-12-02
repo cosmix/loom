@@ -86,9 +86,9 @@ fn authorize_preface(work_dir: &Path, preface: &RequestPreface) -> Authorization
             }
         }
         Capability::Admin => {
-            if crate::commands::stage::admin_proof::verify_and_consume_admin_proof(
+            if crate::fs::admin_proof::verify_and_consume_admin_proof(
                 work_dir,
-                crate::commands::stage::admin_proof::AdminProofRequest::daemon_stop(),
+                crate::fs::admin_proof::AdminProofRequest::daemon_stop(),
                 Some(preface.credential()),
             )
             .is_ok()

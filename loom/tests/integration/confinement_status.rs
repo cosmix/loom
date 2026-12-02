@@ -17,10 +17,10 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use crate::helpers::{clear_relay_env, init_test_repo, loom_bin_path};
+use loom::fs::stage_store::save_stage;
 use loom::fs::work_dir::STATE_SUBDIRS;
 use loom::models::stage::Stage;
 use loom::process::sandbox_probe::skip_unless;
-use loom::verify::transitions::save_stage;
 
 fn srt_settings(allow_write: &[&Path], deny_write: &[&Path]) -> Value {
     let paths = |list: &[&Path]| -> Vec<String> {

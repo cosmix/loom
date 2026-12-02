@@ -1,6 +1,6 @@
 //! Where a stage's files live on disk.
 //!
-//! The freeze handler (`daemon/server/contracts.rs`) and contract dispute
+//! The freeze handler (`stage_service/contracts.rs`) and contract dispute
 //! application (`orchestrator/adjudication/apply_contract.rs`) both need the
 //! stage's worktree root and, beneath it, the working directory its
 //! contract paths are relative to, resolved the same way.

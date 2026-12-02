@@ -7,6 +7,7 @@
 use chrono::Utc;
 
 use super::{latest_completion_head, submit_verdict_completion, VerdictStart, STAGE_BOUND_SESSION};
+use crate::fs::stage_store::update_stage;
 use crate::host_verify::apply::{self, Applied, APPLIED_MARKER};
 use crate::host_verify::tests_complete_support::{ignored, Fixture, STAGE};
 use crate::host_verify::{
@@ -16,7 +17,6 @@ use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::adjudication::feedback;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::update_stage;
 
 /// A fixture whose stage a verdict held: `NeedsAdjudication`, no session.
 fn held(stage_type: StageType, plan_version: u32) -> Fixture {

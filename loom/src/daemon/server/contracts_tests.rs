@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{save_stage, update_stage};
 use crate::fs::work_dir::WorkDir;
 use crate::models::session::{Session, SessionStatus};
 use crate::verify::contracts::store::{frozen_file_path, load_freeze};
@@ -10,7 +11,6 @@ use crate::verify::contracts::test_support::{
     contract_stage, contract_worktree, liquidmon_contract, plant_foreign_git_dir, red_reports,
     write_liquidmon, CONTRACT_CONTENT, CONTRACT_FILE, LIQUIDMON_FILE,
 };
-use crate::verify::transitions::{save_stage, update_stage};
 use tempfile::TempDir;
 
 const STAGE: &str = "s1";

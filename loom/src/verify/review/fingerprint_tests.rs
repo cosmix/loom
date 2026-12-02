@@ -3,8 +3,8 @@
 //! daemon does.
 
 use super::*;
+use crate::git::tool_artifacts::NAMES;
 use crate::test_git::{git, git_with_env, TestRepo};
-use crate::verify::tool_artifacts::NAMES;
 
 #[test]
 fn fingerprint_from_records_deleted_entries() {

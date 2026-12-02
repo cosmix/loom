@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use loom::commands::plan::verify::report::verify_text;
+use loom::plan_check::report::verify_text;
 use loom::plan_server::files::save::{save_document, SaveOutcome, SaveRefusal, SaveRequest};
 use loom::plan_server::files::texts::{TextStore, TurnId};
 use loom::plan_server::ids::BrowserId;

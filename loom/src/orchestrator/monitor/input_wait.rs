@@ -105,7 +105,7 @@ pub(super) fn resume_stale_wait(
     progress_at: DateTime<Utc>,
 ) -> anyhow::Result<ResumeResult> {
     let expected_wait_at = stage.updated_at;
-    match crate::verify::transitions::update_stage(&stage.id, work_dir, |stage| {
+    match crate::fs::stage_store::update_stage(&stage.id, work_dir, |stage| {
         if stage.status != StageStatus::WaitingForInput
             || stage.session.as_deref() != Some(session_id)
             || stage.updated_at != expected_wait_at

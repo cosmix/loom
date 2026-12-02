@@ -152,7 +152,7 @@ pub(super) fn complete_stage(
     assume_merged: bool,
     work_dir: &Path,
 ) -> Result<()> {
-    crate::commands::stage::native_gate::ensure_no_native_workers(work_dir, &stage.id)?;
+    crate::native_worker::gate::ensure_no_native_workers(work_dir, &stage.id)?;
     if force_unsafe && no_verify {
         eprintln!("Note: --force-unsafe runs no checks, so --no-verify adds nothing.");
     }
@@ -217,8 +217,8 @@ mod landing_tests;
 #[cfg(test)]
 mod native_gate_tests {
     use super::*;
+    use crate::fs::stage_store::{create_stage, load_stage};
     use crate::models::stage::StageStatus;
-    use crate::verify::transitions::{create_stage, load_stage};
 
     #[test]
     fn operator_completion_refuses_active_worker() {
@@ -228,7 +228,7 @@ mod native_gate_tests {
         stage.id = "s1".into();
         stage.status = StageStatus::Executing;
         create_stage(&stage, work).unwrap();
-        crate::commands::stage::native_gate::tests::seed_active_worker(work, "s1", "unit");
+        crate::native_worker::gate::tests::seed_active_worker(work, "s1", "unit");
         let error = complete_stage(stage, None, false, true, false, work).unwrap_err();
         assert!(format!("{error:#}").contains("running native Codex workers"));
         assert_eq!(

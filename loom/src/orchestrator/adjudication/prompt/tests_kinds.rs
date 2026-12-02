@@ -3,11 +3,11 @@
 
 use super::*;
 use crate::models::dispute::{FindingSnapshot, IntegritySnapshot};
+use crate::models::integrity::EventKind;
+use crate::models::review::Finding;
 use crate::models::stage::{SuccessCriteria, WiringCheck, WiringTest};
 use crate::plan::schema::AcceptanceCriterion;
 use crate::verify::contracts::test_support::{contract, CONTRACT_ID};
-use crate::verify::integrity::EventKind;
-use crate::verify::review::report::Finding;
 use chrono::Utc;
 
 const RECORD_COMMAND: &str = "loom stage adjudicate --stage demo --dispute 4 --verdict-file";

@@ -9,13 +9,13 @@ use serde_json::{json, Value};
 
 use crate::fs::inbox::{write_entry, LedgerOutcome, LedgerRecord};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::signing::tests::{fake_signer, git_in};
 use crate::git::target_guard::{LEDGER_FILE, REFS_FILE};
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
 use crate::relay::{AgentRole, RequestKind};
 use crate::verify::contracts::test_support::contract_worktree;
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::run_pass;
 use super::test_support::{entry_for, fixture, FakeHost, Fixture, STAGE};

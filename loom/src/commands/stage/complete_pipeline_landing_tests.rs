@@ -3,8 +3,8 @@
 use super::*;
 use crate::commands::stage::tests::complete::operator_landing::parked_stage;
 use crate::commands::stage::tests::{create_test_stage, save_test_stage};
+use crate::fs::stage_store::load_stage;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::load_stage;
 
 const NO_DAEMON_ROUTE: &str = "no daemon is running to merge it";
 const NO_COMMIT: &str =

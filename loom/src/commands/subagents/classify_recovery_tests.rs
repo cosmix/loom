@@ -237,8 +237,7 @@ impl LifecycleFixture {
     }
 
     fn append_claude_stop(&self) -> anyhow::Result<()> {
-        let starts =
-            crate::commands::subagents::ledger::StartedAgentTypeIndex::load(Some(&self.work));
+        let starts = crate::provider_data::ledger::StartedAgentTypeIndex::load(Some(&self.work));
         let agent_type = starts
             .resolve_exact(STAGE, PARENT, LOOM_SESSION, AGENT)
             .ok_or_else(|| anyhow::anyhow!("missing exact start"))?

@@ -336,7 +336,7 @@ pub fn job_deadline_secs(stage: &Stage) -> u64 {
 /// Read the budget and its policy identity as one stable input. The child
 /// checks that identity before it reads any executable verification inputs.
 pub(super) fn budget_for_job(record: &JobRecord, work_dir: &Path) -> Result<(Duration, String)> {
-    let stage = crate::verify::transitions::load_stage(&record.stage_id, work_dir)?;
+    let stage = crate::fs::stage_store::load_stage(&record.stage_id, work_dir)?;
     let before = crate::handoff::completion::policy::effective_policy_hash(&stage, work_dir)?;
     let secs = match record.kind {
         JobKind::Complete | JobKind::VerdictComplete | JobKind::Check => {

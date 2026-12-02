@@ -4,12 +4,12 @@ use std::path::Path;
 
 use crate::codex::CodexBackend;
 use crate::fs::stage_admission;
+use crate::fs::stage_store::update_stage;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Implementer, Implementers, StageStatus};
 use crate::native_worker::model::Delivery;
 use crate::native_worker::store;
 use crate::relay::{decode_payload, AgentRole, RequestKind, RequestPayload, WorkerControlPayload};
-use crate::verify::transitions::update_stage;
 
 use super::test_support::{entry_for, fixture, seed_native_invocation, Fixture, STAGE};
 use super::worker_control::apply_with_backend;

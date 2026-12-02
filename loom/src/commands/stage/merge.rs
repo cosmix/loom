@@ -8,11 +8,11 @@ use anyhow::{anyhow, bail, Result};
 use std::path::Path;
 
 use crate::commands::common::detect_stage_id;
+use crate::fs::stage_store::load_stage;
 use crate::git::branch::branch_name_for_stage;
 use crate::git::merge::check_resolved_worktree;
 use crate::git::{merge_stage, MergeGate, MergeResult};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::load_stage;
 
 mod conflict;
 mod finish;

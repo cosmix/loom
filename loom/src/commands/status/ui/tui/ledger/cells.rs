@@ -1,7 +1,8 @@
 use ratatui::{style::Style, text::Span};
 
+use crate::status::data::StageSummary;
 use crate::{
-    commands::status::{data::StageSummary, ui::theme::Theme},
+    commands::status::ui::theme::Theme,
     models::stage::{StageStatus, StageType},
     tokens::StageFlow,
     utils::format_elapsed,

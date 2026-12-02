@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::session::SessionStatus;
 use crate::orchestrator::core::recovery::Recovery;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
@@ -17,7 +18,6 @@ use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
 use crate::verify::contracts::store::{attempts_spent, spend_attempt};
 use crate::verify::contracts::test_support::{contract_stage, write_test_freeze};
-use crate::verify::transitions::{create_stage, load_stage};
 
 const STAGE: &str = "s1";
 

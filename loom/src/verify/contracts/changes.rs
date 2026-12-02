@@ -20,8 +20,8 @@ use super::{harness_matches, store};
 use crate::fs::work_dir::WorkDir;
 use crate::git::changes::{changed_names, merge_base, read_only, DiffNames};
 use crate::git::status_entries::{parse_porcelain_v1_z, PORCELAIN_V1_Z};
+use crate::git::tool_artifacts::is_tool_artifact;
 use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit};
-use crate::verify::tool_artifacts::is_tool_artifact;
 
 /// The commit the stage branch forked from: the merge base of `HEAD` and the
 /// merge target configured in the state directory `work_dir`, a default

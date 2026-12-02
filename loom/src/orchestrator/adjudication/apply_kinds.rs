@@ -37,14 +37,15 @@ use anyhow::{bail, Context, Result};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
+use crate::fs::stage_store::list_all_stages;
 use crate::models::dispute::{
     DisputeKind, DisputeVerdict, DisputeVerdictRecord, FindingRuling, FindingSnapshot, PlanPatch,
 };
+use crate::models::review::RulingKind;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::utils::text::single_line;
-use crate::verify::review::store::{CarriedFinding, Ruling, RulingKind};
+use crate::verify::review::store::{CarriedFinding, Ruling};
 use crate::verify::review::verdict_records;
-use crate::verify::transitions::list_all_stages;
 
 use super::apply::{apply_needs_more_evidence, apply_reject};
 use super::apply_accept::apply_accept;

@@ -6,9 +6,9 @@ use super::{
     assigned_session, contract_session, handoff_work_dir, manual_orchestrator, track_worktree,
     v2_stage, HooksDirGuard,
 };
+use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::session::SessionType;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{create_stage, load_stage};
 
 #[test]
 #[serial]

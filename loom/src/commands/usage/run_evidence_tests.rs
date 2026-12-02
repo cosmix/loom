@@ -10,11 +10,11 @@ use crate::commands::usage::provider_types::{
     PROVIDER_LEDGER_SCHEMA_VERSION,
 };
 use crate::commands::usage::run_evidence_stages::stage_evidence;
+use crate::fs::stage_store::create_stage;
+use crate::models::review::Finding;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::review::report::Finding;
 use crate::verify::review::store::{write_round, CarriedFinding, RecordedFinding, ReviewRound};
 use crate::verify::review::verdict_records::append_carried;
-use crate::verify::transitions::create_stage;
 
 fn at(text: &str) -> DateTime<Utc> {
     text.parse().unwrap()

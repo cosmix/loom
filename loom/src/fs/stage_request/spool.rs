@@ -6,10 +6,9 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-use super::types::StageRequest;
 use crate::fs::jsonl_spool;
 use crate::git::worktree::find_worktree_root_from_cwd;
-use crate::stage_service::MAX_REQUEST_BYTES;
+use crate::stage_service::{QueuedRequest, StageRequest, MAX_REQUEST_BYTES};
 
 /// Spool location relative to a worktree root.
 pub const SPOOL_RELPATH: &str = ".loom/stage-request-spool.jsonl";
@@ -71,7 +70,7 @@ pub(crate) fn append_to_spool_for_session(
     request: &StageRequest,
     session: &str,
 ) -> Result<()> {
-    let mut queued = super::types::QueuedRequest::new(request.clone());
+    let mut queued = QueuedRequest::new(request.clone());
     anyhow::ensure!(
         !session.is_empty(),
         "stage request needs an active session identity"
@@ -92,7 +91,7 @@ pub(crate) fn append_to_spool_for_session(
 #[cfg(test)]
 pub(crate) fn read_pending(worktree_root: &Path) -> Result<Vec<StageRequest>> {
     Ok(
-        jsonl_spool::read::<super::types::QueuedRequest>(worktree_root, SPOOL_RELPATH)?
+        jsonl_spool::read::<QueuedRequest>(worktree_root, SPOOL_RELPATH)?
             .into_iter()
             .map(|entry| entry.payload)
             .collect(),
@@ -124,11 +123,10 @@ pub(super) fn drain_spool(
     worktree_root: &Path,
     sink: &mut dyn FnMut(&StageRequest) -> Result<()>,
 ) -> Result<DrainOutcome> {
-    let (applied, skipped) = jsonl_spool::drain::<super::types::QueuedRequest>(
-        worktree_root,
-        SPOOL_RELPATH,
-        &mut |entry| sink(&entry.payload),
-    )?;
+    let (applied, skipped) =
+        jsonl_spool::drain::<QueuedRequest>(worktree_root, SPOOL_RELPATH, &mut |entry| {
+            sink(&entry.payload)
+        })?;
     Ok(DrainOutcome { applied, skipped })
 }
 
@@ -139,7 +137,7 @@ mod tests;
 /// Production drain exposes stable identities to the application checkpoint.
 pub(super) fn drain_identified(
     root: &Path,
-    sink: &mut dyn FnMut(&super::types::QueuedRequest) -> Result<()>,
+    sink: &mut dyn FnMut(&QueuedRequest) -> Result<()>,
 ) -> Result<DrainOutcome> {
     let (applied, skipped) = jsonl_spool::drain(root, SPOOL_RELPATH, sink)?;
     Ok(DrainOutcome { applied, skipped })

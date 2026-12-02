@@ -3,11 +3,11 @@
 //! reviewed ones.
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::git::target_guard::test_support::{commit_file, git};
 use crate::models::stage::StageStatus;
 use crate::verify::contracts::test_support::{contract_worktree, pinned};
 use crate::verify::review::store::{write_round, RECORD_VERSION};
-use crate::verify::transitions::save_stage;
 use std::path::PathBuf;
 use tempfile::TempDir;
 

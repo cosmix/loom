@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use super::super::exec_wrappers::{is_shell, Reason};
 use super::super::{find_executable, resolved, WritableRoots};
 use super::HookScan;
-use crate::plan::schema::validation::shell_lex::Word;
+use crate::parser::shell_lex::Word;
 
 pub(super) fn locate_word(
     word: &Word,

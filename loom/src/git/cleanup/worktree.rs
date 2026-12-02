@@ -7,9 +7,9 @@ use std::path::Path;
 use super::worktree_failure::{recover_half_removed, removal_failure, require_unregistered};
 use crate::fs::memory::SPOOL_RELPATH as MEMORY_SPOOL_RELPATH;
 use crate::git::runner::run_git_checked;
+use crate::git::tool_artifacts::NAMES;
 use crate::git::worktree::WorktreeGit;
 use crate::telemetry::TELEMETRY_SPOOL_RELPATH;
-use crate::verify::tool_artifacts::NAMES;
 
 /// Clean up a single worktree for a stage
 ///
@@ -163,7 +163,7 @@ fn tracks_path(tracked: &HashSet<String>, path: &str) -> bool {
 }
 
 /// Remove the zero-byte regular files a sandbox leaves at the worktree root
-/// under the `tool_artifacts::NAMES` names. Tracked names, absent paths, files
+/// under the `git::tool_artifacts::NAMES` names. Tracked names, absent paths, files
 /// with content, symlinks, directories and device nodes are left for
 /// `git worktree remove` (or `git status`) to judge.
 fn remove_sandbox_stubs(worktree_path: &Path, tracked: &HashSet<String>) -> Result<()> {

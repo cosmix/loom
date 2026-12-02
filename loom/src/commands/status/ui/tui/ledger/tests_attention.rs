@@ -4,10 +4,8 @@ use ratatui::text::{Line, Span};
 
 use super::panels::{attention_line_count, attention_lines, fit_to_rows};
 use super::tests::make_stage;
-use crate::commands::status::render::attention_model::{
-    attention_entries, Alternative, AttentionEntry,
-};
 use crate::models::stage::StageStatus;
+use crate::status::attention_model::{attention_entries, Alternative, AttentionEntry};
 
 fn entry(label: &'static str, command: Option<&str>, note: Option<&str>) -> AttentionEntry {
     AttentionEntry {

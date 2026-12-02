@@ -6,8 +6,9 @@
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::stage::{Stage, StageStatus, StageType};
-use crate::verify::transitions::{load_stage, trigger_dependents, update_stage};
+use crate::stage_state::trigger_dependents;
 
 use super::acceptance_runner::{
     print_acceptance_failure_guidance, resolve_knowledge_execution_paths,

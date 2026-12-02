@@ -8,7 +8,7 @@
 
 use std::borrow::Cow;
 
-use crate::plan::schema::validation::shell_lex::Word;
+use crate::parser::shell_lex::Word;
 
 /// Why a command cannot be verified, for the refusal that names it.
 pub(super) type Reason = Cow<'static, str>;

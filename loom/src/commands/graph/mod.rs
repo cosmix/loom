@@ -20,8 +20,8 @@ mod tests;
 use anyhow::Result;
 
 use crate::commands::common::work_dir_path;
+use crate::fs::stage_store::list_all_stages;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::list_all_stages;
 
 // Re-export the public API
 pub use colors::stage_color;

@@ -16,7 +16,7 @@ fn setup(status: StageStatus) -> (tempfile::TempDir, PathBuf) {
         acceptance: vec![AcceptanceCriterion::Simple("cargo test".to_string())],
         ..Stage::default()
     };
-    crate::verify::transitions::save_stage(&stage, &work).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work).unwrap();
     (tmp, work)
 }
 
@@ -200,7 +200,7 @@ fn degenerate_verdict_escalates_instead_of_recording() {
         other => panic!("expected escalation, got {other:?}"),
     }
     assert!(!verdict_file(&work.join("disputes"), "s1", 1).exists());
-    let after = crate::verify::transitions::load_stage("s1", &work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", &work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     // Left open, the unanswered dispute would be judged again after approval.
     assert!(is_closed(&dispute_dir(&work.join("disputes"), "s1", 1)));

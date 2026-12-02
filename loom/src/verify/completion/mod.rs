@@ -16,6 +16,7 @@ use std::path::Path;
 mod aggregated;
 pub(crate) use aggregated::completed_definitions;
 pub(crate) mod complete_verification_v2;
+pub(crate) mod guidance;
 pub(crate) mod knowledge;
 pub(crate) mod knowledge_baseline;
 pub(crate) mod resolved;
@@ -292,7 +293,7 @@ fn fail_closed_or_warn(
 }
 
 fn has_downstream_dependents(stage_id: &str, work_dir: &Path) -> bool {
-    crate::verify::transitions::list_all_stages(work_dir)
+    crate::fs::stage_store::list_all_stages(work_dir)
         .map(|stages| {
             stages
                 .iter()

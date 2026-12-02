@@ -29,7 +29,7 @@ pub(super) fn write_stage(work: &Path, stage_id: &str) {
         status: StageStatus::Executing,
         ..Stage::default()
     };
-    crate::verify::transitions::save_stage(&stage, work).unwrap();
+    crate::fs::stage_store::save_stage(&stage, work).unwrap();
 }
 
 /// `<temp>/.loom/work` holding stage-a's file.

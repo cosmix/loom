@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::daemon::protocol::Response;
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::serialize_stage_to_markdown;
 
 fn write_stage_file(stages_dir: &Path, stage: &Stage) {
     let content = serialize_stage_to_markdown(stage).unwrap();

@@ -1,7 +1,7 @@
 //! Automatic merge admission, execution and plan-level policy lookup.
 use super::*;
+use crate::fs::stage_store::load_stage;
 use crate::orchestrator::auto_merge::{attempt_auto_merge, is_auto_merge_enabled};
-use crate::verify::transitions::load_stage;
 
 impl Orchestrator {
     /// Attempt auto-merge for a completed stage.

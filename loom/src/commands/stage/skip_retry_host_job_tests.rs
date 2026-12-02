@@ -4,11 +4,11 @@ use chrono::Utc;
 use tempfile::TempDir;
 
 use super::persist_retry_delta;
+use crate::fs::stage_store::{create_stage, load_stage};
 use crate::host_verify::store::load_current;
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobState};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{create_stage, load_stage};
 
 #[test]
 fn retry_cancels_the_stages_host_job() {

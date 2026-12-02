@@ -6,11 +6,11 @@ use anyhow::anyhow;
 use tempfile::TempDir;
 
 use super::child_complete::{observe_impact, record_failed_impact};
+use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::testrun::TestTarget;
 use crate::verify::completion::IMPACT_TESTS_LABEL;
 use crate::verify::impact_tests::{
-    load_observed, record_observed, selection_digest, FailureKind, ImpactFailure,
-    ImpactTestsFailed, ObservedImpact,
+    load_observed, record_observed, selection_digest, ImpactTestsFailed, ObservedImpact,
 };
 
 const STAGE: &str = "stage-a";

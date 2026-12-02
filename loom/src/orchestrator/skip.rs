@@ -6,8 +6,8 @@
 use anyhow::{bail, Result};
 use std::path::Path;
 
+use crate::fs::stage_store::update_stage;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::update_stage;
 
 /// Skip a stage that is blocked, waiting for dependencies, or queued.
 ///
@@ -42,7 +42,7 @@ pub fn skip_stage(stage_id: &str, reason: Option<String>, work_dir: &Path) -> Re
     // As in retry and reset: no native worker can be admitted between the gate
     // and the status write.
     let _admission = crate::fs::stage_admission::lock(work_dir, stage_id)?;
-    crate::commands::stage::native_gate::ensure_no_native_workers(work_dir, stage_id)?;
+    crate::native_worker::gate::ensure_no_native_workers(work_dir, stage_id)?;
     update_stage(stage_id, work_dir, |stage| {
         if !matches!(
             stage.status,
@@ -59,8 +59,8 @@ pub fn skip_stage(stage_id: &str, reason: Option<String>, work_dir: &Path) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::stage_store::{create_stage, load_stage};
     use crate::models::stage::Stage;
-    use crate::verify::transitions::{create_stage, load_stage};
     use tempfile::TempDir;
 
     fn create_test_stage(id: &str, name: &str, status: StageStatus) -> Stage {
@@ -76,7 +76,7 @@ mod tests {
         let work = temp.path();
         let stage = create_test_stage("s1", "stage", StageStatus::Blocked);
         create_stage(&stage, work).unwrap();
-        crate::commands::stage::native_gate::tests::seed_active_worker(work, "s1", "unit");
+        crate::native_worker::gate::tests::seed_active_worker(work, "s1", "unit");
         let error = skip_stage("s1", None, work).unwrap_err();
         assert!(format!("{error:#}").contains("running native Codex workers"));
         assert_eq!(load_stage("s1", work).unwrap().status, StageStatus::Blocked);

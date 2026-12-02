@@ -14,13 +14,13 @@ use super::tests_freeze::{
 };
 use super::{store, JobRecord, JobState};
 use crate::daemon::ContractRunReport;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::stage::StageStatus;
 use crate::stage_service::contracts::{locate, read_files};
 use crate::test_git::git;
 use crate::utils::sha256_hex;
 use crate::verify::contracts::refusal::{daemon_refusal, RefusalSource, INFRASTRUCTURE_PREFIX};
 use crate::verify::contracts::test_support::{red_reports, CONTRACT_FILE};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// The refusal was recorded for the job's session with a problem naming
 /// `naming`, and the stage keeps executing with nothing frozen. Returns the

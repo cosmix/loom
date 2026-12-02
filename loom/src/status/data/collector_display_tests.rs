@@ -22,7 +22,7 @@ fn collected_names_are_safe_in_payload_and_terminal_renderers() {
         status: StageStatus::Blocked,
         ..Stage::default()
     };
-    crate::verify::transitions::save_stage(&stage, work.root()).unwrap();
+    crate::fs::stage_store::save_stage(&stage, work.root()).unwrap();
 
     let data = collect_status_data(&work).unwrap();
     assert_eq!(data.stages[0].id, "stage-1");

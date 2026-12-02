@@ -1,5 +1,4 @@
 use super::*;
-use crate::stage_service::QueuedRequest;
 use std::fs;
 use tempfile::TempDir;
 

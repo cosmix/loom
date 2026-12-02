@@ -14,13 +14,13 @@ use std::thread;
 
 use tempfile::TempDir;
 
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::models::stage::Stage;
 use loom::plan::amendment::{
     apply_amendment, count_amendments_for_stage, plan_versions_dir, AmendmentField, AmendmentPatch,
     AmendmentRequest,
 };
 use loom::plan::schema::AcceptanceCriterion;
-use loom::verify::transitions::{load_stage, save_stage};
 
 const PLAN_CONTENT: &str = "# PLAN: Concurrent Amendment Test\n\n\
 Some prose.\n\n\

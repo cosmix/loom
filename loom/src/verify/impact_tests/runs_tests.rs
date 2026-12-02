@@ -113,7 +113,7 @@ fn a_long_command_is_shortened_with_its_target_count() {
 
 #[test]
 fn selected_lists_the_first_ten_names() {
-    use super::super::failure::listed;
+    use crate::models::impact::listed;
     let tests = labels(&named((0..25).map(|n| format!("t{n}"))));
     let shown = listed(&tests);
     assert!(shown.starts_with("selected: t0, t1,"), "{shown}");

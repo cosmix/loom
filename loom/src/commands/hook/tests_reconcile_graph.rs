@@ -181,7 +181,7 @@ fn reconcile_graph_in_a_stage_reconciles_that_stages_overlay_through_ensure_snap
         plan_id: Some("test-plan".to_string()),
         ..Stage::default()
     };
-    crate::verify::transitions::create_stage(&stage, &work_dir_path).unwrap();
+    crate::fs::stage_store::create_stage(&stage, &work_dir_path).unwrap();
 
     std::env::remove_var("LOOM_STAGE_ID");
     std::env::set_var("LOOM_WORK_DIR", &work_dir_path);

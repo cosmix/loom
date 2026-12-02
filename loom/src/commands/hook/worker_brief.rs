@@ -60,7 +60,7 @@ impl Config {
         if !work_dir.is_dir() {
             return None;
         }
-        let stage = crate::verify::load_stage(&stage_id, &work_dir).ok()?;
+        let stage = crate::fs::stage_store::load_stage(&stage_id, &work_dir).ok()?;
         let parent_session = non_empty_env("LOOM_SESSION_ID")?;
         let main_root = resolved
             .main_project_root()

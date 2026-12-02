@@ -10,11 +10,14 @@ use tempfile::TempDir;
 use super::contract_verdict_fixtures::{contract_kind, rulings_verdict};
 use super::tests::{make_stage, write_request, write_stage, write_verdict};
 use super::{is_held_for_completion, AdjudicatorRegistry};
+use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{
     Citation, ContractRulingKind, DisputeKind, DisputeVerdict, FileReplacement, FindingRuling,
     FindingSnapshot, PlanPatch,
 };
+use crate::models::integrity::{EventKind, IntegrityEvent};
+use crate::models::review::RulingKind;
 use crate::models::stage::{Stage, StageStatus};
 use crate::utils::sha256_hex;
 use crate::verify::contracts::store::{
@@ -23,9 +26,6 @@ use crate::verify::contracts::store::{
 use crate::verify::contracts::test_support::{
     contract, contract_worktree, red_reports, CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID,
 };
-use crate::verify::integrity::{EventKind, IntegrityEvent};
-use crate::verify::review::store::RulingKind;
-use crate::verify::transitions::load_stage;
 
 fn work_dir() -> TempDir {
     let tmp = TempDir::new().unwrap();

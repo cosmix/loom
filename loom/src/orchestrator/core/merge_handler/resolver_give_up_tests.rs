@@ -7,10 +7,10 @@ use super::super::resolver_spawn::test_fixtures::{
     write_pid_file,
 };
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::MergeBlock;
 use crate::models::session::{SessionExitReason, SessionStatus};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{load_stage, update_stage};
 
 #[test]
 fn a_resolver_that_gives_up_is_stopped_and_its_reason_reaches_the_review() {

@@ -147,8 +147,8 @@ fn reconciliation_never_reopens_stage_from_stale_merge_metadata() {
     git(root, &["branch", "-D", "loom/stage-a"]);
     create_conflict_in_main(root, "stage-b");
     let work = root.join(".loom").join("work");
-    crate::verify::transitions::save_stage(&make_stage("stage-a"), &work).unwrap();
-    crate::verify::transitions::save_stage(&make_stage("stage-b"), &work).unwrap();
+    crate::fs::stage_store::save_stage(&make_stage("stage-a"), &work).unwrap();
+    crate::fs::stage_store::save_stage(&make_stage("stage-b"), &work).unwrap();
 
     let mut old = Session::new();
     old.id = "old-merge-a".to_string();
@@ -163,7 +163,7 @@ fn reconciliation_never_reopens_stage_from_stale_merge_metadata() {
         ReconciliationOutcome::StageMutated { stage_id, .. } if stage_id == "stage-b"
     ));
     assert_eq!(
-        crate::verify::transitions::load_stage("stage-a", &work)
+        crate::fs::stage_store::load_stage("stage-a", &work)
             .unwrap()
             .status,
         StageStatus::Completed

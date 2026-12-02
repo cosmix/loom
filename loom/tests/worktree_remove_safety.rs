@@ -6,9 +6,9 @@
 #[path = "test_support/mod.rs"]
 mod test_support;
 use loom::commands::worktree_cmd;
+use loom::fs::stage_store::{load_stage, save_stage, update_stage};
 use loom::models::stage::{Stage, StageStatus, StageType};
 use loom::relay::emit::RelayMode;
-use loom::verify::transitions::{load_stage, save_stage, update_stage};
 use serial_test::serial;
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -3,7 +3,7 @@
 use colored::Colorize;
 use std::io::Write;
 
-use crate::commands::status::data::ProgressSummary;
+use crate::status::data::ProgressSummary;
 
 /// Render progress bar with stage counts.
 ///

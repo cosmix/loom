@@ -6,7 +6,7 @@ use serial_test::serial;
 
 use super::super::AbandonOutcome;
 use super::{EnvGuard, Repo, CLEAN_REMOVES_WORK, PLAN, RETIRED};
-use crate::commands::clean::unmerged_loom_branches;
+use crate::git::branch::unmerged_loom_branches;
 use crate::test_git::git;
 
 /// Makes every later git command in the repository fail: git refuses a repository format it

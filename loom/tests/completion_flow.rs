@@ -10,11 +10,10 @@
 //! 2. test_acceptance_failure_creates_correct_status
 //! 3. test_successful_completion_flow
 
+use loom::fs::stage_store::{load_stage, save_stage, update_stage};
 use loom::models::stage::StageStatus;
 use loom::plan::schema::AcceptanceCriterion;
-use loom::verify::transitions::{
-    are_all_dependencies_satisfied, load_stage, save_stage, trigger_dependents, update_stage,
-};
+use loom::stage_state::{are_all_dependencies_satisfied, trigger_dependents};
 use tempfile::TempDir;
 
 #[path = "stage_fixture/mod.rs"]

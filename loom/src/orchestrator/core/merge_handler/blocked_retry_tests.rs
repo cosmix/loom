@@ -11,11 +11,11 @@ use super::super::resolver_spawn::test_fixtures::{
     orchestrator_with_conflict, repo_with_stage_branches,
 };
 use super::watches_directory;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::MergeBlock;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::Orchestrator;
 use crate::test_git::git;
-use crate::verify::transitions::{load_stage, update_stage};
 
 const ID: &str = "s";
 

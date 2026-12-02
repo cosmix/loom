@@ -7,8 +7,8 @@ use super::store::job_dir;
 use super::tests_complete_support::{Fixture, STAGE};
 use super::verdict_complete::{submit_verdict_completion, VerdictStart};
 use super::{JobKind, JobState};
+use crate::fs::stage_store::update_stage;
 use crate::models::stage::{StageStatus, StageType};
-use crate::verify::transitions::update_stage;
 
 /// A plan v2 standard stage a verdict held, its review current.
 fn held() -> Fixture {

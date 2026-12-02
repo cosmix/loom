@@ -5,12 +5,12 @@
 //! an unanswerable git query counts as "not proven".
 
 use super::*;
+use crate::fs::stage_store::create_stage;
 use crate::git::branch::branch_name_for_stage;
 use crate::git::cleanup::branch_exists_strict;
 use crate::git::merge::verify_merge_succeeded;
 use crate::models::stage::Stage;
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::create_stage;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;

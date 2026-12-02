@@ -5,6 +5,7 @@
 //! checked against a snapshot.
 
 use super::merge_lifecycle_e2e_tests_support::*;
+use crate::fs::stage_store::save_stage;
 use crate::git::MergeBlock;
 use crate::models::session::SessionType;
 use crate::models::stage::{Stage, StageStatus};
@@ -12,7 +13,6 @@ use crate::orchestrator::core::merge_resolver_attempts;
 use crate::orchestrator::merge_lifecycle::test_support::{finish_session, write_live_session};
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::save_stage;
 
 /// `multi.txt` committed on `main`, then the stage rewrites line 10 in its
 /// worktree and the operator edits line 9 (adjacent: the stage's change cannot

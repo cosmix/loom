@@ -7,7 +7,7 @@ use crate::commands::plan::verify::dry_run::dry_run_tests::{plan, result, stage}
 use crate::commands::plan::verify::dry_run::{
     outcome_of, record, stage_commands, DryCommand, DryExecutor,
 };
-use crate::commands::plan::verify::report::verify_text;
+use crate::plan_check::report::verify_text;
 
 const CARGO_FAILURE: &str = "running 2 tests\ntest a::passes ... ok\ntest a::broken ... FAILED\n\n\
      failures:\n\nfailures:\n    a::broken\n\n\

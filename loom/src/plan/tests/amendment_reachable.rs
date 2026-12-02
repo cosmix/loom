@@ -1,9 +1,9 @@
 //! Integration tests for the `reachable` amendment field: the plan file, the
 //! stage file and the audit log must all carry the change.
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::plan::amendment::{apply_amendment, AmendmentField, AmendmentPatch, AmendmentRequest};
 use crate::plan::schema::ReachableCheck;
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::amendment::{audit_content, read_plan, setup_env_with_plan, snapshot_count, TestEnv};
 

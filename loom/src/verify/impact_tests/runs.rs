@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use super::failure::{failure_id, output_tail, package_label, FailureKind};
+use super::failure::{failure_id, output_tail, package_label};
 use super::scoped;
 use super::{FULL_SUITE, IMPACT_TIMEOUT};
+use crate::models::impact::FailureKind;
 use crate::testrun::{classify, RunOutcome, RunOutput, TestRunnerAdapter, TestTarget};
 use crate::verify::criteria::{ProbeRun, ProbeRunner};
 use crate::verify::environment::run_output_denial;

@@ -84,7 +84,7 @@ pub fn refreeze_fixture() -> Refreeze {
     fs::write(work.join("orchestrator.lock"), b"").unwrap();
     WorkDir::new(&repo).unwrap().adopt_existing().unwrap();
     write_plan(&repo, &work);
-    loom::verify::transitions::save_stage(&stage(), &work).unwrap();
+    loom::fs::stage_store::save_stage(&stage(), &work).unwrap();
     freeze(&work);
     write_dispute(&work);
     Refreeze {

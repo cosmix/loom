@@ -50,7 +50,7 @@ fn main() -> Result<()> {
     // tracing init, neither of which this silent, `/dev/null`-piped child
     // needs.
     if first_arg.as_deref() == Some(loom::update_check::REFRESH_ARG) {
-        loom::update_check::run_refresh();
+        loom::update_check::run_refresh(loom::commands::self_update::latest_version);
         return Ok(());
     }
 

@@ -2,10 +2,10 @@
 
 use crate::helpers;
 use loom::fs::session_files::save_session;
+use loom::fs::stage_store::save_stage;
 use loom::models::session::{Session, SessionStatus, SessionType};
 use loom::models::stage::{Stage, StageStatus};
 use loom::plan::schema::AcceptanceCriterion;
-use loom::verify::transitions::save_stage;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

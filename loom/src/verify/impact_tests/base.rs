@@ -43,11 +43,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-use super::failure::ImpactFailure;
 use super::runs::{Failed, Run, Site};
 use super::{selection_digest, FULL_SUITE};
 use crate::git::changes::read_only;
 use crate::git::runner::run_git_checked;
+use crate::models::impact::ImpactFailure;
 use crate::plan::schema::ProvisionEntry;
 use crate::utils::text::single_line;
 use crate::verify::criteria::ProbeRunner;

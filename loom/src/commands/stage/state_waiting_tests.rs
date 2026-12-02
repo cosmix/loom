@@ -7,11 +7,11 @@ use tempfile::TempDir;
 
 use super::mark_waiting;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::StageStatus;
 use crate::verify::contracts::refusal::{record_daemon_refusal, RefusalSource};
 use crate::verify::contracts::test_support::{contract_stage, write_test_freeze};
-use crate::verify::transitions::{create_stage, load_stage};
 
 const STAGE: &str = "s1";
 

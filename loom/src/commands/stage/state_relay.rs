@@ -8,9 +8,9 @@ use anyhow::{Context, Result};
 use std::path::Path;
 
 use crate::daemon::{current_session_id, try_send_request, user_credential, DaemonReach, Request};
-use crate::fs::stage_request::StageRequest;
 use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
 use crate::relay::RequestKind;
+use crate::stage_service::StageRequest;
 
 /// Dispatch `loom stage block` by mode. Relay mode hands the request to the
 /// relay hook; NoScratch and Operator mode keep today's daemon-socket-then-spool
@@ -37,7 +37,7 @@ pub(super) fn block_with_mode(
     match try_send_request(&work_dir, &request)? {
         DaemonReach::Answered(response) => super::handle_block_response(&stage_id, response)?,
         DaemonReach::NotListening => {
-            crate::verify::transitions::update_stage(&stage_id, &work_dir, |stage| {
+            crate::fs::stage_store::update_stage(&stage_id, &work_dir, |stage| {
                 crate::stage_service::apply_block(stage, &reason)
             })?;
         }
@@ -160,9 +160,9 @@ mod tests {
     #[test]
     #[serial]
     fn a_daemonless_block_clears_a_prior_attempts_failure_info() {
+        use crate::fs::stage_store::{load_stage, save_stage};
         use crate::models::failure::{FailureInfo, FailureType};
         use crate::models::stage::{Stage, StageStatus};
-        use crate::verify::transitions::{load_stage, save_stage};
 
         let project = TempDir::new().unwrap();
         let work_dir = project.path().join(".loom").join("work");

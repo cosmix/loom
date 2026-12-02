@@ -33,7 +33,7 @@ impl Fixture {
     /// `loom stage verify-host stage-a --job <id>` as the daemon would run
     /// it: no session variables, `LOOM_WORK_DIR` set, run from `cwd`.
     pub fn verify_host(&self, job_id: &str, cwd: &Path) -> Command {
-        let stage = loom::verify::transitions::load_stage(STAGE, &self.work_dir).unwrap();
+        let stage = loom::fs::stage_store::load_stage(STAGE, &self.work_dir).unwrap();
         let policy =
             loom::handoff::completion::policy::effective_policy_hash(&stage, &self.work_dir)
                 .unwrap();

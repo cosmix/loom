@@ -124,11 +124,11 @@ mod knowledge_completion_tests;
 mod terminal_reason_tests {
     use super::*;
     use crate::fs::session_files::{load_session_exact, save_session};
+    use crate::fs::stage_store::save_stage;
     use crate::models::session::Session;
     use crate::models::stage::{Stage, StageStatus, StageType};
     use crate::orchestrator::core::OrchestratorConfig;
     use crate::plan::ExecutionGraph;
-    use crate::verify::transitions::save_stage;
 
     fn completed_session_fixture() -> (tempfile::TempDir, std::path::PathBuf, Session, Orchestrator)
     {

@@ -5,12 +5,12 @@
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::failure::FailureType;
 use crate::models::session::{Session, SessionStatus};
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 use std::path::Path;
 use tempfile::TempDir;
 

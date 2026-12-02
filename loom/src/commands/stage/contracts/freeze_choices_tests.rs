@@ -9,11 +9,11 @@ use tempfile::TempDir;
 use super::super::freeze_payload;
 use super::super::freeze_pending::{record_sent, refuse_other_flags};
 use super::*;
-use crate::fs::stage_request::StageRequest;
 use crate::host_verify::wait::{wait_or_request, WaitSite};
 use crate::models::stage::Stage;
 use crate::plan::schema::ContractChoice;
 use crate::relay::{decode_payload, HostJobRequest, RequestPayload};
+use crate::stage_service::StageRequest;
 use crate::verify::contracts::test_support::{
     contract, contract_worktree, write_files, CONTRACT_FILE,
 };

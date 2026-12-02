@@ -11,7 +11,7 @@ use super::digest;
 use super::store::{job_dir, read_progress, unfinished_logs};
 use super::wait::{WaitOutcome, WaitSite};
 use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
-use crate::commands::stage::acceptance_runner::failure_guidance;
+use crate::verify::completion::guidance::failure_guidance;
 use crate::verify::contracts::completion::guidance;
 
 const SHORT_HEAD: usize = 12;

@@ -7,10 +7,10 @@ use uuid::Uuid;
 
 use crate::agent_state::is_safe_id;
 use crate::codex_lifecycle::CodexAuthorization;
+use crate::provider_data::ledger::StartedAgentTypeIndex;
+use crate::provider_data::resolve::project_slug;
 use crate::subagent_lifecycle::WorkerIdentity;
 
-use super::super::ledger::StartedAgentTypeIndex;
-use super::super::resolve::project_slug;
 use super::model::{
     resolve_claude_transcript, BoundWorker, CodexAuthority, EvidenceReference, WaitIdentity,
     WorkerKind, WorkerSpec,
@@ -102,7 +102,7 @@ fn scope_from_environment() -> Result<IdentityScope> {
     let canonical_worktree =
         fs::canonicalize(worktree).context("canonicalizing session worktree")?;
     validate_current_worktree(&canonical_worktree)?;
-    let stage = crate::verify::load_stage(&stage_id, &work_dir)?;
+    let stage = crate::fs::stage_store::load_stage(&stage_id, &work_dir)?;
     ensure!(
         stage.session.as_deref() == Some(&loom_session_id),
         "stage is not owned by this Loom session"

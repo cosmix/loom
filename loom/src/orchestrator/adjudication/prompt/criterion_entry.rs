@@ -14,10 +14,10 @@ use super::criterion::{
 };
 use super::execution_site::ExecutionSite;
 use super::{KindPromptInput, Prompt};
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::CriterionField;
 use crate::models::stage::{Stage, WiringCheck, WiringTest};
 use crate::testrun::command::shell_quote;
-use crate::verify::transitions::load_stage;
 
 /// How a plan version 2 stage reads a wiring check (`verify/goal_backward/wiring_v2.rs`).
 const V2_RULES: &str = "\

@@ -63,8 +63,7 @@ fn transcript_growth_invalidates_stop_terminality() -> Result<()> {
     let fixture = Fixture::new("growth")?;
     fs::write(&fixture.worker, "{\"message\":\"first\"}\n")?;
     fixture.write_start("worker-a", "review")?;
-    let starts =
-        crate::commands::subagents::ledger::StartedAgentTypeIndex::load(Some(&fixture.work));
+    let starts = crate::provider_data::ledger::StartedAgentTypeIndex::load(Some(&fixture.work));
     let payload = serde_json::json!({
         "session_id": PARENT,
         "agent_id": "worker-a",

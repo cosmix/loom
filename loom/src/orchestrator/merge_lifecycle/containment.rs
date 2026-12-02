@@ -11,8 +11,8 @@
 use std::path::Path;
 
 use super::MergeLifecycle;
+use crate::fs::stage_store::load_stage;
 use crate::git::cleanup::require_stage_contained;
-use crate::verify::transitions::load_stage;
 
 /// Refuse cleanup unless the stage's work is provably in `target_branch`.
 ///

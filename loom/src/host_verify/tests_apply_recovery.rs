@@ -8,10 +8,10 @@ use std::os::unix::fs::PermissionsExt;
 use super::apply::Applied;
 use super::tests_complete_support::{ignored, Fixture, SESSION, STAGE};
 use super::{JobKind, JobState};
+use crate::fs::stage_store::update_stage;
 use crate::handoff::CompletionPhase;
 use crate::models::session::SessionStatus;
 use crate::models::stage::{StageStatus, StageType};
-use crate::verify::transitions::update_stage;
 
 #[test]
 #[serial_test::serial]

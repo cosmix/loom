@@ -1,7 +1,7 @@
 use super::test_support::{init_repo, lock_dir, rev, stage_branch};
 use super::{merge_stage, MergeGate};
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::save_stage;
 
 #[test]
 fn changed_resolver_tip_requires_new_completion_proof_even_when_clean() {
@@ -25,7 +25,7 @@ fn changed_resolver_tip_requires_new_completion_proof_even_when_clean() {
     save_stage(&stage, work.path()).unwrap();
     let ordinary = merge_stage("api", "main", repo.path(), work.path(), MergeGate::Enforce);
     assert!(format!("{:#}", ordinary.unwrap_err()).contains("changed after verification"));
-    crate::verify::transitions::update_stage("api", work.path(), |current| {
+    crate::fs::stage_store::update_stage("api", work.path(), |current| {
         current.status = StageStatus::MergeConflict;
         Ok(())
     })
@@ -38,7 +38,7 @@ fn changed_resolver_tip_requires_new_completion_proof_even_when_clean() {
     let resolved = merge_stage("api", "main", repo.path(), work.path(), MergeGate::Enforce);
     assert!(format!("{:#}", resolved.unwrap_err()).contains("changed after verification"));
     assert_eq!(rev(repo.path(), "main"), main_before);
-    let stage = crate::verify::transitions::load_stage("api", work.path()).unwrap();
+    let stage = crate::fs::stage_store::load_stage("api", work.path()).unwrap();
     assert_eq!(stage.completed_commit.as_deref(), Some(verified.as_str()));
 }
 

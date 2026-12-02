@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use crate::commands::common::resolve_state_dir;
 use crate::fs::plan_lifecycle::{IN_PROGRESS_PREFIX, RETIRED_PREFIX};
+use crate::fs::stage_store::list_all_stages;
+use crate::fs::state_dir::resolve_state_dir;
 use crate::git::branch::list_loom_branches;
 use crate::git::worktree::list_worktrees;
 use crate::planning::kinds::plans_dir;
 use crate::planning::slug::{plan_feature, plan_slug, plan_state, PlanState};
-use crate::verify::transitions::list_all_stages;
 
 /// The standalone plans directory and parent of feature homes.
 pub(super) const PLANS_DIR: &str = "doc/plans";

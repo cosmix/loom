@@ -2,11 +2,11 @@
 //! block a stage session's signing failure raises, and the settle of a block
 //! the stage refuses.
 
-use crate::daemon::Response;
 use crate::fs::inbox::LedgerOutcome;
+use crate::fs::stage_store::load_stage;
 use crate::git::signing::tests::{fake_signer, git_in};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::load_stage;
+use crate::stage_service::Response;
 
 use super::super::commit::settle_signing_block;
 use super::super::test_support::{fixture, STAGE};

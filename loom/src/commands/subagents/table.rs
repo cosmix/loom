@@ -128,7 +128,7 @@ fn text_cell(value: Option<&str>, width: usize) -> String {
 /// and left in place it consumes most of `MODEL_WIDTH` before truncation
 /// even runs (`claude-haiku-4-5-20251001` -> `haiku-4-5-2025` unstripped).
 fn display_model(model: Option<&str>) -> Option<String> {
-    model.map(|model| crate::commands::common::model_display::normalize_model(model).to_string())
+    model.map(|model| crate::utils::model_display::normalize_model(model).to_string())
 }
 
 /// `-` when the transcript had no parseable entry at all; a genuine zero

@@ -17,17 +17,17 @@ use std::path::{Path, PathBuf};
 use super::dispute_transport::{send, Dispute};
 use super::review_status::stage_worktree_and_target;
 use crate::fs::safe_read::read_bounded;
-use crate::fs::stage_request::StageRequest;
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
     select_events, select_findings, DisputeKind, FileReplacement, MAX_REPLACEMENT_BYTES,
 };
 use crate::relay::emit::{mode, EnvSnapshot, StdSink};
 use crate::relay::{new_request_id, RequestKind, Ticket, MAX_TICKET_BYTES};
+use crate::stage_service::StageRequest;
 use crate::verify::contracts::normalize;
 use crate::verify::contracts::site::stage_site;
 use crate::verify::integrity::current_events;
 use crate::verify::review::store::open_findings;
-use crate::verify::transitions::load_stage;
 
 /// What a dispute names.
 #[derive(Debug, Clone, PartialEq, Eq)]

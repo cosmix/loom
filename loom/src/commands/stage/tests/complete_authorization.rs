@@ -12,7 +12,7 @@ fn privileged_completion_needs_no_proof_when_there_is_no_daemon_credential() {
     // the daemon's absence removes its ability to act, not just its credential.
     let work = tempfile::TempDir::new().unwrap();
     assert!(
-        !crate::commands::stage::admin_proof::admin_credential_exists(work.path()),
+        !crate::fs::admin_proof::admin_credential_exists(work.path()),
         "fixture must have no daemon credential"
     );
 

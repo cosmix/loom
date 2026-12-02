@@ -6,9 +6,9 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 use super::merge_resolved;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::MergeBlock;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, save_stage};
 
 const STAGE: &str = "s1";
 

@@ -23,4 +23,5 @@ pub(super) fn run(checks: &VerificationChecks<'_>) -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
-mod complete_verification_v2;
+#[path = "complete_verification_v2_tests.rs"]
+mod complete_verification_v2_tests;

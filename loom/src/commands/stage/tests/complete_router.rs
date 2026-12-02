@@ -284,7 +284,7 @@ fn refusal_preserves_stage_state_on_disk() {
     let head = crate::git::branch::get_branch_head("loom/stranded2", root).unwrap();
     let mut stage = make_stage("stranded2", StageStatus::Completed);
     stage.completed_commit = Some(head.clone());
-    crate::verify::transitions::save_stage(&stage, &work_dir).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
 
     let _ = route_complete_for_conflicts(
         &stage,
@@ -299,7 +299,7 @@ fn refusal_preserves_stage_state_on_disk() {
     .unwrap();
 
     // Refusal must NOT have modified the stage file. Reload and check.
-    let after = crate::verify::transitions::load_stage("stranded2", &work_dir).unwrap();
+    let after = crate::fs::stage_store::load_stage("stranded2", &work_dir).unwrap();
     assert_eq!(after.status, StageStatus::Completed);
     assert_eq!(after.completed_commit, Some(head));
     assert!(!after.merged);

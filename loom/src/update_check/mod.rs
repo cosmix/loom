@@ -87,9 +87,21 @@ fn read_state(dir: &Path) -> Option<UpdateState> {
 /// The minimum interval between refresh attempts, including failed attempts.
 const MIN_REFRESH_INTERVAL_MINUTES: i64 = 15;
 
+/// Unlocks on drop. Closing the file alone is not enough: a child forked by
+/// another thread shares the open file description until it execs, and would
+/// keep the lock held after the owner let go.
+struct RefreshLock(std::fs::File);
+
+impl Drop for RefreshLock {
+    fn drop(&mut self) {
+        // A failed unlock still releases once every descriptor is closed.
+        let _ = FileExt::unlock(&self.0);
+    }
+}
+
 /// The worker holds this advisory lock until it exits. Never unlink the file:
 /// another worker could otherwise acquire a lock on a different inode.
-fn acquire_refresh_lock(dir: &Path) -> Option<std::fs::File> {
+fn acquire_refresh_lock(dir: &Path) -> Option<RefreshLock> {
     std::fs::create_dir_all(dir).ok()?;
     let file = std::fs::OpenOptions::new()
         .read(true)
@@ -99,7 +111,7 @@ fn acquire_refresh_lock(dir: &Path) -> Option<std::fs::File> {
         .open(lock_path(dir))
         .ok()?;
     FileExt::try_lock_exclusive(&file).ok()?;
-    Some(file)
+    Some(RefreshLock(file))
 }
 
 /// Hidden argv token for the detached refresh child. Not a clap subcommand —
@@ -156,13 +168,6 @@ fn spawn_refresh(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Fetch the latest release's version, reusing
-/// `commands::self_update::get_latest_release` (widened to `pub(crate)`).
-fn fetch_latest_version() -> anyhow::Result<Version> {
-    let release = crate::commands::self_update::get_latest_release()?;
-    Ok(Version::parse(release.tag_name.trim_start_matches('v'))?)
-}
-
 /// The detached child's worker, factored over an injected clock and fetch so
 /// it is testable without network access or a real spawn. A failed fetch
 /// still stamps `last_checked`: the worker-held lock
@@ -195,7 +200,7 @@ where
 
 /// Entry point for the detached child. Fetches, rewrites the state file,
 /// releases the lock, and exits. Never prints — its stdio is `/dev/null`.
-pub fn run_refresh() {
+pub fn run_refresh(fetch: impl FnOnce() -> anyhow::Result<Version>) {
     let Some(dir) = resolve_dir() else { return };
     let Some(_lock) = acquire_refresh_lock(&dir) else {
         return;
@@ -209,7 +214,7 @@ pub fn run_refresh() {
             now,
         )
     {
-        perform_refresh(&dir, now, fetch_latest_version);
+        perform_refresh(&dir, now, fetch);
     }
 }
 

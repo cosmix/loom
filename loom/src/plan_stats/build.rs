@@ -10,10 +10,10 @@ use serde::Serialize;
 use super::identity::{self, RunIdentity};
 use super::record::{ModelStats, PlanStatsRecord, StageStats, MAX_RECORD_BYTES, SCHEMA_VERSION};
 use super::sanitize::sanitize;
+use crate::fs::stage_store::list_all_stages;
 use crate::fs::work_dir::load_config;
 use crate::models::stage::{Stage, StageStatus};
 use crate::tokens::plan_totals::{plan_tokens, PlanTokens};
-use crate::verify::transitions::list_all_stages;
 
 /// Name shown when the config holds none.
 const FALLBACK_PLAN_NAME: &str = "Plan";

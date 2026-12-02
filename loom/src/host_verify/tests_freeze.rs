@@ -14,6 +14,7 @@ use super::apply::Applied;
 use super::freeze::{apply_freeze_result, run_freeze_job};
 use super::{digest, new_job_id, store, JobKind, JobRecord, JobResult, JobState};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::fs::work_dir::WorkDir;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
@@ -27,7 +28,6 @@ use crate::verify::contracts::test_support::{
     contract_stage, contract_worktree, red_reports, shell_contract_worktree, write_test_freeze,
     CONTRACT_FILE,
 };
-use crate::verify::transitions::{load_stage, save_stage};
 
 pub(super) const STAGE: &str = "s1";
 pub(super) const HARNESS: &str = "harness.txt";

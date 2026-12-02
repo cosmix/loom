@@ -72,7 +72,7 @@ fn load_verified_stage_ceiling(work_dir: &Path, stage_id: &str) -> Result<Option
         }
     }
     anyhow::ensure!(matches == 1, "expected one stage record, found {matches}");
-    let stage = crate::verify::load_stage(stage_id, work_dir)?;
+    let stage = crate::fs::stage_store::load_stage(stage_id, work_dir)?;
     anyhow::ensure!(
         stage.id == stage_id,
         "stage record '{}' identifies itself as '{}'",
@@ -85,12 +85,12 @@ fn load_verified_stage_ceiling(work_dir: &Path, stage_id: &str) -> Result<Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::stage_store::serialize_stage_to_markdown;
     use crate::fs::work_dir::ContextConfig;
     use crate::models::constants::{
         DEFAULT_CONTEXT_CEILING_TOKENS, DEFAULT_SUBAGENT_CEILING_TOKENS,
     };
     use crate::models::stage::Stage;
-    use crate::verify::serialize_stage_to_markdown;
     use serial_test::serial;
     use std::fs;
     use tempfile::TempDir;

@@ -9,8 +9,8 @@ use crate::plan::schema::StageDefinition;
 use crate::verify::goal_backward::wiring::PATTERN_SIZE_LIMIT;
 
 use super::super::search_args::SearchArgs;
-use super::super::shell_lex::Word;
 use super::{visit_stage_argvs, LintContext, LintFinding, StageCommand};
+use crate::parser::shell_lex::Word;
 
 const LITERAL_BRACKETS: &str = "contains `[[`, which opens a character class matching one \
      character; escape it (`\\[\\[`) to match the brackets literally";

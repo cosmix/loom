@@ -16,8 +16,9 @@ use super::report::Report;
 use super::runs::Selection;
 use super::{
     load_accepted, load_observed, record_observed, selection_digest, AcceptedFailure,
-    AcceptedImpact, ImpactFailure, ObservedImpact,
+    AcceptedImpact, ObservedImpact,
 };
+use crate::models::impact::ImpactFailure;
 use crate::testrun::{registry, TestTarget};
 use crate::verify::criteria::{ProbeRun, ProbeRunner};
 use crate::verify::review::verdict_records::append_impact_acceptance;

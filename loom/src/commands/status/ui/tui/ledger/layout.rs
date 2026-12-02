@@ -134,8 +134,8 @@ mod tests {
 
     use super::super::layout_tokens::{ATTENTION_MAX_HEIGHT, TABLE_MIN_HEIGHT};
     use super::*;
-    use crate::commands::status::data::StatusData;
     use crate::commands::status::ui::tui::state::TuiActivityLog;
+    use crate::status::data::StatusData;
 
     #[test]
     fn budget_leaves_the_remainder_for_the_table() {

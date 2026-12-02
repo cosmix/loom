@@ -11,9 +11,9 @@ use anyhow::Result;
 use std::path::Path;
 
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{applied_marker, dispute_dir, request_file};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::{apply_receipt::verdict_receipt, dispute_ids, feedback, is_closed};
 

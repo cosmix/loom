@@ -12,6 +12,7 @@ use tempfile::TempDir;
 use super::contract_verdict_fixtures::{contract_kind, rulings_verdict};
 use super::tests::{make_stage, write_request, write_stage, write_verdict};
 use super::AdjudicatorRegistry;
+use crate::fs::stage_store::update_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::ContractRulingKind;
 use crate::models::stage::Stage;
@@ -23,7 +24,6 @@ use crate::verify::contracts::store::{
 use crate::verify::contracts::test_support::{
     contract, contract_worktree, red_reports, CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID,
 };
-use crate::verify::transitions::update_stage;
 
 /// A v2 plan whose stage `s1` holds the one contract of [`contract`].
 const PLAN: &str = r#"# Plan

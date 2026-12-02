@@ -10,9 +10,9 @@ use tempfile::TempDir;
 
 use super::accepted::AcceptedImpact;
 use super::base::{BaseProbe, NoBaseRunner};
-use super::failure::ImpactFailure;
 use super::report::{ImpactTestsFailed, Report};
 use super::runs::Selection;
+use crate::models::impact::ImpactFailure;
 use crate::testrun::{registry, TestTarget};
 use crate::verify::criteria::{ProbeRun, ProbeRunner};
 

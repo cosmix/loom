@@ -7,11 +7,11 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 use super::{merge_resolved, withdraw_or_refuse_host_job};
+use crate::fs::stage_store::save_stage;
 use crate::host_verify::store::{load_current, save_current};
 use crate::host_verify::submit::{cancel, submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::save_stage;
 
 const STAGE: &str = "s1";
 

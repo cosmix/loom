@@ -1,7 +1,7 @@
 use super::*;
-use crate::commands::status::data::StageSummary;
 use crate::models::stage::StageStatus;
 use crate::quota::{ProviderQuota, QuotaSnapshot, QuotaWindow, WindowKind};
+use crate::status::data::StageSummary;
 use chrono::TimeZone;
 
 #[path = "model_tests_busy.rs"]
@@ -58,12 +58,12 @@ fn fixed_time() -> DateTime<Utc> {
 fn fixture_status(stages: Vec<StageSummary>) -> StatusData {
     StatusData {
         stages,
-        merge: crate::commands::status::data::MergeSummary {
+        merge: crate::status::data::MergeSummary {
             merged: vec![],
             pending: vec!["docs".to_owned()],
             conflicts: vec!["docs".to_owned()],
         },
-        progress: crate::commands::status::data::ProgressSummary {
+        progress: crate::status::data::ProgressSummary {
             total: 9,
             completed: 1,
             executing: 1,
@@ -127,7 +127,7 @@ fn fixture_alerts() -> Vec<WebAlert> {
 fn fixture_snapshot() -> WebSnapshot {
     let mut stages = stages::fixture_stages();
     plan_stats::complete_with_phases(&mut stages[2]);
-    let attention = crate::commands::status::render::attention_entries(&stages)
+    let attention = crate::status::attention_model::attention_entries(&stages)
         .iter()
         .map(WebAttention::from)
         .collect();
@@ -234,7 +234,7 @@ fn attention_conversion_carries_the_block_facts_and_flags_the_history() {
         .iter()
         .find(|stage| stage.id == "local-runtime")
         .unwrap();
-    let entries = crate::commands::status::render::attention_entries(std::slice::from_ref(blocked));
+    let entries = crate::status::attention_model::attention_entries(std::slice::from_ref(blocked));
 
     let wire = serde_json::to_value(WebAttention::from(&entries[0])).unwrap();
 

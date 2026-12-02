@@ -4,15 +4,15 @@
 //! runs `loom stop` with nothing to mint or carry. A sandboxed agent cannot,
 //! because the sandbox denies it the daemon's admin token.
 //!
-//!   1. Authorize through `admin_proof::authorize` (a `LOOM_ADMIN_PROOF` in the
-//!      environment wins; otherwise the proof is derived from `admin.token`).
+//!   1. Authorize through `fs::admin_proof::authorize` (a `LOOM_ADMIN_PROOF` in
+//!      the environment wins; otherwise the proof is derived from `admin.token`).
 //!   2. Send `Request::Stop` to the daemon and wait for acknowledgement.
 //!
 //! Verified SIGTERM fallback is reserved for an unreachable daemon socket and
 //! requires `--force`; raw-PID SIGKILL is never attempted.
 
-use crate::commands::stage::admin_proof::{verify_and_consume_admin_proof, AdminProofRequest};
 use crate::daemon::{DaemonServer, DaemonStatus, DaemonUnavailable};
+use crate::fs::admin_proof::{verify_and_consume_admin_proof, AdminProofRequest};
 use crate::fs::work_dir::WorkDir;
 use anyhow::{bail, Context, Result};
 use colored::Colorize;
@@ -23,7 +23,7 @@ use std::time::Duration;
 ///
 /// Order of operations:
 ///   1. Verify daemon is running.
-///   2. Authorize against the daemon's admin token (`admin_proof::authorize`).
+///   2. Authorize against the daemon's admin token (`fs::admin_proof::authorize`).
 ///   3. Send `Stop` (via [`DaemonServer::stop`]). If authorization fails → abort.
 ///
 /// PID fallback only triggers when `force` is true AND the socket is
@@ -63,9 +63,9 @@ pub fn stop_daemon(work_root: &std::path::Path, force: bool) -> Result<()> {
     // never added security — they held the credential the entire time.
     // Unwrapped safely: this runs only after the daemon was found alive, and a
     // live daemon always has published its credential.
-    let operator_proof = crate::commands::stage::admin_proof::authorize(
+    let operator_proof = crate::fs::admin_proof::authorize(
         work_root,
-        crate::commands::stage::admin_proof::AdminProofRequest::daemon_stop(),
+        crate::fs::admin_proof::AdminProofRequest::daemon_stop(),
     )?
     .context("daemon is running but its credential is missing; restart it")?;
 

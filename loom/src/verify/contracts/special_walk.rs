@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 
 use crate::fs::safe_fs::safe_open_dirfd;
 use crate::fs::safe_read::{list_dir_no_follow, EntryKind};
-use crate::verify::tool_artifacts::is_tool_artifact;
+use crate::git::tool_artifacts::is_tool_artifact;
 
 /// Worktree-relative paths of every FIFO, socket and device node beneath
 /// `worktree_root`, skipping the `ignored` paths and every `.git` directory.
 /// A sandbox's `/dev/null` mount at a name it protects, at any depth
-/// (`verify::tool_artifacts`), is not reported; a FIFO or socket at such a
+/// (`git::tool_artifacts`), is not reported; a FIFO or socket at such a
 /// name is.
 ///
 /// Each directory is opened from the worktree root's descriptor with a

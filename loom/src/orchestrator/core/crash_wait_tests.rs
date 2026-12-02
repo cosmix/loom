@@ -2,9 +2,9 @@
 //! crash that no longer applies.
 
 use super::orchestrator_for;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, save_stage};
 use serial_test::serial;
 use std::path::Path;
 

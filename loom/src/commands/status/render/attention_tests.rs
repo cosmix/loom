@@ -1,8 +1,8 @@
 use super::*;
-use crate::commands::status::data::{CompletionBlockerState, CompletionBlockerSummary};
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::session::SessionExitReason;
 use crate::models::stage::StageStatus;
+use crate::status::data::{CompletionBlockerState, CompletionBlockerSummary};
 use crate::testrun::recognize::strip_ansi;
 use chrono::Utc;
 

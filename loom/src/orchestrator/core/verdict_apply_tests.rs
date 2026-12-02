@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, load_stage, update_stage};
 use crate::models::dispute::{
     applied_marker, request_file, verdict_file, DisputeKind, DisputeRequest, DisputeVerdict,
     DisputeVerdictRecord,
@@ -18,7 +19,6 @@ use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::ExecutionGraph;
 use crate::test_stand_in::{orphan, require_orphan_signals, Orphan};
-use crate::verify::transitions::{create_stage, load_stage, update_stage};
 use tempfile::TempDir;
 
 /// A scratch `.loom/work` directory.

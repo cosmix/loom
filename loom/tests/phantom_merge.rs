@@ -22,8 +22,8 @@ mod support;
 use serial_test::serial;
 
 use loom::commands::repair;
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::models::stage::{Stage, StageStatus, StageType};
-use loom::verify::transitions::{load_stage, save_stage};
 
 use support::{
     assert_hooks_installed_under, create_loom_branch_with_commit, git, init_repo, init_work_dir,

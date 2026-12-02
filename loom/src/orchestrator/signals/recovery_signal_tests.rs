@@ -7,13 +7,13 @@ use chrono::Utc;
 use tempfile::TempDir;
 
 use super::generate_recovery_signal;
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::{Stage, StageOutput, StageStatus, StageType};
 use crate::orchestrator::adjudication::feedback::write_notice;
 use crate::orchestrator::signals::{
     read_recovery_signal, LastHeartbeatInfo, RecoverySignalContent,
 };
 use crate::plan::schema::CodeReviewConfig;
-use crate::verify::transitions::save_stage;
 
 fn work_dir(temp: &TempDir) -> PathBuf {
     let work_dir = temp.path().join(".loom").join("work");

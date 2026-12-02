@@ -3,6 +3,7 @@ use super::super::tests::{
 };
 use super::*;
 use crate::fs::session_files::load_session_exact;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::handoff::{
     check_definition_hash, load_session_checkpoint, record_attempt_handoff,
     CompletionAttemptEvidence, CompletionCheckpoint, CompletionPhase, CriterionResult,
@@ -15,7 +16,6 @@ use crate::orchestrator::monitor::MonitorEvent;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::test_git::{git, TestRepo};
 use crate::test_stand_in::{orphan, require_orphan_signals};
-use crate::verify::transitions::{load_stage, update_stage};
 use chrono::Utc;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

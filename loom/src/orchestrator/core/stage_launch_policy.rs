@@ -15,7 +15,7 @@ impl Orchestrator {
             &self.config.base_branch,
             &self.config.repo_root,
         );
-        let check = crate::verify::transitions::are_all_dependencies_satisfied_cached(
+        let check = crate::stage_state::are_all_dependencies_satisfied_cached(
             stage,
             &self.config.work_dir,
             &self.config.repo_root,
@@ -23,7 +23,7 @@ impl Orchestrator {
         );
         let reason = match check {
             Ok(true) => return true,
-            Ok(false) => match crate::verify::transitions::describe_dependency_block(
+            Ok(false) => match crate::stage_state::describe_dependency_block(
                 stage,
                 &self.config.work_dir,
                 &self.config.repo_root,

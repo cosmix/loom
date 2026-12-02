@@ -19,6 +19,8 @@
 //! [`round_tripped_stage_definition`].
 
 use crate::fs::stage_loading::extract_stage_definition;
+use crate::fs::stage_store::parse_stage_from_markdown;
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::models::stage::{
     DeadCodeCheck, ExecutionMode, Implementer, PlanIdentity, RegressionTest, Stage, StageType,
     SuccessCriteria, TruthCheck, WiringCheck, WiringTest,
@@ -27,8 +29,6 @@ use crate::plan::schema::{
     AcceptanceCriterion, CodeReviewConfig, ContractSpec, Implementers, ReachableCheck,
     StageDefinition, StageSandboxConfig,
 };
-use crate::verify::serialize_stage_to_markdown;
-use crate::verify::transitions::parse_stage_from_markdown;
 
 fn sample_acceptance_criteria() -> Vec<AcceptanceCriterion> {
     vec![

@@ -5,9 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+use loom::fs::stage_store::create_stage;
 use loom::models::stage::{PlanIdentity, Stage};
 use loom::plan::parser::parse_plan;
-use loom::verify::transitions::create_stage;
 
 pub const PLAN_ID: &str = "PLAN-token-flow";
 

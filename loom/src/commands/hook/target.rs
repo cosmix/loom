@@ -35,7 +35,7 @@ impl HookTarget {
         let stage_id = non_empty_env("LOOM_STAGE_ID")?;
         validate_id(&stage_id).ok()?;
         let work_dir = WorkDir::new(non_empty_env("LOOM_WORK_DIR")?).ok()?;
-        let stage = crate::verify::load_stage(&stage_id, work_dir.root()).ok()?;
+        let stage = crate::fs::stage_store::load_stage(&stage_id, work_dir.root()).ok()?;
         let plan = delivery::plan_key(&stage).to_string();
         let project_root = work_dir.project_root()?.to_path_buf();
         Some(HookTarget {

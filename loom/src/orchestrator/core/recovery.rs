@@ -41,7 +41,7 @@ pub(super) fn scan_stage_paths(
 
 pub(super) fn load_stage_at_path(path: &Path) -> Result<Stage> {
     let content = crate::fs::locking::locked_read(path)?;
-    crate::verify::transitions::parse_stage_from_markdown(&content)
+    crate::fs::stage_store::parse_stage_from_markdown(&content)
         .with_context(|| format!("Failed to parse stage from: {}", path.display()))
 }
 

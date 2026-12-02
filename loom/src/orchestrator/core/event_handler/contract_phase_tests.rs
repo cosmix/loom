@@ -14,6 +14,7 @@ use super::super::tests::{create_test_graph, handoff_work_dir, orchestrator_for,
 use super::super::EventHandler;
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::stage::StageType;
 use crate::orchestrator::core::stage_executor::StageExecutor;
 use crate::orchestrator::core::OrchestratorConfig;
@@ -21,7 +22,6 @@ use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::test_stand_in::{orphan, require_orphan_signals};
 use crate::verify::contracts::store::attempts_spent;
 use crate::verify::contracts::test_support::{contract, contract_worktree, write_test_freeze};
-use crate::verify::transitions::{create_stage, load_stage};
 
 /// Points `LOOM_HOOKS_DIR` at an existing directory for the test and restores
 /// the previous value on drop, panics included. A spawn refuses a host with
