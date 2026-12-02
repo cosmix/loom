@@ -1,6 +1,6 @@
 # 02 — Features, membership and roles
 
-Settled: ce4989499cf6 stub 4bae7da79494
+Settled: 8f7831d4bbbb stub 4bae7da79494
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -79,6 +79,7 @@ This is the one table of what each role may do. Other sections link here and nev
 | Triage findings in the findings ledger | — | — | Yes | Yes |
 | Request a review from named members | — | — | — | Yes |
 | Mark a document settled | — | — | — | Yes |
+| Commit the feature's changed documents ("Commit changes", [section 09](section_09.md#commits)) | — | — | — | Yes |
 | Invite people, change roles, remove members (owners excepted) | — | — | — | Yes |
 | Take ownership of a possibly orphaned feature | — | — | Yes | — |
 
