@@ -27,7 +27,6 @@ use chrono::{DateTime, Utc};
 
 use crate::fs::session_files::record_session_heartbeat_exact;
 
-use super::persistence::Persistence;
 use super::Orchestrator;
 
 pub(super) struct HeartbeatApply {
@@ -73,7 +72,7 @@ impl Orchestrator {
             transcript_path,
         } = heartbeat;
         let applied = record_session_heartbeat_exact(
-            self.persistence_work_dir(),
+            &self.config.work_dir,
             &session_id,
             &stage_id,
             progress_at,

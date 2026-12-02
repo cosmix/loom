@@ -52,7 +52,7 @@ pub(super) fn apply_complete(
             kind: JobKind::Complete,
             head: &request.head,
             tree_digest: &request.tree_digest,
-            no_cache: request.no_cache,
+            cache: request.cache,
             criteria: None,
         },
         Utc::now(),

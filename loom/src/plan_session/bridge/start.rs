@@ -276,7 +276,7 @@ impl Session {
             let text = sanitize(&opening);
             let typed = read_opening_typed(&self.dir);
             let origin = start.origin;
-            self.flow.opening = Some(Opening {
+            self.flow.delivery.opening = Some(Opening {
                 text,
                 origin,
                 typed,
@@ -301,7 +301,7 @@ impl Session {
     }
 
     fn claim_launch(&mut self) -> Option<Launch> {
-        if self.flow.end.is_some() || !matches!(self.phase, Phase::Spawning(_)) {
+        if self.flow.ending.plan.is_some() || !matches!(self.phase, Phase::Spawning(_)) {
             return None;
         }
         match std::mem::replace(&mut self.phase, Phase::Launching) {
@@ -311,6 +311,7 @@ impl Session {
                 record: self.record.clone(),
                 opening: self
                     .flow
+                    .delivery
                     .opening
                     .as_ref()
                     .map(|opening| opening.text.clone()),

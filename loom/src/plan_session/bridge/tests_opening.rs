@@ -1,8 +1,8 @@
 //! Bridge tests: an opening pasted but never submitted is re-entered, then fails a Summary
 //! session; a kickoff opening with typed text is two sent items.
 //!
-//! `Call::Deliver` is one paste together with its own Enter; each further Enter the bridge
-//! presses is one `Call::PressEnter(socket)`.
+//! `Call::Deliver` is one paste, and the following `Call::SubmitPaste` its Enter; each further
+//! Enter the bridge presses is one `Call::PressEnter(socket)`.
 
 use std::thread;
 use std::time::Duration;

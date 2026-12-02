@@ -4,7 +4,6 @@
 
 use tempfile::TempDir;
 
-use super::super::event_handler::EventHandler;
 use super::super::merge_handler::with_read_only_stages;
 use super::super::{Orchestrator, OrchestratorConfig};
 use crate::fs::session_files::{load_session_exact, save_session};

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use super::{timing, CheckSelection};
+use super::{timing, CheckArgs, CheckSelection};
 use crate::commands::stage::read_replacements;
 use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
@@ -28,14 +28,14 @@ const NO_SCRATCH_REFUSAL: &str =
 
 /// Route `loom check <stage_id>` by where it runs. Returns for the operator's
 /// shell, which then runs locally; a session's outcome ends the process here.
-/// `selection` is what the call runs; the daemon's job runs only it. `force`
+/// `selection` is what the call runs; the daemon's job runs only it. `args.force`
 /// overrides the timing refusals of a standard stage (`verify_timing.rs`).
 pub(super) fn run(
     stage_id: &str,
     work_dir: &Path,
     suggest: bool,
     selection: &CheckSelection,
-    force: bool,
+    args: &CheckArgs,
 ) -> Result<()> {
     let mut out = std::io::stdout();
     match mode(&EnvSnapshot::from_process_env()) {
@@ -50,7 +50,14 @@ pub(super) fn run(
             }
             // Every session outcome ends here: requested and pending exit 0
             // too, and must never fall through to the local run.
-            let code = request_or_wait(&context, stage_id, work_dir, (selection, force), &mut out)?;
+            let code = request_or_wait(
+                &context,
+                stage_id,
+                work_dir,
+                (selection, args.force),
+                args.no_cache,
+                &mut out,
+            )?;
             let _ = out.flush();
             std::process::exit(code)
         }
@@ -135,7 +142,16 @@ fn wait_site<'a>(
     target: &'a Target,
     selection: &'a CheckSelection,
     replacements: &'a [FileReplacement],
+    no_cache: bool,
 ) -> WaitSite<'a> {
+    use crate::commands::stage::acceptance_runner::requested_policy;
+    use crate::verify::criteria::CachePolicy;
+
+    let cache = if context.session_type.as_deref() == Some("merge") {
+        CachePolicy::Bypass
+    } else {
+        requested_policy(no_cache, CachePolicy::from_env())
+    };
     WaitSite {
         work_dir,
         stage_id,
@@ -143,7 +159,7 @@ fn wait_site<'a>(
         checkout: &target.checkout,
         knowledge: target.knowledge,
         kind: JobKind::Check,
-        no_cache: std::env::var("LOOM_ACCEPTANCE_CACHE").as_deref() == Ok("0"),
+        cache,
         criteria: selected_criteria(selection),
         contracts: runs_contracts(selection).then_some(replacements),
         at_base: matches!(selection, CheckSelection::AtBase(_)),
@@ -157,6 +173,7 @@ fn request_or_wait(
     stage_id: &str,
     work_dir: &Path,
     (selection, force): (&CheckSelection, bool),
+    no_cache: bool,
     out: &mut dyn Write,
 ) -> Result<i32> {
     let found = target(context, stage_id, work_dir)
@@ -171,6 +188,7 @@ fn request_or_wait(
         &target,
         selection,
         &replacements,
+        no_cache,
     );
     // A call that finds its request state is the wait that collects the
     // result; a state that cannot be read surfaces as `wait_or_request`'s
@@ -191,15 +209,26 @@ fn request_or_wait(
     if let WaitOutcome::Requested { request_id } = &outcome {
         sink.publish_request(&site, request_id, out)?;
     }
-    if let WaitOutcome::Finished(record, result) = &outcome {
-        let outcomes = result.as_ref().map_or(&[][..], |result| &result.criteria);
-        let who = (context, &target.stage);
-        if let Some(line) = timing::next_step(who, selection, record.state, outcomes) {
-            writeln!(out, "{line}")?;
-        }
-    }
+    write_next_step((context, &target.stage), selection, &outcome, out)?;
     out.flush().context("failed to flush loom check output")?;
     Ok(wait::exit_code(&outcome))
+}
+
+/// After a finished job, say what the session does next, when there is advice.
+fn write_next_step(
+    who: (&RelayContext, &Stage),
+    selection: &CheckSelection,
+    outcome: &WaitOutcome,
+    out: &mut dyn Write,
+) -> Result<()> {
+    let WaitOutcome::Finished(record, result) = outcome else {
+        return Ok(());
+    };
+    let outcomes = result.as_ref().map_or(&[][..], |result| &result.criteria);
+    if let Some(line) = timing::next_step(who, selection, record.state, outcomes) {
+        writeln!(out, "{line}")?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

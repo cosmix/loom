@@ -5,7 +5,6 @@
 
 use loom::orchestrator::{Orchestrator, OrchestratorConfig};
 use loom::plan::graph::ExecutionGraph;
-use loom::plan::schema::SandboxConfig;
 use loom::plan::schema::StageDefinition;
 use serial_test::serial;
 use std::time::Duration;
@@ -29,18 +28,11 @@ fn test_orchestrator_creation_with_config() {
         max_parallel_sessions: 2,
         poll_interval: Duration::from_millis(100),
         manual_mode: true,
-        watch_mode: false,
         work_dir: work_dir.to_path_buf(),
         repo_root: work_dir.to_path_buf(),
         status_update_interval: Duration::from_secs(5),
         auto_merge: false,
-        base_branch: None,
-        skills_dir: None,
         enable_skill_routing: false,
-        sandbox_config: SandboxConfig::default(),
-        shutdown_flag: None,
-        lock_identity: None,
-        plan_id: None,
         ..Default::default()
     };
 

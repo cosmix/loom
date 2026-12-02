@@ -11,6 +11,7 @@ use super::{JobKind, JobRecord, JobResult, JobState};
 use crate::fs::session_files::save_session;
 use crate::models::session::Session;
 use crate::models::stage::StageType;
+use crate::verify::criteria::CachePolicy;
 
 #[test]
 #[serial]
@@ -20,11 +21,11 @@ fn a_waiting_selection_reuses_the_pass_the_running_check_stored() {
     }
     // Identical commands intentionally share a cache key across criteria.
     let fx = Fixture::new(&["true", "printf second"], StageType::Standard);
-    let mut first = fx.job(JobState::Running, false);
+    let mut first = fx.job(JobState::Running, CachePolicy::Use);
     first.criteria = Some(vec![0]);
     store::save_current(&fx.work_dir, &first).unwrap();
     assert!(fx.run(&first).passed);
-    let mut next = fx.job(JobState::Running, false);
+    let mut next = fx.job(JobState::Running, CachePolicy::Use);
     next.criteria = Some(vec![0, 1]);
     store::save_current(&fx.work_dir, &next).unwrap();
     let result = fx.run(&next);
@@ -52,7 +53,7 @@ fn a_check_with_a_selection_runs_only_its_criteria() {
         return;
     }
     let fx = Fixture::new(&["false", "true", "false"], StageType::Standard);
-    let mut record = fx.job(JobState::Running, false);
+    let mut record = fx.job(JobState::Running, CachePolicy::Use);
     record.criteria = Some(vec![1]);
     store::save_current(&fx.work_dir, &record).unwrap();
 
@@ -72,7 +73,7 @@ fn a_complete_after_a_passing_check_reuses_every_cached_pass() {
         &["test -f .gitignore", "test -s .gitignore"],
         StageType::Standard,
     );
-    assert!(fx.run(&fx.job(JobState::Running, false)).passed);
+    assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
     let completion = complete(&fx);
 
     assert_every_acceptance_cached(&fx, &completion, &fx.run(&completion));
@@ -93,7 +94,7 @@ fn a_complete_on_the_commit_of_a_checked_dirty_tree_reuses_every_cached_pass() {
         StageType::Standard,
     );
     std::fs::write(fx.worktree.join("notes.txt"), "edited\n").unwrap();
-    assert!(fx.run(&fx.job(JobState::Running, false)).passed);
+    assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
     git(&fx.worktree, &["add", "notes.txt"]);
     git(&fx.worktree, &["commit", "-q", "-m", "checked content"]);
     let completion = complete(&fx);
@@ -117,7 +118,7 @@ fn a_resolvers_check_stores_no_pass_a_complete_could_reuse() {
         return;
     }
     let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
-    let check = fx.job(JobState::Running, false);
+    let check = fx.job(JobState::Running, CachePolicy::Use);
     resolver_session(&fx, &check.session_id);
     assert!(fx.run(&check).passed);
     let completion = complete(&fx);
@@ -144,14 +145,14 @@ fn a_resolvers_check_reads_no_pass_another_session_stored() {
         return;
     }
     let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
-    let stage_check = fx.job(JobState::Running, false);
+    let stage_check = fx.job(JobState::Running, CachePolicy::Use);
     assert!(fx.run(&stage_check).passed);
-    let cached = fx.run(&fx.job(JobState::Running, false));
+    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
     assert!(
         cached.criteria[0].summary.contains("(cached)"),
         "the fixture never reaches the pass cache: {cached:?}"
     );
-    let check = fx.job(JobState::Running, false);
+    let check = fx.job(JobState::Running, CachePolicy::Use);
     resolver_session(&fx, &check.session_id);
 
     let result = fx.run(&check);
@@ -164,7 +165,7 @@ fn a_resolvers_check_reads_no_pass_another_session_stored() {
 }
 
 fn complete(fx: &Fixture) -> JobRecord {
-    let mut completion = fx.job(JobState::Running, false);
+    let mut completion = fx.job(JobState::Running, CachePolicy::Use);
     completion.kind = JobKind::Complete;
     store::save_current(&fx.work_dir, &completion).unwrap();
     completion

@@ -141,7 +141,7 @@ impl Bridge {
             if !session.accepts_input() {
                 return Err(BridgeError::NotRunning);
             }
-            let queue = &mut session.flow.queue;
+            let queue = &mut session.flow.delivery.queue;
             let at = queue.iter().position(|queued| queued.id == queue_id);
             let gone = || BridgeError::Refused("the message is no longer queued".to_owned());
             queue.remove(at.ok_or_else(gone)?);
@@ -164,6 +164,7 @@ impl Bridge {
             if !session
                 .flow
                 .requests
+                .by_id
                 .get(request_id)
                 .is_some_and(|request| request.open)
             {
@@ -278,7 +279,7 @@ impl Session {
     pub(super) fn accepts_input(&self) -> bool {
         let ended = matches!(self.state(), SessionState::Ended | SessionState::Failed);
         let torn = matches!(self.phase, Phase::TearingDown);
-        self.flow.end.is_none() && self.active() && !torn && !ended
+        self.flow.ending.plan.is_none() && self.active() && !torn && !ended
     }
 
     pub(super) fn send(
@@ -291,9 +292,11 @@ impl Session {
             return Err(BridgeError::NotRunning);
         }
         let idle = matches!(self.phase, Phase::Live) && self.state() == SessionState::Idle;
-        let waits = self.flow.paused || self.flow.quiet_until.is_some() || self.flow.skip_delivery;
-        let busy = self.flow.delivering.is_some() || self.flow.opening.is_some();
-        if idle && !waits && !busy && self.flow.queue.is_empty() {
+        let waits = self.flow.delivery.paused
+            || self.flow.delivery.quiet_until.is_some()
+            || self.flow.delivery.skip_delivery;
+        let busy = self.flow.delivery.delivering.is_some() || self.flow.delivery.opening.is_some();
+        if idle && !waits && !busy && self.flow.delivery.queue.is_empty() {
             // Pasted at the next tick: the class check of a queued item at delivery, now.
             let slash = match self.slash_of(&parse_unwrapped(&text).0) {
                 Some(Err(reason)) => return Err(BridgeError::Refused(reason)),
@@ -303,10 +306,10 @@ impl Session {
                 .delivery(text, attachments, None, step)
                 .with_slash(slash);
             let item_id = delivering.item_ids.first().cloned().unwrap_or_default();
-            self.flow.delivering = Some(delivering);
+            self.flow.delivery.delivering = Some(delivering);
             return Ok(SendOutcome::Delivering { item_id });
         }
-        if self.flow.queue.len() >= MAX_QUEUED {
+        if self.flow.delivery.queue.len() >= MAX_QUEUED {
             let why = format!("at most {MAX_QUEUED} messages can wait");
             return Err(BridgeError::Refused(why));
         }
@@ -319,7 +322,7 @@ impl Session {
             user_text,
             attachments,
         };
-        self.flow.queue.push_back(queued);
+        self.flow.delivery.queue.push_back(queued);
         self.publish_queue(step);
         Ok(SendOutcome::Queued { queue_id })
     }
@@ -337,10 +340,10 @@ impl Session {
         }
         self.deny_open(DenyReason::Interrupt, INTERRUPTED, step);
         let texts = self.return_unsent(step);
-        if !self.flow.pressed {
-            self.flow.pressed = true;
-            self.flow.press_pending = true;
-            self.flow.quiet_until = Some(Instant::now() + QUIET);
+        if !self.flow.turn.pressed {
+            self.flow.turn.pressed = true;
+            self.flow.turn.press_pending = true;
+            self.flow.delivery.quiet_until = Some(Instant::now() + QUIET);
             let text = if texts.is_empty() {
                 "Stopped"
             } else {

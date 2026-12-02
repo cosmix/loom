@@ -17,6 +17,7 @@ use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus, StageType};
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 pub(super) use crate::test_git::git;
 use crate::test_git::TestRepo;
+use crate::verify::criteria::CachePolicy;
 
 mod invalid_requests;
 
@@ -130,7 +131,7 @@ impl Fixture {
     }
 
     /// Save a current job record for the checkout as it stands now.
-    pub(super) fn job(&self, state: JobState, no_cache: bool) -> JobRecord {
+    pub(super) fn job(&self, state: JobState, cache: CachePolicy) -> JobRecord {
         let tree_digest = match self.stage_type {
             StageType::Knowledge => digest::knowledge_tree_digest(&self.repo),
             _ => digest::tree_digest(&self.worktree),
@@ -145,7 +146,7 @@ impl Fixture {
             kind: JobKind::Check,
             head: self.job_head(),
             tree_digest,
-            no_cache,
+            cache,
             criteria: None,
             contracts: false,
             state,
@@ -193,7 +194,7 @@ fn each_criterion_is_an_outcome_and_a_progress_line() {
         return;
     }
     let fx = Fixture::new(&["true", "false"], StageType::Standard);
-    let record = fx.job(JobState::Running, false);
+    let record = fx.job(JobState::Running, CachePolicy::Use);
     let result = fx.run(&record);
     assert_eq!(
         labels_and_verdicts(&result),
@@ -213,7 +214,7 @@ fn a_long_failure_has_a_short_summary_and_a_whole_log() {
         return;
     }
     let fx = Fixture::new(&["seq 1 5000; exit 1"], StageType::Standard);
-    let record = fx.job(JobState::Running, false);
+    let record = fx.job(JobState::Running, CachePolicy::Use);
     let result = fx.run(&record);
     let outcome = &result.criteria[0];
     assert!(!outcome.passed);
@@ -237,7 +238,7 @@ fn a_head_other_than_the_request_is_an_error_result() {
         return;
     }
     let fx = Fixture::new(&["true"], StageType::Standard);
-    let mut record = fx.job(JobState::Running, false);
+    let mut record = fx.job(JobState::Running, CachePolicy::Use);
     record.head = "0".repeat(40);
     store::save_current(&fx.work_dir, &record).unwrap();
     let result = fx.run(&record);
@@ -254,7 +255,7 @@ fn a_tree_written_during_the_run_is_an_error_result() {
         return;
     }
     let fx = Fixture::new(&["echo changed >> .gitignore"], StageType::Standard);
-    let record = fx.job(JobState::Running, false);
+    let record = fx.job(JobState::Running, CachePolicy::Use);
     let result = fx.run(&record);
     let error = error_of(&result);
     assert!(error.contains("worktree changed during the run"), "{error}");
@@ -276,7 +277,7 @@ fn a_clean_commit_during_the_run_is_an_error_naming_head() {
         go = go.display()
     );
     let fx = Fixture::new(&[wait.as_str()], StageType::Standard);
-    let record = fx.job(JobState::Running, false);
+    let record = fx.job(JobState::Running, CachePolicy::Use);
     let (work_dir, job_id) = (fx.work_dir.clone(), record.id.clone());
     let job = std::thread::spawn(move || run_job(&work_dir, STAGE, &job_id));
     let started = || {
@@ -319,7 +320,7 @@ fn a_knowledge_stage_runs_in_the_repository_root() {
     }
     // `.worktrees` exists in the repository root only, never in a worktree.
     let fx = Fixture::new(&["test -d .worktrees"], StageType::Knowledge);
-    let record = fx.job(JobState::Running, false);
+    let record = fx.job(JobState::Running, CachePolicy::Use);
     let result = fx.run(&record);
     assert!(result.passed, "{result:?}");
     assert_eq!(labels_and_verdicts(&result), [("acceptance-0", true)]);
@@ -333,7 +334,7 @@ fn the_spawn_observer_records_groups_only_during_the_job() {
         return;
     }
     let fx = Fixture::new(&["true"], StageType::Standard);
-    let record = fx.job(JobState::Running, false);
+    let record = fx.job(JobState::Running, CachePolicy::Use);
     assert!(fx.run(&record).passed);
     let groups = store::load_groups(&fx.work_dir, STAGE, &record.id).unwrap();
     assert!(!groups.is_empty(), "the criterion's group was recorded");
@@ -350,15 +351,71 @@ fn a_no_cache_job_runs_a_criterion_the_cache_would_answer() {
         return;
     }
     let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
-    assert!(fx.run(&fx.job(JobState::Running, false)).passed);
-    let cached = fx.run(&fx.job(JobState::Running, false));
+    assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
+    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
     let outcome = &cached.criteria[0];
     assert!(outcome.summary.contains("(cached)"), "{}", outcome.summary);
     assert_eq!(outcome.log, None, "a cached answer has no output");
 
-    let fresh = fx.run(&fx.job(JobState::Running, true));
+    let fresh = fx.run(&fx.job(JobState::Running, CachePolicy::Refresh));
     let outcome = &fresh.criteria[0];
     assert!(fresh.passed);
     assert!(!outcome.summary.contains("(cached)"), "{}", outcome.summary);
     assert_eq!(outcome.log.as_deref(), Some("acceptance-0.log"));
+}
+
+fn pass_records(fx: &Fixture) -> Vec<PathBuf> {
+    fs::read_dir(fx.work_dir.join("acceptance-cache"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .collect()
+}
+
+#[test]
+#[serial]
+fn a_bypass_job_runs_the_criterion_and_stores_no_pass() {
+    use std::os::unix::fs::MetadataExt;
+
+    if confinement_unavailable("a_bypass_job_runs_the_criterion_and_stores_no_pass") {
+        return;
+    }
+    let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
+    assert!(fx.run(&fx.job(JobState::Running, CachePolicy::Use)).passed);
+    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
+    assert!(cached.criteria[0].summary.contains("(cached)"));
+    let records = pass_records(&fx);
+    assert_eq!(records.len(), 1);
+    // Keep the seed open so a replacement cannot reuse its inode.
+    let seed = fs::File::open(&records[0]).unwrap();
+
+    let bypass = fx.run(&fx.job(JobState::Running, CachePolicy::Bypass));
+
+    assert!(bypass.passed);
+    assert!(!bypass.criteria[0].summary.contains("(cached)"));
+    assert_eq!(bypass.criteria[0].log.as_deref(), Some("acceptance-0.log"));
+    assert_eq!(pass_records(&fx), records);
+    assert_eq!(
+        fs::metadata(&records[0]).unwrap().ino(),
+        seed.metadata().unwrap().ino(),
+        "the bypass job must leave the seeded pass untouched"
+    );
+}
+
+#[test]
+#[serial]
+fn a_refresh_job_stores_the_pass_it_proved() {
+    if confinement_unavailable("a_refresh_job_stores_the_pass_it_proved") {
+        return;
+    }
+    let fx = Fixture::new(&["test -f .gitignore"], StageType::Standard);
+
+    let fresh = fx.run(&fx.job(JobState::Running, CachePolicy::Refresh));
+    assert!(fresh.passed);
+    assert_eq!(fresh.criteria[0].log.as_deref(), Some("acceptance-0.log"));
+    assert_eq!(pass_records(&fx).len(), 1);
+
+    let cached = fx.run(&fx.job(JobState::Running, CachePolicy::Use));
+    assert!(cached.passed);
+    assert!(cached.criteria[0].summary.contains("(cached)"));
 }

@@ -11,7 +11,6 @@ use crate::orchestrator::signals::remove_signal;
 use crate::orchestrator::terminal::launch::{session_process_status, SessionProcessStatus};
 use crate::subagent_lifecycle::store::ChildDisposition;
 
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::Orchestrator;
 
 use super::super::recover_hung::HungReport;

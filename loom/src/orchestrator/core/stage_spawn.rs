@@ -10,7 +10,7 @@ use anyhow::Result;
 use chrono::Utc;
 
 use crate::models::failure::FailureType;
-use crate::models::session::Session;
+use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::models::worktree::Worktree;
 use crate::orchestrator::busy::{self, BusyOp};
@@ -19,7 +19,6 @@ use crate::orchestrator::tick::Phase;
 use crate::verify::contracts::store::load_freeze;
 
 use super::crash_classification::spawn_failure_type;
-use super::persistence::Persistence;
 use super::session_lifecycle::HeldAtLaunch;
 use super::Orchestrator;
 
@@ -212,16 +211,13 @@ impl Orchestrator {
             return Some(session);
         }
         let original_session_id = session.id.clone();
-        let spawned = match kind {
-            AgentKind::Implementation => {
-                self.backend
-                    .spawn_session(stage, worktree, session, signal_path)
-            }
-            AgentKind::Contract => {
-                self.backend
-                    .spawn_contract_session(stage, worktree, session, signal_path)
-            }
+        let session_type = match kind {
+            AgentKind::Implementation => SessionType::Stage,
+            AgentKind::Contract => SessionType::Contract,
         };
+        let spawned =
+            self.backend
+                .spawn_session(session_type, stage, worktree, session, signal_path);
         let spawned = match spawned {
             Ok(spawned) => spawned,
             Err(spawn_err) => {
@@ -314,7 +310,7 @@ impl Orchestrator {
 /// stale overlay would brief the agent from the pre-stage tree. This mirrors
 /// the reconcile `merge_handler.rs` already does before a merge.
 ///
-/// `start_knowledge_stage` deliberately does not get this call: it runs in the
+/// `launch_knowledge_stage` deliberately does not get this call: it runs in the
 /// main repo with no worktree, so `reconcile_overlay` would early-return at
 /// merge_lifecycle.rs:76-79 anyway - adding it there would just add a
 /// pointless full walk of the main repo on every knowledge stage.

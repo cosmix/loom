@@ -10,7 +10,7 @@ use crate::daemon::DaemonServer;
 use crate::fs::session_files::mark_session_terminal_reason;
 use crate::git::branch::branch_name_for_stage;
 use crate::git::merge::control_path_violation;
-use crate::models::session::{Session, SessionExitReason, SessionStatus};
+use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 #[cfg(test)]
 use crate::orchestrator::signals::generate_merge_signal;
@@ -18,7 +18,8 @@ use crate::orchestrator::signals::{
     find_live_merge_session_for_stage_unlocked, publish_merge_session, with_merge_resolver_lock,
     write_ahead_merge_session,
 };
-use crate::orchestrator::terminal::backend::{merge_resolver_worktree, SessionBackend};
+use crate::orchestrator::terminal::backend::merge_resolver_worktree;
+use crate::orchestrator::terminal::TmuxBackend;
 
 use super::progressive_complete::route_held_to_review;
 
@@ -67,7 +68,7 @@ pub fn spawn_merge_resolver(
             return Ok(MergeResolverResult::AlreadyRunning { session_id });
         }
         refuse_control_path_branch(&stage, merge_point, repo_root, work_dir)?;
-        let backend = SessionBackend::new(work_dir.to_path_buf());
+        let backend = TmuxBackend::new(work_dir.to_path_buf());
         spawn_resolver_session(
             &backend,
             &stage,
@@ -136,7 +137,7 @@ fn refuse_control_path_branch(
 /// below are launch state, and a missing tmux must not leave them behind to
 /// read as a crashed resolver.
 fn spawn_resolver_session(
-    backend: &SessionBackend,
+    backend: &TmuxBackend,
     stage: &Stage,
     conflicting_files: &[String],
     merge_point: &str,
@@ -186,15 +187,22 @@ fn spawn_resolver_session(
 }
 
 fn launch_resolver(
-    backend: &SessionBackend,
+    backend: &TmuxBackend,
     stage: &Stage,
     worktree: &crate::models::worktree::Worktree,
     session: Session,
     signal_path: &Path,
     work_dir: &Path,
 ) -> Result<Session> {
-    let spawn =
-        || backend.spawn_merge_session_in_worktree(stage, worktree, session.clone(), signal_path);
+    let spawn = || {
+        backend.spawn_session(
+            SessionType::Merge,
+            stage,
+            worktree,
+            session.clone(),
+            signal_path,
+        )
+    };
     #[cfg(test)]
     let spawned =
         crate::orchestrator::signals::merge_test_backend::spawn(work_dir, session.clone())
@@ -318,7 +326,7 @@ mod tests {
         stage.id = "alpha".into();
         stage.status = StageStatus::MergeConflict;
         crate::fs::stage_store::save_stage(&stage, work).unwrap();
-        let backend = SessionBackend::with_tmux_probe(work.to_path_buf(), || false);
+        let backend = TmuxBackend::new(work.to_path_buf()).with_tmux_probe(|| false);
         let before = tree(work);
 
         for _ in 0..2 {

@@ -9,6 +9,7 @@ use std::path::Path;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::stage_state::trigger_dependents;
+use crate::verify::criteria::CachePolicy;
 
 use super::acceptance_runner::{
     print_acceptance_failure_guidance, resolve_knowledge_execution_paths,
@@ -36,6 +37,7 @@ pub fn complete_knowledge_stage(
     session_id: Option<&str>,
     no_verify: bool,
     force_unsafe: bool,
+    cache: Option<CachePolicy>,
 ) -> Result<()> {
     let work_dir_buf = crate::commands::common::work_dir_path()?;
     let work_dir: &Path = &work_dir_buf;
@@ -57,7 +59,7 @@ pub fn complete_knowledge_stage(
         Some(crate::handoff::completion::content::VerificationSnapshot::capture(&stage, work_dir)?)
     };
     if !no_verify {
-        verify_knowledge_acceptance(&stage, work_dir)?;
+        verify_knowledge_acceptance(&stage, work_dir, cache)?;
         let Some(session) = stage.session.as_deref() else {
             bail!(
                 "{}",
@@ -159,7 +161,11 @@ fn trigger_knowledge_dependents(stage_id: &str, work_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn verify_knowledge_acceptance(stage: &Stage, work_dir: &Path) -> Result<()> {
+fn verify_knowledge_acceptance(
+    stage: &Stage,
+    work_dir: &Path,
+    cache: Option<CachePolicy>,
+) -> Result<()> {
     let paths = resolve_knowledge_execution_paths(stage)?;
     let passed = run_acceptance_with_display(
         stage,
@@ -169,6 +175,7 @@ fn verify_knowledge_acceptance(stage: &Stage, work_dir: &Path) -> Result<()> {
         AcceptanceDisplayOptions {
             stage_label: Some("knowledge stage"),
             show_empty_message: false,
+            cache,
         },
     )?;
     if !passed {

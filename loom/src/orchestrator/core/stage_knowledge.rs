@@ -1,6 +1,9 @@
 //! Knowledge-worker session setup and launch.
-use super::{persistence::Persistence, stage_executor::get_dependency_status, Orchestrator};
-use crate::models::{session::Session, stage::Stage};
+use super::{stage_executor::get_dependency_status, Orchestrator};
+use crate::models::{
+    session::{Session, SessionType},
+    stage::Stage,
+};
 use crate::orchestrator::busy::{self, BusyOp};
 use crate::orchestrator::signals::generate_knowledge_signal;
 use crate::orchestrator::tick::Phase;
@@ -8,6 +11,7 @@ use anyhow::{Context, Result};
 use std::path::Path;
 
 impl Orchestrator {
+    /// Start a knowledge stage in the main repository without a worktree.
     pub(super) fn launch_knowledge_stage(&mut self, stage: Stage) -> Result<()> {
         let stage_id = stage.id.clone();
         // Persist the session before Executing, so restart always finds its identity.
@@ -75,10 +79,13 @@ impl Orchestrator {
             return Some(session);
         }
         let original_id = session.id.clone();
-        match self
-            .backend
-            .spawn_knowledge_session(stage, session, signal, &self.config.repo_root)
-        {
+        match self.backend.spawn_main_repo_session(
+            SessionType::Knowledge,
+            stage,
+            session,
+            signal,
+            &self.config.repo_root,
+        ) {
             Ok(spawned) => {
                 println!("  Started (knowledge): {}", stage.id);
                 Some(spawned)

@@ -18,8 +18,9 @@ use crate::plan::ExecutionGraph;
 use crate::skills::SkillIndex;
 
 use super::clear_status_line;
+use super::tick_state::TickStates;
 use crate::orchestrator::liveness::LivenessService;
-use crate::orchestrator::terminal::backend::SessionBackend;
+use crate::orchestrator::terminal::TmuxBackend;
 
 /// Configuration for the orchestrator
 #[derive(Debug, Clone)]
@@ -96,24 +97,17 @@ pub struct Orchestrator {
     /// Track reported crashes to avoid duplicate messages
     pub(super) reported_crashes: HashSet<String>,
     /// Session backend — spawns and kills tmux sessions.
-    pub(super) backend: Arc<SessionBackend>,
+    pub(super) backend: Arc<TmuxBackend>,
     /// Liveness probe (shared with the monitor thread).
     pub(super) liveness: LivenessService,
     /// Skill index for generating skill recommendations in signals
     pub(super) skill_index: Option<SkillIndex>,
     /// Detected project languages for signal skill injection
     pub(super) detected_languages: Vec<DetectedLanguage>,
-    /// Stage IDs that have had a one-shot auto-merge retry attempted during
-    /// this daemon session. Prevents the retry from firing on every 5-second
-    /// poll for stages that remain stuck as `Completed + !merged`.
-    ///
-    /// Lifecycle: in-memory only; reset on next `loom run`.
-    pub(super) merge_retry_attempted: HashSet<String>,
-    /// Stage IDs for which spawn-time dependency verification has already
-    /// logged a skip reason. Prevents the 5-second poll loop from flooding
-    /// the logs when a dependent stage cannot start because of a phantom
-    /// merge. Used by `stage_executor.rs::start_stage`.
-    pub(super) spawn_skip_logged: HashSet<String>,
+    /// Merge retry and skip-log suppression for each stage.
+    pub(super) tick_states: TickStates,
+    /// Target branch resolved for the current tick.
+    pub(super) tick_target: Option<String>,
     /// Stages whose spool drain has already been reported as failing.
     /// Prevents the 5-second poll loop from flooding the logs.
     pub(super) spool_drain_error_logged: HashSet<String>,
@@ -181,7 +175,7 @@ impl Orchestrator {
         if config.max_parallel_sessions == 0 {
             anyhow::bail!("max_parallel_sessions must be at least 1");
         }
-        let backend = Arc::new(SessionBackend::new(config.work_dir.clone()));
+        let backend = Arc::new(TmuxBackend::new(config.work_dir.clone()));
         let liveness = LivenessService::new(Arc::clone(&backend));
         let monitor = Self::new_monitor(&config, liveness.clone());
 
@@ -207,8 +201,8 @@ impl Orchestrator {
             liveness,
             skill_index,
             detected_languages,
-            merge_retry_attempted: HashSet::new(),
-            spawn_skip_logged: HashSet::new(),
+            tick_states: TickStates::default(),
+            tick_target: None,
             spool_drain_error_logged: HashSet::new(),
             adjudicators: AdjudicatorRegistry::new(),
             spawn_blocks: HashMap::new(),

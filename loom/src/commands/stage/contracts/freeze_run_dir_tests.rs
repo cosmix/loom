@@ -165,7 +165,7 @@ fn a_sub_workspace_contract_freezes_red_and_completes_green_from_its_config_dir(
         ..Stage::default()
     };
     for work_dir in [&recorded, &detected] {
-        completion::check(&stage, work_dir, &root, &root)
+        completion::check(&stage, work_dir, &root, &root, None)
             .unwrap_or_else(|error| panic!("{}: {error:#}", work_dir.display()));
     }
 }

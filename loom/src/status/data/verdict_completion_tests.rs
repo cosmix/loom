@@ -2,6 +2,7 @@ use super::*;
 use crate::host_verify::store::{append_progress, save_current};
 use crate::host_verify::{new_job_id, CriterionOutcome, JobRecord};
 use crate::models::stage::Stage;
+use crate::verify::criteria::CachePolicy;
 use chrono::Duration;
 use tempfile::TempDir;
 
@@ -16,7 +17,7 @@ fn record(kind: JobKind, state: JobState, now: DateTime<Utc>) -> JobRecord {
         kind,
         head: "head".to_string(),
         tree_digest: "digest".to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         state,

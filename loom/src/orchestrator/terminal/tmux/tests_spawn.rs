@@ -375,8 +375,9 @@ fn assert_abort_cleanup(
     // are the two post-preparation shapes: every `spawn_in_tmux` error names
     // the socket, and `await_session_pid`'s names the pid_key it gave up on.
     // Neither string can come out of `prepare_session_launch`, whose failures
-    // report a missing claude binary or an unwritable wrapper path.
-    let message = err.to_string();
+    // report a missing claude binary or an unwritable wrapper path. The whole
+    // chain is read because `spawn_session` adds its own context on top.
+    let message = format!("{err:#}");
     assert!(
         message.contains(socket) || message.contains("No PID discovered"),
         "the spawn must have failed at or after the tmux step, not before it: {err}"

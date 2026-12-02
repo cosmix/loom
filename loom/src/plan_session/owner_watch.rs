@@ -15,7 +15,7 @@ pub const OWNER_GRACE: Duration = Duration::from_secs(15 * 60);
 pub const OWNER_POLL: Duration = Duration::from_secs(15);
 
 /// What the watch asks of the world; a test supplies a fake.
-pub trait OwnerProbe {
+pub trait OwnerWatchProbe {
     /// A server holds the project: the lock record names a live process.
     fn owner_alive(&mut self) -> bool;
     /// The session's tmux server still exists, even if Claude has exited.
@@ -26,7 +26,7 @@ pub trait OwnerProbe {
 }
 
 /// Returns when the session is gone, or tears it down after `grace` without an owner.
-pub fn run(probe: &mut dyn OwnerProbe, grace: Duration, poll: Duration) {
+pub fn run(probe: &mut dyn OwnerWatchProbe, grace: Duration, poll: Duration) {
     let mut last_owner = probe.now();
     loop {
         if !probe.session_alive() {
@@ -94,7 +94,7 @@ impl SessionOwnerProbe {
     }
 }
 
-impl OwnerProbe for SessionOwnerProbe {
+impl OwnerWatchProbe for SessionOwnerProbe {
     fn owner_alive(&mut self) -> bool {
         // The record outlives a killed server, and its pid can come back as another process.
         // Without a start time on both sides only the pid's existence can be checked.
@@ -150,7 +150,7 @@ mod tests {
         }
     }
 
-    impl OwnerProbe for FakeProbe {
+    impl OwnerWatchProbe for FakeProbe {
         fn owner_alive(&mut self) -> bool {
             let second = self.elapsed.as_secs();
             self.owners

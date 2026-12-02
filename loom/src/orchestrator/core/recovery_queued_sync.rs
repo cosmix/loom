@@ -1,7 +1,4 @@
-//! Sync queued status from the execution graph back to stage files, split
-//! out of `recovery.rs` so `Orchestrator::sync_queued_status_to_files` (the
-//! `Recovery` trait method) stays a one-line delegation to
-//! [`Orchestrator::sync_queued_files`].
+//! Sync queued status from the execution graph back to stage files.
 
 use std::path::Path;
 
@@ -12,23 +9,17 @@ use crate::models::stage::{Stage, StageStatus};
 
 use super::recovery::load_stage_at_path;
 use super::recovery_guards;
+use super::tick_state::SkipReason;
 use super::Orchestrator;
 
 impl Orchestrator {
-    /// Sync queued status from graph back to stage files. This ensures
-    /// files reflect when dependencies are satisfied. Syncs FROM graph TO
-    /// files.
-    pub(super) fn sync_queued_files(&mut self) -> Result<()> {
+    /// Sync queued status from the graph back to stage files so they reflect
+    /// when dependencies are satisfied.
+    pub(super) fn sync_queued_status_to_files(&mut self) -> Result<()> {
         let snapshot = self.stage_snapshot()?;
         let queued_stage_ids = snapshot.ready_ids();
 
-        // Resolve once per pass, matching `sync_graph_with_stage_files` (P-3):
-        // otherwise a Completed-stage git call would run once per queued
-        // stage every tick.
-        let target_branch = crate::git::branch::resolve_target_branch(
-            &self.config.base_branch,
-            &self.config.repo_root,
-        );
+        let target_branch = self.target_branch();
 
         // For each queued stage, update the file if it's still WaitingForDeps
         for stage_id in queued_stage_ids {
@@ -110,8 +101,8 @@ impl Orchestrator {
             recovery_guards::QueuedWriteback::Write => true,
             recovery_guards::QueuedWriteback::DependenciesUnmet => {
                 if self
-                    .spawn_skip_logged
-                    .insert(format!("queued-writeback:{stage_id}"))
+                    .tick_states
+                    .first_skip_log(stage_id, SkipReason::QueuedWriteback)
                 {
                     tracing::warn!(
                         stage_id = %stage_id,

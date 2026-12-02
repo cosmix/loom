@@ -1,5 +1,4 @@
 //! Worktree spawn preflight and hook gates.
-use super::persistence::Persistence;
 use super::stage_block::StageBlock;
 use super::stage_executor::install_required_hooks;
 use super::Orchestrator;

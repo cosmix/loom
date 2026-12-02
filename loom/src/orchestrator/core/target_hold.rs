@@ -67,9 +67,20 @@ fn attestation_off_line(reason: &str, latched: &anyhow::Result<bool>) -> String 
 }
 
 impl Orchestrator {
-    /// The configured target branch.
-    fn guard_target(&self) -> String {
-        resolve_target_branch(&self.config.base_branch, &self.config.repo_root)
+    /// The target branch for this tick, or the configured target before ticking.
+    pub(super) fn target_branch(&self) -> String {
+        self.tick_target.clone().unwrap_or_else(|| {
+            resolve_target_branch(&self.config.base_branch, &self.config.repo_root)
+        })
+    }
+
+    /// Resolve the target branch afresh and keep it until the next call, so
+    /// every [`Self::target_branch`] call within one tick returns one branch.
+    pub(super) fn begin_tick_target(&mut self) {
+        self.tick_target = Some(resolve_target_branch(
+            &self.config.base_branch,
+            &self.config.repo_root,
+        ));
     }
 
     /// Run the target guard for the configured target and remember the
@@ -84,7 +95,7 @@ impl Orchestrator {
     /// the error is logged once per distinct message. A hold is printed when
     /// its tip or its reasons are new.
     pub(in crate::orchestrator::core) fn check_target_guard(&mut self) -> Option<Hold> {
-        let target = self.guard_target();
+        let target = self.target_branch();
         let checked = target_guard::check(&self.config.repo_root, &self.config.work_dir, &target);
         match checked {
             Ok(Some(GuardState::Clear { .. })) => self.clear_target_hold(),
@@ -270,7 +281,7 @@ impl Orchestrator {
         else {
             return;
         };
-        let latched = target_guard::attestation_latched(work_dir, &self.guard_target());
+        let latched = target_guard::attestation_latched(work_dir, &self.target_branch());
         warn_operator(&attestation_off_line(&reason, &latched));
     }
 }

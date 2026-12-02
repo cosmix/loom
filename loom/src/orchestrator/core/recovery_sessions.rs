@@ -18,6 +18,7 @@ use chrono::Utc;
 use std::path::{Path, PathBuf};
 
 impl Orchestrator {
+    /// Recover orphaned sessions whose process died but whose records remain.
     pub(super) fn recover_current_sessions(&mut self) -> Result<usize> {
         self.adopt_orphans_and_log();
         let sessions_dir = self.config.work_dir.join("sessions");
@@ -133,10 +134,7 @@ impl Orchestrator {
     fn retire_current_orphan(&mut self, path: &Path, session: &Session) -> Result<bool> {
         let stage_id = session.stage_id.as_deref().expect("current stage session");
         let branch = crate::git::branch::branch_name_for_stage(stage_id);
-        let target = crate::git::branch::resolve_target_branch(
-            &self.config.base_branch,
-            &self.config.repo_root,
-        );
+        let target = self.target_branch();
         // Git probing stays outside the stage lock; ownership is checked again inside it.
         let commits =
             crate::git::branch::commits_ahead_of(&branch, &target, &self.config.repo_root)

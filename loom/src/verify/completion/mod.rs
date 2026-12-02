@@ -5,7 +5,9 @@
 use crate::models::stage::{Stage, StageType, TruthCheck};
 use crate::plan::parser::{parse_plan, ParsedPlan};
 use crate::plan::schema::CommandConfinement;
-use crate::verify::criteria::{confined_stage_cache, plan_confinement, resolve_confinement};
+use crate::verify::criteria::{
+    confined_stage_cache, plan_confinement, resolve_confinement, CachePolicy,
+};
 use crate::verify::duplicate_detection::detect_duplicate_symbols;
 use crate::verify::goal_backward::plan::{self, LoadedGoal};
 use crate::verify::goal_backward::VerificationGap;
@@ -16,10 +18,17 @@ use std::path::Path;
 mod aggregated;
 pub(crate) use aggregated::completed_definitions;
 pub(crate) mod complete_verification_v2;
+mod failure;
+pub(crate) use failure::CompletionFailure;
 pub(crate) mod guidance;
 pub(crate) mod knowledge;
 pub(crate) mod knowledge_baseline;
 pub(crate) mod resolved;
+
+#[cfg(test)]
+mod cache_policy_tests;
+#[cfg(test)]
+mod failure_contract_tests;
 
 pub(crate) struct VerificationChecks<'a> {
     pub stage: &'a Stage,
@@ -32,6 +41,8 @@ pub(crate) struct VerificationChecks<'a> {
     /// Fail the completion when unwired-file or duplicate-symbol detection
     /// cannot run, instead of warning.
     pub fail_closed: bool,
+    /// Policy from `--no-cache` for contract and impact tests. `None` uses the environment.
+    pub cache: Option<CachePolicy>,
     /// Expected policy of a daemon-owned job; operator checks have none.
     pub expected_policy: Option<&'a str>,
     pub emit: fn(OutputStream, &str),
@@ -131,11 +142,11 @@ fn run_goal_checks(checks: &VerificationChecks<'_>, goal: &LoadedGoal) -> Result
         );
         (checks.emit)(OutputStream::Stderr, &format!("    → {}", gap.suggestion));
     }
-    bail!(
-        "Goal-backward verification failed for stage '{}'{}",
-        checks.stage_id,
-        gap_list(result.gaps())
-    )
+    Err(CompletionFailure::GoalBackwardFailed {
+        stage_id: checks.stage_id.to_string(),
+        gaps: gap_list(result.gaps()),
+    }
+    .into())
 }
 
 /// `: <gap>; <gap>` naming each gap, so a failure read from its message

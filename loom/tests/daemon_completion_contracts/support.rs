@@ -1,6 +1,7 @@
 //! Completion-specific contract helpers.
 use chrono::Utc;
 use loom::host_verify::{new_job_id, JobKind, JobRecord, JobState};
+use loom::verify::criteria::CachePolicy;
 use std::fs;
 #[path = "../host_job_fixture/mod.rs"]
 mod host_job_fixture;
@@ -29,7 +30,7 @@ pub fn complete_record(state: JobState, head: &str, tree_digest: &str) -> JobRec
         kind: JobKind::Complete,
         head: head.to_string(),
         tree_digest: tree_digest.to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         at_base: false,

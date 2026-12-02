@@ -20,7 +20,6 @@ use crate::orchestrator::busy::{self, BusyOp};
 use crate::orchestrator::tick::Phase;
 
 use super::super::merge_handler::{trace_verification_output, Landing};
-use super::super::persistence::Persistence;
 use super::super::Orchestrator;
 use super::Settle;
 
@@ -75,10 +74,7 @@ impl Orchestrator {
 
     /// Land the merge whose content passed verification, and settle how it ended.
     fn land_verified_merge(&mut self, stage_id: &str) -> Settle {
-        let target = crate::git::branch::resolve_target_branch(
-            &self.config.base_branch,
-            &self.config.repo_root,
-        );
+        let target = self.target_branch();
         match self.land_stage_merge(stage_id, &target) {
             // The landing recorded why it held the merge; say that.
             Landing::Held => {

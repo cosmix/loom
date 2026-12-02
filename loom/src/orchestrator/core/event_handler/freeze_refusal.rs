@@ -47,9 +47,7 @@ use crate::verify::contracts::refusal::{
 };
 use crate::verify::contracts::store::load_freeze;
 
-use super::super::{
-    clear_status_line, orchestrator::unretired_detail, persistence::Persistence, Orchestrator,
-};
+use super::super::{clear_status_line, orchestrator::unretired_detail, Orchestrator};
 
 /// How long a writer's own refusal, and the writer, must be quiet before loom
 /// files it: the writer may fix the problems and freeze again in the same turn.

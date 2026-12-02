@@ -267,8 +267,9 @@ impl Harness {
             let Some(session) = inner.sessions.get(&s.id) else {
                 return Some(false);
             };
-            let open = matches!(session.phase, Phase::Live) && session.flow.close_ready.is_none();
-            session.flow.closing_stopped.then_some(open)
+            let open =
+                matches!(session.phase, Phase::Live) && session.flow.ending.close_ready.is_none();
+            session.flow.ending.closing_stopped.then_some(open)
         })
     }
 

@@ -27,6 +27,7 @@ use loom::process::sandbox_probe::{
     confined_commands_runnable, skip_unless, skip_without_group_signals,
 };
 use loom::relay::{verdict, MatrixVerdict, RequestKind};
+use loom::verify::criteria::CachePolicy;
 use serial_test::serial;
 use tempfile::TempDir;
 
@@ -46,7 +47,7 @@ fn check_request<'a>(request_id: &'a str, head: &'a str, digest: &'a str) -> Sub
         kind: JobKind::Check,
         head,
         tree_digest: digest,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     }
 }

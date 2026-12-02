@@ -12,6 +12,7 @@
 pub mod background;
 mod catalogue;
 mod commands;
+mod confirm;
 mod denied;
 mod done_fence;
 mod driver;
@@ -20,6 +21,7 @@ mod ending;
 mod error;
 mod fetches;
 mod flow;
+mod flow_state;
 mod flush;
 pub mod host;
 mod launch;
@@ -80,6 +82,8 @@ mod tests_lifecycle;
 mod tests_match_key;
 #[cfg(test)]
 mod tests_opening;
+#[cfg(test)]
+mod tests_paste_enter;
 #[cfg(test)]
 mod tests_pending;
 #[cfg(test)]

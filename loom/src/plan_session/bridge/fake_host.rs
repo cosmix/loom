@@ -21,8 +21,10 @@ use crate::process::{IdentityStatus, ProcessIdentity};
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Call {
     Spawn(String),
-    /// One paste together with its own Enter.
+    /// One paste; its Enter is the following `SubmitPaste`.
     Deliver(String, String),
+    /// The Enter that submits one paste.
+    SubmitPaste(String),
     /// One further Enter, pressed without a paste.
     PressEnter(String),
     Interrupt(String),
@@ -32,7 +34,7 @@ pub(super) enum Call {
 /// Records every call; identities are VerifiedAlive unless a test sets them.
 #[derive(Default)]
 pub(super) struct FakeHost {
-    calls: Mutex<Vec<Call>>,
+    calls: Mutex<Vec<(Instant, Call)>>,
     specs: Mutex<Vec<(LaunchSpec, u32)>>,
     identities: Mutex<HashMap<u32, IdentityStatus>>,
     fail_teardown: AtomicBool,
@@ -46,11 +48,19 @@ pub(super) struct FakeHost {
 
 impl FakeHost {
     pub(super) fn calls(&self) -> Vec<Call> {
+        self.timed_calls()
+            .into_iter()
+            .map(|(_, call)| call)
+            .collect()
+    }
+
+    /// Every call with the instant it was logged.
+    pub(super) fn timed_calls(&self) -> Vec<(Instant, Call)> {
         self.calls.lock().unwrap().clone()
     }
 
     fn log(&self, call: Call) {
-        self.calls.lock().unwrap().push(call);
+        self.calls.lock().unwrap().push((Instant::now(), call));
     }
 
     pub(super) fn spec(&self, id: &str) -> Option<(LaunchSpec, u32)> {
@@ -137,6 +147,11 @@ impl SessionHost for FakeHost {
         self.log(Call::Deliver(socket.to_owned(), text.to_owned()));
         let failing = self.fail_deliver.load(Ordering::SeqCst);
         anyhow::ensure!(!failing, "scripted paste failure");
+        Ok(())
+    }
+
+    fn submit_paste(&self, socket: &str, _target: &str) -> anyhow::Result<()> {
+        self.log(Call::SubmitPaste(socket.to_owned()));
         Ok(())
     }
 

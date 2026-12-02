@@ -18,12 +18,14 @@ use std::sync::Arc;
 use anyhow::{bail, ensure, Context, Result};
 
 use super::child::{finish, run_acceptance, JobTree, Progress, SUMMARY_MAX_BYTES};
+use super::child_policy::explicit_policy;
 use super::{CriterionOutcome, JobRecord, JobResult};
 use crate::fs::stage_store::load_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
 use crate::verify::completion::{run_checks, OutputStream, VerificationChecks, IMPACT_TESTS_LABEL};
+use crate::verify::criteria::CachePolicy;
 use crate::verify::goal_backward::gap_labels::goal_gap_ids;
 use crate::verify::impact_tests::observed_impact;
 use crate::verify::impact_tests::{record_observed, ObservedImpact};
@@ -109,7 +111,7 @@ fn verify(
         record.head
     );
     learned.policy = Some(snapshot.policy.clone());
-    run_acceptance(&stage, &tree, work_dir, record.no_cache, progress)?;
+    run_acceptance(&stage, &tree, work_dir, record.cache, progress)?;
     progress.take_failure()?;
     if tree.knowledge && !progress.any_failed() {
         let session = stage.session.as_deref().with_context(|| {
@@ -121,7 +123,8 @@ fn verify(
         crate::verify::completion::knowledge::check_session(&repo, work_dir, session)?;
     }
     if !tree.knowledge && !progress.any_failed() {
-        run_completion_checks(&stage, &tree, work_dir, progress, learned)?;
+        let cache = explicit_policy(record.cache);
+        run_completion_checks(&stage, &tree, work_dir, cache, progress, learned)?;
         progress.take_failure()?;
     }
     let changed = tree.differences(record)?;
@@ -136,6 +139,7 @@ fn run_completion_checks(
     stage: &Stage,
     tree: &JobTree,
     work_dir: &Path,
+    cache: Option<CachePolicy>,
     progress: &Progress,
     learned: &mut Learned,
 ) -> Result<()> {
@@ -147,6 +151,7 @@ fn run_completion_checks(
         worktree_root: tree.paths.worktree_root.as_deref(),
         daemon_gates: true,
         fail_closed: true,
+        cache,
         expected_policy: policy.as_deref(),
         emit: log_event,
         work_dir,

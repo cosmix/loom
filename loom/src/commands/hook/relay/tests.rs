@@ -85,7 +85,7 @@ pub(super) fn write_ticket(scratch_dir: &Path, kind: RequestKind) -> (RelayLine,
         kind,
         created_at: Utc::now(),
         payload: if kind == RequestKind::Check {
-            json!({"head": "a".repeat(40), "tree_digest": "b".repeat(64), "no_cache": false, "criteria": [0]})
+            json!({"head": "a".repeat(40), "tree_digest": "b".repeat(64), "cache": "use", "criteria": [0]})
         } else {
             json!({"content": "note"})
         },

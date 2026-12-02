@@ -10,7 +10,6 @@ use anyhow::Result;
 
 use crate::models::session::SessionExitReason;
 use crate::models::stage::StageStatus;
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::monitor::MonitorEvent;
 

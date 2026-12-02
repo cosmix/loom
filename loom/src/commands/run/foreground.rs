@@ -2,7 +2,6 @@
 
 use anyhow::{Context, Result};
 use colored::{Color, Colorize};
-use std::time::Duration;
 
 use super::checks::prepare_repo_for_run;
 use crate::commands::status::render::print_completion_summary;
@@ -10,9 +9,7 @@ use crate::daemon::collect_completion_summary;
 use crate::fs::work_dir::WorkDir;
 use crate::git::signing;
 use crate::orchestrator::terminal::{require_tmux, tmux_on_path};
-use crate::orchestrator::{
-    Orchestrator, OrchestratorConfig, OrchestratorResult, DEFAULT_KILL_CONFIRM_TIMEOUT,
-};
+use crate::orchestrator::{Orchestrator, OrchestratorConfig, OrchestratorResult};
 use crate::plan::graph::build_execution_graph;
 use crate::plan::schema::SandboxConfig;
 
@@ -113,27 +110,24 @@ fn foreground_orchestrator_config(
     plan_sandbox: SandboxConfig,
     plan_id: Option<String>,
 ) -> Result<OrchestratorConfig> {
+    let defaults = OrchestratorConfig::default();
+    let max_parallel_sessions = max_parallel.unwrap_or(defaults.max_parallel_sessions);
     Ok(OrchestratorConfig {
-        max_parallel_sessions: max_parallel.unwrap_or(4),
-        poll_interval: Duration::from_secs(5),
+        max_parallel_sessions,
         manual_mode: manual,
         watch_mode: watch,
         work_dir: work_dir.root().to_path_buf(),
         repo_root: std::env::current_dir()?,
-        status_update_interval: Duration::from_secs(30),
         auto_merge,
         base_branch,
-        skills_dir: None, // `skills::installed_skills_dir`
-        enable_skill_routing: true,
         sandbox_config: plan_sandbox,
-        shutdown_flag: None,
         // A foreground run holds no singleton lock, so neither
         // `ensure_daemon_stopped` nor the daemon's state-identity check
         // protects it against a concurrent `loom clean --all`; the operator
         // attending the terminal is the guard.
         lock_identity: None,
         plan_id,
-        kill_confirm_timeout: DEFAULT_KILL_CONFIRM_TIMEOUT,
+        ..defaults
     })
 }
 

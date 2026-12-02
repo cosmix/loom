@@ -12,6 +12,7 @@ pub(super) struct VerificationPhase<'a> {
     pub stage: &'a mut Stage,
     pub stage_id: &'a str,
     pub no_verify: bool,
+    pub cache: Option<CachePolicy>,
     pub acceptance_dir: &'a Option<PathBuf>,
     pub worktree_root: &'a Option<PathBuf>,
     pub session_id: Option<&'a str>,
@@ -37,6 +38,7 @@ pub(super) fn run_verification_phase(phase: VerificationPhase<'_>) -> Result<()>
         worktree_root: phase.worktree_root.as_deref(),
         daemon_gates: false,
         fail_closed: false,
+        cache: phase.cache,
         expected_policy: None,
         emit: complete_verification::print_event,
         work_dir: phase.work_dir,
@@ -150,6 +152,7 @@ pub(super) fn complete_stage(
     no_verify: bool,
     force_unsafe: bool,
     assume_merged: bool,
+    cache: Option<CachePolicy>,
     work_dir: &Path,
 ) -> Result<()> {
     crate::native_worker::gate::ensure_no_native_workers(work_dir, &stage.id)?;
@@ -162,13 +165,14 @@ pub(super) fn complete_stage(
     {
         return Ok(());
     }
-    complete_normal_stage(stage, session_id, no_verify, work_dir)
+    complete_normal_stage(stage, session_id, no_verify, cache, work_dir)
 }
 
 fn complete_normal_stage(
     mut stage: Stage,
     session_id: Option<String>,
     no_verify: bool,
+    cache: Option<CachePolicy>,
     work_dir: &Path,
 ) -> Result<()> {
     let stage_id = stage.id.clone();
@@ -186,12 +190,13 @@ fn complete_normal_stage(
     } else {
         Some(crate::handoff::completion::content::VerificationSnapshot::capture(&stage, work_dir)?)
     };
-    verify_acceptance(&stage, no_verify, &execution_paths, work_dir)?;
+    verify_acceptance(&stage, no_verify, &execution_paths, work_dir, cache)?;
     run_verification_phase(VerificationPhase {
         snapshot: snapshot.as_ref(),
         stage: &mut stage,
         stage_id: &stage_id,
         no_verify,
+        cache,
         acceptance_dir,
         worktree_root,
         session_id: session_id.as_deref(),
@@ -205,8 +210,9 @@ fn verify_acceptance(
     no_verify: bool,
     paths: &StageExecutionPaths,
     work_dir: &Path,
+    cache: Option<CachePolicy>,
 ) -> Result<()> {
-    let result = run_acceptance_phase(stage, &stage.id, no_verify, paths, work_dir)?;
+    let result = run_acceptance_phase(stage, &stage.id, no_verify, paths, work_dir, cache)?;
     ensure_acceptance_passed(result, &stage.id)
 }
 
@@ -229,7 +235,7 @@ mod native_gate_tests {
         stage.status = StageStatus::Executing;
         create_stage(&stage, work).unwrap();
         crate::native_worker::gate::tests::seed_active_worker(work, "s1", "unit");
-        let error = complete_stage(stage, None, false, true, false, work).unwrap_err();
+        let error = complete_stage(stage, None, false, true, false, None, work).unwrap_err();
         assert!(format!("{error:#}").contains("running native Codex workers"));
         assert_eq!(
             load_stage("s1", work).unwrap().status,

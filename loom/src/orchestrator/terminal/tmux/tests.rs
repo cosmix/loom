@@ -189,6 +189,25 @@ fn control_command_pins_term_dumb() {
 }
 
 #[test]
+fn control_command_at_keeps_the_program_and_pins_term_dumb() {
+    use std::ffi::OsStr;
+
+    let command = tmux_control_command_at(OsStr::new("/opt/x/tmux"), &["list-panes", "-a"]);
+    assert_eq!(command.get_program(), "/opt/x/tmux");
+    assert_eq!(
+        command.get_args().collect::<Vec<_>>(),
+        [OsStr::new("list-panes"), OsStr::new("-a")]
+    );
+
+    let term = command
+        .get_envs()
+        .find(|(key, _)| *key == OsStr::new("TERM"))
+        .map(|(_, value)| value);
+    assert_eq!(term, Some(Some(OsStr::new("dumb"))));
+    assert_eq!(tmux_control_command(&["list-panes"]).get_program(), "tmux");
+}
+
+#[test]
 fn is_session_alive_is_false_for_a_dead_pid_with_no_server() {
     // Scope note, so this test is not mistaken for the containment proof it
     // is NOT: no tmux server exists for this socket, so it cannot show that

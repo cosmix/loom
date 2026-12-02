@@ -161,17 +161,29 @@ const PLAN_VERSIONS_DIR_NAME: &str = "plan_versions";
 const PLAN_VERSIONS_LOCK_NAME: &str = ".lock";
 const AUDIT_FILE_NAME: &str = "audit.md";
 
-/// Sentinel prefix used in the error returned when the per-stage amendment cap
-/// has been reached. Callers (the orchestrator's `apply_verdict_inner`) match
-/// on this prefix via [`is_amendment_cap_error`] to escalate the stage to
-/// `NeedsHumanReview` instead of looping the verdict forever.
-pub const AMENDMENT_CAP_ERROR_PREFIX: &str = "amendment cap exceeded";
+/// A stage has exhausted its amendment budget.
+#[derive(Debug)]
+pub struct AmendmentCapExceeded {
+    pub stage_id: String,
+    pub applied: u32,
+    pub cap: u32,
+}
 
-/// True when `err` (or any source in its chain) carries the amendment-cap
-/// sentinel produced by [`apply_amendment`].
+impl std::fmt::Display for AmendmentCapExceeded {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "amendment cap exceeded: stage '{}' has reached the amendment cap ({} of {})",
+            self.stage_id, self.applied, self.cap
+        )
+    }
+}
+
+impl std::error::Error for AmendmentCapExceeded {}
+
+/// True when `err` or any source in its chain is an [`AmendmentCapExceeded`].
 pub fn is_amendment_cap_error(err: &anyhow::Error) -> bool {
-    err.chain()
-        .any(|c| c.to_string().contains(AMENDMENT_CAP_ERROR_PREFIX))
+    err.chain().any(|cause| cause.is::<AmendmentCapExceeded>())
 }
 
 /// Resolve the plan source path from `.loom/work/config.toml::source_path`,
@@ -293,6 +305,8 @@ mod apply;
 mod artifacts_contract_tests;
 #[cfg(test)]
 mod artifacts_tests;
+#[cfg(test)]
+mod cap_error_tests;
 #[cfg(test)]
 mod fence_tests;
 mod fence_width;

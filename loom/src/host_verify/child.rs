@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use anyhow::{bail, ensure, Context, Result};
 
-use super::child_policy::{check_cache_policy, requested_cache};
+use super::child_policy::{check_cache_policy, explicit_policy};
 use super::child_progress::acceptance_label;
 pub(super) use super::child_progress::Progress;
 use super::{child_base, child_complete, child_contracts, digest, freeze, store};
@@ -104,11 +104,18 @@ fn check(work_dir: &Path, record: &JobRecord, progress: &Arc<Progress>) -> Resul
     if let Some(mismatch) = tree.differences(record)? {
         bail!("the tree does not match the request: {mismatch}");
     }
+    let cache = check_cache_policy(work_dir, record)?;
     if record.contracts {
-        return child_contracts::run(work_dir, record, &stage, &tree, progress);
+        return child_contracts::run(
+            work_dir,
+            record,
+            &stage,
+            &tree,
+            explicit_policy(cache),
+            progress,
+        );
     }
     let only = record.criteria.clone().map(BTreeSet::from_iter);
-    let cache = check_cache_policy(work_dir, record)?;
     let root = tree.paths.worktree_root.as_deref();
     let config = acceptance_config(&stage, root, work_dir, cache, progress)?
         .with_memory_journals(tree.memory_journals.clone());
@@ -119,7 +126,7 @@ fn check(work_dir: &Path, record: &JobRecord, progress: &Arc<Progress>) -> Resul
         if goal.has_checks() {
             run_goal(&stage, &tree, progress, &goal)?;
         }
-        child_contracts::run_full(&stage, &tree, work_dir, progress)?;
+        child_contracts::run_full(&stage, &tree, work_dir, explicit_policy(cache), progress)?;
         progress.take_failure()?;
         if let Some(integrity) = crate::daemon::check_integrity_gate(work_dir, &stage) {
             let outcome = child_complete::check_outcome(INTEGRITY_LABEL, &integrity);
@@ -139,11 +146,11 @@ pub(super) fn run_acceptance(
     stage: &Stage,
     tree: &JobTree,
     work_dir: &Path,
-    no_cache: bool,
+    cache: CachePolicy,
     progress: &Arc<Progress>,
 ) -> Result<()> {
     let root = tree.paths.worktree_root.as_deref();
-    let config = acceptance_config(stage, root, work_dir, requested_cache(no_cache), progress)?
+    let config = acceptance_config(stage, root, work_dir, cache, progress)?
         .with_memory_journals(tree.memory_journals.clone());
     run_configured(stage, tree, &config)
 }

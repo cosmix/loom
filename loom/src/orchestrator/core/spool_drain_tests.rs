@@ -11,6 +11,7 @@ use crate::orchestrator::core::OrchestratorConfig;
 use crate::plan::ExecutionGraph;
 use crate::telemetry::{self, TelemetryEvent, TelemetryRecord};
 
+use super::super::lifecycle_regression_tests::fixture;
 use super::Orchestrator;
 
 fn orchestrator_for(work_dir: &Path, repo_root: &Path) -> Orchestrator {
@@ -71,7 +72,7 @@ fn pending_entry_lands_in_journal_and_spool_is_emptied() {
     spool_note(&worktree_root, "found a pattern worth remembering");
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&[stage_id.to_string()]);
 
     let journal = memory::read_journal(&work_dir, stage_id).unwrap();
     assert_eq!(journal.entries.len(), 1);
@@ -85,6 +86,55 @@ fn pending_entry_lands_in_journal_and_spool_is_emptied() {
         pending.is_empty(),
         "spool must be emptied after a successful drain"
     );
+}
+
+#[test]
+#[serial]
+fn an_invalid_record_holds_spools_until_it_is_restored() {
+    let stage_id = "spool-invalid-record";
+    let mut stage = Stage::new(stage_id.to_string(), None);
+    stage.id = stage_id.to_string();
+    stage.status = StageStatus::Executing;
+    let (temp, mut orchestrator) = fixture(&[stage]);
+    orchestrator.config.base_branch = Some("main".into());
+    let work_dir = temp.path();
+    let worktree_root = worktree_dir(temp.path(), stage_id);
+    let note = "keep this note until the stage record is valid";
+    spool_note(&worktree_root, note);
+
+    let path = crate::fs::stage_files::find_stage_file(&work_dir.join("stages"), stage_id)
+        .unwrap()
+        .unwrap();
+    std::fs::write(&path, "---\ninvalid: [\n---").unwrap();
+    assert!(orchestrator.sync_graph_with_stage_files().is_err());
+    assert!(memory::read_journal(work_dir, stage_id)
+        .unwrap()
+        .entries
+        .is_empty());
+    let pending = memory::read_pending(&worktree_root).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].content, note);
+
+    // A drain given no ids must leave the spool alone.
+    orchestrator.drain_stage_spools(&[]);
+    assert!(memory::read_journal(work_dir, stage_id)
+        .unwrap()
+        .entries
+        .is_empty());
+    let pending = memory::read_pending(&worktree_root).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].content, note);
+
+    std::fs::remove_file(path).unwrap();
+    save_stage_with_status(work_dir, stage_id, StageStatus::Executing);
+    for _ in 0..2 {
+        let ids = orchestrator.sync_graph_with_stage_files().unwrap();
+        assert_eq!(ids, [stage_id]);
+        orchestrator.drain_stage_spools(&ids);
+        let journal = memory::read_journal(work_dir, stage_id).unwrap();
+        assert_eq!(journal.entries.len(), 1);
+        assert_eq!(journal.entries[0].content, note);
+    }
 }
 
 #[test]
@@ -104,7 +154,7 @@ fn telemetry_spool_is_drained_with_the_memory_spool() {
     spool_telemetry(&worktree_root, event.clone());
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&[stage_id.to_string()]);
 
     assert_eq!(
         memory::read_journal(&work_dir, stage_id)
@@ -133,7 +183,7 @@ fn entry_is_attributed_to_the_worktree_it_was_spooled_in_not_a_sibling_stage() {
     // stage-b never spooled anything.
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&["stage-a".to_string(), "stage-b".to_string()]);
 
     let journal_a = memory::read_journal(&work_dir, "stage-a").unwrap();
     assert_eq!(journal_a.entries.len(), 1);
@@ -155,7 +205,7 @@ fn stage_with_no_spool_file_is_a_silent_no_op() {
     // No .loom/memory-spool.jsonl ever written for this stage.
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&[stage_id.to_string()]);
 
     assert!(
         !memory::memory_file_path(&work_dir, stage_id).exists(),
@@ -177,7 +227,7 @@ fn drain_still_happens_for_a_stage_that_is_not_executing() {
     );
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&[stage_id.to_string()]);
 
     let journal = memory::read_journal(&work_dir, stage_id).unwrap();
     assert_eq!(
@@ -208,7 +258,7 @@ fn an_invalid_entry_is_skipped_without_blocking_a_valid_entry_and_the_spool_is_t
     spool_note(&worktree_root, "a good entry");
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&[stage_id.to_string()]);
 
     let journal = memory::read_journal(&work_dir, stage_id).unwrap();
     assert_eq!(
@@ -253,7 +303,7 @@ fn a_spooled_block_is_applied_on_the_poll_tick_and_the_spool_is_emptied() {
     );
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&[stage_id.to_string()]);
 
     let stage = crate::fs::stage_store::load_stage(stage_id, &work_dir).unwrap();
     assert_eq!(stage.status, StageStatus::Blocked);
@@ -283,7 +333,7 @@ fn a_request_is_attributed_to_the_worktree_it_was_spooled_in_not_a_sibling_stage
     // req-stage-b never spooled anything.
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&["req-stage-a".to_string(), "req-stage-b".to_string()]);
 
     assert_eq!(
         crate::fs::stage_store::load_stage("req-stage-a", &work_dir)
@@ -313,7 +363,7 @@ fn one_stages_unappliable_request_does_not_stop_another_stages_drain() {
     spool_block(&worktree_dir(temp.path(), "req-applied"), "genuinely stuck");
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&["req-applied".to_string(), "req-refused".to_string()]);
 
     assert_eq!(
         crate::fs::stage_store::load_stage("req-refused", &work_dir)
@@ -340,7 +390,7 @@ fn a_stage_with_only_a_memory_spool_is_unaffected_by_the_request_drain() {
     spool_note(&worktree_root, "a note, and no control request");
 
     let mut orchestrator = orchestrator_for(&work_dir, temp.path());
-    orchestrator.drain_stage_spools();
+    orchestrator.drain_stage_spools(&[stage_id.to_string()]);
 
     assert_eq!(
         crate::fs::stage_store::load_stage(stage_id, &work_dir)

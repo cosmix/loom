@@ -7,7 +7,6 @@ use chrono::Utc;
 
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 
 /// What a routing to human review did.

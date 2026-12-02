@@ -249,7 +249,7 @@ fn ancestry_true_after_branch_merged_into_main() {
 
 /// Orphan-recovery decision input: a stage whose worktree branch has
 /// uncommitted-merged commits beyond `main` should produce a positive
-/// `commits_ahead_of` count, which `recover_orphaned_sessions` reads to
+/// `commits_ahead_of` count, which `recover_current_sessions` reads to
 /// route the stage to `NeedsHandoff` instead of blindly re-queuing.
 ///
 /// Regression guard: this codifies the exact helper composition the

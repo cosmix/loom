@@ -10,12 +10,12 @@
 //! way. An operator could not tell "starting in a moment" from "will never
 //! start until you intervene".
 //!
-//! The orchestrator writes this report every poll, replacing it wholesale, so
-//! it is always a current snapshot with no stale entries. Both dashboards read
-//! it straight from disk rather than asking the daemon — deliberately, since
-//! the failure being diagnosed may be a daemon whose scheduler thread has
-//! stopped answering. See [`crate::orchestrator::tick`] for that half.
+//! The orchestrator checks this report every poll and replaces it when the
+//! snapshot changes. Both dashboards read it from disk so the report stays
+//! available when the scheduler stops answering. See [`crate::orchestrator::tick`]
+//! for scheduler liveness.
 
+use crate::fs::safe_read::read_to_string_bounded;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -25,9 +25,16 @@ use std::path::{Path, PathBuf};
 mod guard;
 #[path = "scheduling_report_loop.rs"]
 mod loop_alert;
+#[cfg(test)]
+#[path = "scheduling_report_write_tests.rs"]
+mod write_tests;
 
 /// File name inside `.loom/work/` holding the report.
 const REPORT_FILE: &str = "scheduling.json";
+
+/// Largest published report [`write`] reads back to compare. A larger one is
+/// rewritten without comparing.
+const MAX_COMPARED_BYTES: usize = 1024 * 1024;
 
 /// How long a stage may sit unstarted before it is worth surfacing.
 ///
@@ -128,14 +135,21 @@ fn report_path(work_dir: &Path) -> PathBuf {
     work_dir.join(REPORT_FILE)
 }
 
-/// Write the snapshot, replacing any previous one.
+/// Publish the snapshot if its serialized contents have changed.
 ///
 /// Best-effort, like the tick: a diagnostic that cannot be written must not
 /// disturb scheduling.
 pub fn write(work_dir: &Path, report: &SchedulingReport) {
-    if let Ok(json) = serde_json::to_string_pretty(report) {
-        let _ = std::fs::write(report_path(work_dir), json);
+    let Ok(json) = serde_json::to_string_pretty(report) else {
+        return;
+    };
+    // Any read error counts as changed, so the write replaces a symlink, a
+    // special file or an oversized file left at the report path.
+    let published = read_to_string_bounded(work_dir, Path::new(REPORT_FILE), MAX_COMPARED_BYTES);
+    if published.is_ok_and(|current| current == json) {
+        return;
     }
+    let _ = crate::fs::cache_io::atomic_write(&report_path(work_dir), &json);
 }
 
 /// Read the last snapshot. `Ok(None)` when absent or unparseable.

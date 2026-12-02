@@ -5,7 +5,6 @@
 //! a child whose record is no longer `Running`. Every read-modify-write happens
 //! under `store::lock_stage`.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::Result;
@@ -13,11 +12,13 @@ use chrono::{DateTime, Utc};
 
 use crate::models::dispute::FileReplacement;
 use crate::native_worker::index::stage_disposition;
+use crate::verify::criteria::CachePolicy;
 
 use super::{bounded_detail, new_job_id, pending, store, JobKind, JobRecord, JobState};
+use coverage::{add_request, covers, waits_behind, widen};
 
-/// Relay request ids a record keeps; the oldest goes first.
-const MAX_REQUESTS: usize = 16;
+#[path = "submit_coverage.rs"]
+mod coverage;
 
 /// Why a check waits behind a completion or contract run of its stage.
 const CHECK_BEHIND_RUN: &str =
@@ -31,7 +32,7 @@ pub struct SubmitRequest<'a> {
     pub kind: JobKind,
     pub head: &'a str,
     pub tree_digest: &'a str,
-    pub no_cache: bool,
+    pub cache: CachePolicy,
     /// The 0-based criteria a check runs; `None` runs every one. Only a
     /// check carries one.
     pub criteria: Option<Vec<usize>>,
@@ -150,9 +151,9 @@ pub(crate) fn is_lower_hex(text: &str, lengths: &[usize]) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// Why the request's tree binding is malformed, if it is. Every route that
-/// queues a job passes through `submit`, so none can store an unverifiable
-/// binding.
+/// Why the request's tree binding or selection is malformed, if it is. Every
+/// route that queues a job passes through `submit`, so none can store an
+/// unverifiable binding.
 fn invalid_binding(request: &SubmitRequest<'_>, selection: Selection<'_>) -> Option<&'static str> {
     if !is_lower_hex(request.head, &[40, 64]) {
         return Some("head must be 40 or 64 lowercase hex characters");
@@ -222,35 +223,6 @@ pub fn cancel_if_id(
     Ok(Some(record))
 }
 
-/// Whether the non-terminal `current` job answers `request` as well: the same tree and kind, a
-/// cached request is answered by an uncached run too, and the job runs every criterion the request
-/// selects. A contracts check or a check at the base (`own`, or the current job's) answers nothing
-/// else and is answered by nothing: a trial's replacement bytes are its own selection.
-fn covers(current: &JobRecord, request: &SubmitRequest<'_>, own: bool) -> bool {
-    !own && !current.contracts
-        && !current.at_base
-        && current.head == request.head
-        && current.tree_digest == request.tree_digest
-        && (current.no_cache || !request.no_cache)
-        && runs_selection(current.criteria.as_deref(), request.criteria.as_deref())
-        && match (current.kind, request.kind) {
-            (JobKind::Complete, JobKind::Complete) => current.session_id == request.session_id,
-            (JobKind::Complete, JobKind::Check) => true,
-            (current_kind, request_kind) => current_kind == request_kind,
-        }
-}
-
-/// Whether a job running `job`'s criteria runs all of `request`'s: a job
-/// without a selection runs every criterion, and only such a job answers a
-/// request for every criterion.
-fn runs_selection(job: Option<&[usize]>, request: Option<&[usize]>) -> bool {
-    match (job, request) {
-        (None, _) => true,
-        (Some(_), None) => false,
-        (Some(job), Some(request)) => request.iter().all(|index| job.contains(index)),
-    }
-}
-
 fn new_record(
     work_dir: &Path,
     request: &SubmitRequest<'_>,
@@ -265,7 +237,7 @@ fn new_record(
         kind: request.kind,
         head: request.head.to_string(),
         tree_digest: request.tree_digest.to_string(),
-        no_cache: request.no_cache,
+        cache: request.cache,
         criteria: request.criteria.clone(),
         contracts: matches!(selection, Selection::Contracts(_)),
         at_base: matches!(selection, Selection::AtBase),
@@ -339,15 +311,6 @@ fn live_current(
     Ok(store::load_current(work_dir, stage_id)?.filter(|job| !job.state.is_terminal()))
 }
 
-/// Same session only: the cache policy follows the job's session.
-fn waits_behind(current: &JobRecord, request: &SubmitRequest<'_>) -> bool {
-    request.kind == JobKind::Check
-        && current.kind == JobKind::Check
-        && current.head == request.head
-        && current.tree_digest == request.tree_digest
-        && current.session_id == request.session_id
-}
-
 fn wait_behind(
     lock: &store::StageLock,
     work_dir: &Path,
@@ -369,31 +332,9 @@ fn wait_behind(
     })
 }
 
-fn widen(record: &mut JobRecord, request: &SubmitRequest<'_>) {
-    record.criteria = union(record.criteria.as_deref(), request.criteria.as_deref());
-    record.no_cache |= request.no_cache;
-    add_request(record, request.request_id);
-}
-
-fn union(a: Option<&[usize]>, b: Option<&[usize]>) -> Option<Vec<usize>> {
-    Some(
-        a?.iter()
-            .chain(b?)
-            .copied()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect(),
-    )
-}
-
-fn add_request(record: &mut JobRecord, request_id: &str) {
-    if !record.requests.iter().any(|id| id == request_id) {
-        record.requests.push(request_id.to_string());
-    }
-    let excess = record.requests.len().saturating_sub(MAX_REQUESTS);
-    record.requests = record.requests.split_off(excess);
-}
-
+#[cfg(test)]
+#[path = "submit_cache_tests.rs"]
+mod cache_tests;
 #[cfg(test)]
 #[path = "submit_native_hold_tests.rs"]
 pub(crate) mod native_hold_tests;

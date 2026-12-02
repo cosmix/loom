@@ -35,7 +35,7 @@ use super::super::contract_budget::{
     charge_contract_respawn, request_contract_review, MAX_CONTRACT_RESPAWNS,
 };
 use super::super::stage_spawn::AgentKind;
-use super::super::{clear_status_line, persistence::Persistence, Orchestrator};
+use super::super::{clear_status_line, Orchestrator};
 
 impl Orchestrator {
     /// Manual mode's stand-in for the monitor's `ContractPhaseFinished`: hand

@@ -29,6 +29,7 @@ use loom::models::stage::{Implementers, StageStatus, StageType};
 use loom::plan::schema::{SandboxConfig, StageSandboxConfig};
 use loom::relay::{decode_payload, RequestKind};
 use loom::sandbox::{generate_settings_json, merge_config};
+use loom::verify::criteria::CachePolicy;
 use serde_json::json;
 use serial_test::serial;
 
@@ -105,7 +106,7 @@ fn request<'a>(kind: JobKind, request_id: &'a str, head: &'a str) -> SubmitReque
         kind,
         head,
         tree_digest: DIGEST,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     }
 }

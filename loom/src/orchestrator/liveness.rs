@@ -1,27 +1,27 @@
 //! Session liveness probe.
 //!
 //! Replaces the legacy `kill -0 <session.pid>` checks scattered across
-//! the monitor with a single service that delegates to `SessionBackend`'s
+//! the monitor with a single service that delegates to `TmuxBackend`'s
 //! `is_session_alive`.
 
 use anyhow::Result;
 use std::sync::Arc;
 
-use super::terminal::backend::SessionBackend;
 use crate::models::session::Session;
+use crate::orchestrator::terminal::TmuxBackend;
 
 /// How a [`LivenessService`] resolves liveness for a given session.
 #[derive(Clone)]
 enum LivenessSource {
     /// Production: route via the session backend.
-    Backend(Arc<SessionBackend>),
+    Backend(Arc<TmuxBackend>),
     /// Test-only: every probe returns this fixed value.
     Fixed(bool),
 }
 
 /// Session liveness probe.
 ///
-/// Holds an `Arc<SessionBackend>` so the monitor (which runs on its own
+/// Holds an `Arc<TmuxBackend>` so the monitor (which runs on its own
 /// thread) and other callers can share a single backend instance.
 #[derive(Clone)]
 pub struct LivenessService {
@@ -29,7 +29,7 @@ pub struct LivenessService {
 }
 
 impl LivenessService {
-    pub fn new(backend: Arc<SessionBackend>) -> Self {
+    pub fn new(backend: Arc<TmuxBackend>) -> Self {
         Self {
             source: LivenessSource::Backend(backend),
         }
@@ -56,7 +56,7 @@ impl LivenessService {
     }
 
     /// Release what a session whose process is gone still holds (see
-    /// [`SessionBackend::release_ended_session`]). Best-effort: a failure is
+    /// [`TmuxBackend::release_ended_session`]). Best-effort: a failure is
     /// logged, because the session is already recorded as ended.
     pub fn release_ended(&self, session: &Session) {
         let LivenessSource::Backend(backend) = &self.source else {

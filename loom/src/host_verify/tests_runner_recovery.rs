@@ -21,6 +21,7 @@ use super::tests_runner_group::require_guardians;
 use super::{new_job_id, JobKind, JobRecord, JobState};
 use crate::models::stage::StageType;
 use crate::models::stage::{AcceptanceCriterion, Stage, TruthCheck};
+use crate::verify::criteria::CachePolicy;
 
 /// A session-prefixed name no other code reads, so the tests running beside
 /// this one never see it.
@@ -179,7 +180,7 @@ pub(super) fn running_record(stage_id: &str, pid: Option<u32>) -> JobRecord {
         kind: JobKind::Check,
         head: "h".to_string(),
         tree_digest: "d".to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         state: JobState::Running,

@@ -15,7 +15,6 @@ use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::session_registry::{adopt_orphan, OrphanEvidence};
 
 use super::contract_budget::charge_orphaned_contract_writer;
-use super::recovery::Recovery;
 use super::{clear_status_line, Orchestrator};
 
 pub(super) fn session_is_current_for_stage(stage: &Stage, session: &Session) -> bool {
@@ -187,7 +186,7 @@ impl Orchestrator {
     }
 
     /// Re-adopt live agents with no session record, logging once if any were
-    /// found. Called FIRST from `recover_orphaned_sessions`: an agent
+    /// found. Called FIRST from `recover_current_sessions`: an agent
     /// adopted here has a record by the time the file-driven scan reads the
     /// directory, so the two agree on what is running instead of one of
     /// them concluding the stage is idle.

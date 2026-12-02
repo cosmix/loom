@@ -25,6 +25,7 @@ use crate::models::stage::Stage;
 use crate::relay::emit::{RelaySink, StdSink};
 use crate::relay::HostJobRequest;
 use crate::verify::contracts::trial::trial_files;
+use crate::verify::criteria::CachePolicy;
 
 pub use super::wait_report::{head_or_empty, heading, refusal};
 
@@ -41,7 +42,7 @@ pub struct WaitSite<'a> {
     pub checkout: &'a Path,
     pub knowledge: bool,
     pub kind: JobKind,
-    pub no_cache: bool,
+    pub cache: CachePolicy,
     /// The 0-based criteria a check runs; `None` runs every one. A request
     /// is followed only by a call selecting the same criteria, so a subset
     /// result never answers a full check.
@@ -207,7 +208,7 @@ fn state_matches(site: &WaitSite<'_>, state: &RequestState, head: &str, digest: 
     let is_trial = site.contracts.is_some_and(|files| !files.is_empty());
     state.head == head
         && (is_trial || state.tree_digest == digest)
-        && state.no_cache == site.no_cache
+        && state.cache == site.cache
         && state.criteria.as_deref() == site.criteria
         && state.contracts == site.contracts.map(trial_files)
         && state.at_base == site.at_base
@@ -281,7 +282,7 @@ fn request(
     let request_id = relay(&HostJobRequest {
         head: head.clone(),
         tree_digest: tree_digest.clone(),
-        no_cache: site.no_cache,
+        cache: site.cache,
         criteria: site.criteria.map(<[usize]>::to_vec),
         contracts: site.contracts.is_some(),
         replacements: site.contracts.map(<[_]>::to_vec).unwrap_or_default(),
@@ -292,7 +293,7 @@ fn request(
         request_id,
         head: head.clone(),
         tree_digest,
-        no_cache: site.no_cache,
+        cache: site.cache,
         criteria: site.criteria.map(<[usize]>::to_vec),
         contracts: site.contracts.map(trial_files),
         at_base: site.at_base,

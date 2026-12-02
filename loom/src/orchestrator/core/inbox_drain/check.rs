@@ -19,7 +19,7 @@ use crate::models::stage::{Stage, StageType};
 use crate::relay::HostJobRequest;
 use crate::verify::contracts::store::load_freeze;
 use crate::verify::contracts::trial::refuse_unfrozen;
-use crate::verify::criteria::CriteriaConfig;
+use crate::verify::criteria::{CachePolicy, CriteriaConfig};
 
 use super::apply::{is_live_judge, require_merge_resolver, require_owner};
 use super::commit::pinned_worktree;
@@ -51,9 +51,13 @@ pub(super) fn apply_check(
         kind: JobKind::Check,
         head: &request.head,
         tree_digest: &request.tree_digest,
-        // A resolver's job never reads the pass cache (child_policy.rs), so
+        // A resolver's job never reads or stores the pass cache, so
         // its request must not join a job that does.
-        no_cache: request.no_cache || record.session_type == SessionType::Merge,
+        cache: if record.session_type == SessionType::Merge {
+            CachePolicy::Bypass
+        } else {
+            request.cache
+        },
         criteria: request.criteria.clone(),
     };
     let (work_dir, now) = (host.work_dir(), Utc::now());

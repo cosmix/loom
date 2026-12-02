@@ -7,6 +7,7 @@ use crate::host_verify::store::{load_current, load_job_record, load_pending, sav
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus};
+use crate::verify::criteria::CachePolicy;
 use anyhow::Result;
 use std::path::Path;
 use std::sync::Mutex;
@@ -51,7 +52,7 @@ impl ResetRuntime for ReplacingJob {
             kind: JobKind::Check,
             head: "cccccccccccccccccccccccccccccccccccccccc",
             tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
         };
         let Submission::Superseded { queued, .. } =
@@ -78,7 +79,7 @@ fn reset_cancels_the_stages_host_job() {
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     let Submission::Queued(job) = submit(work, &request, chrono::Utc::now()).unwrap() else {
@@ -112,7 +113,7 @@ fn reset_does_not_cancel_a_job_replaced_after_its_scan() {
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     assert!(matches!(
@@ -165,7 +166,7 @@ fn waiting_fixture() -> (TempDir, JobRecord, JobRecord) {
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: Some(vec![1]),
     };
     let Submission::Queued(current) = submit(work, &request, chrono::Utc::now()).unwrap() else {

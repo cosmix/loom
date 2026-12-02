@@ -6,6 +6,7 @@ use tempfile::TempDir;
 use super::super::foreground::CommandProgress;
 use super::*;
 use crate::host_verify::{new_job_id, store, JobKind, JobState};
+use crate::verify::criteria::CachePolicy;
 
 fn isolated_monitor() -> (TempDir, super::super::Monitor) {
     let temp = TempDir::new().unwrap();
@@ -162,7 +163,7 @@ fn save_job(work_dir: &Path, state: JobState, started_secs_ago: i64) {
         kind: JobKind::Complete,
         head: "a".repeat(40),
         tree_digest: "b".repeat(64),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         state,

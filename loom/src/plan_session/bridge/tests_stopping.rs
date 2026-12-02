@@ -115,7 +115,8 @@ fn a_later_end_within_never_raises_the_bound() {
     }
     let bound = h.bridge.lock().sessions[&s.id]
         .flow
-        .end
+        .ending
+        .plan
         .as_ref()
         .unwrap()
         .bound;

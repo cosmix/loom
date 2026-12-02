@@ -12,18 +12,31 @@ use crate::models::stage::Stage;
 use crate::verify::completion::guidance::failure_guidance;
 use crate::verify::criteria::{
     confined_stage_cache, format_criterion_result, memory_journals_grant, plan_confinement,
-    plan_local_binding, resolve_confinement, run_acceptance_with_config, CriteriaConfig,
-    CriterionResult,
+    plan_local_binding, resolve_confinement, run_acceptance_with_config, CachePolicy,
+    CriteriaConfig, CriterionResult,
 };
 pub(crate) use crate::verify::execution_paths::{resolve_acceptance_dir, StageExecutionPaths};
 
-/// Display behavior for acceptance command output.
+/// Display and cache options for an acceptance run.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct AcceptanceDisplayOptions<'a> {
     /// Optional label used in the start line (e.g. "stage", "knowledge stage").
     pub stage_label: Option<&'a str>,
     /// Whether to print an explicit message when no acceptance criteria are defined.
     pub show_empty_message: bool,
+    pub cache: Option<CachePolicy>,
+}
+
+pub(crate) fn cache_policy_for(no_cache: bool) -> Option<CachePolicy> {
+    no_cache.then_some(CachePolicy::Refresh)
+}
+
+pub(crate) fn requested_policy(no_cache: bool, env: CachePolicy) -> CachePolicy {
+    if no_cache {
+        CachePolicy::Refresh
+    } else {
+        env
+    }
 }
 
 /// Resolve both worktree root and acceptance directory for a standard stage.
@@ -145,7 +158,10 @@ pub(crate) fn run_selected_acceptance(
         println!("  (working directory: {})", dir.display());
     }
 
-    let config = acceptance_config(stage, stage_id, work_dir, paths)?.with_only(only.cloned());
+    let mut config = acceptance_config(stage, stage_id, work_dir, paths)?.with_only(only.cloned());
+    if let Some(policy) = options.cache {
+        config = config.with_cache_policy(policy);
+    }
     let result = run_acceptance_with_config(stage, acceptance_dir, &config)
         .context("Failed to run acceptance criteria")?;
 

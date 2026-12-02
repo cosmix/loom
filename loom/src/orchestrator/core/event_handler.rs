@@ -3,7 +3,6 @@
 use anyhow::Result;
 use chrono::Utc;
 use colored::Colorize;
-use std::path::PathBuf;
 
 use crate::context::untrusted::inline_safe;
 use crate::models::stage::{Stage, StageStatus};
@@ -11,7 +10,6 @@ use crate::orchestrator::monitor::MonitorEvent;
 
 use super::clear_status_line;
 use super::heartbeat_apply::HeartbeatApply;
-use super::persistence::Persistence;
 use super::Orchestrator;
 
 mod blocked;
@@ -74,40 +72,9 @@ fn announce_context_band(band: &str, session_id: &str, context_tokens: u32, ceil
     );
 }
 
-/// Trait for handling monitor events
-pub(super) trait EventHandler: Persistence {
-    /// Handle monitor events
-    fn handle_events(&mut self, events: Vec<MonitorEvent>) -> Result<()>;
-
-    /// Handle stage completion
-    fn on_stage_completed(&mut self, stage_id: &str) -> Result<()>;
-
-    /// Handle session crash
-    fn on_session_crashed(
-        &mut self,
-        session_id: &str,
-        stage_id: Option<String>,
-        crash_report_path: Option<PathBuf>,
-    ) -> Result<()>;
-
-    /// Handle context exhaustion (needs handoff)
-    fn on_needs_handoff(&mut self, session_id: &str, stage_id: &str) -> Result<()>;
-
-    /// Handle merge session completion
-    fn on_merge_session_completed(&mut self, session_id: &str, stage_id: &str) -> Result<()>;
-
-    /// Handle the daemon backstop firing (force handoff)
-    fn on_budget_exceeded(
-        &mut self,
-        session_id: &str,
-        stage_id: &str,
-        context_tokens: u32,
-        ceiling_tokens: u32,
-    ) -> Result<()>;
-}
-
-impl EventHandler for Orchestrator {
-    fn handle_events(&mut self, events: Vec<MonitorEvent>) -> Result<()> {
+impl Orchestrator {
+    /// Handle monitor events.
+    pub(super) fn handle_events(&mut self, events: Vec<MonitorEvent>) -> Result<()> {
         // Apply fresh heartbeat facts before destructive session events from
         // the same poll. The monitor preserves its public event order, but a
         // fresh high reading must reach disk before BudgetExceeded writes the
@@ -127,22 +94,8 @@ impl EventHandler for Orchestrator {
         Ok(())
     }
 
-    fn on_stage_completed(&mut self, stage_id: &str) -> Result<()> {
-        // Implementation in completion_handler.rs
-        self.handle_stage_completed(stage_id)
-    }
-
-    fn on_session_crashed(
-        &mut self,
-        session_id: &str,
-        stage_id: Option<String>,
-        crash_report_path: Option<PathBuf>,
-    ) -> Result<()> {
-        // Implementation in crash_handler.rs
-        self.handle_session_crashed(session_id, stage_id, crash_report_path)
-    }
-
-    fn on_needs_handoff(&mut self, session_id: &str, stage_id: &str) -> Result<()> {
+    /// Handle context exhaustion by handing off the stage.
+    pub(super) fn on_needs_handoff(&mut self, session_id: &str, stage_id: &str) -> Result<()> {
         clear_status_line();
         eprintln!("Session '{session_id}' needs handoff for stage '{stage_id}'");
         if self.begin_handoff(stage_id, session_id)?.is_none() {
@@ -156,32 +109,12 @@ impl EventHandler for Orchestrator {
         )
     }
 
-    fn on_merge_session_completed(&mut self, session_id: &str, stage_id: &str) -> Result<()> {
-        // Implementation in merge_handler.rs
-        self.handle_merge_session_completed(session_id, stage_id)
-    }
-
-    fn on_budget_exceeded(
-        &mut self,
-        session_id: &str,
-        stage_id: &str,
-        context_tokens: u32,
-        ceiling_tokens: u32,
-    ) -> Result<()> {
-        // Implementation in event_handler.rs
-        self.handle_budget_exceeded(session_id, stage_id, context_tokens, ceiling_tokens)
-    }
-}
-
-impl Orchestrator {
     /// Handle a single monitor event. Errors are isolated per event by the
     /// caller (`handle_events`) so one bad event cannot abort the batch or the
     /// daemon (O-4).
     fn handle_one_event(&mut self, event: MonitorEvent) -> Result<()> {
         match event {
-            MonitorEvent::StageCompleted { stage_id } => {
-                self.on_stage_completed(&stage_id)?;
-            }
+            MonitorEvent::StageCompleted { stage_id } => self.handle_stage_completed(&stage_id)?,
             MonitorEvent::StageBlocked { stage_id, reason } => {
                 clear_status_line();
                 eprintln!("{}", blocked_line(&stage_id, &reason));
@@ -201,15 +134,11 @@ impl Orchestrator {
                 session_id,
                 stage_id,
                 crash_report_path,
-            } => {
-                self.on_session_crashed(&session_id, stage_id, crash_report_path)?;
-            }
+            } => self.handle_session_crashed(&session_id, stage_id, crash_report_path)?,
             MonitorEvent::SessionNeedsHandoff {
                 session_id,
                 stage_id,
-            } => {
-                self.on_needs_handoff(&session_id, &stage_id)?;
-            }
+            } => self.on_needs_handoff(&session_id, &stage_id)?,
             event @ MonitorEvent::StageWaitingForInput { .. } => {
                 self.handle_loop_recovery_event(event)?;
             }
@@ -219,9 +148,7 @@ impl Orchestrator {
             MonitorEvent::MergeSessionCompleted {
                 session_id,
                 stage_id,
-            } => {
-                self.on_merge_session_completed(&session_id, &stage_id)?;
-            }
+            } => self.handle_merge_session_completed(&session_id, &stage_id)?,
             MonitorEvent::SessionHung {
                 session_id,
                 stage_id,
@@ -255,7 +182,12 @@ impl Orchestrator {
                 context_tokens,
                 ceiling_tokens,
             } => {
-                self.on_budget_exceeded(&session_id, &stage_id, context_tokens, ceiling_tokens)?;
+                self.handle_budget_exceeded(
+                    &session_id,
+                    &stage_id,
+                    context_tokens,
+                    ceiling_tokens,
+                )?;
             }
             MonitorEvent::AdjudicatorStalled {
                 session_id,
@@ -281,15 +213,11 @@ impl Orchestrator {
             MonitorEvent::ContractPhaseFinished {
                 stage_id,
                 session_id,
-            } => {
-                self.on_contract_phase_finished(&stage_id, &session_id)?;
-            }
+            } => self.on_contract_phase_finished(&stage_id, &session_id)?,
             MonitorEvent::ContractSessionEnded {
                 stage_id,
                 session_id,
-            } => {
-                self.on_contract_session_ended(&stage_id, &session_id)?;
-            }
+            } => self.on_contract_session_ended(&stage_id, &session_id)?,
         }
         Ok(())
     }
@@ -303,15 +231,7 @@ impl Orchestrator {
         }
         Ok(())
     }
-}
 
-/// Helper to check if a stage is in the ready list of the graph
-#[cfg(test)]
-fn graph_has_ready_stage(graph: &crate::plan::ExecutionGraph, stage_id: &str) -> bool {
-    graph.ready_stages().iter().any(|n| n.id == stage_id)
-}
-
-impl Orchestrator {
     /// Atomically verify that an asynchronous event still targets the stage's
     /// assigned session and move that stage to `NeedsHandoff`. Keeping the
     /// identity check inside the locked update closes the gap where a successor
@@ -334,7 +254,7 @@ impl Orchestrator {
         Ok(is_current.then_some(stage))
     }
 
-    /// Handle the daemon's ceiling backstop firing for a session.
+    /// Force a handoff when the daemon's ceiling backstop fires for a session.
     ///
     /// The agent's own hook governs at 100% of the stage ceiling; this path
     /// only runs at `DAEMON_CEILING_MULTIPLIER` times that, i.e. when the agent
@@ -368,6 +288,12 @@ impl Orchestrator {
             crate::models::session::SessionExitReason::ContextCeiling,
         )
     }
+}
+
+/// Helper to check if a stage is in the ready list of the graph
+#[cfg(test)]
+fn graph_has_ready_stage(graph: &crate::plan::ExecutionGraph, stage_id: &str) -> bool {
+    graph.ready_stages().iter().any(|n| n.id == stage_id)
 }
 
 #[cfg(test)]

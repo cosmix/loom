@@ -8,7 +8,6 @@ use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
 
-use super::super::recovery::Recovery;
 use super::super::{Orchestrator, OrchestratorConfig};
 
 fn definition(

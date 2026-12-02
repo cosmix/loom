@@ -11,13 +11,9 @@ use crate::models::session::SessionType;
 use crate::models::stage::Stage;
 use crate::verify::criteria::CachePolicy;
 
-/// `--no-cache` reads nothing but stores what it re-proves.
-pub(super) fn requested_cache(no_cache: bool) -> CachePolicy {
-    if no_cache {
-        CachePolicy::Refresh
-    } else {
-        CachePolicy::Use
-    }
+/// Forward cache restrictions to contract and impact runs, which otherwise use their own defaults.
+pub(super) fn explicit_policy(policy: CachePolicy) -> Option<CachePolicy> {
+    (policy != CachePolicy::Use).then_some(policy)
 }
 
 /// A merge resolver's check neither reads nor stores the pass cache. The cache
@@ -28,7 +24,7 @@ pub(super) fn check_cache_policy(work_dir: &Path, record: &JobRecord) -> Result<
     if session.is_some_and(|session| session.session_type == SessionType::Merge) {
         return Ok(CachePolicy::Bypass);
     }
-    Ok(requested_cache(record.no_cache))
+    Ok(record.cache)
 }
 
 /// Refuse changed verification inputs before the child starts any checks.
@@ -58,4 +54,57 @@ pub(super) fn ensure_bound_stage(stage: &Stage, work_dir: &Path) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use chrono::Utc;
+    use tempfile::TempDir;
+
+    use super::{check_cache_policy, explicit_policy, CachePolicy, JobRecord};
+    use crate::fs::session_files::save_session;
+    use crate::host_verify::submit::submit;
+    use crate::host_verify::tests_submit::{queued, request, HEAD_A};
+    use crate::models::session::Session;
+
+    fn job_for(work_dir: &Path, session: &Session) -> JobRecord {
+        save_session(session, work_dir).unwrap();
+        let mut request = request("r1", HEAD_A, false);
+        request.session_id = &session.id;
+        queued(submit(work_dir, &request, Utc::now()).unwrap())
+    }
+
+    #[test]
+    fn explicit_policy_passes_refresh_and_bypass_through() {
+        assert_eq!(explicit_policy(CachePolicy::Use), None);
+        for policy in [CachePolicy::Refresh, CachePolicy::Bypass] {
+            assert_eq!(explicit_policy(policy), Some(policy));
+        }
+    }
+
+    #[test]
+    fn a_merge_job_bypasses_whatever_it_asked() {
+        let work = TempDir::new().unwrap();
+        let session = Session::new_merge("loom/stage-a".into(), "main".into());
+        let mut record = job_for(work.path(), &session);
+        for policy in [CachePolicy::Use, CachePolicy::Refresh, CachePolicy::Bypass] {
+            record.cache = policy;
+            assert_eq!(
+                check_cache_policy(work.path(), &record).unwrap(),
+                CachePolicy::Bypass
+            );
+        }
+    }
+
+    #[test]
+    fn a_job_keeps_the_policy_its_session_asked() {
+        let work = TempDir::new().unwrap();
+        let mut record = job_for(work.path(), &Session::new());
+        for policy in [CachePolicy::Use, CachePolicy::Refresh, CachePolicy::Bypass] {
+            record.cache = policy;
+            assert_eq!(check_cache_policy(work.path(), &record).unwrap(), policy);
+        }
+    }
 }

@@ -16,6 +16,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::verify::criteria::CachePolicy;
+
 pub mod apply;
 mod apply_binding;
 mod apply_rejection;
@@ -197,7 +199,7 @@ pub struct JobRecord {
     pub head: String,
     /// Digest of the tree the request saw (`digest::tree_digest`).
     pub tree_digest: String,
-    pub no_cache: bool,
+    pub cache: CachePolicy,
     /// The 0-based acceptance criteria a check runs (`loom check
     /// --criterion`); `None` runs every one. Only a check carries one.
     pub criteria: Option<Vec<usize>>,

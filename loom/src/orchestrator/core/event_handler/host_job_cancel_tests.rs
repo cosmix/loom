@@ -13,6 +13,7 @@ use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobRecord, JobState};
 use crate::models::session::SessionExitReason;
 use crate::test_stand_in::require_orphan_signals;
+use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "test-stage";
 
@@ -30,7 +31,7 @@ fn taking_down_a_stages_agents_cancels_its_waiting_check_too() {
         kind: JobKind::Check,
         head: &job.head,
         tree_digest: &job.tree_digest,
-        no_cache: true,
+        cache: CachePolicy::Refresh,
         criteria: None,
     };
     let waiting = match submit(&work, &request, Utc::now()).unwrap() {
@@ -56,7 +57,7 @@ fn queue_check(work: &Path) -> JobRecord {
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     // Queued long past any job deadline, so the job no longer holds the

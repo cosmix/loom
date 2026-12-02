@@ -23,8 +23,13 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use super::busy::{Busy, BusyOp};
+
+#[cfg(test)]
+#[path = "tick_cache_tests.rs"]
+mod cache_tests;
 
 /// File name inside `.loom/work/` holding the last loop tick.
 const TICK_FILE: &str = "orchestrator.tick";
@@ -122,6 +127,21 @@ pub fn record_busy(work_dir: &Path, phase: Phase, busy: &Busy) {
     write_tick(work_dir, phase, Some(busy));
 }
 
+// The cache is valid while the state directory keeps its place. The daemon
+// checks state identity and aborts if its directory has been replaced.
+fn resolved_dir(work_dir: &Path) -> std::io::Result<PathBuf> {
+    static RESOLVED: Mutex<Option<(PathBuf, PathBuf)>> = Mutex::new(None);
+    let mut cached = RESOLVED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((input, resolved)) = &*cached {
+        if input == work_dir {
+            return Ok(resolved.clone());
+        }
+    }
+    let resolved = work_dir.canonicalize()?;
+    *cached = Some((work_dir.to_path_buf(), resolved.clone()));
+    Ok(resolved)
+}
+
 /// Publish the tick through `safe_replace::publish_in_dir_reporting`, so a
 /// reader sees the old tick or the new one and a planted symlink is replaced,
 /// never written through. `work_dir` may itself be a symlink (a worktree's
@@ -136,8 +156,7 @@ fn write_tick(work_dir: &Path, phase: Phase, busy: Option<&Busy>) {
             busy.stage_id
         ));
     }
-    let Ok(dir) = work_dir
-        .canonicalize()
+    let Ok(dir) = resolved_dir(work_dir)
         .map_err(anyhow::Error::from)
         .and_then(|dir| crate::fs::safe_fs::safe_open_dirfd(&dir))
     else {

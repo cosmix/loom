@@ -16,7 +16,7 @@ use super::submit::{cancel, submit, Submission, SubmitRequest};
 use super::tests_runner_group::require_guardians;
 use super::{JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::criteria::GroupAnchor;
+use crate::verify::criteria::{CachePolicy, GroupAnchor};
 
 pub(super) const STAGE: &str = "stage-a";
 /// Writes a passing `result.json` for the job the runner named.
@@ -57,7 +57,7 @@ pub(super) fn queue(work: &Path, stage_id: &str, at: DateTime<Utc>) -> JobRecord
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     match submit(work, &request, at).unwrap() {

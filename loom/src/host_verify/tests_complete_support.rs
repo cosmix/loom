@@ -26,6 +26,7 @@ use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus, StageType};
 use crate::stage_service::observer::stage_worktree_and_target;
 pub(crate) use crate::test_git::git;
 use crate::test_git::TestRepo;
+use crate::verify::criteria::CachePolicy;
 use crate::verify::review::fingerprint;
 use crate::verify::review::store::{
     finding_id, next_round, write_round, RecordedFinding, ReviewRound, RECORD_VERSION,
@@ -178,7 +179,7 @@ impl Fixture {
             kind,
             head: self.head(),
             tree_digest,
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: false,
             state,

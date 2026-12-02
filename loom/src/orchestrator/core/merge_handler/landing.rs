@@ -10,7 +10,6 @@
 use crate::git::cleanup::CleanupConfig;
 use crate::git::merge::{merge_stage, verify_merge_succeeded, MergeBlock, MergeGate};
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 use crate::orchestrator::merge_lifecycle::finish_verified_merge;
 use crate::stage_service::merge_outcome::{

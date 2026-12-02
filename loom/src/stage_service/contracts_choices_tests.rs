@@ -23,6 +23,7 @@ use crate::verify::contracts::store::load_freeze;
 use crate::verify::contracts::test_support::{
     contract_stage, contract_worktree, red_reports, CONTRACT_ID,
 };
+use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "s1";
 const CHOSEN: &str = "tests::rejects_x";
@@ -94,7 +95,7 @@ impl Fixture {
             kind: JobKind::Freeze,
             head: self.head(),
             tree_digest: self.tree(),
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: false,
             state: JobState::Queued,

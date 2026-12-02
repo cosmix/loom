@@ -294,7 +294,7 @@ mod host_job_tests {
             kind: JobKind::Check,
             head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            no_cache: false,
+            cache: Default::default(),
             criteria: None,
         };
         let job = match submit(&work_dir, &request, chrono::Utc::now()).unwrap() {

@@ -47,8 +47,13 @@ pub trait SessionHost: Send + Sync {
     /// Start the session; an error leaves nothing running, except a [`TeardownFailed`], whose
     /// server may still run.
     fn spawn(&self, spec: &LaunchSpec) -> anyhow::Result<Spawned>;
-    /// Paste `text` into the session's pane and submit it.
+    /// Paste `text` into the session's pane; the bridge submits it with `submit_paste`.
     fn deliver(&self, socket: &str, target: &str, text: &str) -> anyhow::Result<()>;
+    /// Press the Enter that submits the paste `deliver` placed. The default presses nothing,
+    /// for the test hosts that keep no input box.
+    fn submit_paste(&self, _socket: &str, _target: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
     /// Press Enter once in the session's pane: submits a pasted opening its first Enter missed.
     /// The default presses nothing, for the test hosts that keep no input box.
     fn press_enter(&self, _socket: &str, _target: &str) -> anyhow::Result<()> {

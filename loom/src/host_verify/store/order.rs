@@ -45,6 +45,7 @@ mod tests {
     use super::*;
     use crate::host_verify::submit::{submit, Submission, SubmitRequest};
     use crate::host_verify::{JobKind, JobState};
+    use crate::verify::criteria::CachePolicy;
     use chrono::Utc;
 
     #[test]
@@ -62,7 +63,7 @@ mod tests {
                 kind: JobKind::Check,
                 head: &head,
                 tree_digest: &digest,
-                no_cache: false,
+                cache: CachePolicy::Use,
                 criteria: None,
             };
             let Submission::Queued(mut job) = submit(&work, &request, Utc::now()).unwrap() else {

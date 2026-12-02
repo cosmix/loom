@@ -6,14 +6,17 @@ use crate::plan_session::kind::SessionKind;
 
 impl Session {
     pub(super) fn agent_end(&mut self) {
-        if self.kind != SessionKind::Authoring || self.flow.end.is_some() {
+        if self.kind != SessionKind::Authoring || self.flow.ending.plan.is_some() {
             return;
         }
-        let Some(turn) = self.flow.turn.as_deref() else {
+        let Some(turn) = self.flow.turn.id.as_deref() else {
             return;
         };
         match self.mapper.turn_done(turn) {
-            Ok(true) if self.flow.queue.is_empty() && self.flow.delivering.is_none() => {
+            Ok(true)
+                if self.flow.delivery.queue.is_empty()
+                    && self.flow.delivery.delivering.is_none() =>
+            {
                 self.plan_end(EndMode::FinalWrite, EndCause::Agent, None);
             }
             Ok(_) => {}

@@ -61,7 +61,13 @@ pub(crate) fn run_v2(
 fn check_contracts(checks: &VerificationChecks<'_>) -> Result<()> {
     let worktree_root = worktree(checks, "check contracts in")?;
     let acceptance_dir = checks.acceptance_dir.unwrap_or(Path::new("."));
-    completion::check(checks.stage, checks.work_dir, acceptance_dir, worktree_root)
+    completion::check(
+        checks.stage,
+        checks.work_dir,
+        acceptance_dir,
+        worktree_root,
+        checks.cache,
+    )
 }
 
 /// The stage's worktree, which every check reading the tree needs.
@@ -80,8 +86,12 @@ fn run_impact_tests(checks: &VerificationChecks<'_>, target_branch: &str) -> Res
     (checks.emit)(OutputStream::Stdout, "Running impact-selected tests...");
     let working_dir = checks.acceptance_dir.unwrap_or(Path::new("."));
     let work_dir = checks.work_dir;
-    let config =
-        impact_tests::criteria_config(work_dir, plan_confinement(work_dir), checks.worktree_root);
+    let config = impact_tests::criteria_config(
+        work_dir,
+        plan_confinement(work_dir),
+        checks.worktree_root,
+        checks.cache,
+    );
     let outcome = impact_tests::run(checks.stage, work_dir, working_dir, &config, target_branch)?;
     for note in &outcome.notes {
         (checks.emit)(OutputStream::Stdout, &format!("  Note: {note}"));

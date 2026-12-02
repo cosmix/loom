@@ -12,7 +12,6 @@ use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::retry::{crash_backoff, is_backoff_elapsed, should_auto_retry};
 use crate::orchestrator::session_registry::orphan_evidence;
 
-use super::persistence::Persistence;
 use super::Orchestrator;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -43,48 +42,6 @@ pub(super) fn load_stage_at_path(path: &Path) -> Result<Stage> {
     let content = crate::fs::locking::locked_read(path)?;
     crate::fs::stage_store::parse_stage_from_markdown(&content)
         .with_context(|| format!("Failed to parse stage from: {}", path.display()))
-}
-
-/// Trait for recovery operations
-pub(super) trait Recovery: Persistence {
-    /// Reconcile any active main-repo merge with stage state on disk and
-    /// update the in-memory graph if a stage was mutated.
-    ///
-    /// MUST run BEFORE `sync_graph_with_stage_files` AND BEFORE
-    /// `recover_orphaned_sessions`:
-    /// - Recovery deletes orphaned merge sessions; attribution depends on
-    ///   their metadata.
-    /// - Sync reads stage files into the graph; reconcile moves only
-    ///   `Completed`, unmerged stages (a final stage, `merged` or
-    ///   `merge_assumed`, is left alone). If it moves one AFTER sync, the
-    ///   graph still has the stale view.
-    fn reconcile_and_update_graph(&mut self) -> Result<()>;
-
-    /// Sync the execution graph with existing stage file statuses.
-    /// This syncs FROM files TO graph.
-    fn sync_graph_with_stage_files(&mut self) -> Result<()>;
-
-    /// Sync queued status from graph back to stage files.
-    /// This ensures files reflect when dependencies are satisfied.
-    /// This syncs FROM graph TO files.
-    fn sync_queued_status_to_files(&mut self) -> Result<()>;
-
-    /// Re-adopt live agents that have no session record at all, rebuilding
-    /// the record and relinking the stage to it. The mirror image of
-    /// [`Self::recover_orphaned_sessions`], which iterates session FILES and
-    /// so cannot see an agent that never got one; runs FIRST from inside
-    /// that method for the same reason. Never fails the recovery pass —
-    /// per-agent failures are logged and skipped.
-    fn adopt_orphaned_agents(&mut self) -> usize;
-
-    /// Recover orphaned sessions (process died but session/stage files exist).
-    fn recover_orphaned_sessions(&mut self) -> Result<usize>;
-
-    /// Check if all stages are in a terminal state (for watch mode exit)
-    fn all_stages_terminal(&self) -> bool;
-
-    /// Print a status update showing current stage counts
-    fn print_status_update(&self);
 }
 
 /// Check whether a Blocked stage is *retryable at all* — i.e. it has a
@@ -163,8 +120,19 @@ fn stage_file_is_terminal(stage: &Stage) -> bool {
     }
 }
 
-impl Recovery for Orchestrator {
-    fn reconcile_and_update_graph(&mut self) -> Result<()> {
+impl Orchestrator {
+    /// Reconcile any active main-repo merge with stage state on disk and
+    /// update the in-memory graph if a stage was mutated.
+    ///
+    /// MUST run BEFORE `sync_graph_with_stage_files` AND BEFORE
+    /// `recover_current_sessions`:
+    /// - Recovery deletes orphaned merge sessions; attribution depends on
+    ///   their metadata.
+    /// - Sync reads stage files into the graph; reconcile moves only
+    ///   `Completed`, unmerged stages (a final stage, `merged` or
+    ///   `merge_assumed`, is left alone). If it moves one AFTER sync, the
+    ///   graph still has the stale view.
+    pub(super) fn reconcile_and_update_graph(&mut self) -> Result<()> {
         use crate::orchestrator::merge_attribution::{
             reconcile_main_repo_active_merge, ReconciliationOutcome,
         };
@@ -193,15 +161,13 @@ impl Recovery for Orchestrator {
         Ok(())
     }
 
-    fn sync_graph_with_stage_files(&mut self) -> Result<()> {
-        self.sync_authoritative_stages()
-    }
-
-    fn sync_queued_status_to_files(&mut self) -> Result<()> {
-        self.sync_queued_files()
-    }
-
-    fn adopt_orphaned_agents(&mut self) -> usize {
+    /// Re-adopt live agents that have no session record at all, rebuilding
+    /// the record and relinking the stage to it. The mirror image of
+    /// `recover_current_sessions`, which iterates session FILES and
+    /// so cannot see an agent that never got one; runs FIRST from inside
+    /// that method for the same reason. Never fails the recovery pass —
+    /// per-agent failures are logged and skipped.
+    pub(super) fn adopt_orphaned_agents(&mut self) -> usize {
         let work_dir = self.config.work_dir.clone();
         let stages_dir = work_dir.join("stages");
         let mut adopted = 0;
@@ -215,11 +181,8 @@ impl Recovery for Orchestrator {
         adopted
     }
 
-    fn recover_orphaned_sessions(&mut self) -> Result<usize> {
-        self.recover_current_sessions()
-    }
-
-    fn all_stages_terminal(&self) -> bool {
+    /// Check if all stages are in a terminal state for watch mode exit.
+    pub(super) fn all_stages_terminal(&self) -> bool {
         // Don't exit while merge resolution sessions are running — the daemon
         // needs to stay alive to monitor them and handle their completion.
         if !self.active_sessions.is_empty() {
@@ -234,7 +197,8 @@ impl Recovery for Orchestrator {
         })
     }
 
-    fn print_status_update(&self) {
+    /// Print a status update showing current stage counts.
+    pub(super) fn print_status_update(&self) {
         // The `\r[Polling...]` line only makes sense on a TTY, where the
         // carriage return redraws it in place. When the daemon redirects
         // stdout to a log file (lifecycle.rs), these lines accumulate as

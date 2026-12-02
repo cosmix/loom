@@ -29,7 +29,7 @@ use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
 use crate::models::worktree::Worktree;
 use crate::orchestrator::core::spawn_failure_type;
-use crate::orchestrator::terminal::backend::SessionBackend;
+use crate::orchestrator::terminal::TmuxBackend;
 
 use super::Escalation;
 
@@ -119,7 +119,7 @@ impl super::AdjudicatorRegistry {
     /// waiting on a session that will never start hangs silently.
     pub fn start_pending_adjudications(
         &self,
-        backend: &SessionBackend,
+        backend: &TmuxBackend,
         work_dir: &Path,
         repo_root: &Path,
     ) -> Result<AdjudicationPass> {
@@ -169,7 +169,7 @@ impl super::AdjudicatorRegistry {
 /// execution, not for a judge whose exit is ordinary. The saved session record
 /// is what [`live_adjudication_session`] probes.
 fn spawn_for(
-    backend: &SessionBackend,
+    backend: &TmuxBackend,
     job: &AdjudicationJob,
     work_dir: &Path,
     repo_root: &Path,
@@ -186,7 +186,13 @@ fn spawn_for(
 
     let cwd = judge_cwd(repo_root, &job.stage);
     let spawned = backend
-        .spawn_adjudication_session(&job.stage, session, &signal_path, &cwd)
+        .spawn_main_repo_session(
+            SessionType::Adjudication,
+            &job.stage,
+            session,
+            &signal_path,
+            &cwd,
+        )
         .context("Failed to spawn adjudication session")?;
 
     crate::fs::session_files::save_session(&spawned, work_dir)

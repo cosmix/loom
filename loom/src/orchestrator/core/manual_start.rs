@@ -148,6 +148,11 @@ mod tests {
             .arg("-c")
             .arg(script)
             .current_dir(cwd)
+            // The words must come from the printed command alone: a test run
+            // inside a loom session would otherwise hand `sh` its variables.
+            .env_remove("LOOM_STAGE_ID")
+            .env_remove("LOOM_SESSION_ID")
+            .env_remove("LOOM_WORK_DIR")
             .output()
             .unwrap();
         assert!(

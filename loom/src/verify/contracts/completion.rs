@@ -37,8 +37,9 @@ pub fn check(
     work_dir: &Path,
     acceptance_dir: &Path,
     worktree_root: &Path,
+    cache: Option<CachePolicy>,
 ) -> Result<()> {
-    run(stage, work_dir, acceptance_dir, worktree_root, &[])?.into_result(&stage.id)
+    run(stage, work_dir, acceptance_dir, worktree_root, &[], cache)?.into_result(&stage.id)
 }
 
 /// Whether a check of every criterion (`loom check <stage>`) also runs the
@@ -61,28 +62,38 @@ pub fn run(
     acceptance_dir: &Path,
     worktree_root: &Path,
     overrides: &[TrialFile],
+    cache: Option<CachePolicy>,
 ) -> Result<ContractCheck> {
-    let plan = plan_confinement(work_dir);
-    let confinement = resolve_confinement(stage.sandbox.command_confinement, plan);
     let runner = CriteriaProbe {
         stage,
-        config: CriteriaConfig::default()
-            .with_plan_confinement(plan)
-            .with_plan_local_binding(plan_local_binding(work_dir))
-            .with_cache_dir(work_dir)
-            .with_tree_root(Some(worktree_root))
-            .with_stage_cache(confined_stage_cache(work_dir, &stage.id, confinement)?),
-    };
-    let runner = if overrides.is_empty() {
-        runner
-    } else {
-        CriteriaProbe {
-            config: runner.config.with_cache_policy(CachePolicy::Bypass),
-            ..runner
-        }
+        config: probe_config(stage, work_dir, worktree_root, cache, !overrides.is_empty())?,
     };
     let place = (acceptance_dir, worktree_root);
     findings_with(stage, work_dir, place, &runner, overrides)
+}
+
+fn probe_config(
+    stage: &Stage,
+    work_dir: &Path,
+    worktree_root: &Path,
+    cache: Option<CachePolicy>,
+    trial: bool,
+) -> Result<CriteriaConfig> {
+    let plan = plan_confinement(work_dir);
+    let confinement = resolve_confinement(stage.sandbox.command_confinement, plan);
+    let mut config = CriteriaConfig::default()
+        .with_plan_confinement(plan)
+        .with_plan_local_binding(plan_local_binding(work_dir))
+        .with_cache_dir(work_dir)
+        .with_tree_root(Some(worktree_root))
+        .with_stage_cache(confined_stage_cache(work_dir, &stage.id, confinement)?);
+    if let Some(policy) = cache {
+        config = config.with_cache_policy(policy);
+    }
+    if trial {
+        config = config.with_cache_policy(CachePolicy::Bypass);
+    }
+    Ok(config)
 }
 
 /// [`run`] with `runner`; `place` is the acceptance directory and the
@@ -354,6 +365,10 @@ fn judge_exit_code(
 #[cfg(test)]
 #[path = "completion_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "completion_cache_tests.rs"]
+mod cache_tests;
 
 #[cfg(test)]
 #[path = "completion_adapter_tests.rs"]

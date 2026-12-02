@@ -17,7 +17,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 
 use super::child::{acceptance_config, JobTree, Progress, SUMMARY_MAX_BYTES};
-use super::child_policy::requested_cache;
 use super::submit::is_lower_hex;
 use super::{CriterionOutcome, JobRecord};
 use crate::models::dispute::truncate_to_byte_limit;
@@ -29,8 +28,8 @@ use crate::testrun::{classify, registry, RunOutcome, RunOutput, RunSummary};
 use crate::verify::context::CriteriaContext;
 use crate::verify::contracts::changes::stage_base;
 use crate::verify::criteria::{
-    run_acceptance_with_config, running_block, stage_cache_for, CriteriaConfig, CriterionObserver,
-    CriterionResult,
+    run_acceptance_with_config, running_block, stage_cache_for, CachePolicy, CriteriaConfig,
+    CriterionObserver, CriterionResult,
 };
 use crate::verify::execution_paths::resolve_acceptance_dir;
 use crate::verify::impact_tests::base::{provision_base, BaseCheckout};
@@ -137,7 +136,7 @@ pub(super) fn base_config(
     work_dir: &Path,
     progress: &Arc<Progress>,
 ) -> Result<CriteriaConfig> {
-    let config = acceptance_config(stage, Some(root), work_dir, requested_cache(true), progress)?;
+    let config = acceptance_config(stage, Some(root), work_dir, CachePolicy::Bypass, progress)?;
     let stage_cache = config.stage_cache.as_ref().map(|_| cache.clone());
     Ok(CriteriaConfig {
         cache_dir: None,

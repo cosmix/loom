@@ -36,10 +36,7 @@ impl Orchestrator {
             return true;
         }
 
-        let target_branch = crate::git::branch::resolve_target_branch(
-            &self.config.base_branch,
-            &self.config.repo_root,
-        );
+        let target_branch = self.target_branch();
         if self.auto_merge_precheck_blocks(stage_id, &target_branch) {
             return false;
         }

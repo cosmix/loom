@@ -1,9 +1,8 @@
 //! Final launch-time revalidation, after pure snapshot candidate selection.
 use super::stage_block::StageBlock;
-use super::{
-    stage_executor::{StageExecutor, StartDisposition},
-    Orchestrator,
-};
+use super::stage_executor::StartDisposition;
+use super::tick_state::SkipReason;
+use super::Orchestrator;
 use crate::models::failure::FailureType;
 use crate::models::stage::Stage;
 use crate::orchestrator::scheduling_report::BlockReason;
@@ -11,10 +10,7 @@ use anyhow::Result;
 
 impl Orchestrator {
     pub(super) fn spawn_dependencies_satisfied(&mut self, stage: &Stage) -> bool {
-        let target = crate::git::branch::resolve_target_branch(
-            &self.config.base_branch,
-            &self.config.repo_root,
-        );
+        let target = self.target_branch();
         let check = crate::stage_state::are_all_dependencies_satisfied_cached(
             stage,
             &self.config.work_dir,
@@ -42,7 +38,10 @@ impl Orchestrator {
                 detail: error.to_string(),
             },
         };
-        if self.spawn_skip_logged.insert(stage.id.clone()) {
+        if self
+            .tick_states
+            .first_skip_log(&stage.id, SkipReason::DependencyRefusal)
+        {
             tracing::error!(stage_id = %stage.id, reason = %reason.describe(), "Refusing stage spawn");
         }
         self.spawn_blocks.insert(stage.id.clone(), reason);
@@ -51,7 +50,7 @@ impl Orchestrator {
 
     pub(super) fn start_guarded_knowledge(&mut self, stage: Stage) -> Result<StartDisposition> {
         let id = stage.id.clone();
-        if let Err(error) = self.start_knowledge_stage(stage) {
+        if let Err(error) = self.launch_knowledge_stage(stage) {
             let detail = format!("{error:#}");
             self.block_stage(
                 &id,

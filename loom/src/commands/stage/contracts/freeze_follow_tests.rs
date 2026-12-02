@@ -11,6 +11,7 @@ use crate::host_verify::wait::wait_or_request;
 use crate::host_verify::JobState;
 use crate::relay::HostJobRequest;
 use crate::verify::contracts::test_support::contract_worktree;
+use crate::verify::criteria::CachePolicy;
 
 const JOB: &str = "55555555555555555555555555555555";
 
@@ -49,7 +50,7 @@ impl Fx {
             checkout: &self.checkout,
             knowledge: false,
             kind: JobKind::Freeze,
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: None,
             scratch_dir: &self.scratch,
@@ -71,7 +72,7 @@ impl Fx {
             kind: JobKind::Freeze,
             head: crate::host_verify::digest::head(&self.checkout).unwrap(),
             tree_digest: String::new(),
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: false,
             state: JobState::Failed,

@@ -28,6 +28,7 @@ use crate::verify::contracts::test_support::{
     contract, contract_stage, shell_contract_worktree, CONTRACT_CONTENT, CONTRACT_FILE,
 };
 use crate::verify::contracts::trial::{load_receipt, RECEIPT_FILE};
+use crate::verify::criteria::CachePolicy;
 
 pub(super) const STAGE: &str = "s1";
 /// Passes only on a contract file holding `PASS`.
@@ -121,7 +122,7 @@ impl Fixture {
             kind: JobKind::Check,
             head: digest::head(&self.worktree).unwrap(),
             tree_digest: digest::tree_digest(&self.worktree).unwrap(),
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts,
             state: JobState::Running,

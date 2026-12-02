@@ -139,6 +139,7 @@ mod tests {
             worktree_root: Some(tree.path()),
             daemon_gates: false,
             fail_closed: false,
+            cache: None,
             expected_policy: None,
             emit: capture,
             work_dir: tree.path(),

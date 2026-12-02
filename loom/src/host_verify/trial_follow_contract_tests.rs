@@ -10,6 +10,7 @@ use crate::host_verify::JobKind;
 use crate::models::dispute::FileReplacement;
 use crate::relay::HostJobRequest;
 use crate::test_git::{git, TestRepo};
+use crate::verify::criteria::CachePolicy;
 
 const JOB: &str = "33333333333333333333333333333333";
 
@@ -49,7 +50,7 @@ impl Fx {
             checkout: &self.checkout,
             knowledge: false,
             kind: JobKind::Check,
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: Some(contracts),
             at_base: false,

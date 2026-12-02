@@ -72,13 +72,18 @@ impl Session {
                 .is_some_and(|s| s.class == CommandClass::Run);
             run && d.sent_at.is_some() && d.local.is_none() && d.runs(&name, raw)
         };
-        let found = if self.flow.delivering.as_ref().is_some_and(pasted) {
-            self.flow.delivering.take().map(|d| (d, true))
-        } else if let Some(d) = take_command(&mut self.flow.awaiting_record, &name, raw, Some(args))
-        {
+        let found = if self.flow.delivery.delivering.as_ref().is_some_and(pasted) {
+            self.flow.delivery.delivering.take().map(|d| (d, true))
+        } else if let Some(d) = take_command(
+            &mut self.flow.delivery.awaiting_record,
+            &name,
+            raw,
+            Some(args),
+        ) {
             Some((d, false))
         } else {
-            take_command(&mut self.flow.undelivered, &name, raw, Some(args)).map(|d| (d, true))
+            take_command(&mut self.flow.delivery.undelivered, &name, raw, Some(args))
+                .map(|d| (d, true))
         };
         let Some((done, confirm)) = found else {
             return;
@@ -121,17 +126,18 @@ impl Session {
         if self.confirm_local(|d| d.runs(&name, raw), clock, step) {
             return;
         }
-        let Some(mut late) = take_command(&mut self.flow.undelivered, &name, raw, args) else {
+        let Some(mut late) = take_command(&mut self.flow.delivery.undelivered, &name, raw, args)
+        else {
             return;
         };
         self.delivered(&late.item_ids, late.closing, step);
-        if self.flow.delivering.is_none() {
+        if self.flow.delivery.delivering.is_none() {
             let compact = late.is_compact();
             let local = late
                 .local
                 .get_or_insert_with(|| LocalSettle::new(&late.item_ids));
             move_clock(local, compact, clock, Instant::now());
-            self.flow.delivering = Some(late);
+            self.flow.delivery.delivering = Some(late);
         }
     }
 
@@ -144,7 +150,7 @@ impl Session {
         step: &mut Step,
     ) -> bool {
         let now = Instant::now();
-        let slot = self.flow.delivering.as_mut();
+        let slot = self.flow.delivery.delivering.as_mut();
         let Some(d) = slot.filter(|d| d.sent_at.is_some() && d.local.is_some() && ours(d)) else {
             return false;
         };
@@ -163,7 +169,7 @@ impl Session {
     /// delivery) is confirmed as a local one.
     fn unknown_record(&mut self, raw: &str, step: &mut Step) {
         let name = self.canonical(raw);
-        let slot = self.flow.delivering.as_mut();
+        let slot = self.flow.delivery.delivering.as_mut();
         if let Some(d) = slot.filter(|d| d.sent_at.is_some() && d.runs(&name, raw)) {
             d.local.get_or_insert_with(|| LocalSettle::new(&d.item_ids));
         }
@@ -174,12 +180,14 @@ impl Session {
     /// holds the slot again as a local one, and settles into an idle.
     fn forked(&mut self, raw: &str, step: &mut Step) {
         let name = self.canonical(raw);
-        let Some(mut done) = take_command(&mut self.flow.awaiting_record, &name, raw, None) else {
+        let Some(mut done) =
+            take_command(&mut self.flow.delivery.awaiting_record, &name, raw, None)
+        else {
             // Its launch record came before its prompt (which then sets busy), or after its
             // timeout.
             return self.unknown_record(raw, step);
         };
-        if self.flow.delivering.is_some() {
+        if self.flow.delivery.delivering.is_some() {
             let why = "a fork skill launched while another delivery holds the slot";
             tracing::warn!(session = %self.id, skill = %name, "{why}");
             return;
@@ -188,13 +196,13 @@ impl Session {
         let mut local = LocalSettle::new(&done.item_ids);
         (local.confirmed_at, local.last_record, local.busy) = (Some(now), Some(now), true);
         done.local = Some(local);
-        self.flow.delivering = Some(done);
+        self.flow.delivery.delivering = Some(done);
     }
 
     /// The `UserPromptSubmit` of the settling local delivery itself (a fork skill whose launch
     /// record came first): it set busy, so the settle will be an idle.
     pub(super) fn own_local_prompt(&mut self, text: Option<&str>) -> bool {
-        let slot = self.flow.delivering.as_mut();
+        let slot = self.flow.delivery.delivering.as_mut();
         let own = slot.filter(|d| d.settling() && Some(d.match_text.as_str()) == text);
         match own.and_then(|d| d.local.as_mut()) {
             Some(local) => {
@@ -208,9 +216,9 @@ impl Session {
     /// A slash delivery its `UserPromptSubmit` confirmed waits for its command record.
     pub(super) fn await_record(&mut self, done: Delivering) {
         if done.slash.is_some() {
-            self.flow.awaiting_record.push(done);
-            if self.flow.awaiting_record.len() > AWAITING_KEPT {
-                self.flow.awaiting_record.remove(0);
+            self.flow.delivery.awaiting_record.push(done);
+            if self.flow.delivery.awaiting_record.len() > AWAITING_KEPT {
+                self.flow.delivery.awaiting_record.remove(0);
             }
         }
     }
@@ -221,36 +229,42 @@ impl Session {
     pub(super) fn settle_now(&mut self) {
         if self
             .flow
+            .delivery
             .delivering
             .as_ref()
             .is_some_and(Delivering::settling)
         {
-            self.flow.delivering = None;
+            self.flow.delivery.delivering = None;
         }
     }
 
     /// The settle timer: a local delivery whose last record is [`COMPACT_SETTLE`] old frees the
     /// slot. One whose prompt set busy goes Idle; otherwise its command's own turn closes.
     pub(super) fn settle_due(&mut self, now: Instant, step: &mut Step) {
-        let local = self.flow.delivering.as_ref().and_then(|d| d.local.as_ref());
+        let local = self
+            .flow
+            .delivery
+            .delivering
+            .as_ref()
+            .and_then(|d| d.local.as_ref());
         let seen = local.and_then(|local| local.last_record);
         let due = seen.is_some_and(|seen| now.duration_since(seen) >= COMPACT_SETTLE);
         if !due {
             return;
         }
-        let Some(local) = self.flow.delivering.take().and_then(|d| d.local) else {
+        let Some(local) = self.flow.delivery.delivering.take().and_then(|d| d.local) else {
             return;
         };
         let delivery = &local.delivery_id;
         tracing::debug!(session = %self.id, %delivery, "a local command settled");
         // The queue paused at a timeout waits for no idle: a local command fires none. Only a
         // late local (`local_record`) or a fork holds the slot while it is paused.
-        self.flow.paused = false;
+        self.flow.delivery.paused = false;
         if local.busy {
             let idle = synthetic("Notification", json!({"notification_type": "idle_prompt"}));
             self.machine.apply(Input::Spool(&idle));
             self.on_idle(false, step);
-        } else if self.flow.turn.is_none() {
+        } else if self.flow.turn.id.is_none() {
             self.end_turn(step);
         }
     }

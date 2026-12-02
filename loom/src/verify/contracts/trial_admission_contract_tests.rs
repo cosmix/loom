@@ -21,6 +21,7 @@ use crate::verify::contracts::test_support::{
     contract, contract_worktree, pinned, CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID,
 };
 use crate::verify::contracts::trial::{load_receipt, TrialFile, TrialReceipt, RECEIPT_FILE};
+use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "stage-trial";
 const REPLACEMENT: &str = "#[test]\nfn rejects_x() { assert!(false, \"replaced\"); }\n";
@@ -36,7 +37,7 @@ fn record_trial(work_dir: &Path, state: JobState, head: &str, tree_digest: &str)
         kind: JobKind::Check,
         head: head.to_string(),
         tree_digest: tree_digest.to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: true,
         at_base: false,

@@ -23,7 +23,7 @@ impl Session {
             socket: self.record.socket.clone(),
             holder: None,
             away_until: None,
-            queued: u32::try_from(self.flow.queue.len()).unwrap_or(u32::MAX),
+            queued: u32::try_from(self.flow.delivery.queue.len()).unwrap_or(u32::MAX),
             started_at: self.record.started_at.clone(),
             state_since: self.shown.since.clone(),
             working_since: self.shown.working_since.clone(),
@@ -32,7 +32,7 @@ impl Session {
             offer: self.offer.clone(),
             feature: self.record.feature.clone(),
             plan: self.record.plan.clone(),
-            fetch_grant: self.flow.fetch_grant,
+            fetch_grant: self.flow.requests.fetch_grant,
         }
     }
 
@@ -77,7 +77,7 @@ impl Session {
                 ..
             } = &mut delta
             {
-                if let Some(changed) = self.flow.changed.get(turn_id.as_str()) {
+                if let Some(changed) = self.flow.turn.changed.get(turn_id.as_str()) {
                     changed_files.clone_from(changed);
                 }
             }
@@ -96,7 +96,7 @@ impl Session {
     pub(super) fn turns(&self) -> Vec<Turn> {
         let mut turns = self.mapper.turns().to_vec();
         for turn in &mut turns {
-            if let Some(changed) = self.flow.changed.get(&turn.id) {
+            if let Some(changed) = self.flow.turn.changed.get(&turn.id) {
                 turn.changed_files.clone_from(changed);
             }
         }
@@ -109,7 +109,7 @@ impl Session {
             first_line: first_line(&queued.user_text),
             text: for_holder.then(|| queued.user_text.clone()),
         };
-        self.flow.queue.iter().map(entry).collect()
+        self.flow.delivery.queue.iter().map(entry).collect()
     }
 
     /// The chat's view of an ended authoring or pressure session.

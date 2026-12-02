@@ -19,6 +19,7 @@ use loom::orchestrator::{Orchestrator, OrchestratorConfig};
 use loom::plan::schema::{AcceptanceCriterion, ContractSpec};
 use loom::verify::contracts::store::{write_freeze, FreezeRecord, FrozenContract, FrozenFile};
 use loom::verify::contracts::trial::{TrialFile, TrialReceipt, RECEIPT_FILE};
+use loom::verify::criteria::CachePolicy;
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -211,7 +212,7 @@ impl Fixture {
             kind: JobKind::Check,
             head: head.clone(),
             tree_digest: "digest".to_string(),
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: true,
             at_base: false,

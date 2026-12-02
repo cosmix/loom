@@ -34,6 +34,7 @@ use loom::process::sandbox_probe::{
     confined_commands_runnable, skip_unless, skip_without_group_signals,
 };
 use loom::verify::contracts::refusal::daemon_refusal;
+use loom::verify::criteria::CachePolicy;
 use serial_test::serial;
 use tempfile::TempDir;
 
@@ -306,7 +307,7 @@ fn a_contract_that_never_ends_is_stopped_by_the_job_deadline() {
         kind: JobKind::Freeze,
         head: &head,
         tree_digest: &tree,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     let job = match submit(&fx.work_dir, &request, Utc::now()).expect("submit") {

@@ -14,6 +14,7 @@ use crate::models::stage::StageType;
 use crate::orchestrator::core::inbox_drain::test_support::{fixture, FakeHost};
 use crate::orchestrator::core::inbox_drain::Settle;
 use crate::relay::HostJobRequest;
+use crate::verify::criteria::CachePolicy;
 
 /// A host over the completion fixture's state root and repository. The drain
 /// fixture only supplies the host's other fields; its own state root is unused.
@@ -33,7 +34,7 @@ fn relay_complete(fx: &Fixture) -> Settle {
     let request = HostJobRequest {
         head: fx.head(),
         tree_digest: digest::tree_digest(&fx.worktree).expect("the tree digest"),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         replacements: Vec::new(),

@@ -6,7 +6,7 @@ use anyhow::{bail, Context, Result};
 use crate::commands::common::work_dir_path;
 use crate::fs::session_files::{find_session_file, find_sessions_for_stage};
 use crate::models::session::Session;
-use crate::orchestrator::terminal::backend::SessionBackend;
+use crate::orchestrator::terminal::TmuxBackend;
 use crate::parser::frontmatter::parse_from_markdown;
 
 /// List all sessions
@@ -125,7 +125,7 @@ fn kill_single_session(work_dir: &std::path::Path, session_id: &str) -> Result<(
     let session: Session = parse_from_markdown(&content, "Session")
         .context("Failed to parse session from markdown")?;
 
-    let backend = SessionBackend::new(work_dir.to_path_buf());
+    let backend = TmuxBackend::new(work_dir.to_path_buf());
 
     if backend.is_session_alive(&session)? {
         println!("  Killing session...");

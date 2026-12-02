@@ -18,7 +18,7 @@ use crate::orchestrator::session_registry::{
 use crate::orchestrator::signals::remove_signal;
 use crate::orchestrator::terminal::launch::{session_process_status, SessionProcessStatus};
 
-use super::super::{persistence::Persistence, Orchestrator};
+use super::super::Orchestrator;
 use super::takedown_evidence::{include_assigned_session, retain_missing_identity};
 
 const KILL_CONFIRM_POLL_INTERVAL: Duration = Duration::from_millis(50);

@@ -1,6 +1,5 @@
 //! Restart and full scheduling-pass regression fixtures.
-use super::recovery::Recovery;
-use super::stage_executor::{get_dependency_status, StageExecutor};
+use super::stage_executor::get_dependency_status;
 use super::{Orchestrator, OrchestratorConfig};
 use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::failure::{FailureInfo, FailureType};
@@ -9,7 +8,7 @@ use crate::models::stage::{Stage, StageOutput, StageStatus, StageType};
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
 use tempfile::TempDir;
 
-fn fixture(stages: &[Stage]) -> (TempDir, Orchestrator) {
+pub(super) fn fixture(stages: &[Stage]) -> (TempDir, Orchestrator) {
     let temp = TempDir::new().unwrap();
     for stage in stages {
         save_stage(stage, temp.path()).unwrap();
@@ -119,7 +118,7 @@ fn restart_retires_blocked_session_without_changing_intent_or_retry_budget() {
         crate::fs::session_files::save_session(&session, temp.path()).unwrap();
         orchestrator.liveness =
             crate::orchestrator::liveness::LivenessService::fixed_for_tests(false);
-        assert_eq!(orchestrator.recover_orphaned_sessions().unwrap(), 1);
+        assert_eq!(orchestrator.recover_current_sessions().unwrap(), 1);
         orchestrator.sync_graph_with_stage_files().unwrap();
         let after = load_stage("a", temp.path()).unwrap();
         assert_eq!(after.status, StageStatus::Blocked);

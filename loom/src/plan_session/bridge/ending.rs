@@ -59,8 +59,8 @@ impl Bridge {
         };
         if marker.is_some_and(|marker| std::fs::symlink_metadata(marker).is_ok()) {
             self.with_session(id, |session, _| {
-                if session.flow.close_ready.is_none() {
-                    session.flow.close_ready = Some(EndOutcome::Marker);
+                if session.flow.ending.close_ready.is_none() {
+                    session.flow.ending.close_ready = Some(EndOutcome::Marker);
                 }
             });
         }
@@ -101,15 +101,15 @@ impl Bridge {
     /// Gone while ending: the end completes now. Gone otherwise: the session failed.
     fn process_gone(&self, id: &str) {
         let ending = self.with_session(id, |session, _| {
-            let ending = session.flow.end.is_some();
-            if ending && session.flow.close_ready.is_none() {
+            let ending = session.flow.ending.plan.is_some();
+            if ending && session.flow.ending.close_ready.is_none() {
                 let closed = session.closing() == Some(Closing::Confirmed);
                 let outcome = if closed {
                     EndOutcome::Closed
                 } else {
                     EndOutcome::TornDown
                 };
-                session.flow.close_ready = Some(outcome);
+                session.flow.ending.close_ready = Some(outcome);
             }
             ending
         });
@@ -225,7 +225,7 @@ impl Bridge {
         session.sync(&mut step);
         let (ended, transcript) = (session.ended_chat(), session.transcript.clone());
         let kind = session.kind.clone();
-        let cause = session.flow.end.as_ref().map(|plan| plan.cause);
+        let cause = session.flow.ending.plan.as_ref().map(|plan| plan.cause);
         step.event(BridgeEvent::Ended {
             id: id.to_owned(),
             kind,
@@ -282,7 +282,13 @@ impl Session {
     /// teardown. An end nobody asked for (the process died, a `SessionEnd`) has no caller to
     /// return the queue to: it is cleared, and the tabs hear it.
     pub(super) fn begin_teardown(&mut self, reason: DenyReason, step: &mut Step) -> Teardown {
-        let message = match self.flow.end.as_ref().and_then(|plan| plan.deny_new) {
+        let message = match self
+            .flow
+            .ending
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.deny_new)
+        {
             Some((_, message)) if reason != DenyReason::SessionEnded => message,
             _ if reason == DenyReason::ServerStopping => "the server is stopping",
             _ => GONE,

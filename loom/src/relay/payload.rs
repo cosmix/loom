@@ -9,6 +9,7 @@ use crate::telemetry::TelemetryEvent;
 use crate::validation::validate_id;
 use crate::verify::contracts::choices::MAX_CHOICE_IDS;
 use crate::verify::contracts::store::validate_relative;
+use crate::verify::criteria::CachePolicy;
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use serde_json::Value;
@@ -45,16 +46,17 @@ pub struct CommitPayload {
     pub expected_tree: String,
 }
 
-/// `{head, tree_digest, no_cache, criteria?}` for a host job request (`check`
-/// and `complete`): the HEAD and tree digest the session saw, whether it asked
-/// to bypass the acceptance cache, and for a check the 0-based criteria
+/// `{head, tree_digest, cache, criteria?}` for a host job request (`check`
+/// and `complete`): the HEAD and tree digest the session saw, its cache policy,
+/// and for a check the 0-based criteria
 /// `loom check --criterion` selected. The child re-checks the tree on the host.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HostJobRequest {
     pub head: String,
     pub tree_digest: String,
-    pub no_cache: bool,
+    /// The cache policy the session asked for.
+    pub cache: CachePolicy,
     /// Absent for every criterion; a completion never carries one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub criteria: Option<Vec<usize>>,

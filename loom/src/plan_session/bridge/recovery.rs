@@ -248,7 +248,7 @@ impl Bridge {
         session.name = format!("recovered {} session", session.kind.label());
         let recorded = session.record.transcript_path.as_deref();
         session.transcript = recorded.and_then(|path| checked_transcript(path, &session.id));
-        session.flow.recovered = Some(answers);
+        session.flow.requests.recovered = Some(answers);
         let restarted = Some((DenyReason::ServerStopping, RESTARTED));
         session.plan_end(EndMode::FinalWrite, EndCause::Draining, restarted);
         let mut inner = self.lock();

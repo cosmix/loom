@@ -145,7 +145,13 @@ fn run_tmux_command(
 /// subprocess run and no process-global environment mutation. See
 /// `tests::control_command_pins_term_dumb`.
 pub(crate) fn tmux_control_command(args: &[&str]) -> Command {
-    let mut command = Command::new("tmux");
+    tmux_control_command_at(std::ffi::OsStr::new("tmux"), args)
+}
+
+/// Build a control command with a program path supplied by tests or by tools
+/// with a configured tmux executable.
+pub(crate) fn tmux_control_command_at(program: &std::ffi::OsStr, args: &[&str]) -> Command {
+    let mut command = Command::new(program);
     command.args(args);
     crate::process::apply_stage_environment(&mut command);
     for (key, value) in CONTROL_TERM_OVERRIDE {
@@ -154,7 +160,7 @@ pub(crate) fn tmux_control_command(args: &[&str]) -> Command {
     command
 }
 
-pub(super) fn run_tmux_control(
+pub(crate) fn run_tmux_control(
     args: &[&str],
     timeout: Duration,
     operation: impl Into<String>,
@@ -354,6 +360,8 @@ pub use backend::TmuxBackend;
 
 #[cfg(test)]
 mod history_contract_tests;
+#[cfg(test)]
+mod probe_contract_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

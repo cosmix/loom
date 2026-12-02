@@ -3,8 +3,10 @@
 
 use tempfile::TempDir;
 
-use super::{refuse, request_or_wait, NO_SCRATCH_REFUSAL};
+use super::{refuse, request_or_wait, wait_site, CheckSelection, Target, NO_SCRATCH_REFUSAL};
+use crate::models::stage::Stage;
 use crate::relay::emit::RelayContext;
+use crate::verify::criteria::CachePolicy;
 
 #[test]
 fn a_no_scratch_session_is_refused_with_the_first_line() {
@@ -40,6 +42,7 @@ fn a_failing_relay_guard_is_refused_with_the_first_line_and_writes_no_ticket() {
         "s1",
         temp.path(),
         (&super::CheckSelection::All, false),
+        false,
         &mut out,
     )
     .unwrap();
@@ -49,4 +52,33 @@ fn a_failing_relay_guard_is_refused_with_the_first_line_and_writes_no_ticket() {
     assert!(text.starts_with("Host job: refused (check, "), "{text}");
     assert!(text.contains("relay scratch directory"), "{text}");
     assert!(!scratch.exists(), "no ticket was written");
+}
+
+#[test]
+fn a_merge_resolver_requests_bypass_even_with_the_refresh_flag() {
+    let temp = TempDir::new().unwrap();
+    let context = RelayContext {
+        session_id: "session-1".to_string(),
+        scratch_dir: temp.path().join("scratch"),
+        stage_id: Some("s1".to_string()),
+        session_type: Some("merge".to_string()),
+        worktree_path: None,
+        work_dir: None,
+    };
+    let target = Target {
+        stage: Stage::default(),
+        checkout: temp.path().to_path_buf(),
+        knowledge: false,
+    };
+    for refresh in [false, true] {
+        let site = wait_site(
+            &context,
+            ("s1", temp.path()),
+            &target,
+            &CheckSelection::All,
+            &[],
+            refresh,
+        );
+        assert_eq!(site.cache, CachePolicy::Bypass);
+    }
 }

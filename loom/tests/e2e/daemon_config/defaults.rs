@@ -1,7 +1,6 @@
 //! Tests for default and custom orchestrator configuration values
 
 use loom::orchestrator::OrchestratorConfig;
-use loom::plan::schema::SandboxConfig;
 use std::time::Duration;
 use tempfile::TempDir;
 
@@ -32,13 +31,7 @@ fn test_orchestrator_config_custom_values() {
         repo_root: work_dir.to_path_buf(),
         status_update_interval: Duration::from_secs(60),
         auto_merge: true,
-        base_branch: None,
-        skills_dir: None,
         enable_skill_routing: false,
-        sandbox_config: SandboxConfig::default(),
-        shutdown_flag: None,
-        lock_identity: None,
-        plan_id: None,
         ..Default::default()
     };
 

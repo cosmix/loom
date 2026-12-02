@@ -83,7 +83,7 @@ fn publication_failure_keeps_the_single_fingerprint_snapshot() {
 }
 
 #[test]
-fn explicit_refresh_repairs_corrupt_artifacts() {
+fn a_requested_refresh_repairs_corrupt_artifacts() {
     let temp = TempDir::new().unwrap();
     let root = temp.path().join("knowledge");
     std::fs::create_dir_all(&root).unwrap();

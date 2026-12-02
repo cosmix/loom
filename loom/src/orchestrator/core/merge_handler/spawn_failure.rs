@@ -6,7 +6,7 @@
 //! stage whose auto-merge failed. Relocated out of `merge_handler.rs` to keep
 //! it within its maintainability-ledger line budget.
 
-use crate::git::branch::{branch_name_for_stage, resolve_target_branch};
+use crate::git::branch::branch_name_for_stage;
 use crate::models::failure::FailureType;
 use crate::orchestrator::core::{clear_status_line, spawn_failure_type, Orchestrator};
 
@@ -23,7 +23,7 @@ impl Orchestrator {
     /// enough for a typical stage id to fit the 200-char `MAX_INLINE_CHARS`
     /// line `loom status` shows the review reason in.
     pub(super) fn manual_merge_steps(&self, stage_id: &str) -> String {
-        let target = resolve_target_branch(&self.config.base_branch, &self.config.repo_root);
+        let target = self.target_branch();
         format!(
             "in .worktrees/{stage_id} merge {target}, resolve, commit, then run \
              loom stage human-review {stage_id} --force-complete"
@@ -83,7 +83,7 @@ impl Orchestrator {
         }
         let max = MAX_MERGE_RESOLVER_ATTEMPTS;
         let branch = branch_name_for_stage(stage_id);
-        let target = resolve_target_branch(&self.config.base_branch, &self.config.repo_root);
+        let target = self.target_branch();
         format!(
             "  Loom spawns up to {max} merge resolvers for this stage, retrying a failed spawn \
              each tick.\n  It routes the stage to human review instead if branch {branch} \
