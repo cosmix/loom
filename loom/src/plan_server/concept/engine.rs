@@ -21,7 +21,7 @@ use crate::planning::watch::Batch;
 /// A callback run with every successful engine update (plan 10 registers its rebuild hooks).
 pub type Listener = Box<dyn Fn(&PlanContext, &EngineUpdate) + Send + Sync>;
 
-/// The summary engine and its latest evaluation, shared through `ctx.extensions()`.
+/// The summary engine and its latest evaluation, shared through `ctx.services()`.
 pub struct ConceptState {
     engine: Mutex<SummaryEngine>,
     /// The runtime directory the engine reads session claims from.
@@ -173,7 +173,9 @@ pub(crate) fn install_with(ctx: &Arc<PlanContext>, runtime: RuntimePaths) {
             listeners: RwLock::new(Vec::new()),
         })
     };
-    ctx.extensions().insert(Arc::clone(&state));
+    if !ctx.services().set_concept(Arc::clone(&state)) {
+        return;
+    }
     ctx.on_batch(Box::new(move |ctx, batch| {
         state.handle(ctx, batch);
     }));

@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::provider::PlanGuidance;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 
@@ -31,7 +30,7 @@ fn brief(req: &ApiRequest<'_>) -> ApiResponse {
     let Some(session_id) = req.query.get("session") else {
         return ApiResponse::error(404, "unknown_session", "unknown session");
     };
-    let Some(guidance) = req.ctx.extensions().get::<PlanGuidance>() else {
+    let Some(guidance) = req.ctx.services().guidance() else {
         return ApiResponse::error(500, "internal", "session guidance is unavailable");
     };
     // Session ids are exact map keys, never filesystem paths.

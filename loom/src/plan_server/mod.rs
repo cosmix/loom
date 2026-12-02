@@ -13,7 +13,6 @@ pub mod chat;
 mod commands;
 pub mod concept;
 pub mod context;
-pub mod extensions;
 pub mod features;
 pub mod files;
 pub mod gate;
@@ -34,6 +33,7 @@ pub mod routes;
 pub mod run;
 pub mod search;
 pub mod server_info;
+pub mod services;
 pub mod shutdown;
 pub mod startup;
 pub mod summaries;
@@ -65,6 +65,8 @@ mod prereq_tests;
 mod presence_tests;
 #[cfg(test)]
 mod root_tests;
+#[cfg(test)]
+mod services_contract_tests;
 #[cfg(test)]
 mod shutdown_tests;
 #[cfg(test)]

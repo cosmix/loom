@@ -11,13 +11,13 @@ use std::time::Duration;
 use serde_json::Value;
 use serial_test::serial;
 
-use super::fake::{Call, Script};
-use super::{call_on, start_body, wait_for, wait_until, Fixture, PLAN, REPORT};
+use super::fake::{Call, FakeSessions, Script};
+use super::{call_on, start_body, tools_at, wait_for, wait_until, Fixture, PLAN, REPORT};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::pressure::codex::{CONFIG_CHANGED, NOT_EXITED};
 use crate::plan_server::pressure::driver::TEAMMATE_PANES;
-use crate::plan_server::pressure::install::PressureRuns;
+use crate::plan_server::pressure::install::install_with;
 use crate::plan_server::pressure::recover::interrupted_runs;
 use crate::plan_server::pressure::teammates::teammate_transcripts;
 use crate::plan_server::wire::pressure::{PressureStepKind, RunEndKind};
@@ -159,7 +159,7 @@ fn a_codex_configuration_edit_blocks_launches_until_confirmed() {
     );
     let viewer = BrowserId::mint().unwrap();
     let frames = frames_on(&restarted, &viewer);
-    let runs = restarted.extensions().get::<PressureRuns>().unwrap();
+    let runs = restarted.services().pressure_runs().unwrap();
     assert!(
         runs.last_view().is_none(),
         "a restarted server has a run view"
@@ -362,4 +362,16 @@ fn the_shutdown_drain_stops_a_running_run_and_returns() {
     let end = f.ended();
     assert_eq!(end.kind, RunEndKind::Interrupted, "{end:?}");
     assert!(!f.plan_text().contains("## Pressure tests"));
+}
+
+#[test]
+#[serial]
+fn a_refused_install_registers_no_shutdown_hook() {
+    let f = Fixture::new();
+    let first = f.runs();
+    let fake = FakeSessions::new(f.ctx.runtime().sessions.clone());
+    install_with(&f.ctx, fake, tools_at(&f.tools));
+    assert!(Arc::ptr_eq(&first, &f.runs()));
+    let waiting = f.ctx.drain_hooks();
+    assert_eq!(waiting.matches("pressure run").count(), 1, "{waiting}");
 }

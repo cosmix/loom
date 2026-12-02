@@ -185,7 +185,7 @@ fn a_new_chat_session_empties_the_old_sessions_frame_first() {
 #[test]
 fn a_new_tab_gets_the_replay_of_the_last_frame() {
     let f = Fixture::new(false);
-    let board = f.ctx.extensions().get::<Board>().expect("the board");
+    let board = f.ctx.services().board();
     let first = f.connect(&browser());
     assert!(first
         .opened

@@ -1,16 +1,13 @@
 use super::*;
 
 use std::fs;
-use std::net::SocketAddr;
+use std::sync::Arc;
 
 use tempfile::TempDir;
 
-use crate::plan_server::context::BindInfo;
 use crate::plan_server::ids::{BrowserId, PublicId};
-use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::wire::run::RunJob;
 use crate::plan_server::wire::run::{RunOffer as O, WorkspaceState as W};
-use crate::planning::watch::OwnWrites;
 use crate::test_git::{git, TestRepo};
 use crate::web_server::http::RequestHead;
 
@@ -42,19 +39,7 @@ fn workspace(root: &Path, plan: &str) {
     );
 }
 
-fn context(root: &Path) -> PlanContext {
-    let ctx = PlanContext::new(
-        root.to_path_buf(),
-        ReadOnly::from_problems(Vec::new()),
-        BindInfo::new(SocketAddr::from(([127, 0, 0, 1], 0)), "secret"),
-        OwnWrites::default(),
-    )
-    .unwrap();
-    super::super::child::install_jobs(&ctx);
-    ctx
-}
-
-fn get(ctx: &PlanContext) -> ApiResponse {
+fn get(ctx: &Arc<PlanContext>) -> ApiResponse {
     let head = RequestHead {
         method: "GET".into(),
         path: "/api/run/state".into(),
@@ -192,7 +177,7 @@ fn written_plans_follow_metaplan_headings_then_unlisted_filenames() {
 fn first_written_plan_is_preselected() {
     let dir = repo();
     ordered_plans(dir.path());
-    let ctx = context(dir.path());
+    let ctx = PlanContext::for_test(dir.path());
 
     let view = state_view(&ctx).unwrap();
 
@@ -209,7 +194,7 @@ fn initialized_plan_overrides_the_first_written_plan() {
     let dir = repo();
     ordered_plans(dir.path());
     workspace(dir.path(), "doc/plans/feature/PLAN-c.md");
-    let ctx = context(dir.path());
+    let ctx = PlanContext::for_test(dir.path());
 
     let view = state_view(&ctx).unwrap();
 
@@ -226,7 +211,7 @@ fn done_workspace_shows_clean_notice_and_selects_the_next_written_plan() {
     let dir = repo();
     ordered_plans(dir.path());
     workspace(dir.path(), "doc/plans/feature/DONE-PLAN-old.md");
-    let ctx = context(dir.path());
+    let ctx = PlanContext::for_test(dir.path());
 
     let view = state_view(&ctx).unwrap();
 
@@ -243,7 +228,7 @@ fn done_workspace_shows_clean_notice_and_selects_the_next_written_plan() {
 #[test]
 fn no_written_plans_means_no_preselection() {
     let dir = repo();
-    let ctx = context(dir.path());
+    let ctx = PlanContext::for_test(dir.path());
 
     assert_eq!(state_view(&ctx).unwrap().preselected, None);
 }
@@ -251,8 +236,8 @@ fn no_written_plans_means_no_preselection() {
 #[test]
 fn state_view_exposes_the_current_job() {
     let dir = repo();
-    let ctx = context(dir.path());
-    let jobs = super::super::child::jobs(&ctx);
+    let ctx = PlanContext::for_test(dir.path());
+    let jobs = ctx.services().run_jobs();
     let _guard = jobs.begin(RunJob::Start).unwrap();
 
     assert_eq!(state_view(&ctx).unwrap().busy, Some(RunJob::Start));
@@ -276,7 +261,7 @@ fn state_view_partitions_changes_without_truncating_doc_paths() {
         "doc/loom/summaries/.section_03.md.tmp-41822",
         "temporary\n",
     );
-    let ctx = context(dir.path());
+    let ctx = PlanContext::for_test(dir.path());
 
     let view = state_view(&ctx).unwrap();
 
@@ -288,7 +273,7 @@ fn state_view_partitions_changes_without_truncating_doc_paths() {
 #[test]
 fn get_state_returns_the_view_to_a_viewer() {
     let dir = repo();
-    let ctx = context(dir.path());
+    let ctx = PlanContext::for_test(dir.path());
 
     let response = get(&ctx);
 
@@ -302,7 +287,7 @@ fn get_state_returns_the_view_to_a_viewer() {
 #[test]
 fn get_state_hides_internal_error_details() {
     let dir = repo();
-    let ctx = context(dir.path());
+    let ctx = PlanContext::for_test(dir.path());
     put(
         dir.path(),
         ".loom/work/config.toml",

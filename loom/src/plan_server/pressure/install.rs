@@ -18,7 +18,7 @@ use crate::plan_server::lifecycle::line;
 use crate::plan_server::shutdown::ShutdownHook;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::pressure::PressureRunView;
-use crate::plan_session::bridge::{Bridge, BridgeEvent};
+use crate::plan_session::bridge::BridgeEvent;
 use crate::plan_session::kind::SessionKind;
 
 /// How long the shutdown drain waits for a stopped run to finish.
@@ -149,9 +149,7 @@ impl PressureRuns {
 
 /// Install pressure runs over the session bridge.
 pub fn run(ctx: &Arc<PlanContext>) {
-    let Some(bridge) = ctx.extensions().get::<Bridge>() else {
-        ctx.extensions()
-            .insert(Arc::new(PressureRunning::default()));
+    let Some(bridge) = ctx.services().bridge() else {
         line("pressure runs are unavailable: the session bridge is missing");
         return;
     };
@@ -164,8 +162,7 @@ pub(crate) fn install_with(
     sessions: Arc<dyn PressureSessions>,
     tools: Tools,
 ) {
-    let running = Arc::new(PressureRunning::default());
-    ctx.extensions().insert(Arc::clone(&running));
+    let running = Arc::clone(ctx.services().pressure_running());
     let runs = Arc::new(PressureRuns {
         ctx: Arc::downgrade(ctx),
         sessions: Arc::clone(&sessions),
@@ -175,7 +172,10 @@ pub(crate) fn install_with(
         events: Mutex::new(None),
         last: Mutex::new(None),
     });
-    ctx.extensions().insert(Arc::clone(&runs));
+    // Set before anything registers: a refused install must leave no listener or hook behind.
+    if !ctx.services().set_pressure_runs(Arc::clone(&runs)) {
+        return;
+    }
     let weak = Arc::downgrade(&runs);
     sessions.subscribe(Box::new(move |event| {
         if let Some(runs) = weak.upgrade() {

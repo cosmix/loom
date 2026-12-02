@@ -1,5 +1,7 @@
 //! The abandon routes' refusals, and the dialog's view of a fixture workspace.
 
+use std::sync::Arc;
+
 use serde_json::Value;
 use serial_test::serial;
 
@@ -12,27 +14,25 @@ use crate::plan_server::ids::{BrowserId, PublicId};
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::request::{ApiRequest, ApiResponse, QueryParams};
 use crate::plan_server::routes::Role;
-use crate::plan_server::run::child::{install_jobs, jobs};
 use crate::plan_server::wire::run::{RunJob, UnmergedBranch};
 use crate::planning::watch::OwnWrites;
 use crate::test_git::git;
 use crate::web_server::http::parse_head;
 
 /// A context on `repo`, its loom home inside the fixture.
-fn context(repo: &Repo) -> (PlanContext, EnvGuard) {
+fn context(repo: &Repo) -> (Arc<PlanContext>, EnvGuard) {
     let home = EnvGuard::set("LOOM_HOME", &repo.temp.path().join("home"));
     let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
     let read_only = ReadOnly::from_problems(Vec::new());
     let ctx = PlanContext::new(repo.root.clone(), read_only, bind, OwnWrites::default()).unwrap();
-    install_jobs(&ctx);
-    (ctx, home)
+    (Arc::new(ctx), home)
 }
 
-fn post_abandon(ctx: &PlanContext) -> ApiResponse {
+fn post_abandon(ctx: &Arc<PlanContext>) -> ApiResponse {
     post(ctx, "/api/run/abandon")
 }
 
-fn post(ctx: &PlanContext, path: &str) -> ApiResponse {
+fn post(ctx: &Arc<PlanContext>, path: &str) -> ApiResponse {
     let route = routes().into_iter().find(|r| r.path == path).unwrap();
     let raw = format!("POST {path} HTTP/1.1\r\nHost: localhost\r\n\r\n");
     let head = parse_head(raw.as_bytes()).unwrap().unwrap();
@@ -93,7 +93,11 @@ fn an_absent_workspace_is_not_abandonable() {
 fn abandon_is_busy_while_another_job_runs() {
     let repo = Repo::running();
     let (ctx, _home) = context(&repo);
-    let _commit = jobs(&ctx).begin(RunJob::Commit).expect("no job runs yet");
+    let _commit = ctx
+        .services()
+        .run_jobs()
+        .begin(RunJob::Commit)
+        .expect("no job runs yet");
     assert_eq!(error_code(&post_abandon(&ctx)), (409, "busy".to_string()));
     assert!(repo.has(PLAN));
     assert!(repo.root.join(".loom/work").exists());
@@ -109,7 +113,7 @@ fn finish_abandon_without_a_marker_refuses_and_keeps_the_name() {
     assert_eq!(error_code(&response), (409, "refused".to_string()));
     assert!(repo.has(PLAN));
     assert!(
-        jobs(&ctx).current().is_none(),
+        ctx.services().run_jobs().current().is_none(),
         "the job outlived the request"
     );
 }

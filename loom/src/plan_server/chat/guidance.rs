@@ -1,25 +1,31 @@
-//! The guidance seam for authoring chats: the provider trait, its slot in the extensions and the fixed provider.
+//! The guidance provider and owner validation for authoring chats.
 
+#[cfg(test)]
 use std::os::fd::AsRawFd;
+#[cfg(test)]
 use std::path::Path;
-use std::sync::{Arc, PoisonError, RwLock};
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{ensure, Result};
 
+#[cfg(test)]
 use crate::fs::safe_fs::{
     safe_create_dir_all_in_workdir, safe_open_dirfd, safe_write_with_mode_in_workdir,
 };
 use crate::plan_server::context::PlanContext;
 use crate::plan_session::bridge::LaunchGuidance;
 use crate::plan_session::kind::SessionDir;
-use crate::planning::checklist::Offer;
-use crate::planning::guidance::address_run;
-use crate::planning::guidance::start::follow_ups_open;
+#[cfg(test)]
 use crate::planning::guidance::CLOSING_MESSAGE;
-use crate::planning::kinds::{is_feature_name, plans_dir, product_dir, vision_path};
-use crate::planning::project::{Feature, Project};
+use crate::planning::kinds::is_feature_name;
+#[cfg(test)]
+use crate::planning::kinds::{plans_dir, product_dir, vision_path};
+#[cfg(test)]
+use crate::planning::project::Feature;
+use crate::planning::project::Project;
 
+#[cfg(test)]
 const BRIEF: &str = "You are a planning session started by `loom plan`. Write only under doc/. Ask in plain text, never with a question tool.";
+#[cfg(test)]
 const PLUGIN: &str =
     r#"{"name": "loom-plan", "version": "0.0.0", "description": "loom plan session"}"#;
 
@@ -40,77 +46,11 @@ pub trait GuidanceProvider: Send + Sync {
     fn closing_message(&self) -> String;
 }
 
-/// The current guidance provider, replaceable through the server's extensions.
-pub struct GuidanceSlot(RwLock<Arc<dyn GuidanceProvider>>);
-
-impl GuidanceSlot {
-    /// Install the initial provider.
-    pub fn new(provider: Arc<dyn GuidanceProvider>) -> Self {
-        Self(RwLock::new(provider))
-    }
-
-    /// Snapshot the installed provider.
-    pub fn get(&self) -> Arc<dyn GuidanceProvider> {
-        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
-    }
-
-    /// Replace the provider for subsequent sessions.
-    pub fn set(&self, provider: Arc<dyn GuidanceProvider>) {
-        *self.0.write().unwrap_or_else(PoisonError::into_inner) = provider;
-    }
-}
-
-/// The installed provider until the guidance engine replaces it: the fixed guidance, for no
-/// offer or a step the checklist offers now.
-pub struct ChecklistGuidance;
-
-impl GuidanceProvider for ChecklistGuidance {
-    fn authoring(
-        &self,
-        ctx: &PlanContext,
-        dir: &SessionDir,
-        offer: Option<&str>,
-        first_message: Option<&str>,
-        feature: Option<&str>,
-    ) -> Result<LaunchGuidance> {
-        validate_feature(&ctx.project(), feature)?;
-        if let Some(offer) = offer.filter(|offer| !offered(ctx, offer, feature)) {
-            bail!("the step \"{offer}\" is not offered now");
-        }
-        FixedGuidance.authoring(ctx, dir, offer, first_message, feature)
-    }
-
-    fn closing_message(&self) -> String {
-        FixedGuidance.closing_message()
-    }
-}
-
-/// Whether the checklist offers `offer` now.
-fn offered(ctx: &PlanContext, offer: &str, selected: Option<&str>) -> bool {
-    if matches!(offer, "kickoff" | "kickoff-small") {
-        return true;
-    }
-    let project = ctx.project();
-    if offer == Offer::PlanFollowUps.id() {
-        return selected.is_some_and(|feature| follow_ups_open(&project, feature));
-    }
-    if offer == Offer::AddressFindings.id() {
-        return selected.is_some_and(|feature| address_run(&project, feature).is_ok());
-    }
-    project
-        .moves
-        .iter()
-        .any(|candidate| candidate.id() == offer)
-        || project
-            .features
-            .iter()
-            .filter(|feature| selected.is_none_or(|name| feature.name == name))
-            .any(|feature| offers_step(feature, offer))
-}
-
 /// Fixed launch files and opening for any offer id; it accepts every id it is given.
+#[cfg(test)]
 pub struct FixedGuidance;
 
+#[cfg(test)]
 impl GuidanceProvider for FixedGuidance {
     fn authoring(
         &self,
@@ -186,6 +126,7 @@ pub(crate) fn validate_plan(
     Ok(())
 }
 
+#[cfg(test)]
 fn offers_step(feature: &Feature, offer: &str) -> bool {
     feature
         .checklist
@@ -195,6 +136,7 @@ fn offers_step(feature: &Feature, offer: &str) -> bool {
         .any(|candidate| candidate.id() == offer)
 }
 
+#[cfg(test)]
 fn session_feature<'a>(project: &'a Project, offer: Option<&str>) -> Option<&'a Feature> {
     if let Some(offer) = offer {
         let mut features = project
@@ -212,6 +154,7 @@ fn session_feature<'a>(project: &'a Project, offer: Option<&str>) -> Option<&'a 
     (project.features.len() == 1).then(|| &project.features[0])
 }
 
+#[cfg(test)]
 fn session_brief(project: &Project, selected: Option<&Feature>) -> String {
     let features: Vec<_> = selected
         .into_iter()
@@ -236,6 +179,7 @@ fn session_brief(project: &Project, selected: Option<&Feature>) -> String {
     brief
 }
 
+#[cfg(test)]
 fn opening(feature: Option<&Feature>, offer: Option<&str>, first_message: Option<&str>) -> String {
     // Preserve a delivered message verbatim; blank input still needs a usable opening.
     if let Some(text) = first_message.filter(|text| !text.trim().is_empty()) {

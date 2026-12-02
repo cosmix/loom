@@ -1,6 +1,8 @@
 //! The commands view against its web fixtures: `session-commands.json` is the serializer's
 //! text, and `slash-vectors.json` holds the cases the send gate and the web gate both pass.
 
+use std::sync::Arc;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -22,7 +24,7 @@ const INITIALIZE: &str = include_str!(concat!(
 ));
 
 /// `GET /api/session/commands` with `query` (`""` or `?session=<id>`) against `ctx`.
-pub(crate) fn call_route(ctx: &PlanContext, query: &str) -> ApiResponse {
+pub(crate) fn call_route(ctx: &Arc<PlanContext>, query: &str) -> ApiResponse {
     let route = super::routes().remove(0);
     let raw = format!(
         "GET {}{query} HTTP/1.1\r\nHost: localhost\r\n\r\n",

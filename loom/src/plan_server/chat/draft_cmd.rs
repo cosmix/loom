@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::dispatch::{chat_state, on_chat, refuse_new_work, Outcome, CLOSING};
+use super::dispatch::{on_chat, refuse_new_work, Outcome, CLOSING};
 use super::drafts::{self, Draft, Seed};
 use super::team::offer_size;
 use super::ChatState;
@@ -110,8 +110,8 @@ pub(super) fn known_draft(
 /// interrupted (unless its closing turn already runs), then given a write bounded by
 /// [`SET_ASIDE_BOUND`].
 pub(super) fn set_aside(ctx: &PlanContext, conn: &ConnCtx, session: &str, now: bool) -> Outcome {
-    let state = chat_state(ctx)?;
-    let draft = known_draft(ctx, &state, session)?;
+    let state = ctx.services().chat_state();
+    let draft = known_draft(ctx, state, session)?;
     on_chat(ctx, conn, CLOSING, |bridge, id| {
         if id != draft.session {
             return Err(BridgeError::Refused("That kickoff is not open".to_owned()));
@@ -134,21 +134,21 @@ pub(super) fn discard(
     delete_files: bool,
 ) -> Outcome {
     writable(ctx)?;
-    let state = chat_state(ctx)?;
+    let state = ctx.services().chat_state();
     let _starting = state.starting();
     // Nobody holds authoring once a chat has ended; another browser's hold still refuses.
     match ctx.require_authoring(&conn.browser, Take::HolderOnly) {
         Ok(()) | Err(Refusal::NoHolder) => {}
         Err(refusal) => return Err(ctx.refusal_message(&refusal)),
     }
-    let draft = known_draft(ctx, &state, session)?;
+    let draft = known_draft(ctx, state, session)?;
     if drafts::is_live(ctx, &draft) {
         return Err("Set it aside first".to_owned());
     }
     if let Some(target) = draft.target.as_deref() {
         discard_files(ctx, &draft, target, delete_files)?;
     }
-    match drafts::remove(ctx, &state, session) {
+    match drafts::remove(ctx, state, session) {
         true => Ok(Vec::new()),
         false => Err(NOT_REMOVED.to_owned()),
     }

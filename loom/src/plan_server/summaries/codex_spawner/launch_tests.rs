@@ -1,17 +1,13 @@
 //! What a job starts with: an id the summary commands accept, its grants, its log path, its
 //! prompt and the configuration it must leave alone.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::os::unix::fs::PermissionsExt;
 
 use serial_test::serial;
 
 use super::*;
-use crate::plan_server::context::BindInfo;
-use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::tests::support::project;
 use crate::planning::runtime::{project_key, runtime_paths_from};
-use crate::planning::watch::OwnWrites;
 
 #[test]
 fn an_issued_session_id_passes_the_state_check_of_the_summary_commands() {
@@ -41,14 +37,12 @@ fn an_issued_session_id_passes_the_state_check_of_the_summary_commands() {
 fn context_under(home: &Path, root: &Path) -> Arc<PlanContext> {
     let old = std::env::var_os("LOOM_HOME");
     std::env::set_var("LOOM_HOME", home);
-    let bind = BindInfo::new(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0), "test");
-    let read_only = ReadOnly::from_problems(Vec::new());
-    let ctx = PlanContext::new(root.to_path_buf(), read_only, bind, OwnWrites::default());
+    let ctx = PlanContext::for_test(root);
     match old {
         Some(value) => std::env::set_var("LOOM_HOME", value),
         None => std::env::remove_var("LOOM_HOME"),
     }
-    Arc::new(ctx.expect("context"))
+    ctx
 }
 
 #[test]

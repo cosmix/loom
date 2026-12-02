@@ -25,11 +25,11 @@ use super::install::PressureRuns;
 use super::view::{self, RunView, StopCause};
 use crate::fs::work_dir::PlanConfig;
 use crate::plan_server::authoring::{FreeReason, Refusal, Take};
-use crate::plan_server::chat::lease::{AuthoringLease, AuthoringLeases};
+use crate::plan_server::chat::lease::AuthoringLease;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::{BrowserId, PublicId};
 use crate::plan_server::lifecycle;
-use crate::plan_server::summaries::rebuilds::{Rebuilds, SuspendGuard};
+use crate::plan_server::summaries::rebuilds::SuspendGuard;
 use crate::plan_server::summaries::scheduler::SuspendReason;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::pressure::{
@@ -120,17 +120,16 @@ pub(super) enum StartRefused {
 /// chat's closing write, so that turn's end starts no summary session (px-state-17).
 struct Holds {
     suspend: Option<SuspendGuard>,
-    lease: Option<AuthoringLease>,
+    lease: AuthoringLease,
 }
 
 impl Holds {
     fn take(ctx: &PlanContext) -> Holds {
-        let lease = ctx
-            .extensions()
-            .get::<AuthoringLeases>()
-            .map(|leases| leases.hold());
-        let rebuilds = ctx.extensions().get::<Rebuilds>();
-        let suspend = rebuilds.map(|rebuilds| rebuilds.suspend(SuspendReason::PressureRun));
+        let lease = ctx.services().leases().hold();
+        let suspend = ctx
+            .services()
+            .rebuilds()
+            .map(|rebuilds| rebuilds.suspend(SuspendReason::PressureRun));
         Holds { suspend, lease }
     }
 }

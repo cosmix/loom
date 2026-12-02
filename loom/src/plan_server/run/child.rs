@@ -191,21 +191,6 @@ impl Drop for JobGuard {
     }
 }
 
-pub(crate) fn install_jobs(ctx: &PlanContext) {
-    // Extensions has separate get/insert operations; serialize initialization only.
-    static INSTALL: Mutex<()> = Mutex::new(());
-    let _install = INSTALL.lock().unwrap_or_else(PoisonError::into_inner);
-    if ctx.extensions().get::<RunJobs>().is_none() {
-        ctx.extensions().insert(Arc::new(RunJobs::default()));
-    }
-}
-
-pub(crate) fn jobs(ctx: &PlanContext) -> Arc<RunJobs> {
-    ctx.extensions()
-        .get::<RunJobs>()
-        .expect("run jobs installed before use")
-}
-
 pub(crate) fn emit(ctx: &PlanContext, out: RunOutput) {
     ctx.hub().broadcast(&PlanMessage::RunOutput(out));
 }

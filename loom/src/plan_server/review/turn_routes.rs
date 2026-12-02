@@ -24,7 +24,7 @@ fn restore_files(
 ) -> Result<RestoreResponse, ApiResponse> {
     let key = turn_key(&body.session, &body.turn)?;
     let store = text_store(req.ctx)?;
-    let bridge = req.ctx.extensions().get::<Bridge>();
+    let bridge = req.ctx.services().bridge();
     if !known_turn(&store, &key, &body, bridge.as_deref()) {
         return Err(unknown_turn());
     }

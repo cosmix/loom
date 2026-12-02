@@ -11,7 +11,7 @@ mod settle_all;
 mod settle_commit;
 mod settle_head;
 mod settle_job;
-mod settle_queue;
+pub(super) mod settle_queue;
 mod settle_route;
 mod status_route;
 mod version_route;
@@ -33,6 +33,8 @@ mod settle_commit_tests;
 mod settle_head_tests;
 #[cfg(test)]
 mod settle_job_tests;
+#[cfg(test)]
+mod settle_queue_tests;
 #[cfg(test)]
 mod status_tests;
 

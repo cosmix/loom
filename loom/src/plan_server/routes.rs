@@ -90,8 +90,15 @@ pub fn all_routes() -> Vec<RouteSpec> {
 /// Run every route module's `install`, one line per module that has one.
 ///
 /// The presence and authoring hub hooks come first, so `hello` is the first frame every
-/// WebSocket receives and later modules' `on_open` frames follow it.
+/// WebSocket receives and later modules' `on_open` frames follow it. Only the first call for a
+/// context installs anything.
 pub fn install_all(ctx: &Arc<PlanContext>) {
+    if !ctx.services().begin_install() {
+        tracing::warn!(
+            "planning services are already installed for this context; the second install is skipped"
+        );
+        return;
+    }
     PlanContext::install_hub_hooks(ctx);
     super::files::install(ctx);
     super::search::install(ctx);
@@ -99,7 +106,6 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
     crate::plan_server::chat::install(ctx);
     // After concept (its `ConceptState`) and chat (the session `Bridge`): both are read at install.
     super::summaries::install(ctx);
-    super::guidance::install(ctx);
     super::review::install(ctx);
     super::pressure::install(ctx);
     super::run::install(ctx);
@@ -137,7 +143,23 @@ pub(crate) fn find<'a>(routes: &'a [RouteSpec], method: &str, path: &str) -> Loo
 
 #[cfg(test)]
 mod tests {
+    use serial_test::serial;
+
     use super::*;
+
+    #[test]
+    #[serial]
+    fn a_second_install_of_a_context_runs_no_installer() {
+        let temp = tempfile::tempdir().unwrap();
+        let ctx = PlanContext::for_test(temp.path());
+        assert!(ctx.services().begin_install());
+
+        install_all(&ctx);
+
+        assert!(ctx.services().bridge().is_none());
+        assert!(ctx.services().rebuilds().is_none());
+        assert!(ctx.services().text_store().is_none());
+    }
 
     fn handler(_: &ApiRequest<'_>) -> ApiResponse {
         ApiResponse::error(500, "unused", "never routed")

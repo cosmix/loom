@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use super::super::{lock, ChatState};
+use super::super::lock;
 use super::kickoff::{append, launch};
 use super::{browser, fixture, ok_result, opening, received_frames, refused, wait_until};
 use crate::plan_server::wire::chat::ChatCommand;
@@ -88,7 +88,7 @@ fn open_chat_assistant_text_does_not_publish_or_replay_kickoff_shapes() {
         .opened
         .iter()
         .any(|frame| frame["type"] == "kickoff"));
-    let state = f.ctx.extensions().get::<ChatState>().unwrap();
+    let state = f.ctx.services().chat_state();
     assert_eq!(lock(&state.kickoff_scopes).get(&s.id), Some(&None));
     f.bridge
         .end(&s.id, EndMode::Teardown, EndCause::Caller)

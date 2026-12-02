@@ -10,7 +10,7 @@ use crate::plan_server::authoring::Refusal;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
-use crate::plan_server::run::child::{emit_done, emit_line, jobs};
+use crate::plan_server::run::child::{emit_done, emit_line};
 use crate::plan_server::wire::run::{AbandonRequest, OutputStream, RunJob};
 
 use super::plan::running_plan;
@@ -40,7 +40,7 @@ fn abandon(req: &ApiRequest<'_>) -> ApiResponse {
         Ok(request) => request,
         Err(response) => return response,
     };
-    let Some(_job) = jobs(ctx).begin(RunJob::Abandon) else {
+    let Some(_job) = ctx.services().run_jobs().begin(RunJob::Abandon) else {
         return busy();
     };
     if running_plan(ctx.root()).is_none() {
@@ -99,7 +99,7 @@ fn finish_abandon(req: &ApiRequest<'_>) -> ApiResponse {
     if ctx.read_only().is_read_only() {
         return read_only(ctx);
     }
-    let Some(_job) = jobs(ctx).begin(RunJob::FinishAbandon) else {
+    let Some(_job) = ctx.services().run_jobs().begin(RunJob::FinishAbandon) else {
         return busy();
     };
     let outcome = super::finish_abandon(ctx.root(), ctx.runtime());

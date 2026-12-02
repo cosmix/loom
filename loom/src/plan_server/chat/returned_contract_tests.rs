@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use super::guidance::FixedGuidance;
 use super::install_with;
 use super::tests::{browser, ok_result, wait_until, FakeHost, Fixture};
 use crate::plan_server::context::{BindInfo, PlanContext};
@@ -51,7 +52,7 @@ fn restart(f: &Fixture) -> Restarted {
     let ctx = Arc::new(ctx.unwrap().with_runtime(runtime.clone()));
     let host = Arc::new(FakeHost::default());
     let home = f.ctx.root().join("home");
-    install_with(&ctx, host.clone(), move |config| {
+    install_with(&ctx, host.clone(), Arc::new(FixedGuidance), move |config| {
         config.runtime = runtime;
         config.home = home;
         config.claude_bin = "/nonexistent/claude".into(); // FakeHost never runs it
@@ -59,7 +60,7 @@ fn restart(f: &Fixture) -> Restarted {
         config.identity_interval = Duration::from_millis(100);
         config.final_write_bound = Duration::from_secs(1);
     });
-    let bridge = ctx.extensions().get::<Bridge>().unwrap();
+    let bridge = ctx.services().bridge().unwrap();
     let (tx, rx) = mpsc::channel();
     bridge.on_recovered(Box::new(move |_| tx.send(()).unwrap_or_default()));
     rx.recv_timeout(Duration::from_secs(15)).expect("recovery");

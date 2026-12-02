@@ -1,6 +1,6 @@
 //! Holder confirmation of the kickoff's one creation grant.
 
-use super::dispatch::{bridge, chat_state, remember_holder, Outcome, NO_CHAT};
+use super::dispatch::{bridge, remember_holder, Outcome, NO_CHAT};
 use super::drafts;
 use super::message::checked;
 use super::{draft_cmd, lock};
@@ -14,7 +14,8 @@ use crate::plan_session::scope::{self, ArmRefusal, ArmedTarget, KickoffSize};
 
 pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name: &str) -> Outcome {
     draft_cmd::writable(ctx)?;
-    let (bridge, state) = (bridge(ctx)?, chat_state(ctx)?);
+    let bridge = bridge(ctx)?;
+    let state = ctx.services().chat_state();
     // Scope arming is a read/replace operation: serialize competing confirmations.
     let _starting = state.starting();
     ctx.require_authoring(&conn.browser, Take::HolderOnly)
@@ -22,7 +23,7 @@ pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name
     remember_holder(ctx, conn);
     let id = bridge.chat_session_id().ok_or_else(|| NO_CHAT.to_owned())?;
     let held = scope::kickoff_target(size, name).document;
-    if drafts::holder_of(ctx, &state, &held.to_string_lossy(), &id).is_some() {
+    if drafts::holder_of(ctx, state, &held.to_string_lossy(), &id).is_some() {
         return Err(format!(
             "Another unfinished kickoff already holds {}. Continue or delete it from the draft shelf first.",
             held.display()
@@ -36,7 +37,7 @@ pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name
     if let Some(view) = view {
         ctx.hub().broadcast(&PlanMessage::Kickoff(Box::new(view)));
     }
-    draft_cmd::on_confirm(ctx, &state, &id, &document);
+    draft_cmd::on_confirm(ctx, state, &id, &document);
     Ok(Vec::new())
 }
 

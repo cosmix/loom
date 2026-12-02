@@ -10,9 +10,8 @@ use tempfile::TempDir;
 use super::{PlanGuidance, SessionBriefView};
 use crate::fs::work_dir::PlanConfig;
 use crate::plan_server::chat::guidance::GuidanceProvider;
-use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::{BrowserId, PublicId};
-use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::request::{ApiRequest, ApiResponse, QueryParams};
 use crate::plan_server::routes::{BodyKind, Method, Role};
 use crate::plan_session::bridge::LaunchGuidance;
@@ -21,7 +20,6 @@ use crate::planning::checklist::Offer;
 use crate::planning::guidance::{GuidanceModels, ModelEffort, StartBlocks};
 use crate::planning::project::Project;
 use crate::planning::trace::{settle, DocRole};
-use crate::planning::watch::OwnWrites;
 use crate::user_config::UserConfig;
 use crate::web_server::http::parse_head;
 
@@ -48,7 +46,7 @@ impl Drop for HomeGuard {
 }
 
 struct Fixture {
-    ctx: PlanContext,
+    ctx: Arc<PlanContext>,
     provider: Arc<PlanGuidance>,
     session: SessionDir,
     _home: HomeGuard,
@@ -81,16 +79,9 @@ impl Fixture {
         if settled {
             settle_metaplan(&root);
         }
-        let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
-        let ctx = PlanContext::new(
-            root,
-            ReadOnly::from_problems(Vec::new()),
-            bind,
-            OwnWrites::default(),
-        )
-        .unwrap();
+        let ctx = PlanContext::for_test(&root);
         let provider = Arc::new(PlanGuidance::new(models()));
-        ctx.extensions().insert(Arc::clone(&provider));
+        ctx.services().set_guidance(Arc::clone(&provider));
         let path = temp.path().join("rendered-session");
         fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
         Self {
@@ -160,7 +151,7 @@ fn models() -> GuidanceModels {
     models
 }
 
-fn brief_response(ctx: &PlanContext, session_id: &str) -> ApiResponse {
+fn brief_response(ctx: &Arc<PlanContext>, session_id: &str) -> ApiResponse {
     let route = super::routes().pop().unwrap();
     assert_eq!(route.path, "/api/session/brief");
     assert_eq!(
@@ -301,7 +292,7 @@ fn brief_route_returns_rendered_session_brief() {
     );
 }
 
-fn assert_not_offered(ctx: &PlanContext, id: &str) {
+fn assert_not_offered(ctx: &Arc<PlanContext>, id: &str) {
     let project = ctx.project();
     let feature = project.feature("demo").unwrap();
     assert!(!feature

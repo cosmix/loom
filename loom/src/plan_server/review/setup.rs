@@ -17,7 +17,9 @@ pub(super) fn install(ctx: &Arc<PlanContext>) {
         counts: Mutex::new(open_question_counts(&ctx.project())),
         ..ReviewState::default()
     });
-    ctx.extensions().insert(Arc::clone(&state));
+    if !ctx.services().set_review(Arc::clone(&state)) {
+        return;
+    }
     follow_authoring(ctx, Arc::clone(&state));
     replay_pending(ctx, Arc::clone(&state));
     follow_counts(ctx, state);

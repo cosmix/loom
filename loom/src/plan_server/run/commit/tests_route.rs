@@ -8,7 +8,7 @@ use crate::plan_server::ids::{BrowserId, PublicId};
 use crate::plan_server::request::QueryParams;
 use crate::web_server::http::RequestHead;
 
-fn request(ctx: &PlanContext, paths: &[&str], message: &str) -> ApiResponse {
+fn request(ctx: &Arc<PlanContext>, paths: &[&str], message: &str) -> ApiResponse {
     let browser = BrowserId::mint().unwrap();
     let public_id = PublicId::mint();
     let head = RequestHead {
@@ -60,7 +60,7 @@ fn route_recomputes_current_paths_and_refuses_each_invalid_selection() {
     ] {
         assert_refusal(request(&ctx, &paths, "edit"), 400, "invalid_paths");
     }
-    assert_eq!(child::jobs(&ctx).current(), None);
+    assert_eq!(ctx.services().run_jobs().current(), None);
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn route_refuses_empty_and_oversized_messages() {
             "invalid_message",
         );
     }
-    assert_eq!(child::jobs(&ctx).current(), None);
+    assert_eq!(ctx.services().run_jobs().current(), None);
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn route_refuses_a_concurrent_job() {
     let repo = Repo::new();
     repo.put("doc/a.md", "changed\n");
     let ctx = repo.context(false);
-    let _guard = child::jobs(&ctx).begin(RunJob::Start).unwrap();
+    let _guard = ctx.services().run_jobs().begin(RunJob::Start).unwrap();
     assert_refusal(request(&ctx, &["doc/a.md"], "edit"), 409, "busy");
     assert_eq!(repo.git_text(&["diff", "--cached", "--name-only"]), "");
 }
@@ -143,7 +143,7 @@ fn route_refuses_a_nul_in_the_message() {
         400,
         "invalid_message",
     );
-    assert_eq!(child::jobs(&ctx).current(), None);
+    assert_eq!(ctx.services().run_jobs().current(), None);
     assert_eq!(repo.git_text(&["diff", "--cached", "--name-only"]), "");
 }
 

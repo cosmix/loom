@@ -90,7 +90,7 @@ pub(crate) fn state_view(ctx: &PlanContext) -> anyhow::Result<RunStateView> {
         finish_abandon,
         dashboard_url: super::dashboard::current_url(ctx)
             .map(|url| super::dashboard_parse::strip_token(&url)),
-        busy: super::child::jobs(ctx).current(),
+        busy: ctx.services().run_jobs().current(),
     })
 }
 

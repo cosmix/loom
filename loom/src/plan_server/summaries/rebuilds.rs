@@ -1,4 +1,4 @@
-//! The `Rebuilds` facade held in `ctx.extensions()`: the scheduler and attribution behind one
+//! The `Rebuilds` service: the scheduler and attribution behind one
 //! lock each, fed by the summary engine, the session bridge and a 5 s tick.
 //!
 //! Concurrency: every scheduler call runs under the state lock against a recording spawner,
@@ -143,7 +143,7 @@ struct Env {
 impl Env {
     fn bridge(&self) -> Option<Arc<Bridge>> {
         let fixed = self.bridge.clone();
-        fixed.or_else(|| self.ctx.upgrade()?.extensions().get::<Bridge>())
+        fixed.or_else(|| self.ctx.upgrade()?.services().bridge())
     }
 }
 
@@ -171,8 +171,8 @@ impl Rebuilds {
             Vec::new()
         });
         let mut attribution = Attribution::new(runtime.clone());
-        if let Some(bridge) = ctx.extensions().get::<Bridge>() {
-            attribution = attribution.with_sink(bridge);
+        if let Some(bridge) = ctx.services().bridge() {
+            attribution = attribution.with_sink(move |turn, ids| bridge.set_rebuilding(turn, ids));
         }
         let hub = Arc::downgrade(ctx);
         let broadcast: Broadcast = Arc::new(move |message: &PlanMessage| {

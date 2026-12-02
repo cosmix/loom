@@ -118,12 +118,8 @@ impl WebFetchSettings {
 /// The installed settings, loading them on the first call (the chat's install, before the
 /// bridge exists).
 pub fn settings(ctx: &PlanContext) -> Arc<WebFetchSettings> {
-    if let Some(settings) = ctx.extensions().get::<WebFetchSettings>() {
-        return settings;
-    }
-    let settings = Arc::new(WebFetchSettings::load(ctx.runtime().clone()));
-    ctx.extensions().insert(Arc::clone(&settings));
-    settings
+    ctx.services()
+        .web_fetch_or_init(|| Arc::new(WebFetchSettings::load(ctx.runtime().clone())))
 }
 
 /// The cell the bridge reads at each `WebFetch` request.

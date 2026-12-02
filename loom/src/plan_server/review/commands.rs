@@ -109,8 +109,8 @@ fn answer(
 }
 
 fn review_state(ctx: &PlanContext) -> Result<Arc<ReviewState>, String> {
-    ctx.extensions()
-        .get::<ReviewState>()
+    ctx.services()
+        .review()
         .ok_or_else(|| "Review suggestions are unavailable".to_owned())
 }
 

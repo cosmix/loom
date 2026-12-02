@@ -6,7 +6,6 @@ use crate::plan_server::context::PlanContext;
 use crate::plan_session::attachments::{
     format_message, resolve_input, without_file_paths, Attachment, AttachmentInput, MAX_ATTACHMENTS,
 };
-use crate::plan_session::bridge::Bridge;
 use crate::plan_session::commands::CommandTable;
 use crate::plan_session::input::{
     check_alone, check_delivered, check_send, sanitize, InputRefusal,
@@ -21,7 +20,7 @@ pub(super) struct Message {
 /// The chat session's command table now; a send with no chat session yet starts one, whose
 /// list is still loading.
 fn chat_table(ctx: &PlanContext) -> Arc<CommandTable> {
-    let bridge = ctx.extensions().get::<Bridge>();
+    let bridge = ctx.services().bridge();
     let cell = bridge.and_then(|bridge| bridge.command_cell(&bridge.chat_session_id()?));
     let table = cell.map(|cell| Arc::clone(&cell.read().unwrap_or_else(PoisonError::into_inner)));
     table.unwrap_or_else(|| Arc::new(CommandTable::loading()))

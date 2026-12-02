@@ -3,7 +3,7 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{mpsc, Arc, Weak};
+use std::sync::{mpsc, Arc};
 use std::thread;
 
 use super::child::{self, JobGuard};
@@ -15,11 +15,6 @@ use crate::plan_server::shutdown::ShutdownHook;
 use crate::plan_server::wire::run::{
     OutputStream, RunJob, RunStartRequest, RunStateView, WorkspaceState,
 };
-
-/// Give borrowed HTTP requests an owned context for their worker thread.
-pub(crate) fn install(ctx: &Arc<PlanContext>) {
-    ctx.extensions().insert(Arc::new(Arc::downgrade(ctx)));
-}
 
 /// The commands an admitted start runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +80,10 @@ fn accept_start(req: &ApiRequest<'_>) -> Result<(), ApiResponse> {
         ));
     }
     let request: RunStartRequest = req.json()?;
-    let guard = child::jobs(req.ctx)
+    let guard = req
+        .ctx
+        .services()
+        .run_jobs()
         .begin(RunJob::Start)
         .ok_or_else(|| ApiResponse::error(409, "busy", "another run job is in progress"))?;
     let state = super::state::state_view(req.ctx)
@@ -100,15 +98,9 @@ fn accept_start(req: &ApiRequest<'_>) -> Result<(), ApiResponse> {
         };
         ApiResponse::error(409, code, message)
     })?;
-    let ctx = req
-        .ctx
-        .extensions()
-        .get::<Weak<PlanContext>>()
-        .and_then(|weak| weak.upgrade())
-        .ok_or_else(|| ApiResponse::error(500, "internal", "run start is not installed"))?;
     let loom_bin = std::env::current_exe()
         .map_err(|error| ApiResponse::error(500, "internal", &error.to_string()))?;
-    spawn_start(ctx, guard, loom_bin, request, steps)
+    spawn_start(Arc::clone(req.ctx), guard, loom_bin, request, steps)
 }
 
 fn spawn_start(

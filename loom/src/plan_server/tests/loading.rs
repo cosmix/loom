@@ -15,7 +15,6 @@ use super::support::{
     bootstrap, connect_ws_at, get, host, json_body, options, project, request, send, skip, status,
     WAIT,
 };
-use crate::plan_server::files::texts::TextStore;
 use crate::plan_server::loading::Install;
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::{routes, start_owned, Launch, RunningServer};
@@ -264,7 +263,7 @@ fn an_edit_during_the_load_reaches_the_project_and_the_texts() {
             .docs
             .get(rel)
             .map(|doc| doc.title.clone());
-        let texts = server.ctx.extensions().get::<TextStore>().expect("texts");
+        let texts = server.ctx.services().text_store().expect("texts");
         let text = texts.current(rel).expect("a text");
         if title.as_deref() == Some("Edited while loading") && text.text.as_ref() == edited {
             break;

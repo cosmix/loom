@@ -6,16 +6,14 @@ use std::sync::{mpsc, Arc};
 use std::time::SystemTime;
 
 use super::commands::dispatch;
-use super::state::ReviewState;
 use crate::plan_server::authoring::{AuthoringEvent, FreeReason, Take};
-use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::{BrowserId, ConnCtx};
-use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::review::{
     ReviewCommand, ReviewMessage, SuggestedPassageWire, SuggestionStatus,
 };
-use crate::planning::watch::{Batch, OwnWrites};
+use crate::planning::watch::Batch;
 
 const SECTION: &str = "doc/product/demo/section_01.md";
 
@@ -39,16 +37,7 @@ impl Fixture {
         std::fs::create_dir_all(dir.path().join("doc/product/demo")).unwrap();
         std::fs::write(dir.path().join("doc/product/demo/index.md"), "# Demo\n").unwrap();
         std::fs::write(dir.path().join(SECTION), "# Goals\n\n## Open questions\n").unwrap();
-        let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
-        let ctx = Arc::new(
-            PlanContext::new(
-                dir.path().to_path_buf(),
-                ReadOnly::from_problems(vec![]),
-                bind,
-                OwnWrites::default(),
-            )
-            .unwrap(),
-        );
+        let ctx = PlanContext::for_test(dir.path());
         let weak = Arc::downgrade(&ctx);
         ctx.authoring().subscribe(Box::new(move |event| {
             if let Some(ctx) = weak.upgrade() {
@@ -278,7 +267,7 @@ fn new_holder_drops_a_card_sent_while_authoring_changed_hands() {
     assert_holder_sees_card_then_drop(to_holder);
     assert_sender_sees_sent_then_dropped(to_sender);
     assert!(to_bystander.is_empty());
-    let state = f.ctx.extensions().get::<ReviewState>().unwrap();
+    let state = f.ctx.services().review().unwrap();
     assert_eq!(state.suggestions.lock().unwrap().pending(), 0);
     assert!(state.senders.lock().unwrap().is_empty());
 }
@@ -313,4 +302,12 @@ fn a_sender_who_becomes_the_holder_is_told_once() {
     let to_sender = sender.raw();
     assert_no_cookies(&to_sender, &[&holder, &sender]);
     assert_eq!(parse(&to_sender), vec![dropped("sg-1")]);
+}
+
+#[test]
+fn a_refused_install_registers_no_batch_hook() {
+    let f = Fixture::new();
+    let hooks = f.ctx.batch_hooks().len();
+    super::setup::install(&f.ctx);
+    assert_eq!(f.ctx.batch_hooks().len(), hooks);
 }

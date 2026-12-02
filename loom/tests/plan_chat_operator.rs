@@ -10,7 +10,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
-use loom::plan_server::files::texts::{TextStore, TurnId};
+use loom::plan_server::files::texts::TurnId;
 use loom::plan_server::ids::PublicId;
 use loom::plan_server::wire::chat::{ChatCommand, ChatFrame};
 use loom::plan_server::wire::message::PlanMessage;
@@ -56,8 +56,8 @@ fn operator() -> Result<()> {
     create_runtime_dir(server.ctx.runtime())?;
     let bridge = server
         .ctx
-        .extensions()
-        .get::<Bridge>()
+        .services()
+        .bridge()
         .context("bridge not installed")?;
     let (tx, rx) = mpsc::channel();
     bridge.on_recovered(Box::new(move |_| {
@@ -238,8 +238,8 @@ fn turn_start_text(server: &RunningServer, session: &str, turn: &Turn) -> Result
         .context("the turn did not change the requested source file")?;
     let store = server
         .ctx
-        .extensions()
-        .get::<TextStore>()
+        .services()
+        .text_store()
         .context("text store not installed")?;
     let pin = store
         .turn_pin(

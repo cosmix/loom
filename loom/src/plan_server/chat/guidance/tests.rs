@@ -2,26 +2,17 @@
 
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
+use std::sync::Arc;
 
 use tempfile::TempDir;
 
 use super::*;
-use crate::plan_server::context::BindInfo;
-use crate::plan_server::prereq::ReadOnly;
-use crate::planning::watch::OwnWrites;
 
-fn fixture() -> (TempDir, PlanContext, SessionDir) {
+fn fixture() -> (TempDir, Arc<PlanContext>, SessionDir) {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir_all(root.path().join("doc/product/demo")).unwrap();
     fs::write(root.path().join("doc/product/demo/index.md"), "# Demo\n").unwrap();
-    let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
-    let ctx = PlanContext::new(
-        root.path().to_path_buf(),
-        ReadOnly::from_problems(Vec::new()),
-        bind,
-        OwnWrites::default(),
-    )
-    .unwrap();
+    let ctx = PlanContext::for_test(root.path());
     let dir = SessionDir::new(root.path().join("session"));
     safe_create_dir_all_in_workdir(
         safe_open_dirfd(root.path()).unwrap().as_raw_fd(),
@@ -107,70 +98,6 @@ fn writes_private_brief_and_minimal_plugin_with_fixed_launch_settings() {
 }
 
 #[test]
-fn checklist_guidance_refuses_an_offer_the_checklist_does_not_offer() {
-    let (_root, ctx, dir) = fixture();
-    let error = ChecklistGuidance
-        .authoring(&ctx, &dir, Some("offer-id"), None, None)
-        .unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "the step \"offer-id\" is not offered now"
-    );
-    assert!(!dir.brief().exists());
-    let guidance = ChecklistGuidance
-        .authoring(&ctx, &dir, None, None, None)
-        .unwrap();
-    assert_eq!(
-        guidance.opening_message,
-        "Start a planning session for feature \"demo\"."
-    );
-}
-
-#[test]
-fn kickoff_ids_are_offered_without_a_matching_checklist_or_feature() {
-    let temp = tempfile::tempdir().unwrap();
-    fs::create_dir(temp.path().join("doc")).unwrap();
-    let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
-    let ctx = PlanContext::new(
-        temp.path().to_path_buf(),
-        ReadOnly::from_problems(Vec::new()),
-        bind,
-        OwnWrites::default(),
-    )
-    .unwrap();
-    for id in ["kickoff", "kickoff-small"] {
-        for feature in [None, Some("absent")] {
-            assert!(offered(&ctx, id, feature), "{id}: {feature:?}");
-        }
-    }
-    assert!(!offered(&ctx, "unknown", None));
-}
-
-#[test]
-fn plan_follow_ups_is_offered_for_a_feature_with_a_metaplan_that_is_not_done() {
-    let temp = tempfile::tempdir().unwrap();
-    let plans = temp.path().join("doc/plans/demo");
-    fs::create_dir_all(&plans).unwrap();
-    fs::write(
-        plans.join("index.md"),
-        "# Metaplan\n\n## 1. One (`PLAN-one.md`)\n",
-    )
-    .unwrap();
-    fs::write(plans.join("PLAN-one.md"), "# Plan: one\n").unwrap();
-    let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
-    let ctx = PlanContext::new(
-        temp.path().to_path_buf(),
-        ReadOnly::from_problems(Vec::new()),
-        bind,
-        OwnWrites::default(),
-    )
-    .unwrap();
-    assert!(offered(&ctx, "plan-follow-ups", Some("demo")));
-    assert!(!offered(&ctx, "plan-follow-ups", Some("absent")));
-    assert!(!offered(&ctx, "plan-follow-ups", None));
-}
-
-#[test]
 fn refuses_a_symlinked_plugin_directory() {
     let (_root, ctx, dir) = fixture();
     let outside = tempfile::tempdir().unwrap();
@@ -179,17 +106,6 @@ fn refuses_a_symlinked_plugin_directory() {
         .authoring(&ctx, &dir, None, None, None)
         .is_err());
     assert!(!outside.path().join(".claude-plugin").exists());
-}
-
-#[test]
-fn slot_replaces_provider_without_invalidating_an_existing_snapshot() {
-    let initial: Arc<dyn GuidanceProvider> = Arc::new(FixedGuidance);
-    let replacement: Arc<dyn GuidanceProvider> = Arc::new(FixedGuidance);
-    let slot = GuidanceSlot::new(Arc::clone(&initial));
-    let snapshot = slot.get();
-    slot.set(Arc::clone(&replacement));
-    assert!(Arc::ptr_eq(&snapshot, &initial));
-    assert!(Arc::ptr_eq(&slot.get(), &replacement));
 }
 
 #[test]
@@ -218,7 +134,7 @@ fn an_offer_shared_by_two_features_asks_the_session_to_select() {
     };
     ctx.project_mut().refresh(&batch).unwrap();
 
-    ChecklistGuidance
+    FixedGuidance
         .authoring(&ctx, &dir, Some("start-metaplan"), None, None)
         .unwrap();
 
@@ -271,36 +187,4 @@ fn an_explicit_feature_resolves_a_shared_offer_in_the_fixed_provider() {
     let brief = fs::read_to_string(dir.brief()).unwrap();
     assert!(brief.contains("Feature \"other\""));
     assert!(!brief.contains("Feature \"demo\""));
-}
-
-#[test]
-fn checklist_provider_refuses_an_offer_from_another_feature() {
-    let (root, ctx, dir) = fixture();
-    fs::create_dir_all(root.path().join("doc/plans/other")).unwrap();
-    fs::write(root.path().join("doc/plans/other/index.md"), "# Metaplan\n").unwrap();
-    let batch = crate::planning::watch::Batch {
-        added: vec!["doc/plans/other/index.md".into()],
-        ..Default::default()
-    };
-    ctx.project_mut().refresh(&batch).unwrap();
-    {
-        let mut project = ctx.project_mut();
-        let other = project
-            .features
-            .iter_mut()
-            .find(|f| f.name == "other")
-            .unwrap();
-        other.checklist.primary = None;
-        other.checklist.secondary.clear();
-    }
-
-    let error = ChecklistGuidance
-        .authoring(&ctx, &dir, Some("start-metaplan"), None, Some("other"))
-        .unwrap_err();
-
-    assert_eq!(
-        error.to_string(),
-        "the step \"start-metaplan\" is not offered now"
-    );
-    assert!(!dir.brief().exists());
 }

@@ -120,10 +120,9 @@ fn token_on_other_path_sets_no_cookie() {
     let _ = server.stop();
 }
 
-/// `install_all` must run `chat::install` before `guidance::install`: guidance looks up the
-/// chat module's slot and, finding none, installs nothing, which makes the brief route answer
-/// 500 `internal` for every id. An unknown id answering 404 `unknown_session` proves the
-/// provider reached the context extensions.
+/// `chat::install` builds the guidance provider and sets it in the context's services before
+/// the brief route can answer: an unknown id answering 404 `unknown_session` proves the
+/// provider is there, where a missing one answers 500 `internal`.
 #[test]
 fn brief_route_has_its_provider_after_the_real_install_order() {
     if skip_without_loopback("brief_route_has_its_provider_after_the_real_install_order") {

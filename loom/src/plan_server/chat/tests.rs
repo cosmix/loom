@@ -8,9 +8,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Value};
 
-use super::guidance::{FixedGuidance, GuidanceProvider, GuidanceSlot};
+use super::guidance::{FixedGuidance, GuidanceProvider};
 use super::install_with;
-use super::lease::AuthoringLeases;
 use crate::plan_server::authoring::{Take, GRACE};
 use crate::plan_server::context::{BindInfo, PlanContext};
 use crate::plan_server::ids::{BrowserId, ConnCtx};
@@ -118,7 +117,7 @@ impl Fixture {
         let ctx = PlanContext::new(root.clone(), read_only, bind, OwnWrites::default());
         let ctx = ctx.unwrap().with_runtime(runtime.clone());
         let (ctx, host) = (Arc::new(ctx), Arc::new(FakeHost::default()));
-        install_with(&ctx, host.clone(), move |config| {
+        install_with(&ctx, host.clone(), Arc::new(FixedGuidance), move |config| {
             config.runtime = runtime;
             config.home = root.join("home");
             config.claude_bin = "/nonexistent/claude".into(); // FakeHost never runs it
@@ -126,7 +125,7 @@ impl Fixture {
             config.identity_interval = Duration::from_millis(100);
             config.final_write_bound = Duration::from_secs(5);
         });
-        let bridge = ctx.extensions().get::<Bridge>().unwrap();
+        let bridge = ctx.services().bridge().unwrap();
         let events: Arc<Mutex<Vec<BridgeEvent>>> = Arc::default();
         let seen = events.clone();
         bridge.subscribe(Box::new(move |event| {
@@ -226,8 +225,14 @@ impl Fixture {
 
     /// Wait for the closing message, then run its turn to the Stop that ends the chat.
     pub(super) fn finish_final_write(&self, s: &LaunchSpec) {
-        let closing = self.ctx.extensions().get::<GuidanceSlot>().unwrap();
-        let closing = closing.get().closing_message();
+        let closing = self
+            .ctx
+            .services()
+            .chat_state()
+            .guidance
+            .get()
+            .unwrap()
+            .closing_message();
         let pasted = || self.host.delivered_to(&s.socket).contains(&closing);
         wait_until("the closing message", pasted);
         self.spool(s, "UserPromptSubmit", json!({"prompt": closing}));
@@ -295,6 +300,32 @@ fn queues(frames: &[Value]) -> Vec<Value> {
 }
 
 #[test]
+fn a_second_install_keeps_the_first_bridge_and_shutdown_hook() {
+    let f = Fixture::new(false);
+    let first = f.ctx.services().bridge().unwrap();
+
+    assert!(!install_with(
+        &f.ctx,
+        Arc::new(FakeHost::default()),
+        Arc::new(FixedGuidance),
+        |_| {},
+    ));
+
+    let installed = f.ctx.services().bridge().unwrap();
+    assert!(Arc::ptr_eq(&installed, &first));
+
+    let (tx, rx) = mpsc::channel();
+    let drains = f.ctx.shutdown().begin(move |message| {
+        if let Some(hooks) = message.strip_prefix("waiting on: ") {
+            let chat_hooks = hooks.split(", ").filter(|name| *name == "chat sessions");
+            tx.send(chat_hooks.count()).unwrap();
+        }
+    });
+    drains.join().unwrap();
+    assert_eq!(rx.try_recv().unwrap(), 1);
+}
+
+#[test]
 fn queued_texts_reach_only_the_holders_tabs() {
     let f = Fixture::new(false);
     let (holder, other) = (browser(), browser());
@@ -359,7 +390,7 @@ fn a_failed_chat_releases_authoring_unless_a_lease_holds_it() {
     };
     fail(1);
     assert_eq!(f.ctx.authoring().holder(), None, "kept authoring");
-    let leases = f.ctx.extensions().get::<AuthoringLeases>().unwrap();
+    let leases = f.ctx.services().leases();
     let lease = leases.hold();
     fail(2);
     let held = f.ctx.authoring().is_holder(&holder);

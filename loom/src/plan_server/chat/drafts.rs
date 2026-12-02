@@ -35,7 +35,6 @@ use crate::plan_server::uploads;
 use crate::plan_server::wire::kickoff::{KickoffDraftView, KickoffShape};
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_session::attachments::{AttachmentInput, MAX_ATTACHMENTS};
-use crate::plan_session::bridge::Bridge;
 use crate::plan_session::scope::KickoffSize;
 use crate::planning::paths::check_relpath_syntax;
 
@@ -319,7 +318,7 @@ pub(super) fn holder_of(
 
 /// The session that is the running chat, if any.
 pub(super) fn running(ctx: &PlanContext) -> Option<String> {
-    ctx.extensions().get::<Bridge>()?.chat_session_id()
+    ctx.services().bridge()?.chat_session_id()
 }
 
 /// Every draft that has not landed, newest first.

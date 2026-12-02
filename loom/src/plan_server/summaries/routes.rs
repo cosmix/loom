@@ -77,8 +77,8 @@ pub fn routes() -> Vec<RouteSpec> {
 
 fn state(req: &ApiRequest<'_>) -> Result<Arc<Rebuilds>, ApiResponse> {
     req.ctx
-        .extensions()
-        .get::<Rebuilds>()
+        .services()
+        .rebuilds()
         .ok_or_else(|| ApiResponse::error(500, "internal", "summary rebuilds are unavailable"))
 }
 

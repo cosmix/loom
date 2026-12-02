@@ -3,11 +3,9 @@
 use super::commands::*;
 use super::state::ReviewState;
 use crate::plan_server::authoring::{FreeReason, Take};
-use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::{BrowserId, ConnCtx};
-use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::wire::review::{ReviewCommand, SuggestedPassageWire, SuggestionActionWire};
-use crate::planning::watch::OwnWrites;
 use serde_json::{json, Value};
 use std::sync::{mpsc, Arc};
 use std::time::SystemTime;
@@ -30,14 +28,7 @@ impl Fixture {
         // On disk, but discovery skips dot-names, so no suggestion may name it.
         std::fs::create_dir_all(dir.path().join("doc/.hidden")).unwrap();
         std::fs::write(dir.path().join("doc/.hidden/x.md"), "# Hidden\n").unwrap();
-        let bind = BindInfo::new("127.0.0.1:7272".parse().unwrap(), &"ab".repeat(32));
-        let ctx = PlanContext::new(
-            dir.path().to_path_buf(),
-            ReadOnly::from_problems(vec![]),
-            bind,
-            OwnWrites::default(),
-        );
-        let ctx = Arc::new(ctx.unwrap());
+        let ctx = PlanContext::for_test(dir.path());
         super::setup::install(&ctx);
         Self { _dir: dir, ctx }
     }
@@ -63,7 +54,7 @@ impl Fixture {
     }
 
     fn state(&self) -> Arc<ReviewState> {
-        self.ctx.extensions().get::<ReviewState>().unwrap()
+        self.ctx.services().review().unwrap()
     }
 }
 

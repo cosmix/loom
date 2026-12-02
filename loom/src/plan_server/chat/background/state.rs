@@ -14,7 +14,7 @@ pub(super) type Emit<'a> = &'a dyn Fn(&PlanMessage);
 type Passes = Vec<(String, Vec<AgentFlow>)>;
 
 #[derive(Default)]
-pub(super) struct Board {
+pub(in crate::plan_server) struct Board {
     inner: Mutex<Inner>,
 }
 

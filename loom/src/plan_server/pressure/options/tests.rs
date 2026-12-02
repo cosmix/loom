@@ -1,7 +1,6 @@
 use super::*;
 
 use std::fs;
-use std::sync::Arc;
 
 use crate::plan_server::authoring::Take;
 use crate::plan_server::context::BindInfo;
@@ -70,8 +69,10 @@ fn context(read_only: bool) -> (TempDir, PlanContext, BrowserId) {
         OwnWrites::default(),
     )
     .unwrap();
-    ctx.extensions()
-        .insert(Arc::new(PressureRunning(AtomicBool::new(true))));
+    ctx.services()
+        .pressure_running()
+        .0
+        .store(true, Ordering::SeqCst);
     let browser = BrowserId::parse(&"a".repeat(32)).unwrap();
     (temp, ctx, browser)
 }
@@ -142,9 +143,8 @@ fn running_disables_the_holder() {
 #[serial_test::serial]
 fn available_with_free_authoring_or_the_requesters_lease() {
     let (_temp, ctx, browser) = context(false);
-    ctx.extensions()
-        .get::<PressureRunning>()
-        .unwrap()
+    ctx.services()
+        .pressure_running()
         .0
         .store(false, Ordering::SeqCst);
     for held in [false, true] {

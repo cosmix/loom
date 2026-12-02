@@ -1,7 +1,7 @@
 //! Commit exactly the selected documentation changes, with the user's hooks and signing.
 
 use std::path::Path;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 use std::thread;
 
 use anyhow::{ensure, Context, Result};
@@ -14,15 +14,6 @@ use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::run::{ChangedPath, CommitRequest, OutputStream, RunJob};
 
 use super::child;
-
-struct CommitContext(Weak<PlanContext>);
-
-/// Install the weak handle used to move an admitted commit onto its worker thread.
-pub(super) fn install(ctx: &Arc<PlanContext>) {
-    child::install_jobs(ctx);
-    ctx.extensions()
-        .insert(Arc::new(CommitContext(Arc::downgrade(ctx))));
-}
 
 fn valid_paths(paths: &[String], current: &[ChangedPath]) -> bool {
     // An empty pathspec would give commit access to unrelated staged changes.
@@ -143,18 +134,10 @@ pub(super) fn post_commit(req: &ApiRequest<'_>) -> ApiResponse {
     if !valid_paths(&body.paths, &current) {
         return ApiResponse::error(400, "invalid_paths", "select current changes under doc/");
     }
-    let Some(guard) = child::jobs(req.ctx).begin(RunJob::Commit) else {
+    let Some(guard) = req.ctx.services().run_jobs().begin(RunJob::Commit) else {
         return ApiResponse::error(409, "busy", "another run job is active");
     };
-    let ctx = req
-        .ctx
-        .extensions()
-        .get::<CommitContext>()
-        .and_then(|ctx| ctx.0.upgrade());
-    let Some(ctx) = ctx else {
-        return ApiResponse::error(500, "internal", "the commit worker is unavailable");
-    };
-    spawn_commit(ctx, body, guard)
+    spawn_commit(Arc::clone(req.ctx), body, guard)
 }
 
 fn spawn_commit(ctx: Arc<PlanContext>, body: CommitRequest, guard: child::JobGuard) -> ApiResponse {

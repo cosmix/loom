@@ -1,6 +1,5 @@
 //! Concept projections of the rebuild scheduler's reasons, progress and estimates.
 
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,8 +7,7 @@ use super::fixtures::{self as fx, Fixture};
 use super::page::{load_page, PageContext, PageKey, Scope};
 use super::routes::page_context;
 use super::state::out_of_date_reason;
-use crate::plan_server::context::{BindInfo, PlanContext};
-use crate::plan_server::prereq::ReadOnly;
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::summaries::rebuilds::Rebuilds;
 use crate::plan_server::summaries::scheduler::SessionSpawner;
 use crate::plan_server::wire::concept::{EmptyKind, OutOfDate, OutOfDateReason, Progress};
@@ -19,7 +17,6 @@ use crate::plan_session::tmux_host::TmuxHost;
 use crate::planning::summary::cost::Trigger;
 use crate::planning::summary::engine::EngineUpdate;
 use crate::planning::summary::evaluate::{evaluate, Evaluation, SummaryState};
-use crate::planning::watch::OwnWrites;
 
 const SESSION: &str = "concept-rebuild";
 
@@ -228,16 +225,9 @@ fn a_never_built_project_shows_an_estimate_without_running_progress() {
 #[test]
 fn route_page_context_uses_the_installed_rebuilds() {
     let fixture = fx::two_sections();
-    let local = SocketAddr::from(([127, 0, 0, 1], 0));
-    let server = PlanContext::new(
-        fixture.root.clone(),
-        ReadOnly::from_problems(Vec::new()),
-        BindInfo::new(local, "t"),
-        OwnWrites::default(),
-    )
-    .expect("server context");
+    let server = PlanContext::for_test(&fixture.root);
     let rebuilds = context().rebuilds.unwrap();
-    server.extensions().insert(rebuilds.clone());
+    server.services().set_rebuilds(Arc::clone(&rebuilds));
 
     let page = page_context(&server);
 

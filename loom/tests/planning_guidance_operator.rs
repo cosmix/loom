@@ -211,8 +211,8 @@ fn check_cookies(cookies: &[String], port: u16) -> Result<()> {
 fn exercise(running: &RunningServer, offer: Offer, skill: &str, target: &Path) -> Result<()> {
     let bridge = running
         .ctx
-        .extensions()
-        .get::<Bridge>()
+        .services()
+        .bridge()
         .context("bridge not installed")?;
     let (tx, rx) = mpsc::channel();
     bridge.on_recovered(Box::new(move |_| {

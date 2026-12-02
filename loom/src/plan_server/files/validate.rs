@@ -187,7 +187,7 @@ impl CachedValidation {
     }
 }
 
-/// Every unlocked `PLAN-*.md` file's validation by repo-relative path, in `ctx.extensions()`.
+/// Every unlocked `PLAN-*.md` file's validation by repo-relative path.
 #[derive(Debug, Default)]
 pub struct ValidationCache(Mutex<HashMap<PathBuf, CachedValidation>>);
 
@@ -195,6 +195,11 @@ impl ValidationCache {
     /// Seed the cache with already computed validation results.
     pub fn new(entries: HashMap<PathBuf, CachedValidation>) -> ValidationCache {
         ValidationCache(Mutex::new(entries))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn extend(&self, entries: HashMap<PathBuf, CachedValidation>) {
+        self.lock().extend(entries);
     }
 
     /// The cached validation of `rel`; `None` for a locked plan or a file that is no plan.

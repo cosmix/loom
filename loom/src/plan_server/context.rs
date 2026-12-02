@@ -9,12 +9,11 @@ use std::time::SystemTime;
 use anyhow::Result;
 
 use super::authoring::{Authoring, Refusal, Take};
-use super::concept::engine::ConceptState;
-use super::extensions::Extensions;
 use super::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use super::loading::Loading;
 use super::prereq::ReadOnly;
 use super::presence::Presence;
+use super::services::Services;
 use super::shutdown::Shutdown;
 use super::wire::checklist::ProjectChecklistView;
 use super::wire::message::{Hello, PlanMessage};
@@ -89,7 +88,7 @@ pub struct PlanContext {
     bind: BindInfo,
     own_writes: OwnWrites,
     batch_hooks: RwLock<Vec<BatchHook>>,
-    extensions: Extensions,
+    services: Services,
     next_conn: AtomicU64,
 }
 
@@ -125,7 +124,7 @@ impl PlanContext {
             bind,
             own_writes,
             batch_hooks: RwLock::new(Vec::new()),
-            extensions: Extensions::default(),
+            services: Services::new(),
             next_conn: AtomicU64::new(1),
         })
     }
@@ -263,8 +262,8 @@ impl PlanContext {
         &self.own_writes
     }
 
-    pub fn extensions(&self) -> &Extensions {
-        &self.extensions
+    pub fn services(&self) -> &Services {
+        &self.services
     }
 
     pub(crate) fn own_worker(
@@ -369,7 +368,7 @@ impl PlanContext {
     /// latest evaluation (all false while no engine is installed).
     pub(crate) fn checklist_of(&self, project: &Project) -> ProjectChecklistView {
         let view = ProjectChecklistView::from(project);
-        match self.extensions().get::<ConceptState>() {
+        match self.services().concept() {
             Some(state) => view.with_summaries(&state.latest()),
             None => view,
         }

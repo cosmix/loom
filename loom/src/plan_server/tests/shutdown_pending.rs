@@ -18,7 +18,7 @@ struct Paused {
 }
 
 fn update(request: &ApiRequest<'_>) -> ApiResponse {
-    let paused = request.ctx.extensions().get::<Paused>().unwrap();
+    let paused = request.ctx.services().kept::<Paused>().unwrap();
     paused.entered.send(()).unwrap();
     paused
         .release
@@ -51,7 +51,7 @@ fn serve_paused(
     let server = crate::plan_server::start_with_routes(support::options(project), routes).unwrap();
     let (entered, admitted) = mpsc::channel();
     let (release, wait) = mpsc::channel();
-    server.ctx.extensions().insert(Arc::new(Paused {
+    server.ctx.services().keep(Arc::new(Paused {
         entered,
         release: Mutex::new(wait),
     }));
@@ -234,7 +234,7 @@ fn context_disposal_runs_under_the_bounded_cleanup_owner() {
     let lock_path = retain_singleton(&server, &project);
     let (entered_tx, entered) = mpsc::channel();
     let (release, wait) = mpsc::channel();
-    server.ctx.extensions().insert(Arc::new(BlockingDrop {
+    server.ctx.services().keep(Arc::new(BlockingDrop {
         entered: entered_tx,
         release: Mutex::new(wait),
     }));

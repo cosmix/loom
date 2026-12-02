@@ -12,9 +12,7 @@ use crate::plan_server::files::doc::{
     checked_path, doc_view, DONE_NOTICE, KNOWLEDGE_NOTICE, MAX_EDIT_BYTES, RUNNING_NOTICE,
 };
 use crate::plan_server::files::texts::TextStore;
-use crate::plan_server::files::validate::{
-    validate_plan, CachedValidation, PlanInputs, ValidationCache,
-};
+use crate::plan_server::files::validate::{validate_plan, CachedValidation, PlanInputs};
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::wire::files::{
     DocView, EntryKind, LockKind, MetadataView, ValidationView, ValidationWarnings,
@@ -54,7 +52,7 @@ pub(super) fn context(dir: &TempDir) -> PlanContext {
         let project = ctx.project();
         TextStore::load(ctx.root(), &project).expect("text store")
     };
-    ctx.extensions().insert(Arc::new(store));
+    ctx.services().set_text_store(Arc::new(store));
     ctx
 }
 
@@ -171,8 +169,7 @@ fn a_plan_answers_its_plan_view() {
         inputs: PlanInputs::default(),
     };
     let cache = HashMap::from([(PathBuf::from("doc/plans/PLAN-x.md"), entry)]);
-    ctx.extensions()
-        .insert(Arc::new(ValidationCache::new(cache)));
+    ctx.services().validation().extend(cache);
     let doc = view(&ctx, "plans/PLAN-x.md");
     assert_eq!(doc.kind, EntryKind::Plan);
     assert!(doc.editable);
@@ -199,8 +196,7 @@ fn a_plan_the_cache_lacks_is_validated_on_request_unless_locked() {
         ("doc/plans/DONE-PLAN-old.md", PLAN),
     ]);
     let ctx = context(&dir);
-    let cache = Arc::new(ValidationCache::default());
-    ctx.extensions().insert(Arc::clone(&cache));
+    let cache = Arc::clone(ctx.services().validation());
     let rel = Path::new("doc/plans/PLAN-x.md");
     let plan = view(&ctx, "plans/PLAN-x.md").plan.expect("a plan view");
     assert_eq!(plan.validation, Some(validate_plan(dir.path(), rel, PLAN)));

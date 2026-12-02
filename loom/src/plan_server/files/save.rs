@@ -7,7 +7,6 @@
 use std::path::Path;
 
 use super::doc::{editable, lock_view, MAX_EDIT_BYTES};
-use super::texts::TextStore;
 use super::validate::{is_plan_file, validate_plan};
 use crate::fs::safe_replace::replace_no_follow;
 use crate::plan_server::authoring::{Refusal, Take};
@@ -99,7 +98,7 @@ pub fn save_document(
         .map_err(SaveRefusal::Authoring)?;
     replace_no_follow(root, &rel, req.text.as_bytes())
         .map_err(|error| SaveRefusal::Io(format!("{error:#}")))?;
-    if let Some(texts) = ctx.extensions().get::<TextStore>() {
+    if let Some(texts) = ctx.services().text_store() {
         texts.refresh_path(root, &rel);
     }
     Ok(SaveOutcome::Saved {

@@ -1,15 +1,11 @@
 //! The summaries shutdown hook: the drain stops the jobs and waits, the abort ends that wait.
 
-use std::path::Path;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Condvar, Mutex};
 
 use super::scheduler::SessionSpawner;
 use super::*;
-use crate::plan_server::context::BindInfo;
-use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::tests::support::project;
-use crate::planning::watch::OwnWrites;
 
 /// Blocks in `force_stopped` while its wait is not aborted and records each call's grace.
 #[derive(Default)]
@@ -39,21 +35,13 @@ impl SessionSpawner for Blocking {
     }
 }
 
-fn context(root: &Path) -> Arc<PlanContext> {
-    let local = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
-    let bind = BindInfo::new(local, "test");
-    let read_only = ReadOnly::from_problems(Vec::new());
-    let ctx = PlanContext::new(root.to_path_buf(), read_only, bind, OwnWrites::default());
-    Arc::new(ctx.expect("context"))
-}
-
 #[test]
 fn the_drain_waits_on_the_jobs_and_the_abort_ends_the_wait() {
     let root = project();
-    let ctx = context(root.path());
+    let ctx = PlanContext::for_test(root.path());
     let spawner = Arc::new(Blocking::default());
     let rebuilds = Rebuilds::with_spawner(&ctx, spawner.clone());
-    register_shutdown(&ctx, &rebuilds, Arc::new(AtomicBool::new(false)));
+    register_shutdown(&ctx, &rebuilds, None);
 
     let drained = ctx.shutdown().begin(|_| {});
     let graces = spawner.graces.lock().unwrap();
@@ -89,13 +77,14 @@ fn a_quota_poll_in_flight_does_not_hold_up_stop() {
         return;
     }
     let root = project();
-    let ctx = context(root.path());
+    let ctx = PlanContext::for_test(root.path());
     let (release, polling) = mpsc::channel::<()>();
     let stop = start_quota_poller(&ctx, move |_, _| {
         thread::spawn(move || {
             let _ = polling.recv_timeout(Duration::from_secs(30));
         })
-    });
+    })
+    .expect("start poller");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let workers = Workers::launch(
         listener,
@@ -110,4 +99,16 @@ fn a_quota_poll_in_flight_does_not_hold_up_stop() {
     drop(release);
     stopped.expect("stop returns while the poll is still in flight");
     assert!(stop.load(Ordering::SeqCst), "the poller was told to stop");
+}
+
+#[test]
+fn an_installed_poller_stop_prevents_spawning_another_poller() {
+    let root = project();
+    let ctx = PlanContext::for_test(root.path());
+    assert!(ctx
+        .services()
+        .set_poller_stop(Arc::new(AtomicBool::new(false))));
+
+    let stop = start_quota_poller(&ctx, |_, _| panic!("spawn called twice"));
+    assert!(stop.is_none());
 }

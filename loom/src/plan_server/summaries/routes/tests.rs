@@ -67,7 +67,7 @@ fn serve(f: &Fixture, read_only: Option<&str>) -> (RunningServer, Arc<Rebuilds>,
         read_only.map(str::to_owned),
         Arc::new(|_| {}),
     );
-    server.ctx.extensions().insert(rebuilds.clone());
+    server.ctx.services().replace_rebuilds(rebuilds.clone());
     (server, rebuilds, spawner)
 }
 
