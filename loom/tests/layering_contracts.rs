@@ -216,13 +216,15 @@ fn verify_mod_persistence_lines() -> Vec<String> {
         .collect()
 }
 
+type Modify = fn(&mut Stage) -> Result<()>;
+
 #[test]
 fn stage_persistence_lives_in_fs() {
     let _load: fn(&str, &Path) -> Result<Stage> = loom::fs::stage_store::load_stage;
     let _save: fn(&Stage, &Path) -> Result<()> = loom::fs::stage_store::save_stage;
     let _list: fn(&Path) -> Result<Vec<Stage>> = loom::fs::stage_store::list_all_stages;
-    let _update: fn(&str, &Path, fn(&mut Stage) -> Result<()>) -> Result<Stage> =
-        loom::fs::stage_store::update_stage::<fn(&mut Stage) -> Result<()>>;
+    let _update: fn(&str, &Path, Modify) -> Result<Stage> =
+        loom::fs::stage_store::update_stage::<Modify>;
     let _transition: fn(&str, StageStatus, &Path) -> Result<Stage> =
         loom::stage_state::transition_stage;
 
