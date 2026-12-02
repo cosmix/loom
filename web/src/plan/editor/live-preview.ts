@@ -10,6 +10,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
+import type { SyntaxNode, SyntaxNodeRef as NodeRef, Tree } from "@lezer/common";
 
 export type EditorMode = "preview" | "source";
 
@@ -17,12 +18,6 @@ export interface LivePreviewOptions {
   /** Mod-click on a link; the raw href from the Markdown source. */
   onFollowLink?(href: string): void;
 }
-
-// Node types come from the tree the Markdown language already parsed; @lezer/common is not a
-// direct dependency, so its types are read off `syntaxTree`.
-type Tree = ReturnType<typeof syntaxTree>;
-type NodeRef = Parameters<NonNullable<Parameters<Tree["iterate"]>[0]["enter"]>>[0];
-type SyntaxNode = NodeRef["node"];
 
 const hide = Decoration.replace({});
 const dim = Decoration.mark({ class: "cm-lp-dim" });

@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -10,14 +10,13 @@ import panelFixture from "@/plan/api/fixtures/summary-panel.json";
 import questionFixture from "@/plan/api/fixtures/summary-question.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { summaryPanelSchema, summaryQuestionSchema } from "@/plan/api/schema-summaries";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { authoringAtom, planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { panelLoadAtom, type PanelLoad } from "./state";
 import { SummaryStatus, SummaryStatusRow, useSummaryExpansion } from "./summary-status";
 
 export type Message = Record<string, unknown>;
-type Handler = (message: Message) => void;
 export const PANEL_PATH = "/api/summaries/panel";
 export const idle = summaryPanelSchema.parse({
   ...panelFixture,
@@ -28,25 +27,9 @@ export const idle = summaryPanelSchema.parse({
   terminal_claims: [],
 });
 export const question = summaryQuestionSchema.parse(questionFixture);
-export let handlers: Map<string, Set<Handler>>;
-export let resyncs: Set<() => void>;
+export let fake: ReturnType<typeof fakePlanSocket>;
 let replies: Array<{ status: number; body: unknown }>;
 export let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
-
-function fakeSocket(): ReturnType<typeof connectPlanSocket> {
-  const subscribe = (type: string, handler: Handler) => {
-    const listeners = handlers.get(type) ?? new Set<Handler>();
-    handlers.set(type, listeners.add(handler));
-    return () => void listeners.delete(handler);
-  };
-  const onResync = (handler: () => void) => {
-    resyncs.add(handler);
-    return () => void resyncs.delete(handler);
-  };
-  return { subscribe, onResync, send: () => true, dispose: () => {} } as unknown as ReturnType<
-    typeof connectPlanSocket
-  >;
-}
 
 function seededStore(canAnswer: boolean) {
   const store = createStore();
@@ -60,7 +43,7 @@ function seededStore(canAnswer: boolean) {
       frees_at: null,
     },
   });
-  store.set(planSocketAtom, fakeSocket());
+  store.set(planSocketAtom, fake.socket);
   return store;
 }
 
@@ -96,7 +79,7 @@ export function show(compact = false, canAnswer = true) {
 }
 
 export function deliver(type: string, body: Message) {
-  act(() => handlers.get(type)?.forEach((handler) => handler({ type, ...body })));
+  fake.receive({ type, ...body });
 }
 
 export function visibleText(element: HTMLElement): string | null {
@@ -116,8 +99,7 @@ export function setReplies(next: Array<{ status: number; body: unknown }>) {
 /** Registers the fetch and socket doubles every summary status test relies on. */
 export function installHarness() {
   beforeEach(() => {
-    handlers = new Map();
-    resyncs = new Set();
+    fake = fakePlanSocket();
     replies = [{ status: 200, body: idle }];
     fetchMock = vi.fn<typeof fetch>(async () => {
       const reply = replies.length > 1 ? replies.shift() : replies[0];

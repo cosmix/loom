@@ -23,38 +23,7 @@ import {
   projectAtom,
   unauthorizedAtom,
 } from "@/plan/state/atoms";
-
-class FakeSocket {
-  static instances: FakeSocket[] = [];
-  onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  readyState = 0;
-  sent: string[] = [];
-  readonly url: string;
-  constructor(url: string) {
-    this.url = url;
-    FakeSocket.instances.push(this);
-  }
-  open() {
-    this.readyState = 1;
-    this.onopen?.();
-  }
-  close() {
-    this.readyState = 3;
-    this.onclose?.();
-  }
-  send(data: string) {
-    this.sent.push(data);
-  }
-  receive(data: unknown) {
-    this.onmessage?.({ data: JSON.stringify(data) });
-  }
-  fail() {
-    this.onerror?.();
-  }
-}
+import { FakeWebSocket } from "@/test/fake-web-socket";
 
 /** A WebSocket constructor the browser rejects (for example a blocked mixed-content URL). */
 class ThrowingSocket {
@@ -65,18 +34,18 @@ class ThrowingSocket {
   }
 }
 
-const deps = { WebSocketImpl: FakeSocket as unknown as typeof WebSocket };
+const deps = { WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket };
 const response = () => new Response(JSON.stringify(server));
 async function flush() {
   await vi.advanceTimersByTimeAsync(0);
 }
 function latest() {
-  return FakeSocket.instances[FakeSocket.instances.length - 1];
+  return FakeWebSocket.last!;
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  FakeSocket.instances = [];
+  FakeWebSocket.reset();
   ThrowingSocket.attempts = 0;
   vi.stubGlobal(
     "fetch",
@@ -93,18 +62,18 @@ describe("plan socket", () => {
   it("probes before connecting and follows the capped retry delays", async () => {
     const store = createStore();
     const handle = connectPlanSocket(store, deps);
-    expect(FakeSocket.instances).toHaveLength(0);
+    expect(FakeWebSocket.instances).toHaveLength(0);
     await flush();
     expect(latest().url).toBe(
       `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
     );
     for (const [index, delay] of [1000, 2000, 5000, 10000, 10000].entries()) {
-      latest().close();
+      latest().closeFromServer();
       expect(store.get(connectionAtom).phase).toBe("reconnecting");
       await vi.advanceTimersByTimeAsync(delay - 1);
-      expect(FakeSocket.instances).toHaveLength(index + 1);
+      expect(FakeWebSocket.instances).toHaveLength(index + 1);
       await vi.advanceTimersByTimeAsync(1);
-      expect(FakeSocket.instances).toHaveLength(index + 2);
+      expect(FakeWebSocket.instances).toHaveLength(index + 2);
     }
     handle.dispose();
   });
@@ -116,18 +85,18 @@ describe("plan socket", () => {
     const handle = connectPlanSocket(createStore(), deps);
     await flush();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(FakeSocket.instances).toHaveLength(0);
+    expect(FakeWebSocket.instances).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(FakeSocket.instances).toHaveLength(1);
-    latest().close();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    latest().closeFromServer();
     await vi.advanceTimersByTimeAsync(4999);
-    expect(FakeSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     latest().open();
-    latest().receive(hello);
-    latest().close();
+    latest().receiveJson(hello);
+    latest().closeFromServer();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(FakeSocket.instances).toHaveLength(3);
+    expect(FakeWebSocket.instances).toHaveLength(3);
     handle.dispose();
   });
 
@@ -139,12 +108,12 @@ describe("plan socket", () => {
     const handle = connectPlanSocket(store, deps);
     await flush();
     latest().open();
-    latest().close();
+    latest().closeFromServer();
     await vi.advanceTimersByTimeAsync(1000);
     expect(store.get(unauthorizedAtom)).toBe(true);
     expect(store.get(connectionAtom)).toMatchObject({ phase: "unauthorized", everOpen: true });
     await vi.advanceTimersByTimeAsync(30000);
-    expect(FakeSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
     handle.dispose();
   });
 
@@ -180,7 +149,7 @@ describe("plan socket", () => {
     latest().open();
     expect(handle.send({ type: "reading", path: null })).toBe(true);
     expect(latest().sent).toEqual(['{"type":"reading","path":null}']);
-    latest().receive(hello);
+    latest().receiveJson(hello);
     expect(resync).not.toHaveBeenCalled();
     expect(store.get(connectionEpochAtom)).toBe(0);
     expect(store.get(checklistAtom)).toEqual(hello.checklists[0]);
@@ -189,18 +158,18 @@ describe("plan socket", () => {
       standalone: hello.standalone,
       moves: hello.moves,
     });
-    latest().receive({ type: "presence", entries: [] });
+    latest().receiveJson({ type: "presence", entries: [] });
     expect(presence).toHaveBeenCalledTimes(1);
     expect(store.get(presenceAtom)).toEqual({ entries: [] });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    latest().receive({ type: "presence", entries: [], extra: true });
+    latest().receiveJson({ type: "presence", entries: [], extra: true });
     expect(warn).toHaveBeenCalledOnce();
     expect(presence).toHaveBeenCalledTimes(1);
-    latest().close();
+    latest().closeFromServer();
     expect(handle.send({ type: "reading", path: null })).toBe(false);
     await vi.advanceTimersByTimeAsync(1000);
     latest().open();
-    latest().receive(changed);
+    latest().receiveJson(changed);
     expect(resync).toHaveBeenCalledOnce();
     expect(resync).toHaveReturnedWith({
       checklist: changed.checklists[0],
@@ -210,7 +179,7 @@ describe("plan socket", () => {
     expect(store.get(activeFeatureAtom)).toBe(hello.checklists[0].feature);
     unsubscribe();
     stopResync();
-    latest().receive({ type: "presence", entries: [] });
+    latest().receiveJson({ type: "presence", entries: [] });
     expect(presence).toHaveBeenCalledTimes(1);
     handle.dispose();
   });
@@ -220,7 +189,7 @@ describe("plan socket", () => {
     const handle = connectPlanSocket(store, deps);
     await flush();
     latest().open();
-    latest().receive(hello);
+    latest().receiveJson(hello);
     const { type: _kickoffType, ...kickoff } = kickoffFixture;
     const { type: _teamType, ...draftTeam } = draftTeamFixture;
     store.set(kickoffAtom, kickoffViewSchema.parse(kickoff));
@@ -230,11 +199,11 @@ describe("plan socket", () => {
       draftTeam: store.get(draftTeamAtom),
     }));
     handle.onResync(resync);
-    latest().close();
+    latest().closeFromServer();
     await vi.advanceTimersByTimeAsync(1000);
     latest().open();
 
-    latest().receive(hello);
+    latest().receiveJson(hello);
 
     expect(store.get(kickoffAtom)).toBeNull();
     expect(store.get(draftTeamAtom)).toBeNull();
@@ -249,7 +218,7 @@ describe("plan socket", () => {
     const handle = connectPlanSocket(store, deps);
     await flush();
     latest().open();
-    latest().receive(hello);
+    latest().receiveJson(hello);
     const project = {
       checklists: [hello.checklists[0], selected],
       standalone: [
@@ -265,11 +234,11 @@ describe("plan socket", () => {
       ],
       moves: [{ id: "move", kind: "move_into_feature", label: "Move plan", target: null }],
     };
-    latest().receive({ type: "checklist", ...project });
+    latest().receiveJson({ type: "checklist", ...project });
     expect(store.get(projectAtom)).toEqual(project);
     expect(store.get(checklistAtom)).toEqual(selected);
     expect(store.get(activeFeatureAtom)).toBe(selected.feature);
-    latest().receive({ type: "checklist", checklists: [], standalone: [], moves: [] });
+    latest().receiveJson({ type: "checklist", checklists: [], standalone: [], moves: [] });
     expect(store.get(projectAtom)).toEqual({ checklists: [], standalone: [], moves: [] });
     expect(store.get(checklistAtom)).toBeNull();
     expect(store.get(activeFeatureAtom)).toBe(selected.feature);
@@ -296,10 +265,10 @@ describe("plan socket", () => {
     };
     await flush();
     latest().open();
-    latest().receive({ type: "kickoff", ...kickoff });
+    latest().receiveJson({ type: "kickoff", ...kickoff });
     expect(store.get(kickoffAtom)).toEqual(kickoff);
     expect(received).toHaveReturnedWith(kickoff);
-    latest().receive({ type: "kickoff", ...kickoff, target: null });
+    latest().receiveJson({ type: "kickoff", ...kickoff, target: null });
     expect(store.get(kickoffAtom)).toEqual({ ...kickoff, target: null });
     handle.dispose();
   });
@@ -316,7 +285,7 @@ describe("plan socket", () => {
     };
     await flush();
     latest().open();
-    latest().receive({ type: "draft_team", ...draftTeam });
+    latest().receiveJson({ type: "draft_team", ...draftTeam });
     expect(store.get(draftTeamAtom)).toEqual(draftTeam);
     expect(received).toHaveReturnedWith(draftTeam);
     handle.dispose();
@@ -332,11 +301,11 @@ describe("plan socket", () => {
     expect(failed.readyState).toBe(3);
     expect(store.get(connectionAtom).phase).toBe("reconnecting");
     failed.fail();
-    failed.close();
+    failed.closeFromServer();
     await vi.advanceTimersByTimeAsync(999);
-    expect(FakeSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(FakeSocket.instances).toHaveLength(2);
+    expect(FakeWebSocket.instances).toHaveLength(2);
     expect(fetch).toHaveBeenCalledTimes(2);
     latest().open();
     expect(store.get(connectionAtom).phase).toBe("open");
@@ -365,13 +334,13 @@ describe("plan socket", () => {
   it("cancels a pending retry on dispose so no probe fires afterwards", async () => {
     const handle = connectPlanSocket(createStore(), deps);
     await flush();
-    latest().close();
+    latest().closeFromServer();
     expect(vi.getTimerCount()).toBe(1);
     handle.dispose();
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(30000);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(FakeSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
   it("does not connect if disposed while a probe is pending", async () => {
@@ -385,6 +354,6 @@ describe("plan socket", () => {
     handle.dispose();
     resolve(response());
     await flush();
-    expect(FakeSocket.instances).toHaveLength(0);
+    expect(FakeWebSocket.instances).toHaveLength(0);
   });
 });

@@ -7,12 +7,11 @@ import { connectionEpochAtom } from "@/plan/state/atoms";
 import {
   PANEL_PATH,
   deliver,
+  fake,
   fetchMock,
-  handlers,
   idle,
   installHarness,
   question,
-  resyncs,
   setReplies,
   show,
   visibleText,
@@ -28,8 +27,8 @@ it("shows the idle label and subscribes to the panel feed once", async () => {
   expect(visibleText(trigger)).toBe("Summaries up to date");
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).toHaveBeenCalledWith(PANEL_PATH, expect.objectContaining({ method: "GET" }));
-  expect(handlers.get("summary_question")?.size).toBe(1);
-  expect(resyncs.size).toBe(1);
+  expect(fake.count("summary_question")).toBe(1);
+  expect(fake.resyncCount()).toBe(1);
 });
 
 it("shows progress while a rebuild is running", async () => {
@@ -170,7 +169,7 @@ it("reseeds the panel and clears the question after a reconnect", async () => {
   await screen.findByRole("button", { name: "Not now" });
   act(() => {
     store.set(connectionEpochAtom, (epoch) => epoch + 1);
-    resyncs.forEach((handler) => handler());
+    fake.resync();
   });
   await screen.findByRole("button", { name: /Summaries up to date/ });
   expect(fetchMock).toHaveBeenCalledTimes(2);

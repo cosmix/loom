@@ -9,13 +9,13 @@ import treeFixture from "@/plan/api/fixtures/files-tree.json";
 import { checklistViewSchema, type ChecklistView } from "@/plan/api/schema";
 import { sessionViewSchema, type SessionView } from "@/plan/api/schema-chat";
 import type { KickoffView } from "@/plan/api/schema-kickoff";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { snapshotAtom } from "@/plan/chat/model";
 import { storeFor } from "@/plan/chat/panel-test-kit";
 import { resetKickoffLanding } from "@/plan/new/kickoff-landing";
 import { KickoffRoute } from "@/plan/new/kickoff-route";
 import { kickoffSessionAtom } from "@/plan/new/kickoff-state";
 import { kickoffAtom, planSocketAtom, projectAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 export const session = sessionViewSchema.parse({ ...snapshotFixture.session, state: "idle" });
 export const LIVE = `?session=${session.id}`;
@@ -74,28 +74,15 @@ export const kickoff: KickoffView = {
   },
 };
 
-export class FakeSocket {
-  listeners = new Map<string, Set<(message: unknown) => void>>();
-  send = vi.fn((_message: unknown) => true);
-  subscribe = (type: string, handler: (message: unknown) => void) => {
-    const handlers = this.listeners.get(type) ?? new Set();
-    this.listeners.set(type, handlers);
-    handlers.add(handler);
-    return () => {
-      handlers.delete(handler);
-    };
+export function chatSocket() {
+  const fake = fakePlanSocket();
+  const receive = (frame: object) => fake.receive({ type: "chat", ...frame });
+  const result = (error: string | null = null) => {
+    const sent = fake.sent.at(-1);
+    if (sent?.type !== "chat") throw new Error("Expected a chat command");
+    receive({ frame: "result", client_id: sent.client_id, ok: error === null, error });
   };
-  onResync = () => () => {};
-  dispose = () => {};
-  receive(frame: object) {
-    for (const handler of this.listeners.get("chat") ?? []) {
-      handler({ type: "chat", ...frame });
-    }
-  }
-  result(error: string | null = null) {
-    const sent = this.send.mock.calls.at(-1)?.[0] as { client_id: string };
-    this.receive({ frame: "result", client_id: sent.client_id, ok: error === null, error });
-  }
+  return { socket: fake.socket, send: fake.send, receive, result };
 }
 
 export function mount({
@@ -114,8 +101,8 @@ export function mount({
   checklists?: ChecklistView[];
 } = {}) {
   const store = storeFor();
-  const socket = new FakeSocket();
-  store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+  const socket = chatSocket();
+  store.set(planSocketAtom, socket.socket);
   store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null });
   store.set(kickoffAtom, view);
   store.set(kickoffSessionAtom, tab);

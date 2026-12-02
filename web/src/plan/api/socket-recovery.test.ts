@@ -6,39 +6,14 @@ import server from "@/plan/api/fixtures/server-info.json";
 import { connectPlanSocket } from "@/plan/api/socket";
 import { chatMessageSchema } from "@/plan/api/schema-chat";
 import { connectionAtom, unauthorizedAtom } from "@/plan/state/atoms";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 
-class FakeSocket {
-  static instances: FakeSocket[] = [];
-  onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  readyState = 0;
-  readonly url: string;
-  constructor(url: string) {
-    this.url = url;
-    FakeSocket.instances.push(this);
-  }
-  open() {
-    this.readyState = 1;
-    this.onopen?.();
-  }
-  close() {
-    this.readyState = 3;
-    this.onclose?.();
-  }
-  send() {}
-  receive(data: unknown) {
-    this.onmessage?.({ data: typeof data === "string" ? data : JSON.stringify(data) });
-  }
-}
-
-const deps = { WebSocketImpl: FakeSocket as unknown as typeof WebSocket };
+const deps = { WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket };
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers();
-  FakeSocket.instances = [];
+  FakeWebSocket.reset();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async () => new Response(JSON.stringify(server)));
   vi.stubGlobal("fetch", fetchMock);
@@ -52,9 +27,9 @@ afterEach(() => {
 async function openSocket(store: ReturnType<typeof createStore>) {
   const handle = connectPlanSocket(store, deps);
   await vi.advanceTimersByTimeAsync(0);
-  const socket = FakeSocket.instances[0]!;
+  const socket = FakeWebSocket.instances[0]!;
   socket.open();
-  socket.receive(hello);
+  socket.receiveJson(hello);
   return { handle, socket };
 }
 
@@ -67,13 +42,14 @@ it.each([
   const { handle, socket } = await openSocket(store);
   expect(store.get(connectionAtom).phase).toBe("open");
 
-  socket.receive(frame);
+  if (typeof frame === "string") socket.receive(frame);
+  else socket.receiveJson(frame);
 
   expect(socket.readyState).toBe(3);
   expect(store.get(connectionAtom).phase).toBe("reconnecting");
   expect(warn.mock.calls.some((call) => call[0] === "plan socket: invalid frame")).toBe(true);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(FakeSocket.instances).toHaveLength(2);
+  expect(FakeWebSocket.instances).toHaveLength(2);
   handle.dispose();
 });
 
@@ -87,7 +63,7 @@ it("stops reconnecting once any REST call answered 401", async () => {
   expect(socket.readyState).toBe(3);
   expect(store.get(connectionAtom).phase).toBe("unauthorized");
   await vi.advanceTimersByTimeAsync(30000);
-  expect(FakeSocket.instances).toHaveLength(1);
+  expect(FakeWebSocket.instances).toHaveLength(1);
   expect(fetchMock.mock.calls).toHaveLength(fetches);
   handle.dispose();
 });

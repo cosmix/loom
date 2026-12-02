@@ -3,10 +3,9 @@ import { Provider } from "jotai";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { KickoffShape } from "@/plan/api/schema-kickoff";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { snapshotAtom } from "@/plan/chat/model";
 import { storeFor } from "@/plan/chat/panel-test-kit";
-import { FakeSocket, session } from "@/plan/new/kickoff-route-kit";
+import { chatSocket, session } from "@/plan/new/kickoff-route-kit";
 import { TakingShape } from "@/plan/new/taking-shape";
 import { planSocketAtom } from "@/plan/state/atoms";
 
@@ -207,8 +206,8 @@ describe("the size the kickoff was offered", () => {
   /** The panel for a kickoff started from `offer`, with the socket its Write button sends on. */
   function showOffered(offer: string, shape: KickoffShape) {
     const store = storeFor();
-    const socket = new FakeSocket();
-    store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+    const socket = chatSocket();
+    store.set(planSocketAtom, socket.socket);
     store.set(snapshotAtom, {
       session: { ...session, offer },
       turns: [],

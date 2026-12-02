@@ -1,24 +1,24 @@
 import { useAtomValue } from "jotai/react";
-import { CopyIcon } from "lucide-react";
+import { CopyIcon, SquareSlash } from "lucide-react";
 import type { Nodes } from "mdast";
 import { useId, useMemo, useState, type JSX } from "react";
 import { useNavigate } from "react-router";
 
 import type { Attachment, Item, Turn } from "@/plan/api/schema-chat";
 import { SentChips } from "@/plan/chat/chips";
-import { CommandChip } from "@/plan/chat/command-chip";
 import { snapshotAtom } from "@/plan/chat/model";
 import { PermissionCard } from "@/plan/chat/permission-card";
 import { ResendControl } from "@/plan/chat/resend-control";
 import { withoutKickoffFence } from "@/plan/chat/kickoff-fence";
 import { ToolRow } from "@/plan/chat/tool-row";
 import { useSessionBrief } from "@/plan/chat/use-session-brief";
-import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
 import { resolveLink } from "@/plan/files/address";
 import { openDocAtom, treeAtom } from "@/plan/files/atoms";
 import { docPathsOf } from "@/plan/files/tree-docs";
 import { CopyButton } from "@/plan/markdown/copy-button";
 import { Markdown, parseMarkdown } from "@/plan/markdown/markdown";
+import { Untrusted, visibleControls } from "./visible-controls";
+import "./command-menu.css";
 
 type ItemOf<T extends Item["type"]> = Extract<Item, { type: T }>;
 type Destination = Extract<Nodes, { type: "link" | "image" | "definition" }>;
@@ -169,6 +169,31 @@ function OpeningItem({ item, turn }: { item: ItemOf<"user">; turn: Turn }): JSX.
       </p>
       <DeliveryState item={item} turn={turn} />
       <SentChips item={item} turn={turn} />
+    </div>
+  );
+}
+
+type CommandRef = NonNullable<Extract<Item, { type: "user" }>["command"]>;
+
+/**
+ * A sent slash command in the user's bubble, in place of its typed line: the command's own name
+ * (an alias shows as the command it ran) and its arguments, as one chip row.
+ */
+export function CommandChip({ command }: { command: CommandRef }): JSX.Element {
+  const line = visibleControls(`/${command.name}${command.args === "" ? "" : ` ${command.args}`}`);
+  return (
+    <div className="chat-chip" data-kind="command" title={line}>
+      <span aria-hidden="true" className="chat-chip-glyph">
+        <SquareSlash />
+      </span>
+      <span className="chat-chip-label">
+        /<Untrusted text={command.name} />
+      </span>{" "}
+      {command.args !== "" && (
+        <span className="chat-command-chip-args">
+          <Untrusted text={command.args} />
+        </span>
+      )}
     </div>
   );
 }

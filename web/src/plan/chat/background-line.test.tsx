@@ -10,6 +10,7 @@ import backgroundFixture from "@/plan/api/fixtures/background.json";
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import helloFixture from "@/plan/api/fixtures/hello.json";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { planSocketAtom } from "@/plan/state/atoms";
 import { installChatSubscription } from "./model";
 import { PanelHead } from "./panel-head";
@@ -20,25 +21,6 @@ const SESSION_ID = snapshotFixture.session.id;
 const TASKS = backgroundFixture.tasks;
 const ENDED = TASKS.filter((task) => ["done", "failed", "stopped"].includes(task.state));
 const HOLD_MS = 7000;
-
-// The plan socket's test seam: connectPlanSocket with a WebSocket stand-in.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (): void => {};
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let disposers: Array<() => void> = [];
 
@@ -69,7 +51,7 @@ function background(tasks: Obj[] = TASKS, session = SESSION_ID): Obj {
 }
 
 const deliver = (...frames: Obj[]): void =>
-  act(() => frames.forEach((frame) => FakeSocket.last?.receive(frame)));
+  act(() => frames.forEach((frame) => FakeWebSocket.last?.receiveJson(frame)));
 
 const text = (element: Element | null): string =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -96,9 +78,9 @@ function Sheet({ children }: { children: ReactNode }) {
 async function mountHead(first: Obj, inSheet = false): Promise<HTMLElement> {
   const store = createStore();
   initClient(store);
-  FakeSocket.last = undefined;
+  FakeWebSocket.reset();
   const handle = connectPlanSocket(store, {
-    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   store.set(planSocketAtom, handle);
   disposers.push(handle.dispose, installChatSubscription(store));
@@ -110,8 +92,8 @@ async function mountHead(first: Obj, inSheet = false): Promise<HTMLElement> {
   const { container } = render(
     <Provider store={store}>{inSheet ? <Sheet>{head}</Sheet> : head}</Provider>,
   );
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  act(() => FakeSocket.last?.open());
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+  act(() => FakeWebSocket.last?.open());
   deliver(hello(), first);
   return container;
 }

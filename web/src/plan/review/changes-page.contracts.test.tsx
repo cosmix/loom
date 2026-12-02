@@ -15,6 +15,7 @@ import {
 } from "@/plan/review/changed-since-test-kit";
 import { hashesAtom } from "@/plan/review/live";
 import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 installChangedSinceLifecycle();
 
@@ -38,12 +39,7 @@ function store() {
   value.set(serverInfoAtom, { ...server, project_key: "changes-page" });
   value.set(checkpointAtom, { commit: checkpoint.commit, hashes: { [A]: checkpoint.hashes[A]! } });
   value.set(hashesAtom, { head: current.head, docs: { [A]: current.docs[A]! } });
-  value.set(planSocketAtom, {
-    send: vi.fn(() => true),
-    subscribe: vi.fn(() => () => {}),
-    dispose: vi.fn(),
-    onResync: () => () => {},
-  });
+  value.set(planSocketAtom, fakePlanSocket().socket);
   return value;
 }
 

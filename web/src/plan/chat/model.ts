@@ -10,7 +10,7 @@ import type {
   Item,
   Turn,
 } from "@/plan/api/schema-chat";
-import { connectionAtom, planSocketAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
 import {
   isQueued,
   messageIdentity,
@@ -367,8 +367,8 @@ export function installChatSubscription(store: Store): () => void {
   };
   attach();
   const stopSocket = store.sub(planSocketAtom, attach);
-  const stopConnection = store.sub(connectionAtom, () => {
-    const { phase } = store.get(connectionAtom);
+  const stopConnection = store.sub(connectionPhaseAtom, () => {
+    const phase = store.get(connectionPhaseAtom);
     if (phase === "reconnecting" || phase === "unauthorized") {
       rejectAllPending(store, CONNECTION_LOST, true);
     }

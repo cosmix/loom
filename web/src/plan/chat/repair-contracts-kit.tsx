@@ -10,6 +10,7 @@ import helloFixture from "@/plan/api/fixtures/hello.json";
 import optionsFixture from "@/plan/api/fixtures/pressure-options.json";
 import runFixture from "@/plan/api/fixtures/pressure-run.json";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { pressureDialogAtom } from "@/plan/offers/actions-pressure";
 import {
   activeFeatureAtom,
@@ -26,24 +27,6 @@ import { PressureDialog } from "./pressure/pressure-dialog";
 type Obj = Record<string, unknown>;
 
 export const TRANSCRIPT_TEXT = "Alpha's transcript line";
-
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (): void => {};
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let disposers: Array<() => void> = [];
 
@@ -98,8 +81,8 @@ export async function mountPanel(path: string, frame: Obj): Promise<HTMLElement>
   const store = createStore();
   initClient(store);
   store.set(activeFeatureAtom, path.split("/")[2] ?? null);
-  const WebSocketImpl = FakeSocket as unknown as typeof WebSocket;
-  FakeSocket.last = undefined;
+  const WebSocketImpl = FakeWebSocket as unknown as typeof WebSocket;
+  FakeWebSocket.reset();
   const handle = connectPlanSocket(store, { WebSocketImpl });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
@@ -111,11 +94,11 @@ export async function mountPanel(path: string, frame: Obj): Promise<HTMLElement>
       <RouterProvider router={router} />
     </Provider>,
   );
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
   act(() => {
-    FakeSocket.last?.open();
-    FakeSocket.last?.receive(helloFrame());
-    FakeSocket.last?.receive(frame);
+    FakeWebSocket.last?.open();
+    FakeWebSocket.last?.receiveJson(helloFrame());
+    FakeWebSocket.last?.receiveJson(frame);
   });
   return screen.findByRole("complementary", { name: "Chat" });
 }

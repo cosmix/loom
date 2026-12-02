@@ -1,5 +1,5 @@
 import { createStore } from "jotai/vanilla";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import deltasFixture from "@/plan/api/fixtures/chat-deltas.json";
@@ -11,9 +11,9 @@ import {
   type Item,
   type Turn,
 } from "@/plan/api/schema-chat";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { planSocketAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import {
   applyChatFrame,
@@ -46,31 +46,9 @@ function delta<Op extends ChatDelta["op"]>(op: Op): Extract<ChatDelta, { op: Op 
 }
 
 function socketHarness(store: Store) {
-  const listeners = new Map<string, Set<(message: unknown) => void>>();
-  const resync = new Set<() => void>();
-  const handle = {
-    send: vi.fn(() => true),
-    dispose: vi.fn(),
-    subscribe: (type: string, handler: (message: unknown) => void) => {
-      const handlers = listeners.get(type) ?? new Set();
-      listeners.set(type, handlers);
-      handlers.add(handler);
-      return () => {
-        handlers.delete(handler);
-      };
-    },
-    onResync: (handler: () => void) => {
-      resync.add(handler);
-      return () => {
-        resync.delete(handler);
-      };
-    },
-  };
-  store.set(planSocketAtom, handle as unknown as ReturnType<typeof connectPlanSocket>);
-  return {
-    receive: (message: unknown) => listeners.get("chat")?.forEach((handler) => handler(message)),
-    resync: () => resync.forEach((handler) => handler()),
-  };
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
+  return { receive: fake.receive, resync: fake.resync };
 }
 
 it("snapshot replaces state", () => {

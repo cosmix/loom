@@ -53,7 +53,6 @@ export const failureTypeSchema = z.enum([
 export const sessionTypeSchema = z.enum([
   "stage",
   "merge",
-  "baseconflict",
   "knowledge",
   "adjudication",
   "contract",

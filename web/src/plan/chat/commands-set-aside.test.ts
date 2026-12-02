@@ -1,37 +1,25 @@
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { connectionAtom, planSocketAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { discardKickoff, setAsideKickoff } from "./commands";
 import { installChatSubscription, queueReturnedAtom } from "./model";
 
 function harness(store = createStore()) {
-  const listeners = new Map<string, Set<(message: unknown) => void>>();
-  const send = vi.fn((_message: unknown) => store.get(connectionAtom).phase === "open");
-  const socket = {
-    send,
-    subscribe: (type: string, handler: (message: unknown) => void) => {
-      const handlers = listeners.get(type) ?? new Set();
-      listeners.set(type, handlers);
-      handlers.add(handler);
-      return () => {
-        handlers.delete(handler);
-      };
-    },
-    onResync: () => () => {},
-    dispose: () => {},
-  };
-  store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+  const fake = fakePlanSocket({
+    sendResult: () => store.get(connectionAtom).phase === "open",
+  });
+  const { send } = fake;
+  store.set(planSocketAtom, fake.socket);
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
-  const receive = (type: string, frame: object) => {
-    [...(listeners.get(type) ?? [])].forEach((handler) => handler({ type, ...frame }));
-  };
+  const receive = (type: string, frame: object) => fake.receive({ type, ...frame });
   const result = (index: number, error: string | null = null) => {
-    const message = send.mock.calls[index][0] as { client_id: string };
+    const message = send.mock.calls[index]?.[0];
+    if (message?.type !== "chat") throw new Error("Expected a chat command");
     receive("chat", { frame: "result", client_id: message.client_id, ok: error === null, error });
   };
-  return { store, send, receive, result, listeners };
+  return { store, send, receive, result };
 }
 
 beforeEach(() => {

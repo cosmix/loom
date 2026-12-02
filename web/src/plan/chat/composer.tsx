@@ -6,7 +6,7 @@ import {
   authorBlockReasonAtom,
   authoringAtom,
   canAuthorAtom,
-  connectionAtom,
+  connectionPhaseAtom,
   serverInfoAtom,
   stoppingAtom,
 } from "@/plan/state/atoms";
@@ -71,7 +71,7 @@ function useBlockReasons(pending: boolean) {
   const stopping = useAtomValue(stoppingAtom);
   const server = useAtomValue(serverInfoAtom);
   const authorReason = useAtomValue(authorBlockReasonAtom);
-  const connection = useAtomValue(connectionAtom);
+  const phase = useAtomValue(connectionPhaseAtom);
   const attachments = useDeliveredAttachments();
   const codexAlone = codexRunsAlone(useAtomValue(pressureRunAtom));
   const blocked =
@@ -80,7 +80,7 @@ function useBlockReasons(pending: boolean) {
   const commands = useAtomValue(commandsAtom);
   const reason =
     blocked ??
-    (connection.phase !== "open" ? "Not connected; the message is kept" : null) ??
+    (phase !== "open" ? "Not connected; the message is kept" : null) ??
     (pending
       ? "Sending"
       : messageProblem(draft.text, attachments, commandsForSend(session, commands)));
@@ -280,7 +280,7 @@ function UnconfirmedSends({
   // A message the transcript lists as undelivered carries its own Resend; offering a second one
   // here would send it twice.
   const sends = useAtomValue(composerUnconfirmedAtom);
-  const connection = useAtomValue(connectionAtom);
+  const phase = useAtomValue(connectionPhaseAtom);
   return (
     <div className="chat-unconfirmed">
       {sends.map((item) => (
@@ -292,7 +292,7 @@ function UnconfirmedSends({
             Not delivered · <Untrusted text={item.text} />
           </p>
           <DisabledReason
-            reason={blocked ?? (connection.phase !== "open" ? RESEND_OFFLINE : null)}
+            reason={blocked ?? (phase !== "open" ? RESEND_OFFLINE : null)}
             onClick={() => resend(item.client_id)}
             size="sm"
           >

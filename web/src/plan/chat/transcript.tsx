@@ -10,7 +10,7 @@ import { pendingPermissionsAtom, queueAtom, sessionAtom, snapshotAtom, turnsAtom
 import { PermissionCard } from "./permission-card";
 import { SessionDivider } from "./session-divider";
 import { clearedChatAtom, shownSessionAtom } from "./shown-session";
-import { isSpawnTool } from "./spawn-tool";
+import { isSpawnTool } from "./tool-row";
 import { groupToolRows, unendedTasksAtom, type ToolGroup } from "./tool-group";
 import { TurnFooter } from "./turn-footer";
 import { useFollow } from "./use-follow";

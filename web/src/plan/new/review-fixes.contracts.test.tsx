@@ -7,13 +7,14 @@ import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import treeFixture from "@/plan/api/fixtures/files-tree.json";
 import { sessionViewSchema, type SessionView } from "@/plan/api/schema-chat";
 import type { KickoffView } from "@/plan/api/schema-kickoff";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { snapshotAtom } from "@/plan/chat/model";
 import { storeFor } from "@/plan/chat/panel-test-kit";
 import { resetKickoffLanding } from "@/plan/new/kickoff-landing";
 import { KickoffRoute } from "@/plan/new/kickoff-route";
 import { kickoffSessionAtom } from "@/plan/new/kickoff-state";
 import * as atoms from "@/plan/state/atoms";
+
+import { chatSocket } from "./kickoff-route-kit";
 
 vi.mock("@/plan/chat/panel", () => ({
   ChatRegistrations: () => <span>Chat registrations</span>,
@@ -45,30 +46,6 @@ const liveDraft: Drafts[number] = {
   live: true,
 };
 
-class FakeSocket {
-  listeners = new Map<string, Set<(message: unknown) => void>>();
-  send = vi.fn((_message: unknown) => true);
-  subscribe = (type: string, handler: (message: unknown) => void) => {
-    const handlers = this.listeners.get(type) ?? new Set();
-    this.listeners.set(type, handlers);
-    handlers.add(handler);
-    return () => {
-      handlers.delete(handler);
-    };
-  };
-  onResync = () => () => {};
-  dispose = () => {};
-  receive(frame: object) {
-    for (const handler of this.listeners.get("chat") ?? []) {
-      handler({ type: "chat", ...frame });
-    }
-  }
-  result(error: string | null = null) {
-    const sent = this.send.mock.calls.at(-1)?.[0] as { client_id: string };
-    this.receive({ frame: "result", client_id: sent.client_id, ok: error === null, error });
-  }
-}
-
 type Drafts = ExtractAtomValue<typeof atoms.kickoffDraftsAtom>;
 
 type Seed = {
@@ -81,8 +58,8 @@ type Seed = {
 
 function mount({ current, view, drafts, search = "", state = null }: Seed) {
   const store = storeFor();
-  const socket = new FakeSocket();
-  store.set(atoms.planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+  const socket = chatSocket();
+  store.set(atoms.planSocketAtom, socket.socket);
   store.set(snapshotAtom, { session: current, turns: [], queue: [], previous: null });
   store.set(atoms.kickoffAtom, view);
   store.set(kickoffSessionAtom, null);

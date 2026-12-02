@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { chatSnapshotSchema, type Item } from "@/plan/api/schema-chat";
 import snapshot from "@/plan/api/fixtures/chat-snapshot.json";
-import { PatchView } from "./patch-view";
-import { ToolRow } from "./tool-row";
+import { PatchView, ToolRow } from "./tool-row";
 
 type ToolItem = Extract<Item, { type: "tool" }>;
 const fixture = chatSnapshotSchema

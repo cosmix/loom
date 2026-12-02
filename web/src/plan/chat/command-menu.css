@@ -1,5 +1,5 @@
 /* The composer's command list (command-menu.tsx), the argument hint it leaves in the text box, and
- * the chip of a sent command (command-chip.tsx). The list is the one thing in the composer that
+ * the chip of a sent command (items.tsx). The list is the one thing in the composer that
  * floats, so it takes the chat's floating surface (`.chat-passage`, chat-chips.css): `--popover`,
  * the foreground ring and a shadow. It is drawn inside the composer box at a fixed position
  * (floating-position.ts sets `top` and `left`, the component the width and the height's cap), and

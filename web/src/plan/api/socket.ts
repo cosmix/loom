@@ -1,3 +1,4 @@
+import { backoffDelay, parseJson, resolveTransport } from "@/api/socket-core";
 import { apiGet } from "@/plan/api/client";
 import {
   socketMessageSchema,
@@ -52,13 +53,15 @@ class PlanSocketConnection {
 
   constructor(store: Store, deps: SocketDeps) {
     this.store = store;
-    this.Socket = deps.WebSocketImpl ?? globalThis.WebSocket;
-    // Bound: native timers called as `this.schedule(...)` run with `this` set to
-    // this instance instead of `globalThis`, which browsers reject.
-    this.schedule = deps.setTimeout ?? globalThis.setTimeout.bind(globalThis);
-    this.cancel = deps.clearTimeout ?? globalThis.clearTimeout.bind(globalThis);
-    const scheme = globalThis.location.protocol === "https:" ? "wss" : "ws";
-    this.url = `${scheme}://${globalThis.location.host}/ws`;
+    const transport = resolveTransport({
+      WebSocket: deps.WebSocketImpl,
+      setTimeout: deps.setTimeout,
+      clearTimeout: deps.clearTimeout,
+    });
+    this.Socket = transport.Socket;
+    this.schedule = transport.schedule;
+    this.cancel = transport.cancel;
+    this.url = transport.url("/ws");
   }
 
   start(): void {
@@ -140,7 +143,7 @@ class PlanSocketConnection {
   private retry(): void {
     if (this.stopped || this.timer !== undefined) return;
     this.setPhase("reconnecting");
-    const delay = DELAYS[Math.min(this.attempts, DELAYS.length - 1)];
+    const delay = backoffDelay(DELAYS, this.attempts);
     this.attempts += 1;
     this.timer = this.schedule(() => {
       this.timer = undefined;
@@ -224,15 +227,13 @@ class PlanSocketConnection {
   }
 
   private receive(data: unknown): void {
-    let value: unknown;
-    try {
-      value = JSON.parse(String(data));
-    } catch (error) {
-      console.warn("plan socket: invalid frame", error);
+    const json = parseJson(data);
+    if (json.ok === false) {
+      console.warn("plan socket: invalid frame", json.error);
       this.resync();
       return;
     }
-    const parsed = socketMessageSchema.safeParse(value);
+    const parsed = socketMessageSchema.safeParse(json.value);
     if (!parsed.success) {
       console.warn("plan socket: invalid frame", parsed.error);
       this.resync();

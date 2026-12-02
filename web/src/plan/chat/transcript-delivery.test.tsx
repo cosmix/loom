@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Attachment, Delivery } from "@/plan/api/schema-chat";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { authoringAtom, connectionAtom, planSocketAtom, youAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import {
   applyChatFrame,
   CONNECTION_LOST,
@@ -53,20 +53,14 @@ function arrive(
     delivery: "sent",
   });
   const h = mount([user]);
-  const sent: Record<string, unknown>[] = [];
-  const socket = {
-    send: (message: Record<string, unknown>) => (sent.push(message), true),
-    subscribe: () => () => {},
-    onResync: () => () => {},
-    dispose: () => {},
-  };
+  const fake = fakePlanSocket();
   act(() => {
     h.store.set(youAtom, me);
     h.store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
     h.store.set(authoringAtom, {
       holder: { ...me, away_since: null, frees_at: null, public_id: holder ? "me" : "ada" },
     });
-    h.store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+    h.store.set(planSocketAtom, fake.socket);
     if (lost) {
       registerPending(h.store, "lost", { text: user.text, attachments: [entryWire] }).catch(
         () => {},
@@ -80,7 +74,7 @@ function arrive(
       item: { ...user, delivery },
     });
   });
-  return { ...h, sent };
+  return { ...h, sent: fake.sent };
 }
 
 const accept = (h: Harness) =>

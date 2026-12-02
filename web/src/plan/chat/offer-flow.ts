@@ -1,5 +1,7 @@
+import type { OfferKind } from "@/plan/api/schema";
 import type { SessionView } from "@/plan/api/schema-chat";
-import { authoringAtom, connectionAtom } from "@/plan/state/atoms";
+import { registerOfferAction } from "@/plan/offers/actions";
+import { authoringAtom, connectionPhaseAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import { endChat, startChat } from "./commands";
 import { userWrote } from "./closing";
@@ -12,6 +14,37 @@ import {
   type SessionHome,
 } from "./session-home";
 import { revealChat } from "./sheet-state";
+
+const authoringKinds = [
+  "start_vision",
+  "write_section",
+  "add_section_to_vision",
+  "start_metaplan",
+  "write_plan",
+  "draft_all_sections",
+  "draft_all_plans",
+  "plan_follow_ups",
+  "review_feature",
+  "address_findings",
+  "fix_vision_table",
+] as const satisfies readonly OfferKind[];
+
+/** What an authoring offer asks for; the command layer adds the rest of the wire message. */
+export type OfferStart = { offer: string; feature?: string; text?: string };
+
+export function registerAuthoringOffers(send: (start: OfferStart) => unknown): () => void {
+  const unregister = authoringKinds.map((kind) =>
+    registerOfferAction(kind, (offer, seed) => {
+      send({
+        offer: offer.id,
+        ...(offer.feature !== undefined ? { feature: offer.feature } : {}),
+        ...(seed !== undefined ? { text: seed } : {}),
+      });
+    }),
+  );
+  return () => unregister.forEach((remove) => remove());
+}
+
 const END_FIRST_CONFIRM =
   "End the current chat first? It will write its open questions into the documents before it stops.";
 
@@ -57,13 +90,13 @@ function waitForEnd(
     const check = () => {
       const current = store.get(sessionAtom);
       if (signal.aborted) finish("Start cancelled");
-      else if (store.get(connectionAtom).phase !== "open")
+      else if (store.get(connectionPhaseAtom) !== "open")
         finish(`Connection lost; ${retryAction} after reconnecting`);
       else if (current && current.id !== id)
         finish(`${current.holder ?? "Someone"} started a chat first`);
       else if (!isActiveSession(current)) finish();
     };
-    cleanups.push(store.sub(sessionAtom, check), store.sub(connectionAtom, check));
+    cleanups.push(store.sub(sessionAtom, check), store.sub(connectionPhaseAtom, check));
     signal.addEventListener("abort", check, { once: true });
     cleanups.push(() => signal.removeEventListener("abort", check));
     check();

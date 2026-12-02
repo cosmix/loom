@@ -3,43 +3,26 @@ import { createStore } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import hello from "@/plan/api/fixtures/hello.json";
-import type { ClientMessage, PlanMessage } from "@/plan/api/schema";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { snapshotAtom } from "@/plan/chat/model";
 import { authoringAtom, draftTeamAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { paths, renderPanel, server, session, storeFor } from "./draft-team-panel-kit";
 
 function installSocket(store: ReturnType<typeof createStore>) {
-  const handlers = new Set<(message: PlanMessage) => void>();
-  const send = vi.fn((_message: ClientMessage) => true);
-  const socket: ReturnType<typeof connectPlanSocket> = {
-    send,
-    subscribe(type, handler) {
-      const dispatch = (message: PlanMessage) => {
-        if (message.type === type) handler(message as Parameters<typeof handler>[0]);
-      };
-      handlers.add(dispatch);
-      return () => {
-        handlers.delete(dispatch);
-      };
-    },
-    onResync: () => () => {},
-    dispose: () => {},
-  };
-  store.set(planSocketAtom, socket);
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
   const reply = (error: string | null = null) => {
-    const request = send.mock.calls.at(-1)?.[0];
+    const request = fake.sent.at(-1);
     if (request?.type !== "chat") throw new Error("Expected a chat command");
-    const message: PlanMessage = {
+    fake.receive({
       type: "chat",
       frame: "result",
       client_id: request.client_id,
       ok: error === null,
       error,
-    };
-    [...handlers].forEach((handler) => handler(message));
+    });
   };
-  return { send, reply };
+  return { send: fake.send, reply };
 }
 
 afterEach(() => {

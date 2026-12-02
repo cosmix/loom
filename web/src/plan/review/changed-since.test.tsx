@@ -132,7 +132,7 @@ it("limits text shown", async () => {
 });
 
 it("resync refetches the compare list", async () => {
-  const { listeners, view } = mount();
+  const { fake, view } = mount();
   await openList();
   await compareRef();
   replies["/api/compare?commit=base"] = {
@@ -141,12 +141,12 @@ it("resync refetches the compare list", async () => {
     docs: [{ path: "doc/new.md", change: "added" }],
   };
 
-  act(() => listeners.forEach((handler) => handler()));
+  act(() => fake.resync());
 
   expect(await screen.findByText("doc/new.md")).toBeTruthy();
   expect(screen.queryByText(REF)).toBeNull();
   view.unmount();
-  expect(listeners.size).toBe(0);
+  expect(fake.resyncCount()).toBe(0);
 });
 
 it("checkpoint keyed by project key", async () => {

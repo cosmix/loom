@@ -8,6 +8,8 @@ import docFixture from "@/plan/api/fixtures/files-doc.json";
 import serverFixture from "@/plan/api/fixtures/server-info.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
+
 import { CHANGES_PATH, ChangedSinceControl } from "./changed-since";
 import { ChangesPage } from "./changes-page";
 import { checkpointAtom, type Checkpoint } from "./checkpoint";
@@ -98,26 +100,8 @@ export function mount(
   store.set(serverInfoAtom, { ...server, project_key: projectKey });
   if (options.checkpoint !== null) store.set(checkpointAtom, options.checkpoint ?? checkpoint);
   if (!options.live) store.set(hashesAtom, current);
-  const listeners = new Set<() => void>();
-  const subscribers = new Set<{ type: string; handler: (message: never) => void }>();
-  const socket = {
-    send: vi.fn(() => true),
-    subscribe: vi.fn((type: string, handler: (message: never) => void) => {
-      const entry = { type, handler };
-      subscribers.add(entry);
-      return () => {
-        subscribers.delete(entry);
-      };
-    }),
-    dispose: vi.fn(),
-    onResync: (handler: () => void) => {
-      listeners.add(handler);
-      return () => {
-        listeners.delete(handler);
-      };
-    },
-  };
-  store.set(planSocketAtom, socket);
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
   const view = render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[options.path ?? CHANGES_PATH]}>
@@ -131,12 +115,8 @@ export function mount(
     </Provider>,
   );
   /** Delivers a socket frame to the subscribers of its type, as the live socket would. */
-  const emit = (message: { type: string; [field: string]: unknown }) => {
-    for (const { type, handler } of subscribers) {
-      if (type === message.type) (handler as (message: unknown) => void)(message);
-    }
-  };
-  return { store, projectKey, listeners, view, emit };
+  const emit = (message: { type: string; [field: string]: unknown }) => fake.receive(message);
+  return { store, projectKey, fake, view, emit };
 }
 
 /** Resolves once the page lists the changed documents and A's diff can be opened. */

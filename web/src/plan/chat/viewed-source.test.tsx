@@ -11,6 +11,7 @@ import docFixture from "@/plan/api/fixtures/files-doc.json";
 import treeFixture from "@/plan/api/fixtures/files-tree.json";
 import helloFixture from "@/plan/api/fixtures/hello.json";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { routes } from "@/plan/router";
 import { planSocketAtom } from "@/plan/state/atoms";
 
@@ -23,22 +24,6 @@ const SOURCE_PAGE = "/f/atlas/source/product/atlas/section_05.md";
 const SECTION_PATH = "doc/product/atlas/section_05.md";
 const ADA = { public_id: "0123456789abcdef", name: "Ada" };
 const NARROW_MEDIA = window.matchMedia;
-
-// The socket test seam the other route-level chat tests use: connectPlanSocket over a stand-in.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  sent: Obj[] = [];
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (data: string): number => this.sent.push(JSON.parse(data) as Obj);
-  close = (): number => (this.readyState = 3);
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let disposers: Array<() => void> = [];
 
@@ -92,15 +77,15 @@ function stubServer(): void {
 }
 
 const seed = (...frames: unknown[]): void =>
-  act(() => frames.forEach((frame) => FakeSocket.last?.receive(frame)));
+  act(() => frames.forEach((frame) => FakeWebSocket.last?.receiveJson(frame)));
 
 async function mount(path: string) {
   disposers.splice(0).forEach((dispose) => dispose());
-  FakeSocket.last = undefined;
+  FakeWebSocket.reset();
   const store = createStore();
   initClient(store);
   const handle = connectPlanSocket(store, {
-    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
@@ -110,11 +95,8 @@ async function mount(path: string) {
       <RouterProvider router={router} />
     </Provider>,
   );
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  act(() => {
-    FakeSocket.last!.readyState = 1;
-    FakeSocket.last!.onopen?.(new Event("open"));
-  });
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+  act(() => FakeWebSocket.last!.open());
   const empty = { session: null, turns: [], queue: [], previous: null };
   const snapshot = { ...structuredClone(snapshotFixture), ...empty };
   seed(hello(), { type: "chat", frame: "snapshot", ...snapshot });
@@ -123,7 +105,7 @@ async function mount(path: string) {
 }
 
 const sentStart = (): ChatCommand[] =>
-  (FakeSocket.last?.sent ?? []).filter(
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter(
     (sent) => sent.type === "chat" && sent.command === "start",
   ) as ChatCommand[];
 

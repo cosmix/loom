@@ -2,11 +2,10 @@ import { createStore } from "jotai/vanilla";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import stateFixture from "@/plan/api/fixtures/run-state.json";
-import type { PlanMessage } from "@/plan/api/schema";
 import { runStateSchema, type RunOutput, type UnmergedBranch } from "@/plan/api/schema-run";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { planSocketAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import {
   abandonRun,
@@ -33,37 +32,9 @@ const output = (line: string | null, done = false): RunOutput => ({
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 function socketHarness(store: Store) {
-  const listeners = new Set<(frame: PlanMessage) => void>();
-  const resyncHandlers = new Set<() => void>();
-  const socket: ReturnType<typeof connectPlanSocket> = {
-    send: () => true,
-    dispose: () => {
-      listeners.clear();
-      resyncHandlers.clear();
-    },
-    subscribe: (type, handler) => {
-      const listener = (frame: PlanMessage) => {
-        if (frame.type === type) {
-          handler(frame as Extract<PlanMessage, { type: typeof type }>);
-        }
-      };
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    onResync: (handler) => {
-      resyncHandlers.add(handler);
-      return () => {
-        resyncHandlers.delete(handler);
-      };
-    },
-  };
-  store.set(planSocketAtom, socket);
-  return {
-    receive: (frame: PlanMessage) => listeners.forEach((listener) => listener(frame)),
-    resync: () => resyncHandlers.forEach((handler) => handler()),
-  };
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
+  return { receive: fake.receive, resync: fake.resync };
 }
 
 afterEach(() => vi.unstubAllGlobals());

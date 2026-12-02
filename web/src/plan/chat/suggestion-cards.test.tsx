@@ -234,7 +234,7 @@ it("answered statuses remove cards while sent status keeps them", () => {
 });
 
 it("socket replacement and unmount clean up the review subscription", () => {
-  const { store, receive, listeners } = setup();
+  const { store, receive, count } = setup();
   const view = mount(store);
   let replacement!: ReturnType<typeof socketFor>;
   act(() => {
@@ -244,11 +244,11 @@ it("socket replacement and unmount clean up the review subscription", () => {
   expect(screen.queryByText("Suggestions (1)")).toBeNull();
   replacement.receive(suggestion);
   expect(screen.getByText("Suggestions (1)")).toBeTruthy();
-  expect(listeners.get("review")?.size).toBe(0);
+  expect(count("review")).toBe(0);
 
   view.unmount();
 
-  expect(replacement.listeners.get("review")?.size).toBe(0);
+  expect(replacement.count("review")).toBe(0);
 });
 
 it("a suggestion received while the cards are unmounted appears when they mount", () => {

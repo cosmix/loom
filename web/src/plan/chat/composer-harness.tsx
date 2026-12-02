@@ -6,7 +6,6 @@ import { afterEach, beforeEach, vi } from "vitest";
 
 import fixture from "@/plan/api/fixtures/chat-snapshot.json";
 import { chatSnapshotSchema, type Item, type SessionState } from "@/plan/api/schema-chat";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import type { AttachmentDraft } from "@/plan/attachments";
 import {
   authoringAtom,
@@ -15,6 +14,7 @@ import {
   serverInfoAtom,
   youAtom,
 } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { ComposerArea } from "./composer";
 import { useComposerShortcut } from "./composer-hooks";
 import { installChatSubscription, snapshotAtom } from "./model";
@@ -50,37 +50,13 @@ function seed(store: Store, state: SessionState | null, viewer: boolean) {
   });
 }
 
-function fakeSocket() {
-  const listeners = new Map<string, Set<(frame: unknown) => void>>();
-  const sent: Record<string, unknown>[] = [];
-  const socket = {
-    send: (message: Record<string, unknown>) => {
-      sent.push(message);
-      return true;
-    },
-    subscribe: (type: string, fn: (frame: unknown) => void) => {
-      const handlers = listeners.get(type) ?? new Set();
-      listeners.set(type, handlers);
-      handlers.add(fn);
-      return () => {
-        handlers.delete(fn);
-      };
-    },
-    onResync: () => () => {},
-    dispose: () => {},
-  };
-  const receive = (type: string, frame: object) =>
-    act(() => {
-      [...(listeners.get(type) ?? [])].forEach((fn) => fn({ type, ...frame }));
-    });
-  return { socket: socket as unknown as ReturnType<typeof connectPlanSocket>, sent, receive };
-}
-
 export function setup(state: SessionState | null = "idle", viewer = false) {
   const store = createStore();
   seed(store, state, viewer);
-  const { socket, sent, receive } = fakeSocket();
-  store.set(planSocketAtom, socket);
+  const fake = fakePlanSocket();
+  const sent: Record<string, unknown>[] = fake.sent;
+  const receive = (type: string, frame: object) => fake.receive({ type, ...frame });
+  store.set(planSocketAtom, fake.socket);
   cleanups.push(installChatSubscription(store));
   const result = async (error: string | null = null, index = sent.length - 1) => {
     await act(async () =>

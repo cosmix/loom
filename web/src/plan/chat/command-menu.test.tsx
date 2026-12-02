@@ -8,34 +8,15 @@ import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import helloFixture from "@/plan/api/fixtures/hello.json";
 import sessionCommands from "@/plan/api/fixtures/session-commands.json";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { activeFeatureAtom, planSocketAtom } from "@/plan/state/atoms";
-import { CommandChip } from "./command-chip";
+import { CommandChip } from "./items";
 import { ChatPanel } from "./panel";
 
 type Obj = Record<string, unknown>;
 
 const RLO = String.fromCodePoint(0x202e);
 const COMPACT_HINT = "<optional custom summarization instructions>";
-
-// The plan socket's test seam: connectPlanSocket with a WebSocket stand-in.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  sent: Obj[] = [];
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (data: string): number => this.sent.push(JSON.parse(data) as Obj);
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let disposers: Array<() => void> = [];
 
@@ -67,7 +48,8 @@ const field = () => screen.getByLabelText<HTMLTextAreaElement>("Message");
 const write = (text: string) => fireEvent.change(field(), { target: { value: text } });
 const press = (key: string) => fireEvent.keyDown(field(), { key });
 const send = () => screen.getByRole("button", { name: "Send" });
-const sent = (): Obj[] => (FakeSocket.last?.sent ?? []).filter((frame) => frame.type === "chat");
+const sent = (): Obj[] =>
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter((frame) => frame.type === "chat");
 const options = () => screen.queryAllByRole("option");
 const named = (option: Element) => option.querySelector(".chat-command-name")?.textContent;
 const shown = () => options().map(named);
@@ -79,8 +61,8 @@ async function mountComposer(commands: Obj = sessionCommands): Promise<void> {
   const store = createStore();
   initClient(store);
   store.set(activeFeatureAtom, "demo");
-  FakeSocket.last = undefined;
-  const WebSocketImpl = FakeSocket as unknown as typeof WebSocket;
+  FakeWebSocket.reset();
+  const WebSocketImpl = FakeWebSocket as unknown as typeof WebSocket;
   const handle = connectPlanSocket(store, { WebSocketImpl });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
@@ -92,11 +74,11 @@ async function mountComposer(commands: Obj = sessionCommands): Promise<void> {
       <RouterProvider router={router} />
     </Provider>,
   );
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
   const frame = { type: "commands", session: snapshotFixture.session.id, ...commands };
   act(() => {
-    FakeSocket.last?.open();
-    [hello(), idleSnapshot(), frame].forEach((each) => FakeSocket.last?.receive(each));
+    FakeWebSocket.last?.open();
+    [hello(), idleSnapshot(), frame].forEach((each) => FakeWebSocket.last?.receiveJson(each));
   });
   await screen.findByLabelText("Message");
 }

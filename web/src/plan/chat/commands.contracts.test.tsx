@@ -11,6 +11,7 @@ import slashVectors from "@/plan/api/fixtures/slash-vectors.json";
 import type { Attachment } from "@/plan/api/schema-chat";
 import type { CommandsView } from "@/plan/api/schema-session-commands";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { activeFeatureAtom, planSocketAtom } from "@/plan/state/atoms";
 import * as gate from "./message-problem";
 import { ChatPanel } from "./panel";
@@ -21,26 +22,6 @@ type Vector = { text: string; table: string; expect: string };
 type Gate = (text: string, attachments: Attachment[], commands: CommandsView) => string | null;
 
 const SESSION_ID = snapshotFixture.session.id;
-
-// The plan socket's test seam: connectPlanSocket with a WebSocket stand-in.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  sent: Obj[] = [];
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (data: string): number => this.sent.push(JSON.parse(data) as Obj);
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let disposers: Array<() => void> = [];
 
@@ -73,7 +54,7 @@ function idleSnapshot(): Obj {
 }
 
 const deliver = (...frames: Obj[]): void =>
-  act(() => frames.forEach((frame) => FakeSocket.last?.receive(frame)));
+  act(() => frames.forEach((frame) => FakeWebSocket.last?.receiveJson(frame)));
 
 /** Time for anything a key press set off to reach the socket. */
 const settle = (): Promise<void> =>
@@ -81,16 +62,17 @@ const settle = (): Promise<void> =>
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 
-const chatCommands = (): Obj[] => (FakeSocket.last?.sent ?? []).filter((s) => s.type === "chat");
+const chatCommands = (): Obj[] =>
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter((s) => s.type === "chat");
 
 /** Renders the chat panel, opens the socket, and delivers hello, the idle chat and its commands. */
 async function mountHolderComposer(): Promise<HTMLTextAreaElement> {
   const store = createStore();
   initClient(store);
   store.set(activeFeatureAtom, "demo");
-  FakeSocket.last = undefined;
+  FakeWebSocket.reset();
   const handle = connectPlanSocket(store, {
-    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
@@ -102,8 +84,8 @@ async function mountHolderComposer(): Promise<HTMLTextAreaElement> {
       <RouterProvider router={router} />
     </Provider>,
   );
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  act(() => FakeSocket.last?.open());
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+  act(() => FakeWebSocket.last?.open());
   const commands = { type: "commands", session: SESSION_ID, ...structuredClone(sessionCommands) };
   deliver(hello(), idleSnapshot(), commands);
   const chat = await screen.findByRole("complementary", { name: "Chat" });

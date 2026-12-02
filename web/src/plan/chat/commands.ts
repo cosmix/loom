@@ -11,7 +11,7 @@ import type { AttachmentDraft, ChatAttachment, FileDraft } from "@/plan/attachme
 import { repoRel } from "@/plan/files/address";
 import { newId } from "@/plan/id";
 import type { ReviewCommand, SuggestedPassage } from "@/plan/review/api";
-import { connectionAtom, planSocketAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import {
   CONNECTION_LOST,
@@ -124,8 +124,8 @@ function pendingFor(store: Store, socket: PlanSocket): PendingCommands {
     socket.subscribe("chat", (message) => receiveChat(store, pending, message)),
     socket.subscribe("review", (message) => receiveReview(store, pending, message)),
     socket.subscribe("refused", (message) => receiveRefusal(store, pending, message)),
-    store.sub(connectionAtom, () => {
-      const { phase } = store.get(connectionAtom);
+    store.sub(connectionPhaseAtom, () => {
+      const phase = store.get(connectionPhaseAtom);
       if (phase === "reconnecting" || phase === "unauthorized") lost();
     }),
     store.sub(planSocketAtom, lost),

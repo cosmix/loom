@@ -7,8 +7,8 @@ import type { Emulator, EmulatorFactory } from "./use-terminal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { applySnapshot } from "@/state/apply";
 import { snapshotAtom } from "@/state/atoms";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import {
-  FakeSocket,
   fakeTimers,
   fakeEmulator,
   fakeFactory,
@@ -19,11 +19,12 @@ import {
   well,
   waitForMount,
   live,
+  ready,
 } from "./terminal-view-test-helpers";
 
 afterEach(() => {
   cleanup();
-  FakeSocket.instances = [];
+  FakeWebSocket.reset();
   vi.unstubAllGlobals();
 });
 
@@ -32,7 +33,7 @@ describe("terminal view", () => {
     const { emulator } = await live();
     expect(emulator.calls.readOnly).toEqual([true]);
     expect(await screen.findByText("viewing")).toBeTruthy();
-    const socket = FakeSocket.instances[0];
+    const socket = FakeWebSocket.instances[0];
     socket.sent.length = 0;
     emulator.scroll(-1);
     emulator.emit("should stay blocked");
@@ -65,8 +66,8 @@ describe("terminal view", () => {
 
     const first = await waitForMount(factory);
     act(() => {
-      FakeSocket.instances[0].open();
-      FakeSocket.instances[0].ready();
+      FakeWebSocket.instances[0].open();
+      ready(FakeWebSocket.instances[0]);
     });
     await waitFor(() => expect(first.calls.readOnly).toEqual([true]));
     fireEvent.click(well());
@@ -76,8 +77,8 @@ describe("terminal view", () => {
     fireEvent.doubleClick(well());
     await waitFor(() => expect(factory.doubles).toHaveLength(2));
     act(() => {
-      FakeSocket.instances[1].open();
-      FakeSocket.instances[1].ready();
+      FakeWebSocket.instances[1].open();
+      ready(FakeWebSocket.instances[1]);
     });
 
     expect(factory.doubles[1].calls.readOnly).toEqual([false]);
@@ -101,8 +102,8 @@ describe("terminal view", () => {
     fireEvent.click(key());
     await waitFor(() => expect(factory.doubles).toHaveLength(2));
     act(() => {
-      FakeSocket.instances[1].open();
-      FakeSocket.instances[1].ready();
+      FakeWebSocket.instances[1].open();
+      ready(FakeWebSocket.instances[1]);
     });
     await waitFor(() => expect(key().getAttribute("aria-checked")).toBe("true"));
     expect(well().dataset.mode).toBe("control");
@@ -138,7 +139,7 @@ describe("terminal view", () => {
 
   it("turns the key into a plain indicator once the session has ended", async () => {
     await live();
-    act(() => FakeSocket.instances[0].closeFromServer(1000));
+    act(() => FakeWebSocket.instances[0].closeFromServer(1000, "server reason"));
 
     const key = await screen.findByRole("switch", { name: "Take control" });
     await waitFor(() => expect(key.textContent).toBe("ended"));
@@ -212,7 +213,7 @@ describe("terminal view", () => {
     await waitFor(() => expect(factory.doubles).toHaveLength(2));
     const emulator = factory.doubles[1];
     await waitFor(() => expect(emulator.calls.opened).toHaveLength(1));
-    const socket = FakeSocket.instances[1];
+    const socket = FakeWebSocket.instances[1];
     act(() => socket.open());
     // Radix's focus-trap/dismissable-layer listeners (like most of its
     // internals) are plain `document.addEventListener` calls, not React
@@ -279,7 +280,7 @@ describe("terminal view", () => {
     await waitFor(() => expect(late.calls.disposed).toBe(1));
 
     expect(late.calls.opened).toEqual([]);
-    expect(FakeSocket.instances).toEqual([]);
+    expect(FakeWebSocket.instances).toEqual([]);
   });
 
   it("shows a refused renderer failure without scheduling a retry", async () => {
@@ -291,7 +292,7 @@ describe("terminal view", () => {
       "terminal renderer failed to load",
     );
     expect(timers.active()).toEqual([]);
-    expect(FakeSocket.instances).toEqual([]);
+    expect(FakeWebSocket.instances).toEqual([]);
   });
 
   it("cancels a pending fit debounce when the view unmounts", async () => {
@@ -334,7 +335,7 @@ describe("terminal view", () => {
     [4008, "refused", "server reason", false],
   ])("renders close code %i as %s", async (code, phase, text, retries) => {
     const { timers } = await live();
-    act(() => FakeSocket.instances[0].closeFromServer(code));
+    act(() => FakeWebSocket.instances[0].closeFromServer(code, "server reason"));
 
     expect(await screen.findByText(text)).toBeTruthy();
     expect(well().dataset.phase).toBe(phase);
@@ -343,12 +344,12 @@ describe("terminal view", () => {
 
   it("offers Retry after a second dropped connection and opens a new socket", async () => {
     const { timers } = await live();
-    act(() => FakeSocket.instances[0].closeFromServer(1006, "first drop"));
+    act(() => FakeWebSocket.instances[0].closeFromServer(1006, "first drop"));
     timers.fireNext();
-    act(() => FakeSocket.instances[1].closeFromServer(1006, "second drop"));
+    act(() => FakeWebSocket.instances[1].closeFromServer(1006, "second drop"));
 
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-    expect(FakeSocket.instances).toHaveLength(3);
+    expect(FakeWebSocket.instances).toHaveLength(3);
   });
 
   it.each([
@@ -372,7 +373,7 @@ describe("terminal view", () => {
       </Provider>,
     );
     await waitForMount(factory);
-    act(() => FakeSocket.instances[0].closeFromServer(1006));
+    act(() => FakeWebSocket.instances[0].closeFromServer(1006, "server reason"));
 
     expect((await screen.findByRole("alert")).textContent).toContain(message);
   });
@@ -380,11 +381,11 @@ describe("terminal view", () => {
   it("offers Reconnect when an ended stage becomes alive again", async () => {
     const stage = terminalStage({ session_alive: false });
     const { store } = await live(stage);
-    act(() => FakeSocket.instances[0].closeFromServer(1000));
+    act(() => FakeWebSocket.instances[0].closeFromServer(1000, "server reason"));
     act(() => store.set(snapshotAtom, snapshotFor({ ...stage, session_alive: true })));
 
     fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
-    expect(FakeSocket.instances).toHaveLength(2);
+    expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
   it("shows the attach command and encoded page link in a dialog footer", async () => {

@@ -28,42 +28,7 @@ import { connectPlanSocket } from "@/plan/api/socket";
 import { Share } from "@/plan/header/share";
 import { PlanShell } from "@/plan/shell";
 import { unauthorizedAtom } from "@/plan/state/atoms";
-
-class FakeSocket {
-  static instances: FakeSocket[] = [];
-
-  onclose: ((event: CloseEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  readonly url: string;
-
-  constructor(url: string) {
-    this.url = url;
-    FakeSocket.instances.push(this);
-  }
-
-  send(): void {}
-
-  close(): void {
-    this.readyState = 3;
-  }
-
-  open(): void {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  }
-
-  receive(frame: unknown): void {
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-  }
-
-  closeFromServer(): void {
-    this.readyState = 3;
-    this.onclose?.({ code: 1006, reason: "" } as CloseEvent);
-  }
-}
+import { FakeWebSocket } from "@/test/fake-web-socket";
 
 type Timer = { id: number; callback: () => void; delay: number; done: boolean };
 
@@ -112,22 +77,22 @@ function requestPath(input: RequestInfo | URL): string {
 
 function openSocket(store: ReturnType<typeof createStore>) {
   return connectPlanSocket(store, {
-    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
     setTimeout: fakeSetTimeout as unknown as typeof setTimeout,
     clearTimeout: fakeClearTimeout as unknown as typeof clearTimeout,
   });
 }
 
-async function waitForSocket(count: number): Promise<FakeSocket> {
-  await vi.waitFor(() => expect(FakeSocket.instances).toHaveLength(count));
-  return FakeSocket.instances[count - 1]!;
+async function waitForSocket(count: number): Promise<FakeWebSocket> {
+  await vi.waitFor(() => expect(FakeWebSocket.instances).toHaveLength(count));
+  return FakeWebSocket.instances[count - 1]!;
 }
 
 let store: ReturnType<typeof createStore>;
 let disposers: Array<() => void> = [];
 
 beforeEach(() => {
-  FakeSocket.instances = [];
+  FakeWebSocket.reset();
   timers = [];
   nextTimerId = 1;
   disposers = [];
@@ -197,13 +162,13 @@ describe("plan shell contracts", () => {
     const handle = openSocket(store);
     disposers.push(() => handle.dispose());
     const delays: number[] = [];
-    for (let step = 0; step < 4 && FakeSocket.instances.length === 0; step += 1) {
+    for (let step = 0; step < 4 && FakeWebSocket.instances.length === 0; step += 1) {
       await vi.waitFor(() => {
-        if (FakeSocket.instances.length === 0 && !pendingTimer()) {
+        if (FakeWebSocket.instances.length === 0 && !pendingTimer()) {
           throw new Error("neither a retry nor a connect is scheduled");
         }
       });
-      if (FakeSocket.instances.length === 0) {
+      if (FakeWebSocket.instances.length === 0) {
         delays.push(fireReconnect());
       }
     }
@@ -229,7 +194,7 @@ describe("plan shell contracts", () => {
     disposers.push(handle.onResync(resync));
     const first = await waitForSocket(1);
     first.open();
-    first.receive(helloFixture);
+    first.receiveJson(helloFixture);
     expect(resync).not.toHaveBeenCalled();
     first.closeFromServer();
     await vi.waitFor(() => expect(pendingTimer()).toBeDefined());
@@ -237,7 +202,7 @@ describe("plan shell contracts", () => {
     const second = await waitForSocket(2);
     second.open();
     expect(resync).not.toHaveBeenCalled();
-    second.receive(helloFixture);
+    second.receiveJson(helloFixture);
     expect(resync).toHaveBeenCalledTimes(1);
   });
 

@@ -2,9 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { Provider, createStore } from "jotai";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { AddToChat, type AttachmentDraft } from "@/plan/attachments";
 import { authoringAtom, planSocketAtom, youAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { registerSendToAuthor } from "./send-to-author";
 
@@ -37,34 +37,15 @@ function harness(draft = selection) {
   const store = createStore();
   store.set(youAtom, me);
   store.set(authoringAtom, { holder: ada });
-  const listeners = new Map<string, Set<(message: unknown) => void>>();
-  const send = vi.fn((_message: unknown) => true);
-  const socket = {
-    send,
-    subscribe(type: string, handler: (message: unknown) => void) {
-      const handlers = listeners.get(type) ?? new Set();
-      listeners.set(type, handlers);
-      handlers.add(handler);
-      return () => {
-        handlers.delete(handler);
-      };
-    },
-    onResync: () => () => {},
-    dispose: () => {},
-  };
-  store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
   const view = render(
     <Provider store={store}>
       <AddToChat draft={draft} rect={rect} onAdded={() => {}} />
     </Provider>,
   );
-  const receive = (message: object) =>
-    act(() => {
-      [...(listeners.get("review") ?? [])].forEach((handler) =>
-        handler({ type: "review", ...message }),
-      );
-    });
-  return { store, send, receive, view };
+  const receive = (message: object) => fake.receive({ type: "review", ...message });
+  return { store, send: fake.send, receive, view };
 }
 
 async function openForm() {

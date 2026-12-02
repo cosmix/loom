@@ -1,9 +1,9 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { MemoryRouter } from "react-router";
 import { afterEach, vi } from "vitest";
 
-import type { connectPlanSocket } from "@/plan/api/socket";
+import type { ClientMessage } from "@/plan/api/schema";
 import type { ReviewMessage } from "@/plan/review/api";
 import {
   authoringAtom,
@@ -12,6 +12,7 @@ import {
   serverInfoAtom,
   youAtom,
 } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { PendingChips } from "./chips";
 import { draftAtom } from "./drafts";
 import { SuggestionCards, useSuggestionFeed } from "./suggestion-cards";
@@ -35,42 +36,23 @@ export const suggestion: Suggestion = {
 };
 
 export function socketFor(store: Store) {
-  const listeners = new Map<string, Set<(message: unknown) => void>>();
-  const receive = (message: ReviewMessage) => {
-    act(() => {
-      [...(listeners.get("review") ?? [])].forEach((handler) =>
-        handler({ type: "review", ...message }),
-      );
-    });
-  };
-  const send = vi.fn((message: unknown) => {
-    const request = message as { type: string; kind?: string; id?: string; action?: string };
-    if (request.type === "review" && request.kind === "suggestion_answer") {
+  const fake = fakePlanSocket();
+  const receive = (message: ReviewMessage) => fake.receive({ type: "review", ...message });
+  const send = vi.fn((message: ClientMessage) => {
+    const result = fake.socket.send(message);
+    if (message.type === "review" && message.kind === "suggestion_answer") {
       queueMicrotask(() =>
         receive({
           kind: "suggestion_status",
-          id: request.id!,
-          state: request.action === "attach" ? "attached" : "dismissed",
+          id: message.id,
+          state: message.action === "attach" ? "attached" : "dismissed",
         }),
       );
     }
-    return true;
+    return result;
   });
-  const socket = {
-    send,
-    subscribe: (type: string, handler: (message: unknown) => void) => {
-      const handlers = listeners.get(type) ?? new Set();
-      listeners.set(type, handlers);
-      handlers.add(handler);
-      return () => {
-        handlers.delete(handler);
-      };
-    },
-    onResync: () => () => {},
-    dispose: () => {},
-  };
-  store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
-  return { send, receive, listeners };
+  store.set(planSocketAtom, { ...fake.socket, send });
+  return { send, receive, count: fake.count };
 }
 
 export function setup(holder = true) {

@@ -10,7 +10,6 @@ import { ImpactRows } from "@/plan/trace/impact-rows";
 import { plural } from "@/plan/ui/plural";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import type { DocKind } from "@/plan/ui/glyphs";
-import { TurnFooterExtras } from "./footer-extras";
 import { lineCounts } from "./line-diff";
 import { RestoreAll, RestoreButton } from "./restore";
 import {
@@ -194,7 +193,6 @@ function TurnFooterView({ turn, sessionId }: { turn: Turn; sessionId: string }):
         <RestoreAll sessionId={sessionId} turn={turn} paths={modified} texts={rows} />
       )}
       <RebuiltSummaries turn={turn} />
-      <TurnFooterExtras turn={turn} />
     </div>
   );
 }
