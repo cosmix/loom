@@ -1,6 +1,6 @@
 # Planner Collaboration — Product Vision
 
-Settled: dfb2ff2d8a88
+Settled: 4b8b993ebf92
 
 Teammates on their own machines plan a feature together in one hosted planner: they see each other,
 edit the same documents at once, talk to each other and to Claude in shared chats, and review and
@@ -212,7 +212,7 @@ number from the first cell of each row (`01` maps to `section_01.md`).
 - **History is attributed (07).** Each document has a version timeline: a version after each pause
   in editing, each Claude turn, each settle and each commit, naming who changed what, people and
   Claude alike. Anyone in the feature can compare any two versions; editors and owners can restore
-  one, which creates a new version. History is kept for the life of the feature.
+  one, or revert a single changed block from a comparison; either creates a new version. History is kept for the life of the feature.
 - **Presence (03).** Avatars show who is in the feature and which document each person is on.
   Reading views show live pointers; the editor shows cursors and selections. A person can stop
   sharing their own pointer but stays shown as present with their location. A person can follow
