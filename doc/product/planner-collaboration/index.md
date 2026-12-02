@@ -1,6 +1,6 @@
 # Planner Collaboration — Product Vision
 
-Settled: 4b8b993ebf92
+Settled: bd89e75376e1
 
 Teammates on their own machines plan a feature together in one hosted planner: they see each other,
 edit the same documents at once, talk to each other and to Claude in shared chats, and review and
@@ -219,6 +219,11 @@ number from the first cell of each row (`01` maps to `section_01.md`).
   another's view. This reverses the planner's "no follow mode" for hosted mode.
 - **In-app notifications only (08).** An inbox collects mentions, replies, review requests,
   invitations and prompts waiting on the person. Email is out of scope.
+- **All planner configuration lives in loom's configuration (01, 08).** Every planner setting is
+  stored in loom's configuration file and is reached through `loom config`, the planner's flags
+  and the web UI. There is no separate hosted configuration file. In hosted mode the web UI shows
+  planner-wide settings read-only, because there is no in-app administrator
+  ([section 01](section_01.md#planner-settings)).
 - **The planner writes specs and plans, nothing more (09).** In hosted mode nobody runs `loom run`
   or pressure runs from the planner; the system runs `loom plan`. The planner does not branch, push
   or open pull requests: the hosting environment decides how to handle the repository.
