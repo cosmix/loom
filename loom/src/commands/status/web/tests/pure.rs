@@ -104,11 +104,11 @@ fn route_prefers_assets_then_api_then_spa_fallback() {
 
 #[test]
 fn index_response_reports_a_missing_bundle() {
-    let (status, _, content_type, body) = connection::index_response(None);
+    let (status, content_type, body) = connection::index_response(None);
     assert_eq!(status, 503);
     assert_eq!(content_type, "text/plain; charset=utf-8");
     assert!(String::from_utf8_lossy(body).contains("web/dist"));
-    let (status, _, content_type, body) = connection::index_response(Some(b"<div id=\"root\">"));
+    let (status, content_type, body) = connection::index_response(Some(b"<div id=\"root\">"));
     assert_eq!(status, 200);
     assert_eq!(content_type, "text/html; charset=utf-8");
     assert_eq!(body, b"<div id=\"root\">");

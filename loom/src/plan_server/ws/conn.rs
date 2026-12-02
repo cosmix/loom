@@ -3,20 +3,16 @@
 use std::io;
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, TryRecvError};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tungstenite::protocol::frame::coding::CloseCode;
-use tungstenite::protocol::{CloseFrame, WebSocketConfig};
+use tungstenite::protocol::CloseFrame;
 use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
 use super::hub::PlanHub;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::message::ClientMessage;
-
-/// How long a blocked send or an idle read may hold the connection thread.
-const SOCKET_TIMEOUT: Duration = Duration::from_millis(250);
+use crate::web_server::ws::{accept, send_pending};
 
 /// Outbound silence after which a protocol ping is sent, so an idle
 /// connection through a proxy or NAT is not reaped.
@@ -55,9 +51,13 @@ pub fn run_connection(
         }
     }
     while running.load(Ordering::SeqCst) {
-        if !send_pending(&mut socket, &rx, &mut last_write)
-            || !keep_alive(&mut socket, &mut last_write)
-        {
+        let Some(sent) = send_pending(&mut socket, &rx) else {
+            return Ok(());
+        };
+        if sent > 0 {
+            last_write = Instant::now();
+        }
+        if !keep_alive(&mut socket, &mut last_write) {
             return Ok(());
         }
         match read_one(&mut socket) {
@@ -71,7 +71,7 @@ pub fn run_connection(
         }
     }
     // Stopping: flush what is queued (a final `server_stopping`) and say goodbye.
-    send_pending(&mut socket, &rx, &mut last_write);
+    let _ = send_pending(&mut socket, &rx);
     let _ = socket.close(None);
     let _ = socket.flush();
     Ok(())
@@ -90,41 +90,10 @@ impl Drop for Registration<'_> {
     }
 }
 
-fn accept(stream: TcpStream, max_inbound: usize) -> io::Result<Socket> {
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(max_inbound))
-        .max_frame_size(Some(max_inbound));
-    let mut socket = tungstenite::accept_with_config(stream, Some(config)).map_err(|error| {
-        io::Error::other(format!("planning WebSocket handshake failed: {error}"))
-    })?;
-    // Without a write timeout a peer that stops reading parks this thread in
-    // `send` for good once its receive window fills.
-    let peer = socket.get_mut();
-    peer.set_read_timeout(Some(SOCKET_TIMEOUT))?;
-    peer.set_write_timeout(Some(SOCKET_TIMEOUT))?;
-    Ok(socket)
-}
-
 fn write(socket: &mut Socket, frame: &str, last_write: &mut Instant) -> tungstenite::Result<()> {
     socket.send(Message::text(frame))?;
     *last_write = Instant::now();
     Ok(())
-}
-
-/// Write every queued frame. False when the socket failed or the hub
-/// dropped the connection.
-fn send_pending(socket: &mut Socket, rx: &Receiver<Arc<String>>, last_write: &mut Instant) -> bool {
-    loop {
-        match rx.try_recv() {
-            Ok(frame) => {
-                if write(socket, &frame, last_write).is_err() {
-                    return false;
-                }
-            }
-            Err(TryRecvError::Empty) => return true,
-            Err(TryRecvError::Disconnected) => return false,
-        }
-    }
 }
 
 fn keep_alive(socket: &mut Socket, last_write: &mut Instant) -> bool {

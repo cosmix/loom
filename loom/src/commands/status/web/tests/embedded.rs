@@ -14,7 +14,7 @@ fn root_route_serves_the_embedded_index_html_byte_for_byte() {
          then rebuild loom",
     );
 
-    let (status, _reason, content_type, body) = connection::index_response(assets::index_html());
+    let (status, content_type, body) = connection::index_response(assets::index_html());
 
     assert_eq!(status, 200);
     assert_eq!(content_type, "text/html; charset=utf-8");

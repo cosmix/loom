@@ -173,8 +173,11 @@ pub fn execute(port: Option<u16>, terminals: bool, host: IpAddr) -> Result<()> {
 
     let running = Arc::new(AtomicBool::new(true));
     let on_ctrl_c = running.clone();
-    ctrlc::set_handler(move || on_ctrl_c.store(false, Ordering::SeqCst))
-        .context("failed to install Ctrl-C handler")?;
+    ctrlc::set_handler(move || {
+        on_ctrl_c.store(false, Ordering::SeqCst);
+        web_server::wake(local);
+    })
+    .context("failed to install Ctrl-C handler")?;
     serve(
         listener,
         PathBuf::from("."),

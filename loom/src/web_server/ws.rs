@@ -1,5 +1,6 @@
 //! WebSocket delivery of text frames from a [`super::hub::Hub`] subscription.
 
+use std::io;
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -7,12 +8,26 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tungstenite::protocol::WebSocketConfig;
-use tungstenite::{Error, Message};
+use tungstenite::{Error, Message, WebSocket};
 
 use super::limits::Limits;
 
 /// How long a blocked send or an idle read may hold the connection thread.
 const SOCKET_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// Complete the handshake with bounded inbound frames and socket I/O.
+pub(crate) fn accept(stream: TcpStream, max_inbound: usize) -> io::Result<WebSocket<TcpStream>> {
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(max_inbound))
+        .max_frame_size(Some(max_inbound));
+    let mut socket = tungstenite::accept_with_config(stream, Some(config))
+        .map_err(|error| io::Error::other(format!("WebSocket handshake failed: {error}")))?;
+    // A write timeout keeps a peer that stops reading from parking the worker.
+    let peer = socket.get_mut();
+    peer.set_read_timeout(Some(SOCKET_TIMEOUT))?;
+    peer.set_write_timeout(Some(SOCKET_TIMEOUT))?;
+    Ok(socket)
+}
 
 /// Complete a peek-preserved handshake, then stream text frames until the
 /// client leaves or `running` clears. Inbound messages and frames are capped
@@ -29,23 +44,15 @@ pub(crate) fn handle(
     running: &AtomicBool,
     limits: &Limits,
 ) {
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(limits.max_inbound_bytes()))
-        .max_frame_size(Some(limits.max_inbound_bytes()));
-    let Ok(mut socket) = tungstenite::accept_with_config(stream, Some(config)) else {
-        tracing::warn!("dashboard WebSocket handshake failed");
-        return;
+    let mut socket = match accept(stream, limits.max_inbound_bytes()) {
+        Ok(socket) => socket,
+        Err(error) => {
+            tracing::warn!("{error}");
+            return;
+        }
     };
-    // Without a write timeout a peer that stops reading parks this thread in
-    // `send` for good once its receive window fills.
-    let peer = socket.get_mut();
-    if peer.set_read_timeout(Some(SOCKET_TIMEOUT)).is_err()
-        || peer.set_write_timeout(Some(SOCKET_TIMEOUT)).is_err()
-    {
-        return;
-    }
     while running.load(Ordering::SeqCst) {
-        if !send_pending(&mut socket, &rx) {
+        if send_pending(&mut socket, &rx).is_none() {
             return;
         }
         match socket.read() {
@@ -61,19 +68,20 @@ pub(crate) fn handle(
     }
 }
 
-fn send_pending(
-    socket: &mut tungstenite::WebSocket<TcpStream>,
+/// Count the frames written, or return `None` if the socket or subscription closed.
+pub(crate) fn send_pending(
+    socket: &mut WebSocket<TcpStream>,
     rx: &Receiver<Arc<String>>,
-) -> bool {
+) -> Option<usize> {
+    let mut sent = 0;
     loop {
         match rx.try_recv() {
             Ok(frame) => {
-                if socket.send(Message::text(frame.as_str())).is_err() {
-                    return false;
-                }
+                socket.send(Message::text(frame.as_str())).ok()?;
+                sent += 1;
             }
-            Err(mpsc::TryRecvError::Empty) => return true,
-            Err(mpsc::TryRecvError::Disconnected) => return false,
+            Err(mpsc::TryRecvError::Empty) => return Some(sent),
+            Err(mpsc::TryRecvError::Disconnected) => return None,
         }
     }
 }

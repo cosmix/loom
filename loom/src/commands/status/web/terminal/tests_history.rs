@@ -36,8 +36,7 @@ fn a_saved_history_is_answered_with_its_bytes() {
     let screen = b"\x1b[32mpassed\x1b[0m\nDone\n";
     write_history(&work_root(&base), "session-a", screen).unwrap();
 
-    let (status, _, content_type, bytes) =
-        history_reply(&base, &format!("{ROUTE_PREFIX}session-a"));
+    let (status, content_type, bytes) = history_reply(&base, &format!("{ROUTE_PREFIX}session-a"));
 
     assert_eq!((status, content_type), (200, "application/octet-stream"));
     assert_eq!(bytes, screen);

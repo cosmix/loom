@@ -21,8 +21,8 @@ use crate::web_server::http::RequestHead;
 /// Path prefix of the history route.
 pub(in crate::commands::status::web) const ROUTE_PREFIX: &str = "/api/terminal-history/";
 
-/// The status, reason phrase, content type and body of one response.
-type Reply = (u16, &'static str, &'static str, Vec<u8>);
+/// The status, content type and body of one response.
+type Reply = (u16, &'static str, Vec<u8>);
 
 const TEXT: &str = "text/plain; charset=utf-8";
 
@@ -36,21 +36,21 @@ pub(in crate::commands::status::web) fn serve(
     policy: &AccessPolicy,
     local: SocketAddr,
 ) {
-    let (status, reason, content_type, body) = match lane {
-        None => refusal(404, "Not Found", "not found"),
+    let (status, content_type, body) = match lane {
+        None => refusal(404, "not found"),
         Some(_) if !policy.origin_allowed(local, head, OriginRequirement::Optional) => {
-            refusal(403, "Forbidden", "origin not allowed")
+            refusal(403, "origin not allowed")
         }
         Some(lane) if !lane.cookie_matches(head.cookie.as_deref()) => {
-            refusal(401, "Unauthorized", "dashboard token required")
+            refusal(401, "dashboard token required")
         }
         Some(_) => history_reply(base, &head.path),
     };
-    respond(stream, head, status, reason, content_type, &body);
+    respond(stream, head, status, content_type, &body);
 }
 
-fn refusal(status: u16, reason: &'static str, text: &'static str) -> Reply {
-    (status, reason, TEXT, text.as_bytes().to_vec())
+fn refusal(status: u16, text: &'static str) -> Reply {
+    (status, TEXT, text.as_bytes().to_vec())
 }
 
 /// The history file of the session `path` names. The id is validated before it
@@ -61,15 +61,15 @@ fn history_reply(base: &Path, path: &str) -> Reply {
         .strip_prefix(ROUTE_PREFIX)
         .filter(|id| validate_id(id).is_ok());
     let Some(session_id) = session_id else {
-        return refusal(404, "Not Found", "not found");
+        return refusal(404, "not found");
     };
     let history = WorkDir::new(base).and_then(|work_dir| read_history(work_dir.root(), session_id));
     match history {
-        Ok(Some(bytes)) => (200, "OK", "application/octet-stream", bytes),
-        Ok(None) => refusal(404, "Not Found", "no terminal history for that session"),
+        Ok(Some(bytes)) => (200, "application/octet-stream", bytes),
+        Ok(None) => refusal(404, "no terminal history for that session"),
         Err(error) => {
             tracing::warn!("dashboard could not read terminal history: {error:#}");
-            refusal(404, "Not Found", "no terminal history for that session")
+            refusal(404, "no terminal history for that session")
         }
     }
 }

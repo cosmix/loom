@@ -10,7 +10,7 @@ use anyhow::{anyhow, Context, Result};
 
 use super::context::PlanContext;
 use super::lock::Ownership;
-use crate::web_server::ShutdownPending;
+use crate::web_server::{wake, ShutdownPending};
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -69,6 +69,7 @@ impl Workers {
         if started.is_err() {
             running.store(false, Ordering::SeqCst);
             stop.store(true, Ordering::SeqCst);
+            wake(workers.local);
         }
         drop(registration);
         started?;
@@ -118,6 +119,7 @@ impl Workers {
     }
 
     pub(super) fn stop(self) -> Result<()> {
+        wake(self.local);
         match self.result.recv_timeout(STOP_TIMEOUT) {
             Ok(result) => result,
             Err(mpsc::RecvTimeoutError::Timeout) => Err(ShutdownPending::new(
@@ -142,7 +144,7 @@ fn cleanup(
     finished: mpsc::Sender<Result<()>>,
 ) {
     let result = reap(incoming, &owner, &context);
-    // Context extensions own child processes and may block while disposing
+    // The context's services own child processes and may block while disposing
     // them. Keep the address and singleton until that disposal has finished.
     drop(context);
     drop(reservation);

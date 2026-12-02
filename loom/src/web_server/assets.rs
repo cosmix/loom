@@ -29,6 +29,17 @@ pub fn index_html() -> Option<&'static [u8]> {
     lookup("/").map(|(bytes, _)| bytes)
 }
 
+/// Serve an embedded page or a plain-text 503 if the bundle is missing.
+pub fn page_response(
+    page: Option<&'static [u8]>,
+    not_embedded: &'static str,
+) -> (u16, &'static str, &'static [u8]) {
+    match page {
+        Some(body) => (200, "text/html; charset=utf-8", body),
+        None => (503, "text/plain; charset=utf-8", not_embedded.as_bytes()),
+    }
+}
+
 /// MIME type appropriate for an embedded asset key.
 pub(crate) fn mime_for(key: &str) -> &'static str {
     match key.rsplit_once('.').map(|(_, extension)| extension) {

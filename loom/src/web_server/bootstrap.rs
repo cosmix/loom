@@ -32,7 +32,7 @@ pub(crate) fn bootstrap_cookie(
         return false;
     }
     if policy.is_remote() && !policy.origin_allowed(local, head, OriginRequirement::Optional) {
-        fail(stream, 403, "Forbidden", b"origin not allowed");
+        fail(stream, 403, b"origin not allowed");
         return true;
     }
     let query = head.query.as_deref();
@@ -40,9 +40,9 @@ pub(crate) fn bootstrap_cookie(
         return false;
     };
     let Some(cookie) = cookie else {
-        fail(stream, 403, "Forbidden", b"token not accepted");
+        fail(stream, 403, b"token not accepted");
         return true;
     };
-    let _ = http::write_redirect(stream, "/", Some(&cookie), &[]);
+    let _ = http::write_redirect(stream, "/", &[&cookie], &[]);
     true
 }
