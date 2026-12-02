@@ -9,15 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use crate::fs::mark_plan_done_if_all_merged;
 use crate::fs::parse_base_branch_from_config;
 use crate::fs::work_dir::WorkDir;
 use crate::orchestrator::core::state_identity::LockIdentity;
-use crate::orchestrator::{
-    Orchestrator, OrchestratorConfig, OrchestratorResult, DEFAULT_KILL_CONFIRM_TIMEOUT,
-};
+use crate::orchestrator::{Orchestrator, OrchestratorConfig, OrchestratorResult};
 use crate::plan::graph::ExecutionGraph;
 use crate::plan::schema::SandboxConfig;
 use crate::plan_stats::finish_plan;
@@ -265,23 +262,23 @@ fn orchestrator_config(
     lock_identity: Option<LockIdentity>,
     plan_id: Option<String>,
 ) -> OrchestratorConfig {
+    let defaults = OrchestratorConfig::default();
+    let max_parallel_sessions = daemon_config
+        .max_parallel
+        .unwrap_or(defaults.max_parallel_sessions);
     OrchestratorConfig {
-        max_parallel_sessions: daemon_config.max_parallel.unwrap_or(4),
-        poll_interval: Duration::from_secs(5),
+        max_parallel_sessions,
         manual_mode: daemon_config.manual_mode,
         watch_mode: daemon_config.watch_mode,
         work_dir: work_dir.to_path_buf(),
         repo_root,
-        status_update_interval: Duration::from_secs(30),
         auto_merge: daemon_config.auto_merge,
         base_branch,
-        skills_dir: None, // `skills::installed_skills_dir`
-        enable_skill_routing: true,
         sandbox_config: plan_sandbox,
         shutdown_flag: Some(shutdown_flag),
         lock_identity,
         plan_id,
-        kill_confirm_timeout: DEFAULT_KILL_CONFIRM_TIMEOUT,
+        ..defaults
     }
 }
 
