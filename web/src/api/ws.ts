@@ -1,17 +1,10 @@
 import { parseFrame } from "@/api/frames";
+import { backoffDelay, parseJson, resolveTransport, type TransportDeps } from "@/api/socket-core";
 import { applyFrame } from "@/state/apply";
 import { connectionAtom, type ConnectionPhase } from "@/state/atoms";
 import type { Store } from "@/state/store";
 
-export interface SocketDeps {
-  WebSocket?: typeof WebSocket;
-  location?: { protocol: string; host: string };
-  setTimeout?: typeof setTimeout;
-  clearTimeout?: typeof clearTimeout;
-  setInterval?: typeof setInterval;
-  clearInterval?: typeof clearInterval;
-  now?: () => number;
-}
+export type SocketDeps = TransportDeps;
 
 // The server sends a `tick` on every collect (every 1-2s, loom feed.rs), so 30s
 // without any message means the socket is dead even though no close event fired
@@ -23,8 +16,8 @@ const BACKOFF_MS = [1000, 2000, 4000, 8000, 10000] as const;
 // Not a timer: a cumulative-delay floor. By the 5th consecutive reconnect
 // failure the outage has already burned through the first four backoff
 // delays (1s+2s+4s+8s = 15s), so from that failure on the feed is stale
-// enough that showing it as merely "reconnecting" is misleading - it's
-// "offline" until a socket actually opens again.
+// enough that further failures show "offline". Applying a frame resets
+// the attempt count.
 const OFFLINE_AFTER_ATTEMPTS = 4;
 
 function issueMessage(issues: { path: PropertyKey[]; message: string }[]): string {
@@ -56,20 +49,14 @@ class StatusSocketConnection {
 
   constructor(store: Store, deps: SocketDeps) {
     this.store = store;
-    this.Socket = deps.WebSocket ?? globalThis.WebSocket;
-    // Bound: an unbound `globalThis.setTimeout`/`clearTimeout` called as
-    // `this.schedule(...)` etc. runs with `this` set to the client instance
-    // rather than `globalThis`, which native implementations reject with
-    // "Illegal invocation" in a real browser (only mocked in jsdom/tests).
-    this.schedule = deps.setTimeout ?? globalThis.setTimeout.bind(globalThis);
-    this.cancel = deps.clearTimeout ?? globalThis.clearTimeout.bind(globalThis);
-    this.every = deps.setInterval ?? globalThis.setInterval.bind(globalThis);
-    this.stopEvery = deps.clearInterval ?? globalThis.clearInterval.bind(globalThis);
-    this.now = deps.now ?? Date.now;
-    const location = deps.location ?? globalThis.location;
-    const scheme = location.protocol === "https:" ? "wss" : "ws";
-    const host = location.host;
-    this.url = `${scheme}://${host}/ws`;
+    const transport = resolveTransport(deps);
+    this.Socket = transport.Socket;
+    this.schedule = transport.schedule;
+    this.cancel = transport.cancel;
+    this.every = transport.every;
+    this.stopEvery = transport.stopEvery;
+    this.now = transport.now;
+    this.url = transport.url("/ws");
   }
 
   start(): void {
@@ -135,7 +122,13 @@ class StatusSocketConnection {
     this.attemptStartedAt = this.now();
     this.opened = false;
     this.unprime();
-    const socket = new this.Socket(this.url);
+    let socket: WebSocket;
+    try {
+      socket = new this.Socket(this.url);
+    } catch {
+      this.reconnect("socket unavailable");
+      return;
+    }
     this.socket = socket;
     // Every handler checks it's still the current socket: a superseded
     // socket can fire onclose/onerror after a later reconnect has already
@@ -144,7 +137,6 @@ class StatusSocketConnection {
     socket.onopen = () => {
       if (this.stopped || this.socket !== socket) return;
       this.opened = true;
-      this.attempts = 0;
       this.lastMessageAt = this.now();
     };
     socket.onmessage = (event) => {
@@ -169,16 +161,14 @@ class StatusSocketConnection {
   }
 
   private receiveMessage(data: unknown): void {
-    let value: unknown;
-    try {
-      value = JSON.parse(String(data));
-    } catch (error) {
+    const json = parseJson(data);
+    if (json.ok === false) {
       this.unprime();
       this.setConnection("error", "invalid JSON frame");
-      console.error("dashboard: bad frame", error);
+      console.error("dashboard: bad frame", json.error);
       return;
     }
-    const result = parseFrame(value);
+    const result = parseFrame(json.value);
     if (!result.success) {
       // A rejected frame leaves the snapshot behind the server, so later deltas
       // would apply to stale data and a valid tick would hide the error. Drop
@@ -198,6 +188,7 @@ class StatusSocketConnection {
       return;
     }
     applyFrame(this.store, frame);
+    this.attempts = 0;
     // Only transition on phase change: `since` marks when the phase began,
     // not when the last frame arrived (header-lines.tsx relies on that
     // distinction), so calling setConnection on every frame would stamp a
@@ -217,7 +208,7 @@ class StatusSocketConnection {
     previous?.close();
     const phase = this.attempts >= OFFLINE_AFTER_ATTEMPTS ? "offline" : "reconnecting";
     this.setOutagePhase(phase, message);
-    const delay = BACKOFF_MS[Math.min(this.attempts, BACKOFF_MS.length - 1)];
+    const delay = backoffDelay(BACKOFF_MS, this.attempts);
     this.attempts += 1;
     this.reconnectTimer = this.schedule(() => {
       this.reconnectTimer = undefined;

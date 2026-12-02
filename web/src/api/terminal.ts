@@ -1,3 +1,4 @@
+import { parseJson, resolveTransport, type TransportDeps } from "@/api/socket-core";
 import type { EmulatorSize } from "@/components/terminal/emulator";
 
 export type TerminalMode = "view" | "control";
@@ -11,17 +12,17 @@ export interface TerminalState {
   since: number;
 }
 
-export interface TerminalDeps {
-  WebSocket?: typeof WebSocket;
-  location?: { protocol: string; host: string };
-  setTimeout?: typeof setTimeout;
-  clearTimeout?: typeof clearTimeout;
-  now?: () => number;
-}
+export type TerminalDeps = Pick<
+  TransportDeps,
+  "WebSocket" | "location" | "setTimeout" | "clearTimeout" | "now"
+>;
 
 export const RETRY_WAITING_MS = 2000;
 export const RETRY_DROPPED_MS = 1000;
-/** The server sends `{"ready":true}` once tmux is attached; past this the attempt counts as dropped. */
+/**
+ * The server sends `{"ready":true}` once tmux is attached.
+ * The attempt counts as dropped if the timeout expires first.
+ */
 export const STARTUP_TIMEOUT_MS = 10000;
 
 /**
@@ -58,13 +59,12 @@ export class TerminalConnection {
     this.mode = mode;
     this.sink = sink;
     this.onState = onState;
-    this.Socket = deps.WebSocket ?? globalThis.WebSocket;
-    this.schedule = deps.setTimeout ?? globalThis.setTimeout.bind(globalThis);
-    this.cancel = deps.clearTimeout ?? globalThis.clearTimeout.bind(globalThis);
-    this.now = deps.now ?? Date.now;
-    const location = deps.location ?? globalThis.location;
-    const scheme = location.protocol === "https:" ? "wss" : "ws";
-    this.url = `${scheme}://${location.host}/ws/terminal/${encodeURIComponent(stageId)}/${mode}`;
+    const transport = resolveTransport(deps);
+    this.Socket = transport.Socket;
+    this.schedule = transport.schedule;
+    this.cancel = transport.cancel;
+    this.now = transport.now;
+    this.url = transport.url(`/ws/terminal/${encodeURIComponent(stageId)}/${mode}`);
     this.openSocket();
   }
 
@@ -123,9 +123,6 @@ export class TerminalConnection {
     socket.onopen = () => this.handleOpen(socket);
     socket.onmessage = (event) => this.handleMessage(socket, event.data);
     socket.onclose = (event) => this.handleClose(socket, event);
-    socket.onerror = () => {
-      if (this.socket !== socket) return;
-    };
   }
 
   private handleOpen(socket: WebSocket): void {
@@ -226,10 +223,8 @@ export class TerminalConnection {
 }
 
 function isReadyFrame(text: string): boolean {
-  try {
-    const value: unknown = JSON.parse(text);
-    return typeof value === "object" && value !== null && Reflect.get(value, "ready") === true;
-  } catch {
-    return false;
-  }
+  const json = parseJson(text);
+  if (json.ok === false) return false;
+  const { value } = json;
+  return typeof value === "object" && value !== null && Reflect.get(value, "ready") === true;
 }

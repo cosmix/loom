@@ -2,13 +2,13 @@ import { useAtomValue } from "jotai/react";
 
 import { HazardPanel } from "@/aurora-ui/feedback/HazardPanel";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { connectionAtom, unauthorizedAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom, unauthorizedAtom } from "@/plan/state/atoms";
 
 /** Keep the stopped planner visible on every route while the socket retries. */
 export function PlannerConnectionDialog() {
-  const connection = useAtomValue(connectionAtom);
+  const phase = useAtomValue(connectionPhaseAtom);
   const unauthorized = useAtomValue(unauthorizedAtom);
-  const unavailable = !unauthorized && connection.phase === "reconnecting";
+  const unavailable = !unauthorized && phase === "reconnecting";
   return (
     <Dialog open={unavailable}>
       <DialogContent

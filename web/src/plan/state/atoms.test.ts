@@ -9,6 +9,8 @@ import {
   authoringAtom,
   canAuthorAtom,
   checklistAtom,
+  connectionAtom,
+  connectionPhaseAtom,
   draftTeamAtom,
   featuresAtom,
   isHolderAtom,
@@ -41,6 +43,13 @@ const project: ProjectChecklistView = {
   ],
   moves: [{ id: "move", kind: "move_into_feature", label: "Move plan", target: null }],
 };
+
+it("derives the phase from connection state", () => {
+  const store = createStore();
+  expect(store.get(connectionPhaseAtom)).toBe("connecting");
+  store.set(connectionAtom, (current) => ({ ...current, phase: "open", everOpen: true }));
+  expect(store.get(connectionPhaseAtom)).toBe("open");
+});
 
 describe("project atoms", () => {
   it("starts without a project, selection, kickoff or draft team", () => {

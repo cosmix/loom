@@ -60,6 +60,7 @@ export const connectionAtom = atom<ConnectionState>({
   lastMessageAt: null,
   everOpen: false,
 });
+export const connectionPhaseAtom = atom((get) => get(connectionAtom).phase);
 export const unauthorizedAtom = atom(false);
 export const stoppingAtom = atom(false);
 export const connectionEpochAtom = atom(0);
