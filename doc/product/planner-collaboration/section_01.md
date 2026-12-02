@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: 5046c55d7f9e stub c82c00632c35
+Settled: 0f9db0a4c9cf stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -40,14 +40,17 @@ An operator starts hosted mode explicitly, with the `--hosted` flag:
 ```text
 loom plan --hosted [--host <ADDR>] [--port <PORT>] [--public-url <URL>]
                    [--provider <KIND>] [--trusted-proxy <ADDR-OR-RANGE>]...
-                   [--sign-out-url <URL>] [--config <FILE>]
+                   [--sign-out-url <URL>]
 ```
 
 The main settings can be passed on the command line, and every other setting takes a default, so
-a common deployment needs no configuration file. A configuration file, given with `--config`,
-holds the full set of settings ([What an operator configures](#what-an-operator-configures)),
-including the sign-in provider's details such as its key source and field names. Where the file
-and a flag set the same thing, the file wins.
+a common deployment needs no configuration at all. The full set of settings
+([What an operator configures](#what-an-operator-configures)), including the sign-in provider's
+details such as its key source and field names, lives in loom's own configuration file, read and
+written with `loom config` like every other loom setting: the project's `.loom/work/config.toml`
+when present, else `~/.loom/config.toml`. The hosted planner has no configuration file of its
+own, so an operator learns one place and one command for all of loom. Where the file and a flag
+set the same thing, the file wins.
 
 Without `--hosted`, `loom plan` is solo mode, whatever address it binds; binding a non-loopback
 address never turns a planner into a hosted one, and a hosted planner never falls back to solo
@@ -82,7 +85,8 @@ keeps the platforms it has today.
 
 ## What an operator configures
 
-A hosted planner's settings, each given by flag where one exists or in the configuration file:
+A hosted planner's settings, each given by flag where one exists or in loom's configuration file
+through `loom config`:
 
 | Setting | What it decides |
 | --- | --- |
@@ -96,13 +100,14 @@ A hosted planner's settings, each given by flag where one exists or in the confi
 | Default owner | Optional. The stable identifier of the person who owns every feature that has no owner, such as one already in the repository when the planner first starts, or one that arrives through git ([section 02](section_02.md#creating-a-feature)). The same person, among others, may take ownership of a possibly orphaned feature ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
 | Orphan period | Optional, 90 days by default. How long none of a feature's owners may sign in before the feature is marked possibly orphaned ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
 | Version pause | Optional, 45 seconds by default. How long nobody may edit a document before the planner makes a version of it ([section 07](section_07.md#when-a-version-is-made)). |
+| Inbox read-item period | Optional, 30 days by default. How long a read inbox item stays listed before it leaves the inbox ([section 08](section_08.md#read-unread-and-how-long-items-stay)). |
 | Claude turns at once | Optional. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
 | Web fetch rules | Optional. The planner-wide fetch policy and the hosts every session may fetch without asking (below, [Planner settings](#planner-settings)). |
 
 The Claude account or API key is not in this file: the operator supplies it through the
-planner's environment, as [section 09](section_09.md#claude-sessions) describes. The
-configuration file holds no secret the planner would show to anyone, and the planner never shows
-its contents in the app.
+planner's environment, as [section 09](section_09.md#claude-sessions) describes. Loom's
+configuration file holds no secret the planner would show to anyone, and a hosted planner shows
+none of the settings that concern only the operator ([Planner settings](#planner-settings)).
 
 ## Reaching a hosted planner
 
@@ -228,7 +233,7 @@ host, so with Authelia the planner refuses to start until the operator sets the 
 
 ## Operators inside the planner
 
-The operator configures the planner through its configuration file and environment and has no
+The operator configures the planner through flags, `loom config` and the environment and has no
 special role inside the app. An operator who also signs in is a person like any other, with the
 roles their memberships give them. An in-app administrator role would be a second permission
 system beside per-feature roles. The feature's editors, people who may create features and the
@@ -237,8 +242,13 @@ so no administrator role is needed to rescue it.
 
 ## Planner settings
 
-Settings that apply to the whole planner, and so to every feature and person, are set only by
-the operator, by flag or in the configuration file. Nobody can change them from a browser; this
+Every planner setting, in either mode, is stored in loom's configuration file and can be read and
+changed with `loom config` and, where one exists, set by a flag. In solo mode the web UI's
+Settings show and edit every planner setting too, since the person at the browser is the only
+user.
+
+In hosted mode, settings that apply to the whole planner, and so to every feature and person, are
+set only by the operator, by flag or through `loom config`. Nobody can change them from a browser; this
 includes the web fetch policy and the list of hosts sessions may always fetch. In hosted mode the
 app's Settings show read-only, marked "Set by your operator", those that tell a member what the
 planner will do for them, such as the fetch policy and the always-fetchable hosts; settings that
