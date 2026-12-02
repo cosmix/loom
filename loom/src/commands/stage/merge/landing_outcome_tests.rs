@@ -1,6 +1,6 @@
 use super::*;
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 fn signing_error() -> anyhow::Error {
     crate::git::signing::CommitTreeError {

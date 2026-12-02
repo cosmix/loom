@@ -8,12 +8,12 @@ use super::super::event_handler::EventHandler;
 use super::super::merge_handler::with_read_only_stages;
 use super::super::{Orchestrator, OrchestratorConfig};
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::monitor::MonitorEvent;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 const STAGE: &str = "crashing";
 

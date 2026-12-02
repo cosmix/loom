@@ -9,12 +9,12 @@ use tempfile::TempDir;
 
 use super::{generate_signal, DEPENDENCY_FINDINGS_HEADING, MAX_DEPENDENCY_FINDINGS_BYTES};
 use crate::fs::memory::{append_entry, MemoryEntry, MemoryEntryType};
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::signals::tests::{
     create_test_session, create_test_stage, create_test_worktree,
 };
 use crate::orchestrator::signals::{generate_recovery_signal, RecoverySignalContent};
-use crate::verify::transitions::save_stage;
 
 const COMMIT: &str = "89abcdef0123456789abcdef0123456789abcdef";
 const HEADING_LINE: &str = "## Dependency Findings";
@@ -232,7 +232,7 @@ fn findings_render_the_supplied_snapshot_over_the_record_on_disk() {
     let wd = work_dir(&temp);
     accepted_dependency(&wd);
     let recipient = save_recipient(&wd, "b-next", &["a-dep"], &["src/b.rs"]);
-    let mut stage = crate::verify::transitions::load_stage("a-dep", &wd).unwrap();
+    let mut stage = crate::fs::stage_store::load_stage("a-dep", &wd).unwrap();
     stage.completed_commit = Some("ffffffffffffffff".to_string());
     let snapshot = [crate::orchestrator::signals::retrieval::DependencyChange {
         stage,

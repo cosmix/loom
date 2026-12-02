@@ -117,7 +117,7 @@ pub fn block_incoherent_stage(
     reason: &str,
 ) -> Result<Option<Stage>> {
     let mut still_executing = false;
-    let stage = crate::verify::transitions::update_stage(stage_id, work_dir, |s| {
+    let stage = crate::fs::stage_store::update_stage(stage_id, work_dir, |s| {
         if s.status != StageStatus::Executing {
             return Ok(());
         }

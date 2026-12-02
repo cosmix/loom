@@ -11,8 +11,8 @@ use super::text::{cut_line, padded, spans_width};
 use super::tokens_columns::Columns;
 use super::tokens_jobs::{has_open_job, job_of, jobs_of, model_text, state_text, unmatched};
 use super::tokens_models::{model_lines, MODEL_BLOCK_MAX_ROWS};
-use crate::commands::status::data::{CodexJob, StageSummary};
 use crate::commands::status::ui::theme::Theme;
+use crate::status::data::{CodexJob, StageSummary};
 use crate::tokens::{AgentFlow, AgentKind, QuotaLeft, StageFlow, TokenFlow};
 
 /// Most rows the live part (title, stage and agent lines) uses.

@@ -9,8 +9,8 @@ use clap::{Command, CommandFactory};
 
 use crate::plan::schema::structural_checks::transitive_dependencies;
 
-use super::super::shell_lex::Word;
 use super::{runs_loom, stage_touches_dir, visit_stage_argvs, LintContext, LintFinding};
+use crate::parser::shell_lex::Word;
 
 /// Directory a plan can add a subcommand under; a stage that touches it, or
 /// depends (transitively) on one that does, may be adding the very

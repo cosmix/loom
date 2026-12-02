@@ -15,21 +15,21 @@ use super::apply::{Applied, APPLIED_MARKER};
 use super::{apply, digest, new_job_id, store};
 use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::handoff::completion::policy::effective_policy_hash;
 use crate::handoff::{
     load_session_checkpoint, CompletionAttemptEvidence, CompletionCheckpoint, CompletionPhase,
 };
+use crate::models::review::Finding;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus, StageType};
 use crate::stage_service::observer::stage_worktree_and_target;
 pub(crate) use crate::test_git::git;
 use crate::test_git::TestRepo;
 use crate::verify::review::fingerprint;
-use crate::verify::review::report::Finding;
 use crate::verify::review::store::{
     finding_id, next_round, write_round, RecordedFinding, ReviewRound, RECORD_VERSION,
 };
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 pub(crate) const STAGE: &str = "stage-a";
 pub(crate) const SESSION: &str = "session-a";

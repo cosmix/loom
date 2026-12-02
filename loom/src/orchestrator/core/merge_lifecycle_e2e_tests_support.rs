@@ -10,6 +10,7 @@ use chrono::Utc;
 use tempfile::TempDir;
 
 use crate::fs::inbox::{read_ledger, write_entry, LedgerOutcome, WriteOutcome};
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::merge::merge_head_exists;
 use crate::models::session::SessionType;
 use crate::models::stage::{Stage, StageStatus};
@@ -18,7 +19,6 @@ use crate::orchestrator::merge_lifecycle::test_support::write_live_session;
 use crate::plan::ExecutionGraph;
 use crate::relay::{new_request_id, AgentRole, InboxEntry, RequestKind};
 use crate::test_git::TestRepo;
-use crate::verify::transitions::{load_stage, save_stage};
 
 pub(super) const ID: &str = "s";
 

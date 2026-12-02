@@ -5,14 +5,14 @@ use crossterm::event::{KeyCode, KeyModifiers};
 
 use super::tests::{contains, fixture, make_stage, render_view, screen};
 use super::LedgerView;
-use crate::commands::status::data::{StageSummary, StatusData};
-use crate::commands::status::render::attention_model::attention_entries;
 use crate::commands::status::ui::tui::event_handler::{handle_key_event, KeyEventResult};
 use crate::commands::status::ui::tui::state::{GraphState, TuiActivityLog};
+use crate::models::levels;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::busy::LoopState;
-use crate::plan::graph::levels;
 use crate::quota::{ProviderQuota, QuotaSnapshot, QuotaWindow, WindowKind};
+use crate::status::attention_model::attention_entries;
+use crate::status::data::{StageSummary, StatusData};
 use crate::tokens::{
     AgentFlow, AgentKind, ModelUsage, PlanFlow, QuotaLeft, QuotaProvider, StageFlow, TokenFlow,
     TokenUsage,

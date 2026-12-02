@@ -17,8 +17,8 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 
-use crate::commands::clean::{unmerged_loom_branches, UnmergedBranches};
 use crate::fs::work_dir::WorkDir;
+use crate::git::branch::{unmerged_loom_branches, UnmergedBranches};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::routes::RouteSpec;
 use crate::plan_server::wire::run::{AbandonView, UnmergedBranch};

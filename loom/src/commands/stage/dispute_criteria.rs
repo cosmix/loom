@@ -7,7 +7,7 @@
 //! writes `<state-dir>/disputes/<stage>/<n>/request.md`, transitions the stage
 //! to `NeedsAdjudication`, and returns an allocated id.
 //!
-//! See `loom/src/daemon/server/dispute.rs` for the server-side handler
+//! See `loom/src/stage_service/dispute.rs` for the server-side handler
 //! and `loom/src/models/dispute.rs` for the on-disk schema.
 
 use anyhow::{Context, Result};

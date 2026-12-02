@@ -15,8 +15,8 @@
 //! under the project's file/function line-count ceilings.
 
 use super::*;
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::models::stage::{StageStatus, StageType};
-use crate::verify::serialize_stage_to_markdown;
 use std::fs;
 use tempfile::TempDir;
 
@@ -141,7 +141,7 @@ fn graph_load_rejects_corrupt_independent_stage_and_accepts_repair() {
     ] {
         fs::write(dir.join("b.md"), bad).unwrap();
         assert!(crate::plan::graph::build_execution_graph(temp.path()).is_err());
-        assert!(crate::verify::transitions::list_all_stages(temp.path()).is_err());
+        assert!(crate::fs::stage_store::list_all_stages(temp.path()).is_err());
     }
     fs::write(dir.join("b.md"), stage_file_content("b", "B", |_| {})).unwrap();
     assert_eq!(

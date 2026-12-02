@@ -7,9 +7,9 @@ use std::io;
 
 use anyhow::{ensure, Result};
 
-use super::super::ledger::StartedAgentTypeIndex;
-use super::super::resolve::project_slug;
 use super::identity::{validate_parent_uuid, IdentityScope};
+use crate::provider_data::ledger::StartedAgentTypeIndex;
+use crate::provider_data::resolve::project_slug;
 
 const MAX_PARENT_DIRS: usize = 512;
 

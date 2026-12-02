@@ -9,6 +9,8 @@ use crate::daemon::server::client::handle_client_connection;
 use crate::daemon::server::lock::acquire_lock;
 use crate::daemon::server::tokens::USER_TOKEN_FILE;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{save_stage, update_stage};
+use crate::git::tool_artifacts::NAMES;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
@@ -16,8 +18,6 @@ use crate::verify::contracts::test_support::{
     contract_worktree, contract_worktree_with, pinned, plant_foreign_git_dir, CONTRACT_FILE,
 };
 use crate::verify::review::store::{write_round, ReviewRound, RECORD_VERSION};
-use crate::verify::tool_artifacts::NAMES;
-use crate::verify::transitions::{save_stage, update_stage};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;

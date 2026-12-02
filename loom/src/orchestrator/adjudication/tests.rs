@@ -26,7 +26,7 @@ pub(super) fn make_stage(id: &str) -> Stage {
 }
 
 pub(super) fn write_stage(work_dir: &Path, stage: &Stage) {
-    crate::verify::transitions::save_stage(stage, work_dir).unwrap();
+    crate::fs::stage_store::save_stage(stage, work_dir).unwrap();
 }
 
 pub(super) fn write_dispute_request(
@@ -236,7 +236,7 @@ fn exhausted_spawn_budget_escalates_instead_of_respawning() {
     assert_eq!(escalation.stage_id, "s1");
     assert!(escalation.reason.contains("no verdict"));
     assert_eq!(
-        crate::verify::transitions::load_stage("s1", work)
+        crate::fs::stage_store::load_stage("s1", work)
             .unwrap()
             .status,
         StageStatus::NeedsAdjudication,
@@ -244,7 +244,7 @@ fn exhausted_spawn_budget_escalates_instead_of_respawning() {
     );
 
     escalation.write(work);
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     assert!(after
         .review_reason
@@ -275,7 +275,7 @@ fn evidence_cap_escalates_before_a_session_is_offered() {
     assert_eq!(attempt_count(work, "s1", 1), 0);
 
     pending.escalations[0].write(work);
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
 }
 
@@ -294,7 +294,7 @@ fn an_escalation_leaves_a_stage_that_left_adjudication_alone() {
 
     super::Escalation::evidence_cap("s1").write(work);
 
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::Executing);
     assert_eq!(after.review_reason, None);
     let open = AdjudicatorRegistry::new().unanswered_disputes(work, "s1");

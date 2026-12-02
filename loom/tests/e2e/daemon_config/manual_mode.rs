@@ -1,10 +1,10 @@
 //! Tests for manual mode orchestrator behavior
 
 use crate::helpers::create_temp_git_repo;
+use loom::fs::stage_store::save_stage;
 use loom::models::stage::{Stage, StageStatus};
 use loom::orchestrator::OrchestratorConfig;
 use loom::plan::graph::ExecutionGraph;
-use loom::verify::transitions::save_stage;
 use serial_test::serial;
 use std::time::Duration;
 

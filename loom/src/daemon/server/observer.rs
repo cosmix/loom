@@ -21,11 +21,11 @@ use std::path::Path;
 use super::core::DaemonServer;
 use super::lock::{inspect_lock, LockState};
 use crate::daemon::protocol::Response;
+use crate::fs::stage_store::load_stage;
 use crate::models::stage::Stage;
 use crate::verify::integrity;
 use crate::verify::review::fingerprint::{self, ChangeFingerprint};
 use crate::verify::review::gate;
-use crate::verify::transitions::load_stage;
 
 impl DaemonServer {
     /// Whether this process holds positive evidence that no daemon owns the

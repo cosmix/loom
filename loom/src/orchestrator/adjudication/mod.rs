@@ -93,10 +93,10 @@ mod verdict_indices_contract_tests;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{dispute_dir, request_file, verdict_file};
 use crate::models::stage::StageStatus;
 use crate::stage_service::dispute_is_orphaned;
-use crate::verify::transitions::load_stage;
 
 use closed_disputes::is_closed;
 use scan::{read_dispute_request, scan_pending_requests};

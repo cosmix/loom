@@ -27,11 +27,11 @@ mod sessions;
 
 fn write_stage(work_dir: &Path, stage: &Stage) {
     std::fs::create_dir_all(work_dir.join("stages")).unwrap();
-    loom::verify::transitions::save_stage(stage, work_dir).unwrap();
+    loom::fs::stage_store::save_stage(stage, work_dir).unwrap();
 }
 
 fn set_stage_status(work_dir: &Path, stage_id: &str, status: StageStatus) {
-    loom::verify::transitions::update_stage(stage_id, work_dir, |stage| {
+    loom::fs::stage_store::update_stage(stage_id, work_dir, |stage| {
         stage.status = status;
         Ok(())
     })
@@ -208,7 +208,7 @@ fn reject_verdict_escalates_to_human_review() {
     let reg = AdjudicatorRegistry::new();
     drive_dispute(&reg, work, "s1", 1, &verdict_reject());
 
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(
         after.status,
         StageStatus::NeedsHumanReview,
@@ -238,7 +238,7 @@ fn needs_more_evidence_writes_questions() {
 
     let fb = feedback::read_feedback(work, "s1").unwrap().unwrap();
     assert!(fb.contains("what is X?"));
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::Queued);
 }
 
@@ -287,9 +287,9 @@ fn double_apply_is_idempotent() {
 
     let reg = AdjudicatorRegistry::new();
     drive_dispute(&reg, work, "s1", 1, &verdict_reject());
-    let mid = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let mid = loom::fs::stage_store::load_stage("s1", work).unwrap();
     reg.apply_pending_verdicts(work).unwrap();
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(mid.status, after.status);
 }
 
@@ -311,12 +311,12 @@ fn dispute_amendment_is_idempotent_under_repeat_apply() {
 
     let reg = AdjudicatorRegistry::new();
     drive_dispute(&reg, work, "s1", 1, &verdict_accept_delete_first());
-    let mid = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let mid = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(mid.tally.amendments_applied, 1);
 
     // Second apply: applied.marker exists, so the call must be a no-op.
     reg.apply_pending_verdicts(work).unwrap();
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(
         after.tally.amendments_applied, 1,
         "second apply must NOT double-count amendments_applied",
@@ -407,14 +407,14 @@ fn amendment_cap_exceeded_escalates_to_human_review() {
     file_and_drive_dispute(&reg, work, "s1", 1, &accept);
     file_and_drive_dispute(&reg, work, "s1", 2, &accept);
 
-    let after_two = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after_two = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after_two.tally.amendments_applied, 2);
     assert_eq!(after_two.status, StageStatus::Queued);
 
     // Third dispute: the cap blocks the amendment.
     file_and_drive_dispute(&reg, work, "s1", 3, &accept);
 
-    let after_three = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after_three = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(
         after_three.status,
         StageStatus::NeedsHumanReview,
@@ -440,7 +440,7 @@ fn amendment_cap_exceeded_escalates_to_human_review() {
 
     // A subsequent tick must be a no-op.
     reg.apply_pending_verdicts(work).unwrap();
-    let after_replay = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after_replay = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after_replay.tally.amendments_applied, 2);
 }
 
@@ -461,7 +461,7 @@ fn evidence_rounds_exhausted_escalates_to_human_review() {
 
     let mut dispute_id: u32 = 0;
     loop {
-        let s = loom::verify::transitions::load_stage("s1", work).unwrap();
+        let s = loom::fs::stage_store::load_stage("s1", work).unwrap();
         if s.status == StageStatus::NeedsHumanReview {
             break;
         }
@@ -476,7 +476,7 @@ fn evidence_rounds_exhausted_escalates_to_human_review() {
         file_and_drive_dispute(&reg, work, "s1", dispute_id, &needs_more);
     }
 
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     assert!(
         after

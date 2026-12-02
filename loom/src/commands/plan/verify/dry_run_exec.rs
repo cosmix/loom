@@ -8,10 +8,10 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::dry_run::{run_dry_run_with, skip, stages_of, DryCommand};
-use super::report::{VerifyError, VerifyReport};
 use crate::models::stage::{CommandConfinement, Stage};
 use crate::plan::parser::parse_plan_metadata;
 use crate::plan::schema::StageDefinition;
+use crate::plan_check::report::{VerifyError, VerifyReport};
 use crate::process::sandbox_probe::confined_commands_blocker;
 use crate::verify::criteria::assertions::{evaluate, AssertionSpec};
 use crate::verify::criteria::{

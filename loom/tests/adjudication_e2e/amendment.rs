@@ -60,7 +60,7 @@ fn assert_amendment_applied(work: &Path, plan: &Path, shape: &str) {
         "live plan must no longer contain the deleted criterion ({shape})",
     );
 
-    let after = loom::verify::transitions::load_stage("s1", work).unwrap();
+    let after = loom::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::Queued);
     assert_eq!(
         after.acceptance.len(),

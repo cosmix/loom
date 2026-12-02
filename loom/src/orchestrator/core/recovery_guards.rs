@@ -77,7 +77,7 @@ pub(super) fn queued_writeback_verdict(
     repo_root: &Path,
     target_branch: &str,
 ) -> QueuedWriteback {
-    match crate::verify::transitions::are_all_dependencies_satisfied_cached(
+    match crate::stage_state::are_all_dependencies_satisfied_cached(
         stage,
         work_dir,
         repo_root,

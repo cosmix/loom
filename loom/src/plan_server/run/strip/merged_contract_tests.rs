@@ -2,8 +2,8 @@
 //! dashboard does, whatever the commit ancestry says.
 
 use super::*;
+use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::models::stage::{Stage, StageStatus, StageType};
-use crate::verify::transitions::serialize_stage_to_markdown;
 use std::fs;
 use tempfile::TempDir;
 

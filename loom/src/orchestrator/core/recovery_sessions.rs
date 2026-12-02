@@ -6,13 +6,13 @@ use super::recovery::load_stage_at_path;
 use super::{clear_status_line, Orchestrator};
 use crate::fs::session_files::{load_session_exact, validate_session_file_id};
 use crate::fs::stage_admission::lock_for_daemon;
+use crate::fs::stage_store::update_stage_at_path;
 use crate::models::{
     session::{Session, SessionType},
     stage::{Stage, StageStatus},
 };
 use crate::orchestrator::session_registry::{identityless_record_is_dead, Admission};
 use crate::parser::frontmatter::parse_from_markdown;
-use crate::verify::transitions::update_stage_at_path;
 use anyhow::Result;
 use chrono::Utc;
 use std::path::{Path, PathBuf};

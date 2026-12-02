@@ -1,8 +1,8 @@
 use super::*;
-use crate::commands::stage::admin_proof::{mint_admin_proof, AdminProofRequest};
 use crate::daemon::protocol::{read_message, write_message};
 use crate::daemon::server::pool::WorkerPool;
 use crate::daemon::server::tokens::{admin_token_path, USER_TOKEN_FILE};
+use crate::fs::admin_proof::{mint_admin_proof, AdminProofRequest};
 use std::io::Write;
 use std::sync::mpsc;
 use std::thread;

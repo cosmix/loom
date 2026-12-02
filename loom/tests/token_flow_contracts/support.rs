@@ -1,7 +1,6 @@
 //! Fixture builders shared by the token-flow contract tests.
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use loom::commands::status::data::collect_status_data;
 use loom::fs::session_files::save_session;
 use loom::fs::work_dir::WorkDir;
 use loom::models::forward_receipt::{
@@ -9,6 +8,7 @@ use loom::models::forward_receipt::{
     FORWARD_RECEIPT_SCHEMA,
 };
 use loom::models::session::Session;
+use loom::status::data::collect_status_data;
 use loom::tokens::{scan_pass, AgentFlow, AgentKind, StageFlow, TokenFlow, TokenUsage};
 use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};

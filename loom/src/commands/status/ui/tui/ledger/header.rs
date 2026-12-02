@@ -146,7 +146,7 @@ fn status_count(status: StageStatus, count: usize, label: &str) -> Vec<Span<'sta
     ]
 }
 
-fn merge_line(data: &crate::commands::status::data::StatusData, width: u16) -> Line<'static> {
+fn merge_line(data: &crate::status::data::StatusData, width: u16) -> Line<'static> {
     let budget = width.saturating_sub(19);
     let mut spans = vec![Span::styled(
         format!(
@@ -224,10 +224,7 @@ fn logo_spans(logo: &str) -> Vec<Span<'static>> {
     ]
 }
 
-fn count_status(
-    stages: &[crate::commands::status::data::StageSummary],
-    status: StageStatus,
-) -> usize {
+fn count_status(stages: &[crate::status::data::StageSummary], status: StageStatus) -> usize {
     stages.iter().filter(|stage| stage.status == status).count()
 }
 
@@ -242,8 +239,8 @@ fn percentage(completed: usize, total: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{merge_line, summary_line};
-    use crate::commands::status::data::{MergeSummary, ProgressSummary, StatusData};
     use crate::quota::QuotaSnapshot;
+    use crate::status::data::{MergeSummary, ProgressSummary, StatusData};
 
     #[test]
     fn summary_row_reports_stage_counts() {

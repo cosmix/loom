@@ -213,7 +213,7 @@ fn a_checkout_with_a_foreign_head_is_made_again() {
 fn a_base_run_builds_with_the_base_cache_and_never_the_stage_cache() {
     use crate::stage_cache::Consumer;
     let fx = Fixture::new(&["true"], StageType::Standard);
-    let stage = crate::verify::transitions::load_stage(STAGE, &fx.work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage(STAGE, &fx.work_dir).unwrap();
     let base = "0123456789abcdef0123456789abcdef01234567";
     let dirs = base_dirs(&fx.work_dir, STAGE, base).unwrap();
     let progress = std::sync::Arc::new(Progress::new(&fx.work_dir, STAGE, "job"));

@@ -18,7 +18,7 @@ use loom::commands::plan::verify::dry_run::{
     classify, run_dry_run_with, settle_timeout, severity, stage_cannot_tell, DryCommand,
     DryOutcome, DrySeverity,
 };
-use loom::commands::plan::verify::report::{VerifyError, VerifyReport};
+use loom::plan_check::report::{VerifyError, VerifyReport};
 use loom::verify::criteria::CriterionResult;
 use plans::{provision, stage, standard, v1_plan, v2_plan};
 use support::{committed_plan, exited, exited_stdout, passed, timed_out};

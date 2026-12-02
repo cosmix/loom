@@ -10,6 +10,7 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 use crate::fs::permissions::scratch_home::ScratchHome;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::hooks::is_reference_transaction_hook_installed;
 use crate::git::merge::lock::MergeLock;
 use crate::git::target_guard::{accept, accepted_tip};
@@ -22,7 +23,6 @@ use crate::orchestrator::scheduling_report::{alerts, BlockReason, Severity};
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
 pub(super) use crate::test_git::git;
 use crate::test_git::{commit_file, TestRepo};
-use crate::verify::transitions::{load_stage, save_stage};
 
 pub(super) const ID: &str = "s";
 

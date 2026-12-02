@@ -18,6 +18,7 @@ use super::child_progress::acceptance_label;
 pub(super) use super::child_progress::Progress;
 use super::{child_base, child_complete, child_contracts, digest, freeze, store};
 use super::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
+use crate::fs::stage_store::load_stage;
 use crate::git::worktree::WorktreeGit;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
@@ -30,7 +31,6 @@ use crate::verify::criteria::{
 use crate::verify::execution_paths::{resolve_acceptance_dir, StageExecutionPaths};
 use crate::verify::goal_backward::plan::{self, LoadedGoal};
 use crate::verify::goal_backward::GoalBackwardResult;
-use crate::verify::transitions::load_stage;
 
 /// Most bytes of one outcome's summary; the full output is in its log.
 pub(super) const SUMMARY_MAX_BYTES: usize = 8 * 1024;

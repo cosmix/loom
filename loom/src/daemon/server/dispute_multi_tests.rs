@@ -26,7 +26,7 @@ fn one_filing_names_several_criteria_and_spends_one_dispute() {
     let parsed: serde_json::Value = crate::yaml::from_str(yaml_chunk).unwrap();
     assert_eq!(parsed["criterion_indices"], serde_json::json!([13, 14]));
     assert!(!work_dir.join("disputes/stage-disp/2").exists());
-    let stage = crate::verify::transitions::load_stage("stage-disp", &work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage("stage-disp", &work_dir).unwrap();
     assert_eq!(stage.dispute_count, 1);
 }
 
@@ -51,7 +51,7 @@ fn one_index_out_of_range_refuses_the_whole_filing() {
         "msg: {message}"
     );
     assert!(!work_dir.join("disputes/stage-disp/1").exists());
-    let stage = crate::verify::transitions::load_stage("stage-disp", &work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage("stage-disp", &work_dir).unwrap();
     assert_eq!(stage.dispute_count, 0);
     assert_eq!(stage.status, StageStatus::Executing);
 }

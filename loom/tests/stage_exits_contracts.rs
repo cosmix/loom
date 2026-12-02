@@ -2,14 +2,14 @@
 //! `StageSummary::close_reason` through the daemon's JSON frame and reaches the
 //! attention panel as a note, while a crash-blocked stage stays automatic.
 //!
-//! The surface is `loom::commands::status::data::StageSummary`,
-//! `loom::commands::status::render::attention_entries` and
+//! The surface is `loom::status::data::StageSummary`,
+//! `loom::status::attention_model::attention_entries` and
 //! `loom::models::failure::{FailureInfo, FailureType}`.
 
-use loom::commands::status::data::StageSummary;
-use loom::commands::status::render::attention_entries;
 use loom::models::failure::{FailureInfo, FailureType};
 use loom::models::stage::StageStatus;
+use loom::status::attention_model::attention_entries;
+use loom::status::data::StageSummary;
 
 fn blocked_summary(id: &str, info: Option<FailureInfo>, reason: Option<String>) -> StageSummary {
     StageSummary {

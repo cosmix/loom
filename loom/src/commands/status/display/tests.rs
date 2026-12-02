@@ -1,5 +1,5 @@
+use crate::fs::stage_store::parse_stage_from_markdown;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::parse_stage_from_markdown;
 
 #[test]
 fn count_files_only_counts_markdown_files() {

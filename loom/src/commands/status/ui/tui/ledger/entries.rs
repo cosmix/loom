@@ -9,11 +9,11 @@ use ratatui::{
 };
 
 use super::text::{self, cut_line};
-use crate::commands::status::render::attention_model::{
-    failure_label, human_review_choices, Alternative, AttentionEntry,
-};
 use crate::commands::status::render::wrap::wrap_text;
 use crate::commands::status::ui::theme::{StatusColors, Theme};
+use crate::status::attention_model::{
+    failure_label, human_review_choices, Alternative, AttentionEntry,
+};
 
 /// Indent of the lines under an entry's header line.
 const DETAIL_INDENT: &str = "                       ";

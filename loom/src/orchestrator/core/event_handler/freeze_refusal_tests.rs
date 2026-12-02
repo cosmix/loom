@@ -11,6 +11,7 @@ use tempfile::TempDir;
 use super::super::tests::{handoff_work_dir, orchestrator_for};
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{create_stage, load_stage, update_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::orchestrator::coherence::live_worker_sessions;
 use crate::orchestrator::monitor::heartbeat::{write_heartbeat, Heartbeat};
@@ -23,7 +24,6 @@ use crate::subagent_lifecycle::model::{
 use crate::subagent_lifecycle::store::{append_locked, codex_event_id, replay};
 use crate::verify::contracts::refusal::record;
 use crate::verify::contracts::test_support::contract;
-use crate::verify::transitions::{create_stage, load_stage, update_stage};
 
 const STAGE: &str = "test-stage";
 

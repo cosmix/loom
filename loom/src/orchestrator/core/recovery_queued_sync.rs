@@ -7,8 +7,8 @@ use std::path::Path;
 
 use anyhow::Result;
 
+use crate::fs::stage_store::update_stage_at_path;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::update_stage_at_path;
 
 use super::recovery::load_stage_at_path;
 use super::recovery_guards;

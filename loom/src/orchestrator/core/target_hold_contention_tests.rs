@@ -5,13 +5,13 @@
 
 use std::time::Duration;
 
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::merge::lock::MergeLock;
 use crate::git::target_guard::{accepted_tip, Hold, HoldReason};
 use crate::git::MergeBlock;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::core::merge_resolver_attempts;
 use crate::orchestrator::scheduling_report::BlockReason;
-use crate::verify::transitions::{load_stage, save_stage};
 
 use super::tests::{commit, git, graph, held, orchestrator, repo, stage_branch, tip, ID};
 

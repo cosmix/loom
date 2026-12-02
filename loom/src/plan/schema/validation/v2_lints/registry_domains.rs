@@ -5,8 +5,8 @@
 
 use crate::plan::schema::StageDefinition;
 
-use super::super::shell_lex::Word;
 use super::{command_policy, stage_commands, visit_argvs, CommandPolicy, LintContext, LintFinding};
+use crate::parser::shell_lex::Word;
 
 pub(super) type Domains = &'static [&'static str];
 

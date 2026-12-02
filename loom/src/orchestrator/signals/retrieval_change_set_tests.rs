@@ -9,12 +9,12 @@ use tempfile::TempDir;
 use crate::context::graph_store::{FileEntry, GraphLayer, GraphStore};
 use crate::context::schema::{FileCoverage, NodeLanguage, SourceNode, SourceNodeKind, Span};
 use crate::context::store::ContextStore;
+use crate::fs::stage_store::save_stage;
 use crate::git::merge::{merge_stage, MergeGate};
 use crate::models::session::Session;
 use crate::orchestrator::signals::tests::{create_test_session, create_test_worktree};
 use crate::orchestrator::signals::{generate_contract_signal, generate_signal};
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::save_stage;
 
 /// A repository on `main` with one commit and `.loom/work/stages` in place.
 fn init_repo() -> TempDir {

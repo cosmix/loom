@@ -7,8 +7,8 @@
 #[allow(dead_code)]
 mod helpers;
 
+use loom::fs::stage_store::create_stage;
 use loom::models::stage::{Stage, StageStatus, StageType};
-use loom::verify::transitions::create_stage;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};

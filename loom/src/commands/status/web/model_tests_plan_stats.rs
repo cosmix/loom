@@ -3,10 +3,10 @@
 //! in `plan-stats-snapshot.json`, both built from serde output.
 
 use super::{fixture_snapshot, WebSnapshot};
-use crate::commands::status::data::StageSummary;
 use crate::commands::status::web::feed::Feed;
 use crate::models::stage::phases::{Phase, PhaseSpan};
 use crate::plan_stats::{ModelStats, PlanStatsRecord, StageStats};
+use crate::status::data::StageSummary;
 use crate::tokens::TokenUsage;
 use chrono::{DateTime, Utc};
 use std::time::Instant;

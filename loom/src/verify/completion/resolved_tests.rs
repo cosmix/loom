@@ -9,9 +9,9 @@ use tempfile::TempDir;
 use super::*;
 use crate::context::graph_store::GraphStore;
 use crate::context::store::CACHE_RELATIVE_DIR;
+use crate::fs::stage_store::save_stage;
 use crate::plan::schema::AcceptanceCriterion;
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::save_stage;
 
 const STAGE: &str = "s1";
 

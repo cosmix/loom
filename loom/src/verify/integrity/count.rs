@@ -8,10 +8,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
-use super::{current_sha256, EventKind, IntegrityEvent};
+use super::current_sha256;
 use crate::fs::safe_read::read_bounded;
 use crate::git::changes::read_only;
 use crate::git::worktree::WorktreeGit;
+use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::testrun::languages::{self, LanguageProfile};
 use crate::verify::review::fingerprint::ChangeFingerprint;
 

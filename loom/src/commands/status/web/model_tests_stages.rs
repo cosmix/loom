@@ -1,9 +1,9 @@
 //! Fixture stage builders for [`super::fixture_snapshot`].
 use super::*;
-use crate::commands::status::data::ActivityStatus;
 use crate::models::failure::FailureInfo;
 use crate::models::session::SessionType;
 use crate::models::stage::StageType;
+use crate::status::data::ActivityStatus;
 
 macro_rules! stage {
     ($id:expr, $name:expr, $status:expr, $stage_type:expr, $dependencies:expr, $context_tokens:expr, $elapsed_secs:expr, $execution_secs:expr, $failure_info:expr, $activity_status:expr, $last_tool:expr, $last_activity:expr, $staleness_secs:expr, $context_ceiling_tokens:expr, $review_reason:expr, $merged:expr, $cleanup_warning:expr, $held:expr, $retry_count:expr, $max_retries:expr, $pid:expr, $session_alive:expr, $model:expr, $session_type:expr, $incoherence:expr, $execution_models:expr, $dispute_count:expr, $judge_heartbeat_secs:expr) => {

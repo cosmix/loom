@@ -19,6 +19,7 @@ use anyhow::{bail, ensure, Context, Result};
 
 use super::child::{finish, run_acceptance, JobTree, Progress, SUMMARY_MAX_BYTES};
 use super::{CriterionOutcome, JobRecord, JobResult};
+use crate::fs::stage_store::load_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
@@ -26,7 +27,6 @@ use crate::verify::completion::{run_checks, OutputStream, VerificationChecks, IM
 use crate::verify::goal_backward::gap_labels::goal_gap_ids;
 use crate::verify::impact_tests::observed_impact;
 use crate::verify::impact_tests::{record_observed, ObservedImpact};
-use crate::verify::transitions::load_stage;
 
 /// What the run learned besides its outcomes.
 #[derive(Default)]

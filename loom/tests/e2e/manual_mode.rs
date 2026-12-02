@@ -5,12 +5,12 @@
 //! `a_manual_tick_does_not_signal_a_stage_waiting_for_dependencies` in
 //! `orchestrator/core/run_tests.rs`.
 
+use loom::fs::stage_store::save_stage;
 use loom::models::session::Session;
 use loom::models::stage::{Stage, StageStatus};
 use loom::models::worktree::Worktree;
 use loom::orchestrator::signals::{generate_signal, list_signals, read_signal};
 use loom::plan::schema::AcceptanceCriterion;
-use loom::verify::transitions::save_stage;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;

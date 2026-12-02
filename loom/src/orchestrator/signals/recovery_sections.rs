@@ -64,7 +64,7 @@ fn recovery_dependency_status(stage: &Stage, work_dir: &Path) -> Vec<DependencyS
         .dependencies
         .iter()
         .map(|id| {
-            let (status, outputs) = match crate::verify::transitions::load_stage(id, work_dir) {
+            let (status, outputs) = match crate::fs::stage_store::load_stage(id, work_dir) {
                 Ok(dep) => (format!("{:?}", dep.status), dep.outputs),
                 Err(_) => ("Unknown".to_string(), Vec::new()),
             };

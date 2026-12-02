@@ -16,13 +16,13 @@ use super::ledger::{self, LedgerView};
 use super::plan_overview::{render_plan_overview, scroll_alias};
 use super::renderer::render_completion;
 use super::state::{GraphState, LiveStatus, TuiActivityLog};
-use crate::commands::status::render::attention_model::attention_entries;
 use crate::commands::status::render::print_completion_summary;
 use crate::daemon::{write_message, CompletionSummary, Request, Response, ResponseFrameReader};
 use crate::orchestrator::busy;
 use crate::orchestrator::scheduling_report::{self, Alert};
 use crate::orchestrator::tick::{self, Tick};
 use crate::plan_stats::{read_current, PlanStatsRecord};
+use crate::status::attention_model::attention_entries;
 
 #[cfg(test)]
 #[path = "app_tests.rs"]

@@ -249,8 +249,7 @@ impl Fixture {
     }
 
     fn write_claude_stop(&self) {
-        let starts =
-            crate::commands::subagents::ledger::StartedAgentTypeIndex::load(Some(&self.work));
+        let starts = crate::provider_data::ledger::StartedAgentTypeIndex::load(Some(&self.work));
         let agent_type = starts
             .resolve_exact(STAGE, PARENT, LOOM_SESSION, AGENT)
             .unwrap()

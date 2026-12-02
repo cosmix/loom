@@ -17,6 +17,7 @@ use super::child::run_job;
 use super::submit::REPLACEMENTS_FILE;
 use super::tests_child::{confinement_unavailable, labels_and_verdicts};
 use super::{digest, new_job_id, store, JobKind, JobRecord, JobResult, JobState};
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::FileReplacement;
 use crate::models::stage::AcceptanceCriterion;
@@ -27,7 +28,6 @@ use crate::verify::contracts::test_support::{
     contract, contract_stage, shell_contract_worktree, CONTRACT_CONTENT, CONTRACT_FILE,
 };
 use crate::verify::contracts::trial::{load_receipt, RECEIPT_FILE};
-use crate::verify::transitions::save_stage;
 
 pub(super) const STAGE: &str = "s1";
 /// Passes only on a contract file holding `PASS`.

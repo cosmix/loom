@@ -62,7 +62,7 @@ fn build_real_index(root: &Path) -> std::path::PathBuf {
         fs::create_dir_all(target.parent().unwrap()).expect("create catalog skill dir");
         fs::copy(&source, &target).expect("copy SKILL.md into catalog");
     }
-    loom::commands::skill_index::execute_in_agent_dir(root, false).expect("build real index");
+    loom::skills::keyword_index::execute_in_agent_dir(root, false).expect("build real index");
     root.join("hooks/loom/skill-keywords.json")
 }
 

@@ -1,10 +1,10 @@
 //! Execution-graph/stage-loading plumbing, and the advisory source-graph
 //! preflight: whether it runs, and what it publishes when it does.
 
-use super::super::graph_loader::build_execution_graph;
 use super::*;
 use crate::fs::stage_loading::load_stages_from_work_dir;
 use crate::orchestrator::OrchestratorResult;
+use crate::plan::graph::build_execution_graph;
 use serial_test::serial;
 
 #[test]

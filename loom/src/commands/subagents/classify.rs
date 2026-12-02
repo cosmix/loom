@@ -12,7 +12,7 @@
 //! degrades a torn last line to "use the previous good entry" instead of
 //! crashing or erroring.
 
-use std::fs::{self, File};
+use std::fs;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -22,9 +22,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::forward_jobs::ForwardIndex;
-use super::{ledger, metrics, summary};
+use super::{metrics, summary};
 use crate::agent_state::progress::{classify_last, resolve_state, AgentProgress};
 use crate::models::constants::DEFAULT_SUBAGENT_CEILING_TOKENS;
+use crate::provider_data::ledger;
 
 pub use crate::agent_state::progress::{SubagentState, DEFAULT_DONE_DEBOUNCE_SECS};
 
@@ -36,25 +37,6 @@ pub(super) mod forward;
 pub(super) mod lifecycle;
 
 pub(crate) use entry::{is_assistant, text_blocks};
-
-/// A tool call a transcript's last turn left without a result.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct OpenToolCall {
-    /// The tool's name, when the `tool_use` block carries one.
-    pub name: Option<String>,
-}
-
-/// The tool call open at the end of an opened transcript, from a bounded tail
-/// read: the last conversation turn is an assistant `tool_use` -- the
-/// [`SubagentState::ToolWait`] shape. Bookkeeping rows after it do not close
-/// the call. An unreadable transcript reports nothing open.
-pub(crate) fn open_tool_call(file: &mut File) -> Option<OpenToolCall> {
-    let entries = entry::read_tail_entries(file).ok()?;
-    let last = entries.iter().rev().find(|row| entry::is_message(row))?;
-    (classify_last(last) == SubagentState::ToolWait).then(|| OpenToolCall {
-        name: entry::last_tool_used(std::slice::from_ref(last)),
-    })
-}
 
 pub(super) fn is_done_entry(entry: &Value) -> bool {
     classify_last(entry) == SubagentState::Done

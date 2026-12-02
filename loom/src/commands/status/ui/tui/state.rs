@@ -5,12 +5,12 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
-use crate::commands::status::data::{
+use crate::commands::status::ui::theme::Theme;
+use crate::models::levels;
+use crate::models::stage::StageStatus;
+use crate::status::data::{
     CompletionBlockerState, CompletionBlockerSummary, StageSummary, StatusData,
 };
-use crate::commands::status::ui::theme::Theme;
-use crate::models::stage::StageStatus;
-use crate::plan::graph::levels;
 
 /// Graph state tracking for scroll position.
 #[derive(Default)]

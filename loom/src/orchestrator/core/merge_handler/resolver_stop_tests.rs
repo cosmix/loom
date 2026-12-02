@@ -9,11 +9,11 @@ use super::super::resolver_spawn::test_fixtures::{
 };
 use super::{teardown_proves_gone, UnstoppedResolver};
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::load_stage;
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::signals::generate_merge_signal;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
-use crate::verify::transitions::load_stage;
 
 #[test]
 fn a_spawned_resolver_keeps_its_attempt() {

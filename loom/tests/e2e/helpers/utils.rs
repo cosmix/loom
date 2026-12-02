@@ -1,8 +1,9 @@
 //! Utility functions for E2E tests
 
 use anyhow::{Context, Result};
+use loom::fs::stage_store::update_stage;
 use loom::models::stage::{Stage, StageStatus, StageType};
-use loom::verify::transitions::{transition_stage, update_stage};
+use loom::stage_state::transition_stage;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};

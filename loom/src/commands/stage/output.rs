@@ -5,8 +5,8 @@
 use anyhow::{bail, Result};
 use serde_json::Value;
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::stage::StageOutput;
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// Set an output for a stage.
 ///

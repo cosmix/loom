@@ -233,7 +233,7 @@ impl<'a> MergeLifecycle<'a> {
     /// a stage with no record (orphan cleanup) has nothing to annotate, and a
     /// failed write must not change the cleanup outcome.
     pub(crate) fn record_cleanup_warning(&self, warning: Option<String>) {
-        let stage = match crate::verify::transitions::load_stage(self.stage_id, self.work_dir) {
+        let stage = match crate::fs::stage_store::load_stage(self.stage_id, self.work_dir) {
             Ok(stage) => stage,
             Err(_) => return,
         };
@@ -241,7 +241,7 @@ impl<'a> MergeLifecycle<'a> {
             return;
         }
         if let Err(error) =
-            crate::verify::transitions::update_stage(self.stage_id, self.work_dir, |s| {
+            crate::fs::stage_store::update_stage(self.stage_id, self.work_dir, |s| {
                 s.cleanup_warning = warning.clone();
                 Ok(())
             })

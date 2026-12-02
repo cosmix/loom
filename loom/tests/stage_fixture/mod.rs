@@ -1,8 +1,8 @@
 //! Metadata fixtures for dependency tests; transitions remain in each test.
 #![allow(dead_code)]
 
+use loom::fs::stage_store::save_stage;
 use loom::models::stage::{Stage, StageStatus, StageType};
-use loom::verify::transitions::save_stage;
 use std::path::Path;
 
 pub fn stage(

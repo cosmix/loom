@@ -5,6 +5,7 @@
 
 use serde_json::json;
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{ContractRulingKind, FileReplacement};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::adjudication::apply_contract::FAIL_AFTER_WRITE;
@@ -19,7 +20,6 @@ use crate::orchestrator::adjudication::{feedback, AdjudicatorRegistry};
 use crate::plan::schema::ContractSpec;
 use crate::utils::sha256_hex;
 use crate::verify::contracts::test_support::{contract, CONTRACT_CONTENT, CONTRACT_FILE};
-use crate::verify::transitions::{load_stage, update_stage};
 
 use ContractRulingKind::{Accept, Reject};
 

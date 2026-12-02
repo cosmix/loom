@@ -116,7 +116,7 @@ fn the_adoption_pass_links_the_stage_without_touching_its_status() {
     assert_eq!(evidence.len(), 1);
     let adopted = adopt_orphan(work, &evidence[0]).unwrap();
 
-    crate::verify::transitions::update_stage("alpha", work, |stage| {
+    crate::fs::stage_store::update_stage("alpha", work, |stage| {
         if stage.status == StageStatus::Executing && stage.session.is_none() {
             stage.session = Some(adopted.id.clone());
         }
@@ -124,7 +124,7 @@ fn the_adoption_pass_links_the_stage_without_touching_its_status() {
     })
     .unwrap();
 
-    let stage = crate::verify::transitions::load_stage("alpha", work).unwrap();
+    let stage = crate::fs::stage_store::load_stage("alpha", work).unwrap();
     assert_eq!(stage.session.as_deref(), Some(adopted.id.as_str()));
     assert_eq!(stage.status, StageStatus::Executing);
 }

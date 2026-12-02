@@ -16,7 +16,7 @@ fn cached_verdict_preserves_newer_policy_and_amendment_tally() {
     let mut fresh = cached.clone();
     fresh.acceptance = vec![AcceptanceCriterion::Simple("new".into())];
     fresh.tally.amendments_applied = 2;
-    crate::verify::transitions::save_stage(&fresh, work).unwrap();
+    crate::fs::stage_store::save_stage(&fresh, work).unwrap();
     let marker = work.join("applied.marker");
     persist_verdict_result(work, "a", 1, &cached, None, cached.dispute_count, &marker).unwrap();
     let persisted = load_stage("a", work).unwrap();
@@ -42,7 +42,7 @@ fn a_verdict_keeps_a_review_reason_written_after_it_loaded_the_stage() {
         review_reason: Some("second dispute".into()),
         ..cached.clone()
     };
-    crate::verify::transitions::save_stage(&fresh, work).unwrap();
+    crate::fs::stage_store::save_stage(&fresh, work).unwrap();
     let marker = work.join("applied.marker");
 
     persist_verdict_result(
@@ -82,7 +82,7 @@ fn a_verdicts_own_reason_replaces_a_newer_one_and_archives_it() {
         review_reason: Some("second dispute".into()),
         ..cached.clone()
     };
-    crate::verify::transitions::save_stage(&fresh, work).unwrap();
+    crate::fs::stage_store::save_stage(&fresh, work).unwrap();
     std::fs::create_dir_all(work.join("disputes/a/1")).unwrap();
     std::fs::create_dir_all(work.join("disputes/a/2")).unwrap();
     let marker = work.join("applied.marker");
@@ -131,7 +131,7 @@ fn a_verdict_that_cleared_its_loaded_reason_retires_it_from_disk() {
         review_reason: Some("first dispute".into()),
         ..cached.clone()
     };
-    crate::verify::transitions::save_stage(&fresh, work).unwrap();
+    crate::fs::stage_store::save_stage(&fresh, work).unwrap();
     let marker = work.join("applied.marker");
 
     persist_verdict_result(
@@ -167,7 +167,7 @@ fn a_reset_after_prepare_refuses_the_old_verdict_commit() {
     let mut reset = cached.clone();
     reset.status = StageStatus::WaitingForDeps;
     reset.updated_at += chrono::Duration::seconds(1);
-    crate::verify::transitions::save_stage(&reset, work).unwrap();
+    crate::fs::stage_store::save_stage(&reset, work).unwrap();
     let marker = work.join("applied.marker");
 
     let error = persist_verdict_result(work, "a", 1, &cached, None, cached.dispute_count, &marker)
@@ -191,7 +191,7 @@ fn a_concurrent_hold_does_not_refuse_the_verdict() {
     let mut fresh = cached.clone();
     fresh.held = true;
     fresh.updated_at += chrono::Duration::seconds(1);
-    crate::verify::transitions::save_stage(&fresh, work).unwrap();
+    crate::fs::stage_store::save_stage(&fresh, work).unwrap();
     let marker = work.join("applied.marker");
 
     persist_verdict_result(work, "a", 1, &cached, None, cached.dispute_count, &marker).unwrap();
@@ -213,7 +213,7 @@ fn a_new_dispute_round_refuses_the_old_verdict() {
     };
     let mut fresh = cached.clone();
     fresh.dispute_count += 1;
-    crate::verify::transitions::save_stage(&fresh, work).unwrap();
+    crate::fs::stage_store::save_stage(&fresh, work).unwrap();
     let marker = work.join("applied.marker");
 
     let error = persist_verdict_result(work, "a", 1, &cached, None, cached.dispute_count, &marker)

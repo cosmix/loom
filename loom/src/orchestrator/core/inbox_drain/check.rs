@@ -7,6 +7,7 @@
 
 use chrono::Utc;
 
+use crate::fs::stage_store::load_stage;
 use crate::git::revision::require_head_commit;
 use crate::git::worktree::WorktreeGit;
 use crate::host_verify::submit::{
@@ -19,7 +20,6 @@ use crate::relay::HostJobRequest;
 use crate::verify::contracts::store::load_freeze;
 use crate::verify::contracts::trial::refuse_unfrozen;
 use crate::verify::criteria::CriteriaConfig;
-use crate::verify::transitions::load_stage;
 
 use super::apply::{is_live_judge, require_merge_resolver, require_owner};
 use super::commit::pinned_worktree;

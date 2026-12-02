@@ -5,6 +5,7 @@
 
 use chrono::Utc;
 
+use crate::fs::stage_store::update_stage;
 use crate::host_verify::apply::APPLIED_MARKER;
 use crate::host_verify::tests_complete_support::{Fixture, STAGE};
 use crate::host_verify::verdict_complete::{
@@ -12,7 +13,6 @@ use crate::host_verify::verdict_complete::{
 };
 use crate::host_verify::{store, JobKind, JobRecord, JobState};
 use crate::models::stage::{StageStatus, StageType};
-use crate::verify::transitions::update_stage;
 
 /// A plan v2 standard stage a verdict held, its review current.
 fn held() -> Fixture {

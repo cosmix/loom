@@ -166,7 +166,7 @@ impl FakeHome {
         fs::create_dir_all(target.parent().expect("SKILL.md path has a parent"))
             .expect("create catalog skill dir");
         fs::copy(&source, &target).expect("copy real SKILL.md into fake catalog");
-        loom::commands::skill_index::execute_in_agent_dir(&self.home.path().join(".claude"), false)
+        loom::skills::keyword_index::execute_in_agent_dir(&self.home.path().join(".claude"), false)
             .expect("rebuild skill index from real SKILL.md");
     }
 }

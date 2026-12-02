@@ -9,7 +9,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 
 use super::*;
-use crate::commands::plan::verify::report::verify_text;
+use crate::plan_check::report::verify_text;
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 use crate::test_git::{git, TestRepo};
 

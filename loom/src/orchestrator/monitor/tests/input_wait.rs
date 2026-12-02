@@ -3,12 +3,12 @@
 
 use chrono::{DateTime, Duration, Utc};
 
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::monitor::heartbeat::{write_heartbeat, Heartbeat, HeartbeatWatcher};
 use crate::orchestrator::monitor::input_wait::{
     reconcile_stale_input_waits, resume_stale_wait, stale_wait_progress, ResumeResult,
 };
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 fn waiting_stage(id: &str, session_id: &str, updated_at: DateTime<Utc>) -> Stage {
     Stage {

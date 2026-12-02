@@ -26,7 +26,7 @@ fn dependency_file_and_artifact_paths_reach_the_query() {
     dependency.artifacts = vec!["docs/foo.md".to_string()];
     std::fs::write(
         work_dir.join("stages/upstream.md"),
-        crate::verify::transitions::serialize_stage_to_markdown(&dependency).unwrap(),
+        crate::fs::stage_store::serialize_stage_to_markdown(&dependency).unwrap(),
     )
     .unwrap();
 

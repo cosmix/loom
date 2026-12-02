@@ -10,9 +10,9 @@ use super::tests::{
     write_stage_record,
 };
 use super::CleanupOutcome;
+use crate::fs::stage_store::load_stage;
 use crate::git::branch::branch_name_for_stage;
 use crate::git::cleanup::{branch_exists_strict, cleanup_after_merge, CleanupConfig};
-use crate::verify::transitions::load_stage;
 
 #[test]
 fn a_cleanup_waits_for_a_concurrent_one_and_finds_nothing_to_do() {

@@ -2,6 +2,7 @@
 //! first, then the snapshot's provision entries; a failure of either blocks the stage.
 
 use super::*;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::failure::FailureType;
 use crate::models::stage::{StageStatus, TruthCheck};
 use crate::orchestrator::busy::BusyOp;
@@ -11,7 +12,6 @@ use crate::orchestrator::tick::{self, Phase};
 use crate::plan::ExecutionGraph;
 use crate::process::sandbox_probe::confined_commands_runnable;
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::{load_stage, save_stage};
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;

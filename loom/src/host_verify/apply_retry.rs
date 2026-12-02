@@ -9,6 +9,7 @@ use anyhow::{ensure, Context, Result};
 use super::apply::{apply_finished, APPLIED_MARKER};
 use super::{bounded_detail, store, verdict_complete, JobKind, JobRecord};
 use crate::fs::session_files::load_session_exact;
+use crate::fs::stage_store::load_stage;
 use crate::models::session::SessionType;
 use crate::models::stage::StageStatus;
 use crate::stage_service::ownership::owns_stage_as;
@@ -16,7 +17,6 @@ use crate::verify::contracts::refusal::{
     problem_lines, record_job_refusal, run_output_line, JobRefusalOrigin, INFRASTRUCTURE_PREFIX,
 };
 use crate::verify::contracts::store::load_freeze;
-use crate::verify::transitions::load_stage;
 
 const MAX_APPLY_ATTEMPTS: u32 = 10;
 const ATTEMPTS_FILE: &str = "apply-attempts";

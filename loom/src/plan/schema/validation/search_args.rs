@@ -2,7 +2,7 @@
 //! paths. Shared by the hazard lints, which must not read a pattern as a
 //! path, and the base-tree evaluator, which reproduces simple searches.
 
-use super::shell_lex::Word;
+use crate::parser::shell_lex::Word;
 
 /// Short options that take a value, for `rg` and for `grep`.
 const RG_VALUE_FLAGS: &str = "ABCEMTdefgjmrt";

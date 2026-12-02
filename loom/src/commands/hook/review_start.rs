@@ -9,9 +9,9 @@ use sha2::{Digest, Sha256};
 use super::review_harvest::{read_input, stage_worktree, work_dir_from_env};
 use crate::fs::locking::{atomic_write_locked, locked_dir_update};
 use crate::fs::safe_read::{is_not_found, read_bounded};
+use crate::fs::stage_store::load_stage;
 use crate::validation::validate_id;
 use crate::verify::review::fingerprint::{self, ChangeFingerprint};
-use crate::verify::transitions::load_stage;
 
 const START_VERSION: u32 = 1;
 const MAX_START_BYTES: usize = 4 * 1024 * 1024;

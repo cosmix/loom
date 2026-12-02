@@ -9,10 +9,11 @@
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
-use super::failure::{package_label, selection_digest, split_failure_id, ImpactFailure};
+use super::failure::{package_label, selection_digest, split_failure_id};
 use super::{checkout_git, plan, scoped, Plan};
 use crate::context::worktree_graph::build_for_worktree;
 use crate::git::changes::changes_since;
+use crate::models::impact::ImpactFailure;
 use crate::models::stage::Stage;
 
 /// A command to run a selection again, and where to run it.

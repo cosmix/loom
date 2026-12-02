@@ -8,13 +8,13 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::stage::Stage;
 use crate::plan::amendment::{
     apply_amendment, count_amendments_for_stage, plan_versions_dir,
     verify_plan_versions_consistency, AmendmentField, AmendmentPatch, AmendmentRequest,
 };
 use crate::plan::schema::AcceptanceCriterion;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 pub(super) const PLAN_CONTENT: &str = "# PLAN: Amendment Test\n\n\
 Human-readable section with **prose**, lists:\n\

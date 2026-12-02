@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use loom::fs::session_files::{load_session_exact, save_session};
+use loom::fs::stage_store::{load_stage, update_stage};
 use loom::handoff::generator::load_trusted_session_checkpoint;
 use loom::handoff::schema::CompletionPhase;
 use loom::host_verify::runner::{HostJobRunner, RunnerConfig};
@@ -33,7 +34,6 @@ use loom::process::sandbox_probe::{
     confined_commands_runnable, skip_unless, skip_without_group_signals,
 };
 use loom::verify::contracts::refusal::daemon_refusal;
-use loom::verify::transitions::{load_stage, update_stage};
 use serial_test::serial;
 use tempfile::TempDir;
 

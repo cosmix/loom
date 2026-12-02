@@ -12,6 +12,7 @@ use super::child::{load_running, JobTree, Progress};
 use super::freeze::format_outcome;
 use super::submit::REPLACEMENTS_FILE;
 use super::{store, CriterionOutcome, JobRecord, JobState};
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{truncate_to_byte_limit, FileReplacement};
 use crate::models::stage::Stage;
 use crate::verify::contracts::completion::{self, ContractCheck};
@@ -23,7 +24,6 @@ use crate::verify::contracts::trial::{
     self, trial_files, with_admitted_overlay, Relocked, TrialFile, TrialReceipt, RECEIPT_FILE,
 };
 use crate::verify::criteria::{plan_confinement, resolve_confinement};
-use crate::verify::transitions::load_stage;
 
 /// A `--contracts` job on the tree `tree` already matched to `record`: the
 /// frozen contracts, or a trial of the job's replacement files. Returns how

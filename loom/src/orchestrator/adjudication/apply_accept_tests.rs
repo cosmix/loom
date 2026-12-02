@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
     applied_marker, verdict_file, Citation, CriterionField, DisputeKind, DisputeVerdict,
 };
@@ -17,7 +18,6 @@ use crate::orchestrator::adjudication::{feedback, AdjudicatorRegistry};
 use crate::plan::amendment::count_amendments_for_stage;
 use crate::verify::review::handoffs::test_support::{base_of, stage_with_base};
 use crate::verify::review::handoffs::{load_handoffs, save_base_evidence, BaseEvidence};
-use crate::verify::transitions::load_stage;
 
 const CRITERIA: usize = 15;
 
@@ -187,7 +187,7 @@ pub(super) fn apply_patch(work: &Path, id: u32, indices: &[usize], inner: serde_
         }],
         reasoning: "wrong criteria".to_string(),
     };
-    crate::verify::transitions::update_stage("s1", work, |stage| {
+    crate::fs::stage_store::update_stage("s1", work, |stage| {
         stage.status = StageStatus::NeedsAdjudication;
         stage.dispute_count = id;
         Ok(())

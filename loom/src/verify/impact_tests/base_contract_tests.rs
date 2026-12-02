@@ -14,8 +14,8 @@ use anyhow::Result;
 use tempfile::TempDir;
 
 use super::base::{compare, provision_with, BaseProbe, BaseRunner};
-use super::failure::{FailureKind, ImpactFailure};
 use super::runs::{Failed, Failure};
+use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::plan::schema::ProvisionEntry;
 use crate::test_git::{git, TestRepo};
 use crate::testrun::{registry, TestTarget};

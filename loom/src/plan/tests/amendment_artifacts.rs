@@ -2,11 +2,11 @@
 //! `apply_amendment` against a temp `.loom/work/` + plan file layout. Shared
 //! fixtures live in `plan::tests::amendment`.
 
+use crate::fs::stage_store::load_stage;
 use crate::plan::amendment::{
     apply_amendment, verify_plan_versions_consistency, AmendmentField, AmendmentPatch,
     AmendmentRequest,
 };
-use crate::verify::transitions::load_stage;
 
 use super::amendment::{
     audit_content, read_plan, setup_env_with_plan, snapshot_count, PLAN_CONTENT,

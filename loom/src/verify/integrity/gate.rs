@@ -3,8 +3,9 @@
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
-use super::{load_accepted, scan_changes, Accepted, EventKind, IntegrityEvent};
+use super::{load_accepted, scan_changes, Accepted};
 use crate::git::worktree::WorktreeGit;
+use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::models::stage::Stage;
 use crate::utils::text::single_line;
 use crate::verify::review::fingerprint::{self, ChangeFingerprint};

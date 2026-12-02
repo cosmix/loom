@@ -6,6 +6,7 @@ use std::fs;
 use tempfile::TempDir;
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::handoff::record_attempt_handoff;
 use crate::handoff::schema::{
     CompletionAttemptEvidence, CriterionResult, VerificationCheckpoint, COMPLETION_EVIDENCE_VERSION,
@@ -13,14 +14,13 @@ use crate::handoff::schema::{
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan::schema::ContractSpec;
-use crate::verify::transitions::save_stage;
 
 pub(super) const STAGE: &str = "stage-blk";
 
 #[test]
 fn a_prechecked_old_session_cannot_block_the_new_attempt() {
     let (temp, session, _) = fixture();
-    crate::verify::transitions::update_stage(STAGE, temp.path(), |stage| {
+    crate::fs::stage_store::update_stage(STAGE, temp.path(), |stage| {
         stage.session = Some("replacement-session".into());
         Ok(())
     })
@@ -28,7 +28,7 @@ fn a_prechecked_old_session_cannot_block_the_new_attempt() {
     let response =
         handle_agent_block_for_session(temp.path(), STAGE, "stale", Some(&session.id)).unwrap();
     assert!(matches!(response, Response::Error { .. }));
-    let current = crate::verify::transitions::load_stage(STAGE, temp.path()).unwrap();
+    let current = crate::fs::stage_store::load_stage(STAGE, temp.path()).unwrap();
     assert_eq!(current.status, StageStatus::Executing);
     assert_eq!(current.session.as_deref(), Some("replacement-session"));
 }
@@ -222,7 +222,7 @@ fn fixture_with_contracts(ids: &[&str]) -> (TempDir, Session, Stage) {
     let (temp, session, mut stage) = fixture();
     stage.contracts = ids.iter().map(|id| contract(id)).collect();
     let contracts = stage.contracts.clone();
-    crate::verify::transitions::update_stage(STAGE, temp.path(), |saved| {
+    crate::fs::stage_store::update_stage(STAGE, temp.path(), |saved| {
         saved.contracts = contracts;
         Ok(())
     })

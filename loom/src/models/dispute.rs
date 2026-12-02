@@ -11,11 +11,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use crate::models::impact::ImpactFailure;
+use crate::models::integrity::IntegrityEvent;
+use crate::models::review::{Finding, OpenFinding, RulingKind};
 use crate::models::session::SessionType;
-use crate::verify::impact_tests::ImpactFailure;
-use crate::verify::integrity::IntegrityEvent;
-use crate::verify::review::report::Finding;
-use crate::verify::review::store::{OpenFinding, RulingKind};
 
 #[path = "dispute_criterion.rs"]
 mod criterion;

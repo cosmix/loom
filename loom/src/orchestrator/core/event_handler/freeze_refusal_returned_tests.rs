@@ -96,7 +96,7 @@ fn the_third_static_refusal_is_filed_at_once() {
 impl Fixture {
     /// The stage's count of filed freeze-refusal disputes.
     fn stage_tally(&self) -> u32 {
-        crate::verify::transitions::load_stage(STAGE, &self.work)
+        crate::fs::stage_store::load_stage(STAGE, &self.work)
             .unwrap()
             .tally
             .freeze_refusal_disputes

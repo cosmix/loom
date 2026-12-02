@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use super::Response;
 use crate::fs::dispute_lock::lock_stage_dispute_dir;
 use crate::fs::safe_fs::safe_create_new_in_workdir;
+use crate::fs::stage_store::update_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::DisputeRequest;
 use crate::models::stage::Stage;
-use crate::verify::transitions::update_stage;
 
 /// A stage's `disputes/<stage>/` directory, held under its per-stage flock
 /// until this is dropped.

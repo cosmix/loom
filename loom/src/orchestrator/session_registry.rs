@@ -22,9 +22,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::fs::stage_store::parse_stage_from_markdown;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::parse_stage_from_markdown;
 
 use super::terminal::backend::SessionBackend;
 use super::terminal::launch::{session_process_status, SessionProcessStatus};

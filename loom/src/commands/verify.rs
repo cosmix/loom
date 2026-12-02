@@ -17,11 +17,11 @@ use crate::commands::stage::acceptance_runner::{
     resolve_stage_execution_paths, run_selected_acceptance, AcceptanceDisplayOptions,
     StageExecutionPaths,
 };
+use crate::fs::stage_store::load_stage;
 use crate::models::stage::Stage;
 use crate::plan::parser::parse_plan;
 use crate::verify::contracts::completion;
 use crate::verify::goal_backward::GoalBackwardResult;
-use crate::verify::transitions::load_stage;
 
 #[path = "verify_selection.rs"]
 mod selection;

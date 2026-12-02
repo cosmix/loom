@@ -8,10 +8,10 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::{next_step, refusal, REFUSED_EXIT};
-use crate::commands::stage::native_gate::tests::seed_active_worker;
 use crate::commands::verify::CheckSelection;
 use crate::host_verify::{CriterionOutcome, JobState};
 use crate::models::stage::{Stage, StageType};
+use crate::native_worker::gate::tests::seed_active_worker;
 use crate::relay::emit::RelayContext;
 use crate::subagent_lifecycle::{
     LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,

@@ -1,8 +1,8 @@
 //! Detects a final negated search over the output of another command.
 
-use super::super::shell_lex::{simple_commands, Token};
 use super::command_start;
 use super::masked_exit::{statements, strip_parens};
+use crate::parser::shell_lex::{simple_commands, Token};
 
 pub(super) fn negates_search(tokens: &[Token]) -> bool {
     let mut statements = statements(tokens)

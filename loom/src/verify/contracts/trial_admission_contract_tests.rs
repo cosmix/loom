@@ -7,6 +7,7 @@ use chrono::Utc;
 use tempfile::TempDir;
 
 use crate::daemon::ContractRunReport;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::fs::work_dir::WorkDir;
 use crate::host_verify::{digest, new_job_id, store, JobKind, JobRecord, JobResult, JobState};
 use crate::models::dispute::{DisputeKind, FileReplacement};
@@ -20,7 +21,6 @@ use crate::verify::contracts::test_support::{
     contract, contract_worktree, pinned, CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID,
 };
 use crate::verify::contracts::trial::{load_receipt, TrialFile, TrialReceipt, RECEIPT_FILE};
-use crate::verify::transitions::{load_stage, save_stage};
 
 const STAGE: &str = "stage-trial";
 const REPLACEMENT: &str = "#[test]\nfn rejects_x() { assert!(false, \"replaced\"); }\n";

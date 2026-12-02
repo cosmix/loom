@@ -15,12 +15,12 @@ use super::test_fixtures::{
     repo_with_conflicting_stage_branches, repo_with_stage_branches, use_real_worktree,
     with_read_only_stages,
 };
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::recovery_guards::ORPHAN_PROBE_GRACE_SECS;
 use crate::orchestrator::core::Orchestrator;
 use crate::test_git::git;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 /// Run one spawn-loop pass, which must spawn nothing, record no resolver
 /// attempt, and leave `stage_id` in `NeedsHumanReview`; returns its reason.

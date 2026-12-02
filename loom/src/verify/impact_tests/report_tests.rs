@@ -2,12 +2,13 @@
 //! accepted, as the daemon records them and the gate reads them back.
 
 use super::*;
+use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::testrun::{registry, TestTarget};
 use crate::verify::criteria::{ProbeRun, ProbeRunner};
 use crate::verify::impact_tests::base::NoBaseRunner;
 use crate::verify::impact_tests::selection_digest;
 use crate::verify::impact_tests::ObservedImpact;
-use crate::verify::impact_tests::{load_accepted, AcceptedFailure, FailureKind, ImpactFailure};
+use crate::verify::impact_tests::{load_accepted, AcceptedFailure};
 use crate::verify::review::verdict_records::append_impact_acceptance;
 use std::collections::BTreeSet;
 use std::path::Path;

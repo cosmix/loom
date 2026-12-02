@@ -6,7 +6,8 @@ use super::{
     tests::{contains, fixture, make_blocker, make_stage, render_view},
     text::{padded, text_width},
 };
-use crate::{commands::status::data::CompletionBlockerState, models::stage::StageStatus};
+use crate::models::stage::StageStatus;
+use crate::status::data::CompletionBlockerState;
 
 /// Byte offset of the last terminal-buffer row's cell that renders `needle`,
 /// as a character index - `str::find`/`rfind` return byte offsets, which

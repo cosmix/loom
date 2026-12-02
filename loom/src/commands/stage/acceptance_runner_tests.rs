@@ -6,22 +6,6 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 #[test]
-fn failure_guidance_names_every_route() {
-    let text = failure_guidance("s1");
-    for route in [
-        "loom stage dispute-criteria s1 --criterion-index",
-        "--field wiring --criterion-index",
-        "--field wiring-tests --criterion-index",
-        "--field artifacts --criterion-index",
-        "([artifact n])",
-        "--criterion-index <n> flag",
-        "never blocked",
-    ] {
-        assert!(text.contains(route), "missing `{route}` in:\n{text}");
-    }
-}
-
-#[test]
 fn test_resolve_acceptance_dir_dot_uses_worktree_root() {
     let temp_dir = TempDir::new().unwrap();
     let worktree_root = temp_dir.path();

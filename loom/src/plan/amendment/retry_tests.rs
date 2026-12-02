@@ -1,6 +1,6 @@
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::Stage;
-use crate::verify::transitions::save_stage;
 use tempfile::TempDir;
 
 pub(super) fn fixture() -> (TempDir, PathBuf, PathBuf) {

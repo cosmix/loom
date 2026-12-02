@@ -49,6 +49,7 @@ use crate::commands::hook::review_transcript::reviewer_review;
 use crate::fs::memory::{
     append_entry, validate_content, validate_evidence, MemoryEntry, MemoryEntryType,
 };
+use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::git::get_worktree_path;
 use crate::models::dispute::truncate_to_byte_limit;
@@ -60,7 +61,6 @@ use crate::verify::review::report::{ParsedReview, Suggestion};
 use crate::verify::review::store::{
     self, RecordedFinding, ReviewRound, RoundDecision, RECORD_VERSION,
 };
-use crate::verify::transitions::load_stage;
 
 #[path = "review_harvest_failure.rs"]
 mod failure;

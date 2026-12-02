@@ -2,10 +2,10 @@
 //! `Blocked` and then marks the graph, never the graph after a refused persist.
 use super::stage_block::StageBlock;
 use super::{Orchestrator, OrchestratorConfig};
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::failure::FailureType;
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
-use crate::verify::transitions::{load_stage, save_stage};
 use tempfile::TempDir;
 
 fn fixture(stage: &Stage) -> (TempDir, Orchestrator) {

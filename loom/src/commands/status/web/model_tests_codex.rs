@@ -1,6 +1,6 @@
 //! The server stage's native Codex jobs for [`super::super::fixture_snapshot`].
-use crate::commands::status::data::CodexJob;
 use crate::native_worker::model::{Outcome, Phase};
+use crate::status::data::CodexJob;
 use chrono::{TimeZone, Utc};
 
 /// One succeeded job with its thread and one that failed before any thread started.

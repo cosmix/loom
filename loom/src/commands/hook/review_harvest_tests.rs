@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use crate::fs::memory::{memory_file_path, read_journal};
+use crate::fs::stage_store::create_stage;
 use crate::verify::contracts::test_support::{contract_worktree, CONTRACT_FILE};
-use crate::verify::transitions::create_stage;
 
 const STAGE: &str = "review-stage";
 const PARENT: &str = "parent-session";

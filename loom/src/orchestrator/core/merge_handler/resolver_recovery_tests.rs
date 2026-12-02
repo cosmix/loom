@@ -11,12 +11,12 @@ use super::super::resolver_spawn::test_fixtures::{
     write_signal,
 };
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::load_stage;
 use crate::models::session::SessionStatus;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::core::merge_handler::resolver_attempts::merge_resolver_attempts;
 use crate::orchestrator::signals::merge_test_backend;
 use crate::test_stand_in::{require_signals, StandIn};
-use crate::verify::transitions::load_stage;
 
 const STAGE: &str = "pub";
 

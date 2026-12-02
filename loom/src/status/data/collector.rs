@@ -2,14 +2,14 @@ use anyhow::Result;
 use chrono::Utc;
 use std::fs;
 
+use crate::fs::stage_store::list_all_stages;
 use crate::fs::work_dir::{load_config, resolve_context_ceiling_tokens, WorkDir};
+use crate::git::merge::build_merge_report;
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus, StageType, StatusBucket};
 use crate::orchestrator::coherence::executing_stage_incoherence;
 use crate::orchestrator::get_merge_point;
 use crate::plan::parser::extract_plan_name;
-use crate::status::merge_status::build_merge_report;
-use crate::verify::transitions::list_all_stages;
 
 use super::codex_jobs::{codex_jobs_in, native_records, CodexJob};
 use super::completion_view::collect_completion_view;
@@ -311,9 +311,7 @@ fn calculate_progress(stages: &[Stage]) -> ProgressSummary {
 }
 
 /// Build a MergeSummary from merge report
-fn build_merge_summary_from_report(
-    report: &crate::status::merge_status::MergeStatusReport,
-) -> MergeSummary {
+fn build_merge_summary_from_report(report: &crate::git::merge::MergeStatusReport) -> MergeSummary {
     MergeSummary {
         merged: report.merged.clone(),
         pending: report.pending.clone(),

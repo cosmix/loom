@@ -18,10 +18,10 @@ use super::tests::{handoff_work_dir, orchestrator_for};
 use super::*;
 use crate::claude::auth::AuthProbe;
 use crate::fs::session_files::load_session_exact;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::orchestrator::monitor::heartbeat::{write_heartbeat, Heartbeat};
 use crate::test_stand_in::{require_orphan_signals, Orphan};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// A stage executing behind a live agent, tracked by the daemon.
 fn tracked_stall(work: &Path, repo_root: &Path) -> (Session, Orphan, Orchestrator) {

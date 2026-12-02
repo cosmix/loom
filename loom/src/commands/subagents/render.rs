@@ -7,8 +7,8 @@ use anyhow::Result;
 
 use super::classify::{self, SubagentState, SubagentSummary};
 use super::forward_jobs;
-use super::resolve::{self, Resolution};
 use super::table;
+use crate::provider_data::resolve::{self, Resolution};
 
 #[path = "render_forward.rs"]
 mod forward;

@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use chrono::Utc;
-use loom::commands::plan::verify::report::{verify_text, VerifyReport};
 use loom::host_verify::{store, CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
 use loom::models::stage::{Stage, StageStatus};
 use loom::plan::schema::ContractSpec;
+use loom::plan_check::report::{verify_text, VerifyReport};
 use loom::verify::contracts::refusal::{daemon_refusal, DaemonRefusal};
 use loom::verify::criteria::CriterionResult;
 use tempfile::TempDir;
@@ -211,7 +211,7 @@ impl Jobs {
             contracts: vec![contract],
             ..Default::default()
         };
-        loom::verify::transitions::save_stage(&stage, &work).expect("save the stage");
+        loom::fs::stage_store::save_stage(&stage, &work).expect("save the stage");
         Self { _tmp: tmp, work }
     }
 

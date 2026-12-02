@@ -22,12 +22,12 @@ use tempfile::TempDir;
 
 use super::helpers::{git_checked, git_unchecked, TestRepo};
 use loom::commands::stage::complete::{route_complete_for_conflicts, CompleteConflictRoute};
+use loom::fs::stage_store::{load_stage, save_stage, update_stage};
 use loom::git::merge::{merge_head_exists, merge_stage, MergeBlock, MergeGate, MergeResult};
 use loom::models::stage::{Stage, StageStatus, StageType};
 use loom::orchestrator::merge_attribution::{
     reconcile_main_repo_active_merge, ReconciliationOutcome,
 };
-use loom::verify::transitions::{load_stage, save_stage, update_stage};
 
 fn init_repo() -> TempDir {
     TestRepo::builder()

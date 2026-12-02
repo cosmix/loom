@@ -247,10 +247,8 @@ fn add_subagents(files: &mut Vec<DiscoveredFile>, session: &Path, slug: &str) {
     let Some(session_id) = session.file_name().and_then(|value| value.to_str()) else {
         return;
     };
-    for path in crate::commands::subagents::resolve::list_agent_files(&session.join("subagents")) {
-        let agent_id = Some(crate::commands::subagents::resolve::agent_id_from_path(
-            &path,
-        ));
+    for path in crate::provider_data::resolve::list_agent_files(&session.join("subagents")) {
+        let agent_id = Some(crate::provider_data::resolve::agent_id_from_path(&path));
         files.push(DiscoveredFile {
             path,
             project_slug: slug.to_owned(),

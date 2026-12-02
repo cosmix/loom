@@ -3,10 +3,10 @@
 //! nothing to merge, and the stage's dependents start through the ordinary
 //! graph sync.
 
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, save_stage};
 
 use super::super::recovery::Recovery;
 use super::super::{Orchestrator, OrchestratorConfig};

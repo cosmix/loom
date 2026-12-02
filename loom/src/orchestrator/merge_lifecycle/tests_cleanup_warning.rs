@@ -10,7 +10,7 @@ use super::tests::{
     write_stage_record,
 };
 use super::CleanupOutcome;
-use crate::verify::transitions::{load_stage, update_stage};
+use crate::fs::stage_store::{load_stage, update_stage};
 
 #[test]
 fn a_refused_cleanup_is_recorded_on_the_stage() {

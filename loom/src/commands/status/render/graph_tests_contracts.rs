@@ -60,7 +60,7 @@ fn test_legend_adds_contracts_entry_only_when_contract_phase_present() {
 
 #[test]
 fn test_contract_testing_replaces_the_tag_and_drops_the_silence_icon() {
-    use crate::commands::status::data::{ActivityStatus, ContractTesting};
+    use crate::status::data::{ActivityStatus, ContractTesting};
     let mut stage = make_stage_summary("my-stage", vec![], StageStatus::Executing);
     stage.session_type = Some(SessionType::Contract);
     stage.activity_status = ActivityStatus::Quiet;
@@ -91,7 +91,7 @@ fn test_contract_testing_replaces_the_tag_and_drops_the_silence_icon() {
 
 #[test]
 fn test_contract_testing_is_hidden_when_the_writer_pid_is_dead() {
-    use crate::commands::status::data::ContractTesting;
+    use crate::status::data::ContractTesting;
     let mut stage = make_stage_summary("my-stage", vec![], StageStatus::Executing);
     stage.session_type = Some(SessionType::Contract);
     stage.contract_testing = Some(ContractTesting {

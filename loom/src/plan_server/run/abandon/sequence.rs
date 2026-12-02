@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anyhow::Result;
 
-use crate::commands::clean::unmerged_loom_branches;
+use crate::git::branch::unmerged_loom_branches;
 use crate::plan_server::run::child::run_streamed;
 use crate::planning::runtime::RuntimePaths;
 

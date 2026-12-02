@@ -1,9 +1,9 @@
 //! Tests for parallel session configuration and behavior
 
+use loom::fs::stage_store::save_stage;
 use loom::models::stage::{Stage, StageStatus};
 use loom::orchestrator::{Orchestrator, OrchestratorConfig};
 use loom::plan::graph::ExecutionGraph;
-use loom::verify::transitions::save_stage;
 use serial_test::serial;
 use std::time::Duration;
 

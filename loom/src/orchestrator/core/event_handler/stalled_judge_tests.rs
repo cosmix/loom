@@ -6,6 +6,7 @@
 //! being gone, plus the persisted status, counts.
 
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{create_stage, load_stage, update_stage};
 use crate::models::session::{Session, SessionExitReason, SessionStatus, SessionType};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
@@ -13,7 +14,6 @@ use crate::orchestrator::monitor::heartbeat::judge_heartbeat_path;
 use crate::orchestrator::terminal::launch::{session_settings_path, write_test_pid_identity};
 use crate::plan::ExecutionGraph;
 use crate::test_stand_in::{orphan, orphan_running, require_orphan_signals, Orphan};
-use crate::verify::transitions::{create_stage, load_stage, update_stage};
 use tempfile::TempDir;
 
 /// A scratch `.loom/work` directory.

@@ -10,9 +10,9 @@ use super::{
     file_name, finish_plan, loom_home, publish, read_current, remove_current, stamp_new_run,
     write_current, Published, CURRENT_FILE,
 };
+use crate::fs::stage_store::update_stage;
 use crate::models::stage::{Stage, StageStatus};
 use crate::user_config::redirect_user_config;
-use crate::verify::transitions::update_stage;
 
 fn record_with(plan_name: &str) -> PlanStatsRecord {
     let mut record = super::build::assemble(

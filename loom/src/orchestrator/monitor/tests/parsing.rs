@@ -1,9 +1,9 @@
 //! Frontmatter parsing for the files the monitor polls.
 
+use crate::fs::stage_store::parse_stage_from_markdown;
 use crate::models::session::SessionStatus;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::monitor::core::parse_session_from_markdown;
-use crate::verify::transitions::parse_stage_from_markdown;
 
 #[test]
 fn test_parse_session_frontmatter() {

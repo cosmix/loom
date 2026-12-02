@@ -22,7 +22,6 @@ pub use super::dry_run_classify::{
     classify, settle_timeout, severity, stage_cannot_tell, DryOutcome, DrySeverity,
 };
 use super::dry_run_exec;
-use super::report::{plan_repo_root, VerifyError, VerifyReport};
 use crate::git::revision::require_head_commit;
 use crate::git::worktree::WorktreeGit;
 use crate::models::stage::{
@@ -31,6 +30,7 @@ use crate::models::stage::{
 use crate::orchestrator::provision::run_provision;
 use crate::plan::parser::parse_plan_metadata;
 use crate::plan::schema::{detect_stage_type, StageDefinition};
+use crate::plan_check::report::{plan_repo_root, VerifyError, VerifyReport};
 use crate::utils::truncate_for_display;
 use crate::verify::criteria::{
     extended_criterion_timeout, has_test_summary, resolve_confinement, CriterionResult,

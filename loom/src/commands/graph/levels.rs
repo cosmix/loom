@@ -1,9 +1,6 @@
 //! Topological level computation for stage graphs
-//!
-//! Re-exports the canonical compute_all_levels function.
 
-pub use crate::plan::graph::levels::compute_all_levels;
-
+use crate::models::levels::compute_all_levels;
 use crate::models::stage::Stage;
 use std::collections::HashMap;
 

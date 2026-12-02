@@ -2,9 +2,9 @@
 //! of `graph_tests.rs` to keep that file under the line-count limit.
 
 use super::{make_stage_summary, make_status_data};
-use crate::commands::status::data::ActivityStatus;
 use crate::commands::status::render::graph::render_graph;
 use crate::models::stage::StageStatus;
+use crate::status::data::ActivityStatus;
 
 #[test]
 fn test_orphaned_stage_shows_warning() {

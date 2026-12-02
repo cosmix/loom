@@ -27,7 +27,7 @@ fn fixture_with_gap_lists() -> (TempDir, Session, Stage) {
         })
         .collect();
     let lists = stage.clone();
-    crate::verify::transitions::update_stage(STAGE, temp.path(), |saved| {
+    crate::fs::stage_store::update_stage(STAGE, temp.path(), |saved| {
         saved.artifacts = lists.artifacts;
         saved.wiring = lists.wiring;
         saved.wiring_tests = lists.wiring_tests;

@@ -11,9 +11,9 @@
 use std::fs;
 use tempfile::TempDir;
 
+use loom::fs::stage_store::load_stage;
 use loom::models::stage::Implementer;
 use loom::plan::parser::parse_plan;
-use loom::verify::transitions::load_stage;
 
 /// A multi-stage plan with no `implementers` key anywhere in the YAML.
 fn plan_without_implementers_field() -> &'static str {

@@ -320,9 +320,10 @@ fn assistant_row(request_id: &str, content: Value, input_tokens: u64) -> Value {
 
 /// End-to-end coverage for the four fields `classify::analyze` threads
 /// through `summary::with_last` (`agent_type`, `model`, `request_count`,
-/// `peak_resident_tokens`): leaf-only tests on `ledger.rs`, `metrics_tests.rs`
-/// and `table.rs` cannot catch a swapped or dropped argument at the
-/// `summary::with_last` call site, since none of them go through `analyze`.
+/// `peak_resident_tokens`): leaf-only tests on `provider_data/ledger.rs`,
+/// `metrics_tests.rs` and `table.rs` cannot catch a swapped or dropped argument
+/// at the `summary::with_last` call site, since none of them go through
+/// `analyze`.
 #[test]
 fn analyze_carries_agent_type_model_requests_and_peak_tokens() {
     let temp = tempfile::tempdir().unwrap();

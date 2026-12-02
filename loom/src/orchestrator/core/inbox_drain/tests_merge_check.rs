@@ -10,13 +10,13 @@ use std::time::{Duration, Instant};
 use chrono::Utc;
 
 use crate::fs::inbox::LedgerOutcome;
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::host_verify::runner::{HostJobRunner, RunnerConfig};
 use crate::host_verify::store::{load_current, save_current, save_result};
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobRecord, JobResult, JobState};
 use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus};
 use crate::orchestrator::core::Orchestrator;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 use super::test_support::{fixture, Fixture, STAGE};
 use super::tests_merge::{git, resolve, resolved_stage, worktree_of};

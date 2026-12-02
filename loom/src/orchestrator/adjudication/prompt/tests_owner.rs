@@ -79,7 +79,7 @@ fn owner_briefing(root: &std::path::Path) -> Prompt {
         ],
         ..Stage::default()
     };
-    crate::verify::transitions::save_stage(&up, &work).unwrap();
+    crate::fs::stage_store::save_stage(&up, &work).unwrap();
     let iv = Stage {
         id: "iv".to_string(),
         name: "iv".to_string(),

@@ -156,13 +156,6 @@ fn spawn_refresh(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Fetch the latest release's version, reusing
-/// `commands::self_update::get_latest_release` (widened to `pub(crate)`).
-fn fetch_latest_version() -> anyhow::Result<Version> {
-    let release = crate::commands::self_update::get_latest_release()?;
-    Ok(Version::parse(release.tag_name.trim_start_matches('v'))?)
-}
-
 /// The detached child's worker, factored over an injected clock and fetch so
 /// it is testable without network access or a real spawn. A failed fetch
 /// still stamps `last_checked`: the worker-held lock
@@ -195,7 +188,7 @@ where
 
 /// Entry point for the detached child. Fetches, rewrites the state file,
 /// releases the lock, and exits. Never prints — its stdio is `/dev/null`.
-pub fn run_refresh() {
+pub fn run_refresh(fetch: impl FnOnce() -> anyhow::Result<Version>) {
     let Some(dir) = resolve_dir() else { return };
     let Some(_lock) = acquire_refresh_lock(&dir) else {
         return;
@@ -209,7 +202,7 @@ pub fn run_refresh() {
             now,
         )
     {
-        perform_refresh(&dir, now, fetch_latest_version);
+        perform_refresh(&dir, now, fetch);
     }
 }
 

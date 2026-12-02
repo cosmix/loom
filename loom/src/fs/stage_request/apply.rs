@@ -13,12 +13,11 @@ use anyhow::Result;
 use std::path::Path;
 
 use super::spool::{drain_identified, DrainOutcome};
-use super::types::StageRequest;
 use crate::models::dispute::CriterionTarget;
 use crate::plan::schema::ContractChoices;
 use crate::stage_service::{
     handle_agent_block_for_session, handle_dispute_criteria_for_session,
-    handle_file_dispute_for_session, handle_freeze_contracts, Response,
+    handle_file_dispute_for_session, handle_freeze_contracts, Response, StageRequest,
 };
 
 /// Apply every request pending in `worktree_root`'s spool to `stage_id`, then
@@ -132,7 +131,7 @@ fn dispatch_freeze(
     choices: &ContractChoices,
 ) -> Result<Response> {
     // An unreadable stage is retryable rather than a permanent refusal.
-    crate::verify::transitions::load_stage(stage_id, work_dir)?;
+    crate::fs::stage_store::load_stage(stage_id, work_dir)?;
     handle_freeze_contracts(
         work_dir,
         stage_id,

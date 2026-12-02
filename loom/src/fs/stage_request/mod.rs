@@ -31,7 +31,6 @@
 
 mod apply;
 mod spool;
-mod types;
 
 pub use apply::drain_requests;
 #[cfg(test)]
@@ -42,4 +41,3 @@ pub use spool::{
     append_to_spool, spool_path, spool_target_from_cwd, DrainOutcome, SPOOL_MAX_BYTES,
     SPOOL_RELPATH,
 };
-pub use types::StageRequest;

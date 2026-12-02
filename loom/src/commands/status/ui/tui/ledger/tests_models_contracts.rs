@@ -3,11 +3,11 @@
 
 use super::super::tests::{contains, fixture, screen};
 use super::super::LedgerView;
-use crate::commands::status::data::{StageSummary, StatusData};
-use crate::commands::status::render::attention_model::attention_entries;
 use crate::commands::status::ui::tui::state::TuiActivityLog;
+use crate::models::levels;
 use crate::orchestrator::busy::LoopState;
-use crate::plan::graph::levels;
+use crate::status::attention_model::attention_entries;
+use crate::status::data::{StageSummary, StatusData};
 use crate::tokens::{AgentFlow, AgentKind, ModelUsage, PlanFlow, StageFlow, TokenFlow, TokenUsage};
 
 const NOW: i64 = 1_788_523_200;

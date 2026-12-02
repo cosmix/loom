@@ -1,6 +1,6 @@
 //! Work phases of a stage, recorded as spans on `Stage::phases`.
 //!
-//! `verify::transitions::persistence` calls [`record`] on every persisted status
+//! `fs::stage_store` calls [`record`] on every persisted status
 //! or session change, so each span edge is a real transition time.
 
 use chrono::{DateTime, Utc};

@@ -5,14 +5,14 @@
 //! The surface is `loom::verify::impact_tests::{stage_changes, run}`,
 //! `loom::skills::project::ProjectProfile::package_details`,
 //! `loom::models::dispute::{CriterionField, DisputeKind}`,
-//! `loom::daemon::handle_dispute_criteria`,
+//! `loom::stage_service::handle_dispute_criteria`,
 //! `loom::orchestrator::adjudication::verdict::parse_and_validate_for` and
 //! `loom::verify::contracts::format_gate::format_problems`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use loom::daemon::{handle_dispute_criteria, Response};
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::fs::work_dir::WorkDir;
 use loom::models::dispute::{
     request_file, CriterionField, DisputeKind, DisputeRequest, DisputeVerdict,
@@ -22,10 +22,10 @@ use loom::models::stage::{
 };
 use loom::orchestrator::adjudication::verdict::{parse_and_validate_for, ValidationOutcome};
 use loom::skills::project::ProjectProfile;
+use loom::stage_service::{handle_dispute_criteria, Response};
 use loom::verify::contracts::format_gate::format_problems;
 use loom::verify::criteria::CriteriaConfig;
 use loom::verify::impact_tests::{run, stage_changes};
-use loom::verify::transitions::{load_stage, save_stage};
 use tempfile::TempDir;
 
 #[path = "test_support/mod.rs"]

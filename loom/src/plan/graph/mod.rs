@@ -2,7 +2,6 @@
 
 mod build;
 mod cycle;
-pub mod levels;
 mod loader;
 mod nodes;
 mod resume;
@@ -17,6 +16,7 @@ use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use crate::models::levels::compute_all_levels;
 use crate::models::stage::StageStatus;
 
 pub use loader::build_execution_graph;
@@ -62,7 +62,7 @@ impl ExecutionGraph {
     /// Get all stages that are ready to execute
     pub fn ready_stages(&self) -> Vec<&StageNode> {
         let nodes: Vec<&StageNode> = self.nodes.values().collect();
-        let levels = levels::compute_all_levels(
+        let levels = compute_all_levels(
             &nodes,
             |node| node.id.as_str(),
             |node| node.dependencies.as_slice(),

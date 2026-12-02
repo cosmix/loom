@@ -1,6 +1,6 @@
 //! Admin-proof helpers for `loom stage complete` / `loom stage admin-proof`.
 
-use crate::commands::stage;
+use crate::fs::admin_proof;
 use anyhow::Result;
 
 /// The admin proof a `loom stage complete` invocation needs, if any.
@@ -24,9 +24,9 @@ pub(super) fn resolve_completion_proof(
     let Ok(work_dir) = crate::fs::work_dir::WorkDir::new(".") else {
         return Ok(None);
     };
-    stage::admin_proof::authorize(
+    admin_proof::authorize(
         work_dir.root(),
-        stage::admin_proof::AdminProofRequest::completion(
+        admin_proof::AdminProofRequest::completion(
             stage_id,
             no_verify,
             force_unsafe,
@@ -50,7 +50,7 @@ pub(super) fn print_minted_proof(
     assume_merged: bool,
 ) -> Result<()> {
     if daemon_stop {
-        println!("{}", stage::admin_proof::mint_daemon_stop_proof_from_env()?);
+        println!("{}", admin_proof::mint_daemon_stop_proof_from_env()?);
         return Ok(());
     }
     if !no_verify && !force_unsafe && !assume_merged {
@@ -59,7 +59,7 @@ pub(super) fn print_minted_proof(
     let stage_id = stage_id.expect("clap requires stage_id without --daemon-stop");
     println!(
         "{}",
-        stage::complete::mint_completion_proof_from_env(
+        admin_proof::mint_completion_proof_from_env(
             &stage_id,
             no_verify,
             force_unsafe,

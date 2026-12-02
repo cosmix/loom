@@ -1,11 +1,11 @@
 use super::*;
-use crate::commands::stage::admin_proof::{mint_admin_proof, AdminProofRequest};
 use crate::daemon::protocol::{read_message, write_message};
 use crate::daemon::server::broadcast::{
     broadcast_to_subscribers, broadcast_to_subscribers_with_hook,
 };
 use crate::daemon::server::tokens::{admin_token_path, verify_user_token, USER_TOKEN_FILE};
 use crate::daemon::wire::encode_response_frame;
+use crate::fs::admin_proof::{mint_admin_proof, AdminProofRequest};
 use std::io::{Cursor, Write};
 use std::sync::atomic::AtomicBool;
 use std::thread;

@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::stage::tests::complete::operator_landing::{commit_in_worktree, parked_stage};
-use crate::verify::transitions::load_stage;
+use crate::fs::stage_store::load_stage;
 use serial_test::serial;
 
 /// The tip recorded for landing is re-validated under the stage lock. When

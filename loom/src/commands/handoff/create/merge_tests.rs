@@ -18,7 +18,7 @@ impl DirectFixture {
         let mut stage = Stage::new(stage_id.to_string(), None);
         stage.id = stage_id.to_string();
         stage.status = StageStatus::Executing;
-        crate::verify::transitions::create_stage(&stage, &work_dir).unwrap();
+        crate::fs::stage_store::create_stage(&stage, &work_dir).unwrap();
         env::set_current_dir(temp.path()).unwrap();
         Self {
             _guard: guard,

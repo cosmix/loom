@@ -5,10 +5,10 @@
 //! `stage_executor_tests.rs` use.
 
 use super::*;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, save_stage};
 use tempfile::TempDir;
 
 /// Set up a `.loom/work` directory with an Executing stage and a live agent —

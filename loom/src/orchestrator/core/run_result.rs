@@ -52,8 +52,8 @@ pub(super) fn collect_result(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::stage_store::serialize_stage_to_markdown;
     use crate::models::stage::Stage;
-    use crate::verify::transitions::serialize_stage_to_markdown;
     use std::fs;
     use tempfile::TempDir;
 

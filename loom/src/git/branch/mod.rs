@@ -15,11 +15,13 @@ mod info;
 mod naming;
 mod operations;
 mod status;
+mod unmerged;
 
 pub(crate) use operations::{
     checked_out_branch_with, current_branch_with, resolve_target_branch_with,
 };
 pub(crate) use status::pinned_uncommitted_changes;
+pub(crate) use unmerged::{unmerged_loom_branches, UnmergedBranches};
 
 // Re-export all public items
 pub use ancestry::{

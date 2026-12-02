@@ -6,13 +6,13 @@ use super::dispute_race_tests::{
 use super::{dispute, dispute_store, receipts, Response};
 use crate::fs::locking::locked_dir_update;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{
     verdict_file, CriterionField, DisputeKind, DisputeRequest, DisputeVerdict, DisputeVerdictRecord,
 };
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::adjudication::{attempt_count, AdjudicatorRegistry};
-use crate::verify::transitions::{load_stage, update_stage};
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;

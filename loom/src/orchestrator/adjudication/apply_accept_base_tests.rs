@@ -3,6 +3,7 @@
 
 use super::replay_tests::write_narrowing;
 use super::tests::{apply_patch, failing_base_run, narrowing_json, setup, NARROWED};
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{verdict_file, CriterionField, DisputeKind};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::adjudication::record::record_verdict_text;
@@ -11,7 +12,6 @@ use crate::orchestrator::adjudication::{feedback, AdjudicatorRegistry};
 use crate::plan::amendment::count_amendments_for_stage;
 use crate::verify::review::handoffs::test_support::{advance_base, base_of};
 use crate::verify::review::handoffs::{load_handoffs, save_base_evidence};
-use crate::verify::transitions::load_stage;
 
 #[test]
 fn a_base_run_at_an_earlier_base_does_not_support_a_recorded_narrowing() {

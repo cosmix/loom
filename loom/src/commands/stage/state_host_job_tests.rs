@@ -2,11 +2,11 @@
 
 use super::loop_recovery::ResetRuntime;
 use super::{reset_and_cancel, LiveAgent};
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::host_verify::store::{load_current, load_job_record, load_pending, save_current};
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, save_stage};
 use anyhow::Result;
 use std::path::Path;
 use std::sync::Mutex;

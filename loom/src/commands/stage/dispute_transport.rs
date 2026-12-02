@@ -6,7 +6,7 @@
 //! The daemon writes `<state-dir>/disputes/<stage>/<n>/request.md`,
 //! transitions the stage to `NeedsAdjudication`, and returns an allocated id.
 //!
-//! See `loom/src/daemon/server/dispute.rs` and `dispute_kinds.rs` for the
+//! See `loom/src/stage_service/dispute.rs` and `dispute_kinds.rs` for the
 //! server-side handlers and `loom/src/models/dispute.rs` for the on-disk schema.
 
 use anyhow::{bail, Context, Result};
@@ -15,10 +15,11 @@ use std::path::Path;
 use crate::daemon::{
     current_session_id, try_send_request, user_credential, DaemonReach, Request, Response,
 };
-use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd, StageRequest};
+use crate::fs::stage_request::{append_to_spool, spool_path, spool_target_from_cwd};
 use crate::models::dispute::{CriterionField, CriterionTarget, DisputeKind, FileReplacement};
 use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
 use crate::relay::RequestKind;
+use crate::stage_service::StageRequest;
 
 /// One dispute on its way to the daemon. A criterion dispute travels as
 /// `DisputeCriteria`, every other kind as `FileDispute`: an impact-test

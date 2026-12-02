@@ -24,6 +24,7 @@
 mod index;
 mod index_catalog;
 mod install_layout;
+pub mod keyword_index;
 mod matcher;
 #[cfg(test)]
 mod matcher_contract_tests;

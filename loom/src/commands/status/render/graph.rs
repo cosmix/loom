@@ -11,14 +11,14 @@ use colored::{Color, Colorize};
 use crate::commands::common::tree::{compute_connector, format_dep_annotation};
 use crate::commands::graph::colors::color_by_index;
 use crate::commands::graph::indicators::status_indicator;
-use crate::commands::status::data::{ActivityStatus, StageSummary, StatusData};
+use crate::models::levels;
 use crate::models::session::SessionType;
 use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::{context_health, ContextHealth};
-use crate::plan::graph::levels;
+use crate::status::attention_model::{failure_label, is_contract_phase};
+use crate::status::data::{ActivityStatus, StageSummary, StatusData};
 use crate::utils::format_elapsed;
 
-use super::attention_model::{failure_label, is_contract_phase};
 use super::render_orphaned_warning;
 
 /// All `StageStatus` variants in display order for legend generation.

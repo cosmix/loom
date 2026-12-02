@@ -6,8 +6,8 @@ use super::config::{CleanupConfig, CleanupResult};
 use super::worktree::worktree_directory_exists;
 use crate::git::branch::{branch_name_for_stage, branch_ref, commits_ahead_of, is_ancestor_of};
 use crate::git::status_entries::{parse_porcelain_v1_z, StatusEntry, PORCELAIN_V1_Z};
+use crate::git::tool_artifacts::is_tool_artifact;
 use crate::git::worktree::{is_worktree_scaffold_path, WorktreeGit};
-use crate::verify::tool_artifacts::is_tool_artifact;
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 

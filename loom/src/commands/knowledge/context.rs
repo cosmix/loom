@@ -18,8 +18,8 @@ use crate::context::{
     Channel, Confidence, ContextItem, ContextPack, Freshness, ItemKind, LifecyclePolicy,
     OmissionSummary, RequiredRepresentation, SelectionReason, UnmetRequirement,
 };
+use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
-use crate::verify::transitions::load_stage;
 use anyhow::{bail, Context, Result};
 use colored::Colorize;
 use std::path::{Path, PathBuf};

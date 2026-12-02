@@ -172,7 +172,7 @@ fn verify_completed_tip(
     if !work_dir.join("stages").try_exists()? {
         return Ok(());
     }
-    let stage = crate::verify::transitions::load_stage(stage_id, work_dir)?;
+    let stage = crate::fs::stage_store::load_stage(stage_id, work_dir)?;
     let verified = stage
         .completed_commit
         .as_deref()

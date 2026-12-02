@@ -2,9 +2,9 @@
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::save_stage;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::save_stage;
 use anyhow::Result;
 use std::path::Path;
 use tempfile::TempDir;

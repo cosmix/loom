@@ -8,8 +8,8 @@ use crate::fs::knowledge::catalog;
 use crate::fs::knowledge::KnowledgeDir;
 use crate::plan::schema::{detect_stage_type, StageDefinition, StageType};
 
-use super::super::shell_lex::Word;
 use super::{runs_loom, visit_argvs, LintContext, LintFinding};
+use crate::parser::shell_lex::Word;
 
 pub(super) fn check(ctx: &LintContext<'_>, out: &mut Vec<LintFinding>) {
     let Some(repo_root) = ctx.repo_root else {

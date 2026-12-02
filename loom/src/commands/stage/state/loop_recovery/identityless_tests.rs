@@ -8,12 +8,12 @@ use tempfile::TempDir;
 
 use super::{reset_and_cancel, OsRuntime};
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::terminal::launch::{
     tracking_and_pid_key, wrapper_script_path, write_test_pid_identity,
 };
-use crate::verify::transitions::{load_stage, save_stage};
 
 const STAGE: &str = "alpha";
 

@@ -17,8 +17,8 @@ use super::record::{PlanStatsRecord, MAX_RECORD_BYTES};
 use super::sanitize::{has_known_names, sanitize};
 use crate::fs::cache_io;
 use crate::fs::safe_read::read_bounded_at;
+use crate::fs::stage_store::list_all_stages;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::list_all_stages;
 
 /// File name of the current copy inside the work directory.
 pub const CURRENT_FILE: &str = "plan-stats.json";

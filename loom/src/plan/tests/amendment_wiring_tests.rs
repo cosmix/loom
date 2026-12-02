@@ -8,12 +8,12 @@
 //! `make_acceptance_yaml`, `make_wiring_test_yaml`) live there and are
 //! imported here.
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::stage::{AcceptanceCriterion, TruthCheck};
 use crate::plan::amendment::{
     apply_amendment, verify_plan_versions_consistency, AmendmentField, AmendmentPatch,
     AmendmentRequest,
 };
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::amendment::{
     audit_content, make_acceptance_yaml, make_stage, make_wiring_test_yaml, read_plan, setup_env,

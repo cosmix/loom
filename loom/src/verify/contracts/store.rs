@@ -19,7 +19,7 @@
 //! copies remain available to readers holding records.
 //!
 //! Lock order: a caller may already hold the stages-dir lock (from
-//! `crate::verify::transitions::update_stage`/`update_stage_at_path`) while
+//! `crate::fs::stage_store::update_stage`/`update_stage_at_path`) while
 //! taking the contracts-dir lock `locked_dir_update` takes below — orphan
 //! recovery, `loom stage retry`, and `loom stage human-review --approve` all
 //! reset or spend the contract budget from inside such a locked closure.

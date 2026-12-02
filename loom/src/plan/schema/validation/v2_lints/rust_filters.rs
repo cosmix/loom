@@ -16,8 +16,8 @@ use crate::fs::work_dir::WorkDir;
 use crate::git::worktree::WorktreeGit;
 use crate::plan::schema::StageDefinition;
 
-use super::super::shell_lex::Word;
 use super::{visit_stage_argvs, LintContext, LintFinding};
+use crate::parser::shell_lex::Word;
 
 /// `cargo test` options that take the next word as their value.
 const CARGO_VALUE_OPTIONS: &str = "--manifest-path -p --package --test --bin --example --bench \

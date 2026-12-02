@@ -192,7 +192,7 @@ fn resets_a_stage_sessions_record_keyed_to_its_stage() {
         plan_id: Some("test-plan".to_string()),
         ..Stage::default()
     };
-    crate::verify::transitions::create_stage(&stage, &work_dir).unwrap();
+    crate::fs::stage_store::create_stage(&stage, &work_dir).unwrap();
 
     std::env::set_var("LOOM_WORK_DIR", &work_dir);
     std::env::set_var("LOOM_STAGE_ID", &stage.id);

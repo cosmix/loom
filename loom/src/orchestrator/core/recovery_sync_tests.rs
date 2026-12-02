@@ -5,6 +5,7 @@
 //! maintainability limit — the same trick `recovery_adoption_tests.rs` uses.
 
 use super::*;
+use crate::fs::stage_store::{save_stage, update_stage};
 use crate::orchestrator::core::event_handler::EventHandler;
 use crate::orchestrator::core::orphan_adoption::register_live_current_session;
 use crate::orchestrator::core::stage_executor::StageExecutor;
@@ -12,7 +13,6 @@ use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::monitor::MonitorEvent;
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{save_stage, update_stage};
 use tempfile::TempDir;
 
 fn minimal_stage_definition(id: &str) -> StageDefinition {

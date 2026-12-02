@@ -239,7 +239,7 @@ fn status_and_tracker_consume_the_same_handoff_inventory() {
         save_session(&session, work.root()).unwrap();
     }
     let inventory = crate::provider_data::sessions::load_all_sessions(&work).unwrap();
-    let status = crate::commands::status::data::load_all_sessions(&work).unwrap();
+    let status = crate::status::data::load_all_sessions(&work).unwrap();
     let now = "2026-08-02T00:01:00Z"
         .parse::<chrono::DateTime<chrono::Utc>>()
         .unwrap()

@@ -2,11 +2,11 @@
 //! merged, so dependents are ready in the graph as well as in the stage files.
 
 use super::merge_lifecycle_e2e_tests_support::*;
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::recovery::Recovery;
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::save_stage;
 
 const DEPENDENT: &str = "t";
 

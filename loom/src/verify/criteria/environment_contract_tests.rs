@@ -1,7 +1,7 @@
 //! Contract `a-refused-sandbox-is-an-environment-red`: `environment_marker`
 //! reads the output text, so a refused sandbox is an environment failure and a
 //! failed assertion is not.
-use super::environment::environment_marker;
+use crate::verify::environment::environment_marker;
 
 #[test]
 fn a_refused_sandbox_is_an_environment_red() {

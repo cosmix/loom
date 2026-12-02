@@ -175,7 +175,7 @@ fn prepare_continuation_selects_the_exact_outgoing_session() {
     let stage_id = "stage-exact";
     create_test_stage(stage_id, &work_dir);
     create_test_worktree(stage_id, project_root);
-    crate::verify::transitions::update_stage(stage_id, &work_dir, |stage| {
+    crate::fs::stage_store::update_stage(stage_id, &work_dir, |stage| {
         stage.session = Some("session-old".to_string());
         Ok(())
     })
@@ -208,7 +208,7 @@ fn prepare_continuation_selects_an_older_richer_exact_session_handoff() {
     let stage_id = "stage-rich";
     create_test_stage(stage_id, &work_dir);
     create_test_worktree(stage_id, temp.path());
-    crate::verify::transitions::update_stage(stage_id, &work_dir, |stage| {
+    crate::fs::stage_store::update_stage(stage_id, &work_dir, |stage| {
         stage.session = Some("session-old".to_string());
         Ok(())
     })
@@ -257,7 +257,7 @@ fn prepare_continuation_surfaces_unreadable_handoff_uncertainty() {
     let stage_id = "stage-unreadable";
     create_test_stage(stage_id, &work_dir);
     create_test_worktree(stage_id, project_root);
-    crate::verify::transitions::update_stage(stage_id, &work_dir, |stage| {
+    crate::fs::stage_store::update_stage(stage_id, &work_dir, |stage| {
         stage.session = Some("session-old".to_string());
         Ok(())
     })

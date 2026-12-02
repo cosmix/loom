@@ -14,11 +14,11 @@ use anyhow::{Context, Result};
 use chrono::Utc;
 
 use super::Response;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::handoff::load_trusted_session_checkpoint;
 use crate::handoff::schema::{CompletionPhase, CriterionResult};
 use crate::models::stage::Stage;
 use crate::verify::completion::{CONTRACTS_LABEL, IMPACT_TESTS_LABEL};
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// A stage agent's `loom stage block`: refused while the stage session's
 /// latest signed `loom stage complete` attempt failed a check a dispute can
@@ -274,8 +274,8 @@ mod agent_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::stage_store::{load_stage, save_stage};
     use crate::models::stage::{Stage, StageStatus};
-    use crate::verify::transitions::{load_stage, save_stage};
     use tempfile::TempDir;
 
     fn stage_in(work_dir: &Path, stage_id: &str, status: StageStatus) {

@@ -9,6 +9,7 @@ use std::process::Command;
 use chrono::Utc;
 
 use crate::fs::inbox::LedgerOutcome;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::{SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
@@ -16,7 +17,6 @@ use crate::plan::ExecutionGraph;
 use crate::relay::RequestKind;
 pub(super) use crate::test_git::git;
 use crate::test_git::TestRepo;
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::test_support::{entry_for, fixture, payload_for, Fixture, STAGE};
 use super::{run_pass, Tick};

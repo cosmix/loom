@@ -10,6 +10,7 @@ use std::path::Path;
 use super::progressive_complete::{
     branch_work, complete_with_merge, report_recorded_commit, BranchWork, Landing,
 };
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::worktree::find_repo_root_from_cwd;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::session::SessionType;
@@ -19,7 +20,6 @@ use crate::orchestrator::adjudication::{
 };
 use crate::orchestrator::coherence::live_worker_sessions;
 use crate::orchestrator::session_registry::live_sessions_for_stage_of_type;
-use crate::verify::transitions::{load_stage, update_stage};
 
 /// Handle human review response for a stage.
 ///

@@ -22,7 +22,8 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-use super::failure::{selection_digest, FailureKind, ImpactFailure};
+use super::failure::selection_digest;
+use crate::models::impact::{FailureKind, ImpactFailure};
 use crate::testrun::TestTarget;
 use crate::verify::review::store::{self, RECORD_VERSION};
 

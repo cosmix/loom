@@ -2,8 +2,8 @@
 #[allow(dead_code)]
 mod helpers;
 
+use loom::fs::stage_store::save_stage;
 use loom::models::stage::Stage;
-use loom::verify::transitions::save_stage;
 
 #[test]
 fn output_get_emits_a_json_value_for_scripting() {

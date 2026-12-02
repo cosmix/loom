@@ -4,10 +4,10 @@
 use chrono::{DateTime, Utc};
 use ratatui::style::{Color, Style};
 
-use crate::commands::common::model_display::model_with_effort;
-use crate::commands::status::data::{CodexJob, StageSummary};
 use crate::native_worker::model::{Outcome, Phase};
+use crate::status::data::{CodexJob, StageSummary};
 use crate::tokens::{AgentFlow, AgentKind, StageFlow};
+use crate::utils::model_display::model_with_effort;
 
 /// Prefix of a codex agent id: `codex-<thread id>`, cut to the first characters of the
 /// thread unless two agents of the stage would share the short form.

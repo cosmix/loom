@@ -10,13 +10,13 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::orchestrator::liveness::LivenessService;
 use crate::orchestrator::terminal::launch::{tracking_and_pid_key, wrapper_script_path};
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
-use crate::verify::transitions::{load_stage, save_stage};
 
 fn work_dir(temp: &TempDir) -> PathBuf {
     let work_dir = temp.path().join(".loom").join("work");

@@ -13,7 +13,7 @@ use std::path::Path;
 use crate::plan::schema::{LoomMetadata, StageDefinition};
 
 use super::criterion_hazards::{command_start, nested_scripts, MAX_NESTING};
-use super::shell_lex::{lex, simple_commands, Word};
+use crate::parser::shell_lex::{lex, simple_commands, Word};
 
 mod bookends;
 mod contracts;

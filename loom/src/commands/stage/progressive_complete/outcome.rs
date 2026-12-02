@@ -10,10 +10,10 @@ use std::path::Path;
 use super::landing::Claim;
 use super::report::{report_merge_block, report_merge_hold};
 use super::MergeOutcome;
+use crate::fs::stage_store::update_stage;
 use crate::git::branch::branch_name_for_stage;
 use crate::git::merge::MergeBlock;
 use crate::models::stage::Stage;
-use crate::verify::transitions::update_stage;
 
 /// The merge could not be attempted: block the stage and say how to retry.
 pub(super) fn block_failed_merge(

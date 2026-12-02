@@ -205,9 +205,9 @@ fn push_diff(s: &mut String, root: &Path, work_dir: &Path, file: &str) {
 mod tests {
     use super::*;
     use crate::models::dispute::DisputeRequest;
+    use crate::models::review::Finding;
     use crate::models::stage::Stage;
     use crate::orchestrator::adjudication::prompt::ExecutionSite;
-    use crate::verify::review::report::Finding;
     use chrono::Utc;
 
     fn request() -> DisputeRequest {

@@ -7,13 +7,13 @@
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::failure::FailureType;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::Stage;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::ExecutionGraph;
-use crate::verify::transitions::{load_stage, save_stage};
 use tempfile::TempDir;
 
 /// A scratch `.loom/work` directory.
@@ -69,7 +69,7 @@ fn an_executing_stage_pointing_at_an_adjudicator_is_relinked_to_its_live_worker(
     save_session(&stage_session, &work).unwrap();
 
     stage_at(&work, "alpha", StageStatus::Executing);
-    crate::verify::transitions::update_stage("alpha", &work, |s| {
+    crate::fs::stage_store::update_stage("alpha", &work, |s| {
         s.session = Some(adjudication.id.clone());
         Ok(())
     })
@@ -101,7 +101,7 @@ fn an_executing_stage_with_no_live_worker_is_blocked() {
     save_session(&adjudication, &work).unwrap();
 
     stage_at(&work, "alpha", StageStatus::Executing);
-    crate::verify::transitions::update_stage("alpha", &work, |s| {
+    crate::fs::stage_store::update_stage("alpha", &work, |s| {
         s.session = Some(adjudication.id.clone());
         Ok(())
     })
@@ -129,7 +129,7 @@ fn uncertain_worker_inventory_keeps_the_executing_assignment() {
     save_session(&adjudication, &work).unwrap();
     std::fs::write(work.join("sessions").join("broken.md"), "malformed").unwrap();
     stage_at(&work, "alpha", StageStatus::Executing);
-    crate::verify::transitions::update_stage("alpha", &work, |stage| {
+    crate::fs::stage_store::update_stage("alpha", &work, |stage| {
         stage.session = Some(adjudication.id.clone());
         Ok(())
     })
@@ -153,7 +153,7 @@ fn a_coherent_executing_stage_is_left_alone() {
     save_session(&stage_session, &work).unwrap();
 
     stage_at(&work, "alpha", StageStatus::Executing);
-    crate::verify::transitions::update_stage("alpha", &work, |s| {
+    crate::fs::stage_store::update_stage("alpha", &work, |s| {
         s.session = Some(stage_session.id.clone());
         Ok(())
     })
@@ -180,7 +180,7 @@ fn an_executing_v2_stage_on_its_contract_session_is_left_alone() {
     save_session(&contract, &work).unwrap();
 
     stage_at(&work, "alpha", StageStatus::Executing);
-    crate::verify::transitions::update_stage("alpha", &work, |s| {
+    crate::fs::stage_store::update_stage("alpha", &work, |s| {
         s.session = Some(contract.id.clone());
         s.plan_version = 2;
         Ok(())

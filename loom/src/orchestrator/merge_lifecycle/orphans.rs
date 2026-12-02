@@ -2,11 +2,11 @@
 
 use super::{CleanupOutcome, MergeLifecycle};
 use crate::fs::stage_files::find_stage_file;
+use crate::fs::stage_store::parse_stage_from_markdown;
 use crate::git::branch::{branch_name_for_stage, branch_ref, default_branch};
 use crate::git::cleanup::{branch_exists_strict, CleanupConfig, CleanupResult};
 use crate::git::target_guard::merged_into_accepted;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::parse_stage_from_markdown;
 use anyhow::{Context, Result};
 use colored::Colorize;
 use std::path::Path;

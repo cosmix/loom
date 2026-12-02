@@ -2,10 +2,10 @@
 //! for the selection the failure reported.
 
 use super::*;
+use crate::models::impact::FailureKind;
 use crate::models::stage::Stage;
 use crate::testrun::TestTarget;
 use crate::verify::impact_tests::failure::failure_id;
-use crate::verify::impact_tests::FailureKind;
 
 const RUNNER: &str = "cargo-test";
 

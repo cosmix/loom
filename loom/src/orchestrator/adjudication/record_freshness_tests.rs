@@ -1,10 +1,10 @@
 use super::freeze_refusal::fixture;
 use crate::fs::dispute_lock::lock_stage_dispute_dir;
+use crate::fs::stage_store::{save_stage, update_stage};
 use crate::models::dispute::{request_file, DisputeKind, DisputeRequest};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::adjudication::record::record_verdict_text;
 use crate::orchestrator::adjudication::verdict::{parse_and_validate_in, RecordContext};
-use crate::verify::transitions::{save_stage, update_stage};
 
 #[test]
 fn freeze_accept_is_validated_against_stage_after_lifecycle_claim() {

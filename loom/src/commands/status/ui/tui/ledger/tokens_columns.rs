@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use super::text::spans_width;
 use super::tokens_jobs::{jobs_of, state_text};
 use super::tokens_pane::compact_tokens;
-use crate::commands::status::data::StageSummary;
+use crate::status::data::StageSummary;
 use crate::tokens::StageFlow;
 use ratatui::text::Span;
 

@@ -1,11 +1,11 @@
 //! Unit tests for the `loom stage merge` command.
 
 use super::*;
+use crate::fs::stage_store::update_stage;
 use crate::git::get_conflicting_files;
 use crate::git::merge::merge_head_exists;
 use crate::models::stage::Stage;
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::update_stage;
 use std::process::Command;
 use tempfile::TempDir;
 
@@ -65,7 +65,7 @@ fn test_merge_rejects_wrong_status() {
 
     let stage = create_test_stage("test-stage", StageStatus::Executing);
     let stage_path = stages_dir.join("test-stage.md");
-    let content = crate::verify::transitions::serialize_stage_to_markdown(&stage).unwrap();
+    let content = crate::fs::stage_store::serialize_stage_to_markdown(&stage).unwrap();
     std::fs::write(stage_path, content).unwrap();
 
     assert!(super::preflight::admit_retry("test-stage", work_dir).is_err());
@@ -85,7 +85,7 @@ fn test_merge_accepts_merge_blocked() {
 
 fn assert_merge_admitted(stage: &Stage) {
     let dir = TempDir::new().unwrap();
-    crate::verify::transitions::save_stage(stage, dir.path()).unwrap();
+    crate::fs::stage_store::save_stage(stage, dir.path()).unwrap();
     assert!(matches!(
         super::preflight::admit_retry(&stage.id, dir.path()).unwrap(),
         super::preflight::RetryAdmission::Admitted(_)
@@ -175,7 +175,7 @@ fn gated_repo() -> (TempDir, std::path::PathBuf, Stage) {
     git(root, &["worktree", "add", ".worktrees/gated", "loom/gated"]);
     let mut stage = create_test_stage("gated", StageStatus::MergeConflict);
     stage.completed_commit = Some(crate::git::branch::get_branch_head("loom/gated", root).unwrap());
-    crate::verify::transitions::save_stage(&stage, &work_dir).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
     (temp_dir, work_dir, stage)
 }
 
@@ -296,7 +296,7 @@ fn zero_commit_repo(completed_commit: Option<String>) -> (TempDir, std::path::Pa
     let work_dir = root.join(".loom").join("work");
     let mut stage = create_test_stage("zero", StageStatus::MergeBlocked);
     stage.completed_commit = completed_commit;
-    crate::verify::transitions::save_stage(&stage, &work_dir).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
     (temp_dir, work_dir, stage)
 }
 

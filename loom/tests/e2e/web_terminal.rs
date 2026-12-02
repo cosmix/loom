@@ -16,11 +16,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use loom::commands::status::web::{serve, ServeOptions};
+use loom::fs::stage_store::create_stage;
 use loom::fs::work_dir::WorkDir;
 use loom::models::session::{Session, SessionStatus, SessionType};
 use loom::models::stage::Stage;
 use loom::orchestrator::terminal::tmux::{socket_name, socket_path_for};
-use loom::verify::transitions::create_stage;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::{Error, Message, WebSocket};

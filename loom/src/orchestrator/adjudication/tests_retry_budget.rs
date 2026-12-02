@@ -16,7 +16,7 @@ fn ready_verdict() -> tempfile::TempDir {
 
 fn assert_unapplied(work: &std::path::Path) {
     assert_eq!(
-        crate::verify::transitions::load_stage("s1", work)
+        crate::fs::stage_store::load_stage("s1", work)
             .unwrap()
             .status,
         StageStatus::NeedsAdjudication
@@ -54,7 +54,7 @@ fn failed_apply_budget_write_stops_effects_and_retry_remains_bounded() {
         "1"
     );
     assert_eq!(
-        crate::verify::transitions::load_stage("s1", work)
+        crate::fs::stage_store::load_stage("s1", work)
             .unwrap()
             .status,
         StageStatus::NeedsHumanReview
@@ -82,7 +82,7 @@ fn unreadable_request_retry_budget_survives_registry_restart() {
         .unwrap();
     assert!(work.join("disputes/s1/1/applied.marker").exists());
     assert_eq!(
-        crate::verify::transitions::load_stage("s1", work)
+        crate::fs::stage_store::load_stage("s1", work)
             .unwrap()
             .status,
         StageStatus::NeedsHumanReview
@@ -90,7 +90,7 @@ fn unreadable_request_retry_budget_survives_registry_restart() {
 }
 
 fn leave_adjudication(work: &std::path::Path) {
-    crate::verify::transitions::update_stage("s1", work, |stage| {
+    crate::fs::stage_store::update_stage("s1", work, |stage| {
         stage.status = StageStatus::Queued;
         Ok(())
     })
@@ -122,7 +122,7 @@ fn a_verdict_for_a_stage_that_left_adjudication_closes_uncharged() {
             before,
             "no attempt is charged"
         );
-        let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+        let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
         assert_eq!(after.status, StageStatus::Queued);
         assert!(after.tally.request_receipts.is_empty());
         assert!(registry.pending_verdicts(work).unwrap().is_empty());

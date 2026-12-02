@@ -3,10 +3,10 @@
 use super::super::state::{block, hold, release, reset, resume_from_waiting, waiting};
 use super::{create_test_stage, save_test_stage, setup_work_dir};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::load_stage;
 use crate::models::session::Session;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
-use crate::verify::transitions::load_stage;
 use chrono::Utc;
 use serial_test::serial;
 

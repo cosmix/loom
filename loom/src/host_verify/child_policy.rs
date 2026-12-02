@@ -39,7 +39,7 @@ pub(crate) fn run_job_bound(
     expected_policy: &str,
 ) -> Result<JobResult> {
     child::load_running(work_dir, stage_id, job_id)?;
-    let stage = crate::verify::transitions::load_stage(stage_id, work_dir)?;
+    let stage = crate::fs::stage_store::load_stage(stage_id, work_dir)?;
     let actual = crate::handoff::completion::policy::effective_policy_hash(&stage, work_dir)?;
     ensure!(
         expected_policy == actual,

@@ -3,9 +3,9 @@
 //! refused otherwise.
 
 use crate::fs::inbox::LedgerOutcome;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::SessionStatus;
 use crate::models::stage::StageStatus;
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::test_support::{fixture, Fixture, STAGE};
 use super::tests_merge::{

@@ -43,7 +43,7 @@ impl StageSnapshot {
             let mut records = HashMap::new();
             for path in scan_stage_paths(&dir, &mut StageScanCounter::default())? {
                 let content = std::fs::read_to_string(&path)?;
-                let stage: Stage = crate::verify::transitions::parse_stage_from_markdown(&content)
+                let stage: Stage = crate::fs::stage_store::parse_stage_from_markdown(&content)
                     .with_context(|| format!("Invalid stage record {}", path.display()))?;
                 crate::validation::validate_id(&stage.id)?;
                 ensure!(
@@ -85,7 +85,7 @@ impl StageSnapshot {
     /// Pure candidate selection; capacity is consumed only after launch/adoption.
     pub(super) fn ready_ids(&self) -> Vec<String> {
         let stages: Vec<&Stage> = self.records.values().map(|(stage, _)| stage).collect();
-        let levels = crate::plan::graph::levels::compute_all_levels(
+        let levels = crate::models::levels::compute_all_levels(
             &stages,
             |stage| stage.id.as_str(),
             |stage| stage.dependencies.as_slice(),

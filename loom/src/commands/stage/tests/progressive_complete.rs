@@ -24,9 +24,9 @@ use tempfile::TempDir;
 use super::super::progressive_complete::{
     attempt_progressive_merge, complete_with_merge, should_defer_cleanup, Landing, MergeOutcome,
 };
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::stage::{Stage, StageStatus};
 use crate::test_git::TestRepo;
-use crate::verify::transitions::{load_stage, save_stage};
 
 /// Build a real git repo with a `.loom/work` directory and a `config.toml` that
 /// points at `main` as the base branch. Returns the repo root TempDir.
@@ -219,7 +219,7 @@ fn complete_with_merge_bypass_lands_a_control_path_branch() {
     let work_dir = repo_root.join(".loom").join("work");
     let mut stage = control_path_stage(repo_root, "ctl-bypass");
     stage.status = StageStatus::NeedsHumanReview;
-    crate::verify::transitions::update_stage("ctl-bypass", &work_dir, |s| {
+    crate::fs::stage_store::update_stage("ctl-bypass", &work_dir, |s| {
         s.status = StageStatus::NeedsHumanReview;
         Ok(())
     })

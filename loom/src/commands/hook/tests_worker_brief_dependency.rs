@@ -5,11 +5,11 @@ use super::support::{payload, Fixture, PLAN, STAGE};
 use crate::context::graph_store::{FileEntry, GraphLayer, GraphStore};
 use crate::context::schema::{FileCoverage, NodeLanguage, SourceNode, SourceNodeKind, Span};
 use crate::context::store::ContextStore;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::git::merge::{merge_stage, MergeGate};
 use crate::models::stage::{Stage, StageStatus};
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::save_stage;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

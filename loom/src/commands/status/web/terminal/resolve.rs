@@ -93,7 +93,7 @@ pub(super) fn resolve_target(
     base: &Path,
 ) -> Result<std::result::Result<Target, Refusal>> {
     let work_dir = WorkDir::new(base)?;
-    let known = crate::verify::transitions::load_stage(stage_id, work_dir.root()).is_ok();
+    let known = crate::fs::stage_store::load_stage(stage_id, work_dir.root()).is_ok();
     let live = live_tmux_sessions(work_dir.root())?;
     Ok(resolve(stage_id, known, &live, endpoint_ready))
 }

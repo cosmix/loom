@@ -7,11 +7,11 @@ use super::tests::{
 };
 use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::session::{SessionExitReason, SessionStatus};
 use crate::orchestrator::terminal::launch::{
     session_process_status, write_test_pid_identity, SessionProcessStatus,
 };
-use crate::verify::transitions::{load_stage, update_stage};
 use std::path::Path;
 
 use crate::test_stand_in::{orphan_running, require_orphan_signals, Orphan};

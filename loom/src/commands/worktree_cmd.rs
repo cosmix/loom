@@ -5,6 +5,7 @@ use anyhow::{bail, Context, Result};
 use colored::Colorize;
 use std::path::{Path, PathBuf};
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::branch::{branch_name_for_stage, default_branch};
 use crate::git::cleanup::{
     cleanup_destructive_stage, cleanup_verified_stage, stage_resources_exist, CleanupResult,
@@ -14,7 +15,6 @@ use crate::git::worktree::find_worktree_by_prefix;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::merge_lifecycle::orphans::cleanup_orphaned_worktrees;
 use crate::relay::emit::{mode, EnvSnapshot, RelayMode};
-use crate::verify::transitions::{load_stage, update_stage};
 use std::time::Duration;
 
 /// List all worktrees
@@ -346,7 +346,7 @@ mod relay_tests {
             completed_commit: Some("commit".to_string()),
             ..Stage::default()
         };
-        crate::verify::transitions::save_stage(&stage, &work).unwrap();
+        crate::fs::stage_store::save_stage(&stage, &work).unwrap();
         let warnings = vec!["retained .worktrees/retained".to_string()];
 
         mark_verified_merge("retained", "commit", &work, &warnings).unwrap();

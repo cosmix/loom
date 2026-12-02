@@ -3,11 +3,11 @@
 use anyhow::{bail, Result};
 use std::path::Path;
 
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::stage::StageStatus;
 use crate::orchestrator::signals::RecoveryReason;
 use crate::orchestrator::skip::skip_stage;
 use crate::verify::contracts::store::reset_attempts;
-use crate::verify::transitions::{load_stage, update_stage};
 
 #[path = "skip_retry_report.rs"]
 mod report;
@@ -52,7 +52,7 @@ fn retry_in(work_dir: &Path, stage_id: String, force: bool, context: Option<Stri
     let mut stage = load_stage(&stage_id, work_dir)?;
     let original_status = stage.status.clone();
     let original_session = stage.session.clone();
-    crate::commands::stage::native_gate::ensure_no_native_workers(work_dir, &stage_id)?;
+    crate::native_worker::gate::ensure_no_native_workers(work_dir, &stage_id)?;
 
     // A confirmed dead session does not block retry. Unknown ownership does,
     // unless the operator explicitly requests the force override.
@@ -352,8 +352,8 @@ mod host_job_tests;
 #[cfg(test)]
 mod native_gate_tests {
     use super::*;
+    use crate::fs::stage_store::create_stage;
     use crate::models::stage::Stage;
-    use crate::verify::transitions::create_stage;
 
     #[test]
     fn retry_force_refuses_without_a_session() {
@@ -363,7 +363,7 @@ mod native_gate_tests {
         stage.id = "s1".into();
         stage.status = StageStatus::Blocked;
         create_stage(&stage, work).unwrap();
-        crate::commands::stage::native_gate::tests::seed_active_worker(work, "s1", "unit");
+        crate::native_worker::gate::tests::seed_active_worker(work, "s1", "unit");
         let error = retry_in(work, "s1".into(), true, None).unwrap_err();
         assert!(format!("{error:#}").contains("running native Codex workers"));
         assert_eq!(load_stage("s1", work).unwrap().status, StageStatus::Blocked);

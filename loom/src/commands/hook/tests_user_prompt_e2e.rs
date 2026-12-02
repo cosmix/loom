@@ -146,7 +146,7 @@ fn project_with_three_overlays() -> TempDir {
             plan_id: Some("test-plan".to_string()),
             ..crate::models::stage::Stage::default()
         };
-        crate::verify::transitions::create_stage(&stage, &work_dir).unwrap();
+        crate::fs::stage_store::create_stage(&stage, &work_dir).unwrap();
     }
     let (local_plan, local_stage) = local_overlay_key(temp.path());
     write_overlay(

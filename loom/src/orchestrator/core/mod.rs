@@ -225,9 +225,9 @@ mod tests {
     /// would kill the daemon while the stage sits Executing with no session.
     #[test]
     fn validate_knowledge_sandbox_blocks_an_invalid_config() {
+        use crate::fs::stage_store::{load_stage, save_stage};
         use crate::models::failure::FailureType;
         use crate::models::stage::{Stage, StageStatus};
-        use crate::verify::transitions::{load_stage, save_stage};
 
         let temp = tempfile::TempDir::new().unwrap();
         let repo_root = temp.path().join("repo");

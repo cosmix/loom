@@ -35,7 +35,7 @@ pub(super) fn aggregated_wiring(
 
 /// The plan definition of every `Completed` stage, in stage-list order.
 pub(crate) fn completed_definitions(work_dir: &Path) -> Result<Vec<StageDefinition>> {
-    let stages = crate::verify::transitions::list_all_stages(work_dir)?;
+    let stages = crate::fs::stage_store::list_all_stages(work_dir)?;
     let Some(plan) = load_parsed_plan(work_dir)? else {
         bail!("Could not load plan for aggregated re-verification");
     };

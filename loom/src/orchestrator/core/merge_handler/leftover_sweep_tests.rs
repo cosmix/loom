@@ -8,6 +8,7 @@ use tempfile::TempDir;
 use super::super::resolver_spawn::test_fixtures::{
     commit_on_stage_branch, repo_with_stage_branches,
 };
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::session::SessionType;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
@@ -15,7 +16,6 @@ use crate::orchestrator::merge_lifecycle::test_support::{finish_session, write_l
 use crate::plan::schema::StageDefinition;
 use crate::plan::ExecutionGraph;
 use crate::test_git::git;
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 
 const ID: &str = "swept";
 

@@ -2,11 +2,11 @@
 //! stage's `reachable` checks on the merged tree: a real git repository with
 //! no published base layer, so its graph is extracted from scratch.
 
-use super::super::VerificationChecks;
-use super::run_v2;
+use super::VerificationChecks;
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::test_git::{git, TestRepo};
-use crate::verify::transitions::save_stage;
+use crate::verify::completion::complete_verification_v2::run_v2;
 use std::fs;
 use tempfile::TempDir;
 

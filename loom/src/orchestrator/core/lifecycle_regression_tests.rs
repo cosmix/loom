@@ -2,11 +2,11 @@
 use super::recovery::Recovery;
 use super::stage_executor::{get_dependency_status, StageExecutor};
 use super::{Orchestrator, OrchestratorConfig};
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageOutput, StageStatus, StageType};
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 use tempfile::TempDir;
 
 fn fixture(stages: &[Stage]) -> (TempDir, Orchestrator) {

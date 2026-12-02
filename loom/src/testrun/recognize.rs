@@ -18,7 +18,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::{RunOutput, RunSummary};
-use crate::plan::schema::validation::shell_lex::{lex, simple_commands, Word};
+use crate::parser::shell_lex::{lex, simple_commands, Word};
 
 /// How many nested `scripts.test` levels [`invocations`] follows, so a script
 /// that runs itself (`"test": "npm test"`) terminates.

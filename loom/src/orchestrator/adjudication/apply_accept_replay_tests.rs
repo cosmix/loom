@@ -10,6 +10,7 @@ use super::tests::{
     NARROWED,
 };
 use super::*;
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{applied_marker, CriterionField, DisputeKind, DisputeVerdict};
 use crate::models::stage::{AcceptanceCriterion, StageStatus};
 use crate::orchestrator::adjudication::tests::{write_request, write_verdict};
@@ -17,7 +18,6 @@ use crate::orchestrator::adjudication::{feedback, AdjudicatorRegistry};
 use crate::plan::amendment::count_amendments_for_stage;
 use crate::plan::schema::ContractSpec;
 use crate::verify::review::handoffs::{load_handoffs, save_base_evidence, BaseEvidence};
-use crate::verify::transitions::load_stage;
 
 /// The accepted narrowing of criterion [`NARROWED`], written as dispute 1 of `s1`.
 pub(super) fn write_narrowing(work: &Path) {
@@ -212,7 +212,7 @@ fn two_contracts() -> crate::orchestrator::adjudication::apply_contract_tests::F
         1,
     );
     std::fs::write(&plan, text).unwrap();
-    crate::verify::transitions::update_stage("s1", &fx.work, |stage| {
+    crate::fs::stage_store::update_stage("s1", &fx.work, |stage| {
         stage.contracts.push(ContractSpec {
             id: "rejects-y".to_string(),
             test: Some("tests::rejects_y".to_string()),

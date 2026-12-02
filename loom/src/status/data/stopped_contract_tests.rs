@@ -31,7 +31,7 @@ fn blocked_stage_dir() -> (tempfile::TempDir, WorkDir) {
         close_reason: Some("needs a decision".into()),
         ..Stage::default()
     };
-    crate::verify::transitions::save_stage(&stage, work.root()).unwrap();
+    crate::fs::stage_store::save_stage(&stage, work.root()).unwrap();
     (temp, work)
 }
 

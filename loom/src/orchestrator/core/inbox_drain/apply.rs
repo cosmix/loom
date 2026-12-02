@@ -9,9 +9,8 @@ use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
-use crate::daemon::Response;
 use crate::fs::memory::{append_entry, validate_spooled_entry, MemoryEntry};
-use crate::fs::stage_request::StageRequest;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::branch::branch_name_for_stage;
 use crate::handoff::session_content::{write_session_handoff, SessionHandoff, CEILING_TRIGGER};
 use crate::models::session::{Session, SessionStatus, SessionType};
@@ -21,8 +20,8 @@ use crate::relay::{
     decode_payload, verdict as matrix_verdict, AgentRole, CommitPayload, HandoffRequest,
     InboxEntry, MatrixVerdict, RequestPayload, VerdictRequest,
 };
+use crate::stage_service::{Response, StageRequest};
 use crate::telemetry::{append_record, TelemetryEvent, TelemetryRecord};
-use crate::verify::transitions::{load_stage, update_stage};
 
 use super::commit::{self, CommitSite};
 use super::{check, complete, worker_control};

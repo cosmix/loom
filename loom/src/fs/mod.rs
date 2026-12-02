@@ -1,3 +1,4 @@
+pub(crate) mod admin_proof;
 #[cfg(test)]
 mod append_contract_tests;
 pub(crate) mod cache_io;
@@ -27,6 +28,8 @@ pub mod stage_events;
 pub mod stage_files;
 pub mod stage_loading;
 pub mod stage_request;
+pub mod stage_store;
+pub mod state_dir;
 pub mod tmux_tmpdir;
 pub mod verifications;
 pub mod work_dir;

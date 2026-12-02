@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::models::dispute::{Citation, DisputeKind, DisputeVerdict, FindingRuling, PlanPatch};
-use crate::verify::review::store::RulingKind;
+use crate::models::review::RulingKind;
 
 use super::verdict::{
     grounding, needs_more_evidence, parse_citations, validate_needs_more, validate_reject,

@@ -4,9 +4,9 @@
 use anyhow::Result;
 use std::path::Path;
 
+use crate::fs::stage_store::update_stage;
 use crate::git::merge::MergeBlock;
 use crate::models::stage::Stage;
-use crate::verify::transitions::update_stage;
 
 /// Print why the merge is blocked and who retries it. No merge runs while a
 /// quarantine holds operator files, the daemon's retry included, so that

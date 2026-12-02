@@ -38,13 +38,13 @@ use std::path::Path;
 use super::dispute_store::{file_under_stage_lock, lock_stage_disputes};
 use super::Response;
 use crate::fs::safe_fs::{safe_open_dirfd, safe_remove_in_workdir};
+#[cfg(test)]
+use crate::fs::stage_store::update_stage;
 use crate::models::dispute::{
     feedback_file, truncate_to_byte_limit, CriterionField, CriterionTarget, DisputeKind,
     DisputeRequest, FAILURE_OUTPUT_MAX_BYTES,
 };
 use crate::models::stage::{Stage, StageStatus, StageType};
-#[cfg(test)]
-use crate::verify::transitions::update_stage;
 
 pub fn handle_dispute_criteria(
     work_dir: &Path,
@@ -243,7 +243,7 @@ fn owner_wiring_len(
             "--owner-stage names the filing stage; dispute its own wiring without it".into(),
         );
     }
-    let owner_stage = crate::verify::transitions::load_stage(owner, work_dir)
+    let owner_stage = crate::fs::stage_store::load_stage(owner, work_dir)
         .map_err(|error| format!("--owner-stage '{owner}': {error:#}"))?;
     if owner_stage.status != StageStatus::Completed {
         return Err(format!(

@@ -12,6 +12,7 @@ use anyhow::{Context, Result};
 
 use super::{timing, CheckSelection};
 use crate::commands::stage::read_replacements;
+use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::git::worktree::stage_worktree_path;
 use crate::host_verify::wait::{self, TicketSink, WaitOutcome, WaitSite};
@@ -20,7 +21,6 @@ use crate::models::dispute::FileReplacement;
 use crate::models::stage::{Stage, StageType};
 use crate::relay::emit::{mode, EnvSnapshot, RelayContext, RelayMode};
 use crate::relay::{HostJobRequest, RequestKind};
-use crate::verify::transitions::load_stage;
 
 const NO_SCRATCH_REFUSAL: &str =
     "This session cannot relay verification (no LOOM_SCRATCH_DIR). Run \

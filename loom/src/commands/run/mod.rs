@@ -9,10 +9,8 @@ mod confinement;
 mod daemon_child;
 mod foreground;
 mod git_preflight;
-mod graph_loader;
 mod guidance;
 mod plan_inputs;
-pub(crate) mod sandbox_preflight;
 mod signing_preflight;
 
 #[cfg(test)]
@@ -150,7 +148,7 @@ fn run_startup_preflights(work_dir: &WorkDir, accept_unix_socket_risk: bool) -> 
         crate::remote_control::run_startup_preflight(&claude_path, work_dir.root());
     }
     git_preflight::require_min_git_version(work_dir.root())?;
-    sandbox_preflight::require_sandbox_prerequisites(work_dir.root())?;
+    crate::sandbox::prerequisites::require_sandbox_prerequisites(work_dir.root())?;
     signing_preflight::require_signing(
         work_dir
             .repo_root()

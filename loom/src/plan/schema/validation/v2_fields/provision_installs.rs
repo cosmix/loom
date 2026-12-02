@@ -2,8 +2,8 @@
 //! with network access in a worktree a stage can edit, so an install that runs
 //! lifecycle scripts or reads repository config runs code the stage wrote.
 
-use super::super::shell_lex::{lex, simple_commands, Token, Word};
 use super::super::v2_lints::visit_argvs;
+use crate::parser::shell_lex::{lex, simple_commands, Token, Word};
 
 /// `$install` behind the refusal of a worktree `.npmrc`: an agent-written one
 /// redirects the registry even when every flag below is passed, and `-L` also

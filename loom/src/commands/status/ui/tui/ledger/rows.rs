@@ -1,6 +1,6 @@
 use ratatui::text::{Line, Span};
 
-use crate::commands::status::data::StageSummary;
+use crate::status::data::StageSummary;
 use crate::tokens::StageFlow;
 
 use super::{
@@ -35,8 +35,9 @@ mod tests {
     use super::super::cells::{activity_cell, context_cell, model_parts};
     use super::super::text::text_width;
     use super::*;
+    use crate::status::data::ActivityStatus;
     use crate::{
-        commands::status::{data::ActivityStatus, ui::tui::ledger::columns::columns_for_width},
+        commands::status::ui::tui::ledger::columns::columns_for_width,
         models::session::SessionType,
         models::stage::{StageStatus, StageType},
     };
@@ -189,7 +190,8 @@ mod tests {
 
     #[test]
     fn contract_testing_outranks_heartbeat_wording_but_not_a_dead_writer() {
-        use crate::commands::status::{data::ContractTesting, ui::theme::Theme};
+        use crate::commands::status::ui::theme::Theme;
+        use crate::status::data::ContractTesting;
         let mut stage = summary(StageStatus::Executing);
         stage.session_type = Some(SessionType::Contract);
         stage.contract_testing = Some(ContractTesting {

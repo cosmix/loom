@@ -5,7 +5,6 @@ use colored::{Color, Colorize};
 use std::time::Duration;
 
 use super::checks::prepare_repo_for_run;
-use super::graph_loader::build_execution_graph;
 use crate::commands::status::render::print_completion_summary;
 use crate::daemon::collect_completion_summary;
 use crate::fs::work_dir::WorkDir;
@@ -14,6 +13,7 @@ use crate::orchestrator::terminal::{require_tmux, tmux_on_path};
 use crate::orchestrator::{
     Orchestrator, OrchestratorConfig, OrchestratorResult, DEFAULT_KILL_CONFIRM_TIMEOUT,
 };
+use crate::plan::graph::build_execution_graph;
 use crate::plan::schema::SandboxConfig;
 
 /// Execute plan stages in foreground (for --foreground flag)

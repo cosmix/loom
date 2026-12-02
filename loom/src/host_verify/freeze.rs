@@ -40,6 +40,7 @@ use super::freeze_refuse::{
 use super::runner::DAEMON_STOPPED;
 use super::{child, digest, store, CriterionOutcome, JobRecord, JobResult, JobState};
 use crate::daemon::ContractRunReport;
+use crate::fs::stage_store::load_stage;
 use crate::models::stage::{CommandConfinement, Stage};
 use crate::plan::schema::ContractSpec;
 use crate::stage_service::contracts::{
@@ -57,7 +58,6 @@ use crate::verify::contracts::store::load_freeze;
 use crate::verify::criteria::{
     confined_stage_cache, plan_confinement, plan_local_binding, resolve_confinement, stage_network,
 };
-use crate::verify::transitions::load_stage;
 
 #[path = "freeze_format.rs"]
 mod format;

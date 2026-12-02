@@ -3,9 +3,9 @@
 use colored::Colorize;
 use std::io::Write;
 
-use crate::commands::status::data::StageSummary;
+use crate::status::attention_model::{attention_entries, human_review_choices, AttentionEntry};
+use crate::status::data::StageSummary;
 
-use super::attention_model::{attention_entries, human_review_choices, AttentionEntry};
 use super::wrap::wrap_text;
 
 /// Render detailed failure information for blocked stages. The status line,

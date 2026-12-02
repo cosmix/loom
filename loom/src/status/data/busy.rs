@@ -12,9 +12,9 @@ use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 
-use crate::commands::subagents::resolve::list_agent_files;
-use crate::commands::subagents::{open_tool_call, OpenToolCall};
+use crate::agent_state::transcript_tail::{open_tool_call, OpenToolCall};
 use crate::fs::safe_read::open_regular_no_follow;
+use crate::provider_data::resolve::list_agent_files;
 
 /// Where a heartbeat's transcript sits under the Claude projects root.
 struct TranscriptHome {

@@ -18,28 +18,22 @@ mod forward_jobs;
 mod forward_jobs_transcript;
 #[path = "forward_jobs_wait.rs"]
 mod forward_jobs_wait;
-pub(crate) mod ledger;
 mod metrics;
-mod native_hidden;
-mod render;
-mod wait;
-// `pub(crate)` rather than private: `commands::usage` reuses this module's
-// transcript-layout rules (`list_agent_files`, `agent_id_from_path`) so the two
-// commands cannot disagree about where Claude Code keeps its transcripts.
 mod native_args;
 #[cfg(test)]
 mod native_cli_tests;
 mod native_control;
+mod native_hidden;
 mod native_start;
 mod native_view;
-pub(crate) mod resolve;
+mod render;
 mod summary;
 mod table;
+mod wait;
 
 // `commands::hook::review_harvest` reads a reviewer's final text with the same
-// transcript-entry rules `classify` applies; `commands::status` asks the same
-// classifier whether a tool call is still open.
-pub(crate) use classify::{is_assistant, open_tool_call, text_blocks, OpenToolCall};
+// transcript-entry rules `classify` applies.
+pub(crate) use classify::{is_assistant, text_blocks};
 
 use std::path::PathBuf;
 

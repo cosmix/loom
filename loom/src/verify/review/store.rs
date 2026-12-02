@@ -17,9 +17,9 @@ use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::report::Finding;
 use crate::fs::locking::{atomic_write_locked, locked_dir_update};
 use crate::fs::safe_read::{is_not_found, read_bounded};
+use crate::models::review::{Finding, OpenFinding, RulingKind};
 use crate::verify::contracts::store::canonical_work_dir;
 
 /// The `version` of every record in `reviews/<stage>/`.
@@ -66,22 +66,6 @@ pub struct RecordedFinding {
     pub id: String,
     #[serde(flatten)]
     pub finding: Finding,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RulingKind {
-    Uphold,
-    Dismiss,
-    Defer,
-}
-
-impl RulingKind {
-    /// `dismiss` and `defer` close a finding in the disputing stage; `uphold`
-    /// leaves it open.
-    pub fn closes(self) -> bool {
-        matches!(self, Self::Dismiss | Self::Defer)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,15 +120,6 @@ impl Default for Carried {
             carried: Vec::new(),
         }
     }
-}
-
-/// A finding that still blocks completion; `origin_stage` is set for a
-/// carried one.
-#[derive(Debug, Clone, PartialEq)]
-pub struct OpenFinding {
-    pub id: String,
-    pub origin_stage: Option<String>,
-    pub finding: Finding,
 }
 
 /// The id of the `k`-th finding (from 1) of review round `round`.

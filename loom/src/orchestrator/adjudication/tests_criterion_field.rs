@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use super::tests::{make_stage, write_request, write_stage, write_verdict};
 use super::AdjudicatorRegistry;
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{Citation, CriterionField, DisputeKind, DisputeVerdict, PlanPatch};
 use crate::models::stage::WiringTest;
-use crate::verify::transitions::load_stage;
 
 /// A plan whose stage `s1` has one wiring test, between the metadata markers
 /// `apply_amendment` splices the amended YAML into.

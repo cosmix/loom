@@ -3,6 +3,7 @@
 pub mod admission;
 pub mod boundary;
 pub mod bridge;
+pub(crate) mod gate;
 pub mod ids;
 pub mod index;
 pub mod machine;

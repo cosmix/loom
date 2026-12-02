@@ -1,5 +1,5 @@
 //! HMAC-SHA256 and constant-time comparison shared by operator proofs
-//! (`commands::stage::admin_proof`) and completion attestations
+//! (`fs::admin_proof`) and completion attestations
 //! (`handoff::completion::attest`). The RFC 4231 vector in `admin_proof`'s
 //! tests pins the HMAC implementation.
 

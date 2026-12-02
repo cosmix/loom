@@ -65,7 +65,7 @@ fn run_server_writes_the_ready_byte_once_its_socket_is_bound() {
     stage.id = "ready-fixture".into();
     std::fs::write(
         stages.join("ready-fixture.md"),
-        crate::verify::serialize_stage_to_markdown(&stage).unwrap(),
+        crate::fs::stage_store::serialize_stage_to_markdown(&stage).unwrap(),
     )
     .unwrap();
     let server = DaemonServer::with_config(dir.path(), DaemonConfig::default());

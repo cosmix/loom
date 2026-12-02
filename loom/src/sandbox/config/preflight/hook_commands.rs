@@ -18,7 +18,7 @@ use super::exec_wrappers::{
 };
 use super::{resolved, WritableRoots};
 use crate::fs::permissions::constants::LOOM_HOOKS;
-use crate::plan::schema::validation::shell_lex::{lex, simple_commands, Token, Word};
+use crate::parser::shell_lex::{lex, simple_commands, Token, Word};
 
 mod paths;
 use paths::{check_argument_paths, check_assignment_path, known_path_expansion, locate_word};

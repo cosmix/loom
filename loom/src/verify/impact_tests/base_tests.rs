@@ -2,10 +2,10 @@
 //! canned runner output standing in for the test runner.
 
 use super::*;
+use crate::models::impact::FailureKind;
 use crate::test_git::TestRepo;
 use crate::testrun::{registry, TestTarget};
 use crate::verify::criteria::ProbeRun;
-use crate::verify::impact_tests::failure::FailureKind;
 use crate::verify::impact_tests::runs::Failure;
 use crate::verify::impact_tests::tests::git;
 use std::cell::RefCell;

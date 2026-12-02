@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{DisputeKind, FileReplacement, MAX_REPLACEMENT_BYTES};
 use crate::models::stage::{Stage, StageStatus};
@@ -21,7 +22,6 @@ use crate::verify::contracts::store::{
 use crate::verify::contracts::test_support::{
     contract, contract_worktree, CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID,
 };
-use crate::verify::transitions::save_stage;
 
 #[path = "dispute_trial_tests.rs"]
 mod trial_tests;
@@ -243,7 +243,7 @@ fn a_contract_an_amendment_deleted_neither_holds_its_file_nor_can_be_disputed() 
         vec![contract(), other_contract(CONTRACT_FILE)],
         &[(CONTRACT_FILE, CONTRACT_CONTENT)],
     );
-    crate::verify::transitions::update_stage(STAGE, &work_dir, |stage| {
+    crate::fs::stage_store::update_stage(STAGE, &work_dir, |stage| {
         stage.contracts.retain(|spec| spec.id != OTHER_ID);
         Ok(())
     })

@@ -5,8 +5,8 @@ use std::path::Path;
 
 use crate::git::runner::run_git;
 use crate::git::status_entries::{parse_porcelain_v1_z, StatusEntry};
+use crate::git::tool_artifacts::is_tool_artifact;
 use crate::git::worktree::WorktreeGit;
-use crate::verify::tool_artifacts::is_tool_artifact;
 
 /// `git status` as a NUL-separated porcelain v1 listing, untracked
 /// directories collapsed (git's default untracked mode).

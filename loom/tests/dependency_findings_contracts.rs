@@ -6,13 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use loom::fs::memory::{append_entry, MemoryEntry, MemoryEntryType, Receipt, ReceiptOutcome};
+use loom::fs::stage_store::save_stage;
 use loom::models::session::Session;
 use loom::models::stage::{Stage, StageStatus};
 use loom::models::worktree::Worktree;
 use loom::orchestrator::signals::{
     generate_recovery_signal, generate_signal, RecoverySignalContent,
 };
-use loom::verify::transitions::save_stage;
 use tempfile::TempDir;
 
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";

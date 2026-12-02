@@ -6,10 +6,10 @@ use super::tests::{
     write_stage_record,
 };
 use super::CleanupOutcome;
+use crate::fs::stage_store::load_stage;
 use crate::git::branch::branch_name_for_stage;
 use crate::git::cleanup::branch_exists_strict;
 use crate::models::session::SessionType;
-use crate::verify::transitions::load_stage;
 
 #[test]
 fn a_live_session_defers_cleanup_and_keeps_the_worktree_and_branch() {

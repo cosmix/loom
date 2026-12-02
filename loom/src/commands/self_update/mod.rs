@@ -179,6 +179,12 @@ fn tag_from_release_location(location: &str) -> Result<String> {
     Ok(tag.to_string())
 }
 
+/// Fetch the latest release's version.
+pub fn latest_version() -> Result<Version> {
+    let release = get_latest_release()?;
+    Ok(Version::parse(release.tag_name.trim_start_matches('v'))?)
+}
+
 /// Resolve the latest release tag from GitHub's `releases/latest` redirect.
 ///
 /// Uses the web-facing `github.com/<repo>/releases/latest` URL rather than
@@ -186,7 +192,7 @@ fn tag_from_release_location(location: &str) -> Result<String> {
 /// 60 requests/hour budget per public IP, easily exhausted on a shared
 /// network, while this redirect carries no such limit and needs no
 /// authentication.
-pub(crate) fn get_latest_release() -> Result<Release> {
+fn get_latest_release() -> Result<Release> {
     let url = latest_release_url();
     let client = create_no_redirect_client()?;
     let response = client

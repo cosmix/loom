@@ -17,7 +17,7 @@
 //! assignment.
 //!
 //! A third surface calls it for the same reason on different data: the status
-//! payload (`commands::status::data::sanitize`) flattens the model names,
+//! payload (`status::data::sanitize`) flattens the model names,
 //! heartbeat activity, review reasons and crash evidence a `StageSummary`
 //! carries before the daemon broadcasts them. There the structure being
 //! injected into is a terminal rather than a markdown document — an ESC that

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use sha2::{Digest, Sha256};
 
-use super::native_gate::ensure_no_native_workers;
+use crate::native_worker::gate::ensure_no_native_workers;
 use crate::native_worker::model::{NativeEvent, NativeManifest, Outcome};
 use crate::native_worker::store::{create_invocation, EventLog};
 

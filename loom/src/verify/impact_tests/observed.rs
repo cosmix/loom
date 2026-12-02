@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
 
-use super::failure::{check_failure_id, ImpactFailure};
+use super::failure::check_failure_id;
+use crate::models::impact::ImpactFailure;
 use crate::verify::review::store::{self, RECORD_VERSION};
 use crate::verify::review::verdict_records;
 

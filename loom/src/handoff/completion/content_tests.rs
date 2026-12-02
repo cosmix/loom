@@ -86,7 +86,7 @@ fn loom_state_is_accepted_without_project_ignore_rules() {
 fn sandbox_mount_remnants_are_accepted_without_changing_commit_identity() {
     let (repo, stage, checkout) = fixture();
     let before = committed_content(&stage, repo.path()).unwrap();
-    for name in crate::verify::tool_artifacts::NAMES {
+    for name in crate::git::tool_artifacts::NAMES {
         if matches!(name, ".idea" | ".vscode") {
             std::fs::create_dir(checkout.join(name)).unwrap();
         } else {

@@ -54,7 +54,7 @@ pub fn spawn_merge_resolver(
     // Reset and resolver admission share this lock; always acquire it before
     // the resolver lock, and re-read the stage after a possibly long wait.
     let _admission = crate::fs::stage_admission::lock(work_dir, &stage.id)?;
-    let stage = crate::verify::transitions::load_stage(&stage.id, work_dir)?;
+    let stage = crate::fs::stage_store::load_stage(&stage.id, work_dir)?;
     ensure_resolvable(&stage)?;
 
     // If daemon is running, it handles merge resolution automatically
@@ -244,7 +244,7 @@ mod tests {
         let mut stage = Stage::new("alpha".into(), None);
         stage.id = "alpha".into();
         stage.status = StageStatus::MergeConflict;
-        crate::verify::transitions::save_stage(&stage, work).unwrap();
+        crate::fs::stage_store::save_stage(&stage, work).unwrap();
         let admission = crate::fs::stage_admission::lock(work, "alpha").unwrap();
         let (started, ready) = mpsc::channel();
         let (finished, result) = mpsc::channel();
@@ -258,7 +258,7 @@ mod tests {
             });
             ready.recv().unwrap();
             assert!(result.recv_timeout(Duration::from_millis(50)).is_err());
-            crate::verify::transitions::update_stage("alpha", work, |current| {
+            crate::fs::stage_store::update_stage("alpha", work, |current| {
                 current.status = StageStatus::WaitingForDeps;
                 Ok(())
             })
@@ -317,7 +317,7 @@ mod tests {
         let mut stage = Stage::new("alpha".into(), None);
         stage.id = "alpha".into();
         stage.status = StageStatus::MergeConflict;
-        crate::verify::transitions::save_stage(&stage, work).unwrap();
+        crate::fs::stage_store::save_stage(&stage, work).unwrap();
         let backend = SessionBackend::with_tmux_probe(work.to_path_buf(), || false);
         let before = tree(work);
 
@@ -334,7 +334,7 @@ mod tests {
             );
             assert_eq!(tree(work), before);
             assert_eq!(
-                crate::verify::transitions::load_stage("alpha", work)
+                crate::fs::stage_store::load_stage("alpha", work)
                     .unwrap()
                     .session,
                 None

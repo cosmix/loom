@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use crate::fs::stage_store::update_stage_at_path;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::session_registry::{adopt_orphan, OrphanEvidence};
-use crate::verify::transitions::update_stage_at_path;
 
 use super::contract_budget::charge_orphaned_contract_writer;
 use super::recovery::Recovery;

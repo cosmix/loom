@@ -7,6 +7,7 @@ pub mod background_id;
 pub mod progress;
 pub mod safe_id;
 pub mod stall;
+pub mod transcript_tail;
 
 pub use background_id::background_task_id;
 pub use progress::{AgentProgress, SubagentState, DEFAULT_DONE_DEBOUNCE_SECS};

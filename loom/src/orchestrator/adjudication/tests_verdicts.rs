@@ -27,7 +27,7 @@ fn apply_verdict_reject_escalates_to_human_review() {
     let reg = AdjudicatorRegistry::new();
     reg.apply_pending_verdicts(work).unwrap();
 
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     let reason = after.review_reason.as_deref().unwrap_or("");
     assert!(reason.contains("upheld the disputed acceptance criterion"));
@@ -70,11 +70,11 @@ fn apply_verdict_is_idempotent() {
 
     let reg = AdjudicatorRegistry::new();
     reg.apply_pending_verdicts(work).unwrap();
-    let mid = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let mid = crate::fs::stage_store::load_stage("s1", work).unwrap();
 
     // Second call must not re-mutate the stage (applied.marker prevents it).
     reg.apply_pending_verdicts(work).unwrap();
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, mid.status);
 }
 
@@ -100,7 +100,7 @@ fn needs_more_evidence_writes_feedback_and_increments_round() {
     let reg = AdjudicatorRegistry::new();
     reg.apply_pending_verdicts(work).unwrap();
 
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::Queued);
     assert_eq!(after.tally.evidence_rounds, 1);
     let fb = feedback::read_feedback(work, "s1").unwrap().unwrap();
@@ -130,7 +130,7 @@ fn evidence_loop_exhausts_to_human_review() {
     let reg = AdjudicatorRegistry::new();
     reg.apply_pending_verdicts(work).unwrap();
 
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     assert_eq!(after.tally.evidence_rounds, MAX_EVIDENCE_ROUNDS);
 }
@@ -160,7 +160,7 @@ fn a_verdict_holds_the_stage_while_another_dispute_is_unanswered() {
     let reg = AdjudicatorRegistry::new();
     reg.apply_verdict(work, "s1", 1).unwrap();
 
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsAdjudication);
     let applied = work
         .join("disputes")
@@ -196,7 +196,7 @@ fn the_last_verdict_on_a_stage_requeues_it() {
 
     let reg = AdjudicatorRegistry::new();
     reg.apply_verdict(work, "s1", 1).unwrap();
-    let mid = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let mid = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(mid.status, StageStatus::NeedsAdjudication);
 
     // Only now does dispute 2 get its verdict — writing it earlier would mean
@@ -212,7 +212,7 @@ fn the_last_verdict_on_a_stage_requeues_it() {
         1,
     );
     reg.apply_verdict(work, "s1", 2).unwrap();
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::Queued);
 }
 
@@ -248,7 +248,7 @@ fn a_reject_verdict_is_not_undone_by_a_later_verdict_on_a_sibling_dispute() {
 
     let reg = AdjudicatorRegistry::new();
     reg.apply_verdict(work, "s1", 1).unwrap();
-    let after_reject = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after_reject = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after_reject.status, StageStatus::NeedsHumanReview);
 
     write_verdict(
@@ -265,7 +265,7 @@ fn a_reject_verdict_is_not_undone_by_a_later_verdict_on_a_sibling_dispute() {
     let sibling = work.join("disputes").join("s1").join("2");
     assert!(sibling.join("closed.marker").exists());
     assert!(!sibling.join("applied.marker").exists());
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     assert!(after
         .review_reason
@@ -332,7 +332,7 @@ fn apply_cap_escalates_after_max_attempts_then_no_ops() {
 
     for attempt in 1..MAX_APPLY_ATTEMPTS {
         reg.apply_pending_verdicts(work).unwrap();
-        let mid = crate::verify::transitions::load_stage("s1", work).unwrap();
+        let mid = crate::fs::stage_store::load_stage("s1", work).unwrap();
         assert_ne!(
             mid.status,
             StageStatus::NeedsHumanReview,
@@ -346,7 +346,7 @@ fn apply_cap_escalates_after_max_attempts_then_no_ops() {
 
     // The Nth attempt trips the cap.
     reg.apply_pending_verdicts(work).unwrap();
-    let after = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let after = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(after.status, StageStatus::NeedsHumanReview);
     let reason = after.review_reason.as_deref().unwrap_or("");
     assert!(
@@ -360,7 +360,7 @@ fn apply_cap_escalates_after_max_attempts_then_no_ops() {
 
     // A further pass is a no-op: applied.marker already exists.
     reg.apply_pending_verdicts(work).unwrap();
-    let final_state = crate::verify::transitions::load_stage("s1", work).unwrap();
+    let final_state = crate::fs::stage_store::load_stage("s1", work).unwrap();
     assert_eq!(final_state.status, StageStatus::NeedsHumanReview);
 }
 

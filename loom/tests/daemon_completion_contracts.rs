@@ -16,6 +16,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use chrono::Utc;
+use loom::fs::stage_store::load_stage;
 use loom::handoff::completion::policy::effective_policy_hash;
 use loom::handoff::generator::load_trusted_session_checkpoint;
 use loom::handoff::schema::{CompletionAttemptEvidence, CompletionPhase};
@@ -28,7 +29,6 @@ use loom::models::stage::{Implementers, StageStatus, StageType};
 use loom::plan::schema::{SandboxConfig, StageSandboxConfig};
 use loom::relay::{decode_payload, RequestKind};
 use loom::sandbox::{generate_settings_json, merge_config};
-use loom::verify::transitions::load_stage;
 use serde_json::json;
 use serial_test::serial;
 

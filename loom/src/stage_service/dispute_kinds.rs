@@ -41,16 +41,16 @@ use super::dispute_store::{
 };
 use super::Response;
 use crate::context::untrusted::inline_safe;
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{truncate_to_byte_limit, DisputeKind, DISPUTE_REASON_MAX_BYTES};
 use crate::models::stage::dispute_budgets::{self, MAX_DISPUTES_PER_KIND};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::load_stage;
 use admission::{confirm, Admission};
 
 #[cfg(test)]
 use {
-    crate::models::dispute::select_findings, crate::models::stage::StageType,
-    crate::verify::review::store::open_findings, crate::verify::transitions::update_stage,
+    crate::fs::stage_store::update_stage, crate::models::dispute::select_findings,
+    crate::models::stage::StageType, crate::verify::review::store::open_findings,
     admission::check_filer,
 };
 

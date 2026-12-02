@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use super::shell_lex::Word;
 use super::v2_lints::visit_argvs;
+use crate::parser::shell_lex::Word;
 
 const TOOLS: &[(&str, &str)] = &[
     ("cargo", "Cargo.toml"),

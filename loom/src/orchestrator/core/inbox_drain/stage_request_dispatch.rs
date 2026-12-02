@@ -1,10 +1,9 @@
 //! Stage-control dispatch after relay ownership checks.
 
 use super::super::{freeze, Settle};
-use crate::daemon::{handle_freeze_contracts, Response};
-use crate::fs::stage_request::StageRequest;
 use crate::models::session::Session;
 use crate::plan::schema::ContractChoices;
+use crate::stage_service::{handle_freeze_contracts, Response, StageRequest};
 use std::path::Path;
 
 pub(super) fn dispatch_stage_request(
@@ -20,8 +19,7 @@ pub(super) fn dispatch_stage_request(
             stage_id,
             &reason,
             Some(&record.id),
-        )
-        .map(Into::into),
+        ),
         StageRequest::Dispute {
             field,
             criterion_indices,
@@ -37,8 +35,7 @@ pub(super) fn dispatch_stage_request(
             evidence_commit,
             failure_output,
             (Some(request_id), Some(&record.id)),
-        )
-        .map(Into::into),
+        ),
         StageRequest::FreezeContracts { .. } => unreachable!("freeze settled by caller"),
         StageRequest::FileDispute {
             kind,
@@ -51,8 +48,7 @@ pub(super) fn dispatch_stage_request(
             reason,
             evidence_commit,
             (Some(request_id), Some(&record.id)),
-        )
-        .map(Into::into),
+        ),
     }
 }
 

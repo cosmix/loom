@@ -11,6 +11,7 @@ use tempfile::TempDir;
 
 use super::super::{freeze_with_reports, handle_freeze_contracts, locate, read_files};
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::host_verify::{digest, new_job_id, store as jobs, JobKind, JobRecord, JobState};
 use crate::models::session::{Session, SessionStatus, SessionType};
@@ -22,7 +23,6 @@ use crate::verify::contracts::store::load_freeze;
 use crate::verify::contracts::test_support::{
     contract_stage, contract_worktree, red_reports, CONTRACT_ID,
 };
-use crate::verify::transitions::save_stage;
 
 const STAGE: &str = "s1";
 const CHOSEN: &str = "tests::rejects_x";

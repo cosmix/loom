@@ -5,6 +5,7 @@ use serial_test::serial;
 
 use super::super::{routes, view};
 use super::{EnvGuard, Repo, PLAN};
+use crate::fs::stage_store::create_stage;
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan_server::context::{BindInfo, PlanContext};
 use crate::plan_server::ids::{BrowserId, PublicId};
@@ -15,7 +16,6 @@ use crate::plan_server::run::child::{install_jobs, jobs};
 use crate::plan_server::wire::run::{RunJob, UnmergedBranch};
 use crate::planning::watch::OwnWrites;
 use crate::test_git::git;
-use crate::verify::transitions::create_stage;
 use crate::web_server::http::parse_head;
 
 /// A context on `repo`, its loom home inside the fixture.

@@ -190,7 +190,7 @@ fn block_line(
 /// `Some` when the stage is `Executing` with this session as its session and
 /// the session runs stage work (a stage or knowledge session).
 fn stage_work_session(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<()> {
-    let stage = crate::verify::load_stage(stage_id, work_dir).ok()?;
+    let stage = crate::fs::stage_store::load_stage(stage_id, work_dir).ok()?;
     let owns_executing_stage = stage.id == stage_id
         && stage.status == StageStatus::Executing
         && stage.session.as_deref() == Some(session_id);

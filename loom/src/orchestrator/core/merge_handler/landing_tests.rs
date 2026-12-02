@@ -15,13 +15,13 @@ use super::super::resolver_spawn::test_fixtures::{
 };
 use super::Landing;
 use crate::fs::stage_files::find_stage_file;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::signing::tests::fake_signer;
 use crate::git::MergeBlock;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::core::Orchestrator;
 use crate::test_git::git;
-use crate::verify::transitions::{load_stage, update_stage};
 
 const ID: &str = "s";
 

@@ -1,15 +1,15 @@
 use ratatui::{backend::TestBackend, Terminal};
 
 use super::{render, LedgerView};
-use crate::commands::status::data::{
+use crate::commands::status::ui::tui::state::TuiActivityLog;
+use crate::models::levels;
+use crate::models::stage::{StageStatus, StatusBucket};
+use crate::orchestrator::busy::LoopState;
+use crate::status::attention_model::attention_entries;
+use crate::status::data::{
     ActivityStatus, CompletionBlockerState, CompletionBlockerSummary, MergeSummary,
     ProgressSummary, StageSummary, StatusData,
 };
-use crate::commands::status::render::attention_model::attention_entries;
-use crate::commands::status::ui::tui::state::TuiActivityLog;
-use crate::models::stage::{StageStatus, StatusBucket};
-use crate::orchestrator::busy::LoopState;
-use crate::plan::graph::levels;
 
 pub(super) fn screen(width: u16, height: u16, view: &LedgerView) -> Vec<String> {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();

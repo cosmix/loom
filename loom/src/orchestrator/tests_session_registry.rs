@@ -8,10 +8,10 @@
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::save_stage;
 use crate::models::stage::Stage;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::orchestrator::terminal::tmux::viewer::live_tmux_sessions;
-use crate::verify::transitions::save_stage;
 use tempfile::TempDir;
 
 /// A scratch `.loom/work` directory.

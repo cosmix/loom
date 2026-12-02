@@ -219,7 +219,7 @@ impl Monitor {
 
     /// Load all stages from .loom/work/stages/
     pub fn load_stages(&self) -> Result<Vec<Stage>> {
-        crate::verify::transitions::list_all_stages(&self.config.work_dir)
+        crate::fs::stage_store::list_all_stages(&self.config.work_dir)
     }
 
     /// Load all sessions from .loom/work/sessions/

@@ -18,11 +18,11 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::{DetectedIssue, RepairAction, Severity};
+use crate::fs::stage_store::{list_all_stages, update_stage};
 use crate::fs::work_dir::{load_config, WorkDir};
 use crate::git::branch::{branch_ref, is_ancestor_of, resolve_target_branch};
 use crate::git::{branch_exists, branch_name_for_stage};
 use crate::models::stage::{Stage, StageStatus, StageType};
-use crate::verify::transitions::{list_all_stages, update_stage};
 
 /// Check 11: the phantom-merge audit. See the module doc comment for the
 /// full rationale and per-case behavior.
@@ -216,7 +216,7 @@ mod tests {
         stage.merged = true;
         stage.merge_assumed = assumed;
         stage.completed_commit = Some(commit.to_string());
-        crate::verify::transitions::save_stage(&stage, &work_dir).unwrap();
+        crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
         (work_dir, stage.id)
     }
 
@@ -227,7 +227,7 @@ mod tests {
 
         assert!(check(dir.path()).is_empty());
         // `loom repair --fix` reaches fix_phantom_merge only through a finding.
-        let stage = crate::verify::transitions::load_stage(&id, &work_dir).unwrap();
+        let stage = crate::fs::stage_store::load_stage(&id, &work_dir).unwrap();
         assert!(stage.merged && stage.merge_assumed);
     }
 
@@ -244,7 +244,7 @@ mod tests {
         issues[0].description = "Changed diagnostic wording".into();
         assert!(super::super::fix_issue(dir.path(), &issues[0]).unwrap());
         assert!(
-            !crate::verify::transitions::load_stage(&id, &work_dir)
+            !crate::fs::stage_store::load_stage(&id, &work_dir)
                 .unwrap()
                 .merged
         );
@@ -256,7 +256,7 @@ mod tests {
         let work = WorkDir::new(dir.path()).unwrap().root().to_path_buf();
         let mut stage = Stage::new("missing-branch".into(), None);
         stage.status = StageStatus::Completed;
-        crate::verify::transitions::save_stage(&stage, &work).unwrap();
+        crate::fs::stage_store::save_stage(&stage, &work).unwrap();
         let issues = check(dir.path());
         let issue = issues
             .iter()

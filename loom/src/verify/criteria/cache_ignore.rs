@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use crate::plan::schema::validation::shell_lex::{lex, Token};
+use crate::parser::shell_lex::{lex, Token};
 use crate::verify::review::fingerprint::checkout_git;
 
 /// True when `command` names at least one path-like token that `git`

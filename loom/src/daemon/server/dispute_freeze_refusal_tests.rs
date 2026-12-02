@@ -9,11 +9,11 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::plan::schema::AcceptanceCriterion;
 use crate::verify::contracts::test_support::{contract, write_test_freeze};
-use crate::verify::transitions::save_stage;
 
 pub(super) const FREEZE_STAGE: &str = "stage-freeze";
 const KEY: &str = "freeze-refusal-session-1-2026-10-23T10:00:00.123+00:00";

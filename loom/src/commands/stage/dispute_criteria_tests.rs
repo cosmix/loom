@@ -1,7 +1,7 @@
 use super::*;
-use crate::fs::stage_request::StageRequest;
 use crate::models::dispute::CriterionField;
 use crate::relay::RequestKind;
+use crate::stage_service::StageRequest;
 use std::io::Write;
 use tempfile::NamedTempFile;
 

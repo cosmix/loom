@@ -24,7 +24,7 @@ fn merge_probe_failure_does_not_consume_resolver_attempt_budget() {
 
     assert_eq!(orchestrator.spawn_merge_resolution_sessions().unwrap(), 0);
 
-    let stage = crate::verify::transitions::load_stage("probe", &work_dir).unwrap();
+    let stage = crate::fs::stage_store::load_stage("probe", &work_dir).unwrap();
     assert_eq!(stage.status, StageStatus::MergeConflict);
     assert_eq!(
         super::resolver_attempts::merge_resolver_attempts(&work_dir, "probe"),
@@ -209,7 +209,7 @@ fn save_completed_unmerged_stage(stage_id: &str, work_dir: &std::path::Path) {
         .unwrap();
     stage.completed_commit =
         Some(crate::git::get_branch_head(&format!("loom/{stage_id}"), &root).unwrap());
-    crate::verify::transitions::save_stage(&stage, work_dir).unwrap();
+    crate::fs::stage_store::save_stage(&stage, work_dir).unwrap();
 }
 
 /// Build an orchestrator over `root` targeting `main`, pinning the terminal env around `Orchestrator::new`.
@@ -238,7 +238,7 @@ fn already_merged_short_circuit_refuses_cleanup_for_unmerged_branch() {
     stage.id = stage_id.to_string();
     stage.status = StageStatus::Completed;
     stage.merged = true;
-    crate::verify::transitions::save_stage(&stage, &work_dir).unwrap();
+    crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
 
     let mut orchestrator = orchestrator_for(root, &work_dir);
 
@@ -278,7 +278,7 @@ fn failed_auto_merge_moves_completed_stage_to_merge_blocked() {
 
     assert!(!orchestrator.try_auto_merge(stage_id));
 
-    let reloaded = crate::verify::transitions::load_stage(stage_id, &work_dir).unwrap();
+    let reloaded = crate::fs::stage_store::load_stage(stage_id, &work_dir).unwrap();
     assert_eq!(reloaded.status, StageStatus::MergeBlocked);
     assert!(!reloaded.merged);
     let overlap = MergeBlock::UncommittedOverlap {
@@ -312,7 +312,7 @@ fn empty_stage_branch_routes_to_human_review() {
 
     assert!(!orchestrator.try_auto_merge(stage_id));
 
-    let reloaded = crate::verify::transitions::load_stage(stage_id, &work_dir).unwrap();
+    let reloaded = crate::fs::stage_store::load_stage(stage_id, &work_dir).unwrap();
     assert_eq!(reloaded.status, StageStatus::NeedsHumanReview);
     assert!(!reloaded.merged);
     let review_reason = reloaded

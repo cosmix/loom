@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use super::super::format::budget::current_model_budget;
 use super::super::types::EmbeddedContext;
 use crate::fs::memory::format_memory_for_signal;
+use crate::fs::stage_store::load_stage;
 use crate::handoff::schema::parse_handoff_document;
-use crate::verify::transitions::load_stage;
 
 /// Build embedded context for a stage's memory recitation
 pub(crate) fn build_embedded_context_for_stage(

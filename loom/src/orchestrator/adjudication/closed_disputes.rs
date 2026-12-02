@@ -15,8 +15,8 @@ use std::fs::OpenOptions;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{applied_marker, dispute_dir, CLOSED_MARKER};
-use crate::verify::transitions::load_stage;
 
 use super::apply_receipt::{cap_receipt, publish_applied_marker, verdict_receipt};
 

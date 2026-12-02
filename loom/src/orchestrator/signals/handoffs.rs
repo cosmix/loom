@@ -6,11 +6,11 @@ use std::path::Path;
 
 use anyhow::Result;
 
+use crate::fs::stage_store::list_all_stages;
 use crate::models::stage::{Stage, StageType};
 use crate::plan::amendment::read_audit_rows;
 use crate::utils::text::single_line;
 use crate::verify::review::handoffs::{load_handoffs, Handoff};
-use crate::verify::transitions::list_all_stages;
 
 const HEADING: &str = "## Handed-Off Tests";
 
@@ -135,9 +135,9 @@ pub(super) fn append_plan_handoffs(content: &mut String, stage: &Stage, work_dir
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::stage_store::save_stage;
     use crate::orchestrator::signals::v2_section::append_v2_section;
     use crate::verify::review::handoffs::record_handoffs;
-    use crate::verify::transitions::save_stage;
 
     fn stage_of(id: &str, stage_type: StageType) -> Stage {
         Stage {

@@ -1,15 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Finding {
-    pub severity: String,
-    pub file: String,
-    pub line: u32,
-    pub claim: String,
-    pub scenario: Option<String>,
-    pub rule: Option<String>,
-}
+use crate::models::review::Finding;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Suggestion {

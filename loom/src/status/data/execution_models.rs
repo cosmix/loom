@@ -10,11 +10,11 @@ use serde_json::Value;
 
 use super::codex_jobs::native_records;
 use super::sanitize::valid_stage_id;
-use crate::commands::common::model_display::model_with_effort;
 use crate::context::untrusted::inline_safe;
 use crate::fs::safe_read::open_regular_no_follow;
 use crate::fs::work_dir::WorkDir;
 use crate::native_worker::index::{threads_in, StageRecords};
+use crate::utils::model_display::model_with_effort;
 
 /// Most of one ledger the collector reads.
 ///
@@ -207,7 +207,7 @@ fn json_lines(root: &Path, path: &Path) -> Vec<Value> {
 }
 
 fn normalize_model(model: &str) -> String {
-    crate::commands::common::model_display::normalize_model(model).to_string()
+    crate::utils::model_display::normalize_model(model).to_string()
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::get_or_create_worktree;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
@@ -14,7 +15,6 @@ use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::orchestrator::scheduling_report::BlockReason;
 use crate::plan::{schema::StageDefinition, ExecutionGraph};
 use crate::test_git::{commit_file, git, TestRepo};
-use crate::verify::transitions::{load_stage, save_stage};
 
 /// A repository on `main` holding `seed.txt`, with the state and worktree
 /// directories excluded from its status as in a real project.

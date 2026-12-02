@@ -148,11 +148,11 @@ mod report {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::commands::status::data::StatusData;
+    use crate::fs::stage_store::create_stage;
     use crate::models::stage::{Stage, StageStatus};
     use crate::plan_stats::{finish_plan, read_current, PlanStatsRecord};
+    use crate::status::data::StatusData;
     use crate::user_config::redirect_user_config;
-    use crate::verify::transitions::create_stage;
 
     const PLAN_TABLE: &str = "[plan]\n\
 source_path = \"doc/plans/IN_PROGRESS-PLAN-app-report.md\"\n\

@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
+use loom::fs::stage_store::save_stage;
 use loom::models::stage::{Stage, StageStatus, StageType};
-use loom::verify::transitions::save_stage;
 
 #[path = "../test_support/mod.rs"]
 mod test_support;

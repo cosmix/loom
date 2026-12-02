@@ -9,6 +9,7 @@ use tempfile::TempDir;
 use super::super::feedback::read_feedback;
 use super::super::tests::{make_stage, write_request, write_stage, write_verdict};
 use super::super::AdjudicatorRegistry;
+use crate::fs::stage_store::load_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{Citation, DisputeKind, DisputeVerdict, PlanPatch};
 use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus};
@@ -19,7 +20,6 @@ use crate::verify::contracts::store::load_freeze;
 use crate::verify::contracts::test_support::{contract, contract_worktree};
 #[cfg(feature = "source-graph")]
 use crate::verify::contracts::test_support::{liquidmon_contract, LIQUIDMON_FILE};
-use crate::verify::transitions::load_stage;
 
 /// A v2 plan whose stage `s1` holds one contract, one harness glob and a
 /// format-check criterion.

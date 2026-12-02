@@ -3,11 +3,11 @@
 
 use std::collections::HashMap;
 
-use crate::commands::status::data::{StageSummary, StatusData};
-use crate::commands::status::render::attention_model::AttentionEntry;
 use crate::commands::status::ui::tui::state::TuiActivityLog;
 use crate::orchestrator::busy::LoopState;
 use crate::orchestrator::scheduling_report::Alert;
+use crate::status::attention_model::AttentionEntry;
+use crate::status::data::{StageSummary, StatusData};
 
 /// Per-cell content builders for a ledger row.
 pub mod cells;

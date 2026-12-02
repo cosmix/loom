@@ -8,10 +8,11 @@ use crate::commands::stage::progressive_complete::{
     branch_work, report_recorded_commit, warn_unconfirmed, BranchWork,
 };
 use crate::daemon::DaemonServer;
+use crate::fs::stage_store::update_stage;
 use crate::git::worktree::find_repo_root_from_cwd;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{trigger_dependents, update_stage};
+use crate::stage_state::trigger_dependents;
 
 use crate::commands::stage::acceptance_runner::resolve_stage_execution_paths;
 

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::fs::lexical::normalize_lexically;
-use crate::plan::schema::validation::shell_lex::{lex, Token};
+use crate::parser::shell_lex::{lex, Token};
 use crate::verify::contracts::format_gate::runs_at_freeze;
 use crate::verify::contracts::site::ContractSite;
 

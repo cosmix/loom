@@ -6,10 +6,10 @@
 use anyhow::Result;
 use std::path::Path;
 
+use crate::fs::stage_store::update_stage;
 use crate::git::branch::{branch_exists, branch_name_for_stage, commits_ahead_of};
 use crate::git::merge::verify_merge_succeeded;
 use crate::models::stage::Stage;
-use crate::verify::transitions::update_stage;
 
 /// Why `stage` must go to human review instead of merging into `target`:
 /// its branch exists with zero commits beyond `target` and no recorded

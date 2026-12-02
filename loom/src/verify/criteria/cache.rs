@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::plan::schema::validation::shell_lex::{lex, Token};
+use crate::parser::shell_lex::{lex, Token};
 
 use super::cache_contract::{AssertionVerdict, CachedCriterionPass, CriterionContract};
 use super::cache_fingerprint::InputFingerprint;

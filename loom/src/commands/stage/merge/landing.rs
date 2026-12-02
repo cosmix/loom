@@ -4,12 +4,13 @@
 use anyhow::{anyhow, bail, Context, Result};
 use std::path::{Path, PathBuf};
 
+use crate::fs::stage_store::update_stage;
 use crate::git::{merge_stage, MergeBlock, MergeGate};
 use crate::models::stage::Stage;
 use crate::stage_service::merge_outcome::{
     apply_retry_failure, check_stage, classify_failure, MergeDisposition, MergeFailure,
 };
-use crate::verify::transitions::{trigger_dependents, update_stage};
+use crate::stage_state::trigger_dependents;
 
 use super::conflict::record_conflict_and_report;
 use super::finish::finish_merge_and_report;

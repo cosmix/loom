@@ -1,11 +1,11 @@
 use super::*;
-use crate::daemon::handle_dispute_criteria;
 use crate::fs::stage_request::{read_pending, spool_path};
+use crate::fs::stage_store::{load_stage, save_stage};
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::DisputeRequest;
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan::schema::AcceptanceCriterion;
-use crate::verify::transitions::{load_stage, save_stage};
+use crate::stage_service::handle_dispute_criteria;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
@@ -81,7 +81,7 @@ fn requests_from_a_previous_attempt_and_legacy_records_are_discarded() {
         crate::stage_service::MAX_REQUEST_BYTES,
     )
     .unwrap();
-    crate::verify::transitions::update_stage("stale", &work_dir, |stage| {
+    crate::fs::stage_store::update_stage("stale", &work_dir, |stage| {
         stage.session = Some("session-new".into());
         Ok(())
     })

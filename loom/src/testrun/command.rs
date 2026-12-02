@@ -142,7 +142,7 @@ pub(crate) const HOSTILE_NAME: &str = "doesn't crash; $(x)";
 /// word and neither substitutes a command nor separates one with `;`.
 #[cfg(test)]
 pub(crate) fn assert_one_word(command: &str, word: &str) {
-    use crate::plan::schema::validation::shell_lex::{lex, Token};
+    use crate::parser::shell_lex::{lex, Token};
 
     let tokens = lex(command);
     let words: Vec<_> = tokens

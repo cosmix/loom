@@ -1,5 +1,5 @@
-use super::super::shell_lex::{lex, simple_commands, Word};
 use super::{command_start, nested_scripts, MAX_NESTING};
+use crate::parser::shell_lex::{lex, simple_commands, Word};
 
 /// Check whether an acceptance criterion invokes a resource that a worktree
 /// session's sandboxed acceptance run cannot grant.

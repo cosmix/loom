@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::tests::{make_stage, write_request, write_stage, write_verdict};
 use super::AdjudicatorRegistry;
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{
     Citation, CriterionField, CriterionTarget, DisputeKind, DisputeVerdict, PlanPatch,
 };
@@ -13,7 +14,6 @@ use crate::models::stage::{StageStatus, StageType, WiringCheck};
 use crate::plan::amendment::{
     apply_amendment, count_amendments_for_stage, AmendmentField, AmendmentPatch, AmendmentRequest,
 };
-use crate::verify::transitions::load_stage;
 
 /// `up` owns one wiring check the merged tree no longer satisfies; `iv` is
 /// the integration-verify stage that re-verifies it.

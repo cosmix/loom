@@ -13,6 +13,7 @@ use super::recover_hung::{checkpoint_has_current_blocker, HungReport};
 use super::tests::{executing_stage, handoff_work_dir, orchestrator_for, recorded_session};
 use super::*;
 use crate::fs::session_files::load_session_exact;
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::handoff::{
     CompletionAttemptEvidence, CompletionCheckpoint, CompletionPhase, CriterionResult,
     HandoffOrigin, HandoffV2, VerificationCheckpoint, COMPLETION_EVIDENCE_VERSION,
@@ -24,7 +25,6 @@ use crate::orchestrator::monitor::stall_line::COMPLETION_ACTIVITY;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::test_git::{git, TestRepo};
 use crate::test_stand_in::{orphan, require_orphan_signals, Orphan};
-use crate::verify::transitions::{load_stage, update_stage};
 use std::path::Path;
 
 /// The stage's response budget in these tests, and the silence that clears

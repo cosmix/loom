@@ -7,9 +7,9 @@ use std::time::Duration;
 use super::super::resolver_attempts::{merge_resolver_attempts, ReservedAttempt};
 use super::test_fixtures::{orchestrator_with_conflict, repo_with_conflicting_stage_branches};
 use crate::commands::stage::{test_spawn_merge_resolver, MergeResolverResult};
+use crate::fs::stage_store::load_stage;
 use crate::orchestrator::signals::{find_live_merge_session_for_stage, merge_test_backend};
 use crate::test_stand_in::{require_signals, StandIn};
-use crate::verify::transitions::load_stage;
 
 struct ChildGuard(Arc<Mutex<Option<StandIn>>>);
 

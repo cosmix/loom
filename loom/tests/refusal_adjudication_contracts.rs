@@ -8,12 +8,12 @@ use std::path::PathBuf;
 
 use tempfile::TempDir;
 
+use loom::fs::stage_store::{load_stage, save_stage};
 use loom::models::dispute::DisputeKind;
 use loom::models::session::SessionType;
 use loom::models::stage::Stage;
 use loom::plan::schema::{AcceptanceCriterion, ContractSpec};
 use loom::plan::{apply_amendment, AmendmentField, AmendmentPatch, AmendmentRequest};
-use loom::verify::{load_stage, save_stage};
 
 const STAGE_ID: &str = "stage-h";
 

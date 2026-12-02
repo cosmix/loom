@@ -1,6 +1,7 @@
-use super::report::{verify_path, verify_text, MetadataPresence, VerifyWarnings};
 use super::*;
 use crate::plan::schema::base_tree;
+use crate::plan_check::find_repo_root;
+use crate::plan_check::report::{self, verify_path, verify_text, MetadataPresence, VerifyWarnings};
 use std::fs;
 use tempfile::TempDir;
 

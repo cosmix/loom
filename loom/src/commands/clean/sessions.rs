@@ -8,6 +8,7 @@ use anyhow::Result;
 use colored::Colorize;
 use std::{fs, path::Path};
 
+use crate::fs::state_dir::resolve_state_dir;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::terminal::launch::{cleanup_stage_files, tracking_and_pid_key};
 use crate::orchestrator::terminal::tmux::reap_sockets;
@@ -17,7 +18,7 @@ pub(super) use crate::orchestrator::terminal::tmux::SessionReapMode;
 pub(super) fn clean_sessions(repo_root: &Path, mode: SessionReapMode) -> Result<usize> {
     print_sessions_header(mode);
 
-    let work_dir = super::resolve_state_dir(repo_root);
+    let work_dir = resolve_state_dir(repo_root);
     let stats = reap_sockets(&work_dir, mode)?;
     let orphaned_reaped = stats.orphaned;
     let live_reaped = stats.live;
@@ -86,7 +87,7 @@ fn stage_is_terminal(session: &crate::models::session::Session, work_dir: &Path)
     let Some(stage_id) = session.stage_id.as_deref() else {
         return false;
     };
-    let Ok(stage) = crate::verify::transitions::load_stage(stage_id, work_dir) else {
+    let Ok(stage) = crate::fs::stage_store::load_stage(stage_id, work_dir) else {
         return false;
     };
 
@@ -301,7 +302,7 @@ mod tests {
         let mut finished_stage = Stage::new("finished-stage".to_string(), None);
         finished_stage.id = "finished-stage".to_string();
         finished_stage.status = StageStatus::Skipped;
-        crate::verify::transitions::save_stage(&finished_stage, &work_dir).unwrap();
+        crate::fs::stage_store::save_stage(&finished_stage, &work_dir).unwrap();
 
         let mut finished_session = Session::new();
         finished_session.assign_to_stage(finished_stage.id.clone());

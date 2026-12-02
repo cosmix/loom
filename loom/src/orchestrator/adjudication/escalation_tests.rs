@@ -13,6 +13,7 @@ use tempfile::TempDir;
 use super::tests::{make_stage, write_dispute_request, write_stage};
 use super::MAX_EVIDENCE_ROUNDS;
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::load_stage;
 use crate::handoff::generator::find_latest_handoff;
 use crate::handoff::schema::{parse_handoff_document, HandoffOrigin};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
@@ -21,7 +22,6 @@ use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::orchestrator::{Orchestrator, OrchestratorConfig};
 use crate::plan::ExecutionGraph;
 use crate::test_stand_in::{orphan, require_orphan_signals, Orphan};
-use crate::verify::transitions::load_stage;
 
 /// A repository with a scratch `.loom/work`.
 fn work_dir() -> (TempDir, PathBuf) {

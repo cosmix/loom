@@ -80,13 +80,13 @@ fn reject_unlisted_tool_entries(stage: &Stage, git: &WorktreeGit) -> Result<()> 
         return Ok(());
     }
     let mut args = vec!["ls-files", "--cached", "-z", "--"];
-    args.extend(crate::verify::tool_artifacts::NAMES);
+    args.extend(crate::git::tool_artifacts::NAMES);
     let output = git.run(&args)?;
     ensure!(
         output.status.success(),
         "cannot enumerate tracked sandbox paths"
     );
-    for name in crate::verify::tool_artifacts::NAMES {
+    for name in crate::git::tool_artifacts::NAMES {
         let prefix = format!("{name}/");
         let tracked = output
             .stdout
@@ -120,7 +120,7 @@ fn verify_checkout_branch(stage: &Stage, git: &WorktreeGit) -> Result<()> {
 // Loom's own state in the checkout, whatever the project ignores. Keep this
 // list narrower than cleanup's directory-level scaffold exemptions.
 pub(crate) fn completion_scaffold(path: &str, root: &Path) -> bool {
-    if crate::verify::tool_artifacts::is_tool_artifact(root, path) {
+    if crate::git::tool_artifacts::is_tool_artifact(root, path) {
         return true;
     }
     match path {
@@ -153,7 +153,7 @@ impl VerificationSnapshot {
     }
 
     pub fn validate(&self, stage: &Stage, work_dir: &Path) -> Result<()> {
-        let fresh = crate::verify::transitions::load_stage(&stage.id, work_dir)?;
+        let fresh = crate::fs::stage_store::load_stage(&stage.id, work_dir)?;
         self.validate_locked(&fresh, work_dir)
     }
 

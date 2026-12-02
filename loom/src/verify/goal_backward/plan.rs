@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use super::{run_goal_backward_verification, GoalBackwardResult};
+use crate::fs::stage_store::load_stage;
 use crate::models::stage::{CommandConfinement, TruthCheck};
 use crate::plan::parser::parse_plan;
 use crate::plan::schema::StageDefinition;
 use crate::verify::criteria::{confined_stage_cache, resolve_confinement};
-use crate::verify::transitions::load_stage;
 
 pub(crate) struct LoadedGoal {
     definition: StageDefinition,

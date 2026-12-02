@@ -7,12 +7,12 @@ use ratatui::{backend::TestBackend, Terminal};
 use super::panels::attention_lines;
 use super::tests::{contains, fixture, make_stage, render_view, screen};
 use super::{render, LedgerView, RenderOutcome};
-use crate::commands::status::data::{MergeSummary, ProgressSummary, StageSummary, StatusData};
-use crate::commands::status::render::attention_model::attention_entries;
 use crate::commands::status::ui::tui::state::TuiActivityLog;
+use crate::models::levels;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::busy::LoopState;
-use crate::plan::graph::levels;
+use crate::status::attention_model::attention_entries;
+use crate::status::data::{MergeSummary, ProgressSummary, StageSummary, StatusData};
 
 /// Like `tests::render_view`, but exposes the `scroll_y` and `last_error`
 /// fields every case in `tests.rs` pins to their defaults.

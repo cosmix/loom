@@ -8,16 +8,16 @@ use chrono::Utc;
 use tempfile::TempDir;
 
 use super::*;
+use crate::fs::stage_store::save_stage;
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{CriterionField, FindingSnapshot};
+use crate::models::review::Finding;
 use crate::models::stage::StageStatus;
 use crate::plan::schema::AcceptanceCriterion;
 use crate::stage_service::handle_dispute_criteria;
 use crate::verify::contracts::store::{write_freeze, FreezeRecord, FrozenContract};
 use crate::verify::contracts::test_support::{red_reports, CONTRACT_ID};
-use crate::verify::review::report::Finding;
 use crate::verify::review::store::{write_round, RecordedFinding, ReviewRound, RECORD_VERSION};
-use crate::verify::transitions::save_stage;
 
 const STAGE: &str = "stage-disp";
 const CLAIM: &str = "the parser accepts an empty list";
@@ -259,7 +259,7 @@ fn an_id_that_does_not_exist_is_refused_before_anything_is_written() {
 fn freeze_contract(work_dir: &Path) -> DisputeKind {
     let repo_root = work_dir.parent().unwrap().parent().unwrap();
     std::fs::create_dir_all(repo_root.join(".worktrees").join(STAGE)).unwrap();
-    crate::verify::transitions::update_stage(STAGE, work_dir, |stage| {
+    crate::fs::stage_store::update_stage(STAGE, work_dir, |stage| {
         stage.contracts = vec![crate::verify::contracts::test_support::contract()];
         Ok(())
     })
@@ -350,11 +350,16 @@ fn the_socket_handler_refuses_a_freeze_refusal() {
     let (_tmp, work_dir) = contract_phase(crate::models::session::SessionType::Contract);
     let stage_id = super::freeze_refusal_tests::FREEZE_STAGE;
 
-    let response =
-        crate::daemon::handle_file_dispute(&work_dir, stage_id, freeze_refusal(), "r".into(), None)
-            .unwrap();
+    let response = crate::stage_service::handle_file_dispute(
+        &work_dir,
+        stage_id,
+        freeze_refusal(),
+        "r".into(),
+        None,
+    )
+    .unwrap();
 
-    let crate::daemon::Response::Error { message } = response else {
+    let crate::stage_service::Response::Error { message } = response else {
         panic!("expected a refusal, got {response:?}");
     };
     assert!(message.contains("filed by loom only"), "{message}");

@@ -21,8 +21,8 @@ pub(super) struct StageEvidence {
 /// mutable, so the result is the state at the time of the call; the producer
 /// never reconstructs a past run.
 pub(super) fn stage_evidence(work_dir: &Path, range: &TimeRange) -> Result<StageEvidence> {
-    let mut all = crate::verify::transitions::list_all_stages(work_dir)
-        .context("reading the stage records")?;
+    let mut all =
+        crate::fs::stage_store::list_all_stages(work_dir).context("reading the stage records")?;
     // Directory order is arbitrary; sort first so the findings list and the
     // stage a straddle abort names are the same on every call over one state.
     all.sort_by(|a, b| a.id.cmp(&b.id));

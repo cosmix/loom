@@ -2,8 +2,8 @@
 
 use colored::Colorize;
 
-use super::report::{VerifyError, VerifyReport, VerifyStageLevel, VerifyWarnings};
 use crate::commands::graph::colors::stage_color;
+use crate::plan_check::report::{VerifyError, VerifyReport, VerifyStageLevel, VerifyWarnings};
 
 pub(super) fn print_human(report: &VerifyReport, strict: bool) {
     let id_str = report.plan.id.as_deref().unwrap_or("unknown");

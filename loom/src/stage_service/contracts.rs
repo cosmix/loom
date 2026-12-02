@@ -49,6 +49,7 @@ use std::path::{Path, PathBuf};
 
 use super::ownership::session_owns_stage_as;
 use super::{ContractRunReport, Response};
+use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::worktree::WorktreeGit;
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::JobKind;
@@ -64,7 +65,6 @@ use crate::verify::contracts::{
     changes, choices, collection::freeze_scaffold, is_contract_or_harness, site::stage_site,
     RED_OUTCOMES,
 };
-use crate::verify::transitions::{load_stage, update_stage};
 
 #[path = "contracts_choices.rs"]
 mod contracts_choices;

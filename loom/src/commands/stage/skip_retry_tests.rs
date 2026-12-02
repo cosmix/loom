@@ -3,9 +3,9 @@
 use tempfile::TempDir;
 
 use super::*;
+use crate::fs::stage_store::create_stage;
 use crate::verify::contracts::store::{attempts_spent, spend_attempt};
 use crate::verify::contracts::test_support::{contract_stage, write_test_freeze};
-use crate::verify::transitions::create_stage;
 
 #[test]
 fn retry_refuses_unknown_assigned_session_without_force() {

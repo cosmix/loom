@@ -1,13 +1,13 @@
 //! Context-ceiling retry, restart, and fresh-heartbeat regressions.
 
 use crate::fs::session_files::save_session;
+use crate::fs::stage_store::create_stage;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::monitor::detection::Detection;
 use crate::orchestrator::monitor::handlers::Handlers;
 use crate::orchestrator::monitor::heartbeat::{write_heartbeat, Heartbeat};
 use crate::orchestrator::monitor::{Monitor, MonitorConfig, MonitorEvent};
-use crate::verify::transitions::create_stage;
 
 fn ceiling_harness() -> (tempfile::TempDir, Handlers) {
     let temp_dir = tempfile::TempDir::new().unwrap();

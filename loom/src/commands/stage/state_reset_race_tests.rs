@@ -2,9 +2,9 @@
 
 use super::{loop_recovery, LiveAgent};
 use crate::fs::session_files::{load_session_exact, save_session};
+use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
-use crate::verify::transitions::{load_stage, save_stage, update_stage};
 use anyhow::Result;
 use std::os::fd::AsRawFd;
 use std::path::Path;
