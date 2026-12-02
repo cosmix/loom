@@ -20,6 +20,8 @@ use anyhow::{bail, Context, Result};
 use crate::context::graph_store::OVERLAY_RELATIVE_DIR;
 use crate::context::store::CACHE_RELATIVE_DIR;
 #[cfg(target_os = "linux")]
+use crate::os_confine::bwrap;
+#[cfg(target_os = "linux")]
 use crate::verify::criteria::{git_dirs, NetworkAccess};
 
 /// Codex home files bound writable on Linux (token refresh rewrites them)
@@ -129,45 +131,40 @@ fn regular_file(dir: &Path, name: &str) -> Result<Option<PathBuf>> {
     Ok(entry(&path)?.filter(Metadata::is_file).map(|_| path))
 }
 
-#[cfg(target_os = "linux")]
-fn bind(command: &mut Command, flag: &str, path: &Path) {
-    command.arg(flag).arg(path).arg(path);
-}
-
 /// The writable worktree `w`, its read-only `.loom` (state root hidden),
 /// `.git`, `.codex` and (with `claude`) `.claude`, its Git metadata and the
 /// map stores. A symlinked `.loom`, `.git`, `.codex` or `.claude` is refused.
 #[cfg(target_os = "linux")]
 pub(super) fn worktree(command: &mut Command, w: &Path, claude: bool) -> Result<()> {
-    bind(command, "--bind", w);
+    bwrap::bind(command, w);
     let loom = w.join(".loom");
     if let Some(metadata) = entry(&loom)? {
-        bind(command, "--ro-bind", &loom);
+        bwrap::ro_bind(command, &loom);
         if metadata.is_dir() {
             hide_state_root(command, w, &loom.join("work"))?;
         }
     }
     let git = w.join(".git");
     if entry(&git)?.is_some() {
-        bind(command, "--ro-bind", &git);
+        bwrap::ro_bind(command, &git);
     }
     if claude {
         let claude = w.join(".claude");
         require_dir(&claude)?;
-        bind(command, "--ro-bind", &claude);
+        bwrap::ro_bind(command, &claude);
     }
     // Read-only, so no worker plants project Codex configuration for the next one.
     let codex = w.join(".codex");
     if entry(&codex)?.is_some() {
         require_dir(&codex)?;
-        bind(command, "--ro-bind", &codex);
+        bwrap::ro_bind(command, &codex);
     }
     let git_roots = git_dirs(w, NetworkAccess::Denied).map(|dirs| dirs.roots);
     for root in git_roots.unwrap_or_default() {
-        bind(command, "--ro-bind", &root);
+        bwrap::ro_bind(command, &root);
     }
     for root in map_store_roots(w) {
-        bind(command, "--ro-bind", &root);
+        bwrap::ro_bind(command, &root);
     }
     Ok(())
 }
@@ -226,17 +223,17 @@ pub(super) fn codex_home(
         .arg("--tmpfs")
         .arg(home);
     hide_system_config(command, Path::new(SYSTEM_CODEX_CONFIG))?;
-    bind(command, "--bind", &sessions);
+    bwrap::bind(command, &sessions);
     for name in AUTH_FILES {
         if let Some(path) = regular_file(home, name)? {
-            bind(command, "--bind", &path);
+            bwrap::bind(command, &path);
         }
     }
     if let Some(agents) = regular_file(home, "AGENTS.md")? {
-        bind(command, "--ro-bind", &agents);
+        bwrap::ro_bind(command, &agents);
     }
     if let Some(root) = package_root {
-        bind(command, "--ro-bind", root);
+        bwrap::ro_bind(command, root);
     }
     Ok(())
 }

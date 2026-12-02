@@ -7,8 +7,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::super::seatbelt_profile::{profile, profile_with, quote, HostFiles};
+use super::super::seatbelt_profile::{profile, profile_with, HostFiles};
 use super::{at, scratch};
+use crate::os_confine::seatbelt::quote;
 
 fn write(path: &Path) {
     fs::create_dir_all(path.parent().expect("a parent")).expect("a fixture directory");

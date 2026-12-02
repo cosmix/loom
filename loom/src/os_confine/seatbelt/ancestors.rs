@@ -40,12 +40,11 @@
 //! listings precede the file denies, which keep winning for those files.
 //!
 //! The native worker's Seatbelt profile
-//! (`native_worker::boundary::seatbelt_profile`) lists the same ancestors; it
-//! reaches this module as `crate::verify::criteria::ancestors`.
+//! (`native_worker::boundary::seatbelt_profile`) lists the same ancestors.
 
 use std::path::{Path, PathBuf};
 
-use crate::native_worker::boundary::seatbelt_profile::quote_checked;
+use super::{quote_checked, spellings};
 
 /// Files Cargo looks for in every directory above its package; they are hidden.
 const HIDDEN_ABOVE: [&str; 2] = ["Cargo.toml", ".cargo/config.toml"];
@@ -105,11 +104,11 @@ pub(crate) fn rules_above(tree: &Path, readable: &[PathBuf]) -> anyhow::Result<S
 }
 
 /// Seatbelt rules denying every operation that reads `hidden`, metadata and
-/// existence included, under each of [`seatbelt_spellings`]; they must follow
+/// existence included, under each of `spellings`; they must follow
 /// the global metadata allowance.
 pub(crate) fn seatbelt_rules(hidden: &[PathBuf], quote: impl Fn(&Path) -> String) -> String {
     let mut rules = String::new();
-    for path in hidden.iter().flat_map(|path| seatbelt_spellings(path)) {
+    for path in hidden.iter().flat_map(|path| spellings(path)) {
         let path = quote(&path);
         rules.push_str(&format!(
             "(deny file-read* (literal {path}))\
@@ -120,10 +119,10 @@ pub(crate) fn seatbelt_rules(hidden: &[PathBuf], quote: impl Fn(&Path) -> String
 }
 
 /// Seatbelt rules letting a command read each of `files` by `literal` path,
-/// under each of [`seatbelt_spellings`].
+/// under each of `spellings`.
 pub(crate) fn read_rules(files: &[PathBuf], quote: impl Fn(&Path) -> String) -> String {
     let mut rules = String::new();
-    for path in files.iter().flat_map(|path| seatbelt_spellings(path)) {
+    for path in files.iter().flat_map(|path| spellings(path)) {
         rules.push_str(&format!("(allow file-read* (literal {}))", quote(&path)));
     }
     rules
@@ -139,38 +138,13 @@ pub(crate) fn listed_above(tree: &Path) -> Vec<PathBuf> {
 }
 
 /// Seatbelt rules letting a command list each of `dirs`, under each of
-/// [`seatbelt_spellings`], and read none of the files in them.
+/// `spellings`, and read none of the files in them.
 pub(crate) fn listing_rules(dirs: &[PathBuf], quote: impl Fn(&Path) -> String) -> String {
     let mut rules = String::new();
-    for dir in dirs.iter().flat_map(|dir| seatbelt_spellings(dir)) {
+    for dir in dirs.iter().flat_map(|dir| spellings(dir)) {
         rules.push_str(&format!("(allow file-read* (literal {}))", quote(&dir)));
     }
     rules
-}
-
-/// `path`, then the other forms Seatbelt might match it under: without the
-/// `/private` prefix of a root symlink (`/var`, `/tmp`, `/etc`), and below
-/// `/System/Volumes/Data`, the data volume that firmlinks `/private`, `/Users`
-/// and the other writable roots resolve to. The kernel reports the canonical
-/// form, which is `path` itself; the others cost one rule each and cover a
-/// release that reports another. Revisit when the macOS probe in
-/// `confine_seatbelt_tests.rs` shows which form the kernel matches.
-pub(crate) fn seatbelt_spellings(path: &Path) -> Vec<PathBuf> {
-    let mut spellings = vec![path.to_path_buf()];
-    if let Ok(rest) = path.strip_prefix("/private") {
-        if ["var", "tmp", "etc"]
-            .iter()
-            .any(|root| rest.starts_with(root))
-        {
-            spellings.push(Path::new("/").join(rest));
-        }
-    }
-    if !path.starts_with("/System/Volumes") {
-        if let Ok(rest) = path.strip_prefix("/") {
-            spellings.push(Path::new("/System/Volumes/Data").join(rest));
-        }
-    }
-    spellings
 }
 
 #[cfg(test)]
@@ -240,7 +214,8 @@ mod tests {
             rules,
             "(allow file-read* (literal </private/var/r/package.json>))\
              (allow file-read* (literal </var/r/package.json>))\
-             (allow file-read* (literal </System/Volumes/Data/private/var/r/package.json>))"
+             (allow file-read* (literal </System/Volumes/Data/private/var/r/package.json>))\
+             (allow file-read* (literal </System/Volumes/Data/var/r/package.json>))"
         );
         assert!(!rules.contains("subpath"));
     }
@@ -307,20 +282,22 @@ mod tests {
             rules,
             "(allow file-read* (literal </private/var/t>))\
              (allow file-read* (literal </var/t>))\
-             (allow file-read* (literal </System/Volumes/Data/private/var/t>))"
+             (allow file-read* (literal </System/Volumes/Data/private/var/t>))\
+             (allow file-read* (literal </System/Volumes/Data/var/t>))"
         );
         assert!(listed_above(Path::new("/tree")).is_empty());
     }
 
     #[test]
     fn a_private_root_path_is_also_spelled_through_its_symlink_and_the_data_volume() {
-        let spell = |path: &str| seatbelt_spellings(Path::new(path));
+        let spell = |path: &str| spellings(Path::new(path));
         assert_eq!(
             spell("/private/var/folders/x/Cargo.toml"),
             [
                 PathBuf::from("/private/var/folders/x/Cargo.toml"),
                 PathBuf::from("/var/folders/x/Cargo.toml"),
                 PathBuf::from("/System/Volumes/Data/private/var/folders/x/Cargo.toml"),
+                PathBuf::from("/System/Volumes/Data/var/folders/x/Cargo.toml"),
             ]
         );
         assert_eq!(

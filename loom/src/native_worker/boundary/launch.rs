@@ -10,8 +10,8 @@ use anyhow::{anyhow, Context, Result};
 
 pub(super) use super::stderr_tail;
 use super::{keep_scratch_unless_released, kill_namespace, Quiescence, SpawnedBoundary};
+use crate::os_confine::scratch::CargoScratch;
 use crate::process::{spawn_retrying_text_busy, OwnedProcess};
-use crate::verify::criteria::CargoScratch;
 
 /// How long bubblewrap may take to report its namespace.
 const INFO_TIMEOUT: Duration = Duration::from_secs(5);

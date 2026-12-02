@@ -9,15 +9,15 @@ use std::process::Command;
 use crate::stage_cache::base_checkout::BASE_CHECKOUT_PARENTS;
 use crate::stage_cache::StageCache;
 
-use super::{ancestors, protected, read_roots_beside, writable_roots, CargoScratch};
-use super::{environment_path, Grants, NetworkAccess};
+use super::{protected, writable_roots, CargoScratch, Grants, NetworkAccess};
+use crate::os_confine::roots::{self, environment_path, ReadRoots};
 
-use super::seatbelt_files::{git_config_rules, hidden_rules, host_cargo_home_rules};
+use crate::os_confine::seatbelt::files::{git_config_rules, hidden_rules, host_cargo_home_rules};
 // SBPL quoting is shared with the native worker's macOS boundary; it
 // refuses a control character (see its docs for why).
-use crate::native_worker::boundary::seatbelt_profile::quote;
 #[cfg(target_os = "macos")]
-use crate::native_worker::boundary::seatbelt_profile::quote_checked;
+use crate::os_confine::seatbelt::quote_checked;
+use crate::os_confine::seatbelt::{self, ancestors, quote};
 
 /// Maven files that never reach a confined command: the user's settings, which
 /// can hold repository credentials, and the JDK toolchains file that
@@ -35,13 +35,15 @@ fn seatbelt_path_rules(
 ) -> Result<String> {
     let mut profile = String::new();
     let writable = writable_roots(tree, scratch, grants);
-    let read_only = read_roots_beside(original, &writable, grants.seed_env().as_ref());
+    let environment = roots::command_environment(original);
+    let read_only = ReadRoots::beside(&environment, &writable, grants.seed_env().as_ref());
     let readable = writable.iter().map(|path| path.to_path_buf());
     let git_roots = grants
         .git
         .into_iter()
         .flat_map(|git| git.roots.iter().cloned());
     let readable: Vec<PathBuf> = read_only
+        .roots()
         .iter()
         .cloned()
         .chain(readable)
@@ -49,21 +51,15 @@ fn seatbelt_path_rules(
         .map(|root| root.canonicalize().unwrap_or(root))
         .collect();
     for root in &readable {
-        profile.push_str(&format!("(allow file-read* (subpath {}))", quote(root)?));
+        let root = std::slice::from_ref(root);
+        profile.push_str(&seatbelt::rule("allow file-read*", "subpath", root)?);
     }
-    let writable = writable
-        .into_iter()
-        .map(quote)
-        .collect::<Result<Vec<_>>>()?;
-    profile.push_str(&format!(
-        "(allow file-write* (subpath {}))(allow file-write-data (literal \"/dev/null\"))",
-        writable.join(")(subpath ")
-    ));
-    for root in read_only.iter().filter(|p| *p != Path::new("/dev")) {
-        profile.push_str(&format!(
-            "(deny file-write* (subpath {}))",
-            quote(&root.canonicalize()?)?
-        ));
+    let writable: Vec<PathBuf> = writable.into_iter().map(Path::to_path_buf).collect();
+    profile.push_str(&seatbelt::rule("allow file-write*", "subpath", &writable)?);
+    profile.push_str("(allow file-write-data (literal \"/dev/null\"))");
+    for root in read_only.roots().iter().filter(|p| *p != Path::new("/dev")) {
+        let root = [root.canonicalize()?];
+        profile.push_str(&seatbelt::rule("deny file-write*", "subpath", &root)?);
     }
     profile.push_str(&named_rules(original, tree, scratch, grants, &readable)?);
     Ok(profile)
@@ -142,13 +138,13 @@ fn host_cargo_home(_: &CargoScratch) -> Option<&Path> {
 /// notification and failed with `Operation not permitted` without it.
 /// Seatbelt matches a socket's resolved path, so a symlink planted in
 /// `TMPDIR` does not reach a host socket, and the profile refuses hard links
-/// (`a_tmpdir_symlink_does_not_reach_a_host_socket`). Of the
-/// [`ancestors::seatbelt_spellings`], only those holding the scratch path
-/// as written are named, so `containment_policy_revision` can replace it.
+/// (`a_tmpdir_symlink_does_not_reach_a_host_socket`). Of the scratch's
+/// `seatbelt::spellings`, only those holding the scratch path as written are
+/// named, so `containment_policy_revision` can replace them.
 fn scratch_socket_rule(scratch: &Path) -> Result<String> {
     let written = scratch.to_string_lossy();
     let mut rules = String::new();
-    for spelling in ancestors::seatbelt_spellings(scratch) {
+    for spelling in seatbelt::spellings(scratch) {
         if !spelling.to_string_lossy().contains(written.as_ref()) {
             continue;
         }
@@ -199,7 +195,7 @@ fn provision_network_rules(grants: &Grants<'_>) -> Result<String> {
     for base in bases {
         let canonical = base.canonicalize().ok().filter(|path| *path != base);
         for spelling in std::iter::once(base).chain(canonical) {
-            for path in ancestors::seatbelt_spellings(&spelling) {
+            for path in seatbelt::spellings(&spelling) {
                 let prefix = regex_prefix(&path)?;
                 rules.push_str(&format!(
                     "(deny network-outbound (remote unix-socket (path-regex #\"{prefix}\")))"

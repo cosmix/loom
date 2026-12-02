@@ -1,11 +1,11 @@
 //! OS boundary for host verification. Only the working tree, private scratch and
-//! the command's Cargo home (see `confine_scratch.rs`) are writable, plus a
+//! the command's Cargo home (see `os_confine::scratch`) are writable, plus a
 //! private /tmp and /var/tmp under bubblewrap; runtime and compiler
 //! installation directories and a linked worktree's Git metadata
 //! (`confine_git.rs`) are readable. Verification denies network access, bar
 //! this host's loopback for a stage that sets `allow_local_binding`;
 //! plan-approved provisioning can fetch dependencies. Warm uv and Bun caches are
-//! read-only lowers beneath each command's private cache (`confine_scratch.rs`).
+//! read-only lowers beneath each command's private cache (`os_confine::scratch`).
 //! A missing or unusable OS facility fails before executing repository code.
 //! A command may start below its working tree's root (a package of a monorepo);
 //! the whole tree stays visible so sibling packages and shared stores resolve.
@@ -16,40 +16,26 @@ use anyhow::{Context, Result};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
-#[cfg(any(test, target_os = "linux"))]
+#[cfg(test)]
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+#[cfg(target_os = "linux")]
+use crate::os_confine::bwrap;
+use crate::os_confine::env;
+#[cfg(target_os = "linux")]
+use crate::os_confine::roots::{self, ReadRoots};
+use crate::os_confine::scratch::CargoScratch;
 use crate::stage_cache::{go_proxy, host_env_from_process, Consumer, StageCache};
 
 use crate::verify::criteria::MemoryJournals;
 
-pub(super) use super::scratch::CargoScratch;
-
 #[path = "confine_git.rs"]
 pub(super) mod git_roots;
-
-#[path = "confine_read_roots.rs"]
-mod roots;
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
-pub(crate) use roots::read_roots;
-use roots::read_roots_beside;
-pub(crate) use roots::{cargo_home, environment_path};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[path = "confine_protected.rs"]
 pub(in crate::verify::criteria) mod protected;
-
-#[cfg(target_os = "macos")]
-#[path = "confine_developer_tools.rs"]
-mod developer_tools;
-
-// Not cfg-gated: the native boundary's Seatbelt profile renders on every host
-// and shares these rules and the single-file rules below.
-#[path = "confine_ancestors.rs"]
-pub(crate) mod ancestors;
-#[path = "confine_seatbelt_files.rs"]
-pub(crate) mod seatbelt_files;
 
 // Linux test builds render the profile for its policy contracts.
 #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
@@ -195,15 +181,15 @@ fn apply_environment(
         let cache = cache.clone().with_socket_dir(scratch.sccache_socket_dir());
         command.envs(cache.environment(Consumer::HostJob, tree, &host, None));
     }
-    command.env("GIT_CONFIG_GLOBAL", "/dev/null");
-    if cfg!(target_os = "linux") {
-        // Bubblewrap mounts a private /tmp, so temporary files need no scratch
-        // path; inside a session that path lies under the harness's own
-        // /tmp/claude-<uid>, which tests and hooks treat specially.
-        for key in ["TMPDIR", "TMP", "TEMP"] {
-            command.env(key, "/tmp");
-        }
-    }
+    // Bubblewrap mounts a private /tmp, so temporary files need no scratch
+    // path there; inside a session that path lies under the harness's own
+    // /tmp/claude-<uid>, which tests and hooks treat specially.
+    let tmp = if cfg!(target_os = "linux") {
+        Path::new("/tmp")
+    } else {
+        scratch.path()
+    };
+    command.envs(env::fixed_tool_env(tmp));
 }
 
 /// The working tree, the command's scratch, and its Cargo home when that is a
@@ -231,23 +217,21 @@ fn platform_command(
     network: NetworkAccess,
     grants: &Grants<'_>,
 ) -> Result<Command> {
-    let mut command = bubblewrap(network, None)?;
+    let mut command = bwrap::base(network == NetworkAccess::Provision, None)?;
     let writable = writable_roots(tree, scratch, grants);
     for root in &writable {
-        command.arg("--bind").arg(root).arg(root);
+        bwrap::bind(&mut command, root);
     }
     command.arg("--chdir").arg(cwd);
-    bind_roots(
-        &mut command,
-        read_roots_beside(original, &writable, grants.seed_env().as_ref()),
-        scratch,
-    );
+    let environment = roots::command_environment(original);
+    let read_roots = ReadRoots::beside(&environment, &writable, grants.seed_env().as_ref());
+    bwrap::bind_read_roots(&mut command, read_roots.roots(), scratch.cargo_mount());
     for (source, upper, work, target) in scratch.cache_overlays() {
         command.arg("--overlay-src").arg(source);
         command.arg("--overlay").arg(upper).arg(work).arg(target);
     }
     for root in grants.git.into_iter().flat_map(|git| &git.roots) {
-        command.arg("--ro-bind").arg(root).arg(root);
+        bwrap::ro_bind(&mut command, root);
     }
     protected::bind(&mut command, &protected::protected(tree));
     if let Some(journals) = grants.memory_journals {
@@ -258,65 +242,8 @@ fn platform_command(
     // tree's parents; left writable, writes outside the working tree and the
     // private temporary directories would succeed privately instead of failing
     // as the Seatbelt profile makes them.
-    // The remount is not recursive: the binds above keep their own modes.
-    command.args(["--remount-ro", "/"]);
-    command.arg("--").arg(program).args(original.get_args());
+    bwrap::finish(&mut command, program, original.get_args());
     Ok(command)
-}
-
-/// The launcher with its namespaces and private system mounts, before any bind.
-/// `tmpfs_bytes` bounds `/tmp` and `/var/tmp` (bubblewrap 0.10 or later);
-/// `None` leaves each the kernel default, half of RAM.
-#[cfg(target_os = "linux")]
-pub(crate) fn bubblewrap(network: NetworkAccess, tmpfs_bytes: Option<[u64; 2]>) -> Result<Command> {
-    let launcher =
-        which::which("bwrap").context("confined verification requires bubblewrap (bwrap)")?;
-    let mut command = Command::new(launcher);
-    command.args(["--die-with-parent", "--unshare-all", "--new-session"]);
-    command.args(["--proc", "/proc", "--dev", "/dev"]);
-    // Private temporary directories, mounted before any bind so a tree or
-    // scratch below them is mounted on top instead of hidden.
-    for (index, dir) in ["/tmp", "/var/tmp"].into_iter().enumerate() {
-        if let Some(bytes) = tmpfs_bytes {
-            command.arg("--size").arg(bytes[index].to_string());
-        }
-        command.args(["--tmpfs", dir]);
-    }
-    if network == NetworkAccess::Provision {
-        command.arg("--share-net");
-    }
-    Ok(command)
-}
-
-/// Read-only installation roots, and the private Cargo home when it is mounted.
-/// Cargo's sources go read-only over that home, so they bind after it, and the
-/// home binds after every other root in case one contains it.
-#[cfg(target_os = "linux")]
-pub(crate) fn bind_read_roots(command: &mut Command, original: &Command, scratch: &CargoScratch) {
-    bind_roots(command, read_roots(original), scratch);
-}
-
-/// [`bind_read_roots`] over `read_roots`, already chosen.
-#[cfg(target_os = "linux")]
-fn bind_roots(command: &mut Command, read_roots: Vec<PathBuf>, scratch: &CargoScratch) {
-    let mount = scratch.cargo_mount();
-    let (cargo_roots, roots): (Vec<_>, Vec<_>) = read_roots
-        .into_iter()
-        .filter(|p| p != Path::new("/dev"))
-        .partition(|root| {
-            mount
-                .as_ref()
-                .is_some_and(|(_, home)| root.starts_with(home))
-        });
-    for root in roots {
-        command.arg("--ro-bind").arg(&root).arg(&root);
-    }
-    if let Some((private, home)) = &mount {
-        command.arg("--bind").arg(private).arg(home);
-    }
-    for root in cargo_roots {
-        command.arg("--ro-bind").arg(&root).arg(&root);
-    }
 }
 
 /// /etc can contain a resolver symlink into /run, which stays hidden. Expose
@@ -329,9 +256,7 @@ fn bind_resolver_target(command: &mut Command, resolver: &Path) -> Result<()> {
         return Ok(());
     }
     match resolver.canonicalize() {
-        Ok(target) => {
-            command.arg("--ro-bind").arg(&target).arg(&target);
-        }
+        Ok(target) => bwrap::ro_bind(command, &target),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error).context("resolve the DNS configuration"),
     }
@@ -380,5 +305,5 @@ mod cargo_home_tests;
 mod stage_cache_tests;
 
 #[cfg(all(test, target_os = "linux"))]
-#[path = "confine_scratch/warm_cache_tests.rs"]
+#[path = "confine_warm_cache_tests.rs"]
 mod warm_cache_tests;

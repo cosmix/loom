@@ -171,6 +171,24 @@ fn private_scratch_does_not_change_acceptance_cache_identity() {
     );
 }
 
+/// The Seatbelt profile names the scratch in every spelling; on macOS a
+/// `/private/var` scratch also appears as `/var/...` and below the data volume.
+#[test]
+fn every_scratch_spelling_leaves_the_policy_revision() {
+    use crate::os_confine::seatbelt::{quote, spellings};
+    use crate::verify::criteria::confine::without_scratch;
+    let scratch = Path::new("/private/var/x/.loom-command-a");
+    let quoted: Vec<String> = spellings(scratch)
+        .iter()
+        .map(|spelling| quote(spelling).unwrap())
+        .collect();
+    let revision = without_scratch(quoted.concat(), scratch);
+    assert!(
+        !revision.contains(".loom-command-a"),
+        "a scratch spelling survived: {revision}"
+    );
+}
+
 /// The tool `test_name` exercises: `variable`'s path when set, else `name` on
 /// PATH. A tool on neither is a plain skip even under
 /// `LOOM_TEST_REQUIRE_SANDBOX_FREE=1`, which demands a working sandbox, not

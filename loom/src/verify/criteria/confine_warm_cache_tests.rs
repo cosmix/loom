@@ -309,5 +309,5 @@ fn uv_resolves_a_dependency_only_in_the_warm_host_cache_offline() {
     );
 }
 
-#[path = "warm_cache_bun_tests.rs"]
+#[path = "confine_warm_cache_bun_tests.rs"]
 mod bun;

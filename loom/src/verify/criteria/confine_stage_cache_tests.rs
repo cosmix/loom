@@ -12,6 +12,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::models::stage::CommandConfinement;
+use crate::os_confine::roots::{self, ReadRoots};
 use crate::process::sandbox_probe::skip_unless;
 use crate::stage_cache::{DeveloperTools, StageCache};
 use crate::verify::criteria::{
@@ -80,13 +81,19 @@ fn host_roots_overlapping_a_writable_root_are_left_out() {
     let path = std::env::join_paths([&inside, &home.join("src"), &beside]).unwrap();
     let mut command = Command::new("/bin/sh");
     command.env("HOME", &home).env("PATH", path);
-    let roots = super::read_roots_beside(&command, &[tree.as_path()], None);
+    let roots = ReadRoots::beside(
+        &roots::command_environment(&command),
+        &[tree.as_path()],
+        None,
+    )
+    .roots()
+    .to_vec();
     assert!(roots.contains(&beside), "{roots:?}");
     for root in &roots {
         let overlaps = root.starts_with(&tree) || tree.starts_with(root);
         assert!(!overlaps, "{root:?} overlaps the tree: {roots:?}");
     }
-    let installation = super::read_roots(&command);
+    let installation = crate::os_confine::roots::read_roots(&command);
     assert!(!installation.contains(&beside), "{installation:?}");
 }
 
@@ -105,7 +112,13 @@ fn a_planted_tree_symlink_grants_no_read_root() {
     std::os::unix::fs::symlink(private.join("2025.pdf"), inside.join("x")).unwrap();
     let mut command = Command::new("/bin/sh");
     command.env("HOME", &home).env("PATH", &inside);
-    let roots = super::read_roots_beside(&command, &[tree.as_path()], None);
+    let roots = ReadRoots::beside(
+        &roots::command_environment(&command),
+        &[tree.as_path()],
+        None,
+    )
+    .roots()
+    .to_vec();
     assert!(
         roots.iter().all(|root| !private.starts_with(root)),
         "{private:?} readable through {roots:?}"
@@ -131,7 +144,13 @@ fn the_loom_executable_directory_is_not_a_toolchain_root() {
         .env("PATH", path)
         .env("LOOM_BIN", &loom);
     let (_t, tree) = temp();
-    let roots = super::read_roots_beside(&command, &[tree.as_path()], None);
+    let roots = ReadRoots::beside(
+        &roots::command_environment(&command),
+        &[tree.as_path()],
+        None,
+    )
+    .roots()
+    .to_vec();
     assert!(roots.contains(&beside), "{roots:?}");
     assert!(roots.contains(&loom), "{roots:?}");
     assert!(!roots.contains(&release), "{roots:?}");
@@ -316,7 +335,13 @@ fn a_relocated_seed_is_readable_and_named_by_the_same_path() {
     let seed_env = grants.seed_env().unwrap();
     let mut command = Command::new("/bin/sh");
     command.env("HOME", &home).env("PATH", "/usr/bin:/bin");
-    let roots = super::read_roots_beside(&command, &[tree.as_path()], Some(&seed_env));
+    let roots = ReadRoots::beside(
+        &roots::command_environment(&command),
+        &[tree.as_path()],
+        Some(&seed_env),
+    )
+    .roots()
+    .to_vec();
     assert!(roots.contains(&seed), "{roots:?}");
     let env = cache.environment(
         crate::stage_cache::Consumer::HostJob,

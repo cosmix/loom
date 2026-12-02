@@ -2,13 +2,13 @@
 //! directories above its worktree listed as the completion profile lists them,
 //! and the Cargo home and per-user Git files its toolchains read
 //! ([`toolchain_file_rules`]). The builders are the completion profile's own
-//! (`verify::criteria::ancestors`, `verify::criteria::seatbelt_files`).
+//! (`os_confine::seatbelt::ancestors`, `os_confine::seatbelt::files`).
 
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
-use crate::verify::criteria::ancestors;
-use crate::verify::criteria::seatbelt_files::{git_config_rules, host_cargo_home_rules};
+use crate::os_confine::seatbelt::ancestors;
+use crate::os_confine::seatbelt::files::{git_config_rules, host_cargo_home_rules};
 
 /// The host directories whose single files the boundary's toolchains read:
 /// the Cargo home its environment names (`CARGO_HOME`, else `$HOME/.cargo`)

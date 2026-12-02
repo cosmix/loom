@@ -269,7 +269,7 @@ fn linked_sources_point_at_the_roots_the_launcher_grants() {
     std::os::unix::fs::symlink(&cargo, &alias).unwrap();
     let (scratch, home, command) = linked_scratch(&alias);
     scratch.populate().unwrap();
-    let roots = super::read_roots(&command);
+    let roots = crate::os_confine::roots::read_roots(&command);
     for name in ["registry", "git"] {
         let target = std::fs::read_link(home.0.join(name)).unwrap();
         assert_eq!(target, alias.join(name));

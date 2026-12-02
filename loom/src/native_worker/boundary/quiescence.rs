@@ -1,5 +1,5 @@
 //! Ownership check after a boundary stopped: no process of the boundary may be
-//! left. On Linux that is its pid namespace (`verify::criteria::pid_namespace`
+//! left. On Linux that is its pid namespace (`os_confine::pid_namespace`
 //! reads the membership); on macOS its session, group, marker and their
 //! descendants (`quiescence_scan`, fed by `process::macos_procs`).
 use super::{Quiescence, SpawnedBoundary};
@@ -95,7 +95,7 @@ fn scan_until_empty(namespace: u64) -> Quiescence {
     use std::time::{Duration, Instant};
     let deadline = Instant::now() + Duration::from_secs(crate::native_worker::ids::REAP_GRACE_SECS);
     loop {
-        let last = match crate::verify::criteria::pid_namespace::members(namespace) {
+        let last = match crate::os_confine::pid_namespace::members(namespace) {
             Ok(members) if members.is_empty() => return Quiescence::Released,
             Ok(members) => {
                 let shown: Vec<String> = members.iter().take(5).map(u32::to_string).collect();

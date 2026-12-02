@@ -12,7 +12,8 @@ use super::mounts::{self, codex_package, SYSTEM_CODEX_CONFIG};
 use super::private_root::PrivateRoot;
 use super::seatbelt_profile::{HostFiles, SeatbeltBoundarySpec};
 use super::BoundarySpec;
-use crate::verify::criteria::{git_dirs, read_roots, NetworkAccess};
+use crate::os_confine::roots::read_roots;
+use crate::verify::criteria::{git_dirs, NetworkAccess};
 
 /// The worktree entries no write may reach: Git metadata, loom state and
 /// agent configuration, which later trusted readers follow.
