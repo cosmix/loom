@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: 0f9db0a4c9cf stub c82c00632c35
+Settled: d1414ec982cc stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -101,7 +101,7 @@ through `loom config`:
 | Orphan period | Optional, 90 days by default. How long none of a feature's owners may sign in before the feature is marked possibly orphaned ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
 | Version pause | Optional, 45 seconds by default. How long nobody may edit a document before the planner makes a version of it ([section 07](section_07.md#when-a-version-is-made)). |
 | Inbox read-item period | Optional, 30 days by default. How long a read inbox item stays listed before it leaves the inbox ([section 08](section_08.md#read-unread-and-how-long-items-stay)). |
-| Claude turns at once | Optional. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
+| Claude turns at once | Optional, 4 by default. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
 | Web fetch rules | Optional. The planner-wide fetch policy and the hosts every session may fetch without asking (below, [Planner settings](#planner-settings)). |
 
 The Claude account or API key is not in this file: the operator supplies it through the
