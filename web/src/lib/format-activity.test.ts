@@ -142,7 +142,6 @@ describe("TUI formatter ports", () => {
   it.each<readonly [StageSummary["session_type"], string | null]>([
     ["contract", "contract writer"],
     ["stage", "stage"],
-    ["baseconflict", "baseconflict"],
     [null, null],
   ])("labels session type %s", (type, label) => {
     expect(sessionTypeLabel(type)).toBe(label);

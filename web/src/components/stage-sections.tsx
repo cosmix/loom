@@ -50,7 +50,7 @@ const HINT = {
   pid: "Process id of the stage's session.",
   alive: "Whether that process is still running.",
   sessionType:
-    "What the session was spawned to do: stage work, a merge, a base-conflict fix, knowledge, adjudication, or writing contract tests.",
+    "What the session was spawned to do: stage work, a merge, knowledge, adjudication, or writing contract tests.",
   contractTesting:
     "The contract writer has frozen its contracts; loom is running them as a host job while the writer waits.",
   exitReason: "Why the outgoing session ended, independently of the stage's workflow status.",
