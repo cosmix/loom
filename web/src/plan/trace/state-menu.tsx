@@ -28,7 +28,8 @@ import "./trace.css";
 /**
  * The button: the caller's glyph and state words, then the chevron while it opens a menu. It is
  * the popover's anchor (no Radix trigger opens the surface), so it must stand inside a `Popover`.
- * `busy` is work the button started: no chevron then, its words say what runs.
+ * `busy` is work the button started: its words say what runs, and the chevron is hidden (kept in
+ * place, so the button does not narrow).
  */
 export function StateMenuButton(
   props: Omit<ComponentProps<"button">, "type" | "ref"> & {
@@ -52,7 +53,14 @@ export function StateMenuButton(
         {...rest}
       >
         {children}
-        {menu && !busy && <ChevronDown className="trace-menu-chevron" aria-hidden="true" />}
+        {/* Hidden, not removed, while busy, so the button keeps its width. */}
+        {menu && (
+          <ChevronDown
+            className="trace-menu-chevron"
+            data-hidden={busy || undefined}
+            aria-hidden="true"
+          />
+        )}
       </button>
     </PopoverPrimitive.Anchor>
   );

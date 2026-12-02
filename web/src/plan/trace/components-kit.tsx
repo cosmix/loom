@@ -14,6 +14,7 @@ import { authoringViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import { traceViewSchema, type TraceDoc, type TraceView } from "@/plan/api/schema-trace";
 import { authoringAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 
+import { SETTLE_QUIET_MS } from "./settle-button";
 import { traceAtom } from "./state";
 
 // The shared harness of the trace components' tests: the trace fixture, a fetch stub that answers
@@ -201,3 +202,7 @@ export const settlePosts = () =>
   kit.calls
     .filter((call) => call.method === "POST" && call.url.pathname === "/api/settle")
     .map((call) => call.url.searchParams);
+
+/** Resolves once the settle button's quiet window (`SETTLE_QUIET_MS`) has passed. */
+export const quietPasses = () =>
+  new Promise((resolve) => setTimeout(resolve, SETTLE_QUIET_MS + 20));

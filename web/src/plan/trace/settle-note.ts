@@ -7,8 +7,8 @@ import { connectionEpochAtom } from "@/plan/state/atoms";
 import { useSettleCommits } from "./settle-commits";
 
 /**
- * The note beside the control about the last written line's commit, which runs after the answer:
- * running, made (for a few seconds), or what went wrong.
+ * Where the last written line's commit stands, which runs after the answer: running and made (for
+ * a moment) are drawn on the settle button, what went wrong as an alert beside it.
  */
 export type CommitNote =
   | { kind: "none" }
@@ -16,8 +16,8 @@ export type CommitNote =
   | { kind: "committed"; commit: string }
   | { kind: "failed"; message: string };
 
-/** How long "Committed <commit>" stays beside the control. */
-export const COMMITTED_NOTE_MS = 5_000;
+/** How long the settle button reads "Committed <commit>" before it returns to its state. */
+export const COMMITTED_NOTE_MS = 2_500;
 /** The note once a reconnect may have dropped the commit's end: frames sent while the socket was
  *  down are not sent again, and a server that restarted dropped its queue. */
 export const LOST_NOTE = "The commit result was lost; check git log.";
@@ -75,22 +75,24 @@ function useLostOnReconnect(waiting: RefObject<Waiting[]>, epoch: number, setNot
   }, [waiting, epoch, setNote]);
 }
 
-/** "Committed <commit>" goes after `COMMITTED_NOTE_MS`. */
-function useFadingCommitted(note: CommitNote, setNote: SetNote) {
+/** "Committed <commit>" goes `COMMITTED_NOTE_MS` after the button can draw it: while `held` (the
+ *  button still works on the write) the time does not start, so the reader sees it in full. */
+function useFadingCommitted(note: CommitNote, setNote: SetNote, held: boolean) {
   useEffect(() => {
-    if (note.kind !== "committed") return;
+    if (note.kind !== "committed" || held) return;
     const timer = setTimeout(() => setNote({ kind: "none" }), COMMITTED_NOTE_MS);
     return () => clearTimeout(timer);
-  }, [note, setNote]);
+  }, [note, setNote, held]);
 }
 
 /**
  * The commit note of the control of the document at `path`: `expect` starts waiting at a press,
  * `started` takes the answer's commit (`cancel` an answer that wrote nothing), and the
  * `settle_commit` of that job, which may beat the answer, ends it. The note follows the last
- * press; an earlier press's commit that ends meanwhile shows only when it went wrong.
+ * press; an earlier press's commit that ends meanwhile shows only when it went wrong. `held` is
+ * true while the button still works on the write, which keeps "Committed <commit>" from fading.
  */
-export function useCommitNote(path: string) {
+export function useCommitNote(path: string, held: boolean) {
   const [note, setNote] = useState<CommitNote>({ kind: "none" });
   const waiting = useRef<Waiting[]>([]);
   const epoch = useAtomValue(connectionEpochAtom);
@@ -110,7 +112,7 @@ export function useCommitNote(path: string) {
     else if (pressing?.job === null) pressing.early.push(outcome);
   });
   useLostOnReconnect(waiting, epoch, setNote);
-  useFadingCommitted(note, setNote);
+  useFadingCommitted(note, setNote, held);
   /** The last press, while its answer has not named its job. */
   const pressing = () => {
     const last = waiting.current.at(-1);
@@ -137,5 +139,7 @@ export function useCommitNote(path: string) {
     const wait = pressing();
     if (wait) forget(wait);
   };
-  return { note, expect, started, cancel };
+  /** Ends "Committed <commit>" early: a press on the button takes it back to its state. */
+  const endCommitted = () => setNote((now) => (now.kind === "committed" ? { kind: "none" } : now));
+  return { note, expect, started, cancel, endCommitted };
 }

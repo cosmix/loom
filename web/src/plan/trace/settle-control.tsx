@@ -4,13 +4,18 @@ import { useId, useRef, useState, type JSX, type RefObject } from "react";
 import type { TraceDoc } from "@/plan/api/schema-trace";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { Popover } from "@/plan/header/popover";
-import { shortSha } from "@/plan/review/changed-since-parts";
 import { authorBlockReasonAtom } from "@/plan/state/atoms";
-import { BusyText } from "@/plan/ui/busy-text";
 
 import { changeTarget, settleWords } from "./doc-model";
 import { docOfPath, shownSettle } from "./model";
 import { SettleConfirm } from "./settle-confirm";
+import {
+  CommitStatus,
+  SettleButton,
+  settleBusy,
+  settleShow,
+  useQuietPresses,
+} from "./settle-button";
 import { LATE_NOTICE, useSettle, type SettlePhase } from "./settle-flow";
 import type { CommitNote } from "./settle-note";
 import { SettleGlyph } from "./settle-glyph";
@@ -18,52 +23,12 @@ import { SettleMenu } from "./settle-menu";
 import { SettleSurface, useNarrow } from "./settle-surface";
 import { ChangesSinceSettled } from "./settled-changes";
 import { useTrace } from "./state";
-import { StateMenuButton } from "./state-menu";
 
 import "./trace.css";
 
 const CONFIRM_TITLE = "Settle with open items?";
 
 type Flow = ReturnType<typeof useSettle>;
-
-/** The one button: its label is the state, and a settled or moved state opens a menu from it. */
-function SettleButton(props: {
-  doc: TraceDoc;
-  buttonRef: RefObject<HTMLButtonElement | null>;
-  reason: string | null;
-  reasonId: string;
-  open: boolean;
-  phase: SettlePhase;
-  onPress: () => void;
-}): JSX.Element {
-  const { doc, buttonRef, reason, reasonId, open, phase, onPress } = props;
-  const words = settleWords(doc.settle, doc.role);
-  const menu = doc.settle !== "draft";
-  const pending = phase.kind === "working" ? (phase.clear ? "Unsettling…" : "Settling…") : null;
-  // The button anchors the confirmation too, which no menu press opens.
-  return (
-    <StateMenuButton
-      buttonRef={buttonRef}
-      className="trace-settle-button"
-      menu={menu}
-      open={open}
-      busy={pending !== null}
-      data-settle={doc.settle}
-      aria-disabled={reason !== null || pending !== null || undefined}
-      aria-describedby={reason !== null ? reasonId : undefined}
-      onClick={onPress}
-    >
-      {pending !== null ? (
-        <BusyText>{pending}</BusyText>
-      ) : (
-        <>
-          <SettleGlyph state={doc.settle} />
-          {words.button}
-        </>
-      )}
-    </StateMenuButton>
-  );
-}
 
 /** The confirmation of an `unresolved` answer, else the menu the button opened. */
 function SettlePanel(props: {
@@ -126,26 +91,12 @@ function useSettleMenu(flow: Flow, button: RefObject<HTMLButtonElement | null>) 
   };
 }
 
-/** The commit note: a quiet status while it runs and for a moment once made, else an alert. */
-function CommitNoteLine({ note }: { note: CommitNote }): JSX.Element | null {
-  if (note.kind === "none") return null;
-  if (note.kind === "failed") {
-    return (
-      <span role="alert" className="trace-settle-note">
-        <Untrusted text={note.message} />
-      </span>
-    );
-  }
-  // One status element for both, so the change of words is announced.
+/** A commit that went wrong, or whose result was lost, as an alert: errors need their text. */
+function CommitAlert({ note }: { note: CommitNote }): JSX.Element | null {
+  if (note.kind !== "failed") return null;
   return (
-    <span role="status" className="trace-settle-note">
-      {note.kind === "pending" ? (
-        "Committing…"
-      ) : (
-        <>
-          Committed <Untrusted text={shortSha(note.commit)} />
-        </>
-      )}
+    <span role="alert" className="trace-settle-note">
+      <Untrusted text={note.message} />
     </span>
   );
 }
@@ -156,7 +107,10 @@ function phaseNotice(phase: SettlePhase): string | null {
   return phase.kind === "late" ? LATE_NOTICE : null;
 }
 
-/** What stands beside the button: why it is disabled, the way to see what changed, the notes. */
+/**
+ * What stands beside the button: why it is disabled, the way to see what changed, an alert, and
+ * the commit's words for assistive technology (the button draws them).
+ */
 function SettleAside(props: {
   feature: string;
   doc: TraceDoc;
@@ -183,7 +137,8 @@ function SettleAside(props: {
           <Untrusted text={notice} />
         </span>
       )}
-      <CommitNoteLine note={flow.note} />
+      <CommitAlert note={flow.note} />
+      <CommitStatus note={flow.note} />
     </>
   );
 }
@@ -197,13 +152,17 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
   const button = useRef<HTMLButtonElement>(null);
   const menu = useSettleMenu(flow, button);
   const confirming = flow.phase.kind === "confirm";
-  const working = flow.phase.kind === "working";
+  const show = settleShow(flow.phase, flow.note);
+  const busy = settleBusy(flow.phase, show);
+  const presses = useQuietPresses(show, busy);
   // The reason line beside the button is for a block; the button's own words say it is working.
   const reason = blocked;
   const press = () => {
-    if (reason !== null || working) return;
-    if (doc.settle === "draft") menu.run(flow.settle);
-    else menu.toggleMenu();
+    if (reason !== null || busy || presses.quiet()) return;
+    flow.endCommitted();
+    if (doc.settle === "draft") return menu.run(flow.settle);
+    if (!menu.open) presses.hush();
+    menu.toggleMenu();
   };
   return (
     <div className="trace-settle-control">
@@ -214,7 +173,8 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
           reason={reason}
           reasonId={reasonId}
           open={menu.open}
-          phase={flow.phase}
+          show={show}
+          busy={busy}
           onPress={press}
         />
         <SettleSurface

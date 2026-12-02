@@ -21,9 +21,11 @@ import {
 } from "./components-kit";
 import { SettleControl } from "./settle-control";
 import { COMMITTED_NOTE_MS, LOST_NOTE, useCommitNote } from "./settle-note";
+import { traceAtom } from "./state";
 
-// The note beside the settle control about the commit, which runs after the settle answers and
-// whose end arrives as a `settle_commit` frame on the plan socket.
+// The commit a settle makes, which runs after the settle answers and whose end arrives as a
+// `settle_commit` frame on the plan socket: the settle button carries it while it runs and for a
+// moment once made, a hidden status announces it, and anything that went wrong is an alert.
 
 beforeEach(resetKit);
 
@@ -74,13 +76,33 @@ async function press(name: string, then?: string) {
   return store;
 }
 
-it("Committing… stands beside the control while the commit runs, then the commit for a moment", async () => {
-  await press("Mark settled");
-  const status = await screen.findByRole("status");
+it("the button reads Committing… while the commit runs, then the commit for a moment", async () => {
+  // The answer names the opened hash and the trace shows the line, so only the commit is left.
+  const saved = {
+    result: "saved",
+    hash: HASH,
+    validation: null,
+    commit: { state: "pending", job: JOB },
+  };
+  kit.settleAnswers = [{ status: 200, body: saved }];
+  const store = await press("Mark settled");
+  patchDoc(S03, { settle: "settled" });
+  act(() => store.set(traceAtom("demo"), { trace: structuredClone(kit.trace), error: null }));
+  const button = await screen.findByRole("button", { name: "Committing…" });
+  expect(button.getAttribute("data-phase")).toBe("committing");
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  // One hidden status announces both, and no note line stands under the control.
+  const status = screen.getByRole("status");
   expect(status.textContent).toBe("Committing…");
+  expect(status.className).toBe("sr-only");
+  expect(document.querySelector(".trace-settle-note")).toBeNull();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     deliver(frame());
+    expect(screen.getByRole("button", { name: "Committed 0a1b2c3" })).toBe(button);
+    expect(button.getAttribute("data-phase")).toBe("committed");
+    expect(button.getAttribute("aria-busy")).toBeNull();
     expect(screen.getByRole("status")).toBe(status);
     expect(status.textContent).toBe("Committed 0a1b2c3");
     await act(async () => {
@@ -89,17 +111,19 @@ it("Committing… stands beside the control while the commit runs, then the comm
   } finally {
     vi.useRealTimers();
   }
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(button.getAttribute("data-phase")).toBeNull();
+  expect(button.textContent).toBe("Settled");
+  expect(status.textContent).toBe("");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("a commit that did not happen says why, from the broadcast", async () => {
   await press("Mark settled");
-  await screen.findByText("Committing…");
+  await screen.findByRole("button", { name: "Committing…" });
   deliver(frame({ state: "not_committed", commit: null, reason: "a merge is in progress" }));
   const notice = await screen.findByRole("alert");
   expect(notice.textContent).toBe("Settled, but not committed: a merge is in progress");
-  expect(screen.queryByText("Committing…")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Committing…" })).toBeNull();
 });
 
 it("an unsettle the server could not commit says so", async () => {
@@ -122,9 +146,10 @@ it("a commit whose hook changed the document says to settle the hook's version",
 
 it("nothing to commit leaves no note", async () => {
   await press("Mark settled");
-  await screen.findByText("Committing…");
+  await screen.findByRole("button", { name: "Committing…" });
   deliver(frame({ state: "unchanged", commit: null }));
-  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  await waitFor(() => expect(screen.getByRole("status").textContent).toBe(""));
+  expect(screen.queryByRole("button", { name: "Committing…" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -136,7 +161,7 @@ it("an end that arrives before the answer is not lost", async () => {
   answer();
   const notice = await screen.findByRole("alert");
   expect(notice.textContent).toBe("Settled, but not committed: a merge is in progress");
-  expect(screen.queryByText("Committing…")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Committing…" })).toBeNull();
 });
 
 it("the end of another job, of another server's job, or of another document, is not this press's", async () => {
@@ -150,7 +175,7 @@ it("the end of another job, of another server's job, or of another document, is 
 
 it("a reconnect while the commit runs says its result was lost, until the end arrives", async () => {
   const store = await press("Mark settled");
-  await screen.findByText("Committing…");
+  await screen.findByRole("button", { name: "Committing…" });
   act(() => store.set(connectionEpochAtom, (epoch) => epoch + 1));
   expect((await screen.findByRole("alert")).textContent).toBe(LOST_NOTE);
   deliver(frame());
@@ -197,7 +222,7 @@ function twoPresses() {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
   );
-  const { result } = renderHook(() => useCommitNote(S03), { wrapper });
+  const { result } = renderHook(() => useCommitNote(S03, false), { wrapper });
   act(() => result.current.expect(false));
   act(() => result.current.started({ state: "pending", job: JOB }));
   act(() => result.current.expect(true));

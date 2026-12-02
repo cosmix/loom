@@ -158,7 +158,7 @@ export function useSettle(feature: string, path: string, hash: string | null, st
   const store = useStore();
   const [phase, setPhase] = useState<SettlePhase>({ kind: "idle" });
   const busy = useRef(false);
-  const commit = useCommitNote(path);
+  const commit = useCommitNote(path, phase.kind === "working");
   const rest = useCallback((next: SettlePhase) => {
     busy.current = false;
     setPhase(next);
@@ -191,6 +191,7 @@ export function useSettle(feature: string, path: string, hash: string | null, st
     settle: () => send({ clear: false, confirm: false }),
     confirm: () => send({ clear: false, confirm: true }),
     unsettle: () => send({ clear: true, confirm: false }),
+    endCommitted: commit.endCommitted,
     // Only a confirmation or notice is dismissed; work in flight runs to its end.
     dismiss: () => setPhase((now) => (now.kind === "working" ? now : { kind: "idle" })),
   };

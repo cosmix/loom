@@ -127,6 +127,18 @@
   border-radius: inherit;
 }
 
+/* The button's pressed nudge (design.css, `translateY(1px)` on :active) would make the button the
+   containing block of its absolute ::after, shrinking the hit area to the verb's own line on the
+   press: a press that starts on the note or the padding then ends outside the button and no click
+   reaches it. The item keeps its whole hit area still and answers the press with its wash. */
+[data-loom-plan] .trace-menu__item .plan-button:active {
+  transform: none;
+}
+
+[data-loom-plan] .trace-menu__item:not(:has([aria-disabled="true"])):active {
+  background: color-mix(in oklch, var(--muted) 85%, var(--foreground));
+}
+
 [data-loom-plan] .trace-menu__item .plan-fine {
   font-size: var(--type-ui);
   line-height: var(--leading-ui);
@@ -265,6 +277,50 @@
   height: 14px;
   margin-inline-start: -2px;
   color: var(--muted-foreground);
+}
+
+/* A busy state button keeps its chevron's room. */
+[data-loom-plan] .plan-button > svg.trace-menu-chevron[data-hidden] {
+  visibility: hidden;
+}
+
+/* The settle button's labels (`settle-button.tsx`): its state, "Settling…", "Unsettling…",
+   "Committing…" and "Committed <sha>", stacked in one cell so the button takes the widest and
+   never changes width; only the active one is seen. */
+[data-loom-plan] .trace-settle-labels {
+  display: inline-grid;
+  gap: inherit;
+}
+
+[data-loom-plan] .trace-settle-label {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: inherit;
+  white-space: nowrap;
+}
+
+[data-loom-plan] .trace-settle-label[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+/* A hidden label's spinner holds its width without turning unseen. */
+[data-loom-plan] .trace-settle-label[aria-hidden="true"] .plan-arrow-spinner {
+  animation: none;
+}
+
+/* An inactive label's words, drawn from `data-words` so they hold the width but stay out of the
+   button's text. */
+[data-loom-plan] .trace-settle-words::before {
+  content: attr(data-words);
+}
+
+[data-loom-plan] .trace-settle-label[data-label="committed"] {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-loom-plan] .trace-settle-label > svg.trace-settle-check {
+  color: var(--tone-completed);
 }
 
 @media (prefers-reduced-motion: reduce) {
