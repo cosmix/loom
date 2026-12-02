@@ -24,10 +24,7 @@ pub enum MatrixVerdict {
 /// Section 5's table, with one change: a `Merge` session may relay `block`,
 /// its way to say it cannot finish the merge. The daemon applies it as a give-up
 /// (stops the resolver, routes the stage to human review with the reason), not
-/// as the stage block a stage session gets. `BaseConflict` follows `Merge`
-/// except that it refuses `block`, `commit`, `check` and `merge-resolved`; for
-/// the last, a base-conflict session resolves the *pre-stage* merge, so
-/// finalizing an unrelated stage merge from inside one would be a forgery.
+/// as the stage block a stage session gets.
 ///
 /// Verification v2 (DESIGN D8) adds the `Contract` session and the
 /// `freeze-contracts` kind. `Contract` follows `Stage` except that it may not
@@ -42,7 +39,7 @@ pub enum MatrixVerdict {
 /// `commit` hands the daemon a session's staged index to commit. The three
 /// sessions that write a branch relay it: `Stage` (its stage branch),
 /// `Knowledge` (the target branch, knowledge prefix only) and `Merge` (the
-/// resolved merge). A contract, judge or base-conflict session never commits.
+/// resolved merge). A contract or judge session never commits.
 ///
 /// `check` runs a stage's gate on the host and changes no stage state. A
 /// `Merge` session relays it to verify its merge, whose criteria cannot run
@@ -68,7 +65,6 @@ fn policy_memory(session: SessionType) -> MatrixVerdict {
         SessionType::Stage
         | SessionType::Knowledge
         | SessionType::Merge
-        | SessionType::BaseConflict
         | SessionType::Contract => MatrixVerdict::Apply,
         SessionType::Adjudication => MatrixVerdict::Refuse,
     }
@@ -80,24 +76,23 @@ fn policy_block(session: SessionType) -> MatrixVerdict {
         | SessionType::Knowledge
         | SessionType::Merge
         | SessionType::Contract => MatrixVerdict::Apply,
-        SessionType::BaseConflict | SessionType::Adjudication => MatrixVerdict::Refuse,
+        SessionType::Adjudication => MatrixVerdict::Refuse,
     }
 }
 
 fn policy_dispute_and_complete(session: SessionType) -> MatrixVerdict {
     match session {
         SessionType::Stage | SessionType::Knowledge => MatrixVerdict::Apply,
-        SessionType::Merge
-        | SessionType::BaseConflict
-        | SessionType::Adjudication
-        | SessionType::Contract => MatrixVerdict::Refuse,
+        SessionType::Merge | SessionType::Adjudication | SessionType::Contract => {
+            MatrixVerdict::Refuse
+        }
     }
 }
 
 fn policy_handoff(session: SessionType) -> MatrixVerdict {
     match session {
         SessionType::Stage | SessionType::Knowledge | SessionType::Contract => MatrixVerdict::Apply,
-        SessionType::Merge | SessionType::BaseConflict => MatrixVerdict::DocumentOnly,
+        SessionType::Merge => MatrixVerdict::DocumentOnly,
         SessionType::Adjudication => MatrixVerdict::Refuse,
     }
 }
@@ -106,7 +101,6 @@ fn policy_merge_resolved(session: SessionType) -> MatrixVerdict {
     match session {
         SessionType::Stage
         | SessionType::Knowledge
-        | SessionType::BaseConflict
         | SessionType::Adjudication
         | SessionType::Contract => MatrixVerdict::Refuse,
         SessionType::Merge => MatrixVerdict::Apply,
@@ -118,7 +112,6 @@ fn policy_verdict(session: SessionType) -> MatrixVerdict {
         SessionType::Stage
         | SessionType::Knowledge
         | SessionType::Merge
-        | SessionType::BaseConflict
         | SessionType::Contract => MatrixVerdict::Refuse,
         SessionType::Adjudication => MatrixVerdict::Apply,
     }
@@ -129,7 +122,6 @@ fn policy_telemetry(session: SessionType) -> MatrixVerdict {
         SessionType::Stage
         | SessionType::Knowledge
         | SessionType::Merge
-        | SessionType::BaseConflict
         | SessionType::Adjudication
         | SessionType::Contract => MatrixVerdict::Apply,
     }
@@ -140,7 +132,6 @@ fn policy_freeze_contracts(session: SessionType) -> MatrixVerdict {
         SessionType::Stage
         | SessionType::Knowledge
         | SessionType::Merge
-        | SessionType::BaseConflict
         | SessionType::Adjudication => MatrixVerdict::Refuse,
         SessionType::Contract => MatrixVerdict::Apply,
     }
@@ -151,7 +142,6 @@ fn policy_file_dispute(session: SessionType) -> MatrixVerdict {
         SessionType::Stage => MatrixVerdict::Apply,
         SessionType::Knowledge
         | SessionType::Merge
-        | SessionType::BaseConflict
         | SessionType::Adjudication
         | SessionType::Contract => MatrixVerdict::Refuse,
     }
@@ -160,9 +150,7 @@ fn policy_file_dispute(session: SessionType) -> MatrixVerdict {
 fn policy_commit(session: SessionType) -> MatrixVerdict {
     match session {
         SessionType::Stage | SessionType::Knowledge | SessionType::Merge => MatrixVerdict::Apply,
-        SessionType::BaseConflict | SessionType::Adjudication | SessionType::Contract => {
-            MatrixVerdict::Refuse
-        }
+        SessionType::Adjudication | SessionType::Contract => MatrixVerdict::Refuse,
     }
 }
 
@@ -172,7 +160,7 @@ fn policy_check(session: SessionType) -> MatrixVerdict {
         | SessionType::Knowledge
         | SessionType::Merge
         | SessionType::Adjudication => MatrixVerdict::Apply,
-        SessionType::BaseConflict | SessionType::Contract => MatrixVerdict::Refuse,
+        SessionType::Contract => MatrixVerdict::Refuse,
     }
 }
 

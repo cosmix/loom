@@ -222,29 +222,15 @@ fn test_append_target_scaffolds_new_topic() {
 }
 
 #[test]
-fn test_append_target_refreshes_index_only_when_hierarchical() {
+fn test_append_target_refreshes_the_index() {
     let temp = TempDir::new().unwrap();
     let knowledge = KnowledgeDir::new(temp.path());
     knowledge.initialize().unwrap();
-
-    let target = KnowledgeTarget::parse("architecture/merge-flow").unwrap();
-
-    // Downgrade to the flat layout a pre-hierarchy project has on disk.
     std::fs::remove_file(knowledge.index_path()).unwrap();
 
-    // Legacy layout: no INDEX.md before or after.
-    assert_eq!(knowledge.layout(), KnowledgeLayout::Legacy);
+    let target = KnowledgeTarget::parse("architecture/merge-flow").unwrap();
     knowledge.append_target(&target, "Body content.").unwrap();
-    assert!(
-        !knowledge.index_path().exists(),
-        "must not create INDEX.md in legacy layout"
-    );
 
-    // Switch to hierarchical layout and append again: INDEX.md must now
-    // be refreshed to mention the topic.
-    knowledge.write_index().unwrap();
-    assert_eq!(knowledge.layout(), KnowledgeLayout::Hierarchical);
-    knowledge.append_target(&target, "More content.").unwrap();
     let index = std::fs::read_to_string(knowledge.index_path()).unwrap();
     assert!(index.contains("architecture/merge-flow.md"));
 }
@@ -259,26 +245,6 @@ fn test_initialize_creates_index_for_fresh_dir() {
     knowledge.initialize().unwrap();
 
     assert!(knowledge.index_path().exists());
-    assert_eq!(knowledge.layout(), KnowledgeLayout::Hierarchical);
-}
-
-#[test]
-fn test_initialize_never_migrates_an_existing_flat_dir() {
-    // The compatibility contract: an existing flat dir must never gain an
-    // INDEX.md behind the user's back, even though initialize() is called on
-    // it repeatedly (e.g. the implicit init inside `loom knowledge update`).
-    let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
-    knowledge.initialize().unwrap();
-    std::fs::remove_file(knowledge.index_path()).unwrap();
-
-    knowledge.initialize().unwrap();
-
-    assert!(
-        !knowledge.index_path().exists(),
-        "initialize() must not migrate an existing flat knowledge dir"
-    );
-    assert_eq!(knowledge.layout(), KnowledgeLayout::Legacy);
 }
 
 /// Exact-output pins for the four splice paths. The tier-1 write path was

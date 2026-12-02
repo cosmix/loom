@@ -582,21 +582,6 @@ pub fn validate(metadata: &LoomMetadata) -> Result<(), Vec<ValidationError>> {
             Some(&stage.id),
             &mut errors,
         );
-
-        // `removed_context_budget` is a trap field on `StageDefinition`: it
-        // only ever deserializes when a plan still writes the old
-        // `context_budget:` key, which `context_ceiling_tokens` replaced.
-        if let Some(removed) = stage.removed_context_budget {
-            errors.push(ValidationError {
-                message: format!(
-                    "Stage '{}': `context_budget` ({removed}, a percentage) was replaced by \
-                     `context_ceiling_tokens` (absolute resident tokens, minimum {}). Remove \
-                     `context_budget` and set `context_ceiling_tokens` instead.",
-                    stage.id, MIN_CONTEXT_CEILING_TOKENS
-                ),
-                stage_id: Some(stage.id.clone()),
-            });
-        }
     }
 
     for (stage_id, message) in check_declared_skills(&metadata.loom.stages).errors {

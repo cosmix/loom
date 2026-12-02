@@ -41,12 +41,11 @@ fn check_multiple_daemon_processes(work_dir: &Path) -> Vec<DetectedIssue> {
         .collect()
 }
 
-/// Derive the repository root implied by a resolved `.loom/work` or legacy
-/// `.work` state directory, without doing our own workspace search.
+/// Derive the repository root implied by a resolved `.loom/work` state
+/// directory, without doing our own workspace search.
 ///
-/// Strips a trailing `.loom`/`work` or `.work` path segment; if `work_dir`
-/// ends in neither (an unexpected shape), its immediate parent is used
-/// instead. The result is canonicalized so a repo root reached through a
+/// Strips a trailing `.loom`/`work` path segment; if `work_dir` does not end
+/// in one (an unexpected shape), its immediate parent is used instead. The result is canonicalized so a repo root reached through a
 /// symlink still compares equal to the canonical cwd `process_cwd` reports
 /// for a live daemon; when canonicalization fails (the path does not exist,
 /// e.g. in a unit test), the uncanonicalized candidate is kept so comparison
@@ -55,9 +54,8 @@ fn derive_repo_root(work_dir: &Path) -> PathBuf {
     let is_work_component = |p: &Path| p.file_name() == Some(std::ffi::OsStr::new("work"));
     let is_loom_component = |p: &Path| p.file_name() == Some(std::ffi::OsStr::new(".loom"));
 
-    // `.loom/work` strips both components to reach the repo root; the legacy
-    // `.work` shape and any other, unexpected shape fall back to the
-    // immediate parent.
+    // `.loom/work` strips both components to reach the repo root; any other,
+    // unexpected shape falls back to the immediate parent.
     let candidate =
         if is_work_component(work_dir) && work_dir.parent().is_some_and(is_loom_component) {
             work_dir.parent().and_then(Path::parent)
@@ -290,17 +288,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let repo_root = dir.path().canonicalize().unwrap();
         let work_dir = repo_root.join(".loom").join("work");
-        std::fs::create_dir_all(&work_dir).unwrap();
-
-        assert_eq!(derive_repo_root(&work_dir), repo_root);
-    }
-
-    /// Legacy `.work` strips a single trailing component.
-    #[test]
-    fn derive_repo_root_strips_legacy_work() {
-        let dir = tempfile::tempdir().unwrap();
-        let repo_root = dir.path().canonicalize().unwrap();
-        let work_dir = repo_root.join(".work");
         std::fs::create_dir_all(&work_dir).unwrap();
 
         assert_eq!(derive_repo_root(&work_dir), repo_root);

@@ -14,7 +14,7 @@ fn path(session: &str) -> Result<PathBuf> {
 pub(crate) fn read(work_dir: &Path, session: &str) -> Result<String> {
     let relative = path(session)?;
     let hash = safe_read::read_to_string_bounded(work_dir, &relative, 128).context(
-        "knowledge starting commit unavailable; an operator must identify the trusted pre-session commit and run loom knowledge recover-baseline <stage> <commit>",
+        "knowledge starting commit unavailable: no baseline was recorded when this knowledge session started",
     )?;
     let hash = hash.trim();
     validate_hash(hash)?;
@@ -64,18 +64,4 @@ fn write(work_dir: &Path, session: &str, hash: &str) -> Result<()> {
         tracing::warn!(%error, "could not sync knowledge baseline directory");
     }
     Ok(())
-}
-
-pub(crate) fn recover(work_dir: &Path, repo: &Path, session: &str, hash: &str) -> Result<()> {
-    validate_hash(hash)?;
-    let git = checkout_git(repo)?;
-    let resolved = git.run_checked(&["rev-parse", "--verify", &format!("{hash}^{{commit}}")])?;
-    ensure!(
-        resolved.trim().eq_ignore_ascii_case(hash),
-        "baseline must be a full commit ID"
-    );
-    git.run_checked(&["merge-base", "--is-ancestor", hash, "HEAD"])
-        .context("baseline is not an ancestor of HEAD")?;
-    super::knowledge::check_against(repo, hash)?;
-    write(work_dir, session, hash)
 }

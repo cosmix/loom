@@ -22,7 +22,6 @@ fn all_session_types() -> Vec<SessionType> {
     match SessionType::Stage {
         SessionType::Stage
         | SessionType::Merge
-        | SessionType::BaseConflict
         | SessionType::Knowledge
         | SessionType::Adjudication
         | SessionType::Contract => {}
@@ -30,7 +29,6 @@ fn all_session_types() -> Vec<SessionType> {
     vec![
         SessionType::Stage,
         SessionType::Merge,
-        SessionType::BaseConflict,
         SessionType::Knowledge,
         SessionType::Adjudication,
         SessionType::Contract,

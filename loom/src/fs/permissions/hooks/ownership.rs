@@ -1,14 +1,11 @@
 //! Ownership and reconciliation of individual hook handlers.
+//!
+//! Loom owns scripts in the installed directory and in `~/.claude/hooks/loom/`,
+//! including the `$HOME` and expanded home path spellings.
 
 use serde_json::Value;
 use std::borrow::Cow;
 use std::path::Path;
-
-/// The only scripts Loom ever registered directly under `~/.claude/hooks/`.
-/// Every later hook lives under `hooks/loom/`; a user's own script at the top
-/// level is theirs even when it shares a shipped hook's name. A user's script
-/// with one of these three names cannot be told apart from Loom's old one.
-const LEGACY_TOP_LEVEL_HOOKS: &[&str] = &["commit-guard.sh", "ask-user-pre.sh", "ask-user-post.sh"];
 
 /// The command's first shell word. A single-quoted word may hold spaces and
 /// the `'\X'` spelling `shell_escape` gives an apostrophe or `!`; anything else
@@ -36,6 +33,8 @@ pub(in crate::fs::permissions) fn executable(command: &str) -> Cow<'_, str> {
     }
 }
 
+/// Check whether the executable is in the installed directory or in
+/// `~/.claude/hooks/loom/` spelled with `~`, `$HOME`, or the expanded home path.
 pub(in crate::fs::permissions) fn is_owned(
     command: &str,
     installed: Option<&Path>,
@@ -44,29 +43,15 @@ pub(in crate::fs::permissions) fn is_owned(
     let path = executable(command);
     let installed = installed.map(|dir| format!("{}/", dir.display()));
     let home_dir = home.map(|dir| format!("{}/.claude/hooks/loom/", dir.display()));
-    if [
+    let mut prefixes = [
         Some("~/.claude/hooks/loom/"),
         Some("$HOME/.claude/hooks/loom/"),
         installed.as_deref(),
         home_dir.as_deref(),
     ]
     .into_iter()
-    .flatten()
-    .any(|prefix| path.starts_with(prefix))
-    {
-        return true;
-    }
-    let home_old = home.map(|dir| format!("{}/.claude/hooks/", dir.display()));
-    let legacy = [
-        Some("~/.claude/hooks/"),
-        Some("$HOME/.claude/hooks/"),
-        home_old.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    .filter_map(|prefix| path.strip_prefix(prefix))
-    .any(|name| LEGACY_TOP_LEVEL_HOOKS.contains(&name));
-    legacy
+    .flatten();
+    prefixes.any(|prefix| path.starts_with(prefix))
 }
 
 pub(in crate::fs::permissions) fn remove_owned(

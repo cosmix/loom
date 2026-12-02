@@ -22,7 +22,7 @@
 #      an optional worker brief (neither for loom-codex-forwarder or codex:*);
 #      a loom-code-reviewer spawn also gets the reviewer brief appended last.
 #   6. RECORDS every typed spawn to $LOOM_WORK_DIR/subagents/<stage-id>/spawns.jsonl
-#      (.loom/work, or the legacy .work) for `loom subagents` model reports.
+#      (.loom/work) for `loom subagents` model reports.
 #
 # Input: JSON from stdin - {"tool_name": "Task"|"Agent", "tool_input": {...},
 #        "agent_id": ..., "agent_type": ..., "session_id": ...}

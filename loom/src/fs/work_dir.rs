@@ -96,8 +96,6 @@ pub fn load_config_required(work_dir: &Path) -> Result<Config> {
 const LOOM_DIR: &str = ".loom";
 /// The state root's own name under [`LOOM_DIR`].
 const WORK_DIR: &str = "work";
-/// The pre-move spelling of the state root, directly under the project root.
-const LEGACY_WORK_DIR: &str = ".work";
 /// The state root's subdirectories, created by `WorkDir::load` when missing. `terminal-history`
 /// exists from the start: session capsules deny it, and the sandbox skips a missing deny path.
 #[rustfmt::skip]
@@ -106,28 +104,17 @@ pub const STATE_SUBDIRS: [&str; 11] = [
     "wrappers", "pids", "logs", "terminal-history",
 ];
 
-/// Which on-disk spelling a resolved workspace uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Layout {
-    /// `<repo>/.loom/work` — the current layout.
-    Nested,
-    /// `<repo>/.work` — a workspace created before the move.
-    Legacy,
-}
-
 pub struct WorkDir {
     root: PathBuf,
-    layout: Layout,
 }
 
 impl WorkDir {
     /// Resolve the workspace for `base_path`, picking the root exactly once.
     ///
-    /// Whatever root resolves is the workspace for reads AND writes: a project
-    /// still on `.work/` keeps getting its signals, stages and config writes
-    /// there. Nothing here ever produces a `.work/` that does not already
-    /// exist — the fallback is always the nested layout, so `initialize()` on a
-    /// fresh repo lands at `.loom/work`.
+    /// Whatever root resolves is the workspace for reads AND writes. The only
+    /// state root is `<repo>/.loom/work`; a `.work/` directory is ordinary
+    /// project content and never adopted, so `initialize()` on a fresh repo
+    /// lands at `.loom/work`.
     pub fn new<P: AsRef<Path>>(base_path: P) -> Result<Self> {
         let temp_dir = std::env::temp_dir();
         let temp_root = temp_dir.canonicalize().unwrap_or(temp_dir);
@@ -140,8 +127,8 @@ impl WorkDir {
     fn resolve(base: &Path, temp_root: Option<&Path>) -> Self {
         // `base` itself first, uncanonicalized: callers passing "." (see
         // `commands/status.rs`) get a root relative to it, as they always have.
-        if let Some((root, layout)) = discovery::workspace_at(base) {
-            return Self { root, layout };
+        if let Some(root) = discovery::workspace_at(base) {
+            return Self { root };
         }
 
         // Search upward for a workspace, bounded at the enclosing repository
@@ -152,29 +139,22 @@ impl WorkDir {
         if let Ok(abs) = base.canonicalize() {
             if let Some(repo_root) = discovery::nearest_git_root(&abs) {
                 let floor = temp_root.filter(|t| abs.starts_with(t));
-                if let Some((root, layout)) = discovery::walk_up(&abs, repo_root, floor) {
-                    return Self { root, layout };
+                if let Some(root) = discovery::walk_up(&abs, repo_root, floor) {
+                    return Self { root };
                 }
                 fallback = discovery::fallback_root(&abs, repo_root, floor, fallback);
             }
         }
 
-        if let Some(layout) = discovery::base_names_state_root(base) {
+        if discovery::base_names_state_root(base) {
             return Self {
                 root: base.to_path_buf(),
-                layout,
             };
         }
 
         Self {
             root: fallback.join(LOOM_DIR).join(WORK_DIR),
-            layout: Layout::Nested,
         }
-    }
-
-    /// The spelling of the resolved state root.
-    pub fn layout(&self) -> Layout {
-        self.layout
     }
 
     pub fn initialize(&self) -> Result<()> {
@@ -182,7 +162,7 @@ impl WorkDir {
             bail!("{} already exists", self.root.display());
         }
 
-        // Recursive: the nested layout's `.loom/` parent may not exist yet.
+        // Recursive: the `.loom/` parent may not exist yet.
         let mut root_builder = fs::DirBuilder::new();
         root_builder.recursive(true).mode(0o700);
         root_builder
@@ -233,9 +213,9 @@ impl WorkDir {
         }
 
         // Initialize knowledge directory with template files.
-        // KnowledgeDir expects the project root, not the state root — the hop
-        // count differs per layout, which is why this goes through
-        // `project_root()` rather than a bare `parent()`.
+        // KnowledgeDir expects the project root, two hops above the state
+        // root, which is why this goes through `project_root()` rather than a
+        // bare `parent()`.
         if let Some(project_root) = self.project_root() {
             let knowledge = KnowledgeDir::new(project_root);
             knowledge.initialize()?;
@@ -375,13 +355,13 @@ Do not manually edit these files unless you know what you're doing.
         &self.root
     }
 
-    /// The project root holding this state directory, layout-aware.
+    /// The project root holding this state directory.
     ///
-    /// Two hops up from `.loom/work`, one from a legacy `.work`. Every caller
-    /// goes through here (or [`Self::project_root`], its alias) so the hop
-    /// count exists in exactly one place.
+    /// Two hops up from `.loom/work`. Every caller goes through here (or
+    /// [`Self::project_root`], its alias) so the hop count exists in exactly
+    /// one place.
     pub fn repo_root(&self) -> Option<&Path> {
-        discovery::repo_root_of(&self.root, self.layout)
+        discovery::repo_root_of(&self.root)
     }
 
     /// Get the project root.
@@ -392,12 +372,11 @@ Do not manually edit these files unless you know what you're doing.
     /// Get the main project root by following symlinks.
     ///
     /// In a worktree the state root is a symlink into the main repo's:
-    /// `.loom/work -> ../../../.loom/work`, or `.work -> ../../.work` under the
-    /// legacy layout. This method resolves that symlink to find the true main
-    /// repository root.
+    /// `.loom/work -> ../../../.loom/work`. This method resolves that symlink
+    /// to find the true main repository root.
     ///
-    /// - If the state root is a symlink, follows it and applies the layout's
-    ///   hop count to the resolved path.
+    /// - If the state root is a symlink, follows it and applies the state
+    ///   root's hop count to the resolved path.
     /// - Otherwise returns the regular project root (same as `project_root()`).
     pub fn main_project_root(&self) -> Option<PathBuf> {
         if self.root.is_symlink() {
@@ -413,8 +392,7 @@ Do not manually edit these files unless you know what you're doing.
 
                 // Canonicalize to get the absolute path
                 if let Ok(canonical) = resolved.canonicalize() {
-                    return discovery::repo_root_of(&canonical, self.layout)
-                        .map(|p| p.to_path_buf());
+                    return discovery::repo_root_of(&canonical).map(|p| p.to_path_buf());
                 }
             }
             None

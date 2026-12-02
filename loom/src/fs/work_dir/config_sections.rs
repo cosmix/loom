@@ -263,7 +263,7 @@ pub fn insert_key(
 /// the built-in, when the project's own file does not set it (see
 /// [`read_context_config`]) — so a keyless section
 /// changes nothing. Dropping it once empty is tidiness: it keeps
-/// `.work/config.toml` from accumulating bracket headers that say nothing.
+/// `.loom/work/config.toml` from accumulating bracket headers that say nothing.
 ///
 /// A section still holding another key stays, because it still means
 /// something. An operator may set `subagent_ceiling_tokens` or

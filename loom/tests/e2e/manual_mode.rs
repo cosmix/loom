@@ -209,7 +209,12 @@ fn test_signal_includes_embedded_handoff() {
 
     let handoff_file = "2026-01-07-previous-work";
     let handoff_path = handoffs_dir.join(format!("{handoff_file}.md"));
-    fs::write(&handoff_path, "# Previous work handoff content").unwrap();
+    let handoff = "version: 2
+session_id: session-prev-handoff
+stage_id: stage-with-handoff
+context_tokens: 105000
+";
+    fs::write(&handoff_path, handoff).unwrap();
 
     let session = create_test_session("session-with-handoff", "stage-with-handoff");
     let stage = create_test_stage(
@@ -233,9 +238,9 @@ fn test_signal_includes_embedded_handoff() {
     let signal_path = work_dir.join("signals").join("session-with-handoff.md");
     let content = fs::read_to_string(&signal_path).unwrap();
 
-    // Handoff content should be embedded directly in the signal
+    // The signal embeds the structured handoff summary.
     assert!(content.contains("## Previous Session Handoff"));
-    assert!(content.contains("# Previous work handoff content"));
+    assert!(content.contains("session-prev-handoff"));
 }
 
 #[test]

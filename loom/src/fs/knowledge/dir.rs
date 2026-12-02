@@ -5,7 +5,7 @@ use super::index::{self, TopicEntry};
 use super::scaffold;
 use super::splice::{self, SectionEditError, SectionOutcome};
 use super::templates;
-use super::types::{KnowledgeFile, KnowledgeLayout, KnowledgeTarget, INDEX_FILENAME};
+use super::types::{KnowledgeFile, KnowledgeTarget, INDEX_FILENAME};
 use crate::context::schema::LifecycleState;
 use anyhow::{Context, Result};
 use std::fs::{self, OpenOptions};
@@ -74,11 +74,7 @@ impl KnowledgeDir {
 
     /// Initialize the knowledge directory with default files.
     ///
-    /// A directory created here starts **hierarchical**: `INDEX.md` is written
-    /// so new projects get the tiered layout from `loom init` onward. An
-    /// existing directory is never given an index — a flat knowledge dir that
-    /// predates the hierarchy stays flat until the user opts in with `loom
-    /// knowledge sync`.
+    /// Write `INDEX.md` when creating a fresh directory.
     pub fn initialize(&self) -> Result<()> {
         let fresh = !self.root.exists();
         if fresh {
@@ -121,15 +117,6 @@ impl KnowledgeDir {
         let path = self.file_path(file_type);
         fs::read_to_string(&path)
             .with_context(|| format!("Failed to read {}", file_type.filename()))
-    }
-
-    /// Layout of this knowledge directory: `Hierarchical` iff `INDEX.md` exists.
-    pub fn layout(&self) -> KnowledgeLayout {
-        if self.index_path().exists() {
-            KnowledgeLayout::Hierarchical
-        } else {
-            KnowledgeLayout::Legacy
-        }
     }
 
     /// Path to the generated `INDEX.md`.
@@ -185,7 +172,7 @@ impl KnowledgeDir {
         })
         .with_context(|| format!("Failed to append to {}", target.display_name()))?;
 
-        self.refresh_index_if_hierarchical();
+        self.refresh_index();
         Ok(())
     }
 
@@ -231,7 +218,7 @@ impl KnowledgeDir {
             )
         })?;
 
-        self.refresh_index_if_hierarchical();
+        self.refresh_index();
         Ok(outcome.expect("locked_update always invokes its closure"))
     }
 
@@ -286,7 +273,7 @@ impl KnowledgeDir {
             return Err(missing_section(target, heading));
         }
         crate::fs::locking::locked_update(&path, edit)?;
-        self.refresh_index_if_hierarchical();
+        self.refresh_index();
         Ok(())
     }
 
@@ -295,29 +282,18 @@ impl KnowledgeDir {
         index::scan_topics(&self.root)
     }
 
-    /// Regenerate `INDEX.md` when the directory is already hierarchical.
+    /// Regenerate `INDEX.md` and report write failures as warnings.
     ///
-    /// Called AFTER `locked_read_modify_write` has returned and released its
-    /// lock — never from inside that closure or nested within the locked
-    /// call. `write_index` takes the same parent-directory lock a tier-1
-    /// write just held (`INDEX.md` and the tier-1 files share `root`), so
-    /// calling it while that lock is still held would deadlock: `flock` is
-    /// per-open-file-description, so a second exclusive lock request on the
-    /// same directory from this thread blocks forever waiting on the first,
-    /// which never releases because it's waiting on us.
+    /// Call after any locked content write returns. The index shares its
+    /// parent directory with the tier-1 files, so reacquiring that directory's
+    /// exclusive `flock` from inside a write closure would deadlock.
     ///
-    /// A refresh failure is reported but NOT propagated: the content write has
-    /// already committed, so returning an error here would make a successful
-    /// `loom knowledge update` exit non-zero, and an agent's natural response —
-    /// re-running the command — would append the same block twice. The index is
-    /// derived state; the next knowledge write, or `loom knowledge sync`,
-    /// rebuilds it.
-    pub(crate) fn refresh_index_if_hierarchical(&self) {
-        if self.layout() == KnowledgeLayout::Hierarchical {
-            if let Err(e) = self.write_index() {
-                eprintln!("warning: failed to refresh {INDEX_FILENAME}: {e:#}");
-                eprintln!("         the content was written; the next knowledge write, or `loom knowledge sync`, rebuilds the index");
-            }
+    /// Warnings let a committed content write report success and avoid a retry
+    /// that would append the same block twice.
+    pub(crate) fn refresh_index(&self) {
+        if let Err(e) = self.write_index() {
+            eprintln!("warning: failed to refresh {INDEX_FILENAME}: {e:#}");
+            eprintln!("         the content was written; the next knowledge write, or `loom knowledge sync`, rebuilds the index");
         }
     }
 }

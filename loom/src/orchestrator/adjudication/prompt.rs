@@ -103,10 +103,9 @@ impl KindPromptInput<'_> {
     /// with a blank line.
     fn verdict_protocol(&self, schema: &str) -> String {
         let (stage_id, dispute_id) = (&self.stage.id, self.dispute_id);
-        let draft = super::verdict_draft_file(self.work_dir, stage_id, dispute_id);
         let mut s = String::new();
         s.push_str("## Recording your verdict\n\n");
-        s.push_str(&draft_location(dispute_id, &draft));
+        s.push_str(&draft_location(dispute_id));
         s.push_str(
             "1. Write a SINGLE JSON object — no prose, no markdown fences, no comments —\n   to the draft file. Schema:\n\n",
         );
@@ -138,8 +137,7 @@ impl KindPromptInput<'_> {
 /// `plan_path` is the live plan markdown (a criterion briefing quotes the
 /// stage's block as the plan states it). `work_dir` is the
 /// `.loom/work/` root, used to resolve the repository, the stage's worktree
-/// and the draft file the session writes its JSON verdict to before handing
-/// it to `loom stage adjudicate`.
+/// and the evidence stored by other verification steps.
 ///
 /// Total: every source a builder reads degrades to a message in place rather
 /// than failing, because a briefing missing one section is still usable and a
@@ -184,20 +182,11 @@ pub fn build(plan_path: &Path, stage: &Stage, dispute: &DisputeRequest, work_dir
     prompt
 }
 
-/// Where the draft goes. A session started with a scratch directory may write
-/// it nowhere else, and one started without has only the legacy path, so the
-/// briefing names both and the session's own environment picks.
-fn draft_location(dispute_id: u32, verdict_draft: &Path) -> String {
-    let scratch = format!(
-        "$LOOM_SCRATCH_DIR/{}",
-        super::scratch_verdict_file_name(dispute_id)
-    );
+fn draft_location(dispute_id: u32) -> String {
+    let name = super::scratch_verdict_file_name(dispute_id);
     format!(
-        "First find your draft file. Run `printf '%s\\n' \"${{LOOM_SCRATCH_DIR:-}}\"`:\n\n\
-         - it prints a directory: the draft file is `{scratch}` (that directory\n  \
-         joined with the file name), the only place this session may write it;\n\
-         - it prints nothing: the draft file is `{}`.\n\n",
-        verdict_draft.display()
+        "The draft file is `$LOOM_SCRATCH_DIR/{name}`, the only place this session may write it.\n\
+         To print the directory, run `printf '%s\\n' \"${{LOOM_SCRATCH_DIR:-}}\"`.\n\n"
     )
 }
 

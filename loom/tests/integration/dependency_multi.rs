@@ -3,11 +3,10 @@
 //! Tests for: [A, B] → C and A → B, A → C, [B,C] → D patterns
 //!
 //! With progressive merge, multi-dep stages use main as base when all deps
-//! are completed AND merged. Temp merge branches are no longer created.
+//! are completed AND merged.
 
 use serial_test::serial;
 
-use loom::git::branch_exists;
 use loom::git::worktree::{resolve_base_branch, ResolvedBase};
 
 use super::helpers::*;
@@ -55,12 +54,6 @@ fn test_multiple_deps_all_merged_uses_main() {
         "Expected Main, got {result:?}"
     );
     assert_eq!(result.branch_name(), "main");
-
-    // No temp branch should be created
-    assert!(
-        !branch_exists("loom/_base/stage-c", repo_root).expect("Failed to check branch"),
-        "No temp merge branch should be created"
-    );
 
     // Create worktree from main and verify it has both files
     let worktree = create_worktree_isolated("stage-c", repo_root, Some(result.branch_name()))

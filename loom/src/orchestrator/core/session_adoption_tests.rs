@@ -18,10 +18,10 @@ use crate::verify::transitions::{load_stage, save_stage};
 use std::path::Path;
 use tempfile::TempDir;
 
-/// A scratch `.work` directory.
+/// A scratch `.loom/work` directory.
 fn work_dir() -> TempDir {
     let temp = TempDir::new().unwrap();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     std::fs::create_dir_all(&work).unwrap();
     temp
 }
@@ -89,7 +89,7 @@ fn stage_session() -> Session {
 #[test]
 fn a_live_contract_session_is_adopted_for_a_v2_standard_stage() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     queued_stage(&work, StageType::Standard, 2);
     let contract = live_session(&work, Session::new_contract("alpha"));
 
@@ -116,7 +116,7 @@ fn a_live_contract_session_is_adopted_for_a_v2_standard_stage() {
 #[test]
 fn a_live_stage_session_wins_over_a_live_contract_session() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     queued_stage(&work, StageType::Standard, 2);
     let worker = live_session(&work, stage_session());
     live_session(&work, Session::new_contract("alpha"));
@@ -136,7 +136,7 @@ fn a_live_stage_session_wins_over_a_live_contract_session() {
 fn a_contract_session_is_never_adopted_without_a_contract_phase() {
     for (stage_type, plan_version) in [(StageType::Standard, 1), (StageType::Knowledge, 2)] {
         let temp = work_dir();
-        let work = temp.path().join(".work");
+        let work = temp.path().join(".loom/work");
         queued_stage(&work, stage_type, plan_version);
         live_session(&work, Session::new_contract("alpha"));
 
@@ -157,7 +157,7 @@ fn a_contract_session_is_never_adopted_without_a_contract_phase() {
 #[test]
 fn malformed_only_session_inventory_prevents_replacement_spawn() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     queued_stage(&work, StageType::Standard, 1);
     let sessions = work.join("sessions");
     std::fs::create_dir_all(&sessions).unwrap();
@@ -191,7 +191,7 @@ fn start_stage_leaves_a_stage_whose_file_is_not_startable_alone() {
         StageStatus::NeedsHandoff,
     ] {
         let temp = work_dir();
-        let work = temp.path().join(".work");
+        let work = temp.path().join(".loom/work");
         let worker = live_session(&work, stage_session());
         stage_in(&work, status.clone(), Some(worker.id.as_str()));
 
@@ -223,7 +223,7 @@ fn start_stage_leaves_a_stage_whose_file_is_not_startable_alone() {
 #[test]
 fn start_stage_adopts_a_live_worker_once_a_waiting_stage_is_queued() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     let worker = live_session(&work, stage_session());
     stage_in(&work, StageStatus::WaitingForDeps, None);
 

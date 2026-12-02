@@ -21,7 +21,7 @@ pub enum MergeState {
     Conflict,
     /// Stage branch is missing (deleted without being marked as merged)
     BranchMissing,
-    /// Cannot determine merge state (no completed_commit - legacy stage)
+    /// Cannot determine the merge state: no verifiable completed_commit
     Unknown,
 }
 

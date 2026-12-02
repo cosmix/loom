@@ -65,7 +65,6 @@ fn every_kind_exports_the_host_env_it_is_given() {
         SessionType::Stage,
         SessionType::Knowledge,
         SessionType::Merge,
-        SessionType::BaseConflict,
         SessionType::Adjudication,
     ] {
         let script = wrapper_script_with(kind, false, &full_host_env());

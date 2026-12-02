@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::fs::work_dir::WorkDir;
 use crate::git::branch::branch_name_for_stage;
 use crate::handoff::generator::find_continuation_handoff;
-use crate::handoff::schema::{HandoffV2, ParsedHandoff};
+use crate::handoff::schema::{parse_handoff_document, HandoffV2};
 use crate::models::stage::Stage;
 use crate::models::worktree::Worktree;
 
@@ -60,31 +60,10 @@ pub fn load_handoff_content(handoff_path: &Path) -> Result<String> {
         .with_context(|| format!("Failed to read handoff file: {}", handoff_path.display()))
 }
 
-/// Load and parse a handoff file, returning V2 structured data if available
-///
-/// # Arguments
-/// * `handoff_path` - Path to the handoff markdown file
-///
-/// # Returns
-/// ParsedHandoff which is either V2 structured data or V1 fallback content
-pub fn load_and_parse_handoff(handoff_path: &Path) -> Result<ParsedHandoff> {
-    let content = load_handoff_content(handoff_path)?;
-    Ok(ParsedHandoff::parse(&content))
-}
-
-/// Load handoff as V2 structured data if possible, otherwise return None
-///
-/// This is useful when you specifically need V2 data and want to handle
-/// V1 fallback separately.
-///
-/// # Arguments
-/// * `handoff_path` - Path to the handoff markdown file
-///
-/// # Returns
-/// Some(HandoffV2) if the file contains valid V2 data, None otherwise
+/// Load a handoff file, returning `None` if it is not version 2 YAML.
 pub fn load_handoff_v2(handoff_path: &Path) -> Result<Option<HandoffV2>> {
-    let parsed = load_and_parse_handoff(handoff_path)?;
-    Ok(parsed.as_v2().cloned())
+    let content = load_handoff_content(handoff_path)?;
+    Ok(parse_handoff_document(&content))
 }
 
 /// Load a stage from .loom/work/stages/
@@ -96,11 +75,8 @@ fn load_stage(work_dir: &Path, stage_id: &str) -> Result<Stage> {
 
 /// The project root holding `work_dir`'s state directory.
 ///
-/// The hop count is layout-dependent (two for `.loom/work`, one for a legacy
-/// `.work`) and lives in exactly one place: `WorkDir::project_root`. A bare
-/// `parent()` here would land on `<repo>/.loom` under the current layout, and
-/// every worktree derived from it — `<repo>/.loom/.worktrees/<id>` — would be
-/// a path that never exists.
+/// `WorkDir::project_root` owns the hop count from the `.loom/work` state root.
+/// A single `parent()` would resolve worktree paths under `<repo>/.loom`.
 fn project_root_of(work_dir: &Path) -> Result<PathBuf> {
     WorkDir::new(work_dir)
         .ok()

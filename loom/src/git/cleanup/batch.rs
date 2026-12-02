@@ -3,7 +3,6 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
-use super::base::cleanup_base_branch;
 use super::branch::cleanup_branch;
 use super::config::{CleanupConfig, CleanupResult};
 use super::worktree::{cleanup_worktree, tracked_scaffold_paths, worktree_directory_exists};
@@ -43,8 +42,6 @@ pub fn cleanup_after_merge(
     }
     let branch_deleted = cleanup_branch(stage_id, repo_root, config.force_branch_deletion)
         .with_context(|| format!("Failed to delete branch '{branch_name}'"))?;
-    let base_branch_deleted = cleanup_base_branch(stage_id, repo_root)
-        .with_context(|| format!("Failed to delete base branch for stage '{stage_id}'"))?;
     // Git removal reconciles this worktree's registration. Global pruning can
     // discard an unrelated detached HEAD or staged index; keep it explicit.
     if config.prune_worktrees && config.force_worktree_removal {
@@ -54,7 +51,6 @@ pub fn cleanup_after_merge(
     let result = CleanupResult {
         worktree_removed,
         branch_deleted,
-        base_branch_deleted,
         warnings,
     };
     if config.verbose {
@@ -201,9 +197,6 @@ fn report_cleanup(stage_id: &str, branch_name: &str, result: &CleanupResult) {
     if result.branch_deleted {
         println!("  Deleted branch: {branch_name}");
     }
-    if result.base_branch_deleted {
-        println!("  Deleted base branch: loom/_base/{stage_id}");
-    }
     for warning in &result.warnings {
         eprintln!("  Warning: {warning}");
     }
@@ -245,7 +238,6 @@ pub fn cleanup_multiple_stages(
             cleanup_after_merge(stage_id, repo_root, config).unwrap_or_else(|e| CleanupResult {
                 worktree_removed: false,
                 branch_deleted: false,
-                base_branch_deleted: false,
                 warnings: vec![e.to_string()],
             });
         results.push(((*stage_id).to_string(), result));
@@ -259,13 +251,7 @@ pub fn cleanup_multiple_stages(
     results
 }
 
-/// Check if a stage has resources that need cleanup
-///
-/// Returns true if the stage has a worktree, branch, or base branch that
-/// exists. The base branch check matters: a prior cleanup that removed the
-/// worktree and branch but failed on `loom/_base/<id>` must still be
-/// reported as needing cleanup, or the still-true `cleanup_warning` on the
-/// stage is silently stranded.
+/// Check whether a stage still has a worktree, worktree registration, or branch.
 pub fn needs_cleanup(stage_id: &str, repo_root: &Path) -> bool {
     let worktree_path = repo_root.join(".worktrees").join(stage_id);
     let branch_name = branch_name_for_stage(stage_id);
@@ -281,9 +267,6 @@ pub fn needs_cleanup(stage_id: &str, repo_root: &Path) -> bool {
         return true;
     }
 
-    if super::base::base_branch_exists(stage_id, repo_root).unwrap_or(true) {
-        return true;
-    }
     // A detached administrative HEAD can survive a vanished checkout. Unknown
     // ownership must keep the warning visible until cleanup can inspect it.
     super::worktree_failure::registered_worktree(&worktree_path, repo_root)

@@ -19,5 +19,4 @@ keys/*.key
 keys/loom.key
 *.key
 
-.work
 .worktrees

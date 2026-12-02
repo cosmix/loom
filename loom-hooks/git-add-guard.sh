@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # PreToolUse hook: Block dangerous git add patterns that would stage loom's
-# state directory - the legacy `.work` or the current `.loom/work`.
+# state directory, `.loom/work`.
 #
 # This hook intercepts Bash tool calls and blocks:
 # - git add -A / git add --all (stages everything including the state dir)
 # - git add . (stages current directory including the state dir)
-# - git add .work / git add .loom/work (explicitly staging the state dir)
+# - git add .loom/work (explicitly staging the state dir)
 #
 # Exit codes:
 #   0 - Allow the command
@@ -15,20 +15,17 @@
 # Debug mode:
 #   Set GIT_ADD_GUARD_DEBUG=1 to see what patterns are being checked
 #
-# Test cases for Pattern 3 (state directory detection):
+# Test cases for Pattern 4 (state directory detection):
 #   SHOULD BLOCK:
-#     git add .work            (direct legacy .work)
-#     git add .work/           (directory)
-#     git add .work/foo        (subpath)
-#     git add foo .work bar    (.work as middle argument)
-#     git add .work other      (.work followed by other files)
-#     git add .loom/work       (direct current .loom/work)
+#     git add .loom/work       (direct .loom/work)
 #     git add .loom/work/      (directory)
 #     git add .loom/work/foo   (subpath)
+#     git add foo .loom/work bar (.loom/work as middle argument)
 #   SHOULD ALLOW:
-#     git add .workspace     (.work is substring, not standalone)
-#     git add .working       (.work is substring)
-#     git add .workdir       (.work is substring)
+#     git add .work          (an ordinary project directory)
+#     git add .workspace     (an ordinary project directory)
+#     git add .working       (an ordinary project directory)
+#     git add .workdir       (an ordinary project directory)
 #     git add .loom/cache    (.loom state that isn't the shared work symlink)
 #     git add doc/foo.md     (no state directory at all)
 #     git add network.md     (no state directory at all)
@@ -37,11 +34,11 @@
 # before scanning, so quoting changes ARGUMENT VALUES, not what gets matched):
 #   SHOULD BLOCK:
 #     git add '-A'            (quoted real argument - value is still -A)
-#     git add ".work"         (quoted real argument - value is still .work)
+#     git add ".loom/work"    (quoted real argument - value is still .loom/work)
 #     cargo build && git add -A   (git add reached through a separator)
 #     echo $(git add -A)          (git add inside a command substitution)
 #   SHOULD ALLOW:
-#     echo 'Never run git add -A or git add . because it stages .work'
+#     echo 'Never run git add -A or git add . because it stages .loom/work'
 #         (prose INSIDE a quoted argument - no git invocation exists here)
 #     the same prose inside double quotes
 #     a multi-line `git commit -m "...Co-Authored-By: ..."` body (the
@@ -78,7 +75,7 @@ fi
 # scan_git_add_tokens - Walk the global LOOM_TOKENS array (as produced by a
 # prior loom_tokenize_command call: real argv tokens plus "%%SEP%%"
 # command-boundary sentinels) looking for a `git add` invocation whose
-# arguments would stage everything or stage .work.
+# arguments would stage everything or stage .loom/work.
 #
 # Command-word resolution reuses loom_tokens_command_word_index from
 # _common.sh - the same helper commit-filter.sh's checks use - instead of a
@@ -94,17 +91,12 @@ fi
 # Everything AFTER the effective `git` command word - git's own global
 # options (-C <dir>, -c <cfg> skipped with their value; any other -flag
 # skipped bare), locating the `add` subcommand, then add's own arguments
-# (--all, a combined short flag containing A, `.`, `.work`/`.work/*`, with
-# `--` only suppressing the -A/--all flag checks, matching git's own
-# semantics that `--` still leaves `.`/`.work` as positional arguments) is
+# (--all, a combined short flag containing A, `.`, `.loom/work`/`.loom/work/*`,
+# with `--` only suppressing the -A/--all flag checks, matching git's own
+# semantics that `--` still leaves `.`/`.loom/work` as positional arguments) is
 # still a bespoke, git-add-specific walk: none of that generalizes into
 # _common.sh's shared helpers, which know how to find an invoking command
 # and its argv, not how to walk a specific subcommand's own option grammar.
-#
-# The state-directory check itself matches both the legacy `.work` symlink
-# and the current `.loom/work` symlink - a workspace created before this
-# migration keeps `.work` forever (see doc/plans, "Back-compat"), so both
-# names must stay blocked.
 #
 # Returns 1 (block) if a dangerous `git add` invocation is found, 0 (allow)
 # otherwise.
@@ -170,7 +162,7 @@ scan_git_add_tokens() {
                         debug "BLOCKED by token scan: git add ."
                         return 1
                     fi
-                    if [[ "$at" == ".work" || "$at" == .work/* || "$at" == ".loom/work" || "$at" == .loom/work/* ]]; then
+                    if [[ "$at" == ".loom/work" || "$at" == .loom/work/* ]]; then
                         debug "BLOCKED by token scan: git add $at"
                         return 1
                     fi
@@ -235,7 +227,7 @@ check_dangerous_patterns() {
     # strip_embedded_content only removes single-line -m bodies, so a multi-line
     # commit message survives into the scan. The result was that staging specific
     # files was blocked whenever the message body happened to contain "-A" (as in
-    # "Co-Authored-By") or the string ".work", with a diagnostic naming patterns
+    # "Co-Authored-By") or the string ".loom/work", with a diagnostic naming patterns
     # the command never used.
     local args=$'[^;&|\n]*'
 
@@ -252,16 +244,6 @@ check_dangerous_patterns() {
        [[ "$normalized" =~ git[[:space:]]+add[[:space:]]+\.[[:space:]]+[^/] ]] || \
        [[ "$normalized" =~ git[[:space:]]+add[[:space:]]+\.[[:space:]]*\&\& ]]; then
         debug "BLOCKED by Pattern 2: git add ."
-        return 1
-    fi
-
-    # Pattern 3: Explicitly staging the state directory (legacy .work or
-    # current .loom/work).
-    # Match .work ONLY as a standalone argument (not as substring of longer name)
-    # .work must be followed by: space, forward slash, or end of string
-    # This prevents false positives for: .workspace, .working, .workdir, etc.
-    if [[ "$normalized" =~ git[[:space:]]+add${args}\.work([[:space:]]|/|[;\&\|]|$) ]]; then
-        debug "BLOCKED by Pattern 3: .work directory"
         return 1
     fi
 
@@ -284,14 +266,13 @@ if ! check_dangerous_patterns "$COMMAND"; then
   LOOM: BLOCKED - Dangerous git add pattern detected
 ============================================================
 
-Your command would stage loom's state directory (.work or .loom/work)
+Your command would stage loom's state directory (.loom/work)
 which MUST NOT be committed.
 
 BLOCKED PATTERNS:
   - git add -A / git add --all  (stages everything)
   - git add .                    (stages current directory)
-  - git add .work                (explicitly stages the legacy state dir)
-  - git add .loom/work           (explicitly stages the current state dir)
+  - git add .loom/work           (explicitly stages the state dir)
 
 CORRECT PATTERN:
   git add <specific-files>
@@ -299,7 +280,7 @@ CORRECT PATTERN:
 Example:
   git add src/main.rs src/lib.rs
 
-WHY: In worktrees, .work / .loom/work is a symlink to shared state.
+WHY: In worktrees, .loom/work is a symlink to shared state.
      Committing it corrupts the main repository for all parallel stages.
 
 ============================================================

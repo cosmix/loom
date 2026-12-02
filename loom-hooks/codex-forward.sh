@@ -90,7 +90,7 @@ within your ownership; report required edits outside it. Write regression tests 
 logic; trivial edits need none. Test execution follows the verification boundary below.
 
 WRITE ONLY THE FILES YOUR TASK ASSIGNS YOU. Everything else in the tree is read-only to you.
-NEVER write anything under .work/ or .loom/ - .loom/work/ (or the legacy .work/) is a symlink to
+NEVER write anything under .loom/ - .loom/work/ is a symlink to
 state shared with other running stages, and the rest of .loom/ is orchestrator-owned spool/cache
 data.
 NEVER run git: not add, not commit, not checkout, not stash, not restore.

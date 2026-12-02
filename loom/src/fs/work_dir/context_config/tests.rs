@@ -5,7 +5,7 @@ use tempfile::TempDir;
 use crate::fs::work_dir::{read_context_config, resolve_context_ceiling_tokens};
 
 fn init_work(temp: &TempDir) -> std::path::PathBuf {
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     fs::create_dir_all(&work).unwrap();
     work
 }

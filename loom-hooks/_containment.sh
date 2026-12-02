@@ -216,7 +216,7 @@ _loom_physical_or_lexical() {
 
 # loom_path_class <abs-physical-path> - print exactly one of state, sibling,
 # worktree, scratch, outside; the first match in that order wins:
-#   state     under the main checkout's .loom/work, .work, or .git
+#   state     under the main checkout's .loom/work or .git
 #   sibling   under <repo>/.worktrees/<other-id>
 #   worktree  under the current worktree root (loom_current_worktree)
 #   scratch   under _loom_scratch_root, unless that root lies inside the repo
@@ -231,7 +231,7 @@ loom_path_class() {
         while [[ "$wt" == */ && "$wt" != / ]]; do wt="${wt%/}"; done
         repo=$(_loom_physical_or_lexical "${wt%/.worktrees/*}")
         wt_phys=$(_loom_physical_or_lexical "$wt")
-        for root in "$repo/.loom/work" "$repo/.work" "$repo/.git"; do
+        for root in "$repo/.loom/work" "$repo/.git"; do
             if _loom_under "$abs" "$root" ||
                 _loom_under "$abs" "$(_loom_physical_or_lexical "$root")"; then
                 printf 'state'; return 0

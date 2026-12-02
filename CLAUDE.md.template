@@ -204,7 +204,7 @@ Never hand-edit manifests. Use `bun add`, `cargo add`, `uv add`, `go get`.
 
 ### 17. CODE SIZE LIMITS
 
-File: 400 lines | Function: 50 lines | Class: 300 lines. Exceed = refactor immediately.
+File: 400 lines (not test files) | Function: 50 | Class: 300. Exceed = refactor immediately.
 
 ### 18. KNOWLEDGE PLACEMENT
 

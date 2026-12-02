@@ -254,8 +254,8 @@ start_refusal!(operator_mode, "stage session", |h, a| {
     h.site.mode = RelayMode::Operator;
     a.unit = "unit".into();
 });
-start_refusal!(legacy_mode, "LOOM_SCRATCH_DIR", |h, a| {
-    h.site.mode = RelayMode::Legacy;
+start_refusal!(no_scratch_mode, "LOOM_SCRATCH_DIR", |h, a| {
+    h.site.mode = RelayMode::NoScratch;
     a.unit = "unit".into();
 });
 

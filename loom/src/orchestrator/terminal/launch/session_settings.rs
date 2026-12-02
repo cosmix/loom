@@ -1,7 +1,7 @@
 //! The per-session settings capsule every session kind launches from.
 //!
-//! [`write_session_capsule`] runs for Stage, Knowledge, Merge, BaseConflict
-//! and Adjudication alike, from `prepare_session_launch`. The capsule lives at
+//! [`write_session_capsule`] runs for Stage, Contract, Knowledge, Merge, and
+//! Adjudication from `prepare_session_launch`. The capsule lives at
 //! `<work_dir>/capsules/<session-id>.settings.json` (file 0600, directory
 //! 0700) and is passed as `--settings <absolute path>` with
 //! `--setting-sources user,project`, so no session loads a

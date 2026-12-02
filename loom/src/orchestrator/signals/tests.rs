@@ -160,10 +160,13 @@ fn test_generate_signal_with_dependencies() {
 }
 
 #[test]
-fn test_generate_signal_with_handoff() {
+fn test_generate_signal_references_unparseable_handoff() {
     let temp_dir = TempDir::new().unwrap();
     let work_dir = temp_dir.path().join(".loom").join("work");
-    fs::create_dir_all(&work_dir).unwrap();
+    let handoffs = work_dir.join("handoffs");
+    fs::create_dir_all(&handoffs).unwrap();
+    let handoff_path = handoffs.join("2026-01-06-previous-work.md");
+    fs::write(handoff_path, "Prior session prose").unwrap();
 
     let session = create_test_session();
     let stage = create_test_stage();
@@ -185,6 +188,7 @@ fn test_generate_signal_with_handoff() {
 
     assert!(content.contains("## Context Restoration"));
     assert!(content.contains("2026-01-06-previous-work.md"));
+    assert!(!content.contains("Prior session prose"));
 }
 
 #[test]
@@ -221,7 +225,6 @@ fn test_format_signal_content_with_embedded_context() {
     let stage = create_test_stage();
     let worktree = create_test_worktree();
     let embedded_context = EmbeddedContext {
-        handoff_content: Some("# Handoff\nPrevious session completed tasks A and B.".to_string()),
         plan_overview: Some("# Plan Title\n\n## Overview\nThis plan does X.".to_string()),
         ..Default::default()
     };
@@ -241,11 +244,6 @@ fn test_format_signal_content_with_embedded_context() {
     assert!(content.contains("<plan-overview>"));
     assert!(content.contains("This plan does X."));
     assert!(content.contains("</plan-overview>"));
-
-    assert!(content.contains("## Previous Session Handoff"));
-    assert!(content.contains("<handoff>"));
-    assert!(content.contains("Previous session completed tasks A and B."));
-    assert!(content.contains("</handoff>"));
 }
 
 #[test]

@@ -15,10 +15,6 @@ fn tracking_key_matrix() {
         "loom-v2-merge-auth"
     );
     assert_eq!(
-        Session::derive_tracking_key("auth", SessionType::BaseConflict),
-        "loom-v2-base_conflict-auth"
-    );
-    assert_eq!(
         Session::derive_tracking_key("auth", SessionType::Knowledge),
         "loom-v2-knowledge-auth"
     );

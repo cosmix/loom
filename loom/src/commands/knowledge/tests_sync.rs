@@ -1,21 +1,13 @@
-//! Tests for `commands/knowledge/sync.rs`.
-//!
-//! `sync`'s CWD-dependent tests (it resolves `.` via `resolve()`/`WorkDir::new`,
-//! same as `update`/`replace_section` in `tests.rs`) reuse that module's
-//! `setup_test_env`/`make_legacy` helpers rather than duplicating them —
-//! `tests_legacy.rs` already sets the precedent for reaching across sibling
-//! test modules with `super::tests::...`; this module is one level deeper
-//! (`sync::tests`, not a direct child of `commands::knowledge`), hence
-//! `super::super::tests::...`.
+//! Tests for refreshing the knowledge index and context catalog.
 
-use super::super::tests::{make_legacy, setup_test_env};
+use super::super::tests::setup_test_env;
 use super::*;
+use crate::fs::knowledge::INDEX_FILENAME;
 use serial_test::serial;
 use std::fs;
 use std::path::PathBuf;
 
-/// The tier-2 topic [`sync_refreshes_the_index_on_an_already_hierarchical_directory_and_still_reports_upgraded_false`]
-/// grows, and the row shape `INDEX.md` records it with. The line counts are
+/// The tier-2 topic that grows in `sync_refreshes_the_index`. The line counts are
 /// exact: the seeded body is five `str::lines()` lines (heading, blank,
 /// blurb, blank, one line of prose) and the growth appends five more, so the
 /// row's trailing column must move 5 -> 10. Getting that arithmetic wrong
@@ -26,7 +18,7 @@ fn topic_row(lines: usize) -> String {
     format!("| [grows]({GROWN_TOPIC}) | A topic that will grow. | {lines} |")
 }
 
-/// Build an already-hierarchical knowledge directory holding a five-line
+/// Build a knowledge directory holding a five-line
 /// tier-2 topic, with an `INDEX.md` that has already recorded it at that size.
 ///
 /// The baseline index write is not incidental: `initialize()` writes an index
@@ -36,7 +28,7 @@ fn topic_row(lines: usize) -> String {
 ///
 /// Returns the knowledge root and the topic's absolute path. The caller is
 /// already inside `test_dir` as its working directory.
-fn hierarchical_dir_with_indexed_topic(test_dir: &std::path::Path) -> (PathBuf, PathBuf) {
+fn knowledge_dir_with_indexed_topic(test_dir: &std::path::Path) -> (PathBuf, PathBuf) {
     KnowledgeDir::new(".")
         .initialize()
         .expect("Failed to initialize knowledge");
@@ -62,31 +54,14 @@ fn hierarchical_dir_with_indexed_topic(test_dir: &std::path::Path) -> (PathBuf, 
     (knowledge_root, topic_path)
 }
 
-/// An already-hierarchical directory whose tier-2 file changed size on disk —
-/// exactly what a direct Edit/Write session (CLAUDE.md Rule 12) leaves behind
-/// — gets a refreshed `INDEX.md` after `sync`, and `upgrade_flat_layout` (the
-/// boolean `sync` reports as `upgraded`) still reads `false`. This is the gap
-/// `sync` used to leave open entirely: before this fix, `INDEX.md` never
-/// moved past whatever the last upgrade or `update`/`replace-section` call
-/// had left it at. See [`hierarchical_dir_with_indexed_topic`] and
-/// [`GROWN_TOPIC`] for the fixture this asserts against.
 #[test]
 #[serial]
-fn sync_refreshes_the_index_on_an_already_hierarchical_directory_and_still_reports_upgraded_false()
-{
+fn sync_refreshes_the_index() {
     let (_temp_dir, test_dir) = setup_test_env();
     let original_dir = std::env::current_dir().expect("Failed to get current dir");
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
-    let (knowledge_root, topic_path) = hierarchical_dir_with_indexed_topic(&test_dir);
-
-    // `upgrade_flat_layout` on an already-hierarchical directory: unchanged
-    // behavior this fix must not disturb.
-    let upgraded = upgrade_flat_layout(&knowledge_root).expect("upgrade_flat_layout failed");
-    assert!(
-        !upgraded,
-        "an already-hierarchical directory must not report an upgrade"
-    );
+    let (knowledge_root, topic_path) = knowledge_dir_with_indexed_topic(&test_dir);
 
     // Grow the topic file directly on disk, the way an interactive Edit/Write
     // session leaves it — no `update`/`replace-section` call, so nothing else
@@ -97,7 +72,7 @@ fn sync_refreshes_the_index_on_an_already_hierarchical_directory_and_still_repor
 
     let result = sync(true, false);
     std::env::set_current_dir(original_dir).expect("Failed to restore dir");
-    result.expect("sync must succeed on an already-hierarchical directory");
+    result.expect("sync must succeed");
 
     let refreshed_index = fs::read_to_string(knowledge_root.join(INDEX_FILENAME)).unwrap();
     assert!(
@@ -112,74 +87,7 @@ fn sync_refreshes_the_index_on_an_already_hierarchical_directory_and_still_repor
     );
 }
 
-/// A flat (pre-hierarchy) directory still upgrades to hierarchical and
-/// reports `true` — unchanged by this fix, since `sync`'s new
-/// refresh-on-already-hierarchical step only runs on the `false` branch.
-/// `upgrade_flat_layout` takes an explicit path, so no CWD manipulation is
-/// needed here — only `sync` itself resolves `.`.
-#[test]
-fn sync_flat_directory_still_upgrades_and_reports_upgraded_true() {
-    let temp = tempfile::TempDir::new().unwrap();
-    let project_root = temp.path();
-    KnowledgeDir::new(project_root)
-        .initialize()
-        .expect("Failed to initialize knowledge");
-    make_legacy(project_root);
-
-    let knowledge_root = project_root.join("doc/loom/knowledge");
-    assert_eq!(
-        KnowledgeDir::from_root(&knowledge_root).layout(),
-        KnowledgeLayout::Legacy,
-        "make_legacy must have removed INDEX.md"
-    );
-
-    let upgraded = upgrade_flat_layout(&knowledge_root).expect("upgrade_flat_layout failed");
-
-    assert!(upgraded, "a flat directory must report the upgrade as true");
-    assert_eq!(
-        KnowledgeDir::from_root(&knowledge_root).layout(),
-        KnowledgeLayout::Hierarchical,
-        "the directory must now read as hierarchical"
-    );
-}
-
-/// A pre-hierarchy directory's `make_legacy` fixture (INDEX.md removed after
-/// `initialize()`) also still upgrades through the full `sync()` entry point,
-/// not just through `upgrade_flat_layout` called directly — this is the path
-/// `loom knowledge sync` actually runs.
-#[test]
-#[serial]
-fn sync_upgrades_a_legacy_directory_end_to_end() {
-    let (_temp_dir, test_dir) = setup_test_env();
-    let original_dir = std::env::current_dir().expect("Failed to get current dir");
-    std::env::set_current_dir(&test_dir).expect("Failed to change dir");
-
-    KnowledgeDir::new(".")
-        .initialize()
-        .expect("Failed to initialize knowledge");
-    make_legacy(&test_dir);
-
-    let knowledge_root = test_dir.join("doc/loom/knowledge");
-    assert_eq!(
-        KnowledgeDir::from_root(&knowledge_root).layout(),
-        KnowledgeLayout::Legacy
-    );
-
-    let result = sync(true, false);
-    std::env::set_current_dir(original_dir).expect("Failed to restore dir");
-    result.expect("sync must upgrade a legacy directory");
-
-    assert_eq!(
-        KnowledgeDir::from_root(&knowledge_root).layout(),
-        KnowledgeLayout::Hierarchical,
-        "sync must have created INDEX.md"
-    );
-}
-
-/// An `INDEX.md` write failure on an already-hierarchical directory must NOT
-/// fail `sync` — the catalog rebuild is the substantive work, and the index
-/// is a cosmetic, best-effort refresh (see `sync`'s and
-/// `refresh_index_best_effort`'s doc comments).
+/// Sync proceeds with the catalog rebuild when the index refresh fails.
 ///
 /// Unix-only: the failure is induced by removing write permission on the
 /// knowledge root, which has no direct Windows equivalent worth building for

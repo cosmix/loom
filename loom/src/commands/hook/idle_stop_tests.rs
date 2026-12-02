@@ -227,7 +227,6 @@ fn only_stage_work_and_knowledge_session_records_can_block() {
         (SessionType::Contract, false),
         (SessionType::Adjudication, false),
         (SessionType::Merge, false),
-        (SessionType::BaseConflict, false),
     ] {
         let fixture = StopFixture::new(session_type);
         assert_eq!(fixture.block().is_some(), should_block, "{session_type}");

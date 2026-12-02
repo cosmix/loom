@@ -3,7 +3,7 @@
 //! verdict from it: the daemon runs the completion on the host as a host job
 //! and completes the stage only from its own passing run. A `Relay` session
 //! requests the job and follows it (`host_verify::wait`), then follows the
-//! daemon's application of a passed run; a `Legacy` one is refused; the
+//! daemon's application of a passed run; a `NoScratch` one is refused; the
 //! operator's shell completes locally.
 
 use std::io::Write;
@@ -51,7 +51,7 @@ pub(crate) fn route(
 ) -> Result<Option<i32>> {
     let code = match mode {
         RelayMode::Operator => return Ok(None),
-        RelayMode::Legacy => {
+        RelayMode::NoScratch => {
             let message = format!(
                 "This session cannot relay completion (no LOOM_SCRATCH_DIR). Run loom stage \
                  complete {stage} from the operator shell, or loom stage retry {stage} for a \

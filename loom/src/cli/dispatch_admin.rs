@@ -19,8 +19,8 @@ pub(super) fn resolve_completion_proof(
     if !(no_verify || force_unsafe || assume_merged) {
         return Ok(None);
     }
-    // Resolved rather than a hardcoded `.work` literal: only `WorkDir::new`
-    // decides whether this project uses the nested or the legacy layout.
+    // Resolved rather than a hardcoded `.loom/work` literal: `WorkDir::new`
+    // finds the enclosing project's state root from any subdirectory.
     let Ok(work_dir) = crate::fs::work_dir::WorkDir::new(".") else {
         return Ok(None);
     };

@@ -1,9 +1,9 @@
 //! Recording an adjudication verdict: the guarded write behind `verdict.md`.
 //!
-//! Two callers share it. `loom stage adjudicate` calls it directly in legacy
-//! and operator mode; the daemon's inbox drain calls it for a verdict relayed
-//! from a judge's sandbox, after confirming the relay came from the live
-//! adjudication session for the stage.
+//! Two callers share it. `loom stage adjudicate` calls it directly in
+//! NoScratch and Operator mode. The daemon's inbox drain calls it for a verdict
+//! relayed from a judge's sandbox, after confirming the relay came from the
+//! live adjudication session for the stage.
 //!
 //! # Trust boundary
 //!

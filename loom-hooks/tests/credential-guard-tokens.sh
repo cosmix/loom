@@ -10,13 +10,13 @@ TMPROOT=$(mktemp -d)
 trap 'rm -rf "$TMPROOT"' EXIT
 
 # A main repo holding the real token file, and a worktree reaching it the way
-# loom lays one out: `.work` is a symlink to the main repo's state root.
+# loom lays one out: `.loom/work` is a symlink to the main repo's state root.
 MAIN="$TMPROOT/main"
 WORKTREE="$TMPROOT/worktree"
-mkdir -p "$MAIN/.work" "$WORKTREE"
-printf 'admin-token-value\n' >"$MAIN/.work/admin.token"
-printf 'attestation-key-value\n' >"$MAIN/.work/completion-attestation.key"
-ln -s "$MAIN/.work" "$WORKTREE/.work"
+mkdir -p "$MAIN/.loom/work" "$WORKTREE/.loom"
+printf 'admin-token-value\n' >"$MAIN/.loom/work/admin.token"
+printf 'attestation-key-value\n' >"$MAIN/.loom/work/completion-attestation.key"
+ln -s "$MAIN/.loom/work" "$WORKTREE/.loom/work"
 
 # One project with a settings file, one with no .claude directory at all.
 PROJECT_WITH_SETTINGS="$TMPROOT/with-settings"
@@ -25,8 +25,8 @@ mkdir -p "$PROJECT_WITH_SETTINGS/.claude" "$PROJECT_NO_SETTINGS"
 printf '{"sandbox":{"filesystem":{"denyRead":["~/.ssh/**"]}}}\n' \
 	>"$PROJECT_WITH_SETTINGS/.claude/settings.local.json"
 
-TOKEN_PATH="$WORKTREE/.work/admin.token"
-KEY_PATH="$WORKTREE/.work/completion-attestation.key"
+TOKEN_PATH="$WORKTREE/.loom/work/admin.token"
+KEY_PATH="$WORKTREE/.loom/work/completion-attestation.key"
 
 check() {
 	local name="$1" expected="$2" project_dir="$3" payload="$4"

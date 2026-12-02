@@ -1,7 +1,7 @@
 //! `loom check` inside a session: the daemon runs the gate on the host and
 //! the session only requests it and follows it. A session cannot run the
 //! confined criteria itself (it cannot nest the sandbox), so a `Relay` session
-//! is routed to `host_verify::wait`, a `Legacy` one is refused, and the
+//! is routed to `host_verify::wait`, a `NoScratch` one is refused, and the
 //! operator's shell keeps the local run. Every in-session failure prints the
 //! `Host job: refused` first line and exits 1.
 
@@ -22,8 +22,9 @@ use crate::relay::emit::{mode, EnvSnapshot, RelayContext, RelayMode};
 use crate::relay::{HostJobRequest, RequestKind};
 use crate::verify::transitions::load_stage;
 
-const LEGACY_REFUSAL: &str = "This session cannot relay verification (no LOOM_SCRATCH_DIR). Run \
-                              loom check <stage> from the operator shell.";
+const NO_SCRATCH_REFUSAL: &str =
+    "This session cannot relay verification (no LOOM_SCRATCH_DIR). Run \
+     loom check <stage> from the operator shell.";
 
 /// Route `loom check <stage_id>` by where it runs. Returns for the operator's
 /// shell, which then runs locally; a session's outcome ends the process here.
@@ -39,8 +40,8 @@ pub(super) fn run(
     let mut out = std::io::stdout();
     match mode(&EnvSnapshot::from_process_env()) {
         RelayMode::Operator => Ok(()),
-        RelayMode::Legacy => {
-            let code = refuse(&mut out, LEGACY_REFUSAL)?;
+        RelayMode::NoScratch => {
+            let code = refuse(&mut out, NO_SCRATCH_REFUSAL)?;
             std::process::exit(code)
         }
         RelayMode::Relay(context) => {

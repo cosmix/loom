@@ -122,14 +122,14 @@ fn test_apply_default_mode_matrix() {
 fn test_apply_default_mode_preserves_existing_permissions() {
     let mut settings = json!({
         "permissions": {
-            "allow": ["Read(.work/**)"]
+            "allow": ["Read(.loom/work/**)"]
         }
     });
     apply_default_mode(&mut settings, PermissionMode::Plan).unwrap();
     assert_eq!(settings["permissions"]["defaultMode"], json!("plan"));
     assert_eq!(
         settings["permissions"]["allow"],
-        json!(["Read(.work/**)"]),
+        json!(["Read(.loom/work/**)"]),
         "Existing allow list must be preserved"
     );
 }
@@ -233,24 +233,17 @@ fn test_generate_settings_with_filesystem() {
     assert_eq!(deny.len(), 1);
     assert_eq!(deny[0], "Edit(.loom/work/**)");
 
-    // allow_write paths come first, then the narrowly-scoped state reads agents need (config.toml,
-    // signals/handoffs/disputes/memory/contracts/reviews), in both layout spellings: the nested
-    // `.loom/work/...` seven, then the legacy `.work/...` seven. A workspace that resolved to
-    // a legacy `<repo>/.work/` root stays legacy forever, and this function cannot see which
-    // layout it is emitting for, so it emits both; on either layout the other spelling matches
-    // nothing and costs nothing. The set is deliberately scoped to subdirs an agent touches —
-    // never bare `.loom/work/**` / `.work/**`, which would also expose `admin.token` /
-    // `user.token` (S-1).
+    // allow_write paths come first, then the narrowly-scoped `.loom/work/...` state reads agents
+    // need (config.toml, signals/handoffs/disputes/memory/contracts/reviews/verification). The set
+    // is deliberately scoped to subdirs an agent touches — never bare `.loom/work/**`, which would
+    // also expose `admin.token` / `user.token` (S-1).
     let allow = json["permissions"]["allow"].as_array().unwrap();
     let dirs = "config.toml signals/** handoffs/** disputes/** memory/** contracts/** reviews/** verification/**";
-    let reads: Vec<String> = [".loom/work", ".work"]
-        .iter()
-        .flat_map(|root| {
-            dirs.split(' ')
-                .map(move |dir| format!("Read({root}/{dir})"))
-        })
+    let reads: Vec<String> = dirs
+        .split(' ')
+        .map(|dir| format!("Read(.loom/work/{dir})"))
         .collect();
-    assert_eq!(allow.len(), 17);
+    assert_eq!(allow.len(), 9);
     assert_eq!(allow[0], "Edit(src/**)");
     assert_eq!(allow[1..], reads[..]);
 }
@@ -659,10 +652,9 @@ fn test_allow_write_trims_whitespace_and_drops_empty() {
     let allow = json["permissions"]["allow"].as_array().unwrap();
 
     // The padded entry is trimmed and emitted; the whitespace-only entry
-    // contributes nothing - allow.len() is 1 (allow_write) + 7 (.loom/work/ state
-    // permissions) + 7 (legacy .work/ state permissions), same as a single
-    // ordinary entry would produce.
-    assert_eq!(allow.len(), 17, "got: {allow:?}");
+    // contributes nothing - allow.len() is 1 (allow_write) + 8 (.loom/work/ state
+    // permissions), same as a single ordinary entry would produce.
+    assert_eq!(allow.len(), 9, "got: {allow:?}");
     assert_eq!(allow[0], "Edit(loom/src/**)");
 }
 
@@ -1048,101 +1040,6 @@ fn test_build_settings_no_existing_file() {
         .any(|value| value == "~/.claude/.credentials.json"));
 }
 
-#[cfg(unix)]
-#[test]
-fn test_build_settings_adds_resolved_work_symlink_permissions_legacy_layout() {
-    use tempfile::TempDir;
-
-    let temp_dir = TempDir::new().unwrap();
-    let base = temp_dir.path();
-
-    // Simulate a legacy layout: repo_root/.work and repo_root/.worktrees/stage/
-    let work_dir = base.join(".work");
-    fs::create_dir_all(&work_dir).unwrap();
-    fs::create_dir_all(work_dir.join("signals")).unwrap();
-
-    let worktree_path = base.join(".worktrees").join("my-stage");
-    fs::create_dir_all(&worktree_path).unwrap();
-
-    // Create the symlink: .worktrees/my-stage/.work -> ../../.work
-    std::os::unix::fs::symlink("../../.work", worktree_path.join(".work")).unwrap();
-
-    let config = MergedSandboxConfig {
-        enabled: true,
-        auto_allow: true,
-        allow_unsandboxed_escape: false,
-        excluded_commands: vec![],
-        filesystem: FilesystemConfig::default(),
-        network: NetworkConfig::default(),
-        linux: LinuxConfig::default(),
-        permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
-        command_confinement: CommandConfinement::default(),
-    };
-
-    let result = build_settings_for(&config, &worktree_path, &json!({}));
-
-    let allow = result["permissions"]["allow"].as_array().unwrap();
-    let allow_strs: Vec<&str> = allow.iter().filter_map(|v| v.as_str()).collect();
-
-    let resolved_work = work_dir.canonicalize().unwrap();
-    let resolved_str = resolved_work.to_string_lossy();
-
-    // S-1: the broad `**` allow over the resolved .work root is GONE — it
-    // would have exposed the daemon tokens. Narrowed subdir grants remain.
-    let broad_read = format!("Read(/{}/**)", resolved_str);
-    let broad_edit = format!("Edit(/{}/**)", resolved_str);
-    assert!(
-        !allow_strs.contains(&broad_read.as_str()),
-        "broad Read(/.work/**) must NOT be granted, got: {:?}",
-        allow_strs
-    );
-    assert!(
-        !allow_strs.contains(&broad_edit.as_str()),
-        "broad Edit(/.work/**) must NOT be granted, got: {:?}",
-        allow_strs
-    );
-
-    // Narrowed resolved-absolute reads for the subdirs agents need; no state
-    // directory is writable (sessions change state through the relay).
-    let expected_read_signals = format!("Read(/{}/signals/**)", resolved_str);
-    let handoff_edit = format!("Edit(/{}/handoffs/**)", resolved_str);
-    assert!(
-        allow_strs.contains(&expected_read_signals.as_str()),
-        "Should have resolved .work/signals read permission, got: {:?}",
-        allow_strs
-    );
-    assert!(
-        !allow_strs.contains(&handoff_edit.as_str()),
-        "{allow_strs:?}"
-    );
-
-    // S-1: the daemon tokens are denied at the OS level and by
-    // `loom-hooks/credential-guard.sh`, never as a `Read(...)` permission rule —
-    // one of those anywhere makes `rg` inside the project prompt.
-    assert!(
-        !has_read_deny(&result),
-        "got: {:?}",
-        result["permissions"]["deny"]
-    );
-    // The OS-level deny list keeps naming the concrete resolved paths.
-    let os_deny = result["sandbox"]["filesystem"]["denyRead"]
-        .as_array()
-        .unwrap();
-    let os_admin = format!("/{resolved_str}/admin.token");
-    let os_user = format!("/{resolved_str}/user.token");
-    assert!(os_deny.iter().any(|value| value == &os_admin));
-    assert!(os_deny.iter().any(|value| value == &os_user));
-
-    // Should also still have the relative permissions
-    assert!(allow_strs.contains(&"Read(.loom/work/signals/**)"));
-    // The legacy spelling is emitted alongside the nested one (this fixture
-    // IS a legacy `.work` layout, so this is the rule that actually matches
-    // here) — `generate_settings_json` can't see which layout it's on, so it
-    // emits both.
-    assert!(allow_strs.contains(&"Read(.work/signals/**)"));
-}
-
 #[test]
 fn test_merge_existing_permissions_empty() {
     // Existing file has no permissions block
@@ -1200,23 +1097,17 @@ fn test_target_is_worktree_detection() {
         let temp_dir = TempDir::new().unwrap();
         let base = temp_dir.path();
 
-        // A symlinked `.work` marks a worktree even without a `.worktrees`
-        // component (the structural invariant loom relies on) — the legacy
-        // layout arm.
+        // A symlinked `.work` is ordinary project content, not a state root.
         let real_work = base.join("real-work");
         fs::create_dir_all(&real_work).unwrap();
         let wt = base.join("checkout");
         fs::create_dir_all(&wt).unwrap();
         std::os::unix::fs::symlink(&real_work, wt.join(".work")).unwrap();
-        assert!(target_is_worktree(&wt));
+        assert!(!target_is_worktree(&wt));
 
-        // A real `.work` directory is the main repo.
-        let main = base.join("main");
-        fs::create_dir_all(main.join(".work")).unwrap();
-        assert!(!target_is_worktree(&main));
-
-        // A symlinked `.loom/work` under a real `.loom/` marks a worktree —
-        // the nested layout arm.
+        // A symlinked `.loom/work` under a real `.loom/` marks a worktree even
+        // without a `.worktrees` component (the structural invariant loom
+        // relies on).
         let real_nested_work = base.join("real-nested-work");
         fs::create_dir_all(&real_nested_work).unwrap();
         let nested_wt = base.join("nested-checkout");

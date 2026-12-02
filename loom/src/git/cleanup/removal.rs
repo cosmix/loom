@@ -1,6 +1,5 @@
 //! Safety policy for manual stage-resource removal.
 
-use super::base::base_branch_exists;
 use super::batch::cleanup_after_merge;
 use super::branch::branch_exists_strict;
 use super::config::{CleanupConfig, CleanupResult};
@@ -18,8 +17,6 @@ struct StageResources {
     worktree_registered: bool,
     branch_name: String,
     branch_exists: bool,
-    base_branch_name: String,
-    base_branch_present: bool,
 }
 
 /// Exact confirmation required for destructive removal of a stage.
@@ -77,18 +74,14 @@ pub fn cleanup_destructive_stage(
     cleanup_after_merge(stage_id, repo_root, &config)
 }
 
-/// Whether any of the stage's git resources — worktree, `loom/<id>`,
-/// `loom/_base/<id>` — still exist.
+/// Whether the stage still has a worktree, worktree registration, or `loom/<id>` branch.
 ///
 /// Used to tell a stale `cleanup_warning` (the resources it warned about
 /// were already removed by hand) from a live one that still needs `loom
 /// worktree remove` to act.
 pub fn stage_resources_exist(stage_id: &str, repo_root: &Path) -> Result<bool> {
     let resources = inspect_resources(stage_id, repo_root)?;
-    Ok(resources.worktree_exists
-        || resources.worktree_registered
-        || resources.branch_exists
-        || resources.base_branch_present)
+    Ok(resources.worktree_exists || resources.worktree_registered || resources.branch_exists)
 }
 
 fn inspect_resources(stage_id: &str, repo_root: &Path) -> Result<StageResources> {
@@ -101,16 +94,12 @@ fn inspect_resources(stage_id: &str, repo_root: &Path) -> Result<StageResources>
         .with_context(|| format!("cannot determine whether branch '{branch_name}' exists"))?;
     let worktree_registered =
         super::worktree_failure::registered_worktree(&worktree_path, repo_root)?.is_some();
-    let base_branch_name = format!("loom/_base/{stage_id}");
-    let base_branch_present = base_branch_exists(stage_id, repo_root)?;
     Ok(StageResources {
         worktree_path,
         worktree_exists,
         worktree_registered,
         branch_name,
         branch_exists,
-        base_branch_name,
-        base_branch_present,
     })
 }
 
@@ -163,8 +152,8 @@ fn is_disposable_untracked(worktree: &Path, entry: &StatusEntry) -> bool {
 /// by `cleanup_verified_stage` and the daemon's containment check.
 ///
 /// Every ref that can still hold commits must be retained by `target_branch`:
-/// the stage branch, the worktree HEAD and the base branch, then the recorded
-/// commit. Any git failure is a refusal.
+/// the stage branch, the worktree HEAD, and the recorded commit. Any git
+/// failure is a refusal.
 pub(crate) fn require_stage_contained(
     stage_id: &str,
     completed_commit: Option<&str>,
@@ -197,14 +186,6 @@ fn require_contained(
     // exists.
     if resources.worktree_exists && resources.worktree_path.join(".git").try_exists()? {
         require_worktree_head_contained(resources, target_branch, repo_root)?;
-    }
-    if resources.base_branch_present {
-        require_ancestor(
-            &branch_ref(&resources.base_branch_name),
-            target_branch,
-            repo_root,
-            "stage base branch head",
-        )?;
     }
     // Checked last so a refusal names the ref that still holds work before the
     // snapshot that merely was not retained.
@@ -243,15 +224,6 @@ fn require_worktree_head_contained(
             String::from_utf8_lossy(&output.stderr).trim()
         ),
     }
-}
-
-fn require_ancestor(commit: &str, target: &str, repo_root: &Path, label: &str) -> Result<()> {
-    if !is_ancestor_of(commit, &branch_ref(target), repo_root)
-        .with_context(|| format!("Failed to verify {label} against '{target}'"))?
-    {
-        bail!("The {label} '{commit}' is not retained by target branch '{target}'");
-    }
-    Ok(())
 }
 
 #[cfg(test)]

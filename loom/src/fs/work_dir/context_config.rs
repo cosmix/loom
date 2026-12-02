@@ -1,7 +1,7 @@
-//! `ContextConfig`: the typed `[context]` section of `.work/config.toml`.
+//! `ContextConfig`: the typed `[context]` section of `.loom/work/config.toml`.
 //!
 //! Split out of `work_dir.rs` so the read/write/section plumbing shared by
-//! every `.work/config.toml` section (`read_section`, `write_section`,
+//! every `.loom/work/config.toml` section (`read_section`, `write_section`,
 //! `merge_section`, and the `read_*_config`/`write_*_config` wrappers) stays
 //! in one file while the context-ceiling-specific type, its deserialization,
 //! and its derived values (`ceiling_for`, `backstop_tokens`) live in another.
@@ -17,7 +17,7 @@ use crate::models::constants::{
     DEFAULT_SUBAGENT_CEILING_TOKENS,
 };
 
-/// Persisted `[context]` section of `.work/config.toml`: the plan-wide context
+/// Persisted `[context]` section of `.loom/work/config.toml`: the plan-wide context
 /// ceilings, in absolute resident tokens.
 ///
 /// Sits between a stage's own `context_ceiling_tokens` and the built-in

@@ -11,10 +11,6 @@ pub enum SessionType {
     Stage,
     /// Merge conflict resolution session (post-completion merge to target branch)
     Merge,
-    /// Base branch conflict resolution session (pre-stage multi-dep merge)
-    /// Legacy persisted session kind from the removed base-branch merge flow.
-    /// Retained only so older session files remain deserializable.
-    BaseConflict,
     /// Knowledge-gathering session (runs in main repo, no worktree).
     /// Tracking key encodes the session type and stage ID.
     Knowledge,
@@ -33,7 +29,6 @@ impl std::fmt::Display for SessionType {
         match self {
             SessionType::Stage => write!(f, "stage"),
             SessionType::Merge => write!(f, "merge"),
-            SessionType::BaseConflict => write!(f, "base_conflict"),
             SessionType::Knowledge => write!(f, "knowledge"),
             SessionType::Adjudication => write!(f, "adjudication"),
             SessionType::Contract => write!(f, "contract"),

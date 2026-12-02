@@ -16,14 +16,12 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, ensure, Context, Result};
-use nix::fcntl::AtFlags;
-use nix::sys::stat::fstatat;
 
 use super::store_fs::{
     append_locked, create_dirs, ends_with, open_root, read_in, read_json, refuse_unsafe,
-    remove_job_dir, replace_file, FILE_MODE,
+    replace_file, FILE_MODE,
 };
-use super::{CriterionOutcome, JobRecord, JobResult, JobState};
+use super::{CriterionOutcome, JobRecord, JobResult};
 use crate::fs::safe_fs::{self, MAX_LOG_BYTES};
 use crate::fs::safe_read::{is_not_found, list_dir_no_follow, EntryKind};
 
@@ -48,8 +46,6 @@ const PROGRESS_MAX_BYTES: u64 = 2 * 1024 * 1024;
 /// Lines `groups` holds at most, including boot and start-time evidence.
 const MAX_GROUPS: usize = 4_096;
 const GROUPS_MAX_BYTES: usize = MAX_GROUPS * 192;
-/// Job directories a stage keeps; older ones go when a job is queued.
-const KEPT_JOB_DIRS: usize = 3;
 const RECORD_MAX_BYTES: usize = 1024 * 1024;
 const TRUNCATION_LINE: &[u8] = b"\n[truncated at 4 MiB]\n";
 
@@ -237,14 +233,16 @@ pub fn load_job_file(
 mod groups;
 mod live_log;
 mod order;
+mod retention;
 mod slots;
 #[cfg(test)]
 pub(crate) use groups::append_group;
+pub(super) use groups::load_group_anchors;
 pub use groups::load_groups;
 pub(crate) use groups::start_guarded_group;
-pub(super) use groups::{load_group_anchors, load_uncontrolled_groups};
 pub(crate) use live_log::{open_live_log, unfinished_logs};
 pub(crate) use order::next_submission_order;
+pub(crate) use retention::{cancelled_after_start, prune_jobs};
 pub(crate) use slots::{clear_pending, load_pending, save_job_copy, save_pending};
 
 /// Open `<job dir>/child.log` for appending (and reading its tail), creating it.
@@ -286,69 +284,6 @@ pub(crate) fn job_ids(work_dir: &Path, stage_id: &str) -> Result<Vec<String>> {
         .filter_map(|(name, _)| name.into_string().ok())
         .filter(|name| validate_job_id(name).is_ok())
         .collect())
-}
-
-/// Remove old applied job directories beyond the three newest. An unmarked
-/// job may still need application after `current.json` advances or a restart.
-pub(crate) fn prune_jobs(work_dir: &Path, stage_id: &str, keep: &str) -> Result<()> {
-    let rel = stage_rel(stage_id)?;
-    let root = open_root(work_dir)?;
-    let flags = libc::O_DIRECTORY | libc::O_RDONLY;
-    let stage = safe_fs::open_safely(root.as_raw_fd(), &rel, flags, 0)?;
-    let mut jobs = Vec::new();
-    for (name, kind) in list_dir_no_follow(&stage, Path::new(""))? {
-        let Some(name) = name.to_str().filter(|name| validate_job_id(name).is_ok()) else {
-            continue;
-        };
-        if kind == EntryKind::Directory {
-            let stat = fstatat(&stage, name, AtFlags::AT_SYMLINK_NOFOLLOW)?;
-            jobs.push(((stat.st_mtime, stat.st_mtime_nsec), name.to_string()));
-        }
-    }
-    jobs.sort_unstable_by(|a, b| b.cmp(a));
-    for (_, name) in jobs.into_iter().skip(KEPT_JOB_DIRS) {
-        if name != keep
-            && load_job_file(work_dir, stage_id, &name, "applied")?.is_some()
-            && !awaiting_retire(work_dir, stage_id, &name)
-            && load_uncontrolled_groups(work_dir, stage_id, &name)?.is_empty()
-            && !load_group_anchors(work_dir, stage_id, &name)?
-                .iter()
-                .any(groups::GroupAnchorAddress::is_live)
-        {
-            remove_job_dir(&stage, &name)
-                .with_context(|| format!("cannot prune job directory {name}"))?;
-        }
-    }
-    Ok(())
-}
-
-/// How long after `finished_at` a cancelled job that ran may still be held by
-/// the runner. The runner retires it on its next tick, which assumes the
-/// orchestrator ticks well inside this (its `poll_interval` is 5 s).
-const RETIRE_GRACE_SECS: i64 = 60;
-
-/// Whether a cancelled job's child may have been spawned: the runner sets
-/// `started_at` before the spawn and `pid` only after it.
-pub(crate) fn cancelled_after_start(record: &JobRecord) -> bool {
-    record.state == JobState::Cancelled && record.started_at.is_some()
-}
-
-/// Whether the runner may still need the job directory: a non-terminal job,
-/// or a cancelled one that started and ended within the grace. The
-/// runner's `retire` reads the job's `groups` file to kill its criteria, so
-/// pruning the directory first would orphan them. An unreadable record is
-/// not protected, so a corrupt directory cannot pin itself forever.
-fn awaiting_retire(work_dir: &Path, stage_id: &str, job_id: &str) -> bool {
-    let Ok(Some(record)) = load_job_record(work_dir, stage_id, job_id) else {
-        return false;
-    };
-    if !record.state.is_terminal() {
-        return true;
-    }
-    let recent = record
-        .finished_at
-        .is_none_or(|at| (chrono::Utc::now() - at).num_seconds() < RETIRE_GRACE_SECS);
-    cancelled_after_start(&record) && recent
 }
 
 /// A job id is exactly 32 lowercase hex digits.

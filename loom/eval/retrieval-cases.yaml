@@ -97,7 +97,6 @@ cases:
   - name: machine-generated-task-notification-noise
     query: '<task-notification><agent name="reviewer">Background agent finished</agent><status>completed</status></task-notification>'
     forbid:
-      - "loom/src/commands/status.rs#module:merge_status"
       - "loom/src/git/merge/status.rs#implementation:MergeStatusReport"
       - "mistakes/sessions-and-liveness.md#in-memory-dedup-makes-every-daemon-restart-replay-old-crashes-2026-08-10#0"
 

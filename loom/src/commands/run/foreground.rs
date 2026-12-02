@@ -125,7 +125,6 @@ fn foreground_orchestrator_config(
         base_branch,
         skills_dir: None, // `skills::installed_skills_dir`
         enable_skill_routing: true,
-        max_skill_recommendations: 8,
         sandbox_config: plan_sandbox,
         shutdown_flag: None,
         // A foreground run holds no singleton lock, so neither

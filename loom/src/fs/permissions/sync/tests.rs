@@ -191,7 +191,7 @@ fn single_slash_paths_are_normalized_to_cwd_relative_before_recording() {
 /// local settings, and nothing that names a control surface gets in.
 ///
 /// Covers every control-surface spelling that is checkable without an
-/// injected environment (`.loom/`, `.work/`, the resolved state root,
+/// injected environment (`.loom/`, the resolved state root,
 /// `.worktrees/` and `.claude/`); the scratch root and a hooks directory are
 /// covered directly in `approved.rs`'s own tests, which do not depend on the
 /// daemon's environment.
@@ -206,7 +206,6 @@ fn fold_back_records_approvals_through_the_control_surface_filter() {
         "Bash(cargo test:*)",
         "Edit(.claude/settings.json)",
         "Edit(.loom/work/handoffs/**)",
-        "Edit(.work/memory/**)",
         "Edit(.worktrees/s1/**)",
         format!("Edit(/{}/signals/**)", resolved_state_root.display()),
         "WebFetch(domain:docs.rs)"

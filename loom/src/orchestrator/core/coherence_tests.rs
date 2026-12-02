@@ -16,10 +16,10 @@ use crate::plan::ExecutionGraph;
 use crate::verify::transitions::{load_stage, save_stage};
 use tempfile::TempDir;
 
-/// A scratch `.work` directory.
+/// A scratch `.loom/work` directory.
 fn work_dir() -> TempDir {
     let temp = TempDir::new().unwrap();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     std::fs::create_dir_all(&work).unwrap();
     temp
 }
@@ -57,7 +57,7 @@ fn spawn_a_live_agent(work_dir: &Path, session: &Session) {
 #[test]
 fn an_executing_stage_pointing_at_an_adjudicator_is_relinked_to_its_live_worker() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
 
     let mut adjudication = Session::new_adjudication("alpha");
     adjudication.status = SessionStatus::Running;
@@ -93,7 +93,7 @@ fn an_executing_stage_pointing_at_an_adjudicator_is_relinked_to_its_live_worker(
 #[test]
 fn an_executing_stage_with_no_live_worker_is_blocked() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
 
     let mut adjudication = Session::new_adjudication("alpha");
     adjudication.status = SessionStatus::Running;
@@ -122,7 +122,7 @@ fn an_executing_stage_with_no_live_worker_is_blocked() {
 #[test]
 fn uncertain_worker_inventory_keeps_the_executing_assignment() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     let mut adjudication = Session::new_adjudication("alpha");
     adjudication.status = SessionStatus::Running;
     spawn_a_live_agent(&work, &adjudication);
@@ -146,7 +146,7 @@ fn uncertain_worker_inventory_keeps_the_executing_assignment() {
 #[test]
 fn a_coherent_executing_stage_is_left_alone() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
 
     let stage_session = session_for("alpha", SessionStatus::Running);
     spawn_a_live_agent(&work, &stage_session);
@@ -172,7 +172,7 @@ fn a_coherent_executing_stage_is_left_alone() {
 #[test]
 fn an_executing_v2_stage_on_its_contract_session_is_left_alone() {
     let temp = work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
 
     let mut contract = Session::new_contract("alpha");
     contract.status = SessionStatus::Running;

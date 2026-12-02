@@ -45,8 +45,8 @@ even when your task lies elsewhere.
 
 When a task comes from a loom stage, its worktree is the complete boundary. Follow the task brief
 and write only the files it assigns. Treat every other path as read-only. Never write under
-`.loom/` or the legacy `.work/`; `.loom/work/` is a symlink to orchestrator state shared with
-parallel stages. Stay inside the worktree.
+`.loom/`; `.loom/work/` is a symlink to orchestrator state shared with parallel stages. Stay inside
+the worktree.
 
 Never run `git` during a loom stage: no add, commit, checkout, stash, restore, or status. The
 orchestrator owns version-control operations.
@@ -86,8 +86,14 @@ stubs or drive-by refactors. Comment on non-obvious constraints and when deliber
 revisiting. Changed risky logic needs a focused regression test that fails for the wrong behavior;
 trivial edits need no ceremonial tests. Stage verification boundaries above still apply.
 
-Keep files at or below 400 lines, functions at or below 50 lines, and classes at or below 300
-lines. Refactor when an edit would exceed a limit.
+Keep production files at or below 400 lines, functions (test functions too) at or below 50 lines,
+and classes or impl blocks at or below 300 lines (a convention nothing measures). Refactor when an
+edit would exceed a limit.
+
+A test file has no file-length cap. It is one where some path component, with a file extension
+removed, is `tests`, or starts with `tests_` or `test_`, or ends with `_tests`. A name ending in
+`_test` does not count. In the loom repository, the three production modules `impact_tests`,
+`wiring_tests` and `zero_tests` are listed in the scanner and stay production code.
 
 In loom repositories, place plans in `./doc/plans/`. Never put plans in `~/.claude/plans/` or any
 `.claude/plans` path.

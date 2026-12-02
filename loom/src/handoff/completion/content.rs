@@ -124,7 +124,7 @@ pub(crate) fn completion_scaffold(path: &str, root: &Path) -> bool {
         return true;
     }
     match path {
-        "CLAUDE.md" | ".claude/CLAUDE.md" | ".loom/work" | ".work" => root.join(path).is_symlink(),
+        "CLAUDE.md" | ".claude/CLAUDE.md" | ".loom/work" => root.join(path).is_symlink(),
         ".claude/settings.json" | ".claude/settings.local.json" => true,
         crate::fs::memory::SPOOL_RELPATH
         | crate::fs::stage_request::SPOOL_RELPATH

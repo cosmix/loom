@@ -65,7 +65,6 @@ fn from_definition_copies_all_runtime_policy_fields() {
         before_stage: vec![truth_check("test ! -e target/policy", "absent before")],
         after_stage: vec![truth_check("test -e target/policy", "present after")],
         context_ceiling_tokens: Some(71),
-        removed_context_budget: None,
         plan_overview: Some(true),
         sandbox: StageSandboxConfig {
             enabled: Some(true),

@@ -22,11 +22,10 @@ fn attempt_count_survives_a_reread() {
 }
 
 #[test]
-fn draft_and_attempt_paths_live_in_the_dispute_directory() {
+fn attempts_path_lives_in_the_dispute_directory() {
     let tmp = tempfile::tempdir().unwrap();
     let work = tmp.path();
     let dir = dispute_dir(&work.join("disputes"), "s1", 3);
-    assert_eq!(verdict_draft_file(work, "s1", 3), dir.join("verdict.json"));
     assert_eq!(attempts_file(work, "s1", 3), dir.join("attempts"));
 }
 

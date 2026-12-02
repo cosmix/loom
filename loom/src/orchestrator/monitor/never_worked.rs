@@ -15,7 +15,7 @@
 //! reported, and one that never worked still reads zero.
 //!
 //! Only `SessionType::Stage` sessions are judged here. Contract, Knowledge,
-//! Merge, BaseConflict and Adjudication sessions keep their own handling.
+//! Merge and Adjudication sessions keep their own handling.
 
 use chrono::{DateTime, Utc};
 

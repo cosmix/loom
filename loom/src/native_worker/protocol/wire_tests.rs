@@ -261,5 +261,5 @@ fn parse_unknown_method_is_other() {
 
 #[test]
 fn developer_instructions_text_is_exact() {
-    assert_eq!(DEVELOPER_INSTRUCTIONS,"You are a loom implementation worker. Do not run git. Do not read or write any path under .loom or .work. Do not ask questions; if the brief is impossible, say why in your final answer and stop.");
+    assert_eq!(DEVELOPER_INSTRUCTIONS,"You are a loom implementation worker. Do not run git. Do not read or write any path under .loom. Do not ask questions; if the brief is impossible, say why in your final answer and stop.");
 }

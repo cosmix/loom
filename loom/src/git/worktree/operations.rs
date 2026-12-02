@@ -23,8 +23,7 @@ use super::settings::{
 ///
 /// Creates: .worktrees/{stage_id}/ with branch loom/{stage_id}
 /// Also creates the state-root symlink into the main repo's shared state —
-/// .worktrees/{stage_id}/.loom/work -> main .loom/work/ (or, on a legacy
-/// workspace, .worktrees/{stage_id}/.work -> main .work/)
+/// .worktrees/{stage_id}/.loom/work -> main .loom/work/
 ///
 /// If `start_point` is Some(rev), the new branch is created at that revision:
 ///   git worktree add -b loom/{stage_id} .worktrees/{stage_id} {rev}
@@ -130,8 +129,7 @@ fn scaffold_worktree(worktree_path: &Path, repo_root: &Path) -> Result<()> {
         bail!("simulated scaffold failure");
     }
 
-    // Create symlink to the main repo's state root (.loom/work, or .work on
-    // a legacy workspace)
+    // Create symlink to the main repo's state root (.loom/work)
     ensure_work_symlink(worktree_path, repo_root)?;
 
     // Set up .claude/ directory for worktree.

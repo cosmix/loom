@@ -128,12 +128,6 @@ expect_blocked Write .loom/work/.loom/work/stages/a
 expect_allowed Write .loom/work/handoffs/.loom/work/stages/a
 expect_allowed Write .worktrees/other-stage/src/main.rs
 expect_allowed Write '..\..\file.txt'
-mv "$WORKTREE/.loom/work" "$WORKTREE/.work"
-expect_allowed Read .work/stages/01-bootstrap.md
-expect_blocked Write .work/stages/01-bootstrap.md
-expect_blocked Write .work/sessions/session-abc123.md
-expect_blocked Write .work/heartbeat/stage.json
-expect_allowed Write .work/handoffs/handoff-001.md
 
 # 3. A scratchpad whose components belong to another uid stays blocked: a stat
 # shim reports a foreign owner for every path under the scratchpad.

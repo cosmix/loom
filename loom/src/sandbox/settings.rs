@@ -43,9 +43,8 @@ const STATE_READ_DIRS: [&str; 7] = ["signals", "handoffs", "disputes", "memory",
 /// Detect whether a settings target is a loom worktree (vs. the main repo root).
 ///
 /// Loom worktrees always live at `<repo>/.worktrees/<stage-id>/` and carry a
-/// state-root symlink into the main repo's shared state (`.loom/work` on the
-/// nested layout, `.work` on a legacy workspace); the main repo root has
-/// neither as a symlink. This distinction decides whether worktree-relative
+/// state-root symlink into the main repo's shared state (`.loom/work`); the
+/// main repo root has a real directory there. This distinction decides whether worktree-relative
 /// escape rules (`../../**`, `../.worktrees/**`) are meaningful: inside a
 /// worktree `../..` is the repo root (the intended isolation boundary), but
 /// at the repo root `../..` is the repo's parent — typically `$HOME`.
@@ -54,11 +53,11 @@ pub(crate) fn target_is_worktree(target: &Path) -> bool {
         return true;
     }
     // Fallback: a worktree's state-root link is a symlink; the main repo's is
-    // a real directory in both spellings. Never probe bare `.loom` — the
+    // a real directory. Never probe bare `.loom` — the
     // worktree's `.loom/` is a real directory (it also holds the spools and
     // `.loom/cache/`), and so is the main repo's, so that alone proves
     // nothing.
-    is_symlink(&target.join(".loom").join("work")) || is_symlink(&target.join(".work"))
+    is_symlink(&target.join(".loom").join("work"))
 }
 
 fn is_symlink(path: &Path) -> bool {
@@ -164,8 +163,8 @@ pub(crate) fn build_settings_for_backend(
 /// The resolved-absolute spellings of the narrow state-root reads, and the
 /// token files denied to Bash at the OS level.
 ///
-/// Claude Code resolves the state-root symlink (`.loom/work`, or `.work` on a
-/// legacy workspace) before matching permission patterns, so the relative
+/// Claude Code resolves the state-root symlink (`.loom/work`) before matching
+/// permission patterns, so the relative
 /// reads [`generate_settings_json`] emits never match there. See
 /// `fs::permissions::state_root` for the S-1 rationale: a blanket read or
 /// write over this path exposes `admin.token` / `user.token`, a daemon RPC
@@ -322,25 +321,15 @@ fn allow_rules(config: &MergedSandboxConfig) -> Vec<Value> {
 
     // Add narrow Read permissions for orchestration state files agents need.
     // These are the *relative* forms; `build_settings` adds matching
-    // resolved-absolute forms because `.loom/work` (or, on a legacy
-    // workspace, `.work`) is a symlink that Claude Code resolves before
-    // matching. The set is deliberately scoped to the subdirs an agent
+    // resolved-absolute forms because `.loom/work` is a symlink that Claude
+    // Code resolves before matching. The set is deliberately scoped to the subdirs an agent
     // legitimately reads — never the bare `.loom/work/**` that would also
     // expose `.loom/work/admin.token` / `.loom/work/user.token` (see S-1,
     // default_deny_read). No state directory is writable: sessions change
     // state through the relay.
-    //
-    // Both layouts are emitted: `MergedSandboxConfig` carries no field for
-    // which layout this workspace uses, so this function can't branch on it.
-    // A workspace whose `config.toml` was found under legacy `.work/` keeps
-    // that layout forever, so its narrow rules must exist in the legacy
-    // spelling too, alongside the nested one — on either layout the unused
-    // spelling matches nothing and costs nothing.
-    for base in [".loom/work", ".work"] {
-        allow.push(json!(format!("Read({base}/config.toml)")));
-        for dir in STATE_READ_DIRS {
-            allow.push(json!(format!("Read({base}/{dir}/**)")));
-        }
+    allow.push(json!("Read(.loom/work/config.toml)"));
+    for dir in STATE_READ_DIRS {
+        allow.push(json!(format!("Read(.loom/work/{dir}/**)")));
     }
     allow
 }

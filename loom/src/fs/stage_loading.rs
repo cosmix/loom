@@ -70,10 +70,6 @@ fn definition_from_stage(stage: &Stage) -> StageDefinition {
         before_stage: stage.before_stage.clone(),
         after_stage: stage.after_stage.clone(),
         context_ceiling_tokens: stage.context_ceiling_tokens,
-        // The trap for the retired `context_budget` key is a parse-time
-        // artifact of reading a plan, never something a live `Stage` carries,
-        // so a definition rebuilt from a stage always clears it.
-        removed_context_budget: None,
         plan_overview: stage.plan_overview,
         sandbox: stage.sandbox.clone(),
         execution_mode: stage.execution_mode,

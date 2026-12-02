@@ -82,7 +82,7 @@ fn run_freeze(stage_id: &str, relay_mode: RelayMode, flags: &Flags) -> Result<()
             context.check(RequestKind::FreezeContracts, Some(stage_id), &cwd, uid)?;
             Some(context.scratch_dir.clone())
         }
-        RelayMode::Legacy | RelayMode::Operator => None,
+        RelayMode::NoScratch | RelayMode::Operator => None,
     };
     let outcome = request_run(stage_id, relay_mode, flags, &mut StdSink::default());
     if let Some(scratch_dir) = scratch_dir {
@@ -106,7 +106,7 @@ fn request_run(
     let parsed = choices::parse_choices(&flags.test, &flags.runner, &flags.cwd)?;
     site.stage.contracts = checked_overlay(&site, &parsed)?;
     check_site_changes(&site, &WorktreeGit::discovered(&site.worktree_root))?;
-    if matches!(relay_mode, RelayMode::Legacy) {
+    if matches!(relay_mode, RelayMode::NoScratch) {
         // A session that cannot relay would have to run the contracts itself,
         // which would nest the sandbox: refuse, as the session's completion does.
         bail!(

@@ -54,12 +54,7 @@ __pycache__/
 # real directory in the main repo, a symlink in worktrees), the per-worktree
 # spool files, and the derived context cache - and is never committed. The
 # pattern has no slash, so it matches at any depth: loom run from a
-# subdirectory creates a .loom there. A workspace created before this
-# migration keeps the legacy .work forever (see doc/plans, "Back-compat").
-# CRITICAL: both the directory and symlink forms of .work are needed - git
-# ignores a symlink by its own name, not by resolving where it points.
-.work/
-.work
+# subdirectory creates a .loom there.
 .loom
 
 # Rust build artifacts

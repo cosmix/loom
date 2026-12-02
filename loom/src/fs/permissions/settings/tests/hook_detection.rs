@@ -25,11 +25,19 @@ fn test_settings_json_has_hooks() {
     .unwrap();
     assert!(!settings_json_has_hooks(repo_root));
 
-    let settings = json!({"hooks": {"PreToolUse": [{"hooks":[{"command":"~/.claude/hooks/commit-guard.sh"}]}]}});
+    let settings = json!({"hooks": {"PreToolUse": [{"hooks":[{"command":"~/.claude/hooks/loom/commit-guard.sh"}]}]}});
     fs::write(
         claude_dir.join("settings.json"),
         serde_json::to_string_pretty(&settings).unwrap(),
     )
     .unwrap();
     assert!(settings_json_has_hooks(repo_root));
+
+    let settings = json!({"hooks": {"PreToolUse": [{"hooks":[{"command":"~/.claude/hooks/commit-guard.sh"}]}]}});
+    fs::write(
+        claude_dir.join("settings.json"),
+        serde_json::to_string_pretty(&settings).unwrap(),
+    )
+    .unwrap();
+    assert!(!settings_json_has_hooks(repo_root));
 }

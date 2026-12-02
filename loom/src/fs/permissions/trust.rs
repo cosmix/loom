@@ -165,37 +165,6 @@ pub fn untrust_worktree(worktree_path: &Path) -> Result<()> {
     })
 }
 
-/// Migrate from legacy `trustedDirectories` field to per-project trust
-///
-/// Called from `loom init` to clean up the old format. Removes any
-/// `.worktrees/` entries from `trustedDirectories` since they had no effect.
-pub fn migrate_legacy_trust(repo_root: &Path) -> Result<()> {
-    let home = home_dir()?;
-    if !state_file(&home).exists() {
-        return Ok(());
-    }
-
-    let worktrees_dir = repo_root.join(".worktrees");
-    let worktrees_path = worktrees_dir
-        .canonicalize()
-        .unwrap_or_else(|_| worktrees_dir.clone())
-        .to_string_lossy()
-        .to_string();
-
-    update_global_state(&home, |settings| {
-        Ok(settings
-            .as_object_mut()
-            .and_then(|obj| obj.get_mut("trustedDirectories"))
-            .and_then(|td| td.as_array_mut())
-            .map(|arr| {
-                let before = arr.len();
-                arr.retain(|v| v.as_str().map(|s| s != worktrees_path).unwrap_or(true));
-                arr.len() != before
-            })
-            .unwrap_or(false))
-    })
-}
-
 #[cfg(test)]
 #[path = "trust_tests.rs"]
 mod tests;

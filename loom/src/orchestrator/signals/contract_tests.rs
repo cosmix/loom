@@ -122,7 +122,9 @@ fn contract_rules_name_the_formatter_and_size_limits() {
 
     assert!(content.contains("6. Before freezing, run the repository's formatter"));
     assert!(content.contains("`cargo fmt --all`"));
-    assert!(content.contains("every test function under 50 lines and every file under 400"));
+    assert!(
+        content.contains("every test function under 50 lines and every production file under 400")
+    );
     assert!(content
         .contains("8. Finish with `loom stage contracts freeze s1 --test <id>=<identifier> ...`"));
     assert!(content.contains("fix what it names and run it again"));

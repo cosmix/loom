@@ -85,15 +85,6 @@ pub fn read_user_token(work_dir: &Path) -> Option<String> {
     read_token_file(work_dir, Path::new(USER_TOKEN_FILE))
 }
 
-/// Back-compat shim used by status UI helpers — returns the user token.
-///
-/// Kept on the public surface because TUI code reads it for `Ping` /
-/// `SubscribeStatus`. Never use this for `Stop`; that path must call
-/// the admin-proof verifier.
-pub fn read_auth_token(work_dir: &Path) -> Option<String> {
-    read_user_token(work_dir)
-}
-
 /// Constant-time comparison of two strings.
 fn ct_eq(a: &str, b: &str) -> bool {
     a.len() == b.len()

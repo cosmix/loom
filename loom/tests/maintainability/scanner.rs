@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use super::lexer::sanitize;
@@ -26,20 +27,96 @@ impl FunctionMeasurement {
     }
 }
 
+/// Production modules whose names end in `_tests`: `src/verify/impact_tests`,
+/// `src/verify/goal_backward/wiring_tests.rs` and
+/// `src/verify/criteria/zero_tests.rs`. [`is_test_path`] skips a component equal
+/// to one of them. Drop an entry when its module is renamed.
+pub const PRODUCTION_MODULES_NAMED_LIKE_TESTS: &[&str] =
+    &["impact_tests", "wiring_tests", "zero_tests"];
+
+/// Whether `relative` (a path under the crate root) names test code: some
+/// component, extension removed, is `tests`, starts with `tests_` or `test_`,
+/// or ends with `_tests`. A name ending in `_test` does not count.
+pub fn is_test_path(relative: &Path) -> bool {
+    relative.components().any(|component| match component {
+        Component::Normal(part) => Path::new(part)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(names_test_code),
+        _ => false,
+    })
+}
+
+fn names_test_code(name: &str) -> bool {
+    let test_shaped = name == "tests"
+        || name.starts_with("tests_")
+        || name.starts_with("test_")
+        || name.ends_with("_tests");
+    test_shaped && !PRODUCTION_MODULES_NAMED_LIKE_TESTS.contains(&name)
+}
+
+/// One breach of a size limit: a whole file when `function` is `None`.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct OverLimit {
+    pub path: String,
+    pub function: Option<String>,
+    pub lines: usize,
+}
+
+/// Every breach under `crate_root`, ordered by path and then function. A test
+/// path has no file-length limit; the function limit applies to every file.
+pub fn over_limit(crate_root: &Path) -> Result<Vec<OverLimit>, String> {
+    let mut entries = Vec::new();
+    for source in scan_repository(crate_root)? {
+        if source.lines > FILE_LINE_LIMIT && !is_test_path(Path::new(&source.path)) {
+            entries.push(OverLimit {
+                path: source.path.clone(),
+                function: None,
+                lines: source.lines,
+            });
+        }
+        let long_functions = source
+            .functions
+            .iter()
+            .filter(|function| function.lines() > FUNCTION_LINE_LIMIT);
+        entries.extend(long_functions.map(|function| OverLimit {
+            path: source.path.clone(),
+            function: Some(function.name.clone()),
+            lines: function.lines(),
+        }));
+    }
+    entries
+        .sort_by(|left, right| (&left.path, &left.function).cmp(&(&right.path, &right.function)));
+    Ok(entries)
+}
+
 pub fn scan_repository(crate_root: &Path) -> Result<Vec<SourceMeasurement>, String> {
     let mut files = Vec::new();
     for root in ["build", "src", "tests"] {
-        collect_rust_files(&crate_root.join(root), &mut files)?;
+        let directory = crate_root.join(root);
+        if root != "src" && is_absent(&directory) {
+            continue;
+        }
+        collect_rust_files(&directory, &mut files)?;
     }
     // The build script is a loose file at the crate root rather than a
     // directory, so the size limits reach it only by naming it.
-    files.push(crate_root.join("build.rs"));
+    let build_script = crate_root.join("build.rs");
+    if !is_absent(&build_script) {
+        files.push(build_script);
+    }
     files.sort();
 
     files
         .into_iter()
         .map(|path| scan_file(crate_root, &path))
         .collect()
+}
+
+/// True only for `NotFound`. Any other failure is left for the read that
+/// follows to report. A dangling symlink is present, so that read fails on it.
+fn is_absent(path: &Path) -> bool {
+    matches!(fs::symlink_metadata(path), Err(error) if error.kind() == ErrorKind::NotFound)
 }
 
 fn collect_rust_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -259,5 +336,66 @@ mod tests {
         assert_eq!(functions.len(), 1);
         assert_eq!(functions[0].name, "real");
         assert_eq!(functions[0].lines(), 7);
+    }
+
+    #[test]
+    fn test_paths_are_named_by_whole_components() {
+        for path in [
+            "src/a/tests.rs",
+            "src/a/b_tests.rs",
+            "src/a/tests_x/y.rs",
+            "src/a/tests/fixture.rs",
+            "src/test_git/repo.rs",
+            "src/verify/impact_tests/failure_tests.rs",
+            "tests/e2e/x.rs",
+        ] {
+            assert!(is_test_path(Path::new(path)), "{path}");
+        }
+        for path in [
+            "src/testrun/adapters/jest.rs",
+            "src/testrun/adapters/go_test.rs",
+            "src/verify/impact_tests/failure.rs",
+            "src/verify/criteria/zero_tests.rs",
+            "src/attestation.rs",
+            "src/contest.rs",
+            "src/native_worker/testkit/seed.rs",
+            "build/assets.rs",
+        ] {
+            assert!(!is_test_path(Path::new(path)), "{path}");
+        }
+    }
+
+    #[test]
+    fn over_limit_caps_test_functions_but_not_test_files() {
+        let root = tempfile::TempDir::new().unwrap();
+        let src = root.path().join("src");
+        fs::create_dir(&src).unwrap();
+        fs::write(src.join("big.rs"), "//\n".repeat(450)).unwrap();
+        let long_function = format!("fn long_case() {{\n{}}}\n", "//\n".repeat(58));
+        let padding = "//\n".repeat(390);
+        fs::write(src.join("big_tests.rs"), long_function + &padding).unwrap();
+
+        let found = over_limit(root.path()).unwrap();
+        let entries = found
+            .iter()
+            .map(|entry| (entry.path.as_str(), entry.function.as_deref(), entry.lines))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            entries,
+            [
+                ("src/big.rs", None, 450),
+                ("src/big_tests.rs", Some("long_case"), 60),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_missing_src_directory_is_an_error() {
+        let root = tempfile::TempDir::new().unwrap();
+
+        let error = scan_repository(root.path()).unwrap_err();
+
+        assert!(error.contains("src"), "{error}");
     }
 }

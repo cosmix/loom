@@ -3,7 +3,7 @@
 
 use crate::context::untrusted::whole_safe;
 use crate::fs::work_dir::WorkDir;
-use crate::models::stage::{legacy_disposition, IssueKind, Stage, StageIssue};
+use crate::models::stage::{disposition_of_ending, IssueKind, Stage, StageIssue};
 
 use super::rounds::{adjudication_rounds, Round};
 
@@ -44,7 +44,7 @@ fn restates_a_round(issue: &StageIssue, rounds: &[Round]) -> bool {
 /// each goes through [`whole_safe`]: neutralized, never cut.
 fn neutralize(issue: &mut StageIssue) {
     if issue.disposition.is_none() {
-        issue.disposition = Some(legacy_disposition(&issue.ended_by));
+        issue.disposition = Some(disposition_of_ending(&issue.ended_by));
     }
     for line in &mut issue.evidence {
         *line = whole_safe(line);

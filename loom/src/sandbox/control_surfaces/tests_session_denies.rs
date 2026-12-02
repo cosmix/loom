@@ -42,19 +42,6 @@ fn claude_code_temporary_directory_stays_writable() {
 }
 
 #[test]
-fn the_legacy_layout_adds_the_work_spellings_in_both_layers() {
-    let legacy = denies_for("/repo/.work", &[], None).unwrap();
-    assert!(has(&legacy.deny_write, "/repo/.work"), "{legacy:?}");
-    assert!(has(&legacy.edit, "Edit(//repo/.work/**)"), "{legacy:?}");
-    assert!(has(&legacy.edit, "Edit(.work/**)"), "{legacy:?}");
-
-    let nested = denies_for(NESTED, &[], None).unwrap();
-    assert!(!has(&nested.deny_write, "/repo/.work"), "{nested:?}");
-    assert!(!has(&nested.edit, "Edit(//repo/.work/**)"), "{nested:?}");
-    assert!(!has(&nested.edit, "Edit(.work/**)"), "{nested:?}");
-}
-
-#[test]
 fn codex_plugin_entries_deny_everything_beside_the_codex_grant() {
     let home = TempDir::new().unwrap();
     let plugins = home.path().join(PLUGINS_DIR);

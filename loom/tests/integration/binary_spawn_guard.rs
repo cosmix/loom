@@ -54,9 +54,9 @@ fn strip_whitespace(s: &str) -> String {
 /// `hook_false_positive_contracts::ledger`'s `blocks_report`,
 /// `web_host`'s `loom_cmd` (scrubs through `test_support::clear_loom_env`), and
 /// `plan_owner_watch_session`, which has no helper and scrubs inline in its
-/// test body before it spawns the `OwnerWatch` hook. A new test target that
-/// spawns the binary directly must scrub the same way and be added to this
-/// list.
+/// test body before it spawns the `OwnerWatch` hook, and
+/// `removals_contracts`'s `loom_status`. A new test target that spawns the
+/// binary directly must scrub the same way and be added to this list.
 const SANCTIONED_SPAWNERS: &[&str] = &[
     "integration/helpers.rs",
     "worker_evidence/support.rs",
@@ -76,6 +76,7 @@ const SANCTIONED_SPAWNERS: &[&str] = &[
     "memory_spool_query.rs",
     "hook_false_positive_contracts/ledger.rs",
     "web_host.rs",
+    "removals_contracts.rs",
 ];
 
 /// Files (relative to `loom/tests/`) that name the binary handle without a

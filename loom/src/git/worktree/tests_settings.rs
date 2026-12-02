@@ -27,8 +27,6 @@ fn assert_narrow_state_root_allows(allow: &[String], resolved_str: &str) {
 fn test_is_worktree_scaffold_path() {
     // Everything create_worktree plants, in the shapes git reports it.
     for scaffold in [
-        ".work",
-        ".work/",
         ".loom",
         ".loom/",
         ".loom/work",
@@ -59,6 +57,8 @@ fn test_is_worktree_scaffold_path() {
         "src/feature.rs",
         "docs/CLAUDE.md",
         ".workflows/ci.yml",
+        ".work",
+        ".work/notes.md",
         "claude.md",
         ".loom/config.toml",
     ] {
@@ -92,98 +92,10 @@ fn test_extract_permissions_empty() {
 }
 
 #[test]
-fn test_create_worktree_settings_adds_resolved_work_permissions_legacy_layout() {
-    let temp_dir = TempDir::new().unwrap();
-    let repo_root = temp_dir.path().join("repo");
-    let worktree = temp_dir.path().join("worktree");
-
-    // Create the main .work directory (simulates a legacy .work state dir)
-    let main_work = repo_root.join(".work");
-    std::fs::create_dir_all(&main_work).unwrap();
-
-    // Create worktree directory and .work symlink pointing to main .work
-    std::fs::create_dir_all(&worktree).unwrap();
-    let worktree_work_link = worktree.join(".work");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&main_work, &worktree_work_link).unwrap();
-
-    // Create main repo settings.json with an existing permission
-    let main_claude = repo_root.join(".claude");
-    std::fs::create_dir_all(&main_claude).unwrap();
-    let main_settings_json = json!({
-        "permissions": {
-            "allow": ["Read(.work/**)"]
-        }
-    });
-    let main_settings_path = main_claude.join("settings.json");
-    std::fs::write(
-        &main_settings_path,
-        serde_json::to_string_pretty(&main_settings_json).unwrap(),
-    )
-    .unwrap();
-
-    // Run create_worktree_settings
-    let worktree_settings_path = worktree.join("settings.json");
-    create_worktree_settings(&main_settings_path, &worktree_settings_path, &worktree).unwrap();
-
-    // Read and parse the generated settings
-    let content = std::fs::read_to_string(&worktree_settings_path).unwrap();
-    let settings: Value = serde_json::from_str(&content).unwrap();
-
-    // Extract the allow list
-    let (allow, _deny) = extract_permissions(&settings);
-
-    // The original relative permission should still be there
-    assert!(
-        allow.contains(&"Read(.work/**)".to_string()),
-        "Original relative permission should be preserved"
-    );
-
-    // Resolve the symlink to get the expected absolute path
-    let resolved_work = worktree_work_link.canonicalize().unwrap();
-    let resolved_str = resolved_work.to_string_lossy();
-
-    // All resolved absolute-path permissions should be present
-    // Note: // prefix is required for absolute paths in Claude Code
-    //
-    // No blanket read over the resolved `.work` root: it would expose
-    // `admin.token` and `user.token` just as a broad `Edit`/`Write` would
-    // have exposed them to write (S-1).
-    assert!(
-        !allow.contains(&format!("Read(/{}/**)", resolved_str)),
-        "Should NOT contain a blanket Read(//resolved/**)"
-    );
-    // No broad write grant over the resolved `.work` root, in either spelling:
-    // `Edit(` would re-expose the daemon tokens (S-1); `Write(` granted nothing.
-    assert!(!allow.contains(&format!("Write(/{}/**)", resolved_str)));
-    assert!(!allow.contains(&format!("Edit(/{}/**)", resolved_str)));
-    assert!(
-        allow.contains(&format!("Read(/{}/signals/**)", resolved_str)),
-        "Should contain Read(//resolved/signals/**)"
-    );
-    assert!(
-        allow.contains(&format!("Read(/{}/config.toml)", resolved_str)),
-        "Should contain Read(//resolved/config.toml)"
-    );
-    assert!(
-        allow.contains(&format!("Read(/{}/handoffs/**)", resolved_str)),
-        "Should contain Read(//resolved/handoffs/**)"
-    );
-
-    // Trust is set; the session capsule owns the resolved defaultMode.
-    assert_eq!(settings["hasTrustDialogAccepted"], json!(true));
-    assert!(
-        settings["permissions"].get("defaultMode").is_none(),
-        "Base settings.json must not write defaultMode"
-    );
-}
-
-#[test]
 fn test_create_worktree_settings_adds_resolved_work_permissions_nested_layout() {
     let (resolved_str, allow, _deny) = run_create_worktree_settings_with_main_json("{}");
 
-    // The nested `.loom/work` link must be the one resolved — never the
-    // absent legacy `.work` — and grant the same narrow permission set.
+    // The `.loom/work` link is resolved and grants the narrow permission set.
     assert!(
         !allow.contains(&format!("Read(/{}/**)", resolved_str)),
         "Should NOT contain a blanket Read(//resolved/**)"
@@ -287,7 +199,10 @@ fn test_create_worktree_settings_no_work_symlink() {
     let worktree = temp_dir.path().join("worktree");
     std::fs::create_dir_all(&worktree).unwrap();
 
-    // No .work symlink exists -- function should still succeed
+    // A `.work` symlink is ordinary project content, not a state root: with
+    // no `.loom/work` symlink the function still succeeds and grants nothing.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(temp_dir.path(), worktree.join(".work")).unwrap();
     let main_settings_path = temp_dir.path().join("nonexistent_settings.json");
     let worktree_settings_path = worktree.join("settings.json");
     create_worktree_settings(&main_settings_path, &worktree_settings_path, &worktree).unwrap();
@@ -308,7 +223,7 @@ fn test_create_worktree_settings_no_work_symlink() {
         .and_then(|a| a.as_array());
     assert!(
         allow.is_none(),
-        "No allow array should exist when there is no .work symlink"
+        "No allow array should exist when there is no .loom/work symlink"
     );
 }
 

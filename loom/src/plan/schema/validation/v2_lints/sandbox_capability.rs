@@ -116,17 +116,14 @@ fn report_in_tree_grants(
 }
 
 /// A relative, non-glob path that climbs nowhere and does not pass through
-/// the `.loom/work` or `.work` state symlink (whose target lies outside the
-/// worktree). Absolute, `~/` and `$VAR` entries cannot be placed before the
+/// the `.loom/work` state symlink (whose target lies outside the worktree). Absolute, `~/` and `$VAR` entries cannot be placed before the
 /// worktree exists, so they are left alone.
 fn names_in_tree_path(entry: &str) -> bool {
     !entry.is_empty()
         && !entry.starts_with(['/', '~', '$'])
         && !entry.contains(['*', '?', '[', '{'])
         && !entry.split('/').any(|part| part == "..")
-        && entry != ".work"
         && !entry.starts_with(".loom/")
-        && !entry.starts_with(".work/")
 }
 
 fn check_commands(
@@ -287,6 +284,7 @@ mod tests {
             findings,
             vec![
                 expected(None, "dist"),
+                expected(None, ".work"),
                 expected(Some("s1"), "vitest.config.ts")
             ]
         );

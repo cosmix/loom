@@ -12,15 +12,15 @@ use crate::relay::RequestKind;
 
 use super::resolve_stage_id;
 
-/// Dispatch `loom stage merge --resolved` by mode. `legacy` is today's
-/// `merge_resolved`, invoked unchanged for Legacy and Operator mode.
+/// Dispatch `loom stage merge --resolved` by mode. `direct` is today's
+/// `merge_resolved`, invoked unchanged for NoScratch and Operator mode.
 pub(super) fn resolved_entry(
     stage_id: Option<String>,
-    legacy: impl FnOnce(Option<String>) -> Result<()>,
+    direct: impl FnOnce(Option<String>) -> Result<()>,
 ) -> Result<()> {
     let relay_mode = mode(&EnvSnapshot::from_process_env());
     let cwd = std::env::current_dir().context("Failed to get current directory")?;
-    resolved_entry_with_mode(stage_id, relay_mode, &cwd, &mut StdSink::default(), legacy)
+    resolved_entry_with_mode(stage_id, relay_mode, &cwd, &mut StdSink::default(), direct)
 }
 
 fn resolved_entry_with_mode(
@@ -28,13 +28,13 @@ fn resolved_entry_with_mode(
     relay_mode: RelayMode,
     cwd: &Path,
     sink: &mut dyn RelaySink,
-    legacy: impl FnOnce(Option<String>) -> Result<()>,
+    direct: impl FnOnce(Option<String>) -> Result<()>,
 ) -> Result<()> {
     if let RelayMode::Relay(context) = relay_mode {
         let stage_id = resolve_stage_id(stage_id, "merge --resolved <stage-id>")?;
         return emit_merge_resolved(&stage_id, &context, cwd, sink);
     }
-    legacy(stage_id)
+    direct(stage_id)
 }
 
 fn emit_merge_resolved(
@@ -80,7 +80,7 @@ mod tests {
     }
 
     #[test]
-    fn relay_mode_writes_exactly_one_empty_payload_ticket_and_never_calls_legacy() {
+    fn relay_mode_writes_exactly_one_empty_payload_ticket_and_never_calls_the_direct_path() {
         use crate::models::session::SessionType;
         use crate::relay::emit::test_support::context_for;
 
@@ -92,7 +92,7 @@ mod tests {
             RelayMode::Relay(fixture.context.clone()),
             &fixture.cwd,
             &mut sink,
-            |_| panic!("legacy path must not run in Relay mode"),
+            |_| panic!("direct path must not run in Relay mode"),
         )
         .unwrap();
 
@@ -108,28 +108,28 @@ mod tests {
     }
 
     #[test]
-    fn legacy_mode_never_touches_the_scratch_directory() {
+    fn no_scratch_mode_never_touches_the_scratch_directory() {
         let scratch_root = TempDir::new().unwrap();
         let scratch = scratch_root.path().join("session-1");
         fs::create_dir(&scratch).unwrap();
         fs::set_permissions(&scratch, fs::Permissions::from_mode(0o700)).unwrap();
         let worktree = TempDir::new().unwrap();
         let mut sink = VecSink::default();
-        let mut legacy_ran = false;
+        let mut direct_ran = false;
 
         resolved_entry_with_mode(
             Some("stage-a".to_string()),
-            RelayMode::Operator,
+            RelayMode::NoScratch,
             worktree.path(),
             &mut sink,
             |_| {
-                legacy_ran = true;
+                direct_ran = true;
                 Ok(())
             },
         )
         .unwrap();
 
-        assert!(legacy_ran);
+        assert!(direct_ran);
         assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
     }
 }

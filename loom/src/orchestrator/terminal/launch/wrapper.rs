@@ -41,7 +41,7 @@ const CONTINUATION: &str = "\\\n";
 ///   so two consecutive sessions for the same stage never share a PID file.
 /// * `stage_id` - The value exported as `LOOM_STAGE_ID`. Always the plain plan
 ///   stage id, for every session kind. The kind-prefixed form (`merge-…`,
-///   `knowledge-…`, `base-conflict-…`) names OS resources only — it must never
+///   `knowledge-…`) names OS resources only — it must never
 ///   reach the environment, because every consumer (`loom memory`,
 ///   `loom handoff`, the heartbeat files, `session-end.sh`'s stage-file glob)
 ///   looks the value up as a real stage id.
@@ -188,8 +188,8 @@ cd {dir_escaped} || {{ echo "Failed to cd to working directory"; exit 1; }}
 ///   is free to name a stage `merge-anything`.
 /// * `LOOM_WORKTREE_PATH` — only `Stage` and `Contract`, the stage agents.
 ///   Merge sessions run in the stage worktree but are not stage agents, and
-///   knowledge and base-conflict sessions `cd` into the main repo; exporting
-///   the var for them makes presence-based gates (`loom-control-complete.sh`,
+///   knowledge sessions `cd` into the main repo. Exporting the var for
+///   either kind makes presence-based gates (`loom-control-complete.sh`,
 ///   `relay::emit::mode`) misread them as a sandboxed stage agent, which is
 ///   what once made knowledge stages impossible to complete.
 fn kind_env(kind: SessionType, working_dir: Option<&Path>) -> (String, String) {

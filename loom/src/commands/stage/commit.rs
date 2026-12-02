@@ -57,7 +57,9 @@ fn commit_with(
     )?;
     match relay_mode {
         RelayMode::Relay(context) => relay_commit(stage_id, message, &context, cwd, sink),
-        RelayMode::Operator | RelayMode::Legacy => commit_in_process(stage_id, message, cwd, sink),
+        RelayMode::Operator | RelayMode::NoScratch => {
+            commit_in_process(stage_id, message, cwd, sink)
+        }
     }
 }
 
@@ -240,7 +242,7 @@ mod native_gate_tests {
         let cwd = temp.path();
         let work = crate::commands::common::resolve_state_dir(cwd);
         crate::commands::stage::native_gate::tests::seed_active_worker(&work, "s1", "unit");
-        for mode in [RelayMode::Operator, RelayMode::Legacy] {
+        for mode in [RelayMode::Operator, RelayMode::NoScratch] {
             let error = commit_with(
                 "s1",
                 "test: change",

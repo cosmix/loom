@@ -19,8 +19,7 @@ pub(crate) use server::handle_file_dispute;
 pub(crate) use server::remove_previous_outcome;
 pub use server::{
     admin_token_path, await_ready, collect_completion_summary, disable_spawn_for_tests,
-    handle_dispute_criteria, read_auth_token, read_user_token, DaemonServer, DaemonStatus,
-    ReadyTiming,
+    handle_dispute_criteria, read_user_token, DaemonServer, DaemonStatus, ReadyTiming,
 };
 pub(crate) use server::{
     caller_is_inside_session, check_completion_gates, check_integrity_gate,

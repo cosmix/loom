@@ -30,7 +30,7 @@ pub(super) fn get_or_create_work_dir() -> Result<std::path::PathBuf> {
         bail!("No loom workspace found. Run 'loom init' first.");
     };
 
-    // Always the nested layout: loom never creates a `.work/`.
+    // The state root is always `<repo>/.loom/work`.
     let work_dir = repo_root.join(".loom").join("work");
     init_memory_dir(&work_dir)?;
 

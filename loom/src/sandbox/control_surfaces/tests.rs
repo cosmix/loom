@@ -82,7 +82,6 @@ fn names_every_control_surface() {
     let surfaces = surfaces();
     for rule in [
         "Edit(.loom/work/handoffs/**)",
-        "Edit(.work/signals/x.md)",
         "Read(//repo/.loom/work/config.toml)",
         "Edit(.worktrees/s1/**)",
         "Edit(.claude/settings.json)",
@@ -114,7 +113,6 @@ fn names_every_control_component_regardless_of_case() {
     let surfaces = surfaces();
     for rule in [
         "Edit(.LOOM/work/handoffs/**)",
-        "Edit(.Work/signals/x.md)",
         "Edit(.WorkTrees/s1/**)",
         "Edit(.Claude/settings.json)",
     ] {

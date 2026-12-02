@@ -383,7 +383,7 @@ Loom treats what agents learn as a durable artifact with a pipeline behind it, r
 2. **Distill** — a `knowledge-distill` stage runs at the end of a plan, reads every stage memory, and curates it into permanent knowledge — mistakes rewritten as actionable prevention rules, decisions with their rationale, reusable patterns and conventions.
 3. **Retrieve** — the result is a **tiered** base under `doc/loom/knowledge/`: a generated `INDEX.md`, seven tier-1 summaries, and tier-2 topic files. Inside a stage, the per-stage Knowledge Brief comes first. Otherwise, agents read `INDEX.md` for orientation, then the tier-1 summary for their area, then only the topics they touch; a specific question is pulled with `loom knowledge context --query`, which returns the matching sections quoted — so the base can grow without every session paying to load it.
 
-Knowledge lives in `doc/loom/knowledge/`; agents write it through loom, and `loom knowledge sync` rebuilds the derived retrieval artifacts after the tree changes, including the one-time flat-to-hierarchical upgrade. Details: [Knowledge System](#knowledge-system).
+Knowledge lives in `doc/loom/knowledge/`; agents write it through loom, and `loom knowledge sync` refreshes `INDEX.md` and rebuilds the derived retrieval artifacts after the tree changes. Details: [Knowledge System](#knowledge-system).
 
 ### Cost control by construction
 
@@ -700,7 +700,7 @@ loom target accept --to <commit>                                             # A
 loom update
 loom config [-k <key> [<value>] | --list | --print]                          # Read or write ~/.loom/config.toml; bare in a terminal it opens the settings screen (see Configuration)
 loom install-assets [--skills core|all]  # Install loom's agents, skills, commands, hooks and doctrine files into ~/.claude and ~/.codex; see Install script below for what --skills core|all installs where
-loom completions [<shell>] [--install] [--migrate]
+loom completions [<shell>] [--install]
 ```
 
 `loom usage` also prints an **Attribution** section: an estimate, per session, of where cost went by what entered the context (`read:skill`, `read:knowledge`, `read:source-other`, `bash:*`, agent reports, and so on), the startup context each agent type begins with, and a residual that is reported rather than hidden. It is an estimate from transcripts, not a provider measurement, and it overstates rows in sessions that compacted. Together with the `reads` section it is how the read gate and the `loom-software-developer` agent are judged (see [Read gate](#read-gate)).
@@ -1131,9 +1131,7 @@ Run `loom knowledge sync` after editing knowledge outside the CLI; it reports wh
 
 ### Bootstrapping and maintenance
 
-Agents populate knowledge during orchestration: a knowledge-bootstrap stage writes CONTENT, while `loom init` scaffolds the directory automatically. `loom knowledge sync` rebuilds the derived retrieval artifacts.
-
-Knowledge directories created before the hierarchy existed stay **flat** and keep working unchanged — neither reading nor updating migrates them behind your back. `loom knowledge sync` performs the opt-in upgrade, creating `INDEX.md` the first time it runs on a flat directory.
+Agents populate knowledge during orchestration: a knowledge-bootstrap stage writes CONTENT, while `loom init` scaffolds the directory automatically. `loom knowledge sync` refreshes `INDEX.md` and rebuilds the derived retrieval artifacts.
 
 Knowledge writes are protected by the sandbox defaults: agents update knowledge through `loom knowledge ...`, never by editing the files directly.
 
@@ -1178,7 +1176,7 @@ contract_writer_model = "opus"
 contract_writer_effort = "high"
 ```
 
-A plan stage's `model` / `reasoning_effort` field overrides both config tiers for that one stage. `standard_model`/`standard_effort` set the orchestrator of standard (implementation) stages. `code_reviewer_model`/`code_reviewer_effort` are not a stage type: they set the model and effort of the `loom-code-reviewer` subagent, applied by the spawn guard to every `loom-code-reviewer` spawn and overriding a model the caller passes. `contract_writer_model`/`contract_writer_effort` set the model and effort of the contract test writer session; a plan stage's `model`/`reasoning_effort` do not apply to it. Merge and base-conflict sessions stay pinned at opus/high and adjudication keeps its own `[adjudication] model`; neither is configurable through `[models]`.
+A plan stage's `model` / `reasoning_effort` field overrides both config tiers for that one stage. `standard_model`/`standard_effort` set the orchestrator of standard (implementation) stages. `code_reviewer_model`/`code_reviewer_effort` are not a stage type: they set the model and effort of the `loom-code-reviewer` subagent, applied by the spawn guard to every `loom-code-reviewer` spawn and overriding a model the caller passes. `contract_writer_model`/`contract_writer_effort` set the model and effort of the contract test writer session; a plan stage's `model`/`reasoning_effort` do not apply to it. Merge sessions stay pinned at opus/high and adjudication keeps its own `[adjudication] model`; neither is configurable through `[models]`.
 
 The orchestrator decomposes the work, hands each subagent full context, then runs the gate and commits. In a `standard` stage the gate is the orchestrator's `loom check`, the only place the full suite runs, and a fix round re-checks with `--criterion <n>`; an `integration-verify` stage keeps its own gate. Either way the orchestrator owns the fixes and the commit. It makes a change itself only when that is cheaper than a spawn: at most 20 changed lines in at most 2 files it has already read, proven by one command; a fable session delegates even those. Implementation is delegated to as few subagents as the work allows, each spawned **by agent type** so the model choice is explicit:
 
@@ -1272,7 +1270,7 @@ Plans are trusted artifacts, but trusted is not privileged: under `confined`, a 
 
 ### Session State Confinement
 
-Every spawned session — stage, merge, base-conflict, adjudication — launches from a settings capsule that denies writes to `.loom/`, `.claude/`, `.worktrees/`, the hooks directories, git hooks and config, and the git administrative directories of other stage worktrees, regardless of the filesystem rules above.
+Every spawned session — stage, merge, adjudication — launches from a settings capsule that denies writes to `.loom/`, `.claude/`, `.worktrees/`, the hooks directories, git hooks and config, and the git administrative directories of other stage worktrees, regardless of the filesystem rules above.
 
 A handful of commands still need to reach that state from inside a sandboxed session: `loom memory ...`, `loom check`, `loom stage complete`, `loom stage contracts freeze`, `loom stage block`, `loom stage dispute-criteria`, `loom stage commit`, `loom handoff`, `loom stage merge --resolved`, and `loom worktree remove`. Each writes a one-shot ticket instead, picked up by a `PostToolUse` relay hook and applied by the daemon at most once through a per-session ledger. `loom request status <id>` reports whether the daemon has applied a given ticket yet.
 
@@ -1338,7 +1336,7 @@ Toggling `mode` takes effect on the next session spawn — no daemon restart nee
 
 **Fast crashes** — a session that crashes within 15 seconds of spawn while Remote Control is active disables Remote Control for the rest of that daemon run, logs it once, and retries the stage without the flag. Nothing is written to disk: a daemon restart tries Remote Control again from scratch. Set `mode = "off"` above to stop it from trying at all.
 
-**Session naming** — every spawned session is named after its stage in the Remote Control UI: the stage name for stage sessions, and `Merge: <stage name>`, `Base conflict: <stage name>`, `Knowledge: <stage name>` for merge, base-conflict, and knowledge sessions respectively. Claude binaries whose `--remote-control` flag doesn't accept a name argument automatically fall back to the bare flag — detected via a one-time `claude --help` capability check, no configuration needed.
+**Session naming** — every spawned session is named after its stage in the Remote Control UI: the stage name for stage sessions, and `Merge: <stage name>` and `Knowledge: <stage name>` for merge and knowledge sessions respectively. Claude binaries whose `--remote-control` flag doesn't accept a name argument automatically fall back to the bare flag — detected via a one-time `claude --help` capability check, no configuration needed.
 
 ## Terminal Sessions
 
@@ -1495,23 +1493,6 @@ loom completions zsh > ~/.zfunc/_loom
 # fish
 loom completions fish > ~/.config/fish/completions/loom.fish
 ```
-
-### Migrating from Older Versions
-
-Older versions of loom used `clap_complete` and required an `eval` line in your shell RC file that ran a subprocess on every shell startup. The new system writes a static script to disk and only calls `loom` at actual tab-completion time, which means faster shell startup and completions that work even before `loom` is in your `PATH`.
-
-To check whether you need to migrate:
-
-```bash
-loom completions --migrate
-```
-
-This scans for two things:
-
-1. **`eval` lines** in RC files (`.bashrc`, `.zshrc`, etc.) like `eval "$(loom completions zsh)"` — these should be removed
-2. **Stale completion files** containing old `clap_complete` markers — these need to be regenerated
-
-If issues are found, follow the printed instructions. Typically: remove the `eval` line from your RC file, then run `loom completions --install` to write the new file-based completion script.
 
 ### What's Completed
 

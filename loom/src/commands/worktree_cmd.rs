@@ -176,13 +176,10 @@ fn remove_destructively(
     Ok(())
 }
 
-/// When none of the stage's git resources remain (worktree, `loom/<id>`,
-/// `loom/_base/<id>`), a stale `cleanup_warning` from a hand-removal has
-/// nothing left to warn about; clear it as a side effect. Deliberately does
-/// NOT short-circuit removal: normal removal must still flow into
-/// `cleanup_verified_stage`, whose `require_resources` bails with "refusing
-/// to infer that it was merged" — a stage with no resources left is exactly
-/// the case that guard exists to refuse, not a success.
+/// When the worktree, its registration, and the `loom/<id>` branch are
+/// gone, clear any stale `cleanup_warning` from a hand-removal.
+/// Normal removal still calls `cleanup_verified_stage`, which refuses to
+/// infer a merge when no stage resources remain.
 fn clear_stale_warning_when_nothing_remains(
     stage_id: &str,
     repo_root: &Path,
@@ -276,9 +273,6 @@ fn print_cleanup_result(stage_id: &str, result: &CleanupResult) {
             "✓".green().bold(),
             branch_name_for_stage(stage_id).dimmed()
         );
-    }
-    if result.base_branch_deleted {
-        println!("  {} Deleted loom/_base/{stage_id}", "✓".green().bold());
     }
     for warning in &result.warnings {
         eprintln!("  Warning: {warning}");

@@ -1,6 +1,5 @@
 //! Tests for the interaction between git-tracked `.claude`/`CLAUDE.md`
-//! content and scaffold removal, plus the base-branch visibility fixes to
-//! `needs_cleanup` / `stage_resources_exist`.
+//! content and scaffold removal, and for detecting remaining stage resources.
 //!
 //! The property under test: removal never destroys anything git tracks —
 //! creation only plants scaffold when the checkout carries none of its own,
@@ -10,7 +9,7 @@
 
 use super::tests::{git_ok, setup_git_repo};
 use crate::git::cleanup::worktree::remove_worktree_scaffold;
-use crate::git::cleanup::{cleanup_worktree, needs_cleanup, stage_resources_exist};
+use crate::git::cleanup::{cleanup_worktree, stage_resources_exist};
 use serial_test::serial;
 use std::fs;
 
@@ -212,23 +211,9 @@ fn tracked_loom_memory_spool_survives_scaffold_removal() {
 }
 
 #[test]
-fn needs_cleanup_sees_a_lone_base_branch() {
-    let temp_dir = setup_git_repo();
-    git_ok(temp_dir.path(), &["branch", "loom/_base/stage-1"]);
-    assert!(needs_cleanup("stage-1", temp_dir.path()));
-}
-
-#[test]
 fn stage_resources_exist_is_false_when_nothing_remains() {
     let temp_dir = setup_git_repo();
     assert!(!stage_resources_exist("stage-1", temp_dir.path()).unwrap());
-}
-
-#[test]
-fn stage_resources_exist_is_true_for_a_lone_base_branch() {
-    let temp_dir = setup_git_repo();
-    git_ok(temp_dir.path(), &["branch", "loom/_base/stage-1"]);
-    assert!(stage_resources_exist("stage-1", temp_dir.path()).unwrap());
 }
 
 fn add_stage_worktree(root: &std::path::Path) -> std::path::PathBuf {

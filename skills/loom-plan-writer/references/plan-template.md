@@ -50,11 +50,10 @@ loom:
       description: |
         Explore codebase and populate doc/loom/knowledge/.
         Use parallel subagents and skills to maximize performance.
-        Run loom knowledge sync to rebuild derived retrieval artifacts and perform
-        any one-time flat-to-hierarchical upgrade. The knowledge directory scaffold
-        and source graph are created automatically at loom init and at run startup,
-        so this stage exists to write CONTENT, never to create the directory or seed
-        it from static analysis.
+        Run loom knowledge sync to rebuild derived retrieval artifacts. The knowledge
+        directory scaffold and source graph are created automatically at loom init and
+        at run startup, so this stage exists to write CONTENT, never to create the
+        directory or seed it from static analysis.
         Spawn parallel Explore subagents (entry-points, patterns, conventions),
         each returning loom knowledge update commands. Review mistakes.md first.
         TIER ROUTING: findings ~40 lines or fewer go inline in the tier-1 file;

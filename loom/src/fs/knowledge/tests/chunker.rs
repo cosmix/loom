@@ -219,8 +219,8 @@ fn a_runtime_reference_is_classified_as_runtime() {
 
     assert_eq!(
         classify_reference(
-            ".work/config.toml",
-            "Runtime state is in `.work/config.toml`."
+            ".loom/work/config.toml",
+            "Runtime state is in `.loom/work/config.toml`."
         ),
         EvidenceKind::Runtime
     );
@@ -348,7 +348,7 @@ fn vs_and_cf_do_not_end_the_sentence() {
 fn only_live_references_become_source_paths() {
     let chunks = chunk_file(
         Path::new("notes.md"),
-        b"## T\nUse `category/slug.md` as an example. Runtime is `.work/config.toml`. The live code is `loom/src/context/pack.rs`.\n",
+        b"## T\nUse `category/slug.md` as an example. Runtime is `.loom/work/config.toml`. The live code is `loom/src/context/pack.rs`.\n",
     )
     .unwrap();
 

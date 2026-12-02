@@ -148,7 +148,7 @@ fn worktree_state_root_symlink_keeps_ended_rounds_readable() {
 }
 
 /// Each ending string means one thing, whichever reader interprets it: a round
-/// read here and one archived in `issue_history` (`legacy_disposition`).
+/// read here and one archived in `issue_history` (`disposition_of_ending`).
 type EndingCase<'a> = (&'a [(&'a str, &'a str)], &'a str, IssueDisposition);
 
 #[test]

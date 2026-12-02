@@ -85,7 +85,6 @@ fn test_orchestrator_respects_max_parallel_sessions() {
         repo_root: repo_root.to_path_buf(),
         auto_merge: false,
         enable_skill_routing: false,
-        max_skill_recommendations: 5,
         ..Default::default()
     };
 

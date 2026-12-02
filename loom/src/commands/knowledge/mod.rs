@@ -6,7 +6,6 @@ mod check_lines;
 pub mod context;
 mod context_render;
 pub mod eval;
-pub mod recovery;
 pub mod sync;
 pub mod telemetry;
 
@@ -181,8 +180,7 @@ pub fn delete_section(file: String, heading: String) -> Result<()> {
 mod tests;
 
 #[cfg(test)]
-#[path = "tests_legacy.rs"]
-mod tests_legacy;
+mod tests_update_target;
 
 #[cfg(test)]
 #[path = "tests_replace_section_levels.rs"]

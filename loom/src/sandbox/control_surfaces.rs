@@ -28,13 +28,13 @@ pub(crate) use session_denies::{codex_plugin_entries, session_denies, DenyInputs
 const GLOB_CHARS: [char; 4] = ['*', '?', '[', '{'];
 
 /// Path components that mark loom state or Claude Code configuration wherever
-/// they appear: the state root in both layouts, stage worktrees, every
+/// they appear: the state root (`.loom`), stage worktrees, every
 /// `.claude` directory (hooks, settings, projects, plugins), and the
 /// repository's own git directory, and every `.codex` directory (the codex
 /// lane's hooks and configuration). Matched by exact path component
 /// (`pattern_names` below), so `.gitignore`, `.github` and `.gitattributes`
 /// stay unaffected: none of them equals `.git`.
-const CONTROL_COMPONENTS: [&str; 6] = [".loom", ".work", ".worktrees", ".claude", ".git", ".codex"];
+const CONTROL_COMPONENTS: [&str; 5] = [".loom", ".worktrees", ".claude", ".git", ".codex"];
 
 /// Tools whose rule argument is a single path pattern.
 const PATH_TOOLS: [&str; 7] = [

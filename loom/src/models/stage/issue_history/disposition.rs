@@ -12,7 +12,7 @@ pub(super) fn transition_disposition(from: &S, to: &S) -> D {
     }
 }
 
-fn old_status(value: &str) -> Option<S> {
+fn parse_status(value: &str) -> Option<S> {
     Some(match value {
         "WaitingForDeps" => S::WaitingForDeps,
         "Queued" => S::Queued,
@@ -31,10 +31,10 @@ fn old_status(value: &str) -> Option<S> {
     })
 }
 
-/// Interpret historical explanations only at the status compatibility boundary.
-pub fn legacy_disposition(value: &str) -> D {
+/// Classify the free-text ending of an archived issue or dispute round.
+pub fn disposition_of_ending(value: &str) -> D {
     if let Some((from, to)) = value.split_once(" -> ") {
-        return match (old_status(from), old_status(to)) {
+        return match (parse_status(from), parse_status(to)) {
             (Some(from), Some(to)) => transition_disposition(&from, &to),
             _ => D::Unknown,
         };
@@ -70,7 +70,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn legacy_endings_keep_known_meaning_and_reject_unknowns() {
+    fn disposition_of_ending_classifies_known_endings_and_rejects_unknowns() {
         for (text, expected) in [
             ("Blocked -> WaitingForDeps", D::Reset),
             ("loom stage reset", D::Reset),
@@ -100,7 +100,7 @@ mod tests {
             ("unrecognized explanation", D::Unknown),
             ("Blocked -> Imaginary", D::Unknown),
         ] {
-            assert_eq!(legacy_disposition(text), expected, "{text}");
+            assert_eq!(disposition_of_ending(text), expected, "{text}");
         }
     }
 }

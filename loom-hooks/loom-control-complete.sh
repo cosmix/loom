@@ -321,15 +321,14 @@ loom_read_payload_or_block 1 loom-control-complete.sh
 # The one main-repo session this hook also serves is a CONFINED Knowledge
 # session (LOOM_SCRATCH_DIR set): it cannot write the state directory, so it
 # completes through the daemon too. A legacy Knowledge session still completes
-# in-process, and Merge, base-conflict and adjudication sessions never complete
+# in-process, and Merge and adjudication sessions never complete
 # a stage here, so the hook stays out of their way rather than pin their command.
 if [[ "$WORKTREE_PATH" =~ /\.worktrees/[^/]+/?$ ]]; then
 	CHECKOUT_ROOT=$WORKTREE_PATH
 elif [[ ${LOOM_SESSION_TYPE:-} == knowledge && -n ${LOOM_SCRATCH_DIR:-} ]]; then
-	# The main project root: <root>/.loom/work, or the legacy <root>/.work.
+	# The main project root: <root>/.loom/work.
 	case "${LOOM_WORK_DIR:-}" in
 	/*/.loom/work) CHECKOUT_ROOT=${LOOM_WORK_DIR%/.loom/work} ;;
-	/*/.work) CHECKOUT_ROOT=${LOOM_WORK_DIR%/.work} ;;
 	*) CHECKOUT_ROOT="" ;;
 	esac
 else

@@ -1,4 +1,5 @@
 use super::*;
+use crate::stage_service::QueuedRequest;
 use std::fs;
 use tempfile::TempDir;
 
@@ -88,7 +89,7 @@ fn a_malformed_line_is_skipped_counted_and_does_not_block_the_next_request() {
     let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
     use std::io::Write;
     writeln!(file, "not valid json").unwrap();
-    writeln!(file, r#"{{"request":"detonate"}}"#).unwrap();
+    writeln!(file, r#"{{"request_id":"r1","request":"detonate"}}"#).unwrap();
     drop(file);
     append_to_spool(dir.path(), &block("second")).unwrap();
 
@@ -109,13 +110,23 @@ fn blank_lines_are_ignored_not_counted_malformed() {
     let dir = TempDir::new().unwrap();
     let path = spool_path(dir.path());
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let line = serde_json::to_string(&block("surrounded by blanks")).unwrap();
+    let request = QueuedRequest::new(block("surrounded by blanks"));
+    let line = serde_json::to_string(&request).unwrap();
     fs::write(&path, format!("\n\n{line}\n\n")).unwrap();
 
     let outcome = drain_spool(dir.path(), &mut |_| Ok(())).unwrap();
 
     assert_eq!(outcome.applied, 1);
     assert_eq!(outcome.skipped, 0);
+}
+
+#[test]
+fn queued_request_requires_an_append_identity() {
+    let payload = serde_json::to_value(block("missing identity")).unwrap();
+    let error = serde_json::from_value::<QueuedRequest>(payload).unwrap_err();
+    let message = error.to_string();
+
+    assert!(message.contains("missing field") && message.contains("request_id"));
 }
 
 #[test]

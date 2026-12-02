@@ -8,9 +8,7 @@
 # Environment variables (set by loom worktree settings):
 #   LOOM_SESSION_ID - The session identifier
 #   LOOM_STAGE_ID   - The stage being worked on
-#   LOOM_WORK_DIR   - Path to the state directory (.loom/work/, or the
-#                     legacy .work/ for a workspace that already resolved
-#                     to it)
+#   LOOM_WORK_DIR   - Path to the state directory (.loom/work/)
 
 # Resolve commands through loom's pinned hook PATH when set (LOOM_HOOK_PATH):
 # inherited PATH directories can be writable from a sandboxed session.
@@ -62,16 +60,9 @@ if command -v jq &>/dev/null; then
 	SOURCE=$(printf '%s' "$INPUT_JSON" | jq -r '.tool_input.metadata.source // empty' 2>/dev/null || true)
 fi
 
-# Change to the project directory (parent of the state directory). The
-# current layout nests the state dir two levels below the project root
-# (<root>/.loom/work); a workspace that already resolved to the legacy
-# layout nests it one level below (<root>/.work) - see doc/plans,
-# "Back-compat".
+# Change to the project root: the state directory is <root>/.loom/work.
 if [ -n "$LOOM_WORK_DIR" ]; then
-	case "$LOOM_WORK_DIR" in
-	*/.loom/work) cd "$(dirname "$(dirname "$LOOM_WORK_DIR")")" 2>/dev/null || exit 0 ;;
-	*) cd "$(dirname "$LOOM_WORK_DIR")" 2>/dev/null || exit 0 ;;
-	esac
+	cd "$(dirname "$(dirname "$LOOM_WORK_DIR")")" 2>/dev/null || exit 0
 fi
 
 # Record the trigger before checking ACT - this trail is what attributes the

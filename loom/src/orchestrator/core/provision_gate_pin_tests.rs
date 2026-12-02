@@ -82,8 +82,8 @@ fn a_renamed_file_is_reported_by_its_new_path() {
 /// A work directory inside `worktree`: a provision entry runs sandboxed and sees only the
 /// worktree, so a tick it copies must live there.
 fn work_dir_in(worktree: &Path) -> std::path::PathBuf {
-    let work = worktree.join(".work");
-    fs::create_dir(&work).unwrap();
+    let work = worktree.join(".loom/work");
+    fs::create_dir_all(&work).unwrap();
     work
 }
 

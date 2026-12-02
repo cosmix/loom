@@ -160,45 +160,6 @@ fn verified_cleanup_refuses_unmerged_commit() {
 }
 
 #[test]
-fn verified_cleanup_refuses_unmerged_stage_base_branch() {
-    let temp = init_repo();
-    let root = temp.path();
-    let (worktree, commit) = create_stage_worktree(root, "diverged-base");
-    merge_stage(root, "diverged-base");
-    git(root, &["checkout", "-b", "loom/_base/diverged-base"]);
-    fs::write(root.join("base-only.txt"), "not retained\n").unwrap();
-    git(root, &["add", "base-only.txt"]);
-    git(root, &["commit", "-m", "unmerged base change"]);
-    git(root, &["checkout", "main"]);
-
-    let error = cleanup_verified_stage("diverged-base", &commit, "main", root).unwrap_err();
-    assert!(error.to_string().contains("stage base branch head"));
-    assert!(worktree.exists());
-    assert!(branch_exists_strict("loom/diverged-base", root).unwrap());
-    assert!(base_branch_exists("diverged-base", root).unwrap());
-}
-
-#[test]
-fn stage_containment_refuses_a_base_branch_holding_unmerged_commits() {
-    let temp = init_repo();
-    let root = temp.path();
-    create_stage_worktree(root, "base-ahead");
-    merge_stage(root, "base-ahead");
-    git(root, &["checkout", "-b", "loom/_base/base-ahead"]);
-    fs::write(root.join("base-only.txt"), "not retained\n").unwrap();
-    git(root, &["add", "base-only.txt"]);
-    git(root, &["commit", "-m", "unmerged base change"]);
-    git(root, &["checkout", "main"]);
-
-    let error = require_stage_contained("base-ahead", None, "main", root).unwrap_err();
-
-    assert!(
-        error.to_string().contains("stage base branch head"),
-        "{error:#}"
-    );
-}
-
-#[test]
 fn verified_cleanup_refuses_a_detached_head_with_work_beyond_a_merged_branch() {
     let temp = init_repo();
     let root = temp.path();

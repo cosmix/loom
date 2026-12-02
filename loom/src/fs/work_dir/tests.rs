@@ -26,13 +26,10 @@ fn bare_repo(temp: &TempDir) -> PathBuf {
     root
 }
 
-/// Plant a workspace of `layout` under `repo_root` and return its state root.
+/// Plant a workspace under `repo_root` and return its state root.
 /// Resolution is keyed on `config.toml`, so the file is what makes it one.
-fn plant_workspace(repo_root: &Path, layout: Layout) -> PathBuf {
-    let root = match layout {
-        Layout::Nested => repo_root.join(".loom").join("work"),
-        Layout::Legacy => repo_root.join(".work"),
-    };
+fn plant_workspace(repo_root: &Path) -> PathBuf {
+    let root = repo_root.join(".loom").join("work");
     fs::create_dir_all(&root).unwrap();
     fs::write(root.join("config.toml"), "[plan]\nplan_id = \"p\"\n").unwrap();
     root
@@ -45,7 +42,7 @@ fn test_main_project_root_non_symlink() {
     let project_root = bare_repo(&temp_dir);
 
     // Create the state directory (not a symlink)
-    plant_workspace(&project_root, Layout::Nested);
+    plant_workspace(&project_root);
 
     let work_dir = WorkDir::new(&project_root).unwrap();
 
@@ -65,7 +62,7 @@ fn test_main_project_root_with_symlink() {
 
     // Create main repo structure: base/repo/.loom/work/
     let main_repo = bare_repo(&temp_dir);
-    plant_workspace(&main_repo, Layout::Nested);
+    plant_workspace(&main_repo);
 
     // Create worktree structure: base/repo/.worktrees/my-worktree/.loom/
     let worktree = main_repo.join(".worktrees").join("my-worktree");
@@ -115,7 +112,7 @@ fn test_workdir_new_searches_upward() {
     let project_root = bare_repo(&temp);
 
     // Create the workspace at the project root
-    let work_dir_path = plant_workspace(&project_root, Layout::Nested);
+    let work_dir_path = plant_workspace(&project_root);
 
     // Create a subdirectory (simulates agent cd'ing into loom/)
     let subdir = project_root.join("loom");
@@ -180,7 +177,7 @@ fn initialize_creates_private_control_directories() {
 fn disputes_dir_path_shape() {
     let temp = TempDir::new().unwrap();
     let project_root = bare_repo(&temp);
-    plant_workspace(&project_root, Layout::Nested);
+    plant_workspace(&project_root);
     let wd = WorkDir::new(&project_root).unwrap();
     assert_eq!(wd.disputes_dir(), wd.root().join("disputes"));
 }
@@ -189,7 +186,7 @@ fn disputes_dir_path_shape() {
 fn plan_versions_dir_path_shape() {
     let temp = TempDir::new().unwrap();
     let project_root = bare_repo(&temp);
-    plant_workspace(&project_root, Layout::Nested);
+    plant_workspace(&project_root);
     let wd = WorkDir::new(&project_root).unwrap();
     assert_eq!(wd.plan_versions_dir(), wd.root().join("plan_versions"));
 }
@@ -206,26 +203,6 @@ fn test_workdir_new_falls_back_when_no_work_dir() {
     let work_dir = WorkDir::new(&subdir).unwrap();
     let repo_state = project_root.canonicalize().unwrap().join(".loom/work");
     assert_eq!(work_dir.root(), repo_state);
-    assert_eq!(work_dir.layout(), Layout::Nested);
-}
-
-#[test]
-fn test_workdir_new_legacy_hint_naming_work_dir_resolves_to_itself() {
-    let temp = TempDir::new().unwrap();
-    let project_root = bare_repo(&temp);
-
-    // No workspace exists anywhere, and the hint itself already names a
-    // legacy `.work` directory — mirrors a stale LOOM_WORK_DIR pin left
-    // behind after its `.work/` was deleted (the phantom-.work bug). The
-    // nested spelling is covered by `resolver::state_root_shaped_base_...`.
-    let hint = project_root.join(".work");
-    let work_dir = WorkDir::new(&hint).unwrap();
-    assert_eq!(
-        work_dir.root(),
-        hint,
-        "A hint naming .work directly must resolve to itself, not <hint>/.work"
-    );
-    assert_eq!(work_dir.layout(), Layout::Legacy);
 }
 
 // ----- Centralized config.toml API tests -----
@@ -539,7 +516,7 @@ fn global_config_tier_a_partial_workspace_context_section_lets_ceiling_fall_thro
     assert_eq!(config.subagent_ceiling_tokens, 111_111);
 }
 
-/// Resolution order, layout, and the hop count that follows from it.
+/// Resolution order and the hop count of the `.loom/work` state root.
 ///
 /// Every assertion on a path that exists canonicalizes BOTH sides: on macOS a
 /// `TempDir` lives under a symlinked `/var`, so a one-sided comparison fails
@@ -547,33 +524,25 @@ fn global_config_tier_a_partial_workspace_context_section_lets_ceiling_fall_thro
 mod resolver {
     use super::*;
 
+    /// `.work/` is ordinary project content: a directory holding
+    /// `.work/config.toml` and no `.loom/work` resolves exactly like one with
+    /// no state directory at all.
     #[test]
-    fn nested_config_wins_over_a_sibling_legacy_config() {
+    fn a_dot_work_config_is_not_a_workspace() {
         let temp = TempDir::new().unwrap();
         let repo = bare_repo(&temp);
-        let nested = plant_workspace(&repo, Layout::Nested);
-        plant_workspace(&repo, Layout::Legacy);
+        let dot_work = repo.join(".work");
+        fs::create_dir_all(&dot_work).unwrap();
+        fs::write(dot_work.join("config.toml"), "[plan]\nplan_id = \"p\"\n").unwrap();
 
         let wd = WorkDir::new(&repo).unwrap();
-        assert_eq!(
-            wd.root().canonicalize().unwrap(),
-            nested.canonicalize().unwrap()
-        );
-        assert_eq!(wd.layout(), Layout::Nested);
-    }
+        assert_eq!(wd.root(), repo.join(".loom").join("work"));
+        assert!(!wd.root().exists());
 
-    #[test]
-    fn a_lone_legacy_config_is_the_resolved_root() {
-        let temp = TempDir::new().unwrap();
-        let repo = bare_repo(&temp);
-        let legacy = plant_workspace(&repo, Layout::Legacy);
-
-        let wd = WorkDir::new(&repo).unwrap();
-        assert_eq!(
-            wd.root().canonicalize().unwrap(),
-            legacy.canonicalize().unwrap()
-        );
-        assert_eq!(wd.layout(), Layout::Legacy);
+        // A `LOOM_WORK_DIR`-style hint naming `.work` is no state root either.
+        let wd = WorkDir::new(&dot_work).unwrap();
+        let repo_state = repo.canonicalize().unwrap().join(".loom").join("work");
+        assert_eq!(wd.root(), repo_state);
     }
 
     /// `.loom/cache/` exists in any project that has run `loom map`, and
@@ -587,7 +556,6 @@ mod resolver {
 
         let wd = WorkDir::new(&repo).unwrap();
         assert_eq!(wd.root(), repo.join(".loom").join("work"));
-        assert_eq!(wd.layout(), Layout::Nested);
     }
 
     /// The upward walk stops at the repo root, so an unrelated workspace above
@@ -595,7 +563,7 @@ mod resolver {
     #[test]
     fn the_upward_walk_stops_at_the_git_repo_root() {
         let temp = TempDir::new().unwrap();
-        plant_workspace(temp.path(), Layout::Nested);
+        plant_workspace(temp.path());
 
         let repo = bare_repo(&temp);
         let inner = repo.join("loom").join("src");
@@ -622,7 +590,7 @@ mod resolver {
     #[test]
     fn a_workspace_above_a_git_free_directory_is_never_adopted() {
         let temp = TempDir::new().unwrap();
-        let above = plant_workspace(temp.path(), Layout::Nested);
+        let above = plant_workspace(temp.path());
 
         let inner = temp.path().join("not-a-repo").join("deeper");
         fs::create_dir_all(&inner).unwrap();
@@ -633,7 +601,6 @@ mod resolver {
             inner.join(".loom").join("work"),
             "a workspace above a directory with no .git must not be adopted"
         );
-        assert_eq!(wd.layout(), Layout::Nested);
 
         // Still resolved when it IS the base, git marker or not.
         let wd = WorkDir::new(temp.path()).unwrap();
@@ -651,29 +618,27 @@ mod resolver {
     fn state_root_shaped_base_resolves_to_itself() {
         let temp = TempDir::new().unwrap();
         let repo = bare_repo(&temp);
-        let state = plant_workspace(&repo, Layout::Nested);
+        let state = plant_workspace(&repo);
 
         let wd = WorkDir::new(&state).unwrap();
         assert_eq!(
             wd.root().canonicalize().unwrap(),
             state.canonicalize().unwrap()
         );
-        assert_eq!(wd.layout(), Layout::Nested);
 
         // The same shape for a pin whose directory has since been deleted:
         // it must resolve back to that missing path, not nest under it.
         let stale = temp.path().join("gone").join(".loom").join("work");
         let wd = WorkDir::new(&stale).unwrap();
         assert_eq!(wd.root(), stale);
-        assert_eq!(wd.layout(), Layout::Nested);
     }
 
     #[test]
-    fn project_root_applies_the_layouts_hop_count() {
+    fn project_root_is_two_hops_above_the_state_root() {
         let temp = TempDir::new().unwrap();
 
         let nested_repo = bare_repo(&temp);
-        plant_workspace(&nested_repo, Layout::Nested);
+        plant_workspace(&nested_repo);
         let wd = WorkDir::new(&nested_repo).unwrap();
         assert_eq!(
             wd.project_root().unwrap().canonicalize().unwrap(),
@@ -683,96 +648,28 @@ mod resolver {
             wd.main_project_root().unwrap().canonicalize().unwrap(),
             nested_repo.canonicalize().unwrap()
         );
-
-        let legacy_repo = temp.path().join("legacy");
-        fs::create_dir_all(legacy_repo.join(".git")).unwrap();
-        fs::write(
-            legacy_repo.join(".git").join("HEAD"),
-            "ref: refs/heads/main\n",
-        )
-        .unwrap();
-        plant_workspace(&legacy_repo, Layout::Legacy);
-        let wd = WorkDir::new(&legacy_repo).unwrap();
-        assert_eq!(
-            wd.project_root().unwrap().canonicalize().unwrap(),
-            legacy_repo.canonicalize().unwrap()
-        );
-        assert_eq!(
-            wd.main_project_root().unwrap().canonicalize().unwrap(),
-            legacy_repo.canonicalize().unwrap()
-        );
     }
 
-    /// loom never creates a `.work/`: a repo with no config.toml anywhere
-    /// initializes at `.loom/work`, whatever spelling once existed elsewhere.
+    /// A repo with no config.toml anywhere initializes at `.loom/work`.
     #[test]
-    fn a_fresh_repo_never_gets_a_legacy_work_dir() {
+    fn a_fresh_repo_initializes_at_loom_work() {
         let temp = TempDir::new().unwrap();
         let repo = bare_repo(&temp);
 
         let wd = WorkDir::new(&repo).unwrap();
         assert_eq!(wd.root(), repo.join(".loom").join("work"));
-        assert_eq!(wd.layout(), Layout::Nested);
 
         wd.initialize().unwrap();
         assert!(repo.join(".loom").join("work").join("stages").is_dir());
-        assert!(!repo.join(".work").exists());
     }
 
-    /// The back-compat policy: whatever root resolves is the workspace for
-    /// WRITES as well as reads. A project mid-plan on `.work/` keeps getting
-    /// its config writes there, and never grows a second `.loom/work`.
+    /// The worktree symlink is `.loom/work` under a REAL `.loom/`.
     #[test]
-    fn a_legacy_root_is_written_through_not_migrated() {
-        let temp = TempDir::new().unwrap();
-        let repo = bare_repo(&temp);
-        let legacy = plant_workspace(&repo, Layout::Legacy);
-
-        let wd = WorkDir::new(&repo).unwrap();
-        assert_eq!(wd.layout(), Layout::Legacy);
-
-        let mut doc = read_config(wd.root()).unwrap();
-        doc["plan"]["plan_id"] = toml_edit::value("legacy-stays-put");
-        write_config(wd.root(), &doc).unwrap();
-
-        let written = fs::read_to_string(legacy.join("config.toml")).unwrap();
-        assert!(
-            written.contains("legacy-stays-put"),
-            "the write must land in the resolved legacy root"
-        );
-        assert!(
-            !repo.join(".loom").exists(),
-            "a legacy workspace must not sprout a nested one"
-        );
-    }
-
-    /// The worktree symlink follows the resolved layout: one component for a
-    /// legacy workspace, `.loom/work` under a REAL `.loom/` for a nested one.
-    #[test]
-    fn the_worktree_symlink_follows_the_resolved_layout() {
+    fn the_worktree_symlink_is_loom_work_under_a_real_loom_dir() {
         let temp = TempDir::new().unwrap();
 
-        let legacy_repo = temp.path().join("legacy");
-        fs::create_dir_all(legacy_repo.join(".git")).unwrap();
-        fs::write(
-            legacy_repo.join(".git").join("HEAD"),
-            "ref: refs/heads/main\n",
-        )
-        .unwrap();
-        plant_workspace(&legacy_repo, Layout::Legacy);
-        let legacy_worktree = legacy_repo.join(".worktrees").join("stage");
-        fs::create_dir_all(&legacy_worktree).unwrap();
-        crate::git::worktree::ensure_work_symlink(&legacy_worktree, &legacy_repo).unwrap();
-
-        let legacy_link = legacy_worktree.join(".work");
-        assert!(legacy_link.is_symlink());
-        assert_eq!(
-            fs::read_link(&legacy_link).unwrap(),
-            Path::new("../../.work")
-        );
-
         let repo = bare_repo(&temp);
-        let state = plant_workspace(&repo, Layout::Nested);
+        let state = plant_workspace(&repo);
         let worktree = repo.join(".worktrees").join("stage");
         fs::create_dir_all(&worktree).unwrap();
         crate::git::worktree::ensure_work_symlink(&worktree, &repo).unwrap();

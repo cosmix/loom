@@ -10,7 +10,7 @@ use super::types::{Stage, StageStatus};
 use crate::models::failure::{FailureInfo, FailureType};
 
 mod disposition;
-pub use disposition::legacy_disposition;
+pub use disposition::disposition_of_ending;
 use disposition::transition_disposition;
 
 /// What a [`StageIssue`] was.

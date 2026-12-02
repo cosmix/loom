@@ -53,7 +53,7 @@ pub(crate) fn annotate(args: AnnotateArgs) -> Result<()> {
     };
 
     let rendered = annotate_path(&knowledge.target_path(&target), &annotation)?;
-    knowledge.refresh_index_if_hierarchical();
+    knowledge.refresh_index();
     let trimmed = rendered.trim_end();
     if !trimmed.is_empty() {
         println!("{trimmed}");

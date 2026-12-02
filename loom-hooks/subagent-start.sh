@@ -18,9 +18,7 @@
 # Environment variables (set by loom worktree settings, PARENT session's own):
 #   LOOM_STAGE_ID    - The stage being executed
 #   LOOM_SESSION_ID  - The parent session ID
-#   LOOM_WORK_DIR    - Path to the state directory (.loom/work, or the
-#                      legacy .work for a workspace that already resolved
-#                      to it)
+#   LOOM_WORK_DIR    - Path to the state directory (.loom/work)
 #
 # Actions:
 #   Appends one record to $LOOM_WORK_DIR/subagents/<stage-id>/starts.jsonl

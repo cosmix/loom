@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::CLOSED_MARKER;
-use crate::models::stage::{legacy_disposition, IssueKind, Stage, StageIssue};
+use crate::models::stage::{disposition_of_ending, IssueKind, Stage, StageIssue};
 
 use super::disputes::{frontmatter, sorted_dispute_ids, text, timestamp};
 use super::sanitize::valid_stage_id;
@@ -116,7 +116,7 @@ fn read_round(root: &Path, dir: &Path, id: u32, stamp: &EndStamp) -> Round {
     let ruling = verdict.get("verdict");
     let (ended_at, ended_by) = ending(&verdict, stamp);
     // The ending's text decides, so a round reads as an archived issue does.
-    let disposition = Some(legacy_disposition(&ended_by));
+    let disposition = Some(disposition_of_ending(&ended_by));
     let kind = text(request.get("kind")).unwrap_or_else(|| "dispute".to_owned());
     let reason = text(request.get("reason"));
     let reason_lines: Vec<String> = reason

@@ -376,7 +376,7 @@ fn freeze_refusal_harness_patch_over_production_source_is_refused_at_recording()
             {"field": "harness", "op": "insert", "index": 0, "value": "src/main.rs"}
         ]}
     });
-    let draft = verdict_draft_file(&fx.work, "s1", 1);
+    let draft = fx.work.join(scratch_verdict_file_name(1));
     std::fs::create_dir_all(draft.parent().unwrap()).unwrap();
     std::fs::write(&draft, verdict.to_string()).unwrap();
 

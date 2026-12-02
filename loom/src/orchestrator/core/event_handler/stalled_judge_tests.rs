@@ -16,10 +16,10 @@ use crate::test_stand_in::{orphan, orphan_running, require_orphan_signals, Orpha
 use crate::verify::transitions::{create_stage, load_stage, update_stage};
 use tempfile::TempDir;
 
-/// A scratch `.work` directory.
+/// A scratch `.loom/work` directory.
 fn work_root() -> TempDir {
     let temp = TempDir::new().unwrap();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     std::fs::create_dir_all(&work).unwrap();
     temp
 }
@@ -88,7 +88,7 @@ fn live_session(work: &std::path::Path, kind: SessionType) -> (Session, Orphan) 
 fn a_stalled_judge_is_closed_and_the_stage_stays_under_adjudication() {
     require_orphan_signals!();
     let temp = work_root();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     let (judge, judge_stand_in) = live_session(&work, SessionType::Adjudication);
     let judge_pid = judge_stand_in.pid();
@@ -136,7 +136,7 @@ fn a_stalled_judge_is_closed_and_the_stage_stays_under_adjudication() {
 fn a_judge_that_survives_the_kill_is_not_marked_terminal() {
     require_orphan_signals!();
     let temp = work_root();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     let mut judge = Session::new_adjudication("test-stage");
     judge.status = SessionStatus::Running;
@@ -166,7 +166,7 @@ fn a_judge_that_survives_the_kill_is_not_marked_terminal() {
 fn a_session_that_is_not_an_adjudicator_is_ignored() {
     require_orphan_signals!();
     let temp = work_root();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     let (agent, agent_stand_in) = live_session(&work, SessionType::Stage);
     let agent_pid = agent_stand_in.pid();
@@ -191,7 +191,7 @@ fn a_session_that_is_not_an_adjudicator_is_ignored() {
 fn a_judge_that_is_no_longer_running_is_ignored() {
     require_orphan_signals!();
     let temp = work_root();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     let (mut judge, _judge_stand_in) = live_session(&work, SessionType::Adjudication);
     judge.status = SessionStatus::Completed;

@@ -1,9 +1,8 @@
 //! Shared resolution of a worktree's state-root symlink and the S-1 secret
 //! paths every settings writer must protect on it.
 //!
-//! In a worktree, the state root is a symlink — `.loom/work` on the nested
-//! layout (-> `../../../.loom/work`) or `.work` on a legacy workspace
-//! (-> `../../.work`) — pointing at the main repo's shared state. Claude
+//! In a worktree, the state root is a symlink — `.loom/work` (->
+//! `../../../.loom/work`) — pointing at the main repo's shared state. Claude
 //! Code resolves symlinks before checking permission patterns, so a
 //! worktree-relative `Read(.loom/work/**)` pattern never matches the
 //! resolved absolute path; callers add the resolved path explicitly.
@@ -83,11 +82,8 @@ pub(crate) const CREDENTIAL_FILE_DENY_READ_PATHS: [&str; 9] = [
 /// file in place.
 pub(crate) const CODEX_AUTH_DENY_READ_PATH: &str = "~/.codex/auth.json";
 
-/// State-root layout a project's `config.toml` was found under: the current
-/// nested spelling, and the legacy workspace one a project keeps forever once
-/// it started on it.
-const NESTED_LAYOUT: &str = ".loom/work";
-const LEGACY_LAYOUT: &str = ".work";
+/// The state root's path relative to a project or worktree root.
+const STATE_ROOT: &str = ".loom/work";
 
 /// Name of the gitignore-syntax file the daemon publishes at the state root so
 /// `rg`, `fd` and `ag` skip the credential files.
@@ -98,17 +94,11 @@ pub(crate) const RIPGREP_CONFIG_FILE: &str = "ripgreprc";
 
 /// Resolve a worktree's state-root symlink to its canonical absolute target.
 ///
-/// Prefers the nested layout (`.loom/work`) when it exists or is a symlink,
-/// otherwise falls back to the legacy `.work`. Returns `None` when neither
-/// spelling exists as a symlink (or directory) or when canonicalization
-/// fails, so callers can skip adding state-root permissions entirely.
+/// Returns `None` when `.loom/work` exists neither as a symlink nor as a
+/// directory, or when canonicalization fails, so callers can skip adding
+/// state-root permissions entirely.
 pub(crate) fn resolve_state_root(worktree_path: &Path) -> Option<PathBuf> {
-    let nested = worktree_path.join(".loom").join("work");
-    let work_link = if nested.exists() || nested.is_symlink() {
-        nested
-    } else {
-        worktree_path.join(".work")
-    };
+    let work_link = worktree_path.join(STATE_ROOT);
 
     if !work_link.exists() && !work_link.is_symlink() {
         return None;
@@ -123,9 +113,9 @@ fn read_rule_path(entry: &str) -> Option<&str> {
 }
 
 /// Whether a `permissions.deny` entry is a `Read(...)` rule naming a secret
-/// file under a known state-root layout — every spelling loom has ever
-/// emitted: resolved absolute, parent-glob, and the worktree-relative forms
-/// with or without `../` prefixes.
+/// file under the `.loom/work` state root, in these spellings of
+/// `.loom/work`: resolved absolute, parent-glob, and the worktree-relative
+/// forms with or without `../` prefixes.
 pub(crate) fn is_state_root_secret_read_deny(entry: &str) -> bool {
     let Some(path) = read_rule_path(entry) else {
         return false;
@@ -136,15 +126,13 @@ pub(crate) fn is_state_root_secret_read_deny(entry: &str) -> bool {
     else {
         return false;
     };
-    [NESTED_LAYOUT, LEGACY_LAYOUT]
-        .into_iter()
-        .any(|layout| dir == layout || dir.ends_with(&format!("/{layout}")))
+    dir == STATE_ROOT || dir.ends_with(&format!("/{STATE_ROOT}"))
 }
 
-/// A `permissions.deny` entry loom itself wrote in some earlier version:
-/// a daemon secret deny in any spelling, or a `Read(...)` mirror of one of
-/// the credential paths the OS sandbox denies. Everything else in a deny
-/// list is the operator's and is never removed by loom.
+/// A `permissions.deny` entry loom itself wrote: a daemon secret deny in a
+/// `.loom/work` spelling, or a `Read(...)` mirror of one of the credential
+/// paths the OS sandbox denies. Everything else in a deny list is treated as
+/// the operator's and is never removed by loom.
 pub(crate) fn is_loom_written_read_deny(entry: &str) -> bool {
     if is_state_root_secret_read_deny(entry) {
         return true;
@@ -214,19 +202,15 @@ mod tests {
     }
 
     #[test]
-    fn every_token_deny_spelling_loom_ever_wrote_is_still_recognized() {
+    fn every_loom_work_token_deny_spelling_is_recognized() {
         for entry in [
-            // resolved-absolute, both layouts
-            "Read(//home/you/src/app/.work/admin.token)",
+            // resolved-absolute
             "Read(//home/you/src/app/.loom/work/user.token)",
             // worktree-relative, with and without the `../` prefix
-            "Read(.work/admin.token)",
             "Read(.loom/work/user.token)",
-            "Read(../.work/user.token)",
             "Read(../.loom/work/admin.token)",
             // the parent-glob shape the last version emitted
             "Read(//home/you/src/*/.loom/work/admin.token)",
-            "Read(//home/you/src/*/.work/user.token)",
         ] {
             assert!(
                 is_state_root_secret_read_deny(entry),
@@ -282,8 +266,8 @@ mod tests {
     fn unrelated_deny_entries_are_not_token_denies() {
         for entry in [
             "Read(~/.ssh/**)",
-            "Edit(//home/you/src/app/.work/admin.token)",
-            "Read(//home/you/src/app/.work/signals/**)",
+            "Edit(//home/you/src/app/.loom/work/admin.token)",
+            "Read(//home/you/src/app/.loom/work/signals/**)",
         ] {
             assert!(
                 !is_state_root_secret_read_deny(entry),

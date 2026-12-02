@@ -85,17 +85,16 @@ fn stage_capsule_preserves_absolute_plan_write_deny_in_both_layers() {
 }
 
 /// Every session kind with the directory it runs in: stage, contract and
-/// merge sessions in the stage worktree, knowledge and base-conflict sessions
-/// in the checkout. The adjudication row is a judge whose stage worktree is
+/// merge sessions in the stage worktree, and knowledge sessions in the
+/// checkout. The adjudication row is a judge whose stage worktree is
 /// gone, which falls back to the checkout (`judge_cwd`).
-fn kinds_with_cwd(repo: &Path, worktree: &Path) -> [(SessionType, PathBuf); 6] {
+fn kinds_with_cwd(repo: &Path, worktree: &Path) -> [(SessionType, PathBuf); 5] {
     [
         (SessionType::Stage, worktree.to_path_buf()),
         (SessionType::Contract, worktree.to_path_buf()),
         (SessionType::Merge, worktree.to_path_buf()),
         (SessionType::Knowledge, repo.to_path_buf()),
         (SessionType::Adjudication, repo.to_path_buf()),
-        (SessionType::BaseConflict, repo.to_path_buf()),
     ]
 }
 

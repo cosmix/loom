@@ -339,8 +339,9 @@ fn tracked_change_is_refused(path: &str, staged: bool) {
 #[test]
 fn scaffold_links_require_symlinks_and_branch_identity_is_exact() {
     let (repo, stage, checkout) = fixture();
-    std::os::unix::fs::symlink("../../../.loom/work", checkout.join(".work")).unwrap();
-    assert!(completion_scaffold(".work", &checkout));
+    std::fs::create_dir_all(checkout.join(".loom")).unwrap();
+    std::os::unix::fs::symlink("../../../.loom/work", checkout.join(".loom/work")).unwrap();
+    assert!(completion_scaffold(".loom/work", &checkout));
     git(&checkout, &["checkout", "-b", "unrelated"]);
     assert!(committed_content(&stage, repo.path())
         .unwrap_err()

@@ -18,11 +18,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-pub(super) const ALL_KINDS: [SessionType; 5] = [
+pub(super) const ALL_KINDS: [SessionType; 4] = [
     SessionType::Stage,
     SessionType::Knowledge,
     SessionType::Merge,
-    SessionType::BaseConflict,
     SessionType::Adjudication,
 ];
 

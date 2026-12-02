@@ -6,21 +6,6 @@ use std::path::PathBuf;
 /// Filename of the generated knowledge index (tier 0).
 pub const INDEX_FILENAME: &str = "INDEX.md";
 
-/// Layout of a knowledge directory.
-///
-/// `Legacy` is the flat layout every existing loom project already has on disk:
-/// the seven tier-1 files and nothing else. `Hierarchical` adds the generated
-/// `INDEX.md` (tier 0) and per-category tier-2 topic directories. Legacy
-/// directories keep working unchanged — migration is opt-in via `loom
-/// knowledge sync`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum KnowledgeLayout {
-    /// Flat: tier-1 files only, no generated `INDEX.md`.
-    Legacy,
-    /// Tiered: generated `INDEX.md` + tier-1 summaries + tier-2 topic files.
-    Hierarchical,
-}
-
 /// Known knowledge file types
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KnowledgeFile {

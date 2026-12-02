@@ -124,6 +124,6 @@ mod tests {
         // The session's only route back is the CLI command, so it must be in
         // the file it is told to read.
         assert!(content.contains("loom stage adjudicate --stage s1 --dispute 2"));
-        assert!(content.contains("verdict.json"));
+        assert!(content.contains("$LOOM_SCRATCH_DIR/verdict-"));
     }
 }

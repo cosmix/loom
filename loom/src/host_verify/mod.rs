@@ -94,8 +94,6 @@ mod tests_runner;
 #[cfg(test)]
 mod tests_runner_group;
 #[cfg(test)]
-mod tests_runner_legacy;
-#[cfg(test)]
 mod tests_runner_pending;
 #[cfg(test)]
 mod tests_runner_recovery;

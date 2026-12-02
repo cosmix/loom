@@ -47,12 +47,11 @@ pub use in_progress::in_progress_sessions_for_stage;
 /// tracking key from the same stage id ([`Session::derive_tracking_key`]), so
 /// a scan keyed on the stage alone has to try every one. `Contract` is here
 /// because it is the stage's agent while it runs.
-const SESSION_KINDS: [SessionType; 6] = [
+const SESSION_KINDS: [SessionType; 5] = [
     SessionType::Stage,
     SessionType::Contract,
     SessionType::Merge,
     SessionType::Knowledge,
-    SessionType::BaseConflict,
     SessionType::Adjudication,
 ];
 
@@ -219,12 +218,10 @@ fn stage_candidates(
     let mut candidates = Vec::new();
     for kind in SESSION_KINDS {
         for (stem, mtime) in pid_files {
-            for legacy in [false, true] {
-                if let Some(candidate) = orphan_candidates::orphan_candidate(
-                    work_dir, stage_id, kind, stem, *mtime, claimed, legacy,
-                ) {
-                    candidates.push(candidate);
-                }
+            if let Some(candidate) =
+                orphan_candidates::orphan_candidate(work_dir, stage_id, kind, stem, *mtime, claimed)
+            {
+                candidates.push(candidate);
             }
         }
     }

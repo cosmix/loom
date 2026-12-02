@@ -54,6 +54,7 @@ mod tests {
     use super::*;
     use crate::host_verify::submit::submit;
     use crate::host_verify::tests_submit::{queued, request, state_root, HEAD_A, STAGE};
+    use crate::host_verify::JobState;
     use chrono::Utc;
 
     #[test]

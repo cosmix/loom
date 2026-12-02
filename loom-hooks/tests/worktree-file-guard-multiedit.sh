@@ -77,20 +77,4 @@ if ! run_hook "$(edit_payload ".loom/work/handoffs/notes.md")" >/dev/null; then
 	exit 1
 fi
 
-# The legacy workspace link must enforce the same boundary.
-rm "$WORKTREE/.loom/work"
-ln -s "$SHARED" "$WORKTREE/.work"
-set +e
-run_hook "$(edit_payload ".work/stages/stage.md")" >/dev/null
-CODE=$?
-set -e
-if [[ $CODE -ne 2 ]]; then
-	echo "FAIL: expected legacy shared stage write to be blocked, got $CODE"
-	exit 1
-fi
-if ! run_hook "$(edit_payload ".work/handoffs/notes.md")" >/dev/null; then
-	echo "FAIL: expected legacy handoff write to be allowed"
-	exit 1
-fi
-
 echo "PASS"

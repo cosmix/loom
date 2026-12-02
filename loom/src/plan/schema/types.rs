@@ -102,16 +102,10 @@ fn default_require_all() -> bool {
     true
 }
 
-/// Type of stage for specialized handling.
-///
-/// Re-exported from models::stage for backward compatibility.
-/// The canonical definition is in crate::models::stage::StageType.
+/// Stage type for specialized handling, defined in `crate::models::stage`.
 pub use crate::models::stage::StageType;
 
-/// Execution mode hint.
-///
-/// Re-exported from models::stage for API convenience.
-/// The canonical definition is in crate::models::stage::ExecutionMode.
+/// Execution mode hint defined in `crate::models::stage`.
 pub use crate::models::stage::ExecutionMode;
 
 /// Root structure of the loom metadata block
@@ -238,17 +232,6 @@ pub struct StageDefinition {
     /// Context ceiling in tokens.
     #[serde(default)]
     pub context_ceiling_tokens: Option<u32>,
-    /// Trap for the removed `context_budget` (percentage) field. Never used as
-    /// real configuration — a separate validation pass checks this and errors,
-    /// naming `context_ceiling_tokens` as the replacement. Exists only so
-    /// `deny_unknown_fields` does not produce a bare "unknown field" error with
-    /// no guidance for the plan author.
-    #[serde(
-        rename = "context_budget",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub removed_context_budget: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_overview: Option<bool>,
     /// Per-stage sandbox configuration (overrides plan-level defaults)
@@ -345,10 +328,7 @@ impl StageDefinition {
     }
 }
 
-/// Allowed values for `reasoning_effort` on a stage.
-///
-/// Re-exported from models::stage for backward compatibility.
-/// The canonical definition is in crate::models::stage::ALLOWED_REASONING_EFFORTS.
+/// Allowed stage `reasoning_effort` values defined in `crate::models::stage`.
 pub use crate::models::stage::ALLOWED_REASONING_EFFORTS;
 
 /// Validation error with context

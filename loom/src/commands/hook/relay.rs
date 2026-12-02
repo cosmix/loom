@@ -95,7 +95,7 @@ impl RelayEnv {
     }
 }
 
-/// `LOOM_WORK_DIR`, canonicalized: inside a worktree it can name the `.work`
+/// `LOOM_WORK_DIR`, canonicalized: inside a worktree it can name the `.loom/work`
 /// symlink, and the inbox writer opens its root without following one.
 fn work_dir_from_env() -> Result<PathBuf, String> {
     let raw = non_empty_env("LOOM_WORK_DIR").ok_or("LOOM_WORK_DIR is not set")?;

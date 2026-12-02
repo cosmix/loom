@@ -9,7 +9,7 @@ use std::path::Path;
 
 use crate::fs::memory::SPOOL_RELPATH as MEMORY_SPOOL_RELPATH;
 use crate::fs::stage_request::SPOOL_RELPATH as REQUEST_SPOOL_RELPATH;
-use crate::fs::work_dir::{Layout, WorkDir};
+use crate::fs::work_dir::WorkDir;
 use crate::telemetry::TELEMETRY_SPOOL_RELPATH;
 const SPOOL_RELPATHS: [&str; 3] = [
     MEMORY_SPOOL_RELPATH,
@@ -25,11 +25,9 @@ const SPOOL_RELPATHS: [&str; 3] = [
 /// such as `.loom/config.toml` are not. Keep this in sync with worktree setup.
 pub fn is_worktree_scaffold_path(path: &str) -> bool {
     let path = path.trim_end_matches('/');
-    path == ".work"
-        || path == "CLAUDE.md"
+    path == "CLAUDE.md"
         || path == ".claude"
         || path.starts_with(".claude/")
-        || path.starts_with(".work/")
         || path == ".loom"
         || path == ".loom/work"
         || path.starts_with(".loom/work/")
@@ -40,37 +38,27 @@ pub fn is_worktree_scaffold_path(path: &str) -> bool {
 
 /// Creates or restores the state-root symlink in a worktree.
 ///
-/// Used during worktree creation and merge failure recovery. The link's
-/// spelling follows the main repo's resolved layout ([`WorkDir::layout`]):
-/// on the nested layout it points from `.worktrees/{stage_id}/.loom/work` to
-/// `../../../.loom/work` (the main repo's `.loom/work/`), with `.loom/`
-/// created as a real directory first; on a legacy workspace it points from
-/// `.worktrees/{stage_id}/.work` to `../../.work` (the main repo's `.work/`).
+/// Used during worktree creation and merge failure recovery. The link points
+/// from `.worktrees/{stage_id}/.loom/work` to `../../../.loom/work` (the main
+/// repo's `.loom/work/`), with `.loom/` created as a real directory first.
 pub fn ensure_work_symlink(worktree_path: &Path, repo_root: &Path) -> Result<()> {
     let work_dir = WorkDir::new(repo_root)?;
     let main_state_root = work_dir.root();
-    let (link_path, target) = match work_dir.layout() {
-        Layout::Nested => (
-            worktree_path.join(".loom").join("work"),
-            Path::new("../../../.loom/work"),
-        ),
-        Layout::Legacy => (worktree_path.join(".work"), Path::new("../../.work")),
-    };
+    let loom_dir = worktree_path.join(".loom");
+    let link_path = loom_dir.join("work");
+    let target = Path::new("../../../.loom/work");
 
     if main_state_root.exists() && !link_path.exists() {
-        if work_dir.layout() == Layout::Nested {
-            let loom_dir = worktree_path.join(".loom");
-            std::fs::create_dir_all(&loom_dir)
-                .with_context(|| format!("Failed to create {} in worktree", loom_dir.display()))?;
-        }
+        std::fs::create_dir_all(&loom_dir)
+            .with_context(|| format!("Failed to create {} in worktree", loom_dir.display()))?;
 
         #[cfg(unix)]
         std::os::unix::fs::symlink(target, &link_path)
-            .with_context(|| "Failed to create .work symlink in worktree")?;
+            .with_context(|| "Failed to create .loom/work symlink in worktree")?;
 
         #[cfg(windows)]
         std::os::windows::fs::symlink_dir(target, &link_path)
-            .with_context(|| "Failed to create .work symlink in worktree")?;
+            .with_context(|| "Failed to create .loom/work symlink in worktree")?;
     }
     Ok(())
 }
@@ -205,7 +193,7 @@ fn create_worktree_settings(
     // Set hasTrustDialogAccepted to skip the trust prompt
     obj.insert("hasTrustDialogAccepted".to_string(), json!(true));
 
-    // Ensure a permissions object exists so the `.work` allow-list block below can attach to it.
+    // Ensure a permissions object exists so the state-root allow-list block below can attach to it.
     // A hand-edited settings.json can carry `permissions` as some other JSON type; normalize
     // rather than leave it, since the state-root allow block below depends on this being an
     // object. We intentionally do NOT seed `defaultMode` here — that's the sandbox-resolved
@@ -217,7 +205,7 @@ fn create_worktree_settings(
     // Scrub the copied env block: per-session identity (LOOM_MAIN_AGENT_PID,
     // LOOM_STAGE_ID, LOOM_SESSION_ID) is set dynamically by the wrapper
     // script, so any inherited value is stale. A LOOM_WORK_DIR pin naming a
-    // now-deleted .work/ is scrubbed alongside — see scrub_stale_work_dir_env.
+    // now-deleted state directory is scrubbed alongside — see scrub_stale_work_dir_env.
     crate::fs::permissions::scrub_session_identity_env(&mut settings);
     crate::fs::permissions::scrub_stale_work_dir_env(&mut settings);
 
@@ -350,7 +338,7 @@ pub fn add_settings_local_to_worktree_gitignore(repo_root: &Path) -> Result<()> 
 /// Remove worktree-specific settings and symlinks
 ///
 /// Called during worktree removal to clean up:
-/// - state-root symlink (`.loom/work` and/or `.work`)
+/// - state-root symlink (`.loom/work`)
 /// - .claude directory (or legacy symlink)
 /// - root CLAUDE.md symlink
 ///
@@ -361,16 +349,10 @@ pub fn add_settings_local_to_worktree_gitignore(repo_root: &Path) -> Result<()> 
 /// use `git::cleanup::remove_worktree_scaffold` instead, which removes only
 /// what loom planted (and leaves anything git tracks alone).
 pub fn cleanup_worktree_settings(worktree_path: &Path) {
-    // Remove the state-root symlink(s) first to avoid issues. Both paths are
-    // no-ops when absent, so this is correct whichever layout planted the
-    // link — no layout lookup needed.
-    for link in [
-        worktree_path.join(".loom").join("work"),
-        worktree_path.join(".work"),
-    ] {
-        if link.exists() || link.is_symlink() {
-            std::fs::remove_file(&link).ok(); // Ignore errors
-        }
+    // Remove the state-root symlink first to avoid issues; a no-op when absent.
+    let link = worktree_path.join(".loom").join("work");
+    if link.exists() || link.is_symlink() {
+        std::fs::remove_file(&link).ok(); // Ignore errors
     }
     // Tidy up `.loom/` if removing its `work` link left it empty; harmless
     // no-op otherwise (e.g. it still holds the memory spool or cache).

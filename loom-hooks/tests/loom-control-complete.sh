@@ -98,7 +98,7 @@ LOOM_CONTROL_TEST_BIN_OVERRIDE="$symlink_bin" run_pre "$symlink_bin stage comple
 assert_rc 2
 assert_output 'LOOM_CONTROL_ERROR:'
 
-for session_type in knowledge merge base-conflict; do
+for session_type in knowledge merge; do
 	TEST_SESSION_TYPE="$session_type" TEST_WORKTREE_OVERRIDE="$MAIN_REPO" \
 		run_pre 'loom stage complete build-api'
 	assert_rc 0

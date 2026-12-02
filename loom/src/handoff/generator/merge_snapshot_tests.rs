@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use super::{merge_session_handoff, HandoffContent};
 use crate::handoff::git_handoff::{CommitInfo, GitHistory};
-use crate::handoff::schema::{HandoffOrigin, HandoffV2, ParsedHandoff};
+use crate::handoff::schema::{parse_handoff_document, HandoffOrigin, HandoffV2};
 use crate::models::session::Session;
 use crate::models::stage::Stage;
 
@@ -26,7 +26,7 @@ fn content(session: &Session, stage: &Stage) -> HandoffContent {
 
 fn parse(path: &Path) -> HandoffV2 {
     let text = fs::read_to_string(path).unwrap();
-    ParsedHandoff::parse(&text).as_v2().unwrap().clone()
+    parse_handoff_document(&text).unwrap()
 }
 
 /// Merge a first handoff whose checkout showed `dirty.rs`.

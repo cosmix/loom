@@ -50,10 +50,10 @@ pub fn viewer_socket_name(work_dir: &Path) -> String {
         .canonicalize()
         .unwrap_or_else(|_| work_dir.to_path_buf());
     // Opaque hash input — nothing opens this path, it only has to be one
-    // stable value per repository. It still goes through the single
-    // layout-aware hop count (`WorkDir::project_root`: two parents for
-    // `.loom/work`, one for a legacy `.work`) rather than a bare `parent()`,
-    // so repo identity is derived the same way here as everywhere else.
+    // stable value per repository. It still goes through the single hop
+    // count (`WorkDir::project_root`: two parents for `.loom/work`) rather
+    // than a bare `parent()`, so repo identity is derived the same way here
+    // as everywhere else.
     let repo_root = WorkDir::new(&canonical)
         .ok()
         .and_then(|wd| wd.project_root().map(Path::to_path_buf))
