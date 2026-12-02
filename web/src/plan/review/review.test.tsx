@@ -20,6 +20,7 @@ import { TreeEntryRow } from "@/plan/files/tree-entry";
 import { TreeEntryExtras } from "@/plan/files/tree-entry-extras";
 import { PLANNER_SHORTCUT_GROUPS } from "@/plan/help/shortcuts";
 import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import type { BuiltResponse } from "./api";
 import { CHANGES_PATH, ChangedSinceControl } from "./changed-since";
@@ -119,18 +120,8 @@ function mount(
   if (options.checkpoint !== null) store.set(checkpointAtom, options.checkpoint ?? checkpoint);
   if (!options.live) store.set(hashesAtom, current);
   store.set(openQuestionsAtom, { [path]: 3 });
-  const listeners = new Set<() => void>();
-  store.set(planSocketAtom, {
-    send: vi.fn(() => true),
-    subscribe: vi.fn(() => () => {}),
-    dispose: vi.fn(),
-    onResync: (handler: () => void) => {
-      listeners.add(handler);
-      return () => {
-        listeners.delete(handler);
-      };
-    },
-  });
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
   const view = render(
     <Provider store={store}>
       <MemoryRouter>
@@ -143,7 +134,7 @@ function mount(
       </MemoryRouter>
     </Provider>,
   );
-  return { store, projectKey, listeners, view };
+  return { store, projectKey, fake, view };
 }
 
 async function openList() {
@@ -340,7 +331,7 @@ it("checkpoint keyed by project key", async () => {
 });
 
 it("resync refetches the compare list", async () => {
-  const { store, listeners, view } = mount();
+  const { store, fake, view } = mount();
   await openList();
   compareRef();
   await screen.findByText("Comparing with", { exact: false });
@@ -350,7 +341,7 @@ it("resync refetches the compare list", async () => {
     available: true,
     docs: [{ path: "doc/new.md", change: "added" }],
   };
-  act(() => listeners.forEach((handler) => handler()));
+  act(() => fake.resync());
   expect(await screen.findByText("doc/new.md")).toBeTruthy();
   expect(screen.queryByRole("button", { name: `Show diff for ${path}` })).toBeNull();
   expect(fetchMock.mock.calls.filter(([url]) => url === "/api/compare?commit=base")).toHaveLength(
@@ -358,7 +349,7 @@ it("resync refetches the compare list", async () => {
   );
   expect(store.get(checkpointAtom)).toEqual(checkpoint);
   view.unmount();
-  expect(listeners.size).toBe(0);
+  expect(fake.resyncCount()).toBe(0);
 });
 
 it.each(["overview/demo/product", "demo/engineering/feat-review", "plans/feat-review"])(

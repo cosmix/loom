@@ -14,8 +14,9 @@ import { authoringViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import { traceViewSchema, type TraceView } from "@/plan/api/schema-trace";
 import { docChangedAtom } from "@/plan/files/atoms";
 import { authoringAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
-import { COMMIT, JOB, deliver, fakeSocket, kit } from "./components-kit";
+import { COMMIT, JOB, deliver, kit } from "./components-kit";
 import { SettleControl } from "./settle-control";
 import { traceAtom } from "./state";
 
@@ -80,7 +81,7 @@ export function registerSettleHarness() {
     flow.settleAnswers = [];
     flow.hold = null;
     flow.writes = true;
-    kit.handlers = new Map();
+    kit.fake = fakePlanSocket({ sendResult: false });
     flow.trace = traceViewSchema.parse(structuredClone(traceFixture));
     const draft = flow.trace.documents.find((entry) => entry.path === S03);
     // Settled here as a written draft; the fixture lists it unwritten, which nothing settles.
@@ -115,7 +116,7 @@ export function mount(ui: ReactNode) {
   initClient(flow.store);
   flow.store.set(serverInfoAtom, serverInfoSchema.parse({ ...serverInfoFixture, read_only: [] }));
   flow.store.set(authoringAtom, authoringViewSchema.parse({ ...authoringFixture, holder: null }));
-  flow.store.set(planSocketAtom, fakeSocket() as never);
+  flow.store.set(planSocketAtom, kit.fake.socket);
   flow.store.set(traceAtom("demo"), { trace: flow.trace, error: null });
   return render(ui, {
     wrapper: ({ children }) => (

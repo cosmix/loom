@@ -8,6 +8,7 @@ import backgroundFixture from "@/plan/api/fixtures/background.json";
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import helloFixture from "@/plan/api/fixtures/hello.json";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { activeFeatureAtom, planSocketAtom } from "@/plan/state/atoms";
 import { ChatPanel } from "./panel";
 
@@ -20,25 +21,6 @@ const UNENDED = backgroundFixture.tasks.filter((task) =>
 );
 const RLO = String.fromCodePoint(0x202e);
 const AGENT_SUMMARY = "Survey the session bridge";
-
-// The plan socket's test seam: connectPlanSocket with a WebSocket stand-in.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (): void => {};
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let disposers: Array<() => void> = [];
 
@@ -68,7 +50,7 @@ function backgroundFrame(session: string, tasks: Obj[] = backgroundFixture.tasks
 }
 
 const deliver = (...frames: Obj[]): void =>
-  act(() => frames.forEach((frame) => FakeSocket.last?.receive(frame)));
+  act(() => frames.forEach((frame) => FakeWebSocket.last?.receiveJson(frame)));
 
 /** Time for anything a frame set off to render. */
 const settle = (): Promise<void> =>
@@ -83,9 +65,9 @@ async function mountChat(chat: Obj): Promise<HTMLElement> {
   const store = createStore();
   initClient(store);
   store.set(activeFeatureAtom, "demo");
-  FakeSocket.last = undefined;
+  FakeWebSocket.reset();
   const handle = connectPlanSocket(store, {
-    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
@@ -97,8 +79,8 @@ async function mountChat(chat: Obj): Promise<HTMLElement> {
       <RouterProvider router={router} />
     </Provider>,
   );
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  act(() => FakeSocket.last?.open());
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+  act(() => FakeWebSocket.last?.open());
   deliver(hello(), chat);
   return screen.findByRole("complementary", { name: "Chat" });
 }

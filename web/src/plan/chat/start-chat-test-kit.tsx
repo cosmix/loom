@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { Provider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
@@ -14,7 +14,6 @@ import {
   type SessionView,
   type Turn,
 } from "@/plan/api/schema-chat";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import {
   authoringAtom,
   checklistAtom,
@@ -23,6 +22,7 @@ import {
   serverInfoAtom,
   youAtom,
 } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { snapshotAtom } from "./model";
 
 export const session = sessionViewSchema.parse({ ...snapshotFixture.session, state: "starting" });
@@ -68,29 +68,19 @@ export function harness(current: SessionView | null = null, turns: Turn[] = wrot
   store.set(checklistAtom, { ...hello.checklists[0], primary: offer });
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
   store.set(snapshotAtom, { session: current, turns, queue: [], previous: null });
-  const listeners = new Map<string, Set<(message: unknown) => void>>();
-  const send = vi.fn((_message: unknown) => true);
-  const socket = {
-    send,
-    subscribe(type: string, handler: (message: unknown) => void) {
-      const handlers = listeners.get(type) ?? new Set();
-      listeners.set(type, handlers);
-      handlers.add(handler);
-      return () => {
-        handlers.delete(handler);
-      };
-    },
-  };
-  store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+  const fake = fakePlanSocket();
+  const { send } = fake;
+  store.set(planSocketAtom, fake.socket);
   const result = (index = 0, error: string | null = null) => {
-    const { client_id } = send.mock.calls[index][0] as { client_id: string };
-    act(() =>
-      listeners
-        .get("chat")
-        ?.forEach((handler) =>
-          handler({ type: "chat", frame: "result", client_id, ok: error === null, error }),
-        ),
-    );
+    const message = send.mock.calls[index]?.[0];
+    if (message?.type !== "chat") throw new Error("Expected a chat command");
+    fake.receive({
+      type: "chat",
+      frame: "result",
+      client_id: message.client_id,
+      ok: error === null,
+      error,
+    });
   };
   const mount = (node: ReactNode) => render(<Provider store={store}>{node}</Provider>);
   return { store, send, result, mount };

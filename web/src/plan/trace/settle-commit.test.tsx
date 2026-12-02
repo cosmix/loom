@@ -12,7 +12,6 @@ import {
   JOB,
   S03,
   deliver,
-  fakeSocket,
   kit,
   mount,
   patchDoc,
@@ -218,7 +217,7 @@ const SECOND = "3f9a1c2e-2";
 /** Section 03's commit note with two presses waiting: a settle (`JOB`), then an unsettle. */
 function twoPresses() {
   const store = createStore();
-  store.set(planSocketAtom, fakeSocket() as never);
+  store.set(planSocketAtom, kit.fake.socket);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Provider store={store}>{children}</Provider>
   );

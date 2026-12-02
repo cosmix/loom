@@ -7,7 +7,6 @@ import { initClient } from "@/plan/api/client";
 import hello from "@/plan/api/fixtures/hello.json";
 import fixture from "@/plan/api/fixtures/run-state.json";
 import { runStateSchema, type RunStateView } from "@/plan/api/schema-run";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { runDialogAtom } from "@/plan/offers/actions-run";
 import {
   authorBlockReasonAtom,
@@ -17,6 +16,7 @@ import {
   serverInfoAtom,
   youAtom,
 } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { RunDialog } from "./run-dialog";
 import { installRunSubscription, runOutputAtom, runStateAtom } from "./use-run";
@@ -333,19 +333,8 @@ it("announces a failed action as an alert", async () => {
 it("refreshes after a resync missed a run_state frame", async () => {
   const { store, state, fetchSpy } = renderRun({ workspace: "absent", offer: "start" });
   await act(async () => {});
-  let resync = () => {};
-  const socket: ReturnType<typeof connectPlanSocket> = {
-    send: () => true,
-    dispose: () => {},
-    subscribe: () => () => {},
-    onResync: (handler) => {
-      resync = handler;
-      return () => {
-        resync = () => {};
-      };
-    },
-  };
-  act(() => store.set(planSocketAtom, socket));
+  const fake = fakePlanSocket();
+  act(() => store.set(planSocketAtom, fake.socket));
   const dispose = installRunSubscription(store);
   fetchSpy.mockImplementation(
     async (url) =>
@@ -357,7 +346,7 @@ it("refreshes after a resync missed a run_state frame", async () => {
         ),
       ),
   );
-  act(() => resync());
+  fake.resync();
   expect(await screen.findByText("The plan is running")).toBeTruthy();
   dispose();
 });

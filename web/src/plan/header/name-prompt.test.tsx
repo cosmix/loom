@@ -5,19 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NamePrompt, useResendStoredName } from "@/plan/header/name-prompt";
 import { planSocketAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 const NAME_KEY = "loom-plan-name";
 
 function fakeSocket() {
-  const handlers = new Map<string, () => void>();
-  const send = vi.fn();
-  const subscribe = vi.fn((type: string, handler: () => void) => {
-    handlers.set(type, handler);
-    return () => handlers.delete(type);
-  });
+  const fake = fakePlanSocket();
+  const subscribe = vi.spyOn(fake.socket, "subscribe");
   const store = createStore();
-  store.set(planSocketAtom, { subscribe, send } as never);
-  return { store, send, subscribe, handlers };
+  store.set(planSocketAtom, fake.socket);
+  return { store, send: fake.send, subscribe, receive: fake.receive };
 }
 
 function Resender() {
@@ -31,27 +28,27 @@ afterEach(cleanup);
 describe("useResendStoredName", () => {
   it("re-sends the stored name on every hello", () => {
     window.localStorage.setItem(NAME_KEY, "Ada");
-    const { store, send, subscribe, handlers } = fakeSocket();
+    const { store, send, subscribe, receive } = fakeSocket();
     render(
       <Provider store={store}>
         <Resender />
       </Provider>,
     );
     expect(subscribe).toHaveBeenCalledWith("hello", expect.any(Function));
-    handlers.get("hello")?.();
-    handlers.get("hello")?.();
+    receive({ type: "hello" });
+    receive({ type: "hello" });
     expect(send).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledWith({ type: "set_name", name: "Ada" });
   });
 
   it("sends nothing when no name is stored", () => {
-    const { store, send, handlers } = fakeSocket();
+    const { store, send, receive } = fakeSocket();
     render(
       <Provider store={store}>
         <Resender />
       </Provider>,
     );
-    handlers.get("hello")?.();
+    receive({ type: "hello" });
     expect(send).not.toHaveBeenCalled();
   });
 });

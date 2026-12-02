@@ -15,6 +15,7 @@ import treeFixture from "@/plan/api/fixtures/files-tree.json";
 import helloFixture from "@/plan/api/fixtures/hello.json";
 import commandsFixture from "@/plan/api/fixtures/session-commands.json";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { addAttachmentAtom, type AttachmentDraft } from "@/plan/attachments";
 import { docRel } from "@/plan/files/address";
 import { routes } from "@/plan/router";
@@ -32,26 +33,6 @@ const READER = { public_id: "aaaaaaaaaaaaaaaa", name: "Reader" };
 const ITEMS: Obj[] = snapshotFixture.turns[0].items;
 const NARROW_MEDIA = window.matchMedia;
 const FILE_PAGE = `/files/${docRel(docFixture.path)}`;
-
-// Plan 2's socket test seam: connectPlanSocket with a WebSocket stand-in.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  sent: Obj[] = [];
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (data: string): number => this.sent.push(JSON.parse(data) as Obj);
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let replies: Record<string, unknown> = {};
 let fetchMock = vi.fn<typeof fetch>();
@@ -100,7 +81,7 @@ function draft(path: string, text: string): AttachmentDraft {
   return { kind: "source", path, anchor: null, text, lines: null, stageId: null, hash: "h" };
 }
 const seed = (...frames: unknown[]): void =>
-  act(() => frames.forEach((frame) => FakeSocket.last?.receive(frame)));
+  act(() => frames.forEach((frame) => FakeWebSocket.last?.receiveJson(frame)));
 function snapshot(state: string | null, turns: Obj[], extra: Obj = {}): Obj {
   const base = structuredClone(snapshotFixture);
   const session = state ? { ...base.session, state, holder: holderName, queued: 0 } : null;
@@ -113,17 +94,17 @@ async function mount(path: string, viewer = false): Promise<Store> {
   disposers.splice(0).forEach((dispose) => dispose());
   holderName = viewer ? "Dana" : "Ada";
   replies["/api/server"] = hello(viewer).server;
-  FakeSocket.last = undefined;
+  FakeWebSocket.reset();
   const store = createStore();
   initClient(store);
-  const WebSocketImpl = FakeSocket as unknown as typeof WebSocket;
+  const WebSocketImpl = FakeWebSocket as unknown as typeof WebSocket;
   const handle = connectPlanSocket(store, { WebSocketImpl });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<Provider store={store}>{<RouterProvider router={router} />}</Provider>);
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  act(() => FakeSocket.last?.open());
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+  act(() => FakeWebSocket.last?.open());
   seed(hello(viewer));
   return store;
 }
@@ -148,7 +129,8 @@ const footerOf = async (started: Promise<{ chat: HTMLElement }>) =>
 const text = (element: Element): string => (element.textContent ?? "").replace(/\s+/g, " ");
 const disabled = (element: HTMLElement): boolean =>
   element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true";
-const chatCommands = (): Obj[] => (FakeSocket.last?.sent ?? []).filter((m) => m.type === "chat");
+const chatCommands = (): Obj[] =>
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter((m) => m.type === "chat");
 const addDraft = (store: Store, added: AttachmentDraft) =>
   act(() => store.set(addAttachmentAtom, added));
 const stored = (): string =>

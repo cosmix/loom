@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TerminalView } from "./terminal-view";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { applySnapshot } from "@/state/apply";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import {
-  FakeSocket,
   fakeTimers,
   fakeFactory,
   terminalStage,
@@ -19,7 +19,7 @@ import {
 
 afterEach(() => {
   cleanup();
-  FakeSocket.instances = [];
+  FakeWebSocket.reset();
   vi.unstubAllGlobals();
 });
 

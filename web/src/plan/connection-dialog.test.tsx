@@ -6,24 +6,13 @@ import server from "@/plan/api/fixtures/server-info.json";
 import { connectPlanSocket } from "@/plan/api/socket";
 import { PlannerConnectionDialog } from "@/plan/connection-dialog";
 import { connectionAtom, stoppingAtom, unauthorizedAtom } from "@/plan/state/atoms";
-
-class FakeSocket {
-  static instances: FakeSocket[] = [];
-  onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
-  close() {
-    this.onclose?.();
-  }
-  constructor() {
-    FakeSocket.instances.push(this);
-  }
-}
+import { FakeWebSocket } from "@/test/fake-web-socket";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  FakeSocket.instances = [];
+  FakeWebSocket.reset();
 });
 
 function mount() {
@@ -57,7 +46,7 @@ it("shows a hazard modal when the backend is down on arrival, then closes on rec
   vi.stubGlobal("fetch", vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch")));
   const store = mount();
   const handle = connectPlanSocket(store, {
-    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   await flush();
   const dialog = screen.getByRole("alertdialog", {
@@ -72,11 +61,11 @@ it("shows a hazard modal when the backend is down on arrival, then closes on rec
   vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify(server)));
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1000);
-    FakeSocket.instances[0]!.onopen?.();
+    FakeWebSocket.instances[0]!.open();
   });
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
-  act(() => FakeSocket.instances[0]!.close());
+  act(() => FakeWebSocket.instances[0]!.closeFromServer());
   expect(screen.getByRole("alertdialog")).toBeTruthy();
   handle.dispose();
 });

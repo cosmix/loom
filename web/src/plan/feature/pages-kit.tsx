@@ -15,10 +15,8 @@ import {
   serverInfoSchema,
   type ChecklistView,
   type OfferKind,
-  type PlanMessage,
 } from "@/plan/api/schema";
 import { runStateSchema, runStripSchema } from "@/plan/api/schema-run";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { installRunSubscription, runStateAtom, runStripAtom } from "@/plan/run/use-run";
 import {
   authoringAtom,
@@ -28,6 +26,7 @@ import {
   youAtom,
 } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 /** Test kit for the run panel and the feature pages: a feature `atlas` and a page on its route. */
 
@@ -113,24 +112,11 @@ export function renderPage(
  * pushes while a page is open. Returns the push and the teardown.
  */
 export function stripSocket(store: Store) {
-  const handlers = new Set<(strip: PlanMessage) => void>();
-  const socket: ReturnType<typeof connectPlanSocket> = {
-    send: () => true,
-    dispose: () => handlers.clear(),
-    subscribe: (type, handler) => {
-      const listener = (frame: PlanMessage) => {
-        if (frame.type === type) handler(frame as Extract<PlanMessage, { type: typeof type }>);
-      };
-      handlers.add(listener);
-      return () => handlers.delete(listener);
-    },
-    onResync: () => () => {},
-  };
-  store.set(planSocketAtom, socket);
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
   const dispose = installRunSubscription(store);
   return {
-    push: (strip: ReturnType<typeof runStrip>) =>
-      handlers.forEach((handler) => handler({ type: "run_strip", ...strip })),
+    push: (strip: ReturnType<typeof runStrip>) => fake.receive({ type: "run_strip", ...strip }),
     dispose,
   };
 }

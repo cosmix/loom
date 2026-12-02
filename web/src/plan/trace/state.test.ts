@@ -1,4 +1,4 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { createElement } from "react";
@@ -7,17 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import traceFixture from "@/plan/api/fixtures/trace.json";
 import { traceViewSchema, type TraceView } from "@/plan/api/schema-trace";
 import { planSocketAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { loadTrace, subscribeTrace, traceAtom, useTrace } from "./state";
 
 type Store = ReturnType<typeof createStore>;
-type ChangedMessage = { type: "trace_changed"; feature: string };
 
 let served: Record<string, { status: number; body: unknown }> = {};
 let held: Record<string, Promise<void>> = {};
 let fetchMock: Mock<typeof stubFetch>;
-const changedHandlers = new Set<(message: ChangedMessage) => void>();
-const resyncHandlers = new Set<() => void>();
+let fake: ReturnType<typeof fakePlanSocket>;
 
 function demoTrace(title = "Demo"): TraceView {
   const view = traceViewSchema.parse(structuredClone(traceFixture));
@@ -41,27 +40,14 @@ async function stubFetch(input: RequestInfo | URL): Promise<Response> {
   });
 }
 
-function fakeSocket() {
-  return {
-    subscribe: (_type: string, handler: (message: ChangedMessage) => void) => {
-      changedHandlers.add(handler);
-      return () => changedHandlers.delete(handler);
-    },
-    onResync: (handler: () => void) => {
-      resyncHandlers.add(handler);
-      return () => resyncHandlers.delete(handler);
-    },
-  };
-}
-
 function connected(): Store {
   const store = createStore();
-  store.set(planSocketAtom, fakeSocket() as never);
+  store.set(planSocketAtom, fake.socket);
   return store;
 }
 
 function deliver(feature: string): void {
-  act(() => changedHandlers.forEach((handler) => handler({ type: "trace_changed", feature })));
+  fake.receive({ type: "trace_changed", feature });
 }
 
 function hold(feature: string): () => void {
@@ -79,8 +65,7 @@ function titleOf(store: Store, feature = "demo"): string | undefined {
 beforeEach(() => {
   served = {};
   held = {};
-  changedHandlers.clear();
-  resyncHandlers.clear();
+  fake = fakePlanSocket();
   fetchMock = vi.fn(stubFetch);
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -165,7 +150,7 @@ describe("trace_changed", () => {
     await loadTrace(store, "second");
     const stop = subscribeTrace(store);
     serve("demo", demoTrace("After"));
-    act(() => resyncHandlers.forEach((handler) => handler()));
+    fake.resync();
     await waitFor(() => expect(titleOf(store)).toBe("After"));
     stop();
   });
@@ -173,8 +158,8 @@ describe("trace_changed", () => {
   it("stops following the socket once unsubscribed", () => {
     const store = connected();
     subscribeTrace(store)();
-    expect(changedHandlers.size).toBe(0);
-    expect(resyncHandlers.size).toBe(0);
+    expect(fake.count("trace_changed")).toBe(0);
+    expect(fake.resyncCount()).toBe(0);
   });
 });
 
@@ -196,7 +181,7 @@ describe("useTrace", () => {
     deliver("demo");
     await waitFor(() => expect(view.getByTestId("title").textContent).toBe("Second"));
     view.unmount();
-    expect(changedHandlers.size).toBe(0);
+    expect(fake.count("trace_changed")).toBe(0);
   });
 
   it("fetches nothing for an empty feature", () => {

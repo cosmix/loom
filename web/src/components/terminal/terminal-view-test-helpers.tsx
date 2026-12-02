@@ -12,41 +12,14 @@ import type { Emulator, EmulatorFactory, TerminalDeps } from "@/components/termi
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { applySnapshot } from "@/state/apply";
 import { selectStage, snapshotAtom } from "@/state/atoms";
+import { FakeWebSocket } from "@/test/fake-web-socket";
+
 const fixture = snapshotSchema.parse(fixtureJson);
 
-export class FakeSocket {
-  static readonly OPEN = 1;
-  static instances: FakeSocket[] = [];
-  binaryType: BinaryType = "blob";
-  onclose: ((event: CloseEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  readonly sent: unknown[] = [];
-  readonly url: string;
-  constructor(url: string) {
-    this.url = url;
-    FakeSocket.instances.push(this);
-  }
-  close(): void {
-    this.readyState = 3;
-  }
-  open(): void {
-    this.readyState = FakeSocket.OPEN;
-    this.onopen?.(new Event("open"));
-  }
-  ready(): void {
-    this.onmessage?.({ data: '{"ready":true}' } as MessageEvent);
-  }
-  send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
-    this.sent.push(data);
-  }
-  closeFromServer(code: number, reason = "server reason"): void {
-    this.readyState = 3;
-    this.onclose?.({ code, reason } as CloseEvent);
-  }
+export function ready(socket: FakeWebSocket): void {
+  socket.receive('{"ready":true}');
 }
+
 interface ScheduledTimer {
   callback: () => void;
   cancelled: boolean;
@@ -69,7 +42,7 @@ export function fakeTimers() {
     all,
     active: () => all.filter((timer) => !timer.cancelled),
     deps: {
-      WebSocket: FakeSocket as unknown as typeof WebSocket,
+      WebSocket: FakeWebSocket as unknown as typeof WebSocket,
       location: { protocol: "http:", host: "127.0.0.1:7373" },
       setTimeout: schedule as unknown as typeof setTimeout,
       clearTimeout: cancel as unknown as typeof clearTimeout,
@@ -250,8 +223,8 @@ export async function mounted(stage = terminalStage()) {
 export async function live(stage = terminalStage()) {
   const terminal = await mounted(stage);
   act(() => {
-    FakeSocket.instances[0].open();
-    FakeSocket.instances[0].ready();
+    FakeWebSocket.instances[0].open();
+    ready(FakeWebSocket.instances[0]);
   });
   return terminal;
 }

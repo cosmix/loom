@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import hello from "@/plan/api/fixtures/hello.json";
 import type { KickoffShape } from "@/plan/api/schema-kickoff";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { Proposal } from "@/plan/new/proposal";
 import {
   authoringAtom,
@@ -13,6 +12,7 @@ import {
   serverInfoAtom,
   youAtom,
 } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 const featureShape: KickoffShape = {
   size: "feature",
@@ -35,35 +35,27 @@ function proposalStore() {
 }
 
 function mount(shape = featureShape, store = proposalStore()) {
-  const listeners = new Map<string, Set<(message: unknown) => void>>();
-  const send = vi.fn((_message: unknown) => true);
-  const socket = {
-    send,
-    subscribe: (type: string, handler: (message: unknown) => void) => {
-      const handlers = listeners.get(type) ?? new Set();
-      listeners.set(type, handlers);
-      handlers.add(handler);
-      return () => {
-        handlers.delete(handler);
-      };
-    },
-    onResync: () => () => {},
-    dispose: () => {},
-  };
-  store.set(planSocketAtom, socket as unknown as ReturnType<typeof connectPlanSocket>);
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
   const view = render(
     <Provider store={store}>
       <Proposal shape={shape} />
     </Provider>,
   );
   const result = async (error: string | null = null) => {
+    const sent = fake.sent.at(-1);
+    if (sent?.type !== "chat") throw new Error("Expected a chat command");
     await act(async () => {
-      for (const handler of listeners.get("chat") ?? []) {
-        handler({ type: "chat", frame: "result", client_id: clientId, ok: error === null, error });
-      }
+      fake.receive({
+        type: "chat",
+        frame: "result",
+        client_id: sent.client_id,
+        ok: error === null,
+        error,
+      });
     });
   };
-  return { ...view, store, send, result };
+  return { ...view, store, send: fake.send, result };
 }
 
 beforeEach(() => {

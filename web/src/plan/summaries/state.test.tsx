@@ -8,7 +8,6 @@ import panelFixture from "@/plan/api/fixtures/summary-panel.json";
 import questionFixture from "@/plan/api/fixtures/summary-question.json";
 import { planMessageSchema } from "@/plan/api/schema";
 import { summaryPanelSchema, summaryQuestionSchema } from "@/plan/api/schema-summaries";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import { autoRebuildAtom } from "@/plan/settings/preferences";
 import {
   authoringAtom,
@@ -18,6 +17,7 @@ import {
   youAtom,
 } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import {
   summaryPanelAtom,
@@ -29,27 +29,12 @@ import {
 } from "./state";
 
 type Message = Record<string, unknown>;
-type Handler = (message: Message) => void;
 const noQuestion = summaryPanelSchema.parse({ ...panelFixture, question: null });
 const question = summaryQuestionSchema.parse(questionFixture);
 const hello = planMessageSchema.parse(helloFixture);
-let handlers: Map<string, Set<Handler>>;
+let fake: ReturnType<typeof fakePlanSocket>;
 let held: Array<(response: Response) => void>;
 let actions: SummaryActions;
-
-function fakeSocket(): ReturnType<typeof connectPlanSocket> {
-  const subscribe = (type: string, handler: Handler) => {
-    const listeners = handlers.get(type) ?? new Set<Handler>();
-    handlers.set(type, listeners.add(handler));
-    return () => void listeners.delete(handler);
-  };
-  return {
-    subscribe,
-    onResync: () => () => {},
-    send: () => true,
-    dispose: () => {},
-  } as unknown as ReturnType<typeof connectPlanSocket>;
-}
 
 function Harness() {
   useSummaryFeed();
@@ -64,7 +49,7 @@ function AutoRebuildHarness() {
 
 function showAutoSync() {
   const store = createStore();
-  store.set(planSocketAtom, fakeSocket());
+  store.set(planSocketAtom, fake.socket);
   render(
     <Provider store={store}>
       <AutoRebuildHarness />
@@ -92,7 +77,7 @@ function deliverHello(store: Store, who: "holder" | "other" | "read_only" = "hol
 
 function show() {
   const store = createStore();
-  store.set(planSocketAtom, fakeSocket());
+  store.set(planSocketAtom, fake.socket);
   render(
     <Provider store={store}>
       <Harness />
@@ -102,7 +87,7 @@ function show() {
 }
 
 function deliver(type: string, body: Message) {
-  act(() => handlers.get(type)?.forEach((handler) => handler({ type, ...body })));
+  fake.receive({ type, ...body });
 }
 
 async function resolveHeld(body: unknown) {
@@ -121,7 +106,7 @@ async function resolveHeld(body: unknown) {
 
 beforeEach(() => {
   localStorage.clear();
-  handlers = new Map();
+  fake = fakePlanSocket();
   held = [];
   vi.stubGlobal(
     "fetch",

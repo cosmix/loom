@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import panelFixture from "@/plan/api/fixtures/summary-panel.json";
 import { summaryPanelSchema } from "@/plan/api/schema-summaries";
@@ -7,8 +7,8 @@ import { summaryPanelSchema } from "@/plan/api/schema-summaries";
 import {
   answerPosts,
   deliver,
+  fake,
   fetchMock,
-  handlers,
   idle,
   installHarness,
   question,
@@ -83,6 +83,7 @@ it("sends one answer when an answer button is clicked twice before the reply", a
 });
 
 it("the row variant labels the status, expands in place, and runs no feed of its own", () => {
+  const subscribe = vi.spyOn(fake.socket, "subscribe");
   showRow({ status: "ready", panel: summaryPanelSchema.parse(panelFixture) });
 
   const row = screen.getByRole("button", { name: "Summary rebuilds: Rebuilding 1 of 3" });
@@ -100,7 +101,7 @@ it("the row variant labels the status, expands in place, and runs no feed of its
   expect(screen.getByRole("heading", { name: "Rebuilding 1 of 3" })).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
-  expect(handlers.size).toBe(0);
+  expect(subscribe).not.toHaveBeenCalled();
 });
 
 it("the row variant expands for an open question and leaves the announcing to its caller", () => {

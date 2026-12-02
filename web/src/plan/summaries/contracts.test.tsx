@@ -9,7 +9,6 @@ import { initClient } from "@/plan/api/client";
 import helloFixture from "@/plan/api/fixtures/hello.json";
 import panelFixture from "@/plan/api/fixtures/summary-panel.json";
 import questionFixture from "@/plan/api/fixtures/summary-question.json";
-import type { connectPlanSocket } from "@/plan/api/socket";
 import {
   authoringAtom,
   connectionEpochAtom,
@@ -17,6 +16,7 @@ import {
   serverInfoAtom,
   youAtom,
 } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 type Obj = Record<string, unknown>;
 type Store = ReturnType<typeof createStore>;
@@ -26,14 +26,13 @@ type Who = "holder" | "other" | "read_only";
 
 const ADA = { public_id: "0123456789abcdef", name: "Ada" };
 const DANA = { public_id: "bbbbbbbbbbbbbbbb", name: "Dana" };
-const TMUX = [{ what: "tmux", message: "tmux is not installed", fix: "Install tmux" }];
+const TMUX = [{ what: "tmux" as const, message: "tmux is not installed", fix: "Install tmux" }];
 const NOW_SECS = 1793261460;
 const PANEL_PATH = "/api/summaries/panel";
 
 let replies: Array<{ status: number; body: unknown }> = [];
 let fetchMock = vi.fn<typeof fetch>();
-let handlers = new Map<string, Set<(message: Obj) => void>>();
-let resyncs = new Set<() => void>();
+let fake: ReturnType<typeof fakePlanSocket>;
 
 // The components do not exist before the implementation: a variable specifier keeps vite from
 // resolving them at collection, so each missing module fails only the contracts that load it.
@@ -61,29 +60,13 @@ const calls = (path: string, method: string) =>
     return pathOf(input) === path && (init?.method ?? "GET") === method;
   });
 
-// Plan 2's socket handle (`planSocketAtom`) with frames delivered straight to its subscribers.
-function fakeSocket(): ReturnType<typeof connectPlanSocket> {
-  const subscribe = (type: string, handler: (message: Obj) => void) => {
-    const set = handlers.get(type) ?? new Set();
-    handlers.set(type, set.add(handler));
-    return () => void set.delete(handler);
-  };
-  const onResync = (handler: () => void) => {
-    resyncs.add(handler);
-    return () => void resyncs.delete(handler);
-  };
-  const handle = { send: () => true, subscribe, onResync, dispose: () => undefined };
-  return handle as unknown as ReturnType<typeof connectPlanSocket>;
-}
-
-const deliver = (type: string, body: Obj) =>
-  act(() => handlers.get(type)?.forEach((handler) => handler({ type, ...body })));
+const deliver = (type: string, body: Obj) => fake.receive({ type, ...body });
 
 // What plan 2's socket does on a `hello` after the page's first: bump the epoch, then resync.
 function reconnect(store: Store): void {
   act(() => {
     store.set(connectionEpochAtom, (epoch) => epoch + 1);
-    resyncs.forEach((handler) => handler());
+    fake.resync();
   });
 }
 
@@ -93,9 +76,9 @@ function storeFor(who: Who): Store {
   const server = { ...helloFixture.server, read_only: who === "read_only" ? TMUX : [], you: ADA };
   const holder = who === "read_only" ? null : who === "holder" ? ADA : DANA;
   store.set(youAtom, ADA);
-  store.set(serverInfoAtom, server as never);
+  store.set(serverInfoAtom, server);
   store.set(authoringAtom, { holder: holder && { ...holder, away_since: null, frees_at: null } });
-  store.set(planSocketAtom, fakeSocket());
+  store.set(planSocketAtom, fake.socket);
   return store;
 }
 
@@ -162,8 +145,7 @@ const question = (): Obj => structuredClone(questionFixture);
 
 beforeEach(() => {
   replies = [{ status: 200, body: panelWith({}) }];
-  handlers = new Map();
-  resyncs = new Set();
+  fake = fakePlanSocket();
   fetchMock = vi.fn<typeof fetch>(answer);
   vi.stubGlobal("fetch", fetchMock);
 });

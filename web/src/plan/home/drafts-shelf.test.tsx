@@ -10,6 +10,7 @@ import { kickoffDraftViewSchema, type KickoffDraftView } from "@/plan/api/schema
 import { connectPlanSocket } from "@/plan/api/socket";
 import { DraftsShelf } from "@/plan/home/drafts-shelf";
 import { kickoffDraftsAtom } from "@/plan/state/atoms";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 
 afterEach(() => {
   cleanup();
@@ -84,22 +85,14 @@ it("the kickoff_drafts frame is a plan message that rejects unknown fields", () 
 });
 
 it("the socket replaces the drafts with each kickoff_drafts frame", async () => {
-  class FakeSocket {
-    static last: FakeSocket | undefined;
-    onmessage: ((event: { data: string }) => void) | null = null;
-    constructor() {
-      FakeSocket.last = this;
-    }
-    send() {}
-    close() {}
-  }
+  FakeWebSocket.reset();
   // The socket probes the server before it opens.
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify(serverFixture)));
   const store = createStore();
-  const WebSocketImpl = FakeSocket as unknown as typeof WebSocket;
+  const WebSocketImpl = FakeWebSocket as unknown as typeof WebSocket;
   const handle = connectPlanSocket(store, { WebSocketImpl });
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  const receive = (frame: unknown) => FakeSocket.last?.onmessage?.({ data: JSON.stringify(frame) });
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+  const receive = (frame: unknown) => FakeWebSocket.last?.receiveJson(frame);
 
   receive(draftsFixture);
   expect(store.get(kickoffDraftsAtom)).toEqual(draftsFixture.drafts);

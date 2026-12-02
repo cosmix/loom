@@ -20,6 +20,7 @@ import {
   type ChatFrame,
 } from "@/plan/api/schema-chat";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import {
   addAttachmentAtom,
   pendingAttachmentsAtom,
@@ -53,27 +54,6 @@ const passage: AttachmentDraft = {
   hash: passageInput.selected_hash,
 };
 const sessionId = recordedSnapshot.session!.id;
-
-// Use plan 2's transport seam while mounting the real application routes.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  sent: Obj[] = [];
-
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (data: string): number => this.sent.push(JSON.parse(data) as Obj);
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let replies: Record<string, unknown>;
 let fetchMock = vi.fn<typeof fetch>();
@@ -114,7 +94,7 @@ async function mount(): Promise<Store> {
   const store = createStore();
   initClient(store);
   const handle = connectPlanSocket(store, {
-    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
@@ -125,10 +105,10 @@ async function mount(): Promise<Store> {
       <RouterProvider router={router} />
     </Provider>,
   );
-  await waitFor(() => expect(FakeSocket.last).toBeDefined());
+  await waitFor(() => expect(FakeWebSocket.last).toBeDefined());
   act(() => {
-    FakeSocket.last!.open();
-    FakeSocket.last!.receive(hello());
+    FakeWebSocket.last!.open();
+    FakeWebSocket.last!.receiveJson(hello());
   });
   replay(store, {
     frame: "snapshot",
@@ -155,7 +135,7 @@ async function sendPassage(store: Store, chat: HTMLElement): Promise<void> {
   fireEvent.change(message, { target: { value: recordedSend.text } });
   fireEvent.click(within(chat).getByRole("button", { name: "Send" }));
   await waitFor(() =>
-    expect(FakeSocket.last!.sent.filter((frame) => frame.type === "chat")).toEqual([
+    expect(FakeWebSocket.last!.sentJson<Obj>().filter((frame) => frame.type === "chat")).toEqual([
       // The passage stays first; the page being read (the fixture document) follows it.
       { type: "chat", ...recordedSend, attachments: [passageInput, viewedInput] },
     ]),
@@ -163,7 +143,7 @@ async function sendPassage(store: Store, chat: HTMLElement): Promise<void> {
 
   // Command acknowledgements also pass through the socket's command subscription.
   const result = chatFrameSchema.parse(framesFixture[2]);
-  act(() => FakeSocket.last!.receive({ type: "chat", ...result }));
+  act(() => FakeWebSocket.last!.receiveJson({ type: "chat", ...result }));
   await waitFor(() => {
     expect((message as HTMLTextAreaElement).value).toBe("");
     expect(store.get(pendingAttachmentsAtom)).toEqual([]);
@@ -223,7 +203,7 @@ async function restoreFile(chat: HTMLElement): Promise<void> {
 
 beforeEach(() => {
   localStorage.clear();
-  FakeSocket.last = undefined;
+  FakeWebSocket.reset();
   replies = {
     "/api/server": hello().server,
     "/api/tree": treeFixture,

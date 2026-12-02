@@ -9,7 +9,7 @@ import invalid from "@/plan/api/fixtures/files-save-invalid.json";
 import treeChanged from "@/plan/api/fixtures/files-tree-changed.json";
 import tree from "@/plan/api/fixtures/files-tree.json";
 import validationFixture from "@/plan/api/fixtures/files-validation.json";
-import { docViewSchema, fileTreeSchema } from "@/plan/api/schema-files";
+import { docViewSchema, fileTreeSchema, validationViewSchema } from "@/plan/api/schema-files";
 import {
   fetchDoc,
   fetchHeadDiff,
@@ -27,6 +27,7 @@ import {
   validationAtom,
 } from "@/plan/files/atoms";
 import { planSocketAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -134,36 +135,14 @@ describe("file API paths", () => {
   });
 });
 
-type Handler = (value: never) => void;
-
-function fakeSocket() {
-  const handlers: Record<string, Handler> = {};
-  const resyncs: (() => void)[] = [];
-  const unsubscribe = vi.fn();
-  const socket = {
-    subscribe: (type: string, handler: Handler) => {
-      handlers[type] = handler;
-      return unsubscribe;
-    },
-    onResync: (handler: () => void) => {
-      resyncs.push(handler);
-      return unsubscribe;
-    },
-  };
-  return {
-    socket: socket as never,
-    emit: (type: string, message: object) => act(() => handlers[type]?.(message as never)),
-    resync: () => act(() => resyncs.forEach((handler) => handler())),
-  };
-}
-
 const flush = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 describe("file socket", () => {
   it("writes pushed trees, document changes and validation into their atoms", () => {
     const store = createStore();
-    const { socket, emit } = fakeSocket();
-    store.set(planSocketAtom, socket);
+    const fake = fakePlanSocket();
+    const emit = (type: string, message: object) => fake.receive({ type, ...message });
+    store.set(planSocketAtom, fake.socket);
     vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => {})));
     const hook = renderHook(() => useFileSocket(store));
     emit("tree_changed", treeChanged);
@@ -190,7 +169,9 @@ describe("file socket", () => {
     for (const visit of [1, 2]) {
       store.set(treeAtom, { ...parsed, product: [] });
       store.set(docChangedAtom, { "doc/product/a.md": "sha256:old" });
-      store.set(validationAtom, { "doc/plans/p.md": validationFixture.validation as never });
+      store.set(validationAtom, {
+        "doc/plans/p.md": validationViewSchema.parse(validationFixture.validation),
+      });
       const hook = renderHook(() => useFileSocket(store));
       expect(store.get(docChangedAtom)).toEqual({});
       expect(store.get(validationAtom)).toEqual({});
@@ -202,8 +183,9 @@ describe("file socket", () => {
 
   it("keeps a pushed tree over a refetch that was already in flight", async () => {
     const store = createStore();
-    const { socket, emit } = fakeSocket();
-    store.set(planSocketAtom, socket);
+    const fake = fakePlanSocket();
+    const emit = (type: string, message: object) => fake.receive({ type, ...message });
+    store.set(planSocketAtom, fake.socket);
     let answer: (response: Response) => void = () => {};
     vi.stubGlobal(
       "fetch",
@@ -221,7 +203,7 @@ describe("file socket", () => {
     const store = createStore();
     const doc = docViewSchema.parse(docFixture);
     store.set(openDocAtom, { doc, seenHash: doc.hash });
-    const { socket, resync } = fakeSocket();
+    const { socket, resync } = fakePlanSocket();
     store.set(planSocketAtom, socket);
     vi.stubGlobal(
       "fetch",

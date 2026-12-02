@@ -9,6 +9,7 @@ import type { ChecklistView, ProjectChecklistView, StandalonePlanView } from "@/
 import { treeAtom } from "@/plan/files/atoms";
 import { HomeRoute, resetHomeAutoOpen } from "@/plan/home/home";
 import { authoringAtom, planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 const emptyProject: ProjectChecklistView = { checklists: [], standalone: [], moves: [] };
 const standalone: StandalonePlanView = {
@@ -160,12 +161,7 @@ it("consumes auto-open on navigation before returning to the initial Home entry"
 
 it("loads the file tree when Home mounts with a plan socket", async () => {
   const store = createStore();
-  store.set(planSocketAtom, {
-    send: vi.fn(() => true),
-    subscribe: () => () => {},
-    onResync: () => () => {},
-    dispose: vi.fn(),
-  });
+  store.set(planSocketAtom, fakePlanSocket().socket);
   const fetchMock = vi
     .fn()
     .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(treeFixture))));

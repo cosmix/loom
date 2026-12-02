@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { createElement } from "react";
@@ -15,6 +15,7 @@ import {
 } from "@/plan/api/schema-concept";
 import { storageKey } from "@/plan/chat/storage";
 import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { pageSentences } from "./open-state";
 import {
@@ -39,8 +40,7 @@ let held: Record<string, Promise<void>> = {};
 type ConceptMessage = ConceptChanged & { type: "concept_changed" };
 
 let fetchMock: Mock<typeof stubFetch>;
-const changedHandlers = new Set<(message: ConceptMessage) => void>();
-const resyncHandlers = new Set<() => void>();
+let fake: ReturnType<typeof fakePlanSocket>;
 
 function overview(): ConceptPage {
   return conceptPageSchema.parse(structuredClone(overviewFixture));
@@ -69,19 +69,6 @@ function fetchedKeys(): string[] {
   return fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://localhost").pathname);
 }
 
-function fakeSocket() {
-  return {
-    subscribe: (_type: string, handler: (message: ConceptMessage) => void) => {
-      changedHandlers.add(handler);
-      return () => changedHandlers.delete(handler);
-    },
-    onResync: (handler: () => void) => {
-      resyncHandlers.add(handler);
-      return () => resyncHandlers.delete(handler);
-    },
-  };
-}
-
 function deliver(changed: Partial<ConceptChanged>): void {
   const message: ConceptMessage = {
     type: "concept_changed",
@@ -91,12 +78,12 @@ function deliver(changed: Partial<ConceptChanged>): void {
     sources: [],
     ...changed,
   };
-  act(() => changedHandlers.forEach((handler) => handler(message)));
+  fake.receive(message);
 }
 
 function connected(): Store {
   const store = createStore();
-  store.set(planSocketAtom, fakeSocket() as never);
+  store.set(planSocketAtom, fake.socket);
   return store;
 }
 
@@ -111,8 +98,7 @@ function hold(key: string): () => void {
 beforeEach(() => {
   served = { [OVERVIEW]: overview(), "demo/product/section_01": summary() };
   held = {};
-  changedHandlers.clear();
-  resyncHandlers.clear();
+  fake = fakePlanSocket();
   window.sessionStorage.clear();
   fetchMock = vi.fn(stubFetch);
   vi.stubGlobal("fetch", fetchMock);
@@ -202,12 +188,12 @@ describe("concept_changed", () => {
     const store = createStore();
     await loadConceptPage(store, OVERVIEW);
     const stop = subscribeConcept(store);
-    expect(changedHandlers.size).toBe(0);
-    store.set(planSocketAtom, fakeSocket() as never);
-    expect(changedHandlers.size).toBe(1);
+    expect(fake.count("concept_changed")).toBe(0);
+    store.set(planSocketAtom, fake.socket);
+    expect(fake.count("concept_changed")).toBe(1);
     stop();
-    expect(changedHandlers.size).toBe(0);
-    expect(resyncHandlers.size).toBe(0);
+    expect(fake.count("concept_changed")).toBe(0);
+    expect(fake.resyncCount()).toBe(0);
   });
 });
 
@@ -236,7 +222,7 @@ describe("resync and remount", () => {
     await loadConceptPage(store, "demo/product/section_01");
     const stop = subscribeConcept(store);
     fetchMock.mockClear();
-    act(() => resyncHandlers.forEach((handler) => handler()));
+    fake.resync();
     await waitFor(() =>
       expect(fetchedKeys().sort()).toEqual([
         "/api/concept/demo/product/section_01",
@@ -260,7 +246,7 @@ describe("resync and remount", () => {
     const oldText = pageSentences(overview())[0]!.text;
     expect(await screen.findByText(oldText)).toBeTruthy();
     first.unmount();
-    expect(changedHandlers.size).toBe(0);
+    expect(fake.count("concept_changed")).toBe(0);
     served[OVERVIEW] = withFirstText(overview(), "Rebuilt while away.");
     deliver({ pages: [OVERVIEW] });
     expect(fetchMock).toHaveBeenCalledTimes(1);

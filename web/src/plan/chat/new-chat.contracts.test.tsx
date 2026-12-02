@@ -10,6 +10,7 @@ import docFixture from "@/plan/api/fixtures/files-doc.json";
 import treeFixture from "@/plan/api/fixtures/files-tree.json";
 import helloFixture from "@/plan/api/fixtures/hello.json";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 import { routes } from "@/plan/router";
 import { planSocketAtom } from "@/plan/state/atoms";
 
@@ -28,26 +29,6 @@ const SECTION_BODY = "Operators review one section at a time.";
 const OFFER_LABEL = "Write section 06";
 const ADA = { public_id: "0123456789abcdef", name: "Ada" };
 const NARROW_MEDIA = window.matchMedia;
-
-// Plan 2's socket test seam: connectPlanSocket with a WebSocket stand-in.
-class FakeSocket {
-  static last: FakeSocket | undefined;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  sent: Obj[] = [];
-  constructor() {
-    FakeSocket.last = this;
-  }
-  send = (data: string): number => this.sent.push(JSON.parse(data) as Obj);
-  close = (): number => (this.readyState = 3);
-  open = (): void => {
-    this.readyState = 1;
-    this.onopen?.(new Event("open"));
-  };
-  receive = (frame: unknown): void =>
-    this.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
-}
 
 let disposers: Array<() => void> = [];
 
@@ -152,23 +133,23 @@ function endedChat(): { session: Obj; turns: Obj[] } {
 }
 
 const seed = (...frames: unknown[]): void =>
-  act(() => frames.forEach((frame) => FakeSocket.last?.receive(frame)));
+  act(() => frames.forEach((frame) => FakeWebSocket.last?.receiveJson(frame)));
 
 /** Mounts the real routes and panel on `path` with no session, as a fresh page load would. */
 async function mount(path: string) {
   cleanup();
   disposers.splice(0).forEach((dispose) => dispose());
-  FakeSocket.last = undefined;
+  FakeWebSocket.reset();
   const store = createStore();
   initClient(store);
-  const WebSocketImpl = FakeSocket as unknown as typeof WebSocket;
+  const WebSocketImpl = FakeWebSocket as unknown as typeof WebSocket;
   const handle = connectPlanSocket(store, { WebSocketImpl });
   disposers.push(handle.dispose);
   store.set(planSocketAtom, handle);
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<Provider store={store}>{<RouterProvider router={router} />}</Provider>);
-  await vi.waitFor(() => expect(FakeSocket.last).toBeDefined());
-  act(() => FakeSocket.last?.open());
+  await vi.waitFor(() => expect(FakeWebSocket.last).toBeDefined());
+  act(() => FakeWebSocket.last?.open());
   seed(hello(), snapshot(null));
   return { store, router, chat: await panel() };
 }
@@ -180,7 +161,7 @@ const text = (element: Element): string => (element.textContent ?? "").replace(/
 const disabled = (element: HTMLElement): boolean =>
   element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true";
 const commandsNamed = (command: string): ChatCommand[] =>
-  (FakeSocket.last?.sent ?? []).filter(
+  (FakeWebSocket.last?.sentJson<Obj>() ?? []).filter(
     (sent) => sent.type === "chat" && sent.command === command,
   ) as ChatCommand[];
 

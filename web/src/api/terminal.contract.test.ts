@@ -2,49 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import * as terminal from "@/api/terminal";
 import type { TerminalDeps, TerminalState } from "@/api/terminal";
-
-class FakeSocket {
-  static readonly OPEN = 1;
-  static instances: FakeSocket[] = [];
-
-  binaryType: BinaryType = "blob";
-  closed = false;
-  onclose: ((event: CloseEvent) => void) | null = null;
-  onerror: ((event: Event) => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onopen: ((event: Event) => void) | null = null;
-  readyState = 0;
-  readonly sent: unknown[] = [];
-  readonly url: string;
-
-  constructor(url: string) {
-    this.url = url;
-    FakeSocket.instances.push(this);
-  }
-
-  close(): void {
-    this.closed = true;
-    this.readyState = 3;
-  }
-
-  open(): void {
-    this.readyState = FakeSocket.OPEN;
-    this.onopen?.(new Event("open"));
-  }
-
-  send(data: unknown): void {
-    this.sent.push(data);
-  }
-
-  receive(data: ArrayBuffer | string): void {
-    this.onmessage?.({ data } as MessageEvent);
-  }
-
-  closeFromServer(code: number, reason: string): void {
-    this.readyState = 3;
-    this.onclose?.({ code, reason } as CloseEvent);
-  }
-}
+import { FakeWebSocket } from "@/test/fake-web-socket";
 
 interface ScheduledTimer {
   id: number;
@@ -74,7 +32,7 @@ function pendingTimers(): ScheduledTimer[] {
 function dependencies(): TerminalDeps {
   let timestamp = 0;
   return {
-    WebSocket: FakeSocket as unknown as typeof WebSocket,
+    WebSocket: FakeWebSocket as unknown as typeof WebSocket,
     location: { protocol: "http:", host: "127.0.0.1:7373" },
     setTimeout: fakeTimeout as unknown as typeof setTimeout,
     clearTimeout: fakeClearTimeout as unknown as typeof clearTimeout,
@@ -94,11 +52,11 @@ function connect(): TerminalState[] {
   return states;
 }
 
-const latestSocket = () => FakeSocket.instances[FakeSocket.instances.length - 1];
+const latestSocket = () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
 const ATTACH_FAILED = "could not start the tmux attach client";
 
 beforeEach(() => {
-  FakeSocket.instances = [];
+  FakeWebSocket.reset();
   timers = [];
   nextTimerId = 1;
 });

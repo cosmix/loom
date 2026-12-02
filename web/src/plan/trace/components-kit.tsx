@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import type { ReactNode } from "react";
@@ -13,6 +13,7 @@ import traceFixture from "@/plan/api/fixtures/trace.json";
 import { authoringViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import { traceViewSchema, type TraceDoc, type TraceView } from "@/plan/api/schema-trace";
 import { authoringAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { SETTLE_QUIET_MS } from "./settle-button";
 import { traceAtom } from "./state";
@@ -84,8 +85,7 @@ export const kit = {
   /** When set, the next settled-version request answers (as it would have when asked) once
    *  this resolves. */
   versionGate: null as Promise<void> | null,
-  /** The plan socket's subscribers, by frame type. */
-  handlers: new Map<string, Set<(frame: Frame) => void>>(),
+  fake: fakePlanSocket({ sendResult: false }),
 };
 
 export function json(body: unknown, status = 200): Response {
@@ -143,30 +143,16 @@ export function patchDoc(path: string, patch: Partial<TraceDoc>): void {
   Object.assign(found, patch);
 }
 
-/** The plan socket's handle, with only what the trace components use. */
-export function fakeSocket() {
-  return {
-    subscribe: (type: string, handler: (frame: Frame) => void) => {
-      const handlers = kit.handlers.get(type) ?? new Set();
-      handlers.add(handler);
-      kit.handlers.set(type, handlers);
-      return () => handlers.delete(handler);
-    },
-    onResync: () => () => {},
-    send: () => false,
-  };
-}
-
 /** Deliver `frame` to its subscribers, as the plan socket would. */
 export function deliver(frame: Frame): void {
-  act(() => kit.handlers.get(frame.type)?.forEach((handler) => handler(frame)));
+  kit.fake.receive(frame);
 }
 
 /** A fresh trace and fetch stub; call from `beforeEach`. */
 export function resetKit(): void {
   kit.calls = [];
   kit.versionGate = null;
-  kit.handlers = new Map();
+  kit.fake = fakePlanSocket({ sendResult: false });
   kit.settleAnswers = [];
   kit.settledCommit = COMMIT;
   kit.docs = {};
@@ -187,7 +173,7 @@ export function mount(ui: ReactNode, route = "/") {
   initClient(store);
   store.set(serverInfoAtom, serverInfoSchema.parse({ ...serverInfoFixture, read_only: [] }));
   store.set(authoringAtom, authoringViewSchema.parse({ ...authoringFixture, holder: null }));
-  store.set(planSocketAtom, fakeSocket() as never);
+  store.set(planSocketAtom, kit.fake.socket);
   // Components read the trace the feature layout's spine loads; some fetch it themselves.
   store.set(traceAtom("demo"), { trace: kit.trace, error: null });
   render(
