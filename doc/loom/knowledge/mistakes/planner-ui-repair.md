@@ -213,3 +213,13 @@
 **Prevention:** compare sent text with Claude Code's record only through `input.rs::match_key`, on both sides. When a chat display bug is reported, scan the real transcripts under `~/.claude/projects/` for planner sessions (`customTitle` starting `loom plan`) and classify every `type: user` record shape before reading code.
 
 **Fix:** `unwrap_pasted` removes every complete expansion; `match_key` keys every sent-versus-recorded comparison; a paired record keeps the sent item's text and attachments; `transcript/user_record.rs` skips compaction summaries and marks teammate messages as self-started turns.
+
+## A pressed transform shrank the settle menu's stretched hit area
+
+**What happened:** Pressing "Settle this version" on the note or padding of the menu item often did nothing; the verb moved 1px and no settle was posted.
+
+**Why:** The item's hit area is its button's `::after` (`position: absolute; inset: 0`) stretched over the `li` (`trace/trace-settle.css`). `.plan-button:active` sets `transform: translateY(1px)` (`ui/design.css`), and a transformed element becomes the containing block of its absolute descendants, so on mousedown the `::after` collapsed to the button's own box and the mouseup landed outside it: no click.
+
+**Prevention:** Never put a transform (or filter, perspective, will-change: transform) on a state of an element whose absolute pseudo-element stretches past it as a hit area; give the press a wash instead.
+
+**Fix:** `trace-settle.css` sets `transform: none` on `.trace-menu__item .plan-button:active` and deepens the wash; `trace/settle-menu-press.test.tsx` pins the rule in the sheet text.
