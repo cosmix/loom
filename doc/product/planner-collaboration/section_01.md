@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: 665a0b6ac6fb stub c82c00632c35
+Settled: ad193490a12b stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -93,7 +93,8 @@ A hosted planner's settings, each given by flag where one exists or in the confi
 | Repository | The checkout the planner works in ([section 09](section_09.md#the-repository)). |
 | Runtime directory | Where the planner keeps its records between restarts ([section 09](section_09.md#records-and-retention)). |
 | Feature creators | Optional. The provider group or claim whose holders may create features. When unset, everyone the provider admits may create features ([section 02](section_02.md#creating-a-feature)). |
-| Default owner | Optional. The stable identifier of the person who owns every feature that has no owner, such as one already in the repository when the planner first starts or one that arrives through git ([section 02](section_02.md#creating-a-feature)). |
+| Default owner | Optional. The stable identifier of the person who owns every feature that has no owner, such as one already in the repository when the planner first starts, or one that arrives through git ([section 02](section_02.md#creating-a-feature)). The same person, among others, may take ownership of a possibly orphaned feature ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
+| Orphan period | Optional, 90 days by default. How long none of a feature's owners may sign in before the feature is marked possibly orphaned ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
 | Claude turns at once | Optional. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
 | Web fetch rules | Optional. The planner-wide fetch policy and the hosts every session may fetch without asking (below, [Planner settings](#planner-settings)). |
 
@@ -229,8 +230,9 @@ host, so with Authelia the planner refuses to start until the operator sets the 
 The operator configures the planner through its configuration file and environment and has no
 special role inside the app. An operator who also signs in is a person like any other, with the
 roles their memberships give them. An in-app administrator role would be a second permission
-system beside per-feature roles; revisit if teams need in-app rescue of a feature whose owners
-have all left, which [section 02](section_02.md) may raise.
+system beside per-feature roles. The feature's editors, people who may create features and the
+default owner may take ownership of a feature none of whose owners has signed in for a long time ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)),
+so no administrator role is needed to rescue it.
 
 ## Planner settings
 
