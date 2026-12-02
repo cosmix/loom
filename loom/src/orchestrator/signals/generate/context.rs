@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use super::super::format::budget::current_model_budget;
 use super::super::types::EmbeddedContext;
 use crate::fs::memory::format_memory_for_signal;
-use crate::handoff::schema::ParsedHandoff;
+use crate::handoff::schema::parse_handoff_document;
 use crate::verify::transitions::load_stage;
 
 /// Build embedded context for a stage's memory recitation
@@ -43,14 +43,9 @@ pub fn build_embedded_context_with_stage_and_session(
         let handoff_path = work_dir.join("handoffs").join(format!("{handoff_name}.md"));
         if handoff_path.exists() {
             if let Ok(content) = fs::read_to_string(&handoff_path) {
-                match ParsedHandoff::parse(&content) {
-                    ParsedHandoff::V2(handoff) => {
-                        context.parsed_handoff = Some(*handoff);
-                        context.handoff_content = Some(content);
-                    }
-                    ParsedHandoff::V1Fallback(_) => {
-                        context.handoff_content = Some(content);
-                    }
+                if let Some(handoff) = parse_handoff_document(&content) {
+                    context.parsed_handoff = Some(handoff);
+                    context.handoff_content = Some(content);
                 }
             }
         }

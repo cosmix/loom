@@ -158,7 +158,6 @@ fn worktree_path_is_exported_only_for_stage_sessions() {
     for kind in [
         SessionType::Knowledge,
         SessionType::Merge,
-        SessionType::BaseConflict,
         SessionType::Adjudication,
     ] {
         let wrapper = create_wrapper_script(

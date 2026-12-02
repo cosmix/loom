@@ -60,7 +60,7 @@ pub fn phase_for(
                 Some(Phase::Executing)
             }
             Some(SessionType::Stage | SessionType::Knowledge) => Some(Phase::Retry),
-            Some(SessionType::Merge | SessionType::BaseConflict) | None => inactive,
+            Some(SessionType::Merge) | None => inactive,
         },
         _ => inactive,
     }

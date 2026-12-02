@@ -388,10 +388,9 @@ fn merge_and_adjudication_sessions_may_relay_check() {
         let got = verdict(session, RequestKind::Check);
         assert_eq!(got, MatrixVerdict::Apply, "{session:?}");
     }
-    for session in [SessionType::Contract, SessionType::BaseConflict] {
-        let got = verdict(session, RequestKind::Check);
-        assert_eq!(got, MatrixVerdict::Refuse, "{session:?}");
-    }
+    let session = SessionType::Contract;
+    let got = verdict(session, RequestKind::Check);
+    assert_eq!(got, MatrixVerdict::Refuse, "{session:?}");
     assert!(!RequestKind::Check.is_control());
     let parsed: RequestKind = "check".parse().expect("check parses");
     assert_eq!(parsed.to_string(), "check");

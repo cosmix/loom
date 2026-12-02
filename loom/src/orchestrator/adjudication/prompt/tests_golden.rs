@@ -1,6 +1,6 @@
 //! The complete criterion briefing. [`GOLDEN`] is the builder's output for the input
-//! below, captured by running it; `{exec}`, `{draft}` and `{listing}` stand
-//! for the parts that depend on the tmp tree.
+//! below, captured by running it. `{exec}` and `{listing}` stand for the parts
+//! that depend on the tmp tree.
 
 use super::*;
 use crate::plan::schema::AcceptanceCriterion;
@@ -76,12 +76,10 @@ fn criterion_briefing_matches_the_expected_instructions_and_evidence() {
     let rendered = build(&plan, &stage, &request, &work).render();
 
     let exec = ExecutionSite::resolve(&work, &stage).path;
-    let draft = crate::orchestrator::adjudication::verdict_draft_file(&work, "demo", 1);
     let listing = super::sources::run_listing(tmp.path())
         .unwrap_or_else(|e| format!("(listing failed: {e})"));
     let expected = GOLDEN
         .replace("{exec}", &exec.display().to_string())
-        .replace("{draft}", &draft.display().to_string())
         .replace(
             "{listing}\n",
             &format!(
@@ -220,11 +218,8 @@ that decided it, `claim` is what that run proves.
 
 ## Recording your verdict
 
-First find your draft file. Run `printf '%s\n' "${LOOM_SCRATCH_DIR:-}"`:
-
-- it prints a directory: the draft file is `$LOOM_SCRATCH_DIR/verdict-1.json` (that directory
-  joined with the file name), the only place this session may write it;
-- it prints nothing: the draft file is `{draft}`.
+The draft file is `$LOOM_SCRATCH_DIR/verdict-1.json`, the only place this session may write it.
+To print the directory, run `printf '%s\n' "${LOOM_SCRATCH_DIR:-}"`.
 
 1. Write a SINGLE JSON object — no prose, no markdown fences, no comments —
    to the draft file. Schema:

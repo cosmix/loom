@@ -1,53 +1,12 @@
-//! Handoff parsing logic supporting both V2 and V1 formats.
+//! Handoff document parsing. Documents without version 2 YAML yield `None`.
 
 use super::v2::HandoffV2;
 use crate::parser::frontmatter::split_frontmatter_raw;
 
-/// Result of attempting to parse a handoff file.
-///
-/// Supports both V2 (structured YAML) and V1 (prose markdown) formats.
-#[derive(Debug)]
-pub enum ParsedHandoff {
-    /// Successfully parsed V2 structured handoff
-    V2(Box<HandoffV2>),
-    /// Fell back to V1 prose format (raw markdown content)
-    V1Fallback(String),
-}
-
-impl ParsedHandoff {
-    /// Try to parse a handoff file, falling back to V1 if V2 parsing fails
-    pub fn parse(content: &str) -> Self {
-        // Try to extract YAML frontmatter or find YAML block
-        if let Some(yaml_content) = extract_yaml_from_handoff(content) {
-            if let Ok(handoff) = HandoffV2::from_yaml(&yaml_content) {
-                return ParsedHandoff::V2(Box::new(handoff));
-            }
-        }
-
-        // Fall back to V1 prose format
-        ParsedHandoff::V1Fallback(content.to_string())
-    }
-
-    /// Check if this is a V2 handoff
-    pub fn is_v2(&self) -> bool {
-        matches!(self, ParsedHandoff::V2(_))
-    }
-
-    /// Get V2 handoff if available
-    pub fn as_v2(&self) -> Option<&HandoffV2> {
-        match self {
-            ParsedHandoff::V2(h) => Some(h),
-            ParsedHandoff::V1Fallback(_) => None,
-        }
-    }
-
-    /// Get raw content (V1) if this is a fallback
-    pub fn as_v1(&self) -> Option<&str> {
-        match self {
-            ParsedHandoff::V2(_) => None,
-            ParsedHandoff::V1Fallback(content) => Some(content),
-        }
-    }
+/// Parse a handoff document, returning `None` if it is not version 2 YAML.
+pub fn parse_handoff_document(content: &str) -> Option<HandoffV2> {
+    let yaml = extract_yaml_from_handoff(content)?;
+    HandoffV2::from_yaml(&yaml).ok()
 }
 
 /// Extract YAML content from a handoff file.
@@ -82,9 +41,9 @@ session_id: session-test
 stage_id: stage-test
 context_tokens: 105000
 "#;
-        let parsed = ParsedHandoff::parse(yaml);
-        assert!(parsed.is_v2());
-        let v2 = parsed.as_v2().unwrap();
+        let parsed = parse_handoff_document(yaml);
+        assert!(parsed.is_some());
+        let v2 = parsed.unwrap();
         assert_eq!(v2.session_id, "session-test");
     }
 
@@ -99,18 +58,10 @@ context_tokens: 120000
 
 # Additional markdown content
 "#;
-        let parsed = ParsedHandoff::parse(content);
-        assert!(parsed.is_v2());
-        let v2 = parsed.as_v2().unwrap();
+        let parsed = parse_handoff_document(content);
+        assert!(parsed.is_some());
+        let v2 = parsed.unwrap();
         assert_eq!(v2.session_id, "session-fm");
-    }
-
-    #[test]
-    fn test_parsed_handoff_v1_fallback() {
-        let content = "# Handoff: my-stage\n\n## Completed Work\n\n- Did stuff";
-        let parsed = ParsedHandoff::parse(content);
-        assert!(!parsed.is_v2());
-        assert!(parsed.as_v1().is_some());
     }
 
     #[test]
@@ -144,21 +95,21 @@ context_tokens: 120000
     }
 
     #[test]
-    fn missing_closing_delimiter_and_malformed_frontmatter_fall_back() {
+    fn missing_closing_delimiter_and_malformed_frontmatter_return_none() {
         for content in [
             "---\nversion: 2\nsession_id: test\nstage_id: test\n",
             "---\nversion: [invalid\n---\n# prose",
             "---suffix\nversion: 2\n---\n",
         ] {
-            assert_eq!(ParsedHandoff::parse(content).as_v1(), Some(content));
+            assert!(parse_handoff_document(content).is_none());
         }
     }
 
     #[test]
     fn indented_scalar_and_crlf_parse_as_v2() {
         let content = "---\r\nversion: 2\r\nsession_id: test\r\nstage_id: test\r\ncontext_tokens: 0\r\ncompleted_tasks:\r\n  - description: |\r\n      ---\r\n      before---after\r\n---\r\n# body";
-        let parsed = ParsedHandoff::parse(content);
-        let handoff = parsed.as_v2().unwrap();
+        let parsed = parse_handoff_document(content);
+        let handoff = parsed.unwrap();
         assert_eq!(
             handoff.completed_tasks[0].description,
             "---\nbefore---after\n"

@@ -195,7 +195,6 @@ main() {
     work_path=$(loom_stage_work_dir "$worktree") || exit 0
     case "$work_path" in
         */.loom/work) project_root=${work_path%/.loom/work}; WORK_DIR=.loom/work ;;
-        */.work) project_root=${work_path%/.work}; WORK_DIR=.work ;;
     esac
 
 	# Log complete state for debugging

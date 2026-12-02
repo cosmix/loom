@@ -254,29 +254,3 @@ fn completed_commit_match_attributes_when_no_branch() {
         other => panic!("expected Attributed, got {other:?}"),
     }
 }
-
-#[test]
-fn base_conflict_branch_carves_out_attribution() {
-    let repo = init_repo();
-    let root = repo.path();
-    // Build a stage branch and bring conflict into a loom/_base branch.
-    git(root, &["checkout", "-b", "loom/feat-y"]);
-    std::fs::write(root.join("y.txt"), "y\n").unwrap();
-    git(root, &["add", "y.txt"]);
-    git(root, &["commit", "-m", "y"]);
-
-    git(root, &["checkout", "main"]);
-    git(root, &["checkout", "-b", "loom/_base/composite"]);
-    std::fs::write(root.join("y.txt"), "main\n").unwrap();
-    git(root, &["add", "y.txt"]);
-    git(root, &["commit", "-m", "base seed"]);
-
-    git_unchecked(root, &["merge", "--no-ff", "loom/feat-y"]);
-
-    let stage = make_stage("feat-y");
-    let result = attribute_main_repo_merge(root, root, &[stage], &[]).unwrap();
-    match result {
-        MergeAttribution::GlobalUnattributed(_) => {}
-        other => panic!("expected GlobalUnattributed (BaseConflict carve-out), got {other:?}"),
-    }
-}

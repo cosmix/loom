@@ -3,8 +3,7 @@
 # the hook must exit 0 with no output, without ever invoking `loom`.
 #
 # has_retrievable_context() also falls open when LOOM_WORK_DIR is unset by
-# walking upward from $PWD for `.loom/work/`, the legacy `.work/`,
-# `doc/loom/knowledge/`, or `.loom/cache/context-v1/` - so this test must run
+# walking upward from $PWD for `.loom/work/`, `doc/loom/knowledge/`, or `.loom/cache/context-v1/` - so this test must run
 # from a cwd genuinely
 # outside any loom checkout, or it would find this repo's own trees and invoke
 # the stub after all. Use `/`, not the temp directory: restricted test runs set

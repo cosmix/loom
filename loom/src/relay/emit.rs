@@ -89,11 +89,9 @@ pub enum RelayMode {
     /// Both `LOOM_SESSION_ID` and `LOOM_SCRATCH_DIR` are set and no hook is
     /// running: CLI writes must go through a ticket.
     Relay(RelayContext),
-    /// `LOOM_SESSION_ID` is set but `LOOM_SCRATCH_DIR` is not — a session
-    /// spawned before the relay upgrade. Writes directly, unchanged; the
-    /// commands the daemon runs on the host (`loom check`, `loom stage
-    /// complete`) refuse instead.
-    Legacy,
+    /// `LOOM_SESSION_ID` is set and `LOOM_SCRATCH_DIR` is absent. Host-run
+    /// commands such as `loom check` and `loom stage complete` refuse.
+    NoScratch,
     /// No session identity, or a hook process running outside the sandbox.
     /// Writes directly or via the socket, as today.
     Operator,
@@ -110,7 +108,7 @@ pub fn mode(env: &EnvSnapshot) -> RelayMode {
         return RelayMode::Operator;
     }
     let Some(scratch_dir) = env.scratch_dir.clone() else {
-        return RelayMode::Legacy;
+        return RelayMode::NoScratch;
     };
     RelayMode::Relay(RelayContext {
         session_id,

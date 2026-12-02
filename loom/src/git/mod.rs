@@ -51,9 +51,8 @@ pub use branch::{
 };
 
 pub use cleanup::{
-    base_branch_exists, cleanup_after_merge, cleanup_all_base_branches, cleanup_base_branch,
-    cleanup_branch, cleanup_multiple_stages, cleanup_worktree, needs_cleanup, prune_worktrees,
-    CleanupConfig, CleanupResult,
+    cleanup_after_merge, cleanup_branch, cleanup_multiple_stages, cleanup_worktree, needs_cleanup,
+    prune_worktrees, CleanupConfig, CleanupResult,
 };
 
 pub use hooks::{

@@ -12,9 +12,7 @@
 # Environment variables (set by loom worktree settings):
 #   LOOM_STAGE_ID    - The stage being executed
 #   LOOM_SESSION_ID  - The session ID
-#   LOOM_WORK_DIR    - Path to the state directory (.loom/work, or the
-#                      legacy .work for a workspace that already resolved
-#                      to it)
+#   LOOM_WORK_DIR    - Path to the state directory (.loom/work)
 #
 # Exit codes:
 #   0 = Allow compaction

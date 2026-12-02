@@ -9,8 +9,7 @@
 //! A successful merge cleanup involves several phases:
 //! 1. Worktree removal - Remove the isolated git worktree
 //! 2. Branch deletion - Delete the loom/{stage-id} branch
-//! 3. Base branch deletion - Delete loom/_base/{stage-id} if it exists
-//! 4. Global Git pruning - Only during explicitly forced cleanup
+//! 3. Global Git pruning - Only during explicitly forced cleanup
 //!
 //! ## Usage
 //!
@@ -21,7 +20,6 @@
 //! cleanup_after_merge("stage-1", repo_root, &config)?;
 //! ```
 
-mod base;
 mod batch;
 mod branch;
 mod config;
@@ -41,7 +39,6 @@ mod tests_stage_cache;
 mod tests_tracked_scaffold;
 
 // Re-export public API
-pub use base::{base_branch_exists, cleanup_all_base_branches, cleanup_base_branch};
 pub use batch::{cleanup_after_merge, cleanup_multiple_stages, needs_cleanup, prune_worktrees};
 pub use branch::cleanup_branch;
 // Fail-closed existence probe: unlike `git::branch::branch_exists` it surfaces

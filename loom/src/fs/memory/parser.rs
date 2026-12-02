@@ -24,10 +24,6 @@ pub fn parse_journal(content: &str, stage_id: &str) -> Result<MemoryJournal> {
             journal.stage_id = line.trim_start_matches("**Stage**:").trim().to_string();
             continue;
         }
-        if line.starts_with("## Summary") {
-            finish_entry(&mut current_entry, &mut journal);
-            continue;
-        }
         if let Some(header) = line.strip_prefix("### ") {
             finish_entry(&mut current_entry, &mut journal);
             current_entry = parse_header(header);

@@ -64,7 +64,6 @@ loom_stage_work_dir() {
     dir=${dir%/}; [[ -n "$dir" ]] || dir=/
     while :; do
         if [[ -d "$dir/.loom/work" ]]; then printf '%s\n' "$dir/.loom/work"; return 0; fi
-        if [[ -d "$dir/.work" ]]; then printf '%s\n' "$dir/.work"; return 0; fi
         [[ "$dir" != / ]] || return 1
         dir=${dir%/*}; [[ -n "$dir" ]] || dir=/
     done

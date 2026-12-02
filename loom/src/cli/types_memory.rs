@@ -54,13 +54,6 @@ pub struct KnowledgeContextArgs {
 
 #[derive(Subcommand)]
 pub enum KnowledgeCommands {
-    /// Recover a legacy knowledge session using its verified pre-session commit (operator only)
-    RecoverBaseline {
-        /// Knowledge stage whose session needs a baseline
-        stage: String,
-        /// Full commit ID from before that session started
-        commit: String,
-    },
     /// Update (append to) a knowledge file
     Update {
         /// Tier-1 file (entry-points, patterns, conventions, ...) or tier-2 topic (<category>/<slug>)
@@ -124,7 +117,7 @@ pub enum KnowledgeCommands {
         json: bool,
     },
 
-    /// Rebuild derived context artifacts, and upgrade a flat knowledge dir (creates INDEX.md)
+    /// Rebuild the index and derived context artifacts
     Sync {
         /// Rebuild only the structural (catalog) layer
         #[arg(long)]

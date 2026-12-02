@@ -130,7 +130,7 @@ fn covered_stub_dir(root: &Path) -> PathBuf {
     dir
 }
 
-/// One test's isolated loom session: its own `.work`-shaped dir so every
+/// One test's isolated loom session: its own state dir so every
 /// ledger and config.toml lands inside a TempDir, never the developer's real
 /// `/tmp` or `~/.claude`.
 struct Session {

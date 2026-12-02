@@ -107,41 +107,6 @@ const EXPECTED: &[(SessionType, RequestKind, MatrixVerdict)] = &[
         MatrixVerdict::Apply,
     ),
     (
-        SessionType::BaseConflict,
-        RequestKind::Memory,
-        MatrixVerdict::Apply,
-    ),
-    (
-        SessionType::BaseConflict,
-        RequestKind::Block,
-        MatrixVerdict::Refuse,
-    ),
-    (
-        SessionType::BaseConflict,
-        RequestKind::Dispute,
-        MatrixVerdict::Refuse,
-    ),
-    (
-        SessionType::BaseConflict,
-        RequestKind::Handoff,
-        MatrixVerdict::DocumentOnly,
-    ),
-    (
-        SessionType::BaseConflict,
-        RequestKind::MergeResolved,
-        MatrixVerdict::Refuse,
-    ),
-    (
-        SessionType::BaseConflict,
-        RequestKind::Verdict,
-        MatrixVerdict::Refuse,
-    ),
-    (
-        SessionType::BaseConflict,
-        RequestKind::Telemetry,
-        MatrixVerdict::Apply,
-    ),
-    (
         SessionType::Adjudication,
         RequestKind::Memory,
         MatrixVerdict::Refuse,
@@ -188,11 +153,6 @@ const EXPECTED: &[(SessionType, RequestKind, MatrixVerdict)] = &[
     ),
     (
         SessionType::Merge,
-        RequestKind::FreezeContracts,
-        MatrixVerdict::Refuse,
-    ),
-    (
-        SessionType::BaseConflict,
         RequestKind::FreezeContracts,
         MatrixVerdict::Refuse,
     ),
@@ -253,11 +213,6 @@ const EXPECTED: &[(SessionType, RequestKind, MatrixVerdict)] = &[
     ),
     (
         SessionType::Merge,
-        RequestKind::FileDispute,
-        MatrixVerdict::Refuse,
-    ),
-    (
-        SessionType::BaseConflict,
         RequestKind::FileDispute,
         MatrixVerdict::Refuse,
     ),
@@ -275,11 +230,10 @@ const EXPECTED: &[(SessionType, RequestKind, MatrixVerdict)] = &[
 
 /// The `commit` column, transcribed from the plan that added the kind: only
 /// the sessions that write a branch commit through the daemon.
-const COMMIT_COLUMN: [(SessionType, MatrixVerdict); 6] = [
+const COMMIT_COLUMN: [(SessionType, MatrixVerdict); 5] = [
     (SessionType::Stage, MatrixVerdict::Apply),
     (SessionType::Knowledge, MatrixVerdict::Apply),
     (SessionType::Merge, MatrixVerdict::Apply),
-    (SessionType::BaseConflict, MatrixVerdict::Refuse),
     (SessionType::Adjudication, MatrixVerdict::Refuse),
     (SessionType::Contract, MatrixVerdict::Refuse),
 ];
@@ -297,11 +251,10 @@ fn commit_is_applied_for_stage_knowledge_and_merge_only() {
 
 /// The `check` column: the sessions that verify (the judge and the merge
 /// resolver included) apply it.
-const CHECK_COLUMN: [(SessionType, MatrixVerdict); 6] = [
+const CHECK_COLUMN: [(SessionType, MatrixVerdict); 5] = [
     (SessionType::Stage, MatrixVerdict::Apply),
     (SessionType::Knowledge, MatrixVerdict::Apply),
     (SessionType::Merge, MatrixVerdict::Apply),
-    (SessionType::BaseConflict, MatrixVerdict::Refuse),
     (SessionType::Adjudication, MatrixVerdict::Apply),
     (SessionType::Contract, MatrixVerdict::Refuse),
 ];
@@ -318,11 +271,10 @@ fn check_is_applied_for_stage_knowledge_merge_and_adjudication_only() {
 }
 
 /// The `complete` column: only the sessions that complete their own stage.
-const COMPLETE_COLUMN: [(SessionType, MatrixVerdict); 6] = [
+const COMPLETE_COLUMN: [(SessionType, MatrixVerdict); 5] = [
     (SessionType::Stage, MatrixVerdict::Apply),
     (SessionType::Knowledge, MatrixVerdict::Apply),
     (SessionType::Merge, MatrixVerdict::Refuse),
-    (SessionType::BaseConflict, MatrixVerdict::Refuse),
     (SessionType::Adjudication, MatrixVerdict::Refuse),
     (SessionType::Contract, MatrixVerdict::Refuse),
 ];
@@ -338,11 +290,10 @@ fn complete_is_applied_for_stage_and_knowledge_only() {
     }
 }
 
-const WORKER_CONTROL_COLUMN: [(SessionType, MatrixVerdict); 6] = [
+const WORKER_CONTROL_COLUMN: [(SessionType, MatrixVerdict); 5] = [
     (SessionType::Stage, MatrixVerdict::Apply),
     (SessionType::Knowledge, MatrixVerdict::Refuse),
     (SessionType::Merge, MatrixVerdict::Refuse),
-    (SessionType::BaseConflict, MatrixVerdict::Refuse),
     (SessionType::Adjudication, MatrixVerdict::Refuse),
     (SessionType::Contract, MatrixVerdict::Refuse),
 ];
@@ -359,8 +310,8 @@ fn worker_control_is_applied_for_stage_only() {
 }
 
 #[test]
-fn matches_the_full_six_by_nine_writer_matrix() {
-    assert_eq!(EXPECTED.len(), 54, "6 session types x 9 kinds");
+fn matches_the_full_five_by_nine_writer_matrix() {
+    assert_eq!(EXPECTED.len(), 45, "5 session types x 9 kinds");
     for (session, kind, expected_verdict) in EXPECTED {
         assert_eq!(
             verdict(*session, *kind),

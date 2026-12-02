@@ -103,7 +103,6 @@ mod tests {
             worktree_removed: false,
             branch_deleted: true,
             warnings: vec!["retained .worktrees/s".to_string()],
-            ..Default::default()
         });
         assert_eq!(
             unfinished_cleanup_message("s", &outcome).unwrap(),

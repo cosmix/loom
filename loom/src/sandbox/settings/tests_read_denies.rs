@@ -82,7 +82,7 @@ fn test_build_settings_adds_resolved_work_symlink_permissions_nested_layout() {
 
 #[test]
 fn test_build_settings_main_repo_strips_worktree_escape_denies() {
-    // A plain repo root (not under .worktrees, no `.work` symlink) is the main
+    // A plain repo root (not under .worktrees, no `.loom/work` symlink) is the main
     // repo: worktree-relative escape rules must be stripped, because `../..`
     // resolves to `$HOME` there and would deny the entire home directory.
     let config = MergedSandboxConfig {

@@ -44,7 +44,6 @@ fn plant_loom_written_keys(settings: &mut Value, root: &Path, work_dir: &str) {
             format!("Read(/{work_dir}/signals/**)"),
             format!("Read(/{work_dir}/config.toml)"),
             "Read(.loom/work/handoffs/**)",
-            "Edit(.work/handoffs/**)",
             format!("Read(/{}/doc/plans/**)", root.display()),
             "Edit(loom/target)",
             "Edit(//srv/out)",
@@ -73,7 +72,7 @@ fn repair_strips_exactly_the_loom_written_keys_and_keeps_the_rest() {
 
     let issue = find_issue(root.path(), "Loom-written keys in");
     let listed = format!(
-        "(sandbox block, 7 permission rule(s), {} session hook registration(s), \
+        "(sandbox block, 6 permission rule(s), {} session hook registration(s), \
          env.LOOM_WORK_DIR)",
         crate::hooks::HookEvent::all().len()
     );

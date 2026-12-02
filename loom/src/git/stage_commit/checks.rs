@@ -77,7 +77,7 @@ pub(super) fn require_object_id(name: &str, value: &str) -> Result<(), CommitRef
 
 /// First path components that hold loom state. Compared ignoring ASCII case:
 /// a case-insensitive filesystem resolves `.LOOM/work` to `.loom/work`.
-const STATE_DIRS: [&str; 3] = [".loom", ".work", ".worktrees"];
+const STATE_DIRS: [&str; 2] = [".loom", ".worktrees"];
 
 /// The mode git records for a submodule (a gitlink).
 const GITLINK_MODE: &str = "160000";

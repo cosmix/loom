@@ -33,7 +33,7 @@ pub(super) fn check_incoherent_executing_stages(repo_root: &Path) -> Vec<Detecte
                 description:
                     "Could not audit executing stages for coherence (stages directory unreadable)"
                         .to_string(),
-                fix_description: "Investigate .work/stages/ directory manually".to_string(),
+                fix_description: "Investigate .loom/work/stages/ directory manually".to_string(),
             }];
         }
     };

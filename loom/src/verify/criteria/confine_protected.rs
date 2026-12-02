@@ -61,7 +61,7 @@ pub(in crate::verify::criteria) struct Protected {
 }
 
 /// What the canonical `tree` protects: nothing unless it holds the state root
-/// its project keeps at `.loom/work` (or the legacy `.work`). A stage
+/// its project keeps at `.loom/work`. A stage
 /// worktree's `.loom/work` is a symlink to the main checkout's, outside the
 /// tree and so outside the confinement altogether.
 pub(in crate::verify::criteria) fn protected(tree: &Path) -> Protected {

@@ -30,12 +30,12 @@ _loom_poll_git_is_countable() {
 	return 1
 }
 
-# `cat` counts only for legacy `.work` or current `.loom/work` paths.
+# `cat` counts only for `.loom/work` paths.
 _loom_poll_cat_is_countable() {
 	local j="$1" arg="${LOOM_TOKENS[$((j + 1))]:-}"
 	[[ -z "$arg" || "$arg" == "%%SEP%%" ]] && return 1
 	case "$arg" in
-	*.work/* | */.work | *.loom/work/* | */.loom/work) return 0 ;;
+	*.loom/work/* | */.loom/work) return 0 ;;
 	esac
 	return 1
 }

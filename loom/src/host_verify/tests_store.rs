@@ -311,6 +311,29 @@ fn pruning_keeps_the_three_newest_job_directories_and_the_current_one() {
 }
 
 #[test]
+fn a_group_line_without_a_guardian_anchor_does_not_prevent_pruning() {
+    let dir = TempDir::new().unwrap();
+    let work = dir.path();
+    let old = record(JobState::Passed);
+    save_current(work, &old).unwrap();
+    save_job_file(work, STAGE, &old.id, "applied", b"done").unwrap();
+    append_group(work, STAGE, &old.id, 4242).unwrap();
+    age(work, &old.id, 1_000);
+
+    let mut newest = String::new();
+    for index in 0..3 {
+        let job = record(JobState::Passed);
+        save_current(work, &job).unwrap();
+        age(work, &job.id, 2_000 + index);
+        newest = job.id;
+    }
+
+    prune_jobs(work, STAGE, &newest).unwrap();
+
+    assert!(!job_dir(work, STAGE, &old.id).unwrap().exists());
+}
+
+#[test]
 fn pruning_keeps_an_old_terminal_job_without_an_applied_marker() {
     let (_dir, work) = state_root();
     let pending = record(JobState::Failed);

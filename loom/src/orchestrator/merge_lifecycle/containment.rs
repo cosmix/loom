@@ -26,8 +26,7 @@ use crate::verify::transitions::load_stage;
 /// 2. the worktree HEAD, if a registered worktree exists, is in the target,
 ///    whether or not the branch exists (a detached HEAD can hold commits no
 ///    ref names);
-/// 3. the base branch `loom/_base/<stage>`, if it exists, is in the target;
-/// 4. the stage record's `completed_commit`, if it carries one, is in
+/// 3. the stage record's `completed_commit`, if it carries one, is in
 ///    `target_branch`.
 ///
 /// The recorded commit is ADDITIONAL, never a short circuit. `completed_commit`
@@ -66,8 +65,6 @@ fn recorded_commit(stage_id: &str, work_dir: &Path) -> Option<String> {
     }
 }
 
-#[cfg(test)]
-mod base_tests;
 #[cfg(test)]
 mod detached_contract_tests;
 #[cfg(test)]

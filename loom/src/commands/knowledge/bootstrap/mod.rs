@@ -225,13 +225,10 @@ fn scaffold(repo_root: &Path) -> Result<KnowledgeDir> {
 /// bootstrap's `--structural-only` means "no model", and the clusters need
 /// the graph.
 fn refresh_derived(store: &ContextStore, knowledge_root: &Path) -> Result<()> {
-    let upgraded = super::sync::upgrade_flat_layout(knowledge_root)?;
-    if !upgraded {
-        super::sync::refresh_index_best_effort(knowledge_root);
-    }
+    KnowledgeDir::from_root(knowledge_root).refresh_index();
     let outcome = crate::context::refresh::refresh(store, knowledge_root, false)
         .context("failed to rebuild the context catalog and source graph")?;
-    super::sync::print_human(&outcome, upgraded);
+    super::sync::print_human(&outcome);
     Ok(())
 }
 

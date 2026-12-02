@@ -14,10 +14,9 @@ use crate::git::runner::run_git_pinned;
 
 /// The repository root `work_dir`'s state directory sits in, for Git evidence.
 ///
-/// The hop count from the state root is layout-dependent (two for
-/// `.loom/work`, one for a legacy `.work`) and lives in exactly one place:
-/// `WorkDir::project_root`. A bare `parent()` here would be right for one
-/// layout and wrong for the other, running `git show` from `<repo>/.loom`.
+/// The hop count from the state root (two for `.loom/work`) lives in exactly
+/// one place: `WorkDir::project_root`. A bare `parent()` here would run
+/// `git show` from `<repo>/.loom`.
 fn project_root_of(work_dir: &Path) -> PathBuf {
     WorkDir::new(work_dir)
         .ok()

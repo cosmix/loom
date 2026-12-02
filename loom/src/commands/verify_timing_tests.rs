@@ -242,7 +242,7 @@ fn other_stage_and_session_types_are_never_refused() {
     ] {
         assert_eq!(refused_by(&context("stage"), &stage(stage_type)), None);
     }
-    for session_type in ["merge", "base_conflict", "knowledge"] {
+    for session_type in ["merge", "knowledge"] {
         let standard = stage(StageType::Standard);
         assert_eq!(refused_by(&context(session_type), &standard), None);
     }

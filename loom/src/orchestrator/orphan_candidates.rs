@@ -23,20 +23,15 @@ pub(super) fn orphan_candidate(
     stem: &str,
     mtime: SystemTime,
     claimed: &HashSet<String>,
-    legacy: bool,
 ) -> Option<(OrphanEvidence, SystemTime)> {
-    let tracking_key = if legacy {
-        Session::legacy_tracking_key(stage_id, kind)
-    } else {
-        Session::derive_tracking_key(stage_id, kind)
-    };
+    let tracking_key = Session::derive_tracking_key(stage_id, kind);
     let prefix = format!("{tracking_key}-");
     let session_id = stem.strip_prefix(&prefix)?;
     if !is_adoptable_session_id(work_dir, session_id, claimed) {
         return None;
     }
 
-    if !owner_matches(work_dir, stem, &tracking_key, legacy) {
+    if !owner_matches(work_dir, stem, &tracking_key) {
         return None;
     }
     let identity = read_pid_entry(work_dir, stem)?;
@@ -64,8 +59,8 @@ pub(super) fn orphan_candidate(
 /// unrecorded session id worth probing for liveness.
 fn is_adoptable_session_id(work_dir: &Path, session_id: &str, claimed: &HashSet<String>) -> bool {
     // Tracking keys are not self-delimiting: stage `a-b`'s pid file
-    // `loom-a-b-session-X.pid` also starts with stage `a`'s prefix
-    // `loom-a-`, yielding the nonexistent session id `b-session-X`.
+    // `loom-v2-stage-a-b-session-X.pid` also starts with stage `a`'s prefix
+    // `loom-v2-stage-a-`, yielding the nonexistent session id `b-session-X`.
     // Every id `Session::generate_id` makes is `session-<uuid8>-<ts>`,
     // so that shape rejects the mis-split and nothing loom can create.
     let Some((uuid, timestamp)) = session_id
@@ -91,7 +86,7 @@ fn is_adoptable_session_id(work_dir: &Path, session_id: &str, claimed: &HashSet<
         .exists()
 }
 
-fn owner_matches(work_dir: &Path, stem: &str, tracking_key: &str, legacy: bool) -> bool {
+fn owner_matches(work_dir: &Path, stem: &str, tracking_key: &str) -> bool {
     let contents = std::fs::read_to_string(work_dir.join("pids").join(format!("{stem}.pid"))).ok();
     let Some(contents) = contents else {
         return false;
@@ -100,28 +95,5 @@ fn owner_matches(work_dir: &Path, stem: &str, tracking_key: &str, legacy: bool) 
         .lines()
         .nth(2)
         .and_then(|line| line.strip_prefix("loom-owner:"));
-    if legacy {
-        // Every prefixed legacy key can also be a regular stage's key.
-        let ambiguous = [
-            "v2-",
-            "merge-",
-            "base-conflict-",
-            "knowledge-",
-            "adjudication-",
-            "contract-",
-        ]
-        .iter()
-        .any(|prefix| {
-            tracking_key
-                .strip_prefix("loom-")
-                .is_some_and(|s| s.starts_with(prefix))
-        });
-        if owner.is_some() || ambiguous {
-            return false;
-        }
-    } else if owner != Some(tracking_key) {
-        return false;
-    }
-
-    true
+    owner == Some(tracking_key)
 }

@@ -34,12 +34,11 @@ use Cell::{Apply as A, DocumentOnly as D, Refuse as R};
 
 /// In `RequestKind::all()` order: memory, block, dispute, handoff,
 /// merge-resolved, verdict, telemetry, freeze-contracts, file-dispute.
-const SECTION_5: [(SessionType, [Cell; 9]); 6] = [
+const SECTION_5: [(SessionType, [Cell; 9]); 5] = [
     (SessionType::Stage, [A, A, A, A, R, R, A, R, A]),
     (SessionType::Knowledge, [A, A, A, A, R, R, A, R, R]),
     (SessionType::Merge, [A, A, R, D, A, R, A, R, R]),
     (SessionType::Adjudication, [R, R, R, R, R, A, A, R, R]),
-    (SessionType::BaseConflict, [A, R, R, D, R, R, A, R, R]),
     (SessionType::Contract, [A, A, R, A, R, R, A, A, R]),
 ];
 

@@ -159,8 +159,8 @@ fn strip_allow_rules(
 }
 
 /// A state-directory read rule, or a handoff edit rule, in any spelling:
-/// relative, `../`-prefixed, resolved-absolute or parent-glob, under either
-/// state-root layout.
+/// relative, `../`-prefixed, resolved-absolute or parent-glob, under the
+/// `.loom/work` state root.
 fn is_state_rule(rule: &str) -> bool {
     let Some((tool, path)) = rule.strip_suffix(')').and_then(|rule| rule.split_once('(')) else {
         return false;
@@ -175,17 +175,13 @@ fn is_state_rule(rule: &str) -> bool {
     }
 }
 
-/// The part of `path` inside its state root (`.loom/work`, or the legacy
-/// `.work`), `""` for the root itself; `None` when `path` names neither.
+/// The part of `path` inside its state root (`.loom/work`), `""` for the
+/// root itself; `None` when `path` names none.
 fn state_subpath(path: &str) -> Option<String> {
     let segments: Vec<&str> = path.split('/').collect();
     segments.iter().enumerate().find_map(|(index, segment)| {
-        let width = match *segment {
-            ".work" => 1,
-            ".loom" if segments.get(index + 1) == Some(&"work") => 2,
-            _ => return None,
-        };
-        Some(segments[index + width..].join("/"))
+        (*segment == ".loom" && segments.get(index + 1) == Some(&"work"))
+            .then(|| segments[index + 2..].join("/"))
     })
 }
 

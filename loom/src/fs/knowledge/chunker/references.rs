@@ -113,7 +113,6 @@ fn is_there_is_no_this_path(sentence: &str, path: &str) -> bool {
 
 fn is_runtime_path(path: &str) -> bool {
     path.starts_with(".loom/")
-        || path.starts_with(".work/")
         || path.starts_with("target/")
         || path.starts_with("node_modules/")
         || path.starts_with('~')

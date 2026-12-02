@@ -113,7 +113,7 @@ pub(super) fn relay_context<'a>(
     match mode {
         RelayMode::Relay(context) => Ok(context),
         RelayMode::Operator => Err(format!("{command} runs only inside a stage session")),
-        RelayMode::Legacy => Err(
+        RelayMode::NoScratch => Err(
             "this session cannot relay (no LOOM_SCRATCH_DIR); start it from a stage session".into(),
         ),
     }

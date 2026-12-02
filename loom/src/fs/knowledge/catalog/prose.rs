@@ -156,23 +156,18 @@ pub(crate) fn sources_for_knowledge_root(knowledge_root: &Path) -> Option<ProseS
 /// Deliberately not `WorkDir::new(project_root)` directly, which searches
 /// UPWARD from `project_root` and could bind a temp-dir fixture to an
 /// unrelated enclosing project. Instead, only a state-dir path that IS a
-/// symlink right at `project_root` (either spelling; nested checked first)
-/// is handed to `WorkDir::new`, so the only upward search that can run
-/// starts from the symlink's already-resolved target — the hop count for
-/// either layout stays [`WorkDir::project_root`]'s call, never recomputed
-/// here.
+/// symlink right at `project_root` (`.loom/work`) is handed to
+/// `WorkDir::new`, so the only upward search that can run starts from the
+/// symlink's already-resolved target — the hop count stays
+/// [`WorkDir::project_root`]'s call, never recomputed here.
 fn config_root(project_root: &Path) -> PathBuf {
-    for candidate in [
-        project_root.join(".loom").join("work"),
-        project_root.join(".work"),
-    ] {
-        if candidate.is_symlink() {
-            if let Some(root) = WorkDir::new(&candidate)
-                .ok()
-                .and_then(|wd| wd.project_root().map(Path::to_path_buf))
-            {
-                return root;
-            }
+    let candidate = project_root.join(".loom").join("work");
+    if candidate.is_symlink() {
+        if let Some(root) = WorkDir::new(&candidate)
+            .ok()
+            .and_then(|wd| wd.project_root().map(Path::to_path_buf))
+        {
+            return root;
         }
     }
     project_root.to_path_buf()

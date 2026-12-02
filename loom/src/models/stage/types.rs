@@ -241,12 +241,11 @@ pub struct Stage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure_info: Option<FailureInfo>,
     /// The resolved base branch used for worktree creation
-    /// Format: "main", "loom/dep-id", or "loom/_base/stage-id" (temp merge)
+    /// The main branch or a dependency branch such as `loom/dep-id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolved_base: Option<String>,
     /// Base branch used for this stage's worktree
-    /// Either inherited from a single dependency (e.g., "loom/dep-stage")
-    /// or a merged base branch (e.g., "loom/_base/stage-id")
+    /// The main branch or a dependency branch such as `loom/dep-id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_branch: Option<String>,
     /// Dependencies that were merged to create the base branch (if multiple deps)

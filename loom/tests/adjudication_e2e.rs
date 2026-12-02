@@ -11,7 +11,7 @@
 use loom::commands::stage::{record_verdict, AdjudicateOutcome};
 use loom::models::dispute::{applied_marker, request_file, verdict_file, DisputeRequest};
 use loom::models::stage::{Stage, StageStatus};
-use loom::orchestrator::adjudication::{feedback, verdict_draft_file, AdjudicatorRegistry};
+use loom::orchestrator::adjudication::{feedback, scratch_verdict_file_name, AdjudicatorRegistry};
 use loom::plan::schema::AcceptanceCriterion;
 use narrowing_support::*;
 use std::path::{Path, PathBuf};
@@ -164,7 +164,7 @@ fn session_records_verdict(
     dispute_id: u32,
     verdict: &serde_json::Value,
 ) -> AdjudicateOutcome {
-    let draft = verdict_draft_file(work, stage_id, dispute_id);
+    let draft = work.join(scratch_verdict_file_name(dispute_id));
     std::fs::create_dir_all(draft.parent().unwrap()).unwrap();
     std::fs::write(&draft, verdict.to_string()).unwrap();
     record_verdict(work, stage_id, dispute_id, &draft, None).expect("verdict record must succeed")

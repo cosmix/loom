@@ -10,7 +10,7 @@
 //!   command relays it as a `verdict` ticket, and the daemon records it through
 //!   [`crate::orchestrator::adjudication::record`] once it has confirmed the
 //!   ticket came from the live adjudication session for the stage.
-//! * Legacy and operator — the command records `verdict.md` itself through
+//! * NoScratch and Operator — the command records `verdict.md` itself through
 //!   that same guarded function.
 //!
 //! The four guards that keep a verdict narrow live with the recording logic
@@ -55,13 +55,13 @@ fn adjudicate_in(
                 &mut sink,
             )
         }
-        RelayMode::Legacy | RelayMode::Operator => {
+        RelayMode::NoScratch | RelayMode::Operator => {
             record_here(env, stage_id, dispute_id, verdict_path)
         }
     }
 }
 
-/// Legacy and operator mode: record `verdict.md` directly.
+/// NoScratch and Operator mode: record `verdict.md` directly.
 fn record_here(
     env: &EnvSnapshot,
     stage_id: &str,

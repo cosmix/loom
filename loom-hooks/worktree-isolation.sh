@@ -109,7 +109,7 @@ This is FORBIDDEN in loom worktrees because:
 Instead, you should:
   - Use relative paths WITHIN this worktree
   - All files you need are in the worktree
-  - Context is in your signal file (.loom/work/signals/, or the legacy .work/signals/)
+  - Context is in your signal file (.loom/work/signals/)
 
 Stay within your worktree boundaries.
 ============================================================
@@ -133,7 +133,7 @@ This is FORBIDDEN because:
 Instead, you should:
   - Stay in YOUR worktree: .worktrees/${CURRENT_STAGE}/
   - Your files and context are all here
-  - Communicate via .loom/work/ (shared state symlink; legacy workspaces use .work/)
+  - Communicate via .loom/work/ (shared state symlink)
 
 You can only access your own worktree.
 ============================================================

@@ -221,39 +221,3 @@ fn test_trust_project_writes_through_a_symlinked_state_file() {
         true
     );
 }
-
-#[test]
-#[serial]
-fn test_migrate_legacy_trust() {
-    with_test_home(|home, _worktree| {
-        let repo = TempDir::new().unwrap();
-        let worktrees_dir = repo.path().join(".worktrees");
-        fs::create_dir_all(&worktrees_dir).unwrap();
-
-        let worktrees_path = worktrees_dir
-            .canonicalize()
-            .unwrap()
-            .to_string_lossy()
-            .to_string();
-
-        let state_path = home.join(".claude.json");
-        let existing = json!({
-            "trustedDirectories": [worktrees_path, "/other/dir"],
-            "projects": {}
-        });
-        fs::write(
-            &state_path,
-            serde_json::to_string_pretty(&existing).unwrap(),
-        )
-        .unwrap();
-
-        migrate_legacy_trust(repo.path()).unwrap();
-
-        let content = fs::read_to_string(&state_path).unwrap();
-        let settings: Value = serde_json::from_str(&content).unwrap();
-
-        let trusted = settings["trustedDirectories"].as_array().unwrap();
-        assert_eq!(trusted.len(), 1);
-        assert_eq!(trusted[0], "/other/dir");
-    });
-}

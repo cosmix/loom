@@ -31,7 +31,7 @@ exit 0
 STUB
 	chmod +x "$fixture_dir/loom"
 
-	mkdir -p "$fixture_dir/work"
+	mkdir -p "$fixture_dir/.loom/work"
 	"$body" "$fixture_dir"
 )
 
@@ -46,7 +46,7 @@ run_hook() {
 		OSTYPE=unmatched \
 		LOOM_BIN="$fixture/loom" \
 		LOOM_HOOK_PATH="$hook_path" \
-		LOOM_WORK_DIR="$fixture/work" \
+		LOOM_WORK_DIR="$fixture/.loom/work" \
 		LOOM_STAGE_ID="$stage" \
 		LOOM_SESSION_ID="session-x" \
 		bash "$hook" >"$fixture/stdout" 2>"$fixture/stderr"
@@ -74,7 +74,7 @@ assert_loom_called_with() {
 # Reads the single events.jsonl line and checks it against the given jq
 # filter/expected-value pairs.
 assert_events_line() {
-	local label="$1" fixture="$2" events="$fixture/work/hooks/events.jsonl" line count
+	local label="$1" fixture="$2" events="$fixture/.loom/work/hooks/events.jsonl" line count
 	shift 2
 	[[ -f "$events" ]] || fail "$label did not write events.jsonl"
 	count=$(wc -l <"$events")
@@ -156,7 +156,7 @@ fixture_case7_pre_fails_open_without_jq() {
 		OSTYPE=unmatched \
 		LOOM_BIN="$fixture/loom" \
 		LOOM_HOOK_PATH="$NOJQ_PATH" \
-		LOOM_WORK_DIR="$fixture/work" \
+		LOOM_WORK_DIR="$fixture/.loom/work" \
 		LOOM_STAGE_ID="stage-x" \
 		LOOM_SESSION_ID="session-x" \
 		bash "$pre_hook" >"$fixture/stdout" 2>"$fixture/stderr"
@@ -178,8 +178,8 @@ fixture_case8_hostile_stage_id_is_refused() {
 			run_hook "$hook" "$fixture" '{"tool_name":"AskUserQuestion"}' 'a"b' "$hook_path"
 			assert_exit_zero "hostile-stage-id/${hook##*/}" "$fixture"
 			assert_no_loom_call "hostile-stage-id/${hook##*/}" "$fixture"
-			[[ ! -e "$fixture/work/hooks/events.jsonl" ]] ||
-				fail "hostile-stage-id/${hook##*/} wrote events.jsonl: $(cat "$fixture/work/hooks/events.jsonl")"
+			[[ ! -e "$fixture/.loom/work/hooks/events.jsonl" ]] ||
+				fail "hostile-stage-id/${hook##*/} wrote events.jsonl: $(cat "$fixture/.loom/work/hooks/events.jsonl")"
 		done
 	done
 }
@@ -197,7 +197,7 @@ STUB
 	set +e
 	printf '%s' '{"tool_name":"AskUserQuestion"}' |
 		OSTYPE=darwin23 LOOM_HOOK_PATH="$fixture/bin:$PATH" LOOM_BIN="$fixture/loom" \
-			LOOM_WORK_DIR="$fixture/work" LOOM_STAGE_ID=stage-x LOOM_SESSION_ID=session-x \
+			LOOM_WORK_DIR="$fixture/.loom/work" LOOM_STAGE_ID=stage-x LOOM_SESSION_ID=session-x \
 			bash "$pre_hook" >"$fixture/stdout" 2>"$fixture/stderr"
 	HOOK_CODE=$?
 	set -e

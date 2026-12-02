@@ -9,7 +9,6 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::{DetectedIssue, RepairAction, Severity};
-use crate::fs::work_dir::Layout;
 use crate::fs::work_integrity::{
     check_work_dir_state, is_in_worktree, is_work_dir_git_ignored, is_worktrees_git_ignored,
     state_dir, WorkDirState,
@@ -21,15 +20,11 @@ mod tests;
 /// Check 1: state directory shape. Check 2: `.gitignore` has the state
 /// directory. Check 3: `.gitignore` has `.worktrees`.
 ///
-/// Descriptions name the state layout inspected by the detector.
+/// Descriptions name the state directory inspected by the detector.
 pub(super) fn check(repo_root: &Path) -> Vec<DetectedIssue> {
     let mut issues = Vec::new();
 
-    let (_, work_layout) = state_dir(repo_root);
-    let work_display_path = match work_layout {
-        Layout::Nested => ".loom/work",
-        Layout::Legacy => ".work",
-    };
+    let work_display_path = ".loom/work";
 
     // A symlink is corruption only in the main repo; in a worktree it is correct.
     match check_work_dir_state(repo_root) {
@@ -85,11 +80,9 @@ fn check_gitignore(repo_root: &Path, work_display_path: &str, issues: &mut Vec<D
 ///
 /// The path is derived from [`state_dir`], the same resolver
 /// `check_work_dir_state` uses, so this always operates on the path the
-/// detector reported. Pointing it at the other layout's directory instead
-/// would remove a healthy workspace and leave the reported corruption in
-/// place.
+/// detector reported.
 pub(super) fn fix_work_symlink(repo_root: &Path) -> Result<()> {
-    let (work_path, _layout) = state_dir(repo_root);
+    let work_path = state_dir(repo_root);
     fs::remove_file(&work_path)
         .with_context(|| format!("Failed to remove symlink at {}", work_path.display()))?;
     Ok(())
@@ -104,7 +97,7 @@ pub(super) fn fix_work_symlink(repo_root: &Path) -> Result<()> {
 /// stages, sessions, signals, handoffs and memory, and is refused rather than
 /// deleted.
 pub(super) fn fix_invalid_work(repo_root: &Path) -> Result<()> {
-    let (work_path, _layout) = state_dir(repo_root);
+    let work_path = state_dir(repo_root);
     let metadata = fs::symlink_metadata(&work_path)
         .with_context(|| format!("Failed to inspect {}", work_path.display()))?;
     anyhow::ensure!(
@@ -126,18 +119,12 @@ pub(super) fn fix_invalid_work(repo_root: &Path) -> Result<()> {
 
 /// Add the state-directory entries to .gitignore
 ///
-/// Writes whichever pair matches the resolved layout (see [`state_dir`]): the
-/// nested `.loom/work/` and `.loom/work` pair, or, for a legacy workspace,
-/// the `.work/` and `.work` pair. This must stay in step with
-/// `is_work_dir_git_ignored`, which checks the same layout-dependent pair —
-/// otherwise a fix here would never satisfy the check that raised the issue,
-/// and `loom repair --fix` would never converge.
+/// Writes the `.loom/work/` and `.loom/work` pair. This must stay in step
+/// with `is_work_dir_git_ignored`, which checks the same pair — otherwise a
+/// fix here would never satisfy the check that raised the issue, and
+/// `loom repair --fix` would never converge.
 pub(super) fn fix_gitignore_work(repo_root: &Path) -> Result<()> {
-    let (_, layout) = state_dir(repo_root);
-    let (slash, bare) = match layout {
-        Layout::Nested => (".loom/work/", ".loom/work"),
-        Layout::Legacy => (".work/", ".work"),
-    };
+    let (slash, bare) = (".loom/work/", ".loom/work");
 
     let gitignore_path = repo_root.join(".gitignore");
     let mut content = if gitignore_path.exists() {

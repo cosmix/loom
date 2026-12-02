@@ -161,7 +161,6 @@ fn build_full_stage_definition() -> StageDefinition {
         before_stage: vec![sample_truth_check("pre")],
         after_stage: vec![sample_truth_check("post")],
         context_ceiling_tokens: Some(42),
-        removed_context_budget: None,
         plan_overview: Some(false),
         sandbox: sample_sandbox_config(),
         execution_mode: Some(ExecutionMode::Team),

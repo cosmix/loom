@@ -1,6 +1,6 @@
 //! Integration tests for the git-add-guard hook.
 //!
-//! The guard exists to stop `.work` - a symlink to shared orchestration state -
+//! The guard exists to stop `.loom/work` - a symlink to shared orchestration state -
 //! from being staged, and to stop blanket staging (`-A`, `--all`, `.`).
 //!
 //! It must do that WITHOUT blocking legitimate specific-file staging. The
@@ -8,7 +8,7 @@
 //! `-m` bodies, and `.` matches newlines in bash's `=~`, so an unbounded `.*`
 //! let a multi-line commit MESSAGE satisfy the danger patterns. Staging named
 //! files was blocked whenever the body contained "-A" (as inside
-//! "Co-Authored-By") or the string ".work" - with a diagnostic naming patterns
+//! "Co-Authored-By") or the string ".loom/work" - with a diagnostic naming patterns
 //! the command never used.
 //!
 //! These tests run the hook script directly with bash - no loom invocation.
@@ -99,10 +99,10 @@ fn git_add_guard_blocks_flag_after_a_path() {
 #[test]
 fn git_add_guard_blocks_explicit_work_dir() {
     let (_temp, hook) = setup_hook();
-    // Legacy `.work` (a workspace created before the .loom/work migration).
-    assert_eq!(run_hook(&hook, "git add .work"), 2);
-    assert_eq!(run_hook(&hook, "git add src/main.rs .work/config.toml"), 2);
-    // Current `.loom/work` (Pattern 4).
+    // `.work` is an ordinary project directory, not loom state.
+    assert_eq!(run_hook(&hook, "git add .work"), 0);
+    assert_eq!(run_hook(&hook, "git add src/main.rs .work/config.toml"), 0);
+    // The `.loom/work` state root (Pattern 4).
     assert_eq!(run_hook(&hook, "git add .loom/work"), 2);
     assert_eq!(
         run_hook(&hook, "git add src/main.rs .loom/work/config.toml"),
@@ -135,11 +135,11 @@ fn git_add_guard_allows_multiline_message_mentioning_attribution() {
 #[test]
 fn git_add_guard_allows_multiline_message_mentioning_the_state_dir() {
     let (_temp, hook) = setup_hook();
-    // Describing .work in a commit body is not staging it.
+    // Describing .loom/work in a commit body is not staging it.
     let cmd = "git add loom/src/fs/mod.rs\n\
                git commit -q -m \"fix(fs): correct state path handling\n\
                \n\
-               The loader resolved .work/stages relative to the wrong root.\"";
+               The loader resolved .loom/work/stages relative to the wrong root.\"";
     assert_eq!(run_hook(&hook, cmd), 0);
 }
 
@@ -153,7 +153,7 @@ fn git_add_guard_allows_paths_containing_a_hyphen_a_token() {
 #[test]
 fn git_add_guard_allows_workspace_lookalike_paths() {
     let (_temp, hook) = setup_hook();
-    // .workspace / .working must not be mistaken for .work
+    // .workspace / .working are ordinary project directories
     assert_eq!(run_hook(&hook, "git add .workspace/config.toml"), 0);
 }
 

@@ -164,9 +164,9 @@ fn default_deny_read() -> Vec<String> {
         .map(str::to_string)
         .collect();
     // State-root secrets reach only the OS denyRead list; the native file tools are
-    // covered by credential-guard.sh. Include both layouts from either working directory.
+    // covered by credential-guard.sh. Include the spelling from either working directory.
     paths.extend(
-        [".loom/work/", "../.loom/work/", ".work/", "../.work/"]
+        [".loom/work/", "../.loom/work/"]
             .into_iter()
             .flat_map(|prefix| {
                 crate::fs::permissions::state_root::STATE_ROOT_SECRET_FILES

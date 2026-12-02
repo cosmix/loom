@@ -7,7 +7,7 @@ use std::fs;
 
 use tempfile::TempDir;
 
-use super::super::{Layout, WorkDir};
+use super::super::WorkDir;
 use super::{bare_repo, plant_workspace};
 
 #[test]
@@ -15,7 +15,7 @@ fn an_empty_git_directory_does_not_bound_the_walk() {
     let temp = TempDir::new().unwrap();
     let ancestor = temp.path().join("ancestor");
     fs::create_dir_all(ancestor.join(".git")).unwrap();
-    plant_workspace(&ancestor, Layout::Nested);
+    plant_workspace(&ancestor);
 
     let inner = ancestor.join("not-a-repo").join("deeper");
     fs::create_dir_all(&inner).unwrap();
@@ -37,7 +37,7 @@ fn the_same_layout_with_head_present_is_adopted() {
     let ancestor = temp.path().join("ancestor");
     fs::create_dir_all(ancestor.join(".git")).unwrap();
     fs::write(ancestor.join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
-    let workspace = plant_workspace(&ancestor, Layout::Nested);
+    let workspace = plant_workspace(&ancestor);
 
     let inner = ancestor.join("not-a-repo").join("deeper");
     fs::create_dir_all(&inner).unwrap();
@@ -57,7 +57,7 @@ fn a_git_file_still_bounds_the_walk() {
     let ancestor = temp.path().join("ancestor");
     fs::create_dir_all(&ancestor).unwrap();
     fs::write(ancestor.join(".git"), "gitdir: /somewhere\n").unwrap();
-    let workspace = plant_workspace(&ancestor, Layout::Nested);
+    let workspace = plant_workspace(&ancestor);
 
     let inner = ancestor.join("not-a-repo").join("deeper");
     fs::create_dir_all(&inner).unwrap();
@@ -81,7 +81,7 @@ fn a_git_file_still_bounds_the_walk() {
 fn a_temp_root_nested_in_a_checkout_never_adopts_the_checkouts_workspace() {
     let temp = TempDir::new().unwrap();
     let repo_root = bare_repo(&temp);
-    let live = plant_workspace(&repo_root, Layout::Nested);
+    let live = plant_workspace(&repo_root);
 
     // Mirrors the incident: a TMPDIR under the checkout's own target/ dir.
     let temp_root = repo_root.join("loom").join("target").join("tmp");
@@ -150,7 +150,7 @@ fn a_workspace_planted_inside_the_temp_root_still_resolves() {
     let proj = temp_root.join("proj");
     fs::create_dir_all(proj.join(".git")).unwrap();
     fs::write(proj.join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
-    let workspace = plant_workspace(&proj, Layout::Nested);
+    let workspace = plant_workspace(&proj);
 
     let base = proj.join("sub");
     fs::create_dir_all(&base).unwrap();
@@ -167,7 +167,7 @@ fn a_workspace_planted_inside_the_temp_root_still_resolves() {
 fn base_equal_to_the_temp_root_does_not_walk_above_it() {
     let temp = TempDir::new().unwrap();
     let repo_root = bare_repo(&temp);
-    plant_workspace(&repo_root, Layout::Nested);
+    plant_workspace(&repo_root);
 
     let temp_root = repo_root.join("loom").join("target").join("tmp");
     fs::create_dir_all(&temp_root).unwrap();

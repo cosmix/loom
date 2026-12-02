@@ -132,7 +132,7 @@ fn direct_cleanup_preserves_nonempty_memory_and_telemetry_spools() {
 
 #[test]
 fn tracked_scaffold_symlink_edits_remain_for_git_to_judge() {
-    for link in [".claude", ".loom", ".loom/work", ".work"] {
+    for link in [".claude", ".loom", ".loom/work"] {
         let repo = setup_git_repo();
         let path = repo.path().join(link);
         fs::create_dir_all(path.parent().unwrap()).unwrap();

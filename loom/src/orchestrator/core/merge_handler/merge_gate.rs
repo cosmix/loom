@@ -71,7 +71,7 @@ impl Orchestrator {
     /// Cleans up a stale/dead tracked session for `stage_id` (relocated out
     /// of `spawn_merge_resolution_sessions` to stay within its
     /// maintainability-ledger line budget — unrelated to the gate itself).
-    /// Returns true if a live merge/base-conflict resolver session is
+    /// Returns true if a live merge resolver session is
     /// already running and the caller should skip spawning a new one.
     ///
     /// When `loom stage complete` detects a merge conflict, the stage
@@ -81,7 +81,7 @@ impl Orchestrator {
     /// `active_sessions` — it hasn't exited yet — and will never resolve the
     /// merge conflict, so it must not block merge resolver spawning: a
     /// tracked Stage session is always stale here and retirement is attempted;
-    /// a tracked Merge (or base-conflict) session is left alone while its
+    /// a tracked Merge session is left alone while its
     /// process is still alive. Neither is replaced until death is proved: by
     /// PID identity, or without one by the orphan rule
     /// (`identityless_writer_blocks_spawn`).

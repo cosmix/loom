@@ -81,7 +81,7 @@ pub(crate) fn worktree_directory_exists(worktree_path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Repo-relative `.claude`/`CLAUDE.md`/`.loom`/`.work` and sandbox-stub paths Git
+/// Repo-relative `.claude`/`CLAUDE.md`/`.loom` and sandbox-stub paths Git
 /// tracks in `worktree_path`'s repository.
 /// Creation only plants scaffold when the checkout carries none of its own
 /// (`setup_claude_directory`, `setup_root_claude_md`), and the spool files
@@ -92,15 +92,7 @@ pub(super) fn tracked_scaffold_paths(
     worktree_path: &Path,
     repo_root: &Path,
 ) -> Result<HashSet<String>> {
-    let mut args = vec![
-        "ls-files",
-        "-z",
-        "--",
-        ".claude",
-        "CLAUDE.md",
-        ".loom",
-        ".work",
-    ];
+    let mut args = vec!["ls-files", "-z", "--", ".claude", "CLAUDE.md", ".loom"];
     args.extend(NAMES);
     WorktreeGit::pinned(repo_root, worktree_path)
         .and_then(|git| git.run_checked(&args))
@@ -116,10 +108,9 @@ pub(super) fn tracked_scaffold_paths(
 /// Remove only Loom-generated scaffold before non-forced Git removal.
 ///
 /// Loom only removes the scaffold it planted. The state-root link is always
-/// the symlink `ensure_work_symlink` creates — `.loom/work` on the nested
-/// layout, `.work` on a legacy workspace — so a non-symlink there is refused
-/// as wrong (`remove_required_symlink`); both paths are checked and each is a
-/// no-op when absent, so this needs no layout lookup. The `.claude/` and root
+/// the symlink `ensure_work_symlink` creates at `.loom/work`, so a non-symlink
+/// there is refused as wrong (`remove_required_symlink`); it is a no-op when
+/// absent. The `.claude/` and root
 /// `CLAUDE.md` halves both mirror creation's "plant only when absent"
 /// condition: `.claude/CLAUDE.md` and root `CLAUDE.md` are scaffold only when
 /// they are the symlinks `setup_claude_directory` / `setup_root_claude_md`
@@ -151,9 +142,6 @@ fn remove_worktree_scaffold_known(worktree_path: &Path, tracked: &HashSet<String
         remove_drained_spool(worktree_path, tracked, MEMORY_SPOOL_RELPATH, "memory")?;
         remove_drained_spool(worktree_path, tracked, TELEMETRY_SPOOL_RELPATH, "telemetry")?;
         let _ = std::fs::remove_dir(&loom);
-    }
-    if !tracks_path(tracked, ".work") {
-        remove_required_symlink(&worktree_path.join(".work"))?;
     }
     let claude_dir = worktree_path.join(".claude");
     if claude_dir.is_symlink() {

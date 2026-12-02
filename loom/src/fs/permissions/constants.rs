@@ -296,21 +296,14 @@ pub const LOOM_PERMISSIONS: &[&str] = &[
     // relay hook, never a direct file-tool write (CLAUDE.md rule 11), so no
     // subdirectory gets an `Edit` grant here.
     //
-    // Deliberately NOT `Edit(<state>/**)` in EITHER spelling: this file is
+    // Deliberately NOT `Edit(<state>/**)`: this file is
     // copied verbatim into every stage worktree's settings.json, and a broad
     // Edit grant over the resolved state root re-exposes `admin.token` /
     // `user.token` (S-1, the daemon-RPC privilege escalation
     // `git/worktree/settings.rs` documents). Nor `Write(...)` in any spelling:
     // Claude Code's file permission check consults only `Edit(path)` rules, so
     // a `Write(path)` grant enforces nothing and only prints a startup warning.
-    //
-    // Both layouts are listed because this array is layout-unaware and its
-    // entries are literal path patterns. A project whose workspace predates the
-    // move still lives at `.work/`, and loom keeps reading it there; the unused
-    // spelling matches nothing on the other layout, so listing both costs
-    // nothing.
     "Read(.loom/work/**)",
-    "Read(.work/**)",
     // Read access to instruction files
     "Read(.claude/CLAUDE.md)",
     "Read(~/.claude/CLAUDE.md)",

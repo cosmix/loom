@@ -146,9 +146,10 @@ fn test_worktree_uses_manually_resolved_base_branch() {
         "{error}"
     );
 
-    resolve_conflict_on_base_branch("loom/_base/stage-c", repo_root);
+    let resolved_branch = "integration/resolved-stage-c";
+    resolve_conflict_on_base_branch(resolved_branch, repo_root);
 
-    let worktree = create_worktree_isolated("stage-c", repo_root, Some("loom/_base/stage-c"))
+    let worktree = create_worktree_isolated("stage-c", repo_root, Some(resolved_branch))
         .expect("Failed to create worktree after conflict resolution");
 
     let content =

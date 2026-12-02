@@ -17,9 +17,9 @@ const WRITING_RULES: &str =
      `loom memory decision`, as any stage does.\n\
      6. Before freezing, run the repository's formatter over every file you wrote (for \
      Rust, `cargo fmt --all`), and keep every test function under 50 lines and every \
-     file under 400 (CLAUDE.md Rule 17): the freeze runs the stage's formatter, lint and \
-     search checks over what you wrote (run them first), and a frozen file cannot change \
-     afterwards.\n\
+     production file under 400 (CLAUDE.md Rule 17; a test file has no file-length cap): \
+     the freeze runs the stage's formatter, lint and search checks over what you wrote \
+     (run them first), and a frozen file cannot change afterwards.\n\
      7. Every contract runs inside loom's confinement at freeze and at completion: no \
      network, writes only inside the worktree and TMPDIR, and no nested OS sandbox, so a \
      test that starts sandbox-exec, bwrap or a confined loom command cannot start there. \

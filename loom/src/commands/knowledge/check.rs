@@ -96,8 +96,7 @@ pub fn check(options: CheckOptions) -> Result<()> {
 }
 
 /// The catalog with its diagnostics, plus a stale `INDEX.md` by the comparison
-/// the landing gate makes. A tree with no index is the flat layout: nothing to
-/// compare, as at the gate when neither side has one.
+/// the landing gate makes when an index is present.
 fn diagnose(root: &Path) -> Result<Catalog> {
     let mut catalog = catalog::build(root)?;
     if root.join(INDEX_FILENAME).exists() && index::index_is_stale(root)? {

@@ -16,16 +16,16 @@ pub use generator::{
 };
 pub use git_handoff::{format_git_history_markdown, CommitInfo, GitHistory};
 pub use schema::{
-    short_fingerprint, AcceptedReceipt, CommitRef, CompletedTask, CompletionAttemptEvidence,
-    CompletionBlocker, CompletionCheckpoint, CompletionPhase, CriterionResult, EnvironmentFact,
-    FileRef, HandoffOrigin, HandoffV2, KeyDecision, NonceObservation, ParsedHandoff,
-    VerificationCheckpoint, COMPLETION_EVIDENCE_VERSION, HANDOFF_SCHEMA_VERSION, MAX_COMMAND_LEN,
-    MAX_CRITERIA, MAX_ENVIRONMENT_FACTS, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_NONCES, MAX_IDENTITY_LEN,
-    MAX_TEXT_LEN,
+    parse_handoff_document, short_fingerprint, AcceptedReceipt, CommitRef, CompletedTask,
+    CompletionAttemptEvidence, CompletionBlocker, CompletionCheckpoint, CompletionPhase,
+    CriterionResult, EnvironmentFact, FileRef, HandoffOrigin, HandoffV2, KeyDecision,
+    NonceObservation, VerificationCheckpoint, COMPLETION_EVIDENCE_VERSION, HANDOFF_SCHEMA_VERSION,
+    MAX_COMMAND_LEN, MAX_CRITERIA, MAX_ENVIRONMENT_FACTS, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_NONCES,
+    MAX_IDENTITY_LEN, MAX_TEXT_LEN,
 };
 
 // Re-export continuation types from orchestrator (where they live due to spawner/signal dependencies)
 pub use crate::orchestrator::continuation::{
-    continue_session, load_and_parse_handoff, load_handoff_content, load_handoff_v2,
-    prepare_continuation, ContinuationConfig, ContinuationContext,
+    continue_session, load_handoff_content, load_handoff_v2, prepare_continuation,
+    ContinuationConfig, ContinuationContext,
 };

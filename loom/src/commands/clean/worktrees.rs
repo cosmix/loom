@@ -13,9 +13,7 @@ use std::path::Path;
 use crate::git::branch::{
     branch_name_for_stage, commits_ahead_of, list_loom_branches, resolve_target_branch,
 };
-use crate::git::cleanup::{
-    cleanup_all_base_branches, cleanup_multiple_stages, prune_worktrees, CleanupConfig,
-};
+use crate::git::cleanup::{cleanup_multiple_stages, prune_worktrees, CleanupConfig};
 use crate::models::worktree::Worktree;
 
 use super::detached::{held_worktrees, worktree_stage_ids, HeldWorktree};
@@ -273,26 +271,6 @@ pub(super) fn clean_worktrees(repo_root: &Path) -> Result<(usize, usize)> {
                 "⚠".yellow().bold(),
                 stage_id,
                 warning.dimmed()
-            );
-        }
-    }
-
-    // Clean up base branches as well
-    match cleanup_all_base_branches(repo_root) {
-        Ok(deleted) => {
-            for branch in deleted {
-                println!(
-                    "  {} Deleted base branch: {}",
-                    "✓".green().bold(),
-                    branch.dimmed()
-                );
-            }
-        }
-        Err(e) => {
-            println!(
-                "  {} Failed to clean base branches: {}",
-                "⚠".yellow().bold(),
-                e.to_string().dimmed()
             );
         }
     }

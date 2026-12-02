@@ -43,4 +43,4 @@ pub(crate) use peer_identity::caller_is_inside_session;
 pub(crate) use shutdown::DaemonUnavailable;
 pub use status::collect_completion_summary;
 pub(crate) use status::{completion_diagnostics, remove_previous_outcome};
-pub use tokens::{admin_token_path, read_auth_token, read_user_token};
+pub use tokens::{admin_token_path, read_user_token};

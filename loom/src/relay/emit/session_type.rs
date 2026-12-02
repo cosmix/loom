@@ -1,11 +1,7 @@
 //! Parses the raw `LOOM_SESSION_TYPE` string into a [`SessionType`].
 //!
-//! `SessionType`'s `Display` impl (`models/session/types.rs`) is the wire
-//! spelling the session wrapper script exports as `LOOM_SESSION_TYPE`, e.g.
-//! `base_conflict` with an underscore. That is not the same spelling
-//! `SessionType`'s serde attribute would produce (`rename_all = "lowercase"`
-//! only lowercases, so `BaseConflict` would serialize as `baseconflict`), so
-//! this mirrors `Display` exactly rather than going through serde.
+//! The wrapper exports the `Display` spelling, such as `merge` or
+//! `knowledge`. This parser mirrors that spelling.
 
 use crate::models::session::SessionType;
 use anyhow::{bail, Result};
@@ -14,7 +10,6 @@ pub(super) fn parse(raw: &str) -> Result<SessionType> {
     match raw {
         "stage" => Ok(SessionType::Stage),
         "merge" => Ok(SessionType::Merge),
-        "base_conflict" => Ok(SessionType::BaseConflict),
         "knowledge" => Ok(SessionType::Knowledge),
         "adjudication" => Ok(SessionType::Adjudication),
         "contract" => Ok(SessionType::Contract),
@@ -31,7 +26,6 @@ mod tests {
         for session_type in [
             SessionType::Stage,
             SessionType::Merge,
-            SessionType::BaseConflict,
             SessionType::Knowledge,
             SessionType::Adjudication,
             SessionType::Contract,

@@ -17,7 +17,7 @@ use crate::git::branch::stage_id_from_branch;
 
 /// Resolve the workspace containing the current directory.
 ///
-/// Resolution — the order, the layout, and the bound on the upward walk — lives
+/// Resolution — the order and the bound on the upward walk — lives
 /// in [`WorkDir::new`]; this only adds the existence check the commands need.
 /// `WorkDir::new` always succeeds, falling back to a root that may not exist
 /// yet, so a caller that requires a REAL workspace must reject that fallback.
@@ -38,9 +38,8 @@ pub fn work_dir_path() -> Result<PathBuf> {
 /// Resolve the state directory rooted at `base`, without requiring it to
 /// already exist.
 ///
-/// Same resolution as [`resolve_work_dir`] (nested first, then a pre-move
-/// legacy `.work/` workspace, falling back to the nested spelling for a base
-/// with neither) but for an explicit `base` rather than the current
+/// Same resolution as [`resolve_work_dir`] (`.loom/work`, whether or not it
+/// exists yet) but for an explicit `base` rather than the current
 /// directory, and for callers — `loom clean --state`, `loom init`'s
 /// pre-run cleanup, `loom repair` — that need a path to check `.exists()` on
 /// rather than an error when the workspace is missing.

@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use super::scanner::{
-    FunctionMeasurement, SourceMeasurement, FILE_LINE_LIMIT, FUNCTION_LINE_LIMIT,
+    is_test_path, FunctionMeasurement, SourceMeasurement, FILE_LINE_LIMIT, FUNCTION_LINE_LIMIT,
 };
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
@@ -107,7 +108,7 @@ fn validate_name(name: &str, line_number: usize) -> Result<String, String> {
 pub fn current_violations(measurements: &[SourceMeasurement]) -> Vec<Violation> {
     let mut violations = Vec::new();
     for source in measurements {
-        if source.lines > FILE_LINE_LIMIT {
+        if source.lines > FILE_LINE_LIMIT && !is_test_path(Path::new(&source.path)) {
             violations.push(Violation {
                 key: BaselineKey::File {
                     path: source.path.clone(),
@@ -249,6 +250,25 @@ mod tests {
         let errors = validate(&BTreeMap::new(), &violations).unwrap_err();
 
         assert!(errors[0].contains("add `file src/new.rs 401`"));
+    }
+
+    #[test]
+    fn test_file_has_no_length_violation_but_its_functions_do() {
+        let mut source = file("src/x_tests.rs", 401);
+        source.functions.push(function("long_case", 1, 51));
+
+        let keys = current_violations(&[source])
+            .into_iter()
+            .map(|violation| violation.key)
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            keys,
+            [BaselineKey::Function {
+                path: "src/x_tests.rs".to_string(),
+                name: "long_case".to_string(),
+            }]
+        );
     }
 
     #[test]

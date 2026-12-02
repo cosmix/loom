@@ -7,26 +7,18 @@
 # Every value is exact. If code shrinks, lower or remove its entry; if it grows,
 # refactor it back. New violations must be refactored or explicitly recorded.
 
-file src/fs/work_dir.rs 429
-file src/fs/work_dir/tests.rs 797
+file src/fs/work_dir.rs 407
 file src/models/stage/methods.rs 492
-file src/models/stage/types.rs 567
+file src/models/stage/types.rs 566
 file src/orchestrator/signals/cache.rs 508
-file src/orchestrator/signals/format/sections.rs 533
-file src/orchestrator/signals/tests.rs 551
-file src/orchestrator/signals/tests_cache.rs 629
+file src/orchestrator/signals/format/sections.rs 526
 file src/plan/parser/extraction.rs 409
-file src/plan/schema/tests/validation_tests.rs 826
-file src/plan/schema/validation.rs 1062
-file src/plan/tests/amendment.rs 605
+file src/plan/schema/validation.rs 1047
 file src/sandbox/config.rs 708
-file src/sandbox/settings/tests.rs 1565
-file tests/adjudication_e2e.rs 490
-file tests/integration/plan_verify.rs 1027
 
 function src/cli/dispatch.rs dispatch 56
 function src/commands/clean/mod.rs print_summary 52
-function src/commands/clean/worktrees.rs clean_worktrees 103
+function src/commands/clean/worktrees.rs clean_worktrees 83
 function src/commands/graph/tree.rs build_tree_display 57
 function src/commands/init/plan_setup.rs initialize_with_plan 175
 function src/commands/knowledge/tests.rs test_knowledge_update_in_worktree_writes_to_worktree 74
@@ -51,14 +43,14 @@ function src/fs/permissions/settings.rs ensure_loom_hooks_local_inner 65
 function src/fs/permissions/settings.rs ensure_loom_permissions_inner 63
 function src/fs/permissions/sync.rs transform_worktree_path 65
 function src/fs/session_files.rs find_session_file 55
-function src/fs/work_integrity.rs validate_work_dir_state 60
+function src/fs/work_integrity.rs validate_work_dir_state 56
 function src/git/worktree/base.rs resolve_base_branch 90
 function src/git/worktree/discovery.rs find_worktree_by_prefix 55
 function src/git/worktree/tests_settings_env.rs test_worktree_gitignore_actually_hides_loom_runtime_paths 54
 function src/models/stage/defaults.rs default 76
-function src/models/stage/methods_tests.rs from_definition_copies_all_runtime_policy_fields 118
+function src/models/stage/methods_tests.rs from_definition_copies_all_runtime_policy_fields 117
 function src/orchestrator/core/event_handler.rs handle_one_event 116
-function src/orchestrator/merge_attribution.rs attribute_main_repo_merge 99
+function src/orchestrator/merge_attribution.rs attribute_main_repo_merge 77
 function src/orchestrator/merge_attribution.rs reconcile_main_repo_active_merge 64
 function src/orchestrator/monitor/detection.rs detect_stage_changes 56
 function src/orchestrator/monitor/tests/heartbeats.rs test_hung_detection_honors_per_stage_subagent_timeout 68
@@ -67,7 +59,7 @@ function src/orchestrator/retry.rs test_classify_failure 85
 function src/orchestrator/signals/cache.rs generate_knowledge_distill_stable_prefix 74
 function src/orchestrator/signals/crud.rs update_signal 69
 function src/orchestrator/signals/format/helpers.rs format_structured_handoff 107
-function src/orchestrator/signals/format/sections.rs format_dynamic_section 169
+function src/orchestrator/signals/format/sections.rs format_dynamic_section 162
 function src/orchestrator/signals/format/sections.rs format_recitation_section 57
 function src/orchestrator/signals/format/sections.rs format_semi_stable_section 276
 function src/orchestrator/signals/knowledge.rs format_knowledge_signal_content 75
@@ -81,10 +73,9 @@ function src/orchestrator/terminal/tmux/tests_viewer.rs pane_command_neutralises
 function src/plan/parser/mod.rs test_parse_plan_with_all_fields 74
 function src/plan/schema/tests/security_policy_tests.rs rejects_misspelled_nested_sandbox_fields 58
 function src/plan/schema/validation.rs check_cross_stage_wiring_coverage 66
-function src/plan/schema/validation.rs validate 353
+function src/plan/schema/validation.rs validate 338
 function src/plan/schema/validation.rs validate_structural_preflight 196
 function src/sandbox/settings/tests.rs every_stage_type_can_write_the_knowledge_directory 56
-function src/sandbox/settings/tests.rs test_build_settings_adds_resolved_work_symlink_permissions_legacy_layout 92
 function src/sandbox/settings/tests.rs test_build_settings_does_not_carry_forward_existing_allow 63
 function src/sandbox/settings/tests.rs test_build_settings_preserves_existing_deny_but_not_allow 71
 function src/sandbox/settings/tests.rs test_deny_write_parent_traversal_not_in_os_sandbox 73
@@ -97,8 +88,8 @@ function tests/completion_flow.rs test_acceptance_failure_creates_correct_status
 function tests/completion_flow.rs test_completion_requires_merged_dependencies 70
 function tests/completion_flow.rs test_successful_completion_flow 55
 function tests/completion_gates_contracts.rs wiring_dispute_indexes_the_wiring_list 51
-function tests/e2e/daemon_config/manual_mode.rs test_orchestrator_with_manual_mode 84
-function tests/e2e/daemon_config/parallel_sessions.rs test_orchestrator_respects_max_parallel_sessions 71
+function tests/e2e/daemon_config/manual_mode.rs test_orchestrator_with_manual_mode 83
+function tests/e2e/daemon_config/parallel_sessions.rs test_orchestrator_respects_max_parallel_sessions 70
 function tests/e2e/handoff/generation.rs test_handoff_generation 63
 function tests/e2e/parallel.rs test_diamond_dependency_pattern 75
 function tests/e2e/parallel.rs test_fan_out_fan_in 77
@@ -110,11 +101,8 @@ function tests/plan_environment_contracts.rs plan 64
 function tests/e2e/tmux_backend.rs tmux_liveness_ignores_running_server_when_pid_is_dead 107
 function tests/e2e/tmux_backend.rs tmux_spawn_lifecycle_reaches_a_live_pid_and_teardown_clears_it 100
 function tests/integration/dependency_multi.rs test_diamond_pattern_all_merged 62
-function tests/integration/dependency_multi.rs test_multiple_deps_all_merged_uses_main 58
+function tests/integration/dependency_multi.rs test_multiple_deps_all_merged_uses_main 52
 function tests/integration/hooks_subagent_verify_guard.rs run_hook_in_tree 51
 function tests/integration/plan_verify.rs test_json_schema_completeness_and_levels 55
 function tests/stage_transitions.rs test_multiple_dependencies_all_satisfied 52
 function tests/stage_transitions.rs test_stage_transition_workflow 54
-file src/commands/repair/tests.rs 489
-function src/fs/permissions/tests/write_rules_tests.rs test_ensure_loom_permissions_prunes_legacy_work_write_grants 56
-function src/git/worktree/tests_settings.rs test_create_worktree_settings_adds_resolved_work_permissions_legacy_layout 85

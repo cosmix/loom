@@ -2,7 +2,7 @@
 
 use crate::commands::common::resolve_state_dir;
 use crate::commands::repair::workspace::{repair_workspace, AppliedRepair};
-use crate::fs::permissions::{ensure_loom_permissions, migrate_legacy_trust};
+use crate::fs::permissions::ensure_loom_permissions;
 use crate::fs::work_dir::WorkDir;
 use crate::fs::work_integrity::validate_work_dir_state;
 use anyhow::{bail, Result};
@@ -66,10 +66,9 @@ impl Drop for InitGuard {
 /// * `no_repair` - Skip the automatic workspace repair pass
 pub fn execute(plan_path: Option<PathBuf>, clean: bool, no_repair: bool) -> Result<()> {
     let repo_root = crate::commands::common::main_repo_root("init")?;
-    for state in [repo_root.join(".loom/work"), repo_root.join(".work")] {
-        if holds_orchestration_state(&state) {
-            crate::git::worktree::require_main_identity_at(&repo_root, &state)?;
-        }
+    let state = repo_root.join(".loom/work");
+    if holds_orchestration_state(&state) {
+        crate::git::worktree::require_main_identity_at(&repo_root, &state)?;
     }
     let preflighted = preflight_plan_if_given(plan_path.as_deref())?;
     let base_branch = prepare_workspace(&repo_root, clean, no_repair, preflighted.is_some())?;
@@ -103,11 +102,9 @@ fn prepare_workspace(
     no_repair: bool,
     needs_branch: bool,
 ) -> Result<Option<String>> {
-    let has_state = [repo_root.join(".loom/work"), repo_root.join(".work")]
-        .iter()
-        .any(|state| {
-            holds_orchestration_state(state) || crate::git::worktree::main_identity_exists(state)
-        });
+    let state = repo_root.join(".loom/work");
+    let has_state =
+        holds_orchestration_state(&state) || crate::git::worktree::main_identity_exists(&state);
     let repo_bootstrap = if has_state {
         crate::git::repository::ensure_pinned_repo_ready(repo_root)?
     } else {
@@ -183,10 +180,6 @@ fn configure_workspace(repo_root: &Path) -> Result<()> {
         }
     }
 
-    // Clean up legacy trustedDirectories entries (no-op if none exist)
-    if let Err(e) = migrate_legacy_trust(repo_root) {
-        eprintln!("  {} Legacy trust migration: {}", "!".yellow().bold(), e);
-    }
     Ok(())
 }
 

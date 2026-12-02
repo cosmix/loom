@@ -29,7 +29,7 @@ mod pinned;
 mod scratch_admin;
 mod settings;
 
-// Re-export all public items for backwards compatibility
+// Re-exports of the submodules' public items
 pub use base::{resolve_base_branch, BaseBranchError, ResolvedBase};
 pub use checks::{
     check_git_available, check_worktree_support, get_worktree_path, stage_worktree_path,

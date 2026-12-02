@@ -415,15 +415,8 @@ pub(super) fn format_dynamic_section(
         content.push_str("## Previous Session Handoff (Structured)\n\n");
         content.push_str(&format_structured_handoff(parsed));
         content.push('\n');
-    } else if let Some(handoff_content) = &embedded_context.handoff_content {
-        // V1 prose handoff: embed raw content
-        content.push_str("## Previous Session Handoff\n\n");
-        content.push_str(
-            "**READ THIS CAREFULLY** - This contains context from the previous session:\n\n",
-        );
-        content.push_str(&wrap_untrusted("handoff", handoff_content));
     } else if let Some(handoff) = handoff_file {
-        // Fallback reference if content couldn't be read
+        // Reference a handoff when no structured summary is available
         content.push_str("## Context Restoration\n\n");
         content.push_str(&format!(
             "- `.loom/work/handoffs/{handoff}.md` - **READ THIS FIRST** - Previous session handoff\n\n"

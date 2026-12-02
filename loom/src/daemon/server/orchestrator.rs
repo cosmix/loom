@@ -163,10 +163,9 @@ fn initialize_orchestrator(
 }
 
 fn plan_context(work_dir: &Path) -> (PathBuf, Option<String>) {
-    // repo_root: hop count from the state root is layout-dependent (nested
-    // `.loom/work` vs. legacy `.work`), so this goes through
-    // `WorkDir::project_root()` rather than a bare `.parent()`. The fallback
-    // is unreachable once work_dir is absolute.
+    // `WorkDir::project_root()` resolves the repository root without assuming
+    // a bare `.parent()` reaches it. The fallback is unreachable once
+    // work_dir is absolute.
     let work_dir_obj = WorkDir::new(work_dir).ok();
     let repo_root = work_dir_obj
         .as_ref()
@@ -278,7 +277,6 @@ fn orchestrator_config(
         base_branch,
         skills_dir: None, // `skills::installed_skills_dir`
         enable_skill_routing: true,
-        max_skill_recommendations: 8,
         sandbox_config: plan_sandbox,
         shutdown_flag: Some(shutdown_flag),
         lock_identity,

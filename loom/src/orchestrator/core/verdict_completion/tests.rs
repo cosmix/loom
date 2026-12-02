@@ -18,7 +18,7 @@ use crate::verify::transitions::{create_stage, load_stage, update_stage};
 #[test]
 fn a_submission_error_hands_the_stage_back_with_the_error_as_its_failure() {
     let temp = tempfile::TempDir::new().unwrap();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     std::fs::create_dir_all(&work).unwrap();
     let stage = Stage {
         id: "test-stage".to_string(),
@@ -63,7 +63,7 @@ const STAGE_ID: &str = "test-stage";
 /// orchestrator over its state root.
 fn verdict_held(operator_hold: bool) -> (tempfile::TempDir, std::path::PathBuf, Orchestrator) {
     let temp = tempfile::TempDir::new().unwrap();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     std::fs::create_dir_all(&work).unwrap();
     let stage = Stage {
         id: STAGE_ID.to_string(),

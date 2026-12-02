@@ -185,7 +185,7 @@ fn resets_only_the_named_sessions_own_record_in_checkout_scope() {
 #[serial]
 fn resets_a_stage_sessions_record_keyed_to_its_stage() {
     let temp = TempDir::new().unwrap();
-    let work_dir = temp.path().join(".work");
+    let work_dir = temp.path().join(".loom/work");
     let stage = Stage {
         id: "pre-compact-stage".to_string(),
         name: "Pre Compact Stage".to_string(),

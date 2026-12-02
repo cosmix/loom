@@ -6,7 +6,7 @@ fn setup() -> (TempDir, PathBuf, PathBuf) {
     let tmp = TempDir::new().unwrap();
     let repo = tmp.path().join("repo");
     let linked = contract_worktree(&repo, "stage");
-    // Exercise initialization and legacy migration from the fixture's initial state.
+    // Drop any anchor the fixture wrote so each test controls its creation.
     let anchor = repo.join(".loom/work").join(FILE);
     if anchor.exists() {
         fs::remove_file(anchor).unwrap();
@@ -54,55 +54,16 @@ fn unanchored_existing_state_requires_operator_recovery() {
     assert!(repo.join(".loom/work/sessions/s.md").exists());
 }
 
+/// `.work/` is ordinary project content: sessions under it do not make the
+/// repository initialized, so identity falls back to discovery.
 #[test]
-fn legacy_session_without_config_cannot_fall_back_to_discovery() {
+fn a_dot_work_sessions_directory_is_not_state() {
     let (_tmp, repo, _) = setup();
-    // The fixture's empty nested state is removed so only the legacy state exists.
     fs::remove_dir_all(repo.join(".loom/work")).unwrap();
     let sessions = repo.join(".work/sessions");
     fs::create_dir_all(&sessions).unwrap();
     fs::write(sessions.join("s.md"), "session").unwrap();
-    assert!(identity_for(&repo).is_err());
-    assert!(sessions.join("s.md").exists());
-}
-
-/// What the prompt and context hooks leave in a repository `loom init` never ran in.
-fn write_hook_state(state: &Path) {
-    for dir in ["context", "memory", "telemetry"] {
-        fs::create_dir_all(state.join(dir)).unwrap();
-    }
-    fs::write(state.join("memory/ad-hoc.md"), "note\n").unwrap();
-    fs::write(state.join("telemetry/events.jsonl"), "{}\n").unwrap();
-}
-
-#[test]
-fn hook_created_state_without_init_resolves_by_discovery() {
-    let (_tmp, repo, _) = setup();
-    fs::remove_dir_all(repo.join(".loom/work")).unwrap();
-    write_hook_state(&repo.join(".loom/work"));
-    let git = repo.join(".git").canonicalize().unwrap();
-    assert_eq!(identity_for(&repo).unwrap(), (git.clone(), git));
-}
-
-#[test]
-fn initialized_state_without_its_identity_fails_closed() {
-    let (_tmp, repo, _) = setup();
-    let state = repo.join(".loom/work");
-    write_hook_state(&state);
-    fs::write(state.join("config.toml"), "[plan]\nplan_id = \"p\"\n").unwrap();
-    let error = format!("{:#}", identity_for(&repo).unwrap_err());
-    assert!(error.contains("Stop all sessions"), "{error}");
-}
-
-#[test]
-fn hook_created_nested_state_does_not_hide_legacy_sessions() {
-    let (_tmp, repo, _) = setup();
-    fs::remove_dir_all(repo.join(".loom/work")).unwrap();
-    write_hook_state(&repo.join(".loom/work"));
-    let sessions = repo.join(".work/sessions");
-    fs::create_dir_all(&sessions).unwrap();
-    fs::write(sessions.join("s.md"), "session").unwrap();
-    assert!(identity_for(&repo).is_err());
+    assert!(identity_for(&repo).is_ok());
 }
 
 #[test]

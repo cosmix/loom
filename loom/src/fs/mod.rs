@@ -21,7 +21,6 @@ pub mod plan_review;
 pub mod safe_fs;
 pub mod safe_read;
 pub mod safe_replace;
-pub mod safe_write;
 pub mod session_files;
 pub(crate) mod stage_admission;
 pub mod stage_events;
@@ -33,7 +32,6 @@ pub mod verifications;
 pub mod work_dir;
 pub mod work_integrity;
 pub(crate) mod work_state;
-pub mod worktree_files;
 
 use anyhow::Result;
 use std::path::{Path, PathBuf};

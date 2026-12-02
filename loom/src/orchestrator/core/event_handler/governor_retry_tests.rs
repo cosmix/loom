@@ -6,7 +6,7 @@ use super::tests::{
 };
 use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
-use crate::handoff::{HandoffOrigin, ParsedHandoff};
+use crate::handoff::{parse_handoff_document, HandoffOrigin};
 use crate::models::session::{Session, SessionStatus};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::test_stand_in::{orphan, require_orphan_signals};
@@ -120,10 +120,7 @@ fn budget_handoff_and_terminal_record_use_the_fresh_event_context() {
     let handoff =
         std::fs::read_to_string(work.join("handoffs").join("test-stage-handoff-001.md")).unwrap();
     assert_eq!(
-        ParsedHandoff::parse(&handoff)
-            .as_v2()
-            .unwrap()
-            .context_tokens,
+        parse_handoff_document(&handoff).unwrap().context_tokens,
         200_000
     );
     assert_eq!(
@@ -180,8 +177,7 @@ fn red_and_budget_handoffs_are_distinct_and_restart_idempotent() {
 
     let budget =
         std::fs::read_to_string(work.join("handoffs").join("test-stage-handoff-002.md")).unwrap();
-    let parsed = ParsedHandoff::parse(&budget);
-    let budget = parsed.as_v2().unwrap();
+    let budget = parse_handoff_document(&budget).unwrap();
     assert_eq!(budget.origin, Some(HandoffOrigin::BudgetExceeded));
     assert_eq!(budget.context_tokens, 200_000);
 }

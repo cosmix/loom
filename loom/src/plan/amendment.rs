@@ -189,9 +189,9 @@ fn resolve_plan_path(work_dir: &Path) -> Result<PathBuf> {
 }
 
 /// Resolve the main project root that owns `work_dir`, following the
-/// worktree symlink and applying the correct hop count for either
-/// state-directory layout (`WorkDir::main_project_root` is the one place
-/// that hop count lives — never recompute it here).
+/// worktree symlink and applying the hop count of the `.loom/work` state
+/// root (`WorkDir::main_project_root` is the one place that hop count
+/// lives — never recompute it here).
 ///
 /// Falls back to `fallback`'s parent when `work_dir` cannot be resolved to a
 /// workspace at all (e.g. it does not yet exist on disk in some tests).

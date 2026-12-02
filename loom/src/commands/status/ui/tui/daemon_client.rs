@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
-use crate::daemon::{read_auth_token, read_message, write_message, Request, Response};
+use crate::daemon::{read_message, read_user_token, write_message, Request, Response};
 
 /// Connection timeout for daemon socket.
 pub const SOCKET_TIMEOUT: Duration = Duration::from_secs(2);
@@ -51,7 +51,7 @@ pub fn connect(work_dir: &Path) -> Result<UnixStream> {
 /// The user token of the daemon serving `work_dir`, read from the resolved
 /// state root beside its socket; empty when unreadable.
 pub(crate) fn user_token(work_dir: &Path) -> String {
-    read_auth_token(
+    read_user_token(
         crate::daemon::socket_path(work_dir)
             .parent()
             .unwrap_or(work_dir),

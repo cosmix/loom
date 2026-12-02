@@ -71,9 +71,10 @@ impl StateRoot {
         let mut roots = vec![project_root.join(".loom").join("work")];
         roots.extend(resolve_state_root(project_root));
         let canonical_root = canonical_of(project_root).ok();
-        // A legacy `.work` state root sits directly in the project root; its parent is the
-        // project root, which a plain search may walk (the read rules' frozen contract), so it
-        // is not a parent target. The state root itself and the filter rule still apply.
+        // A resolved state root whose parent is the project root (a `.loom/work` symlink
+        // pointing into the project root itself) does not make the project root a parent
+        // target: a plain search may walk it (the read rules' frozen contract). The state root
+        // itself and the filter rule still apply.
         let parents = roots
             .iter()
             .filter_map(|root| root.parent())

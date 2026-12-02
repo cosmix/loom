@@ -295,7 +295,7 @@ pub fn initialize_with_plan(
     Ok(stage_count)
 }
 
-/// Set `[context] <field> = <value>` in an in-flight `.work/config.toml`
+/// Set `[context] <field> = <value>` in an in-flight `.loom/work/config.toml`
 /// document, one key at a time — see [`work_dir::insert_key`], which this
 /// wraps so `initialize_with_plan` never writes a ceiling it wasn't told to.
 fn write_ceiling_key(doc: &mut toml_edit::DocumentMut, field: &str, value: u32) -> Result<()> {

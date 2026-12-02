@@ -3,14 +3,14 @@
 
 use tempfile::TempDir;
 
-use super::{refuse, request_or_wait, LEGACY_REFUSAL};
+use super::{refuse, request_or_wait, NO_SCRATCH_REFUSAL};
 use crate::relay::emit::RelayContext;
 
 #[test]
-fn a_legacy_session_is_refused_with_the_first_line() {
+fn a_no_scratch_session_is_refused_with_the_first_line() {
     let mut out = Vec::new();
 
-    let code = refuse(&mut out, LEGACY_REFUSAL).unwrap();
+    let code = refuse(&mut out, NO_SCRATCH_REFUSAL).unwrap();
 
     let text = String::from_utf8(out).unwrap();
     assert_eq!(code, 1);

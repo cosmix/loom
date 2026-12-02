@@ -133,7 +133,6 @@ fn subagent_cannot_issue_worker_control() {
     for session in [
         SessionType::Knowledge,
         SessionType::Merge,
-        SessionType::BaseConflict,
         SessionType::Adjudication,
         SessionType::Contract,
     ] {

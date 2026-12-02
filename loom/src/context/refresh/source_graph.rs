@@ -77,14 +77,8 @@ pub struct SourceGraphOutcome {
     pub state_persisted: bool,
 }
 
-pub(crate) const EXCLUDED_ROOTS: &[&str] = &[
-    ".loom",
-    ".work",
-    ".worktrees",
-    "target",
-    "node_modules",
-    ".git",
-];
+pub(crate) const EXCLUDED_ROOTS: &[&str] =
+    &[".loom", ".worktrees", "target", "node_modules", ".git"];
 
 pub(crate) fn excluded(path: &str) -> bool {
     let first = path.split('/').next().unwrap_or(path);

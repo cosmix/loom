@@ -69,10 +69,9 @@ impl StageRequest {
     }
 }
 
-/// An append identity survives retries; legacy records derive a deterministic identity.
+/// An append identity survives retries.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueuedRequest {
-    #[serde(default)]
     pub request_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,

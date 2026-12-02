@@ -41,8 +41,6 @@ pub struct OrchestratorConfig {
     pub skills_dir: Option<PathBuf>,
     /// Enable skill routing recommendations in signals (default: true)
     pub enable_skill_routing: bool,
-    /// Maximum number of skill recommendations per signal (default: 5)
-    pub max_skill_recommendations: usize,
     /// Plan-level sandbox configuration (defaults for all stages)
     pub sandbox_config: SandboxConfig,
     /// Shutdown flag for graceful termination (used by daemon)
@@ -79,7 +77,6 @@ impl Default for OrchestratorConfig {
             base_branch: None,
             skills_dir: None, // Defaults to the installed Claude skills dir
             enable_skill_routing: true,
-            max_skill_recommendations: 8,
             sandbox_config: SandboxConfig::default(),
             shutdown_flag: None,
             lock_identity: None,

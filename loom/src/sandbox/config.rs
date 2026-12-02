@@ -601,10 +601,10 @@ mod tests {
     }
 
     #[test]
-    fn default_deny_read_carves_out_daemon_secrets_on_both_layouts() {
+    fn default_deny_read_carves_out_daemon_secrets() {
         let config = FilesystemConfig::default();
         for name in crate::fs::permissions::state_root::STATE_ROOT_SECRET_FILES {
-            for prefix in [".loom/work/", "../.loom/work/", ".work/", "../.work/"] {
+            for prefix in [".loom/work/", "../.loom/work/"] {
                 let path = format!("{prefix}{name}");
                 assert!(config.deny_read.contains(&path), "missing denyRead {path}");
             }

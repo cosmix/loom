@@ -42,7 +42,7 @@ fn write_request(work: &Path, dispute_id: u32) {
 }
 
 fn write_json(work: &Path, body: &serde_json::Value) -> PathBuf {
-    let path = work.join("verdict.json");
+    let path = work.join("draft.json");
     std::fs::write(&path, body.to_string()).unwrap();
     path
 }
@@ -210,7 +210,7 @@ fn degenerate_verdict_escalates_instead_of_recording() {
 fn unparseable_output_is_recorded_as_needs_more_evidence() {
     let (_tmp, work) = setup(StageStatus::NeedsAdjudication);
     write_request(&work, 1);
-    let path = work.join("verdict.json");
+    let path = work.join("draft.json");
     std::fs::write(&path, "I could not decide.").unwrap();
 
     assert_eq!(

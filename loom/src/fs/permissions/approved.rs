@@ -234,7 +234,6 @@ mod tests {
         let work_dir = temp.path().canonicalize().unwrap().join("work");
         let mut dropped = rules(&[
             "Edit(.loom/work/handoffs/**)",
-            "Edit(.work/memory/**)",
             "Edit(.claude/settings.json)",
             "Edit(.worktrees/s1/**)",
             "Edit(//scratch-root/session-1/**)",

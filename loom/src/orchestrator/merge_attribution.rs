@@ -10,7 +10,7 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::Path;
 
-use crate::git::branch::{branch_name_for_stage, current_branch, get_branch_head};
+use crate::git::branch::{branch_name_for_stage, get_branch_head};
 use crate::git::merge::{
     detect_in_progress_merge_at, merge_head_exists, ActiveMergeState, InProgressMerge,
 };
@@ -43,7 +43,6 @@ pub enum MergeAttribution {
         source: AttributionSource,
     },
     /// Active merge detected globally but cannot be tied to any known stage.
-    /// Includes the `loom/_base/<id>` BaseConflict carve-out.
     GlobalUnattributed(InProgressMerge),
 }
 
@@ -139,13 +138,10 @@ fn load_all_sessions(work_dir: &Path) -> Vec<Session> {
 ///
 /// Algorithm (first match wins):
 /// 1. No active merge -> `None`.
-/// 2. **BaseConflict carve-out**: HEAD on `loom/_base/*` OR matching
-///    BaseConflict session — return `GlobalUnattributed` even if MERGE_HEAD
-///    contains a stage branch's commit.
-/// 3. `SessionType::Merge` with matching `merge_source_branch` -> `MergeSession`.
-/// 4. `loom/<id>` branch HEAD matches a `merge_heads` SHA -> `BranchHeadMatch`.
-/// 5. `stage.completed_commit` matches a `merge_heads` SHA -> `CompletedCommitMatch`.
-/// 6. Otherwise -> `GlobalUnattributed`.
+/// 2. `SessionType::Merge` with matching `merge_source_branch` -> `MergeSession`.
+/// 3. `loom/<id>` branch HEAD matches a `merge_heads` SHA -> `BranchHeadMatch`.
+/// 4. `stage.completed_commit` matches a `merge_heads` SHA -> `CompletedCommitMatch`.
+/// 5. Otherwise -> `GlobalUnattributed`.
 pub fn attribute_main_repo_merge(
     repo_root: &Path,
     work_dir: &Path,
@@ -156,28 +152,6 @@ pub fn attribute_main_repo_merge(
         Some(m) => m,
         None => return Ok(MergeAttribution::None),
     };
-
-    // BaseConflict carve-out:
-    //
-    // Multi-dependency base merges check out a `loom/_base/<id>` branch and
-    // run the merge there. Their MERGE_HEAD may legitimately contain a stage
-    // branch's HEAD even though the merge is NOT the stage's merge into the
-    // target. Refuse attribution in this case.
-    //
-    // Detection (heuristic — see knowledge/concerns.md):
-    //   * Current branch starts with `loom/_base/`, OR
-    //   * Any session has SessionType::BaseConflict matching the current branch.
-    let head_branch = current_branch(repo_root).context("Cannot identify active merge target")?;
-    if head_branch.starts_with("loom/_base/") {
-        return Ok(MergeAttribution::GlobalUnattributed(merge));
-    }
-    let head_match_base_conflict = sessions.iter().any(|s| {
-        s.session_type == SessionType::BaseConflict
-            && s.merge_target_branch.as_deref() == Some(&head_branch)
-    });
-    if head_match_base_conflict {
-        return Ok(MergeAttribution::GlobalUnattributed(merge));
-    }
 
     // 1) MergeSession — orphaned or live SessionType::Merge with
     //    merge_source_branch matching loom/<X>.

@@ -1,10 +1,7 @@
-//! `Write(path)` permission rules: pruning the inert grants loom used to emit,
-//! and migrating inherited denies to the enforceable `Edit(path)` spelling.
+//! Migrate inherited write denies to the enforceable `Edit(path)` spelling.
 //!
-//! Claude Code's file permission check consults ONLY `Edit(path)` rules. A
-//! `Write(path)` rule parses, prints a warning at every session start, and is
-//! then ignored — so a `Write(...)` grant grants nothing and a `Write(...)`
-//! deny denies nothing.
+//! Claude Code enforces file write restrictions through `Edit(path)` rules.
+//! It warns about inherited `Write(path)` denies at session start and ignores them.
 
 use super::state_root::is_loom_written_read_deny;
 use serde_json::{json, Map, Value};
@@ -12,66 +9,6 @@ use serde_json::{json, Map, Value};
 /// The path argument of a `Write(<path>)` rule, or `None` for any other rule.
 fn strip_write_rule(rule: &str) -> Option<&str> {
     rule.strip_prefix("Write(")?.strip_suffix(')')
-}
-
-/// Is this allow entry one of the inert `Write(...)` grants loom itself used to
-/// emit over the state directory? Loom emits none of these spellings any
-/// more, but they survive in every settings.json an older version wrote, so
-/// `ensure_loom_permissions_to` prunes them on every run.
-///
-/// This is a CONSUMER of paths written by older loom versions, not a
-/// producer of the current one: the state root moved from `.work` to
-/// `.loom/work`, but settings.json files written before that move still
-/// carry the old spellings, so the pruner must keep recognising both layouts
-/// or the old grants become immortal. Matches both, in each of the three
-/// shapes loom historically wrote for a layout — relative, worktree-relative
-/// (from a worktree's nested `.claude/settings.json`, one `../` per
-/// directory between the worktree and the main repo root), and
-/// resolved-absolute (from `git/worktree/settings.rs`) — six shapes total.
-///
-/// Matches ONLY those six shapes. Any other `Write(...)` allow entry is the
-/// developer's own config: dropping it, or converting it to the enforceable
-/// `Edit(...)` form (which would widen what it grants), is not loom's call.
-pub(super) fn is_legacy_loom_work_write_allow(entry: &str) -> bool {
-    let Some(path) = strip_write_rule(entry) else {
-        return false;
-    };
-    // `//<abs>/.loom/work/**` or `//<abs>/.work/**` is the resolved-absolute
-    // form (Claude Code's `//` prefix convention for absolute paths).
-    matches!(
-        path,
-        ".loom/work/**" | "../../../.loom/work/**" | ".work/**" | "../../.work/**"
-    ) || (path.starts_with("//")
-        && (path.ends_with("/.loom/work/**") || path.ends_with("/.work/**")))
-}
-
-/// Is this allow entry one of the handoff `Edit(...)` grants loom used to
-/// write into `.claude/settings.json`, in either state-root spelling?
-///
-/// State changes now travel through the relay hook rather than a direct
-/// file-tool write (CLAUDE.md rule 11): approvals live in the loom-owned
-/// permissions list and are rendered into every session's capsule instead, so
-/// this grant is retired wherever an older loom version left it behind.
-fn is_removed_handoff_edit_grant(entry: &str) -> bool {
-    matches!(
-        entry,
-        "Edit(.loom/work/handoffs/**)" | "Edit(.work/handoffs/**)"
-    )
-}
-
-/// Drop every [`is_legacy_loom_work_write_allow`] and
-/// [`is_removed_handoff_edit_grant`] entry from an allow array, returning how
-/// many went. The first enforces nothing and prints a startup warning every
-/// session; `Read(.loom/work/**)` replaces it. The second is a retired grant
-/// no longer regenerated (see [`is_removed_handoff_edit_grant`]).
-pub(super) fn prune_legacy_permission_grants(allow: &mut Vec<Value>) -> usize {
-    let before = allow.len();
-    allow.retain(|entry| {
-        entry.as_str().is_none_or(|rule| {
-            !is_legacy_loom_work_write_allow(rule) && !is_removed_handoff_edit_grant(rule)
-        })
-    });
-    before - allow.len()
 }
 
 /// Whether a permission promoted OUT of a worktree should be dropped.

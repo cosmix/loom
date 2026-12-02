@@ -217,9 +217,8 @@ fn is_no_reader(error: &anyhow::Error) -> bool {
         == Some(libc::ENXIO)
 }
 
-/// Write a legacy group record, the shape a job from before guardians left on
-/// disk. No production path writes one: every criterion gets
-/// [`start_guarded_group`]. Reading it never authorizes a raw PGID signal.
+/// Write a group line without a guardian anchor for tests. Such a line is
+/// never signalled.
 #[cfg(test)]
 pub(crate) fn append_group(work_dir: &Path, stage_id: &str, job_id: &str, pgid: u32) -> Result<()> {
     let rel = job_rel(stage_id, job_id)?.join(GROUPS_FILE);
@@ -248,28 +247,6 @@ pub fn load_groups(work_dir: &Path, stage_id: &str, job_id: &str) -> Result<Vec<
         .filter_map(|line| line.split_whitespace().next()?.parse::<u32>().ok())
         .filter(|pgid| *pgid > 1)
         .collect())
-}
-
-/// Legacy identifiers cannot establish which processes still belong to a job.
-/// Keep them as unresolved evidence rather than quietly pruning their records.
-pub(crate) fn load_uncontrolled_groups(
-    work_dir: &Path,
-    stage_id: &str,
-    job_id: &str,
-) -> Result<Vec<u32>> {
-    let job = job_rel(stage_id, job_id)?;
-    let Some(bytes) = read_in(work_dir, &job.join(GROUPS_FILE), GROUPS_MAX_BYTES)? else {
-        return Ok(Vec::new());
-    };
-    let mut groups: Vec<_> = String::from_utf8_lossy(&bytes)
-        .lines()
-        .filter(|line| parse_anchor(work_dir, &job, line).is_none())
-        .filter_map(|line| line.split_whitespace().next()?.parse::<u32>().ok())
-        .filter(|pgid| *pgid > 1)
-        .collect();
-    groups.sort_unstable();
-    groups.dedup();
-    Ok(groups)
 }
 
 pub(crate) fn load_group_anchors(

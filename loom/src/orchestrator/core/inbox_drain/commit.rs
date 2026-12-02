@@ -108,11 +108,9 @@ fn prepare(site: &CommitSite<'_>) -> Result<Prepared, String> {
         SessionType::Stage => prepare_stage(site),
         SessionType::Knowledge => prepare_knowledge(site),
         SessionType::Merge => prepare_merge(site),
-        other @ (SessionType::Contract | SessionType::Adjudication | SessionType::BaseConflict) => {
-            Err(format!(
-                "a {other} session may not relay a 'commit' request"
-            ))
-        }
+        other @ (SessionType::Contract | SessionType::Adjudication) => Err(format!(
+            "a {other} session may not relay a 'commit' request"
+        )),
     }
 }
 

@@ -25,9 +25,9 @@ fn sync_with_mixed_read_denies() -> (usize, Value) {
         "permissions": {
             "allow": ["Read(src/**)"],
             "deny": [
-                "Read(../.work/admin.token)",
+                "Read(../.loom/work/admin.token)",
                 "Read(.loom/work/user.token)",
-                "Read(//home/x/src/*/.work/admin.token)",
+                "Read(//home/x/src/*/.loom/work/admin.token)",
                 "Read(../doc/**)",
                 "Read(secrets/**)"
             ]

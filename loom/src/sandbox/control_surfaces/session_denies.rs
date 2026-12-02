@@ -28,8 +28,7 @@ const PLUGINS_DIR: &str = ".claude/plugins";
 pub(crate) struct DenyInputs<'a> {
     /// The canonical repository root.
     pub repo_root: &'a Path,
-    /// The canonical state root. A `.work` directly under the repository root
-    /// is the legacy layout, whose `.work` spellings are denied too.
+    /// The canonical state root (`<repo>/.loom/work`).
     pub state_root: &'a Path,
     /// The stage worktree the session runs in; `None` when it runs in the
     /// checkout.
@@ -58,8 +57,8 @@ pub(crate) struct SessionDenies {
     pub edit: Vec<String>,
 }
 
-/// The capsule's write denies: the state root (`.loom`, and `.work` on the
-/// legacy layout), every section 11 control surface, the git administrative
+/// The capsule's write denies: the state root (`.loom`), every section 11
+/// control surface, the git administrative
 /// directories of the worktrees that exist now
 /// ([`deny_worktree_admin_dirs`]), and by location the worktree's own
 /// `.loom` and `.claude`, or from the checkout its `.worktrees` and
@@ -80,10 +79,6 @@ pub(crate) fn session_denies(inputs: &DenyInputs<'_>) -> Result<SessionDenies> {
     // globs, so no literal path can cover future `*/*/tasks` directories alone.
     denies.absolute(&repo.join(".loom"), true)?;
     denies.relative(".loom");
-    if inputs.state_root == repo.join(".work") {
-        denies.absolute(inputs.state_root, true)?;
-        denies.relative(".work");
-    }
     for surface in home_surfaces() {
         denies.home(&surface);
     }

@@ -170,13 +170,13 @@ fn check_4_refuses_a_hook_tool_that_resolves_under_a_writable_root() {
 /// knowledge-stage writers left them.
 const LOOM_WRITTEN_KEYS: [&str; 12] = [
     "Read(.loom/work/config.toml)",
-    "Read(.work/signals/**)",
+    "Read(.loom/work/signals/**)",
     "Read(../.loom/work/memory/**)",
     "Read(//repo/.loom/work/handoffs/**)",
     "Read(//home/you/src/*/.loom/work/disputes/**)",
     "Edit(.loom/work/handoffs/**)",
     "Edit(//repo/.loom/work/handoffs/**)",
-    "Write(.work/handoffs/**)",
+    "Write(.loom/work/handoffs/**)",
     "Read(//repo/doc/plans/**)",
     "Edit(loom/target)",
     "Edit(//srv/out)",

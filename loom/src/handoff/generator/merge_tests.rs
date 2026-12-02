@@ -6,8 +6,8 @@ use tempfile::TempDir;
 use super::{merge_session_handoff, HandoffContent, MergeOutcome};
 use crate::handoff::completion::attestation_key;
 use crate::handoff::schema::{
-    CompletionAttemptEvidence, CompletionCheckpoint, CompletionPhase, CriterionResult,
-    HandoffOrigin, HandoffV2, ParsedHandoff, VerificationCheckpoint, COMPLETION_EVIDENCE_VERSION,
+    parse_handoff_document, CompletionAttemptEvidence, CompletionCheckpoint, CompletionPhase,
+    CriterionResult, HandoffOrigin, HandoffV2, VerificationCheckpoint, COMPLETION_EVIDENCE_VERSION,
 };
 use crate::models::session::Session;
 use crate::models::stage::Stage;
@@ -85,7 +85,7 @@ fn completion_content(
 
 fn parse(path: &Path) -> HandoffV2 {
     let markdown = fs::read_to_string(path).unwrap();
-    ParsedHandoff::parse(&markdown).as_v2().unwrap().clone()
+    parse_handoff_document(&markdown).unwrap()
 }
 
 fn handoff_count(work_dir: &Path) -> usize {

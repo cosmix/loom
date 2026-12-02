@@ -130,19 +130,11 @@ fn phase_for_work_phases_follow_the_session_and_retry_count() {
         Some(Phase::Adjudication)
     );
     assert_eq!(executing(SessionType::Merge, 0), Some(Phase::Waiting));
-    assert_eq!(
-        executing(SessionType::BaseConflict, 0),
-        Some(Phase::Waiting)
-    );
 }
 
 #[test]
 fn phase_for_merge_sessions_and_missing_sessions_add_no_first_span() {
-    for kind in [
-        None,
-        Some(SessionType::Merge),
-        Some(SessionType::BaseConflict),
-    ] {
+    for kind in [None, Some(SessionType::Merge)] {
         assert_eq!(phase_for(StageStatus::Executing, kind, 0, false), None);
         assert_eq!(
             phase_for(StageStatus::Executing, kind, 0, true),

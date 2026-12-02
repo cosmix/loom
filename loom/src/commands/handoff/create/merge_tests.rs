@@ -1,4 +1,5 @@
 use super::*;
+use crate::handoff::parse_handoff_document;
 use serial_test::serial;
 
 struct DirectFixture {
@@ -64,9 +65,6 @@ fn ceiling_after_equal_session_end_writes_an_agent_ceiling_artifact() {
     let path = fixture
         .work_dir
         .join("handoffs/ceiling-after-end-handoff-002.md");
-    let parsed = crate::handoff::ParsedHandoff::parse(&std::fs::read_to_string(path).unwrap());
-    assert_eq!(
-        parsed.as_v2().unwrap().origin,
-        Some(HandoffOrigin::AgentCeiling)
-    );
+    let parsed = parse_handoff_document(&std::fs::read_to_string(path).unwrap());
+    assert_eq!(parsed.unwrap().origin, Some(HandoffOrigin::AgentCeiling));
 }

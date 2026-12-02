@@ -119,9 +119,9 @@ pub fn remove_tui_marker() {
 ///
 /// Call this early in main() before dispatching any command.
 pub fn recover_terminal_if_needed() {
-    // Resolved rather than a hardcoded literal: the state root may be
-    // `.loom/work` (nested) or `.work` (legacy), and only `WorkDir` decides
-    // which — see `fs::work_dir::WorkDir::new`.
+    // Resolved rather than a hardcoded literal: `WorkDir` finds the
+    // `.loom/work` of the enclosing project from any subdirectory — see
+    // `fs::work_dir::WorkDir::new`.
     let Ok(work_dir) = crate::fs::work_dir::WorkDir::new(".") else {
         return;
     };

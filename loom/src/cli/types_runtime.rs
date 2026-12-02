@@ -65,10 +65,6 @@ pub struct CompletionsArgs {
     /// Install completions to the appropriate system location
     #[arg(long)]
     pub install: bool,
-
-    /// Check for outdated completions and show migration instructions
-    #[arg(long)]
-    pub migrate: bool,
 }
 
 #[cfg(test)]

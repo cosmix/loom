@@ -34,10 +34,9 @@ impl ExecutionSite {
     }
 
     pub(super) fn resolve(work_dir: &Path, stage: &Stage) -> Self {
-        // The hop count from the state root to the repo root is layout-dependent
-        // (two for `.loom/work`, one for a legacy `.work`) and lives in exactly
-        // one place: `WorkDir::project_root`. A bare `parent()` here would be
-        // right for one layout and wrong for the other.
+        // The hop count from the state root to the repo root (two for
+        // `.loom/work`) lives in exactly one place: `WorkDir::project_root`.
+        // A bare `parent()` here would name `<repo>/.loom`.
         let repo_root = WorkDir::new(work_dir)
             .ok()
             .and_then(|wd| wd.project_root().map(Path::to_path_buf))

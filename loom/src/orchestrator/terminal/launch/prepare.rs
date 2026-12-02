@@ -41,7 +41,6 @@ fn remote_control_session_name(kind: SessionType, stage: &Stage) -> String {
     match kind {
         SessionType::Stage => base.to_string(),
         SessionType::Merge => format!("Merge: {base}"),
-        SessionType::BaseConflict => format!("Base conflict: {base}"),
         SessionType::Knowledge => format!("Knowledge: {base}"),
         SessionType::Adjudication => format!("Adjudication: {base}"),
         SessionType::Contract => format!("Contract: {base}"),
@@ -100,7 +99,7 @@ fn resolve_prompt_cache_split_prefix_file(work_dir: &Path, stage: &Stage) -> Opt
 /// Model and reasoning effort POLICY per session kind (kept explicit, not
 /// buried in the spawn).
 ///
-/// * Merge and base-conflict resolution always run on the strongest model at
+/// * Merge resolution always runs on the strongest model at
 ///   high reasoning effort, regardless of the originating stage's settings.
 /// * Adjudication judges a criterion the stage's own agent could not satisfy,
 ///   and running it on the disputing stage's model would let a plan pick its
@@ -117,7 +116,7 @@ fn resolve_prompt_cache_split_prefix_file(work_dir: &Path, stage: &Stage) -> Opt
 ///   `~/.loom/config.toml`'s `[models]`, then the stage type's built-in.
 fn model_and_effort(kind: SessionType, stage: &Stage, work_dir: &Path) -> (String, String) {
     match kind {
-        SessionType::Merge | SessionType::BaseConflict => ("opus".to_string(), "high".to_string()),
+        SessionType::Merge => ("opus".to_string(), "high".to_string()),
         SessionType::Adjudication => (
             crate::orchestrator::adjudication::resolve_model(work_dir),
             "high".to_string(),
@@ -165,12 +164,6 @@ fn initial_prompt(kind: SessionType, stage: &Stage, signal_path: &Path) -> Strin
             "Read the merge signal file at {signal_path_str} and resolve the merge conflicts. \
              This file contains the conflicting files, merge context, and resolution instructions."
         ),
-        SessionType::BaseConflict => format!(
-            "Read the base conflict signal file at {signal_path_str} and resolve the merge conflicts. \
-             This file contains the conflicting files from merging dependency branches, \
-             and instructions for resolution. After resolving, tell the user to run `loom retry {}`.",
-            stage.id
-        ),
         SessionType::Knowledge => format!(
             "Read the signal file at {signal_path_str} and execute the assigned knowledge gathering work. \
              This file contains your assignment, tasks, acceptance criteria, \
@@ -213,8 +206,7 @@ fn initial_prompt(kind: SessionType, stage: &Stage, signal_path: &Path) -> Strin
 /// gate diffs only the stage branch against the merge base
 /// (`control_path_violation`), so a target branch that changed a control path
 /// still reaches a resolver, whose `git merge` then fails read-only; it gives
-/// up through `loom stage block`. Base conflict sessions are not spawned by
-/// any flow, so only `Merge` is relaxed.
+/// up through `loom stage block`.
 fn session_sandbox(work_dir: &Path, stage: &Stage, kind: SessionType) -> MergedSandboxConfig {
     let mut sandbox = crate::sandbox::stage_sandbox(work_dir, stage);
     if kind == SessionType::Merge {

@@ -8,8 +8,8 @@ use super::formatter::format_handoff_markdown;
 use super::numbering::{find_latest_handoff, get_next_handoff_number};
 use super::{ensure_handoff, generate_handoff};
 use crate::handoff::{
-    CompletionAttemptEvidence, CompletionBlocker, CompletionCheckpoint, CompletionPhase,
-    CriterionResult, HandoffOrigin, NonceObservation, ParsedHandoff, VerificationCheckpoint,
+    parse_handoff_document, CompletionAttemptEvidence, CompletionBlocker, CompletionCheckpoint,
+    CompletionPhase, CriterionResult, HandoffOrigin, NonceObservation, VerificationCheckpoint,
     COMPLETION_EVIDENCE_VERSION,
 };
 use crate::models::session::Session;
@@ -50,8 +50,7 @@ fn completion_checkpoint_round_trips_without_leaking_command_into_summary() {
         .with_origin(HandoffOrigin::CompletionEvidence)
         .with_completion_checkpoint(Some(checkpoint.clone()));
     let markdown = format_handoff_markdown(&content).unwrap();
-    let parsed = ParsedHandoff::parse(&markdown);
-    let handoff = parsed.as_v2().unwrap();
+    let handoff = parse_handoff_document(&markdown).unwrap();
     let section = markdown
         .split("## Completion Checkpoint")
         .nth(1)
@@ -90,8 +89,8 @@ fn formatter_round_trips_embedded_delimiters_and_checkpoint_attestations() {
         }));
     let markdown = format_handoff_markdown(&content).unwrap();
     assert!(markdown.contains("stage description before---after"));
-    let parsed = ParsedHandoff::parse(&markdown);
-    assert_eq!(parsed.as_v2(), Some(&content.to_v2()));
+    let parsed = parse_handoff_document(&markdown);
+    assert_eq!(parsed, Some(content.to_v2()));
 }
 
 fn completion_checkpoint_fixture(exact_command: &str) -> (CompletionCheckpoint, CompletionBlocker) {
@@ -343,7 +342,7 @@ fn concurrent_generators_allocate_distinct_atomic_handoffs() {
     assert_eq!(paths.len(), 8);
     for path in paths {
         let content = fs::read_to_string(path).unwrap();
-        assert!(crate::handoff::ParsedHandoff::parse(&content).is_v2());
+        assert!(parse_handoff_document(&content).is_some());
     }
 }
 

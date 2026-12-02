@@ -112,7 +112,7 @@ fn load(root: &Path, state: &Path) -> Result<(PathBuf, PathBuf)> {
     Ok((identity.git_dir.verify()?, identity.common_dir.verify()?))
 }
 
-/// Require an existing anchor before startup, including on legacy runs.
+/// Require an existing anchor before startup.
 pub(crate) fn require_main_identity(root: &Path) -> Result<()> {
     let state = WorkDir::new(root)?;
     require_main_identity_at(root, state.root())
@@ -122,22 +122,18 @@ pub(crate) fn require_main_identity_at(root: &Path, state: &Path) -> Result<()> 
     load(root, state).map(|_| ())
 }
 
-/// The state directory that exists for `root`, in either layout, `None` when
-/// there is none. Existence alone does not mean `loom init` ran
+/// The state directory that exists for `root`, `None` when there is none. Existence alone does not mean `loom init` ran
 /// ([`initialized_state_of`]).
 pub(super) fn state_dir_of(root: &Path) -> Result<Option<PathBuf>> {
     let state = WorkDir::new(root)?;
     if state.root().exists() {
         Ok(Some(state.root().to_path_buf()))
-    } else if root.join(".work").exists() {
-        Ok(Some(root.join(".work")))
     } else {
         Ok(None)
     }
 }
 
-/// The state directory, in either layout, that `loom init` or an orchestration
-/// made: one holding a checkout identity, a plan config, or a stage or session
+/// The state directory that `loom init` or an orchestration made: one holding a checkout identity, a plan config, or a stage or session
 /// file. A state directory holding only what read-only commands and hooks
 /// create (`context/`, `memory/`, `telemetry/`) marks nothing, so `loom map`
 /// and `loom knowledge` work in a repository that was never initialized.
@@ -149,7 +145,7 @@ pub(super) fn state_dir_of(root: &Path) -> Result<Option<PathBuf>> {
 fn initialized_state_of(root: &Path) -> Result<Option<PathBuf>> {
     let own = root.join(".loom/work");
     let nested = WorkDir::new(root)?.root().to_path_buf();
-    Ok([own, nested, root.join(".work")]
+    Ok([own, nested]
         .into_iter()
         .find(|state| main_identity_exists(state) || holds_orchestration_state(state)))
 }

@@ -42,6 +42,14 @@ fn fixture(tmp: &tempfile::TempDir) -> (std::path::PathBuf, std::path::PathBuf) 
 }
 
 #[test]
+fn draft_location_uses_scratch_for_the_requested_dispute() {
+    let location = draft_location(7);
+
+    assert!(location.contains("`$LOOM_SCRATCH_DIR/verdict-7.json`, the only place"));
+    assert!(location.contains("`printf '%s\\n' \"${LOOM_SCRATCH_DIR:-}\"`"));
+}
+
+#[test]
 fn build_includes_stage_and_criterion() {
     let tmp = tempfile::tempdir().unwrap();
     let (plan, work) = fixture(&tmp);
@@ -61,8 +69,7 @@ fn build_tells_the_session_how_to_record_the_verdict() {
     let (plan, work) = fixture(&tmp);
     let stage = stage_with_criteria(vec!["cargo test"]);
     let p = build(&plan, &stage, &dispute(0), &work);
-    let draft = work.join("disputes/demo/1/verdict.json");
-    assert!(p.instructions.contains(&draft.display().to_string()));
+    assert!(p.instructions.contains("$LOOM_SCRATCH_DIR/verdict-1.json"));
     assert!(p
         .instructions
         .contains("loom stage adjudicate --stage demo --dispute 1 --verdict-file"));

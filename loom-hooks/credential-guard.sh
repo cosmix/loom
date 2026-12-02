@@ -21,7 +21,7 @@
 # Three rules, in order:
 #   (a) hardcoded: capability tokens and `completion-attestation.key` directly
 #       under a state root
-#       (`.loom/work`, or legacy `.work`). Hardcoded so a missing, renamed or
+#       (`.loom/work`). Hardcoded so a missing, renamed or
 #       hand-edited settings file can never let an orchestrator secret through.
 #   (b) hardcoded, loom sessions only: the saved terminal histories under a
 #       state root's `terminal-history/`, and a Grep or Glob that would walk into
@@ -60,8 +60,7 @@ PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$PWD}"
 # two are the only callers, they differ in leaf handling (that guard REFUSES a
 # symlink leaf, this one must FOLLOW it), and a helper with one other caller
 # earns nothing. Resolve the deepest existing ancestor and re-append the
-# missing remainder, so a worktree's `.loom/work/admin.token` (or legacy
-# `.work/admin.token`) resolves THROUGH the state-root symlink to the main
+# missing remainder, so a worktree's `.loom/work/admin.token` resolves THROUGH the state-root symlink to the main
 # repo's real file - which is the whole point of rule (a).
 
 canonical_existing() {
@@ -282,7 +281,7 @@ TARGET_PARENT="${TARGET%/*}"
 case "$TARGET_BASE" in
 admin.token | user.token | completion-attestation.key)
 	case "$TARGET_PARENT" in
-	*/.work | */.loom/work)
+	*/.loom/work)
 		block_target "$RAW_TARGET" "$TARGET" \
 			"orchestrator secrets are never readable by a session"
 		exit 2
@@ -307,14 +306,13 @@ in_loom_session() {
 # TARGET is fully resolved, so the worktree's `.loom/work` symlink has already
 # become the real state root. WORK_ROOT is that same real path as the session's
 # LOOM_WORK_DIR names it, which carries no `.loom/work` component when the state
-# root itself is a symlink; it is compared next to the two spellings.
+# root itself is a symlink; it is compared next to the `.loom/work` spelling.
 WORK_ROOT=""
 
 # history_target - Return 0 when TARGET is the history directory or lies under it.
 history_target() {
 	case "$TARGET" in
-	*/.loom/work/terminal-history | */.loom/work/terminal-history/* | \
-		*/.work/terminal-history | */.work/terminal-history/*)
+	*/.loom/work/terminal-history | */.loom/work/terminal-history/*)
 		return 0
 		;;
 	esac
@@ -325,7 +323,7 @@ history_target() {
 # state_root_target - Return 0 when TARGET is the state root directory itself.
 state_root_target() {
 	case "$TARGET" in
-	*/.loom/work | */.work) return 0 ;;
+	*/.loom/work) return 0 ;;
 	esac
 	[[ -n "$WORK_ROOT" && "$TARGET" == "$WORK_ROOT" ]]
 }

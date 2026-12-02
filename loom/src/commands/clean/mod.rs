@@ -40,7 +40,7 @@ struct CleanStats {
 /// * `all` - Remove all loom resources
 /// * `worktrees` - Remove only worktrees
 /// * `sessions` - Kill only sessions
-/// * `state` - Remove only the `.loom/work/` (or legacy `.work/`) state directory
+/// * `state` - Remove only the `.loom/work/` state directory
 ///
 /// Bare `loom clean` (no flags) is intentionally NON-destructive: it only
 /// prunes stale git worktree references and prints help. The destructive path
@@ -213,7 +213,7 @@ fn print_base_graph_section(repo_root: &Path) {
     }
 }
 
-/// Remove the state directory (`.loom/work/`, or a pre-move `.work/`)
+/// Remove the state directory (`.loom/work/`)
 ///
 /// A single recursive remove of the state root only — never `.loom/` itself,
 /// which would also take out the (expensive to rebuild) `.loom/cache/` and the
@@ -332,7 +332,7 @@ mod tests {
     fn test_clean_state_directory_when_exists() {
         let temp_dir = TempDir::new().unwrap();
         // No config.toml anywhere under `temp_dir`, so `WorkDir::new` resolves to the
-        // nested fallback root regardless of layout — create the directory there.
+        // `.loom/work` fallback root — create the directory there.
         let work_dir = temp_dir.path().join(".loom").join("work");
         fs::create_dir_all(work_dir.join("memory")).unwrap();
         fs::write(work_dir.join("test.txt"), "test").unwrap();

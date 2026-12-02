@@ -109,7 +109,7 @@ pub(crate) use requeue::{hand_back_held_stage, is_held_for_completion, is_verdic
 pub(crate) use scan::dispute_ids;
 pub use session::{
     attempt_count, persist_verdict, read_request, resolve_model, scratch_verdict_draft,
-    scratch_verdict_file_name, verdict_draft_file, AdjudicationJob, DEFAULT_ADJUDICATION_MODEL,
+    scratch_verdict_file_name, AdjudicationJob, DEFAULT_ADJUDICATION_MODEL,
     MAX_ADJUDICATION_ATTEMPTS,
 };
 
@@ -224,7 +224,7 @@ impl AdjudicatorRegistry {
             escalations.push(Escalation::evidence_cap(stage_id));
             return Ok(None);
         }
-        if !self.claim_session_slot(work_dir, stage_id, dispute_id, escalations)? {
+        if !session::claim_session_slot(work_dir, stage_id, dispute_id, escalations)? {
             return Ok(None);
         }
 
@@ -233,45 +233,6 @@ impl AdjudicatorRegistry {
             request,
             plan_path: resolve_plan_path(work_dir).unwrap_or_else(|| PathBuf::from("PLAN.md")),
         }))
-    }
-}
-
-impl AdjudicatorRegistry {
-    /// Whether a new adjudication session may be started for this dispute,
-    /// spending one of its attempts if so.
-    ///
-    /// `false` means either that a session is already judging the stage — the
-    /// reason not to start a second one, and one that holds across daemon
-    /// restarts because it is answered from the session record — or that the
-    /// dispute has used its budget, in which case an escalation is pushed onto
-    /// `escalations` so the stage does not wait on a session that will never
-    /// come.
-    fn claim_session_slot(
-        &self,
-        work_dir: &Path,
-        stage_id: &str,
-        dispute_id: u32,
-        escalations: &mut Vec<Escalation>,
-    ) -> Result<bool> {
-        match session::live_adjudication_session(work_dir, stage_id) {
-            Ok(Some(session_id)) => {
-                tracing::debug!(target: "loom::adjudication", stage = %stage_id, session = %session_id, "adjudication session already live");
-                return Ok(false);
-            }
-            Ok(None) => {}
-            Err(error) => {
-                tracing::warn!(target: "loom::adjudication", stage = %stage_id, %error,
-                    "Session ownership is uncertain; deferring adjudication spawn");
-                return Ok(false);
-            }
-        }
-        let attempts = session::checked_attempt_count(work_dir, stage_id, dispute_id)?;
-        if attempts >= MAX_ADJUDICATION_ATTEMPTS {
-            escalations.push(Escalation::attempt_cap(stage_id, dispute_id, attempts));
-            return Ok(false);
-        }
-        session::record_attempt(work_dir, stage_id, dispute_id)?;
-        Ok(true)
     }
 }
 

@@ -1,7 +1,7 @@
 //! Relay path for `loom stage block` (`doc/plans/PLAN-loom-state-confinement.md`
 //! section 5): in Relay mode neither the daemon socket nor the worktree spool
 //! is tried — the request is handed to the relay hook instead. Also carries
-//! the unchanged socket-then-spool body for Legacy and Operator mode, so
+//! the unchanged socket-then-spool body for NoScratch and Operator mode, so
 //! `state.rs`'s public `block` stays a thin entry point.
 
 use anyhow::{Context, Result};
@@ -13,7 +13,7 @@ use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
 use crate::relay::RequestKind;
 
 /// Dispatch `loom stage block` by mode. Relay mode hands the request to the
-/// relay hook; Legacy and Operator mode keep today's daemon-socket-then-spool
+/// relay hook; NoScratch and Operator mode keep today's daemon-socket-then-spool
 /// path unchanged.
 pub(super) fn block_with_mode(
     stage_id: String,

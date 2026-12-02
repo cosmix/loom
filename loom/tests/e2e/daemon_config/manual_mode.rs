@@ -57,7 +57,6 @@ fn test_orchestrator_with_manual_mode() {
         repo_root: repo_root.to_path_buf(),
         auto_merge: false,
         enable_skill_routing: false,
-        max_skill_recommendations: 5,
         ..Default::default()
     };
 

@@ -6,8 +6,7 @@
 //!
 //! Knowledge is tiered: a generated `INDEX.md` (tier 0) points at the seven
 //! curated summary files (tier 1), which link to per-category topic files
-//! (tier 2, e.g. `architecture/merge-flow.md`). Directories created before the
-//! hierarchy existed stay flat and keep working — see [`types::KnowledgeLayout`].
+//! (tier 2, e.g. `architecture/merge-flow.md`).
 
 pub mod catalog;
 pub mod chunker;
@@ -30,4 +29,4 @@ mod tests;
 pub use dir::KnowledgeDir;
 pub use index::TopicEntry;
 pub use splice::SectionOutcome;
-pub use types::{KnowledgeFile, KnowledgeLayout, KnowledgeTarget, INDEX_FILENAME};
+pub use types::{KnowledgeFile, KnowledgeTarget, INDEX_FILENAME};

@@ -2,7 +2,6 @@ mod daemon_line;
 pub mod data;
 mod diagnostics;
 mod display;
-pub mod merge_status;
 pub mod render;
 pub mod ui;
 mod validation;

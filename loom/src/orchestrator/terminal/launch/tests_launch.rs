@@ -162,15 +162,6 @@ fn remote_control_session_name_merge_is_prefixed() {
 }
 
 #[test]
-fn remote_control_session_name_base_conflict_is_prefixed() {
-    let stage = stage_named("my-stage", "My Stage");
-    assert_eq!(
-        remote_control_session_name(SessionType::BaseConflict, &stage),
-        "Base conflict: My Stage"
-    );
-}
-
-#[test]
 fn remote_control_session_name_knowledge_is_prefixed() {
     let stage = stage_named("my-stage", "My Stage");
     assert_eq!(

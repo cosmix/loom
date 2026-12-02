@@ -166,35 +166,6 @@ fn a_recordless_contract_agent_is_found_by_its_tracking_key() {
     assert_eq!(evidence[0].session_type, SessionType::Contract);
 }
 
-#[test]
-fn ambiguous_legacy_tracking_key_is_never_adopted() {
-    for contract_stage in ["auth", "z-auth"] {
-        let temp = work_dir();
-        let work = temp.path();
-        let stage_alias = format!("contract-{contract_stage}");
-        stage_at(work, contract_stage, StageStatus::Executing);
-        stage_at(work, &stage_alias, StageStatus::Executing);
-        let mut orphan = Session::new_contract(contract_stage);
-        orphan.status = SessionStatus::Running;
-        orphan.tracking_key = Session::legacy_tracking_key(contract_stage, SessionType::Contract);
-        std::fs::create_dir_all(work.join("pids")).unwrap();
-        std::fs::write(
-            work.join("pids")
-                .join(format!("{}-{}.pid", orphan.tracking_key, orphan.id)),
-            format!("{}\n", std::process::id()),
-        )
-        .unwrap();
-        assert!(orphan_evidence(work).is_empty());
-
-        let current = Session::new_contract(contract_stage);
-        spawn_a_live_agent(work, &current);
-        let evidence = orphan_evidence(work);
-        assert_eq!(evidence.len(), 1);
-        assert_eq!(evidence[0].stage_id, contract_stage);
-        assert_eq!(evidence[0].session_type, SessionType::Contract);
-    }
-}
-
 /// Two executing stages whose pairs (`stage`, Contract) and
 /// (`contract-<stage>`, Stage) were one legacy key. The pid file belongs to the
 /// `contract-<stage>` stage's own session; the other stage sorts first for
@@ -219,26 +190,6 @@ fn a_stage_session_aliasing_another_stages_contract_keeps_its_owner() {
         assert_eq!(evidence[0].session_type, SessionType::Stage);
         assert_eq!(evidence[0].tracking_key, orphan.tracking_key);
     }
-}
-
-#[test]
-fn an_unambiguous_legacy_stage_pid_is_still_adopted() {
-    let temp = work_dir();
-    let work = temp.path();
-    stage_at(work, "alpha", StageStatus::Executing);
-    let mut orphan = session_for("alpha", SessionStatus::Running);
-    orphan.tracking_key = "loom-alpha".to_string();
-    std::fs::create_dir_all(work.join("pids")).unwrap();
-    std::fs::write(
-        work.join("pids")
-            .join(format!("{}-{}.pid", orphan.tracking_key, orphan.id)),
-        format!("{}\n", std::process::id()),
-    )
-    .unwrap();
-    let evidence = orphan_evidence(work);
-    assert_eq!(evidence.len(), 1);
-    assert_eq!(evidence[0].tracking_key, orphan.tracking_key);
-    assert_eq!(evidence[0].session_type, SessionType::Stage);
 }
 
 #[test]

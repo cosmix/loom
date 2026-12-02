@@ -114,12 +114,11 @@ fn loom_permission_constants_never_grant_a_handoff_edit_rule() {
         ("LOOM_PERMISSIONS", LOOM_PERMISSIONS),
         ("LOOM_PERMISSIONS_WORKTREE", LOOM_PERMISSIONS_WORKTREE),
     ] {
-        for handoff_edit in ["Edit(.loom/work/handoffs/**)", "Edit(.work/handoffs/**)"] {
-            assert!(
-                !perms.contains(&handoff_edit),
-                "{name} must not grant {handoff_edit}"
-            );
-        }
+        let handoff_edit = "Edit(.loom/work/handoffs/**)";
+        assert!(
+            !perms.contains(&handoff_edit),
+            "{name} must not grant {handoff_edit}"
+        );
     }
 }
 

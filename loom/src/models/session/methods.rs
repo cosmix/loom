@@ -86,18 +86,6 @@ impl Session {
         format!("loom-v2-{kind}-{stage_id}")
     }
 
-    /// Key used by sessions created before tuple encoding was introduced.
-    pub(crate) fn legacy_tracking_key(stage_id: &str, kind: SessionType) -> String {
-        match kind {
-            SessionType::Stage => format!("loom-{stage_id}"),
-            SessionType::Merge => format!("loom-merge-{stage_id}"),
-            SessionType::BaseConflict => format!("loom-base-conflict-{stage_id}"),
-            SessionType::Knowledge => format!("loom-knowledge-{stage_id}"),
-            SessionType::Adjudication => format!("loom-adjudication-{stage_id}"),
-            SessionType::Contract => format!("loom-contract-{stage_id}"),
-        }
-    }
-
     /// Check if this is a merge resolution session
     pub fn is_merge_session(&self) -> bool {
         self.session_type == SessionType::Merge

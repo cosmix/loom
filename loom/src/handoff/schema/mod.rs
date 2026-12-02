@@ -16,6 +16,6 @@ pub use completion::{
     VerificationCheckpoint, COMPLETION_EVIDENCE_VERSION, MAX_COMMAND_LEN, MAX_CRITERIA,
     MAX_ENVIRONMENT_FACTS, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_NONCES, MAX_IDENTITY_LEN, MAX_TEXT_LEN,
 };
-pub use parsing::ParsedHandoff;
+pub use parsing::parse_handoff_document;
 pub use types::{CommitRef, CompletedTask, FileRef, KeyDecision};
 pub use v2::{HandoffOrigin, HandoffV2, HANDOFF_SCHEMA_VERSION};

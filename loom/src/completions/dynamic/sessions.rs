@@ -17,8 +17,8 @@ use super::stages::complete_stage_ids;
 ///
 /// List of matching session IDs
 pub fn complete_session_ids(cwd: &Path, prefix: &str) -> Result<Vec<String>> {
-    // Resolved rather than a hardcoded `.work`/`.loom/work` literal: only
-    // `WorkDir::new` decides which layout a given project uses.
+    // Resolved rather than a hardcoded `.loom/work` literal: `WorkDir::new`
+    // finds the enclosing project's state root from any subdirectory.
     let Ok(work_dir) = crate::fs::work_dir::WorkDir::new(cwd) else {
         return Ok(Vec::new());
     };

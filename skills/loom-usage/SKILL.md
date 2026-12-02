@@ -407,10 +407,10 @@ loom stage output get <dependency-stage-id> api_port
 
 ### During Knowledge-Bootstrap Stages
 
-Knowledge has a collapsed command surface: `loom knowledge sync` is the one user-facing verb. It rebuilds derived retrieval artifacts after knowledge-tree changes and performs the one-time flat-to-hierarchical upgrade. `loom knowledge context --query <text> [--budget-tokens N] [--scope knowledge|source|all]` is deterministic offline retrieval and the same entry point that builds every stage signal's Knowledge Brief. `loom knowledge update <target> [content]` appends; `loom knowledge replace-section <target> "<heading>" "<body>"` rewrites one section in place, and `loom knowledge delete-section <target> "<heading>"` removes one with its subsections; `<target>` is a tier-1 file name or `<category>/<slug>` for a tier-2 topic. `loom map --outline <PATH>`, `--find-all <SYMBOL>`, and `--impact <SYMBOL_OR_PATH>` are read-only views over the derived source graph. `INDEX.md` regenerates automatically on every knowledge write; there is no index command or final index step.
+Knowledge has a collapsed command surface: `loom knowledge sync` is the one user-facing verb. It rebuilds derived retrieval artifacts after knowledge-tree changes. `loom knowledge context --query <text> [--budget-tokens N] [--scope knowledge|source|all]` is deterministic offline retrieval and the same entry point that builds every stage signal's Knowledge Brief. `loom knowledge update <target> [content]` appends; `loom knowledge replace-section <target> "<heading>" "<body>"` rewrites one section in place, and `loom knowledge delete-section <target> "<heading>"` removes one with its subsections; `<target>` is a tier-1 file name or `<category>/<slug>` for a tier-2 topic. `loom map --outline <PATH>`, `--find-all <SYMBOL>`, and `--impact <SYMBOL_OR_PATH>` are read-only views over the derived source graph. `INDEX.md` regenerates automatically on every knowledge write; there is no index command or final index step.
 
 ```bash
-# Rebuild derived retrieval artifacts and upgrade a legacy flat tree if needed
+# Rebuild derived retrieval artifacts
 loom knowledge sync
 
 # Retrieve targeted, deterministic context (also used for every stage Knowledge Brief)

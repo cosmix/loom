@@ -154,10 +154,10 @@ fn loom_rejects_a_forbidden_staged_path_before_foreign_hook() {
         .output()
         .unwrap();
     assert!(init.status.success());
-    fs::create_dir_all(repo.path().join(".work")).unwrap();
-    fs::write(repo.path().join(".work/blocked"), "x").unwrap();
+    fs::create_dir_all(repo.path().join(".loom/work")).unwrap();
+    fs::write(repo.path().join(".loom/work/blocked"), "x").unwrap();
     let add = Command::new("git")
-        .args(["add", "-f", ".work/blocked"])
+        .args(["add", "-f", ".loom/work/blocked"])
         .current_dir(repo.path())
         .output()
         .unwrap();

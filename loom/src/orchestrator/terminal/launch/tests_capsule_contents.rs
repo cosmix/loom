@@ -11,12 +11,11 @@ use crate::sandbox::MergedSandboxConfig;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-const ALL_KINDS: [SessionType; 6] = [
+const ALL_KINDS: [SessionType; 5] = [
     SessionType::Stage,
     SessionType::Contract,
     SessionType::Knowledge,
     SessionType::Merge,
-    SessionType::BaseConflict,
     SessionType::Adjudication,
 ];
 
@@ -284,12 +283,8 @@ fn a_stage_capsule_registers_every_session_event_under_bin_bash() {
 }
 
 #[test]
-fn merge_base_conflict_and_adjudication_get_only_the_heartbeat_and_the_guards() {
-    for kind in [
-        SessionType::Merge,
-        SessionType::BaseConflict,
-        SessionType::Adjudication,
-    ] {
+fn merge_and_adjudication_get_only_the_heartbeat_and_the_guards() {
+    for kind in [SessionType::Merge, SessionType::Adjudication] {
         let settings = plain(kind);
         for (present, event, script) in [
             (true, "PostToolUse", "post-tool-use.sh"),

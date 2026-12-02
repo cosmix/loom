@@ -1,7 +1,7 @@
 //! Tests for `commands/knowledge/mod.rs`.
 
 use super::*;
-use crate::fs::knowledge::{KnowledgeFile, INDEX_FILENAME};
+use crate::fs::knowledge::KnowledgeFile;
 use serial_test::serial;
 use std::fs;
 use tempfile::TempDir;
@@ -10,13 +10,6 @@ pub(super) fn setup_test_env() -> (TempDir, std::path::PathBuf) {
     let temp_dir = TempDir::new().expect("Failed to create temp dir");
     let test_dir = temp_dir.path().to_path_buf();
     (temp_dir, test_dir)
-}
-
-/// Downgrade a just-initialized (hierarchical) knowledge dir to the flat
-/// legacy layout that pre-hierarchy projects have on disk.
-pub(super) fn make_legacy(test_dir: &std::path::Path) {
-    let index_path = test_dir.join("doc/loom/knowledge").join(INDEX_FILENAME);
-    fs::remove_file(&index_path).expect("Failed to remove INDEX.md to simulate a legacy dir");
 }
 
 #[test]
@@ -216,31 +209,6 @@ fn test_update_with_explicit_content() {
     assert!(content.contains("Explicit content"));
 
     std::env::set_current_dir(original_dir).expect("Failed to restore dir");
-}
-
-#[test]
-#[serial]
-fn test_sync_upgrades_legacy_dir() {
-    let (_temp_dir, test_dir) = setup_test_env();
-    let original_dir = std::env::current_dir().expect("Failed to get current dir");
-    std::env::set_current_dir(&test_dir).expect("Failed to change dir");
-
-    KnowledgeDir::new(".")
-        .initialize()
-        .expect("Failed to initialize knowledge");
-    make_legacy(&test_dir);
-
-    let result = sync::sync(false, false);
-    let index_path = test_dir.join("doc/loom/knowledge").join(INDEX_FILENAME);
-    let created = index_path.exists();
-
-    std::env::set_current_dir(original_dir).expect("Failed to restore dir");
-
-    assert!(result.is_ok(), "sync() failed: {result:?}");
-    assert!(
-        created,
-        "loom knowledge sync must create INDEX.md on a legacy dir"
-    );
 }
 
 #[test]

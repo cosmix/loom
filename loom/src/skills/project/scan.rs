@@ -10,7 +10,6 @@ const MAX_ENTRIES: usize = 20_000;
 const SKIP_DIRS: &[&str] = &[
     ".git",
     ".loom",
-    ".work",
     ".worktrees",
     "node_modules",
     "target",

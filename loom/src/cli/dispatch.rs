@@ -27,9 +27,6 @@ pub(super) use dispatch_admin::{print_minted_proof, resolve_completion_proof};
 /// `loom knowledge <subcommand>` dispatch.
 fn dispatch_knowledge(command: KnowledgeCommands) -> Result<()> {
     match command {
-        KnowledgeCommands::RecoverBaseline { stage, commit } => {
-            knowledge::recovery::recover_baseline(&stage, &commit)
-        }
         KnowledgeCommands::Update { file, content } => knowledge::update(file, content),
         KnowledgeCommands::ReplaceSection {
             file,
@@ -154,10 +151,6 @@ fn dispatch_request(command: RequestCommands) -> Result<()> {
 
 /// `loom completions` dispatch.
 fn dispatch_completions(args: CompletionsArgs) -> Result<()> {
-    if args.migrate {
-        return crate::completions::install::check_migration();
-    }
-
     if args.install {
         let shell = match args.shell {
             Some(s) => Shell::from_str(&s)?,

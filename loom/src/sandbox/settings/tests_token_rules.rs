@@ -34,7 +34,7 @@ fn token_denies_are_os_rules_only_never_project_relative_permission_rules() {
     let os_deny = settings["sandbox"]["filesystem"]["denyRead"]
         .as_array()
         .unwrap();
-    for relative in [".work/admin.token", ".loom/work/user.token"] {
+    for relative in [".loom/work/admin.token", ".loom/work/user.token"] {
         assert!(
             os_deny.iter().any(|value| value == relative),
             "the OS deny list must keep {relative}, got: {os_deny:?}"
@@ -63,11 +63,11 @@ fn generated_settings_carry_no_read_deny_rules() {
 
     let temp_dir = TempDir::new().unwrap();
     let base = temp_dir.path();
-    let work_dir = base.join(".work");
+    let work_dir = base.join(".loom").join("work");
     fs::create_dir_all(work_dir.join("signals")).unwrap();
     let worktree_path = base.join(".worktrees").join("my-stage");
-    fs::create_dir_all(&worktree_path).unwrap();
-    std::os::unix::fs::symlink(&work_dir, worktree_path.join(".work")).unwrap();
+    fs::create_dir_all(worktree_path.join(".loom")).unwrap();
+    std::os::unix::fs::symlink(&work_dir, worktree_path.join(".loom").join("work")).unwrap();
 
     for project_root in [base, worktree_path.as_path()] {
         let settings = build_settings_for(&default_config(), project_root, &json!({}));
@@ -85,7 +85,7 @@ fn generated_settings_carry_no_read_deny_rules() {
             .iter()
             .filter_map(|value| value.as_str())
             .collect();
-        for relative in [".work/admin.token", ".work/user.token"] {
+        for relative in [".loom/work/admin.token", ".loom/work/user.token"] {
             assert!(
                 os_deny.contains(&relative),
                 "{} lost the OS deny for {relative}, got: {os_deny:?}",

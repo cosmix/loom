@@ -266,9 +266,6 @@ fn print_cleanup_result(stage_id: &str, result: &CleanupResult) {
     if result.branch_deleted {
         actions.push("branch");
     }
-    if result.base_branch_deleted {
-        actions.push("base branch");
-    }
     if actions.is_empty() && result.warnings.is_empty() {
         println!("  {} {} (already clean)", "─".dimmed(), stage_id);
     } else if !actions.is_empty() {

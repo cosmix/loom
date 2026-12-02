@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-pub const DEVELOPER_INSTRUCTIONS: &str = "You are a loom implementation worker. Do not run git. Do not read or write any path under .loom or .work. Do not ask questions; if the brief is impossible, say why in your final answer and stop.";
+pub const DEVELOPER_INSTRUCTIONS: &str = "You are a loom implementation worker. Do not run git. Do not read or write any path under .loom. Do not ask questions; if the brief is impossible, say why in your final answer and stop.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServerReply {

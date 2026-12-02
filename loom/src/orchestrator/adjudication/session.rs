@@ -46,14 +46,41 @@ pub const MAX_ADJUDICATION_ATTEMPTS: u32 = 3;
 /// Per-dispute spawn counter, written by the daemon alongside `request.md`.
 const ATTEMPTS_FILENAME: &str = "attempts";
 
-/// The file an adjudication session writes its raw JSON verdict to before
-/// handing it to `loom stage adjudicate`.
+/// Whether a new adjudication session may be started for this dispute,
+/// spending one of its attempts if so.
 ///
-/// Deliberately NOT `verdict.md`: that record is written only by the guarded
-/// CLI path (see `commands/stage/adjudicate.rs`), which is what keeps the
-/// dispute directory's authority split intact. This is the session's draft,
-/// and it grants nothing on its own.
-const VERDICT_DRAFT_FILENAME: &str = "verdict.json";
+/// `false` means either that a session is already judging the stage — the
+/// reason not to start a second one, and one that holds across daemon
+/// restarts because it is answered from the session record — or that the
+/// dispute has used its budget, in which case an escalation is pushed onto
+/// `escalations` so the stage does not wait on a session that will never
+/// come.
+pub(super) fn claim_session_slot(
+    work_dir: &Path,
+    stage_id: &str,
+    dispute_id: u32,
+    escalations: &mut Vec<Escalation>,
+) -> Result<bool> {
+    match live_adjudication_session(work_dir, stage_id) {
+        Ok(Some(session_id)) => {
+            tracing::debug!(target: "loom::adjudication", stage = %stage_id, session = %session_id, "adjudication session already live");
+            return Ok(false);
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::warn!(target: "loom::adjudication", stage = %stage_id, %error,
+                "Session ownership is uncertain; deferring adjudication spawn");
+            return Ok(false);
+        }
+    }
+    let attempts = checked_attempt_count(work_dir, stage_id, dispute_id)?;
+    if attempts >= MAX_ADJUDICATION_ATTEMPTS {
+        escalations.push(Escalation::attempt_cap(stage_id, dispute_id, attempts));
+        return Ok(false);
+    }
+    record_attempt(work_dir, stage_id, dispute_id)?;
+    Ok(true)
+}
 
 /// One dispute the daemon should start an adjudication session for, with
 /// everything the signal needs already resolved.
@@ -180,20 +207,13 @@ fn judge_cwd(repo_root: &Path, stage: &Stage) -> PathBuf {
     }
 }
 
-/// Where an adjudication session started WITHOUT a scratch directory writes
-/// its JSON verdict (legacy sessions only; see [`scratch_verdict_draft`]).
-pub fn verdict_draft_file(work_dir: &Path, stage_id: &str, dispute_id: u32) -> PathBuf {
-    dispute_dir(&work_dir.join("disputes"), stage_id, dispute_id).join(VERDICT_DRAFT_FILENAME)
-}
-
 /// File name of a judge's draft inside its scratch directory.
 pub fn scratch_verdict_file_name(dispute_id: u32) -> String {
     format!("verdict-{dispute_id}.json")
 }
 
-/// Where an adjudication session started with a scratch directory writes its
-/// JSON verdict: `$LOOM_SCRATCH_DIR/verdict-<n>.json`, the only place its
-/// sandbox lets it write.
+/// Where an adjudication session writes its JSON verdict in its sandbox.
+/// The file is `$LOOM_SCRATCH_DIR/verdict-<n>.json`.
 pub fn scratch_verdict_draft(scratch_dir: &Path, dispute_id: u32) -> PathBuf {
     scratch_dir.join(scratch_verdict_file_name(dispute_id))
 }

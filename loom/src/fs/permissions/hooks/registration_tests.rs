@@ -172,21 +172,14 @@ fn a_project_level_claude_hooks_loom_script_is_the_users() {
     }
 }
 
-/// Loom's only registrations directly under `~/.claude/hooks/` were these
-/// three; a user's own script there can share any other shipped hook's name.
+/// A script directly under `~/.claude/hooks/` belongs to the user even when
+/// it shares a shipped hook's name.
 #[test]
-fn only_the_scripts_loom_once_installed_at_top_level_are_legacy_owned() {
-    for legacy in ["commit-guard.sh", "ask-user-pre.sh", "ask-user-post.sh"] {
-        for prefix in [
-            "~/.claude/hooks",
-            "$HOME/.claude/hooks",
-            "/home/op/.claude/hooks",
-        ] {
-            let command = format!("{prefix}/{legacy}");
-            assert!(is_loom_hook_in(&command, None, home()), "{command}");
-        }
-    }
+fn a_script_directly_under_claude_hooks_is_the_users() {
     for user_hook in [
+        "commit-guard.sh",
+        "ask-user-pre.sh",
+        "ask-user-post.sh",
         "session-start.sh",
         "post-tool-use.sh",
         "pre-compact.sh",
@@ -205,18 +198,18 @@ fn only_the_scripts_loom_once_installed_at_top_level_are_legacy_owned() {
 
 #[test]
 fn reconciliation_keeps_a_users_script_named_like_a_shipped_hook() {
-    let user = serde_json::json!({"command": "~/.claude/hooks/session-start.sh"});
+    let users = serde_json::json!([
+        {"command": "~/.claude/hooks/session-start.sh"},
+        {"command": "~/.claude/hooks/commit-guard.sh"}
+    ]);
     let mut settings = serde_json::json!({"hooks": {"SessionStart": [
-        {"matcher": "*", "hooks": [user.clone(), {"command": "~/.claude/hooks/commit-guard.sh"}]}
+        {"matcher": "*", "hooks": users.clone()}
     ]}});
     let object = settings.as_object_mut().unwrap();
 
     configure_loom_hooks_with_dir(object, "/installed/loom").unwrap();
 
-    assert_eq!(
-        settings["hooks"]["SessionStart"][0]["hooks"],
-        serde_json::json!([user])
-    );
+    assert_eq!(settings["hooks"]["SessionStart"][0]["hooks"], users);
 }
 
 /// A home directory with a space must register a command the shell runs as one
@@ -304,7 +297,10 @@ fn reconciliation_preserves_user_handlers_and_distinct_registrations() {
     assert_eq!(
         rules[0]["hooks"],
         serde_json::json!([
-        {"command":"/custom/check.sh"}, {"command":"~/.claude/hooks/custom.sh"}])
+            {"command":"/custom/check.sh"},
+            {"command":"~/.claude/hooks/commit-guard.sh"},
+            {"command":"~/.claude/hooks/custom.sh"}
+        ])
     );
     assert_eq!(rules[1]["matcher"], "Write");
     assert_eq!(rules[2]["hooks"][0]["command"], "/other/check.sh");

@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 STAGE_ID="build-api"
 PROJECT_ROOT="$TMP/repo"
 WORKTREE="$PROJECT_ROOT/.worktrees/$STAGE_ID"
-STAGES_DIR="$PROJECT_ROOT/.work/stages"
+STAGES_DIR="$PROJECT_ROOT/.loom/work/stages"
 mkdir -p "$WORKTREE" "$STAGES_DIR"
 
 write_stage_status() {

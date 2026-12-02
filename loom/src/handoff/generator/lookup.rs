@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use crate::fs::safe_read::{read_bounded, OverLimit};
 use crate::handoff::completion::{attestation_key, AttestationKey};
 use crate::handoff::schema::CompletionCheckpoint;
-use crate::handoff::{HandoffOrigin, HandoffV2, ParsedHandoff};
+use crate::handoff::{parse_handoff_document, HandoffOrigin, HandoffV2};
 
 use super::numbering::{find_latest_handoff, numbered_handoffs};
 const MAX_HANDOFF_BYTES: usize = 1024 * 1024;
@@ -160,11 +160,10 @@ fn find_handoff_where(
         let Some(content) = read_handoff_artifact(work_dir, &path)? else {
             continue;
         };
-        let parsed = ParsedHandoff::parse(&content);
-        let Some(handoff) = parsed.as_v2() else {
+        let Some(handoff) = parse_handoff_document(&content) else {
             continue;
         };
-        if matches(handoff) {
+        if matches(&handoff) {
             return Ok(Some(path));
         }
     }
@@ -180,15 +179,14 @@ pub(super) fn session_handoffs(
         let Some(content) = read_handoff_artifact(work_dir, &path)? else {
             continue;
         };
-        let parsed = ParsedHandoff::parse(&content);
-        let Some(handoff) = parsed.as_v2() else {
+        let Some(handoff) = parse_handoff_document(&content) else {
             continue;
         };
         if handoff.stage_id == stage_id
             && handoff.session_id == session_id
             && handoff.validate().is_ok()
         {
-            handoffs.push((path, handoff.clone()));
+            handoffs.push((path, handoff));
         }
     }
     Ok(handoffs)

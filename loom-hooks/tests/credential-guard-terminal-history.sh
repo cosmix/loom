@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # credential-guard.sh rule (b): a saved terminal history under a state root is
 # closed to the file tools in a loom session, reached directly or through a
-# worktree's state-root symlink, in both state-root spellings - and so is a Grep
+# worktree's state-root symlink - and so is a Grep
 # or Glob that would walk into the state root: rooted at it, rooted at the
 # directory holding it, or filtered by a glob while rooted above it (a glob that
 # matches a directory overrides .gitignore). A search of a state-root
@@ -16,20 +16,15 @@ TMPROOT=$(mktemp -d)
 trap 'rm -rf "$TMPROOT"' EXIT
 
 # A main repo whose state root holds a transcript, one handoff, and a sibling
-# directory sharing the history directory's name prefix. A second repo keeps the
-# legacy `.work` spelling. Each worktree reaches its state root the way loom lays
-# it out: a symlink to the main repo's.
+# directory sharing the history directory's name prefix. Each worktree reaches its
+# state root the way loom lays it out: a symlink to the main repo's.
 MAIN="$TMPROOT/main"
-LEGACY="$TMPROOT/legacy"
 WORKTREE="$MAIN/.worktrees/stage-b"
-LEGACY_WORKTREE="$LEGACY/.worktrees/stage-b"
 mkdir -p "$MAIN/.loom/work/terminal-history" "$MAIN/.loom/work/handoffs" \
 	"$MAIN/.loom/work/memory" "$MAIN/.loom/work/terminal-history-old" "$WORKTREE/.loom"
-mkdir -p "$LEGACY/.work/terminal-history" "$LEGACY_WORKTREE"
 printf 'stage A transcript\n' >"$MAIN/.loom/work/terminal-history/session-a.terminal"
 printf 'handoff\n' >"$MAIN/.loom/work/handoffs/stage-a.md"
 printf 'old\n' >"$MAIN/.loom/work/terminal-history-old/x.txt"
-printf 'legacy transcript\n' >"$LEGACY/.work/terminal-history/session-a.terminal"
 mkdir -p "$MAIN/src"
 ln -s "$MAIN/.loom/work" "$WORKTREE/.loom/work"
 # Links a stage could create inside its worktree to reach the state root, the
@@ -37,9 +32,8 @@ ln -s "$MAIN/.loom/work" "$WORKTREE/.loom/work"
 ln -s "$MAIN/.loom/work" "$WORKTREE/state-link"
 ln -s "$MAIN/.loom/work/terminal-history" "$WORKTREE/history-link"
 ln -s "$MAIN" "$WORKTREE/root-link"
-ln -s "$LEGACY/.work" "$LEGACY_WORKTREE/.work"
 
-# A third repo whose state root is itself a symlink to a directory outside it: the
+# A second repo whose state root is itself a symlink to a directory outside it: the
 # real directory has no `.loom/work` component, so only the session's
 # LOOM_WORK_DIR identifies it.
 SYMLINKED="$TMPROOT/symlinked"
@@ -50,7 +44,7 @@ mkdir -p "$EXTERNAL/terminal-history" "$EXTERNAL/memory" \
 printf 'symlinked transcript\n' >"$EXTERNAL/terminal-history/session-a.terminal"
 ln -s "$EXTERNAL" "$SYMLINKED/.loom/work"
 ln -s "$SYMLINKED/.loom/work" "$SYMLINKED_WORKTREE/.loom/work"
-for state in "$MAIN/.loom/work" "$LEGACY/.work" "$EXTERNAL"; do
+for state in "$MAIN/.loom/work" "$EXTERNAL"; do
 	mkdir -p "$state/capsules"
 	printf '{"sandbox":{"filesystem":{"denyRead":[]}}}\n' >"$state/capsules/session-b.settings.json"
 done
@@ -98,7 +92,6 @@ glob_pattern_path_payload() {
 }
 
 STAGE=(LOOM_SESSION_ID=session-b LOOM_STAGE_ID=stage-b "LOOM_WORK_DIR=$MAIN/.loom/work")
-LEGACY_STAGE=(LOOM_SESSION_ID=session-b LOOM_STAGE_ID=stage-b "LOOM_WORK_DIR=$LEGACY/.work")
 # LOOM_WORK_DIR as the real directory, and as the symlink that leads to it.
 SYMLINKED_REAL=(LOOM_SESSION_ID=session-b LOOM_STAGE_ID=stage-b "LOOM_WORK_DIR=$EXTERNAL")
 SYMLINKED_LINK=(LOOM_SESSION_ID=session-b LOOM_STAGE_ID=stage-b "LOOM_WORK_DIR=$SYMLINKED/.loom/work")
@@ -117,12 +110,6 @@ check "stage: Glob rooted in the history directory is blocked" \
 	2 "$WORKTREE" "$(search_payload Glob "$MAIN/.loom/work/terminal-history")" "${STAGE[@]}"
 check "stage: Edit of a transcript is blocked" \
 	2 "$WORKTREE" "$(file_payload Edit "$WORKTREE/.loom/work/terminal-history/session-a.terminal")" "${STAGE[@]}"
-check "stage: legacy .work, real path, is blocked" \
-	2 "$LEGACY_WORKTREE" "$(file_payload Read "$LEGACY/.work/terminal-history/session-a.terminal")" \
-	LOOM_SESSION_ID=session-b LOOM_STAGE_ID=stage-b "LOOM_WORK_DIR=$LEGACY/.work"
-check "stage: legacy .work, through the worktree symlink, is blocked" \
-	2 "$LEGACY_WORKTREE" "$(file_payload Read "$LEGACY_WORKTREE/.work/terminal-history/session-a.terminal")" \
-	LOOM_SESSION_ID=session-b LOOM_STAGE_ID=stage-b "LOOM_WORK_DIR=$LEGACY/.work"
 
 check "stage: Grep rooted at the state root is blocked" \
 	2 "$WORKTREE" "$(search_payload Grep "$MAIN/.loom/work")" "${STAGE[@]}"
@@ -136,10 +123,6 @@ check "stage: Glob rooted at the state root is blocked" \
 	2 "$WORKTREE" "$(search_payload Glob "$MAIN/.loom/work")" "${STAGE[@]}"
 check "stage: Glob rooted at the state root through the worktree symlink is blocked" \
 	2 "$WORKTREE" "$(search_payload Glob "$WORKTREE/.loom/work")" "${STAGE[@]}"
-check "stage: legacy .work, Grep rooted at the state root, is blocked" \
-	2 "$LEGACY_WORKTREE" "$(search_payload Grep "$LEGACY/.work")" "${LEGACY_STAGE[@]}"
-check "stage: legacy .work, Glob through the worktree symlink, is blocked" \
-	2 "$LEGACY_WORKTREE" "$(search_payload Glob "$LEGACY_WORKTREE/.work")" "${LEGACY_STAGE[@]}"
 check "stage: Grep rooted at a state-root subdirectory still runs" \
 	0 "$WORKTREE" "$(search_payload Grep "$WORKTREE/.loom/work/memory")" "${STAGE[@]}"
 check "stage: Glob rooted at a state-root subdirectory still runs" \
@@ -264,8 +247,6 @@ check "operator: Grep of a symlink to the history directory is allowed" \
 	0 "$WORKTREE" "$(search_payload Grep "$WORKTREE/history-link")"
 check "operator: Grep of the real state root of a symlinked layout with a glob is allowed" \
 	0 "$SYMLINKED" "$(grep_glob_payload "$TMPROOT" '*')"
-check "operator: legacy .work Read is allowed" \
-	0 "$LEGACY" "$(file_payload Read "$LEGACY/.work/terminal-history/session-a.terminal")"
 check "a stale stage id alone does not make a loom session" \
 	0 "$MAIN" "$(file_payload Read "$MAIN/.loom/work/terminal-history/session-a.terminal")" \
 	LOOM_STAGE_ID=stage-b

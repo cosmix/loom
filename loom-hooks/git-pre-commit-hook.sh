@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Git pre-commit hook: Block commits containing the state directory (legacy
-# .work or current .loom/work) or .worktrees
+# Git pre-commit hook: Block commits containing the state directory
+# (.loom/work) or .worktrees
 #
 # This hook is installed by loom to prevent accidental commits of orchestration
 # state files. In worktrees, the state directory is a symlink to shared state -
@@ -17,12 +17,10 @@ set -euo pipefail
 # Marker for loom hook section (for idempotent installation)
 # LOOM_PRE_COMMIT_HOOK_START
 
-# Check if any staged files are in the state directory (legacy .work or
-# current .loom/work) or .worktrees/ directories
+# Check if any staged files are in the state directory (.loom/work) or
+# .worktrees/ directories
 check_forbidden_paths() {
     local forbidden_patterns=(
-        "^\.work/"
-        "^\.work$"
         "^\.loom/work/"
         "^\.loom/work$"
         "^\.worktrees/"
@@ -62,7 +60,7 @@ check_forbidden_paths() {
             echo "  - $file"
         done
         echo ""
-        echo "WHY: .work/ and .loom/work/ contain orchestration state shared"
+        echo "WHY: .loom/work/ contains orchestration state shared"
         echo "     across worktrees. Committing it corrupts the main repository."
         echo ""
         echo "FIX: Unstage these files:"

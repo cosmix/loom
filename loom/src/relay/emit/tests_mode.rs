@@ -21,9 +21,9 @@ fn operator_when_session_id_is_absent() {
 }
 
 #[test]
-fn legacy_when_scratch_dir_is_absent() {
+fn no_scratch_when_scratch_dir_is_absent() {
     let snapshot = env(Some("session-1"), None);
-    assert!(matches!(mode(&snapshot), RelayMode::Legacy));
+    assert!(matches!(mode(&snapshot), RelayMode::NoScratch));
 }
 
 #[test]

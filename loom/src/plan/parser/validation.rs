@@ -4,13 +4,16 @@ use anyhow::{bail, Context, Result};
 
 use crate::plan::schema::{validate, LoomMetadata};
 
-/// Migration guidance shown for any field retired from the stage schema.
 /// `truths` and `truth_checks` both moved into `acceptance`.
 const RETIRED_TRUTHS_GUIDANCE: &str = "This field was removed from the stage schema. Move each \
      entry into `acceptance`, which takes either a plain string (command must exit 0) or an \
      object with `command:` plus `stdout_contains:` / `stdout_not_contains:` / `stderr_empty:` / \
      `exit_code:` for output matching. `before_stage` and `after_stage` still accept those same \
      check objects.";
+
+const CONTEXT_BUDGET_GUIDANCE: &str = "`context_budget` (a percentage) was replaced by \
+     `context_ceiling_tokens` (an absolute resident-token ceiling of at least 60000). Remove \
+     the `context_budget` key and set `context_ceiling_tokens` instead.";
 
 /// Stage fields retired from the schema, mapped to migration guidance. Serde
 /// renders a rejected retired field as a bare `unknown field `name`, expected
@@ -19,6 +22,7 @@ const RETIRED_TRUTHS_GUIDANCE: &str = "This field was removed from the stage sch
 const RETIRED_STAGE_FIELDS: &[(&str, &str)] = &[
     ("truths", RETIRED_TRUTHS_GUIDANCE),
     ("truth_checks", RETIRED_TRUTHS_GUIDANCE),
+    ("context_budget", CONTEXT_BUDGET_GUIDANCE),
 ];
 
 /// Guidance for the first retired field named in a serde `unknown field`
@@ -75,19 +79,26 @@ mod tests {
 
     #[test]
     fn test_parse_metadata_retired_field_guidance() {
-        for field in ["truths", "truth_checks"] {
+        for &(field, guidance) in RETIRED_STAGE_FIELDS {
+            let value = if field == "context_budget" {
+                "65"
+            } else {
+                "[x]"
+            };
             let yaml = format!(
-                "loom:\n  version: 1\n  stages:\n    - id: stage-1\n      name: Stage One\n      working_dir: .\n      {field}: [x]\n"
+                "loom:\n  version: 1\n  stages:\n    - id: stage-1\n      name: Stage One\n      working_dir: .\n      {field}: {value}\n"
             );
             let error = parse_metadata(&yaml).unwrap_err();
             let rendered = format!("{error:#}");
             assert!(rendered.contains(&format!("unknown field `{field}`")));
-            assert!(rendered.contains(RETIRED_TRUTHS_GUIDANCE));
+            assert!(rendered.contains(guidance));
             assert_eq!(
                 rendered,
                 format!("{:#}", parse_and_validate(&yaml).unwrap_err())
             );
         }
+        let minimum = crate::models::constants::MIN_CONTEXT_CEILING_TOKENS;
+        assert!(CONTEXT_BUDGET_GUIDANCE.contains(&minimum.to_string()));
     }
 
     #[test]

@@ -14,7 +14,7 @@ use super::tests::{make_stage, write_dispute_request, write_stage};
 use super::MAX_EVIDENCE_ROUNDS;
 use crate::fs::session_files::{load_session_exact, save_session};
 use crate::handoff::generator::find_latest_handoff;
-use crate::handoff::schema::{HandoffOrigin, ParsedHandoff};
+use crate::handoff::schema::{parse_handoff_document, HandoffOrigin};
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
@@ -93,9 +93,7 @@ fn assert_retired_then_escalated(work: &Path, worker: &Session, pid: u32) {
         .expect("the successor needs the retired agent's handoff");
     let content = std::fs::read_to_string(handoff).unwrap();
     assert_eq!(
-        ParsedHandoff::parse(&content)
-            .as_v2()
-            .and_then(|handoff| handoff.origin),
+        parse_handoff_document(&content).and_then(|handoff| handoff.origin),
         Some(HandoffOrigin::Retired)
     );
 }

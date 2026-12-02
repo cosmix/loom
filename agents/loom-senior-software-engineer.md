@@ -67,8 +67,10 @@ caller spawns them.
 ## Standards
 
 - No production code with TODOs or stubs
-- Files < 400 lines; refactor when approaching limit
-- Functions < 50 lines; extract when exceeding
+- Production files < 400 lines; refactor when approaching limit
+- Functions < 50 lines, test functions too; extract when exceeding
+- Classes or impl blocks < 300 lines (a convention nothing measures)
+- A test file has no file-length cap: some path component, with a file extension removed, is `tests`, or starts with `tests_` or `test_`, or ends with `_tests`. A name ending in `_test` does not count. In the loom repository, the three production modules `impact_tests`, `wiring_tests` and `zero_tests` are listed in the scanner and stay production code
 - Preserve project structure and explicit contracts
 - Keep error handling and validation when moving or simplifying code
 

@@ -318,10 +318,10 @@ fn routed(mode: RelayMode, call: &SessionCall<'_>) -> (Option<i32>, String) {
 }
 
 #[test]
-fn a_legacy_session_is_refused_and_pointed_at_the_operator_shell() {
+fn a_no_scratch_session_is_refused_and_pointed_at_the_operator_shell() {
     let temp = TempDir::new().unwrap();
     let (code, text) = routed(
-        RelayMode::Legacy,
+        RelayMode::NoScratch,
         &session_call(temp.path(), temp.path(), false),
     );
     assert_eq!(code, Some(1), "{text}");

@@ -18,7 +18,7 @@ use crate::handoff::generator::{
     HandoffContent,
 };
 use crate::handoff::schema::{
-    CompletionCheckpoint, HandoffOrigin, HandoffV2, ParsedHandoff, MAX_EVIDENCE_NONCES,
+    parse_handoff_document, CompletionCheckpoint, HandoffOrigin, HandoffV2, MAX_EVIDENCE_NONCES,
 };
 use crate::models::session::Session;
 use crate::models::stage::Stage;
@@ -76,7 +76,7 @@ fn newest_document(temp: &TempDir) -> (PathBuf, HandoffV2) {
         .unwrap()
         .unwrap();
     let markdown = fs::read_to_string(&path).unwrap();
-    let handoff = ParsedHandoff::parse(&markdown).as_v2().unwrap().clone();
+    let handoff = parse_handoff_document(&markdown).unwrap();
     (path, handoff)
 }
 

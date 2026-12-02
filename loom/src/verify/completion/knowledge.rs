@@ -214,31 +214,4 @@ mod tests {
             .to_string()
             .contains("INDEX.md"));
     }
-
-    #[test]
-    fn a_missing_session_baseline_recovers_only_from_a_trusted_ancestor() {
-        let temp = tempfile::tempdir().unwrap();
-        let (repo, work, root) = seeded_repo(temp.path());
-        baseline::capture(&work, &repo, "first", None).unwrap();
-        fs::remove_file(root.join(INDEX_FILENAME)).unwrap();
-        assert!(check_session(&repo, &work, "missing").is_err());
-        let trusted = baseline::read(&work, "first").unwrap();
-        assert!(
-            baseline::recover(&work, &repo, "missing", &trusted).is_err(),
-            "recovery must reject the missing index"
-        );
-        sync(&root);
-        baseline::recover(&work, &repo, "missing", &trusted).unwrap();
-        assert!(check_session(&repo, &work, "missing").is_ok());
-        assert!(baseline::recover(&work, &repo, "missing", &trusted).is_err());
-        assert!(baseline::recover(&work, &repo, "other", "HEAD").is_err());
-        let orphan = std::process::Command::new("git")
-            .args(["commit-tree", "HEAD^{tree}", "-m", "unrelated"])
-            .current_dir(&repo)
-            .output()
-            .unwrap();
-        assert!(orphan.status.success());
-        let orphan = String::from_utf8(orphan.stdout).unwrap();
-        assert!(baseline::recover(&work, &repo, "other", orphan.trim()).is_err());
-    }
 }

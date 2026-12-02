@@ -21,10 +21,10 @@ use crate::test_stand_in::{orphan, require_orphan_signals, Orphan};
 use crate::verify::transitions::{create_stage, load_stage, update_stage};
 use tempfile::TempDir;
 
-/// A scratch `.work` directory.
+/// A scratch `.loom/work` directory.
 fn handoff_work_dir() -> TempDir {
     let temp = TempDir::new().unwrap();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     std::fs::create_dir_all(&work).unwrap();
     temp
 }
@@ -122,7 +122,7 @@ fn live_judge(work: &std::path::Path) -> (Session, Orphan) {
 #[test]
 fn a_lasting_lock_failure_is_reported_once_until_the_lock_works_again() {
     let temp = handoff_work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     write_dispute_request(&work, "test-stage", 1);
     write_verdict(&work, "test-stage", 1, None);
@@ -149,7 +149,7 @@ fn a_lasting_lock_failure_is_reported_once_until_the_lock_works_again() {
 #[test]
 fn receipt_replay_publishes_marker_without_retiring_a_later_session() {
     let temp = handoff_work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     write_dispute_request(&work, "test-stage", 1);
     write_verdict(&work, "test-stage", 1, None);
@@ -177,7 +177,7 @@ fn receipt_replay_publishes_marker_without_retiring_a_later_session() {
 fn reset_between_scan_and_claim_cannot_retire_fresh_agent() {
     require_orphan_signals!();
     let temp = handoff_work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     write_dispute_request(&work, "test-stage", 1);
     write_verdict(&work, "test-stage", 1, None);
@@ -225,7 +225,7 @@ fn reset_between_scan_and_claim_cannot_retire_fresh_agent() {
 fn applying_a_verdict_closes_the_judge_that_wrote_it() {
     require_orphan_signals!();
     let temp = handoff_work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     write_dispute_request(&work, "test-stage", 1);
     let (judge, judge_stand_in) = live_judge(&work);
@@ -257,7 +257,7 @@ fn applying_a_verdict_closes_the_judge_that_wrote_it() {
 fn a_judge_for_another_dispute_is_left_alone() {
     require_orphan_signals!();
     let temp = handoff_work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     write_dispute_request(&work, "test-stage", 1);
     let (judge, judge_stand_in) = live_judge(&work);
@@ -287,7 +287,7 @@ fn a_judge_for_another_dispute_is_left_alone() {
 fn a_verdict_without_a_session_id_closes_idle_judges_only_when_no_dispute_remains() {
     require_orphan_signals!();
     let temp = handoff_work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     write_dispute_request(&work, "test-stage", 1);
     write_dispute_request(&work, "test-stage", 2);
@@ -322,7 +322,7 @@ fn a_verdict_without_a_session_id_closes_idle_judges_only_when_no_dispute_remain
 #[test]
 fn an_unopenable_dispute_lock_is_logged_and_other_stages_apply() {
     let temp = handoff_work_dir();
-    let work = temp.path().join(".work");
+    let work = temp.path().join(".loom/work");
     stage_needing_adjudication(&work);
     write_dispute_request(&work, "test-stage", 1);
     write_verdict(&work, "test-stage", 1, None);
