@@ -1,6 +1,6 @@
 # 02 — Features, membership and roles
 
-Settled: 91c89e7f475f stub 4bae7da79494
+Settled: ce4989499cf6 stub 4bae7da79494
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -67,7 +67,7 @@ This is the one table of what each role may do. Other sections link here and nev
 | Attach a suggested edit to a comment | — | Yes | Yes | Yes |
 | Edit or delete a comment | — | Own | Own | Own |
 | Resolve or reopen a thread | — | Own | Yes | Yes |
-| Answer a review request addressed to them (Approve or Request changes) | — | Own | Own | Own |
+| Approve or Request changes on a document that can be settled, asked or not ([06](section_06.md#approve-and-request-changes)) | — | Yes | Yes | Yes |
 | Edit documents ([04](section_04.md)) | — | — | Yes | Yes |
 | Accept or reject a suggested edit | — | — | Yes | Yes |
 | Start a chat, from an offer or New chat | — | — | Yes | Yes |
