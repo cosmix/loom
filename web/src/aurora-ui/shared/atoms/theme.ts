@@ -56,6 +56,3 @@ export const darkVariantAtom = atomWithStorage<DarkVariant>(
   darkVariantStorage,
   { getOnInit: true },
 );
-
-// Alias kept for ergonomic parity with the source project.
-export const colorSchemeAtom = themeAtom;

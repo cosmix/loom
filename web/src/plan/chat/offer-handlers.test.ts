@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OfferKind, OfferView } from "@/plan/api/schema";
 import { offerAction, runOffer } from "@/plan/offers/actions";
-import { registerAuthoringOffers } from "./offer-handlers";
+import { registerAuthoringOffers } from "./offer-flow";
 
 const kinds: OfferKind[] = [
   "start_vision",

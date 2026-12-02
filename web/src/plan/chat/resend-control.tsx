@@ -20,7 +20,12 @@ import { codexRunsAlone } from "@/plan/chat/pressure/steps";
 import { pressureRunAtom } from "@/plan/chat/pressure/use-pressure";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { canAuthorAtom, connectionAtom, serverInfoAtom, stoppingAtom } from "@/plan/state/atoms";
+import {
+  canAuthorAtom,
+  connectionPhaseAtom,
+  serverInfoAtom,
+  stoppingAtom,
+} from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 type UserItem = Extract<Item, { type: "user" }>;
@@ -137,7 +142,7 @@ function useResend(item: UserItem, turn: Turn) {
  */
 export function ResendControl({ item, turn }: { item: UserItem; turn: Turn }): JSX.Element | null {
   const may = useMayResend(item, turn);
-  const online = useAtomValue(connectionAtom).phase === "open";
+  const online = useAtomValue(connectionPhaseAtom) === "open";
   const { busy, error, resend } = useResend(item, turn);
   // The control counts as resent once issued; it stays visible while that resend is in flight.
   if (!may && !busy) return null;

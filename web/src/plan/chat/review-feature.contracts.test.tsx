@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { OfferView } from "@/plan/api/schema";
 import { runOffer } from "@/plan/offers/actions";
-import { registerAuthoringOffers } from "./offer-handlers";
+import { registerAuthoringOffers } from "./offer-flow";
 
 it("the Review the feature offer starts an authoring chat", () => {
   const send = vi.fn();

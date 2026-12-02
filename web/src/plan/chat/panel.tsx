@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { Dialog } from "radix-ui";
-import { useEffect, useRef, type JSX, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useRef, type JSX, type KeyboardEvent, type PointerEvent } from "react";
 import { Link } from "react-router";
 
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -14,12 +14,10 @@ import { BriefDialogHost } from "./brief-dialog";
 import { PendingChips } from "./chips";
 import { ComposerArea } from "./composer";
 import { ConnectionBanner, useConnectionDim } from "./connection-banner";
-import { EmptyChat } from "./empty-chat";
 import { FetchGrantLine } from "./fetch-grant-line";
 import { useChatSocket } from "./model";
 import { offerErrorAtom } from "./offer-error";
-import { createOfferStarter } from "./offer-flow";
-import { registerAuthoringOffers } from "./offer-handlers";
+import { createOfferStarter, registerAuthoringOffers } from "./offer-flow";
 import { useCollapseFocus } from "./panel-collapse";
 import { PanelHead } from "./panel-head";
 import { panelWidthAtom } from "./prefs";
@@ -191,6 +189,25 @@ function ElsewhereBody({ sheet }: { sheet: boolean }) {
       <OfferError />
       <ConnectionBanner />
     </div>
+  );
+}
+
+/**
+ * The panel before any message: no session exists yet, and the first Send starts it. It replaces
+ * the transcript, so a fresh page and a cleared chat read the same.
+ */
+function EmptyChat() {
+  const heading = useId();
+  return (
+    <section className="chat-empty" aria-labelledby={heading}>
+      <h3 id={heading} className="chat-empty-title">
+        Let's spec!
+      </h3>
+      <p className="chat-empty-lede">
+        I'll read the documents beside you and write down what we settle. Your first message starts
+        the session.
+      </p>
+    </section>
   );
 }
 

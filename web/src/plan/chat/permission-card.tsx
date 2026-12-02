@@ -8,7 +8,7 @@ import { authoringAtom, isHolderAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { answerPermission } from "./commands";
 import { pendingPermissionsAtom } from "./model";
-import { PatchView } from "./patch-view";
+import { PatchView } from "./tool-row";
 import { FetchChoices, fetchOutcome } from "./permission-fetch";
 import { Untrusted, visibleControls } from "./visible-controls";
 

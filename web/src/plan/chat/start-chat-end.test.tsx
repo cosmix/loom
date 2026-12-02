@@ -4,8 +4,7 @@ import { expect, it } from "vitest";
 import { EmptyOffer } from "@/plan/concept/empty-offer";
 import { checklistAtom } from "@/plan/state/atoms";
 import { snapshotAtom } from "./model";
-import { createOfferStarter } from "./offer-flow";
-import { registerAuthoringOffers } from "./offer-handlers";
+import { createOfferStarter, registerAuthoringOffers } from "./offer-flow";
 import {
   disposers,
   harness,

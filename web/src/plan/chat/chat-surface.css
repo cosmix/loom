@@ -225,7 +225,7 @@
   color: var(--primary-foreground);
 }
 
-/* ── Empty state (empty-chat.tsx) ───────────────────────────────────────── */
+/* ── Empty state (panel.tsx) ───────────────────────────────────────── */
 
 /* Before any message: a headline and a line, bottom-aligned above the composer and its prompt
  * pills, start-aligned. The title is the panel's one display-size line of chrome. */
