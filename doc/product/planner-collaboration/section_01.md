@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: d98979f860f0 stub c82c00632c35
+Settled: 665a0b6ac6fb stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -17,10 +17,11 @@ restarts, retention) is [section 09](section_09.md). Solo mode is the planner of
 
 The planner runs in one of two modes, supported equally:
 
-- **Solo mode** is `loom plan` on a person's own workstation, exactly as today: loopback by
+- **Solo mode** is `loom plan` on a person's own workstation, as today: loopback by
   default, a printed URL carrying a per-process token, the browser opened for the user, browsers
   naming themselves, one authoring browser at a time, and `--host` with its plain-HTTP warning.
-  Nothing in this feature adds to it or removes from it.
+  Nothing in this feature adds to it. The one removal is the Share control in the header; the
+  printed URL still opens the planner in any browser.
 - **Hosted mode** is a planner the system runs on a VM, in a container or in Kubernetes, normally
   behind the organisation's sign-in provider, or as a quick open setup without one
   ([Hosting without a sign-in provider](#hosting-without-a-sign-in-provider)). Teammates reach it
@@ -29,7 +30,7 @@ The planner runs in one of two modes, supported equally:
 
 The mode is chosen once, when the planner starts, and holds for the life of the process. A
 browser can tell which mode it is in: hosted mode shows the person's avatar and name in the
-header in place of solo mode's self-chosen name and Share link, and an open hosted planner also
+header in place of solo mode's self-chosen name, and an open hosted planner also
 shows its warning banner.
 
 ## Starting a hosted planner
@@ -91,8 +92,8 @@ A hosted planner's settings, each given by flag where one exists or in the confi
 | Sign-out URL | `--sign-out-url`. The provider's sign-out address, behind "Sign out" in the person menu. Optional except with Authelia; otherwise it defaults to the provider kind's standard address ([Requests without an identity](#requests-without-an-identity)). |
 | Repository | The checkout the planner works in ([section 09](section_09.md#the-repository)). |
 | Runtime directory | Where the planner keeps its records between restarts ([section 09](section_09.md#records-and-retention)). |
-| Feature creators | Optional. The provider group or claim whose holders may create features. Proposed: its form depends on section 02's open question on [who may create features](section_02.md#open-questions). |
-| Default owner | Optional. The stable identifier of the person who owns every feature that has no owner, such as one already in the repository when the planner first starts or one that arrives through git. Proposed: this setting exists only if section 02's open question on [features with no membership](section_02.md#open-questions) is settled with a default owner. |
+| Feature creators | Optional. The provider group or claim whose holders may create features. When unset, everyone the provider admits may create features ([section 02](section_02.md#creating-a-feature)). |
+| Default owner | Optional. The stable identifier of the person who owns every feature that has no owner, such as one already in the repository when the planner first starts or one that arrives through git ([section 02](section_02.md#creating-a-feature)). |
 | Claude turns at once | Optional. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
 | Web fetch rules | Optional. The planner-wide fetch policy and the hosts every session may fetch without asking (below, [Planner settings](#planner-settings)). |
 
