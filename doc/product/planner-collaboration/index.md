@@ -1,6 +1,6 @@
 # Planner Collaboration — Product Vision
 
-Settled: 95261a33774b
+Settled: dfb2ff2d8a88
 
 Teammates on their own machines plan a feature together in one hosted planner: they see each other,
 edit the same documents at once, talk to each other and to Claude in shared chats, and review and
@@ -118,6 +118,8 @@ A person's role is per feature: the same person can own one feature and only vie
 
 - **Live latency**: a pointer movement or an edit reaches other people in the same
   feature within 200 ms at the 95th percentile, for people on the same continent as the planner.
+  A chat message reaches everyone in the chat within 400 ms at the 95th percentile, on the same
+  terms.
 - **Consistency**: within about 1 second of the last keystroke, everyone with a document open sees
   identical text. No accepted edit, from a person or from Claude, is silently lost.
 - **Durability**: accepted edits reach the file on disk within about 2 seconds of typing stopping.
