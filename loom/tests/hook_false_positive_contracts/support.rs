@@ -1,6 +1,6 @@
-//! Fixture for the hook false-positive contracts: a copy of every hook script, a fixture
-//! repository with one real git worktree, and a runner that feeds one PreToolUse payload to one
-//! hook, optionally at the leaf of a fake Claude Code process chain.
+//! Fixture for the hook false-positive contracts: a copy of every hook script and a shim for
+//! each built-in guard, a fixture repository with one real git worktree, and a runner that feeds
+//! one PreToolUse payload to one hook, optionally at the leaf of a fake Claude Code process chain.
 //!
 //! The temporary root holds no "claude": the live-session detector matches that name anywhere in
 //! a process command line, so a fixture under such a root would make every process (the hook
@@ -120,7 +120,17 @@ pub fn write_standard_stage(work_dir: &Path, stage_id: &str) {
     fs::write(stages.join(format!("01-{stage_id}.md")), content).expect("write stage file");
 }
 
-/// Copy every regular file of `loom-hooks/` (its `tests/` directory excluded) into `dir`.
+/// The built-in guards these contracts run, each behind a shim beside the copied scripts.
+const GUARDS: [&str; 5] = [
+    "commit-filter",
+    "git-add-guard",
+    "loom-control-complete",
+    "subagent-verify-guard",
+    "worktree-isolation",
+];
+
+/// Copy every regular file of `loom-hooks/` (its `tests/` directory excluded) into `dir` and add
+/// the guard shims.
 fn install_hooks(dir: &Path) {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../loom-hooks");
     fs::create_dir_all(dir).expect("create hook dir");
@@ -132,9 +142,9 @@ fn install_hooks(dir: &Path) {
             fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).expect("chmod hook");
         }
     }
-    // loom-control-complete.sh honours LOOM_CONTROL_TEST_BIN only beside a `tests/` directory,
-    // as in the repository checkout; it stays empty.
-    fs::create_dir_all(dir.join("tests")).expect("create hook tests dir");
+    for guard in GUARDS {
+        test_support::write_guard_shim(dir, guard);
+    }
 }
 
 fn install_chain(dir: &Path) {
@@ -191,8 +201,6 @@ impl Fixture {
         fs::set_permissions(&tmpdir, fs::Permissions::from_mode(0o700)).expect("chmod tmpdir");
         let home = root.join("home");
         fs::create_dir_all(&home).expect("create home");
-        fs::create_dir_all(root.join("bin")).expect("create bin dir");
-        write_exec(&root.join("bin/loom"), "#!/usr/bin/env bash\nexit 0\n");
         Fixture {
             hooks: root.join("hooks"),
             _temp: temp,
@@ -205,9 +213,19 @@ impl Fixture {
         }
     }
 
-    /// The executable `LOOM_CONTROL_TEST_BIN` names; the hook only compares its path.
+    /// The binary `LOOM_BIN` names for the control guard, which only compares its path: the real
+    /// one, since the guard refuses a binary in a shared temporary directory or in the checkout.
     pub fn loom_bin(&self) -> PathBuf {
-        self.root.join("bin/loom")
+        PathBuf::from(env!("CARGO_BIN_EXE_loom"))
+    }
+
+    /// The file under `hooks/` that serves `guard`: its shim, else the script `<guard>.sh`.
+    pub fn hook_file(&self, guard: &str) -> String {
+        if GUARDS.contains(&guard) {
+            guard.to_string()
+        } else {
+            format!("{guard}.sh")
+        }
     }
 
     /// A uid-owned mode-700 scratch directory outside the repository.

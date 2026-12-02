@@ -57,6 +57,9 @@ pub(super) struct CapsuleRequest<'a> {
     pub repo_root: &'a Path,
     /// The verified loom hooks directory; `None` refuses the spawn.
     pub hooks_dir: Option<&'a Path>,
+    /// The loom binary the launch accepted (`HostFacts::loom_bin`), which
+    /// every built-in guard registration runs.
+    pub loom_bin: &'a Path,
     /// This session's own scratch directory, `<scratch_root>/<session-id>`.
     pub scratch_dir: &'a Path,
     /// What the approved-permissions list may never grant, and the
@@ -113,6 +116,7 @@ pub(super) fn write_session_capsule(request: &CapsuleRequest<'_>) -> Result<Stri
         state_root: &state_root,
         repo_root: &repo_root,
         hooks_dir,
+        loom_bin: request.loom_bin,
         scratch_dir: request.scratch_dir,
         approved: &approved,
         checkout_settings: checkout_settings.as_ref(),

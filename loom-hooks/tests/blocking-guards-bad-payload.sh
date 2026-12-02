@@ -4,6 +4,7 @@
 # the advisory hooks keep allowing empty input.
 set -euo pipefail
 HOOKS=$(cd "$(dirname "$0")/.." && pwd)
+source "$HOOKS/tests/_loom_hook.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-bad-payload.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/home" "$TMP/cwd" "$TMP/scratch"
@@ -13,25 +14,31 @@ fail() {
 	exit 1
 }
 
-# run_hook <script> <stdin> [arg] - sets RC and ERR (stderr only).
+# run_hook <hook> <stdin> [arg] - sets RC and ERR (stderr only). A *.sh hook
+# is a shell script; any other name is a built-in guard of the binary.
 run_hook() {
-	local hook="$1" body="$2"
+	local hook="$1" body="$2" command
 	shift 2
+	if [[ "$hook" == *.sh ]]; then
+		command=(bash "$HOOKS/$hook")
+	else
+		command=("$LOOM_HOOK_TEST_BIN" hook run "$hook")
+	fi
 	RC=0
 	ERR=$(cd "$TMP/cwd" && printf '%s' "$body" | env -i PATH="$PATH" HOME="$TMP/home" \
 		LOOM_SESSION_ID=session-1 LOOM_SCRATCH_DIR="$TMP/scratch" LOOM_STAGE_ID=stage-1 \
-		bash "$HOOKS/$hook" "$@" 2>&1 >/dev/null) || RC=$?
+		"${command[@]}" "$@" 2>&1 >/dev/null) || RC=$?
 }
 
-# "script [arg]" entries; codex-apply-patch.sh runs in its pre mode.
+# "hook [arg]" entries; codex-apply-patch.sh runs in its pre mode.
 BLOCKING=(
-	"codex-apply-patch.sh pre" commit-filter.sh git-add-guard.sh worktree-isolation.sh
-	worktree-file-guard.sh plans-path-guard.sh credential-guard.sh loom-relay-guard.sh
-	loom-control-complete.sh loom-control-subagents.sh
+	"codex-apply-patch.sh pre" commit-filter git-add-guard worktree-isolation
+	worktree-file-guard.sh plans-path-guard.sh credential-guard.sh loom-relay-guard
+	loom-control-complete loom-control-subagents
 )
 BODIES=('' '{"tool_name":"Ba' '{}')
 for entry in "${BLOCKING[@]}"; do
-	# Word splitting is intended: it separates the script from its argument.
+	# Word splitting is intended: it separates the hook from its argument.
 	# shellcheck disable=SC2086
 	set -- $entry
 	hook=$1
@@ -60,7 +67,7 @@ for body in '' '{"tool_name":"Bash"}'; do
 		fail "loom_require_payload without jq must print the jq guidance for stdin '$body', got: $ERR"
 done
 
-for hook in prefer-modern-tools.sh no-preexisting-failures.sh; do
+for hook in prefer-modern-tools no-preexisting-failures.sh; do
 	run_hook "$hook" ''
 	[[ $RC -eq 0 ]] || fail "advisory $hook must allow empty input, got $RC: $ERR"
 done

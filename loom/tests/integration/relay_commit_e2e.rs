@@ -27,7 +27,7 @@ use super::helpers::test_support::git_repo::{self, git, TestRepo};
 use super::relay_scratch::{create_scratch_dir, tempdir_outside_tmp};
 
 const MESSAGE: &str = "test(e2e): commit a.txt";
-/// The `tool_use_id` of the hook call; `loom-relay-guard.sh` writes
+/// The `tool_use_id` of the hook call; `loom hook run loom-relay-guard` writes
 /// `.pre-<id>` before a control call, and the relay refuses a control ticket
 /// without it.
 const TOOL_USE_ID: &str = "toolu_e2e";

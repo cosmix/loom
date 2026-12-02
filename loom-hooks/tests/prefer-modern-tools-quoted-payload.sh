@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # prefer-modern-tools-quoted-payload.sh - grep/find inside a quoted payload
 # (a codex-forward task prompt, a JS `.find(` call) is not a command
-# invocation and must not warn. Covers the false positives reported against
-# prefer-modern-tools.sh's old raw-string regex matching, plus a regression
-# check that real invocations (including through a wrapper or absolute path)
-# still warn, and that 'rg'/'fd' never do.
+# invocation and must not warn. Covers the false positives that raw-string
+# regex matching produces, plus a regression check that real invocations
+# (including through a wrapper or absolute path) still warn, and that
+# 'rg'/'fd' never do.
 set -euo pipefail
 # See prefer-modern-tools-grep.sh for why the live stage vars must be unset.
 unset LOOM_WORK_DIR LOOM_SESSION_ID LOOM_STAGE_ID LOOM_SESSION_TYPE
-HOOK="$(dirname "$0")/../prefer-modern-tools.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 
 FAILED=0
 
@@ -21,7 +21,7 @@ run_hook() {
 	local cmd="$1" input tmp out
 	input=$(jq -nc --arg c "$cmd" '{"tool_name":"Bash","tool_input":{"command":$c}}')
 	tmp=$(mktemp -d "${TMPDIR:-/tmp}/pmt-quoted.XXXXXX")
-	out=$(printf '%s' "$input" | TMPDIR="$tmp" bash "$HOOK")
+	out=$(printf '%s' "$input" | TMPDIR="$tmp" run_guard prefer-modern-tools)
 	rm -rf "$tmp"
 	printf '%s' "$out"
 }
@@ -86,11 +86,17 @@ assert_warning "/usr/bin/grep matches by basename" \
 assert_no_warning "rg is never flagged as grep" \
 	'rg -n "pat" src/'
 
-# --- FALLBACK PATH: unterminated quote -> loom_tokenize_command returns 1,
-# so uses_grep/uses_find must fall through to the pre-tokenizing regex scan.
-# Nothing else in this file exercises that branch, so it would rot unnoticed.
-assert_warning "unterminated quote falls back to the regex scan and still warns on grep" \
-	'grep -rn "pat src/' "grep"
+# --- Unterminated quote: the command cannot be parsed, so the call blocks -----
+
+set +e
+UNPARSED_ERR=$(jq -nc --arg c 'grep -rn "pat src/' '{"tool_name":"Bash","tool_input":{"command":$c}}' |
+	run_guard prefer-modern-tools 2>&1 >/dev/null)
+UNPARSED_CODE=$?
+set -e
+if [[ $UNPARSED_CODE -ne 2 || "$UNPARSED_ERR" != "[prefer-modern-tools/unparsed] "* ]]; then
+	echo "FAIL: unterminated quote: expected exit 2 with an unparsed tag, got $UNPARSED_CODE: $UNPARSED_ERR"
+	FAILED=1
+fi
 
 if [[ $FAILED -ne 0 ]]; then
 	exit 1

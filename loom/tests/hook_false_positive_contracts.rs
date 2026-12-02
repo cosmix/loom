@@ -1,6 +1,7 @@
 //! Contracts for stage hook-guards of PLAN-hook-false-positives: each guard keeps its block on
 //! the hostile form and stops blocking the sound one, and every block lands in the stage's block
-//! ledger, which `loom hook blocks` reads. They run copies of the real hook scripts; see
+//! ledger, which `loom hook blocks` reads. They run the built-in guards and copies of the real
+//! hook scripts; see
 //! `hook_false_positive_contracts/support.rs` for the fixture.
 
 #[path = "test_support/mod.rs"]
@@ -22,7 +23,7 @@ use support::{bash_payload, text, Agent, Fixture, Run};
 const SUBAGENT: Agent<'static> = Agent::Subagent("loom-software-engineer");
 const NO_OUTLINE: &str = "no outline is available";
 
-/// One completion attempt through loom-control-complete.sh in test mode, from the worktree, with
+/// One completion attempt through `loom hook run loom-control-complete`, from the worktree, with
 /// the model's `timeout` of 300000 in the tool input.
 fn completion(fx: &Fixture, agent: Agent, command: &str) -> Run {
     let payload = json!({
@@ -35,10 +36,9 @@ fn completion(fx: &Fixture, agent: Agent, command: &str) -> Run {
         ("LOOM_SESSION_ID", "session-123".to_string()),
         ("LOOM_WORKTREE_PATH", text(&fx.wt)),
         ("LOOM_WORK_DIR", text(&fx.repo.join(".loom/work"))),
-        ("LOOM_CONTROL_TESTING", "1".to_string()),
-        ("LOOM_CONTROL_TEST_BIN", text(&fx.loom_bin())),
+        ("LOOM_BIN", text(&fx.loom_bin())),
     ];
-    fx.run("loom-control-complete.sh", agent, payload, &fx.wt, &env)
+    fx.run("loom-control-complete", agent, payload, &fx.wt, &env)
 }
 
 #[track_caller]
@@ -112,7 +112,7 @@ fn traversal_resolving_inside_worktree_is_allowed() {
     write_file(&fx.repo.join("doc/x.md"), "main checkout\n");
     let isolation = |command: &str| {
         let payload = bash_payload(command, &cwd);
-        fx.run("worktree-isolation.sh", Agent::Plain, payload, &cwd, &[])
+        fx.run("worktree-isolation", Agent::Plain, payload, &cwd, &[])
     };
 
     isolation("sed -n 1p ../../doc/x.md")
@@ -161,7 +161,7 @@ fn git_c_into_scratch_clone_is_allowed() {
     let env = [("LOOM_SCRATCH_DIR", text(&scratch))];
     let isolation = |command: &str| {
         let payload = bash_payload(command, &fx.wt);
-        fx.run("worktree-isolation.sh", Agent::Plain, payload, &fx.wt, &env)
+        fx.run("worktree-isolation", Agent::Plain, payload, &fx.wt, &env)
     };
 
     let literal = format!("git -C {} status", clone.display());
@@ -185,7 +185,7 @@ fn subagent_cargo_check_is_allowed() {
     ];
     let guard = |command: &str| {
         let payload = bash_payload(command, &fx.wt);
-        fx.run("subagent-verify-guard.sh", SUBAGENT, payload, &fx.wt, &env)
+        fx.run("subagent-verify-guard", SUBAGENT, payload, &fx.wt, &env)
     };
 
     guard("cargo check --lib --tests").assert_code(0, "subagent cargo check --lib --tests");
@@ -215,7 +215,7 @@ fn scratch_repo_commit_is_allowed_for_subagent() {
     ];
     let filter = |command: &str| {
         let payload = bash_payload(command, &fx.wt);
-        fx.run("commit-filter.sh", SUBAGENT, payload, &fx.wt, &env)
+        fx.run("commit-filter", SUBAGENT, payload, &fx.wt, &env)
     };
     let s = scratch.display();
 
@@ -307,8 +307,7 @@ fn ledger_cases(fx: &Fixture) -> Vec<BlockCase<'static>> {
     let wt = &fx.wt;
     let completion_env = vec![
         ("LOOM_WORKTREE_PATH", text(wt)),
-        ("LOOM_CONTROL_TESTING", "1".to_string()),
-        ("LOOM_CONTROL_TEST_BIN", text(&fx.loom_bin())),
+        ("LOOM_BIN", text(&fx.loom_bin())),
     ];
     let to_case = |(guard, rule, input): (&'static str, &'static str, &str)| {
         let payload: Value = match guard {

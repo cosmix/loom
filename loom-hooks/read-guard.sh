@@ -6,9 +6,9 @@
 # All three rules (unbounded read of a large file -> outline instead, a
 # tier-1 knowledge read in a stage session, and a whole-file read a sibling
 # agent of the same session already requested) live in the shared core
-# loom-hooks/_read_discipline.sh, so this hook and poll-guard.sh's Bash-side
-# file reads can never drift apart - see that file's header for the full rule
-# description.
+# loom-hooks/_read_discipline.sh - see that file's header for the full rule
+# description. `loom hook run poll-guard` applies the same rules to Bash-side
+# file reads from the binary, so a rule change must be made in both.
 #
 # Input: JSON from stdin - {"tool_name": "Read", "tool_input": {"file_path":
 # ..., "offset": ..., "limit": ..., "pages": ...}, "agent_id": ...,

@@ -10,7 +10,7 @@ set -euo pipefail
 # ledger from an earlier test) instead of exercising the once-per-session
 # behavior against this file's own TMP.
 unset LOOM_WORK_DIR LOOM_SESSION_ID LOOM_STAGE_ID LOOM_SESSION_TYPE
-HOOK="$(dirname "$0")/../prefer-modern-tools.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/pmt-warnonce.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -21,7 +21,7 @@ trap 'rm -rf "$TMP"' EXIT
 run_hook() {
 	local cmd="$1" input
 	input=$(jq -nc --arg c "$cmd" '{"tool_name":"Bash","tool_input":{"command":$c}}')
-	printf '%s' "$input" | TMPDIR="$TMP" bash "$HOOK"
+	printf '%s' "$input" | TMPDIR="$TMP" run_guard prefer-modern-tools
 }
 
 FIRST=$(run_hook 'grep -rn pattern src/')

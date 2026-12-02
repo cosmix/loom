@@ -46,10 +46,22 @@ pub use settings::{
 pub use sync::fold_back_approvals;
 pub use trust::{trust_project, trust_worktree, untrust_worktree};
 
-/// Loom's global guard-hook registrations with every command under
-/// `hooks_dir`, for the session capsule, which renders hooks against its own
-/// verified hooks directory rather than the home-directory default
-/// [`loom_hooks_config`] uses.
+/// Whether a hook command runs a built-in guard, as loom registers it.
+pub(crate) use hooks::ownership::is_loom_guard_command;
+
+/// Loom's global guard-hook registrations with every script under `hooks_dir`
+/// and every built-in guard run by `loom_bin`, for the session capsule, which
+/// renders hooks against its own verified hooks directory and loom binary
+/// rather than the defaults [`loom_hooks_config`] uses.
+pub(crate) fn guard_hooks_config_with(
+    hooks_dir: &str,
+    loom_bin: &std::path::Path,
+) -> serde_json::Value {
+    hooks::config::build_with(hooks_dir, loom_bin)
+}
+
+/// [`guard_hooks_config_with`] for the running test binary.
+#[cfg(test)]
 pub(crate) fn guard_hooks_config(hooks_dir: &str) -> serde_json::Value {
-    hooks::loom_hooks_config_for_dir(hooks_dir)
+    hooks::loom_hooks_config_for_dir(hooks_dir).expect("the test binary's path resolves")
 }

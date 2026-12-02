@@ -2,8 +2,6 @@
 
 /// Common utilities shared across loom hooks (source guard, strip_embedded_content)
 pub const HOOK_BOUNDED: &str = include_str!("../../../../loom-hooks/_bounded.sh");
-/// Runner matchers sourced by `subagent-verify-guard.sh` (never registered as a hook directly)
-pub const HOOK_VERIFY_MATCHERS: &str = include_str!("../../../../loom-hooks/_verify_matchers.sh");
 pub const HOOK_PARSER_EXPAND: &str = include_str!("../../../../loom-hooks/_parser_expand.sh");
 pub const HOOK_PARSER_SCAN: &str = include_str!("../../../../loom-hooks/_parser_scan.sh");
 pub const HOOK_CONTAINMENT: &str = include_str!("../../../../loom-hooks/_containment.sh");
@@ -17,8 +15,8 @@ pub const HOOK_WORKTREE_POLICY_LOADER: &str =
     include_str!("../../../../loom-hooks/_worktree_policy.sh");
 pub const HOOK_WORKTREE_POLICY: &str = include_str!("../../../../loom-hooks/worktree-policy.json");
 pub const HOOK_GIT_COMMAND: &str = include_str!("../../../../loom-hooks/_git-command.sh");
-/// Relay request-kind library sourced by `loom-relay.sh`, `loom-relay-guard.sh`
-/// and `loom-relay-stop.sh` (never registered as a hook directly). A missing
+/// Relay request-kind library sourced by `loom-relay.sh` and
+/// `loom-relay-stop.sh` (never registered as a hook directly). A missing
 /// row here leaves the installed `loom-relay.sh` without `relay_allowed_kinds`.
 pub const HOOK_RELAY_KINDS: &str = include_str!("../../../../loom-hooks/_relay_kinds.sh");
 
@@ -29,14 +27,14 @@ pub const HOOK_LIFECYCLE: &str = include_str!("../../../../loom-hooks/_lifecycle
 pub const HOOK_CODEX_FORWARD_COMMON: &str =
     include_str!("../../../../loom-hooks/_codex_forward.sh");
 
-/// Read-discipline utilities shared by read-guard and poll-guard hooks
+/// Read-discipline utilities shared by the read, spawn and post-tool-use hooks
 pub const HOOK_READ_DISCIPLINE: &str = include_str!("../../../../loom-hooks/_read_discipline.sh");
 
 /// TSV ledger read/write/cap utilities, sourced by `_read_discipline.sh`
 /// (never registered as a hook directly)
 pub const HOOK_READ_LEDGER: &str = include_str!("../../../../loom-hooks/_read_ledger.sh");
 
-/// Progress and observation classifier shared by poll-guard and post-tool-use hooks
+/// Progress and observation classifier sourced by `post-tool-use.sh`
 /// (never registered as a hook directly)
 pub const HOOK_PROGRESS_CLASSIFICATION: &str =
     include_str!("../../../../loom-hooks/_progress-classification.sh");
@@ -60,19 +58,6 @@ pub const HOOK_COMMIT_GUARD: &str = include_str!("../../../../loom-hooks/commit-
 
 /// PostToolUse hook - updates heartbeat after each tool use
 pub const HOOK_POST_TOOL_USE: &str = include_str!("../../../../loom-hooks/post-tool-use.sh");
-
-/// Trusted PreToolUse guard for daemon-owned stage completion.
-pub const HOOK_LOOM_CONTROL_COMPLETE: &str =
-    include_str!("../../../../loom-hooks/loom-control-complete.sh");
-
-/// Trusted PreToolUse pin for the relayed native worker commands
-/// (`loom subagents start`, `message`, `cancel`).
-pub const HOOK_LOOM_CONTROL_SUBAGENTS: &str =
-    include_str!("../../../../loom-hooks/loom-control-subagents.sh");
-
-/// PreToolUse guard refusing a relayed loom command whose `LOOM_RELAY_V1` line
-/// the call would hide (backgrounded, redirected, captured or filtered).
-pub const HOOK_LOOM_RELAY_GUARD: &str = include_str!("../../../../loom-hooks/loom-relay-guard.sh");
 
 /// Stop hook warning once about a control relay ticket left on disk.
 pub const HOOK_LOOM_RELAY_STOP: &str = include_str!("../../../../loom-hooks/loom-relay-stop.sh");
@@ -108,32 +93,12 @@ pub const HOOK_ASK_USER_PRE: &str = include_str!("../../../../loom-hooks/ask-use
 /// AskUserQuestion post hook - resumes stage after user input
 pub const HOOK_ASK_USER_POST: &str = include_str!("../../../../loom-hooks/ask-user-post.sh");
 
-/// PreferModernTools hook - suggests rg/fd instead of grep/find
-pub const HOOK_PREFER_MODERN_TOOLS: &str =
-    include_str!("../../../../loom-hooks/prefer-modern-tools.sh");
-
-/// CommitFilter hook - blocks forbidden patterns in git commits (e.g., Claude attribution)
-pub const HOOK_COMMIT_FILTER: &str = include_str!("../../../../loom-hooks/commit-filter.sh");
-
-/// SubagentVerifyGuard hook - blocks a subagent from running project-wide verification
-/// (bare `cargo test`/`clippy`/`build`, etc.); scoped runs and integration-verify
-/// stage subagents are still allowed. Runs as a global PreToolUse:Bash hook.
-pub const HOOK_SUBAGENT_VERIFY_GUARD: &str =
-    include_str!("../../../../loom-hooks/subagent-verify-guard.sh");
-
 /// SkillTrigger hook - suggests skills based on prompt keywords (UserPromptSubmit)
 pub const HOOK_SKILL_TRIGGER: &str = include_str!("../../../../loom-hooks/skill-trigger.sh");
 
 /// LearningValidator hook - validates session outcomes on Stop (memory usage checks)
 pub const HOOK_LEARNING_VALIDATOR: &str =
     include_str!("../../../../loom-hooks/learning-validator.sh");
-
-/// GitAddGuard hook - blocks dangerous git add patterns (git add -A, git add ., git add .loom)
-pub const HOOK_GIT_ADD_GUARD: &str = include_str!("../../../../loom-hooks/git-add-guard.sh");
-
-/// WorktreeIsolation hook - enforces worktree boundaries (blocks git -C, path traversal, cross-worktree access)
-pub const HOOK_WORKTREE_ISOLATION: &str =
-    include_str!("../../../../loom-hooks/worktree-isolation.sh");
 
 /// WorktreeFileGuard hook - defense-in-depth for file tools (Read, Write, Edit, Glob, Grep)
 /// Validates target paths are within worktree boundary using LOOM_WORKTREE_PATH
@@ -189,9 +154,6 @@ pub const HOOK_SPAWN_GUARD: &str = include_str!("../../../../loom-hooks/spawn-gu
 /// ReadGuard hook - enforces source-graph navigation before file reads
 pub const HOOK_READ_GUARD: &str = include_str!("../../../../loom-hooks/read-guard.sh");
 
-/// PollGuard hook - enforces disciplined subagent polling through Bash
-pub const HOOK_POLL_GUARD: &str = include_str!("../../../../loom-hooks/poll-guard.sh");
-
 /// UserPromptContext hook - delegates retrieval-backed context injection to
 /// `loom hook user-prompt`; contains no retrieval logic of its own.
 pub const HOOK_USER_PROMPT_CONTEXT: &str =
@@ -232,7 +194,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("_heartbeat.sh", HOOK_HEARTBEAT),
     ("_spawn_policy.sh", HOOK_SPAWN_POLICY),
     ("_bounded.sh", HOOK_BOUNDED),
-    ("_verify_matchers.sh", HOOK_VERIFY_MATCHERS),
     ("_lifecycle.sh", HOOK_LIFECYCLE),
     ("_codex_forward.sh", HOOK_CODEX_FORWARD_COMMON),
     ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
@@ -242,8 +203,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("_subagent-preamble.txt", HOOK_SUBAGENT_PREAMBLE),
     // Session lifecycle hooks
     ("post-tool-use.sh", HOOK_POST_TOOL_USE),
-    ("loom-control-complete.sh", HOOK_LOOM_CONTROL_COMPLETE),
-    ("loom-control-subagents.sh", HOOK_LOOM_CONTROL_SUBAGENTS),
     ("loom-relay.sh", HOOK_LOOM_RELAY),
     ("codex-forward-result.sh", HOOK_CODEX_FORWARD_RESULT),
     ("session-start.sh", HOOK_SESSION_START),
@@ -257,11 +216,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("commit-guard.sh", HOOK_COMMIT_GUARD),
     ("ask-user-pre.sh", HOOK_ASK_USER_PRE),
     ("ask-user-post.sh", HOOK_ASK_USER_POST),
-    ("prefer-modern-tools.sh", HOOK_PREFER_MODERN_TOOLS),
-    ("commit-filter.sh", HOOK_COMMIT_FILTER),
-    ("subagent-verify-guard.sh", HOOK_SUBAGENT_VERIFY_GUARD),
-    ("git-add-guard.sh", HOOK_GIT_ADD_GUARD),
-    ("worktree-isolation.sh", HOOK_WORKTREE_ISOLATION),
     ("worktree-file-guard.sh", HOOK_WORKTREE_FILE_GUARD),
     ("credential-guard.sh", HOOK_CREDENTIAL_GUARD),
     ("plans-path-guard.sh", HOOK_PLANS_PATH_GUARD),
@@ -275,8 +229,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("stage-terminal-guard.sh", HOOK_STAGE_TERMINAL_GUARD),
     ("spawn-guard.sh", HOOK_SPAWN_GUARD),
     ("read-guard.sh", HOOK_READ_GUARD),
-    ("poll-guard.sh", HOOK_POLL_GUARD),
-    ("loom-relay-guard.sh", HOOK_LOOM_RELAY_GUARD),
     ("loom-relay-stop.sh", HOOK_LOOM_RELAY_STOP),
     // Skill suggestion hooks
     ("skill-trigger.sh", HOOK_SKILL_TRIGGER),

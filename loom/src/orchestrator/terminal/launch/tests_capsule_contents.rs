@@ -20,6 +20,8 @@ const ALL_KINDS: [SessionType; 5] = [
 ];
 
 pub(super) const HOOKS_DIR: &str = "/home/op/.claude/hooks/loom";
+/// The accepted loom binary every capsule's guard registrations run.
+pub(super) const LOOM_BIN: &str = "/opt/loom/bin/loom";
 
 /// The codex lane's `~/.claude/plugins` entries, as `codex_plugin_entries` lists them.
 const PLUGIN_ENTRIES: [&str; 2] = [
@@ -80,6 +82,7 @@ fn try_build(
         state_root: Path::new("/repo/.loom/work"),
         repo_root: Path::new("/repo"),
         hooks_dir: Path::new(HOOKS_DIR),
+        loom_bin: Path::new(LOOM_BIN),
         scratch_dir: Path::new("/scratch/session-1"),
         approved,
         checkout_settings: checkout,
@@ -165,6 +168,18 @@ fn registers(settings: &Value, event: &str, script: &str) -> bool {
         .any(|(registered, _, command)| registered == event && command.ends_with(&suffix))
 }
 
+/// The command a capsule registers for the built-in guard `name`.
+fn guard_command(name: &str) -> String {
+    format!("{LOOM_BIN} hook run {name}")
+}
+
+fn registers_guard(settings: &Value, event: &str, name: &str) -> bool {
+    let expected = guard_command(name);
+    hooks(settings)
+        .iter()
+        .any(|(registered, _, command)| registered == event && *command == expected)
+}
+
 #[test]
 fn every_kind_gets_the_sandbox_and_the_scratch_grant_in_both_layers() {
     for kind in ALL_KINDS {
@@ -207,8 +222,13 @@ fn every_kind_registers_the_relay_hook_and_runs_every_hook_under_bin_bash() {
             }),
             "{kind}: {registered:?}"
         );
+        let guard_prefix = guard_command("");
         for (_, _, command) in &registered {
-            assert!(command.starts_with("/bin/bash /"), "{kind}: {command}");
+            let guard = command.starts_with(&guard_prefix);
+            assert!(
+                guard || command.starts_with("/bin/bash /"),
+                "{kind}: {command}"
+            );
         }
     }
 }
@@ -219,15 +239,15 @@ fn every_kind_registers_the_relay_hook_and_runs_every_hook_under_bin_bash() {
 fn every_kind_registers_the_relay_guard_and_stop_hook_exactly_once() {
     for kind in ALL_KINDS {
         let registered = hooks(&plain(kind));
-        for (event, script) in [
-            ("PreToolUse", "/loom-relay-guard.sh"),
-            ("Stop", "/loom-relay-stop.sh"),
+        for (event, tail) in [
+            ("PreToolUse", guard_command("loom-relay-guard")),
+            ("Stop", "/loom-relay-stop.sh".to_string()),
         ] {
             let count = registered
                 .iter()
-                .filter(|(e, _, command)| e == event && command.ends_with(script))
+                .filter(|(e, _, command)| e == event && command.ends_with(&tail))
                 .count();
-            assert_eq!(count, 1, "{kind}: {event} {script}");
+            assert_eq!(count, 1, "{kind}: {event} {tail}");
         }
     }
 }
@@ -248,16 +268,20 @@ fn stage_and_knowledge_get_every_session_hook_and_the_completion_pin() {
             ("Stop", "learning-validator.sh"),
             ("SubagentStart", "subagent-start.sh"),
             ("SubagentStop", "subagent-stop.sh"),
-            ("PreToolUse", "loom-control-complete.sh"),
-            ("PreToolUse", "commit-filter.sh"),
         ] {
             assert!(
                 registers(&settings, event, script),
                 "{kind} must register {script} on {event}"
             );
         }
+        for name in ["loom-control-complete", "commit-filter"] {
+            assert!(
+                registers_guard(&settings, "PreToolUse", name),
+                "{kind} must register the {name} guard on PreToolUse"
+            );
+        }
         assert!(
-            !registers(&settings, "PostToolUse", "loom-control-complete.sh"),
+            !registers_guard(&settings, "PostToolUse", "loom-control-complete"),
             "{kind} must not register the completion pin on PostToolUse"
         );
     }
@@ -288,7 +312,6 @@ fn merge_and_adjudication_get_only_the_heartbeat_and_the_guards() {
         let settings = plain(kind);
         for (present, event, script) in [
             (true, "PostToolUse", "post-tool-use.sh"),
-            (true, "PreToolUse", "commit-filter.sh"),
             (false, "SessionStart", "session-start.sh"),
             (false, "PreCompact", "pre-compact.sh"),
         ] {
@@ -296,9 +319,13 @@ fn merge_and_adjudication_get_only_the_heartbeat_and_the_guards() {
             assert_eq!(registered, present, "{kind} {script}");
         }
         assert!(
+            registers_guard(&settings, "PreToolUse", "commit-filter"),
+            "{kind} must register the commit-filter guard"
+        );
+        assert!(
             !hooks(&settings)
                 .iter()
-                .any(|(_, _, command)| command.ends_with("/loom-control-complete.sh")),
+                .any(|(_, _, command)| command.ends_with(" hook run loom-control-complete")),
             "{kind} must not register the completion pin"
         );
     }

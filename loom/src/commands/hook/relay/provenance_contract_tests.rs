@@ -73,7 +73,8 @@ impl Fixture {
         }
     }
 
-    /// The empty call marker `loom-relay-guard.sh` writes at PreToolUse.
+    /// The empty call marker `loom hook run loom-relay-guard` writes at
+    /// PreToolUse.
     fn write_call_marker(&self) {
         let marker = self.env.scratch_dir.join(format!(".pre-{TOOL_USE_ID}"));
         std::fs::write(marker, b"").unwrap();

@@ -28,6 +28,7 @@
 mod config;
 pub mod events;
 mod generator;
+pub mod guard;
 
 #[cfg(test)]
 pub(crate) mod tests;

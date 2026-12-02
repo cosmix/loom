@@ -124,6 +124,7 @@ fn dispatch_hook(command: HookCommands) -> Result<()> {
             by_rule,
         } => hook::blocks::blocks(since_hours, by_rule),
         HookCommands::UserPrompt => hook::user_prompt::user_prompt(),
+        HookCommands::Run { name } => hook::run::run(&name),
         HookCommands::ReconcileGraph { cancel } => hook::reconcile_graph::reconcile_graph(cancel),
         HookCommands::PreCompact => hook::pre_compact::pre_compact(),
         HookCommands::ContextCeilings => hook::context_ceilings::context_ceilings(),

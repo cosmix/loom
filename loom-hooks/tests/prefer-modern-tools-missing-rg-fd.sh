@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# When the preferred replacement itself is not installed, prefer-modern-tools.sh
+# When the preferred replacement itself is not installed, prefer-modern-tools
 # must let the legacy command through with a "tool not installed" warning
 # instead of its usual STOP-and-redo guidance.
 set -euo pipefail
 # See prefer-modern-tools-grep.sh for why the live stage vars must be unset.
-# LOOM_HOOK_PATH must go too, specifically for this file: _read_discipline.sh
-# (sourced by the hook) does `PATH="${LOOM_HOOK_PATH:-$PATH}"`, so a live
-# stage's LOOM_HOOK_PATH would splice the real PATH - rg and fd included -
-# back in over the rg-less/fd-less PATH this test builds below.
+# LOOM_HOOK_PATH must go too, specifically for this file: the guard looks rg
+# and fd up on LOOM_HOOK_PATH when it is set, so a live stage's value would
+# win over the rg-less/fd-less PATH this test builds below.
 unset LOOM_WORK_DIR LOOM_SESSION_ID LOOM_STAGE_ID LOOM_SESSION_TYPE LOOM_HOOK_PATH
-HOOK="$(dirname "$0")/../prefer-modern-tools.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 source "$(dirname "$0")/_path_without.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
@@ -26,7 +25,7 @@ trap 'rm -rf "$TMP" "$HOOK_TMPDIR" "${NORG_PATH:-}" "${NOFD_PATH:-}"' EXIT
 NORG_PATH=$(path_without rg)
 INPUT_A='{"tool_name":"Bash","tool_input":{"command":"grep -rn foo src/"}}'
 set +e
-OUTPUT_A=$(printf '%s' "$INPUT_A" | PATH="$NORG_PATH" TMPDIR="$HOOK_TMPDIR" bash "$HOOK")
+OUTPUT_A=$(printf '%s' "$INPUT_A" | PATH="$NORG_PATH" TMPDIR="$HOOK_TMPDIR" run_guard prefer-modern-tools)
 CODE_A=$?
 set -e
 
@@ -48,7 +47,7 @@ fi
 NOFD_PATH=$(path_without fd)
 INPUT_B="{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"find . -name '*.rs'\"}}"
 set +e
-OUTPUT_B=$(printf '%s' "$INPUT_B" | PATH="$NOFD_PATH" TMPDIR="$HOOK_TMPDIR" bash "$HOOK")
+OUTPUT_B=$(printf '%s' "$INPUT_B" | PATH="$NOFD_PATH" TMPDIR="$HOOK_TMPDIR" run_guard prefer-modern-tools)
 CODE_B=$?
 set -e
 

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# commit-filter-quoted-payload.sh - commit-filter.sh must scan a TOKENIZED
-# command (loom_tokenize_command via the loom_tokens_* helpers in
-# _common.sh), not regex-match the raw command string, so prose sitting
+# commit-filter-quoted-payload.sh - the commit-filter guard must scan the
+# TOKENIZED command, not regex-match the raw command string, so prose sitting
 # inside ONE quoted argument - a codex-forward task brief, a heredoc test
 # payload - is never mistaken for a real git/loom invocation, while a
 # genuine `git commit`, `git add -A`, an eval-wrapped git command, an
@@ -9,25 +8,24 @@
 # commit message body still blocks exactly as before.
 #
 # Two confirmed false positives motivated this file:
-#   (a) commit-filter.sh's subagent git-operation check - a HARD CONSTRAINTS
+#   (a) commit-filter's subagent git-operation check - a HARD CONSTRAINTS
 #       bullet inside a codex task brief telling the subagent NOT to use git
 #       ("no git add, no git commit") blocked the forward, even though no
 #       git binary was ever invoked - the whole brief is one quoted argv
 #       token, never a command position.
-#   (b) commit-filter.sh's anti-evasion guard - a heredoc BODY that
+#   (b) commit-filter's anti-evasion guard - a heredoc BODY that
 #       mentioned the gate variable name as pure test data, after `env -u`,
 #       was blocked as "unsetting LOOM_MAIN_AGENT_PID" even though the body
-#       is heredoc content, not shell (strip_embedded_content drops it
-#       entirely before tokenizing).
+#       is heredoc content, not shell.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/commit-filter.sh"
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
-# run_hook - Invoke commit-filter.sh with the given JSON payload on stdin,
+# run_hook - Invoke the commit-filter guard with the given JSON payload on stdin,
 # scrubbing LOOM_WORK_DIR/LOOM_STAGE_ID/LOOM_MAIN_AGENT_PID first (this suite
 # may itself run inside a live loom stage - see subagent-gate-payload.sh's
 # header for why an inherited LOOM_MAIN_AGENT_PID would otherwise silently
@@ -39,7 +37,7 @@ trap 'rm -rf "$TMP"' EXIT
 run_hook() {
 	local input="$1"
 	shift
-	LAST_STDERR=$(cd "$TMP" && printf '%s' "$input" | env -u LOOM_WORK_DIR -u LOOM_STAGE_ID -u LOOM_MAIN_AGENT_PID "$@" bash "$HOOK" 2>&1 >/dev/null)
+	LAST_STDERR=$(cd "$TMP" && printf '%s' "$input" | env -u LOOM_WORK_DIR -u LOOM_STAGE_ID -u LOOM_MAIN_AGENT_PID "$@" "$LOOM_HOOK_TEST_BIN" hook run commit-filter 2>&1 >/dev/null)
 }
 
 expect_exit() {
@@ -166,20 +164,18 @@ expect_exit "(l) 'loom stage list && loom log complete' is allowed" \
 	0 "$(subagent_payload "loom stage list && loom log complete")" LOOM_MAIN_AGENT_PID=$$
 
 # =============================================================================
-# A5: raw-regex FALLBACK branch coverage - nothing previously exercised the
-# path loom_tokenize_command falls back to on an unterminated quote.
+# A5: a command that cannot be parsed (an unterminated quote) is refused.
 # =============================================================================
 
-# (m) An UNTERMINATED QUOTE makes loom_tokenize_command return 1, forcing the
-# pre-tokenizing regex fallback - a real subagent git-commit invocation
-# inside that malformed command must still be blocked.
+# (m) A real subagent git-commit invocation inside a command with an
+# unterminated quote must be blocked.
 expect_exit "(m) unterminated quote wrapping a real subagent git commit is blocked" \
 	2 "$(subagent_payload 'git commit -m "wip')" LOOM_MAIN_AGENT_PID=$$
 
 # (n) Prose mentioning "loom stage complete" inside ONE quoted argument (a
 # task-brief style reminder, not an invocation) must be allowed for a
-# detected subagent - is_stage_complete_command must not fire on words that
-# only sit inside a single whitespace-bearing quoted token.
+# detected subagent: words that only sit inside a single whitespace-bearing
+# quoted token are not an invocation.
 expect_exit "(n) prose mentioning 'loom stage complete' in a quoted arg is allowed" \
 	0 "$(subagent_payload "echo 'remember: only the main agent runs loom stage complete'")" LOOM_MAIN_AGENT_PID=$$
 

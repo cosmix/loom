@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# The completion bridge's pre-filter decides which commands are held to the
-# exact pinned form. It used to glob the RAW command string, which was wrong in
-# both directions: `loom stage comple"te" x` carries no literal verb, so the
-# whole bridge was skipped while bash still ran the completion; and the same
-# words appearing inside quoted prose or a path argument matched, blocking
-# unrelated commands. It now scans argv VALUES from loom_tokenize_command.
+# The completion guard decides which commands are held to the exact pinned form.
+# A glob over the RAW command string is wrong in both directions: `loom stage comple"te" x` carries no literal verb, so the
+# guard would be skipped while bash still ran the completion; and the same
+# words appearing inside quoted prose or a path argument would match, blocking
+# unrelated commands. The guard reads argv VALUES.
 #
-# This covers the three properties that pin that fix: the pinned command is
-# still accepted, quote-obfuscated forgeries are caught, and the two
-# false-positive classes are cured. The pre-existing sibling test covers the
-# rest of the hook (trusted-binary resolution, the pinned command).
+# This covers three properties: the pinned command is accepted,
+# quote-obfuscated forgeries are caught, and neither false-positive class
+# blocks. The sibling test covers the rest of the guard (trusted-binary
+# resolution, the pinned command).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/loom-control-complete.sh"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
+# The guard trusts a LOOM_BIN only outside the shared temporary directories, so
+# the fixture and its stub binary live under the build directory.
+mkdir -p "$ROOT/loom/target"
+TMP=$(mktemp -d "$ROOT/loom/target/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
+TMP=$(cd "$TMP" && pwd -P)
 
 WORKTREE="$TMP/repo/.worktrees/build-api"
 mkdir -p "$TMP/bin" "$WORKTREE"
@@ -33,10 +36,10 @@ invoke_hook() {
 	payload=$(jq -n --arg command "$1" '{tool_name:"Bash",tool_input:{command:$command}}')
 	set +e
 	HOOK_OUTPUT=$(printf '%s' "$payload" |
-		env PATH="$TMP/bin:/usr/bin:/bin" LOOM_CONTROL_TESTING=1 \
-			LOOM_CONTROL_TEST_BIN="$TMP/bin/loom" LOOM_STAGE_ID="build-api" \
+		env PATH="$TMP/bin:/usr/bin:/bin" \
+			LOOM_BIN="$TMP/bin/loom" LOOM_STAGE_ID="build-api" \
 			LOOM_SESSION_ID="session-123" LOOM_WORKTREE_PATH="$WORKTREE" \
-			bash "$HOOK" 2>&1)
+			"$LOOM_HOOK_TEST_BIN" hook run loom-control-complete 2>&1)
 	HOOK_RC=$?
 	set -e
 }
@@ -98,11 +101,15 @@ expect_reaches_pin "$TMP/bin/loom stage compl\"\"ete build-api" "a concatenated 
 expect_reaches_pin "$TMP/bin/loom stage com\\"$'\n'"plete build-api" "a backslash-newline splice"
 expect_reaches_pin "$PINNED --force" "an extra flag"
 expect_reaches_pin "$PINNED unexpected" "an extra argument"
-expect_reaches_pin 'loom stage complete build-api "' "an unterminated quote"
+# A command that cannot be parsed is refused under the guard's `unparsed` rule.
+invoke_hook 'loom stage complete build-api "'
+[[ "$HOOK_RC" == 2 && "$HOOK_OUTPUT" == "[loom-control-complete/unparsed] "* ]] || {
+	echo "FAIL: an unterminated quote returned $HOOK_RC without the unparsed tag: $HOOK_OUTPUT" >&2
+	exit 1
+}
 
 # 3. THE FALSE POSITIVES: the words inside ONE quoted argument, and this hook's
-# own filename as a path argument, are not completion attempts. The raw glob
-# blocked both; tokenizing must not.
+# own filename as a path argument, are not completion attempts.
 expect_allowed 'loom memory note "gotcha: never run loom stage complete early"' \
 	"a memory note quoting the verb"
 expect_allowed "loom memory note 'mistake: stage complete ran before the subagents returned'" \

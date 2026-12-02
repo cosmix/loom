@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# worktree-isolation-traversal-resolve.sh - worktree-isolation.sh decides `..`
-# traversal by resolving each candidate against the directory its token runs
-# in (loom_track_cwd), physically. The lexical `../..` check blocked
+# worktree-isolation-traversal-resolve.sh - the worktree-isolation guard decides
+# `..` traversal by resolving each candidate against the directory its word runs
+# in, physically. The lexical `../..` check blocked
 # `cd web/src && cat ../../doc/x.md` (inside the worktree) and allowed
 # `cat ../sibling/x` (another stage). A `../..` token whose directory cannot
 # be known (a subshell, `sh -c`, a cd that may not have run) warns instead of
 # guessing, and a block anywhere in the command wins over that warning.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-HOOK="$(cd "$SCRIPT_DIR/.." && pwd)/worktree-isolation.sh"
+source "$SCRIPT_DIR/_loom_hook.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-traversal.XXXXXX")
 TMP=$(cd -P "$TMP" && pwd -P)
@@ -48,7 +48,7 @@ run_hook() {
     CODE=0
     (cd "$dir" && printf '%s' "$payload" | env -u LOOM_SCRATCH_DIR -u LOOM_WORKTREE_PATH \
         -u LOOM_MAIN_AGENT_PID -u LOOM_STAGE_ID -u LOOM_SESSION_ID -u LOOM_WORK_DIR \
-        ${HOOK_SCRATCH:+"LOOM_SCRATCH_DIR=$HOOK_SCRATCH"} TMPDIR="$TMP/tmpdir" PATH="$PATH_PREFIX" bash "$HOOK" >"$TMP/out" 2>"$TMP/err") || CODE=$?
+        ${HOOK_SCRATCH:+"LOOM_SCRATCH_DIR=$HOOK_SCRATCH"} TMPDIR="$TMP/tmpdir" PATH="$PATH_PREFIX" "$LOOM_HOOK_TEST_BIN" hook run worktree-isolation >"$TMP/out" 2>"$TMP/err") || CODE=$?
     OUT=$(cat "$TMP/out")
     ERR=$(cat "$TMP/err")
 }

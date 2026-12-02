@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use super::contents::{capsule_settings, CapsuleInputs};
-use super::tests_contents::{build, denies, sandbox, strings, HOOKS_DIR};
+use super::tests_contents::{build, denies, sandbox, strings, HOOKS_DIR, LOOM_BIN};
 use crate::models::session::SessionType;
 use crate::sandbox::MergedSandboxConfig;
 use serde_json::{json, Value};
@@ -23,6 +23,7 @@ fn a_checkout_path_holding_rule_syntax_refuses_the_capsule() {
         state_root: Path::new("/repo/.loom/work"),
         repo_root: Path::new("/repo (copy)"),
         hooks_dir: Path::new(HOOKS_DIR),
+        loom_bin: Path::new(LOOM_BIN),
         scratch_dir: Path::new("/scratch/session-1"),
         approved: &[],
         checkout_settings: None,

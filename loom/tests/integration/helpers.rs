@@ -13,6 +13,8 @@ pub mod test_support;
 #[allow(unused_imports)]
 pub use test_support::git_repo::{git_checked, git_unchecked, TestRepo};
 #[allow(unused_imports)]
+pub use test_support::write_guard_shim;
+#[allow(unused_imports)]
 pub use test_support::write_main_checkout_identity;
 
 use loom::plan::graph::ExecutionGraph;

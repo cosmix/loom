@@ -72,15 +72,13 @@ impl Fixture {
     /// Run the hook on one Bash command from the worktree, with every `LOOM_*` and `GIT_*`
     /// variable removed and HOME set to the fixture home.
     fn run(&self, command_text: &str) -> (i32, String) {
-        let script =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../loom-hooks/worktree-isolation.sh");
         let payload = json!({
             "tool_name": "Bash",
             "tool_input": {"command": command_text},
             "cwd": self.wt,
         });
-        let mut command = Command::new("bash");
-        command.arg(&script);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_loom"));
+        command.args(["hook", "run", "worktree-isolation"]);
         for (key, _) in std::env::vars_os() {
             let name = key.to_string_lossy();
             if name.starts_with("LOOM_") || name.starts_with("GIT_") {

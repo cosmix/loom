@@ -8,9 +8,13 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/loom-control-complete.sh"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
+# The guard trusts a LOOM_BIN only outside the shared temporary directories, so
+# the fixture and its stub binary live under the build directory.
+mkdir -p "$ROOT/loom/target"
+TMP=$(mktemp -d "$ROOT/loom/target/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
+TMP=$(cd "$TMP" && pwd -P)
 
 WORKTREE="$TMP/repo/.worktrees/build-api"
 mkdir -p "$TMP/bin" "$WORKTREE"
@@ -35,9 +39,9 @@ invoke_hook() {
 	payload=$(jq -n --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}')
 	set +e
 	HOOK_OUTPUT=$(printf '%s' "$payload" |
-		env -i PATH="$PATH" HOME="$TMP" LOOM_CONTROL_TESTING=1 \
-			LOOM_CONTROL_TEST_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
-			LOOM_SESSION_ID=session-123 LOOM_WORKTREE_PATH="$WORKTREE" bash "$HOOK" 2>&1)
+		env -i PATH="$PATH" HOME="$TMP" \
+			LOOM_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
+			LOOM_SESSION_ID=session-123 LOOM_WORKTREE_PATH="$WORKTREE" "$LOOM_HOOK_TEST_BIN" hook run loom-control-complete 2>&1)
 	HOOK_RC=$?
 	set -e
 }

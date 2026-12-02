@@ -1,22 +1,69 @@
+use anyhow::Result;
 use serde_json::{json, Value};
+use std::io;
+use std::path::{Path, PathBuf};
 
-pub(super) fn build(hooks_dir: &str) -> Value {
+use super::loom_bin;
+
+/// How one registration runs.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::fs::permissions) enum Handler {
+    /// A script in the hooks directory.
+    Script(&'static str),
+    /// A guard built into the loom binary: the arguments the binary takes.
+    Loom(&'static str),
+}
+
+use Handler::{Loom, Script};
+
+/// What precedes a guard's name in [`Handler::Loom`] arguments.
+const RUN_PREFIX: &str = "hook run ";
+
+/// The registrations, with every guard run by the running loom binary.
+pub(super) fn build(hooks_dir: &str) -> Result<Value> {
+    build_from(hooks_dir, std::env::current_exe())
+}
+
+/// [`build`] from the answer of `current_exe`; an unusable one is an error and
+/// registers nothing.
+pub(super) fn build_from(hooks_dir: &str, exe: io::Result<PathBuf>) -> Result<Value> {
+    Ok(build_with(hooks_dir, &loom_bin::resolve(exe)?))
+}
+
+/// The registrations, with every guard run by `loom_bin`.
+pub(in crate::fs::permissions) fn build_with(hooks_dir: &str, loom_bin: &Path) -> Value {
     json!({
-        "PreToolUse": pre_tool_hooks(hooks_dir),
+        "PreToolUse": pre_tool_hooks(hooks_dir, loom_bin),
         "PostToolUse": [
-            hook(hooks_dir, "AskUserQuestion", "ask-user-post.sh"),
-            hook(hooks_dir, "Bash", "codex-forward-result.sh"),
+            script_hook(hooks_dir, "AskUserQuestion", "ask-user-post.sh"),
+            script_hook(hooks_dir, "Bash", "codex-forward-result.sh"),
         ],
         "Stop": [
-            hook(hooks_dir, "*", "commit-guard.sh"),
-            hook(hooks_dir, "*", "loom-relay-stop.sh"),
+            script_hook(hooks_dir, "*", "commit-guard.sh"),
+            script_hook(hooks_dir, "*", "loom-relay-stop.sh"),
         ],
         "UserPromptSubmit": [
-            hook(hooks_dir, "*", "skill-trigger.sh"),
-            hook(hooks_dir, "*", "user-prompt-context.sh"),
+            script_hook(hooks_dir, "*", "skill-trigger.sh"),
+            script_hook(hooks_dir, "*", "user-prompt-context.sh"),
         ],
-        "SessionStart": [hook(hooks_dir, "*", "knowledge-orient.sh")],
+        "SessionStart": [script_hook(hooks_dir, "*", "knowledge-orient.sh")],
     })
+}
+
+/// The name of every guard the table registers.
+pub(super) fn guard_names() -> impl Iterator<Item = &'static str> {
+    PRE_TOOL_HOOKS
+        .iter()
+        .filter_map(|(_, handler)| match handler {
+            Loom(arguments) => arguments.strip_prefix(RUN_PREFIX),
+            Script(_) => None,
+        })
+}
+
+/// The shell command running `loom_bin` with `arguments`.
+pub(in crate::fs::permissions) fn loom_command(loom_bin: &Path, arguments: &str) -> String {
+    let program = shell_escape::escape(loom_bin.to_string_lossy());
+    format!("{program} {arguments}")
 }
 
 /// Matchers are exact tool names, so every write-tool guard must name each
@@ -32,79 +79,101 @@ pub(super) fn build(hooks_dir: &str) -> Value {
 /// `Monitor` and `PowerShell` run `tool_input.command` as `Bash` does, so a
 /// minted invocation id quoted there is refused too. Capsule sessions deny both
 /// tools (`SESSION_TOOL_DENIES`); this covers an operator's own session.
-const PRE_TOOL_HOOKS: &[(&str, &str)] = &[
-    ("AskUserQuestion", "ask-user-pre.sh"),
-    ("Bash", "prefer-modern-tools.sh"),
-    ("Bash", "commit-filter.sh"),
-    ("Bash", "subagent-verify-guard.sh"),
-    ("Bash", "git-add-guard.sh"),
-    ("Bash", "worktree-isolation.sh"),
-    ("Edit", "worktree-file-guard.sh"),
-    ("MultiEdit", "worktree-file-guard.sh"),
-    ("Write", "worktree-file-guard.sh"),
-    ("NotebookEdit", "worktree-file-guard.sh"),
-    ("Edit", "plans-path-guard.sh"),
-    ("MultiEdit", "plans-path-guard.sh"),
-    ("Write", "plans-path-guard.sh"),
-    ("Read", "worktree-file-guard.sh"),
-    ("Glob", "worktree-file-guard.sh"),
-    ("Grep", "worktree-file-guard.sh"),
-    ("Read", "credential-guard.sh"),
-    ("Glob", "credential-guard.sh"),
-    ("Grep", "credential-guard.sh"),
-    ("Edit", "credential-guard.sh"),
-    ("MultiEdit", "credential-guard.sh"),
-    ("Write", "credential-guard.sh"),
-    ("NotebookEdit", "credential-guard.sh"),
-    ("Bash", "no-preexisting-failures.sh"),
-    ("Write", "no-preexisting-failures.sh"),
-    ("Edit", "no-preexisting-failures.sh"),
-    ("MultiEdit", "no-preexisting-failures.sh"),
-    ("Bash", "codex-forward-guard.sh"),
-    ("Monitor", "codex-forward-guard.sh"),
-    ("PowerShell", "codex-forward-guard.sh"),
-    ("Bash", "loom-control-complete.sh"),
-    ("Bash", "loom-control-subagents.sh"),
-    ("Bash", "loom-relay-guard.sh"),
-    ("Edit", "codex-forward-guard.sh"),
-    ("MultiEdit", "codex-forward-guard.sh"),
-    ("Write", "codex-forward-guard.sh"),
-    ("NotebookEdit", "codex-forward-guard.sh"),
-    ("Read", "codex-forward-guard.sh"),
-    ("Task", "codex-forward-guard.sh"),
-    ("Agent", "codex-forward-guard.sh"),
-    ("SendMessage", "codex-forward-guard.sh"),
-    ("Task", "spawn-guard.sh"),
-    ("Agent", "spawn-guard.sh"),
-    ("Read", "read-guard.sh"),
-    ("Bash", "poll-guard.sh"),
-    ("Write", "stage-terminal-guard.sh"),
-    ("Edit", "stage-terminal-guard.sh"),
-    ("MultiEdit", "stage-terminal-guard.sh"),
-    ("NotebookEdit", "stage-terminal-guard.sh"),
-    ("Task", "stage-terminal-guard.sh"),
-    ("Agent", "stage-terminal-guard.sh"),
+const PRE_TOOL_HOOKS: &[(&str, Handler)] = &[
+    ("AskUserQuestion", Script("ask-user-pre.sh")),
+    ("Bash", Loom("hook run prefer-modern-tools")),
+    ("Bash", Loom("hook run commit-filter")),
+    ("Bash", Loom("hook run subagent-verify-guard")),
+    ("Bash", Loom("hook run git-add-guard")),
+    ("Bash", Loom("hook run worktree-isolation")),
+    ("Edit", Script("worktree-file-guard.sh")),
+    ("MultiEdit", Script("worktree-file-guard.sh")),
+    ("Write", Script("worktree-file-guard.sh")),
+    ("NotebookEdit", Script("worktree-file-guard.sh")),
+    ("Edit", Script("plans-path-guard.sh")),
+    ("MultiEdit", Script("plans-path-guard.sh")),
+    ("Write", Script("plans-path-guard.sh")),
+    ("Read", Script("worktree-file-guard.sh")),
+    ("Glob", Script("worktree-file-guard.sh")),
+    ("Grep", Script("worktree-file-guard.sh")),
+    ("Read", Script("credential-guard.sh")),
+    ("Glob", Script("credential-guard.sh")),
+    ("Grep", Script("credential-guard.sh")),
+    ("Edit", Script("credential-guard.sh")),
+    ("MultiEdit", Script("credential-guard.sh")),
+    ("Write", Script("credential-guard.sh")),
+    ("NotebookEdit", Script("credential-guard.sh")),
+    ("Bash", Script("no-preexisting-failures.sh")),
+    ("Write", Script("no-preexisting-failures.sh")),
+    ("Edit", Script("no-preexisting-failures.sh")),
+    ("MultiEdit", Script("no-preexisting-failures.sh")),
+    ("Bash", Script("codex-forward-guard.sh")),
+    ("Monitor", Script("codex-forward-guard.sh")),
+    ("PowerShell", Script("codex-forward-guard.sh")),
+    ("Bash", Loom("hook run loom-control-complete")),
+    ("Bash", Loom("hook run loom-control-subagents")),
+    ("Bash", Loom("hook run loom-relay-guard")),
+    ("Edit", Script("codex-forward-guard.sh")),
+    ("MultiEdit", Script("codex-forward-guard.sh")),
+    ("Write", Script("codex-forward-guard.sh")),
+    ("NotebookEdit", Script("codex-forward-guard.sh")),
+    ("Read", Script("codex-forward-guard.sh")),
+    ("Task", Script("codex-forward-guard.sh")),
+    ("Agent", Script("codex-forward-guard.sh")),
+    ("SendMessage", Script("codex-forward-guard.sh")),
+    ("Task", Script("spawn-guard.sh")),
+    ("Agent", Script("spawn-guard.sh")),
+    ("Read", Script("read-guard.sh")),
+    ("Bash", Loom("hook run poll-guard")),
+    ("Write", Script("stage-terminal-guard.sh")),
+    ("Edit", Script("stage-terminal-guard.sh")),
+    ("MultiEdit", Script("stage-terminal-guard.sh")),
+    ("NotebookEdit", Script("stage-terminal-guard.sh")),
+    ("Task", Script("stage-terminal-guard.sh")),
+    ("Agent", Script("stage-terminal-guard.sh")),
 ];
 
-fn pre_tool_hooks(hooks_dir: &str) -> Vec<Value> {
+fn pre_tool_hooks(hooks_dir: &str, loom_bin: &Path) -> Vec<Value> {
     PRE_TOOL_HOOKS
         .iter()
-        .map(|(matcher, script)| hook(hooks_dir, matcher, script))
+        .map(|(matcher, handler)| match handler {
+            Script(script) => script_hook(hooks_dir, matcher, script),
+            Loom(arguments) => hook(matcher, loom_command(loom_bin, arguments)),
+        })
         .collect()
 }
 
 /// Claude Code runs a hook's command through a shell, so a hooks directory with
 /// a space or other metacharacter is quoted into one word. The unexpanded
 /// `~/...` default stays bare for that shell to expand the tilde.
-fn hook(hooks_dir: &str, matcher: &str, script: &str) -> Value {
+fn script_hook(hooks_dir: &str, matcher: &str, script: &str) -> Value {
     let path = format!("{hooks_dir}/{script}");
     let command = if path.starts_with("~/") {
         path
     } else {
         shell_escape::escape(path.into()).into_owned()
     };
+    hook(matcher, command)
+}
+
+fn hook(matcher: &str, command: String) -> Value {
     json!({
         "matcher": matcher,
         "hooks": [{"type": "command", "command": command}],
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_registered_guard_is_built_into_the_binary() {
+        let names: Vec<&str> = super::guard_names().collect();
+        assert_eq!(names.len(), 9, "{names:?}");
+        for name in names {
+            assert!(
+                crate::hooks::guard::registry::find(name).is_some(),
+                "no built-in guard named {name}"
+            );
+        }
+    }
 }

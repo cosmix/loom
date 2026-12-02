@@ -6,8 +6,7 @@
 # Bash 3.2+ compatible (macOS default), same constraint as _common.sh: no
 # associative arrays, no `${arr[-1]}`, no `${var,,}`. Every `${arr[@]}`
 # expansion is guarded by a `${#arr[@]}` count check first - an EMPTY array
-# expanded under `set -u` on bash 3.2 is a hard error (see
-# prefer-modern-tools.sh's comment on this exact bug).
+# expanded under `set -u` on bash 3.2 is a hard error.
 
 PATH="${LOOM_HOOK_PATH:-$PATH}"
 if [[ "${_LOOM_READ_DISCIPLINE_LOADED:-}" == "1" ]]; then
@@ -86,9 +85,9 @@ _loom_file_line_count() {
 
 # _loom_read_full_lines <path> - echo <path>'s line count for an UNBOUNDED
 # ("full") read, computed ONCE so a caller never pays for `wc -l` twice:
-# read-guard.sh and poll-guard.sh each call this a single time per read and
-# pass the result into loom_read_discipline_check, which hands it on to rule
-# 1 instead of re-deriving it. Skips the `wc -l` entirely for a binary/image
+# read-guard.sh calls this a single time per read and passes the result
+# into loom_read_discipline_check, which hands it on to rule 1 instead of
+# re-deriving it. Skips the `wc -l` entirely for a binary/image
 # extension (_loom_read_skip_extension) - rule 1 never fires for those
 # anyway, so counting lines in a PNG or a PDF would stream the whole file
 # for nothing.
@@ -176,7 +175,7 @@ loom_hook_note_warn() {
 
 # loom_hook_emit_warns - If any warnings were queued, print them joined by
 # " | " as a single LOOM_HOOK_WARN additionalContext JSON object (the shape
-# prefer-modern-tools.sh uses) and exit 0. A no-op, WITHOUT exiting, when
+# `loom hook run prefer-modern-tools` uses) and exit 0. A no-op, WITHOUT exiting, when
 # nothing was queued - the caller's own trailing `exit 0` covers that case.
 loom_hook_emit_warns() {
 	if ((${#LOOM_HOOK_WARNS[@]} == 0)); then
@@ -193,36 +192,6 @@ loom_hook_emit_warns() {
 	jq -nc --arg ctx "LOOM_HOOK_WARN: ${joined}" \
 		'{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $ctx}}'
 	exit 0
-}
-
-# loom_hook_deny_or_warn <message> - poll-guard.sh's repeated-poll and
-# repeated-watch rules use this; rule 1 uses loom_read_deny_once, which does
-# not consult deny_enabled. Deny (stderr heredoc, exit 2) only when
-# BOTH hold: loom_deny_enabled (the repo's [hooks] deny_enabled=true switch,
-# _common.sh) AND LOOM_MAIN_AGENT_PID is set and a LIVE ancestor of this
-# process (is_ancestor, _common.sh) - proof a real loom stage session is
-# running above us right now. Both are required for the same reason
-# spawn-guard.sh's ENFORCEMENT GATE requires them (spawn-guard.sh:66-86):
-# LOOM_WORK_DIR is repo-stable, not per-session - loom/src/fs/permissions/
-# settings.rs persists it in the settings `env` block on purpose, and that
-# block overrides the process environment for EVERY session opened in the
-# repo. Gating on the switch alone would hard-block an ordinary interactive
-# session's Read/Bash calls the moment an operator sets deny_enabled
-# repo-wide, with no orchestrator in the process tree to fix it and no env
-# var to unset. A failed liveness check behaves exactly like the switch
-# being off: queue the message as a warning and return 0. Do not drop this
-# as "redundant" with loom_deny_enabled - they gate different things.
-loom_hook_deny_or_warn() {
-	local message="$1"
-	local main_pid="${LOOM_MAIN_AGENT_PID:-}"
-	if [[ -n "$main_pid" ]] && is_ancestor "$main_pid" && loom_deny_enabled; then
-		cat >&2 <<EOF
-⛔ BLOCKED: ${message}
-EOF
-		exit 2
-	fi
-	loom_hook_note_warn "$message"
-	return 0
 }
 
 # _loom_read_discipline_large_unbounded <path> <lines> - Return 0 when
@@ -285,9 +254,9 @@ Read the ranges you need with offset/limit."
 }
 
 # loom_read_discipline_check <path> <kind:full|range> <lines> <agent_id>
-# <fallback_session_id> - the shared core for read-guard.sh's Task C Read
-# checks and poll-guard.sh's Task D Bash-side cat/sed/head/tail checks. Same
-# rules regardless of which tool performed the read:
+# <fallback_session_id> - the core of read-guard.sh's Read checks.
+# `loom hook run poll-guard` applies the same rules to Bash-side
+# cat/sed/head/tail reads:
 #   0. A skill's SKILL.md (either skill root) is exempt outright, with no
 #      warning at all - loading one whole is the intended way to use it, not
 #      a read-discipline violation. Checked before rule 3, since a skill
@@ -314,9 +283,9 @@ Read the ranges you need with offset/limit."
 #      (_loom_read_sibling_request in _read_ledger.sh).
 #
 # Warnings are queued via loom_hook_note_warn, not emitted directly, so a
-# caller evaluating several independent rules (poll-guard.sh) can still join
-# every warning into one JSON object. A denial exits 2 before this read's
-# ledger append; an allowed repeat reaches it.
+# caller evaluating several independent rules can still join every
+# warning into one JSON object. A denial exits 2 before this read's ledger
+# append; an allowed repeat reaches it.
 loom_read_discipline_check() {
 	local path="$1" kind="$2" lines="$3" agent_id="$4" fallback_sid="$5"
 	local ledger

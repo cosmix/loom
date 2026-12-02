@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# loom-relay-guard.sh writes the call marker the relay hook needs to admit a
+# The loom-relay-guard guard writes the call marker the relay hook needs to admit a
 # control ticket: a call that runs a control kind and passes the guard's checks
 # gets an empty $LOOM_SCRATCH_DIR/.pre-<tool_use_id>. A blocked call, a memory
 # call and a tool_use_id that is not a plain token get none, and a control call
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/loom-relay-guard.sh"
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-relaymark.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 SCRATCH="$TMP/scratch"
@@ -17,8 +17,8 @@ mkdir -p "$SCRATCH" "$TMP/work"
 
 FAILED=0
 
-# run_guard <command> <tool_use_id> - Print the guard's exit status.
-run_guard() {
+# guard_status <command> <tool_use_id> - Print the guard's exit status.
+guard_status() {
 	local rc=0 payload
 	payload=$(jq -nc --arg c "$1" --arg id "$2" \
 		'{tool_name: "Bash", tool_use_id: $id, tool_input: {command: $c}}')
@@ -27,13 +27,13 @@ run_guard() {
 	(cd "$TMP" && env -i HOME="$TMP" PATH="$PATH" \
 		LOOM_SESSION_ID=session-1 LOOM_SCRATCH_DIR="$SCRATCH" \
 		LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID=stage-a \
-		bash "$HOOK" <<<"$payload" 2>"$TMP/stderr" >/dev/null) || rc=$?
+		"$LOOM_HOOK_TEST_BIN" hook run loom-relay-guard <<<"$payload" 2>"$TMP/stderr" >/dev/null) || rc=$?
 	printf '%s' "$rc"
 }
 
 expect_exit() {
 	local want=$1 got
-	got=$(run_guard "$2" "$3")
+	got=$(guard_status "$2" "$3")
 	if [[ "$got" != "$want" ]]; then
 		echo "FAIL: [$2] id=$3: expected exit $want, got $got: $(cat "$TMP/stderr")" >&2
 		FAILED=1

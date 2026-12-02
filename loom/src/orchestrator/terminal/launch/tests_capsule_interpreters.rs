@@ -2,7 +2,7 @@
 //! handling a capsule's hooks go through.
 
 use super::contents::{capsule_settings, CapsuleInputs};
-use super::tests_contents::{denies, hooks, sandbox, HOOKS_DIR};
+use super::tests_contents::{denies, hooks, sandbox, HOOKS_DIR, LOOM_BIN};
 use crate::models::session::SessionType;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,7 @@ fn build_with_interpreters(python3: Option<&Path>, python_hooks: &[PathBuf]) -> 
         state_root: Path::new("/repo/.loom/work"),
         repo_root: Path::new("/repo"),
         hooks_dir: Path::new(HOOKS_DIR),
+        loom_bin: Path::new(LOOM_BIN),
         scratch_dir: Path::new("/scratch/session-1"),
         approved: &[],
         checkout_settings: None,

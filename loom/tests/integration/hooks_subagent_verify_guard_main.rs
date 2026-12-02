@@ -1,4 +1,4 @@
-//! Main-agent tests for `subagent-verify-guard.sh`.
+//! Main-agent tests for `loom hook run subagent-verify-guard`.
 //!
 //! In a live loom STANDARD stage session the MAIN agent may not run an
 //! unfiltered test suite (the full suite runs only through `loom check`); build,

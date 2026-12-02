@@ -99,6 +99,7 @@ fn a_licensed_stage_session_keeps_the_workflow_tool() {
         work_dir: &checkout.work_dir,
         repo_root: &checkout.repo,
         hooks_dir: Some(&checkout.hooks_dir),
+        loom_bin: std::path::Path::new("/opt/loom/bin/loom"),
         scratch_dir: &scratch_dir,
         surfaces: &surfaces,
         writable_roots: &[],

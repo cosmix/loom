@@ -9,15 +9,15 @@ use tempfile::TempDir;
 
 #[test]
 fn test_hooks_config_structure() {
-    let hooks = loom_hooks_config();
+    let hooks = loom_hooks_config().unwrap();
     let pre_tool = hooks["PreToolUse"].as_array().unwrap();
     let expected_prefix = [
         ("AskUserQuestion", "ask-user-pre.sh"),
-        ("Bash", "prefer-modern-tools.sh"),
-        ("Bash", "commit-filter.sh"),
-        ("Bash", "subagent-verify-guard.sh"),
-        ("Bash", "git-add-guard.sh"),
-        ("Bash", "worktree-isolation.sh"),
+        ("Bash", "hook run prefer-modern-tools"),
+        ("Bash", "hook run commit-filter"),
+        ("Bash", "hook run subagent-verify-guard"),
+        ("Bash", "hook run git-add-guard"),
+        ("Bash", "hook run worktree-isolation"),
         ("Edit", "worktree-file-guard.sh"),
         ("MultiEdit", "worktree-file-guard.sh"),
         ("Write", "worktree-file-guard.sh"),
@@ -37,9 +37,13 @@ fn test_hooks_config_structure() {
     assert!(contains_hook(pre_tool, "Task", "spawn-guard.sh"));
     assert!(contains_hook(pre_tool, "Agent", "spawn-guard.sh"));
     assert!(contains_hook(pre_tool, "Read", "read-guard.sh"));
-    assert!(contains_hook(pre_tool, "Bash", "poll-guard.sh"));
+    assert!(contains_hook(pre_tool, "Bash", "hook run poll-guard"));
     assert_sourced_libraries_not_registered(&hooks);
-    assert!(contains_hook(pre_tool, "Bash", "loom-control-complete.sh"));
+    assert!(contains_hook(
+        pre_tool,
+        "Bash",
+        "hook run loom-control-complete"
+    ));
     for matcher in ["Write", "Edit", "Task", "Agent"] {
         assert!(contains_hook(pre_tool, matcher, "stage-terminal-guard.sh"));
     }
@@ -55,7 +59,6 @@ fn assert_sourced_libraries_not_registered(hooks: &Value) {
         "_progress-classification.sh",
         "_post-tool-heartbeat.sh",
         "_subagent-preamble.txt",
-        "_verify_matchers.sh",
         "_relay_kinds.sh",
     ] {
         let registered_globally = hooks
@@ -222,7 +225,7 @@ fn assert_lifecycle_hooks(hooks: &Value) {
     assert!(!contains_hook(
         post_tool,
         "Bash",
-        "loom-control-complete.sh"
+        "hook run loom-control-complete"
     ));
 
     let stop = hooks["Stop"].as_array().unwrap();
@@ -258,7 +261,7 @@ fn hook_command(entry: &Value) -> &str {
 /// `sandbox.filesystem.denyRead` only ever bound Bash.
 #[test]
 fn test_credential_guard_registered_for_every_file_tool() {
-    let hooks = loom_hooks_config();
+    let hooks = loom_hooks_config().unwrap();
     let pre_tool = hooks["PreToolUse"].as_array().unwrap();
 
     for tool in [

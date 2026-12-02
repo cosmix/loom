@@ -1,9 +1,9 @@
 //! Integration tests for the poll-guard PreToolUse:Bash hook.
 //!
-//! poll-guard.sh discourages wasted turns (CLAUDE.md rule 14, rule 6): a
+//! The poll-guard discourages wasted turns (CLAUDE.md rule 14, rule 6): a
 //! long `sleep`, a read-only command line repeated past reason, a Bash-side
-//! cat/head/tail/sed full-file read (reusing read-guard.sh's own rules 1-3
-//! via loom-hooks/_read_discipline.sh, so the two hooks can never drift apart),
+//! cat/head/tail/sed full-file read (applying read-guard.sh's own rules 1-3
+//! over the same read ledger, so the two hooks cannot be allowed to drift apart),
 //! and a pathless `git show`/`git diff`. The repeated-command escalation and
 //! the shared read-discipline rules are both gated by the same `[hooks]
 //! deny_enabled` switch as read-guard.sh; these tests exercise the
@@ -12,7 +12,7 @@
 //! acceptance reruns are expected. That exemption is pinned here so retries of
 //! `cargo test` cannot start being denied.
 //!
-//! Runs the hook script directly with bash - no loom invocation.
+//! Runs `loom hook run poll-guard` over a payload on stdin.
 //!
 //! The Bash-side cat/sed/head/tail read cases live in `hooks_poll_guard_reads.rs`, the
 //! pathless-vs-scoped `git show`/`git diff` cases in `hooks_poll_guard_git.rs`, and the
@@ -22,8 +22,7 @@
 
 use super::helpers::clear_relay_env;
 use loom::fs::permissions::constants::{
-    HOOK_COMMON, HOOK_POLL_GUARD, HOOK_PROGRESS_CLASSIFICATION, HOOK_READ_DISCIPLINE,
-    HOOK_READ_GUARD, HOOK_READ_LEDGER,
+    HOOK_COMMON, HOOK_READ_DISCIPLINE, HOOK_READ_GUARD, HOOK_READ_LEDGER,
 };
 use loom::process::sandbox_probe::{process_tree_visible, skip_unless};
 use serde_json::{json, Value};
@@ -44,26 +43,10 @@ fn write_exec(path: &Path, content: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
-/// Install poll-guard.sh and its sourced dependencies into a temp dir.
+/// A temp directory holding a shim that runs the poll-guard, and its path.
 fn setup_hook() -> (TempDir, PathBuf) {
     let temp = TempDir::new().expect("create temp dir");
-    write_exec(
-        &temp.path().join("_bounded.sh"),
-        loom::fs::permissions::constants::HOOK_BOUNDED,
-    );
-    write_exec(&temp.path().join("_common.sh"), HOOK_COMMON);
-    install_parser_dependencies(temp.path());
-    write_exec(
-        &temp.path().join("_read_discipline.sh"),
-        HOOK_READ_DISCIPLINE,
-    );
-    write_exec(&temp.path().join("_read_ledger.sh"), HOOK_READ_LEDGER);
-    write_exec(
-        &temp.path().join("_progress-classification.sh"),
-        HOOK_PROGRESS_CLASSIFICATION,
-    );
-    let hook_path = temp.path().join("poll-guard.sh");
-    write_exec(&hook_path, HOOK_POLL_GUARD);
+    let hook_path = super::helpers::write_guard_shim(temp.path(), "poll-guard");
     (temp, hook_path)
 }
 
@@ -102,10 +85,21 @@ fn install_parser_dependencies(root: &Path) {
     );
 }
 
-/// Additionally install read-guard.sh alongside poll-guard.sh, for the one
-/// test proving both hooks share the same read ledger.
+/// Additionally install read-guard.sh and its sourced dependencies beside the
+/// poll-guard shim, for the tests proving both hooks share the same read ledger.
 fn setup_both_hooks() -> (TempDir, PathBuf, PathBuf) {
     let (temp, poll_hook) = setup_hook();
+    write_exec(
+        &temp.path().join("_bounded.sh"),
+        loom::fs::permissions::constants::HOOK_BOUNDED,
+    );
+    write_exec(&temp.path().join("_common.sh"), HOOK_COMMON);
+    install_parser_dependencies(temp.path());
+    write_exec(
+        &temp.path().join("_read_discipline.sh"),
+        HOOK_READ_DISCIPLINE,
+    );
+    write_exec(&temp.path().join("_read_ledger.sh"), HOOK_READ_LEDGER);
     let read_hook = temp.path().join("read-guard.sh");
     write_exec(&read_hook, HOOK_READ_GUARD);
     (temp, poll_hook, read_hook)
@@ -138,7 +132,7 @@ struct Session {
     session_id: &'static str,
     stage_id: &'static str,
     agent_id: &'static str,
-    /// `LOOM_MAIN_AGENT_PID` to export, if any - `loom_hook_deny_or_warn`
+    /// `LOOM_MAIN_AGENT_PID` to export, if any - the deny path
     /// (`_read_discipline.sh`) only ever denies when this is set AND a live
     /// ancestor of the hook's bash process. `None` (the default) leaves a
     /// would-be deny as a warning, matching an ordinary session with no loom

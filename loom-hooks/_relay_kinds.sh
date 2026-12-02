@@ -211,9 +211,9 @@ _relay_tail_operand() {
 # anything but a closing `tail -N`) or `detached` (a lone `&`). The relay hook
 # reads the LOOM_RELAY_V1 line from that stdout, so only `free` relays.
 #
-# Walks the separator runs after the command word (modeled on poll-guard.sh's
-# _loom_read_stdout_captured, which lives in an executed hook and cannot be
-# sourced):
+# Walks the separator runs after the command word (the capture rule
+# `loom hook run poll-guard` applies to Bash reads, which lives in the binary
+# and cannot be sourced):
 #   - empty runs (substitution and `sh -c` splices) and runs of only `)`, `<`,
 #     `<<` or a backtick continue the walk (a bare newline does not, below): the commit idiom
 #     `-m "$(cat <<'EOF' ... EOF\n)" 2>&1 | rg x` yields the runs empty, `<<`,

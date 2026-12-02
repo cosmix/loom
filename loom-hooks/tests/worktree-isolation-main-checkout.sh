@@ -2,7 +2,7 @@
 # Absolute Bash paths into the main checkout must use the stage's worktree.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-HOOK="$(cd "$SCRIPT_DIR/.." && pwd)/worktree-isolation.sh"
+source "$SCRIPT_DIR/_loom_hook.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-main-checkout.XXXXXX")
 FIXTURE_HOME=""
@@ -35,7 +35,7 @@ run_hook() {
     (cd "$dir" && printf '%s' "$payload" | env -u LOOM_SCRATCH_DIR -u LOOM_WORKTREE_PATH \
         -u LOOM_MAIN_AGENT_PID -u LOOM_STAGE_ID -u LOOM_SESSION_ID -u LOOM_WORK_DIR \
         -u WORKTREE_ISOLATION_DEBUG HOME="$FIXTURE_HOME" TMPDIR="$TMP/tmpdir" \
-        "$@" bash "$HOOK" >"$TMP/out" 2>"$TMP/err") || CODE=$?
+        "$@" "$LOOM_HOOK_TEST_BIN" hook run worktree-isolation >"$TMP/out" 2>"$TMP/err") || CODE=$?
     OUT=$(cat "$TMP/out")
     ERR=$(cat "$TMP/err")
 }

@@ -71,6 +71,41 @@ fn scan(scene: &Scene, documents: &[HookDocument]) -> HookFindings {
     })
 }
 
+/// The words of a guard registration name no file, even in a repository that
+/// holds files of those names.
+#[test]
+fn a_guard_registration_is_not_read_as_repository_paths() {
+    let scene = scene();
+    std::fs::write(scene.repo.join("run"), "").unwrap();
+    std::fs::create_dir(scene.repo.join("hook")).unwrap();
+    let loom = scene.outside.join("loom");
+    executable(&loom);
+
+    let command = format!("{} hook run commit-filter", loom.display());
+    let findings = scan(&scene, &[document("PreToolUse", &command)]);
+    assert_eq!(findings, HookFindings::default(), "{command}");
+
+    // Anything else keeps the argument check, and the program is still checked.
+    for command in [
+        format!("{} hook run no-such-guard", loom.display()),
+        format!("{} hook run commit-filter run", loom.display()),
+    ] {
+        let refused = refusal_text(&scene, &command);
+        assert!(
+            refused.contains("session-writable root"),
+            "{command}: {refused}"
+        );
+    }
+    let inside = scene.writable.join("loom");
+    executable(&inside);
+    let command = format!("{} hook run commit-filter", inside.display());
+    let refused = refusal_text(&scene, &command);
+    assert!(
+        refused.contains("session-writable root"),
+        "{command}: {refused}"
+    );
+}
+
 #[test]
 fn check_5_refuses_a_user_hook_that_runs_a_file_under_a_writable_root() {
     let scene = scene();

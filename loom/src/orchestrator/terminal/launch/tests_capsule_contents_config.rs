@@ -51,6 +51,7 @@ fn spaced_capsule(kind: SessionType, python3: Option<&Path>, python_hooks: &[Pat
         state_root: Path::new("/repo/.loom/work"),
         repo_root: Path::new("/repo"),
         hooks_dir: Path::new(SPACED_HOOKS_DIR),
+        loom_bin: Path::new(LOOM_BIN),
         scratch_dir: Path::new("/scratch/session-1"),
         approved: &[],
         checkout_settings: None,
@@ -65,11 +66,16 @@ fn spaced_capsule(kind: SessionType, python3: Option<&Path>, python_hooks: &[Pat
 
 /// A hooks directory with a space: `hooks/config.rs` and `session_event_rules`
 /// quote their commands, so each stays one word, quoted once, under `/bin/bash`.
+/// A built-in guard runs the loom binary, whatever the hooks directory.
 #[test]
 fn a_hooks_dir_with_a_space_quotes_every_command_exactly_once() {
     let prefix = format!("/bin/bash '{SPACED_HOOKS_DIR}/");
+    let guard_prefix = guard_command("");
     for kind in ALL_KINDS {
         for (_, _, command) in hooks(&spaced_capsule(kind, None, &[])) {
+            if command.starts_with(&guard_prefix) {
+                continue;
+            }
             let script = command
                 .strip_prefix(&prefix)
                 .and_then(|rest| rest.strip_suffix('\''))
@@ -83,10 +89,14 @@ fn a_hooks_dir_with_a_space_quotes_every_command_exactly_once() {
             .any(|(_, _, command)| command == &format!("{prefix}{script}'"))
     };
     assert!(registered(SessionType::Stage, "loom-relay.sh"));
-    assert!(registered(SessionType::Stage, "loom-control-complete.sh"));
+    let pins = |kind| {
+        let settings = spaced_capsule(kind, None, &[]);
+        registers_guard(&settings, "PreToolUse", "loom-control-complete")
+    };
+    assert!(pins(SessionType::Stage));
     assert!(
-        !registered(SessionType::Merge, "loom-control-complete.sh"),
-        "a quoted command must still be found and dropped"
+        !pins(SessionType::Merge),
+        "the completion pin must still be found and dropped"
     );
 }
 

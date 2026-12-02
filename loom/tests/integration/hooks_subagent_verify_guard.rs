@@ -1,7 +1,7 @@
 //! Integration tests for the subagent-verify-guard PreToolUse:Bash hook.
 //!
-//! The hook blocks a SUBAGENT (a Claude Code process running under a main
-//! agent, per the same detector `commit-filter.sh` uses) from running
+//! The guard blocks a SUBAGENT (a Claude Code process running under a main
+//! agent, per the same detector the commit-filter guard uses) from running
 //! project-wide verification (`cargo test`, `cargo clippy`, etc). The main
 //! agent is blocked only on an unfiltered test suite in a live standard stage
 //! (see the `main` submodule); scoped runs are still allowed; subagents running
@@ -31,7 +31,6 @@
 //! deliberately: `subagent_in_integration_verify_stage_allowed` here, and the
 //! refusal cases in the `carveout` submodule.
 
-use loom::fs::permissions::constants::{HOOK_COMMON, HOOK_SUBAGENT_VERIFY_GUARD};
 use loom::process::sandbox_probe::{process_tree_visible, skip_unless};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -66,54 +65,9 @@ fn write_exec(path: &Path, content: &str) {
     fs::set_permissions(path, perms).unwrap();
 }
 
-/// Install the hook script and its `_common.sh` dependency into `dir`.
-/// Mirrors `hooks_commit_filter.rs::setup_hook()` (knowledge mistakes.md,
-/// "Hook Integration Tests Need _common.sh").
+/// Write into `dir` the shim that runs the subagent-verify-guard.
 fn install_hook(dir: &Path) -> PathBuf {
-    write_exec(
-        &dir.join("_bounded.sh"),
-        loom::fs::permissions::constants::HOOK_BOUNDED,
-    );
-    write_exec(&dir.join("_common.sh"), HOOK_COMMON);
-    write_exec(
-        &dir.join("_parser.sh"),
-        loom::fs::permissions::constants::HOOK_PARSER,
-    );
-    write_exec(
-        &dir.join("_parser_expand.sh"),
-        loom::fs::permissions::constants::HOOK_PARSER_EXPAND,
-    );
-    write_exec(
-        &dir.join("_parser_scan.sh"),
-        loom::fs::permissions::constants::HOOK_PARSER_SCAN,
-    );
-    write_exec(
-        &dir.join("_identity.sh"),
-        loom::fs::permissions::constants::HOOK_IDENTITY,
-    );
-    write_exec(
-        &dir.join("_stage_lookup.sh"),
-        loom::fs::permissions::constants::HOOK_STAGE_LOOKUP,
-    );
-    write_exec(
-        &dir.join("_containment.sh"),
-        loom::fs::permissions::constants::HOOK_CONTAINMENT,
-    );
-    write_exec(
-        &dir.join("_heartbeat.sh"),
-        loom::fs::permissions::constants::HOOK_HEARTBEAT,
-    );
-    write_exec(
-        &dir.join("_spawn_policy.sh"),
-        loom::fs::permissions::constants::HOOK_SPAWN_POLICY,
-    );
-    write_exec(
-        &dir.join("_verify_matchers.sh"),
-        loom::fs::permissions::constants::HOOK_VERIFY_MATCHERS,
-    );
-    let hook_path = dir.join("subagent-verify-guard.sh");
-    write_exec(&hook_path, HOOK_SUBAGENT_VERIFY_GUARD);
-    hook_path
+    crate::helpers::write_guard_shim(dir, "subagent-verify-guard")
 }
 
 /// Build a fake Claude-Code process tree and run the hook at its leaf.
@@ -124,9 +78,6 @@ fn install_hook(dir: &Path) -> PathBuf {
 /// ancestor). `subagent == true` builds a 3-level chain (adds
 /// claude-inner.sh), which the detector treats as a SUBAGENT (one
 /// claude-matching process sits between the hook and LOOM_MAIN_AGENT_PID).
-/// Empirically verified against the (unmodified) detector logic in
-/// commit-filter.sh before writing these tests - see loom memory.
-///
 /// stdin receives `json_input`; it is inherited down the process chain.
 /// `LOOM_STAGE_ID`/`LOOM_WORK_DIR` are cleared from the inherited
 /// environment before `extra_env` is applied - see module doc, GOTCHA 2.
@@ -351,11 +302,9 @@ mod carveout;
 mod main;
 
 // =============================================================================
-// Non-vacuous message-stripping check: the "&&" lives INSIDE the quoted -m
-// message, so this only passes if strip_embedded_content actually removes
-// the message body before tokenization. Without stripping, the quoted "&&"
-// re-splits into a real separator token, exposing "cargo clippy" as a fresh
-// command and blocking it - so this genuinely depends on the fix.
+// Non-vacuous quoting check: the "&&" lives INSIDE the quoted -m message, so
+// this only passes if the message body stays one word. Splitting on the quoted
+// "&&" would expose "cargo clippy" as a fresh command and block it.
 // =============================================================================
 
 #[test]
@@ -374,6 +323,3 @@ fn subagent_git_commit_message_with_internal_separator_allowed() {
          stderr={stderr}"
     );
 }
-
-#[path = "hooks_subagent_verify_guard_helper.rs"]
-mod helper;

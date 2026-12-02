@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# worktree-isolation.sh regex-matched the RAW Bash command string, so a
+# The worktree-isolation guard must not match the RAW Bash command string: a
 # relative-import specifier sitting inside a QUOTED PROSE argument (a
-# codex-forward task brief, a `loom memory note` body) was scanned as if it
-# were a real path argument and blocked as "path traversal" even though
-# nothing was ever opened outside the worktree. The fix scans word-shaped
-# argv TOKENS instead of the raw string: a quoted prose payload tokenizes to
-# one token carrying embedded whitespace and is excluded, while a quoted but
+# codex-forward task brief, a `loom memory note` body) is not a path argument,
+# since nothing is opened outside the worktree. The guard scans word-shaped
+# argv words: a quoted prose payload is one word carrying embedded whitespace
+# and is excluded, while a quoted but
 # genuinely word-shaped path argument (`cat "../../foo"`) is still a single
 # whitespace-free token and still blocks. This test pins both directions,
-# plus the sibling git-override and cross-worktree patterns that moved to the
-# same token-scan approach.
+# plus the sibling git-override and cross-worktree rules, which scan the same
+# words.
 set -euo pipefail
 
-HOOK="$(cd "$(dirname "$0")/.." && pwd)/worktree-isolation.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
@@ -31,7 +30,7 @@ run_hook() {
     local input
     input=$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')
     (cd "$dir" && printf '%s' "$input" | env -u LOOM_SCRATCH_DIR -u LOOM_WORK_DIR TMPDIR="$TMP/tmpdir" \
-        bash "$HOOK" 2>&1)
+        "$LOOM_HOOK_TEST_BIN" hook run worktree-isolation 2>&1)
 }
 
 expect_allow() {
@@ -128,10 +127,8 @@ expect_block "GIT_WORK_TREE= env assignment" "GIT_WORK_TREE=/x git status"
 expect_block "another stage's worktree path" \
     "cat .worktrees/$OTHER_STAGE/src/main.rs"
 
-# --- FALLBACK PATH: unterminated quote -> loom_tokenize_command returns 1,
-# so validate_bash_command must fall through to validate_bash_command_regex_fallback.
-# Nothing else in this file exercises that branch, so it would rot unnoticed.
-expect_block "unterminated quote falls back to the regex scan and still blocks traversal" \
+# --- an unterminated quote leaves no command to judge, so the guard blocks.
+expect_block "unterminated quote around a traversal is blocked" \
     'cat "../../foo'
 
 echo "PASS"

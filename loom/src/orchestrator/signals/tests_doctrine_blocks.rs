@@ -7,7 +7,7 @@
 
 /// BLOCK-A - the no-verify rule, verbatim. Every surface except the
 /// integration-verify prefix must carry this text byte for byte;
-/// `loom-hooks/subagent-verify-guard.sh` prefixes it with a hook-only
+/// `loom hook run subagent-verify-guard` prefixes it with a hook-only
 /// "BLOCKED" framing line, which is deliberately not part of the block.
 pub(super) const BLOCK_A: &str = "VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS:
 - Compile the files YOU wrote as often as you need, and format them,

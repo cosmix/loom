@@ -1,5 +1,5 @@
-//! Builders for the read-gate contracts: the real hook scripts installed from `LOOM_HOOKS`, a
-//! stage environment for each run, and the assertions a hook decision is judged by. A contract
+//! Builders for the read-gate contracts: the real hook scripts installed from `LOOM_HOOKS` and
+//! the built-in poll-guard behind a shim, a stage environment for each run, and the assertions a hook decision is judged by. A contract
 //! never self-skips, so nothing here probes the sandbox.
 
 use crate::helpers;
@@ -131,6 +131,7 @@ impl Gate {
             fs::write(&path, body).expect("write hook");
             fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("chmod hook");
         }
+        helpers::write_guard_shim(hooks.path(), "poll-guard");
         let work = TempDir::new().expect("work dir");
         let home = work.path().join("loom-home");
         fs::create_dir_all(&home).expect("scratch LOOM_HOME");
@@ -187,10 +188,10 @@ impl Gate {
         )
     }
 
-    /// A Bash `command` through poll-guard.sh.
+    /// A Bash `command` through `loom hook run poll-guard`.
     pub fn bash(&self, agent: &str, command: &str) -> Run {
         self.run(
-            "poll-guard.sh",
+            "poll-guard",
             json!({
                 "tool_name": "Bash",
                 "tool_input": {"command": command},

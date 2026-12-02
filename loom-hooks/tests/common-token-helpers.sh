@@ -252,7 +252,7 @@ assert_true "exec bash -c payload is still spliced" \
     "exec bash -c 'git commit'" \
     loom_tokens_cmd_has_arg 'git' 'commit'
 
-# eval must NOT become transparent. commit-filter.sh and worktree-isolation.sh
+# eval must NOT become transparent. The commit-filter and worktree-isolation guards
 # detect it as its own risk signal - its argument is a string the guard cannot
 # see into - so resolving through it would silently disable those checks.
 assert_true "eval is still reported as invoking eval, not resolved through" \

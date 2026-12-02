@@ -1,7 +1,7 @@
 //! Whether one ticketed line may be relayed for this Bash call.
 //!
 //! Beyond the kind checks, a control ticket the lead relays must be tied to
-//! the lead's own call: `loom-relay-guard.sh` writes an empty marker
+//! the lead's own call: `loom hook run loom-relay-guard` writes an empty marker
 //! `<scratch_dir>/.pre-<tool_use_id>` at PreToolUse, and the ticket must have
 //! been written at or after it. A ticket a subagent planted earlier in the
 //! shared scratch directory is older than the marker and is refused.
@@ -15,7 +15,8 @@ use serde_json::Value;
 use super::{label, sweep, ticket_check, Request};
 use crate::relay::{AgentRole, RelayLine, RequestKind};
 
-/// Longest `tool_use_id` that gets a marker; mirrors `loom-relay-guard.sh`.
+/// Longest `tool_use_id` that gets a marker; mirrors `loom hook run
+/// loom-relay-guard`.
 const MAX_TOOL_USE_ID_LEN: usize = 128;
 
 /// `<scratch_dir>/.pre-<tool_use_id>`, or `None` for an id the guard would not
@@ -62,7 +63,7 @@ pub(super) fn require_in_call_window(
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Err(
-                "no call marker from loom-relay-guard.sh exists for this call, so the \
+                "no call marker from loom hook run loom-relay-guard exists for this call, so the \
                         ticket cannot be shown to come from it. Rerun the loom command alone, \
                         as its own Bash call"
                     .to_string(),

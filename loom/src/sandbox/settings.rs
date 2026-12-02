@@ -300,7 +300,7 @@ fn edit_deny_rules(config: &MergedSandboxConfig) -> Vec<Value> {
     // refuse the agent's very first edit to its own source tree. Dropping it
     // here loses no protection: worktree write-escape is enforced independently
     // by the OS sandbox's `allowOnly` list, `loom-hooks/worktree-file-guard.sh`, and
-    // `loom-hooks/worktree-isolation.sh`.
+    // `loom hook run worktree-isolation`.
     //
     // Also skip the knowledge directory: `merge_config` already strips it via
     // `apply_knowledge_write_grant`, but this is defense-in-depth for any

@@ -15,10 +15,9 @@
 #
 # Case (g) is the scoping guarantee the loom-session gate exists for: outside
 # a live loom session (LOOM_MAIN_AGENT_PID unset), a subagent-shaped payload
-# must NOT be blocked - these hooks install globally at
-# ~/.claude/hooks/loom/, so an unrelated Claude Code session (a Task subagent
-# in a non-loom repo, or an agent-team teammate that is never in the main
-# agent's process tree) must never be hard-blocked with no escape hatch.
+# must NOT be blocked - these guards are registered globally, so an
+# unrelated Claude Code session (a Task subagent in a non-loom repo, or an
+# agent-team teammate that is never in the main agent's process tree) must never be hard-blocked with no escape hatch.
 #
 # Cases (h)/(i) pin that `loom_payload_agent_verdict`'s "main" verdict is a
 # POSITIVE identification (session_id present, no /subagents/ component,
@@ -40,17 +39,16 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-COMMIT_FILTER="$ROOT/loom-hooks/commit-filter.sh"
-VERIFY_GUARD="$ROOT/loom-hooks/subagent-verify-guard.sh"
 COMMON="$ROOT/loom-hooks/_common.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
 run_hook() {
-	local hook="$1" input="$2"
+	local guard="$1" input="$2"
 	shift 2
-	# -u LOOM_MAIN_AGENT_PID: this suite runs from a real Claude Code session,
+	# Unsetting LOOM_MAIN_AGENT_PID: this suite runs from a real Claude Code session,
 	# and if that session is itself inside a live loom stage, the wrapper
 	# (loom/src/orchestrator/terminal/launch/wrapper.rs) has already exported
 	# LOOM_MAIN_AGENT_PID as a live ancestor of every Bash-tool descendant -
@@ -58,14 +56,19 @@ run_hook() {
 	# asserts "no loom session -> no blocking") would silently pass or fail
 	# depending on whether this suite happens to run inside a stage. Callers
 	# that need a live ancestor pass LOOM_MAIN_AGENT_PID=$$ explicitly via "$@".
-	(cd "$TMP" && printf '%s' "$input" | env -u LOOM_WORK_DIR -u LOOM_STAGE_ID -u LOOM_MAIN_AGENT_PID "$@" bash "$hook" 2>/dev/null)
+	(
+		cd "$TMP" || exit 1
+		unset LOOM_WORK_DIR LOOM_STAGE_ID LOOM_MAIN_AGENT_PID
+		for assignment in "$@"; do export "${assignment?}"; done
+		printf '%s' "$input" | run_guard "$guard" 2>/dev/null
+	)
 }
 
 expect_exit() {
-	local desc="$1" want="$2" hook="$3" input="$4"
+	local desc="$1" want="$2" guard="$3" input="$4"
 	shift 4
 	set +e
-	run_hook "$hook" "$input" "$@"
+	run_hook "$guard" "$input" "$@"
 	local code=$?
 	set -e
 	if [[ $code -ne $want ]]; then
@@ -89,13 +92,13 @@ MAIN_TRANSCRIPT_PATH="/h/.claude/projects/p/${MAIN_SESSION_ID}.jsonl"
 # intervening Claude process at all (the subagent runs IN-PROCESS).
 INPUT_A=$(jq -nc --arg cmd "$COMMIT_COMMAND" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"loom-software-engineer",transcript_path:"/h/.claude/projects/p/s.jsonl"}')
-expect_exit "(a) commit-filter blocks by agent_type" 2 "$COMMIT_FILTER" "$INPUT_A" "LOOM_MAIN_AGENT_PID=$$"
+expect_exit "(a) commit-filter blocks by agent_type" 2 commit-filter "$INPUT_A" "LOOM_MAIN_AGENT_PID=$$"
 
 # (b) empty agent_type, but transcript_path names a subagents/ transcript -
 # same live-ancestor precondition as (a).
 INPUT_B=$(jq -nc --arg cmd "$COMMIT_COMMAND" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"",transcript_path:"/h/.claude/projects/p/subagents/agent-abc.jsonl"}')
-expect_exit "(b) commit-filter blocks by transcript_path shape" 2 "$COMMIT_FILTER" "$INPUT_B" "LOOM_MAIN_AGENT_PID=$$"
+expect_exit "(b) commit-filter blocks by transcript_path shape" 2 commit-filter "$INPUT_B" "LOOM_MAIN_AGENT_PID=$$"
 
 # (c) THE REGRESSION UNDER TEST: a main-shaped transcript_path (basename ==
 # "${session_id}.jsonl", no /subagents/ component) must win even with a LIVE
@@ -103,20 +106,20 @@ expect_exit "(b) commit-filter blocks by transcript_path shape" 2 "$COMMIT_FILTE
 INPUT_C=$(jq -nc --arg cmd "$COMMIT_COMMAND" --arg tp "$MAIN_TRANSCRIPT_PATH" --arg sid "$MAIN_SESSION_ID" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"",transcript_path:$tp,session_id:$sid}')
 expect_exit "(c) commit-filter allows main agent despite live LOOM_MAIN_AGENT_PID" \
-	0 "$COMMIT_FILTER" "$INPUT_C" "LOOM_MAIN_AGENT_PID=$$"
+	0 commit-filter "$INPUT_C" "LOOM_MAIN_AGENT_PID=$$"
 
 # (d) subagent-verify-guard blocks a full-suite run by agent_type alone (no
 # transcript_path field at all), again gated on a live LOOM_MAIN_AGENT_PID.
 INPUT_D=$(jq -nc --arg cmd "$TEST_COMMAND" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"loom-software-engineer"}')
-expect_exit "(d) subagent-verify-guard blocks by agent_type" 2 "$VERIFY_GUARD" "$INPUT_D" "LOOM_MAIN_AGENT_PID=$$"
+expect_exit "(d) subagent-verify-guard blocks by agent_type" 2 subagent-verify-guard "$INPUT_D" "LOOM_MAIN_AGENT_PID=$$"
 
 # (e) main-shaped transcript_path plus empty agent_type, with a LIVE
 # LOOM_MAIN_AGENT_PID exported - must allow, mirroring case (c).
 INPUT_E=$(jq -nc --arg cmd "$TEST_COMMAND" --arg tp "$MAIN_TRANSCRIPT_PATH" --arg sid "$MAIN_SESSION_ID" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"",transcript_path:$tp,session_id:$sid}')
 expect_exit "(e) subagent-verify-guard allows main agent despite live LOOM_MAIN_AGENT_PID" \
-	0 "$VERIFY_GUARD" "$INPUT_E" "LOOM_MAIN_AGENT_PID=$$"
+	0 subagent-verify-guard "$INPUT_E" "LOOM_MAIN_AGENT_PID=$$"
 
 # (g) THE SCOPING GUARANTEE: outside a live loom session (LOOM_MAIN_AGENT_PID
 # unset), a subagent-shaped payload must NOT be blocked - the loom-session
@@ -124,22 +127,23 @@ expect_exit "(e) subagent-verify-guard allows main agent despite live LOOM_MAIN_
 INPUT_G=$(jq -nc --arg cmd "$COMMIT_COMMAND" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"loom-software-engineer",transcript_path:"/h/.claude/projects/p/s.jsonl"}')
 expect_exit "(g) commit-filter allows a subagent-shaped payload with no live loom session" \
-	0 "$COMMIT_FILTER" "$INPUT_G"
+	0 commit-filter "$INPUT_G"
 
 INPUT_G_VERIFY=$(jq -nc --arg cmd "$TEST_COMMAND" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"loom-software-engineer"}')
 expect_exit "(g) subagent-verify-guard allows a subagent-shaped payload with no live loom session" \
-	0 "$VERIFY_GUARD" "$INPUT_G_VERIFY"
+	0 subagent-verify-guard "$INPUT_G_VERIFY"
 
 # (j) the removed loom-verifier agent type has no carve-out: it is blocked like
 # any other subagent. Case (d) is the paired refusal for an implementer type.
 INPUT_J=$(jq -nc --arg cmd "$TEST_COMMAND" \
 	'{tool_name:"Bash",tool_input:{command:$cmd},agent_type:"loom-verifier"}')
-expect_exit "(j) subagent-verify-guard blocks a loom-verifier caller" 2 "$VERIFY_GUARD" "$INPUT_J" "LOOM_MAIN_AGENT_PID=$$"
+expect_exit "(j) subagent-verify-guard blocks a loom-verifier caller" 2 subagent-verify-guard "$INPUT_J" "LOOM_MAIN_AGENT_PID=$$"
 
 # (f) unit check of loom_cmdline_is_claude: a Bash-tool shell whose cmdline
 # merely MENTIONS a ~/.claude/ path must not count as Claude Code, while the
 # real interpreter+script/binary forms still must.
+# shellcheck source=../_common.sh
 source "$COMMON"
 
 ZSH_SHELL_CMDLINE='/bin/zsh -c source /home/user/.claude/shell-snapshots/snapshot-zsh-abc123.sh ; eval fake'

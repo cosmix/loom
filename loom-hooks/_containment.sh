@@ -2,39 +2,10 @@
 if [[ "${_LOOM_CONTAINMENT_LOADED:-}" == 1 ]]; then return 0; fi
 _LOOM_CONTAINMENT_LOADED=1
 
-# loom_deny_enabled - Return 0 when the operator has opted in to the deny
-# branches of the read/poll discipline hooks, non-zero otherwise (the
-# default).
-#
-# The switch lives in the loom work directory's own config, not in the repo
-# or a plan: a `true` value under a `[hooks]` table in
-# "$LOOM_WORK_DIR/config.toml":
-#
-#   [hooks]
-#   deny_enabled = true
-#
-# LOOM_WORK_DIR being unset, the file being absent or unreadable, no
-# `[hooks]` table, the key sitting outside that table, a value other than an
-# exact `true`, or any doubt while parsing all mean DISABLED - this only ever
-# answers "enabled" on an unambiguous match, because a false "enabled" here
-# starts hard-blocking real tool calls in every Claude Code session on the
-# machine. The answer is computed once and cached in
-# _LOOM_DENY_ENABLED_CACHE for the life of this process; later calls skip the
-# file read entirely.
-loom_deny_enabled() {
-    if [[ -z "${_LOOM_DENY_ENABLED_CACHE:-}" ]]; then
-        _LOOM_DENY_ENABLED_CACHE=0
-        if _loom_hooks_setting_is deny_enabled true; then
-            _LOOM_DENY_ENABLED_CACHE=1
-        fi
-    fi
-    [[ "$_LOOM_DENY_ENABLED_CACHE" == "1" ]]
-}
-
 # loom_read_gate_enabled - Return 0 unless a `[hooks]` table in
 # "$LOOM_WORK_DIR/config.toml" holds exactly `read_gate = false`. The default
-# is the inverse of loom_deny_enabled's: this answers "disabled" only on an
-# unambiguous `false`, and any doubt leaves the gate on. Only the deny-once
+# is on: this answers "disabled" only on an unambiguous `false`, and any doubt
+# leaves the gate on. Only the deny-once
 # read gate (loom_read_deny_once, _read_ledger.sh) consults it, and only after
 # proving a live stage, so it cannot block a session with no loom above it.
 loom_read_gate_enabled() {

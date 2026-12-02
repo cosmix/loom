@@ -47,6 +47,23 @@ pub fn isolated_loom_home() {
     });
 }
 
+/// Write `<dir>/<name>`, a bash script that replaces itself with the built-in guard
+/// `loom hook run <name>`, for a harness that runs hook files: the guard keeps the script's
+/// process id, so a simulated process tree has the same shape. It scrubs nothing; the caller
+/// controls the environment.
+pub fn write_guard_shim(dir: &Path, name: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join(name);
+    let script = format!(
+        "#!/usr/bin/env bash\nexec \"{}\" hook run {name}\n",
+        env!("CARGO_BIN_EXE_loom")
+    );
+    std::fs::write(&path, script).expect("write guard shim");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod guard shim");
+    path
+}
+
 pub fn clear_loom_env(command: &mut Command) {
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("LOOM_") {

@@ -37,9 +37,8 @@ pub(super) struct LaunchHost {
     pub(super) capsule_support: CapsuleSupport,
     /// The repository the work dir belongs to.
     pub(super) repo_root: PathBuf,
-    /// The verified hooks directory and accepted loom binary, the filtered
-    /// PATH, and the session-writable roots the sandbox preflight checks
-    /// them against.
+    /// The verified hooks directory and accepted loom binary, the filtered PATH,
+    /// and the session-writable roots the sandbox preflight checks them against.
     pub(super) facts: HostFacts,
     pub(super) scratch_root: PathBuf,
     /// The operator's uid, which every verified path must be owned by.
@@ -129,6 +128,7 @@ impl LaunchHost {
             work_dir,
             repo_root: &self.repo_root,
             hooks_dir: self.facts.hooks_dir.as_deref(),
+            loom_bin: &self.facts.loom_bin,
             scratch_dir,
             surfaces: &self.control_surfaces(work_dir),
             writable_roots: &self.facts.writable_roots,

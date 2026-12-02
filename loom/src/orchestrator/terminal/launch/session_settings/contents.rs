@@ -15,6 +15,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use crate::codex::CodexBackend;
+use crate::fs::permissions::is_loom_guard_command;
 use crate::hooks::{session_event_rules, HookEvent};
 use crate::models::session::SessionType;
 use crate::sandbox::control_surfaces::SessionDenies;
@@ -23,10 +24,10 @@ use crate::sandbox::{MergedSandboxConfig, SettingsTarget};
 
 /// The relay hook every kind registers (PostToolUse, matcher `Bash`).
 const RELAY_SCRIPT: &str = "loom-relay.sh";
-/// The completion pin hook (PreToolUse); only the kinds that complete through it keep it.
-const CONTROL_COMPLETE_SCRIPT: &str = "loom-control-complete.sh";
-/// The native worker pin hook (PreToolUse); only a Stage session relays worker control.
-const CONTROL_SUBAGENTS_SCRIPT: &str = "loom-control-subagents.sh";
+/// The completion pin guard (PreToolUse); only the kinds that complete through it keep it.
+const CONTROL_COMPLETE_GUARD: &str = "loom-control-complete";
+/// The native worker pin guard (PreToolUse); only a Stage session relays worker control.
+const CONTROL_SUBAGENTS_GUARD: &str = "loom-control-subagents";
 /// Tools that run in the Claude Code process, not under the Bash sandbox: the
 /// LSP plugins' servers index the worktree and can run its build scripts and
 /// proc macros; RemoteTrigger starts work off the machine; CronCreate and
@@ -61,8 +62,10 @@ pub(super) struct CapsuleInputs<'a> {
     /// The canonical state root (`.loom/work`).
     pub state_root: &'a Path,
     pub repo_root: &'a Path,
-    /// The verified loom hooks directory every registration runs from.
+    /// The verified loom hooks directory every script registration runs from.
     pub hooks_dir: &'a Path,
+    /// The accepted loom binary every built-in guard registration runs.
+    pub loom_bin: &'a Path,
     /// `<scratch_root>/<session-id>`, absolute.
     pub scratch_dir: &'a Path,
     /// Approved rules, already filtered for control surfaces.
@@ -146,12 +149,7 @@ pub(super) fn capsule_settings(inputs: &CapsuleInputs<'_>) -> Result<Value> {
         &[history_dir_denial(inputs.state_root)?],
     );
     extend_strings(&mut settings, &deny_read, inputs.hidden_sockets);
-    settings["hooks"] = capsule_hooks(
-        inputs.kind,
-        inputs.hooks_dir,
-        inputs.python3,
-        inputs.python_hooks,
-    );
+    settings["hooks"] = capsule_hooks(inputs);
     settings["hasTrustDialogAccepted"] = json!(true);
     Ok(settings)
 }
@@ -190,22 +188,21 @@ fn add_scratch_grant(settings: &mut Value, scratch_dir: &Path) -> Result<()> {
 /// worker pin hook only for Stage), every
 /// session hook event for those three but only the PostToolUse heartbeat for
 /// the others, and the relay hook for every kind.
-fn capsule_hooks(
-    kind: SessionType,
-    hooks_dir: &Path,
-    python3: Option<&Path>,
-    python_hooks: &[PathBuf],
-) -> Value {
+fn capsule_hooks(inputs: &CapsuleInputs<'_>) -> Value {
+    let (kind, hooks_dir) = (inputs.kind, inputs.hooks_dir);
     let completes_stages = matches!(
         kind,
         SessionType::Stage | SessionType::Contract | SessionType::Knowledge
     );
-    let mut hooks = crate::fs::permissions::guard_hooks_config(&hooks_dir.display().to_string());
+    let mut hooks = crate::fs::permissions::guard_hooks_config_with(
+        &hooks_dir.display().to_string(),
+        inputs.loom_bin,
+    );
     if !completes_stages {
-        drop_script(&mut hooks, CONTROL_COMPLETE_SCRIPT);
+        drop_guard(&mut hooks, CONTROL_COMPLETE_GUARD);
     }
     if kind != SessionType::Stage {
-        drop_script(&mut hooks, CONTROL_SUBAGENTS_SCRIPT);
+        drop_guard(&mut hooks, CONTROL_SUBAGENTS_GUARD);
     }
     let events: &[HookEvent] = if completes_stages {
         HookEvent::all()
@@ -224,25 +221,21 @@ fn capsule_hooks(
         "Bash",
         &relay,
     );
-    with_interpreters(&mut hooks, python3, python_hooks);
+    with_interpreters(&mut hooks, inputs.python3, inputs.python_hooks);
     hooks
 }
 
-/// Remove every registration whose command runs `script`; a command may be
-/// shell-quoted, so its closing quote does not count as part of the path.
-fn drop_script(hooks: &mut Value, script: &str) {
-    let suffix = format!("/{script}");
+/// Remove every registration whose command runs the built-in guard `name`.
+fn drop_guard(hooks: &mut Value, name: &str) {
+    let tail = format!(" hook run {name}");
     let Some(events) = hooks.as_object_mut() else {
         return;
     };
     for entries in events.values_mut().filter_map(Value::as_array_mut) {
         entries.retain(|entry| {
             !entry["hooks"].as_array().is_some_and(|list| {
-                list.iter().any(|hook| {
-                    hook["command"]
-                        .as_str()
-                        .is_some_and(|c| c.trim_end_matches('\'').ends_with(&suffix))
-                })
+                list.iter()
+                    .any(|hook| hook["command"].as_str().is_some_and(|c| c.ends_with(&tail)))
             })
         });
     }
@@ -255,9 +248,9 @@ fn push_rule(hooks: &mut Value, event: &str, matcher: &str, script: &Path) {
     }
 }
 
-/// Rewrite every hook command, an already shell-quoted `<script>`, with the
+/// Rewrite every hook script command, an already shell-quoted `<script>`, with the
 /// interpreter that must run it, so no hook depends on a script's execute bit or its shebang's
-/// interpreter lookup: `<python3> <script>` when `script` is one of
+/// interpreter lookup (a built-in guard runs the loom binary and stays as it is): `<python3> <script>` when `script` is one of
 /// `python_hooks` and `python3` is `Some`, `/bin/bash <script>` for every
 /// other hook. A python hook with no `python3` on the pinned hook PATH is
 /// dropped instead of being run under the wrong interpreter, along with its
@@ -288,6 +281,9 @@ fn rewrite_command(hook: &mut Value, python3: Option<&Path>, python_hooks: &[Pat
     let Some(command) = hook["command"].as_str().map(str::to_owned) else {
         return true;
     };
+    if is_loom_guard_command(&command) {
+        return true;
+    }
     if python_hooks
         .iter()
         .any(|script| escape(Cow::Owned(script.display().to_string())) == command)

@@ -11,9 +11,8 @@ _LOOM_PARSER_SCAN_LOADED=1
 # VALUE look like a path traversal", instead of regex-matching the raw
 # command string - which also matches prose sitting inside one quoted
 # argument (a codex-forward task prompt, a `loom memory note` body, a commit
-# message) even though no such command was ever invoked there. This mirrors
-# git-add-guard.sh's own token walk (scan_git_add_tokens) but generalised
-# for reuse across hooks instead of being specific to `git add`.
+# message) even though no such command was ever invoked there. The helpers are
+# shared across hooks and tied to no one program.
 
 # loom_token_is_word <token> - Return 0 when <token> is a real "word-shaped"
 # argv token: it is NOT the "%%SEP%%" sentinel, and it contains no whitespace.
@@ -75,8 +74,7 @@ _loom_wrapper_flag_takes_arg() {
 # array ends.
 #
 # Resolution walks forward, skipping everything that is not yet the command:
-#   1. VAR=value environment assignments (^[A-Za-z_][A-Za-z0-9_]*=), the same
-#      env-skip scan_git_add_tokens does at git-add-guard.sh:115-117.
+#   1. VAR=value environment assignments (^[A-Za-z_][A-Za-z0-9_]*=).
 #   2. TRANSPARENT shell keywords and grouping words - if then elif else do
 #      while until ! { } fi done. These occupy argv[0] without being the
 #      command: `if git commit -m x; then :; fi` puts `if` first, and a
@@ -100,10 +98,10 @@ _loom_wrapper_flag_takes_arg() {
 #      `60`.
 #
 #      `eval` is deliberately ABSENT from this set and from the keyword set
-#      above. It is not resolved through at all: commit-filter.sh and
-#      worktree-isolation.sh detect `eval` as its own risk signal (its
-#      argument is a string the guard cannot see into), and making it
-#      transparent would silently disable those checks.
+#      above. It is not resolved through at all: a caller must see `eval` as its
+#      own risk signal (its argument is a string a guard cannot see into), as
+#      `loom hook run commit-filter` and `loom hook run worktree-isolation` do,
+#      and making it transparent would hide it.
 #   4. Stop at "%%SEP%%" or the end of the array. No skip may step OVER a
 #      "%%SEP%%": an arg-taking flag at a segment boundary (`env -u; git
 #      commit`) has to end this segment with no command word, rather than
@@ -112,8 +110,7 @@ _loom_wrapper_flag_takes_arg() {
 #
 # Still deliberately modest, not a full shell parser: an arg-taking wrapper
 # flag that _loom_wrapper_flag_takes_arg does not list stops the unwrap at
-# that flag's value - the same limitation scan_git_add_tokens already accepts
-# for git's own "-C <dir>" handling.
+# that flag's value.
 loom_tokens_command_word_index() {
     local i=$1
     local n=${#LOOM_TOKENS[@]}

@@ -228,8 +228,24 @@ fn program_targets(
     } else if let Some(family) = family {
         targets.extend(interpreter_targets(family, args, scan, depth)?);
     }
-    check_argument_paths(own_args, family, &targets, scan)?;
+    if !runs_builtin_guard(program, args) {
+        check_argument_paths(own_args, family, &targets, scan)?;
+    }
     Ok(targets)
+}
+
+/// Whether `program args` is `<absolute binary> hook run <guard>`, as loom
+/// registers its guards. The three words name no file, and a bare argument
+/// would otherwise resolve against the repository, so a project with a
+/// top-level `hook` or `run` would be refused.
+fn runs_builtin_guard(program: &Word, args: &[&Word]) -> bool {
+    let [hook, run, name] = args else {
+        return false;
+    };
+    Path::new(&program.value).is_absolute()
+        && hook.value == "hook"
+        && run.value == "run"
+        && crate::hooks::guard::registry::find(&name.value).is_some()
 }
 
 /// The command `env` runs after its environment changes.

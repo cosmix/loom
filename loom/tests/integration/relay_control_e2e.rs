@@ -29,7 +29,7 @@ use super::relay_scratch::{create_scratch_dir, tempdir_outside_tmp};
 
 const STAGE_ID: &str = "relay-control-e2e-stage";
 const OLD: Duration = Duration::from_secs(120);
-/// The `tool_use_id` of every hook call here; `loom-relay-guard.sh` writes
+/// The `tool_use_id` of every hook call here; `loom hook run loom-relay-guard` writes
 /// `.pre-<id>` before a control call, and the relay refuses a control ticket
 /// without it.
 const TOOL_USE_ID: &str = "toolu_e2e";

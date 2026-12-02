@@ -10,9 +10,10 @@
 # 400-line file cap left no room for this module once the ledger-capping and
 # deny-liveness fixes landed there. A SOURCED LIBRARY like _common.sh and
 # _read_discipline.sh - never registered as a PreToolUse entry - sourced BY
-# _read_discipline.sh (not by the hooks directly), so read-guard.sh and
-# poll-guard.sh get it transitively the same way they already get
-# _common.sh's helpers through _read_discipline.sh's own use of them.
+# _read_discipline.sh (not by the hooks directly), so read-guard.sh gets it
+# transitively the same way it already gets _common.sh's helpers through
+# _read_discipline.sh's own use of them. `loom hook run poll-guard` shares the
+# ledger files from the binary.
 #
 # Bash 3.2+ compatible (macOS default) - see _common.sh's header for the
 # constraints this implies.
@@ -289,7 +290,8 @@ _loom_read_rule1_warn() {
 # runs so the repeat never pays for `loom map --outline`. A first read with an
 # outline is recorded in the "read-denials" ledger and denied (exit 2), the
 # block noted in the stage block ledger under the tool the caller names in
-# LOOM_READ_TOOL (read-guard.sh: Read, poll-guard.sh: Bash). A first read with
+# LOOM_READ_TOOL (read-guard.sh: Read; `loom hook run poll-guard` records its
+# own denials as Bash). A first read with
 # no outline is only a warning and records no denial row, since its message
 # offers no route the agent lacks; the next read of the file warns again. A
 # denial that cannot be recorded would deny forever, so it is a warning too.
