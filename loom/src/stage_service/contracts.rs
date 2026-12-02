@@ -65,6 +65,7 @@ use crate::verify::contracts::{
     changes, choices, collection::freeze_scaffold, is_contract_or_harness, site::stage_site,
     RED_OUTCOMES,
 };
+use crate::verify::criteria::CachePolicy;
 
 #[path = "contracts_choices.rs"]
 mod contracts_choices;
@@ -99,7 +100,7 @@ pub(crate) fn handle_freeze_contracts(
         kind: JobKind::Freeze,
         head,
         tree_digest,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     let mut submitted = None;

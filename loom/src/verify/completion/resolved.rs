@@ -1,9 +1,9 @@
 //! Completion checks for a trusted resolver result before merge landing.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use std::path::Path;
 
-use super::{run_checks, OutputStream, VerificationChecks};
+use super::{run_checks, CompletionFailure, OutputStream, VerificationChecks};
 use crate::fs::stage_store::update_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::stage::{Stage, StageStatus};
@@ -60,6 +60,7 @@ fn verify_resolved(
             worktree_root: Some(&root),
             daemon_gates: false,
             fail_closed,
+            cache: None,
             expected_policy: None,
             emit,
             work_dir,
@@ -121,11 +122,11 @@ fn run_acceptance(
             OutputStream::Stderr,
             &format!("Acceptance criteria FAILED for stage '{}'", stage.id),
         );
-        bail!(
-            "Acceptance criteria failed for stage '{}': {}",
-            stage.id,
-            failed_commands(result.results())
-        );
+        return Err(CompletionFailure::AcceptanceFailed {
+            stage_id: stage.id.clone(),
+            failed: failed_commands(result.results()),
+        }
+        .into());
     }
     emit(OutputStream::Stdout, "All acceptance criteria passed!");
     Ok(())

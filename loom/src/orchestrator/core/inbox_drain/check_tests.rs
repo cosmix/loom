@@ -10,6 +10,7 @@ use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
 use crate::relay::{AgentRole, RequestKind};
 use crate::test_git::{git, TestRepo};
+use crate::verify::criteria::CachePolicy;
 
 use super::super::test_support::{entry_for, fixture, Fixture, STAGE};
 use super::super::{run_pass, Settle};
@@ -33,7 +34,7 @@ pub(super) fn repository(fx: &Fixture) -> String {
 }
 
 pub(super) fn request(head: &str) -> Value {
-    json!({"head": head, "tree_digest": "0".repeat(64), "no_cache": false})
+    json!({"head": head, "tree_digest": "0".repeat(64), "cache": "use"})
 }
 
 /// Relay `payload` as `agent` and return how the drain settled it.
@@ -99,7 +100,7 @@ fn a_check_waiting_behind_another_settles_with_the_waiting_job_id() {
         kind: crate::host_verify::JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: Some(vec![1]),
     };
     submit(tmp.path(), &request, Utc::now()).unwrap();
@@ -131,7 +132,7 @@ fn a_live_judge_of_the_stage_is_queued() {
     assert!(queued_check(&fx));
     // Only a merge resolver forces a fresh run; a judge keeps the request's policy.
     let job = load_current(&fx.work_dir, STAGE).unwrap().unwrap();
-    assert!(!job.no_cache);
+    assert_eq!(job.cache, CachePolicy::Use);
 }
 
 #[test]
@@ -180,7 +181,7 @@ fn a_malformed_head_or_digest_is_refused() {
     let bad_head = refused(settle(&fx, &record, AgentRole::Main, request("ABC"), true));
     assert!(bad_head.contains("head must be"), "{bad_head}");
     let head = "a".repeat(40);
-    let payload = json!({"head": head, "tree_digest": "xyz", "no_cache": false});
+    let payload = json!({"head": head, "tree_digest": "xyz", "cache": "use"});
     let bad_digest = refused(settle(&fx, &record, AgentRole::Main, payload, true));
     assert!(bad_digest.contains("tree_digest must be"), "{bad_digest}");
 }

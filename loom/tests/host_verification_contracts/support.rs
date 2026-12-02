@@ -4,6 +4,7 @@ use chrono::Utc;
 use loom::host_verify::runner::{HostJobRunner, RunnerConfig};
 use loom::host_verify::store::load_current;
 use loom::host_verify::{new_job_id, JobKind, JobRecord, JobState};
+use loom::verify::criteria::CachePolicy;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -61,7 +62,7 @@ pub fn record(stage_id: &str, state: JobState, head: &str, tree_digest: &str) ->
         kind: JobKind::Check,
         head: head.to_string(),
         tree_digest: tree_digest.to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         at_base: false,

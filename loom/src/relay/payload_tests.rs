@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::fs::memory::MemoryEntryType;
+use crate::verify::criteria::CachePolicy;
 
 fn stage_request_json(request: &str) -> Value {
     match request {
@@ -164,12 +165,12 @@ fn decodes_a_check_payload_and_refuses_an_unknown_field() {
     let payload = serde_json::json!({
         "head": "a".repeat(40),
         "tree_digest": "b".repeat(64),
-        "no_cache": true,
+        "cache": "refresh",
     });
     assert!(matches!(
         decode_payload(RequestKind::Check, &payload).unwrap(),
         RequestPayload::Check(HostJobRequest {
-            no_cache: true,
+            cache: CachePolicy::Refresh,
             criteria: None,
             ..
         })
@@ -193,12 +194,12 @@ fn decodes_a_complete_payload_and_refuses_an_unknown_field() {
     let payload = serde_json::json!({
         "head": "a".repeat(40),
         "tree_digest": "b".repeat(64),
-        "no_cache": false,
+        "cache": "use",
     });
     assert!(matches!(
         decode_payload(RequestKind::Complete, &payload).unwrap(),
         RequestPayload::Complete(HostJobRequest {
-            no_cache: false,
+            cache: CachePolicy::Use,
             ..
         })
     ));
@@ -220,7 +221,7 @@ fn rejects_a_handoff_payload_with_an_unknown_field() {
 fn a_contracts_check_is_bounded_as_a_dispute_replacement() {
     let file = |content: String| serde_json::json!({"file": "tests/t.rs", "content": content});
     let check = |extra: Value| {
-        let mut payload = serde_json::json!({"head": "a", "tree_digest": "b", "no_cache": false});
+        let mut payload = serde_json::json!({"head": "a", "tree_digest": "b", "cache": "use"});
         payload
             .as_object_mut()
             .unwrap()
@@ -243,6 +244,28 @@ fn a_contracts_check_is_bounded_as_a_dispute_replacement() {
         assert!(check(extra.clone()).is_err(), "{extra}");
     }
     let completion =
-        serde_json::json!({"head": "a", "tree_digest": "b", "no_cache": false, "contracts": true});
+        serde_json::json!({"head": "a", "tree_digest": "b", "cache": "use", "contracts": true});
     assert!(decode_payload(RequestKind::Complete, &completion).is_err());
+}
+
+#[test]
+fn a_bypass_policy_round_trips_and_a_legacy_key_is_refused() {
+    let request = HostJobRequest {
+        head: "a".repeat(40),
+        tree_digest: "b".repeat(64),
+        cache: CachePolicy::Bypass,
+        criteria: None,
+        contracts: false,
+        replacements: Vec::new(),
+        at_base: false,
+    };
+    let mut payload = serde_json::to_value(&request).unwrap();
+    assert_eq!(payload["cache"], "bypass");
+    assert_eq!(
+        decode_payload(RequestKind::Check, &payload).unwrap(),
+        RequestPayload::Check(request)
+    );
+
+    payload["no_cache"] = serde_json::json!(true);
+    assert!(decode_payload(RequestKind::Check, &payload).is_err());
 }

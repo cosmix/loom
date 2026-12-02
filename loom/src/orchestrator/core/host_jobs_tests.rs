@@ -20,6 +20,7 @@ use crate::models::stage::{Stage, StageStatus};
 use crate::plan::ExecutionGraph;
 use crate::test_stand_in::require_signals;
 use crate::verify::contracts::refusal::{daemon_refusal, INFRASTRUCTURE_PREFIX};
+use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "stage-a";
 /// Writes a passing `result.json` for the job the runner named.
@@ -76,7 +77,7 @@ fn queue(work: &Path, kind: JobKind) -> JobRecord {
         kind,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     match submit(work, &request, Utc::now()).unwrap() {

@@ -14,6 +14,7 @@ use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::adjudication::feedback::read_feedback;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::plan::ExecutionGraph;
+use crate::verify::criteria::CachePolicy;
 
 #[test]
 fn a_submission_error_hands_the_stage_back_with_the_error_as_its_failure() {
@@ -100,7 +101,7 @@ fn queue_verdict_job(work: &std::path::Path) -> JobRecord {
         kind: JobKind::VerdictComplete,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     match submit(work, &request, Utc::now()).unwrap() {

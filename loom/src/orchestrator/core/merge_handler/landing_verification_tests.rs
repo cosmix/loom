@@ -148,8 +148,6 @@ fn blocked_retry_without_completion_proof_never_lands() {
 
 #[test]
 fn recovery_never_derives_completion_proof_from_the_branch_tip() {
-    use crate::orchestrator::core::recovery::Recovery;
-
     for merged in [false, true] {
         let (repo, mut orchestrator) = worktree_stage();
         orchestrator.graph =

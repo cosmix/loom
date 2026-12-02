@@ -20,7 +20,7 @@ fn work_dir() -> TempDir {
 }
 
 fn backend_probe(work: &Path) -> LivenessProbe {
-    LivenessProbe::Backend(SessionBackend::new(work.to_path_buf()))
+    LivenessProbe::Backend(TmuxBackend::new(work.to_path_buf()))
 }
 
 fn session_for(stage_id: &str, status: SessionStatus) -> Session {

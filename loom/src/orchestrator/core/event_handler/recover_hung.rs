@@ -41,7 +41,6 @@ use crate::orchestrator::monitor::parked::hung_warning;
 use crate::orchestrator::monitor::stall_line::running_completion_line;
 use crate::orchestrator::terminal::session_tail;
 
-use super::super::persistence::Persistence;
 use super::super::{clear_status_line, Orchestrator};
 use super::loop_recovery::{
     exhausted_reason, never_worked_reason, not_logged_in_reason, with_pane_notes,

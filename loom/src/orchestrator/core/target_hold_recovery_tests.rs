@@ -14,7 +14,6 @@ use crate::fs::stage_store::{load_stage, save_stage};
 use crate::git::target_guard::{Hold, HoldReason, RECORD_FILE};
 use crate::git::MergeBlock;
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::core::recovery::Recovery;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::orchestrator::scheduling_report::BlockReason;
 use crate::plan::{schema::StageDefinition, ExecutionGraph};

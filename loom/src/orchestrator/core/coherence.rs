@@ -19,7 +19,6 @@ use crate::orchestrator::coherence::{
     load_assigned_session,
 };
 
-use super::persistence::Persistence;
 use super::recovery::{load_stage_at_path, scan_stage_paths, StageScanCounter};
 use super::{clear_status_line, Orchestrator};
 

@@ -9,6 +9,7 @@ use super::*;
 use crate::git::worktree::WorktreeGit;
 use crate::host_verify::{new_job_id, store, JobKind, JobRecord, JobResult, JobState};
 use crate::verify::contracts::trial::{current_tree, TrialFile, TrialReceipt, RECEIPT_FILE};
+use crate::verify::criteria::CachePolicy;
 
 /// The commit and tree digest the stage worktree holds now.
 pub(super) fn worktree_state(work_dir: &Path) -> (String, String) {
@@ -30,7 +31,7 @@ fn record_trial(work_dir: &Path, (head, tree_digest): (&str, &str), files: &[(&s
         kind: JobKind::Check,
         head: head.to_string(),
         tree_digest: tree_digest.to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: true,
         state: JobState::Passed,

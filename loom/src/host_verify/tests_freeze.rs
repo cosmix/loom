@@ -28,6 +28,7 @@ use crate::verify::contracts::test_support::{
     contract_stage, contract_worktree, red_reports, shell_contract_worktree, write_test_freeze,
     CONTRACT_FILE,
 };
+use crate::verify::criteria::CachePolicy;
 
 pub(super) const STAGE: &str = "s1";
 pub(super) const HARNESS: &str = "harness.txt";
@@ -102,7 +103,7 @@ impl Fixture {
             kind: JobKind::Freeze,
             head: digest::head(&self.worktree).unwrap(),
             tree_digest: digest::tree_digest(&self.worktree).unwrap(),
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: false,
             state,

@@ -14,6 +14,7 @@ use crate::fs::inbox::{append_ledger, LedgerOutcome, LedgerRecord};
 use crate::models::dispute::FileReplacement;
 use crate::relay::{HostJobRequest, RequestKind};
 use crate::test_git::{git, TestRepo};
+use crate::verify::criteria::CachePolicy;
 
 pub(super) const STAGE: &str = "s1";
 const SESSION: &str = "session-1";
@@ -47,7 +48,7 @@ pub(super) fn fixture() -> Fx {
 }
 
 impl Fx {
-    pub(super) fn site(&self, budget: Duration, no_cache: bool) -> WaitSite<'_> {
+    pub(super) fn site(&self, budget: Duration, refresh: bool) -> WaitSite<'_> {
         WaitSite {
             work_dir: &self.work_dir,
             stage_id: STAGE,
@@ -55,7 +56,11 @@ impl Fx {
             checkout: &self.checkout,
             knowledge: false,
             kind: JobKind::Check,
-            no_cache,
+            cache: if refresh {
+                CachePolicy::Refresh
+            } else {
+                CachePolicy::Use
+            },
             criteria: None,
             contracts: None,
             scratch_dir: &self.scratch,
@@ -68,8 +73,8 @@ impl Fx {
         self.state_file_for(false)
     }
 
-    pub(super) fn state_file_for(&self, no_cache: bool) -> PathBuf {
-        super::wait_state::state_path(&self.site(Duration::ZERO, no_cache)).unwrap()
+    pub(super) fn state_file_for(&self, refresh: bool) -> PathBuf {
+        super::wait_state::state_path(&self.site(Duration::ZERO, refresh)).unwrap()
     }
 
     pub(super) fn job(&self, id: &str, state: JobState, requests: &[&str]) -> JobRecord {
@@ -81,7 +86,7 @@ impl Fx {
             kind: JobKind::Check,
             head: head(&self.checkout).unwrap(),
             tree_digest: tree_digest(&self.checkout).unwrap(),
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: false,
             state,
@@ -121,12 +126,12 @@ impl Fx {
     pub(super) fn call(
         &self,
         budget: Duration,
-        no_cache: bool,
+        refresh: bool,
         request_id: &str,
     ) -> (WaitOutcome, String) {
         let mut out = Vec::new();
         let mut relay = |_: &crate::relay::HostJobRequest| Ok(request_id.to_string());
-        let outcome = wait_or_request(&self.site(budget, no_cache), &mut relay, &mut out).unwrap();
+        let outcome = wait_or_request(&self.site(budget, refresh), &mut relay, &mut out).unwrap();
         (outcome, String::from_utf8(out).unwrap())
     }
 }

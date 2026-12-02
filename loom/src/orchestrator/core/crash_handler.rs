@@ -8,7 +8,6 @@ use super::crash_classification::{
     is_remote_control_fast_fail, is_startup_refusal, ordinary_crash, startup_refusal_crash,
     CrashClassification,
 };
-use super::persistence::Persistence;
 use super::{clear_status_line, Orchestrator};
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::session::Session;
@@ -164,6 +163,7 @@ impl Orchestrator {
         }
     }
 
+    /// Handle a session crash.
     pub(super) fn handle_session_crashed(
         &mut self,
         session_id: &str,

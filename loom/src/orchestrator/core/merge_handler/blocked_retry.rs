@@ -6,11 +6,9 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use crate::git::branch::resolve_target_branch;
 use crate::git::cleanup::branch_exists_strict;
 use crate::git::{blocked_merge_inputs, branch_name_for_stage, get_branch_head, MergeBlock};
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 use crate::orchestrator::signals::find_live_merge_session_for_stage;
 use crate::stage_service::merge_outcome::{apply_retry_failure, check_stage};
@@ -87,7 +85,7 @@ impl Orchestrator {
             tracing::debug!(stage_id = %stage_id, "Fast-forward refusal retried too recently; skipped");
             return;
         }
-        let target = resolve_target_branch(&self.config.base_branch, &self.config.repo_root);
+        let target = self.target_branch();
         let watched = overlap_paths(stage);
         let inputs = if watches_directory(&self.config.repo_root, &watched) {
             None

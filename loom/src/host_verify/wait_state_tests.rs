@@ -14,15 +14,17 @@ const NEW_JOB: &str = "22222222222222222222222222222222";
 fn each_check_selection_has_its_own_state_file() {
     let fx = fixture();
     let mut paths = std::collections::BTreeSet::new();
-    for (criteria, no_cache) in [
-        (None, false),
-        (Some(&[1][..]), false),
-        (Some(&[2][..]), false),
-        (None, true),
+    for (criteria, cache) in [
+        (None, CachePolicy::Use),
+        (Some(&[1][..]), CachePolicy::Use),
+        (Some(&[2][..]), CachePolicy::Use),
+        (None, CachePolicy::Refresh),
+        (None, CachePolicy::Bypass),
     ] {
         let site = WaitSite {
             criteria,
-            ..fx.site(Duration::ZERO, no_cache)
+            cache,
+            ..fx.site(Duration::ZERO, false)
         };
         let path = state_path(&site).unwrap();
         assert_eq!(path.parent().unwrap().file_name().unwrap(), "host-verify");
@@ -38,7 +40,7 @@ fn each_check_selection_has_its_own_state_file() {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)));
         paths.insert(path);
     }
-    assert_eq!(paths.len(), 4);
+    assert_eq!(paths.len(), 5);
 }
 
 #[test]
@@ -48,10 +50,11 @@ fn a_completion_or_freeze_keeps_one_state_file_per_kind() {
         (JobKind::Complete, "s1-complete.json"),
         (JobKind::Freeze, "s1-freeze.json"),
     ] {
-        for no_cache in [false, true] {
+        for cache in [CachePolicy::Use, CachePolicy::Refresh, CachePolicy::Bypass] {
             let site = WaitSite {
                 kind,
-                ..fx.site(Duration::ZERO, no_cache)
+                cache,
+                ..fx.site(Duration::ZERO, false)
             };
             assert_eq!(state_path(&site).unwrap().file_name().unwrap(), name);
         }
@@ -63,7 +66,7 @@ fn state(id: &str) -> RequestState {
         request_id: id.to_owned(),
         head: "head".into(),
         tree_digest: "tree".into(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         at_base: false,
         criteria: None,
         contracts: None,

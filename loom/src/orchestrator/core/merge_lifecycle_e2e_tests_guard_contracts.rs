@@ -16,7 +16,6 @@ use crate::git::target_guard::{
 };
 use crate::git::MergeBlock;
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::core::recovery::Recovery;
 use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::scheduling_report::{alerts, Severity};
 use crate::plan::schema::StageDefinition;

@@ -9,6 +9,7 @@ use chrono::Utc;
 use super::*;
 use crate::host_verify::{new_job_id, store as job_store, JobKind, JobRecord, JobResult, JobState};
 use crate::utils::sha256_hex;
+use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "stage-a";
 
@@ -30,7 +31,7 @@ fn job(
         kind: JobKind::Check,
         head: "a".repeat(40),
         tree_digest: "digest".to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts,
         state,

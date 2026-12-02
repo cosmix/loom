@@ -6,9 +6,7 @@
 
 use super::*;
 use crate::fs::stage_store::{save_stage, update_stage};
-use crate::orchestrator::core::event_handler::EventHandler;
 use crate::orchestrator::core::orphan_adoption::register_live_current_session;
-use crate::orchestrator::core::stage_executor::StageExecutor;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::monitor::MonitorEvent;
 use crate::plan::schema::StageDefinition;
@@ -216,14 +214,12 @@ fn waiting_orchestrator(temp: &TempDir, definitions: &[StageDefinition]) -> Orch
     })
     .unwrap();
     let mut orchestrator = resume_orchestrator(temp, graph);
-    EventHandler::handle_events(
-        &mut orchestrator,
-        vec![MonitorEvent::StageWaitingForInput {
+    orchestrator
+        .handle_events(vec![MonitorEvent::StageWaitingForInput {
             stage_id: "alpha".to_string(),
             session_id: None,
-        }],
-    )
-    .unwrap();
+        }])
+        .unwrap();
     update_stage("alpha", temp.path(), |stage| {
         stage.try_transition(StageStatus::Executing)
     })
@@ -237,7 +233,7 @@ fn send_resume_events(orchestrator: &mut Orchestrator, count: usize) {
             stage_id: "alpha".to_string(),
         })
         .collect();
-    EventHandler::handle_events(orchestrator, events).unwrap();
+    orchestrator.handle_events(events).unwrap();
 }
 
 #[test]
@@ -247,13 +243,11 @@ fn stale_or_newer_resume_event_does_not_change_waiting_graph() {
         save_stage(&stage_with_status("alpha", disk_status), temp.path()).unwrap();
         let mut orchestrator = resume_orchestrator(&temp, waiting_graph_for("alpha"));
 
-        EventHandler::handle_events(
-            &mut orchestrator,
-            vec![MonitorEvent::StageResumedExecution {
+        orchestrator
+            .handle_events(vec![MonitorEvent::StageResumedExecution {
                 stage_id: "alpha".to_string(),
-            }],
-        )
-        .unwrap();
+            }])
+            .unwrap();
 
         assert_eq!(
             orchestrator.graph.get_node("alpha").unwrap().status,

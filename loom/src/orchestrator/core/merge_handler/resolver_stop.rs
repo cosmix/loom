@@ -89,7 +89,8 @@ impl Orchestrator {
             }
         };
         let spawn = || {
-            self.backend.spawn_merge_session_in_worktree(
+            self.backend.spawn_session(
+                SessionType::Merge,
                 stage,
                 &worktree,
                 session.clone(),

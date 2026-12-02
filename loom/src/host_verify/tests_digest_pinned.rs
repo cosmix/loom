@@ -19,6 +19,7 @@ use crate::git::worktree::WorktreeGit;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::test_git::git_unchecked;
 use crate::verify::contracts::test_support::{contract_worktree, plant_foreign_git_dir};
+use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "s1";
 
@@ -82,7 +83,7 @@ fn record(head: String, tree_digest: String) -> JobRecord {
         kind: JobKind::Check,
         head,
         tree_digest,
-        no_cache: true,
+        cache: CachePolicy::Refresh,
         criteria: None,
         contracts: false,
         state: JobState::Running,

@@ -25,8 +25,8 @@ use std::time::SystemTime;
 use crate::fs::stage_store::parse_stage_from_markdown;
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
+use crate::orchestrator::terminal::TmuxBackend;
 
-use super::terminal::backend::SessionBackend;
 use super::terminal::launch::{session_process_status, SessionProcessStatus};
 
 #[path = "session_registry/identityless.rs"]
@@ -59,7 +59,7 @@ const SESSION_KINDS: [SessionType; 5] = [
 /// session backend, whose answer comes from the session's PID identity.
 /// Tests inject `Error` to drive the failed-probe paths.
 enum LivenessProbe {
-    Backend(SessionBackend),
+    Backend(TmuxBackend),
     #[cfg(test)]
     Error,
 }
@@ -67,7 +67,7 @@ enum LivenessProbe {
 impl LivenessProbe {
     /// The session backend for `work_dir`. Building it cannot fail.
     fn resolve(work_dir: &Path) -> Self {
-        Self::Backend(SessionBackend::new(work_dir.to_path_buf()))
+        Self::Backend(TmuxBackend::new(work_dir.to_path_buf()))
     }
 
     fn is_alive(&self, work_dir: &Path, session: &Session, admission: Admission) -> Result<bool> {

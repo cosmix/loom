@@ -12,6 +12,7 @@ use crate::host_verify::store::{load_current, save_current};
 use crate::host_verify::submit::{cancel, submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus};
+use crate::verify::criteria::CachePolicy;
 
 const STAGE: &str = "s1";
 
@@ -34,7 +35,7 @@ fn stage_with_a_queued_check(project: &Path) -> JobRecord {
         kind: JobKind::Check,
         head: &"a".repeat(40),
         tree_digest: &"b".repeat(64),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     match submit(&work_dir, &request, Utc::now()).unwrap() {
@@ -130,7 +131,7 @@ fn a_waiting_check_behind_an_ended_one_refuses_then_is_withdrawn() {
         kind: JobKind::Check,
         head: &head,
         tree_digest: &tree,
-        no_cache: true,
+        cache: CachePolicy::Refresh,
         criteria: None,
     };
     let waiting = match submit(&work_dir, &uncached, Utc::now()).unwrap() {

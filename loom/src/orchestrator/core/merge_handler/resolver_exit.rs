@@ -6,11 +6,9 @@
 
 use anyhow::Result;
 
-use crate::git::branch::resolve_target_branch;
 use crate::git::merge::{check_resolved_worktree, verify_merge_succeeded};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::busy::{self, BusyOp};
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 use crate::orchestrator::signals::remove_signal;
 use crate::orchestrator::tick::Phase;
@@ -41,6 +39,7 @@ impl Orchestrator {
         }
     }
 
+    /// Handle merge session completion.
     pub(in crate::orchestrator::core) fn handle_merge_session_completed(
         &mut self,
         session_id: &str,
@@ -55,7 +54,7 @@ impl Orchestrator {
         self.fold_back_resolver_permissions();
 
         let mut stage = self.load_stage(stage_id)?;
-        let target = resolve_target_branch(&self.config.base_branch, &self.config.repo_root);
+        let target = self.target_branch();
         // A final stage is not re-verified: only the cleanup is left to do.
         if stage.is_final_merged() || (stage.merged && self.merged_flag_is_proven(&stage, &target))
         {

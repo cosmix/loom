@@ -11,22 +11,18 @@ use crate::models::stage::Stage;
 
 use super::Orchestrator;
 
-/// Trait for persistence operations
-pub(super) trait Persistence {
-    /// Get the work directory path
-    fn persistence_work_dir(&self) -> &Path;
+impl Orchestrator {
     /// Load stage definition from .loom/work/stages/
-    fn load_stage(&self, stage_id: &str) -> Result<Stage> {
-        crate::fs::stage_store::load_stage(stage_id, self.persistence_work_dir())
-            .with_context(|| format!("Failed to load canonical stage record: {stage_id}"))
+    pub(super) fn load_stage(&self, stage_id: &str) -> Result<Stage> {
+        load_canonical_stage(&self.config.work_dir, stage_id)
     }
 
     /// Apply a minimal mutation to a fresh stage record under one lock.
-    fn update_stage<F>(&self, stage_id: &str, modify: F) -> Result<Stage>
+    pub(super) fn update_stage<F>(&self, stage_id: &str, modify: F) -> Result<Stage>
     where
         F: FnOnce(&mut Stage) -> Result<()>,
     {
-        crate::fs::stage_store::update_stage(stage_id, self.persistence_work_dir(), modify)
+        crate::fs::stage_store::update_stage(stage_id, &self.config.work_dir, modify)
     }
 
     /// Save session state to .loom/work/sessions/
@@ -34,30 +30,19 @@ pub(super) trait Persistence {
     /// Delegates to the single canonical `save_session` in `fs/session_files`
     /// so the daemon, monitor thread, and CLI all share one locked + atomic
     /// persistence routine and one markdown body.
-    fn save_session(&self, session: &Session) -> Result<()> {
-        crate::fs::session_files::save_session(session, self.persistence_work_dir())
+    pub(super) fn save_session(&self, session: &Session) -> Result<()> {
+        crate::fs::session_files::save_session(session, &self.config.work_dir)
     }
 }
 
-impl Persistence for Orchestrator {
-    fn persistence_work_dir(&self) -> &Path {
-        &self.config.work_dir
-    }
+fn load_canonical_stage(work_dir: &Path, stage_id: &str) -> Result<Stage> {
+    crate::fs::stage_store::load_stage(stage_id, work_dir)
+        .with_context(|| format!("Failed to load canonical stage record: {stage_id}"))
 }
 
 #[cfg(test)]
 mod persistence_tests {
     use super::*;
-
-    struct TestPersistence {
-        work_dir: std::path::PathBuf,
-    }
-
-    impl Persistence for TestPersistence {
-        fn persistence_work_dir(&self) -> &Path {
-            &self.work_dir
-        }
-    }
 
     #[test]
     fn test_load_stage_fails_on_corrupt_file() {
@@ -70,11 +55,7 @@ mod persistence_tests {
         let stage_path = stages_dir.join("test-stage.md");
         std::fs::write(&stage_path, "---\ninvalid: [yaml: broken\n---\n").unwrap();
 
-        let persistence = TestPersistence {
-            work_dir: work_dir.to_path_buf(),
-        };
-
-        let result = persistence.load_stage("test-stage");
+        let result = load_canonical_stage(work_dir, "test-stage");
         assert!(
             result.is_err(),
             "Expected error for corrupt stage file, but got Ok"
@@ -86,11 +67,7 @@ mod persistence_tests {
         let temp = tempfile::tempdir().unwrap();
         let work_dir = temp.path();
 
-        let persistence = TestPersistence {
-            work_dir: work_dir.to_path_buf(),
-        };
-
-        let result = persistence.load_stage("missing-stage");
+        let result = load_canonical_stage(work_dir, "missing-stage");
         assert!(
             result.is_err(),
             "a missing canonical record must not be reconstructed with defaults"

@@ -5,6 +5,7 @@ use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{store, JobKind, JobRecord, JobState};
 use crate::orchestrator::liveness::LivenessService;
 use crate::orchestrator::monitor::MonitorEvent;
+use crate::verify::criteria::CachePolicy;
 
 fn queue_job(work: &Path, session: &Session) -> JobRecord {
     let request = SubmitRequest {
@@ -14,7 +15,7 @@ fn queue_job(work: &Path, session: &Session) -> JobRecord {
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     match submit(work, &request, chrono::Utc::now()).unwrap() {

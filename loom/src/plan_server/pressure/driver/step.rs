@@ -2,7 +2,7 @@
 //! waited for through the bridge's events.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,6 +12,7 @@ use super::super::teammates::Teammates;
 use super::super::view::step_usage;
 use super::{teardown, RunEnv};
 use crate::claude::AGENT_TEAMS_ENV;
+use crate::orchestrator::terminal::tmux::tmux_control_command_at;
 use crate::plan_server::lifecycle;
 use crate::plan_server::wire::pressure::{PressureStepKind, StepState};
 use crate::plan_session::bridge::registry::read_record;
@@ -270,8 +271,10 @@ impl RunEnv {
         let Ok(record) = read_record(dir) else {
             return false;
         };
-        let mut command = Command::new(&self.runs.tools.tmux);
-        command.args(["-L", record.socket.as_str(), "list-panes", "-a"]);
+        let mut command = tmux_control_command_at(
+            self.runs.tools.tmux.as_os_str(),
+            &["-L", record.socket.as_str(), "list-panes", "-a"],
+        );
         command.stdin(Stdio::null());
         match run_bounded_output(&mut command, TMUX_TIMEOUT, "tmux list-panes") {
             Ok(output) if output.status.success() => {

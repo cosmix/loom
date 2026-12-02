@@ -1,6 +1,5 @@
 //! Execution loop; final results are a snapshot, never a history of transient failures.
 use super::state_identity::{abort_foreign_state, check_lock_identity, LockCheck};
-use super::{event_handler::EventHandler, recovery::Recovery, stage_executor::StageExecutor};
 use super::{Orchestrator, OrchestratorResult};
 use crate::fs::work_integrity::validate_work_dir_state;
 use crate::orchestrator::tick;
@@ -56,6 +55,7 @@ impl Orchestrator {
     // Reconcile before syncing and before orphan recovery: recovery removes merge attribution.
     fn initialize_run(&mut self) -> Result<usize> {
         self.assert_state_identity();
+        self.begin_tick_target();
         validate_work_dir_state(&self.config.repo_root)
             .context("Work directory integrity check failed")?;
         // No daemon holds a child of a job left running: settle those first.
@@ -69,7 +69,7 @@ impl Orchestrator {
         self.sync_graph_with_stage_files()
             .context("Failed to sync graph with existing stage files")?;
         let recovered = self
-            .recover_orphaned_sessions()
+            .recover_current_sessions()
             .context("Failed to recover orphaned sessions")?;
         if recovered > 0 {
             println!("Recovered {recovered} orphaned session(s) - stages reset to Ready");
@@ -93,10 +93,12 @@ impl Orchestrator {
     // here: it polls no monitor.
     fn run_tick(&mut self, printed_view_instructions: &mut bool) -> Result<usize> {
         tick::record(&self.config.work_dir, tick::Phase::Sync);
+        self.begin_tick_target();
         self.check_target_guard();
         self.reconcile_and_update_graph()
             .context("Failed to reconcile active main-repo merge")?;
-        self.sync_graph_with_stage_files()
+        let synced = self
+            .sync_graph_with_stage_files()
             .context("Failed to sync graph with stage files")?;
         self.sync_queued_status_to_files()
             .context("Failed to sync queued status to files")?;
@@ -107,7 +109,7 @@ impl Orchestrator {
         let merge_sessions_spawned = self
             .spawn_merge_resolution_sessions()
             .context("Failed to spawn merge resolution sessions")?;
-        self.drain_stage_spools();
+        self.drain_stage_spools(&synced);
         self.drain_session_inboxes();
         self.tick_host_jobs();
         self.tick_native_workers();

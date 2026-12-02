@@ -16,8 +16,6 @@ use crate::git::merge::lock::MergeLock;
 use crate::git::target_guard::{accept, accepted_tip};
 use crate::git::{get_or_create_worktree, MergeBlock};
 use crate::models::stage::{Stage, StageStatus, StageType};
-use crate::orchestrator::core::recovery::Recovery;
-use crate::orchestrator::core::stage_executor::StageExecutor;
 use crate::orchestrator::core::{merge_resolver_attempts, Orchestrator, OrchestratorConfig};
 use crate::orchestrator::scheduling_report::{alerts, BlockReason, Severity};
 use crate::plan::{schema::StageDefinition, ExecutionGraph};

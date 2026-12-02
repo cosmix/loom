@@ -11,6 +11,7 @@ use super::tests_child::{confinement_unavailable, labels_and_verdicts, Fixture, 
 use super::JobState;
 use crate::fs::permissions::state_root::STATE_ROOT_SECRET_FILES;
 use crate::models::stage::StageType;
+use crate::verify::criteria::CachePolicy;
 
 const JOURNAL: &str = "remembered-entry";
 const SECRET: &str = "secret-value";
@@ -32,7 +33,7 @@ fn linked_fixture(acceptance: &[&str], stage_type: StageType) -> Fixture {
 }
 
 fn run(fx: &Fixture) -> Vec<(String, bool)> {
-    let record = fx.job(JobState::Running, false);
+    let record = fx.job(JobState::Running, CachePolicy::Use);
     let result = fx.run(&record);
     assert!(result.error.is_none(), "{result:?}");
     labels_and_verdicts(&result)

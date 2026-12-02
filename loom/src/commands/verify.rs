@@ -14,13 +14,14 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::commands::stage::acceptance_runner::{
-    resolve_stage_execution_paths, run_selected_acceptance, AcceptanceDisplayOptions,
-    StageExecutionPaths,
+    cache_policy_for, resolve_stage_execution_paths, run_selected_acceptance,
+    AcceptanceDisplayOptions, StageExecutionPaths,
 };
 use crate::fs::stage_store::load_stage;
 use crate::models::stage::Stage;
 use crate::plan::parser::parse_plan;
-use crate::verify::contracts::completion;
+use crate::verify::contracts::completion::{self, ContractCheck};
+use crate::verify::criteria::CachePolicy;
 use crate::verify::goal_backward::GoalBackwardResult;
 
 #[path = "verify_selection.rs"]
@@ -38,8 +39,9 @@ use selection::{run_contracts_section, AT_BASE_NEEDS_SESSION, TRIAL_NEEDS_SESSIO
 /// a symlink); outside a loom workspace this bails.
 pub fn execute(stage_id: &str, suggest: bool, args: &CheckArgs) -> Result<()> {
     let selection = check_selection(args)?;
+    let cache = cache_policy_for(args.no_cache);
     let work_dir = crate::commands::common::work_dir_path()?;
-    session_relay::run(stage_id, &work_dir, suggest, &selection, args.force)?;
+    session_relay::run(stage_id, &work_dir, suggest, &selection, args)?;
     let stage = load_stage(stage_id, &work_dir)
         .with_context(|| format!("Failed to load stage '{stage_id}'"))?;
     // Resolve the acceptance directory using shared stage execution logic
@@ -50,7 +52,7 @@ pub fn execute(stage_id: &str, suggest: bool, args: &CheckArgs) -> Result<()> {
                 "{} Running the frozen contracts of '{stage_id}'...",
                 "→".cyan().bold()
             );
-            let check = run_contracts_section(&stage, &execution_paths, &work_dir)?;
+            let check = run_contracts_section(&stage, &execution_paths, &work_dir, cache)?;
             return check.into_result(stage_id);
         }
         CheckSelection::Trial(_) => bail!(TRIAL_NEEDS_SESSION),
@@ -58,7 +60,14 @@ pub fn execute(stage_id: &str, suggest: bool, args: &CheckArgs) -> Result<()> {
         CheckSelection::All => Vec::new(),
         CheckSelection::Criteria(criteria) => criteria,
     };
-    run_gate(&stage, &execution_paths, &work_dir, suggest, &criteria)
+    run_gate(
+        &stage,
+        &execution_paths,
+        &work_dir,
+        suggest,
+        &criteria,
+        cache,
+    )
 }
 
 /// The acceptance criteria (`criteria`, empty for every one), then for a run
@@ -69,14 +78,12 @@ fn run_gate(
     work_dir: &Path,
     suggest: bool,
     criteria: &[usize],
+    cache: Option<CachePolicy>,
 ) -> Result<()> {
     let stage_id = stage.id.as_str();
     let has_goal_checks = plan_has_goal_checks(stage_id, work_dir)?;
-    println!(
-        "{} Running goal-backward verification for '{}'...\n",
-        "→".cyan().bold(),
-        stage_id
-    );
+    let arrow = "→".cyan().bold();
+    println!("{arrow} Running goal-backward verification for '{stage_id}'...\n");
     println!("{}", "Acceptance Criteria:".bold());
     let only = selection(criteria);
     let acceptance_passed = run_selected_acceptance(
@@ -84,7 +91,10 @@ fn run_gate(
         stage_id,
         execution_paths,
         work_dir,
-        AcceptanceDisplayOptions::default(),
+        AcceptanceDisplayOptions {
+            cache,
+            ..AcceptanceDisplayOptions::default()
+        },
         only.as_ref(),
     )?;
     if let Some(only) = &only {
@@ -104,13 +114,23 @@ fn run_gate(
         print_no_goal_checks(acceptance_passed);
         true
     };
-    let contracts = if completion::runs_in_full_check(stage, work_dir)? {
-        Some(run_contracts_section(stage, execution_paths, work_dir)?)
-    } else {
-        None
-    };
+    let contracts = full_check_contracts(stage, execution_paths, work_dir, cache)?;
     ensure_passed(acceptance_passed, goal_passed)?;
     contracts.map_or(Ok(()), |check| check.into_result(stage_id))
+}
+
+/// The frozen-contracts run of a full check; `None` when the stage's full
+/// check runs none.
+fn full_check_contracts(
+    stage: &Stage,
+    execution_paths: &StageExecutionPaths,
+    work_dir: &Path,
+    cache: Option<CachePolicy>,
+) -> Result<Option<ContractCheck>> {
+    if !completion::runs_in_full_check(stage, work_dir)? {
+        return Ok(None);
+    }
+    run_contracts_section(stage, execution_paths, work_dir, cache).map(Some)
 }
 
 /// Whether the plan defines artifacts or wiring for `stage_id`. The plan

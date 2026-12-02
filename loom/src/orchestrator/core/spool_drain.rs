@@ -27,7 +27,6 @@ use crate::fs::stage_request;
 use crate::models::worktree::Worktree;
 use crate::telemetry::spool::{self as telemetry_spool, DrainOutcome as TelemetryDrainOutcome};
 
-use super::persistence::Persistence;
 use super::Orchestrator;
 
 impl Orchestrator {
@@ -35,50 +34,18 @@ impl Orchestrator {
     /// journal, telemetry into its event log, and queued control requests into
     /// the daemon's handlers.
     ///
-    /// Stages are enumerated by a disk scan of `.loom/work/stages/`, mirroring
-    /// `spawn_merge_resolution_sessions` — disk is the source of truth and
-    /// this survives daemon restarts, unlike `active_worktrees` (never
-    /// repopulated for stages recovered as still-Executing) or
-    /// `active_sessions` (misses recovered stages).
-    ///
-    /// Deliberately NOT filtered by stage status: `loom stage complete` is
-    /// the last act of a stage session, so entries recorded moments before
-    /// completion are still pending when the stage leaves `Executing`. A
-    /// status filter would strand exactly the most valuable notes.
-    pub(super) fn drain_stage_spools(&mut self) {
-        let stages_dir = self.config.work_dir.join("stages");
-        let entries = match std::fs::read_dir(&stages_dir) {
-            Ok(entries) => entries,
-            Err(_) => return, // no stages directory yet - nothing to drain
-        };
-
-        let stage_ids: Vec<String> = entries
-            .filter_map(|entry| entry.ok())
-            .filter_map(|entry| {
-                let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()) != Some("md") {
-                    return None;
-                }
-                let filename = path.file_name().and_then(|s| s.to_str())?;
-                crate::fs::stage_files::extract_stage_id(filename)
-            })
-            .collect();
-
+    /// Ids come from the tick's graph sync. A record that fails to parse or
+    /// carries an invalid id leaves its entries pending until a sync accepts it.
+    /// Include completed stages because their final notes may still be pending.
+    pub(super) fn drain_stage_spools(&mut self, stage_ids: &[String]) {
         for stage_id in stage_ids {
-            // Enumerating the stage file already validates the id maps to a
-            // real stage, which is the property we actually need; a failed
-            // load just means a transiently unreadable/corrupt file, not a
-            // reason to skip draining forever, so try again next tick.
-            if self.load_stage(&stage_id).is_err() {
-                continue;
-            }
-            let worktree_root = Worktree::worktree_path(&self.config.repo_root, &stage_id);
+            let worktree_root = Worktree::worktree_path(&self.config.repo_root, stage_id);
             // Memory first: an agent's last notes are usually recorded just
             // before the block it then queues, and a queued block can change
             // the stage's status out from under a later pass.
-            self.drain_one_stage_spool(&stage_id, &worktree_root);
-            self.drain_one_stage_telemetry(&stage_id, &worktree_root);
-            self.drain_one_stage_requests(&stage_id, &worktree_root);
+            self.drain_one_stage_spool(stage_id, &worktree_root);
+            self.drain_one_stage_telemetry(stage_id, &worktree_root);
+            self.drain_one_stage_requests(stage_id, &worktree_root);
         }
     }
 

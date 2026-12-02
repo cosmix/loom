@@ -9,6 +9,7 @@ use tempfile::TempDir;
 use super::store::{job_dir, load_current, load_job_record, stage_dir};
 use super::submit::{cancel, submit, Submission, SubmitRequest};
 use super::{JobKind, JobRecord, JobState};
+use crate::verify::criteria::CachePolicy;
 
 pub(super) const STAGE: &str = "stage-a";
 pub(super) const HEAD_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -22,7 +23,7 @@ pub(super) fn state_root() -> (TempDir, PathBuf) {
     (dir, work)
 }
 
-pub(super) fn request<'a>(request_id: &'a str, head: &'a str, no_cache: bool) -> SubmitRequest<'a> {
+pub(super) fn request<'a>(request_id: &'a str, head: &'a str, refresh: bool) -> SubmitRequest<'a> {
     SubmitRequest {
         stage_id: STAGE,
         session_id: "session-a",
@@ -30,7 +31,11 @@ pub(super) fn request<'a>(request_id: &'a str, head: &'a str, no_cache: bool) ->
         kind: JobKind::Check,
         head,
         tree_digest: DIGEST,
-        no_cache,
+        cache: if refresh {
+            CachePolicy::Refresh
+        } else {
+            CachePolicy::Use
+        },
         criteria: None,
     }
 }
@@ -124,7 +129,7 @@ fn an_uncached_request_waits_behind_a_cached_job() {
 
     assert_eq!(behind, cached.id);
     assert_eq!(load_current(&work, STAGE).unwrap(), Some(cached));
-    assert!(uncached.no_cache);
+    assert_eq!(uncached.cache, CachePolicy::Refresh);
 }
 
 #[test]
@@ -135,7 +140,7 @@ fn a_cached_request_joins_an_uncached_job() {
     let job = joined(submit(&work, &request("r2", HEAD_A, false), Utc::now()).unwrap());
 
     assert_eq!(job.id, uncached.id);
-    assert!(job.no_cache);
+    assert_eq!(job.cache, CachePolicy::Refresh);
     assert_eq!(job.requests, ["r1", "r2"]);
 }
 

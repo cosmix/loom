@@ -10,7 +10,6 @@ use crate::fs::session_files::save_session;
 use crate::fs::stage_store::{load_stage, save_stage};
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageType};
-use crate::orchestrator::core::stage_executor::StageExecutor;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::plan::schema::StageDefinition;

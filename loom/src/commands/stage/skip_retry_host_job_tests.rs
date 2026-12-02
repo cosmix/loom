@@ -9,6 +9,7 @@ use crate::host_verify::store::load_current;
 use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobState};
 use crate::models::stage::{Stage, StageStatus};
+use crate::verify::criteria::CachePolicy;
 
 #[test]
 fn retry_cancels_the_stages_host_job() {
@@ -24,7 +25,7 @@ fn retry_cancels_the_stages_host_job() {
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     let Submission::Queued(job) = submit(temp.path(), &request, Utc::now()).unwrap() else {

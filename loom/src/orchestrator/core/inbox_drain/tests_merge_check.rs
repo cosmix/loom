@@ -17,6 +17,7 @@ use crate::host_verify::submit::{submit, Submission, SubmitRequest};
 use crate::host_verify::{JobKind, JobRecord, JobResult, JobState};
 use crate::models::stage::{AcceptanceCriterion, Stage, StageStatus};
 use crate::orchestrator::core::Orchestrator;
+use crate::verify::criteria::CachePolicy;
 
 use super::test_support::{fixture, Fixture, STAGE};
 use super::tests_merge::{git, resolve, resolved_stage, worktree_of};
@@ -40,7 +41,7 @@ fn queue_check_of(fx: &Fixture, stage_id: &str) -> JobRecord {
         kind: JobKind::Check,
         head: &head,
         tree_digest: &digest,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     match submit(&fx.work_dir, &request, Utc::now()).unwrap() {

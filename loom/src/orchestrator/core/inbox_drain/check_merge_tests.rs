@@ -12,6 +12,7 @@ use crate::host_verify::{JobKind, JobState};
 use crate::models::session::{Session, SessionStatus, SessionType};
 use crate::models::stage::StageStatus;
 use crate::relay::AgentRole;
+use crate::verify::criteria::CachePolicy;
 
 use super::super::test_support::{fixture, Fixture, STAGE};
 use super::super::Settle;
@@ -138,7 +139,7 @@ fn a_resolver_supersedes_a_cached_check_of_another_session_instead_of_joining_it
         kind: JobKind::Check,
         head: &head,
         tree_digest: &tree,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     let Submission::Queued(cached) = submit(&fx.work_dir, &ordinary, Utc::now()).unwrap() else {
@@ -151,7 +152,7 @@ fn a_resolver_supersedes_a_cached_check_of_another_session_instead_of_joining_it
     let job = load_current(&fx.work_dir, STAGE).unwrap().unwrap();
     assert_ne!(job.id, cached.id);
     assert_eq!(
-        (job.session_id.as_str(), job.no_cache),
-        (record.id.as_str(), true)
+        (job.session_id.as_str(), job.cache),
+        (record.id.as_str(), CachePolicy::Bypass)
     );
 }

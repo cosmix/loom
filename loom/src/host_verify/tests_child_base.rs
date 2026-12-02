@@ -17,6 +17,7 @@ use crate::models::stage::StageType;
 use crate::orchestrator::provision::write_provision_snapshot;
 use crate::plan::schema::ProvisionEntry;
 use crate::testrun::RunningTests;
+use crate::verify::criteria::CachePolicy;
 use crate::verify::review::handoffs::{load_base_evidence, BaseEvidence};
 
 /// A criterion run through a `pytest` that only prints `summary` and exits
@@ -56,7 +57,7 @@ impl BaseFixture {
         let record = JobRecord {
             criteria: Some(vec![0]),
             at_base: true,
-            ..self.fx.job(JobState::Running, false)
+            ..self.fx.job(JobState::Running, CachePolicy::Use)
         };
         store::save_current(&self.fx.work_dir, &record).unwrap();
         self.fx.run(&record)

@@ -1,6 +1,6 @@
 //! Stage execution logic - creating worktrees, spawning sessions
 
-use std::ops::ControlFlow;
+use std::{collections::HashSet, ops::ControlFlow};
 
 use anyhow::Result;
 use chrono::Utc;
@@ -10,7 +10,6 @@ use crate::orchestrator::scheduling_report::{self, BlockReason, BlockedStage, Sc
 use crate::orchestrator::signals::DependencyStatus;
 
 use super::lifecycle_snapshot::StageSnapshot;
-use super::persistence::Persistence;
 use super::session_adoption::AdoptionResult;
 use super::Orchestrator;
 
@@ -74,6 +73,7 @@ impl Orchestrator {
     /// report at once: a launch can take minutes (brief generation), and the
     /// started stage must not sit in the report until the pass ends.
     fn record_started(&mut self, stage_id: &str) {
+        self.tick_states.forget_stage(stage_id);
         self.queued_since.remove(stage_id);
         self.spawn_blocks.remove(stage_id);
         self.publish_scheduling_report();
@@ -97,52 +97,9 @@ impl Orchestrator {
             }
         }
     }
-}
 
-/// Confirm the stage's Claude Code hooks directory exists, or fail.
-///
-/// Hooks are the stage's security boundary — the commit filter, git-add guard,
-/// worktree file guard and subagent verify guard all arrive this way — not an
-/// optional enhancement. A missing hooks directory is therefore an error, not a
-/// silent skip: spawning without them would run the agent unguarded.
-///
-/// Every session now launches from a per-session capsule
-/// (`launch/session_settings.rs`) that embeds the hooks configuration
-/// itself, so this no longer writes `.claude/settings.local.json` — it only
-/// refuses the spawn when the directory backing those hooks is missing.
-pub(super) fn install_required_hooks(
-    hooks_dir: Option<std::path::PathBuf>,
-    stage_id: &str,
-) -> Result<()> {
-    hooks_dir.ok_or_else(|| {
-        anyhow::anyhow!(
-            "Claude Code hooks directory not found; refusing to spawn an unhooked session for stage '{stage_id}'"
-        )
-    })?;
-    Ok(())
-}
-
-/// Trait for stage execution operations
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum StartDisposition {
-    Launched,
-    Adopted,
-    Deferred,
-}
-
-pub(super) trait StageExecutor: Persistence {
-    /// Start ready stages (create worktrees, spawn sessions)
-    fn start_ready_stages(&mut self) -> Result<usize>;
-
-    /// Process a single ready stage
-    fn start_stage(&mut self, stage_id: &str) -> Result<StartDisposition>;
-
-    /// Start a knowledge stage (runs in main repo without worktree)
-    fn start_knowledge_stage(&mut self, stage: Stage) -> Result<()>;
-}
-
-impl StageExecutor for Orchestrator {
-    fn start_ready_stages(&mut self) -> Result<usize> {
+    /// Start ready stages by creating worktrees and spawning sessions.
+    pub(super) fn start_ready_stages(&mut self) -> Result<usize> {
         // Watchdog + runtime-safety pass; see `coherence::begin_scheduling_pass`.
         self.begin_scheduling_pass();
 
@@ -184,14 +141,17 @@ impl StageExecutor for Orchestrator {
         // Drop bookkeeping for stages that are no longer ready (started,
         // completed, blocked, or re-parked) so "queued for X" never counts
         // time from a previous life.
-        self.queued_since.retain(|id, _| ready_ids.contains(id));
+        let ready_id_set: HashSet<&str> = ready_ids.iter().map(String::as_str).collect();
+        self.queued_since
+            .retain(|id, _| ready_id_set.contains(id.as_str()));
 
         self.publish_scheduling_report();
 
         Ok(started)
     }
 
-    fn start_stage(&mut self, stage_id: &str) -> Result<StartDisposition> {
+    /// Process a single ready stage.
+    pub(super) fn start_stage(&mut self, stage_id: &str) -> Result<StartDisposition> {
         // Reset holds this same per-stage lock from its liveness scan through
         // retirement and publication. Keep it through launch so reset cannot
         // inspect a write-ahead session before its process exists.
@@ -226,12 +186,6 @@ impl StageExecutor for Orchestrator {
         self.start_worktree_stage(stage)
     }
 
-    fn start_knowledge_stage(&mut self, stage: Stage) -> Result<()> {
-        self.launch_knowledge_stage(stage)
-    }
-}
-
-impl Orchestrator {
     /// Load `stage_id` and settle what needs no dependency check: a stage the
     /// graph handed over but whose file says otherwise, a held stage, and a
     /// still-live agent worth adopting. Only a Queued stage adopts here; a
@@ -275,6 +229,37 @@ impl Orchestrator {
             None => ControlFlow::Continue(queued),
         })
     }
+}
+
+/// Confirm the stage's Claude Code hooks directory exists, or fail.
+///
+/// Hooks are the stage's security boundary — the commit filter, git-add guard,
+/// worktree file guard and subagent verify guard all arrive this way — not an
+/// optional enhancement. A missing hooks directory is therefore an error, not a
+/// silent skip: spawning without them would run the agent unguarded.
+///
+/// Every session now launches from a per-session capsule
+/// (`launch/session_settings.rs`) that embeds the hooks configuration
+/// itself, so this no longer writes `.claude/settings.local.json` — it only
+/// refuses the spawn when the directory backing those hooks is missing.
+pub(super) fn install_required_hooks(
+    hooks_dir: Option<std::path::PathBuf>,
+    stage_id: &str,
+) -> Result<()> {
+    hooks_dir.ok_or_else(|| {
+        anyhow::anyhow!(
+            "Claude Code hooks directory not found; refusing to spawn an unhooked session for stage '{stage_id}'"
+        )
+    })?;
+    Ok(())
+}
+
+/// Outcome of an attempt to start a stage.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum StartDisposition {
+    Launched,
+    Adopted,
+    Deferred,
 }
 
 /// Get dependency status for signal generation

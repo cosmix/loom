@@ -37,6 +37,7 @@ use crate::relay::{HostJobRequest, RequestKind};
 use crate::stage_service::StageRequest;
 use crate::verify::contracts::refusal;
 use crate::verify::contracts::site::ContractSite;
+use crate::verify::criteria::CachePolicy;
 
 use super::acceptance_runner::resolve_stage_execution_paths;
 
@@ -143,7 +144,7 @@ fn relay_freeze(context: &RelayContext, call: &FreezeCall<'_>, out: &mut dyn Wri
         checkout: &call.site.worktree_root,
         knowledge: false,
         kind: JobKind::Freeze,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: None,
         scratch_dir: &context.scratch_dir,

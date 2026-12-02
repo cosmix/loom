@@ -9,6 +9,7 @@ use crate::models::stage::{StageStatus, StageType};
 use crate::plan::schema::AcceptanceCriterion;
 use crate::relay::emit::{RelayContext, RelayMode};
 use crate::test_git::{git, TestRepo};
+use crate::verify::criteria::CachePolicy;
 use anyhow::Result;
 use serial_test::serial;
 use std::path::{Path, PathBuf};
@@ -291,7 +292,7 @@ fn session_call<'a>(work_dir: &'a Path, cwd: &'a Path, privileged: bool) -> Sess
         stage_id: "test-stage",
         session_id: None,
         privileged,
-        no_cache: false,
+        cache: CachePolicy::Use,
         work_dir,
         cwd,
     }

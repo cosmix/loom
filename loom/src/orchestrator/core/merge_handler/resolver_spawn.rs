@@ -10,12 +10,11 @@
 
 use anyhow::{Context, Result};
 
-use crate::git::branch::{branch_name_for_stage, resolve_target_branch};
+use crate::git::branch::branch_name_for_stage;
 use crate::git::cleanup::branch_exists_strict;
 use crate::git::merge::{merge_tree, TreeMerge};
 use crate::models::session::Session;
 use crate::models::stage::Stage;
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 use crate::orchestrator::signals::{
     find_live_merge_session_for_stage, find_live_merge_session_for_stage_unlocked,
@@ -55,7 +54,7 @@ impl Orchestrator {
         }
         let stage_id = stage.id.as_str();
         let branch = branch_name_for_stage(stage_id);
-        let target_branch = resolve_target_branch(&self.config.base_branch, &self.config.repo_root);
+        let target_branch = self.target_branch();
         if self.gate_holds_merge_stage(stage_id, &branch, &target_branch)
             || self.cleanup_stale_merge_session(stage_id)
             || self.signalled_resolver_blocks_spawn(stage_id)
@@ -271,7 +270,7 @@ impl Orchestrator {
         attempt: ReservedAttempt,
     ) -> Result<bool> {
         let source_branch = branch_name_for_stage(&stage.id);
-        let target_branch = resolve_target_branch(&self.config.base_branch, &self.config.repo_root);
+        let target_branch = self.target_branch();
         // Conflicting files from a merge-tree dry run, which touches no working tree.
         let conflicting_files =
             resolver_conflicting_files(&self.config.repo_root, &target_branch, &source_branch)?;

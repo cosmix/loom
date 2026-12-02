@@ -288,7 +288,7 @@ pub(super) fn payload_for(kind: RequestKind) -> Value {
         RequestKind::Check | RequestKind::Complete => json!({
             "head": "0".repeat(40),
             "tree_digest": "0".repeat(64),
-            "no_cache": false,
+            "cache": "use",
         }),
         RequestKind::WorkerControl => json!({
             "op": "cancel", "unit_id": "unit-a",

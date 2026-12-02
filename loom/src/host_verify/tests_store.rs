@@ -15,7 +15,7 @@ use super::store::{
     save_job_file, stage_dir, start_guarded_group,
 };
 use super::{new_job_id, CriterionOutcome, JobKind, JobRecord, JobState};
-use crate::verify::criteria::GroupAnchor;
+use crate::verify::criteria::{CachePolicy, GroupAnchor};
 
 const STAGE: &str = "stage-a";
 
@@ -35,7 +35,7 @@ fn record(state: JobState) -> JobRecord {
         kind: JobKind::Check,
         head: "a".repeat(40),
         tree_digest: "b".repeat(64),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         state,

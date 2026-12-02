@@ -13,7 +13,6 @@ use crate::orchestrator::coherence::live_worker_sessions;
 use crate::orchestrator::scheduling_report::BlockReason;
 use crate::orchestrator::session_registry::{identityless_record_is_dead, Admission};
 
-use super::persistence::Persistence;
 use super::stage_block::StageBlock;
 use super::Orchestrator;
 

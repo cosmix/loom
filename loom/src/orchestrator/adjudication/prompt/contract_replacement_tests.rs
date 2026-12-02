@@ -6,6 +6,7 @@ use super::*;
 use crate::models::dispute::FileReplacement;
 use crate::verify::contracts::test_support::pinned;
 use crate::verify::contracts::trial::current_tree;
+use crate::verify::criteria::CachePolicy;
 
 const FROZEN: &str = "#[test]\nfn rejects_x() { assert!(rejects(\"x\")); }\n";
 /// Does not compile: judging it by running anything would be a mistake.
@@ -261,7 +262,7 @@ fn save_passing_trial(work_dir: &Path, (head, tree_digest): (&str, &str), conten
         kind: JobKind::Check,
         head: head.to_string(),
         tree_digest: tree_digest.to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: true,
         at_base: false,

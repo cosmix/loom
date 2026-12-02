@@ -6,7 +6,6 @@
 use crate::context::untrusted::inline_safe;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::StageStatus;
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 use crate::orchestrator::signals::find_live_merge_session_for_stage;
 

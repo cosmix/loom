@@ -31,6 +31,7 @@ use crate::orchestrator::adjudication::{
     hand_back_held_stage, is_held_for_completion, is_verdict_held,
 };
 use crate::verify::contracts::refusal::run_output_line;
+use crate::verify::criteria::CachePolicy;
 
 /// The record `session_id` of a job bound to its stage instead of a session.
 pub(crate) const STAGE_BOUND_SESSION: &str = "daemon";
@@ -172,7 +173,7 @@ fn submit_at(
         kind: JobKind::VerdictComplete,
         head,
         tree_digest: &tree_digest,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
     };
     Ok(match submit(work_dir, &request, now)? {

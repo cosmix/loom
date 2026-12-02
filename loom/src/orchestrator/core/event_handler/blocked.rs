@@ -6,7 +6,7 @@ use anyhow::Result;
 
 use crate::models::stage::StageStatus;
 
-use super::super::{clear_status_line, persistence::Persistence, Orchestrator};
+use super::super::{clear_status_line, Orchestrator};
 
 impl Orchestrator {
     /// A stage that became Blocked. Blocked with no `failure_info` means `loom stage block`

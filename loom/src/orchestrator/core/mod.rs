@@ -54,6 +54,7 @@ mod stage_spawn_signal;
 mod stage_telemetry;
 pub mod state_identity;
 mod target_hold;
+mod tick_state;
 mod verdict_apply;
 mod verdict_completion;
 
@@ -333,3 +334,9 @@ mod dead_worker_contract_tests;
 mod lifecycle_regression_tests;
 #[cfg(test)]
 mod spawn_publication_contract_tests;
+#[cfg(test)]
+mod target_branch_tests;
+#[cfg(test)]
+mod tick_state_contract_tests;
+#[cfg(test)]
+mod tick_state_tests;

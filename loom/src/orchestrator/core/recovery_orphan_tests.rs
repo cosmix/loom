@@ -13,7 +13,6 @@ use crate::fs::stage_store::{load_stage, save_stage, update_stage};
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::session::Session;
 use crate::models::stage::StageStatus;
-use crate::orchestrator::core::recovery::Recovery;
 use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::liveness::LivenessService;
 use crate::orchestrator::terminal::launch::{tracking_and_pid_key, wrapper_script_path};

@@ -1,11 +1,10 @@
 //! Unit tests for `backend.rs`.
 //!
 //! `dispatch_spawn` is private, but this module is a child of `backend`, so
-//! the spawn seam can be driven directly with closures instead of through the
-//! public `spawn_*` wrappers (which would need a real `Stage`, `Worktree`,
-//! signal file, and tmux).
+//! these tests can supply a spawn closure without starting a tmux server.
 
 use super::*;
+use crate::orchestrator::terminal::{tmux, TMUX_MISSING_MESSAGE};
 use tempfile::TempDir;
 
 fn failing_tmux(_tmux: &TmuxBackend, _session: Session) -> Result<Session> {
@@ -15,7 +14,7 @@ fn failing_tmux(_tmux: &TmuxBackend, _session: Session) -> Result<Session> {
 #[test]
 fn tmux_spawn_failure_returns_err_naming_the_session() {
     let temp = TempDir::new().unwrap();
-    let backend = SessionBackend::with_tmux_probe(temp.path().to_path_buf(), || true);
+    let backend = TmuxBackend::new(temp.path().to_path_buf()).with_tmux_probe(|| true);
     let session = Session::new();
     let session_id = session.id.clone();
 
@@ -41,7 +40,7 @@ fn tmux_spawn_failure_returns_err_naming_the_session() {
 #[test]
 fn missing_tmux_returns_the_tmux_message_and_never_spawns() {
     let temp = TempDir::new().unwrap();
-    let backend = SessionBackend::with_tmux_probe(temp.path().to_path_buf(), || false);
+    let backend = TmuxBackend::new(temp.path().to_path_buf()).with_tmux_probe(|| false);
 
     let err = backend
         .dispatch_spawn(Session::new(), |_tmux, _s| {
@@ -59,13 +58,13 @@ fn missing_tmux_returns_the_tmux_message_and_never_spawns() {
 #[test]
 fn ensure_tmux_follows_the_probe() {
     let temp = TempDir::new().unwrap();
-    let missing = SessionBackend::with_tmux_probe(temp.path().to_path_buf(), || false);
+    let missing = TmuxBackend::new(temp.path().to_path_buf()).with_tmux_probe(|| false);
     let err = missing
         .ensure_tmux()
         .expect_err("no tmux on PATH must fail");
     assert_eq!(err.to_string(), TMUX_MISSING_MESSAGE);
 
-    let present = SessionBackend::with_tmux_probe(temp.path().to_path_buf(), || true);
+    let present = TmuxBackend::new(temp.path().to_path_buf()).with_tmux_probe(|| true);
     assert!(present.ensure_tmux().is_ok());
 }
 
@@ -74,7 +73,7 @@ fn ensure_tmux_follows_the_probe() {
 #[test]
 fn contract_spawn_goes_through_the_tmux_check() {
     let temp = TempDir::new().unwrap();
-    let backend = SessionBackend::with_tmux_probe(temp.path().to_path_buf(), || false);
+    let backend = TmuxBackend::new(temp.path().to_path_buf()).with_tmux_probe(|| false);
     let worktree = Worktree::new(
         "alpha".to_string(),
         temp.path().join(".worktrees").join("alpha"),
@@ -82,7 +81,8 @@ fn contract_spawn_goes_through_the_tmux_check() {
     );
 
     let err = backend
-        .spawn_contract_session(
+        .spawn_session(
+            SessionType::Contract,
             &Stage::default(),
             &worktree,
             Session::new_contract("alpha"),

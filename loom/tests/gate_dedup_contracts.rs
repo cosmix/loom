@@ -18,6 +18,7 @@ use chrono::Utc;
 use loom::host_verify::submit::{submit, Submission, SubmitRequest};
 use loom::host_verify::JobKind;
 use loom::utils::sha256_hex;
+use loom::verify::criteria::CachePolicy;
 use serial_test::serial;
 use tempfile::TempDir;
 
@@ -108,7 +109,7 @@ fn check_request(request_id: &str, criteria: Option<Vec<usize>>) -> SubmitReques
         kind: JobKind::Check,
         head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         tree_digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria,
     }
 }

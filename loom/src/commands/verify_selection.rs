@@ -11,6 +11,7 @@ use crate::commands::stage::acceptance_runner::StageExecutionPaths;
 use crate::commands::stage::parse_replacements;
 use crate::models::stage::Stage;
 use crate::verify::contracts::completion::{self, ContractCheck};
+use crate::verify::criteria::CachePolicy;
 
 /// Why the operator's shell does not run a replacement trial.
 pub(super) const TRIAL_NEEDS_SESSION: &str =
@@ -122,6 +123,7 @@ pub(super) fn run_contracts_section(
     stage: &Stage,
     execution_paths: &StageExecutionPaths,
     work_dir: &Path,
+    cache: Option<CachePolicy>,
 ) -> Result<ContractCheck> {
     println!("\n{}", "Contracts:".bold());
     let worktree_root = execution_paths
@@ -132,7 +134,7 @@ pub(super) fn run_contracts_section(
         .acceptance_dir
         .as_deref()
         .unwrap_or(worktree_root);
-    let check = completion::run(stage, work_dir, acceptance_dir, worktree_root, &[])?;
+    let check = completion::run(stage, work_dir, acceptance_dir, worktree_root, &[], cache)?;
     for drift in &check.drift {
         println!("  {} {drift}", "✗".red());
     }

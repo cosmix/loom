@@ -160,6 +160,7 @@ mod silence_report_tests {
     use crate::models::session::Session;
     use crate::models::stage::{Stage, StageStatus};
     use crate::orchestrator::monitor::heartbeat::Heartbeat;
+    use crate::verify::criteria::CachePolicy;
 
     fn executing_stage() -> Stage {
         Stage {
@@ -314,7 +315,7 @@ mod silence_report_tests {
             kind: JobKind::Complete,
             head: "a".repeat(40),
             tree_digest: "b".repeat(64),
-            no_cache: false,
+            cache: CachePolicy::Use,
             criteria: None,
             contracts: false,
             state: JobState::Running,

@@ -10,10 +10,10 @@ use crate::fs::session_files::mark_session_terminal_reason;
 use crate::models::session::{SessionExitReason, SessionStatus};
 use crate::orchestrator::signals::remove_signal;
 
-use super::persistence::Persistence;
 use super::Orchestrator;
 
 impl Orchestrator {
+    /// Handle stage completion.
     pub(super) fn handle_stage_completed(&mut self, stage_id: &str) -> Result<()> {
         self.record_completed_stage_session_reason(stage_id);
         self.record_completion_time(stage_id);

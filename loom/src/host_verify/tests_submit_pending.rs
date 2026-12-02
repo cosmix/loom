@@ -2,6 +2,7 @@
 use super::submit::{cancel, cancel_if_id, submit, Submission, SubmitRequest};
 use super::tests_submit::*;
 use super::{pending, store, JobKind, JobRecord, JobState};
+use crate::verify::criteria::CachePolicy;
 use chrono::Utc;
 use std::path::Path;
 
@@ -48,7 +49,7 @@ fn waiting_selections_merge_into_one_waiting_job() {
     assert_eq!(full.criteria, None);
     let (uncached, _) = waiting(submit(&work, &request("r6", HEAD_A, true), Utc::now()).unwrap());
     assert_eq!(uncached.id, initial.id);
-    assert!(uncached.no_cache);
+    assert_eq!(uncached.cache, CachePolicy::Refresh);
 }
 
 #[test]
@@ -247,8 +248,14 @@ fn widening_never_narrows_a_full_waiting_job_or_drops_its_no_cache() {
     let current = queued(submit(&work, &subset("r1", &[1]), Utc::now()).unwrap());
     let (full, behind) = waiting(submit(&work, &request("r2", HEAD_A, true), Utc::now()).unwrap());
     assert_eq!(behind, current.id);
-    assert_eq!((full.criteria.clone(), full.no_cache), (None, true));
+    assert_eq!(
+        (full.criteria.clone(), full.cache),
+        (None, CachePolicy::Refresh)
+    );
     let (widened, _) = waiting(submit(&work, &subset("r3", &[4]), Utc::now()).unwrap());
     assert_eq!(widened.id, full.id);
-    assert_eq!((widened.criteria, widened.no_cache), (None, true));
+    assert_eq!(
+        (widened.criteria, widened.cache),
+        (None, CachePolicy::Refresh)
+    );
 }

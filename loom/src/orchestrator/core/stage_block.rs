@@ -6,7 +6,6 @@ use chrono::Utc;
 use crate::models::failure::{FailureInfo, FailureType};
 use crate::models::stage::StageStatus;
 
-use super::persistence::Persistence;
 use super::Orchestrator;
 
 /// What a block records on the stage besides the `Blocked` status.

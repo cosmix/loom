@@ -11,8 +11,8 @@ use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::session_registry::{
     live_sessions_for_stage_admitted, orphan_evidence, OrphanEvidence,
 };
-use crate::orchestrator::terminal::backend::SessionBackend;
 use crate::orchestrator::terminal::launch;
+use crate::orchestrator::terminal::TmuxBackend;
 use crate::relay::emit::{mode, EnvSnapshot, StdSink};
 use crate::stage_service::StageRequest;
 use crate::verify::contracts::refusal::{self, Standing};
@@ -192,7 +192,7 @@ fn kill_live_agents(work_dir: &Path, agents: &[LiveAgent]) {
 }
 
 fn kill_known_session(work_dir: &Path, session: &Session) -> Result<()> {
-    let backend = SessionBackend::new(work_dir.to_path_buf());
+    let backend = TmuxBackend::new(work_dir.to_path_buf());
     if backend.is_session_alive(session)? {
         backend.kill_session(session)?;
         println!("  Killed session '{}'", session.id);

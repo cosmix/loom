@@ -24,6 +24,7 @@ use crate::host_verify::{store, JobKind, JobRecord, JobState};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::relay::emit::{RelayContext, RelayMode};
 use crate::relay::{HostJobRequest, RequestKind};
+use crate::verify::criteria::CachePolicy;
 
 const POLL: Duration = Duration::from_secs(1);
 const PRIVILEGED_REFUSAL: &str = "sandboxed completion runs verification only; --no-verify, \
@@ -35,7 +36,7 @@ pub(crate) struct SessionCall<'a> {
     pub stage_id: &'a str,
     pub session_id: Option<&'a str>,
     pub privileged: bool,
-    pub no_cache: bool,
+    pub cache: CachePolicy,
     pub work_dir: &'a Path,
     pub cwd: &'a Path,
 }
@@ -92,7 +93,7 @@ fn relay(context: &RelayContext, call: &SessionCall<'_>, out: &mut dyn Write) ->
         checkout: &target.checkout,
         knowledge: target.stage.stage_type == StageType::Knowledge,
         kind: JobKind::Complete,
-        no_cache: call.no_cache,
+        cache: call.cache,
         criteria: None,
         contracts: None,
         scratch_dir: &context.scratch_dir,

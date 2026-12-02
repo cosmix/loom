@@ -19,7 +19,8 @@ const CACHE_SUBDIR: &str = "acceptance-cache";
 const MAX_CACHE_RECORD_BYTES: u64 = 32 * 1024;
 
 /// Whether the acceptance runner may consult and update the pass cache.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CachePolicy {
     /// Answer from a certified pass, and store each verified new one.
     #[default]

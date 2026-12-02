@@ -8,7 +8,6 @@
 use crate::context::untrusted::inline_safe;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageStatus};
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 
 use super::resolver_stop::ResolverStop;

@@ -11,12 +11,10 @@ use std::path::Path;
 use serial_test::serial;
 
 use super::super::tests::{create_test_graph, handoff_work_dir, orchestrator_for, write_pid_file};
-use super::super::EventHandler;
 use super::*;
 use crate::fs::session_files::save_session;
 use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::stage::StageType;
-use crate::orchestrator::core::stage_executor::StageExecutor;
 use crate::orchestrator::core::OrchestratorConfig;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::test_stand_in::{orphan, require_orphan_signals};

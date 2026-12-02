@@ -14,6 +14,7 @@ use crate::models::stage::Stage;
 use crate::orchestrator::scheduling_report::BlockReason;
 
 use super::stage_block::StageBlock;
+use super::tick_state::SkipReason;
 use super::Orchestrator;
 
 impl Orchestrator {
@@ -31,21 +32,22 @@ impl Orchestrator {
         stage_id: &str,
         stage: &Stage,
     ) -> Result<Option<git::ResolvedBase>> {
+        let target = self.target_branch();
         match git::resolve_base_branch(
             stage_id,
             &stage.dependencies,
             &self.graph,
             &self.config.repo_root,
-            self.config.base_branch.as_deref(),
+            Some(&target),
         ) {
             Ok(resolved) => Ok(Some(resolved)),
             Err(BaseBranchError::SchedulingNotReady(msg)) => {
                 // Transient — skip this cycle, retry on the next poll.
-                // Logged once per stage per daemon run: this fires on every
-                // 5-second poll for as long as the condition holds, and an
-                // unbounded print here buries the log (and the operator) under
-                // thousands of identical lines while the stage sits Queued.
-                if self.spawn_skip_logged.insert(stage_id.to_string()) {
+                // This condition can persist across many polls while queued.
+                if self
+                    .tick_states
+                    .first_skip_log(stage_id, SkipReason::SchedulingError)
+                {
                     tracing::warn!(
                         stage_id = %stage_id,
                         reason = %msg,
@@ -125,7 +127,10 @@ impl Orchestrator {
                     Err(error) => {
                         // Fail closed: cutting the branch from the live tip
                         // could start it from an unreviewed commit.
-                        if self.spawn_skip_logged.insert(stage_id.to_string()) {
+                        if self
+                            .tick_states
+                            .first_skip_log(stage_id, SkipReason::TargetGuardRecord)
+                        {
                             eprintln!(
                                 "Warning: cannot read the target guard record for stage \
                                  '{stage_id}': {error:#}; the spawn waits"

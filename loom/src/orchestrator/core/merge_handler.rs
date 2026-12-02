@@ -6,7 +6,6 @@ use crate::git::cleanup::CleanupConfig;
 use crate::models::stage::StageStatus;
 use crate::orchestrator::merge_lifecycle::{self, CleanupOutcome, MergeLifecycle};
 
-use super::persistence::Persistence;
 use super::{clear_status_line, Orchestrator};
 
 mod auto_merge_dispatch;
@@ -156,10 +155,7 @@ impl Orchestrator {
     /// so a failed or refused cleanup is visible on the daemon's console
     /// instead of only in tracing output nobody watches.
     fn cleanup_already_merged(&self, stage_id: &str) -> CleanupOutcome {
-        let target_branch = crate::git::branch::resolve_target_branch(
-            &self.config.base_branch,
-            &self.config.repo_root,
-        );
+        let target_branch = self.target_branch();
         let outcome = MergeLifecycle::new(stage_id, &self.config.repo_root, &self.config.work_dir)
             .cleanup(&target_branch, &CleanupConfig::quiet());
         report_deferred_cleanup(stage_id, &outcome);

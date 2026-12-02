@@ -80,13 +80,12 @@ fn prepare_content(
         .max_amendments_per_stage;
     let count = count_verdicts(rows, request);
     if count >= cap && !continues_counted_verdict(rows, request) {
-        bail!(
-            "{}: stage '{}' has reached the amendment cap ({} of {})",
-            AMENDMENT_CAP_ERROR_PREFIX,
-            request.stage_id,
-            count,
-            cap
-        );
+        return Err(AmendmentCapExceeded {
+            stage_id: request.stage_id.clone(),
+            applied: count,
+            cap,
+        }
+        .into());
     }
     load_stage(&request.stage_id, work_dir)?;
     let definition = metadata

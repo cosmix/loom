@@ -1,5 +1,5 @@
 //! Daemon-restart recovery of a dead contract session against the respawn
-//! budget: the requeue `recover_orphaned_sessions` makes hands out a fresh
+//! budget: the requeue `recover_current_sessions` makes hands out a fresh
 //! contract writer, so it must be charged as `ContractSessionEnded` would
 //! have charged it under a watching daemon.
 
@@ -11,7 +11,6 @@ use super::*;
 use crate::fs::session_files::{load_session_exact, save_session};
 use crate::fs::stage_store::{create_stage, load_stage};
 use crate::models::session::SessionStatus;
-use crate::orchestrator::core::recovery::Recovery;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::orchestrator::liveness::LivenessService;
 use crate::plan::schema::StageDefinition;
@@ -67,7 +66,7 @@ fn recover_after_restart_in_mode(temp: &TempDir, work: &Path, manual_mode: bool)
     let mut orchestrator = Orchestrator::new(config, graph).unwrap();
     orchestrator.liveness = LivenessService::fixed_for_tests(false);
 
-    assert_eq!(orchestrator.recover_orphaned_sessions().unwrap(), 1);
+    assert_eq!(orchestrator.recover_current_sessions().unwrap(), 1);
     load_stage(STAGE, work).unwrap()
 }
 

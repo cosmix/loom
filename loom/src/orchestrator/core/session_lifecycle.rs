@@ -11,7 +11,6 @@ use crate::models::session::Session;
 use crate::models::stage::Stage;
 use crate::orchestrator::scheduling_report::BlockReason;
 
-use super::persistence::Persistence;
 use super::stage_block::StageBlock;
 use super::Orchestrator;
 
@@ -194,7 +193,7 @@ impl Orchestrator {
     ///
     /// The spawn paths write `.loom/work/sessions/<id>.md` and link
     /// `stage.session` to it BEFORE a session is actually spawned (see
-    /// `write_ahead_session` and `start_knowledge_stage`). A failure between
+    /// `write_ahead_session` and `launch_knowledge_stage`). A failure between
     /// that write-ahead and a successful spawn — invalid sandbox config, hook
     /// install, signal generation, the spawn call itself — must not leave the
     /// stage pointing at a session record for an agent that never started.

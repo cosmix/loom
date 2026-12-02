@@ -8,7 +8,6 @@
 use std::time::{Duration, Instant};
 
 use crate::models::stage::{StageStatus, StageType};
-use crate::orchestrator::core::persistence::Persistence;
 use crate::orchestrator::core::{clear_status_line, Orchestrator};
 use crate::orchestrator::merge_lifecycle::{CleanupOutcome, MergeLifecycle};
 use crate::plan::StageNode;

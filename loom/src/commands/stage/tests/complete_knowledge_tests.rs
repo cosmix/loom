@@ -103,7 +103,10 @@ fn a_sessionless_knowledge_stage_is_refused_with_recoveries_that_work() {
     let status = |id: &str| load_stage(id, &work_dir).unwrap().status;
 
     knowledge_at("running", StageStatus::Executing);
-    let refusal = format!("{:#}", finish("running", None, false, false).unwrap_err());
+    let refusal = format!(
+        "{:#}",
+        finish("running", None, false, false, None).unwrap_err()
+    );
     assert!(refusal.contains("loom stage retry running"), "{refusal}");
     assert!(
         refusal.contains("complete running --no-verify"),
@@ -114,13 +117,13 @@ fn a_sessionless_knowledge_stage_is_refused_with_recoveries_that_work() {
         "{refusal}"
     );
     assert_eq!(status("running"), StageStatus::Executing);
-    finish("running", None, true, false).unwrap();
+    finish("running", None, true, false, None).unwrap();
     assert_eq!(status("running"), StageStatus::Completed);
 
     knowledge_at("blocked", StageStatus::Blocked);
-    finish("blocked", None, true, false).unwrap_err();
+    finish("blocked", None, true, false, None).unwrap_err();
     assert_eq!(status("blocked"), StageStatus::Blocked);
-    finish("blocked", None, false, true).unwrap();
+    finish("blocked", None, false, true, None).unwrap();
     assert_eq!(status("blocked"), StageStatus::Completed);
 
     knowledge_at("retried", StageStatus::Blocked);

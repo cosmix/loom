@@ -14,10 +14,11 @@ use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::merge_attribution::{attribute_main_repo_merge, MergeAttribution};
 use crate::relay::emit::{mode, EnvSnapshot};
+use crate::verify::criteria::CachePolicy;
 
 use super::acceptance_runner::{
-    resolve_stage_execution_paths, run_acceptance_with_display, AcceptanceDisplayOptions,
-    StageExecutionPaths,
+    cache_policy_for, resolve_stage_execution_paths, run_acceptance_with_display,
+    AcceptanceDisplayOptions, StageExecutionPaths,
 };
 use super::knowledge_complete::complete_knowledge_stage;
 use super::merge_resolver::{spawn_merge_resolver, MergeResolverResult};
@@ -27,8 +28,6 @@ use super::session::cleanup_session_resources;
 
 #[path = "complete_authorization.rs"]
 pub(super) mod complete_authorization;
-#[path = "complete_cache.rs"]
-mod complete_cache;
 #[path = "complete_force.rs"]
 pub(super) mod complete_force;
 #[path = "complete_impact.rs"]
@@ -39,7 +38,6 @@ pub(super) mod complete_relay;
 pub(crate) mod complete_verification;
 
 use complete_authorization::authorize_privileged_completion;
-use complete_cache::bypass_acceptance_cache;
 use complete_force::handle_force_unsafe_completion;
 
 #[path = "complete_resolved.rs"]
@@ -84,11 +82,10 @@ pub fn complete(
     )?;
 
     let stage = load_stage(&stage_id, work_dir)?;
-    bypass_acceptance_cache(no_cache);
+    let cache = cache_policy_for(no_cache);
     if stage.stage_type == StageType::Knowledge {
-        // Knowledge completion skips `complete_stage`, which holds the same gate for other stages.
-        crate::native_worker::gate::ensure_no_native_workers(work_dir, &stage.id)?;
-        return complete_knowledge_stage(&stage.id, session_id.as_deref(), no_verify, force_unsafe);
+        let flags = (no_verify, force_unsafe);
+        return complete_knowledge(&stage.id, session_id.as_deref(), flags, cache, work_dir);
     }
     complete_pipeline::complete_stage(
         stage,
@@ -96,9 +93,23 @@ pub fn complete(
         no_verify,
         force_unsafe,
         assume_merged,
+        cache,
         work_dir,
     )
     .inspect_err(|error| complete_impact::after_failed_completion(&stage_id, work_dir, error))
+}
+
+/// Knowledge completion skips `complete_stage`, so this repeats the
+/// native-worker gate that function holds for other stages.
+fn complete_knowledge(
+    stage_id: &str,
+    session_id: Option<&str>,
+    (no_verify, force_unsafe): (bool, bool),
+    cache: Option<CachePolicy>,
+    work_dir: &Path,
+) -> Result<()> {
+    crate::native_worker::gate::ensure_no_native_workers(work_dir, stage_id)?;
+    complete_knowledge_stage(stage_id, session_id, no_verify, force_unsafe, cache)
 }
 
 /// Inside a session, request the daemon's completion job or follow it, and
@@ -112,12 +123,14 @@ fn end_session_call(
     no_cache: bool,
     work_dir: &Path,
 ) -> Result<()> {
+    use super::acceptance_runner::requested_policy;
+
     let cwd = std::env::current_dir().context("Failed to get current directory")?;
     let call = complete_relay::SessionCall {
         stage_id,
         session_id,
         privileged,
-        no_cache: no_cache || std::env::var("LOOM_ACCEPTANCE_CACHE").as_deref() == Ok("0"),
+        cache: requested_policy(no_cache, CachePolicy::from_env()),
         work_dir,
         cwd: &cwd,
     };
@@ -214,6 +227,7 @@ fn run_acceptance_phase(
     no_verify: bool,
     paths: &StageExecutionPaths,
     work_dir: &Path,
+    cache: Option<CachePolicy>,
 ) -> Result<Option<bool>> {
     // Track whether acceptance criteria passed (None = skipped via --no-verify)
     let acceptance_result: Option<bool> = if no_verify {
@@ -228,6 +242,7 @@ fn run_acceptance_phase(
             AcceptanceDisplayOptions {
                 stage_label: Some("stage"),
                 show_empty_message: false,
+                cache,
             },
         )?)
     };

@@ -172,18 +172,6 @@ fn dispatch_complete(shell: &str, args: &[String]) -> Result<()> {
     complete_dynamic(&CompletionContext::from_args(shell, args))
 }
 
-/// Apply the cache option before running `loom check`.
-fn run_check(stage_id: String, suggest: bool, args: verify::CheckArgs) -> Result<()> {
-    if args.no_cache {
-        // Single-threaded at this point in a one-shot CLI invocation — no
-        // concurrent reader of the environment exists yet — so a plain
-        // process-wide set is safe. `CriteriaConfig::default()` (built inside
-        // `run_acceptance_with_display`) reads this once.
-        std::env::set_var("LOOM_ACCEPTANCE_CACHE", "0");
-    }
-    verify::execute(&stage_id, suggest, &args)
-}
-
 /// `loom sessions <subcommand>` dispatch.
 fn dispatch_sessions(command: SessionsCommands) -> Result<()> {
     match command {
@@ -341,7 +329,7 @@ pub fn dispatch(command: Commands) -> Result<()> {
             stage_id,
             suggest,
             args,
-        } => run_check(stage_id, suggest, args),
+        } => verify::execute(&stage_id, suggest, &args),
         Commands::SkillIndex => skill_index::execute(),
         Commands::Completions(args) => dispatch_completions(args),
         Commands::Context { command } => dispatch_context(command),

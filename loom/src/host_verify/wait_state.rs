@@ -16,14 +16,16 @@ use super::wait::WaitSite;
 use super::{JobKind, JobRecord, JobState};
 use crate::fs::inbox::{read_ledger, LedgerOutcome};
 use crate::verify::contracts::trial::{trial_files, TrialFile};
+use crate::verify::criteria::CachePolicy;
 
 /// The request this session last relayed for a kind of job and, for a check, one selection.
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct RequestState {
     pub(super) request_id: String,
     pub(super) head: String,
     pub(super) tree_digest: String,
-    pub(super) no_cache: bool,
+    pub(super) cache: CachePolicy,
     pub(super) criteria: Option<Vec<usize>>,
     /// A contracts check's replaced files with their replacement hashes
     /// (`trial_files`), empty for a plain contracts check; `None` otherwise.
@@ -44,11 +46,11 @@ pub(super) fn state_path(site: &WaitSite<'_>) -> Result<PathBuf> {
     Ok(site.scratch_dir.join("host-verify").join(name))
 }
 
-/// Bounded, dot-free identity of one selection and cache flag. A contracts
+/// Bounded, dot-free identity of one selection and cache policy. A contracts
 /// check adds its replaced files and their bytes' hashes; a run at the base
 /// is its own selection.
 fn selection_key(site: &WaitSite<'_>) -> String {
-    let mut text = format!("{:?}|{}", site.criteria, site.no_cache);
+    let mut text = format!("{:?}|{:?}", site.criteria, site.cache);
     if site.at_base {
         text.push_str("|at-base");
     }
@@ -194,7 +196,7 @@ fn pruned(site: &WaitSite<'_>, state: &RequestState, job_id: &str) -> JobRecord 
         kind: site.kind,
         head: state.head.clone(),
         tree_digest: state.tree_digest.clone(),
-        no_cache: state.no_cache,
+        cache: state.cache,
         criteria: state.criteria.clone(),
         contracts: state.contracts.is_some(),
         at_base: state.at_base,

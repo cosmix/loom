@@ -17,6 +17,7 @@ use crate::stage_service::StageRequest;
 use crate::verify::contracts::test_support::{
     contract, contract_worktree, write_files, CONTRACT_FILE,
 };
+use crate::verify::criteria::CachePolicy;
 
 fn choice(test: &str) -> ContractChoice {
     ContractChoice {
@@ -37,7 +38,7 @@ fn the_relay_payload_decodes_back_to_the_freeze_request() {
     let request = HostJobRequest {
         head: "a".repeat(40),
         tree_digest: "b".repeat(64),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         replacements: Vec::new(),
@@ -202,7 +203,7 @@ fn wait_site<'a>(fx: &'a Fx, scratch: &'a std::path::Path) -> WaitSite<'a> {
         checkout: &fx.site.worktree_root,
         knowledge: false,
         kind: JobKind::Freeze,
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: None,
         scratch_dir: scratch,

@@ -252,7 +252,7 @@ fn a_fast_fail_crash_writes_no_file_under_the_work_dir() {
 /// Remote Control's own activity is injected via `Orchestrator
 /// ::remote_control_active` rather than faking a `claude` install on `PATH` —
 /// a test must never mutate process-wide environment (`PATH`, `HOME`, and the
-/// like); see `SessionBackend::tmux_available` for the same pattern.
+/// like); see `TmuxBackend::tmux_available` for the same pattern.
 #[test]
 #[serial]
 fn a_suspected_remote_control_crash_disables_it_and_stays_retryable() {

@@ -1,20 +1,23 @@
 //! Project complete stage snapshots into the disposable graph and apply guarded retries.
-use super::{recovery::check_retry_eligibility, Orchestrator};
-use crate::fs::stage_store::{load_stage, update_stage_at_path};
+use super::{recovery::check_retry_eligibility, tick_state::keeps_memory, Orchestrator};
+use crate::fs::stage_store::{self, update_stage_at_path};
 use crate::models::stage::{Stage, StageStatus};
 use anyhow::{Context, Result};
 use std::path::Path;
 
 impl Orchestrator {
-    pub(super) fn sync_authoritative_stages(&mut self) -> Result<()> {
+    /// Sync the graph with persisted stage statuses and return the validated ids in order.
+    pub(super) fn sync_graph_with_stage_files(&mut self) -> Result<Vec<String>> {
         let snapshot = self.stage_snapshot()?;
-        let target = crate::git::branch::resolve_target_branch(
-            &self.config.base_branch,
-            &self.config.repo_root,
-        );
+        let target = self.target_branch();
+        let mut stage_ids = Vec::with_capacity(snapshot.records.len());
         let mut merge_candidates = Vec::new();
-        for (mut stage, path) in snapshot.records.into_values() {
+        for (id, (mut stage, path)) in snapshot.records {
             self.abort_if_foreign_plan(&stage);
+            if !keeps_memory(&stage.status) {
+                self.tick_states.forget_stage(&id);
+            }
+            stage_ids.push(id);
             if stage.status == StageStatus::Completed && !stage.is_final_merged() {
                 self.recover_completed_evidence(&mut stage, &path, &target);
                 if !stage.merged {
@@ -33,13 +36,14 @@ impl Orchestrator {
             self.project_stage(&stage)?;
         }
         for id in merge_candidates {
-            if self.merge_retry_attempted.insert(id.clone()) {
+            if self.tick_states.first_merge_retry(&id) {
                 let _ = self.try_auto_merge(&id);
                 self.reproject_from_file(&id)?;
             }
         }
         self.graph.refresh_ready_status();
-        Ok(())
+        stage_ids.sort_unstable();
+        Ok(stage_ids)
     }
 
     /// Re-project a stage whose file changed during this pass (auto-merge
@@ -47,7 +51,7 @@ impl Orchestrator {
     /// the same state the file-based schedulers see. A failed reload is
     /// logged and skipped; the next pass re-projects it.
     fn reproject_from_file(&mut self, stage_id: &str) -> Result<()> {
-        match load_stage(stage_id, &self.config.work_dir) {
+        match stage_store::load_stage(stage_id, &self.config.work_dir) {
             Ok(stage) => self.project_stage(&stage),
             Err(error) => {
                 tracing::warn!(stage_id, %error, "Cannot reload stage after auto-merge");
@@ -96,7 +100,13 @@ impl Orchestrator {
             }
             StageStatus::Executing => self.sync_resumed_node(&stage.id),
             StageStatus::Completed => {
-                self.graph.mark_completed(&stage.id)?;
+                if self
+                    .graph
+                    .get_node(&stage.id)
+                    .is_none_or(|node| node.status != StageStatus::Completed)
+                {
+                    self.graph.mark_completed(&stage.id)?;
+                }
             }
             _ => self.graph.mark_status(&stage.id, stage.status.clone())?,
         }

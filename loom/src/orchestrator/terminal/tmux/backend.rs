@@ -4,12 +4,13 @@
 //! teardown helpers — stay in the parent module, which owns the tmux protocol
 //! itself. This file owns only the backend's session lifecycle.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::Stage;
 use crate::models::worktree::Worktree;
+use crate::orchestrator::terminal::backend::{require_tmux, tmux_on_path};
 
 use super::history::save_history;
 use super::launch;
@@ -21,14 +22,42 @@ use super::{
 pub struct TmuxBackend {
     /// The `.loom/work` directory path, for PID tracking and session lookups.
     work_dir: PathBuf,
+    tmux_available: fn() -> bool,
 }
 
 impl TmuxBackend {
-    /// Create a new tmux backend. This never fails: it does not probe for
-    /// tmux — that check happens at spawn time (see
-    /// `SessionBackend::dispatch_spawn`).
+    /// Create a tmux backend. The availability check runs before spawning.
     pub fn new(work_dir: PathBuf) -> Self {
-        Self { work_dir }
+        Self {
+            work_dir,
+            tmux_available: tmux_on_path,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_tmux_probe(mut self, probe: fn() -> bool) -> Self {
+        self.tmux_available = probe;
+        self
+    }
+
+    /// Fail with [`TMUX_MISSING_MESSAGE`](crate::orchestrator::terminal::TMUX_MISSING_MESSAGE)
+    /// when tmux is unavailable. Call this before publishing launch state.
+    pub fn ensure_tmux(&self) -> Result<()> {
+        require_tmux(self.tmux_available)
+    }
+
+    /// The one spawn seam: checks for tmux before `spawn` can write a
+    /// wrapper or PID file. A failure after launch preparation may leave
+    /// generated wrapper or settings files for the normal cleanup path.
+    fn dispatch_spawn(
+        &self,
+        session: Session,
+        spawn: impl FnOnce(&TmuxBackend, Session) -> Result<Session>,
+    ) -> Result<Session> {
+        self.ensure_tmux()?;
+        let session_id = session.id.clone();
+        spawn(self, session)
+            .with_context(|| format!("tmux spawn failed for session '{session_id}'"))
     }
 
     /// Unified spawn for every tmux session type.
@@ -99,11 +128,13 @@ impl TmuxBackend {
         session: Session,
         signal_path: &Path,
     ) -> Result<Session> {
-        self.spawn(kind, stage, session, signal_path, &worktree.path, true)
+        self.dispatch_spawn(session, |tmux, session| {
+            tmux.spawn(kind, stage, session, signal_path, &worktree.path, true)
+        })
     }
 
-    /// Spawn a session that runs in the MAIN REPOSITORY rather than in a
-    /// stage worktree — knowledge gathering and adjudication.
+    /// Spawn a knowledge or adjudication session with a caller-selected
+    /// working directory and no dedicated worktree.
     pub fn spawn_main_repo_session(
         &self,
         kind: SessionType,
@@ -112,12 +143,13 @@ impl TmuxBackend {
         signal_path: &Path,
         repo_root: &Path,
     ) -> Result<Session> {
-        self.spawn(kind, stage, session, signal_path, repo_root, false)
+        self.dispatch_spawn(session, |tmux, session| {
+            tmux.spawn(kind, stage, session, signal_path, repo_root, false)
+        })
     }
 
-    /// Every teardown of a tmux session ends here (`SessionBackend::kill_session`),
-    /// and the server's end is the end of its scrollback, so the history is saved
-    /// first. Saving never blocks the kill.
+    /// Save history before teardown, since the server's scrollback ends with it.
+    /// Saving never blocks the kill.
     pub fn kill_session(&self, session: &Session) -> Result<()> {
         save_history(&self.work_dir, session);
 
@@ -139,6 +171,17 @@ impl TmuxBackend {
         server_teardown
     }
 
+    /// Release what a session whose agent has already exited still holds.
+    ///
+    /// A tmux session's server outlives the agent (`remain-on-exit` keeps the
+    /// dead pane so its history can be saved), so an exit nobody kills would
+    /// leave the server running for good. This ends it through
+    /// [`Self::kill_session`], which saves the history first, and tries again
+    /// once when that fails.
+    pub fn release_ended_session(&self, session: &Session) -> Result<()> {
+        end_tmux_server(session, || self.kill_session(session))
+    }
+
     /// Whether `session` is alive, using ONLY the PID layers — never
     /// `tmux has-session`.
     ///
@@ -154,3 +197,32 @@ impl TmuxBackend {
         Ok(launch::pid_only_is_alive(&self.work_dir, session))
     }
 }
+
+/// Run `end_server` and, when it fails, once more: a `kill-server` that times
+/// out under load usually succeeds on the next try. The caller records the
+/// session as ended whatever happens here, so a server that survives both
+/// attempts stays until `loom clean`; every failure names the session and the
+/// socket, so that server can be found.
+fn end_tmux_server(session: &Session, mut end_server: impl FnMut() -> Result<()>) -> Result<()> {
+    let Err(first) = end_server() else {
+        return Ok(());
+    };
+    let socket = socket_name(session);
+    tracing::warn!(
+        session_id = %session.id,
+        %socket,
+        error = %format!("{first:#}"),
+        "Could not end the tmux server of an ended session; retrying once"
+    );
+    end_server().map_err(|second| {
+        anyhow::anyhow!(
+            "the tmux server on socket {socket} of ended session {} is still running \
+             (`loom clean` ends it): {second:#}",
+            session.id
+        )
+    })
+}
+
+#[cfg(test)]
+#[path = "backend_tests.rs"]
+mod tests;

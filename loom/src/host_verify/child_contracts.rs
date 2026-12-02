@@ -23,7 +23,7 @@ use crate::verify::contracts::store::load_freeze;
 use crate::verify::contracts::trial::{
     self, trial_files, with_admitted_overlay, Relocked, TrialFile, TrialReceipt, RECEIPT_FILE,
 };
-use crate::verify::criteria::{plan_confinement, resolve_confinement};
+use crate::verify::criteria::{plan_confinement, resolve_confinement, CachePolicy};
 
 /// A `--contracts` job on the tree `tree` already matched to `record`: the
 /// frozen contracts, or a trial of the job's replacement files. Returns how
@@ -33,11 +33,15 @@ pub(super) fn run(
     record: &JobRecord,
     stage: &Stage,
     tree: &JobTree,
+    cache: Option<CachePolicy>,
     progress: &Progress,
 ) -> Result<Option<String>> {
     let replacements = load_replacements(work_dir, &record.stage_id, &record.id)?;
     if replacements.is_empty() {
-        record_check(progress, &contract_check(stage, tree, work_dir, &[])?);
+        record_check(
+            progress,
+            &contract_check(stage, tree, work_dir, &[], cache)?,
+        );
         progress.take_failure()?;
         return tree.differences(record);
     }
@@ -50,10 +54,14 @@ pub(super) fn run_full(
     stage: &Stage,
     tree: &JobTree,
     work_dir: &Path,
+    cache: Option<CachePolicy>,
     progress: &Progress,
 ) -> Result<()> {
     if completion::runs_in_full_check(stage, work_dir)? {
-        record_check(progress, &contract_check(stage, tree, work_dir, &[])?);
+        record_check(
+            progress,
+            &contract_check(stage, tree, work_dir, &[], cache)?,
+        );
     }
     Ok(())
 }
@@ -74,10 +82,11 @@ fn contract_check(
     tree: &JobTree,
     work_dir: &Path,
     overrides: &[TrialFile],
+    cache: Option<CachePolicy>,
 ) -> Result<ContractCheck> {
     let root = worktree_root(tree)?;
     let acceptance_dir = tree.paths.acceptance_dir.as_deref().unwrap_or(root);
-    completion::run(stage, work_dir, acceptance_dir, root, overrides)
+    completion::run(stage, work_dir, acceptance_dir, root, overrides, cache)
 }
 
 fn worktree_root(tree: &JobTree) -> Result<&Path> {
@@ -153,7 +162,7 @@ fn trial(
     let admit = || admit_overlay(work_dir, record);
     let relock = || relock_frozen(work_dir, &stage.id, &site.working_dir_prefix());
     let (check, gate) = with_admitted_overlay(root, &files, (admit, relock), || {
-        let mut check = contract_check(stage, tree, work_dir, &overrides)?;
+        let mut check = contract_check(stage, tree, work_dir, &overrides, None)?;
         let gate = format_outcome(&site, &tree.git, confinement, &written, check.passed())?;
         for line in drift_after_runs(work_dir, &stage.id, (working_dir, root), &overrides)? {
             if !check.drift.contains(&line) {

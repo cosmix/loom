@@ -15,8 +15,8 @@ use crate::orchestrator::adjudication::{
 use crate::orchestrator::session_registry::{
     identityless_record_is_dead, in_progress_sessions_for_stage, Admission,
 };
-use crate::orchestrator::terminal::backend::SessionBackend;
 use crate::orchestrator::terminal::launch::{session_process_status, SessionProcessStatus};
+use crate::orchestrator::terminal::TmuxBackend;
 use crate::orchestrator::DEFAULT_KILL_CONFIRM_TIMEOUT;
 
 use super::{apply_reset, live_agent_refusal, live_agents_for, LiveAgent};
@@ -41,13 +41,13 @@ pub(super) trait ResetRuntime {
 }
 
 pub(super) struct OsRuntime {
-    backend: SessionBackend,
+    backend: TmuxBackend,
 }
 
 impl OsRuntime {
     pub(super) fn new(work_dir: &Path) -> Self {
         Self {
-            backend: SessionBackend::new(work_dir.to_path_buf()),
+            backend: TmuxBackend::new(work_dir.to_path_buf()),
         }
     }
 }

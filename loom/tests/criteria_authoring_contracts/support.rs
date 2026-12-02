@@ -15,7 +15,7 @@ use loom::models::stage::{Stage, StageStatus};
 use loom::plan::schema::ContractSpec;
 use loom::plan_check::report::{verify_text, VerifyReport};
 use loom::verify::contracts::refusal::{daemon_refusal, DaemonRefusal};
-use loom::verify::criteria::CriterionResult;
+use loom::verify::criteria::{CachePolicy, CriterionResult};
 use tempfile::TempDir;
 
 #[path = "../test_support/mod.rs"]
@@ -255,7 +255,7 @@ fn job_record(session: &str, order: u64) -> JobRecord {
         kind: JobKind::Freeze,
         head: "0123456789abcdef0123456789abcdef01234567".to_string(),
         tree_digest: "tree-digest".to_string(),
-        no_cache: false,
+        cache: CachePolicy::Use,
         criteria: None,
         contracts: false,
         at_base: false,
