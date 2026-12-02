@@ -355,3 +355,20 @@ knowledge-distill the rewrite, or the stage changes it. Raise a cap to the measu
 **Prevention:** before writing a stage, read the repository's commit hooks and put each check a hook runs into `acceptance` with its plain exit status (plan-writer rule "A commit hook is a gate every stage must pass"); never tell a stage to leave for a later stage a change a hook demands. The hook outranks plan prose, a ratchet-file entry may always be lowered or removed, and a refused commit never stops a dispute or `loom stage block`; the session records the deviation with `loom memory decision`. A growth-only criterion that negates a search (`! cargo test ... | rg -q "..."`) passes when the build fails: `NegatedSearch` flags it.
 
 **Fix:** the pre-commit hook lowers stale and shrunk rows itself ([git-and-build-workflow](../conventions/git-and-build-workflow.md#the-maintainability-ledger-the-commit-hook-lowers-rows-nothing-raises-them)); the stage-exit block and the commit refusal text state the rule; the Stop hook blocks an unattended idle stop up to three times ([stage-exit-recording](../architecture/stage-exit-recording.md)).
+
+## Exploration spawned as general-purpose with a model override
+
+**What happened:** While authoring the code-quality remediation plan, ten codebase-survey subagents were spawned as `general-purpose` with `model: sonnet`. The spawn guard warned on each ("Generic agent type 'general-purpose' spawned with explicit model"); the spawns ran without the typed agent's tool limits and preamble. The pressure test of the same plan repeated it: sixteen reviewers that each wrote a findings file were spawned as `general-purpose` with `model: sonnet` or `model: opus`.
+**Why:** The request named a model tier ("sonnet subagents"), and the spawn was written from the tier instead of from the agent table, which already maps sonnet to `loom-software-engineer` and read-only sweeps to `Explore`. In the pressure test the reviewers needed Write for their findings file, `Explore` has none, and the spawn fell back to `general-purpose` instead of the typed tier.
+**Prevention:** Translate a requested tier to its agent type before spawning: haiku is `loom-software-developer`, sonnet is `loom-software-engineer`, opus is `loom-senior-software-engineer`, read-only survey is `Explore`. A reviewer that must write a report file is still a typed spawn at its tier (`loom-software-engineer` or `loom-senior-software-engineer`), with the report path as its only writable file. `general-purpose` with a `model` override is for coordinators only.
+**Fix:** The plan's brief-writer subagents and the pressure test's editor subagents were spawned as `loom-software-engineer` and `loom-senior-software-engineer`.
+
+## A name-based test-file rule exempted production code
+
+**What happened:** A plan defined a test file by its name (a path component named `tests`, starting with `tests_` or `test_`, or ending with `_tests` or `_test`) and used that rule to lift the file-length cap. Nine production test-runner adapters under `loom/src/testrun/adapters/` have names ending in `_test` and three production modules are named `impact_tests`, `wiring_tests` and `zero_tests`, so the rule would have lifted the cap from production code.
+
+**Why:** The rule was written from the naming convention and checked only against files that are tests. Nobody listed the files the rule matches and read how each is declared.
+
+**Prevention:** Before a plan states a predicate over paths, run it over the tree (`fd` for each pattern) and read the declaring `mod` line of every match that is not obviously a test. A match compiled without `cfg(test)` either changes the predicate or goes into a named exception list that a contract pins.
+
+**Fix:** The rule dropped the `_test` suffix and the scanner lists the three production module names; the contract scenario names one path of each kind.
