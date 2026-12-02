@@ -48,6 +48,7 @@ use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::scope::{self, SessionScope};
 use crate::planning::paths::LockedSet;
 use crate::planning::runtime::{create_runtime_dir, RuntimePaths};
+use crate::sandbox::settings::emit;
 
 /// The file tools the planning guard decides.
 pub const PRE_TOOL_USE_MATCHER: &str = "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob";
@@ -275,7 +276,7 @@ fn check_paths(inputs: &SandboxInputs<'_>) -> Result<()> {
         }
     }
     for (what, path) in in_rules {
-        let chars = permissions::rule_syntax_chars(&path.to_string_lossy());
+        let chars = emit::rule_syntax_chars(&path.to_string_lossy());
         if !chars.is_empty() {
             bail!(
                 "the {what} {} holds permission-rule syntax characters {chars:?}",

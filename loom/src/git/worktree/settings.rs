@@ -10,6 +10,7 @@ use std::path::Path;
 use crate::fs::memory::SPOOL_RELPATH as MEMORY_SPOOL_RELPATH;
 use crate::fs::stage_request::SPOOL_RELPATH as REQUEST_SPOOL_RELPATH;
 use crate::fs::work_dir::WorkDir;
+use crate::sandbox::settings::emit::abs_rule;
 use crate::telemetry::TELEMETRY_SPOOL_RELPATH;
 const SPOOL_RELPATHS: [&str; 3] = [
     MEMORY_SPOOL_RELPATH,
@@ -209,7 +210,7 @@ fn create_worktree_settings(
     crate::fs::permissions::scrub_session_identity_env(&mut settings);
     crate::fs::permissions::scrub_stale_work_dir_env(&mut settings);
 
-    add_state_root_grants(&mut settings, worktree_path);
+    add_state_root_grants(&mut settings, worktree_path)?;
 
     let content =
         serde_json::to_string_pretty(&settings).with_context(|| "Failed to serialize settings")?;
@@ -223,16 +224,14 @@ fn create_worktree_settings(
 /// symlinks before permission checks and requires `//` for absolute paths.
 /// Broad access would expose daemon tokens. Token deny policy belongs to the
 /// session capsule; native file tools also use `credential-guard.sh`.
-fn add_state_root_grants(settings: &mut Value, worktree_path: &Path) {
+fn add_state_root_grants(settings: &mut Value, worktree_path: &Path) -> Result<()> {
     if let Some(resolved) = crate::fs::permissions::state_root::resolve_state_root(worktree_path) {
-        let resolved_str = resolved.to_string_lossy();
         // Read denies in settings can prompt on relative shell paths after cd;
         // the capsule's filesystem denyRead policy protects tokens instead.
-        let work_perms = vec![
-            format!("Read(/{}/signals/**)", resolved_str),
-            format!("Read(/{}/config.toml)", resolved_str),
-            format!("Read(/{}/handoffs/**)", resolved_str),
-        ];
+        let work_perms = ["/signals/**", "/config.toml", "/handoffs/**"]
+            .into_iter()
+            .map(|suffix| abs_rule("Read", &resolved, suffix))
+            .collect::<Result<Vec<_>>>()?;
 
         // Get or create the allow array within permissions.
         // `permissions` is guaranteed to be an object here (normalized
@@ -247,6 +246,7 @@ fn add_state_root_grants(settings: &mut Value, worktree_path: &Path) {
             push_unique_perms(array_entry(perms_obj, "allow"), work_perms);
         }
     }
+    Ok(())
 }
 
 /// Return `key`'s array within `obj`, replacing a missing or wrong-typed

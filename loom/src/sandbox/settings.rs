@@ -14,7 +14,10 @@ use crate::fs::permissions::state_root::resolve_state_root;
 use std::fs;
 
 mod inheritance;
+
+pub(crate) mod emit;
 pub(crate) mod policy;
+use emit::abs_rule;
 use inheritance::{merge_existing_permissions, preserve_unowned_keys};
 pub(crate) use policy::validate_emittable;
 
@@ -153,7 +156,7 @@ pub(crate) fn build_settings_for_backend(
     }
     let mut settings = settings_json_for(&config, backend);
     if let Some(state_root) = target.state_root {
-        add_resolved_state_root_rules(&mut settings, state_root);
+        add_resolved_state_root_rules(&mut settings, state_root)?;
     }
     merge_existing_permissions(&mut settings, target.existing, target.is_worktree);
     preserve_unowned_keys(&mut settings, target.existing, target.carry_plugin_keys);
@@ -183,19 +186,19 @@ pub(crate) fn build_settings_for_backend(
 /// Claude Code requires the `//` prefix for an absolute path in a permission
 /// rule; a single `/` means relative to the project root
 /// (<https://code.claude.com/docs/en/permissions.md>).
-fn add_resolved_state_root_rules(settings: &mut Value, state_root: &str) {
-    let mut reads = vec![format!("Read(/{state_root}/config.toml)")];
-    reads.extend(
-        STATE_READ_DIRS
-            .iter()
-            .map(|dir| format!("Read(/{state_root}/{dir}/**)")),
-    );
+fn add_resolved_state_root_rules(settings: &mut Value, state_root: &str) -> Result<()> {
+    let path = Path::new(state_root);
+    let mut reads = vec![abs_rule("Read", path, "/config.toml")?];
+    for dir in STATE_READ_DIRS {
+        reads.push(abs_rule("Read", path, &format!("/{dir}/**"))?);
+    }
     push_missing(settings, "/permissions/allow", reads);
     push_missing(
         settings,
         "/sandbox/filesystem/denyRead",
         token_deny_paths(state_root),
     );
+    Ok(())
 }
 
 /// Append each of `items` not already present to the string array at
@@ -334,6 +337,8 @@ fn allow_rules(config: &MergedSandboxConfig) -> Vec<Value> {
     allow
 }
 
+#[cfg(test)]
+mod emit_contract_tests;
 #[cfg(test)]
 mod native_backend_contract_tests;
 #[cfg(test)]
