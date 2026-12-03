@@ -1,6 +1,6 @@
 # 09 — Hosted operation
 
-Settled: 9c8e5f194243 stub da362ff74081
+Settled: 507d2c9207a3 stub da362ff74081
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -148,7 +148,9 @@ people can work again within 1 minute of the process starting. Open browsers rec
 themselves and need no new sign-in while the provider still vouches for them; each person comes
 back to the document and place they had open.
 
-At most the last 2 seconds of typing before the restart are lost. Everything else survives:
+At most the last 2 seconds of typing before the restart are lost. Everything else survives,
+unless the restart installs a loom upgrade that changes how a kind of record is kept
+([Records and retention](#records-and-retention)):
 document text (it is in the files), memberships, chats and their messages, comments, suggested
 edits, review requests and approvals, versions and inbox items.
 
@@ -181,6 +183,16 @@ messages or the comments it was asked to address, the planner hands to it, and o
 feature the turn belongs to.
 
 Records are kept as long as their feature exists. They are not trimmed by age, count or size.
+
+Loom does not convert records from one version to the next. When an upgrade changes how one kind
+of record is kept, the planner starts that kind afresh at its next start and keeps every other
+kind: an upgrade that changes how chats are kept empties the chats and leaves memberships,
+comments and reviews as they were. Memberships are cleared only by an upgrade that changes
+memberships themselves; after one, features without members go to the default owner
+([section 02](section_02.md#creating-a-feature)). Before it clears anything, the planner saves a
+copy of all its records in the runtime directory, and the operator log names what was started
+afresh and where the copy is. Document text is never affected, and versions stay in git, though
+who contributed to them can be cleared.
 When a feature is deleted ([section 02](section_02.md)), its records are deleted with it; its
 documents stay in git history.
 
