@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use super::context::PlanContext;
+use super::hosted::identity::Person;
 use super::ids::{BrowserId, PublicId};
 use crate::web_server::connection::drain_pending;
 use crate::web_server::http::{self, RequestHead};
@@ -24,6 +25,8 @@ const JSON: &str = "application/json";
 
 /// One admitted API request.
 pub struct ApiRequest<'a> {
+    pub person: Option<Arc<Person>>,
+    pub sign_out_url: Option<String>,
     pub ctx: &'a Arc<PlanContext>,
     pub head: &'a RequestHead,
     /// The browser cookie's id. Never put it in a response: it is the browser's secret.
@@ -93,24 +96,20 @@ impl ApiResponse {
     }
 
     /// Write this response through `write_response`.
-    pub(crate) fn write(
-        &self,
-        stream: &mut TcpStream,
-        head: &RequestHead,
-        set_cookie: Option<&str>,
-    ) {
+    pub(crate) fn write(&self, stream: &mut TcpStream, head: &RequestHead, set_cookies: &[&str]) {
         write_response(
             stream,
             head,
             self.status,
             &self.content_type,
             &self.body,
-            set_cookie,
+            set_cookies,
+            http::CONTENT_SECURITY_POLICY,
         );
     }
 }
 
-/// Write a response with `Referrer-Policy` and an optional `Set-Cookie`, omitting the body
+/// Write a response with `Referrer-Policy` and one `Set-Cookie` per cookie, omitting the body
 /// for `HEAD`. An error status first drains whatever request bytes are still unread, so the
 /// close is a FIN and the answer reaches the client.
 pub(crate) fn write_response(
@@ -119,13 +118,14 @@ pub(crate) fn write_response(
     status: u16,
     content_type: &str,
     body: &[u8],
-    set_cookie: Option<&str>,
+    set_cookies: &[&str],
+    policy: &str,
 ) {
     if status >= 400 {
         drain_pending(stream);
     }
     let mut headers = vec![REFERRER_POLICY];
-    if let Some(cookie) = set_cookie {
+    for &cookie in set_cookies {
         headers.push(("Set-Cookie", cookie));
     }
     let send_body = head.method != "HEAD";
@@ -138,6 +138,7 @@ pub(crate) fn write_response(
         body,
         send_body,
         &headers,
+        policy,
     );
     if let Err(error) = written {
         tracing::debug!("planning response write failed: {error}");

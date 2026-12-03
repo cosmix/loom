@@ -16,7 +16,13 @@ fn an_edit_made_after_the_stores_load_reaches_the_text_store() {
     let dir = project();
     let bind = BindInfo::new(SocketAddr::from(([127, 0, 0, 1], 0)), "t");
     let read_only = ReadOnly::from_problems(Vec::new());
-    let ctx = PlanContext::unloaded(dir.path().to_path_buf(), bind, OwnWrites::default());
+    let (runtime, _) = crate::planning::runtime::server_runtime_paths(dir.path()).unwrap();
+    let ctx = PlanContext::unloaded(
+        dir.path().to_path_buf(),
+        runtime,
+        bind,
+        OwnWrites::default(),
+    );
     let ctx = Arc::new(ctx.expect("build the context"));
     let mut watcher = loading::load_project(&ctx, read_only).expect("load");
     crate::plan_server::files::install(&ctx);

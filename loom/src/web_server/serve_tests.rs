@@ -107,6 +107,7 @@ fn empty_server(listener: TcpListener, running: bool) -> Arc<Shared> {
         policy: AccessPolicy::new(local, None),
         limits: Limits::new(1024),
         running: Arc::new(AtomicBool::new(running)),
+        max_head_bytes: http::MAX_HEAD_BYTES,
         thread_name: "resource-owner-test",
         idle_returns: AtomicUsize::new(0),
         completion: Completion(Arc::new(AtomicBool::new(false))),

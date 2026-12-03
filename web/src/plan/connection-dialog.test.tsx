@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import server from "@/plan/api/fixtures/server-info.json";
 import { connectPlanSocket } from "@/plan/api/socket";
 import { PlannerConnectionDialog } from "@/plan/connection-dialog";
-import { connectionAtom, stoppingAtom, unauthorizedAtom } from "@/plan/state/atoms";
+import { connectionAtom, signedOutAtom, stoppingAtom, unauthorizedAtom } from "@/plan/state/atoms";
 import { FakeWebSocket } from "@/test/fake-web-socket";
 
 afterEach(() => {
@@ -75,5 +75,13 @@ it("defers to sign-in when a reconnect requires authorization", () => {
   act(() => store.set(connectionAtom, { phase: "reconnecting", everOpen: true, lastMessageAt: 1 }));
   expect(screen.getByRole("alertdialog")).toBeTruthy();
   act(() => store.set(unauthorizedAtom, true));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+it("test_closes_the_reconnect_dialog_on_hosted_sign_out", () => {
+  const store = mount();
+  act(() => store.set(connectionAtom, { phase: "reconnecting", everOpen: true, lastMessageAt: 1 }));
+  expect(screen.getByRole("alertdialog")).toBeTruthy();
+  act(() => store.set(signedOutAtom, true));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });

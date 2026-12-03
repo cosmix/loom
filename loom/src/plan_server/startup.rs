@@ -49,15 +49,35 @@ pub fn read_only_lines(problems: &[MissingPrereq]) -> Vec<String> {
 }
 
 pub fn already_running_lines(record: &LockRecord) -> Vec<String> {
+    running_lines(record, true)
+}
+
+pub(super) fn already_running_lines_for_hosted_start(record: &LockRecord) -> Vec<String> {
+    running_lines(record, false)
+}
+
+fn running_lines(record: &LockRecord, show_token: bool) -> Vec<String> {
     let mut lines = vec![format!(
         "loom plan is already running for this project (pid {}).",
         record.pid
     )];
     match (&record.url, &record.token) {
-        (Some(url), Some(token)) => {
-            let url = crate::context::untrusted::inline_safe(url.trim_end_matches('/'));
-            let token = crate::context::untrusted::inline_safe(token);
+        (Some(url), Some(token)) if show_token => {
+            let url = inline_safe(url.trim_end_matches('/'));
+            let token = inline_safe(token);
             lines.push(format!("Open {url}/?token={token}"));
+        }
+        (Some(url), Some(_)) => {
+            lines.push(format!(
+                "It is a solo planner serving {}.",
+                inline_safe(url)
+            ));
+        }
+        (Some(url), None) => {
+            lines.push(format!(
+                "It is a hosted planner serving {}.",
+                inline_safe(url)
+            ));
         }
         _ => lines.push("It is still starting; run loom plan again in a moment.".into()),
     }

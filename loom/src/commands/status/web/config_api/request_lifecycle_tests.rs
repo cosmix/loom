@@ -76,6 +76,7 @@ impl Server {
         let config = ServeConfig {
             policy: AccessPolicy::new(local, None),
             limits: Arc::clone(&limits),
+            max_head_bytes: web_server::http::MAX_HEAD_BYTES,
             thread_name: "config-lifecycle-test",
         };
         let (done_tx, done) = mpsc::channel();

@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn test_planning_section_reads_model_settings_alongside_every_hosted_key() {
+    use crate::user_config::keys_hosted::HOSTED_KEYS;
+    use crate::user_config::UserConfig;
+
+    let defaults = UserConfig::default();
+    let mut body = String::from("overview_model = \"sonnet\"\n");
+    for key in HOSTED_KEYS {
+        let (value, _) = defaults.value_of(key);
+        body.push_str(&format!("{} = {}\n", key.field, value.to_toml_literal()));
+    }
+    let config = PlanConfig::from_section_toml(&body).unwrap();
+    assert_eq!(config.overview_model(), Some("sonnet"));
+}
+
+#[test]
+fn test_planning_section_accepts_wrong_typed_hosted_values() {
+    let config = PlanConfig::from_section_toml(
+        "overview_model = \"sonnet\"\nclaude_turns = \"six\"\nweb_fetch_mode = 1\n",
+    )
+    .unwrap();
+    assert_eq!(config.overview_model(), Some("sonnet"));
+    assert_eq!(config.claude_turns, Some(toml::Value::String("six".into())));
+    assert_eq!(config.web_fetch_mode, Some(toml::Value::Integer(1)));
+}
+
+#[test]
 fn planning_values_are_read_alongside_the_run_plan() {
     let temp = tempfile::TempDir::new().unwrap();
     std::fs::write(

@@ -3,6 +3,7 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -11,10 +12,14 @@ use tungstenite::client::IntoClientRequest;
 use tungstenite::http::HeaderValue;
 use tungstenite::{Message, WebSocket};
 
+use crate::plan_server::hosted::access::RouteAccess;
+use crate::plan_server::hosted::config::HostedConfig;
+use crate::plan_server::launch::start_hosted;
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::{start_with_routes, RunningServer, ServerOptions};
+use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, server_runtime_paths};
 use crate::process::sandbox_probe::{loopback_bindable, skip_unless};
 
 /// Bound on every blocking read a test makes.
@@ -58,6 +63,23 @@ pub(crate) fn serve_with(options: ServerOptions) -> RunningServer {
     start_with_routes(options, routes).expect("start the planning server")
 }
 
+pub(crate) fn serve_hosted(config: HostedConfig) -> RunningServer {
+    let runtime = match &config.runtime_dir {
+        Some(dir) => runtime_paths_under(dir, &config.repository),
+        None => server_runtime_paths(&config.repository).map(|(paths, _)| paths),
+    }
+    .expect("resolve hosted runtime paths");
+    create_runtime_dir(&runtime).expect("create hosted runtime directory");
+    start_hosted(
+        Arc::new(config),
+        runtime,
+        Arc::default(),
+        Box::new(|| ReadOnly::from_problems(Vec::new())),
+    )
+    .and_then(RunningServer::loaded)
+    .expect("load the hosted planner")
+}
+
 /// `POST /api/test/echo` (JSON, any viewer), `POST /api/test/take` (takes authoring when
 /// free) and `POST /api/test/hold` (holder only).
 pub(crate) fn test_routes() -> Vec<RouteSpec> {
@@ -66,6 +88,7 @@ pub(crate) fn test_routes() -> Vec<RouteSpec> {
         path,
         body,
         role,
+        access: RouteAccess::SoloOnly,
         handler,
     };
     vec![
@@ -115,6 +138,34 @@ pub(crate) fn get(server: &RunningServer, path: &str, cookie: &str) -> String {
         server.local,
         request("GET", server, path, cookie, &[], "").as_bytes(),
     )
+}
+
+fn identity_headers(server: &RunningServer, person: &str) -> [String; 3] {
+    [
+        origin(server),
+        format!("X-Forwarded-User: {person}"),
+        format!("X-Forwarded-Email: {person}@example.com"),
+    ]
+}
+
+pub(crate) fn get_as(server: &RunningServer, person: &str, path: &str) -> String {
+    let [origin, user, email] = identity_headers(server, person);
+    let raw = request("GET", server, path, "", &[&origin, &user, &email], "");
+    send(server.local, raw.as_bytes())
+}
+
+pub(crate) fn post_as(
+    server: &RunningServer,
+    person: &str,
+    path: &str,
+    content_type: &str,
+    body: &str,
+) -> String {
+    let [origin, user, email] = identity_headers(server, person);
+    let content_type = format!("Content-Type: {content_type}");
+    let headers = [origin.as_str(), &user, &email, &content_type];
+    let raw = request("POST", server, path, "", &headers, body);
+    send(server.local, raw.as_bytes())
 }
 
 /// A raw request with `Host: 127.0.0.1:<port>`, the cookie when not empty, `extra` header
@@ -228,12 +279,34 @@ pub(crate) fn connect_ws_at(
     cookie: &str,
     origin: Option<&str>,
 ) -> Result<Socket, u16> {
+    ws_handshake(addr, cookie, origin, None)
+}
+
+pub(crate) fn connect_ws_as(server: &RunningServer, person: &str) -> Socket {
+    let response = get_as(server, person, "/api/server");
+    assert_eq!(status(&response), 200, "{response}");
+    let cookies = cookie_header(&response);
+    let origin = format!("http://{}", host(server));
+    ws_handshake(server.local, &cookies, Some(&origin), Some(person)).expect("hosted upgrade")
+}
+
+fn ws_handshake(
+    addr: SocketAddr,
+    cookie: &str,
+    origin: Option<&str>,
+    person: Option<&str>,
+) -> Result<Socket, u16> {
     let stream = TcpStream::connect(dial(addr)).expect("connect");
     stream.set_read_timeout(Some(WAIT)).expect("read timeout");
     let mut request = format!("ws://127.0.0.1:{}/ws", addr.port())
         .into_client_request()
         .expect("client request");
     let headers = request.headers_mut();
+    if let Some(person) = person {
+        headers.insert("X-Forwarded-User", person.parse().expect("user header"));
+        let email = format!("{person}@example.com");
+        headers.insert("X-Forwarded-Email", email.parse().expect("email header"));
+    }
     if let Some(origin) = origin {
         headers.insert(
             "Origin",

@@ -15,7 +15,8 @@ use tempfile::TempDir;
 
 use crate::fs::work_dir::{insert_key, update_config, WorkDir};
 use crate::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS;
-use crate::user_config::keys::{spec, KEYS};
+use crate::user_config::keys::{spec, KeySpec, KEYS};
+use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::{redirect_user_config, ConfigValue, UserConfigRedirect};
 
 use super::wire::{ConfigKind, ConfigPayload, Source};
@@ -104,16 +105,43 @@ fn entry<'a>(payload: &'a ConfigPayload, name: &str) -> &'a super::wire::ConfigE
         .unwrap_or_else(|| panic!("payload carries {name}"))
 }
 
+fn dashboard_keys() -> impl Iterator<Item = &'static KeySpec> {
+    KEYS.iter().filter(|key| !is_operator_key(key))
+}
+
 #[test]
-fn entries_are_the_whole_registry_in_registry_order() {
+fn entries_are_the_dashboard_keys_in_registry_order() {
     let scratch = scratch();
     let payload = parse(&scratch.base);
     let names: Vec<&str> = payload.entries.iter().map(|e| e.name.as_str()).collect();
-    let expected: Vec<&str> = KEYS.iter().map(|key| key.name).collect();
+    let expected: Vec<&str> = dashboard_keys().map(|key| key.name).collect();
     assert_eq!(names, expected);
-    for (entry, key) in payload.entries.iter().zip(KEYS) {
+    for (entry, key) in payload.entries.iter().zip(dashboard_keys()) {
         assert_eq!(entry.help, key.help);
         assert_eq!(entry.kind, ConfigKind::from(&key.kind));
+    }
+}
+
+#[test]
+fn test_config_omits_operator_keys() {
+    let scratch = scratch();
+    let payload = parse(&scratch.base);
+    assert!(payload
+        .entries
+        .iter()
+        .all(|entry| entry.name != "plan.trusted_proxies"));
+}
+
+#[test]
+fn test_update_refuses_operator_keys_at_either_scope() {
+    let scratch = scratch();
+    for scope in ["user", "project"] {
+        let body =
+            format!(r#"{{"scope":"{scope}","name":"plan.trusted_proxies","value":"192.0.2.1"}}"#);
+        let (status, response) = super::update(&scratch.base, body.as_bytes());
+        assert_eq!(status, 400, "{response}");
+        assert!(response.contains("plan.trusted_proxies"), "{response}");
+        assert!(response.contains("loom config"), "{response}");
     }
 }
 
@@ -138,7 +166,7 @@ fn only_the_workspace_backed_keys_carry_a_project_scope() {
     let scratch = scratch();
     let payload = parse(&scratch.base);
     for entry in &payload.entries {
-        let key = KEYS.iter().find(|key| key.name == entry.name).unwrap();
+        let key = dashboard_keys().find(|key| key.name == entry.name).unwrap();
         let project = matches!(key.section, "pressure" | "models" | "plan" | "codex")
             || entry.name == "context.ceiling_tokens";
         let expected = if project {
@@ -180,10 +208,8 @@ fn a_default_tree_resolves_every_key_to_its_built_in() {
 
 /// `web/src/api/fixtures/config.json` is what the page's zod schema is written
 /// against, so it is pinned to a payload this server actually emits — one
-/// covering all three `effective.source` values. Adding a registry key, or a
-/// variant to one of the enum keys' model lists, breaks this test until the
-/// fixture is regenerated, which is the point: the page would otherwise be
-/// parsing a shape the server no longer sends.
+/// covering all three `effective.source` values. When the dashboard gains a
+/// key or an enum variant, regenerate the fixture to match the server payload.
 ///
 /// To regenerate, run this test with `REGEN_FIXTURE=<path>` set: it writes
 /// the payload it builds there as pretty JSON plus a trailing newline (the
@@ -280,7 +306,7 @@ fn the_built_in_default_stays_reported_after_both_scopes_set_a_key() {
 fn every_entry_reports_the_registrys_own_default() {
     let scratch = scratch();
     let payload = parse(&scratch.base);
-    for (entry, key) in payload.entries.iter().zip(KEYS) {
+    for (entry, key) in payload.entries.iter().zip(dashboard_keys()) {
         let (expected, origin) = crate::user_config::UserConfig::default().value_of(key);
         assert_eq!(origin, crate::user_config::Origin::Default, "{}", key.name);
         assert_eq!(entry.default, expected, "{}", key.name);
@@ -294,8 +320,7 @@ fn every_entry_reports_the_registrys_own_default() {
 /// thing when another key is added.
 #[test]
 fn project_scoped_covers_the_workspace_backed_keys() {
-    let key_level: Vec<&str> = KEYS
-        .iter()
+    let key_level: Vec<&str> = dashboard_keys()
         .filter(|key| matches!(key.section, "pressure" | "models" | "plan" | "codex"))
         .map(|key| key.name)
         .collect();
@@ -304,8 +329,7 @@ fn project_scoped_covers_the_workspace_backed_keys() {
         .chain(key_level.iter().copied())
         .collect();
 
-    let named: Vec<&str> = KEYS
-        .iter()
+    let named: Vec<&str> = dashboard_keys()
         .filter(|key| entries::project_scoped(key))
         .map(|key| key.name)
         .collect();

@@ -23,13 +23,13 @@ function show() {
 }
 
 describe("Overflow", () => {
-  it("holds the view switch, presence, Share, theme, Settings and Help", async () => {
+  it("holds the view switch, presence, theme, Settings and Help in solo mode", async () => {
     show();
 
     const menu = await screen.findByRole("dialog", { name: "More" });
     expect(within(menu).getByRole("navigation", { name: "Views" })).toBeTruthy();
     expect(within(menu).getByRole("button", { name: /^People here/ })).toBeTruthy();
-    expect(within(menu).getByRole("button", { name: "Share" })).toBeTruthy();
+    expect(within(menu).queryByRole("button", { name: "Share" })).toBeNull();
     expect(within(menu).getByRole("button", { name: /^Switch to/ })).toBeTruthy();
     expect(within(menu).getByRole("button", { name: "Settings" }).textContent).toBe("Settings");
     expect(within(menu).getByRole("button", { name: "Help" }).textContent).toBe("Help");

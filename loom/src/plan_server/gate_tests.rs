@@ -10,6 +10,7 @@ use super::context::{BindInfo, PlanContext};
 use super::gate::{
     access_cookie_name, admit, browser_cookie_name, check_route, origin_matches, Admitted, Denied,
 };
+use super::hosted::access::RouteAccess;
 use super::ids::BrowserId;
 use super::prereq::ReadOnly;
 use super::request::{ApiRequest, ApiResponse, QueryParams};
@@ -67,6 +68,7 @@ fn spec(method: Method, path: &'static str, body: BodyKind, role: Role) -> Route
         path,
         body,
         role,
+        access: RouteAccess::Handler,
         handler: ok,
     }
 }
@@ -83,6 +85,7 @@ fn head(method: &str, path: &str) -> RequestHead {
         content_type: None,
         content_length: None,
         csrf_token: None,
+        headers: Vec::new(),
     }
 }
 
@@ -145,7 +148,8 @@ fn checks_run_in_order_host_origin_cookie() {
     )
     .expect("admitted");
     assert_eq!(admitted.browser, browser);
-    assert!(admitted.set_cookie.is_none());
+    assert!(!admitted.minted());
+    assert!(admitted.set_cookies.is_empty());
 }
 
 #[test]
@@ -154,7 +158,10 @@ fn a_missing_browser_cookie_is_minted_for_http_and_refused_for_websockets() {
     let mut http = admitted_head("GET", "/api/server", &browser);
     http.cookie = Some(format!("{}={}", access_cookie_name(PORT), token()));
     let admitted = admit(&http, local(), &policy()).expect("admitted");
-    let cookie = admitted.set_cookie.expect("a new browser cookie");
+    assert!(admitted.minted());
+    let [cookie] = admitted.set_cookies.as_slice() else {
+        panic!("expected exactly one new browser cookie");
+    };
     assert!(cookie.starts_with(&format!(
         "{}={}",
         browser_cookie_name(PORT),

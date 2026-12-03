@@ -11,7 +11,8 @@ use std::time::Duration;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
 
-use super::{run_connection, PlanHub, MAX_INBOUND_BYTES};
+use super::conn::{accept_admitted, serve_socket};
+use super::{PlanHub, MAX_INBOUND_BYTES};
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
 use crate::plan_server::wire::server::Refused;
@@ -37,6 +38,8 @@ fn browser() -> BrowserId {
 
 fn conn(id: u64, browser: &BrowserId) -> ConnCtx {
     ConnCtx {
+        person: None,
+        sign_out_url: None,
         id: ConnId(id),
         browser: browser.clone(),
         public_id: PublicId::mint(),
@@ -75,15 +78,9 @@ fn serve(hub: &Arc<PlanHub>, conn: ConnCtx) -> Served {
         let on_bad_frame = move |_: &ConnCtx, reason: &str| {
             let _ = event_tx.send(Event::Bad(reason.to_owned()));
         };
-        let result = run_connection(
-            stream,
-            conn,
-            &hub,
-            MAX_INBOUND_BYTES,
-            &running,
-            &on_message,
-            &on_bad_frame,
-        );
+        let result = accept_admitted(stream, MAX_INBOUND_BYTES, &[]).map(|socket| {
+            serve_socket(socket, conn, &hub, &running, &on_message, &on_bad_frame);
+        });
         let _ = done_tx.send(result);
     });
     let stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
@@ -114,6 +111,29 @@ fn next_message(client: &mut WebSocket<TcpStream>) -> PlanMessage {
             other => panic!("unexpected frame: {other:?}"),
         }
     }
+}
+
+#[test]
+fn admitted_handshake_returns_each_cookie() {
+    if skip("admitted_handshake_returns_each_cookie") {
+        return;
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        accept_admitted(
+            stream,
+            MAX_INBOUND_BYTES,
+            &["first=one".into(), "second=two".into()],
+        )
+        .unwrap()
+    });
+    let stream = TcpStream::connect(address).unwrap();
+    let (_, response) = tungstenite::client(format!("ws://{address}/ws"), stream).unwrap();
+    let headers: Vec<_> = response.headers().get_all("set-cookie").iter().collect();
+    assert_eq!(headers, ["first=one", "second=two"]);
+    server.join().unwrap();
 }
 
 #[test]

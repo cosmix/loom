@@ -57,6 +57,42 @@ fn plan_toml_lists_all_resolved_keys() {
     let rendered = UserConfig::default().plan_toml();
     assert_eq!(
         rendered,
-        "[plan]\ndocument_summary_model = \"haiku\"\ndocument_summary_effort = \"high\"\noverview_model = \"sonnet\"\noverview_effort = \"high\"\nsummary_backend = \"claude\"\nsummary_codex_model = \"gpt-6.1-terra\"\nsummary_codex_effort = \"high\"\nspec_authoring_model = \"opus\"\nspec_authoring_effort = \"medium\"\nplan_authoring_model = \"opus\"\nplan_authoring_effort = \"high\"\nsandbox = true\n"
+        r#"[plan]
+document_summary_model = "haiku"
+document_summary_effort = "high"
+overview_model = "sonnet"
+overview_effort = "high"
+summary_backend = "claude"
+summary_codex_model = "gpt-6.1-terra"
+summary_codex_effort = "high"
+spec_authoring_model = "opus"
+spec_authoring_effort = "medium"
+plan_authoring_model = "opus"
+plan_authoring_effort = "high"
+sandbox = true
+host = ""
+port = 7272
+public_url = ""
+provider = "none"
+identity = "headers"
+assertion_header = ""
+key_source = ""
+id_field = ""
+name_field = ""
+email_field = ""
+avatar_field = ""
+groups_field = ""
+trusted_proxies = ""
+sign_out_url = ""
+repository = ""
+runtime_dir = ""
+superowners = ""
+version_pause_secs = 45
+inbox_read_days = 30
+claude_turns = 4
+web_fetch_mode = "ask"
+web_fetch_hosts = ""
+summaries_auto = true
+"#
     );
 }

@@ -21,6 +21,7 @@ fn head(host: &str, origin: Option<&str>) -> RequestHead {
         method: "GET".to_owned(),
         path: "/ws".to_owned(),
         query: None,
+        headers: Vec::new(),
         upgrade_websocket: true,
         origin: origin.map(str::to_owned),
         host: Some(host.to_owned()),

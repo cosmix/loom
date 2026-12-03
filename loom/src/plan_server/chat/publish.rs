@@ -1,4 +1,4 @@
-//! Chat delta broadcasts with holder-only queue text and session presence.
+//! Chat delta broadcasts with queue text and session presence.
 
 use std::sync::Arc;
 
@@ -19,11 +19,11 @@ pub(super) fn subscribe(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, state: &Ar
     }));
 }
 
-/// Every tab gets every delta; queued texts reach only the holder's tabs.
+/// In solo mode, queued texts reach only the holder's tabs.
 pub(super) fn delta(ctx: &PlanContext, state: &ChatState, bridge: &Bridge, delta: &ChatDelta) {
     let hub = ctx.hub();
     match delta {
-        ChatDelta::Queue { queue } => {
+        ChatDelta::Queue { queue } if !ctx.is_hosted() => {
             let hidden = queue.iter().map(|queued| QueuedMessage {
                 text: None,
                 ..queued.clone()

@@ -1,4 +1,4 @@
-//! `loom config` CLI args: read or write a key in `~/.loom/config.toml`.
+//! `loom config` CLI args for user and project settings.
 //!
 //! `Commands::Config` wraps [`ConfigArgs`] as a tuple variant (`Config(ConfigArgs)`).
 
@@ -13,13 +13,15 @@ pub struct ConfigArgs {
     #[arg(requires = "key")]
     pub value: Option<String>,
 
-    /// List every key with its value and origin (~/.loom/config.toml alone;
-    /// a workspace .loom/work/config.toml, when present, overrides it: whole
-    /// `[context]` section, `[pressure]`/`[models]` key by key)
+    /// List every key with its effective value and source (project, user, or default)
     #[arg(long, conflicts_with_all = ["key", "value"])]
     pub list: bool,
 
-    /// Print the resolved user config as TOML
+    /// Print the effective config as TOML, with project settings overriding user settings
     #[arg(long, conflicts_with_all = ["key", "value", "list"])]
     pub print: bool,
+
+    /// Write to the project's .loom/work/config.toml instead of the user config
+    #[arg(long, requires = "value", conflicts_with_all = ["list", "print"])]
+    pub project: bool,
 }

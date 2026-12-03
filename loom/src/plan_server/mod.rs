@@ -13,10 +13,12 @@ pub mod chat;
 mod commands;
 pub mod concept;
 pub mod context;
+mod context_hosted;
 pub mod features;
 pub mod files;
 pub mod gate;
 pub mod guidance;
+pub mod hosted;
 pub mod ids;
 mod launch;
 pub mod lifecycle;
@@ -25,6 +27,7 @@ pub mod lock;
 pub mod prereq;
 pub mod presence;
 pub mod pressure;
+pub mod records;
 pub mod request;
 pub mod review;
 pub mod root;
@@ -86,7 +89,7 @@ use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 
 use crate::cli::PlanServeArgs;
-use crate::planning::runtime::{create_runtime_dir, server_runtime_paths};
+use crate::planning::runtime::{create_runtime_dir, server_runtime_paths, RuntimePaths};
 use browser::{EnvView, OpenDecision};
 use context::{display_addrs, PlanContext};
 use launch::{start_owned, Launch};
@@ -172,7 +175,10 @@ pub fn start(opts: ServerOptions) -> Result<RunningServer> {
 
 /// [`start`] with an explicit route table; tests serve routes of their own with it.
 fn start_with_routes(opts: ServerOptions, routes: Vec<RouteSpec>) -> Result<RunningServer> {
+    let (runtime, _) = server_runtime_paths(&opts.root)?;
     start_owned(Launch {
+        mode: launch::Mode::Solo,
+        runtime,
         root: opts.root,
         host: opts.host,
         port: opts.port,
@@ -199,8 +205,15 @@ impl std::error::Error for AlreadyRunning {}
 
 /// Bare `loom plan`: serve this project until stopped.
 pub fn run(args: &PlanServeArgs) -> Result<()> {
+    if args.hosted {
+        return hosted::run::run_hosted(args);
+    }
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let root = root::resolve_project(&cwd)?;
+    crate::user_config::load_strict(
+        &root,
+        crate::user_config::keys::spec("plan.summaries_auto")?,
+    )?;
     let (paths, ignored) = server_runtime_paths(&root)?;
     if ignored.is_some() {
         eprintln!("warning: LOOM_PLAN_STATE is set in this shell and is ignored by the server");
@@ -217,7 +230,7 @@ pub fn run(args: &PlanServeArgs) -> Result<()> {
     };
     let ownership = Arc::new(lock::Ownership::default());
     ownership.retain(lock);
-    let server = launch_command(&root, args, ownership)?;
+    let server = launch_command(&root, args, ownership, paths)?;
     // Before the URL exists: a SIGINT right after it must drain, not kill the server.
     let drains_rx = match install_stop_handler(&server) {
         Ok(drains_rx) => drains_rx,
@@ -230,7 +243,7 @@ pub fn run(args: &PlanServeArgs) -> Result<()> {
         || format!("http://{}", server.local),
         |addr| format!("http://{addr}"),
     );
-    let published = server.ownership.publish(&base, &server.token);
+    let published = server.ownership.publish(&base, Some(&server.token));
     if let Err(error) = published {
         server
             .stop()
@@ -246,11 +259,14 @@ fn launch_command(
     root: &Path,
     args: &PlanServeArgs,
     ownership: Arc<lock::Ownership>,
+    runtime: RuntimePaths,
 ) -> Result<RunningServer> {
     let sandbox = crate::planning::sandbox_switch::load(root);
     start_owned(Launch {
+        mode: launch::Mode::Solo,
+        runtime,
         root: root.to_path_buf(),
-        host: args.host,
+        host: args.host.unwrap_or(std::net::Ipv4Addr::LOCALHOST.into()),
         port: args.port,
         read_only: Box::new(move || ReadOnly::detect(sandbox)),
         install: Box::new(|ctx| {

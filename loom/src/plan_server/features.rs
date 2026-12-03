@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+use super::hosted::access::RouteAccess;
 use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use super::wire::checklist::{ChecklistView, OfferView, ProjectChecklistView, StandalonePlanView};
@@ -15,6 +16,7 @@ pub fn routes() -> Vec<RouteSpec> {
         path: "/api/features",
         body: BodyKind::None,
         role: Role::Viewer,
+        access: RouteAccess::Handler,
         handler: features,
     }]
 }

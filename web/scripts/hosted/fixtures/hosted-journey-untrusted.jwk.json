@@ -1,0 +1,10 @@
+{
+  "crv": "P-256",
+  "d": "BdpbFN4AQj5D8YDHW1PepC-ibQrnYXyASgx-sJQ7KLk",
+  "ext": true,
+  "key_ops": ["sign"],
+  "kty": "EC",
+  "x": "G-1hKnCNyaIaLjHl1wQEY4ky2WxnNfIGMLHrqGVf7O4",
+  "y": "AyYG2YKCT3HkXHf5C7J0wZDtTXHJQbFeh041k7O_FI0",
+  "kid": "hosted-journey-untrusted"
+}

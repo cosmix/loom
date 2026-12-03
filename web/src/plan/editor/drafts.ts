@@ -1,6 +1,6 @@
 import { repoRel } from "@/plan/files/address";
 import { newId } from "@/plan/id";
-import { serverInfoAtom } from "@/plan/state/atoms";
+import { draftProjectKeyAtom } from "@/plan/state/atoms";
 import { store } from "@/state/store";
 
 export type SaveDraftResult = "saved" | "too_large" | "storage_full" | "unavailable";
@@ -15,10 +15,6 @@ const MAX_TOTAL = 2 * MAX_DRAFT;
 const encoder = new TextEncoder();
 // One id per page load: tabs editing one document keep separate recovery copies.
 const TAB_ID = newId();
-
-function projectKey(): string | null {
-  return store.get(serverInfoAtom)?.project_key || null;
-}
 
 function keyFor(project: string, path: string, hash: string, editorId: string): string {
   return `${PREFIX}${project}:${path}:${hash}:${editorId}`;
@@ -63,7 +59,7 @@ export function loadDraft(path: string, openedHash: string): string | null {
 
 export function findDrafts(path: string): Draft[] {
   try {
-    const project = projectKey();
+    const project = store.get(draftProjectKeyAtom);
     if (!project) return [];
     const rel = repoRel(path);
     return readEntries(localStorage)
@@ -82,7 +78,7 @@ export function findDrafts(path: string): Draft[] {
 
 export function clearDrafts(path: string, editorId: string = TAB_ID): void {
   try {
-    const project = projectKey();
+    const project = store.get(draftProjectKeyAtom);
     if (!project) return;
     const storage = localStorage;
     const rel = repoRel(path);
@@ -106,7 +102,7 @@ export function saveDraft(
   const bytes = encoder.encode(text).length;
   if (bytes > MAX_DRAFT) return "too_large";
   try {
-    const project = projectKey();
+    const project = store.get(draftProjectKeyAtom);
     if (!project) return "unavailable";
     const storage = localStorage;
     const key = keyFor(project, path, openedHash, editorId);

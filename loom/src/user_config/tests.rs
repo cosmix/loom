@@ -300,21 +300,16 @@ fn to_toml_string_renders_every_key_resolved() {
         "{rendered}"
     );
 
-    // Every key's resolved `field = ` line must appear somewhere in the
-    // rendered blob - a loop over the real registry means a key added to
-    // `keys::KEYS` without a matching render can never go unnoticed.
+    // Every key must render with its resolved value under its own section.
+    let doc: toml::Value = toml::from_str(&rendered).unwrap();
     for key in keys::KEYS {
         let (value, _) = config.value_of(key);
-        let expected = match key.kind {
-            ValueKind::Bool | ValueKind::Number => format!("{} = {value}", key.field),
-            ValueKind::Enum(_) => format!("{} = \"{value}\"", key.field),
-            ValueKind::String => unreachable!("no registered key uses ValueKind::String"),
-        };
-        assert!(
-            rendered.contains(&expected),
-            "rendered config missing {expected:?} for {}: {rendered}",
-            key.name
-        );
+        let rendered_value = doc
+            .get(key.section)
+            .and_then(|section| section.get(key.field))
+            .unwrap_or_else(|| panic!("rendered config is missing {}", key.name));
+        let parsed = ConfigValue::from_toml_value(&key.kind, key.name, rendered_value).unwrap();
+        assert_eq!(parsed, value, "{}", key.name);
     }
 }
 
@@ -328,45 +323,50 @@ fn value_of_has_an_arm_for_every_registered_key() {
         let (value, origin) = config.value_of(key);
         let value = value.to_string();
         assert_eq!(origin, Origin::Default, "{}", key.name);
-        match key.name {
-            "update.check" => assert_eq!(value, "true"),
-            "update.check_interval_hours" => assert_eq!(value, "24"),
-            "codex.backend" => assert_eq!(value, "native"),
-            "context.ceiling_tokens" => {
-                assert_eq!(value, DEFAULT_CONTEXT_CEILING_TOKENS.to_string())
-            }
-            "plan.document_summary_model" => assert_eq!(value, "haiku"),
-            "plan.document_summary_effort" => assert_eq!(value, "high"),
-            "plan.overview_model" => assert_eq!(value, "sonnet"),
-            "plan.overview_effort" => assert_eq!(value, "high"),
-            name if name.starts_with("plan.summary_") => {} // pinned in plan_keys_tests.rs
-            "plan.spec_authoring_model" => assert_eq!(value, "opus"),
-            "plan.spec_authoring_effort" => assert_eq!(value, "medium"),
-            "plan.plan_authoring_model" => assert_eq!(value, "opus"),
-            "plan.plan_authoring_effort" => assert_eq!(value, "high"),
-            "plan.sandbox" => assert_eq!(value, "true"),
-            "pressure.claude_model" => assert_eq!(value, "opus"),
-            "pressure.claude_effort" => assert_eq!(value, "xhigh"),
-            "pressure.codex_model" => assert_eq!(value, "gpt-6.2-sol"),
-            "pressure.codex_effort" => assert_eq!(value, "xhigh"),
-            "pressure.address_model" => assert_eq!(value, "opus"),
-            "pressure.address_effort" => assert_eq!(value, "high"),
-            "models.standard_model" => assert_eq!(value, "sonnet"),
-            "models.standard_effort" => assert_eq!(value, "high"),
-            "models.code_reviewer_model" => assert_eq!(value, "opus"),
-            "models.code_reviewer_followup_model" => assert_eq!(value, "sonnet"),
-            "models.code_reviewer_effort" => assert_eq!(value, "high"),
-            "models.contract_writer_model" => assert_eq!(value, "opus"),
-            "models.contract_writer_effort" => assert_eq!(value, "high"),
-            "pressure.rounds" => assert_eq!(value, "1"),
-            "models.knowledge_model" => assert_eq!(value, "opus"),
-            "models.knowledge_effort" => assert_eq!(value, "medium"),
-            "models.knowledge_distill_model" => assert_eq!(value, "sonnet"),
-            "models.knowledge_distill_effort" => assert_eq!(value, "high"),
-            "models.integration_verify_model" => assert_eq!(value, "opus"),
-            "models.integration_verify_effort" => assert_eq!(value, "xhigh"),
-            other => panic!("no expected default wired up for key {other}"),
+        assert_default_value(key, &value);
+    }
+}
+
+fn assert_default_value(key: &keys::KeySpec, value: &str) {
+    match key.name {
+        "update.check" => assert_eq!(value, "true"),
+        "update.check_interval_hours" => assert_eq!(value, "24"),
+        "codex.backend" => assert_eq!(value, "native"),
+        "context.ceiling_tokens" => {
+            assert_eq!(value, DEFAULT_CONTEXT_CEILING_TOKENS.to_string())
         }
+        "plan.document_summary_model" => assert_eq!(value, "haiku"),
+        "plan.document_summary_effort" => assert_eq!(value, "high"),
+        "plan.overview_model" => assert_eq!(value, "sonnet"),
+        "plan.overview_effort" => assert_eq!(value, "high"),
+        name if name.starts_with("plan.summary_") => {} // pinned in plan_keys_tests.rs
+        "plan.spec_authoring_model" => assert_eq!(value, "opus"),
+        "plan.spec_authoring_effort" => assert_eq!(value, "medium"),
+        "plan.plan_authoring_model" => assert_eq!(value, "opus"),
+        "plan.plan_authoring_effort" => assert_eq!(value, "high"),
+        "plan.sandbox" => assert_eq!(value, "true"),
+        "pressure.claude_model" => assert_eq!(value, "opus"),
+        "pressure.claude_effort" => assert_eq!(value, "xhigh"),
+        "pressure.codex_model" => assert_eq!(value, "gpt-6.2-sol"),
+        "pressure.codex_effort" => assert_eq!(value, "xhigh"),
+        "pressure.address_model" => assert_eq!(value, "opus"),
+        "pressure.address_effort" => assert_eq!(value, "high"),
+        "models.standard_model" => assert_eq!(value, "sonnet"),
+        "models.standard_effort" => assert_eq!(value, "high"),
+        "models.code_reviewer_model" => assert_eq!(value, "opus"),
+        "models.code_reviewer_followup_model" => assert_eq!(value, "sonnet"),
+        "models.code_reviewer_effort" => assert_eq!(value, "high"),
+        "models.contract_writer_model" => assert_eq!(value, "opus"),
+        "models.contract_writer_effort" => assert_eq!(value, "high"),
+        "pressure.rounds" => assert_eq!(value, "1"),
+        "models.knowledge_model" => assert_eq!(value, "opus"),
+        "models.knowledge_effort" => assert_eq!(value, "medium"),
+        "models.knowledge_distill_model" => assert_eq!(value, "sonnet"),
+        "models.knowledge_distill_effort" => assert_eq!(value, "high"),
+        "models.integration_verify_model" => assert_eq!(value, "opus"),
+        "models.integration_verify_effort" => assert_eq!(value, "xhigh"),
+        _ if keys_hosted::is_operator_key(key) => {} // pinned in plan_keys_tests.rs
+        other => panic!("no expected default wired up for key {other}"),
     }
 }
 

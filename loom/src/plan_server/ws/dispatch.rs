@@ -15,6 +15,9 @@ use crate::plan_server::wire::message::ClientMessage;
 pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
     match msg {
         ClientMessage::SetName { name } => {
+            if ctx.is_hosted() {
+                return;
+            }
             ctx.presence().set_name(&conn.browser, &name);
             // The holder's name also appears in the authoring view.
             ctx.broadcast_people();
@@ -27,5 +30,52 @@ pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
         ClientMessage::Review(cmd) => {
             crate::plan_server::review::commands::dispatch(ctx, conn, cmd)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpStream;
+
+    use tungstenite::{client::IntoClientRequest, Message};
+
+    use crate::plan_server::gate::browser_cookie_name;
+    use crate::plan_server::hosted::config::HostedConfig;
+    use crate::plan_server::ids::BrowserId;
+    use crate::plan_server::tests::support::{host, project, read_until, serve_hosted, skip, WAIT};
+
+    #[test]
+    fn test_hosted_presence_keeps_provider_name_after_set_name() {
+        if skip("test_hosted_presence_keeps_provider_name_after_set_name") {
+            return;
+        }
+        let project = project();
+        let server = serve_hosted(HostedConfig::for_tests(project.path().to_owned()));
+        let browser = BrowserId::mint().unwrap();
+        let name = browser_cookie_name(server.local.port());
+        let host = host(&server);
+        let mut req = format!("ws://{host}/ws").into_client_request().unwrap();
+        let headers = req.headers_mut();
+        headers.insert("Origin", format!("http://{host}").parse().unwrap());
+        headers.insert(
+            "Cookie",
+            format!("{name}={}", browser.as_str()).parse().unwrap(),
+        );
+        headers.insert("X-Forwarded-User", "ada".parse().unwrap());
+        headers.insert("X-Forwarded-Preferred-Username", "Ada".parse().unwrap());
+        let stream = TcpStream::connect(server.local).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let (mut socket, _) = tungstenite::client(req, stream).unwrap();
+        read_until(&mut socket, "hello");
+        socket
+            .send(Message::text(r#"{"type":"set_name","name":"Bo"}"#))
+            .unwrap();
+        // The refusal confirms the server finished processing the preceding SetName.
+        socket.send(Message::text("{}")).unwrap();
+        read_until(&mut socket, "refused");
+        assert_eq!(server.ctx.presence().name_of(&browser), "Ada");
+        drop(socket);
+        let drains = server.ctx.shutdown().begin(|_| {});
+        server.stop_when_drained(drains).unwrap();
     }
 }

@@ -224,15 +224,15 @@ fn with_holder(ctx: &PlanContext, mut session: SessionView) -> SessionView {
     session
 }
 
-/// A new tab opens with the chat snapshot; queued texts only for the holder.
+/// A new tab sees queued texts in hosted mode or when its browser holds authoring.
 fn open_snapshots(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, state: &Arc<ChatState>) {
     let (weak, bridge, state) = (Arc::downgrade(ctx), Arc::clone(bridge), Arc::clone(state));
     ctx.hub().on_open(Box::new(move |conn| {
         let Some(ctx) = weak.upgrade() else {
             return Vec::new();
         };
-        let holder = ctx.authoring().is_holder(&conn.browser);
-        if holder {
+        let holder = ctx.acts_as_holder(&conn.browser);
+        if holder && !ctx.is_hosted() {
             state.remember_holder(&conn.browser);
         }
         let mut snapshot = bridge.chat_snapshot(holder);

@@ -1,0 +1,8 @@
+{
+  "public_id": "0123456789abcdef",
+  "name": "Alex",
+  "person": {
+    "id": "nick:0123456789abcdef0123456789abcdef",
+    "display_name": "Alex"
+  }
+}

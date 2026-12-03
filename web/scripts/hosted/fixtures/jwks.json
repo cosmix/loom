@@ -1,0 +1,15 @@
+{
+  "keys": [
+    {
+      "crv": "P-256",
+      "ext": true,
+      "key_ops": ["verify"],
+      "kty": "EC",
+      "x": "RElYVKD80twCvd1P96kaEPbwaQnt80E6gDBxzEvQlxU",
+      "y": "cf4pvAKmEhHjCgSzUG4vrUptF3mve6Q4vwjCA5CNCiE",
+      "kid": "hosted-journey",
+      "alg": "ES256",
+      "use": "sig"
+    }
+  ]
+}

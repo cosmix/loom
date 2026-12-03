@@ -5,9 +5,11 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import checklistFixture from "@/plan/api/fixtures/checklist.json";
+import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import serverInfoFixture from "@/plan/api/fixtures/server-info.json";
 import { checklistViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import { PlanHeader } from "@/plan/header/header";
+import { nicknameDialogOpenAtom } from "@/plan/header/person-menu";
 import { activeFeatureAtom, checklistAtom, serverInfoAtom } from "@/plan/state/atoms";
 
 const NEXT_STEP = "Section 05 is the next product spec document to write.";
@@ -21,17 +23,18 @@ vi.mock("@/plan/header-extras", () => ({
     return pathname === "/" || pathname === "/new" ? null : <button type="button">Chat</button>;
   },
 }));
-vi.mock("@/plan/header/name-prompt", () => ({ useResendStoredName: () => {} }));
-vi.mock("@/plan/header/overflow", () => ({ Overflow: () => <button type="button">More</button> }));
-vi.mock("@/plan/header/presence", () => ({ Presence: () => null }));
-vi.mock("@/plan/header/share", () => ({ Share: () => null }));
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-function show(pathname = "/files", wide = true, project: string | null = "Example project") {
+function show(
+  pathname = "/files",
+  wide = true,
+  project: string | null = "Example project",
+  info = serverInfoSchema.parse(serverInfoFixture),
+) {
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     matches: query === "(min-width: 1024px)" && wide,
     media: query,
@@ -49,7 +52,7 @@ function show(pathname = "/files", wide = true, project: string | null = "Exampl
     project === null
       ? null
       : {
-          ...serverInfoSchema.parse(serverInfoFixture),
+          ...info,
           project,
         },
   );
@@ -66,6 +69,52 @@ function show(pathname = "/files", wide = true, project: string | null = "Exampl
   );
   return { ...result, store, onOpenSettings, onOpenHelp };
 }
+
+it.each([true, false])("test_header_account_menu_when_hosted_at_wide_%s", async (wide) => {
+  const info = serverInfoSchema.parse(hostedInfoFixture);
+  show("/f/demo", wide, info.project, info);
+  if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
+
+  const trigger = screen.getByRole("button", { name: "Account menu" });
+  expect(within(trigger).getByText("Ada")).toBeTruthy();
+  const avatar = trigger.querySelector("img");
+  expect(avatar?.getAttribute("src")).toBe(hostedInfoFixture.you.person.avatar);
+  expect(avatar?.getAttribute("referrerpolicy")).toBe("no-referrer");
+  expect(avatar?.getAttribute("alt")).toBe("");
+  expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+
+  fireEvent.click(trigger);
+  const account = await screen.findByRole("dialog", { name: "Account" });
+  expect(within(account).getByText("ada@example.test")).toBeTruthy();
+  expect(within(account).getByRole("link", { name: "Sign out" }).getAttribute("href")).toBe(
+    hostedInfoFixture.hosted.sign_out_url,
+  );
+});
+
+it.each([true, false])("test_header_omits_account_and_share_when_solo_at_wide_%s", (wide) => {
+  show("/f/demo", wide);
+  if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
+
+  expect(screen.queryByRole("button", { name: "Account menu" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+});
+
+it("test_change_nickname_closes_more_in_narrow_header", async () => {
+  const info = serverInfoSchema.parse({
+    ...hostedInfoFixture,
+    hosted: { ...hostedInfoFixture.hosted, open: true },
+  });
+  const { store } = show("/f/demo", false, info.project, info);
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+  const account = await screen.findByRole("dialog", { name: "Account" });
+
+  fireEvent.click(within(account).getByRole("button", { name: "Change nickname" }));
+
+  expect(store.get(nicknameDialogOpenAtom)).toBe(true);
+  expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+});
 
 it("links the Loom logo to the planner home", () => {
   show();

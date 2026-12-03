@@ -328,7 +328,7 @@ fn recovery_deletes_an_interrupted_runs_report_and_names_the_run() {
     };
     let lines = interrupted_runs(&f.root, &report);
     assert_eq!(lines.len(), 2, "{lines:?}");
-    let line = format!("pressure run on {PLAN} was interrupted when the last server stopped");
+    let line = format!("pressure run: interrupted when the last server stopped: {PLAN}");
     assert_eq!(lines[0], line);
     assert!(
         !f.root.join(REPORT).exists(),

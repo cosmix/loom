@@ -12,7 +12,6 @@ import { summaryMessageSchemas } from "./schema-summaries";
 import { traceMessageSchemas } from "./schema-trace";
 
 export const PREREQ_KINDS = ["tmux", "claude", "claude_login", "sandbox"] as const;
-export const BIND_KINDS = ["loopback", "remote"] as const;
 export const STEP_MARKS = ["done", "gap", "active", "optional"] as const;
 export const CURRENT_KINDS = ["step", "ready", "ready_all_done"] as const;
 export const OFFER_KINDS = [
@@ -37,6 +36,7 @@ export const PLAN_MESSAGE_TYPES = [
   "authoring",
   "checklist",
   "server_stopping",
+  "signed_out",
   "refused",
   "tree_changed",
   "doc_changed",
@@ -62,10 +62,25 @@ export const PLAN_MESSAGE_TYPES = [
 export const CLIENT_MESSAGE_TYPES = ["set_name", "reading"] as const;
 
 export const prereqKindSchema = z.enum(PREREQ_KINDS);
-export const bindKindSchema = z.enum(BIND_KINDS);
 export const markViewSchema = z.enum(STEP_MARKS);
 export const offerKindSchema = z.enum(OFFER_KINDS);
-export const youSchema = z.strictObject({ public_id: z.string(), name: z.string() });
+export const personViewSchema = z.strictObject({
+  id: z.string(),
+  display_name: z.string(),
+  email: z.string().nullish(),
+  avatar: z.string().nullish(),
+});
+export const youSchema = z.strictObject({
+  public_id: z.string(),
+  name: z.string(),
+  person: personViewSchema.nullish(),
+});
+export const hostedViewSchema = z.strictObject({
+  open: z.boolean(),
+  sign_out_url: z.string().nullish(),
+  may_create: z.boolean(),
+  needs_nickname: z.boolean(),
+});
 export const missingPrereqSchema = z.strictObject({
   what: prereqKindSchema,
   message: z.string(),
@@ -78,11 +93,9 @@ export const serverInfoSchema = z.strictObject({
   remote: z.boolean(),
   read_only: z.array(missingPrereqSchema),
   stopping: z.boolean(),
+  summaries_auto: z.boolean().nullish(),
+  hosted: hostedViewSchema.nullish(),
   you: youSchema,
-});
-export const shareLinkSchema = z.strictObject({
-  url: z.string(),
-  bind: bindKindSchema,
 });
 export const refusedSchema = z.strictObject({ command: z.string(), reason: z.string() });
 export const presenceEntrySchema = z.strictObject({
@@ -207,6 +220,7 @@ export const planMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("authoring"), ...authoringViewSchema.shape }),
   z.strictObject({ type: z.literal("checklist"), ...projectChecklistViewSchema.shape }),
   z.strictObject({ type: z.literal("server_stopping") }),
+  z.strictObject({ type: z.literal("signed_out") }),
   z.strictObject({ type: z.literal("refused"), ...refusedSchema.shape }),
   ...filesMessageSchemas,
   ...conceptMessageSchemas,
@@ -224,13 +238,13 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 ]);
 
 export type PrereqKind = z.infer<typeof prereqKindSchema>;
-export type BindKind = z.infer<typeof bindKindSchema>;
 export type MarkView = z.infer<typeof markViewSchema>;
 export type OfferKind = z.infer<typeof offerKindSchema>;
+export type PersonView = z.infer<typeof personViewSchema>;
 export type You = z.infer<typeof youSchema>;
+export type HostedView = z.infer<typeof hostedViewSchema>;
 export type MissingPrereq = z.infer<typeof missingPrereqSchema>;
 export type ServerInfo = z.infer<typeof serverInfoSchema>;
-export type ShareLink = z.infer<typeof shareLinkSchema>;
 export type Refused = z.infer<typeof refusedSchema>;
 export type PresenceEntry = z.infer<typeof presenceEntrySchema>;
 export type PresenceList = z.infer<typeof presenceListSchema>;

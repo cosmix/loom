@@ -79,6 +79,7 @@ fn post_body(ctx: &Arc<PlanContext>, body: Vec<u8>) -> ApiResponse {
         method: "POST".into(),
         path: "/api/run/start".into(),
         query: None,
+        headers: Vec::new(),
         upgrade_websocket: false,
         origin: None,
         host: None,
@@ -88,6 +89,8 @@ fn post_body(ctx: &Arc<PlanContext>, body: Vec<u8>) -> ApiResponse {
         csrf_token: None,
     };
     post_start(&ApiRequest {
+        person: None,
+        sign_out_url: None,
         ctx,
         head: &head,
         browser: &BrowserId::mint().unwrap(),

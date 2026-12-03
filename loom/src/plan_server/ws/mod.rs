@@ -9,7 +9,6 @@ pub mod hub;
 #[cfg(test)]
 mod tests;
 
-pub use conn::run_connection;
 pub use hub::PlanHub;
 
 /// Largest inbound WebSocket message or frame, in bytes (section 12).

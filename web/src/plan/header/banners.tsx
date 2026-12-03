@@ -35,10 +35,14 @@ function withoutTrailingStop(message: string): string {
  */
 export function Banners() {
   const server = useAtomValue(serverInfoAtom);
+  const hosted = server?.hosted;
   const stopping = useAtomValue(stoppingAtom) || server?.stopping === true;
   return (
     <>
-      {server?.remote && (
+      {hosted?.open && (
+        <Banner>Open planner: anyone with this address can join under any name.</Banner>
+      )}
+      {server?.remote && !hosted && (
         <Banner>
           This server is plain HTTP. Anyone who can see the traffic can read the link and every
           document.
@@ -46,11 +50,15 @@ export function Banners() {
       )}
       {server && server.read_only.length > 0 && (
         <Banner>
-          loom plan is read-only.{" "}
+          {!hosted && "loom plan is read-only. "}
           {server.read_only.map((problem) => (
             <span key={problem.what}>
               <Untrusted
-                text={`${withoutTrailingStop(problem.message)}. ${withoutTrailingStop(problem.fix)}.`}
+                text={
+                  hosted
+                    ? problem.message
+                    : `${withoutTrailingStop(problem.message)}. ${withoutTrailingStop(problem.fix)}.`
+                }
               />{" "}
             </span>
           ))}

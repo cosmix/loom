@@ -40,6 +40,8 @@ fn file_mode(ctx: &PlanContext) -> FileMode {
 /// What a browser connected from now on would be sent.
 fn subscribe(ctx: &PlanContext) -> Receiver<Arc<String>> {
     let conn = ConnCtx {
+        person: None,
+        sign_out_url: None,
         id: ConnId(1),
         browser: BrowserId::mint().expect("browser id"),
         public_id: PublicId::mint(),

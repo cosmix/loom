@@ -1,4 +1,4 @@
-//! Project-tier model settings from the `[planning]` table.
+//! Project-tier planner settings from the `[planning]` table.
 
 use std::path::Path;
 
@@ -8,8 +8,10 @@ use super::allowed::allowed_value;
 
 const PLANNING_SECTION: &str = "planning";
 
-/// Project-level overrides for models and reasoning efforts.
-#[derive(Debug, Clone, Default, serde::Deserialize, PartialEq, Eq)]
+/// Project-level overrides for planner settings.
+///
+/// The registry validates hosted values individually from the raw table.
+#[derive(Debug, Clone, Default, serde::Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct PlanConfig {
     document_summary_model: Option<String>,
@@ -24,6 +26,29 @@ pub struct PlanConfig {
     plan_authoring_model: Option<String>,
     plan_authoring_effort: Option<String>,
     sandbox: Option<bool>,
+    host: Option<toml::Value>,
+    port: Option<toml::Value>,
+    public_url: Option<toml::Value>,
+    provider: Option<toml::Value>,
+    identity: Option<toml::Value>,
+    assertion_header: Option<toml::Value>,
+    key_source: Option<toml::Value>,
+    id_field: Option<toml::Value>,
+    name_field: Option<toml::Value>,
+    email_field: Option<toml::Value>,
+    avatar_field: Option<toml::Value>,
+    groups_field: Option<toml::Value>,
+    trusted_proxies: Option<toml::Value>,
+    sign_out_url: Option<toml::Value>,
+    repository: Option<toml::Value>,
+    runtime_dir: Option<toml::Value>,
+    superowners: Option<toml::Value>,
+    version_pause_secs: Option<toml::Value>,
+    inbox_read_days: Option<toml::Value>,
+    claude_turns: Option<toml::Value>,
+    web_fetch_mode: Option<toml::Value>,
+    web_fetch_hosts: Option<toml::Value>,
+    summaries_auto: Option<toml::Value>,
 }
 
 impl PlanConfig {

@@ -41,7 +41,7 @@ fn upgrade_on_a_stopped_server(base: &Path) -> Vec<u8> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let (server, _) = listener.accept().unwrap();
+    let (server, peer) = listener.accept().unwrap();
     let request = terminal_request(
         port,
         Some(&cookie(port, &token)),
@@ -73,6 +73,7 @@ fn upgrade_on_a_stopped_server(base: &Path) -> Vec<u8> {
         Some(&lane),
         &crate::web_server::ConnInfo {
             local,
+            peer,
             policy: &policy,
             limits: &limits,
             running: &running,

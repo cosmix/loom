@@ -86,6 +86,11 @@ impl Rebuilds {
         });
     }
 
+    /// Whether automatic rebuilds are enabled.
+    pub fn auto_enabled(&self) -> bool {
+        self.lock().scheduler.auto_enabled()
+    }
+
     /// Queue `ids`: a Button starts them without asking; another trigger counts them as a batch.
     pub fn enqueue(&self, ids: Vec<String>, trigger: Trigger) {
         self.run(|state, spawner, now| match trigger {

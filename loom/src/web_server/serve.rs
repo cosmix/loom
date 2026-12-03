@@ -74,6 +74,8 @@ pub struct ConnInfo<'a> {
     /// listener's bind address when that bind is a wildcard. It is what
     /// `policy` validates `Host` and `Origin` against.
     pub local: SocketAddr,
+    /// Remote endpoint of the accepted TCP connection.
+    pub peer: SocketAddr,
     /// The access policy resolved once for the whole server.
     pub policy: &'a AccessPolicy,
     /// The server's connection admission state.
@@ -86,6 +88,8 @@ pub struct ConnInfo<'a> {
 pub struct ServeConfig {
     /// Which requests pass `Host`, `Origin` and cookie checks.
     pub policy: AccessPolicy,
+    /// Maximum size of a complete HTTP request head, including its terminator.
+    pub max_head_bytes: usize,
     /// Connection admission state, shared with the caller so it can observe
     /// occupancy.
     pub limits: Arc<Limits>,
@@ -121,6 +125,7 @@ pub fn serve(
         listener,
         router,
         policy: config.policy,
+        max_head_bytes: config.max_head_bytes,
         limits: config.limits,
         running,
         thread_name: config.thread_name,
@@ -139,6 +144,7 @@ pub(super) struct Shared {
     listener: TcpListener,
     pub(super) router: Arc<dyn Router>,
     pub(super) policy: AccessPolicy,
+    pub(super) max_head_bytes: usize,
     pub(super) limits: Arc<Limits>,
     pub(super) running: Arc<AtomicBool>,
     pub(super) thread_name: &'static str,
@@ -225,7 +231,10 @@ pub(super) fn handle(mut stream: TcpStream, shared: &Shared, local: SocketAddr, 
     {
         return;
     }
-    let Some(peeked) = complete_head(&mut stream, &shared.running) else {
+    let Ok(peer) = stream.peer_addr() else {
+        return;
+    };
+    let Some(peeked) = complete_head(&mut stream, &shared.running, shared.max_head_bytes) else {
         return;
     };
     if !shared.policy.host_allowed(local, &peeked) {
@@ -234,6 +243,7 @@ pub(super) fn handle(mut stream: TcpStream, shared: &Shared, local: SocketAddr, 
     }
     let conn = ConnInfo {
         local,
+        peer,
         policy: &shared.policy,
         limits: &shared.limits,
         running: &shared.running,
@@ -241,7 +251,7 @@ pub(super) fn handle(mut stream: TcpStream, shared: &Shared, local: SocketAddr, 
     let Some(mut stream) = shared.router.upgrade(stream, &peeked, &conn) else {
         return;
     };
-    let Ok((head, body_prefix)) = http::read_head(&mut stream) else {
+    let Ok((head, body_prefix)) = http::read_head(&mut stream, shared.max_head_bytes) else {
         fail(&mut stream, 400, b"bad request");
         return;
     };

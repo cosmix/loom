@@ -1,6 +1,7 @@
 //! Concept routes: `GET /api/concept/<page>`.
 
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 
@@ -15,6 +16,7 @@ pub fn routes() -> Vec<RouteSpec> {
         path: PREFIX,
         body: BodyKind::None,
         role: Role::Viewer,
+        access: RouteAccess::Handler,
         handler: page,
     }]
 }

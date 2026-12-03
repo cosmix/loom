@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::plan_server::authoring::Refusal;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::run::child::{emit_done, emit_line};
@@ -23,6 +24,7 @@ pub(super) fn routes() -> Vec<RouteSpec> {
         // The web client always posts a JSON body; finish-abandon ignores it.
         body: BodyKind::Json,
         role: Role::Holder,
+        access: RouteAccess::SoloOnly,
         handler,
     };
     vec![

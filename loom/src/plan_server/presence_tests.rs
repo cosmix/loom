@@ -9,6 +9,8 @@ use crate::plan_server::wire::presence::PresenceEntry;
 
 fn open(presence: &Presence, browser: &BrowserId, conn: u64) -> ConnCtx {
     let ctx = ConnCtx {
+        person: None,
+        sign_out_url: None,
         id: ConnId(conn),
         browser: browser.clone(),
         public_id: presence.public_id(browser),

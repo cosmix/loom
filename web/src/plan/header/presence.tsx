@@ -6,7 +6,7 @@ import type { HolderView, PresenceEntry } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { NamePrompt } from "@/plan/header/name-prompt";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
-import { authoringAtom, presenceAtom, youAtom } from "@/plan/state/atoms";
+import { authoringAtom, presenceAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 
 function freeTime(holder: HolderView | null, entry: PresenceEntry): string | null {
   if (!holder || holder.public_id !== entry.public_id || !holder.frees_at) return null;
@@ -19,7 +19,7 @@ function freeTime(holder: HolderView | null, entry: PresenceEntry): string | nul
 const MAX_AVATARS = 3;
 
 /** Up to two initials from letters and digits only, so a hostile name cannot inject marks. */
-function initials(name: string): string {
+export function initials(name: string): string {
   const marks = name
     .split(/\s+/)
     .map((word) => Array.from(word).find((char) => /[\p{L}\p{N}]/u.test(char)) ?? "")
@@ -112,6 +112,7 @@ export function Presence() {
   const presence = useAtomValue(presenceAtom);
   const you = useAtomValue(youAtom);
   const holder = useAtomValue(authoringAtom)?.holder ?? null;
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
   const entries = presence?.entries ?? [];
   return (
     <Popover>
@@ -125,7 +126,7 @@ export function Presence() {
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label="People here">
-        <NamePrompt />
+        {!hosted && <NamePrompt />}
         <ul aria-label="People here" className="flex flex-col gap-0.5">
           {entries.map((entry) => (
             <PresenceRow

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::connection::fail;
-use super::http::{self, RequestHead, MAX_HEAD_BYTES};
+use super::http::{self, RequestHead};
 
 /// Total budget for a client to deliver a complete request head.
 const HEAD_TIMEOUT: Duration = Duration::from_secs(5);
@@ -40,7 +40,7 @@ fn is_transient_peek_error(kind: ErrorKind) -> bool {
     )
 }
 
-/// Peek up to `MAX_HEAD_BYTES` without consuming them, so `/ws` can later hand
+/// Peek up to the configured head limit without consuming them, so `/ws` can later hand
 /// the socket to `tungstenite::accept` with the handshake bytes still unread,
 /// and classify the result as complete, retryable, or a terminal failure.
 fn peek_head(stream: &mut TcpStream, buffer: &mut [u8], started: Instant) -> HeadAttempt {
@@ -51,7 +51,7 @@ fn peek_head(stream: &mut TcpStream, buffer: &mut [u8], started: Instant) -> Hea
         }
         Ok(read) => match http::parse_head(&buffer[..read]) {
             Ok(Some(head)) => HeadAttempt::Ready(Box::new(head)),
-            Ok(None) if read >= MAX_HEAD_BYTES => fail_head(stream, 431, b"request head too large"),
+            Ok(None) if read == buffer.len() => fail_head(stream, 431, b"request head too large"),
             Ok(None) if started.elapsed() >= HEAD_TIMEOUT => {
                 fail_head(stream, 408, b"request head timed out")
             }
@@ -80,9 +80,13 @@ fn peek_head(stream: &mut TcpStream, buffer: &mut [u8], started: Instant) -> Hea
 /// Peek-retry until the request head is complete, times out, overflows the
 /// head budget, or fails to parse; on any terminal outcome besides success,
 /// the caller has already had an HTTP error response written for it.
-pub(crate) fn complete(stream: &mut TcpStream, running: &AtomicBool) -> Option<RequestHead> {
+pub(crate) fn complete(
+    stream: &mut TcpStream,
+    running: &AtomicBool,
+    max_head_bytes: usize,
+) -> Option<RequestHead> {
     let started = Instant::now();
-    let mut buffer = [0_u8; MAX_HEAD_BYTES];
+    let mut buffer = vec![0_u8; max_head_bytes];
     while running.load(Ordering::SeqCst) {
         match peek_head(stream, &mut buffer, started) {
             HeadAttempt::Ready(head) => return Some(*head),
@@ -113,5 +117,19 @@ mod tests {
         for kind in [ErrorKind::ConnectionReset, ErrorKind::BrokenPipe] {
             assert!(!is_transient_peek_error(kind), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn test_header_lookup_rejects_duplicate_proxy_fields() {
+        let wire = b"GET / HTTP/1.1\r\nHost: localhost\r\nX-Name: Ada\r\n\
+                     X-Id: a\r\nx-ID: b\r\nX-Bad: \xff\r\nX-Mixed: c\r\nx-mixed: \xff\r\n\r\n";
+        let head = http::parse_head(wire).unwrap().unwrap();
+        assert_eq!(head.header("X-NAME"), Some("Ada"));
+        assert_eq!(head.headers[0].0, "x-name");
+        assert_eq!(head.header("X-Id"), None);
+        assert_eq!(head.header("X-Mixed"), None);
+        assert_eq!(head.header("X-Bad"), None);
+        assert!(!head.headers.iter().any(|(name, _)| name == "host"));
+        assert_eq!(head.host.as_deref(), Some("localhost"));
     }
 }

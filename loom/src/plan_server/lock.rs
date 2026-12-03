@@ -39,23 +39,28 @@ pub struct ServerLock {
 /// singleton here lets admitted handlers finish after a bounded stop without
 /// allowing a replacement project server to start in the meantime.
 #[derive(Default)]
-pub(super) struct Ownership(Mutex<Option<ServerLock>>);
+pub(super) struct Ownership(Mutex<Vec<ServerLock>>);
 
 impl Ownership {
     pub(super) fn retain(&self, lock: ServerLock) {
-        *self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(lock);
-    }
-
-    pub(super) fn publish(&self, url: &str, token: &str) -> Result<()> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_mut()
-            .context("server singleton is not owned")?
-            .publish(url, token)
+            .push(lock);
+    }
+
+    pub(super) fn publish(&self, url: &str, token: Option<&str>) -> Result<()> {
+        let mut locks = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if locks.is_empty() {
+            bail!("server singleton is not owned");
+        }
+        for lock in locks.iter_mut() {
+            lock.publish(url, token)?;
+        }
+        Ok(())
     }
 }
 
@@ -116,8 +121,11 @@ fn read_record(file: &mut File) -> Result<LockRecord> {
 }
 
 impl ServerLock {
-    pub fn publish(&mut self, url: &str, token: &str) -> Result<()> {
-        self.write_record(&own_record(Some(url.to_owned()), Some(token.to_owned())))
+    pub fn publish<'a>(&mut self, url: &str, token: impl Into<Option<&'a str>>) -> Result<()> {
+        self.write_record(&own_record(
+            Some(url.to_owned()),
+            token.into().map(str::to_owned),
+        ))
     }
 
     fn write_record(&mut self, record: &LockRecord) -> Result<()> {

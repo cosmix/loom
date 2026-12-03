@@ -8,6 +8,7 @@
 
 use anyhow::Result;
 
+use super::keys_hosted::HOSTED_KEYS;
 use super::value::ConfigValue;
 
 /// The TOML value shape a [`KeySpec`] accepts.
@@ -26,7 +27,7 @@ pub enum ValueKind {
 /// One entry in the user config's typed key registry: a dotted CLI key, the
 /// `[section].field` it maps to in `~/.loom/config.toml`, and the value shape
 /// it accepts.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct KeySpec {
     /// Dotted key as typed on the CLI, e.g. `"update.check_interval_hours"`.
     pub name: &'static str,
@@ -53,7 +54,9 @@ pub fn number_min(name: &str) -> u32 {
 /// render them. The default for each key lives on
 /// [`crate::user_config::UserConfig`]'s getters, not here — one source of
 /// truth per default.
-pub const KEYS: &[KeySpec] = &[
+pub const KEYS: &[KeySpec] = &all_keys();
+
+const BASE_KEYS: &[KeySpec] = &[
     KeySpec {
         name: "update.check",
         section: "update",
@@ -299,14 +302,33 @@ pub const KEYS: &[KeySpec] = &[
         kind: ValueKind::Bool,
         help: "Run planning sessions (authoring chat, summaries, pressure) under Claude Code's OS sandbox; false lets their shell commands write anywhere you can and reach the network; read when the plan server starts",
     },
-    KeySpec {
-        name: "codex.backend",
-        section: "codex",
-        field: "backend",
-        kind: ValueKind::Enum(super::codex::CODEX_BACKENDS),
-        help: "Codex worker lane for stage leads: native workers or legacy forwarders (default: native)",
-    },
 ];
+
+const CODEX_BACKEND_KEY: KeySpec = KeySpec {
+    name: "codex.backend",
+    section: "codex",
+    field: "backend",
+    kind: ValueKind::Enum(super::codex::CODEX_BACKENDS),
+    help:
+        "Codex worker lane for stage leads: native workers or legacy forwarders (default: native)",
+};
+
+const fn all_keys() -> [KeySpec; BASE_KEYS.len() + HOSTED_KEYS.len() + 1] {
+    let mut keys = [BASE_KEYS[0]; BASE_KEYS.len() + HOSTED_KEYS.len() + 1];
+    let mut index = 0;
+    while index < BASE_KEYS.len() {
+        keys[index] = BASE_KEYS[index];
+        index += 1;
+    }
+    let mut hosted_index = 0;
+    while hosted_index < HOSTED_KEYS.len() {
+        keys[index] = HOSTED_KEYS[hosted_index];
+        index += 1;
+        hosted_index += 1;
+    }
+    keys[index] = CODEX_BACKEND_KEY;
+    keys
+}
 
 /// The spec for `name`, or an error listing every valid key.
 pub fn spec(name: &str) -> Result<&'static KeySpec> {

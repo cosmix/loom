@@ -9,6 +9,7 @@ use super::options::{config_block, options, validate_start};
 use super::view::StopCause;
 use crate::plan_server::authoring::Refusal;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::wire::pressure::{disabled_reason, PressureRunView, PressureStart};
@@ -22,6 +23,7 @@ pub fn all() -> Vec<RouteSpec> {
             path: "/api/pressure/options",
             body: BodyKind::None,
             role: Role::Viewer,
+            access: RouteAccess::SoloOnly,
             handler: options_route,
         },
         RouteSpec {
@@ -29,6 +31,7 @@ pub fn all() -> Vec<RouteSpec> {
             path: "/api/pressure/start",
             body: BodyKind::Json,
             role: Role::HolderOrTake,
+            access: RouteAccess::SoloOnly,
             handler: start_route,
         },
         RouteSpec {
@@ -36,6 +39,7 @@ pub fn all() -> Vec<RouteSpec> {
             path: "/api/pressure/stop",
             body: BodyKind::None,
             role: Role::Holder,
+            access: RouteAccess::SoloOnly,
             handler: stop_route,
         },
         RouteSpec {
@@ -45,6 +49,7 @@ pub fn all() -> Vec<RouteSpec> {
             // Authoring lives in memory: after a restart nobody holds it, and a persisted block
             // must still be confirmable by the browser that takes it.
             role: Role::HolderOrTake,
+            access: RouteAccess::SoloOnly,
             handler: confirm_route,
         },
     ]

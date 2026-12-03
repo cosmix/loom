@@ -1,6 +1,6 @@
 //! Tests for the server lock.
 
-use super::lock::{acquire, Acquired};
+use super::lock::{acquire, Acquired, Ownership};
 use std::os::unix::fs::{symlink, PermissionsExt};
 
 #[test]
@@ -14,7 +14,8 @@ fn published_record_is_visible_to_second_opener() {
         std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
         0o600
     );
-    lock.publish("http://127.0.0.1:7272", "secret").unwrap();
+    lock.publish("http://127.0.0.1:7272", Some("secret"))
+        .unwrap();
     let Acquired::Running(record) = acquire(&path).unwrap() else {
         panic!("lock not held")
     };
@@ -80,4 +81,29 @@ fn incomplete_or_oversized_record_does_not_prevent_reporting_running() {
 fn non_regular_file_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     assert!(acquire(dir.path()).is_err());
+}
+
+#[test]
+fn test_publish_omits_the_token_from_both_hosted_locks() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = [dir.path().join("solo.lock"), dir.path().join("hosted.lock")];
+    let ownership = Ownership::default();
+    for path in &paths {
+        let Acquired::Held(lock) = acquire(path).unwrap() else {
+            panic!("lock not acquired")
+        };
+        ownership.retain(lock);
+    }
+    let url = "https://planner.example.com/";
+    ownership.publish(url, None).unwrap();
+    for path in &paths {
+        let Acquired::Running(record) = acquire(path).unwrap() else {
+            panic!("lock not held")
+        };
+        assert_eq!(record.pid, std::process::id());
+        assert_eq!(record.url.as_deref(), Some(url));
+        assert_eq!(record.token, None);
+        let raw = std::fs::read_to_string(path).unwrap();
+        assert!(!raw.contains("\"token\""), "{raw}");
+    }
 }

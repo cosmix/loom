@@ -12,6 +12,8 @@ use std::net::TcpStream;
 use super::{
     assert_security_headers, body, request, skip_without_loopback, start, stop, workspace,
 };
+use crate::user_config::keys::KEYS;
+use crate::user_config::keys_hosted::is_operator_key;
 use crate::web_server::http::MAX_BODY_BYTES;
 
 /// The token the running server will accept — the same process, so the same
@@ -59,7 +61,7 @@ fn get_api_config_serves_the_registry() {
         serde_json::from_str(body(&response)).expect("payload is JSON");
     assert_eq!(
         payload["entries"].as_array().expect("entries").len(),
-        crate::user_config::keys::KEYS.len()
+        KEYS.iter().filter(|key| !is_operator_key(key)).count()
     );
     assert_eq!(payload["csrf_token"], token());
 }

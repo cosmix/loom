@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::support;
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::web_server::listener::rebind_when_released;
@@ -42,6 +43,7 @@ fn serve_paused(
         path,
         body,
         role: Role::Viewer,
+        access: RouteAccess::Handler,
         handler: update,
     };
     let routes = vec![

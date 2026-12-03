@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use super::context::PlanContext;
 use super::gate::media_type;
+use super::hosted::access::RouteAccess;
 use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_session::attachments::stored::MEDIA_TYPES;
@@ -43,6 +44,7 @@ pub fn routes() -> Vec<RouteSpec> {
             types: &MEDIA_TYPES,
         },
         role: Role::HolderOrTake,
+        access: RouteAccess::Handler,
         handler: upload,
     }]
 }

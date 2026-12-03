@@ -6,6 +6,7 @@ pub mod query;
 use std::sync::Arc;
 
 use super::context::PlanContext;
+use super::hosted::access::RouteAccess;
 use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 pub use index::{Scope, SearchIndex};
@@ -21,6 +22,7 @@ pub fn routes() -> Vec<RouteSpec> {
         path: "/api/search",
         body: BodyKind::None,
         role: Role::Viewer,
+        access: RouteAccess::Handler,
         handler: search,
     }]
 }

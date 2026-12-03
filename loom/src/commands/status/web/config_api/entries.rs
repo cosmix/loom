@@ -1,13 +1,13 @@
 //! Projecting the user-config key registry onto the `/api/config` wire shape.
 //!
 //! Everything here is derived from [`KEYS`]; there is no second table of key
-//! names, help text or value kinds to drift out of step with the registry. A
-//! key added to `keys.rs` appears on the dashboard with no edit in this file,
-//! and `config_api::tests` asserts exactly that.
+//! names, help text or value kinds to drift out of step with the registry.
+//! Operator keys are managed through `loom config`.
 
 use anyhow::Result;
 
 use crate::user_config::keys::{KeySpec, KEYS};
+use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::workspace::{self, Workspace};
 use crate::user_config::{ConfigValue, Origin, UserConfig};
 
@@ -23,9 +23,10 @@ pub(super) fn project_scoped(spec: &KeySpec) -> bool {
     workspace::backs(spec)
 }
 
-/// Every registry key, in [`KEYS`] order.
+/// Dashboard-editable keys, in [`KEYS`] order.
 pub(super) fn all(user: &UserConfig, workspace: Option<&Workspace>) -> Result<Vec<ConfigEntry>> {
     KEYS.iter()
+        .filter(|spec| !is_operator_key(spec))
         .map(|spec| entry(spec, user, workspace))
         .collect()
 }

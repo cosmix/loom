@@ -1,4 +1,4 @@
-//! The planning server through `start` on real loopback sockets: binding, sharing, the gate
+//! The planning server through `start` on real loopback sockets: binding, the gate
 //! ([`socket`]) and WebSockets ([`ws`]). [`support`] holds the shared fixtures, which route
 //! modules' own tests use too.
 
@@ -15,6 +15,10 @@ mod drafts_contract;
 #[cfg(test)]
 mod drafts_routes;
 mod embedded;
+#[path = "hosted_gate.rs"]
+mod hosted_gate;
+#[cfg(test)]
+mod hosted_gate_contracts;
 mod loading;
 mod shutdown_pending;
 mod socket;
@@ -26,46 +30,39 @@ mod uploads_contract;
 mod ws;
 
 #[test]
-fn share_on_loopback_gives_the_tokenized_url() {
-    if skip("share_on_loopback_gives_the_tokenized_url") {
+fn loopback_bind_is_not_remote() {
+    if skip("loopback_bind_is_not_remote") {
         return;
     }
     let project = project();
     let server = serve(&project);
     let port = server.local.port();
     let cookies = bootstrap(&server);
-    let share = get(&server, "/api/share", &cookies);
-    assert_eq!(status(&share), 200, "{share}");
-    let link = json_body(&share);
-    let url = format!("http://127.0.0.1:{port}/?token={}", server.token);
-    assert_eq!(link["url"], url.as_str());
-    assert_eq!(link["bind"], "loopback");
-    let info = json_body(&get(&server, "/api/server", &cookies));
+    let response = get(&server, "/api/server", &cookies);
+    assert_eq!(status(&response), 200, "{response}");
+    let info = json_body(&response);
     assert_eq!(info["remote"], false);
     assert_eq!(info["port"], port);
     server.stop().expect("stop");
 }
 
 #[test]
-fn a_wildcard_bind_is_remote_and_offers_no_tunnel() {
-    if skip("a_wildcard_bind_is_remote_and_offers_no_tunnel") {
+fn a_wildcard_bind_is_remote() {
+    if skip("a_wildcard_bind_is_remote") {
         return;
     }
     let project = project();
     let mut opts = options(&project);
     opts.host = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
     let Ok(server) = super::start_with_routes(opts, super::routes::all_routes()) else {
-        eprintln!("a_wildcard_bind_is_remote_and_offers_no_tunnel: wildcard bind unavailable");
+        eprintln!("a_wildcard_bind_is_remote: wildcard bind unavailable");
         return;
     };
     assert!(server.ctx.bind().remote);
     let cookies = bootstrap(&server);
     let info = json_body(&get(&server, "/api/server", &cookies));
     assert_eq!(info["remote"], true, "{info}");
-    let link = json_body(&get(&server, "/api/share", &cookies));
-    assert_eq!(link["bind"], "remote");
-    assert!(link.get("tunnel").is_none(), "{link}");
-    assert!(link["url"].as_str().unwrap_or("").contains(&server.token));
+    assert_eq!(info["port"], server.local.port());
     server.stop().expect("stop");
 }
 

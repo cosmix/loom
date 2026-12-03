@@ -34,6 +34,8 @@ pub(crate) fn call_route(ctx: &Arc<PlanContext>, query: &str) -> ApiResponse {
     let browser = BrowserId::parse(&"ab".repeat(16)).unwrap();
     let public_id = PublicId::mint();
     let request = ApiRequest {
+        person: None,
+        sign_out_url: None,
         ctx,
         head: &head,
         browser: &browser,

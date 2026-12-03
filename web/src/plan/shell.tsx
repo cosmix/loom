@@ -9,11 +9,14 @@ import { PlannerConnectionDialog } from "@/plan/connection-dialog";
 import { Dock } from "@/plan/dock";
 import { Banners } from "@/plan/header/banners";
 import { PlanHeader } from "@/plan/header/header";
+import { NicknameDialog } from "@/plan/hosted/nickname-dialog";
+import { SignedOut } from "@/plan/hosted/signed-out";
+import { useIdentityRefresh } from "@/plan/hosted/use-identity-refresh";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
 import { SettingsDialog } from "@/plan/settings/settings-dialog";
 import { PlanFooter } from "@/plan/shell-footer";
-import { unauthorizedAtom } from "@/plan/state/atoms";
-import { SummaryFeedHost, useAutoRebuildSync } from "@/plan/summaries/state";
+import { signedOutAtom, unauthorizedAtom } from "@/plan/state/atoms";
+import { SummaryFeedHost } from "@/plan/summaries/state";
 import { OptionalChunk } from "@/plan/ui/optional-chunk";
 import { Unauthorized } from "@/plan/unauthorized";
 
@@ -41,13 +44,10 @@ function useHelpKey() {
 
 /** Header, routed page, dock, banners and footer; a 401 replaces all of it with the sign-in notice. */
 export function PlanShell() {
-  useAutoRebuildSync();
+  const signedOut = useAtomValue(signedOutAtom);
   const unauthorized = useAtomValue(unauthorizedAtom);
   const face = useAtomValue(readingFaceAtom);
   const size = useAtomValue(readingSizeAtom);
-  const [helpOpen, setHelpOpen] = useHelpKey();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const { pathname } = useLocation();
   return (
     <TooltipProvider delayDuration={250}>
       <div
@@ -56,35 +56,42 @@ export function PlanShell() {
         data-reading-size={String(size)}
         className="flex h-dvh flex-col"
       >
-        {unauthorized ? (
-          <Unauthorized />
-        ) : (
-          <>
-            <PlanHeader
-              onOpenSettings={() => setSettingsOpen(true)}
-              onOpenHelp={() => setHelpOpen(true)}
-            />
-            <div className="flex min-h-0 flex-1">
-              {/* Positioned: the page's sr-only text and other absolute content takes <main> as
-                  its containing block and is clipped by its scroll, never the page's. */}
-              <main className="relative min-w-0 flex-1 overflow-y-auto">
-                <ErrorBoundary resetKey={pathname}>
-                  <Outlet />
-                </ErrorBoundary>
-              </main>
-              <Dock />
-            </div>
-            <Banners />
-            <PlanFooter />
-            <SummaryFeedHost />
-            <OptionalChunk>
-              <PlannerHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
-            </OptionalChunk>
-            <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
-            <PlannerConnectionDialog />
-          </>
-        )}
+        {signedOut ? <SignedOut /> : unauthorized ? <Unauthorized /> : <PlannerContent />}
       </div>
     </TooltipProvider>
+  );
+}
+
+function PlannerContent() {
+  useIdentityRefresh();
+  const [helpOpen, setHelpOpen] = useHelpKey();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { pathname } = useLocation();
+  return (
+    <>
+      <PlanHeader
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenHelp={() => setHelpOpen(true)}
+      />
+      <div className="flex min-h-0 flex-1">
+        {/* Positioned: the page's sr-only text and other absolute content takes <main> as
+            its containing block and is clipped by its scroll, never the page's. */}
+        <main className="relative min-w-0 flex-1 overflow-y-auto">
+          <ErrorBoundary resetKey={pathname}>
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+        <Dock />
+      </div>
+      <Banners />
+      <PlanFooter />
+      <SummaryFeedHost />
+      <OptionalChunk>
+        <PlannerHelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      </OptionalChunk>
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <PlannerConnectionDialog />
+      <NicknameDialog />
+    </>
   );
 }

@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "jotai/react";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import { NamePrompt, useResendStoredName } from "@/plan/header/name-prompt";
-import { planSocketAtom } from "@/plan/state/atoms";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 const NAME_KEY = "loom-plan-name";
@@ -23,7 +25,10 @@ function Resender() {
 }
 
 beforeEach(() => window.localStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("useResendStoredName", () => {
   it("re-sends the stored name on every hello", () => {
@@ -51,6 +56,25 @@ describe("useResendStoredName", () => {
     receive({ type: "hello" });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it("test_resend_skips_stored_name_when_first_hello_is_hosted", () => {
+    window.localStorage.setItem(NAME_KEY, "Ada");
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const { store, send, receive } = fakeSocket();
+    render(
+      <Provider store={store}>
+        <Resender />
+      </Provider>,
+    );
+
+    act(() => {
+      store.set(serverInfoAtom, serverInfoSchema.parse(hostedInfoFixture));
+      receive({ type: "hello" });
+    });
+
+    expect(read).not.toHaveBeenCalledWith(NAME_KEY);
+    expect(send).not.toHaveBeenCalled();
+  });
 });
 
 describe("NamePrompt", () => {
@@ -76,5 +100,22 @@ describe("NamePrompt", () => {
       </Provider>,
     );
     expect(screen.getByLabelText("Your name").getAttribute("maxlength")).toBe("32");
+  });
+
+  it("test_name_prompt_skips_field_and_storage_when_hosted", () => {
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const { store, send } = fakeSocket();
+    store.set(serverInfoAtom, serverInfoSchema.parse(hostedInfoFixture));
+    render(
+      <Provider store={store}>
+        <NamePrompt />
+      </Provider>,
+    );
+
+    expect(screen.queryByLabelText("Your name")).toBeNull();
+    expect(read).not.toHaveBeenCalledWith(NAME_KEY);
+    expect(write).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,6 @@
 //! Starting a server: bind, start accepting and hand the rest to the background load.
 
-use std::net::{IpAddr, TcpListener};
+use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -9,13 +9,18 @@ use std::thread::{self, JoinHandle};
 use anyhow::{Context, Result};
 
 use super::context::{BindInfo, PlanContext};
+use super::context_hosted::Hosted;
 use super::gate;
+use super::hosted::config::{HostedConfig, IdentityMode};
+use super::hosted::identity::{IdentityGate, IdentityLeases, KeyCache};
 use super::loading::{self, CheckReadOnly, Install, Load};
 use super::lock::Ownership;
+use super::records::{schema, Records};
 use super::router::PlanRouter;
 use super::routes::RouteSpec;
 use super::worker_owner::{Registration, Workers};
 use super::{watch, ws, RunningServer, DEFAULT_PORT};
+use crate::planning::runtime::RuntimePaths;
 use crate::planning::watch::{OwnWrites, Watcher};
 use crate::web_server::access::AccessPolicy;
 use crate::web_server::auth::Auth;
@@ -23,8 +28,54 @@ use crate::web_server::limits::Limits;
 use crate::web_server::listener::bind_listener;
 use crate::web_server::{self, token, ServeConfig};
 
-/// What `start_owned` starts: [`ServerOptions`] with the steps the load runs in the background.
+pub enum Mode {
+    Solo,
+    Hosted(Arc<HostedConfig>),
+}
+
+pub(crate) fn start_hosted(
+    config: Arc<HostedConfig>,
+    runtime: RuntimePaths,
+    ownership: Arc<Ownership>,
+    read_only: CheckReadOnly,
+) -> Result<RunningServer> {
+    start_owned(Launch {
+        root: config.repository.clone(),
+        host: config.listen.ip(),
+        port: config.port_fixed.then_some(config.listen.port()),
+        mode: Mode::Hosted(config),
+        runtime,
+        read_only,
+        install: Box::new(super::routes::install_all),
+        routes: super::routes::all_routes(),
+        ownership,
+    })
+}
+
+fn open_hosted(config: Arc<HostedConfig>, runtime: &RuntimePaths) -> Result<Hosted> {
+    let keys = match &config.provider {
+        Some(provider) if provider.mode == IdentityMode::Assertion => {
+            let source = provider
+                .key_source
+                .as_ref()
+                .context("missing assertion key source")?;
+            Some(KeyCache::load(source).context("loading hosted identity keys")?)
+        }
+        _ => None,
+    };
+    let records = Records::open(&runtime.dir, &schema::all_parts())?;
+    Ok(Hosted {
+        gate: IdentityGate::new(&config, keys),
+        leases: IdentityLeases::default(),
+        records: Arc::new(records),
+        config,
+    })
+}
+
+/// Listener and project settings, plus the steps the load runs in the background.
 pub(super) struct Launch {
+    pub(super) mode: Mode,
+    pub(super) runtime: RuntimePaths,
     pub(super) root: PathBuf,
     pub(super) host: IpAddr,
     pub(super) port: Option<u16>,
@@ -34,23 +85,36 @@ pub(super) struct Launch {
     pub(super) ownership: Arc<Ownership>,
 }
 
-/// Everything that must happen before the URL can be printed, and nothing else: bind, mint the
-/// token, start accepting and start the background load. Reads nothing under `doc/`.
+fn prepare_context(
+    mode: Mode,
+    root: PathBuf,
+    runtime: RuntimePaths,
+    local: SocketAddr,
+) -> Result<(Arc<PlanContext>, String)> {
+    let (bind, token, hosted) = match mode {
+        Mode::Solo => {
+            let token = token::mint().context("failed to mint the loom plan access token")?;
+            (BindInfo::new(local, &token), token, None)
+        }
+        Mode::Hosted(mut config) => {
+            Arc::make_mut(&mut config).listen.set_port(local.port());
+            let bind = BindInfo::hosted(local, &config);
+            (bind, String::new(), Some(open_hosted(config, &runtime)?))
+        }
+    };
+    let mut ctx = PlanContext::unloaded(root, runtime, bind, OwnWrites::default())?;
+    if let Some(hosted) = hosted {
+        ctx.hosted = hosted.into();
+    }
+    Ok((Arc::new(ctx), token))
+}
+
+/// Bind, prepare authentication, and start accepting while the project loads.
 pub(super) fn start_owned(launch: Launch) -> Result<RunningServer> {
-    let Launch {
-        root,
-        host,
-        port,
-        read_only,
-        install,
-        routes,
-        ownership,
-    } = launch;
-    let listener = bind_listener(host, port, DEFAULT_PORT)?;
+    let listener = bind_listener(launch.host, launch.port, DEFAULT_PORT)?;
     let local = listener.local_addr()?;
-    let token = token::mint().context("failed to mint the loom plan access token")?;
-    let bind = BindInfo::new(local, &token);
-    let ctx = Arc::new(PlanContext::unloaded(root, bind, OwnWrites::default())?);
+    let (ctx, token) = prepare_context(launch.mode, launch.root, launch.runtime, local)?;
+    let ownership = launch.ownership;
     let running = Arc::new(AtomicBool::new(true));
     let stop = Arc::new(AtomicBool::new(false));
     let workers = Workers::launch(
@@ -60,11 +124,12 @@ pub(super) fn start_owned(launch: Launch) -> Result<RunningServer> {
         &running,
         &stop,
         |listener, registration| {
-            let serve = spawn_accept_loop(listener, &ctx, routes, &token, &running, &ownership)?;
+            let serve =
+                spawn_accept_loop(listener, &ctx, launch.routes, &token, &running, &ownership)?;
             registration.accept(serve);
             let load = Load {
-                read_only,
-                install,
+                read_only: launch.read_only,
+                install: launch.install,
                 running: Arc::clone(&running),
                 stop: Arc::clone(&stop),
             };
@@ -105,10 +170,19 @@ fn spawn_accept_loop(
     ownership: &Arc<Ownership>,
 ) -> Result<JoinHandle<Result<()>>> {
     let local = listener.local_addr()?;
-    let auth = Auth::new(token.to_owned(), gate::access_cookie_name(local.port()));
+    let (policy, max_head_bytes) = if ctx.is_hosted() {
+        (AccessPolicy::hosted(), 64 * 1024)
+    } else {
+        let auth = Auth::new(token.to_owned(), gate::access_cookie_name(local.port()));
+        (
+            AccessPolicy::new(local, Some(auth)),
+            web_server::http::MAX_HEAD_BYTES,
+        )
+    };
     let config = ServeConfig {
-        policy: AccessPolicy::new(local, Some(auth)),
+        policy,
         limits: Limits::new(ws::MAX_INBOUND_BYTES),
+        max_head_bytes,
         thread_name: "loom-plan-conn",
     };
     let router =
@@ -118,4 +192,92 @@ fn spawn_accept_loop(
         .name("loom-plan-accept".into())
         .spawn(move || web_server::serve(listener, router, running, config))
         .context("cannot start the loom plan accept loop")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan_server::authoring::{Refusal, Take};
+    use crate::plan_server::ids::{BrowserId, PublicId};
+    use crate::plan_server::prereq::ReadOnly;
+    use crate::plan_server::tests::support::project;
+    use crate::plan_server::wire::server::{MissingPrereq, PrereqKind};
+    use crate::planning::runtime::{create_runtime_dir, runtime_paths_under};
+
+    #[test]
+    fn test_open_websocket_issues_person_cookie_for_bound_port() {
+        use crate::plan_server::tests::support::{get, host, json_body, serve_hosted, skip, WAIT};
+        use tungstenite::client::IntoClientRequest;
+
+        if skip("test_open_websocket_issues_person_cookie_for_bound_port") {
+            return;
+        }
+        let project = project();
+        let mut config = HostedConfig::for_tests(project.path().to_owned());
+        config.provider = None;
+        config.listen.set_port(0);
+        let server = serve_hosted(config);
+        let port = server.local.port();
+        let browser = BrowserId::mint().unwrap();
+        let cookie = format!("{}={}", gate::browser_cookie_name(port), browser.as_str());
+        let host = host(&server);
+        let mut request = format!("ws://{host}/ws").into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert("Cookie", cookie.parse().unwrap());
+        request
+            .headers_mut()
+            .insert("Origin", format!("http://{host}").parse().unwrap());
+        let stream = std::net::TcpStream::connect(server.local).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        let (socket, response) = tungstenite::client(request, stream).unwrap();
+        let set_cookie = response.headers()["Set-Cookie"].to_str().unwrap();
+        let (pair, _) = set_cookie.split_once(';').unwrap();
+        let id = pair
+            .strip_prefix(&format!("loom_plan_person_{port}="))
+            .unwrap();
+        let me = get(&server, "/api/me", &format!("{cookie}; {pair}"));
+        assert_eq!(json_body(&me)["person"]["id"], format!("nick:{id}"));
+        drop(socket);
+        let drains = server.ctx.shutdown().begin(|_| {});
+        server.stop_when_drained(drains).unwrap();
+    }
+
+    #[test]
+    fn test_hosted_authoring_when_claude_is_unavailable_and_stopping() {
+        let project = project();
+        let home = tempfile::tempdir().unwrap();
+        let root = project.path().to_path_buf();
+        let runtime = runtime_paths_under(home.path(), &root).unwrap();
+        create_runtime_dir(&runtime).unwrap();
+        let config = Arc::new(HostedConfig::for_tests(root.clone()));
+        let local = config.listen;
+        let (ctx, token) = prepare_context(Mode::Hosted(config), root, runtime, local).unwrap();
+        assert!(token.is_empty());
+        ctx.load_project(ReadOnly::from_problems(vec![MissingPrereq {
+            what: PrereqKind::Tmux,
+            message: "tmux is missing".into(),
+            fix: "install tmux".into(),
+        }]))
+        .unwrap();
+        let browser = BrowserId::mint().unwrap();
+        let info = ctx.server_info(&browser, &PublicId::mint(), None, None);
+        assert_eq!(info.read_only.len(), 1);
+        assert_eq!(info.read_only[0].what, PrereqKind::Claude);
+        assert!(info.read_only[0].fix.is_empty());
+        assert!(ctx.acts_as_holder(&browser));
+        assert_eq!(ctx.require_authoring(&browser, Take::TakeIfFree), Ok(()));
+        assert!(!ctx.authoring().is_holder(&browser));
+        assert_eq!(
+            ctx.refuse_claude(),
+            Err("Claude is not available on this planner. Contact your administrator.")
+        );
+        ctx.shutdown().mark_stopping();
+        assert_eq!(ctx.refuse_claude(), Err("The planner is restarting"));
+        assert_eq!(
+            ctx.require_authoring(&browser, Take::TakeIfFree),
+            Err(Refusal::Stopping)
+        );
+        assert_eq!(ctx.require_authoring(&browser, Take::HolderOnly), Ok(()));
+    }
 }

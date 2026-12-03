@@ -264,6 +264,7 @@ fn serve_with(
     let config = ServeConfig {
         policy,
         limits,
+        max_head_bytes: web_server::http::MAX_HEAD_BYTES,
         thread_name: CONNECTION_THREAD,
     };
     web_server::serve(listener, router, running, config)

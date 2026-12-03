@@ -14,14 +14,7 @@ use crate::user_config::keys::KeySpec;
 use crate::user_config::workspace::Workspace;
 use crate::user_config::ConfigValue;
 
-/// Which config file the editor is pointed at.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Scope {
-    /// `~/.loom/config.toml`, the operator's own settings.
-    User,
-    /// `<repo>/.loom/work/config.toml`, this tree's settings.
-    Project,
-}
+pub(crate) use crate::user_config::ConfigScope as Scope;
 
 /// Both scopes in tab order, for the loops that must visit each exactly once.
 pub(crate) const SCOPES: [Scope; 2] = [Scope::User, Scope::Project];

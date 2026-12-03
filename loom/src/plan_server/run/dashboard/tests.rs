@@ -58,6 +58,7 @@ fn head() -> RequestHead {
         method: "POST".into(),
         path: "/api/run/dashboard".into(),
         query: None,
+        headers: Vec::new(),
         upgrade_websocket: false,
         origin: None,
         host: None,
@@ -75,6 +76,8 @@ fn request<'a>(
     public_id: &'a PublicId,
 ) -> ApiRequest<'a> {
     ApiRequest {
+        person: None,
+        sign_out_url: None,
         ctx,
         head,
         browser,

@@ -1,9 +1,11 @@
 //! The `[plan]` section of the user configuration.
 
+use std::fmt::Write as _;
+
 use anyhow::Result;
 use toml_edit::DocumentMut;
 
-use super::{parse, ConfigValue, KeySpec, Origin, UserConfig};
+use super::{keys::KEYS, parse, ConfigValue, KeySpec, Origin, UserConfig};
 
 /// Default model for document summaries.
 pub const DEFAULT_PLAN_DOCUMENT_SUMMARY_MODEL: &str = "haiku";
@@ -188,7 +190,7 @@ impl UserConfig {
                 ConfigValue::Bool(self.plan_sandbox()),
                 self.origin_of(self.plan.sandbox.as_ref()),
             ),
-            _ => return None,
+            _ => return self.hosted_plan.value_of(spec),
         })
     }
 
@@ -202,21 +204,12 @@ impl UserConfig {
 
     /// Render the resolved `[plan]` section with a final newline.
     pub(super) fn plan_toml(&self) -> String {
-        format!(
-            "[plan]\ndocument_summary_model = {}\ndocument_summary_effort = {}\noverview_model = {}\noverview_effort = {}\nsummary_backend = {}\nsummary_codex_model = {}\nsummary_codex_effort = {}\nspec_authoring_model = {}\nspec_authoring_effort = {}\nplan_authoring_model = {}\nplan_authoring_effort = {}\nsandbox = {}\n",
-            ConfigValue::Text(self.plan_document_summary_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_document_summary_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_overview_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_overview_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_summary_backend().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_summary_codex_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_summary_codex_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_spec_authoring_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_spec_authoring_effort().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_plan_authoring_model().to_string()).to_toml_literal(),
-            ConfigValue::Text(self.plan_plan_authoring_effort().to_string()).to_toml_literal(),
-            ConfigValue::Bool(self.plan_sandbox()).to_toml_literal(),
-        )
+        let mut output = String::from("[plan]\n");
+        for spec in KEYS.iter().filter(|key| key.section == "plan") {
+            let (value, _) = self.value_of(spec);
+            let _ = writeln!(output, "{} = {}", spec.field, value.to_toml_literal());
+        }
+        output
     }
 }
 

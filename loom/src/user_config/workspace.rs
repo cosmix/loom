@@ -52,8 +52,10 @@ use crate::fs::work_dir::{
     insert_key, read_config, remove_key, update_config, ContextConfig, ModelsConfig, PlanConfig,
     PressureConfig, WorkDir,
 };
-use crate::user_config::keys::KeySpec;
+use crate::user_config::keys::{KeySpec, ValueKind};
 use crate::user_config::{ConfigValue, UserConfig};
+
+use super::write::{clears_key, require_writable};
 
 /// A tree's `.loom/work` and its parsed `config.toml`.
 pub(crate) struct Workspace {
@@ -89,6 +91,11 @@ impl Workspace {
         &self.root
     }
 
+    /// Raw project section corresponding to a user-config section name.
+    pub(crate) fn raw_section(&self, section: &str) -> Option<&toml::Value> {
+        self.doc.get(workspace_table(section))
+    }
+
     /// The same view over an in-flight document, so the write path can report
     /// the values either side of its own edit using this exact resolution.
     pub(crate) fn from_document(root: &Path, doc: &DocumentMut) -> Result<Self> {
@@ -100,10 +107,7 @@ impl Workspace {
 
     /// Whether the file sets `spec`'s key itself.
     pub(crate) fn has_key(&self, spec: &KeySpec) -> bool {
-        self.doc
-            .get(workspace_table(spec.section))
-            .and_then(|section| section.get(spec.field))
-            .is_some()
+        backs(spec) && setting(self.raw_section(spec.section), spec).is_some()
     }
 
     /// What the workspace tier resolves `spec` to.
@@ -111,7 +115,7 @@ impl Workspace {
     /// For a key the file does not supply, this is the user tier's value:
     /// that is what clearing the key (or never setting it) leaves in force.
     pub(crate) fn value_of(&self, spec: &KeySpec) -> Result<ConfigValue> {
-        match resolve(spec, self.doc.get(workspace_table(spec.section))) {
+        match resolve(spec, self.raw_section(spec.section)) {
             Some(value) => Ok(value?.unwrap_or_else(|| UserConfig::load().value_of(spec).0)),
             None => bail!("{} has no project scope", spec.name),
         }
@@ -122,7 +126,7 @@ impl Workspace {
     /// `context.ceiling_tokens` qualification).
     pub(crate) fn shadows(&self, spec: &KeySpec) -> bool {
         matches!(
-            resolve(spec, self.doc.get(workspace_table(spec.section))),
+            resolve(spec, self.raw_section(spec.section)),
             Some(Ok(Some(_)))
         )
     }
@@ -140,25 +144,53 @@ impl Workspace {
         spec: &KeySpec,
         value: Option<ConfigValue>,
     ) -> Result<(ConfigValue, ConfigValue)> {
-        let root = self.root.clone();
+        let root = self.root();
         let mut old_new: Option<(ConfigValue, ConfigValue)> = None;
-        update_config(&root, |doc| {
-            let old = Self::from_document(&root, doc)?.value_of(spec)?;
-            match value {
-                Some(value) => insert_key(
-                    doc,
-                    workspace_table(spec.section),
-                    spec.field,
-                    value.to_toml_edit(),
-                )?,
-                None => remove_key(doc, workspace_table(spec.section), spec.field),
-            }
-            let new = Self::from_document(&root, doc)?.value_of(spec)?;
+        self.update(|doc| {
+            let old = Self::from_document(root, doc)?.value_of(spec)?;
+            edit_key(doc, spec, value.as_ref())?;
+            let new = Self::from_document(root, doc)?.value_of(spec)?;
             old_new = Some((old, new));
             Ok(())
         })?;
         old_new.ok_or_else(|| anyhow!("update_config returned without a captured value"))
     }
+
+    pub(super) fn write_all(&self, entries: &[(&KeySpec, &ConfigValue)]) -> Result<()> {
+        self.update(|doc| {
+            for &(spec, value) in entries {
+                edit_key(doc, spec, Some(value))?;
+            }
+            Ok(())
+        })
+    }
+
+    fn update(&self, edit: impl FnOnce(&mut DocumentMut) -> Result<()>) -> Result<()> {
+        update_config(&self.root, |doc| {
+            require_writable(&self.root.join("config.toml"))?;
+            edit(doc)
+        })
+    }
+}
+
+fn edit_key(doc: &mut DocumentMut, spec: &KeySpec, value: Option<&ConfigValue>) -> Result<()> {
+    let section = workspace_table(spec.section);
+    if let Some(value) = value.filter(|value| !clears_key(spec, value)) {
+        insert_key(doc, section, spec.field, value.to_toml_edit())?;
+    } else {
+        remove_key(doc, section, spec.field);
+    }
+    Ok(())
+}
+
+/// Read a key directly from its table, treating an empty free-text setting as absent.
+pub(super) fn setting<'a>(
+    section: Option<&'a toml::Value>,
+    spec: &KeySpec,
+) -> Option<&'a toml::Value> {
+    section?
+        .get(spec.field)
+        .filter(|value| spec.kind != ValueKind::String || value.as_str() != Some(""))
 }
 
 /// The table of `<repo>/.loom/work/config.toml` that backs registry section
@@ -185,6 +217,7 @@ fn workspace_table(section: &str) -> &str {
 /// validate their entire section through the same typed parser as runtime.
 fn resolve(spec: &KeySpec, section: Option<&toml::Value>) -> Option<Result<Option<ConfigValue>>> {
     match spec.name {
+        "plan.repository" => None,
         "context.ceiling_tokens" => Some(
             ContextConfig::resolve_with_user_ceiling(section.cloned(), None).map(
                 |(config, supplied)| supplied.then_some(ConfigValue::Number(config.ceiling_tokens)),
@@ -228,7 +261,7 @@ pub(crate) fn backs(spec: &KeySpec) -> bool {
 /// with a warning that names it.
 fn section_key(section: Option<&toml::Value>, spec: &KeySpec) -> Option<ConfigValue> {
     let section = section.filter(|section| section_readable(section, spec.section))?;
-    let value = section.get(spec.field)?;
+    let value = setting(Some(section), spec)?;
     match ConfigValue::from_toml_value(&spec.kind, spec.name, value) {
         Ok(value) => Some(value),
         Err(error) => {
