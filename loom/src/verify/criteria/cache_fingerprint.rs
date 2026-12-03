@@ -2,15 +2,16 @@
 
 use sha2::digest::Output;
 use sha2::{Digest, Sha256};
-use std::fs::{File, Metadata};
+use std::fs::Metadata;
 use std::io::Read;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::cache_executable;
 use super::cache_git_state::hash_git_state;
 use super::confine::{GitDirs, PreparedCommand};
+use crate::fs::safe_fs::open_read_no_follow;
 use crate::models::stage::CommandConfinement;
 use crate::verify::review::fingerprint::checkout_git;
 
@@ -119,11 +120,7 @@ fn digest_regular_file<D: Digest>(
         return None;
     }
     *remaining -= before.len();
-    let mut file = File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
+    let mut file = open_read_no_follow(path).ok()?;
     let opened = file.metadata().ok()?;
     if !opened.is_file() || !same_file_snapshot(before, &opened) {
         return None;

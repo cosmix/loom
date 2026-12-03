@@ -1,4 +1,5 @@
 use super::*;
+use crate::fs::safe_read::OverLimit;
 use crate::models::dispute::{request_file, CriterionField, DisputeRequest, DisputeVerdictRecord};
 use crate::models::stage::Stage;
 use crate::plan::schema::AcceptanceCriterion;
@@ -75,6 +76,33 @@ fn records_a_valid_verdict() {
     assert_eq!(record.stage_id, "s1");
     assert_eq!(record.adjudicator_attempt_count, 1);
     assert_eq!(record.session_id.as_deref(), Some("session-test"));
+}
+
+#[test]
+fn refuses_a_symlinked_verdict_file_without_recording_it() {
+    let (_tmp, work) = setup(StageStatus::NeedsAdjudication);
+    write_request(&work, 1);
+    let target = write_json(&work, &reject_json());
+    let draft = work.join("link.json");
+    std::os::unix::fs::symlink(&target, &draft).unwrap();
+
+    let error = record_verdict(&work, "s1", 1, &draft, None).unwrap_err();
+    assert!(error.to_string().contains("Failed to read verdict file"));
+    assert!(!verdict_file(&work.join("disputes"), "s1", 1).exists());
+}
+
+#[test]
+fn refuses_an_oversized_verdict_file_without_recording_it() {
+    let (_tmp, work) = setup(StageStatus::NeedsAdjudication);
+    write_request(&work, 1);
+    let mut body = reject_json().to_string().into_bytes();
+    body.resize(MAX_LOG_BYTES + 1, b' ');
+    let draft = work.join("draft.json");
+    std::fs::write(&draft, body).unwrap();
+
+    let error = record_verdict(&work, "s1", 1, &draft, None).unwrap_err();
+    assert!(error.downcast_ref::<OverLimit>().is_some(), "{error:#}");
+    assert!(!verdict_file(&work.join("disputes"), "s1", 1).exists());
 }
 
 #[test]

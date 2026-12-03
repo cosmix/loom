@@ -398,6 +398,25 @@ fn test_update_signal_add_tasks() {
 }
 
 #[test]
+fn update_signal_refuses_a_symlink_and_leaves_its_target_unchanged() {
+    let work_dir = TempDir::new().unwrap();
+    let signals_dir = work_dir.path().join("signals");
+    fs::create_dir(&signals_dir).unwrap();
+    let target = work_dir.path().join("target.md");
+    let original = "## Immediate Tasks\n1. Original task\n";
+    fs::write(&target, original).unwrap();
+    std::os::unix::fs::symlink(&target, signals_dir.join("session-test.md")).unwrap();
+
+    let updates = SignalUpdates {
+        add_tasks: Some(vec!["New task".to_string()]),
+        ..Default::default()
+    };
+    let error = update_signal("session-test", updates, work_dir.path()).unwrap_err();
+    assert!(error.to_string().contains("Failed to read signal file"));
+    assert_eq!(fs::read_to_string(&target).unwrap(), original);
+}
+
+#[test]
 fn test_generate_signal_with_git_history() {
     use crate::handoff::git_handoff::{CommitInfo, GitHistory};
 

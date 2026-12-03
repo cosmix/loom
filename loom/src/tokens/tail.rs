@@ -1,10 +1,12 @@
 //! Incremental reads: the complete lines a file gained since a saved offset.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::fs::safe_fs::open_read_no_follow;
 
 /// Longest line handed over whole. A longer one is skipped and reported as
 /// [`Line::TooLong`]; a transcript line is a few KB, or a few MB with a large
@@ -50,10 +52,7 @@ pub(crate) fn read_lines(
     stop: &AtomicBool,
     mut on_line: impl FnMut(Line<'_>),
 ) -> io::Result<()> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
+    let mut file = open_read_no_follow(path)?;
     file.seek(SeekFrom::Start(*offset))?;
     let mut reader = BufReader::new(file.take(len.saturating_sub(*offset)));
     let mut line = Vec::new();
@@ -79,10 +78,7 @@ pub(crate) fn read_fragment(path: &Path, offset: u64, len: u64) -> io::Result<Op
     if size == 0 || size > MAX_LINE_BYTES as u64 {
         return Ok(None);
     }
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
+    let mut file = open_read_no_follow(path)?;
     file.seek(SeekFrom::Start(offset))?;
     let mut bytes = Vec::new();
     file.take(size).read_to_end(&mut bytes)?;
@@ -98,10 +94,7 @@ pub(crate) fn read_range(path: &Path, start: u64, end: u64) -> io::Result<Option
     let Some(size) = end.checked_sub(start).filter(|size| *size > 0) else {
         return Ok(Some(Vec::new()));
     };
-    let mut file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
+    let mut file = open_read_no_follow(path)?;
     file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
     file.take(size).read_to_end(&mut bytes)?;

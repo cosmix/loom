@@ -1,12 +1,11 @@
 use std::collections::HashMap;
-use std::fs::OpenOptions;
 use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use anyhow::{ensure, Context, Result};
 
 use super::{ForwardObservation, ForwardReceipt};
+use crate::fs::safe_fs::open_read_no_follow;
 
 const MAX_RECEIPTS_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_RECEIPT_LINES: usize = 20_000;
@@ -58,11 +57,7 @@ impl ReceiptLoad {
 /// before the regular-file check refuses it, and has no effect on reading a
 /// regular file.
 pub fn load_receipts(path: &Path) -> Result<ReceiptLoad> {
-    let mut file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    let mut file = match open_read_no_follow(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(ReceiptLoad::default())

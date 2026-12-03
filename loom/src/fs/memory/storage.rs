@@ -3,10 +3,11 @@
 use super::constants::MEMORY_HEADER;
 use super::parser::{format_entry, parse_journal};
 use super::types::{MemoryEntry, MemoryJournal};
+use crate::fs::locking::MAX_LOCKED_FILE_BYTES;
 use crate::fs::safe_fs::safe_open_append;
+use crate::fs::safe_read::read_to_string_no_follow;
 use anyhow::{Context, Result};
 use chrono::Utc;
-use fs2::FileExt;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -39,27 +40,6 @@ pub fn init_memory_dir(work_dir: &Path) -> Result<()> {
     }
 
     Ok(())
-}
-
-/// Create a new memory journal for a stage
-pub fn create_journal(work_dir: &Path, stage_id: &str) -> Result<PathBuf> {
-    init_memory_dir(work_dir)?;
-
-    let file_path = memory_file_path(work_dir, stage_id);
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(false)
-        .open(&file_path)
-        .with_context(|| format!("Failed to create memory journal: {}", file_path.display()))?;
-    file.lock_exclusive()
-        .with_context(|| format!("Failed to lock memory journal: {}", file_path.display()))?;
-    file.set_len(0)
-        .with_context(|| format!("Failed to truncate memory journal: {}", file_path.display()))?;
-    file.write_all(journal_header(stage_id).as_bytes())
-        .with_context(|| format!("Failed to create memory journal: {}", file_path.display()))?;
-
-    Ok(file_path)
 }
 
 /// Append an entry to a stage's memory journal, writing the journal header
@@ -117,7 +97,7 @@ pub fn read_journal(work_dir: &Path, stage_id: &str) -> Result<MemoryJournal> {
         });
     }
 
-    let content = fs::read_to_string(&file_path)
+    let content = read_to_string_no_follow(&file_path, MAX_LOCKED_FILE_BYTES)
         .with_context(|| format!("Failed to read memory journal: {}", file_path.display()))?;
 
     parse_journal(&content, stage_id)

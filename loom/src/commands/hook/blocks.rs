@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 
+use crate::fs::safe_fs::open_read_no_follow;
 use crate::fs::work_dir::WorkDir;
 
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -111,10 +111,7 @@ pub(crate) fn summarize(
 /// or any ledger that cannot be opened (a socket's ENXIO, EACCES, ...), so one
 /// bad file never hides the others.
 fn open_ledger(path: &Path) -> Result<Option<(File, u64)>> {
-    let opened = fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path);
+    let opened = open_read_no_follow(path);
     let file = match opened {
         Ok(file) => file,
         Err(error) => {

@@ -1,6 +1,8 @@
 //! Conservative discovery and cleanup of orphaned stage worktrees.
 
 use super::{CleanupOutcome, MergeLifecycle};
+use crate::fs::locking::MAX_LOCKED_FILE_BYTES;
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::fs::stage_files::find_stage_file;
 use crate::fs::stage_store::parse_stage_from_markdown;
 use crate::git::branch::{branch_name_for_stage, branch_ref, default_branch};
@@ -90,7 +92,7 @@ fn is_orphan(stage_id: &str, target: &str, repo_root: &Path, work_dir: &Path) ->
         print_missing_stage_decision(stage_id, safe);
         return Ok(safe);
     };
-    let content = match std::fs::read_to_string(&stage_path) {
+    let content = match read_to_string_no_follow(&stage_path, MAX_LOCKED_FILE_BYTES) {
         Ok(content) => content,
         Err(_) => {
             println!(

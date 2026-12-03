@@ -1,13 +1,13 @@
 //! Advisory for whole reads already requested by another agent in the session.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 
 use super::session_ledger;
+use crate::fs::safe_fs::open_read_no_follow;
 
 const MIN_LINES: usize = 200;
 const LEDGER_LIMIT: usize = 20;
@@ -108,10 +108,6 @@ fn open_ledger(path: &Path) -> Option<File> {
     if !fs::symlink_metadata(path).ok()?.is_file() {
         return None;
     }
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
+    let file = open_read_no_follow(path).ok()?;
     file.metadata().ok()?.is_file().then_some(file)
 }

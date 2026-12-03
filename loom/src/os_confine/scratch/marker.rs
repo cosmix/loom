@@ -15,6 +15,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
+use crate::fs::safe_fs::open_read_no_follow;
+
 /// The marker's file name at the scratch root.
 pub(super) const NAME: &str = ".loom-boundary";
 /// Bound on the marker text read: a boot id and a namespace inode.
@@ -100,10 +102,7 @@ fn boot_time() -> Option<i64> {
 /// The marker text, `None` without one. Opened without following a symlink
 /// and without blocking (a planted FIFO), and read only as a regular file.
 fn read(scratch: &Path) -> Result<Option<String>, ()> {
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(scratch.join(NAME));
+    let file = open_read_no_follow(&scratch.join(NAME));
     let file = match file {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),

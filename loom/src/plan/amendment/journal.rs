@@ -1,4 +1,6 @@
 use super::*;
+use crate::fs::locking::MAX_LOCKED_FILE_BYTES;
+use crate::fs::safe_read::{is_not_found, read_to_string_no_follow};
 
 /// Path to `.loom/work/plan_versions/`.
 ///
@@ -43,18 +45,15 @@ impl PlanVersionsLock {
     pub(super) fn acquire(work_dir: &Path) -> Result<Self> {
         let dir = ensure_plan_versions_dir(work_dir)?;
         let lock_path = dir.join(PLAN_VERSIONS_LOCK_NAME);
-        // Use OpenOptions directly (not safe_fs) — the lock file is created
-        // with O_CREAT and we want a long-lived handle for flock; safe_fs's
-        // helpers all close-on-return.
-        let file = fs::OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .truncate(false)
-            .open(&lock_path)
-            .with_context(|| {
-                format!("Failed to open plan-versions lock {}", lock_path.display())
-            })?;
+        let dirfd = safe_fs::safe_open_dirfd(&dir)?;
+        let fd = safe_fs::open_safely(
+            dirfd.as_raw_fd(),
+            Path::new(PLAN_VERSIONS_LOCK_NAME),
+            libc::O_RDWR | libc::O_CREAT,
+            0o600,
+        )
+        .with_context(|| format!("Failed to open plan-versions lock {}", lock_path.display()))?;
+        let file = fs::File::from(fd);
         file.lock_exclusive().with_context(|| {
             format!(
                 "Failed to acquire plan-versions lock {}",
@@ -139,7 +138,7 @@ pub(crate) fn read_audit_rows(work_dir: &Path) -> Result<Vec<AuditRow>> {
     if !audit_path.exists() {
         return Ok(Vec::new());
     }
-    let content = fs::read_to_string(&audit_path)
+    let content = read_to_string_no_follow(&audit_path, MAX_LOCKED_FILE_BYTES)
         .with_context(|| format!("Failed to read audit log {}", audit_path.display()))?;
     let lines = audit_data_lines(&content, &audit_path)?;
     let mut rows = Vec::new();
@@ -202,9 +201,9 @@ fn audit_data_lines<'a>(content: &'a str, audit_path: &Path) -> Result<Vec<(usiz
 pub(super) fn append_audit_row(work_dir: &Path, row: &AuditRow) -> Result<()> {
     let dir = plan_versions_dir(work_dir);
     let audit_path = dir.join(AUDIT_FILE_NAME);
-    let mut body = match fs::read_to_string(&audit_path) {
+    let mut body = match read_to_string_no_follow(&audit_path, MAX_LOCKED_FILE_BYTES) {
         Ok(body) => body,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => AUDIT_HEADER.to_string(),
+        Err(error) if is_not_found(&error) => AUDIT_HEADER.to_string(),
         Err(error) => return Err(error).context("Failed to read amendment audit log"),
     };
     body.push_str(&row.to_markdown_row());

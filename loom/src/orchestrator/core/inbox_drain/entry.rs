@@ -2,15 +2,15 @@
 //! symlink is followed, no FIFO blocks the daemon, and only a regular
 //! single-link file within the size cap is ever read.
 
-use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
 
 use crate::daemon::MAX_REQUEST_BYTES;
+use crate::fs::safe_fs::{open_read_no_follow, safe_open_dirfd};
 use crate::relay::{InboxEntry, RequestKind};
 
 /// One entry file, read.
@@ -50,11 +50,7 @@ pub(super) fn read_entry(path: &Path) -> Result<ReadEntry> {
 /// Open `path` without following a symlink or blocking on a FIFO, and read it
 /// only when it is a regular, single-link file of at most `cap` bytes.
 pub(super) fn read_regular(path: &Path, cap: usize) -> Result<Regular> {
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    let file = match open_read_no_follow(path) {
         Ok(file) => file,
         Err(error) if error.raw_os_error() == Some(libc::ELOOP) => {
             return Ok(Regular::Refused("the entry is a symlink".to_string()));
@@ -98,12 +94,11 @@ fn kind_hint(bytes: &[u8]) -> Option<RequestKind> {
 /// directory that opens without following a symlink.
 pub(super) fn check_session_dir(root: &Path, name: &str) -> Result<(), String> {
     crate::validation::validate_id(name).map_err(|error| format!("{error:#}"))?;
-    OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(root.join(name))
+    safe_open_dirfd(&root.join(name))
         .map(drop)
-        .map_err(|error| format!("cannot open it as a directory without following links: {error}"))
+        .map_err(|error| {
+            format!("cannot open it as a directory without following links: {error:#}")
+        })
 }
 
 /// Remove one directory entry by name: a file, a symlink or a FIFO, never

@@ -53,7 +53,7 @@ use std::process::Output;
 use anyhow::{bail, ensure, Context, Result};
 
 use super::StageCache;
-use crate::fs::safe_read::read_open_bounded;
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::git::runner::{run_git_checked, run_git_with_env};
 
 /// The directories from the cache base down to the one holding each stage's
@@ -245,13 +245,7 @@ fn checked(dir: &Path, common: &str, index: &Path, args: &[&str]) -> Result<Outp
 /// regular file (a FIFO opens without blocking and is refused) or over
 /// [`HEAD_MAX_BYTES`]: a base run may have put anything there.
 fn read_unlinked(path: &Path) -> Option<String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
-    let bytes = read_open_bounded(file, path, HEAD_MAX_BYTES).ok()?;
-    String::from_utf8(bytes).ok()
+    read_to_string_no_follow(path, HEAD_MAX_BYTES as u64).ok()
 }
 
 /// Write `<dir>/.git/<name>`, refusing a link at `.git` or at the file.

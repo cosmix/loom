@@ -9,6 +9,8 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
+use crate::fs::locking::MAX_LOCKED_FILE_BYTES;
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::models::stage::shared_fields::copy_shared_stage_fields;
 use crate::models::stage::Stage;
 use crate::parser::frontmatter::parse_from_markdown;
@@ -58,7 +60,7 @@ pub fn load_stages_from_work_dir(stages_dir: &Path) -> Result<Vec<StageDefinitio
         }
 
         // Read and parse the stage file
-        let content = std::fs::read_to_string(&path)
+        let content = read_to_string_no_follow(&path, MAX_LOCKED_FILE_BYTES)
             .with_context(|| format!("Failed to read stage file: {}", path.display()))?;
 
         // Parse the file's full Stage frontmatter and project it down to a

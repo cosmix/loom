@@ -17,9 +17,7 @@ pub use types::{MemoryEntry, MemoryEntryType, MemoryJournal, Receipt, ReceiptOut
 
 pub use archive::{archive_run_state, archive_state_dir};
 
-pub use storage::{
-    append_entry, create_journal, init_memory_dir, memory_dir, memory_file_path, read_journal,
-};
+pub use storage::{append_entry, init_memory_dir, memory_dir, memory_file_path, read_journal};
 
 pub use query::{get_recent_entries, query_entries};
 
@@ -78,25 +76,11 @@ mod tests {
     }
 
     #[test]
-    fn test_create_and_read_journal() {
-        let temp_dir = TempDir::new().unwrap();
-        let work_dir = temp_dir.path();
-
-        let stage_id = "test-stage";
-        create_journal(work_dir, stage_id).unwrap();
-
-        let journal = read_journal(work_dir, stage_id).unwrap();
-        assert_eq!(journal.stage_id, stage_id);
-        assert!(journal.entries.is_empty());
-    }
-
-    #[test]
     fn test_append_and_read_entries() {
         let temp_dir = TempDir::new().unwrap();
         let work_dir = temp_dir.path();
 
         let stage_id = "test-stage";
-        create_journal(work_dir, stage_id).unwrap();
 
         let entry1 = MemoryEntry::new(MemoryEntryType::Note, "Found important pattern".to_string());
         append_entry(work_dir, stage_id, &entry1).unwrap();
@@ -132,7 +116,6 @@ mod tests {
         let work_dir = temp_dir.path();
 
         let stage_id = "test-stage";
-        create_journal(work_dir, stage_id).unwrap();
 
         let entry1 = MemoryEntry::new(MemoryEntryType::Note, "Note 1".to_string());
         let entry2 = MemoryEntry::new(MemoryEntryType::Decision, "Decision 1".to_string());
@@ -157,7 +140,6 @@ mod tests {
         let work_dir = temp_dir.path();
 
         let stage_id = "test-stage";
-        create_journal(work_dir, stage_id).unwrap();
 
         append_entry(
             work_dir,
@@ -196,7 +178,6 @@ mod tests {
         let work_dir = temp_dir.path();
 
         let stage_id = "test-stage";
-        create_journal(work_dir, stage_id).unwrap();
 
         append_entry(
             work_dir,
@@ -230,7 +211,6 @@ mod tests {
         let work_dir = temp_dir.path();
 
         let stage_id = "test-stage";
-        create_journal(work_dir, stage_id).unwrap();
         append_entry(
             work_dir,
             stage_id,
@@ -280,8 +260,9 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let work_dir = temp_dir.path();
 
-        create_journal(work_dir, "stage-1").unwrap();
-        create_journal(work_dir, "stage-2").unwrap();
+        let entry = MemoryEntry::new(MemoryEntryType::Note, "a note".to_string());
+        append_entry(work_dir, "stage-1", &entry).unwrap();
+        append_entry(work_dir, "stage-2", &entry).unwrap();
 
         let journals = list_journals(work_dir).unwrap();
         assert_eq!(journals.len(), 2);
