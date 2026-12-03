@@ -276,3 +276,35 @@ A standard stage runs one full `loom check <stage-id>`, beside the final review 
 `--force` overrides both. A call that finds its own pending request (the wait or join call) is never refused. Operator shells, integration-verify stages, knowledge stages and merge resolvers are outside the guard. After a result the check prints a `Next:` line naming the following step and, on failure, the exact `--criterion` re-check.
 
 Limits: a dropped stop event, an unparsable lifecycle row, or a start row of an earlier attempt under the same session id refuses a check that should run; rounds carried from an earlier attempt refuse the first full check of a retry. `--force` is the way out of each. Integration-verify has no timing guard.
+
+## Logic Probe: Step 0 of the Review Loop
+
+The review gate of a v2 `standard` or `integration-verify` stage renders a "Logic probe" bullet
+(`LOGIC_PROBE_BULLET`, `orchestrator/signals/v2_section_review.rs`) telling the orchestrator to spawn one
+`loom-logic-prober`. It is doctrine only: `verify/review/` and the `loom-review` schema do not know the
+prober, and no gate checks that it ran. Version 1 plans and knowledge stages get no bullet. The
+procedure is `skills/loom-orchestration/references/logic-probe.md`:
+
+- **Order:** after the implementation workers return, before the first review round and the one
+  `loom check`; never on a re-review. It returns first because a standard stage's check is refused while
+  a non-reviewer subagent is out, and in integration-verify both would use one build directory.
+- **File list:** a standard stage gives `git diff --name-only "$(git merge-base HEAD <target>)"` plus
+  `git ls-files -o --exclude-standard`; integration-verify gives the files its description names, else
+  the standard stages' `files:` entries, and the brief says which source was used.
+- **Snapshot and restore:** the stage's work is uncommitted, so the orchestrator hashes every tracked and
+  untracked non-ignored file and archives every file that differs from `HEAD`, verifies the archive and
+  the recomputed dirty list (a truncated list would pass the per-path check vacuously), and after the
+  probe restores each changed path from the archive, from `HEAD`, or by removal. Gitignored output is
+  outside the snapshot. An incomplete snapshot means no spawn.
+- **Failure:** a prober that fails, stalls or returns no report never blocks the review and is not
+  respawned; the first reviewer brief carries `## Probe Report` with `none: <reason>`. A prober still
+  running after watch exit 2 or 6 is stopped before the restore.
+- **Recovery:** memory notes `logic-probe: started` and `logic-probe: done` or `failed: <reason>` bracket
+  the run; a resumed session never reruns it and passes a `none:` report on.
+- **Paste rule:** the whole report goes into exactly one first-round `loom-code-reviewer` brief, so one
+  probe becomes one finding; that brief does not name the prober's type, because `loom usage` resolves a
+  prompt naming two types to `unknown`. The prober's own brief does name it.
+
+One measured integration-verify run: 41 tool uses, about 84k subagent tokens, 7.7 minutes; it ran 64
+targeted tests and byte comparisons, reported one confirmed and one unconfirmed result, and left the
+tree unchanged. Open gaps: [logic-probe-followups](../concerns/logic-probe-followups.md).

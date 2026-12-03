@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 230 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 247 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 116 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 248 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 250 |
 
 ## Tier 2 — Topics
 
@@ -65,7 +65,7 @@
 | [terminal-backends](architecture/terminal-backends.md) |  | 199 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 355 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 256 |
-| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 278 |
+| [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 310 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 137 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
 
@@ -94,7 +94,7 @@
 | [security-sandbox-and-hooks](patterns/security-sandbox-and-hooks.md) |  | 144 |
 | [stage-daemon-channels](patterns/stage-daemon-channels.md) |  | 211 |
 | [stage-lifecycle-and-verification](patterns/stage-lifecycle-and-verification.md) |  | 214 |
-| [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 143 |
+| [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 176 |
 
 ### conventions
 
@@ -110,7 +110,7 @@
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 80 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 147 |
 | [plan-web](conventions/plan-web.md) |  | 215 |
-| [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 194 |
+| [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 205 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 68 |
 
 ### mistakes
@@ -217,6 +217,7 @@
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 122 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
+| [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 139 |

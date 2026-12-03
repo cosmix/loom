@@ -246,3 +246,5 @@ The stage-exits plan's out-of-scope decisions with their revisit conditions, two
 
 → [Stage Exits and Guards Follow-Ups](concerns/stage-exits-and-guards-followups.md)
 Dry-run checks: an exit-1 check passes when bubblewrap fails to start; an after_stage test flakes on Linux CI, cause unconfirmed. → [Dry-Run Verification Gaps](concerns/dry-run-verification-gaps.md)
+
+Logic probe: snapshot blind spots, unverified `before.sha`, proposed recurrence checks. → [Logic Probe Follow-ups](concerns/logic-probe-followups.md)
