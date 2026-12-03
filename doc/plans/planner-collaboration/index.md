@@ -1,6 +1,6 @@
 # Planner Collaboration — Metaplan
 
-Settled: fd75d5963508
+Settled: e5cbef8dbd87
 
 This metaplan cuts the [planner-collaboration vision](../../product/planner-collaboration/index.md)
 into loom plans. The goal is a hosted mode of `loom plan`: teammates on their own machines sign in
@@ -266,16 +266,19 @@ Delivers what people see and do together in a document, and the history behind i
   against the 200 ms target; a restart run that kills the planner during typing and checks at most
   2 seconds lost and work again within 1 minute.
 
-Covers: section_04, section_04#deferred-to-planning, section_03, section_03#deferred-to-planning, section_07, section_07#deferred-to-planning
+Covers: section_04, section_04#deferred-to-planning, section_03, section_03#deferred-to-planning, section_07, section_07#deferred-to-planning, section_09#restart-and-recovery
 
 Implements [section 04](../../product/planner-collaboration/section_04.md),
 [section 03](../../product/planner-collaboration/section_03.md) and
-[section 07](../../product/planner-collaboration/section_07.md) in full, and settles their deferred
+[section 07](../../product/planner-collaboration/section_07.md) in full, and the live-text part of
+[section 09's restart rule](../../product/planner-collaboration/section_09.md#restart-and-recovery)
+(at most 2 seconds of typing lost; plans 1 and 3 own the rest). It settles their deferred
 points with the decisions above: no Yjs persistence; vnkt's database approach not copied; vnkt's
 cursor overlay, interpolation and follow mode copied as patterns and re-anchored to text; the
 hash-and-distance colour rule; versions on hidden refs; the solo holder, presence and "Send to
-author" code left to solo mode and not reused. After the spike and live documents, presence,
-writing and merging, and version history run as parallel stages.
+author" code left to solo mode and not reused. After the spike and live documents, writing and
+merging, version history and presence run one after another: they register in the same files, and
+version history consumes the writing stage's events.
 
 Depends on plan 1 for identity, roles, the records store and the harness. Plan 3 builds on its
 live documents, its pre-turn write and Claude-edit attribution, its position mapping and its
