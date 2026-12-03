@@ -15,7 +15,7 @@ Non-goals). Solo mode has no inbox and keeps today's activity pill unchanged
 
 ## The inbox
 
-Each signed-in person has one inbox covering every feature they belong to. It opens from an
+Each signed-in person has one inbox covering every feature. It opens from an
 **Inbox** control in the header, on Home and on every feature page, next to the activity pill.
 The control shows the number of unread items; at zero it shows no number. The browser tab's
 title starts with the same count in brackets, such as "(3)", while it is above zero, so a person
@@ -28,8 +28,7 @@ when the person has unread items in that feature.
 
 ## What reaches the inbox
 
-An item reaches a person's inbox for these events, and only while the person is a member of the
-feature:
+An item reaches a person's inbox for these events:
 
 | Event | Who receives it | Raised by |
 | --- | --- | --- |
@@ -37,17 +36,15 @@ feature:
 | A reply in a comment thread they started or replied in, including a decision on their suggested edit | Each such participant | [06](section_06.md) |
 | A review request naming them | The named reviewer | [06](section_06.md) |
 | An answer (Approve or Request changes) to a review request they made | The owner who requested it | [06](section_06.md) |
-| An unrequested answer (Approve or Request changes) on a document of the feature | Every owner of the feature | [06](section_06.md#approve-and-request-changes) |
-| An invitation to a feature, or a change to their role | The invited person | [02](section_02.md#inviting-people) |
-| Their removal from a feature | The removed person | [02](section_02.md#changing-roles-and-removing-members) |
+| An unrequested answer (Approve or Request changes) on a document of the feature | Every owner of the feature; superowners who are not owners of it receive none, since they would otherwise get items from every feature; on a feature with no owners, every superowner receives it, since someone must hear of it and superowners run such features | [06](section_06.md#approve-and-request-changes) |
+| A role granted or changed on a feature, or a change to their superowner or owner level | The person; a grant to a group reaches no one | [02](section_02.md#granting-roles) |
 | A permission prompt in a turn they started, while they are not in the chat's room | The turn's starter | [05](section_05.md) |
 
 Rules for those events:
 
 - A person's own actions never reach their own inbox.
-- A mention names a member of the feature. The composer's mention list offers only members; a
-  name that is not a member is not turned into a mention, and the composer says "<name> is not a
-  member of this feature." `@claude` addresses Claude and reaches no inbox. There are no role
+- A mention names a person known to the planner. The composer's mention list offers everyone who
+  has signed in; a name that matches nobody is not turned into a mention. `@claude` addresses Claude and reaches no inbox. There are no role
   mentions: `@editors` or `@owners` is plain text and reaches no one, so every mention names one
   person.
 - Mentioning a viewer is allowed, to direct their attention: they receive the item and can read
@@ -56,9 +53,6 @@ Rules for those events:
   room, editors and owners in the room may answer it
   ([section 02](section_02.md#role-permissions)); they see it in the room itself. A starter who is
   in the room sees the prompt there and gets no inbox item.
-- A removal item names the feature only, not who removed the person, and links nowhere, since
-  the person can no longer open it. When the person loses membership, every other item from that
-  feature leaves their inbox.
 - Changes to documents, settling and new versions do not reach the inbox; they show in the
   version history ([section 07](section_07.md)) and in
   [What changed since you last looked](#what-changed-since-you-last-looked).
@@ -69,7 +63,7 @@ Rules for those events:
 ## What an item shows
 
 Each item shows the kind of event as a glyph and a word, who caused it (avatar and display name,
-or Claude; a removal item shows no one), the feature, the place (document and passage, or chat), an excerpt of at most 200
+or Claude), the feature, the place (document and passage, or chat), an excerpt of at most 200
 characters, and when it happened. Excerpts render as text, never as markup. Choosing an item
 opens the place itself: the comment thread with its passage in view, the chat scrolled to the
 message, the review panel, or the room holding the prompt, and marks the item read.
@@ -115,16 +109,17 @@ kept per person by the planner, never per browser. Its baseline for each documen
 the person last saw ([section 07](section_07.md)), so the same list shows on every machine and
 browser they sign in from, and a cleared browser or a new laptop loses nothing. Opening a
 document's diff marks that document seen for the person everywhere; **Mark all seen** moves every
-document of the feature to its current version. The list covers only the features the person
-belongs to. Feat-planner's limits tied to the browser (local storage, port, the checkpoint commit
-fallback) do not apply in hosted mode; comparing with a git ref stays as it is. A person who
-joins a feature starts with every document seen as of the moment they joined. Hosted identity
+document of the feature to its current version. The list covers the features the person
+may open, which in hosted mode is every feature. Feat-planner's limits tied to the browser (local storage, port, the checkpoint commit
+fallback) do not apply in hosted mode; comparing with a git ref stays as it is. The first time a
+person opens a feature, every document in it counts as seen as of that moment, so a first visit
+does not flag the feature's whole past as new. Hosted identity
 makes the person the natural owner of what they have seen, and teammates switch machines.
 
 Solo mode keeps today's per-browser record.
 
 A feature has no activity feed, meaning no page listing new threads, settles, reviews and
-membership changes in order. A person catching up uses this list, the version history
+role changes in order. A person catching up uses this list, the version history
 ([section 07](section_07.md)) and the chats. The question is revisited once the first teams use
 the hosted planner.
 

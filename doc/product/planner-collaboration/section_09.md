@@ -62,10 +62,9 @@ mode's sandbox and write rules ([feat-planner section 12](../feat-planner/sectio
 session cannot read the account's credentials.
 
 A session reads the whole repository checkout, as in solo mode, including the documents of
-features the people in its chat do not belong to. This is intended: features are not secret
-from each other. Membership decides what the planner's screens show a person and what they may
-do in a feature ([section 02](section_02.md)); it is not a confidentiality boundary, and a member
-who asks Claude can have it quote any feature in the repository. Anyone with access to the
+every other feature. This is intended: features are not secret from each other, and every
+signed-in person reads every feature in the planner anyway. Roles decide what a person may do in
+a feature ([section 02](section_02.md)); they are not a confidentiality boundary. Anyone with access to the
 repository itself reads every feature too.
 
 Every person's turns run under that one account. The chat shows who started each turn
@@ -108,7 +107,7 @@ while the environment keeps its schedule; the version timeline treats every kind
 
 When `claude` is missing, not logged in, or the sandbox's prerequisites are missing, the planner
 runs without Claude: nobody can address Claude, and people can still read, edit, comment, review,
-settle and manage members according to their roles. Unlike solo mode's read-only mode, documents
+settle and grant roles according to their roles. Unlike solo mode's read-only mode, documents
 stay editable, because editing in a hosted planner does not depend on Claude. Every person sees a banner "Claude is not available on this planner. Contact
 your administrator." The banner names nobody, since the planner does not know who runs it; the
 operator log names what is missing and how to fix it.
@@ -159,7 +158,7 @@ back to the document and place they had open.
 At most the last 2 seconds of typing before the restart are lost. Everything else survives,
 unless the restart installs a loom upgrade that changes how a kind of record is kept
 ([Records and retention](#records-and-retention)):
-document text (it is in the files), memberships, chats and their messages, comments, suggested
+document text (it is in the files), superowner and owner levels and roles, chats and their messages, comments, suggested
 edits, review requests and approvals, versions and inbox items.
 
 A Claude turn running at the restart is shown in its chat as "interrupted by a restart", with
@@ -174,18 +173,18 @@ The planner keeps two kinds of things:
 
 - **Documents**, the Markdown files in the repository, with their history in git. The hosting
   environment decides how the repository itself is kept and backed up.
-- **Records**: memberships, chats, comments, suggested edits, reviews and approvals, version
+- **Records**: superowner and owner levels, roles, chats, comments, suggested edits, reviews and approvals, version
   attributions and inbox items. These live in the runtime directory the operator names in the
   configuration, outside the repository.
 
 The runtime directory must persist across restarts and redeploys (a persistent volume on
 container platforms); the planner refuses to start when it cannot write there. Losing it loses
-the feature's discussion and membership, never document text. The operator backs up the runtime
+the feature's discussion and roles, never document text. The operator backs up the runtime
 directory and the repository together; the planner offers no backup or export of its own in this
 feature.
 
 Claude sessions cannot change the records: no session writes to the runtime directory, so an
-agent cannot corrupt memberships, chats, comments, reviews or inbox items. Sessions also cannot
+agent cannot corrupt levels, roles, chats, comments, reviews or inbox items. Sessions also cannot
 read the runtime directory. What a turn needs from the records, such as its chat's earlier
 messages or the comments it was asked to address, the planner hands to it, and only from the
 feature the turn belongs to.
@@ -194,10 +193,12 @@ Records are kept as long as their feature exists. They are not trimmed by age, c
 
 Loom does not convert records from one version to the next. When an upgrade changes how one kind
 of record is kept, the planner starts that kind afresh at its next start and keeps every other
-kind: an upgrade that changes how chats are kept empties the chats and leaves memberships,
-comments and reviews as they were. Memberships are cleared only by an upgrade that changes
-memberships themselves; after one, features without members go to the default owner
-([section 02](section_02.md#creating-a-feature)). Before it clears anything, the planner saves a
+kind: an upgrade that changes how chats are kept empties the chats and leaves roles,
+comments and reviews as they were. Levels and roles are cleared only by an upgrade that changes
+them themselves; after one, the next person to sign in becomes superowner unless the
+"Superowners" setting names them, and features without owners are run by superowners
+([section 02](section_02.md#superowners-and-owners)). An operator who upgrades a
+running planner should set "Superowners" first; the operator log says so at that start. Before it clears anything, the planner saves a
 copy of all its records in the runtime directory, and the operator log names what was started
 afresh and where the copy is. Document text is never affected, and versions stay in git, though
 who contributed to them can be cleared.
@@ -213,9 +214,9 @@ it readable only by its own account and never serves it as files.
 
 Every request carries an identity the sign-in provider vouches for
 ([section 01](section_01.md#requests-without-an-identity)), and every action is checked against
-the person's role in that feature ([section 02](section_02.md)); nobody reaches a feature they
-do not belong to by guessing a link. A chat's Claude still reads every feature
-([Claude sessions](#claude-sessions)), since membership is not a confidentiality boundary. Planning sessions keep solo mode's sandbox and write rules,
+the person's role in that feature ([section 02](section_02.md)); nobody gains a role by guessing
+a link. A chat's Claude reads every feature ([Claude sessions](#claude-sessions)), as every
+signed-in person does. Planning sessions keep solo mode's sandbox and write rules,
 and can neither read nor write the planner's records ([Records and retention](#records-and-retention)).
 What a session writes into a chat is seen by every member who can read that chat, as in solo
 mode every viewer sees the chat.

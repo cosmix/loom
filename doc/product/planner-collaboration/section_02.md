@@ -1,6 +1,6 @@
 # 02 — Features, membership and roles
 
-Settled: b64f3007c959 stub 9e84cc38780e
+Settled: 616e71444a67 stub 9e84cc38780e
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -28,8 +28,9 @@ is everyone the planner knows.
 
 A standalone plan (one outside any feature) has no roles of its own. Everyone signed in sees the
 shelf of standalone plans and reads every plan there. Superowners and owners may do on every
-standalone plan everything an editor may do on a feature ([role permissions](#role-permissions)):
-edit, comment, start chats and address Claude; everyone else reads. A person who starts as a viewer
+standalone plan everything an owner may do on a feature ([role permissions](#role-permissions)),
+including Mark settled and Commit changes; everyone else reads. A standalone plan has
+no owner of its own, so the people allowed to create work also settle it. A person who starts as a viewer
 should not gain edit rights on any document just by signing in; owners already create work, so
 they also maintain the shared shelf.
 
@@ -61,6 +62,12 @@ The superowner and owner levels are listed in a **People** dialog, reached from 
 which every signed-in person can open: each person's avatar, display name, email (when the
 provider supplies one) and level. Superowners see the controls to raise and lower levels there.
 Every level change is kept as a record naming who made it and when, shown at the dialog's foot.
+The dialog lists everyone who has signed in, and superowners named in the "Superowners" setting
+who have not yet signed in. A level is given only to someone who has signed in at least once.
+A level is rare enough that the person can be asked to sign in first. A superowner
+who steps down chooses to stay an owner or to hold no level. Once the "Superowners" setting has
+been set, the first-sign-in rule stays off for that planner even if the setting is later removed,
+so emptying the setting never hands the planner to whoever signs in next.
 
 ## Roles
 
@@ -177,8 +184,10 @@ optional even when the provider reports them: teams are expected to start person
 nothing in the planner needs a group to work.
 
 A grant takes effect at once: the person's Home card for the feature shows the new role, and an
-item reaches their inbox ([section 08](section_08.md#what-reaches-the-inbox)). There is no accept
-step. A person who does not want a role can lower their own role to viewer.
+item reaches their inbox ([section 08](section_08.md#what-reaches-the-inbox)). A grant to a group
+raises no inbox items, since a group may hold hundreds of people. There is no accept
+step. A person who does not want a role can lower their own grant to viewer; a role they hold
+through a group stays until an owner changes the group's grant.
 
 The planner has no shareable link that grants access. Copying a feature's address is allowed and
 useful; it opens the feature for every signed-in person, with the role they hold. This replaces
