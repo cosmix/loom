@@ -1,6 +1,6 @@
 # 02 — Features, membership and roles
 
-Settled: 8f7831d4bbbb stub 4bae7da79494
+Settled: 928d5db80c87 stub 4bae7da79494
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -115,7 +115,8 @@ A person creates a feature the way they do today: "Start a conversation" on Home
 kickoff conversation, and the feature exists once the kickoff writes its vision
 ([feat-planner index](../feat-planner/index.md#the-screen)). The person who started that kickoff
 becomes the feature's owner and its only member. Nobody else sees the feature until an owner
-invites them.
+invites them. The name of a missing feature may be used again; the old feature's hidden records
+are then cleared ([deleting a feature](#deleting-a-feature)).
 
 Who may create features in hosted mode is decided by the sign-in provider. The operator may name
 a group or claim in the planner's "Feature creators" setting
@@ -252,6 +253,27 @@ A person sees only the features they belong to:
 - The planner refuses every read or change on a feature from a person who is not a member, and
   every change the person's role does not allow, whichever screen or address it comes from. Hiding
   a control is never the only guard (vision, Quality requirements: Security).
+
+## Deleting a feature
+
+The planner has no action that deletes a feature. A feature is its folders under `doc/`, and
+they leave the way any file does, through git: a commit that removes them, a rename, or the
+operator checking out a branch without them. The planner cannot tell these apart, so a feature
+whose folders are gone is treated as missing, never as deleted, and losing a branch for a moment
+loses nothing:
+
+- While its folders are missing, the feature and everything recorded about it (its members,
+  chats, comments, reviews, who contributed to its versions and its inbox items) are hidden from
+  everyone, and every address in it answers like a feature that does not exist.
+- When the folders come back under the same name, through a branch switch, a revert or a merge,
+  the feature returns with its members and records as they were.
+- A missing feature's records are never deleted by age. They are cleared only when someone
+  creates a new feature in the planner under the same name: the new feature starts with its
+  creator as its only member and inherits nothing, so the old members cannot reach it through a
+  reused name. Folders that arrive through git under an old name are the old feature returning.
+- A feature renamed through git is a new feature under its new name: it arrives without members
+  and goes to the default owner ([creating a feature](#creating-a-feature)), while its records
+  stay hidden under the old name.
 
 ## Open questions
 
