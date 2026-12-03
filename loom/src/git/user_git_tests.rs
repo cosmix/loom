@@ -1,12 +1,12 @@
 //! `IndexBefore` against real repositories with the user's hooks and unusual index contents.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 
 use tempfile::TempDir;
 
 use super::*;
 use crate::test_git::TestRepo;
+use crate::test_support::write_executable;
 
 /// A repository whose hooks live in `hooks/` beside the work tree files.
 fn repo() -> TempDir {
@@ -35,8 +35,7 @@ fn git(root: &Path, args: &[&str]) -> Vec<u8> {
 
 fn hook(root: &Path, name: &str, script: &str) {
     let path = root.join("hooks").join(name);
-    fs::write(&path, script).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&path, script);
 }
 
 /// Read and reset the index around a pathspec commit of `a.md`.

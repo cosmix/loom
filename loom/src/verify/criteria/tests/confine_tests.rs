@@ -8,10 +8,8 @@ use std::time::Duration;
 use serial_test::serial;
 use tempfile::TempDir;
 
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-
 use crate::models::stage::CommandConfinement;
+use crate::test_support::write_executable;
 use crate::verify::criteria::confine::{plan_confinement, resolve_confinement, CommandSpec};
 use crate::verify::criteria::executor::run_spec_with_timeout;
 
@@ -149,14 +147,10 @@ fn confined_spawn_excludes_an_ambient_rustc_wrapper() {
         .tempdir_in(std::env::temp_dir())
         .unwrap();
     let wrapper = scratch.path().join("fake-rustc-wrapper");
-    std::fs::write(
+    write_executable(
         &wrapper,
         "#!/bin/sh\ntouch wrapper-sentinel\necho 'sccache: error: Operation not permitted (os error 1)' >&2\nexit 1\n",
-    )
-    .unwrap();
-    let mut permissions = std::fs::metadata(&wrapper).unwrap().permissions();
-    permissions.set_mode(0o755);
-    std::fs::set_permissions(&wrapper, permissions).unwrap();
+    );
 
     let original_wrapper = std::env::var_os("RUSTC_WRAPPER");
     std::env::set_var("RUSTC_WRAPPER", &wrapper);

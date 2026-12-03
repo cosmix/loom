@@ -2,11 +2,11 @@
 //! and its timeout summary names the test libtest reported still running.
 
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::test_support::write_executable;
 use crate::testrun::RunningTests;
 use crate::verify::criteria::{format_criterion_result, LiveOutput};
 
@@ -35,8 +35,7 @@ impl Write for Shared {
 fn a_hung_criterion_shows_its_output_while_it_runs_and_names_the_stuck_test() {
     let dir = tempfile::TempDir::new().unwrap();
     let cargo = dir.path().join("cargo");
-    std::fs::write(&cargo, FAKE_CARGO).unwrap();
-    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&cargo, FAKE_CARGO);
     let mut stage = Stage::new("hung".to_string(), None);
     stage.sandbox.command_confinement = Some(CommandConfinement::Inherit);
     let command = "./cargo test --all-targets".to_string();

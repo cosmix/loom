@@ -4,7 +4,6 @@
 //! `commit.gpgsign` is true, and relays `commit` as a control kind.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use loom::git::merge::commit_merge;
@@ -16,6 +15,7 @@ use tempfile::TempDir;
 #[path = "test_support/mod.rs"]
 mod test_support;
 use test_support::git_repo::{git, TestRepo};
+use test_support::write_executable;
 
 const BRANCH: &str = "refs/heads/loom/s1";
 
@@ -23,11 +23,6 @@ fn write(root: &Path, path: &str, content: &str) {
     let path = root.join(path);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, content).unwrap();
-}
-
-fn write_executable(path: &Path, content: &str) {
-    fs::write(path, content).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 /// A repository with one commit on `main`, checked out on `loom/s1`. Every

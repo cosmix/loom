@@ -1,13 +1,12 @@
 //! Integration tests for the read-guard PreToolUse hook.
 
-use super::helpers::{clear_relay_env, run_hook_process};
+use super::helpers::{clear_relay_env, run_hook_process, test_support::write_executable};
 use loom::fs::permissions::constants::{
     HOOK_COMMON, HOOK_READ_DISCIPLINE, HOOK_READ_GUARD, HOOK_READ_LEDGER,
 };
 use loom::process::sandbox_probe::{process_tree_visible, skip_unless};
 use serde_json::{json, Value};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
@@ -20,57 +19,52 @@ struct HookOutput {
     stderr: String,
 }
 
-fn write_exec(path: &Path, content: &str) {
-    fs::write(path, content).expect("write file");
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
-}
-
 fn setup_hook() -> (TempDir, PathBuf) {
     let temp = TempDir::new().expect("create temp dir");
-    write_exec(
+    write_executable(
         &temp.path().join("_bounded.sh"),
         loom::fs::permissions::constants::HOOK_BOUNDED,
     );
-    write_exec(&temp.path().join("_common.sh"), HOOK_COMMON);
-    write_exec(
+    write_executable(&temp.path().join("_common.sh"), HOOK_COMMON);
+    write_executable(
         &temp.path().join("_parser.sh"),
         loom::fs::permissions::constants::HOOK_PARSER,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_parser_expand.sh"),
         loom::fs::permissions::constants::HOOK_PARSER_EXPAND,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_parser_scan.sh"),
         loom::fs::permissions::constants::HOOK_PARSER_SCAN,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_identity.sh"),
         loom::fs::permissions::constants::HOOK_IDENTITY,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_stage_lookup.sh"),
         loom::fs::permissions::constants::HOOK_STAGE_LOOKUP,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_containment.sh"),
         loom::fs::permissions::constants::HOOK_CONTAINMENT,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_heartbeat.sh"),
         loom::fs::permissions::constants::HOOK_HEARTBEAT,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_spawn_policy.sh"),
         loom::fs::permissions::constants::HOOK_SPAWN_POLICY,
     );
-    write_exec(
+    write_executable(
         &temp.path().join("_read_discipline.sh"),
         HOOK_READ_DISCIPLINE,
     );
-    write_exec(&temp.path().join("_read_ledger.sh"), HOOK_READ_LEDGER);
+    write_executable(&temp.path().join("_read_ledger.sh"), HOOK_READ_LEDGER);
     let hook_path = temp.path().join("read-guard.sh");
-    write_exec(&hook_path, HOOK_READ_GUARD);
+    write_executable(&hook_path, HOOK_READ_GUARD);
     (temp, hook_path)
 }
 
@@ -84,7 +78,7 @@ fn write_loom_stub(dir: &Path, body: &str) {
     let script = format!(
         "#!/usr/bin/env bash\ncat <<'EOF'\n{body}\nEOF\necho 'warning: {STUB_STDERR_WARNING} (stub)' >&2\n"
     );
-    write_exec(&dir.join("loom"), &script);
+    write_executable(&dir.join("loom"), &script);
 }
 
 fn covered_stub_dir(root: &Path) -> PathBuf {

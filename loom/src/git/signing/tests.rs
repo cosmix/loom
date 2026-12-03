@@ -2,12 +2,12 @@
 
 use super::*;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use tempfile::TempDir;
 
 use crate::git::merge::commit_merge;
 use crate::test_git::TestRepo;
+use crate::test_support::write_executable;
 
 pub(crate) use crate::test_git::git as git_in;
 
@@ -56,8 +56,7 @@ pub(crate) fn fake_signer(repo: &Path, fail: bool) -> PathBuf {
         "#!/bin/sh\ncat >/dev/null\nprintf '%s GNUPGHOME=%s\\n' \"$*\" \"$GNUPGHOME\" >> '{}'\n{outcome}",
         log.display()
     );
-    fs::write(&script, body).unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&script, &body);
     git_in(repo, &["config", "gpg.format", "openpgp"]);
     git_in(repo, &["config", "gpg.program", script.to_str().unwrap()]);
     git_in(repo, &["config", "commit.gpgsign", "true"]);

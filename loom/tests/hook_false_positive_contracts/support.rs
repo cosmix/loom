@@ -104,11 +104,6 @@ fn temp_dir_no_claude() -> TempDir {
         .expect("create temporary root")
 }
 
-pub fn write_exec(path: &Path, content: &str) {
-    fs::write(path, content).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod executable");
-}
-
 /// Write `stages/01-<stage_id>.md` declaring a running standard stage.
 pub fn write_standard_stage(work_dir: &Path, stage_id: &str) {
     let stages = work_dir.join("stages");
@@ -149,12 +144,12 @@ fn install_hooks(dir: &Path) {
 
 fn install_chain(dir: &Path) {
     fs::create_dir_all(dir).expect("create chain dir");
-    write_exec(
+    test_support::write_executable(
         &dir.join("claude-outer.sh"),
         "#!/usr/bin/env bash\nexport LOOM_MAIN_AGENT_PID=$$\nbash \"$@\"\n",
     );
     for name in ["claude-mid.sh", "claude-inner.sh"] {
-        write_exec(&dir.join(name), "#!/usr/bin/env bash\nbash \"$@\"\n");
+        test_support::write_executable(&dir.join(name), "#!/usr/bin/env bash\nbash \"$@\"\n");
     }
 }
 

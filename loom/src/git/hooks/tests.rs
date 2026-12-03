@@ -1,6 +1,7 @@
 //! Tests for pre-commit hook installation and chaining.
 
 use super::*;
+use crate::test_support::write_executable;
 use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 use tempfile::TempDir;
@@ -10,8 +11,7 @@ fn repo_with_hook(content: &str) -> (TempDir, std::path::PathBuf) {
     let hooks = repo.path().join(".git/hooks");
     fs::create_dir_all(&hooks).unwrap();
     let hook = hooks.join("pre-commit");
-    fs::write(&hook, content).unwrap();
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&hook, content);
     (repo, hook)
 }
 
@@ -163,12 +163,10 @@ fn loom_rejects_a_forbidden_staged_path_before_foreign_hook() {
         .unwrap();
     assert!(add.status.success());
     let hook = repo.path().join(".git/hooks/pre-commit");
-    fs::write(
+    write_executable(
         &hook,
         "#!/bin/sh\nprintf foreign > .git/foreign-ran\nexit 0\n",
-    )
-    .unwrap();
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     install_pre_commit_hook(repo.path()).unwrap();
     assert_eq!(invoke(repo.path(), &hook).status.code(), Some(1));
     assert!(!repo.path().join(".git/foreign-ran").exists());
@@ -307,8 +305,7 @@ fn a_symlinked_hook_with_an_old_section_is_not_written_through() {
     let (repo, hook) = repo_with_hook("");
     let target = repo.path().join("tracked-hook");
     let old = format!("#!/usr/bin/env bash\n{OLD_SECTION}\n");
-    fs::write(&target, &old).unwrap();
-    fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&target, &old);
     fs::remove_file(&hook).unwrap();
     std::os::unix::fs::symlink(&target, &hook).unwrap();
 

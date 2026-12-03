@@ -5,7 +5,6 @@
 //! `git add` and only unstages the new file after the refusal.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use super::commit_doc_changes;
@@ -58,8 +57,7 @@ fn a_refused_commit_leaves_the_staged_index_unchanged() {
     put(root, "src.txt", "staged elsewhere\n");
     git_checked(root, &["add", "--", "src.txt"]);
     let hook = root.join("hooks/pre-commit");
-    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    crate::test_support::write_executable(&hook, "#!/bin/sh\nexit 1\n");
     let before = staged_state(root);
     let head = git_text(root, &["rev-parse", "HEAD"]);
 

@@ -177,7 +177,7 @@ fn a_capped_markdown_outline_keeps_its_remainder_line() {
     let files = TempDir::new().expect("files dir");
     let stubs = TempDir::new().expect("stubs dir");
     let body = "-> Outline: stub\n  L1-L2\theading\t\t# One\n... 3 more headings\ncoverage: markdown headings";
-    write_exec(
+    write_executable(
         &stubs.path().join("loom"),
         &format!("#!/usr/bin/env bash\ncat <<'EOF'\n{body}\nEOF\n"),
     );
@@ -200,7 +200,7 @@ fn the_search_advice_quotes_a_path_with_a_space() {
     let (_hook_dir, hook) = setup_hook();
     let files = TempDir::new().expect("files dir");
     let stubs = TempDir::new().expect("stubs dir");
-    write_exec(&stubs.path().join("loom"), "#!/usr/bin/env bash\nexit 0\n");
+    write_executable(&stubs.path().join("loom"), "#!/usr/bin/env bash\nexit 0\n");
     let file = write_file_with_lines(files.path(), "my big.txt", 500);
 
     let session = Session::new();

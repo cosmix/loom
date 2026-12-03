@@ -3,7 +3,6 @@
 //! A fake `cargo` stands in for the test run and removes one ledger row in tighten mode.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
@@ -12,6 +11,7 @@ use tempfile::TempDir;
 #[path = "test_support/mod.rs"]
 mod test_support;
 use test_support::git_repo::{self, RepoBuilder};
+use test_support::write_executable;
 
 const LEDGER: &str = "loom/maintainability-baseline.txt";
 const TIGHTENED_ROW: &str = "function src/a.rs f 60";
@@ -34,11 +34,6 @@ struct Fixture {
     tmpdir: PathBuf,
 }
 
-fn write_exec(path: &Path, body: &str) {
-    fs::write(path, body).expect("write fake");
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod fake");
-}
-
 impl Fixture {
     fn new() -> Self {
         let temp = tempfile::tempdir().expect("create temporary root");
@@ -52,8 +47,8 @@ impl Fixture {
         for dir in [&repo, &bin, &home, &tmpdir] {
             fs::create_dir_all(dir).expect("create fixture dir");
         }
-        write_exec(&bin.join("cargo"), FAKE_CARGO);
-        write_exec(&bin.join("bunx"), FAKE_BUNX);
+        write_executable(&bin.join("cargo"), FAKE_CARGO);
+        write_executable(&bin.join("bunx"), FAKE_BUNX);
         let fx = Fixture {
             _temp: temp,
             repo,

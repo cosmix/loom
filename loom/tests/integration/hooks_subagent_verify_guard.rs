@@ -33,10 +33,11 @@
 
 use loom::process::sandbox_probe::{process_tree_visible, skip_unless};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
+
+use super::helpers::test_support::write_executable;
 
 /// Keep fixture writes under the runner's temporary root while rejecting a
 /// path that would make every simulated ancestor look Claude-named.
@@ -56,13 +57,6 @@ fn temp_dir_no_claude() -> TempDir {
         .prefix("subagent-verify-guard-test-")
         .tempdir_in(&base)
         .expect("create temp dir")
-}
-
-fn write_exec(path: &Path, content: &str) {
-    fs::write(path, content).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
-    let mut perms = fs::metadata(path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(path, perms).unwrap();
 }
 
 /// Write into `dir` the shim that runs the subagent-verify-guard.
@@ -92,11 +86,11 @@ fn run_hook_in_tree(
     let hook_display = hook_path.display();
 
     if subagent {
-        write_exec(
+        write_executable(
             &dir.join("claude-inner.sh"),
             &format!("#!/usr/bin/env bash\nbash \"{hook_display}\"\n"),
         );
-        write_exec(
+        write_executable(
             &dir.join("claude-mid.sh"),
             &format!(
                 "#!/usr/bin/env bash\nbash \"{}\"\n",
@@ -104,13 +98,13 @@ fn run_hook_in_tree(
             ),
         );
     } else {
-        write_exec(
+        write_executable(
             &dir.join("claude-mid.sh"),
             &format!("#!/usr/bin/env bash\nbash \"{hook_display}\"\n"),
         );
     }
 
-    write_exec(
+    write_executable(
         &dir.join("claude-outer.sh"),
         &format!(
             "#!/usr/bin/env bash\nexport LOOM_MAIN_AGENT_PID=$$\nbash \"{}\"\n",

@@ -4,31 +4,7 @@
 use std::fs;
 use tempfile::TempDir;
 
-use super::helpers::loom_cmd;
-
-/// A minimal valid plan (standard stage with acceptance, no artifacts).
-fn minimal_valid_plan(name: &str) -> String {
-    format!(
-        r#"# {name}
-
-<!-- loom METADATA -->
-
-```yaml
-loom:
-  version: 1
-  stages:
-    - id: stage-one
-      name: "Stage One"
-      stage_type: standard
-      working_dir: "."
-      acceptance:
-        - "true"
-```
-
-<!-- END loom METADATA -->
-"#
-    )
-}
+use super::helpers::{loom_cmd, minimal_valid_plan};
 
 /// Runs `loom plan verify --json` with a far-future release on record and
 /// returns `(stdout, stderr)`. `loom_cmd()`'s shared scratch `LOOM_HOME` opts
