@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: 9fdad19b0dbc stub c82c00632c35
+Settled: 318ddd7893a5 stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -99,7 +99,7 @@ through `loom config`:
 | Sign-out URL | `--sign-out-url`. The provider's sign-out address, behind "Sign out" in the person menu. Optional except with Authelia; otherwise it defaults to the provider kind's standard address ([Requests without an identity](#requests-without-an-identity)). |
 | Repository | The checkout the planner works in ([section 09](section_09.md#the-repository)). |
 | Runtime directory | Where the planner keeps its records between restarts ([section 09](section_09.md#records-and-retention)). |
-| Superowners | Optional. The stable identifiers or emails of the planner's superowners ([section 02](section_02.md#superowners-and-owners)). When set, these people are superowners and the first person to sign in is not raised; when unset, the first person to sign in to a newly installed planner becomes its superowner. The operator restores superowners by changing this setting and restarting. |
+| Superowners | Optional. The stable identifiers or emails (stable identifiers only with Entra application proxy, [Sign-in providers](#sign-in-providers)) of the planner's superowners ([section 02](section_02.md#superowners-and-owners)). When set, these people are superowners and the first person to sign in is not raised; when unset, the first person to sign in to a newly installed planner becomes its superowner. The operator restores superowners by changing this setting and restarting. |
 | Version pause | Optional, 45 seconds by default. How long nobody may edit a document before the planner makes a version of it ([section 07](section_07.md#when-a-version-is-made)). |
 | Inbox read-item period | Optional, 30 days by default. How long a read inbox item stays listed before it leaves the inbox ([section 08](section_08.md#read-unread-and-how-long-items-stay)). |
 | Claude turns at once | Optional, 4 by default. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
@@ -161,6 +161,17 @@ A provider vouches for a person in one of two ways, and the operator names which
   --trusted-proxy to the proxy's address to prevent this." A request that carries any of the
   configured identity headers more than once is treated as not signed in, so a client's copy of a
   header cannot ride beside the proxy's.
+
+  With Microsoft Entra application proxy two stricter rules apply. The proxy is relied on to
+  replace any header it injects that the browser also sent, as every such proxy does, though
+  Microsoft does not document it; but it can replace only the headers the Entra administrator
+  configured, and it can be bypassed. The planner refuses to start
+  without `--trusted-proxy`. And the email it receives is shown but never identifies anyone:
+  "Superowners" entries, grants and grants to people who have not yet signed in match the Entra
+  object id only, so an email header the Entra administrator left unconfigured cannot make anyone
+  a superowner or give them a role. The operator guide lists every header to configure in Entra
+  and a check, run once on each new deployment, that forged headers sent through the public URL
+  are ignored.
 
 For either way the operator names which field carries the person's stable identifier, and
 optionally which carry the display name, email, avatar and groups.
