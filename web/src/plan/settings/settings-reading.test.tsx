@@ -3,7 +3,6 @@ import { createStore } from "jotai";
 import { describe, expect, it } from "vitest";
 
 import {
-  autoRebuildAtom,
   READING_FACES,
   READING_SIZES,
   readingFaceAtom,
@@ -132,21 +131,18 @@ describe("planner reading settings", () => {
     expect(figure.compareDocumentPosition(face) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
-  it.each([
-    ["Reading", "Show source marks after sentences", sourceMarksAtom],
-    ["Summaries", "Rebuild summaries automatically", autoRebuildAtom],
-  ] as const)("on %s, toggles %s in the provided store", (pane, label, preference) => {
+  it("toggles source marks in the provided store", () => {
     const store = createStore();
-    store.set(preference, true);
-    renderPane(pane, store);
-    const toggle = screen.getByRole("switch", { name: label });
+    store.set(sourceMarksAtom, true);
+    renderPane("Reading", store);
+    const toggle = screen.getByRole("switch", { name: "Show source marks after sentences" });
 
     fireEvent.click(toggle);
 
-    expect(store.get(preference)).toBe(false);
+    expect(store.get(sourceMarksAtom)).toBe(false);
     expect(toggle).toHaveProperty("checked", false);
     fireEvent.click(toggle);
-    expect(store.get(preference)).toBe(true);
+    expect(store.get(sourceMarksAtom)).toBe(true);
     expect(toggle).toHaveProperty("checked", true);
   });
 });

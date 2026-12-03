@@ -50,4 +50,3 @@ export const readingSizeAtom = projectPref<ReadingSize>(
   z.union([z.literal(17), z.literal(19), z.literal(21)]),
 );
 export const sourceMarksAtom = projectPref("source-marks", true, z.boolean());
-export const autoRebuildAtom = projectPref("auto-rebuild-summaries", true, z.boolean());

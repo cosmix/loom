@@ -3,19 +3,14 @@ import { atom, type Atom, type PrimitiveAtom } from "jotai/vanilla";
 import { useCallback, useEffect, useRef } from "react";
 
 import { apiGet, apiPost } from "@/plan/api/client";
+import type { ServerInfo } from "@/plan/api/schema";
 import {
   summaryPanelSchema,
   type SummaryPanel,
   type SummaryQuestion,
 } from "@/plan/api/schema-summaries";
 import type { connectPlanSocket } from "@/plan/api/socket";
-import { autoRebuildAtom } from "@/plan/settings/preferences";
-import {
-  connectionEpochAtom,
-  isHolderAtom,
-  planSocketAtom,
-  serverInfoAtom,
-} from "@/plan/state/atoms";
+import { canAuthorAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 export type PanelLoad =
@@ -160,16 +155,49 @@ export function useSummaryActions(): SummaryActions {
   };
 }
 
-export function useAutoRebuildSync(): void {
-  const store = useStore();
-  const enabled = useAtomValue(autoRebuildAtom);
-  const isHolder = useAtomValue(isHolderAtom);
-  const readOnly = useAtomValue(serverInfoAtom)?.read_only.length !== 0;
-  // Later hellos bump the epoch even when holder and preference are unchanged.
-  const epoch = useAtomValue(connectionEpochAtom);
+const autoRebuildSaveAtom = atom<{
+  server: ServerInfo;
+  enabled: boolean;
+  saving: boolean;
+  error: string | null;
+} | null>(null);
 
-  useEffect(() => {
-    if (!isHolder || readOnly) return;
-    void postPanel(store, "/api/summaries/auto", { enabled });
-  }, [store, enabled, isHolder, readOnly, epoch]);
+const autoRebuildViewAtom = atom((get) => {
+  const server = get(serverInfoAtom);
+  const save = get(autoRebuildSaveAtom);
+  // Every hello replaces the server snapshot, even when the configured value is the same.
+  const current = save?.server === server ? save : null;
+  const hosted = server?.hosted != null;
+  const saving = save?.saving ?? false;
+  return {
+    server,
+    hosted,
+    saving,
+    disabled: server == null || hosted || saving || !get(canAuthorAtom),
+    enabled: current?.enabled ?? server?.summaries_auto ?? true,
+    error: current?.error ?? null,
+  };
+});
+
+export function useSummaryAutoRebuildSetting() {
+  const store = useStore();
+  const { hosted, saving, disabled, enabled, error } = useAtomValue(autoRebuildViewAtom);
+
+  async function toggle(): Promise<void> {
+    const current = store.get(autoRebuildViewAtom);
+    if (current.disabled || !current.server) return;
+
+    const { server, enabled: previousEnabled } = current;
+    const nextEnabled = !previousEnabled;
+    store.set(autoRebuildSaveAtom, { server, enabled: previousEnabled, saving: true, error: null });
+    const saveError = await postPanel(store, "/api/summaries/auto", { enabled: nextEnabled });
+    store.set(autoRebuildSaveAtom, {
+      server,
+      enabled: saveError === null ? nextEnabled : previousEnabled,
+      saving: false,
+      error: saveError,
+    });
+  }
+
+  return { hosted, saving, disabled, enabled, error, toggle };
 }

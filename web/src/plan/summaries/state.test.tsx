@@ -3,26 +3,15 @@ import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import helloFixture from "@/plan/api/fixtures/hello.json";
 import panelFixture from "@/plan/api/fixtures/summary-panel.json";
 import questionFixture from "@/plan/api/fixtures/summary-question.json";
-import { planMessageSchema } from "@/plan/api/schema";
 import { summaryPanelSchema, summaryQuestionSchema } from "@/plan/api/schema-summaries";
-import { autoRebuildAtom } from "@/plan/settings/preferences";
-import {
-  authoringAtom,
-  connectionEpochAtom,
-  planSocketAtom,
-  serverInfoAtom,
-  youAtom,
-} from "@/plan/state/atoms";
-import type { Store } from "@/state/store";
+import { planSocketAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import {
   summaryPanelAtom,
   summaryQuestionAtom,
-  useAutoRebuildSync,
   useSummaryActions,
   useSummaryFeed,
   type SummaryActions,
@@ -31,7 +20,6 @@ import {
 type Message = Record<string, unknown>;
 const noQuestion = summaryPanelSchema.parse({ ...panelFixture, question: null });
 const question = summaryQuestionSchema.parse(questionFixture);
-const hello = planMessageSchema.parse(helloFixture);
 let fake: ReturnType<typeof fakePlanSocket>;
 let held: Array<(response: Response) => void>;
 let actions: SummaryActions;
@@ -40,39 +28,6 @@ function Harness() {
   useSummaryFeed();
   actions = useSummaryActions();
   return null;
-}
-
-function AutoRebuildHarness() {
-  useAutoRebuildSync();
-  return null;
-}
-
-function showAutoSync() {
-  const store = createStore();
-  store.set(planSocketAtom, fake.socket);
-  render(
-    <Provider store={store}>
-      <AutoRebuildHarness />
-    </Provider>,
-  );
-  return store;
-}
-
-function deliverHello(store: Store, who: "holder" | "other" | "read_only" = "holder") {
-  if (hello.type !== "hello") throw new Error("Expected a hello fixture");
-  act(() => {
-    store.set(youAtom, hello.you);
-    store.set(serverInfoAtom, {
-      ...hello.server,
-      read_only: who === "read_only" ? hello.server.read_only : [],
-    });
-    store.set(authoringAtom, {
-      holder: {
-        ...hello.authoring.holder!,
-        public_id: who === "other" ? "other-browser" : hello.you.public_id,
-      },
-    });
-  });
 }
 
 function show() {
@@ -166,49 +121,4 @@ it("reports rebuild action errors without replacing the panel", async () => {
 
   expect(await actions.rebuild(["overview/demo/product"])).toBe("Failed to fetch");
   expect(store.get(summaryPanelAtom)).toEqual(noQuestion);
-});
-
-it("syncs the holder's auto-rebuild preference after hello and each toggle", async () => {
-  const store = showAutoSync();
-  expect(fetch).not.toHaveBeenCalled();
-
-  deliverHello(store);
-  await resolveHeld(noQuestion);
-  act(() => store.set(autoRebuildAtom, false));
-  await resolveHeld(noQuestion);
-  act(() => store.set(autoRebuildAtom, true));
-  await resolveHeld(noQuestion);
-
-  expect(vi.mocked(fetch).mock.calls).toEqual([
-    ["/api/summaries/auto", expect.objectContaining({ method: "POST", body: '{"enabled":true}' })],
-    ["/api/summaries/auto", expect.objectContaining({ method: "POST", body: '{"enabled":false}' })],
-    ["/api/summaries/auto", expect.objectContaining({ method: "POST", body: '{"enabled":true}' })],
-  ]);
-});
-
-it.each(["other", "read_only"] as const)("does not sync auto-rebuild for %s browsers", (who) => {
-  const store = showAutoSync();
-  deliverHello(store, who);
-
-  act(() => store.set(autoRebuildAtom, false));
-  act(() => store.set(autoRebuildAtom, true));
-
-  expect(fetch).not.toHaveBeenCalled();
-});
-
-it("resends the current auto-rebuild preference after a reconnect hello", async () => {
-  const store = showAutoSync();
-  deliverHello(store);
-  act(() => store.set(autoRebuildAtom, false));
-  await resolveHeld(noQuestion);
-  await resolveHeld(noQuestion);
-
-  act(() => store.set(connectionEpochAtom, (epoch) => epoch + 1));
-  await resolveHeld(noQuestion);
-
-  expect(fetch).toHaveBeenCalledTimes(3);
-  expect(fetch).toHaveBeenLastCalledWith(
-    "/api/summaries/auto",
-    expect.objectContaining({ method: "POST", body: '{"enabled":false}' }),
-  );
 });

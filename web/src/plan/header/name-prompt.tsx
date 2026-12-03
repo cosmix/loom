@@ -1,12 +1,12 @@
-import { useAtomValue } from "jotai/react";
+import { useAtomValue, useStore } from "jotai/react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
-import { planSocketAtom } from "@/plan/state/atoms";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 
 const NAME_KEY = "loom-plan-name";
 /** Matches the server's cap (`plan_server/presence.rs`); it truncates anything longer. */
-const MAX_NAME_CHARS = 32;
+export const MAX_NAME_CHARS = 32;
 
 export function readStoredName(): string | null {
   try {
@@ -27,17 +27,25 @@ function writeStoredName(name: string): void {
 /** Re-sends the stored name on every `hello`, so a reconnect keeps it. */
 export function useResendStoredName(): void {
   const socket = useAtomValue(planSocketAtom);
+  const store = useStore();
   useEffect(() => {
     if (!socket) return;
     return socket.subscribe("hello", () => {
+      // The socket sets server info before notifying hello subscribers.
+      if (store.get(serverInfoAtom)?.hosted) return;
       const name = readStoredName();
       if (name) socket.send({ type: "set_name", name });
     });
-  }, [socket]);
+  }, [socket, store]);
 }
 
 /** Inline field asking for a name until one is stored. */
 export function NamePrompt() {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
+  return hosted ? null : <SoloNamePrompt />;
+}
+
+function SoloNamePrompt() {
   const socket = useAtomValue(planSocketAtom);
   const [stored, setStored] = useState(readStoredName);
   const [draft, setDraft] = useState("");

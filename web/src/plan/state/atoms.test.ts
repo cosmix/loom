@@ -1,8 +1,17 @@
 import { createStore } from "jotai/vanilla";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { apiGet, initClient } from "@/plan/api/client";
 import helloJson from "@/plan/api/fixtures/hello.json";
-import { planMessageSchema, type ProjectChecklistView } from "@/plan/api/schema";
+import hostedServerJson from "@/plan/api/fixtures/server-info-hosted.json";
+import signedOutJson from "@/plan/api/fixtures/signed-out.json";
+import {
+  planMessageSchema,
+  serverInfoSchema,
+  youSchema,
+  type ProjectChecklistView,
+} from "@/plan/api/schema";
+import { connectPlanSocket } from "@/plan/api/socket";
 import {
   activeFeatureAtom,
   authorBlockReasonAtom,
@@ -18,10 +27,13 @@ import {
   movesAtom,
   projectAtom,
   serverInfoAtom,
+  signedOutAtom,
   standaloneAtom,
   stoppingAtom,
+  unauthorizedAtom,
   youAtom,
 } from "@/plan/state/atoms";
+import { FakeWebSocket } from "@/test/fake-web-socket";
 
 const message = planMessageSchema.parse(helloJson);
 if (message.type !== "hello") throw new Error("hello.json is not a hello frame");
@@ -49,6 +61,84 @@ it("derives the phase from connection state", () => {
   expect(store.get(connectionPhaseAtom)).toBe("connecting");
   store.set(connectionAtom, (current) => ({ ...current, phase: "open", everOpen: true }));
   expect(store.get(connectionPhaseAtom)).toBe("open");
+});
+
+describe("sign-out state", () => {
+  const deps = { WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket };
+  let connection: ReturnType<typeof connectPlanSocket> | undefined;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeWebSocket.reset();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(hostedServerJson))),
+    );
+  });
+
+  afterEach(() => {
+    connection?.dispose();
+    connection = undefined;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["not_signed_in", "signed_out"],
+    ["unauthorized", "unauthorized"],
+  ] as const)("sets the terminal state for an API refusal with %s", async (error, phase) => {
+    const store = createStore();
+    initClient(store);
+    connection = connectPlanSocket(store, deps);
+    await vi.advanceTimersByTimeAsync(0);
+    const socket = FakeWebSocket.last!;
+    socket.open();
+    socket.closeFromServer();
+    expect(store.get(connectionPhaseAtom)).toBe("reconnecting");
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error }), { status: 401 }),
+    );
+
+    await expect(apiGet("/api/me", youSchema)).resolves.toMatchObject({ status: 401, error });
+
+    expect(store.get(signedOutAtom)).toBe(phase === "signed_out");
+    expect(store.get(unauthorizedAtom)).toBe(phase === "unauthorized");
+    expect(store.get(connectionPhaseAtom)).toBe(phase);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("signs out on a probe refusal using the connection's store", async () => {
+    const store = createStore();
+    initClient(createStore());
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response('{"error":"not_signed_in"}', { status: 401 }),
+    );
+    connection = connectPlanSocket(store, deps);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(store.get(signedOutAtom)).toBe(true);
+    expect(store.get(unauthorizedAtom)).toBe(false);
+    expect(store.get(connectionPhaseAtom)).toBe("signed_out");
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("closes the live socket on a signed-out frame without reconnecting", async () => {
+    const store = createStore();
+    connection = connectPlanSocket(store, deps);
+    await vi.advanceTimersByTimeAsync(0);
+    const socket = FakeWebSocket.last!;
+    socket.open();
+    socket.receiveJson(signedOutJson);
+
+    expect(socket.closed).toBe(true);
+    expect(store.get(signedOutAtom)).toBe(true);
+    expect(store.get(connectionAtom)).toMatchObject({ phase: "signed_out", everOpen: true });
+    socket.closeFromServer();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
 });
 
 describe("project atoms", () => {
@@ -165,6 +255,23 @@ describe("authoring atoms", () => {
     store.set(stoppingAtom, true);
     expect(store.get(canAuthorAtom)).toBe(false);
     expect(store.get(authorBlockReasonAtom)).toBe("loom plan is stopping");
+  });
+
+  it("allows hosted authoring with Claude unavailable until the planner stops", () => {
+    const store = createStore();
+    const server = serverInfoSchema.parse(hostedServerJson);
+    store.set(serverInfoAtom, server);
+    expect(store.get(canAuthorAtom)).toBe(true);
+    expect(store.get(authorBlockReasonAtom)).toBeNull();
+
+    store.set(stoppingAtom, true);
+    expect(store.get(canAuthorAtom)).toBe(false);
+    expect(store.get(authorBlockReasonAtom)).toBe("The planner is restarting");
+
+    store.set(stoppingAtom, false);
+    store.set(serverInfoAtom, { ...server, stopping: true });
+    expect(store.get(canAuthorAtom)).toBe(false);
+    expect(store.get(authorBlockReasonAtom)).toBe("The planner is restarting");
   });
 
   it("waits for initial server and authoring state", () => {

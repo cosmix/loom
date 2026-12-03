@@ -4,9 +4,9 @@ import { useState } from "react";
 import { ThemeToggle } from "@/aurora-ui/theme/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { HelpButton, SettingsButton } from "@/plan/header/header-buttons";
+import { PersonMenu } from "@/plan/header/person-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { Presence } from "@/plan/header/presence";
-import { Share } from "@/plan/header/share";
 import { Tabs } from "@/plan/header/tabs";
 
 type OverflowActions = { onOpenSettings: () => void; onOpenHelp: () => void };
@@ -40,7 +40,7 @@ export function Overflow({ onOpenSettings, onOpenHelp }: OverflowActions) {
         <Tabs onSelect={() => setOpen(false)} />
         <div className="plan-overflow-row">
           <Presence />
-          <Share />
+          <PersonMenu onChangeNickname={() => setOpen(false)} />
           <ThemeToggle />
           <SettingsButton onClick={then(onOpenSettings)} />
           <HelpButton onClick={then(onOpenHelp)} />

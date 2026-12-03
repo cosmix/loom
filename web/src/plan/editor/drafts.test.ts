@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { serverInfoAtom } from "@/plan/state/atoms";
+import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { store } from "@/state/store";
 import { clearDrafts, findDrafts, loadDraft, saveDraft } from "./drafts";
 
@@ -15,6 +15,15 @@ function useProject(project_key: string) {
   });
 }
 
+function useHostedPerson(id: string) {
+  const server = store.get(serverInfoAtom)!;
+  store.set(serverInfoAtom, {
+    ...server,
+    hosted: { open: false, needs_nickname: false, may_create: true },
+  });
+  store.set(youAtom, { ...server.you, person: { id, display_name: "Ada" } });
+}
+
 beforeEach(() => {
   localStorage.clear();
   useProject("first");
@@ -24,9 +33,45 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
   store.set(serverInfoAtom, null);
+  store.set(youAtom, null);
 });
 
 describe("draft storage", () => {
+  it("test_keeps_the_solo_key_even_when_you_has_a_person", () => {
+    const solo = store.get(serverInfoAtom)!;
+    store.set(youAtom, { ...solo.you, person: { id: "ada", display_name: "Ada" } });
+    expect(saveDraft("doc/a.md", "h1", "solo text", "editor")).toBe("saved");
+    expect(localStorage.key(0)).toBe("loom-plan-draft:first:doc/a.md:h1:editor");
+    expect(loadDraft("doc/a.md", "h1")).toBe("solo text");
+  });
+
+  it("test_isolates_hosted_drafts_by_person_id_in_one_project", () => {
+    useHostedPerson("nick:one");
+    expect(saveDraft("doc/a.md", "h1", "private draft", "editor")).toBe("saved");
+    expect(localStorage.key(0)).toBe("loom-plan-draft:nick:one:first:doc/a.md:h1:editor");
+
+    useHostedPerson("nick:two");
+    expect(findDrafts("doc/a.md")).toEqual([]);
+    expect(saveDraft("doc/a.md", "h1", "other draft", "editor")).toBe("saved");
+    clearDrafts("doc/a.md", "editor");
+    expect(findDrafts("doc/a.md")).toEqual([]);
+
+    useHostedPerson("nick:one");
+    expect(loadDraft("doc/a.md", "h1")).toBe("private draft");
+  });
+
+  it("test_hides_solo_drafts_and_skips_writes_without_a_hosted_identity", () => {
+    expect(saveDraft("doc/a.md", "h1", "solo draft", "editor")).toBe("saved");
+    useHostedPerson("ada");
+    store.set(youAtom, null);
+    expect(loadDraft("doc/a.md", "h1")).toBeNull();
+    expect(saveDraft("doc/a.md", "h1", "hosted draft", "editor")).toBe("unavailable");
+    clearDrafts("doc/a.md", "editor");
+
+    useProject("first");
+    expect(loadDraft("doc/a.md", "h1")).toBe("solo draft");
+  });
+
   it("isolates projects, paths and hashes, lists newest first, and clears only the path", () => {
     const now = vi.spyOn(Date, "now");
     now.mockReturnValue(1);

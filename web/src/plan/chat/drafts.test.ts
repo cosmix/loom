@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import helloJson from "@/plan/api/fixtures/hello.json";
 import { planMessageSchema } from "@/plan/api/schema";
 import type { AttachmentDraft, FileDraft } from "@/plan/attachments/types";
-import { serverInfoAtom } from "@/plan/state/atoms";
+import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { draftAtom, mergeAttachments } from "./drafts";
 import { storageFullAtom, storageKey } from "./storage";
 
@@ -98,6 +98,37 @@ it("preserves draft text and both attachment variants across a remount", () => {
   expect(JSON.parse(localStorage.getItem(storageKey("draft-remount", "draft"))!)).toEqual(
     savedDraft,
   );
+});
+
+it("isolates hosted composer text and attachments by person", () => {
+  const store = mountedStore();
+  store.set(serverInfoAtom, {
+    ...server,
+    hosted: { open: false, needs_nickname: false, may_create: true },
+  });
+  const signIn = (id: string) =>
+    store.set(youAtom, { ...server.you, person: { id, display_name: id } });
+  signIn("one");
+  store.set(draftAtom, savedDraft);
+  signIn("two");
+  expect(store.get(draftAtom)).toEqual(emptyDraft);
+  store.set(draftAtom, { text: "Other", attachments: [] });
+  signIn("one");
+  expect(store.get(draftAtom)).toEqual(savedDraft);
+  expect(localStorage.getItem(storageKey(`one:${server.project_key}`, "draft"))).toBe(
+    JSON.stringify(savedDraft),
+  );
+});
+
+it("keeps an unidentified hosted composer's draft in memory", () => {
+  const store = mountedStore();
+  store.set(serverInfoAtom, {
+    ...server,
+    hosted: { open: true, needs_nickname: true, may_create: true },
+  });
+  store.set(draftAtom, savedDraft);
+  expect(store.get(draftAtom)).toEqual(savedDraft);
+  expect(localStorage.length).toBe(0);
 });
 
 it("isolates drafts between projects", () => {

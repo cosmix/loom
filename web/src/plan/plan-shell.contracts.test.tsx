@@ -1,10 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { initClient } from "@/plan/api/client";
 import authoringFixture from "@/plan/api/fixtures/authoring.json";
 import checklistFixture from "@/plan/api/fixtures/checklist.json";
@@ -14,7 +13,6 @@ import helloFixture from "@/plan/api/fixtures/hello.json";
 import presenceFixture from "@/plan/api/fixtures/presence.json";
 import refusedFixture from "@/plan/api/fixtures/refused.json";
 import serverInfoFixture from "@/plan/api/fixtures/server-info.json";
-import shareFixture from "@/plan/api/fixtures/share.json";
 import {
   authoringViewSchema,
   clientMessageSchema,
@@ -22,10 +20,8 @@ import {
   presenceListSchema,
   refusedSchema,
   serverInfoSchema,
-  shareLinkSchema,
 } from "@/plan/api/schema";
 import { connectPlanSocket } from "@/plan/api/socket";
-import { Share } from "@/plan/header/share";
 import { PlanShell } from "@/plan/shell";
 import { unauthorizedAtom } from "@/plan/state/atoms";
 import { FakeWebSocket } from "@/test/fake-web-socket";
@@ -206,35 +202,6 @@ describe("plan shell contracts", () => {
     expect(resync).toHaveBeenCalledTimes(1);
   });
 
-  it("share popover fetches the link on every open", async () => {
-    const fetchMock = vi.fn<typeof fetch>(async (input) =>
-      requestPath(input) === "/api/share"
-        ? jsonResponse(shareFixture)
-        : jsonResponse(serverInfoFixture),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    store.set(unauthorizedAtom, false);
-    render(
-      <Provider store={store}>
-        <TooltipProvider>
-          <Share />
-        </TooltipProvider>
-      </Provider>,
-    );
-    const shareCalls = () =>
-      fetchMock.mock.calls.filter(([input]) => requestPath(input) === "/api/share");
-    const trigger = screen.getByRole("button", { name: /^share/i });
-    expect(shareCalls()).toHaveLength(0);
-    fireEvent.click(trigger);
-    expect(await screen.findByText(shareFixture.url)).toBeTruthy();
-    expect(shareCalls()).toHaveLength(1);
-    fireEvent.click(trigger);
-    await waitFor(() => expect(screen.queryByText(shareFixture.url)).toBeNull());
-    fireEvent.click(trigger);
-    await waitFor(() => expect(shareCalls()).toHaveLength(2));
-    expect(await screen.findByText(shareFixture.url)).toBeTruthy();
-  });
-
   it("plan schema parses every wire fixture", () => {
     const cases = [
       { name: "hello", schema: planMessageSchema, fixture: helloFixture },
@@ -242,7 +209,6 @@ describe("plan shell contracts", () => {
       { name: "presence", schema: presenceListSchema, fixture: presenceFixture },
       { name: "authoring", schema: authoringViewSchema, fixture: authoringFixture },
       { name: "checklist", schema: planMessageSchema, fixture: checklistFixture },
-      { name: "share", schema: shareLinkSchema, fixture: shareFixture },
       { name: "refused", schema: refusedSchema, fixture: refusedFixture },
       { name: "client-set-name", schema: clientMessageSchema, fixture: clientSetNameFixture },
       { name: "client-reading", schema: clientMessageSchema, fixture: clientReadingFixture },

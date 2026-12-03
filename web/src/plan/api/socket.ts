@@ -18,15 +18,17 @@ import {
   presenceAtom,
   projectAtom,
   serverInfoAtom,
+  signedOutAtom,
   stoppingAtom,
   unauthorizedAtom,
   youAtom,
+  type ConnectionPhase,
 } from "@/plan/state/atoms";
 import { commandsFrameAtom, commandsResyncAtom } from "@/plan/state/commands-atom";
 import type { Store } from "@/state/store";
 
 type PlanMessageType = PlanMessage["type"];
-type Phase = "connecting" | "open" | "reconnecting" | "unauthorized";
+type Phase = ConnectionPhase;
 type HelloMessage = Extract<PlanMessage, { type: "hello" }>;
 type SocketDeps = {
   WebSocketImpl?: typeof WebSocket;
@@ -65,10 +67,21 @@ class PlanSocketConnection {
   }
 
   start(): void {
+    const onAuthChange = () => {
+      if (this.store.get(signedOutAtom)) this.stopForAuth("signed_out");
+      else if (this.store.get(unauthorizedAtom)) this.stopForAuth("unauthorized");
+    };
+    const stopUnauthorized = this.store.sub(unauthorizedAtom, onAuthChange);
+    const stopSignedOut = this.store.sub(signedOutAtom, onAuthChange);
+    this.stopAuth = () => {
+      stopUnauthorized();
+      stopSignedOut();
+    };
+    if (this.store.get(signedOutAtom)) {
+      this.stopForAuth("signed_out");
+      return;
+    }
     this.setPhase("connecting");
-    this.stopAuth = this.store.sub(unauthorizedAtom, () => {
-      if (this.store.get(unauthorizedAtom)) this.unauthorized();
-    });
     void this.probe();
   }
 
@@ -111,8 +124,7 @@ class PlanSocketConnection {
     this.resyncHandlers.clear();
   }
 
-  // Any REST call answered 401 proves the token is gone; a reconnect would only be refused.
-  private unauthorized(): void {
+  private stopForAuth(phase: "unauthorized" | "signed_out"): void {
     this.stopped = true;
     if (this.timer !== undefined) {
       this.cancel(this.timer);
@@ -121,7 +133,7 @@ class PlanSocketConnection {
     const current = this.socket;
     this.socket = undefined;
     current?.close();
-    this.setPhase("unauthorized");
+    this.setPhase(phase);
   }
 
   // Clearing `socket` first makes the retired socket's handlers ignore its close event.
@@ -221,6 +233,9 @@ class PlanSocketConnection {
       case "server_stopping":
         this.store.set(stoppingAtom, true);
         break;
+      case "signed_out":
+        this.store.set(signedOutAtom, true);
+        break;
       case "refused":
         break;
     }
@@ -271,12 +286,16 @@ class PlanSocketConnection {
   }
 
   private async probe(): Promise<void> {
+    if (this.stopped) return;
     const result = await apiGet("/api/server", serverInfoSchema);
     if (this.stopped) return;
     if (!result.ok) {
       if (result.status === 401) {
-        this.store.set(unauthorizedAtom, true);
-        this.setPhase("unauthorized");
+        const signedOut = result.error === "not_signed_in";
+        const authAtom = signedOut ? signedOutAtom : unauthorizedAtom;
+        this.store.set(authAtom, true);
+        // The atom may already be set when a connection starts.
+        if (!this.stopped) this.stopForAuth(signedOut ? "signed_out" : "unauthorized");
       } else this.retry();
       return;
     }

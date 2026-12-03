@@ -3,6 +3,7 @@ import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import serverInfoFixture from "@/plan/api/fixtures/server-info.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { Banners } from "@/plan/header/banners";
@@ -75,6 +76,32 @@ describe("Banners", () => {
         /This server is plain HTTP\. Anyone who can see the traffic can read the link/,
       ),
     ).toBeTruthy();
+  });
+
+  it("test_shows_only_the_claude_message_on_a_hosted_remote_bind", () => {
+    renderBanners((store) =>
+      store.set(serverInfoAtom, serverInfoSchema.parse({ ...hostedInfoFixture, remote: true })),
+    );
+    const banner = screen.getByRole("status");
+    expect(banner.textContent?.trim()).toBe(hostedInfoFixture.read_only[0]!.message);
+    expect(screen.queryByText(/This server is plain HTTP/)).toBeNull();
+  });
+
+  it("test_warns_about_the_open_planner_without_a_dismiss_control", () => {
+    renderBanners((store) =>
+      store.set(
+        serverInfoAtom,
+        serverInfoSchema.parse({
+          ...hostedInfoFixture,
+          read_only: [],
+          hosted: { ...hostedInfoFixture.hosted, open: true },
+        }),
+      ),
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "Open planner: anyone with this address can join under any name.",
+    );
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("announces stopping", () => {

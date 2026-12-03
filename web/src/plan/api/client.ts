@@ -1,6 +1,6 @@
 import type { createStore } from "jotai";
 import { z } from "@/api/zod";
-import { unauthorizedAtom } from "@/plan/state/atoms";
+import { signedOutAtom, unauthorizedAtom } from "@/plan/state/atoms";
 
 export type ApiResult<T> =
   | { ok: true; value: T }
@@ -35,23 +35,26 @@ async function request<T>(
       message: error instanceof Error ? error.message : String(error),
     };
   }
-  if (response.status === 401) clientStore?.set(unauthorizedAtom, true);
   let body: unknown;
   try {
     body = await response.json();
   } catch {
     body = undefined;
   }
-  if (!response.ok && !resultStatuses.includes(response.status)) {
+  if (!response.ok) {
     const parsed = errorSchema.safeParse(body);
-    return {
-      ok: false,
-      status: response.status,
-      error: parsed.success ? parsed.data.error : "http_error",
-      message: parsed.success
-        ? (parsed.data.message ?? parsed.data.error)
-        : `HTTP ${response.status}`,
-    };
+    const error = parsed.success ? parsed.data.error : "http_error";
+    if (response.status === 401) {
+      clientStore?.set(error === "not_signed_in" ? signedOutAtom : unauthorizedAtom, true);
+    }
+    if (!resultStatuses.includes(response.status)) {
+      return {
+        ok: false,
+        status: response.status,
+        error,
+        message: parsed.success ? (parsed.data.message ?? error) : `HTTP ${response.status}`,
+      };
+    }
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) {

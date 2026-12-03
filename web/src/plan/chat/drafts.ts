@@ -3,7 +3,7 @@ import { atomWithStorage } from "jotai/utils";
 
 import { z } from "@/api/zod";
 import type { ChatAttachment } from "@/plan/attachments/types";
-import { serverInfoAtom } from "@/plan/state/atoms";
+import { draftProjectKeyAtom } from "@/plan/state/atoms";
 import { storageKey, validatedStorage } from "./storage";
 
 type Draft = { text: string; attachments: ChatAttachment[] };
@@ -90,7 +90,7 @@ function joined(stored: Draft, held: Draft): Draft {
 const keyedDraftAtom = (projectKey: string) => draftFor(storageKey(projectKey, "draft"));
 
 function currentDraft(get: <T>(target: Atom<T>) => T): Draft {
-  const key = get(serverInfoAtom)?.project_key;
+  const key = get(draftProjectKeyAtom);
   const held = get(unkeyedDraftAtom);
   return key == null ? held : joined(get(keyedDraftAtom(key)), held);
 }
@@ -102,7 +102,7 @@ function currentDraft(get: <T>(target: Atom<T>) => T): Draft {
 export const draftAtom = atom(
   (get) => currentDraft(get),
   (get, set, update: Draft | ((previous: Draft) => Draft)) => {
-    const key = get(serverInfoAtom)?.project_key;
+    const key = get(draftProjectKeyAtom);
     const next = typeof update === "function" ? update(currentDraft(get)) : update;
     if (key == null) {
       set(unkeyedDraftAtom, next);

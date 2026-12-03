@@ -9,8 +9,8 @@ import { Identity } from "@/plan/header/feature-switcher";
 import { HelpButton, SettingsButton } from "@/plan/header/header-buttons";
 import { useResendStoredName } from "@/plan/header/name-prompt";
 import { Overflow } from "@/plan/header/overflow";
+import { PersonMenu } from "@/plan/header/person-menu";
 import { Presence } from "@/plan/header/presence";
-import { Share } from "@/plan/header/share";
 import { Tabs } from "@/plan/header/tabs";
 
 import "./header.css";
@@ -35,7 +35,7 @@ function HeaderControls({
         <>
           <Tabs />
           <Presence />
-          <Share />
+          <PersonMenu />
           <ThemeToggle />
           <SettingsButton onClick={onOpenSettings} />
           <HelpButton onClick={onOpenHelp} />

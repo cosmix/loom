@@ -1,17 +1,20 @@
 import { CircleAlertIcon, InfoIcon } from "lucide-react";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { useId, type ReactElement } from "react";
 
 import { ThemePicker } from "@/components/theme-picker";
 import { useNow } from "@/components/hooks/use-now";
 import { Button } from "@/components/ui/button";
-import { Untrusted } from "@/plan/chat/visible-controls";
-import { panelLoadAtom, summaryReloadAtom } from "@/plan/summaries/state";
+import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
+import {
+  panelLoadAtom,
+  summaryReloadAtom,
+  useSummaryAutoRebuildSetting,
+} from "@/plan/summaries/state";
 import { SummaryPanel } from "@/plan/summaries/summary-panel";
 import { BusyText } from "@/plan/ui/busy-text";
 import { notificationStatus, useNotificationToggle } from "@/state/notifications";
 import { PlannerThemeSwatch } from "./planner-swatch";
-import { autoRebuildAtom } from "./preferences";
 import { PaneBlock, SettingsPane } from "./settings-pane";
 
 /** The switch: a native checkbox in the switch role, labelled and described by the row's ids. */
@@ -161,7 +164,15 @@ export function NotificationsPane(): ReactElement {
 export function SummariesPane(): ReactElement {
   const load = useAtomValue(panelLoadAtom);
   const { reload } = useAtomValue(summaryReloadAtom);
-  const [autoRebuild, setAutoRebuild] = useAtom(autoRebuildAtom);
+  const autoRebuild = useSummaryAutoRebuildSetting();
+  let reason: RowReason | undefined;
+  if (autoRebuild.hosted) {
+    reason = { text: "Set by your operator", kind: "info" };
+  } else if (autoRebuild.saving) {
+    reason = { text: "Saving", kind: "info" };
+  } else if (autoRebuild.error !== null) {
+    reason = { text: visibleControls(autoRebuild.error), kind: "warn" };
+  }
   const nowSecs = Math.floor(useNow() / 1000);
   return (
     <SettingsPane title="Summaries" hint="Rebuild token totals">
@@ -169,8 +180,10 @@ export function SummariesPane(): ReactElement {
         <ToggleRow
           title="Rebuild summaries automatically"
           subtitle="Up to 5 at a time; above that the app asks first"
-          checked={autoRebuild}
-          onChange={() => setAutoRebuild(!autoRebuild)}
+          checked={autoRebuild.enabled}
+          disabled={autoRebuild.disabled}
+          reason={reason}
+          onChange={() => void autoRebuild.toggle()}
         />
       </div>
       <div className="ps-block">

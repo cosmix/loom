@@ -13,9 +13,11 @@ import refused from "@/plan/api/fixtures/refused.json";
 import runOutput from "@/plan/api/fixtures/run-output.json";
 import runState from "@/plan/api/fixtures/run-state.json";
 import runStrip from "@/plan/api/fixtures/run-strip.json";
+import hostedServerInfo from "@/plan/api/fixtures/server-info-hosted.json";
 import serverInfo from "@/plan/api/fixtures/server-info.json";
 import sessionCommands from "@/plan/api/fixtures/session-commands.json";
-import share from "@/plan/api/fixtures/share.json";
+import signedOut from "@/plan/api/fixtures/signed-out.json";
+import hostedYou from "@/plan/api/fixtures/you-hosted.json";
 import {
   CLIENT_MESSAGE_TYPES,
   CURRENT_KINDS,
@@ -29,8 +31,8 @@ import {
   presenceListSchema,
   refusedSchema,
   serverInfoSchema,
-  shareLinkSchema,
   socketMessageSchema,
+  youSchema,
 } from "./schema";
 import { commandsViewSchema } from "./schema-session-commands";
 
@@ -63,12 +65,31 @@ describe("planning wire schemas", () => {
     ["presence", presenceListSchema, presence],
     ["refused", refusedSchema, refused],
     ["server info", serverInfoSchema, serverInfo],
-    ["share", shareLinkSchema, share],
+    ["hosted server info", serverInfoSchema, hostedServerInfo],
+    ["hosted you", youSchema, hostedYou],
+    ["signed out", planMessageSchema, signedOut],
   ] as const;
 
   it.each(fixtures)("parses %s and rejects extra fields", (_name, schema, fixture) => {
     expect(schema.safeParse(fixture).success).toBe(true);
     expect(schema.safeParse({ ...fixture, extra: true }).success).toBe(false);
+  });
+
+  it("preserves hosted settings and requires strict nested hosted views", () => {
+    expect(serverInfoSchema.parse(hostedServerInfo)).toEqual(hostedServerInfo);
+    expect(youSchema.parse(hostedYou)).toEqual(hostedYou);
+    expect(
+      serverInfoSchema.safeParse({
+        ...hostedServerInfo,
+        hosted: { ...hostedServerInfo.hosted, extra: true },
+      }).success,
+    ).toBe(false);
+    expect(
+      youSchema.safeParse({ ...hostedYou, person: { ...hostedYou.person, extra: true } }).success,
+    ).toBe(false);
+    expect(
+      serverInfoSchema.safeParse({ ...hostedServerInfo, summaries_auto: "false" }).success,
+    ).toBe(false);
   });
 
   it("rejects unknown message types and extra nested fields", () => {

@@ -14,7 +14,12 @@ import type { BackgroundFrame } from "@/plan/api/schema-background";
 import type { DraftTeamView, KickoffDraftView, KickoffView } from "@/plan/api/schema-kickoff";
 import type { connectPlanSocket } from "@/plan/api/socket";
 
-export type ConnectionPhase = "connecting" | "open" | "reconnecting" | "unauthorized";
+export type ConnectionPhase =
+  | "connecting"
+  | "open"
+  | "reconnecting"
+  | "unauthorized"
+  | "signed_out";
 export interface ConnectionState {
   phase: ConnectionPhase;
   lastMessageAt: number | null;
@@ -23,6 +28,13 @@ export interface ConnectionState {
 
 export const serverInfoAtom = atom<ServerInfo | null>(null);
 export const youAtom = atom<You | null>(null);
+export const draftProjectKeyAtom = atom((get) => {
+  const server = get(serverInfoAtom);
+  if (!server?.hosted) return server?.project_key;
+  const personId = get(youAtom)?.person?.id;
+  return personId && server.project_key ? `${personId}:${server.project_key}` : null;
+});
+
 export const projectAtom = atom<ProjectChecklistView | null>(null);
 // Keep the last feature screen selected across project updates.
 export const activeFeatureAtom = atom<string | null>(null);
@@ -62,6 +74,7 @@ export const connectionAtom = atom<ConnectionState>({
 });
 export const connectionPhaseAtom = atom((get) => get(connectionAtom).phase);
 export const unauthorizedAtom = atom(false);
+export const signedOutAtom = atom(false);
 export const stoppingAtom = atom(false);
 export const connectionEpochAtom = atom(0);
 export const planSocketAtom = atom<ReturnType<typeof connectPlanSocket> | null>(null);
@@ -72,10 +85,15 @@ export const isHolderAtom = atom((get) => {
   return holder != null && you != null && holder.public_id === you.public_id;
 });
 
+function hostedAuthorBlockReason(server: ServerInfo, stopping: boolean): string | null {
+  return server.stopping || stopping ? "The planner is restarting" : null;
+}
+
 export const canAuthorAtom = atom((get) => {
+  const server = get(serverInfoAtom);
+  if (server?.hosted != null) return hostedAuthorBlockReason(server, get(stoppingAtom)) === null;
   if (get(isHolderAtom)) return true;
   const authoring = get(authoringAtom);
-  const server = get(serverInfoAtom);
   return (
     authoring != null &&
     authoring.holder == null &&
@@ -86,9 +104,11 @@ export const canAuthorAtom = atom((get) => {
 });
 
 export const authorBlockReasonAtom = atom<string | null>((get) => {
+  const server = get(serverInfoAtom);
+  if (server?.hosted != null) return hostedAuthorBlockReason(server, get(stoppingAtom));
   if (get(canAuthorAtom)) return null;
   // The banner carries the message and the fix; a blocked control carries this one word.
-  if (get(serverInfoAtom)?.read_only.length) return "Read-only";
+  if (server?.read_only.length) return "Read-only";
   if (get(stoppingAtom)) return "loom plan is stopping";
   const holder = get(authoringAtom)?.holder;
   return holder ? `${holder.name} holds authoring` : null;
