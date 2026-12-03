@@ -44,6 +44,28 @@ numbers in briefs are advisory.
 - Subagent rules: you code and report; you do not stage, commit or run the full suite. Run your
   own module's tests only (a `--lib` module filter, a `--test` target, a vitest path).
 
+## Codex workers
+
+Nearly every worker in this plan runs on Codex (`gpt-6.2-astra` or `gpt-6.2-sol`; the plan's lane
+decision lists which). These rules bind a Codex worker and override any line above or in a brief
+that says otherwise:
+
+- Read this file and your brief from the absolute paths in your prompt. Never use `../` paths and
+  never `cd` into a brief directory.
+- Your prompt may name the part of the brief this job does, and may list names as they landed
+  (`interface-drift:` notes). Do only that part; a landed name wins over the brief's.
+- Compile only: `cargo build --manifest-path loom/Cargo.toml`, and for `web/` files
+  `cd web && node_modules/.bin/tsc -b --noEmit`. Run no tests, `oxfmt` or `oxlint`; the main
+  agent runs them after you return, and a brief's "passes" lines are its checks.
+- Leave room under the 400-line and 50-line limits: `cargo fmt` and `oxfmt` run after you and can
+  push a file or function over.
+- TypeScript: no parameter properties and no `enum` (the project builds with
+  `erasableSyntaxOnly`).
+- An integration-test submodule is declared with `#[path = "..."]`, never a bare `mod x;`.
+- Never wait for a file another worker creates; code against the interface pinned here.
+- Finish by reporting the files you changed, the assumptions you made and anything you could not
+  resolve.
+
 ## Consumed from plan 1 (`plan/hosted-foundation`)
 
 | Need | Name | Where |
