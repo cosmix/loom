@@ -8,7 +8,6 @@
 # refactor it back. New violations must be refactored or explicitly recorded.
 
 file src/fs/work_dir.rs 407
-file src/models/stage/methods.rs 492
 file src/models/stage/types.rs 566
 file src/orchestrator/signals/cache.rs 508
 file src/orchestrator/signals/format/sections.rs 526

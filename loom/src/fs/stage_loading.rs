@@ -1,25 +1,15 @@
 //! Shared utilities for loading stage definitions from .loom/work/stages/ files.
 //!
-//! On-disk `.loom/work/stages/*.md` files carry a full serialized
-//! [`Stage`] in their YAML frontmatter (written by
-//! `serialize_stage_to_markdown`), including runtime-only keys `StageDefinition`
-//! does not declare (`status`, `created_at`, `merged`, `fix_attempts`,
-//! `resolved_base`, `session`, `worktree`, …). `StageDefinition` is
-//! `#[serde(deny_unknown_fields)]`, so it cannot deserialize that frontmatter
-//! directly — we parse it as a `Stage` instead and project it down to a
-//! `StageDefinition` via `definition_from_stage`, the exact inverse of
-//! [`Stage::from_definition`](crate::models::stage::Stage::from_definition).
-//! `StageDefinition` keeps `deny_unknown_fields` for parsing *plan* YAML, where
-//! an unknown key is almost always a typo the plan author should see at
-//! `loom plan verify` time — that guarantee is untouched by this module. This
-//! is deliberately NOT a partial hand-rolled struct: an intermediate struct
-//! previously dropped `stage_type`, `auto_merge`, `sandbox`, `context_ceiling_tokens`,
-//! and `before_stage`/`after_stage` on every daemon restart (the loader prefers
-//! stage files over the plan).
+//! Stage file frontmatter includes runtime-only keys such as `status` and
+//! `worktree`. We parse it as a [`Stage`] before projecting it to
+//! [`StageDefinition`], whose `deny_unknown_fields` catches typos in plan YAML.
+//! Both conversion directions use `copy_shared_stage_fields` to preserve the
+//! fields common to the two types.
 
 use anyhow::{Context, Result};
 use std::path::Path;
 
+use crate::models::stage::shared_fields::copy_shared_stage_fields;
 use crate::models::stage::Stage;
 use crate::parser::frontmatter::parse_from_markdown;
 use crate::plan::schema::StageDefinition;
@@ -38,55 +28,18 @@ pub fn extract_stage_definition(content: &str) -> Result<StageDefinition> {
 
 /// Project a runtime [`Stage`] down to the plan-level fields
 /// [`StageDefinition`] carries.
-///
-/// This is the exact inverse of
-/// [`Stage::from_definition`](crate::models::stage::Stage::from_definition) —
-/// kept field-for-field in sync with it so the two cannot silently diverge as
-/// policy fields are added to either type.
 fn definition_from_stage(stage: &Stage) -> StageDefinition {
-    StageDefinition {
-        id: stage.id.clone(),
-        name: stage.name.clone(),
-        description: stage.description.clone(),
-        summary: stage.summary.clone(),
-        dependencies: stage.dependencies.clone(),
-        parallel_group: stage.parallel_group.clone(),
-        acceptance: stage.acceptance.clone(),
-        setup: stage.setup.clone(),
-        files: stage.files.clone(),
-        auto_merge: stage.auto_merge,
-        // `Stage::working_dir` is `Option<String>` (unset means "not yet
-        // resolved"); `StageDefinition::working_dir` is a required `String`
-        // that defaults to the worktree root when the plan omitted it.
-        working_dir: stage.working_dir.clone().unwrap_or_else(|| ".".to_string()),
-        // `Stage::stage_type` is resolved (non-optional) by `detect_stage_type`
-        // at `from_definition` time; wrap it back into the plan's `Option` so it
-        // reads as the plan author's explicit, final answer.
-        stage_type: Some(stage.stage_type),
-        artifacts: stage.artifacts.clone(),
-        wiring: stage.wiring.clone(),
-        wiring_tests: stage.wiring_tests.clone(),
-        dead_code_check: stage.dead_code_check.clone(),
-        before_stage: stage.before_stage.clone(),
-        after_stage: stage.after_stage.clone(),
-        context_ceiling_tokens: stage.context_ceiling_tokens,
-        plan_overview: stage.plan_overview,
-        sandbox: stage.sandbox.clone(),
-        execution_mode: stage.execution_mode,
-        bug_fix: stage.bug_fix,
-        regression_test: stage.regression_test.clone(),
-        model: stage.model.clone(),
-        reasoning_effort: stage.reasoning_effort.clone(),
-        code_review: stage.code_review.clone(),
-        ultracode: stage.ultracode,
-        implementers: stage.implementers.clone(),
-        subagent_timeout_secs: stage.subagent_timeout_secs,
-        skills: stage.skills.clone(),
-        contracts: stage.contracts.clone(),
-        harness: stage.harness.clone(),
-        reachable: stage.reachable.clone(),
-        consumer_deferred: stage.consumer_deferred.clone(),
-    }
+    let mut definition = StageDefinition::default();
+    copy_shared_stage_fields!(stage => definition);
+    // `Stage::working_dir` is `Option<String>` (unset means "not yet
+    // resolved"); `StageDefinition::working_dir` is a required `String`
+    // that defaults to the worktree root when the plan omitted it.
+    definition.working_dir = stage.working_dir.clone().unwrap_or_else(|| ".".to_string());
+    // `Stage::stage_type` is resolved (non-optional) by `detect_stage_type`
+    // at `from_definition` time; wrap it back into the plan's `Option` so it
+    // reads as the plan author's explicit, final answer.
+    definition.stage_type = Some(stage.stage_type);
+    definition
 }
 
 /// Load stage definitions from .loom/work/stages/ directory

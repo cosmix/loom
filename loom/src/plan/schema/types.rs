@@ -6,6 +6,7 @@ use super::types_v2::{
     deserialize_consumer_deferred, deserialize_reasoning_effort, deserialize_stage_model,
     ProvisionEntry,
 };
+use crate::models::stage::shared_fields::declares_goal_checks;
 
 /// Shared stage and sandbox types used by the plan schema.
 pub use crate::models::stage::{
@@ -319,12 +320,14 @@ impl StageDefinition {
 
     /// Check if this stage definition has any goal-backward verification checks defined.
     pub fn has_any_goal_checks(&self) -> bool {
-        !self.artifacts.is_empty()
-            || !self.wiring.is_empty()
-            || !self.wiring_tests.is_empty()
-            || self.dead_code_check.is_some()
-            || self.regression_test.is_some()
-            || !self.reachable.is_empty()
+        declares_goal_checks(
+            &self.artifacts,
+            &self.wiring,
+            &self.wiring_tests,
+            self.dead_code_check.as_ref(),
+            self.regression_test.as_ref(),
+            &self.reachable,
+        )
     }
 }
 
