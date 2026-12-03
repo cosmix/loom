@@ -1,6 +1,6 @@
 # 09 — Hosted operation
 
-Settled: 507d2c9207a3 stub da362ff74081
+Settled: 9d42a1d36819 stub da362ff74081
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -193,8 +193,10 @@ memberships themselves; after one, features without members go to the default ow
 copy of all its records in the runtime directory, and the operator log names what was started
 afresh and where the copy is. Document text is never affected, and versions stay in git, though
 who contributed to them can be cleared.
-When a feature is deleted ([section 02](section_02.md)), its records are deleted with it; its
-documents stay in git history.
+
+A feature whose folders are missing from the checkout keeps its records, hidden, until its
+folders return or a new feature takes its name
+([section 02](section_02.md#deleting-a-feature)); its documents stay in git history.
 
 The runtime directory holds identities, discussion and confidential plans: the planner creates
 it readable only by its own account and never serves it as files.
