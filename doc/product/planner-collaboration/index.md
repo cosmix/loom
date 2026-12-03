@@ -1,6 +1,6 @@
 # Planner Collaboration — Product Vision
 
-Settled: bd89e75376e1
+Settled: 61b09123e44d
 
 Teammates on their own machines plan a feature together in one hosted planner: they see each other,
 edit the same documents at once, talk to each other and to Claude in shared chats, and review and
@@ -129,7 +129,8 @@ A person's role is per feature: the same person can own one feature and only vie
 - **Recovery**: after a hosted planner restarts, people can work again within 1 minute,
   and at most the last 2 seconds of typing are lost.
 - **Retention**: chats, comments, reviews and approvals are kept for as long as the
-  feature exists.
+  feature exists, except that a loom upgrade that changes how one kind of record is kept starts
+  that kind afresh ([section 09](section_09.md#records-and-retention)).
 - **Security**: in hosted mode every request carries an identity the sign-in provider vouches
   for; nobody can act as someone else or reach a feature they do not belong to.
 
