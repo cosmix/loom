@@ -170,12 +170,13 @@ where a non-defaulted field breaks a running plan.
 
 ## A Main-Agent Smoke Command Must Not Unset `LOOM_MAIN_AGENT_PID`
 
-A stage signal's smoke/acceptance command, run directly by the main agent's own Bash tool (not
-inside `wiring_tests`), is blocked by `commit-filter` if it unsets `LOOM_MAIN_AGENT_PID` — that
-variable identifies the calling agent to the hook. `tests/integration/helpers.rs::RELAY_ENV_VARS_TO_CLEAR` is a template for scratch-repo smoke tests generally, but a plan author copying it into
-a main-agent command must drop that one variable (every other `RELAY_ENV_VARS_TO_CLEAR` entry is
-still safe to unset). `wiring_tests` entries run by `loom check` are a different execution path and
-are unaffected.
+A Bash command that unsets `LOOM_MAIN_AGENT_PID` (`unset` or `env -u`) is blocked by `commit-filter`
+(`isolation_bypass`, `hooks/guard/git/commit_filter/mod.rs`), whether the main agent or a subagent runs
+it: that variable is the subagent-detection gate. This covers stage smoke and acceptance commands and
+shell snippets prescribed in agent files, skills and briefs.
+`tests/integration/helpers.rs::RELAY_ENV_VARS_TO_CLEAR` is a template for scratch-repo smoke tests; a
+command copied from it drops that one variable (every other entry is safe to unset). `wiring_tests`
+entries run by `loom check` are a different execution path and are unaffected.
 
 ## A Substantial Plan-Structure Change Bumps `version`
 
@@ -192,3 +193,13 @@ A worker-table path that climbs out of `working_dir` (`../loom-hooks/x.sh`) alwa
 ## The Maintainability Ledger Criterion Is the Plain Test
 
 `loom/maintainability-baseline.txt` is exact in both directions (`loom/tests/maintainability/baseline.rs`, `validate`), and the pre-commit hook lowers stale or shrunk rows at commit (`LOOM_LEDGER_TIGHTEN=1`), so no stage owns the ledger and a plan carries no growth-only criterion. Every stage that touches ledgered code lists `cargo test --test maintainability` with its plain exit status; `! cargo test --test maintainability 2>&1 | rg -q "..."` raises the `NegatedSearch` warning and fails `--strict`. Two stages with no dependency between them cannot both list the ledger in `files:`; `loom plan verify` warns on the overlap. Mechanism and rules: [git-and-build-workflow](git-and-build-workflow.md#the-maintainability-ledger-the-commit-hook-lowers-rows-nothing-raises-them).
+
+## A Logic-Risk Stage Carries an `INVARIANTS:` Line
+
+A plan stage that changes a logic-risk area (list in `skills/loom-orchestration/references/logic-probe.md`)
+writes `INVARIANTS:` in its description, followed by the properties the change must preserve, one per
+sentence. The orchestrator passes the line to `loom-logic-prober` and to every reviewer; a supplied
+invariant is what makes the probe effective. Rule and template: `skills/loom-plan-writer/SKILL.md` and
+`references/plan-template.md`. An integration-verify description says "logic prober" and does not spell
+the agent type: the description is pasted into every reviewer brief, and the brief carrying the probe
+report must not name that type.

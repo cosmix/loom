@@ -10,7 +10,7 @@ Loom teaches a 2-level subagent hierarchy (main agent → coordinator subagents 
 
 - Nested subagents are supported since Claude Code 2.1.172 (changelog: "Sub-agents can now spawn their own sub-agents (up to 5 levels deep)"); confirmed on 2.1.175 (a subagent spawned a nested Explore agent, no flags needed). On older versions the Task tool is absent one level down; the coordinator does the work itself.
 - The platform allows 5 levels; **loom caps trees at 2 by policy** (auditable file-exclusivity, bounded cost/failure blast radius), enforced via the WORKER PREAMBLE prose, not code.
-- The `tools:` frontmatter in `agents/*.md` governs capability. NO agent type lists `Task`: `loom-software-engineer` and `loom-senior-software-engineer` are leaves. Rule 6 (`skills/loom-orchestration/SKILL.md`, "2-level cap") says a coordinator is spawned as `general-purpose` with an explicit `model` override, because an engineer agent type cannot fan out; the spawn guard denies every `general-purpose` spawn inside a gated stage session, so the instruction cannot be followed there ([code-quality-and-hook-debt](../concerns/code-quality-and-hook-debt.md)). When a change declares an agent a leaf, `rg -n 'coordinat|fan-out|spawn'` the WHOLE agent file: coordinator prose left anywhere in it contradicts its `tools:` line.
+- The `tools:` frontmatter in `agents/*.md` governs capability. `loom-advisor` is the one agent type whose `tools:` lists `Agent` (it spawns `Explore`, `agents/loom-advisor.md:4`); `loom-software-engineer`, `loom-senior-software-engineer` and `loom-logic-prober` are leaves. Rule 6 (`skills/loom-orchestration/SKILL.md`, "2-level cap") says a coordinator is spawned as `general-purpose` with an explicit `model` override, because an engineer agent type cannot fan out; the spawn guard denies every `general-purpose` spawn inside a gated stage session, so the instruction cannot be followed there ([code-quality-and-hook-debt](../concerns/code-quality-and-hook-debt.md)). When a change declares an agent a leaf, `rg -n 'coordinat|fan-out|spawn'` the WHOLE agent file: coordinator prose left anywhere in it contradicts its `tools:` line.
 - **Model-inheritance trap:** an untyped spawn defaults to the spawning session's model — on an `opus` session that silently makes every worker opus. Hence "spawn workers BY AGENT TYPE" on every surface. Inside a gated stage the spawn guard denies an untyped spawn; outside one it sets `model: sonnet` when the input names none ([hook-system.md](../architecture/hook-system.md#spawn-guard-untyped-spawns-loom-hooksspawn-guardsh)). [Mistake](../mistakes/plan-authoring.md).
 - **Ultracode licensing:** Claude Code's Workflow tool requires explicit opt-in; the documented trigger is the literal keyword `ultracode` in the session's prompt. Loom controls every spawned session's initial prompt, so `stage.ultracode` injects the keyword at spawn (`orchestrator/terminal/launch/prepare.rs::initial_prompt`, the `SessionType::Stage` arm).
 - **Ultracode fan-out is Claude-only.** The Workflow tool can only spawn Claude subagents — the codex lane (`gpt-6.1-terra` / `gpt-6.2-sol` / `gpt-6-luna`) is not addressable from a Workflow script. On a stage licensed for both `ultracode` and codex, codex-tier work goes through the stage's codex lane outside the Workflow (a `loom-codex-forwarder` Agent spawn on the Legacy lane, `loom subagents start --provider codex` from the main agent on the Native lane), never through the Workflow itself (the "## Ultracode Mode" block in `format/sections/semi_stable.rs` states this).
@@ -35,7 +35,7 @@ Loom teaches a 2-level subagent hierarchy (main agent → coordinator subagents 
 
 **Surface inventory:**
 
-1. `skills/loom-orchestration/SKILL.md` — the canonical home of the orchestrator doctrine beyond the template: Rule 4 commit timing, Rule 6 (shapes table, file-ownership table, coordinator/worker preambles, `2-level cap`, BLOCK-C waiting protocol), Rule 7 model allocation (BLOCK-B) and the plan-version-2 stages section (BLOCK-E). BLOCK-F (stage exits) is not in the skill; it lives in the three stable prefixes. Rule 5's subagent preamble text lives only in `CLAUDE.md.template` Rule 5 and `loom-hooks/_subagent-preamble.txt`, which `spawn-guard.sh` prepends to every typed spawn; the skill's coordinator and worker preambles open with it by reference. `CLAUDE.md.template` carries the hard stops and a body for every rule 1-19, 3b and 9b included (Rule 6's four binding bullets, Rule 12's four steps, Rule 14's bullets, Rule 7's agent table with the `loom-codex-forwarder` row and a one-paragraph allocation summary). `tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (20,388 bytes, `tests_size.rs:29`), and the skill at its own `ORCHESTRATION_SKILL_MAX_BYTES` (21,794, `tests_size.rs:73`); `tests_guidance_manifest.rs` is the relocation manifest that keeps every item moved out of either file findable in its new home
+1. `skills/loom-orchestration/SKILL.md` — the canonical home of the orchestrator doctrine beyond the template: Rule 4 commit timing, Rule 6 (shapes table, file-ownership table, coordinator/worker preambles, `2-level cap`, BLOCK-C waiting protocol), Rule 7 model allocation (BLOCK-B) and the plan-version-2 stages section (BLOCK-E). BLOCK-F (stage exits) is not in the skill; it lives in the three stable prefixes. Rule 5's subagent preamble text lives only in `CLAUDE.md.template` Rule 5 and `loom-hooks/_subagent-preamble.txt`, which `spawn-guard.sh` prepends to every typed spawn; the skill's coordinator and worker preambles open with it by reference. `CLAUDE.md.template` carries the hard stops and a body for every rule 1-19, 3b and 9b included (Rule 6's four binding bullets, Rule 12's four steps, Rule 14's bullets, Rule 7's agent table with the `loom-codex-forwarder` row and a one-paragraph allocation summary). `tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (20,500 bytes, `tests_size.rs:30`), and the skill at its own `ORCHESTRATION_SKILL_MAX_BYTES` (23,177, `tests_size.rs:74`); `tests_guidance_manifest.rs` is the relocation manifest that keeps every item moved out of either file findable in its new home
 2. `skills/loom-plan-writer/SKILL.md` — §4 criteria-keyed strategies block (1/2/2a/2b/3 — deliberately NOT a ranking), decision table `>~6 worker tasks?` column, HIERARCHICAL EXECUTION PLAN BLOCKS subsection, ULTRACODE STAGES subsection, §5 description requirements, Example 5 (flat-12 vs 3×4 honest cost comparison), the codex install/scope subsection
 3. `orchestrator/signals/cache.rs` + `cache/blocks.rs` — for the hierarchy, the stable prefixes carry only the `LOAD_ORCHESTRATION_SKILL` pointer (`cache/blocks.rs::LOAD_ORCHESTRATION_SKILL`) and the subagent ceiling block, and no hierarchy block. Its forward reference to the codex block must spell the section name WITHOUT `##` (see pinning tests)
 4. `orchestrator/signals/format/sections/semi_stable.rs` — the semi-stable section carries no delegation section (see [signal-generation.md](../architecture/signal-generation.md)); the gated "## Ultracode Mode" lives here and the gated "## Codex Implementers" (`format_codex_implementers_section`) in `format/codex.rs::format_codex_implementers_section`
@@ -141,3 +141,36 @@ which is how a misrouting is found ([mistake](../mistakes/plan-authoring.md)).
 
 A knowledge stage runs on its configured default (opus at medium effort unless overridden) and
 delegates its code spot-reads to sonnet; the two facts are easy to conflate.
+
+## Logic Prober (`loom-logic-prober`)
+
+`agents/loom-logic-prober.md` (opus, `effort: high`, tools exactly Read, Glob, Grep, Bash) proves the
+invariants of changed logic informally and runs at most 12 concrete probes against the steps it cannot
+prove. It writes only under `$LOOM_SCRATCH_DIR/probe/` (outside a stage `${TMPDIR:-/tmp}/loom-probe/`),
+plus the gitignored output of the project's build and test commands, and returns a `## Probe Report`
+(Confirmed, Unconfirmed, Discharged, Unexamined). It emits no `loom-review` block, so only
+`loom-code-reviewer` rounds are recorded; the reviewer stays read-only and files each confirmed probe
+as a finding unless the code refutes it. A fix worker given a finding with a concrete input confirms a
+failing regression test first.
+
+**When it runs:** once per stage, when the description carries an `INVARIANTS:` line or the change
+touches a logic-risk area (parsing and formats; state machines and lifecycle; trust and authorization;
+check-then-use; numeric width, boundary and unit rules; concurrency, retry and partial failure; a rule
+applied to a sibling case). Procedure: [review gate](../architecture/verification-v2-gates.md#logic-probe-step-0-of-the-review-loop).
+
+**It exists only in a reinstalled loom.** Agent files are embedded at build time (`CLAUDE_AGENTS`,
+`loom/build/assets.rs`) and written to `~/.claude/agents/` by `loom install-assets`; stage sandboxes
+deny writes there. A plan that adds an agent type cannot spawn it in the stage that writes it, and a
+later stage needs the operator to reinstall (`./dev-install.sh`) while that stage is held. The stage
+signal is likewise generated by the installed binary.
+
+**Adding a read-only agent type** also touches `KNOWN_AGENT_TYPES` (`commands/usage/sections/agents.rs`),
+`READ_ONLY_TYPES` (`commands/usage/sections/lifecycle_orientation.rs`), `TYPED_AGENTS`
+(`loom-hooks/spawn-guard.sh`), the embed assertion in `loom/src/assets/mod.rs` and
+`loom/tests/integration/install_assets.rs`.
+
+**No `CLAUDE.md.template` row.** Nobody picks the prober by tier (its frontmatter fixes it) and the
+template sits at its byte ceiling, with Rule 7 points pinned as `BLOCK_B`. The orchestration skill
+carries a step 0 pointer and the procedure lives in `skills/loom-orchestration/references/logic-probe.md`
+(skill `references/` directories ship with the skill); `ORCHESTRATION_SKILL_MAX_BYTES` equals the
+skill's size (23,177), so any addition to the skill needs a trim or a plan-authorized raise.
