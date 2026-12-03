@@ -12,7 +12,10 @@ import { FakeWebSocket } from "@/test/fake-web-socket";
 type Store = ReturnType<typeof createStore>;
 type Obj = Record<string, unknown>;
 
-/** The fixture's tasks: `a-run` running, `bshell01` running, `a-quiet` stalled, `a-done`, `bshell02` failed. */
+/**
+ * The fixture's tasks: `a-run` running, `bshell01` running, `a-quiet` stalled, `a-done`,
+ * `bshell02` failed, `t-writer` an idle teammate.
+ */
 export const TASKS = backgroundFixture.tasks;
 
 /**

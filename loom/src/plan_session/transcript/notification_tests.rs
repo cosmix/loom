@@ -163,3 +163,32 @@ fn a_launch_takes_its_calls_description_once() {
     assert_eq!(launch_label("Read", &input), None);
     assert_eq!(launch_label("Bash", &json!({"command": "ls"})), None);
 }
+
+#[test]
+fn a_teammate_spawn_result_launches_a_teammate_labelled_by_its_call() {
+    // The shape of an in-process teammate's spawn result (Claude Code 2.1.319 to 2.1.335).
+    let spawned = json!({"status": "teammate_spawned", "agentId": "awriter-1f2e",
+        "agent_id": "awriter-1f2e", "agent_type": "Explore", "name": "writer",
+        "teammate_id": "writer@session-1", "team_name": "session-1",
+        "tmux_pane_id": "in-process", "model": "sonnet"});
+    let found = evidence(&result("toolu_t", spawned)).unwrap();
+    let unlabelled = BackgroundEvidence::TeammateLaunch {
+        agent_id: "awriter-1f2e".to_owned(),
+        tool_use_id: Some("toolu_t".to_owned()),
+        label: None,
+        name: Some("writer".to_owned()),
+        agent_type: Some("Explore".to_owned()),
+    };
+    assert_eq!(found, unlabelled);
+    let labelled = found.labelled(|call| (call == "toolu_t").then(|| "Draft two".to_owned()));
+    assert!(
+        matches!(&labelled, BackgroundEvidence::TeammateLaunch { label: Some(label), .. }
+            if label == "Draft two"),
+        "{labelled:?}"
+    );
+    let bare = json!({"status": "teammate_spawned", "agent_id": "amate"});
+    assert!(matches!(
+        evidence(&result("toolu_u", bare)),
+        Some(BackgroundEvidence::TeammateLaunch { agent_id, name: None, .. }) if agent_id == "amate"
+    ));
+}

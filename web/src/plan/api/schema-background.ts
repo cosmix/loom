@@ -2,11 +2,13 @@ import { z } from "@/api/zod";
 
 const u64 = z.number().int().min(0);
 
-export const taskKindSchema = z.enum(["agent", "shell"]);
+export const taskKindSchema = z.enum(["agent", "teammate", "shell"]);
 export const taskStateSchema = z.enum([
   "running",
   "tool-wait",
   "stalled",
+  // A teammate between turns: alive, waiting for a message, neither at work nor ended.
+  "idle",
   "done",
   "failed",
   "stopped",

@@ -108,7 +108,8 @@ it("an idle kickoff that waits on background tasks shows the line and its list",
   // The list stands in the head, after the sub-line that would clip it.
   expect(list.parentElement).toBe(head);
   expect(list.closest(".kickoff-head__sub")).toBeNull();
-  expect(list.querySelectorAll("li").length).toBe(5);
+  // Four unended tasks or shells, the idle teammate, then the folded agent.
+  expect(list.querySelectorAll("li").length).toBe(6);
   expect(text(list.querySelector("li:last-child"))).toBe("1 earlier agent");
 });
 

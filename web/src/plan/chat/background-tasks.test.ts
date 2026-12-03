@@ -30,7 +30,7 @@ describe("chat background selectors", () => {
   it("holds the session's tasks and counts the unended ones", () => {
     const store = setup();
     store.set(backgroundAtom, frame);
-    expect(store.get(chatBackgroundAtom)).toHaveLength(5);
+    expect(store.get(chatBackgroundAtom)).toHaveLength(6);
     expect(store.get(unendedBackgroundCountAtom)).toBe(3);
   });
 
@@ -54,7 +54,9 @@ describe("chat background selectors", () => {
       true,
       true,
     ]);
-    expect(["done", "failed", "stopped"].map((s) => isUnended(s as never))).toEqual([
+    // An idle teammate waits for a message: the chat is not waiting on it.
+    expect(["idle", "done", "failed", "stopped"].map((s) => isUnended(s as never))).toEqual([
+      false,
       false,
       false,
       false,

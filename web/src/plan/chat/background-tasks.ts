@@ -8,7 +8,10 @@ import { sessionAtom } from "./model";
 
 const NONE: BackgroundTaskView[] = [];
 
-/** A task that can still produce work: `stalled` counts, since it may wake again. */
+/**
+ * A task at work or that may still be: `stalled` counts, since it may wake again. An `idle`
+ * teammate does not: it waits for a message, and the chat is not waiting on it.
+ */
 export function isUnended(state: TaskState): boolean {
   return state === "running" || state === "tool-wait" || state === "stalled";
 }

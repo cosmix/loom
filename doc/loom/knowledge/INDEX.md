@@ -45,8 +45,8 @@
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
 | [planner-web-shell](architecture/planner-web-shell.md) | Shell | 149 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
-| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 356 |
-| [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 148 |
+| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 358 |
+| [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 160 |
 | [planning-trace](architecture/planning-trace.md) |  | 145 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
 | [remote-control](architecture/remote-control.md) |  | 80 |

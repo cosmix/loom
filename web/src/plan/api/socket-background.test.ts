@@ -35,7 +35,7 @@ it("stores a background frame without its tag and clears it on the next hello", 
   socket.receiveJson(background);
   const { type: _type, ...frame } = background;
   expect(store.get(backgroundAtom)).toEqual(frame);
-  expect(store.get(backgroundAtom)?.tasks).toHaveLength(5);
+  expect(store.get(backgroundAtom)?.tasks).toHaveLength(6);
 
   socket.receiveJson(hello);
   expect(store.get(backgroundAtom)).toBeNull();

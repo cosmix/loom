@@ -86,6 +86,23 @@
       "total": null,
       "tokens_per_min": null,
       "active": null
+    },
+    {
+      "id": "t-writer",
+      "kind": "teammate",
+      "label": "Draft section two",
+      "agent_type": "general-purpose",
+      "tool_use_id": "toolu_bg5",
+      "state": "idle",
+      "started_at": "2026-11-09T10:03:30Z",
+      "last_activity_at": "2026-11-09T10:04:10Z",
+      "steps": null,
+      "last_tool": null,
+      "report_preview": null,
+      "model": "claude-sonnet-5-5",
+      "total": 22400,
+      "tokens_per_min": 0,
+      "active": false
     }
   ]
 }

@@ -27,6 +27,7 @@ impl BackgroundTasks {
                 let facts = launched(label, tool_use_id);
                 self.launch(agent_id, TaskKind::Agent, at, &facts, Rank::Launch, change);
             }
+            BackgroundEvidence::TeammateLaunch { .. } => self.mate_spawned(at, evidence, change),
             BackgroundEvidence::ShellLaunch {
                 task_id,
                 tool_use_id,
@@ -62,7 +63,8 @@ impl BackgroundTasks {
     }
 
     /// Launch evidence at `at`: adds the entry, or fills the fields it lacks and keeps the
-    /// earliest start. A `Stop` list's adoption only sets the start: a list is no sighting.
+    /// earliest start. A `Stop` list's adoption only sets the start: a list is no sighting. An
+    /// id a teammate's meta named is a teammate's, whatever launched it.
     pub(super) fn launch(
         &mut self,
         id: &str,
@@ -72,9 +74,11 @@ impl BackgroundTasks {
         by: Rank,
         change: &mut Change,
     ) {
-        if self.teammates.contains(id) {
-            return;
-        }
+        let kind = if self.teammates.contains_key(id) {
+            TaskKind::Teammate
+        } else {
+            kind
+        };
         let created = !self.entries.contains_key(id);
         if created {
             self.entries.insert(id.to_owned(), Entry::new(id, kind, at));
@@ -118,8 +122,13 @@ impl BackgroundTasks {
 
     /// A new entry takes what was read before it: the agent's fold, its `toolEndsTurn` end and
     /// meta file, and the end the newest `Stop` list already proved when it omits an entry
-    /// started before it.
+    /// started before it. A teammate takes what its meta and transcript said, and no list ends it.
     fn created(&mut self, id: &str, change: &mut Change) {
+        let teammate = |entry: &Entry| entry.task.kind == TaskKind::Teammate;
+        if self.entries.get(id).is_some_and(teammate) {
+            self.apply_mate(id, change);
+            return;
+        }
         if let Some(facts) = self.agents.get(id) {
             let (follow, ended_at) = (Follow::of(facts), facts.ended_at);
             self.update(id, Some(TaskKind::Agent), change, |entry| {
@@ -197,7 +206,8 @@ impl BackgroundTasks {
 
     /// A `Stop` list names every task still running: it adopts an unknown shell (one launched
     /// inside a subagent) and ends each open entry started before it that it omits. It never
-    /// adopts an unknown agent, and never reopens or re-creates an ended entry.
+    /// adopts an unknown agent, never reopens or re-creates an ended entry, and never ends a
+    /// teammate (its list entries are not relied on).
     pub(super) fn stop_list(&mut self, at: DateTime<Utc>, list: &[Value], change: &mut Change) {
         let mut ids = HashSet::new();
         for item in list {
@@ -219,7 +229,7 @@ impl BackgroundTasks {
             .entries
             .iter()
             .filter(|(id, entry)| {
-                let open = !entry.task.state.is_ended();
+                let open = !entry.task.state.is_ended() && entry.task.kind != TaskKind::Teammate;
                 open && entry.task.started_at < at && !ids.contains(*id)
             })
             .map(|(id, _)| id.clone())

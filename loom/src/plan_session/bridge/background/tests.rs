@@ -278,19 +278,106 @@ fn a_quiet_tick_stalls_agents_never_shells_and_reports_only_changes() {
     assert_eq!(get(&table, "a1").state, TaskState::Stalled);
 }
 
+fn teammate(id: &str, tool_use: &str) -> BackgroundEvidence {
+    BackgroundEvidence::TeammateLaunch {
+        agent_id: id.to_owned(),
+        tool_use_id: Some(tool_use.to_owned()),
+        label: None,
+        name: Some("writer".to_owned()),
+        agent_type: Some("Explore".to_owned()),
+    }
+}
+
+fn teammate_meta(description: &str) -> AgentMeta {
+    AgentMeta {
+        description: Some(description.to_owned()),
+        agent_type: Some("writer".to_owned()),
+        teammate: Some("writer".to_owned()),
+        ..AgentMeta::default()
+    }
+}
+
 #[test]
-fn a_teammate_is_never_an_entry_and_ids_are_bounded() {
+fn a_spawned_teammate_is_listed_works_and_idles_and_no_stop_list_or_agent_end_ends_it() {
+    let mut table = BackgroundTasks::default();
+    assert!(evidence(&mut table, 1, teammate("mate", "toolu_m")).changed);
+    let mate = get(&table, "mate");
+    assert_eq!(
+        (mate.kind, mate.state, mate.steps),
+        (TaskKind::Teammate, TaskState::Running, None)
+    );
+    assert_eq!(
+        mate.label.as_deref(),
+        Some("writer"),
+        "the name, lacking a description"
+    );
+    assert_eq!(mate.agent_type.as_deref(), Some("Explore"));
+    assert_eq!(mate.tool_use_id.as_deref(), Some("toolu_m"));
+    assert_eq!(table.blocking(), 0, "a teammate never holds a close");
+    assert!(table.meta("mate", &teammate_meta("Draft two")).changed);
+    assert_eq!(get(&table, "mate").label.as_deref(), Some("Draft two"));
+    assert!(table.teammate("mate", false, Some(at(5))).changed);
+    let idle = get(&table, "mate");
+    assert_eq!(
+        (idle.state, idle.last_activity_at),
+        (TaskState::Idle, at(5))
+    );
+    table.event(&stop(6, &[]));
+    table.event(&spool("SubagentStop", 7, json!({"agent_id": "mate"})));
+    assert_eq!(get(&table, "mate").state, TaskState::Idle);
+    assert!(table.teammate("mate", true, Some(at(8))).changed);
+    assert_eq!(get(&table, "mate").state, TaskState::Running);
+    assert!(table.event(&spool("SessionEnd", 9, json!({}))).changed);
+    assert!(table.tasks().is_empty());
+}
+
+#[test]
+fn a_teammate_read_in_any_order_gives_the_same_entry() {
+    let mut lines_first = BackgroundTasks::default();
+    lines_first.meta("mate", &teammate_meta("Draft two"));
+    let early = lines_first.teammate("mate", false, Some(at(4)));
+    assert_eq!(early, Change::default(), "lines alone create no entry");
+    evidence(&mut lines_first, 2, teammate("mate", "toolu_m"));
+    let mut launch_first = BackgroundTasks::default();
+    evidence(&mut launch_first, 2, teammate("mate", "toolu_m"));
+    launch_first.meta("mate", &teammate_meta("Draft two"));
+    launch_first.teammate("mate", false, Some(at(4)));
+    assert_eq!(lines_first.tasks(), launch_first.tasks());
+    let mate = get(&launch_first, "mate");
+    assert_eq!((mate.state, mate.started_at), (TaskState::Idle, at(2)));
+    assert_eq!(mate.last_activity_at, at(4));
+}
+
+#[test]
+fn a_subagent_start_read_before_the_teammates_meta_turns_into_the_teammate() {
     let mut table = BackgroundTasks::default();
     table.event(&spool("SubagentStart", 1, json!({"agent_id": "mate"})));
-    let teammate = AgentMeta {
-        teammate: Some("Drafter".to_owned()),
-        ..AgentMeta::default()
-    };
-    assert!(table.meta("mate", &teammate).changed);
-    table.event(&spool("SubagentStart", 2, json!({"agent_id": "mate"})));
+    table.event(&spool("SubagentStop", 2, json!({"agent_id": "mate"})));
+    assert_eq!(get(&table, "mate").state, TaskState::Done);
+    assert!(table.meta("mate", &teammate_meta("Draft two")).changed);
+    let mate = get(&table, "mate");
+    assert_eq!(
+        (mate.kind, mate.state),
+        (TaskKind::Teammate, TaskState::Running)
+    );
+    assert_eq!(
+        (mate.steps, mate.label.as_deref()),
+        (None, Some("Draft two"))
+    );
+    table.event(&spool("SubagentStart", 3, json!({"agent_id": "mate"})));
+    assert_eq!(get(&table, "mate").kind, TaskKind::Teammate);
+    table.event(&spool("SubagentStart", 4, json!({"agent_id": "other"})));
+    table.meta("other", &teammate_meta("Review"));
+    assert_eq!(get(&table, "other").kind, TaskKind::Teammate);
+}
+
+#[test]
+fn overlong_ids_are_never_entries() {
+    let mut table = BackgroundTasks::default();
     let long = "a".repeat(200);
     table.event(&spool("SubagentStart", 3, json!({ "agent_id": long })));
     table.event(&stop(4, &[(long.as_str(), "shell")]));
+    assert_eq!(table.teammate(&long, true, Some(at(5))), Change::default());
     assert!(table.tasks().is_empty(), "{:?}", table.tasks());
 }
 

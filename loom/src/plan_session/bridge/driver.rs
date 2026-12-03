@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::background::Change;
 use super::commands::Step;
 use super::local::Clock;
-use super::registry::{Batch, Entry, Feed, FeedPaths, Feeds};
+use super::registry::{stamp_of, Batch, Entry, Feed, FeedPaths, Feeds};
 use super::session::{Closing, EventKey, Phase, Session};
 use super::{denied, Bridge, BridgeConfig, BridgeEvent, EndMode, EndOutcome};
 use crate::plan_session::kind::SessionKind;
@@ -117,6 +117,10 @@ impl Session {
                 teammates: tracker.statuses(),
             });
         }
+        // The chat's background table lists the teammate as well, working or idle.
+        let at = lines.iter().filter_map(|line| stamp_of(line)).max();
+        let change = self.background.teammate(agent, tracker.working(agent), at);
+        self.publish_background(change, step);
     }
 
     /// One spool event; an event already applied (a replayed spool) changes nothing.

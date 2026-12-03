@@ -165,6 +165,21 @@ impl Entry {
         self.ended_at = None;
         self.weak = false;
     }
+
+    /// A teammate in `state`. An entry made before the id was known as a teammate's (by its
+    /// `SubagentStart`) turns into one, dropping the agent fields and any end an agent's evidence
+    /// gave it; an ended teammate stays ended.
+    pub(super) fn as_teammate(&mut self, state: TaskState) {
+        if self.task.kind != TaskKind::Teammate {
+            self.task.kind = TaskKind::Teammate;
+            self.task.steps = None;
+            self.task.last_tool = None;
+            self.task.report_preview = None;
+            self.reopen(state);
+        } else if !self.task.state.is_ended() {
+            self.task.state = state;
+        }
+    }
 }
 
 /// The state of an unended agent whose fold shows `state`.

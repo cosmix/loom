@@ -205,7 +205,7 @@ fn a_new_tab_gets_the_replay_of_the_last_frame() {
 }
 
 #[test]
-fn the_group_holds_the_chat_alone_skips_teammates_and_takes_the_metas_agent_type() {
+fn the_group_holds_the_chat_alone_with_its_teammates_and_takes_the_metas_agent_type() {
     let f = Fixture::new(false);
     assert!(chat_groups(&f.bridge).is_empty(), "no chat, no group");
     let s = f.idle_chat(&f.connect(&browser()));
@@ -239,7 +239,11 @@ fn the_group_holds_the_chat_alone_skips_teammates_and_takes_the_metas_agent_type
         .map(|(id, _, kind)| (id.as_str(), kind.as_deref()))
         .collect();
     agents.sort();
-    assert_eq!(agents, [("a1", Some("Explore")), ("a2", None)]);
+    // A teammate is listed in the table, so its tokens join its row like an agent's.
+    assert_eq!(
+        agents,
+        [("a1", Some("Explore")), ("a2", None), ("t1", Some("mate"))]
+    );
 }
 
 #[test]

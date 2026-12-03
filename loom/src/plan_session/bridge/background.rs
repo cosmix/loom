@@ -4,7 +4,8 @@
 //! A task ends only on evidence: a `Stop` list that omits it, its notification, a `TaskStop`
 //! result, and for an agent its hand-back, its `toolEndsTurn` result, meta `finished` or its
 //! `SubagentStop`. An agent with none of these turns `Stalled` once its transcript has been
-//! quiet past the stall budget. Times come from record timestamps and spool `received_at`; only
+//! quiet past the stall budget. A teammate of an agent team is listed too: it works or idles
+//! by its own transcript and ends only with the table. Times come from record timestamps and spool `received_at`; only
 //! [`BackgroundTasks::reevaluate`] takes a clock reading. Each field keeps the value of its
 //! highest-ranked source and each time its earliest start and newest sighting, and an agent's
 //! own files are kept for an entry created after they were read, so a replay from offset 0
@@ -13,6 +14,7 @@
 
 mod entry;
 mod inputs;
+mod teammates;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use self::entry::{unended, Entry, Follow, Proof};
+use self::teammates::MateFacts;
 use super::registry::AgentMeta;
 use crate::agent_state::{stall_reason, AgentProgress, SubagentState, DEFAULT_DONE_DEBOUNCE_SECS};
 use crate::plan_session::spool::SpoolEvent;
@@ -33,19 +36,21 @@ use crate::plan_session::transcript::{bounded_id, RecordMark};
 /// One background task as the bridge publishes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BackgroundTask {
-    /// The agent id, or the shell task id.
+    /// The agent id (a teammate's too), or the shell task id.
     pub id: String,
     pub kind: TaskKind,
     /// The launching call's `description`, else the meta file's, else the `Stop` list's.
     pub label: Option<String>,
-    /// The `SubagentStart` `agent_type`, else the meta file's `agentType`.
+    /// The `SubagentStart` `agent_type`, else the meta file's `agentType`; a teammate's spawn
+    /// result's `agent_type`.
     pub agent_type: Option<String>,
     /// The launching call; none for a fork skill or a shell adopted from a `Stop` list.
     pub tool_use_id: Option<String>,
     pub state: TaskState,
     pub started_at: DateTime<Utc>,
     pub last_activity_at: DateTime<Utc>,
-    /// An agent's assistant entries (Claude Code writes one per content block); none for a shell.
+    /// An agent's assistant entries (Claude Code writes one per content block); none for a shell
+    /// or a teammate.
     pub steps: Option<u64>,
     pub last_tool: Option<String>,
     /// The start of an agent's hand-back report.
@@ -56,6 +61,8 @@ pub struct BackgroundTask {
 #[serde(rename_all = "kebab-case")]
 pub enum TaskKind {
     Agent,
+    /// An in-process teammate of an agent team.
+    Teammate,
     Shell,
 }
 
@@ -65,6 +72,8 @@ pub enum TaskState {
     Running,
     ToolWait,
     Stalled,
+    /// A teammate between turns, waiting for a message: alive, neither at work nor ended.
+    Idle,
     Done,
     Failed,
     Stopped,
@@ -131,8 +140,8 @@ pub struct BackgroundTasks {
     agents: HashMap<String, AgentFacts>,
     /// Agent ids already reported ended; a clear keeps them.
     stopped: HashSet<String>,
-    /// Agent ids whose meta names a teammate: never entries.
-    teammates: HashSet<String>,
+    /// What each teammate's meta and transcript said, kept whether or not its entry exists.
+    teammates: HashMap<String, MateFacts>,
     last_stop: Option<StopList>,
 }
 
@@ -233,15 +242,14 @@ impl BackgroundTasks {
     }
 
     /// An agent's meta file, read once: its fields, and `finished: true` ends the agent. A
-    /// teammate's meta removes the id from the table for good.
+    /// teammate's meta makes the id a teammate's for good.
     pub fn meta(&mut self, agent_id: &str, meta: &AgentMeta) -> Change {
         let mut change = Change::default();
         let Some(id) = bounded_id(agent_id) else {
             return change;
         };
         if meta.teammate.is_some() {
-            change.changed = self.entries.remove(&id).is_some();
-            self.teammates.insert(id);
+            self.teammate_meta(&id, meta, &mut change);
             return change;
         }
         self.agents.entry(id.clone()).or_default().meta = Some(meta.clone());
@@ -275,8 +283,8 @@ impl BackgroundTasks {
         Change { changed, stopped }
     }
 
-    /// Agents running or waiting on a tool: they hold a session's close. Shells, stalled agents
-    /// and ended tasks do not.
+    /// Agents running or waiting on a tool: they hold a session's close. Shells, teammates,
+    /// stalled agents and ended tasks do not.
     pub fn blocking(&self) -> usize {
         let blocks = |entry: &&Entry| {
             entry.task.kind == TaskKind::Agent

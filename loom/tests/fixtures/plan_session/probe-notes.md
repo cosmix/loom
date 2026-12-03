@@ -68,7 +68,7 @@ Every Agent call launches asynchronously. The `tool_result` user record carries:
 {"agentId":"<AGENT-1>","canContinueAgent":false,"canReadOutputFile":true,"description":"probe background agent","isAsync":true,"outputFile":"<CLAUDE-TMP>/<BASE>-project/<SESSION-1>/tasks/<AGENT-1>.output","resolvedModel":"claude-sonnet-5-5","status":"async_launched"}
 ```
 
-The result text begins `Async agent launched successfully.`. The `tool_use` input is `{description, prompt, run_in_background, subagent_type}`, and the tool name is `Agent`. The model sent `run_in_background` as the string `"true"`, the string `"false"`, or left it out; all three gave this same result. There are no foreground agents. The launch result has no `backgroundTaskId`.
+The result text begins `Async agent launched successfully.`. The `tool_use` input is `{description, prompt, run_in_background, subagent_type}`, and the tool name is `Agent`. The model sent `run_in_background` as the string `"true"`, the string `"false"`, or left it out; all three gave this same result in this probe. Field transcripts from later versions also show a foreground Agent result with `status: "completed"`, and a teammate spawn with `status: "teammate_spawned"`. The launch result has no `backgroundTaskId`.
 
 Evidence: `probe-notes/p1-background-agent.md#Background Agent launch result`, `probe-notes/p1-background-bash.md#Foreground Agent result`, `probe-notes/p1-resume.md#First Agent run result`.
 

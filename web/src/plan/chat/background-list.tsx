@@ -5,7 +5,7 @@ import { Fragment, type JSX } from "react";
 import { useNow } from "@/components/hooks/use-now";
 import { compactTokens } from "@/lib/tokens";
 import type { BackgroundTaskView } from "@/plan/api/schema-background";
-import { StateMark } from "@/plan/ui/activity-glyphs";
+import { ActivityGlyph, StateMark } from "@/plan/ui/activity-glyphs";
 import { plural } from "@/plan/ui/plural";
 import { backgroundWord, foldBackground } from "./background-fold";
 import type { BackgroundDisclosure } from "./background-line";
@@ -24,6 +24,8 @@ function StateGlyph({ state }: { state: BackgroundTaskView["state"] }): JSX.Elem
       return <StateMark kind="running" />;
     case "stalled":
       return <StateMark kind="running" paused />;
+    case "idle":
+      return <ActivityGlyph kind="waiting" paused />;
     case "done":
       return <Check />;
     case "failed":
@@ -33,10 +35,16 @@ function StateGlyph({ state }: { state: BackgroundTaskView["state"] }): JSX.Elem
   }
 }
 
+const KIND_WORDS: Record<BackgroundTaskView["kind"], string> = {
+  agent: "Agent",
+  teammate: "Teammate",
+  shell: "Shell",
+};
+
 /** What a row calls its task: the label, else the agent's type, else the kind. */
 function taskLabel(task: BackgroundTaskView): string {
   const named = task.label?.trim() || task.agent_type?.trim();
-  return named || (task.kind === "agent" ? "Agent" : "Shell");
+  return named || KIND_WORDS[task.kind];
 }
 
 /**

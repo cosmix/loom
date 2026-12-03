@@ -1,7 +1,7 @@
 //! Background-task evidence in main transcript records (probe P1 and P2,
 //! `tests/fixtures/plan_session/probe-notes.md`): the `<task-notification>` body, the launch
-//! results of background agents and shells, a `TaskStop` result, an agent's hand-back and a fork
-//! skill's `<forked-skill-launch>` record.
+//! results of background agents, teammates and shells, a `TaskStop` result, an agent's
+//! hand-back and a fork skill's `<forked-skill-launch>` record.
 //!
 //! Record bodies are untrusted: nothing here panics on a malformed record, every id is bounded
 //! as the mapper bounds ids, and every kept string is capped.
@@ -50,6 +50,17 @@ pub enum BackgroundEvidence {
         tool_use_id: Option<String>,
         label: Option<String>,
     },
+    /// An `Agent` result with `status: "teammate_spawned"`: an in-process teammate of an agent
+    /// team, which works and idles until the session ends.
+    TeammateLaunch {
+        agent_id: String,
+        tool_use_id: Option<String>,
+        label: Option<String>,
+        /// The teammate's `name`, the label when the call had no description.
+        name: Option<String>,
+        /// The `agent_type` the teammate runs as.
+        agent_type: Option<String>,
+    },
     /// A `Bash` result carrying `backgroundTaskId`.
     ShellLaunch {
         task_id: String,
@@ -77,6 +88,11 @@ impl BackgroundEvidence {
     /// A launch without a label takes the one `describe` gives its calling `tool_use_id`.
     pub(super) fn labelled(mut self, describe: impl FnOnce(&str) -> Option<String>) -> Self {
         if let Self::AgentLaunch {
+            tool_use_id: Some(call),
+            label: label @ None,
+            ..
+        }
+        | Self::TeammateLaunch {
             tool_use_id: Some(call),
             label: label @ None,
             ..
@@ -217,6 +233,9 @@ fn tool_evidence(blocks: &[Value], result: &Value) -> Option<BackgroundEvidence>
             label,
         });
     }
+    if text("status") == Some("teammate_spawned") {
+        return teammate_launch(result, tool_use_id);
+    }
     if let Some(task_id) = background_task_id(result) {
         let label = None;
         return Some(BackgroundEvidence::ShellLaunch {
@@ -228,6 +247,24 @@ fn tool_evidence(blocks: &[Value], result: &Value) -> Option<BackgroundEvidence>
     let stopped = matches!(text("task_type"), Some("local_bash" | "local_agent"));
     let task_id = stopped.then(|| id(result.get("task_id"))).flatten()?;
     Some(BackgroundEvidence::TaskStopped { task_id })
+}
+
+/// A teammate's spawn result: `agentId` (or `agent_id`), `name` and `agent_type`.
+fn teammate_launch(result: &Value, tool_use_id: Option<String>) -> Option<BackgroundEvidence> {
+    let agent_id = id(result.get("agentId")).or_else(|| id(result.get("agent_id")))?;
+    let text = |key: &str| {
+        let value = result.get(key).and_then(Value::as_str).map(str::trim);
+        value
+            .filter(|value| !value.is_empty())
+            .map(|value| cap_chars(value, LINE_CHARS))
+    };
+    Some(BackgroundEvidence::TeammateLaunch {
+        agent_id,
+        tool_use_id,
+        label: None,
+        name: text("name"),
+        agent_type: text("agent_type"),
+    })
 }
 
 /// `<forked-skill-launch>{"agentId", "skillName", "description"}</forked-skill-launch>` in a

@@ -243,7 +243,7 @@ fn monotonic<'a>(
 }
 
 /// A transcript record's top-level `timestamp`.
-fn stamp_of(line: &str) -> Option<DateTime<Utc>> {
+pub(super) fn stamp_of(line: &str) -> Option<DateTime<Utc>> {
     #[derive(Deserialize)]
     struct Stamp {
         timestamp: Option<DateTime<Utc>>,

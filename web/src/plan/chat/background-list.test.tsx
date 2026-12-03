@@ -18,7 +18,8 @@ import { PanelHead } from "./panel-head";
 type Obj = Record<string, unknown>;
 
 const TASKS = backgroundFixture.tasks as BackgroundTaskView[];
-const [RUNNING, SHELL, QUIET, DONE, FAILED_SHELL] = TASKS as [
+const [RUNNING, SHELL, QUIET, DONE, FAILED_SHELL, IDLE_MATE] = TASKS as [
+  BackgroundTaskView,
   BackgroundTaskView,
   BackgroundTaskView,
   BackgroundTaskView,
@@ -129,10 +130,16 @@ afterEach(() => {
 });
 
 it("every state has its word, and tool-wait reads as running", () => {
-  const words = (["running", "tool-wait", "stalled", "done", "failed", "stopped"] as const).map(
-    backgroundWord,
-  );
-  expect(words).toEqual(["running", "running", "stalled?", "done", "failed", "stopped"]);
+  const states = ["running", "tool-wait", "stalled", "idle", "done", "failed", "stopped"] as const;
+  expect(states.map(backgroundWord)).toEqual([
+    "running",
+    "running",
+    "stalled?",
+    "idle",
+    "done",
+    "failed",
+    "stopped",
+  ]);
 });
 
 it("the fold keeps unended tasks and ended shells and counts ended agents", () => {
@@ -161,6 +168,7 @@ it("ended agents fold into one earlier agents line under the rows", async () => 
     SHELL.label,
     QUIET.label,
     FAILED_SHELL.label,
+    IDLE_MATE.label,
     "",
   ]);
   expect(text(rows.at(-1))).toBe("2 earlier agents");
@@ -172,6 +180,31 @@ it("ended agents fold into one earlier agents line under the rows", async () => 
   expect(text(list.querySelector("li:last-child"))).toBe("1 earlier agent");
   deliver(background([RUNNING, SHELL]));
   expect(list.textContent).not.toContain("earlier");
+});
+
+it("a teammate is a row whether it works or idles, and never an earlier agent", () => {
+  const working = { ...IDLE_MATE, id: "t-working", state: "running" as const };
+  expect(foldBackground([DONE, IDLE_MATE, working])).toEqual([
+    { kind: "task", task: IDLE_MATE },
+    { kind: "task", task: working },
+    { kind: "earlier", count: 1 },
+  ]);
+});
+
+it("an idle teammate shows its word and a resting dot, and a nameless one reads Teammate", async () => {
+  const nameless = { ...IDLE_MATE, id: "t-nameless", label: null, agent_type: null };
+  const list = await openList([RUNNING, IDLE_MATE, nameless]);
+
+  const mate = row(list, IDLE_MATE.label!);
+  expect(part(mate, "state")).toBe("idle");
+  expect(mate.hasAttribute("data-ended")).toBe(true);
+  expect(mate.querySelector(".plan-arrow-spinner")).toBeNull();
+  expect(mate.querySelector(".activity-glyph")?.getAttribute("data-paused")).toBe("true");
+  expect(part(row(list, "Teammate"), "state")).toBe("idle");
+  // Only the running agent is waited on.
+  expect(text(document.querySelector(".chat-background-line"))).toBe(
+    "Waiting on 1 background task",
+  );
 });
 
 it("each row leads with one mark and its state word", async () => {

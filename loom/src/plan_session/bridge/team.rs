@@ -67,6 +67,13 @@ impl TeamTracker {
         previous.as_ref() != Some(&mate.status)
     }
 
+    /// Teammate `agent_id` works: its newest line did not end a turn.
+    pub fn working(&self, agent_id: &str) -> bool {
+        self.teammates
+            .get(agent_id)
+            .is_some_and(|mate| mate.status.state == TeammateState::Working)
+    }
+
     /// Sorted by name, then agent id.
     pub fn statuses(&self) -> Vec<TeammateStatus> {
         let mut statuses: Vec<_> = self

@@ -6,10 +6,12 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use super::background::{TaskKind, TaskState};
+use super::fixture_replay::{task, wait_task};
 use super::harness::{Harness, Sess};
 use super::registry::{Feed, FeedPaths, Feeds};
 use super::team::{TeammateState, TeammateStatus};
-use super::tests::{append_record, assistant_tools, pressure, wait_for, wait_until};
+use super::tests::{append_record, assistant_tools, pressure, tool_result, wait_for, wait_until};
 use super::BridgeEvent;
 use crate::plan_session::kind::SessionKind;
 use crate::plan_session::model::Item;
@@ -383,4 +385,38 @@ fn unchanged_teammate_status_emits_no_new_team_event() {
         h.bridge.chat_snapshot(true).turns.pop().unwrap().tokens,
         tokens()
     );
+}
+
+/// A lead's spawn of teammate `amate` named `writer`, and its `teammate_spawned` result.
+fn spawn_writer(s: &Sess) {
+    let input = json!({"description": "Draft two", "name": "writer",
+        "subagent_type": "Explore", "prompt": "Draft section two"});
+    let call = assistant_tools("msg-spawn", &[("toolu_mate", "Agent", input)]);
+    append_record(&s.transcript, call, &s.id);
+    let spawned = json!({"status": "teammate_spawned", "agentId": "amate", "agent_id": "amate",
+        "agent_type": "Explore", "name": "writer", "tmux_pane_id": "in-process"});
+    append_record(&s.transcript, tool_result("toolu_mate", spawned), &s.id);
+}
+
+#[test]
+fn a_spawned_teammate_is_a_background_task_working_then_idle() {
+    let h = Harness::ready(|_| {});
+    let s = h.idle(SessionKind::Authoring);
+    h.working(&s);
+    spawn_writer(&s);
+    let meta = json!({"taskKind": "in_process_teammate", "name": "writer",
+        "description": "Draft two", "agentType": "writer"});
+    let path = agent_path(&s, "amate", meta);
+    let record = teammate_record("msg-team", "Write", Path::new(DOCUMENT));
+    append_record(&path, record, &s.id);
+    wait_task(&h, &s, "amate", TaskState::Running);
+    let mate = task(&h, &s, "amate").unwrap();
+    assert_eq!(mate.kind, TaskKind::Teammate);
+    assert_eq!(mate.label.as_deref(), Some("Draft two"));
+    assert_eq!(mate.tool_use_id.as_deref(), Some("toolu_mate"));
+    let done = json!({"type": "assistant", "message": {"id": "msg-end", "role": "assistant",
+        "content": [{"type": "text", "text": "Sent."}], "stop_reason": "end_turn"}});
+    append_record(&path, done, &s.id);
+    wait_task(&h, &s, "amate", TaskState::Idle);
+    assert_hidden(&h);
 }
