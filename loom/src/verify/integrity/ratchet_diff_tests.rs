@@ -67,7 +67,10 @@ fn absent_files_raise() {
 #[test]
 fn real_maintainability_baseline_obeys_ceiling_direction() {
     let base = include_str!("../../../maintainability-baseline.txt");
-    let line = base.lines().find(|line| line.starts_with("file ")).unwrap();
+    let line = base
+        .lines()
+        .find(|line| line.starts_with("file ") || line.starts_with("function "))
+        .unwrap();
     let (key, value) = line.rsplit_once(' ').unwrap();
     let value: u64 = value.parse().unwrap();
     let lower = base.replacen(line, &format!("{key} {}", value - 1), 1);

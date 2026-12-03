@@ -17,6 +17,8 @@ use crate::fs::work_integrity::{
 #[cfg(test)]
 mod tests;
 
+const WORK_DISPLAY_PATH: &str = ".loom/work";
+
 /// Check 1: state directory shape. Check 2: `.gitignore` has the state
 /// directory. Check 3: `.gitignore` has `.worktrees`.
 ///
@@ -24,16 +26,14 @@ mod tests;
 pub(super) fn check(repo_root: &Path) -> Vec<DetectedIssue> {
     let mut issues = Vec::new();
 
-    let work_display_path = ".loom/work";
-
     // A symlink is corruption only in the main repo; in a worktree it is correct.
     match check_work_dir_state(repo_root) {
         WorkDirState::Symlink { target } if !is_in_worktree(repo_root) => {
             issues.push(DetectedIssue {
                 action: RepairAction::Workspace(super::workspace::WorkspaceFix::WorkSymlink),
                 severity: Severity::Critical,
-                description: format!("{work_display_path} is a symlink (-> {target}) in main repo"),
-                fix_description: format!("Remove the {work_display_path} symlink and reinitialize"),
+                description: format!("{WORK_DISPLAY_PATH} is a symlink (-> {target}) in main repo"),
+                fix_description: format!("Remove the {WORK_DISPLAY_PATH} symlink and reinitialize"),
             });
         }
         WorkDirState::Invalid => {
@@ -41,27 +41,27 @@ pub(super) fn check(repo_root: &Path) -> Vec<DetectedIssue> {
                 action: RepairAction::Workspace(super::workspace::WorkspaceFix::InvalidWork),
                 severity: Severity::Critical,
                 description: format!(
-                    "{work_display_path} exists but is neither directory nor symlink"
+                    "{WORK_DISPLAY_PATH} exists but is neither directory nor symlink"
                 ),
-                fix_description: format!("Remove {work_display_path} and reinitialize"),
+                fix_description: format!("Remove {WORK_DISPLAY_PATH} and reinitialize"),
             });
         }
         _ => {}
     }
 
-    check_gitignore(repo_root, work_display_path, &mut issues);
+    check_gitignore(repo_root, &mut issues);
 
     issues
 }
 
-fn check_gitignore(repo_root: &Path, work_display_path: &str, issues: &mut Vec<DetectedIssue>) {
+fn check_gitignore(repo_root: &Path, issues: &mut Vec<DetectedIssue>) {
     if !is_work_dir_git_ignored(repo_root) {
         issues.push(DetectedIssue {
             action: RepairAction::Workspace(super::workspace::WorkspaceFix::GitignoreWork),
             severity: Severity::Warning,
-            description: format!("{work_display_path} not found in .gitignore"),
+            description: format!("{WORK_DISPLAY_PATH} not found in .gitignore"),
             fix_description: format!(
-                "Add {work_display_path}/ and {work_display_path} to .gitignore"
+                "Add {WORK_DISPLAY_PATH}/ and {WORK_DISPLAY_PATH} to .gitignore"
             ),
         });
     }

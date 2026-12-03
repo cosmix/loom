@@ -192,6 +192,12 @@ fn ansi_c_quotes_inside_a_parameter_expansion_honour_escapes() {
 }
 
 #[test]
+fn an_ansi_c_quote_inside_a_double_quoted_expansion_is_refused() {
+    // Bash reads `$'..'` inside `"${..}"` as ANSI-C only with `extquote` set.
+    assert_eq!(parse("echo \"${x:-$'a'}\""), Err(ParseError::Ambiguous));
+}
+
+#[test]
 fn a_hash_glued_to_a_word_paren_is_no_comment() {
     assert_all_seen(&[
         "echo >(:)#; git add -A",

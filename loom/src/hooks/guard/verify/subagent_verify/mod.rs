@@ -1,10 +1,11 @@
-mod gate;
 #[cfg(test)]
 mod tests;
 
 use super::matchers::{check_command, Role};
 use crate::hooks::guard::context::Context;
+use crate::hooks::guard::stage_file::{self, StageFile};
 use crate::hooks::guard::verdict::{Block, Unparsed, Verdict};
+use std::path::Path;
 
 pub(crate) const SUBAGENT_VERIFY_MESSAGE: &str =
     " ⛔ BLOCKED: Subagent attempting project-wide verification.
@@ -20,6 +21,18 @@ VERIFICATION IS THE MAIN AGENT'S JOB - NOT YOURS:
   The stage's gate compiles, tests, and lints; the MAIN AGENT fixes.
 ";
 
+/// The running stage's id and `stage_type`, read from its stage file; `None`
+/// when the environment names no stage or the file is missing.
+fn stage(ctx: &Context) -> Option<(String, String)> {
+    let id = ctx.var("LOOM_STAGE_ID")?;
+    let work_dir = ctx.var("LOOM_WORK_DIR")?;
+    let StageFile::Found(file) = stage_file::find(Path::new(&work_dir), &id) else {
+        return None;
+    };
+    let stage_type = stage_file::frontmatter_field(&file, "stage_type")?;
+    Some((id, stage_type))
+}
+
 pub(crate) fn check(ctx: &Context) -> Result<Verdict, Unparsed> {
     if ctx.tool_name() != "Bash" || ctx.command().is_none() {
         return Ok(Verdict::Allow);
@@ -31,7 +44,7 @@ pub(crate) fn check(ctx: &Context) -> Result<Verdict, Unparsed> {
     } else {
         return Ok(Verdict::Allow);
     };
-    let standard_stage_id = match (role, gate::stage(ctx)) {
+    let standard_stage_id = match (role, stage(ctx)) {
         (Role::Main, Some((id, kind))) if kind == "standard" => Some(id),
         (Role::Subagent, Some((_, kind))) if kind == "integration-verify" => {
             return Ok(Verdict::Allow);
