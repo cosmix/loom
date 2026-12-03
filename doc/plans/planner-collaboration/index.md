@@ -1,12 +1,14 @@
 # Planner Collaboration — Metaplan
 
-Settled: 0c0eb90baa7e
+Settled: fa4c56e1215c
 
 This metaplan cuts the [planner-collaboration vision](../../product/planner-collaboration/index.md)
 into loom plans. The goal is a hosted mode of `loom plan`: teammates on their own machines sign in
 through the organisation's sign-in provider and plan a feature together, with presence, live
 co-editing, shared chats with Claude, comments, reviews, attributed version history and an inbox.
-Solo mode stays as the planner is today, apart from losing its Share control.
+Solo mode stays as the planner is today, apart from losing its Share control and keeping every
+planner setting, including the web fetch policy and the automatic summary rebuild switch, in loom's
+configuration (section 01 "Planner settings").
 
 It builds on the planner as it stands (feat-planner): the hand-written thread-per-connection HTTP
 server in `loom/src/web_server/` and `loom/src/plan_server/` with one WebSocket per browser tab,
