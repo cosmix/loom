@@ -1,6 +1,6 @@
 # 05 — Feature chats and Claude
 
-Settled: a354c05a8303 stub 084145b5e224
+Settled: 6bb75d02fbc1 stub 084145b5e224
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -212,7 +212,7 @@ None.
 
 ## Out of scope for this section
 
-- Who may create features, invitations and the full table of role powers:
+- Who may create features, granting roles and the full table of role powers:
   [section 02](section_02.md).
 - Sign-in, display names, avatars, identity colours and planner settings access:
   [section 01](section_01.md) and [section 03](section_03.md).
