@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: d1414ec982cc stub c82c00632c35
+Settled: cc7c52240e7a stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -46,11 +46,14 @@ loom plan --hosted [--host <ADDR>] [--port <PORT>] [--public-url <URL>]
 The main settings can be passed on the command line, and every other setting takes a default, so
 a common deployment needs no configuration at all. The full set of settings
 ([What an operator configures](#what-an-operator-configures)), including the sign-in provider's
-details such as its key source and field names, lives in loom's own configuration file, read and
-written with `loom config` like every other loom setting: the project's `.loom/work/config.toml`
-when present, else `~/.loom/config.toml`. The hosted planner has no configuration file of its
-own, so an operator learns one place and one command for all of loom. Where the file and a flag
-set the same thing, the file wins.
+details such as its key source and field names, lives in loom's own configuration under `.loom`,
+beside all other loom configuration, and is read and changed with `loom config` (its editor or
+its command line) like every other loom setting. There are two files, the project's
+`.loom/work/config.toml` and `~/.loom/config.toml`, read setting by setting: a setting the
+project's file gives wins over the same setting in the user's file. `loom config` can read and
+write either file, and shows which file a setting's value comes from. The hosted planner has no
+configuration file of its own, so an operator learns one place and one command for all of loom.
+Where the file and a flag set the same thing, the file wins.
 
 Without `--hosted`, `loom plan` is solo mode, whatever address it binds; binding a non-loopback
 address never turns a planner into a hosted one, and a hosted planner never falls back to solo
