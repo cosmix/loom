@@ -93,12 +93,41 @@ fn execute_static(work_dir: &WorkDir, verbose: bool) -> Result<()> {
     // Logo: blank line, ASCII art, dimmed version subtitle, blank line.
     crate::utils::print_logo_header(crate::version::LABEL);
 
+    print_plan_title(status_data.plan_name.as_deref());
+    print_daemon_section(work_dir, daemon_status);
+
+    // Progress bar with stage counts.
+    render::render_progress(&mut out, &status_data.progress)?;
+
+    // Unified stage graph (replaces separate Active Stages, Worktrees, Merge sections).
+    if stage_count > 0 {
+        println!();
+        render::render_graph(&mut out, &status_data)?;
+    }
+
+    // Merge status: only show if there are pending merges or conflicts.
+    if !status_data.merge.pending.is_empty() || !status_data.merge.conflicts.is_empty() {
+        render::render_merge_status(&mut out, &status_data.merge)?;
+    }
+
+    // Stages needing a decision (blocked, failed acceptance, or awaiting human
+    // review) show regardless of --verbose: a stopped stage only helps if the
+    // operator can see why. --verbose also expands each stage's Evidence: listing.
+    render::render_attention(&mut out, &status_data.stages, verbose)?;
+
+    println!();
+    Ok(())
+}
+
+fn print_plan_title(plan_name: Option<&str>) {
     // Plan title on its own line, bold.
-    if let Some(ref name) = status_data.plan_name {
+    if let Some(name) = plan_name {
         println!("   {}", name.bold());
         println!();
     }
+}
 
+fn print_daemon_section(work_dir: &WorkDir, daemon_status: DaemonStatus) {
     // Daemon status: indicator + hint, separated by a wide gap so they don't
     // run together visually. ProcessOnly is surfaced distinctly (A-16): the
     // daemon process is alive but the IPC socket is genuinely missing or
@@ -139,28 +168,6 @@ fn execute_static(work_dir: &WorkDir, verbose: bool) -> Result<()> {
     );
     print_scheduler_alerts(&alerts);
     println!();
-
-    // Progress bar with stage counts.
-    render::render_progress(&mut out, &status_data.progress)?;
-
-    // Unified stage graph (replaces separate Active Stages, Worktrees, Merge sections).
-    if stage_count > 0 {
-        println!();
-        render::render_graph(&mut out, &status_data)?;
-    }
-
-    // Merge status: only show if there are pending merges or conflicts.
-    if !status_data.merge.pending.is_empty() || !status_data.merge.conflicts.is_empty() {
-        render::render_merge_status(&mut out, &status_data.merge)?;
-    }
-
-    // Stages needing a decision (blocked, failed acceptance, or awaiting human
-    // review) show regardless of --verbose: a stopped stage only helps if the
-    // operator can see why. --verbose also expands each stage's Evidence: listing.
-    render::render_attention(&mut out, &status_data.stages, verbose)?;
-
-    println!();
-    Ok(())
 }
 
 /// Validate the integrity of the work directory

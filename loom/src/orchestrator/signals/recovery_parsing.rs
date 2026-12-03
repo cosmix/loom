@@ -14,44 +14,23 @@ pub fn read_recovery_signal(
     work_dir: &Path,
     session_id: &str,
 ) -> Result<Option<RecoverySignalContent>> {
-    let signal_path = work_dir.join("signals").join(format!("{session_id}.md"));
-    if !signal_path.exists() {
+    let Some(content) = read_signal_text(work_dir, session_id)? else {
         return Ok(None);
-    }
-
-    let content = read_to_string_no_follow(&signal_path, MAX_LOCKED_FILE_BYTES)
-        .with_context(|| format!("Failed to read recovery signal: {}", signal_path.display()))?;
+    };
 
     // Check if this is a recovery signal by looking for the recovery context section
     let Some(context) = section(&content, "## Recovery Context") else {
         return Ok(None);
     };
 
-    // Parse basic information from the signal
-    // Note: Field names are passed without colon - extract_field adds **: pattern
-    let target = section(&content, "## Target").unwrap_or_default();
-    let stage_id = extract_field(&target, "Stage")
-        .filter(|id| !id.is_empty())
-        .context("Recovery signal is missing stage_id")?
-        .to_string();
+    let stage_id = parse_stage_id(&content)?;
     let previous_session_id = extract_field(&context, "Previous Session")
         .unwrap_or_default()
         .to_string();
-    let recovery_attempt = extract_field(&context, "Recovery Attempt")
-        .and_then(|s| s.trim_start_matches('#').parse().ok())
-        .unwrap_or(1);
-
+    let recovery_attempt = parse_recovery_attempt(&context);
     let reason = parse_recovery_reason(&context);
-
-    // Parse crash_report_path from "- **Crash Report**: {path}" line
-    let crash_report_path = extract_field(&context, "Crash Report")
-        .filter(|s| !s.is_empty())
-        .map(|s| PathBuf::from(s.trim()));
-
-    // Parse detected_at timestamp from "- **Detected At**: {timestamp}" line
-    let detected_at = extract_field(&context, "Detected At")
-        .and_then(|s| parse_timestamp(s.trim()))
-        .unwrap_or_else(Utc::now);
+    let crash_report_path = parse_crash_report_path(&context);
+    let detected_at = parse_detected_at(&context);
 
     // Parse last heartbeat info from "### Last Known State" section
     let last_heartbeat = parse_last_heartbeat(&context);
@@ -70,6 +49,43 @@ pub fn read_recovery_signal(
         recovery_actions,
         recovery_attempt,
     }))
+}
+
+fn read_signal_text(work_dir: &Path, session_id: &str) -> Result<Option<String>> {
+    let signal_path = work_dir.join("signals").join(format!("{session_id}.md"));
+    if !signal_path.exists() {
+        return Ok(None);
+    }
+
+    read_to_string_no_follow(&signal_path, MAX_LOCKED_FILE_BYTES)
+        .with_context(|| format!("Failed to read recovery signal: {}", signal_path.display()))
+        .map(Some)
+}
+
+fn parse_stage_id(content: &str) -> Result<String> {
+    let target = section(content, "## Target").unwrap_or_default();
+    extract_field(&target, "Stage")
+        .filter(|id| !id.is_empty())
+        .context("Recovery signal is missing stage_id")
+        .map(str::to_string)
+}
+
+fn parse_recovery_attempt(context: &str) -> u32 {
+    extract_field(context, "Recovery Attempt")
+        .and_then(|s| s.trim_start_matches('#').parse().ok())
+        .unwrap_or(1)
+}
+
+fn parse_crash_report_path(context: &str) -> Option<PathBuf> {
+    extract_field(context, "Crash Report")
+        .filter(|s| !s.is_empty())
+        .map(|s| PathBuf::from(s.trim()))
+}
+
+fn parse_detected_at(context: &str) -> DateTime<Utc> {
+    extract_field(context, "Detected At")
+        .and_then(|s| parse_timestamp(s.trim()))
+        .unwrap_or_else(Utc::now)
 }
 
 fn parse_recovery_reason(context: &str) -> RecoveryReason {

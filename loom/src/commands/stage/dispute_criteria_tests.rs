@@ -115,11 +115,10 @@ fn relay_mode_writes_exactly_one_ticket_with_truncated_failure_output() {
     let mut sink = VecSink::default();
 
     dispute_criteria_with_mode(
-        "stage-a".to_string(),
-        CriterionTarget::own(CriterionField::Acceptance, vec![0]),
-        "flaky".to_string(),
-        None,
-        None,
+        {
+            let target = CriterionTarget::own(CriterionField::Acceptance, vec![0]);
+            Dispute::criterion("stage-a".into(), target, "flaky".into(), None, None)
+        },
         RelayMode::Relay(fixture.context.clone()),
         &fixture.cwd,
         &mut sink,
@@ -168,11 +167,13 @@ fn an_adjudication_session_is_refused_before_any_ticket_is_written() {
     let mut sink = VecSink::default();
 
     let error = dispute_criteria_with_mode(
-        "stage-a".to_string(),
-        CriterionTarget::own(CriterionField::Acceptance, vec![0]),
-        "flaky".to_string(),
-        None,
-        None,
+        Dispute::criterion(
+            "stage-a".to_string(),
+            CriterionTarget::own(CriterionField::Acceptance, vec![0]),
+            "flaky".to_string(),
+            None,
+            None,
+        ),
         RelayMode::Relay(fixture.context.clone()),
         &fixture.cwd,
         &mut sink,
@@ -196,15 +197,17 @@ fn relay_mode_dispute_carries_its_field_and_owner_stage() {
     let mut sink = VecSink::default();
 
     dispute_criteria_with_mode(
-        "stage-a".to_string(),
-        CriterionTarget {
-            field: CriterionField::Wiring,
-            criterion_indices: vec![1],
-            owner_stage: Some("up".to_string()),
-        },
-        "wrong check".to_string(),
-        None,
-        None,
+        Dispute::criterion(
+            "stage-a".to_string(),
+            CriterionTarget {
+                field: CriterionField::Wiring,
+                criterion_indices: vec![1],
+                owner_stage: Some("up".to_string()),
+            },
+            "wrong check".to_string(),
+            None,
+            None,
+        ),
         RelayMode::Relay(fixture.context.clone()),
         &fixture.cwd,
         &mut sink,
@@ -231,11 +234,13 @@ fn relay_mode_dispute_ends_the_turn() {
     let mut sink = VecSink::default();
 
     dispute_criteria_with_mode(
-        "stage-a".to_string(),
-        CriterionTarget::own(CriterionField::Acceptance, vec![0]),
-        "wrong check".to_string(),
-        None,
-        None,
+        Dispute::criterion(
+            "stage-a".to_string(),
+            CriterionTarget::own(CriterionField::Acceptance, vec![0]),
+            "wrong check".to_string(),
+            None,
+            None,
+        ),
         RelayMode::Relay(fixture.context.clone()),
         &fixture.cwd,
         &mut sink,

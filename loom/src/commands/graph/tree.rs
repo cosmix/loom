@@ -2,15 +2,17 @@
 //!
 //! Renders stages as a vertical tree with connectors and dependency annotations.
 //!
-//! The shared tree helpers (`compute_connector`, `format_dep_annotation`) live
-//! in `commands/common/tree.rs` (their canonical D-6 home) and are imported by
-//! both this renderer and `commands/status/render/graph.rs`.
+//! The shared tree helpers (connectors, dependency annotations, level ordering)
+//! live in `commands/common/tree.rs` (their canonical D-6 home) and are imported
+//! by both this renderer and `commands/status/render/graph.rs`.
 
 use std::collections::HashMap;
 
 use colored::{Color, Colorize};
 
-use crate::commands::common::tree::{compute_connector, format_dep_annotation};
+use crate::commands::common::tree::{
+    compute_connector, count_per_level, format_dep_annotation, sorted_by_level,
+};
 use crate::models::stage::{Stage, StageStatus};
 
 use super::colors::color_by_index;
@@ -70,13 +72,7 @@ pub fn build_tree_display(stages: &[Stage]) -> String {
 
     let levels = compute_stage_levels(stages);
 
-    // Sort stages by level ASC, then id ASC
-    let mut sorted_stages: Vec<&Stage> = stages.iter().collect();
-    sorted_stages.sort_by(|a, b| {
-        let level_a = levels.get(&a.id).copied().unwrap_or(0);
-        let level_b = levels.get(&b.id).copied().unwrap_or(0);
-        level_a.cmp(&level_b).then_with(|| a.id.cmp(&b.id))
-    });
+    let sorted_stages = sorted_by_level(stages, &levels, |s| s.id.as_str());
 
     // Create position-based color map so adjacent stages have different colors
     let color_map: HashMap<&str, Color> = sorted_stages
@@ -85,13 +81,8 @@ pub fn build_tree_display(stages: &[Stage]) -> String {
         .map(|(i, stage)| (stage.id.as_str(), color_by_index(i)))
         .collect();
 
-    // Count stages per level for connector logic.
-    let mut level_counts: HashMap<usize, usize> = HashMap::new();
+    let level_counts = count_per_level(&sorted_stages, &levels, |s| s.id.as_str());
     let mut level_indices: HashMap<usize, usize> = HashMap::new();
-    for stage in &sorted_stages {
-        let level = levels.get(&stage.id).copied().unwrap_or(0);
-        *level_counts.entry(level).or_insert(0) += 1;
-    }
 
     let mut output = String::new();
 

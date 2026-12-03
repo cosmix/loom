@@ -2,8 +2,8 @@ use chrono::{DateTime, Utc};
 
 use super::checks::{AcceptanceCriterion, PlanIdentity};
 use super::shared_fields::{copy_shared_stage_fields, declares_goal_checks};
-use super::types::{Stage, StageOutput, StageStatus};
 use super::DEFAULT_HUNG_TIMEOUT_SECS;
+use super::{Stage, StageOutput, StageStatus};
 use crate::plan::schema::{detect_stage_type, StageDefinition};
 
 impl Stage {

@@ -13,6 +13,13 @@ use crate::orchestrator::{Orchestrator, OrchestratorConfig, OrchestratorResult};
 use crate::plan::graph::build_execution_graph;
 use crate::plan::schema::SandboxConfig;
 
+struct RunOptions {
+    manual: bool,
+    max_parallel: Option<usize>,
+    watch: bool,
+    auto_merge: bool,
+}
+
 /// Execute plan stages in foreground (for --foreground flag)
 /// Usage: `loom run --foreground [--manual] [--max-parallel <n>] [--watch] [--no-merge] [--accept-unix-socket-risk]`
 pub fn execute(
@@ -50,17 +57,17 @@ pub fn execute(
 
     crate::utils::print_logo_header("Run (foreground)");
 
-    execute_foreground(manual, max_parallel, watch, auto_merge, &work_dir)
+    let options = RunOptions {
+        manual,
+        max_parallel,
+        watch,
+        auto_merge,
+    };
+    execute_foreground(&options, &work_dir)
 }
 
 /// Execute orchestrator in foreground mode (for debugging)
-fn execute_foreground(
-    manual: bool,
-    max_parallel: Option<usize>,
-    watch: bool,
-    auto_merge: bool,
-    work_dir: &WorkDir,
-) -> Result<()> {
+fn execute_foreground(options: &RunOptions, work_dir: &WorkDir) -> Result<()> {
     let (graph, plan_sandbox) = build_execution_graph(work_dir)?;
 
     let base_branch = crate::fs::parse_base_branch_from_config(work_dir.root())?;
@@ -70,16 +77,8 @@ fn execute_foreground(
         .flatten()
         .and_then(|config| config.plan_id().map(str::to_owned));
 
-    let config = foreground_orchestrator_config(
-        manual,
-        max_parallel,
-        watch,
-        auto_merge,
-        work_dir,
-        base_branch,
-        plan_sandbox,
-        plan_id,
-    )?;
+    let config =
+        foreground_orchestrator_config(options, work_dir, base_branch, plan_sandbox, plan_id)?;
 
     // Harmless even with no `orchestrator.pid` lock: the adopt-side liveness gate covers it.
     crate::fs::tmux_tmpdir::record_tmux_tmpdir_best_effort(work_dir.root());
@@ -87,10 +86,10 @@ fn execute_foreground(
     let mut orchestrator =
         Orchestrator::new(config, graph).context("Failed to create orchestrator")?;
 
-    announce_run_mode(watch);
+    announce_run_mode(options.watch);
     let result = orchestrator.run()?;
 
-    if manual {
+    if options.manual {
         return Ok(());
     }
     let finalization = crate::daemon::finish_foreground(work_dir, &result);
@@ -99,26 +98,24 @@ fn execute_foreground(
 }
 
 /// Build the `OrchestratorConfig` for a foreground orchestrator run.
-#[allow(clippy::too_many_arguments)]
 fn foreground_orchestrator_config(
-    manual: bool,
-    max_parallel: Option<usize>,
-    watch: bool,
-    auto_merge: bool,
+    options: &RunOptions,
     work_dir: &WorkDir,
     base_branch: Option<String>,
     plan_sandbox: SandboxConfig,
     plan_id: Option<String>,
 ) -> Result<OrchestratorConfig> {
     let defaults = OrchestratorConfig::default();
-    let max_parallel_sessions = max_parallel.unwrap_or(defaults.max_parallel_sessions);
+    let max_parallel_sessions = options
+        .max_parallel
+        .unwrap_or(defaults.max_parallel_sessions);
     Ok(OrchestratorConfig {
         max_parallel_sessions,
-        manual_mode: manual,
-        watch_mode: watch,
+        manual_mode: options.manual,
+        watch_mode: options.watch,
         work_dir: work_dir.root().to_path_buf(),
         repo_root: std::env::current_dir()?,
-        auto_merge,
+        auto_merge: options.auto_merge,
         base_branch,
         sandbox_config: plan_sandbox,
         // A foreground run holds no singleton lock, so neither

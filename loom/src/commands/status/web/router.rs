@@ -96,16 +96,7 @@ impl Router for DashboardRouter {
             return None;
         }
         if peeked.upgrade_websocket && peeked.path.starts_with("/ws/terminal/") {
-            terminal::handle_upgrade(
-                stream,
-                peeked,
-                &self.base,
-                self.lane.as_ref(),
-                conn.running,
-                conn.limits,
-                conn.policy,
-                conn.local,
-            );
+            terminal::handle_upgrade(stream, peeked, &self.base, self.lane.as_ref(), conn);
             return None;
         }
         if peeked.path == "/ws" && peeked.upgrade_websocket {

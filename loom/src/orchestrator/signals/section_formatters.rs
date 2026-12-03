@@ -1,10 +1,10 @@
-//! Markdown section formatters shared by the merge and
-//! knowledge signal generators.
+//! Markdown section formatters shared by the merge, knowledge and stage
+//! signal generators.
 //!
 //! These render the small, self-contained sections ("## Target",
-//! "## Execution Rules", "## Stage Context", "## Conflicting Files") that
-//! appear verbatim across those signal types. Every function here formats
-//! content for the OUTGOING signal; `helpers.rs` parses a signal file back in.
+//! "## Execution Rules", "## Stage Context", "## Conflicting Files",
+//! "## Assignment") of those signals. Every function here formats content for
+//! the OUTGOING signal; `helpers.rs` parses a signal file back in.
 
 use crate::context::untrusted::multiline_safe;
 use crate::models::stage::Stage;
@@ -16,7 +16,8 @@ const MAX_HANDBACK_LINES: usize = 40;
 ///
 /// Used by the merge signal generator.
 /// Standard stage signals have a more complex target section (with working_dir,
-/// execution path, etc.) and use their own formatter in `format/sections.rs`.
+/// execution path, etc.) and use their own formatter, `push_target` in
+/// `format/sections/dynamic.rs`.
 pub(super) fn format_target_section(
     session_id: &str,
     stage_id: &str,
@@ -35,6 +36,18 @@ pub(super) fn format_target_section(
     content.push('\n');
 
     content
+}
+
+/// Push the "## Assignment" section: the stage name and its description.
+pub(in crate::orchestrator::signals) fn push_assignment(content: &mut String, stage: &Stage) {
+    content.push_str("## Assignment\n\n");
+    content.push_str(&format!("{}: ", stage.name));
+    if let Some(desc) = &stage.description {
+        content.push_str(desc);
+    } else {
+        content.push_str("(no description provided)");
+    }
+    content.push_str("\n\n");
 }
 
 /// Format the "## Execution Rules" section for conflict resolution signals.

@@ -4,85 +4,46 @@ use super::checks::default_plan_version;
 use super::dispute_budgets::DisputeTally;
 use super::implementers::Implementers;
 use super::merge_block::MergeRecord;
-use super::types::{Stage, StageStatus, StageType};
+use super::{Stage, StageStatus, StageType};
 
 impl Default for Stage {
-    // Kept at the baselined length of this literal by pairing the empty lists.
     #[rustfmt::skip]
     fn default() -> Self {
         Self {
-            id: String::new(),
-            name: String::new(),
-            description: None,
-            summary: None,
-            status: StageStatus::WaitingForDeps,
-            dependencies: Vec::new(),
-            parallel_group: None,
-            acceptance: Vec::new(),
-            setup: Vec::new(),
-            files: Vec::new(),
-            stage_type: StageType::default(),
-            plan_id: None,
-            worktree: None,
-            session: None,
-            held: false,
-            parent_stage: None,
-            child_stages: Vec::new(),
-            created_at: chrono::Utc::now(),
-            updated_at: chrono::Utc::now(),
-            completed_at: None,
-            started_at: None,
-            duration_secs: None,
-            execution_secs: None,
-            attempt_started_at: None,
-            close_reason: None,
-            auto_merge: None,
-            working_dir: Some(".".to_string()),
-            retry_count: 0,
-            max_retries: None,
-            last_failure_at: None,
-            failure_info: None,
-            resolved_base: None,
-            base_branch: None,
-            base_merged_from: Vec::new(),
-            outputs: Vec::new(),
-            completed_commit: None,
-            cleanup_warning: None,
-            merged: false,
-            merge_assumed: false,
-            merge_conflict: false,
-            merge: MergeRecord::default(),
-            verification_status: Default::default(),
-            context_ceiling_tokens: None,
-            plan_overview: None,
-            artifacts: Vec::new(),
-            wiring: Vec::new(),
-            wiring_tests: Vec::new(),
-            dead_code_check: None,
-            before_stage: Vec::new(), after_stage: Vec::new(),
-            code_review: None,
-            fix_attempts: 0,
-            dispute_count: 0,
-            tally: DisputeTally::default(),
-            stall_recoveries: 0,
-            sandbox: Default::default(),
-            execution_mode: None,
-            max_fix_attempts: None,
-            review_reason: None,
-            issue_history: Vec::new(),
-            bug_fix: None,
+            // Identity
+            id: String::new(), name: String::new(), description: None, summary: None,
+            // Scheduling
+            status: StageStatus::WaitingForDeps, dependencies: Vec::new(), parallel_group: None,
+            acceptance: Vec::new(), setup: Vec::new(), files: Vec::new(),
+            stage_type: StageType::default(), plan_id: None, worktree: None, session: None,
+            held: false, parent_stage: None, child_stages: Vec::new(),
+            // Timing
+            created_at: chrono::Utc::now(), updated_at: chrono::Utc::now(), completed_at: None,
+            started_at: None, duration_secs: None, execution_secs: None, attempt_started_at: None,
+            // Close reason, auto-merge, working directory, retries
+            close_reason: None, auto_merge: None, working_dir: Some(".".to_string()),
+            retry_count: 0, max_retries: None, last_failure_at: None, failure_info: None,
+            // Merge
+            resolved_base: None, base_branch: None, base_merged_from: Vec::new(),
+            outputs: Vec::new(), completed_commit: None, cleanup_warning: None, merged: false,
+            merge_assumed: false, merge_conflict: false, merge: MergeRecord::default(),
+            // Checks
+            verification_status: Default::default(), context_ceiling_tokens: None,
+            plan_overview: None, artifacts: Vec::new(), wiring: Vec::new(),
+            wiring_tests: Vec::new(), dead_code_check: None, before_stage: Vec::new(),
+            after_stage: Vec::new(),
+            // Review, disputes, sandbox, execution mode, bug fix
+            code_review: None, fix_attempts: 0, dispute_count: 0, tally: DisputeTally::default(),
+            stall_recoveries: 0, sandbox: Default::default(), execution_mode: None,
+            max_fix_attempts: None, review_reason: None, issue_history: Vec::new(), bug_fix: None,
             regression_test: None,
-            model: None,
-            reasoning_effort: None,
-            ultracode: false,
-            implementers: Implementers::default(),
-            subagent_timeout_secs: None,
-            skills: Vec::new(),
-            plan_version: default_plan_version(),
-            contracts: Vec::new(),
-            harness: Vec::new(),
-            reachable: Vec::new(), consumer_deferred: None,
-            ratchet_files: Vec::new(), phases: Vec::new(),
+            // Execution
+            model: None, reasoning_effort: None, ultracode: false,
+            implementers: Implementers::default(), subagent_timeout_secs: None,
+            // Plan
+            skills: Vec::new(), plan_version: default_plan_version(), contracts: Vec::new(),
+            harness: Vec::new(), reachable: Vec::new(), ratchet_files: Vec::new(),
+            consumer_deferred: None, phases: Vec::new(),
         }
     }
 }

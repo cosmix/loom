@@ -1,8 +1,13 @@
+use std::path::Path;
+
 use crate::codex::CodexLane;
 use crate::handoff::git_handoff::GitHistory;
 use crate::handoff::schema::HandoffV2;
-use crate::models::stage::{Implementers, StageOutput};
-use crate::skills::SkillMatch;
+use crate::language::DetectedLanguage;
+use crate::models::session::Session;
+use crate::models::stage::{Implementers, Stage, StageOutput};
+use crate::models::worktree::Worktree;
+use crate::skills::{SkillIndex, SkillMatch};
 
 /// Display projection of the effective sandbox configuration the launcher uses.
 /// `allow_write` omits the knowledge grant, which serves only the knowledge CLI.
@@ -91,6 +96,21 @@ pub struct DependencyStatus {
     pub status: String,
     /// Outputs from the completed dependency stage
     pub outputs: Vec<StageOutput>,
+}
+
+#[derive(Clone, Copy)]
+pub struct SignalInputs<'a> {
+    pub session: &'a Session,
+    pub stage: &'a Stage,
+    pub worktree: &'a Worktree,
+    pub dependencies_status: &'a [DependencyStatus],
+    pub handoff_file: Option<&'a str>,
+    pub git_history: Option<&'a GitHistory>,
+    pub work_dir: &'a Path,
+    /// Optional skill index, set to `None` by `generate_signal`.
+    pub skill_index: Option<&'a SkillIndex>,
+    /// Detected project languages, empty for `generate_signal`.
+    pub detected_languages: &'a [DetectedLanguage],
 }
 
 #[derive(Debug, Clone)]

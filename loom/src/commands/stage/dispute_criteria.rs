@@ -39,11 +39,7 @@ pub fn dispute_criteria(
     let relay_mode = mode(&EnvSnapshot::from_process_env());
     let cwd = std::env::current_dir().context("Failed to get current directory")?;
     dispute_criteria_with_mode(
-        stage_id,
-        target,
-        reason,
-        evidence_commit,
-        failure_output,
+        Dispute::criterion(stage_id, target, reason, evidence_commit, failure_output),
         relay_mode,
         &cwd,
         &mut StdSink::default(),
@@ -52,18 +48,12 @@ pub fn dispute_criteria(
 
 /// In Relay mode the request goes to the relay hook; otherwise the daemon
 /// socket, as today (see `dispute_transport::send`).
-#[allow(clippy::too_many_arguments)]
 fn dispute_criteria_with_mode(
-    stage_id: String,
-    target: CriterionTarget,
-    reason: String,
-    evidence_commit: Option<String>,
-    failure_output: Option<String>,
+    dispute: Dispute,
     relay_mode: RelayMode,
     cwd: &Path,
     sink: &mut dyn RelaySink,
 ) -> Result<()> {
-    let dispute = Dispute::criterion(stage_id, target, reason, evidence_commit, failure_output);
     send(dispute, relay_mode, cwd, sink)
 }
 

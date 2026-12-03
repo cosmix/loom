@@ -32,6 +32,15 @@ pub(super) struct RankedChannels {
     pub(super) surviving_terms: Vec<String>,
 }
 
+struct ChannelRun<'a> {
+    catalog: &'a Catalog,
+    chunks_by_id: &'a BTreeMap<&'a str, &'a KnowledgeChunk>,
+    graph: Option<&'a ResolvedGraph>,
+    lifecycle: LifecyclePolicy,
+    config: &'a RetrievalConfig,
+    cache_root: Option<&'a Path>,
+}
+
 /// Rank the catalog once per requested channel, producing one candidate list
 /// per channel.
 ///
@@ -54,7 +63,7 @@ pub(super) struct RankedChannels {
 ///
 /// Ranks over freshly tokenized corpora, with no persistent lexical index
 /// behind either channel. [`super::retrieve_for_stage`] always has a context
-/// cache root and so always goes through [`rank_channels_cached`], which leaves
+/// cache root and so always goes through `rank_channels_cached`, which leaves
 /// `channels/tests.rs` as this form's only caller — hence the `cfg`. It earns
 /// its keep there: it is what lets the dispatcher's dropped-term wiring be
 /// pinned without a cache directory, over the scan that is the index's own
@@ -72,16 +81,15 @@ pub(super) fn rank_channels(
         .iter()
         .map(|chunk| (chunk.id.as_str(), chunk))
         .collect();
-    rank_channels_cached(
-        channels,
-        rank_query,
+    let run = ChannelRun {
         catalog,
-        &chunks_by_id,
+        chunks_by_id: &chunks_by_id,
         graph,
-        LifecyclePolicy::Current,
+        lifecycle: LifecyclePolicy::Current,
         config,
-        None,
-    )
+        cache_root: None,
+    };
+    rank_channels_cached(channels, rank_query, &run)
 }
 
 /// Rank the catalog once per requested channel, with the persistent lexical
@@ -102,18 +110,10 @@ pub(super) fn rank_channels(
 /// test gets: the scan is the oracle the index is checked against
 /// (`lexical_index.rs:20-29`), so it has to stay on a live path rather than
 /// becoming code that only runs once a cache file is deleted.
-// Every parameter is a distinct input `rank_channels` above threads through
-// unchanged; a params struct would just wrap that pass-through, not shrink it.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn rank_channels_cached(
+fn rank_channels_cached(
     channels: &[Channel],
     rank_query: &RankQuery,
-    catalog: &Catalog,
-    chunks_by_id: &BTreeMap<&str, &KnowledgeChunk>,
-    graph: Option<&ResolvedGraph>,
-    lifecycle: LifecyclePolicy,
-    config: &RetrievalConfig,
-    cache_root: Option<&Path>,
+    run: &ChannelRun<'_>,
 ) -> RankedChannels {
     let mut lists = Vec::with_capacity(channels.len());
     let mut knowledge_dropped = None;
@@ -121,13 +121,20 @@ pub(super) fn rank_channels_cached(
     let mut knowledge_surviving = None;
     let mut source_surviving = None;
     for channel in channels {
-        let mut ranking =
-            rank_one_channel(*channel, rank_query, catalog, graph, config, cache_root);
+        let mut ranking = rank_one_channel(
+            *channel,
+            rank_query,
+            run.catalog,
+            run.graph,
+            run.config,
+            run.cache_root,
+        );
         if *channel == Channel::Knowledge {
-            let eligible = apply_lifecycle_policy(ranking.candidates, chunks_by_id, lifecycle);
+            let eligible =
+                apply_lifecycle_policy(ranking.candidates, run.chunks_by_id, run.lifecycle);
             ranking.candidates = eligible;
         }
-        let surviving = if channel_has_corpus(*channel, catalog, graph) {
+        let surviving = if channel_has_corpus(*channel, run.catalog, run.graph) {
             surviving_query_terms(&rank_query.text, &ranking.dropped_terms)
         } else {
             Vec::new()
@@ -267,16 +274,15 @@ pub(super) fn rank_stage_channels(
         .iter()
         .map(|chunk| (chunk.id.as_str(), chunk))
         .collect();
-    rank_channels_cached(
-        &query.scope,
-        &build_rank_query(query),
+    let run = ChannelRun {
         catalog,
-        &chunks_by_id,
+        chunks_by_id: &chunks_by_id,
         graph,
-        query.lifecycle,
+        lifecycle: query.lifecycle,
         config,
-        Some(cache_root),
-    )
+        cache_root: Some(cache_root),
+    };
+    rank_channels_cached(&query.scope, &build_rank_query(query), &run)
 }
 
 #[cfg(test)]

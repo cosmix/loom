@@ -7,6 +7,9 @@
 use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
 
+/// The state directory's path as messages name it.
+const DISPLAY_PATH: &str = ".loom/work";
+
 /// The state directory the checks in this module inspect: `<repo>/.loom/work`.
 ///
 /// Unlike `work_dir::workspace_at`, which keys on `config.toml` because it is
@@ -105,7 +108,6 @@ pub fn is_in_worktree(current_dir: &Path) -> bool {
 /// * `Ok(())` if the state is valid
 /// * `Err` with detailed message if corrupted
 pub fn validate_work_dir_state(repo_root: &Path) -> Result<()> {
-    let display_path = ".loom/work";
     let state = check_work_dir_state(repo_root);
     let in_worktree = is_in_worktree(repo_root);
 
@@ -120,32 +122,12 @@ pub fn validate_work_dir_state(repo_root: &Path) -> Result<()> {
         (WorkDirState::Missing, true) => Ok(()),
 
         // Main repo with symlink - CORRUPTED!
-        (WorkDirState::Symlink { target }, false) => {
-            bail!(
-                "\n\
-                ============================================================\n\
-                CRITICAL: {display_path} directory is corrupted!\n\
-                ============================================================\n\
-                \n\
-                The {display_path} directory is a symlink (-> {target}) in the main repo.\n\
-                This typically happens when {display_path} from a worktree was committed.\n\
-                \n\
-                TO FIX:\n\
-                1. Remove the symlink: rm {display_path}\n\
-                2. Run: loom init <your-plan> --clean\n\
-                \n\
-                Or run: loom repair --fix\n\
-                \n\
-                PREVENTION: Always use 'git add <specific-files>' instead of\n\
-                'git add -A' or 'git add .' in worktrees.\n\
-                ============================================================"
-            );
-        }
+        (WorkDirState::Symlink { target }, false) => Err(symlink_in_main_repo_error(target)),
 
         // Worktree with directory instead of symlink - unusual but not fatal
         (WorkDirState::Directory, true) => {
             eprintln!(
-                "Warning: {display_path} is a directory in worktree (expected symlink). \
+                "Warning: {DISPLAY_PATH} is a directory in worktree (expected symlink). \
                  This may cause state inconsistencies."
             );
             Ok(())
@@ -154,11 +136,33 @@ pub fn validate_work_dir_state(repo_root: &Path) -> Result<()> {
         // Invalid state
         (WorkDirState::Invalid, _) => {
             bail!(
-                "{display_path} exists but is neither a directory nor symlink. \
+                "{DISPLAY_PATH} exists but is neither a directory nor symlink. \
                  Remove it and run 'loom init' again."
             );
         }
     }
+}
+
+fn symlink_in_main_repo_error(target: &str) -> anyhow::Error {
+    anyhow::anyhow!(
+        "\n\
+        ============================================================\n\
+        CRITICAL: {DISPLAY_PATH} directory is corrupted!\n\
+        ============================================================\n\
+        \n\
+        The {DISPLAY_PATH} directory is a symlink (-> {target}) in the main repo.\n\
+        This typically happens when {DISPLAY_PATH} from a worktree was committed.\n\
+        \n\
+        TO FIX:\n\
+        1. Remove the symlink: rm {DISPLAY_PATH}\n\
+        2. Run: loom init <your-plan> --clean\n\
+        \n\
+        Or run: loom repair --fix\n\
+        \n\
+        PREVENTION: Always use 'git add <specific-files>' instead of\n\
+        'git add -A' or 'git add .' in worktrees.\n\
+        ============================================================"
+    )
 }
 
 /// File name probed inside an ignored directory; it need not exist, git

@@ -52,7 +52,7 @@ pub(crate) use session_settings::cleanup_session_settings;
 // duplicating its naming convention: retirement sweeps for it (`core/inbox_drain/sweep.rs`),
 // and tests locate it the same way (see `core/event_handler/stalled_judge_tests.rs`).
 pub(crate) use session_settings::session_settings_path;
-pub use wrapper::create_wrapper_script;
+pub use wrapper::{create_wrapper_script, WrapperSpec};
 
 /// Build the `claude` invocation string the tmux spawn runs.
 ///

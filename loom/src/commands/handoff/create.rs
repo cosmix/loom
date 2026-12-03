@@ -67,7 +67,6 @@ pub fn execute(
 /// In Relay mode neither the handoff document nor the stage transition is
 /// produced here at all: the daemon builds the document from the session's
 /// own state. Otherwise, today's direct-write path (see [`execute_direct`]).
-#[allow(clippy::too_many_arguments)]
 fn execute_with_mode(
     stage_arg: Option<String>,
     session_arg: Option<String>,

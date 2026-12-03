@@ -1,6 +1,6 @@
 //! Display helpers of [`StageStatus`]: icon, colours, label and status bucket.
 
-use super::types::{StageStatus, StatusBucket};
+use super::{StageStatus, StatusBucket};
 
 impl StageStatus {
     /// Returns the icon character for this status

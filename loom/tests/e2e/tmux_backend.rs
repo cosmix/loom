@@ -7,7 +7,7 @@
 
 use loom::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS;
 use loom::models::session::{Session, SessionType};
-use loom::orchestrator::terminal::launch::create_wrapper_script;
+use loom::orchestrator::terminal::launch::{create_wrapper_script, WrapperSpec};
 use loom::orchestrator::terminal::tmux::{
     await_tmux_session_pid, socket_name, socket_path_for, spawn_in_tmux, TmuxBackend,
 };
@@ -30,16 +30,16 @@ pub(crate) use crate::tmux_guards::{TmuxServerGuard, TmuxTmpDirGuard};
 /// is that command's, not a shell's — which is what lets these tests stand up
 /// a real, killable process without a real claude.
 fn stage_wrapper(work_dir: &Path, pid_key: &str, stage_id: &str, session_id: &str) -> PathBuf {
-    create_wrapper_script(
+    create_wrapper_script(&WrapperSpec {
         work_dir,
         pid_key,
         stage_id,
         session_id,
-        "sleep 30",
-        Some(work_dir),
-        SessionType::Stage,
-        DEFAULT_CONTEXT_CEILING_TOKENS,
-    )
+        claude_cmd: "sleep 30",
+        working_dir: Some(work_dir),
+        kind: SessionType::Stage,
+        context_ceiling_tokens: DEFAULT_CONTEXT_CEILING_TOKENS,
+    })
     .expect("wrapper script creation does not depend on TMUX_TMPDIR and must succeed")
 }
 

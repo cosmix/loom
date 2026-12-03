@@ -5,8 +5,7 @@
 //! routes the stage to `NeedsHumanReview`. The stage copy a pass works from
 //! can go stale while it runs git, so every routing is guarded
 //! (`route_merge_stage_to_review`) and the stage is re-read before a resolver
-//! is reserved. Relocated out of `merge_handler.rs` to keep it within its
-//! maintainability-ledger line budget.
+//! is reserved.
 
 use anyhow::{Context, Result};
 

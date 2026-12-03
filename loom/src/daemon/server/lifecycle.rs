@@ -131,6 +131,38 @@ impl DaemonServer {
     /// actually start listening.
     pub(super) fn run_server(&self, lock_guard: File, ready: OwnedFd) -> Result<()> {
         let lock_identity = LockIdentity::of_file_or_warn(&lock_guard);
+        let listener = self.bind_control_socket()?;
+
+        // We now hold the singleton lock AND own a bound socket: this process is
+        // the live daemon. Mark `was_running` so Drop cleanup is allowed to remove
+        // OUR control-plane files on exit. (A-1/O-7) Anything that failed before
+        // this point leaves `was_running` false, so a losing-race or pre-bind
+        // failure never deletes the winning daemon's files.
+        self.was_running.store(true, Ordering::SeqCst);
+
+        // Set socket to non-blocking mode for graceful shutdown
+        listener
+            .set_nonblocking(true)
+            .context("Failed to set socket to non-blocking")?;
+
+        let threads = self.start_server_threads(lock_identity, ready)?;
+        let client_pool = WorkerPool::new(CLIENT_WORKERS, CLIENT_QUEUE_CAPACITY);
+        let byte_budget = ByteBudget::new(MAX_IN_FLIGHT_REQUEST_BYTES);
+
+        self.accept_clients(&listener, &client_pool, &byte_budget, lock_identity);
+
+        // Stop queued clients and wait for active handlers before releasing the
+        // singleton: a stage-control handler may still be changing state.
+        self.shutdown_flag.store(true, Ordering::SeqCst);
+        threads.token_tracker.stop();
+        client_pool.shutdown();
+        threads.join();
+
+        self.cleanup()?;
+        Ok(())
+    }
+
+    fn bind_control_socket(&self) -> Result<UnixListener> {
         // Before the umask twiddling below, so a bail here leaves it untouched.
         if !socket_path_fits(&self.socket_path) {
             anyhow::bail!(
@@ -161,18 +193,14 @@ impl DaemonServer {
         fs::set_permissions(&self.socket_path, Permissions::from_mode(0o600))
             .context("Failed to set socket permissions")?;
 
-        // We now hold the singleton lock AND own a bound socket: this process is
-        // the live daemon. Mark `was_running` so Drop cleanup is allowed to remove
-        // OUR control-plane files on exit. (A-1/O-7) Anything that failed before
-        // this point leaves `was_running` false, so a losing-race or pre-bind
-        // failure never deletes the winning daemon's files.
-        self.was_running.store(true, Ordering::SeqCst);
+        Ok(listener)
+    }
 
-        // Set socket to non-blocking mode for graceful shutdown
-        listener
-            .set_nonblocking(true)
-            .context("Failed to set socket to non-blocking")?;
-
+    fn start_server_threads(
+        &self,
+        lock_identity: Option<LockIdentity>,
+        ready: OwnedFd,
+    ) -> Result<ServerThreads> {
         // The token tracker runs before the scheduler is ready: the scheduler
         // owns its end, stopping and joining it before the run's final scan.
         let token_tracker = TokenTracker::spawn(self.work_dir.clone());
@@ -189,27 +217,13 @@ impl DaemonServer {
         let _ = nix::unistd::write(&ready, &[READY_BYTE]);
         drop(ready);
 
-        let threads = ServerThreads {
+        Ok(ServerThreads {
             orchestrator: orchestrator_handle,
             log_tail: spawn_log_tailer(self),
             status_broadcast: spawn_status_broadcaster(self),
             quota_poller: spawn_quota_poller(self),
             token_tracker,
-        };
-        let client_pool = WorkerPool::new(CLIENT_WORKERS, CLIENT_QUEUE_CAPACITY);
-        let byte_budget = ByteBudget::new(MAX_IN_FLIGHT_REQUEST_BYTES);
-
-        self.accept_clients(&listener, &client_pool, &byte_budget, lock_identity);
-
-        // Stop queued clients and wait for active handlers before releasing the
-        // singleton: a stage-control handler may still be changing state.
-        self.shutdown_flag.store(true, Ordering::SeqCst);
-        threads.token_tracker.stop();
-        client_pool.shutdown();
-        threads.join();
-
-        self.cleanup()?;
-        Ok(())
+        })
     }
 
     fn accept_clients(

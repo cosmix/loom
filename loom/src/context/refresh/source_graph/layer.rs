@@ -18,35 +18,30 @@ pub(super) struct LayerBuild {
     pub counters: SourceGraphCounters,
 }
 
-/// Everything a per-file reuse-or-parse decision needs, bundled so the loop
-/// body in [`build_layer`] can pass it in one argument.
-struct FileContext<'a> {
-    project_root: &'a Path,
-    scope: &'a SourceGraphScope,
-    tree: &'a WorkingTree,
-    enumeration: &'a Enumeration,
-    previous: Option<&'a GraphLayer>,
-    base: Option<&'a GraphLayer>,
-    extractors: &'a [BoxedExtractor],
+/// Everything one layer build reads.
+pub(super) struct FileContext<'a> {
+    pub(super) project_root: &'a Path,
+    pub(super) scope: &'a SourceGraphScope,
+    pub(super) tree: &'a WorkingTree,
+    pub(super) enumeration: &'a Enumeration,
+    pub(super) previous: Option<&'a GraphLayer>,
+    pub(super) base: Option<&'a GraphLayer>,
+    pub(super) extractors: &'a [BoxedExtractor],
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn build_layer(
-    project_root: &Path,
-    scope: &SourceGraphScope,
-    enumeration: &Enumeration,
-    tree: &WorkingTree,
-    revision: String,
-    previous: Option<&GraphLayer>,
-    base: Option<&GraphLayer>,
-    extractors: &[BoxedExtractor],
-) -> LayerBuild {
+pub(super) fn build_layer(ctx: &FileContext<'_>, revision: String) -> LayerBuild {
     let mut counters = SourceGraphCounters {
-        files_untracked: enumeration.untracked.len(),
+        files_untracked: ctx.enumeration.untracked.len(),
         ..Default::default()
     };
-    let deleted = deleted_paths(project_root, scope, enumeration, tree, base);
-    let active = active_paths(scope, enumeration, &deleted);
+    let deleted = deleted_paths(
+        ctx.project_root,
+        ctx.scope,
+        ctx.enumeration,
+        ctx.tree,
+        ctx.base,
+    );
+    let active = active_paths(ctx.scope, ctx.enumeration, &deleted);
     counters.files_enumerated = active.len().saturating_add(deleted.len());
     counters.files_deleted = deleted.len();
 
@@ -54,22 +49,13 @@ pub(super) fn build_layer(
     for path in deleted {
         files.insert(path, FileEntry::tombstone());
     }
-    let ctx = FileContext {
-        project_root,
-        scope,
-        tree,
-        enumeration,
-        previous,
-        base,
-        extractors,
-    };
     for path in active {
-        let entry = resolve_file_entry(&ctx, &path, &mut counters);
+        let entry = resolve_file_entry(ctx, &path, &mut counters);
         files.insert(path, entry);
     }
 
     LayerBuild {
-        layer: assemble_layer(scope, tree, revision, enumeration, files),
+        layer: assemble_layer(ctx.scope, ctx.tree, revision, ctx.enumeration, files),
         counters,
     }
 }

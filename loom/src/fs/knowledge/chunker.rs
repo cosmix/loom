@@ -19,7 +19,6 @@ static LINK_REGEX: LazyLock<Regex> =
 /// Build one `KnowledgeChunk` from a section at `index`, tracking heading
 /// occurrence counts in `occurrences` (shared across a file's sections) so
 /// each chunk's anchor stays unique even under repeated headings.
-#[allow(clippy::too_many_arguments)]
 fn build_chunk(
     index: usize,
     section: Section<'_>,

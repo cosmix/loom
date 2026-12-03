@@ -26,42 +26,39 @@ pub fn scaffold_blurb(category: &str) -> String {
     format!("Topic notes for the {category} knowledge area.")
 }
 
-/// Get default content for a knowledge file type
-pub fn default_content(file_type: KnowledgeFile) -> String {
-    match file_type {
-        KnowledgeFile::Architecture => r#"# Architecture
+const ARCHITECTURE_TEMPLATE: &str = r#"# Architecture
 
 > High-level component relationships, data flow, and module dependencies.
 > Agents edit this file through `loom knowledge update`, `replace-section` and `delete-section`.
 
 (Add architecture diagrams and component relationships as you discover them)
-"#
-        .to_string(),
-        KnowledgeFile::EntryPoints => r#"# Entry Points
+"#;
+
+const ENTRY_POINTS_TEMPLATE: &str = r#"# Entry Points
 
 > Key files agents should read first to understand the codebase.
 > Agents edit this file through `loom knowledge update`, `replace-section` and `delete-section`.
 
 (Add entry points as you discover them)
-"#
-        .to_string(),
-        KnowledgeFile::Patterns => r#"# Architectural Patterns
+"#;
+
+const PATTERNS_TEMPLATE: &str = r#"# Architectural Patterns
 
 > Discovered patterns in the codebase that help agents understand how things work.
 > Agents edit this file through `loom knowledge update`, `replace-section` and `delete-section`.
 
 (Add patterns as you discover them)
-"#
-        .to_string(),
-        KnowledgeFile::Conventions => r#"# Coding Conventions
+"#;
+
+const CONVENTIONS_TEMPLATE: &str = r#"# Coding Conventions
 
 > Discovered coding conventions in the codebase.
 > Agents edit this file through `loom knowledge update`, `replace-section` and `delete-section`.
 
 (Add conventions as you discover them)
-"#
-        .to_string(),
-        KnowledgeFile::Mistakes => r#"# Mistakes & Lessons Learned
+"#;
+
+const MISTAKES_TEMPLATE: &str = r#"# Mistakes & Lessons Learned
 
 > Record mistakes made during development and how to avoid them.
 > Agents edit this file through `loom knowledge update`, `replace-section` and `delete-section`.
@@ -69,24 +66,34 @@ pub fn default_content(file_type: KnowledgeFile) -> String {
 > Format: Describe what went wrong, why, and how to avoid it next time.
 
 (Add mistakes and lessons as you encounter them)
-"#
-        .to_string(),
-        KnowledgeFile::Stack => r#"# Stack & Dependencies
+"#;
+
+const STACK_TEMPLATE: &str = r#"# Stack & Dependencies
 
 > Project technology stack, frameworks, and key dependencies.
 > Agents edit this file through `loom knowledge update`, `replace-section` and `delete-section`.
 
 (Add stack information as you discover it)
-"#
-        .to_string(),
-        KnowledgeFile::Concerns => r#"# Concerns & Technical Debt
+"#;
+
+const CONCERNS_TEMPLATE: &str = r#"# Concerns & Technical Debt
 
 > Technical debt, warnings, issues, and improvements needed.
 > Agents edit this file through `loom knowledge update`, `replace-section` and `delete-section`.
 
 (Add concerns as you discover them)
-"#
-        .to_string(),
+"#;
+
+/// Get default content for a knowledge file type
+pub fn default_content(file_type: KnowledgeFile) -> String {
+    match file_type {
+        KnowledgeFile::Architecture => ARCHITECTURE_TEMPLATE.to_string(),
+        KnowledgeFile::EntryPoints => ENTRY_POINTS_TEMPLATE.to_string(),
+        KnowledgeFile::Patterns => PATTERNS_TEMPLATE.to_string(),
+        KnowledgeFile::Conventions => CONVENTIONS_TEMPLATE.to_string(),
+        KnowledgeFile::Mistakes => MISTAKES_TEMPLATE.to_string(),
+        KnowledgeFile::Stack => STACK_TEMPLATE.to_string(),
+        KnowledgeFile::Concerns => CONCERNS_TEMPLATE.to_string(),
     }
 }
 

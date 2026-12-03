@@ -54,16 +54,16 @@ fn test_cleanup_stage_files() {
     let work_dir = temp_dir.path();
     let pid_key = "loom-test-stage-session-cleanup-1234567890";
 
-    super::super::wrapper::create_wrapper_script(
+    super::super::wrapper::create_wrapper_script(&super::super::wrapper::WrapperSpec {
         work_dir,
         pid_key,
-        "test-stage",
-        "session-cleanup-1234567890",
-        "claude 'test'",
-        None,
-        SessionType::Stage,
-        crate::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS,
-    )
+        stage_id: "test-stage",
+        session_id: "session-cleanup-1234567890",
+        claude_cmd: "claude 'test'",
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: crate::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS,
+    })
     .unwrap();
 
     assert!(wrapper_script_path(work_dir, pid_key).exists());

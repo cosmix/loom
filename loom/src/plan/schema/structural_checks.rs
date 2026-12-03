@@ -1,8 +1,6 @@
-//! Structural preflight checks split out of `validation.rs` to keep
-//! `validate_structural_preflight` itself from growing past its recorded
-//! size ceiling. The checks below feed into the same `Vec<String>`
-//! `validate_structural_preflight` returns - advisory warnings, same
-//! severity as its other checks, never hard errors.
+//! Structural preflight checks used by plan validation. The checks below feed
+//! into the same `Vec<String>` `validate_structural_preflight` returns -
+//! advisory warnings, same severity as its other checks, never hard errors.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

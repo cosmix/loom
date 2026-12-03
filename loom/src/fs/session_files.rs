@@ -4,7 +4,7 @@
 //! This module provides utilities for finding session files by exact ID or prefix match,
 //! as well as querying sessions by stage assignment.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -88,8 +88,16 @@ pub fn find_session_file(work_dir: &Path, id: &str) -> Result<Option<PathBuf>> {
         return Ok(Some(exact_path));
     }
 
-    // Scan for prefix matches
-    let entries = fs::read_dir(&sessions_dir).with_context(|| {
+    let matches = prefix_matches(&sessions_dir, id)?;
+    match matches.len() {
+        0 => Ok(None),
+        1 => Ok(Some(matches.into_iter().next().unwrap())),
+        _ => Err(ambiguous_prefix_error(id, &matches)),
+    }
+}
+
+fn prefix_matches(sessions_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
+    let entries = fs::read_dir(sessions_dir).with_context(|| {
         format!(
             "Failed to read sessions directory: {}",
             sessions_dir.display()
@@ -113,22 +121,20 @@ pub fn find_session_file(work_dir: &Path, id: &str) -> Result<Option<PathBuf>> {
         }
     }
 
-    match matches.len() {
-        0 => Ok(None),
-        1 => Ok(Some(matches.into_iter().next().unwrap())),
-        _ => {
-            let match_names: Vec<String> = matches
-                .iter()
-                .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(String::from))
-                .collect();
-            bail!(
-                "Ambiguous session prefix '{}': matches {} sessions ({})",
-                id,
-                matches.len(),
-                match_names.join(", ")
-            );
-        }
-    }
+    Ok(matches)
+}
+
+fn ambiguous_prefix_error(id: &str, matches: &[PathBuf]) -> anyhow::Error {
+    let match_names: Vec<String> = matches
+        .iter()
+        .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(String::from))
+        .collect();
+    anyhow::anyhow!(
+        "Ambiguous session prefix '{}': matches {} sessions ({})",
+        id,
+        matches.len(),
+        match_names.join(", ")
+    )
 }
 
 /// Extract session ID from a session file path.

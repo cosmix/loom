@@ -7,6 +7,7 @@
 //! call and no network access anywhere in this path.
 
 use super::context_render::{format_source_details, format_text_search};
+use crate::cli::KnowledgeContextArgs;
 use crate::context::delivery::dependency_chunk_ids;
 use crate::context::freshness::GraphState;
 use crate::context::local_overlay::OverlayScope;
@@ -70,21 +71,18 @@ fn stage_dependency_ids(stage_id: &str) -> Result<Vec<String>> {
 }
 
 /// Retrieve a token-budgeted context pack for `query`.
-// Each parameter is its own CLI flag on `loom knowledge context`; collapsing
-// them into an args struct would just move the flag-to-field wiring one
-// level down without shrinking it.
-#[allow(clippy::too_many_arguments)]
-pub fn context(
-    stage: Option<String>,
-    query: String,
-    budget_tokens: usize,
-    scope: String,
-    require_id: Vec<String>,
-    history: bool,
-    require_compact: bool,
-    explain: bool,
-    json: bool,
-) -> Result<()> {
+pub fn context(args: KnowledgeContextArgs) -> Result<()> {
+    let KnowledgeContextArgs {
+        stage,
+        query,
+        budget_tokens,
+        scope,
+        require_id,
+        history,
+        require_compact,
+        explain,
+        json,
+    } = args;
     // Validate the flags that cost nothing before touching the filesystem, so a
     // typo in --scope still reports itself rather than a stage-loading failure.
     let channels = parse_scope(&scope)?;

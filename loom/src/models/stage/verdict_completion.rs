@@ -6,7 +6,7 @@
 
 use anyhow::{bail, ensure, Result};
 
-use super::types::{Stage, StageStatus};
+use super::{Stage, StageStatus};
 
 impl Stage {
     /// `Completed` for every completer except the verdict completion: a stage in adjudication waits for its verdict.

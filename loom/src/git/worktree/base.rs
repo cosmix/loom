@@ -110,7 +110,29 @@ pub fn resolve_base_branch(
         return Ok(ResolvedBase::Main(target));
     }
 
-    // Check all dependencies are completed and merged
+    let unmerged_deps = unmerged_dependencies(dependencies, graph)?;
+
+    // All deps completed and merged - use merge point (init_base_branch or default)
+    if unmerged_deps.is_empty() {
+        tracing::debug!(target, "all deps merged, using base");
+        return Ok(ResolvedBase::Main(target));
+    }
+
+    // Single dependency that's completed but not merged - use its branch directly
+    // (This handles the edge case during initial stages or when progressive merge is disabled)
+    if dependencies.len() == 1 {
+        let (dep, is_completed, is_merged) = unmerged_deps[0];
+
+        return single_dependency_base(dep, is_completed, is_merged, target, graph, repo_root);
+    }
+
+    Err(not_ready_error(stage_id, &unmerged_deps))
+}
+
+fn unmerged_dependencies<'a>(
+    dependencies: &'a [String],
+    graph: &ExecutionGraph,
+) -> Result<Vec<(&'a str, bool, bool)>, BaseBranchError> {
     let mut unmerged_deps: Vec<(&str, bool, bool)> = Vec::new(); // (id, completed, merged)
 
     for dep in dependencies {
@@ -127,56 +149,55 @@ pub fn resolve_base_branch(
             unmerged_deps.push((dep.as_str(), is_completed, is_merged));
         }
     }
+    Ok(unmerged_deps)
+}
 
-    // All deps completed and merged - use merge point (init_base_branch or default)
-    if unmerged_deps.is_empty() {
-        tracing::debug!(target, "all deps merged, using base");
+fn single_dependency_base(
+    dep: &str,
+    is_completed: bool,
+    is_merged: bool,
+    target: String,
+    graph: &ExecutionGraph,
+    repo_root: &Path,
+) -> Result<ResolvedBase, BaseBranchError> {
+    if is_completed && !is_merged {
+        // Dep is done but not merged yet - check if branch exists
+        let dep_branch = branch_name_for_stage(dep);
+        if branch_exists(&dep_branch, repo_root)? {
+            return Ok(ResolvedBase::Branch(dep_branch));
+        }
+        // Recovery fallback: a missing branch does not prove its work was merged.
+        tracing::warn!(
+            dep,
+            target,
+            "dependency branch missing; assuming its work is in the target"
+        );
         return Ok(ResolvedBase::Main(target));
     }
 
-    // Single dependency that's completed but not merged - use its branch directly
-    // (This handles the edge case during initial stages or when progressive merge is disabled)
-    if dependencies.len() == 1 {
-        let (dep, is_completed, is_merged) = unmerged_deps[0];
+    // Dependency not completed
+    Err(BaseBranchError::SchedulingNotReady(format!(
+        "Scheduling error: dependency '{}' is {:?} (completed={}, merged={}). \
+         Stages should only be scheduled after their dependencies complete and merge.",
+        dep,
+        graph.get_node(dep).map(|n| &n.status),
+        is_completed,
+        is_merged
+    )))
+}
 
-        if is_completed && !is_merged {
-            // Dep is done but not merged yet - check if branch exists
-            let dep_branch = branch_name_for_stage(dep);
-            if branch_exists(&dep_branch, repo_root)? {
-                return Ok(ResolvedBase::Branch(dep_branch));
-            }
-            // Recovery fallback: a missing branch does not prove its work was merged.
-            tracing::warn!(
-                dep,
-                target,
-                "dependency branch missing; assuming its work is in the target"
-            );
-            return Ok(ResolvedBase::Main(target));
-        }
-
-        // Dependency not completed
-        return Err(BaseBranchError::SchedulingNotReady(format!(
-            "Scheduling error: dependency '{}' is {:?} (completed={}, merged={}). \
-             Stages should only be scheduled after their dependencies complete and merge.",
-            dep,
-            graph.get_node(dep).map(|n| &n.status),
-            is_completed,
-            is_merged
-        )));
-    }
-
-    // Multiple dependencies with some not ready - scheduling error
-    let not_ready: Vec<_> = unmerged_deps
+fn not_ready_error(stage_id: &str, unmerged: &[(&str, bool, bool)]) -> BaseBranchError {
+    let not_ready: Vec<_> = unmerged
         .iter()
         .map(|(id, completed, merged)| format!("{id}(completed={completed}, merged={merged})"))
         .collect();
 
-    Err(BaseBranchError::SchedulingNotReady(format!(
+    BaseBranchError::SchedulingNotReady(format!(
         "Scheduling error: stage '{}' has dependencies not ready: [{}]. \
          All dependencies must be completed AND merged before scheduling.",
         stage_id,
         not_ready.join(", ")
-    )))
+    ))
 }
 
 #[cfg(test)]

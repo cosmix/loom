@@ -1,8 +1,11 @@
 //! Typed decoding of a ticket's `payload` field, by [`RequestKind`].
 
+use std::path::PathBuf;
+
 use super::kind::RequestKind;
 use crate::fs::memory::MemoryEntry;
 use crate::models::dispute::{FileReplacement, MAX_REPLACEMENT_BYTES};
+use crate::native_worker::model::Delivery;
 use crate::plan::schema::ContractChoices;
 use crate::stage_service::StageRequest;
 use crate::telemetry::TelemetryEvent;
@@ -89,7 +92,7 @@ pub enum RequestPayload {
     Commit(CommitPayload),
     Check(HostJobRequest),
     Complete(HostJobRequest),
-    WorkerControl(super::payload_native::WorkerControlPayload),
+    WorkerControl(WorkerControlPayload),
 }
 
 /// Decode `payload` under the shape `kind` promises. `block`, `dispute`,
@@ -228,6 +231,31 @@ fn decode_telemetry(payload: &Value) -> Result<TelemetryEvent> {
         bail!("telemetry request payload must be a context-pulled event");
     }
     Ok(event)
+}
+
+/// Lead-issued commands for native Codex workers.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WorkerControlPayload {
+    Start {
+        unit_id: String,
+        brief_path: PathBuf,
+        brief_sha256: String,
+        model: String,
+        effort: String,
+    },
+    Message {
+        unit_id: String,
+        invocation_id: String,
+        message_id: String,
+        delivery: Delivery,
+        text: String,
+    },
+    Cancel {
+        unit_id: String,
+        invocation_id: String,
+        reason: String,
+    },
 }
 
 #[cfg(test)]

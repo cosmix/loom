@@ -6,10 +6,6 @@ use super::types::{MemoryEntry, MemoryEntryType};
 use crate::utils::truncate_for_display;
 use std::path::Path;
 
-#[path = "export_suggestions.rs"]
-mod suggestions;
-use suggestions::push_suggestions_section;
-
 /// Format memory entries for embedding in a signal
 pub fn format_memory_for_signal(
     work_dir: &Path,
@@ -27,69 +23,33 @@ pub fn format_memory_for_signal(
         return None;
     }
 
-    let mut output = String::new();
-
-    // Group by type for better organization
     let notes = entries_of_type(recent.iter().copied(), MemoryEntryType::Note);
     let decisions = entries_of_type(recent.iter().copied(), MemoryEntryType::Decision);
     let questions = entries_of_type(recent.iter().copied(), MemoryEntryType::Question);
     let changes = entries_of_type(recent.iter().copied(), MemoryEntryType::Change);
 
-    if !notes.is_empty() {
-        output.push_str("### Notes\n\n");
-        for entry in notes {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                truncate_for_display(&entry.content, 150)
+    let mut output = String::new();
+    let render_entry =
+        |entry: &MemoryEntry| entry_line(entry, &truncate_for_display(&entry.content, 150));
+    push_section(&mut output, "### Notes\n\n", &notes, render_entry);
+    push_section(&mut output, "### Decisions\n\n", &decisions, |entry| {
+        let mut line = render_entry(entry);
+        if let Some(ctx) = &entry.context {
+            line.push_str(&format!(
+                "  - *Rationale:* {}\n",
+                truncate_for_display(ctx, 100)
             ));
         }
-        output.push('\n');
-    }
-
-    if !decisions.is_empty() {
-        output.push_str("### Decisions\n\n");
-        for entry in decisions {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                truncate_for_display(&entry.content, 150)
-            ));
-            if let Some(ctx) = &entry.context {
-                output.push_str(&format!(
-                    "  - *Rationale:* {}\n",
-                    truncate_for_display(ctx, 100)
-                ));
-            }
-        }
-        output.push('\n');
-    }
-
-    if !questions.is_empty() {
-        output.push_str("### Open Questions\n\n");
-        for entry in questions {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                truncate_for_display(&entry.content, 150)
-            ));
-        }
-        output.push('\n');
-    }
-
+        line
+    });
+    push_section(
+        &mut output,
+        "### Open Questions\n\n",
+        &questions,
+        render_entry,
+    );
     push_suggestions_section(&mut output, recent.iter().copied(), 150);
-
-    if !changes.is_empty() {
-        output.push_str("### Changes\n\n");
-        for entry in changes {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                truncate_for_display(&entry.content, 150)
-            ));
-        }
-        output.push('\n');
-    }
+    push_section(&mut output, "### Changes\n\n", &changes, render_entry);
 
     Some(output)
 }
@@ -120,46 +80,20 @@ pub fn format_memory_for_handoff(work_dir: &Path, stage_id: &str) -> Option<Stri
     let questions = entries_of_type(entries.iter().copied(), MemoryEntryType::Question);
     let changes = entries_of_type(entries.iter().copied(), MemoryEntryType::Change);
 
-    if !decisions.is_empty() {
-        output.push_str("### Decisions Made\n\n");
-        for entry in &decisions {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                entry.content
-            ));
-            if let Some(ctx) = &entry.context {
-                output.push_str(&format!("  - *Rationale:* {ctx}\n"));
-            }
+    push_section(&mut output, "### Decisions Made\n\n", &decisions, |entry| {
+        let mut line = entry_line(entry, &entry.content);
+        if let Some(ctx) = &entry.context {
+            line.push_str(&format!("  - *Rationale:* {ctx}\n"));
         }
-        output.push('\n');
-    }
-
-    if !questions.is_empty() {
-        output.push_str("### Open Questions\n\n");
-        for entry in &questions {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                entry.content
-            ));
-        }
-        output.push('\n');
-    }
-
+        line
+    });
+    push_section(&mut output, "### Open Questions\n\n", &questions, |entry| {
+        entry_line(entry, &entry.content)
+    });
     push_suggestions_section(&mut output, entries.iter().copied(), 200);
-
-    if !changes.is_empty() {
-        output.push_str("### Files Changed\n\n");
-        for entry in &changes {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                entry.content
-            ));
-        }
-        output.push('\n');
-    }
+    push_section(&mut output, "### Files Changed\n\n", &changes, |entry| {
+        entry_line(entry, &entry.content)
+    });
 
     append_recent_notes(&mut output, &entries);
 
@@ -168,23 +102,62 @@ pub fn format_memory_for_handoff(work_dir: &Path, stage_id: &str) -> Option<Stri
 
 /// Append the "Recent Notes" section: the last 5 note entries, most recent first.
 fn append_recent_notes(output: &mut String, entries: &[&MemoryEntry]) {
-    let notes = entries_of_type(entries.iter().copied(), MemoryEntryType::Note);
-    if !notes.is_empty() {
-        output.push_str("### Recent Notes\n\n");
-        for entry in notes.iter().rev().take(5) {
-            output.push_str(&format!(
-                "- **[{}]** {}\n",
-                entry.timestamp.format("%H:%M"),
-                truncate_for_display(&entry.content, 200)
-            ));
-        }
-        output.push('\n');
+    let mut notes = entries_of_type(entries.iter().copied(), MemoryEntryType::Note);
+    notes.reverse();
+    notes.truncate(5);
+    push_section(output, "### Recent Notes\n\n", &notes, |entry| {
+        entry_line(entry, &truncate_for_display(&entry.content, 200))
+    });
+}
+
+fn entry_line(entry: &MemoryEntry, text: &str) -> String {
+    format!("- **[{}]** {}\n", entry.timestamp.format("%H:%M"), text)
+}
+
+fn push_section(
+    output: &mut String,
+    heading: &str,
+    entries: &[&MemoryEntry],
+    render: impl Fn(&MemoryEntry) -> String,
+) {
+    if entries.is_empty() {
+        return;
     }
+    output.push_str(heading);
+    for entry in entries {
+        output.push_str(&render(entry));
+    }
+    output.push('\n');
+}
+
+/// Append a `### Suggestions` section listing every suggestion among
+/// `entries` with the id `loom memory resolve` takes, its content truncated
+/// to `max_chars`. Appends nothing when there is no suggestion.
+fn push_suggestions_section<'a>(
+    output: &mut String,
+    entries: impl IntoIterator<Item = &'a MemoryEntry>,
+    max_chars: usize,
+) {
+    let suggestions = entries_of_type(entries, MemoryEntryType::Suggestion);
+    if suggestions.is_empty() {
+        return;
+    }
+    output.push_str("### Suggestions\n\n");
+    for entry in suggestions {
+        output.push_str(&format!(
+            "- **[{}]** `{}` {}\n",
+            entry.timestamp.format("%H:%M"),
+            entry.id,
+            truncate_for_display(&entry.content, max_chars)
+        ));
+    }
+    output.push('\n');
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::memory::append_entry;
 
     #[test]
     fn test_truncate_for_display_short() {
@@ -237,5 +210,25 @@ mod tests {
         let result = truncate_for_display(input, 8);
         // max=8: take 7 chars + ellipsis = "hello🎉w…"
         assert_eq!(result, "hello🎉w…");
+    }
+
+    #[test]
+    fn signal_and_handoff_list_suggestions_with_their_ids() {
+        let temp = tempfile::tempdir().unwrap();
+        let suggestion = MemoryEntry::new(MemoryEntryType::Suggestion, "tidy it".to_string());
+        let note = MemoryEntry::new(MemoryEntryType::Note, "plain note".to_string());
+        append_entry(temp.path(), "stage-a", &note).unwrap();
+        append_entry(temp.path(), "stage-a", &suggestion).unwrap();
+        let line = format!("`{}` tidy it", suggestion.id);
+
+        for rendered in [
+            format_memory_for_signal(temp.path(), "stage-a", 10).unwrap(),
+            format_memory_for_handoff(temp.path(), "stage-a").unwrap(),
+        ] {
+            let after_heading = rendered.split("### Suggestions\n\n").nth(1).unwrap();
+            let section = after_heading.split("### ").next().unwrap();
+            assert!(section.contains(&line), "{rendered}");
+            assert!(!section.contains("plain note"), "{rendered}");
+        }
     }
 }

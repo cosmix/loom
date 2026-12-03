@@ -68,11 +68,9 @@ impl Orchestrator {
         }
     }
 
-    /// Cleans up a stale/dead tracked session for `stage_id` (relocated out
-    /// of `spawn_merge_resolution_sessions` to stay within its
-    /// maintainability-ledger line budget — unrelated to the gate itself).
-    /// Returns true if a live merge resolver session is
-    /// already running and the caller should skip spawning a new one.
+    /// Cleans up a stale/dead tracked session for `stage_id`. Returns true if
+    /// a live merge resolver session is already running and the caller should
+    /// skip spawning a new one.
     ///
     /// When `loom stage complete` detects a merge conflict, the stage
     /// transitions to MergeConflict and `spawn_merge_resolver()` returns

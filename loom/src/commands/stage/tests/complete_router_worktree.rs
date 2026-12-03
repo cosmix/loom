@@ -31,9 +31,7 @@ fn a_stage_worktree_the_repository_does_not_register_refuses_completion() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
 
@@ -64,9 +62,7 @@ fn a_registered_stage_worktree_with_no_merge_is_not_refused() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
 

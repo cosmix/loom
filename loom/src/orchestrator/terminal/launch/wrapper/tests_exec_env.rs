@@ -11,16 +11,16 @@ fn wrapper_exec_environment_keeps_user_and_drops_secrets() {
         return;
     }
     let temp_dir = TempDir::new().unwrap();
-    let wrapper = create_wrapper_script(
-        temp_dir.path(),
-        "loom-env-test",
-        "env-stage",
-        "session-env-1",
-        "env",
-        None,
-        SessionType::Stage,
-        100_000,
-    )
+    let wrapper = create_wrapper_script(&WrapperSpec {
+        work_dir: temp_dir.path(),
+        pid_key: "loom-env-test",
+        stage_id: "env-stage",
+        session_id: "session-env-1",
+        claude_cmd: "env",
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 100_000,
+    })
     .unwrap();
 
     let output = std::process::Command::new("bash")
@@ -60,14 +60,16 @@ fn the_stage_cache_exports_override_the_allowlisted_path() {
         ..Default::default()
     };
     let wrapper = create_session_wrapper_script(
-        temp_dir.path(),
-        "loom-cache-test",
-        "cache-stage",
-        "session-cache-1",
-        "/usr/bin/env",
-        None,
-        SessionType::Stage,
-        100_000,
+        &WrapperSpec {
+            work_dir: temp_dir.path(),
+            pid_key: "loom-cache-test",
+            stage_id: "cache-stage",
+            session_id: "session-cache-1",
+            claude_cmd: "/usr/bin/env",
+            working_dir: None,
+            kind: SessionType::Stage,
+            context_ceiling_tokens: 100_000,
+        },
         false,
         &host_env,
     )

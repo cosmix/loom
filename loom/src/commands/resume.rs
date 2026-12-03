@@ -37,27 +37,9 @@ pub fn execute(stage_id: String) -> Result<()> {
     let handoff_path =
         find_continuation_handoff(&stage_id, stage.session.as_deref(), work_dir.root())?;
 
-    if let Some(ref path) = handoff_path {
-        println!("\nLatest handoff: {}", path.display());
-        let content = load_handoff_content(path)?;
-        let lines: Vec<&str> = content.lines().take(20).collect();
-        println!("\nHandoff summary (first 20 lines):");
-        println!("---");
-        for line in lines {
-            println!("{line}");
-        }
-        println!("---");
-    } else {
-        println!("\nNo handoff found for this stage.");
-    }
+    print_handoff_summary(handoff_path.as_deref())?;
 
-    print!("\nResume this stage? (y/n): ");
-    stdout().flush()?;
-
-    let mut response = String::new();
-    stdin().read_line(&mut response)?;
-
-    if !response.trim().eq_ignore_ascii_case("y") {
+    if !confirm_resume()? {
         println!("Resume cancelled.");
         return Ok(());
     }
@@ -72,6 +54,34 @@ pub fn execute(stage_id: String) -> Result<()> {
     }
 
     Ok(())
+}
+
+fn print_handoff_summary(handoff_path: Option<&Path>) -> Result<()> {
+    if let Some(path) = handoff_path {
+        println!("\nLatest handoff: {}", path.display());
+        let content = load_handoff_content(path)?;
+        let lines: Vec<&str> = content.lines().take(20).collect();
+        println!("\nHandoff summary (first 20 lines):");
+        println!("---");
+        for line in lines {
+            println!("{line}");
+        }
+        println!("---");
+    } else {
+        println!("\nNo handoff found for this stage.");
+    }
+
+    Ok(())
+}
+
+fn confirm_resume() -> Result<bool> {
+    print!("\nResume this stage? (y/n): ");
+    stdout().flush()?;
+
+    let mut response = String::new();
+    stdin().read_line(&mut response)?;
+
+    Ok(response.trim().eq_ignore_ascii_case("y"))
 }
 
 #[cfg(test)]

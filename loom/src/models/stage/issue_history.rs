@@ -6,7 +6,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::types::{Stage, StageStatus};
+use super::{Stage, StageStatus};
 use crate::models::failure::{FailureInfo, FailureType};
 
 mod disposition;

@@ -9,9 +9,6 @@ use crate::orchestrator::signals::RecoveryReason;
 use crate::orchestrator::skip::skip_stage;
 use crate::verify::contracts::store::reset_attempts;
 
-#[path = "skip_retry_report.rs"]
-mod report;
-
 #[path = "skip_retry_recovery.rs"]
 mod recovery;
 

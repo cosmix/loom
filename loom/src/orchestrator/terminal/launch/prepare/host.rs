@@ -19,8 +19,7 @@ use super::super::session_settings::{write_session_capsule, CapsuleRequest};
 use super::super::wrapper::{
     absolute, accepted_loom_bin, operator_executable_dirs, WrapperHostEnv,
 };
-use crate::models::session::SessionType;
-use crate::models::stage::Stage;
+use super::command::CapsuleLaunch;
 use crate::relay::{ensure_dir_0700, session_dir};
 use crate::sandbox::control_surfaces::{
     session_writable_roots, ControlSurfaces, WritableRootInputs,
@@ -28,7 +27,6 @@ use crate::sandbox::control_surfaces::{
 use crate::sandbox::preflight::{
     find_executable, python_hook_scripts, HostFacts, SandboxPreflightRefusal,
 };
-use crate::sandbox::MergedSandboxConfig;
 use crate::stage_cache::StageCache;
 
 /// Everything a launch needs from the host, resolved once.
@@ -108,34 +106,23 @@ impl LaunchHost {
     }
 
     /// The session's settings capsule, written from this host's resolved facts.
-    // Kept flat: the only caller passes its own values, and `CapsuleRequest` already bundles them.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn write_capsule(
-        &self,
-        work_dir: &Path,
-        kind: SessionType,
-        stage: &Stage,
-        session_id: &str,
-        sandbox: &MergedSandboxConfig,
-        cwd: &Path,
-        scratch_dir: &Path,
-    ) -> Result<String> {
+    pub(super) fn write_capsule(&self, launch: &CapsuleLaunch<'_>) -> Result<String> {
         write_session_capsule(&CapsuleRequest {
-            kind,
-            session_id,
-            sandbox,
-            cwd,
-            work_dir,
+            kind: launch.kind,
+            session_id: launch.session_id,
+            sandbox: launch.sandbox,
+            cwd: launch.cwd,
+            work_dir: launch.work_dir,
             repo_root: &self.repo_root,
             hooks_dir: self.facts.hooks_dir.as_deref(),
             loom_bin: &self.facts.loom_bin,
-            scratch_dir,
-            surfaces: &self.control_surfaces(work_dir),
+            scratch_dir: launch.scratch_dir,
+            surfaces: &self.control_surfaces(launch.work_dir),
             writable_roots: &self.facts.writable_roots,
             python3: self.facts.python3.as_deref(),
             python_hooks: &self.facts.python_hooks,
             socket_scan_root: Path::new(crate::sandbox::HOST_TMP_ROOT),
-            workflow_licensed: super::workflow_licensed(kind, stage),
+            workflow_licensed: super::workflow_licensed(launch.kind, launch.stage),
         })
     }
 

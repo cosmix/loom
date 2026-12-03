@@ -50,7 +50,20 @@ pub fn render_completion(frame: &mut Frame, area: Rect, summary: &CompletionSumm
         ])
         .split(area);
 
-    // Header
+    frame.render_widget(completion_header(summary), chunks[0]);
+    let table = completion_table(summary);
+    render_handoffs(frame, chunks[2], summary);
+    frame.render_widget(table, chunks[3]);
+
+    // Footer
+    let footer = Paragraph::new(Line::from(vec![
+        Span::styled("q", Style::default().add_modifier(Modifier::BOLD)),
+        Span::raw(" quit"),
+    ]));
+    frame.render_widget(footer, chunks[4]);
+}
+
+fn completion_header(summary: &CompletionSummary) -> Paragraph<'static> {
     let success = summary.failure_count == 0;
     let header_text = if success {
         Line::from(vec![
@@ -92,10 +105,10 @@ pub fn render_completion(frame: &mut Frame, area: Rect, summary: &CompletionSumm
         .borders(Borders::ALL)
         .border_style(Style::default().fg(StatusColors::BORDER));
 
-    let header_content =
-        Paragraph::new(vec![header_text, Line::from(""), summary_line]).block(header_block);
-    frame.render_widget(header_content, chunks[0]);
+    Paragraph::new(vec![header_text, Line::from(""), summary_line]).block(header_block)
+}
 
+fn completion_table(summary: &CompletionSummary) -> Table<'static> {
     // Sort stages by completion (completed first, then by id)
     let mut sorted_stages = summary.stages.clone();
     sorted_stages.sort_by(|a, b| match (&a.duration_secs, &b.duration_secs) {
@@ -104,58 +117,42 @@ pub fn render_completion(frame: &mut Frame, area: Rect, summary: &CompletionSumm
         _ => a.id.cmp(&b.id),
     });
 
-    // Stage table
     let table_block = Block::default()
         .title(format!(" Stages ({}) ", sorted_stages.len()))
         .title_style(Theme::header())
         .borders(Borders::ALL)
         .border_style(Style::default().fg(StatusColors::BORDER));
 
-    let header = Row::new(vec!["", "Stage", "Status", "Duration"])
+    let header = Row::new(["", "Stage", "Status", "Duration"])
         .style(Theme::header())
         .bottom_margin(1);
 
     let rows: Vec<Row> = sorted_stages
         .iter()
         .map(|stage| {
-            let icon = stage.status.icon();
-            let status_str = stage.status.label();
-            let style = stage.status.tui_style();
-
             let duration = stage
                 .duration_secs
                 .map(format_elapsed)
                 .unwrap_or_else(|| "-".to_string());
-
             let id_display = crate::utils::truncate(&stage.id, 30);
-
-            Row::new(vec![
-                icon.to_string(),
+            Row::new([
+                stage.status.icon().to_string(),
                 id_display,
-                status_str.to_string(),
+                stage.status.label().to_string(),
                 duration,
             ])
-            .style(style)
+            .style(stage.status.tui_style())
         })
         .collect();
 
     let widths = [
-        ratatui::layout::Constraint::Length(2),
-        ratatui::layout::Constraint::Min(20),
-        ratatui::layout::Constraint::Length(10),
-        ratatui::layout::Constraint::Length(8),
+        Constraint::Length(2),
+        Constraint::Min(20),
+        Constraint::Length(10),
+        Constraint::Length(8),
     ];
 
-    let table = Table::new(rows, widths).block(table_block).header(header);
-    render_handoffs(frame, chunks[2], summary);
-    frame.render_widget(table, chunks[3]);
-
-    // Footer
-    let footer = Paragraph::new(Line::from(vec![
-        Span::styled("q", Style::default().add_modifier(Modifier::BOLD)),
-        Span::raw(" quit"),
-    ]));
-    frame.render_widget(footer, chunks[4]);
+    Table::new(rows, widths).block(table_block).header(header)
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use super::super::recover::{
     extract_context_tokens, find_crash_report, generate_recovery_session_id, load_last_heartbeat,
     recovery_close_reason, with_operator_answer,
 };
-use super::{persist_retry_delta, report};
+use super::persist_retry_delta;
 use crate::fs::work_dir::resolve_context_ceiling_tokens;
 use crate::git::worktree::find_repo_root_from_cwd;
 use crate::hooks::read_stage_events;
@@ -64,7 +64,7 @@ pub(super) fn requeue_with_recovery(
 
     persist_retry_delta(stage_id, work_dir, stage, original, force)?;
 
-    report::recovery_started(
+    recovery_started(
         stage_id,
         recovery.previous_session_id,
         &new_session_id,
@@ -140,4 +140,30 @@ fn signal_content(
             recovery.attempt,
         ),
     }
+}
+
+/// Operator-facing retry output.
+fn recovery_started(
+    stage_id: &str,
+    previous_session_id: &str,
+    new_session_id: &str,
+    reason: &impl std::fmt::Display,
+    recovery_attempt: u32,
+    context: Option<&str>,
+    last_event: Option<&str>,
+) {
+    println!("Recovery initiated for stage '{stage_id}'");
+    println!("  Previous session: {previous_session_id}");
+    println!("  New session: {new_session_id}");
+    println!("  Recovery reason: {reason}");
+    println!("  Attempt: #{recovery_attempt}");
+    if let Some(message) = context {
+        println!("  Context: {message}");
+    }
+    if let Some(event) = last_event {
+        println!("  Last hook event: {event}");
+    }
+    println!();
+    println!("The stage will be picked up by the next orchestrator poll.");
+    println!("Run 'loom run' to start the orchestrator if not running.");
 }

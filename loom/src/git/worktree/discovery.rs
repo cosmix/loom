@@ -30,8 +30,28 @@ pub fn find_worktree_by_prefix(repo_root: &Path, id: &str) -> Result<Option<Path
         return Ok(Some(exact_path));
     }
 
-    // Scan for prefix matches
-    let entries = fs::read_dir(&worktrees_dir).with_context(|| {
+    let matches = prefix_matches(&worktrees_dir, id)?;
+
+    match matches.len() {
+        0 => Ok(None),
+        1 => Ok(Some(matches.into_iter().next().unwrap())),
+        _ => {
+            let match_names: Vec<String> = matches
+                .iter()
+                .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(String::from))
+                .collect();
+            bail!(
+                "Ambiguous worktree prefix '{}': matches {} worktrees ({})",
+                id,
+                matches.len(),
+                match_names.join(", ")
+            );
+        }
+    }
+}
+
+fn prefix_matches(worktrees_dir: &Path, id: &str) -> Result<Vec<PathBuf>> {
+    let entries = fs::read_dir(worktrees_dir).with_context(|| {
         format!(
             "Failed to read worktrees directory: {}",
             worktrees_dir.display()
@@ -55,22 +75,7 @@ pub fn find_worktree_by_prefix(repo_root: &Path, id: &str) -> Result<Option<Path
         }
     }
 
-    match matches.len() {
-        0 => Ok(None),
-        1 => Ok(Some(matches.into_iter().next().unwrap())),
-        _ => {
-            let match_names: Vec<String> = matches
-                .iter()
-                .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(String::from))
-                .collect();
-            bail!(
-                "Ambiguous worktree prefix '{}': matches {} worktrees ({})",
-                id,
-                matches.len(),
-                match_names.join(", ")
-            );
-        }
-    }
+    Ok(matches)
 }
 
 /// Extract stage ID from a worktree path.

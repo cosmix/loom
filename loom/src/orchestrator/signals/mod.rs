@@ -86,7 +86,8 @@ pub use recovery::generate_recovery_signal;
 pub use recovery_parsing::read_recovery_signal;
 pub use recovery_types::{LastHeartbeatInfo, RecoveryReason, RecoverySignalContent};
 pub use types::{
-    DependencyStatus, EmbeddedContext, MergeSignalContent, SignalContent, SignalUpdates,
+    DependencyStatus, EmbeddedContext, MergeSignalContent, SignalContent, SignalInputs,
+    SignalUpdates,
 };
 
 // Re-export public functions

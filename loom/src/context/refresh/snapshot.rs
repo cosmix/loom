@@ -211,7 +211,6 @@ fn ensure_stage_overlay(
     from_reconcile(tree, overlay, outcome, "stage overlay refreshed")
 }
 
-#[allow(clippy::too_many_arguments)]
 fn ensure_local_overlay(
     store: &ContextStore,
     graph_store: &GraphStore,

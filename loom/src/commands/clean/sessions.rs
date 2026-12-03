@@ -151,6 +151,7 @@ mod tests {
     use crate::fs::session_files::session_to_markdown;
     use crate::models::session::Session;
     use crate::models::stage::{Stage, StageStatus};
+    use crate::orchestrator::terminal::launch::WrapperSpec;
     use serial_test::serial;
     use tempfile::TempDir;
 
@@ -258,16 +259,16 @@ mod tests {
         )
         .unwrap();
         let (_, pid_key) = tracking_and_pid_key(session).unwrap();
-        crate::orchestrator::terminal::launch::create_wrapper_script(
+        crate::orchestrator::terminal::launch::create_wrapper_script(&WrapperSpec {
             work_dir,
-            &pid_key,
-            session.stage_id.as_deref().unwrap(),
-            &session.id,
-            "claude 'prompt'",
-            None,
-            session.session_type,
-            150_000,
-        )
+            pid_key: &pid_key,
+            stage_id: session.stage_id.as_deref().unwrap(),
+            session_id: &session.id,
+            claude_cmd: "claude 'prompt'",
+            working_dir: None,
+            kind: session.session_type,
+            context_ceiling_tokens: 150_000,
+        })
         .unwrap(); // also creates `pids/`
         fs::write(
             work_dir.join("pids").join(format!("{pid_key}.pid")),

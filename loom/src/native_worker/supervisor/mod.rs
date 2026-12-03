@@ -8,8 +8,6 @@ mod preflight;
 #[cfg(test)]
 mod startup_tests;
 mod teardown;
-#[cfg(target_os = "macos")]
-mod teardown_mac;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

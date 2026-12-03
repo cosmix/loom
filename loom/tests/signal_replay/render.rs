@@ -11,7 +11,7 @@ use loom::models::session::Session;
 use loom::models::stage::{Stage, StageStatus, StageType};
 use loom::models::worktree::Worktree;
 use loom::orchestrator::signals::{
-    generate_signal_with_metrics, generate_signal_with_skills, DependencyStatus,
+    generate_signal_with_metrics, generate_signal_with_skills, DependencyStatus, SignalInputs,
 };
 use serde_json::{json, Value};
 
@@ -92,17 +92,17 @@ fn render_stage(work_dir: &Path, stage: &Stage, requests: &Value) -> Result<Stri
         .collect();
     let (_, m) =
         generate_signal_with_metrics(&session, stage, &worktree, &deps, None, None, work_dir)?;
-    let path = generate_signal_with_skills(
-        &session,
+    let path = generate_signal_with_skills(&SignalInputs {
+        session: &session,
         stage,
-        &worktree,
-        &deps,
-        None,
-        None,
+        worktree: &worktree,
+        dependencies_status: &deps,
+        handoff_file: None,
+        git_history: None,
         work_dir,
-        None,
-        &[],
-    )?;
+        skill_index: None,
+        detected_languages: &[],
+    })?;
     let file = fs::metadata(&path)?.len();
     let n = request_count(requests, &["stages", &stage.id])?;
     Ok(format!(

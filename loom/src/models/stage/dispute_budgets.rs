@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::types::Stage;
+use super::Stage;
 use crate::models::dispute::DisputeKind;
 
 /// Disputes of one kind a single stage may file before further ones are
