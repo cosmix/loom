@@ -130,9 +130,12 @@
 /* The button's pressed nudge (design.css, `translateY(1px)` on :active) would make the button the
    containing block of its absolute ::after, shrinking the hit area to the verb's own line on the
    press: a press that starts on the note or the padding then ends outside the button and no click
-   reaches it. The item keeps its whole hit area still and answers the press with its wash. */
+   reaches it. Button's own `active:translate-y-px` (Tailwind v4) does the same through the
+   separate `translate` property, which `transform: none` leaves in place, so both are reset. The
+   item keeps its whole hit area still and answers the press with its wash. */
 [data-loom-plan] .trace-menu__item .plan-button:active {
   transform: none;
+  translate: none;
 }
 
 [data-loom-plan] .trace-menu__item:not(:has([aria-disabled="true"])):active {

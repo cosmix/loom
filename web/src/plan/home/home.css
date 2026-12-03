@@ -114,6 +114,14 @@ a.invitation__cta::after {
   border-radius: var(--corner-surface);
 }
 
+/* The button scale's pressed nudge (design.css, `translateY(1px)` on :active) would make the link
+   the containing block of its ::after, shrinking the hit area to the link on the press: a press
+   that starts elsewhere on the card then ends outside the link and no click reaches it. */
+a.invitation__cta:active {
+  transform: none;
+  translate: none;
+}
+
 /* Alone on an empty page, the invitation stands upright and centred, the doodle at full size. */
 .invitation[data-empty] {
   grid-template-columns: minmax(0, 1fr);

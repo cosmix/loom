@@ -63,3 +63,12 @@ it("a pressed menu item keeps its button untransformed, so the whole item stays 
   const button = menuItemButton();
   expect(matchesAny(button, pressedTransforms(settleSheet, /transform\s*:\s*none/))).toBe(true);
 });
+
+// Tailwind v4's `translate-y-*` sets the `translate` property, which `transform: none` leaves on.
+it("a pressed menu item also drops Button's own translate nudge", () => {
+  const button = menuItemButton();
+  expect(button.className).toMatch(/active:\S*translate-y/);
+  expect(matchesAny(button, pressedTransforms(settleSheet, /(^|[\s;])translate\s*:\s*none/))).toBe(
+    true,
+  );
+});
