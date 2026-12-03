@@ -1,6 +1,6 @@
 # Planner Collaboration — Product Vision
 
-Settled: c4faaa1edd26
+Settled: 8d49a282593d
 
 Teammates on their own machines plan a feature together in one hosted planner: they see each other,
 edit the same documents at once, talk to each other and to Claude in shared chats, and review and
@@ -43,8 +43,10 @@ The planner runs in two modes, supported equally:
 - **Hosted**: a planner the system runs on a VM, in Kubernetes or similar, normally behind the
   organisation's sign-in portal, or open with self-chosen nicknames for a quick setup. Teammates open it in their browsers from their own machines.
 
-In hosted mode a person signs in through the portal and the planner knows who they are. They
-create features they own, and invite others to view, comment, edit or own. Inside a feature
+In hosted mode a person signs in through the portal and the planner knows who they are. The
+first person to sign in becomes the planner's superowner and makes others owners; owners create
+features and own them. Everyone else sees every feature as a viewer until a feature's owners give
+them (or, where the portal reports them, their group) a higher role on it. Inside a feature
 they see who else is there, which document each person is on and where their pointer is. They
 edit a document together with each other and with Claude, and everyone sees the same text. Each
 chat in the feature is a shared room: people talk to each other there, and address Claude when
@@ -72,13 +74,15 @@ the hosting environment's business.
 
 ## Users
 
-- **Feature owners** (hosted): people who create a feature or are made owners of it; they invite
-  others, write and settle its documents, and request reviews. A feature may have several owners,
-  all equal.
-- **Editors**: invited to edit documents and talk to Claude.
-- **Commenters**: invited to read, chat with people and comment, without editing or addressing
-  Claude.
-- **Viewers**: invited to read the feature, its chats and its comments.
+- **Superowners** (hosted): the first person to sign in, or the people the operator names, and
+  anyone a superowner promotes; they make people owners and act as owners of every feature.
+- **Feature owners** (hosted): people a superowner allows to create features, and anyone made an
+  owner of a feature; they grant roles on it, write and settle its documents, and request reviews.
+  A feature may have several owners, all equal.
+- **Editors**: given edit rights on a feature; they edit documents and talk to Claude.
+- **Commenters**: read, chat with people and comment, without editing or addressing Claude.
+- **Viewers**: everyone signed in, on every feature where they hold no higher role: they read the
+  feature, its chats and its comments.
 - **Operators**: the people who provision a hosted planner: they choose the sign-in provider,
   the environment's Claude account or API key, and the repository the planner works in.
 - **Solo users**: one person on their own workstation, as today.
@@ -132,8 +136,8 @@ A person's role is per feature: the same person can own one feature and only vie
   feature exists, except that a loom upgrade that changes how one kind of record is kept starts
   that kind afresh ([section 09](section_09.md#records-and-retention)).
 - **Security**: in hosted mode every request carries an identity the sign-in provider vouches
-  for; nobody can act as someone else or reach a feature they do not belong to through the
-  planner's screens or addresses. Membership is not a confidentiality boundary: a chat's Claude
+  for; nobody can act as someone else or do anything their role does not allow through the
+  planner's screens or addresses. Every signed-in person reads every feature, and a chat's Claude
   can read and quote every feature in the repository ([section 09](section_09.md#claude-sessions)).
 
 ## Success measures
@@ -152,13 +156,13 @@ number from the first cell of each row (`01` maps to `section_01.md`).
 | Number | Section | Covers |
 | --- | --- | --- |
 | 01 | Modes, deployment and identity | Solo and hosted modes, pluggable sign-in providers and how identity reaches the planner, and what an operator configures. |
-| 02 | Features, membership and roles | Creating features, invitations, the viewer, commenter, editor and owner roles, what each may do, and who sees which features. |
+| 02 | Features, membership and roles | The superowner and owner levels, creating features, the viewer, commenter, editor and owner roles on each feature, granting them to people and groups, and what each may do. |
 | 03 | Presence and live pointers | Who is in a feature and on which document, live pointers, editor cursors and selections, identity colours, and follow mode. |
 | 04 | Co-editing documents | Several people and Claude editing one document at once, merging changes made on disk by Claude or git, and the consistency guarantees. |
 | 05 | Feature chats and Claude | Shared chat rooms, several live chats per feature, addressing Claude, queued messages, permission prompts, stopping turns, and how chats end. |
 | 06 | Comments, reviews and approvals | Threads anchored to passages, suggested edits, resolving, review requests, approvals and their staleness, and settling. |
 | 07 | Version history | The attributed version timeline of each document, comparing versions, and restoring one. |
-| 08 | Notifications and activity | The in-app inbox: mentions, replies, review requests, invitations and prompts waiting on a person. |
+| 08 | Notifications and activity | The in-app inbox: mentions, replies, review requests, role changes and prompts waiting on a person. |
 | 09 | Hosted operation | Running the planner hosted: the repository it works in, the provisioned Claude account, restart and recovery, and what is left to the hosting environment. |
 
 ## Decisions
@@ -170,20 +174,26 @@ number from the first cell of each row (`01` maps to `section_01.md`).
   reach over the network. Every collaboration behaviour in this feature belongs to hosted mode.
 - **Hosted identity comes from a pluggable sign-in provider (01, 02, 03, 05, 06, 07).** The
   provider sits in front of the planner and vouches for each person through the token or cookie it
-  adds. Examples are Pomerium, Authelia, Traefik forward-auth and oauth2-proxy. An operator may
+  adds. Examples are Pomerium, Microsoft Entra application proxy, Authelia, Traefik forward-auth
+  and oauth2-proxy. An operator may
   instead run an open hosted planner with no provider, where people pick nicknames, everyone
   owns every feature, and the planner warns at start and on every page
   ([section 01](section_01.md#hosting-without-a-sign-in-provider)).
-- **The sign-in provider decides who may create features (01, 02).** When the operator names a
-  group or claim, only people carrying it may create features; otherwise everyone admitted may.
-- **Roles are per feature (02, 04, 05, 06, 07).** The person who creates a feature owns it and
-  invites others as viewer, commenter, editor or owner. A feature may have any number of owners,
-  all equal, and always keeps at least one. Owners settle documents,
-  write documents and invite people. Editors edit documents and address Claude. Commenters read,
-  chat with people and comment. Viewers read. People see only the features they belong to.
-  Membership shapes what the planner shows and lets people do; it does not keep a feature
-  secret, since a chat's Claude reads the whole repository
-  ([section 09](section_09.md#claude-sessions)).
+- **A superowner, owners, and roles per feature (01, 02, 04, 05, 06, 07).** The first person to
+  sign in to a newly installed hosted planner with a sign-in provider becomes its superowner,
+  unless the operator's configuration names the superowners. Superowners act as owners of every
+  feature, make others owners or superowners, and always number at least one: the last cannot step
+  down. Owners create features and own those they create. On each feature a person holds one role,
+  viewer, commenter, editor or owner. Everyone signed in is a viewer of every feature; a feature's
+  owners raise people to commenter, editor or co-owner of that feature, and may grant commenter or
+  editor to a group when the sign-in provider reports groups. A person holds the highest of their
+  own role and their groups' roles. Teams are expected to start person by person, and nothing
+  needs groups. Owners settle documents and grant roles. Editors edit documents and address Claude.
+  Commenters read, chat with people and comment. Viewers read. This replaces invitations, hidden
+  features, the "Feature creators" and "Default owner" settings and the rescue of features whose
+  owners are gone: the first person in can run the planner without operator setup, and
+  superowners cover any feature left without owners. Features were never secret anyway, since a
+  chat's Claude reads the whole repository ([section 09](section_09.md#claude-sessions)).
 - **Several people and Claude edit one document at once (03, 04, 07).** Nobody holds a document.
   Each person's edits show live with their cursor and colour; Claude's edits arrive in the same view
   as another participant's. This replaces the authoring holder for hosted mode.
@@ -224,12 +234,12 @@ number from the first cell of each row (`01` maps to `section_01.md`).
   sharing their own pointer but stays shown as present with their location. A person can follow
   another's view. This reverses the planner's "no follow mode" for hosted mode.
 - **In-app notifications only (08).** An inbox collects mentions, replies, review requests,
-  invitations and prompts waiting on the person. Email is out of scope.
+  role changes and prompts waiting on the person. Email is out of scope.
 - **All planner configuration lives in loom's configuration (01, 08).** Every planner setting is
   stored in loom's configuration file and is reached through `loom config`, the planner's flags
   and the web UI. There is no separate hosted configuration file. In hosted mode the web UI shows
-  planner-wide settings read-only, because there is no in-app administrator
-  ([section 01](section_01.md#planner-settings)).
+  planner-wide settings read-only: they are the operator's, and superowners manage people, not
+  settings ([section 01](section_01.md#planner-settings)).
 - **The planner writes specs and plans, nothing more (09).** In hosted mode nobody runs `loom run`
   or pressure runs from the planner; the system runs `loom plan`. The planner does not branch, push
   or open pull requests: the hosting environment decides how to handle the repository.
