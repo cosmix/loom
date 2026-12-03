@@ -72,8 +72,8 @@ inside an isolated **measure root** — a plain directory with no `.git`, one
 per binary, seeded once from a snapshot of this checkout's real
 `doc/loom/knowledge/` and `.loom/cache/context-v1/` so both binaries score
 against the identical index (the code is the only variable under test, not
-the data). Each measure root gets an empty `.work/` marker (so
-`WorkDir::new`'s upward search can't escape to the real `.work/`), a patched
+the data). Each measure root gets an empty `.loom/work/` directory (the hook
+commands exit when the resolved state root does not exist), a patched
 `state.json` (`semantic.stale = false`, and `semantic.revision` repointed at
 a base graph layer the snapshot actually has — see "Why isolation is hard
 here" below), and a periodically-refreshed "just finished" per-checkout lease (`reconcile-map-<sha256 of the mirror root>.lock`),
@@ -91,7 +91,7 @@ triggering again.
 ### Why isolation is hard here
 
 An earlier version of this harness looked isolated — measure roots, a
-`.work` marker, a patched `state.json` — and still silently measured against
+state-directory marker, a patched `state.json` — and still silently measured against
 the real checkout. Two independent gaps combined into a third, and the
 resulting numbers were wrong enough to invert two conclusions (an apparent
 current-binary latency regression that was actually concurrent contention,
@@ -109,8 +109,8 @@ before "simplifying" one away.
    (`non_empty_env("LOOM_WORK_DIR")` in
    `loom/src/commands/hook/{user_prompt,reconcile_graph,pre_compact}.rs`).
    `cd`-ing into an isolated measure root does nothing to stop an inherited
-   `LOOM_WORK_DIR` from resolving straight past that root's own `.work`
-   marker to the REAL `.work/` — delivery-dedupe records get written into
+   `LOOM_WORK_DIR` from resolving straight past that root's own
+   `.loom/work/` to the REAL one — delivery-dedupe records get written into
    the real checkout, and the source channel reads the real overlay instead
    of the mirror's. **Fix:** every binary invocation now routes through
    `run_bin`, the single choke point that strips these three variables with
@@ -164,7 +164,7 @@ scripts/retrieval-ab   # prints build instructions and exits 1 if a binary is mi
 scripts/retrieval-ab
 ```
 
-`.loom/cache/` and `.work/` are both gitignored, so `git status` cannot see
+`.loom/cache/` and `.loom/work/` are both gitignored, so `git status` cannot see
 into them — it cannot stand in for the isolation check. The harness's own
 stderr, from `verify_real_checkout_untouched`, is the authoritative signal;
 do not invent a second one. Read the run's stderr for two things:
@@ -174,7 +174,7 @@ do not invent a second one. Read the run's stderr for two things:
   itself is not proof of a breach (a concurrent, unrelated Claude Code
   session in this same checkout can legitimately add those records while
   this harness runs) — only a moved `catalog.json`/`state.json`/
-  `.work/context` mtime is proof, and that path always exits 1.
+  `.loom/work/context` mtime is proof, and that path always exits 1.
 - The report's "Source channel" line reading `exercised — ...`, not `NOT
   exercised`. The latter means every source-dependent eval case was scored
   as a miss for BOTH binaries, not a real result.
@@ -230,12 +230,13 @@ scripts/retrieval-ab --clean
 
 ## Insights for the knowledge base
 
-- `WorkDir::new` (`loom/src/fs/work_dir.rs`) tries `<hint>/.work` first and
-  only walks upward past it as a fallback. A directory living anywhere under
-  a checkout that itself has a `.work/` will silently resolve to the REAL
-  `.work/` unless it gets its own (even empty) `.work/` marker first. This
-  matters for any future tooling that runs a `loom` binary against an
-  isolated copy of a checkout's state.
+- `WorkDir::new` (`loom/src/fs/work_dir.rs`) takes `<hint>/.loom/work` as a
+  workspace only when it holds `config.toml`, then searches upward within the
+  enclosing git repository, stopping at the OS temp root
+  (`fs/work_dir/discovery.rs`). A directory with no enclosing repository
+  resolves to its own `.loom/work`, so tooling that runs a `loom` binary
+  against an isolated copy keeps that copy outside any checkout and clears an
+  inherited `LOOM_WORK_DIR`.
 - `reconcile_graph::spawn_if_needed` (A.12) fires off retrieval, not just
   off explicit `loom map`/`sync` calls — a plain `loom hook user-prompt` or
   `loom knowledge context` invocation against a checkout whose semantic
@@ -255,7 +256,7 @@ scripts/retrieval-ab --clean
   environment variables and so are inherited by every child process by
   default — `cd`-ing a subprocess into an isolated directory does not stop
   an inherited `LOOM_WORK_DIR` from resolving it straight past that
-  directory's own `.work` marker to wherever the *parent* session's
+  directory's own `.loom/work` to wherever the *parent* session's
   `LOOM_WORK_DIR` pointed. Any tool that shells out to these hook
   subcommands against an isolated copy must explicitly `env -u` all three
   (or otherwise clear them) at the exact call site, not just change the

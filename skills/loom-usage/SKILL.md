@@ -477,9 +477,7 @@ loom review   # generate a code-review document from the stage memories
 
 ## The .loom/work/ Directory
 
-Understanding `.loom/work/` structure is critical for debugging. (A workspace
-created before this directory moved from `.work/` keeps that legacy layout
-forever — see the resolver's back-compat policy.)
+Understanding `.loom/work/` structure is critical for debugging.
 
 ```text
 .loom/work/
@@ -531,9 +529,6 @@ PROJECT ROOT
 │   └── work/                              # Shared orchestration state
 └── <main repo files>                      # Main branch
 ```
-
-(A legacy workspace instead links `<stage-id>/.work -> ../../.work`, one
-level shallower — see the resolver's back-compat policy.)
 
 **Path resolution:** `EXECUTION_PATH = worktree_root + working_dir`
 

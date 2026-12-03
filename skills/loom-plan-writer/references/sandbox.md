@@ -23,7 +23,7 @@ the moment to DROP the command — not to write the finding down as a known limi
 Four ungrantable classes, each logged:
 
 - **Writes that escape the worktree.** Anything resolved through `main_project_root` or through
-  the `.loom/work` symlink (or the legacy `.work` symlink) — in this repo `ContextStore::open` (so
+  the `.loom/work` symlink — in this repo `ContextStore::open` (so
   `loom map --outline`, `loom knowledge context`, and every command that opens the context store),
   `.loom/cache/**`, `.loom/work/context/**`, `.git/info/exclude`. Both settings emitters filter out
   every `../` entry
@@ -47,7 +47,7 @@ exists.
 - **The user's real HOME** — credentials, `~/.claude`, a global toolchain config.
 
 Loom's OWN CLI earns its own line: **never put a `loom` subcommand that opens shared state into a
-worktree stage's acceptance.** `loom map`, anything touching `.work/` or `.loom/`, and the
+worktree stage's acceptance.** `loom map`, anything touching `.loom/`, and the
 memory/knowledge journal all write state shared with every sibling stage. The read-only
 `loom map --outline` / `--find-all` / `--impact` views are source-graph queries, but keep them
 out of worktree acceptance because the derived graph is shared state.
