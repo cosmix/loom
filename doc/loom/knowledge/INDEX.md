@@ -32,7 +32,7 @@
 | [contract-collection](architecture/contract-collection.md) |  | 124 |
 | [contract-phase](architecture/contract-phase.md) | Freeze | 281 |
 | [core-abstractions](architecture/core-abstractions.md) | Graph | 225 |
-| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a completed/parked/stalled session's disposition is proven trustworthy, and… | 186 |
+| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a completed/parked/stalled session's disposition is proven trustworthy, and… | 185 |
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
 | [execution-containment](architecture/execution-containment.md) |  | 398 |
 | [hook-system](architecture/hook-system.md) |  | 372 |
