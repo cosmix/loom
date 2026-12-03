@@ -68,10 +68,9 @@ pub fn ensure_work_symlink(worktree_path: &Path, repo_root: &Path) -> Result<()>
 ///
 /// We create a real directory and symlink CLAUDE.md from main repo.
 /// settings.json is created separately with the resolved state-root grants
-/// (see `create_worktree_settings`). Every session now launches from a
-/// per-session capsule (`launch/session_settings.rs`) rather than
-/// `.claude/settings.local.json`, so this no longer copies the main repo's
-/// local settings into the worktree.
+/// (see `create_worktree_settings`). Sessions launch from a per-session
+/// capsule (`launch/session_settings.rs`), and the main repo's
+/// `.claude/settings.local.json` is not copied into the worktree.
 pub fn setup_claude_directory(worktree_path: &Path, repo_root: &Path) -> Result<()> {
     let main_claude_dir = repo_root.join(".claude");
     let worktree_claude_dir = worktree_path.join(".claude");
@@ -127,36 +126,6 @@ pub fn setup_root_claude_md(worktree_path: &Path, repo_root: &Path) -> Result<()
     }
 
     Ok(())
-}
-
-/// Extract allow and deny permission arrays from settings.
-///
-/// Assertion helper for `tests_settings.rs`; session policy is capsule-owned.
-#[cfg(test)]
-fn extract_permissions(settings: &Value) -> (Vec<String>, Vec<String>) {
-    let permissions = settings.get("permissions");
-
-    let allow = permissions
-        .and_then(|p| p.get("allow"))
-        .and_then(|a| a.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let deny = permissions
-        .and_then(|p| p.get("deny"))
-        .and_then(|d| d.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default();
-
-    (allow, deny)
 }
 
 /// Create settings.json for a worktree with trust setting and inherited config.
@@ -303,9 +272,9 @@ fn add_to_gitignore_exclude(git_dir: &Path, pattern: &str) -> Result<()> {
     Ok(())
 }
 
-/// Patterns loom excludes from git's view of every worktree: the previous
-/// session's `.claude/settings.local.json` and loom's `.loom/cache/`, matching
-/// this repo's own `.gitignore`. Spool paths come from [`SPOOL_RELPATHS`].
+/// Patterns loom excludes from git's view of every worktree:
+/// `.claude/settings.local.json` and loom's `.loom/cache/`, matching this
+/// repo's own `.gitignore`. Spool paths come from `SPOOL_RELPATHS`.
 const WORKTREE_EXCLUDE_PATTERNS: &[&str] = &[".claude/settings.local.json", ".loom/cache/"];
 
 /// Write [`WORKTREE_EXCLUDE_PATTERNS`] and [`SPOOL_RELPATHS`] into `git_dir`'s `info/exclude`.
@@ -318,19 +287,14 @@ fn add_worktree_exclude_patterns(git_dir: &Path) -> Result<()> {
 
 /// Exclude loom's own runtime paths from git's view of a worktree.
 ///
-/// Writes to the repository's COMMON `.git/info/exclude`, not a per-worktree
-/// file. Git worktrees each get their own metadata directory at
-/// `<repo>/.git/worktrees/<stage-id>/`, but `info/exclude` is not among the
-/// files git treats as per-worktree there — `git status` always resolves
-/// `info/exclude` to the common git dir (`<repo>/.git/info/exclude`), shared
-/// by every worktree and the main checkout alike. A previous version of this
-/// function wrote to `.git/worktrees/<stage-id>/info/exclude`, believing it
-/// acted as an exclude file scoped to that worktree; git never reads that
-/// path, so the write was silently inert.
+/// Git reads `info/exclude` only from the common git dir
+/// (`<repo>/.git/info/exclude`), shared by every worktree and the main
+/// checkout alike, so the patterns go there. A file under
+/// `<repo>/.git/worktrees/<stage-id>/info/` is never read.
 ///
 /// `.claude/settings.local.json` stays in `WORKTREE_EXCLUDE_PATTERNS`
-/// because Claude Code itself may still write one, even though loom no
-/// longer does.
+/// because Claude Code itself may write one; loom writes no
+/// `.claude/settings.local.json`.
 pub fn add_settings_local_to_worktree_gitignore(repo_root: &Path) -> Result<()> {
     add_worktree_exclude_patterns(&repo_root.join(".git"))
 }

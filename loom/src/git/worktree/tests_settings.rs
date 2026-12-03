@@ -1,6 +1,7 @@
 //! Tests for `git/worktree/settings.rs`.
 
 use super::*;
+use crate::fs::permissions::extract_permissions;
 use tempfile::TempDir;
 
 /// Assert `deny` carries no `Read(` rule, of any shape; see
@@ -67,28 +68,6 @@ fn test_is_worktree_scaffold_path() {
             "{work} should NOT be treated as scaffolding"
         );
     }
-}
-
-#[test]
-fn test_extract_permissions() {
-    let settings = json!({
-        "permissions": {
-            "allow": ["Read(foo)", "Write(bar)"],
-            "deny": ["Bash(rm:*)"]
-        }
-    });
-
-    let (allow, deny) = extract_permissions(&settings);
-    assert_eq!(allow, vec!["Read(foo)", "Write(bar)"]);
-    assert_eq!(deny, vec!["Bash(rm:*)"]);
-}
-
-#[test]
-fn test_extract_permissions_empty() {
-    let settings = json!({});
-    let (allow, deny) = extract_permissions(&settings);
-    assert!(allow.is_empty());
-    assert!(deny.is_empty());
 }
 
 #[test]
