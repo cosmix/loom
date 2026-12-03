@@ -32,7 +32,7 @@ Give the prober the changed files and state which source the list came from:
   brief says the list is the declared scope.
 
 Add the stage description's `INVARIANTS:` line, the acceptance criteria and the build command.
-Spawn it by agent type, without `name`, and wait with `loom subagents watch`.
+Spawn it by agent type, without `name`, and wait with `loom subagents watch`. Name `loom-logic-prober` in the brief, so `loom usage` never attributes the prober's transcript to an agent type its `INVARIANTS:` line quotes.
 
 ## Snapshot and restore
 
@@ -97,7 +97,7 @@ and name the paths in the first reviewer brief. After the restore, record
 
 A prober that fails, stalls (`loom subagents watch` exit 2, 3, 5 or 6) or returns no
 `## Probe Report` never blocks the review. Record it with `loom memory note` and do not respawn
-it. The first reviewer brief carries `## Probe Report` with the line `none: <reason>`.
+it. The first reviewer brief carries `## Probe Report` with the line `none: <reason>`. A prober still running after watch exit 2 or 6 is stopped with `TaskStop` and confirmed stopped before the after-hash and restore run, so it cannot write after the restore.
 
 ## Recovery
 
@@ -109,11 +109,11 @@ A session resuming the stage before its first review round reads the notes; it n
   reviewer brief, and give that brief `## Probe Report` with
   `none: prober interrupted at a session handoff`.
 - `logic-probe: done` with no recorded review round: the brief carries `## Probe Report` with
-  `none: report lost at a session handoff`.
+  `none: report lost at a session handoff`; `logic-probe: failed: <reason>` with no recorded round: `none: <reason>`.
 
 ## Pasting the report
 
 Paste the prober's whole `## Probe Report` section, under the same heading, into
-exactly one first-round reviewer brief: the reviewer covering the probed files. Other reviewers get
+exactly one first-round reviewer brief: the reviewer covering the probed files. That reviewer is a `loom-code-reviewer`: never paste the report into a brief for another agent type, such as an integration-verify dimension run by an engineer agent, whose output records no review round. Other reviewers get
 none, so one probe becomes one finding. Do not name the prober's agent type in that brief:
 `loom usage` cannot attribute a reviewer prompt that names two agent types.

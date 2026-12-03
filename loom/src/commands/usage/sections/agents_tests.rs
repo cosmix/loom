@@ -138,7 +138,7 @@ fn logic_prober_mention_infers_its_type() {
     assert_eq!(agent_type(&transcript), "loom-logic-prober");
 }
 
-/// Why a reviewer brief carrying the probe report never names the prober.
+/// A prompt naming both the reviewer and the prober resolves to `unknown`, so a reviewer brief carrying the probe report must not name the prober.
 #[test]
 fn reviewer_prompt_naming_the_prober_is_ambiguous() {
     let transcript = transcript(

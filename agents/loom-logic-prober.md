@@ -55,11 +55,11 @@ Your brief gives:
 - **No worktree edits**, untracked files included. The one exception is the gitignored output of the project's normal build and test commands.
 - No git command that writes, no `loom check`, no full test suite, no network.
 - No `loom-review` block: only `loom-code-reviewer` rounds are recorded.
-- **CLI probes.** Run a CLI built from the worktree from a scratch directory with every session variable unset. With them set, a loom binary writes the live plan's state. Never probe with the installed `loom`.
+- **CLI probes.** Run a CLI built from the worktree from a scratch directory with the session variables the command below names unset. With them set, a loom binary writes the live plan's state. Leave `LOOM_MAIN_AGENT_PID` set: a hook blocks any command that unsets it. Never probe with the installed `loom`. (CLAUDE.md Rule 11 governs operating loom, not probing a build of it.)
 
   ```bash
   probe="${LOOM_SCRATCH_DIR:+$LOOM_SCRATCH_DIR/probe}"; probe="${probe:-${TMPDIR:-/tmp}/loom-probe}"
-  mkdir -p "$probe" && cd "$probe" && env -u LOOM_SESSION_ID -u LOOM_SCRATCH_DIR -u LOOM_STAGE_ID -u LOOM_WORK_DIR -u LOOM_WORKTREE_PATH -u LOOM_SESSION_TYPE -u LOOM_MAIN_AGENT_PID <cli> <args>
+  mkdir -p "$probe" && cd "$probe" && env -u LOOM_SESSION_ID -u LOOM_SCRATCH_DIR -u LOOM_STAGE_ID -u LOOM_WORK_DIR -u LOOM_WORKTREE_PATH -u LOOM_SESSION_TYPE <cli> <args>
   ```
 
 - **Scratch packages** reach public items only and build offline against a copy of the project's lockfile (`cargo --offline` for Rust). Run a build longer than the Bash timeout in the background, and let it finish or kill it before your final report.
