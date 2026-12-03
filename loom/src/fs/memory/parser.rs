@@ -79,10 +79,7 @@ fn parse_header(header: &str) -> Option<EntryBuilder> {
 }
 
 pub(super) fn is_event_id(id: &str) -> bool {
-    id.len() == 32
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    crate::validation::lower_hex(id, &[32])
 }
 
 fn parse_entry_line(builder: &mut EntryBuilder, line: &str) {

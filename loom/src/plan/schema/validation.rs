@@ -1,7 +1,7 @@
 //! Plan YAML schema validation
 
 use crate::models::constants::MIN_CONTEXT_CEILING_TOKENS;
-use crate::validation::validate_id;
+use crate::validation::validate_stage_id;
 
 use super::detect::detect_stage_type;
 use super::structural_checks::check_file_ownership;
@@ -304,7 +304,7 @@ pub fn validate(metadata: &LoomMetadata) -> Result<(), Vec<ValidationError>> {
         }
 
         // Validate stage ID is safe for file paths (prevents path traversal attacks)
-        if let Err(e) = validate_id(&stage.id) {
+        if let Err(e) = validate_stage_id(&stage.id) {
             errors.push(ValidationError {
                 message: format!("Invalid stage ID: {e}"),
                 stage_id: Some(stage.id.clone()),
@@ -366,7 +366,7 @@ pub fn validate(metadata: &LoomMetadata) -> Result<(), Vec<ValidationError>> {
         // Validate dependencies exist and have valid IDs
         for dep in &stage.dependencies {
             // Validate dependency ID format (prevents path traversal in dependency refs)
-            if let Err(e) = validate_id(dep) {
+            if let Err(e) = validate_stage_id(dep) {
                 errors.push(ValidationError {
                     message: format!("Invalid dependency ID '{dep}': {e}"),
                     stage_id: Some(stage.id.clone()),

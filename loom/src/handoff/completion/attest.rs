@@ -175,12 +175,7 @@ fn is_already_exists(error: &anyhow::Error) -> bool {
 }
 
 fn verify_mac(attestation: Option<&str>, expected_hex: String) -> bool {
-    let Some(value) = attestation.filter(|value| {
-        value.len() == 64
-            && value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    }) else {
+    let Some(value) = attestation.filter(|value| crate::validation::lower_hex(value, &[64])) else {
         return false;
     };
     let Ok(supplied) = hex::decode(value) else {

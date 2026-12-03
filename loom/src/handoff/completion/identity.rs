@@ -110,10 +110,7 @@ fn hash_field(hash: &mut Sha256, bytes: &[u8]) {
 
 fn validated_commit(commit: &str) -> Result<String> {
     ensure!(
-        commit.len() == 40
-            && commit
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+        crate::validation::lower_hex(commit, &[40]),
         "git commit must be 40 lowercase hexadecimal characters"
     );
     Ok(commit.to_string())

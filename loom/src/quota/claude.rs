@@ -1,6 +1,7 @@
 //! Claude.ai usage polling: HTTP client, request, and response parsing.
 
 use crate::quota::model::{self, ProviderQuota, QuotaWindow, WindowKind};
+use crate::utils::parse_rfc3339_utc;
 use anyhow::{anyhow, Context, Result};
 use std::fmt;
 use std::io::Read;
@@ -177,9 +178,7 @@ fn parse_limits(value: &serde_json::Value) -> Vec<QuotaWindow> {
 /// error, since a bad reset time should never hide a window's percentage.
 fn parse_resets_at(value: Option<&serde_json::Value>) -> Option<i64> {
     match value? {
-        serde_json::Value::String(text) => chrono::DateTime::parse_from_rfc3339(text)
-            .ok()
-            .map(|dt| dt.timestamp()),
+        serde_json::Value::String(text) => parse_rfc3339_utc(text).map(|dt| dt.timestamp()),
         serde_json::Value::Number(number) => {
             number.as_f64().map(|n| model::normalize_epoch(n as i64))
         }

@@ -16,7 +16,7 @@ loom_find_stage_file() {
     local matches=()
 
     case "$stage_id" in
-    *[!A-Za-z0-9_-]* | "")
+    *[!A-Za-z0-9_-]* | "" | [-_]*)
         loom_debug "stage lookup: unsafe stage id '$stage_id'"
         return 2
         ;;

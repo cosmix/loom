@@ -64,10 +64,7 @@ impl Auth {
 /// end-to-end fixture, say) may honestly claim to be a process secret.
 fn validate_token_format(token: &str) -> Result<()> {
     ensure!(
-        token.len() == 64
-            && token
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+        crate::validation::lower_hex(token, &[64]),
         "process token must be exactly 64 lowercase hexadecimal characters"
     );
     Ok(())

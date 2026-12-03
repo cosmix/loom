@@ -34,13 +34,8 @@ pub fn parse_unwrapped(delivered: &str) -> (String, Vec<Attachment>) {
 
 /// Whether `text` is a summary sentence id: `s-` and eight lowercase hex digits.
 pub(super) fn is_sentence_id(text: &str) -> bool {
-    let hex = text.strip_prefix("s-");
-    hex.is_some_and(|hex| {
-        hex.len() == 8
-            && hex
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    })
+    text.strip_prefix("s-")
+        .is_some_and(|hex| crate::validation::lower_hex(hex, &[8]))
 }
 
 /// Remove one backslash from every line that escapes a block tag.

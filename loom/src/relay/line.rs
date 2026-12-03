@@ -87,11 +87,7 @@ fn strip_field<'a>(field: &'a str, prefix: &str) -> Option<&'a str> {
 
 fn parse_hex_field(field: &str, prefix: &str, expected_len: usize) -> Option<String> {
     let value = strip_field(field, prefix)?;
-    let is_lowercase_hex = value.len() == expected_len
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-    is_lowercase_hex.then(|| value.to_string())
+    crate::validation::lower_hex(value, &[expected_len]).then(|| value.to_string())
 }
 
 /// `1-7` digits, no leading zero except a lone `0` — which is itself invalid,

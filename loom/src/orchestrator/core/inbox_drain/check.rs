@@ -11,7 +11,7 @@ use crate::fs::stage_store::load_stage;
 use crate::git::revision::require_head_commit;
 use crate::git::worktree::WorktreeGit;
 use crate::host_verify::submit::{
-    is_lower_hex, submit, submit_at_base, submit_contracts, Submission, SubmitRequest,
+    submit, submit_at_base, submit_contracts, Submission, SubmitRequest,
 };
 use crate::host_verify::JobKind;
 use crate::models::session::{Session, SessionType};
@@ -110,10 +110,10 @@ fn admit_session(host: &dyn InboxHost, stage_id: &str, record: &Session) -> Resu
 /// The request's head and tree digest are well-formed hex ids. Shared with the
 /// `complete` relay.
 pub(super) fn validate_ids(request: &HostJobRequest) -> Result<(), String> {
-    if !is_lower_hex(&request.head, &[40, 64]) {
+    if !crate::validation::lower_hex(&request.head, &[40, 64]) {
         return Err("head must be 40 or 64 lowercase hex characters".to_string());
     }
-    if !is_lower_hex(&request.tree_digest, &[64]) {
+    if !crate::validation::lower_hex(&request.tree_digest, &[64]) {
         return Err("tree_digest must be 64 lowercase hex characters".to_string());
     }
     Ok(())

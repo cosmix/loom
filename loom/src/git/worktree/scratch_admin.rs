@@ -257,10 +257,7 @@ fn is_shared_index(name: &OsStr) -> bool {
     else {
         return false;
     };
-    matches!(hash.len(), 40 | 64)
-        && hash
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    crate::validation::lower_hex(hash, &[40, 64])
 }
 
 fn is_linked_dir(name: &OsStr) -> bool {

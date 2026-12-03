@@ -176,11 +176,7 @@ fn parse_proof(proof: &str) -> Result<(&str, Vec<u8>)> {
     }
     let mac = mac.ok_or_else(|| anyhow::anyhow!("operator proof is missing its authenticator"))?;
     // Canonical encoding makes the authenticated proof's replay identity unique.
-    if mac.len() != 64
-        || !mac
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
+    if !crate::validation::lower_hex(mac, &[64]) {
         bail!("operator proof authenticator must be 64 lowercase hex characters");
     }
     let decoded = hex::decode(mac).context("operator proof authenticator is not valid hex")?;

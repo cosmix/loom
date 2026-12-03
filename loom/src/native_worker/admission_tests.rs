@@ -358,7 +358,7 @@ fn cancel_with_wrong_invocation_names_it() {
 
 #[test]
 fn admission_accepts_every_loom_stage_id_shape() {
-    for stage_id in ["s".repeat(70), "_x".to_string()] {
+    for stage_id in ["s".repeat(70), "x_1".to_string()] {
         let mut fx = fx();
         fx.stage.id = stage_id.clone();
         fx.admitted("unit-a");

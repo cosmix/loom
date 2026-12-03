@@ -17,7 +17,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 
 use super::child::{acceptance_config, JobTree, Progress, SUMMARY_MAX_BYTES};
-use super::submit::is_lower_hex;
 use super::{CriterionOutcome, JobRecord};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::Stage;
@@ -56,7 +55,7 @@ pub(super) fn run(
         .context("a knowledge stage runs on the repository root and has no base")?;
     let base = stage_base(&tree.git, work_dir).context("the stage's base is unknown")?;
     ensure!(
-        is_lower_hex(&base, &[40, 64]),
+        crate::validation::lower_hex(&base, &[40, 64]),
         "the stage's base {base:?} is no commit id"
     );
     let short = base[..SHORT_COMMIT].to_string();

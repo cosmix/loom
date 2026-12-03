@@ -150,7 +150,7 @@ pub fn append_attestation(work_dir: &Path, reference: &str, from: &str, to: &str
 
 /// 40 or 64 lowercase hex characters.
 fn is_object_id(id: &str) -> bool {
-    matches!(id.len(), 40 | 64) && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    crate::validation::lower_hex(id, &[40, 64])
 }
 
 fn is_zero(id: &str) -> bool {

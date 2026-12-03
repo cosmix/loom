@@ -143,22 +143,14 @@ fn submit_selection(
     })
 }
 
-/// Whether `text` is exactly one of `lengths` long and all lowercase hex.
-pub(crate) fn is_lower_hex(text: &str, lengths: &[usize]) -> bool {
-    lengths.contains(&text.len())
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 /// Why the request's tree binding or selection is malformed, if it is. Every
 /// route that queues a job passes through `submit`, so none can store an
 /// unverifiable binding.
 fn invalid_binding(request: &SubmitRequest<'_>, selection: Selection<'_>) -> Option<&'static str> {
-    if !is_lower_hex(request.head, &[40, 64]) {
+    if !crate::validation::lower_hex(request.head, &[40, 64]) {
         return Some("head must be 40 or 64 lowercase hex characters");
     }
-    if !is_lower_hex(request.tree_digest, &[64]) {
+    if !crate::validation::lower_hex(request.tree_digest, &[64]) {
         return Some("tree_digest must be 64 lowercase hex characters");
     }
     let contracts = matches!(selection, Selection::Contracts(_));

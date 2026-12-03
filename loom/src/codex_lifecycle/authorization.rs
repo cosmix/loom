@@ -131,10 +131,7 @@ fn validate_invocation_id(value: &str) -> Result<()> {
         .strip_prefix("inv-")
         .context("Codex invocation id lacks inv- prefix")?;
     ensure!(
-        suffix.len() == 32
-            && suffix
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()),
+        crate::validation::lower_hex(suffix, &[32]),
         "invalid Codex invocation nonce"
     );
     Ok(())

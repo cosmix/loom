@@ -63,10 +63,5 @@ fn active_from_rows(rows: impl BufRead, session: &str) -> Option<String> {
         .into_iter()
         .filter_map(|(id, closed)| (!closed).then_some(id));
     let id = active.next()?;
-    (active.next().is_none()
-        && id.len() == 64
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f')))
-    .then_some(id)
+    (active.next().is_none() && crate::validation::lower_hex(&id, &[64])).then_some(id)
 }

@@ -58,11 +58,7 @@ pub(crate) fn entry_file_name(id: &str) -> Result<String> {
 /// [`validate_id`], which allows uppercase and underscores and is meant for
 /// session/stage identifiers, not content-addressed request ids.
 pub fn validate_request_id(id: &str) -> Result<()> {
-    let valid = id.len() == 32
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-    if !valid {
+    if !crate::validation::lower_hex(id, &[32]) {
         bail!("request id '{id}' must be 32 lowercase hex characters");
     }
     Ok(())

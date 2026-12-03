@@ -325,11 +325,7 @@ fn marker_nonce(line: &str) -> Option<String> {
         .trim()
         .strip_prefix("<!-- loom-worker-brief nonce=")?
         .strip_suffix(" -->")?;
-    (nonce.len() == 32
-        && nonce
-            .chars()
-            .all(|ch| ch.is_ascii_digit() || matches!(ch, 'a'..='f')))
-    .then(|| nonce.to_string())
+    crate::validation::lower_hex(nonce, &[32]).then(|| nonce.to_string())
 }
 
 #[cfg(test)]

@@ -101,6 +101,23 @@ pub fn validate_id(id: &str) -> Result<()> {
     Ok(())
 }
 
+/// A stage ID passes [`validate_id`] and starts with an ASCII letter or digit.
+pub fn validate_stage_id(id: &str) -> Result<()> {
+    validate_id(id)?;
+    if !id.as_bytes()[0].is_ascii_alphanumeric() {
+        bail!("stage ID '{id}' must start with a letter or digit");
+    }
+    Ok(())
+}
+
+/// Returns true if `text` contains only `0-9` and `a-f` and its length is one of `lengths`.
+pub fn lower_hex(text: &str, lengths: &[usize]) -> bool {
+    lengths.contains(&text.len())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 /// Validates that a description is within acceptable length limits.
 ///
 /// # Arguments
@@ -177,8 +194,28 @@ pub fn clap_knowledge_content_validator(s: &str) -> Result<String, String> {
 }
 
 #[cfg(test)]
+mod ids_contract_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validate_stage_id_requires_a_letter_or_digit_first() {
+        for id in ["-x", "_x", "-", "_"] {
+            let message = validate_stage_id(id).unwrap_err().to_string();
+            assert!(
+                message.contains("must start with a letter or digit"),
+                "{message}"
+            );
+        }
+        for id in ["x-1", "9a", "a_"] {
+            assert!(validate_stage_id(id).is_ok(), "{id:?}");
+        }
+        assert!(validate_id("_x").is_ok());
+        assert!(validate_id("-x").is_ok());
+        assert!(clap_id_validator("_fixture").is_ok());
+    }
 
     #[test]
     fn valid_stage_path_component_follows_validate_id() {

@@ -83,12 +83,9 @@ fn is_unit_id(value: &str) -> bool {
 
 /// `^inv-[0-9a-f]{32}$`
 fn is_invocation_id(value: &str) -> bool {
-    value.strip_prefix("inv-").is_some_and(|hex| {
-        hex.len() == 32
-            && hex
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    })
+    value
+        .strip_prefix("inv-")
+        .is_some_and(|hex| crate::validation::lower_hex(hex, &[32]))
 }
 
 /// Whether `program`, word 0 of `command`, names loom's forwarding wrapper

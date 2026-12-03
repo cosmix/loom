@@ -250,8 +250,7 @@ fn parse(content: &str) -> Option<SettledLine> {
 
 fn hash_word(word: Option<&str>) -> Option<String> {
     let word = word?;
-    let hex = word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    (word.len() == HASH_LEN && hex).then(|| word.to_owned())
+    crate::validation::lower_hex(word, &[HASH_LEN]).then(|| word.to_owned())
 }
 
 /// `text` with `rendered` inserted as its own paragraph at its place: after the first `# `
