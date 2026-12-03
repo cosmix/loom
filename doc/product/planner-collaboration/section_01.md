@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: c7b76c82cf77 stub c82c00632c35
+Settled: 9fdad19b0dbc stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -158,7 +158,9 @@ A provider vouches for a person in one of two ways, and the operator names which
   identity headers only from those addresses. Without the list it accepts them from anyone and
   warns at start, in the operator log: "WARNING: identity headers are accepted from any address.
   Anyone who can reach this planner without going through the proxy can act as any person. Set
-  --trusted-proxy to the proxy's address to prevent this."
+  --trusted-proxy to the proxy's address to prevent this." A request that carries any of the
+  configured identity headers more than once is treated as not signed in, so a client's copy of a
+  header cannot ride beside the proxy's.
 
 For either way the operator names which field carries the person's stable identifier, and
 optionally which carry the display name, email, avatar and groups.
