@@ -102,7 +102,7 @@ pub fn read_log_tail(path: &Path, max_lines: usize) -> Option<String> {
     let lines: Vec<&str> = contents.lines().collect();
     let first = lines.len().saturating_sub(max_lines);
     let tail = lines[first..].join("\n");
-    Some(clamp_from_front(&tail, MAX_LOG_TAIL_BYTES).to_owned())
+    Some(crate::utils::text::clamp_from_front(&tail, MAX_LOG_TAIL_BYTES).to_owned())
 }
 
 /// The last `max_bytes` of `path`, or the whole file when it is smaller.
@@ -116,19 +116,6 @@ fn read_trailing_bytes(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
     let relative = path.strip_prefix(root).ok()?;
     let root = root.canonicalize().ok()?;
     crate::fs::safe_read::read_tail(&root, relative, max_bytes).ok()
-}
-
-/// `text` reduced to at most `max_bytes` by dropping from the FRONT, landing on
-/// a character boundary so the result is still valid UTF-8.
-pub(crate) fn clamp_from_front(text: &str, max_bytes: usize) -> &str {
-    if text.len() <= max_bytes {
-        return text;
-    }
-    let mut cut = text.len() - max_bytes;
-    while !text.is_char_boundary(cut) {
-        cut += 1;
-    }
-    &text[cut..]
 }
 
 /// Generate a crash report file in the crashes directory

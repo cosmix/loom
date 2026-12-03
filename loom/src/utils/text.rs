@@ -14,9 +14,36 @@ pub fn single_line(text: &str) -> String {
         .join(" ")
 }
 
+/// Return the longest suffix that fits within `max_bytes` on a UTF-8 character boundary.
+pub fn clamp_from_front(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut cut = text.len() - max_bytes;
+    while !text.is_char_boundary(cut) {
+        cut += 1;
+    }
+    &text[cut..]
+}
+
 #[cfg(test)]
 mod tests {
-    use super::single_line;
+    use super::{clamp_from_front, single_line};
+
+    #[test]
+    fn clamp_from_front_keeps_text_that_fits() {
+        assert_eq!(clamp_from_front("a\u{e9}b", 4), "a\u{e9}b");
+    }
+
+    #[test]
+    fn clamp_from_front_advances_to_a_character_boundary() {
+        assert_eq!(clamp_from_front("a\u{e9}b", 2), "b");
+    }
+
+    #[test]
+    fn clamp_from_front_returns_empty_text_for_a_zero_budget() {
+        assert_eq!(clamp_from_front("a\u{e9}b", 0), "");
+    }
 
     #[test]
     fn single_line_flattens_control_characters_and_whitespace() {

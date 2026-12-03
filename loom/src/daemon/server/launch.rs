@@ -12,7 +12,7 @@
 use super::environment::DaemonEnvironment;
 use crate::context::untrusted::terminal_safe;
 use crate::daemon::DaemonConfig;
-use crate::orchestrator::spawner::{clamp_from_front, read_log_tail};
+use crate::orchestrator::spawner::read_log_tail;
 
 use anyhow::{anyhow, Context, Result};
 use nix::errno::Errno;
@@ -312,7 +312,7 @@ impl PipeState {
     fn failure(&self, headline: String, log_path: &Path) -> anyhow::Error {
         let mut message = headline;
         let text = String::from_utf8_lossy(&self.text);
-        let text = clamp_from_front(text.trim(), MAX_DIAGNOSTIC_BYTES);
+        let text = crate::utils::text::clamp_from_front(text.trim(), MAX_DIAGNOSTIC_BYTES);
         if !text.is_empty() {
             message.push('\n');
             message.push_str(text);

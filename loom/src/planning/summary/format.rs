@@ -18,7 +18,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::store::{self, STORE_DIR};
-use crate::parser::frontmatter::split_frontmatter_raw;
+use crate::parser::frontmatter::{split_frontmatter_raw, FrontmatterError};
 pub use body::{render_body, sentence_id};
 pub use front::{FrontMatter, SummaryKind};
 pub use levels::{cites_own, split_levels, Levels, MAX_OPENING_PARAGRAPH};
@@ -238,9 +238,13 @@ fn id_of(summary_rel: &Path) -> Option<String> {
 /// Splits `text` into the front matter lines and the number of lines before the body.
 fn front_matter_and_offset(text: &str) -> Result<(String, usize), Vec<FormatError>> {
     let (yaml, body) = split_frontmatter_raw(text).map_err(|error| {
-        let message = match error.to_string().as_str() {
-            "No frontmatter delimiter found at start of content" => "missing front matter",
-            _ => "front matter is not closed by `---`",
+        let message = if matches!(
+            error.downcast_ref::<FrontmatterError>(),
+            Some(FrontmatterError::NoOpening)
+        ) {
+            "missing front matter"
+        } else {
+            "front matter is not closed by `---`"
         };
         one_error(1, message)
     })?;

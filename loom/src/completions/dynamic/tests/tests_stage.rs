@@ -96,6 +96,46 @@ fn test_complete_stage_ids_filtered_empty_returns_all() {
 }
 
 #[test]
+fn stage_completion_reads_status_through_the_frontmatter_splitter_after_a_byte_order_mark() {
+    let results = complete_executing_stage("\u{FEFF}---\nstatus: executing\n---\n");
+    assert_eq!(results, vec!["build"]);
+}
+
+#[test]
+fn stage_completion_reads_status_through_the_frontmatter_splitter_ignores_an_indented_key() {
+    let results = complete_executing_stage("---\nmetadata:\n  status: executing\n---\n");
+    assert!(results.is_empty());
+}
+
+#[test]
+fn stage_completion_reads_status_through_the_frontmatter_splitter_ignores_an_unclosed_block() {
+    let results = complete_executing_stage("---\nstatus: executing\n");
+    assert!(results.is_empty());
+}
+
+#[test]
+fn stage_completion_reads_status_through_the_frontmatter_splitter_ignores_a_body_rule() {
+    let results = complete_executing_stage("Stage notes\n---\nstatus: executing\n---");
+    assert!(results.is_empty());
+}
+
+#[test]
+fn stage_completion_reads_status_through_the_frontmatter_splitter_accepts_a_quoted_value() {
+    let results = complete_executing_stage("---\nstatus: \"executing\"\n---\n");
+    assert_eq!(results, vec!["build"]);
+}
+
+fn complete_executing_stage(content: &str) -> Vec<String> {
+    let temp_dir = TempDir::new().unwrap();
+    let root = temp_dir.path();
+    let stages_dir = root.join(".loom/work/stages");
+    fs::create_dir_all(&stages_dir).unwrap();
+    fs::write(stages_dir.join("01-build.md"), content).unwrap();
+
+    complete_stage_ids_filtered(root, "", &["executing"]).unwrap()
+}
+
+#[test]
 fn field_values_complete_for_dispute_criteria() {
     let choices = complete_flag_choices(&["stage", "dispute-criteria"], "field", "wi").unwrap();
     assert_eq!(choices, vec!["wiring", "wiring-tests"]);

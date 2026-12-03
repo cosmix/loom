@@ -10,6 +10,7 @@ use super::confine::CommandSpec;
 use super::result::CriterionResult;
 use crate::models::stage::CommandConfinement;
 use crate::plan::schema::AcceptanceCriterion;
+use crate::utils::text::clamp_from_front;
 
 pub(super) const CACHE_RECORD_VERSION: u32 = 5;
 pub(super) const DIAGNOSTIC_TAIL_BYTES: usize = 4 * 1024;
@@ -256,14 +257,10 @@ fn all_true_with_len(values: &[bool], expected_len: usize) -> bool {
 }
 
 fn diagnostic_tail(value: &str) -> (String, bool) {
-    if value.len() <= DIAGNOSTIC_TAIL_BYTES {
-        return (value.to_string(), false);
-    }
-    let mut start = value.len() - DIAGNOSTIC_TAIL_BYTES;
-    while !value.is_char_boundary(start) {
-        start += 1;
-    }
-    (value[start..].to_string(), true)
+    (
+        clamp_from_front(value, DIAGNOSTIC_TAIL_BYTES).to_string(),
+        value.len() > DIAGNOSTIC_TAIL_BYTES,
+    )
 }
 
 fn millis(duration: Duration) -> u64 {
