@@ -1,6 +1,6 @@
 # 06 — Comments, reviews and approvals
 
-Settled: bf4de8bf64ac stub 2131347fe560
+Settled: 5bbf27c52d73 stub 2131347fe560
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -160,8 +160,8 @@ An owner requests review of a document from named members.
   when, followed by members who answered without being asked, marked "unrequested". Anyone in the
   feature sees the panel.
 - **Withdrawing.** An owner may withdraw a request from one reviewer or all of them; the reviewer's
-  inbox item closes. Answers already given stay in the record. A reviewer removed from the feature
-  shows as "withdrawn: no longer a member" ([section 02](section_02.md)).
+  inbox item closes. Answers already given stay in the record. A reviewer whose role drops to viewer
+  shows as "withdrawn: can no longer comment" ([section 02](section_02.md#changing-roles)).
 
 ## Approve and Request changes
 
