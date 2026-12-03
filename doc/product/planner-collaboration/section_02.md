@@ -1,63 +1,98 @@
 # 02 — Features, membership and roles
 
-Settled: e60e507d0d5c stub 4bae7da79494
+Settled: b64f3007c959 stub 9e84cc38780e
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
-This section covers, for hosted mode, who belongs to a feature and what each person may do in it:
-creating features, inviting people, the four roles, the single table of what each role may do,
-changing and removing membership, and which features a person can see. It leans on
-[section 01](section_01.md) for how a person's identity, display name and avatar reach the
-planner. Sections 03 to 08 cite the [role permissions](#role-permissions) below instead of
-restating them. Solo mode has no members or roles and stays as the planner is today
+This section covers, for hosted mode, who may do what: the planner-wide superowner and owner
+levels, creating features, the four roles a person holds on each feature, the single table of what
+each role may do, granting and changing roles, group roles, and what every person can see. It
+leans on [section 01](section_01.md) for how a person's identity, display name, avatar and groups
+reach the planner. Sections 03 to 08 cite the [role permissions](#role-permissions) below instead
+of restating them. Solo mode has no members or roles and stays as the planner is today
 ([feat-planner section 02](../feat-planner/section_02.md#several-people-one-author)), except
-that it has no Share control ([vision](index.md#decisions)). An open
-hosted planner, run without a sign-in provider, has no members or roles either: everyone there
-owns every feature ([section 01](section_01.md#hosting-without-a-sign-in-provider)).
+that it has no Share control ([vision](index.md#decisions)). An open hosted planner, run without
+a sign-in provider, has no levels or roles either: everyone there owns every feature
+([section 01](section_01.md#hosting-without-a-sign-in-provider)).
 
 ## What a feature is in hosted mode
 
 A feature is what it is today: a directory of Markdown documents under `doc/` (vision, product
-sections, metaplan, plans, findings), found by the planner from the files. Hosted mode adds a
-membership to each feature: the list of people who belong to it, each with one role. The
-membership is a record kept by the planner beside the documents and outlives every editing and
-chat session.
+sections, metaplan, plans, findings), found by the planner from the files. Hosted mode adds the
+roles people hold on it. They are records kept by the planner beside the documents and outlive
+every editing and chat session.
 
-A standalone plan (one outside any feature) has no membership. Everyone signed in to the planner
-sees the shelf of standalone plans and may do everything on every plan there that an editor may
-do on a feature ([role permissions](#role-permissions)): read, edit, comment, start chats and
-address Claude, as everyone can today. The membership rules in this section apply to features
-only. A shared shelf needs no gatekeeper, and the version history
-([section 07](section_07.md)) lets anyone undo an unwanted change.
+Every person who has signed in to the planner is a **member** of every feature, at least as a
+viewer. Other sections speak of a feature's members; in hosted mode with a sign-in provider that
+is everyone the planner knows.
+
+A standalone plan (one outside any feature) has no roles of its own. Everyone signed in sees the
+shelf of standalone plans and reads every plan there. Superowners and owners may do on every
+standalone plan everything an editor may do on a feature ([role permissions](#role-permissions)):
+edit, comment, start chats and address Claude; everyone else reads. A person who starts as a viewer
+should not gain edit rights on any document just by signing in; owners already create work, so
+they also maintain the shared shelf.
+
+## Superowners and owners
+
+Two planner-wide levels sit above the roles people hold on a feature:
+
+- **Superowner.** The first person to sign in to a newly installed planner becomes its superowner,
+  unless the operator's "Superowners" setting names them
+  ([section 01](section_01.md#what-an-operator-configures)); when the setting is set, the first
+  person to sign in is not raised. Superowners act as an owner on every feature, whoever created
+  it, and they make others owners or superowners and lower owners back. A planner may have several
+  superowners, all equal, and always keeps at least one: a superowner may leave the level (step
+  down) only after another superowner exists, and the last superowner cannot step down. Nobody
+  lowers another superowner. Stepping down is each superowner's own act, so one superowner
+  cannot lock out another. People named in
+  the "Superowners" setting are superowners for as long as the setting names them and cannot step
+  down in the app; the operator changes the setting and restarts the planner. This is also how a
+  planner whose superowners have all gone gets one back.
+- **Owner.** Owners may create features ([creating a feature](#creating-a-feature)). Superowners
+  make people owners and may lower them again; lowering an owner does not take away the features
+  they own.
+
+Everyone else who signs in is neither, and holds only the roles granted on features. Being an
+owner at the planner level and being an owner of a feature are distinct: the first lets a person
+create features, the second is a role on one feature ([roles](#roles)).
+
+The superowner and owner levels are listed in a **People** dialog, reached from the person menu,
+which every signed-in person can open: each person's avatar, display name, email (when the
+provider supplies one) and level. Superowners see the controls to raise and lower levels there.
+Every level change is kept as a record naming who made it and when, shown at the dialog's foot.
 
 ## Roles
 
 Every member of a feature has exactly one role on it. A person's role is per feature: the same
 person can own one feature and only view another.
 
-- **Owner**: runs the feature: invites people, changes roles, requests reviews and settles
-  documents. The person who created the feature is its first owner; owners may make others
-  owners. A feature may have any number of owners, and all owners are equal: there is no primary
-  owner and nothing one owner may do that another may not.
+- **Owner**: runs the feature: grants roles on it, requests reviews and settles documents. The
+  person who created the feature is its first owner; owners may make others owners of it. A
+  feature may have any number of owners, and all owners are equal: there is no primary owner and
+  nothing one owner may do that another may not. Superowners act as owners of every feature
+  without holding the role.
 - **Editor**: edits documents and addresses Claude.
 - **Commenter**: reads, talks with people in chats and comments, without editing or addressing
   Claude.
-- **Viewer**: reads the feature, its chats, its comments and its history.
+- **Viewer**: reads the feature, its chats, its comments and its history. Every person is a
+  viewer of every feature unless granted more.
 
-Roles are ordered viewer, commenter, editor, owner; each role may do everything the role below it may
-do, plus what the table adds.
+Roles are ordered viewer, commenter, editor, owner; each role may do everything the role below it
+may do, plus what the table adds.
 
 ## Role permissions
 
 This is the one table of what each role may do. Other sections link here and never redefine it.
-"Yes" means the role may do it; "Own" means only on the person's own item.
+"Yes" means the role may do it; "Own" means only on the person's own item. Superowners may do
+everything the Owner column allows, on every feature.
 
 | Action | Viewer | Commenter | Editor | Owner |
 | --- | --- | --- | --- | --- |
 | See the feature on Home and open it | Yes | Yes | Yes | Yes |
 | Read every document in concept, source and file views | Yes | Yes | Yes | Yes |
 | See who is present and follow another person ([03](section_03.md)) | Yes | Yes | Yes | Yes |
-| See the member list | Yes | Yes | Yes | Yes |
+| See the feature's roles list | Yes | Yes | Yes | Yes |
 | Join a chat and read it ([05](section_05.md)) | Yes | Yes | Yes | Yes |
 | Stop a running Claude turn in a chat they are in | Yes | Yes | Yes | Yes |
 | Read comment threads, reviews and approvals ([06](section_06.md)) | Yes | Yes | Yes | Yes |
@@ -80,8 +115,7 @@ This is the one table of what each role may do. Other sections link here and nev
 | Request a review from named members | — | — | — | Yes |
 | Mark a document settled | — | — | — | Yes |
 | Commit the feature's changed documents ("Commit changes", [section 09](section_09.md#commits)) | — | — | — | Yes |
-| Invite people, change roles, remove members (owners excepted) | — | — | — | Yes |
-| Take ownership of a possibly orphaned feature | — | — | Yes | — |
+| Grant or change roles on the feature, for people and groups (owners excepted) | — | — | — | Yes |
 
 Notes on the table:
 
@@ -100,9 +134,6 @@ Notes on the table:
 - Owners request reviews only from members who can comment, so a viewer is never asked for a
   review, since a review answered with Request changes needs a comment to explain it. An owner
   who wants a viewer's review raises their role first.
-- Taking ownership is open to editors because an owner already is one. People who may create
-  features and the default owner may also take ownership without being members
-  ([a feature whose owners are all gone](#a-feature-whose-owners-are-all-gone)).
 - Project-wide documents, the files under `doc/` that belong to no feature (such as the
   knowledge base), are outside this table. Everyone signed in reads them and nobody edits them in
   the planner; planning sessions keep updating the knowledge base as they do today. They are
@@ -111,151 +142,90 @@ Notes on the table:
 
 ## Creating a feature
 
-A person creates a feature the way they do today: "Start a conversation" on Home starts the
-kickoff conversation, and the feature exists once the kickoff writes its vision
+A superowner or owner creates a feature the way they do today: "Start a conversation" on Home
+starts the kickoff conversation, and the feature exists once the kickoff writes its vision
 ([feat-planner index](../feat-planner/index.md#the-screen)). The person who started that kickoff
-becomes the feature's owner and its only member. Nobody else sees the feature until an owner
-invites them. The name of a missing feature may be used again; the old feature's hidden records
-are then cleared ([deleting a feature](#deleting-a-feature)).
+becomes the feature's owner; everyone else is a viewer of it until an owner grants more. People
+who are neither superowners nor owners see no "Start a conversation" card on Home. The name of a
+missing feature may be used again; the old feature's hidden records are then cleared
+([deleting a feature](#deleting-a-feature)).
 
-Who may create features in hosted mode is decided by the sign-in provider. The operator may name
-a group or claim in the planner's "Feature creators" setting
-([section 01](section_01.md#what-an-operator-configures)); then only people whose provider
-response carries it may create features. When the operator names none, everyone the provider
-admits may create features. Small teams need no setup, and larger organisations limit creation
-through the sign-in system they already manage. People who may not create features see no
-"Start a conversation" card on Home.
+A feature whose directory exists without any recorded roles (it was there before the hosted
+planner first started, or it arrived through git) has no owners of its own: superowners run it,
+and any superowner may make someone its owner. Everyone else views it until then.
 
-A feature whose directory exists without a membership (it was there before the hosted planner
-first started, or it arrived through git) is owned by the default owner the operator names in
-the planner's "Default owner" setting ([section 01](section_01.md#what-an-operator-configures)).
-The default owner becomes its only member and owner, then makes the right people owners and may
-leave. One setting covers every such feature without per-feature work, and nobody can take a
-feature by claiming it first. When no default owner is set, such a feature has no members and
-nobody sees it in the planner until the operator sets one, since showing it to everyone would
-break "people see only what they belong to".
+## Granting roles
 
-## A feature whose owners are all gone
+A feature's owners, and superowners, grant roles from the feature's **Roles** control in the
+header, which takes the place the Share control has today. Granting takes a person or a group and
+a role:
 
-An owner stays an owner until they leave of their own accord; nobody removes them and time never
-does. A feature can still lose its owners in practice, for instance when the sign-in provider
-stops admitting them, and the planner cannot tell that this has happened. It can only tell how
-long ago each owner last signed in.
+- A person is named by their email or stable identifier as [section 01](section_01.md#identity)
+  defines them. The field suggests people who have signed in to this planner before, by display
+  name and email; an owner may also type an email or identifier that has never signed in, and
+  the role applies when that person first signs in.
+- A group is one the sign-in provider reports ([section 01](section_01.md#identity)). The group
+  field shows only when the provider has reported at least one group; otherwise roles are granted
+  person by person.
+- The role is commenter, editor or owner for a person, and commenter or editor for a group.
+  Viewer needs no grant: every member already has it.
 
-- A feature is marked **Possibly orphaned** once none of its owners has signed in for 90 days.
-  The operator sets the period in the planner's "Orphan period" setting
-  ([section 01](section_01.md#what-an-operator-configures)); 90 days covers long leave without
-  leaving a team stuck for a quarter. The mark shows on the feature's Home card and in its header for every
-  member, and it clears as soon as any owner signs in.
-- The mark changes nobody's role. It only lets the people entitled to take ownership do so, through
-  a **Take ownership** action. Several people are entitled, so one busy or absent person cannot
-  block the feature:
-  - the feature's editors, who see the action on the feature's Home card and in its header;
-  - people who may create features ([creating a feature](#creating-a-feature)), and the default
-    owner, including those who are not members. A **Possibly orphaned** shelf on their Home lists
-    these features by name, with the action. This is the one place the planner shows a feature to
-    people outside it: a feature that has looked abandoned for the orphan period is offered to
-    those who could have started it.
-  When the operator names no "Feature creators" group, everyone the provider admits may create
-  features, and so may take ownership of any possibly orphaned feature.
-- Taking ownership is a choice, never automatic. It makes the person an owner and joins them to
-  the feature if they were not a member; the existing owners stay owners. The membership log every
-  member sees records who took ownership and when.
-- The first person to take ownership clears the mark, since the feature then has an owner who has
-  signed in recently.
+A person's role on a feature is the highest of the role granted to them and the roles granted to
+every group the provider reports for them. A group is never made owner, so a change of group
+membership at the provider cannot make a new owner nobody in the planner chose. Groups are
+optional even when the provider reports them: teams are expected to start person by person, and
+nothing in the planner needs a group to work.
 
-This rescues an abandoned feature without an administrator role
-([section 01](section_01.md#operators-inside-the-planner)), and only once the feature looks
-abandoned.
-
-## Inviting people
-
-Owners invite from the feature's **Members** control in the header, which takes the place the
-Share control has today. Inviting takes a person and a role:
-
-- The person is named by their email or stable identifier as
-  [section 01](section_01.md#identity) defines them. The field suggests people who have signed in to this planner before, by display
-  name and email; an owner may also type an email or identifier that has never signed in, and the
-  membership applies when that person first signs in.
-- The role is viewer, commenter, editor or owner.
-
-Owners invite individuals only, never a group or claim from the sign-in provider: what groups a
-provider reports differs between providers, and some report none.
-
-An invitation takes effect at once: the person becomes a member with that role, the feature
-appears on their Home, and an invitation item reaches their inbox
-([section 08](section_08.md#what-reaches-the-inbox)). There is no accept step. A person who does
-not want the feature can leave it. An accept step would add a state nobody asked for, and
-membership grants only what the role allows.
-
-Invitation is the only way in besides taking ownership of a possibly orphaned feature
-([a feature whose owners are all gone](#a-feature-whose-owners-are-all-gone)). There is no "Ask
-to join": the page a non-member reaches is the same as for a feature that does not exist, and a
-request button there would reveal that the feature exists. A person who wants in asks whoever
-sent them the link.
+A grant takes effect at once: the person's Home card for the feature shows the new role, and an
+item reaches their inbox ([section 08](section_08.md#what-reaches-the-inbox)). There is no accept
+step. A person who does not want a role can lower their own role to viewer.
 
 The planner has no shareable link that grants access. Copying a feature's address is allowed and
-useful, but the address opens the feature only for its members. This replaces today's tokenized
-Share link, which granted full rights to anyone holding it.
+useful; it opens the feature for every signed-in person, with the role they hold. This replaces
+today's tokenized Share link, which granted full rights to anyone holding it.
 
-## The member list
+## The roles list
 
-The Members control opens a list every member can see: each member's avatar, display name,
-email (when the provider supplies one) and role, owners first, then by role, then by name. Members present now are
-marked as in [section 03](section_03.md). Owners see the role menu and a Remove action on
-every row that is not an owner's, plus the invite field; other roles see the list read-only. Everyone needs the list to
-know whom they can mention or ask for review.
+The Roles control opens a list every member can see: the feature's owners, then the people and
+groups granted a role on it, each with avatar, display name, email (when the provider supplies
+one) and role; everyone else is a viewer and is not listed one by one. Members present now are
+marked as in [section 03](section_03.md). Owners and superowners see the role menu on every row
+that is not an owner's, plus the grant field; other roles see the list read-only. Everyone needs
+the list to know whom to ask for review or for a higher role.
 
-## Changing roles and removing members
+## Changing roles
 
-- Owners may change the role of any member who is not an owner and remove any such member.
-- Nobody may remove an owner or lower an owner's role. An owner stops being one only by leaving
-  the feature or lowering their own role. A possibly orphaned feature is rescued by adding an
-  owner, never by taking ownership away ([a feature whose owners are all
-  gone](#a-feature-whose-owners-are-all-gone)).
-- Any member may leave a feature from the member list.
-- A feature always has at least one owner. The last owner cannot leave or lower their own role
-  until they have made another member an owner; the planner says so instead of offering the
-  action.
-- A change of role or a removal reaches the person's open views within 5 seconds: controls their
-  new role does not allow disappear, and a person removed from a feature is taken to Home with the
-  line "You are no longer a member of <feature>." 5 seconds keeps the rule enforceable without
-  promising the 200 ms live target.
+- Owners and superowners may change the role of any person or group on the feature who is not an
+  owner, including lowering them back to viewer.
+- Nobody may lower another owner's role. An owner of a feature stops being one only by lowering
+  their own role. A feature may lose all its owners this way; superowners still run it and may
+  make someone its owner. Superowners make a last-owner rule and a rescue of abandoned features
+  unnecessary.
+- A change of role reaches the person's open views within 5 seconds: controls their new role does
+  not allow disappear. 5 seconds keeps the rule enforceable without promising the 200 ms live
+  target.
 - A person whose role drops below editor while they are typing keeps what was already accepted;
   later keystrokes are refused and the editor becomes read-only for them
   ([section 04](section_04.md)). A Claude turn that person started keeps running; it is not
   cancelled by the role change, and anyone in the room may still stop it.
-- What a removed member wrote stays, attributed to them: messages, comments, reviews, approvals and
-  versions. Their pending review requests are withdrawn and shown as "withdrawn: no longer a
-  member".
-- Every membership change (invitation, role change, removal, leaving) is kept as a
-  record naming who made it and when, shown at the foot of the member list.
+- What a person wrote stays, attributed to them, whatever their role later becomes: messages,
+  comments, reviews, approvals and versions. Pending review requests to a person who drops to
+  viewer are withdrawn and shown as "withdrawn: can no longer comment".
+- Every role change on a feature (grant, change, lowering) is kept as a record naming who made it
+  and when, shown at the foot of the roles list.
 
-## Who sees which features
+## What every person sees
 
-A person sees only the features they belong to:
+Everyone signed in sees every feature:
 
-- Home lists only those features, each card marked with the person's role. The switcher lists the
-  same set. When the person belongs to exactly one feature, the planner opens on it, as it does
-  today for a repository with one feature.
-- File mode shows only the files of features the person belongs to, plus the standalone plans
-  and the project-wide documents, which everyone signed in may read and nobody may edit there
-  ([role permissions](#role-permissions)).
+- Home lists every feature, each card marked with the person's role on it. The switcher lists the
+  same set. When the repository holds exactly one feature, the planner opens on it, as it does
+  today.
+- File mode shows every feature's files, the standalone plans and the project-wide documents.
 - Home shows the shelf of standalone plans to everyone signed in.
-- The one exception: people who may create features and the default owner see the names of
-  possibly orphaned features on their Home, so they can take ownership
-  ([a feature whose owners are all gone](#a-feature-whose-owners-are-all-gone)). They read
-  nothing in such a feature until they take ownership.
-- Search, cross-references and overviews never show text from a feature the person does not
-  belong to. A link into such a feature shows the same page as a feature that does not exist:
-  "No feature here, or you are not a member. Ask an owner to invite you." The page must not
-  reveal which features exist.
-- The planner refuses every read or change on a feature from a person who is not a member, and
-  every change the person's role does not allow, whichever screen or address it comes from. Hiding
-  a control is never the only guard (vision, Quality requirements: Security).
-- These rules govern the planner's screens and addresses. They do not make a feature secret: a
-  chat's Claude reads the whole repository and can quote any feature to whoever asks
-  ([section 09](section_09.md#claude-sessions)).
+- The planner refuses every change a person's role does not allow, whichever screen or address it
+  comes from. Hiding a control is never the only guard (vision, Quality requirements: Security).
+- A link to a feature that does not exist shows "No feature here."
 
 ## Deleting a feature
 
@@ -265,18 +235,19 @@ operator checking out a branch without them. The planner cannot tell these apart
 whose folders are gone is treated as missing, never as deleted, and losing a branch for a moment
 loses nothing:
 
-- While its folders are missing, the feature and everything recorded about it (its members,
-  chats, comments, reviews, who contributed to its versions and its inbox items) are hidden from
+- While its folders are missing, the feature and everything recorded about it (its roles, chats,
+  comments, reviews, who contributed to its versions and its inbox items) are hidden from
   everyone, and every address in it answers like a feature that does not exist.
 - When the folders come back under the same name, through a branch switch, a revert or a merge,
-  the feature returns with its members and records as they were.
+  the feature returns with its roles and records as they were.
 - A missing feature's records are never deleted by age. They are cleared only when someone
   creates a new feature in the planner under the same name: the new feature starts with its
-  creator as its only member and inherits nothing, so the old members cannot reach it through a
-  reused name. Folders that arrive through git under an old name are the old feature returning.
-- A feature renamed through git is a new feature under its new name: it arrives without members
-  and goes to the default owner ([creating a feature](#creating-a-feature)), while its records
-  stay hidden under the old name.
+  creator as its only owner and inherits nothing, so roles granted on the old one do not carry
+  over to a reused name. Folders that arrive through git under an old name are the old feature
+  returning.
+- A feature renamed through git is a new feature under its new name: it arrives without roles,
+  so superowners run it ([creating a feature](#creating-a-feature)), while its records stay
+  hidden under the old name.
 
 ## Open questions
 
@@ -284,8 +255,8 @@ None.
 
 ## Out of scope for this section
 
-- How identity, display names and avatars reach the planner, and the operator's configuration of
-  the sign-in provider: [section 01](section_01.md).
+- How identity, display names, avatars and groups reach the planner, and the operator's
+  configuration of the sign-in provider and the "Superowners" setting: [section 01](section_01.md).
 - Presence, pointers, identity colours and follow mode: [section 03](section_03.md).
 - How simultaneous editing works and what happens to a refused keystroke: [section 04](section_04.md).
 - How chats run, how Claude is addressed, queues, prompts and ending chats: [section 05](section_05.md).
