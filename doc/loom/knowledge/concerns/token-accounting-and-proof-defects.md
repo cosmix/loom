@@ -3,7 +3,7 @@ sources:
 - loom/src/verify/criteria/cache_contract.rs
 - loom/src/verify/criteria/tests/runner_tests.rs
 - loom/src/commands/usage/transcript_merge.rs
-- loom-hooks/poll-guard.sh
+- loom/src/hooks/guard/discipline/poll_guard/mod.rs
 - loom/tests/integration/hooks_poll_guard_subagents.rs
 - loom-hooks/tests/codex-forward-guard-blocks-edit.sh
 - loom/src/git/runner.rs
@@ -319,5 +319,5 @@ None has a failure on the merged tree. Each is a design extension, a performance
 
 ### Guard and Verification Gaps
 
-- **Heredoc scan recurrence.** `loom-hooks/loom-control-complete.sh` rejected an inline Python heredoc whose text held signal strings such as `loom memory list --stage` and the commit field name, reading it as a finalization command. It happened in two stages of this plan and again in knowledge-distill, which also hit it with a `loom knowledge` heredoc. The mistake is recorded in [hooks-shell-portability](../mistakes/hooks-shell-portability.md); a hook fix (match command-start positions only) is proposed, not built. Until then write multi-line scripts and long bodies to a scratch file and run them by path.
+- **Heredoc scan recurrence.** `loom-control-complete` rejected an inline Python heredoc whose text held signal strings such as `loom memory list --stage` and the commit field name, reading it as a finalization command. It happened in two stages of this plan and again in knowledge-distill, which also hit it with a `loom knowledge` heredoc. The mistake is recorded in [hooks-shell-portability](../mistakes/hooks-shell-portability.md); a hook fix (match command-start positions only) is proposed, not built. Until then write multi-line scripts and long bodies to a scratch file and run them by path.
 - **Missing per-criterion logs.** `loom check` `result.json` names `acceptance-<n>.log` files that are absent from `.loom/work/verification/integration-verify/<job id>/`, which holds only `applied`, `groups`, `progress.jsonl`, `record.json` and `result.json`. A session cannot read the harness or signal-replay output from the job directory; record the figures from a foreground run.

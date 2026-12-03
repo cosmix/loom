@@ -19,7 +19,6 @@ verified: 7d6a14caf1750cc1e516519e650e2ee68641e0a1
 | Plan files     | `PLAN-*` -> `IN_PROGRESS-PLAN-*` -> `DONE-PLAN-*`          | `doc/plans/`           |
 | Retired plans  | `RETIRED-PLAN-*` (abandoned before or during its run)      | `doc/plans/archive/`   |
 | Stage branches | `loom/{stage-id}`                                          |                        |
-| Base branches  | `loom/_base/{stage-id}` (multi-dep merges)                 |                        |
 
 ## Error Handling
 
@@ -133,11 +132,17 @@ Used for complex struct construction: `fn builder() -> Self { Self::default() }`
 
 ## Code Size Limits
 
-File: 400 lines | Function: 50 lines | Struct impl: 300 lines | Exceed = refactor immediately
+Production code: 400 lines per file, 50 per function (test functions too). The 300-line limit on an
+`impl` block is a convention nothing measures. A test file has no file-length cap: it is one where
+some path component, with its extension removed, is `tests`, starts with `tests_` or `test_`, or ends
+with `_tests` (`tests/maintainability/scanner.rs::is_test_path`). The production modules
+`impact_tests`, `wiring_tests` and `zero_tests` are excepted and stay capped; a name ending in
+`_test` does not count as a test file. Inline `#[cfg(test)]` modules count toward their production
+file.
 
-`cargo test --test maintainability` enforces the file and function limits in CI. Legacy production
-exceptions are recorded in `loom/maintainability-baseline.txt` and may only shrink: a new exception
-or an increase above the recorded size fails the gate.
+`cargo test --test maintainability` enforces the file and function limits in CI. Exceptions are
+recorded in `loom/maintainability-baseline.txt` and may only shrink: a new exception or an increase
+above the recorded size fails the gate.
 
 **Scope on the frontend:** the 50-line function limit applies to production functions and to
 vitest `it()` bodies, not to `describe()` grouping callbacks — a `describe` block is a
@@ -153,12 +158,12 @@ Never hand-edit manifests. Use: `cargo add`, `bun add`, `uv add`, `go get`
 
 When a pattern appears 3+ times, extract to a canonical location:
 
-- `parse_stage_from_markdown` -> `verify::transitions::serialization`
+- `parse_stage_from_markdown` -> `fs::stage_store::serialization`
 - `branch_name_for_stage` -> `git::branch::naming` (never inline `format!("loom/{}", id)`)
 
 ## Map Module Conventions
 
-Detectors skip: .git, .work, .worktrees, node_modules, target, .venv, **pycache**. Deep=3-level depth + concerns, Normal=2-level. Source extensions: .rs, .ts, .js, .py, .go, .java, .rb.
+Detectors skip: .git, .loom, .worktrees, node_modules, target, .venv, **pycache**. Deep=3-level depth + concerns, Normal=2-level. Source extensions: .rs, .ts, .js, .py, .go, .java, .rb.
 
 ## Dependency Pins for Native-Grammar Crates
 
@@ -273,15 +278,6 @@ found" on a filter that matches nothing). A narrowly-scoped check over web chang
 filename, e.g. `settings-model.test.ts`, `settings-cards.test.tsx`, `settings-dialog.test.tsx` —
 there is no one-test-file-per-component guarantee; a component file may have no matching test file
 at all.
-
-## Splitting a Test File That Sits at the 400-Line Cap
-
-A test file at `FILE_LINE_LIMIT` (400) cannot take a `#[path = "..."] mod x;` pair: the declaration alone pushes it
-to 401 lines. `loom/src/assets/tests.rs` avoided that with a bare `mod skill_references;`, which resolves to
-`assets/tests/skill_references.rs` because `tests.rs` is not a `mod.rs` file. Prefer the bare form for a child of a
-non-`mod.rs` parent, and reserve `#[path]` for a sibling that must keep its flat `tests_*.rs` name. The stage-completion
-unwired-file detector reads a `#[path]` include as unreferenced (see
-[code-quality-and-hook-debt](../concerns/code-quality-and-hook-debt.md)); the bare form does not have that problem.
 
 ## Imports and child test modules
 

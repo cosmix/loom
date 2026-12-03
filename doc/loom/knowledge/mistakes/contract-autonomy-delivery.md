@@ -125,3 +125,13 @@
 **Why:** the contract was written without running the maintainability test after rustfmt.
 
 **Prevention:** contract authors run the maintainability test on the formatted contract file and keep each function under 50 lines (a small `stage_command` helper builds the argv). A contract that fails it is disputed with a replacement, as this one was (41 lines).
+
+## Contract Test Names Joined With a Space Matched No Vitest Test (2026-12-02)
+
+**What happened:** a contract freeze reported names as `describe it`; vitest 5 full names join them with ` > `, so the anchored `-t` filter skipped every test.
+
+**Why:** the join was assumed.
+
+**Prevention:** confirm each name with `bunx vitest run <file> -t '^<name>$'` and see it run before freezing.
+
+**Fix:** names passed in the runner's form.

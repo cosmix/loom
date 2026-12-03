@@ -21,7 +21,7 @@ The merge signal file is a liveness record, never a respawn guard: `find_live_me
 
 A conflicting merge leaves the stage in `MergeConflict` and R untouched; a merge that cannot proceed leaves it in `MergeBlocked` with `Stage.merge.block` (see [merge-flow](../architecture/merge-flow.md)). Neither state holds an agent session open: `commit-guard.sh` allows exit for them and `detection.rs` treats the exit as normal.
 
-1. `spawn_merge_resolution_sessions` kills any stale original session, then starts a resolver in the stage worktree `.worktrees/<id>` (`SessionBackend::spawn_merge_session_in_worktree`) with a worktree-rooted capsule and `LOOM_MERGE_SESSION=1`. `LOOM_WORKTREE_PATH` is left unset because presence-based gates would read it as a stage agent.
+1. `spawn_merge_resolution_sessions` kills any stale original session, then starts a resolver in the stage worktree `.worktrees/<id>` (`TmuxBackend::spawn_session` with `SessionType::Merge`) with a worktree-rooted capsule and `LOOM_MERGE_SESSION=1`. `LOOM_WORKTREE_PATH` is left unset because presence-based gates would read it as a stage agent.
 2. Its signal (`orchestrator/signals/merge.rs`) tells it to continue a merge in progress or run `git merge --no-commit --no-ff <target>` in the worktree, resolve, rerun the stage's acceptance criteria, commit, and run `loom stage merge <id> --resolved`. It forbids rebase, reset, squash, amend and force-push, and for a non-conflict failure quotes up to 5 sanitized lines of the failure. It never touches the main checkout and never runs `loom worktree remove`. The signal includes an "Inherited Responsibilities" section explaining that the resolver owns the stage.
 3. The relayed `--resolved` is checked by `check_resolved_worktree` and landed by `land_stage_merge`; the worktree is removed when the resolver exits (`resolver_exit.rs`), or by the leftover sweep once no session runs for the stage.
 
@@ -29,7 +29,7 @@ A conflicting merge leaves the stage in `MergeConflict` and R untouched; a merge
 
 Key invariant: the original execution session MUST exit when a merge conflict is detected. `bail!()` in `complete_with_merge()` ends it, `commit-guard.sh` does not block the exit, and the spawn loop kills a stale session before spawning the resolver.
 
-**Daemon ordering invariant:** Reconciliation runs BEFORE `sync_graph_with_stage_files` AND BEFORE `recover_orphaned_sessions`. Recovery deletes orphaned merge session files; attribution depends on their metadata. Sync reads stage files into the graph; if reconcile flips disk state AFTER sync, the graph keeps the stale view and would queue dependents based on a phantom merge.
+**Daemon ordering invariant:** Reconciliation runs BEFORE `sync_graph_with_stage_files` AND BEFORE `recover_current_sessions`. Recovery deletes orphaned merge session files; attribution depends on their metadata. Sync reads stage files into the graph; if reconcile flips disk state AFTER sync, the graph keeps the stale view and would queue dependents based on a phantom merge.
 
 **Daemon-off CLI parity:** `loom stage complete` on a Completed, unmerged stage with an active main-repo merge attributed to it performs the same move the daemon does (`Completed → MergeConflict + merge_conflict=true`) before spawning the resolver. The router's `RevertAndSpawnResolver` arm encodes this; the caller persists it BEFORE the spawn so `spawn_merge_resolver`'s status contract holds. A final stage (Stage::is_final_merged: Completed with `merged` or `merge_assumed`) is refused instead (`complete_route.rs::final_stage_refusal`), and `reconcile_main_repo_active_merge` leaves it unchanged (`AttributedNoOp`).
 
@@ -42,8 +42,6 @@ Three attribution sources (first match wins):
 1. **MergeSession metadata** — orphaned or live `SessionType::Merge` with matching `merge_source_branch`.
 2. **Branch HEAD match** — a `MERGE_HEAD` SHA equals `loom/<stage-id>` HEAD.
 3. **Completed-commit match** — a `MERGE_HEAD` SHA equals `stage.completed_commit`.
-
-**BaseConflict carve-out:** When current HEAD is `loom/_base/*` (or any session has `SessionType::BaseConflict` matching it), return `GlobalUnattributed` even if the merge heads contain a stage branch's commit. Multi-dependency base merges check out their own branch and run a merge there; their MERGE_HEAD must NOT mutate stage state.
 
 Single decision point: `attribute_main_repo_merge` in `orchestrator/merge_attribution.rs`. Both daemon recovery (`reconcile_main_repo_active_merge`, called from `orchestrator/core/recovery.rs`) and the CLI router consume it.
 

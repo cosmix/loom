@@ -119,7 +119,7 @@ busy` because the sandbox bind-mounts that file writable. Merge in a detached wo
 - **zsh** applies `:l` (lowercase) to an unbraced `$M:path`; `git show $M:loom/...` failed and the redirect truncated the
   baseline. Write `${M}:path`.
 - **A Bash command whose text names `loom` and the stage-completion path** (a python heredoc editing
-  `commands/stage/complete_verification.rs`) is read by `loom-control-complete.sh` as a completion attempt and blocked
+  `commands/stage/complete_verification.rs`, a file that no longer exists) is read by `loom-control-complete` as a completion attempt and blocked
   as untokenizable. Edit that file with the Edit tool, or put long text in a file and feed it on stdin.
 - **`loom memory note` with stdout sent to `/dev/null`** hides the `LOOM_RELAY_V1` line the relay hook reads; entries
   reached the daemon only through the leftover-ticket sweep on a later Bash call. Pipe through `tail -1`.

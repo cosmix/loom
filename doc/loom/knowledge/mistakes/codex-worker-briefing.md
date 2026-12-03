@@ -4,9 +4,9 @@
 
 ## A Bash Command Text Containing Both "loom" and Any "complete" Substring Gets Pinned, Even for Unrelated Commands
 
-**What happened:** `loom-hooks/loom-control-complete.sh` (`PreToolUse:Bash`) blocked a `loom knowledge replace-section ...` call — nothing to do with completing a stage — because the heredoc content passed on stdin contained the word `Completed` (a `SessionExitReason` variant) and the command also invoked `loom`. The hook error was `LOOM_CONTROL_ERROR: completion must be one exact pinned command`.
+**What happened:** `loom-control-complete` (`PreToolUse:Bash`) blocked a `loom knowledge replace-section ...` call — nothing to do with completing a stage — because the heredoc content passed on stdin contained the word `Completed` (a `SessionExitReason` variant) and the command also invoked `loom`. The hook error was `LOOM_CONTROL_ERROR: completion must be one exact pinned command`.
 
-**Why:** the hook matches on the RAW text of the whole Bash `tool_input.command` — any command matching `*loom*complete*` (case-insensitive) or a `<loom> stage <verb containing complete>` token is held to the exact pinned `loom stage complete <stage>` form, regardless of what the command actually does. A codex forwarding brief hit the same trap from the other side: a forwarder whose task text (passed through an unquoted heredoc) contained the word "complete" or the phrase "loom stage" was blocked before its job ever launched (`loom-hooks/loom-control-complete.sh::strip_heredoc_bodies`).
+**Why:** the hook matches on the RAW text of the whole Bash `tool_input.command` — any command matching `*loom*complete*` (case-insensitive) or a `<loom> stage <verb containing complete>` token is held to the exact pinned `loom stage complete <stage>` form, regardless of what the command actually does. A codex forwarding brief hit the same trap from the other side: a forwarder whose task text (passed through an unquoted heredoc) contained the word "complete" or the phrase "loom stage" was blocked before its job ever launched (`loom-control-complete::strip_heredoc_bodies`).
 
 **Prevention:**
 
@@ -72,7 +72,7 @@ its own files before reporting back.
 ## A Forward Prompt That Quoted `git commit` Text Was Blocked Before Codex Ran (2026-10-06)
 
 **What happened:** a codex forward prompt that quoted `git commit -m` and `git stripspace` was blocked by
-`commit-filter.sh` before codex started.
+`commit-filter` before codex started.
 
 **Why:** the hook scans the whole Bash command text of the forwarder, and the prompt is part of that text.
 A stage session may not run `git commit` at all
@@ -177,7 +177,7 @@ exists, or pin the interface inline in the brief so codex does not wait for it.
 
 **Why:** briefs were written from the design, not from the final tree, and the contract freeze checks only the scaffold lines it lists.
 
-**Prevention:** resolve a path with `loom map --find-all` before using it, read the validating function before choosing a fixture value, and when a brief and the code disagree record a `decision` memory naming both and follow the code. `loom-control-subagents.sh` accepts `--unit` as an alias of `--unit-id` for this reason.
+**Prevention:** resolve a path with `loom map --find-all` before using it, read the validating function before choosing a fixture value, and when a brief and the code disagree record a `decision` memory naming both and follow the code. `loom-control-subagents` accepts `--unit` as an alias of `--unit-id` for this reason.
 
 ## Plausible Helpers and Imports That Do Not Exist
 
@@ -209,7 +209,7 @@ exists, or pin the interface inline in the brief so codex does not wait for it.
 
 ## Verification Loops Hid the Tool They Called
 
-**What happened:** a loop variable named `path` hid `rg` from the command, because `path` is tied to `PATH` in zsh. A Bash heredoc whose text held both the `stage` and `complete` tokens was refused by `loom-control-complete.sh` as an unpinned completion command.
+**What happened:** a loop variable named `path` hid `rg` from the command, because `path` is tied to `PATH` in zsh. A Bash heredoc whose text held both the `stage` and `complete` tokens was refused by `loom-control-complete` as an unpinned completion command.
 
 **Why:** zsh special variables and a text-scanning hook.
 
@@ -256,3 +256,13 @@ exists, or pin the interface inline in the brief so codex does not wait for it.
 **Prevention:** check the Codex turn `sandboxPolicy` as well as the bwrap argv before changing writability. Grant sandboxed commands a dedicated empty directory, never a parent that holds other mounts, and keep sockets and launchers at fixed paths on the read-only root.
 
 **Fix:** `TMPDIR=/tmp/loom-tmp` created 0700 on the private tmpfs, `excludeSlashTmp: true`, `excludeTmpdirEnvVar: false`, proxy directory bound read-only at `/loom-proxy` (`boundary/tmp_tests.rs` pins all of it).
+
+## Briefs Named Project-Wide Commands the Subagent Guard Blocks, and the Wrong Edition (2026-12-02)
+
+**What happened:** briefs asked for `cargo fmt --all` or `cargo fmt --manifest-path`, which the guard refuses together with any chained command, and `rustfmt --edition 2024` on a 2021 crate, which reordered imports and failed `cargo fmt --check`. Wave briefs also left clippy failures at sites no unit owned and compile errors in test code nobody could build while a frozen contract blocked the test target.
+
+**Why:** commands were written from habit, and ownership lists omitted consumers and sibling tests.
+
+**Prevention:** take the edition from `Cargo.toml`; ask for `rustfmt --edition <it>` on owned files and module-filtered tests; run `loom memory` in its own call. When a type or import changes, list consumer and test files. After the last wave run the layering and maintainability tests; a brief adding an import under `src/{git,fs,models}` names the layering test. `rustfmt` on a `mod.rs` rewrites its children, so format through stdin in a parallel wave.
+
+**Fix:** the orchestrator ran the project-wide checks.

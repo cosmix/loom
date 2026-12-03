@@ -224,7 +224,7 @@ An authoring turn that edited documents ends with `loom plan check` and nothing 
 
 ## Server installation and brief route
 
-`plan_server::routes` installs `guidance::routes()` and calls `guidance::install(ctx)` after chat installation. `install` takes the chat `GuidanceSlot` from the extensions, resolves `GuidanceModels::load` once (a missing slot logs and leaves the `ChecklistGuidance` default), builds one `PlanGuidance`, `set`s it into the slot and also inserts it into the typed extensions, so the bridge and the `GET /api/session/brief?session=<id>` route (viewer role) share one map of rendered `SessionBriefView`s. An unknown or missing session answers 404 `unknown_session`. Only `Authoring` starts reach `render_session_guidance` through `PlanGuidance::authoring`; the summary and pressure kinds are rendered by plans 10 and 11 (see [planning-guidance-follow-ups](../concerns/planner-follow-ups-followups.md#planning-guidance-follow-ups)).
+`plan_server::routes` installs `guidance::routes()`; `chat::install` calls `guidance::provider(ctx)`, which loads `GuidanceModels` once (defaults with a warning on error), builds one `PlanGuidance`, sets it with `ctx.services().set_guidance` and returns it for `ChatState.guidance`, so the bridge and the `GET /api/session/brief?session=<id>` route (viewer role) share one map of rendered `SessionBriefView`s. An unknown or missing session answers 404 `unknown_session`. Only `Authoring` starts reach `render_session_guidance` through `PlanGuidance::authoring`; the summary and pressure kinds are rendered by plans 10 and 11 (see [planning-guidance-follow-ups](../concerns/planner-follow-ups-followups.md#planning-guidance-follow-ups)).
 
 ## One Pipeline, Two Drivers
 

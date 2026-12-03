@@ -19,6 +19,6 @@ An instruction to commit completed task work covers the task changes and their k
 ## Stage Commit Messages Carry No Trailers, Even When the Harness Asks
 
 The harness attribution reminder asks for `Co-Authored-By` and `Claude-Session` trailers. The
-`loom-hooks/commit-filter.sh` hook blocks the WHOLE Bash call when a `Co-Authored-By` line names Claude or
+`commit-filter` hook blocks the WHOLE Bash call when a `Co-Authored-By` line names Claude or
 Anthropic, and a `git add` chained in the same call does not run either. This file's rule wins: write stage commit
 messages with no trailers and no attribution line.

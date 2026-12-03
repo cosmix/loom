@@ -21,9 +21,11 @@
 
 ## Data Models
 
-- `models/stage/types.rs` - Stage struct, StageStatus enum (13 states, including NeedsAdjudication)
+- `models/stage/types.rs` - Stage struct
+- `models/stage/status.rs` - `StageStatus` (13 states, including NeedsAdjudication), `StatusBucket`
+- `models/stage/lifecycle.rs` - the `try_` transitions (`try_mark_executing`, `try_complete`)
 - `models/stage/transitions.rs` - State transition validation
-- `models/stage/methods.rs` - Stage operations (try_mark_executing, try_complete, timing)
+- `models/stage/methods.rs` - construction, accessors, attempt timing
 - `models/session/types.rs` - Session struct, SessionStatus enum (6 states)
 - `models/failure.rs` - FailureType enum (10 variants, retryable vs non-retryable)
 
@@ -57,7 +59,7 @@
 - `orchestrator/signals/generate.rs` - Signal file creation (generate_signal_with_skills)
 - `orchestrator/signals/cache.rs` - Stable prefix generation (4 stage-type variants, SHA-256 hash)
 - `orchestrator/signals/format/mod.rs` - Full signal formatting (Manus 4-section KV-cache pattern)
-- `orchestrator/signals/format/sections.rs` - Section formatters (stable, semi-stable, dynamic, recitation)
+- `orchestrator/signals/format/sections/{semi_stable,dynamic,recitation}.rs` - section formatters (`sections.rs` declares and re-exports them; the stable prefix is in `cache.rs`)
 - `orchestrator/signals/format/budget.rs` - `## Model Budget` section: fresh quota windows plus one routing line ([Signal Generation](../architecture/signal-generation.md#model-budget-section-formatbudgetrs))
 - `orchestrator/signals/format/skills.rs` - Recommended Skills section: per-skill invocations plus one combined `loom-skills` loader call
 - `orchestrator/signals/helpers.rs` - write_signal_file() (disk I/O)
@@ -74,7 +76,7 @@
 | `orchestrator/signals/generate.rs`        | Entry point: `generate_signal_with_skills()`; `generate/context.rs::build_embedded_context_with_stage_and_session()`      |
 | `orchestrator/signals/cache.rs`           | 4 stable-prefix generators + `append_*` helpers + SignalMetrics SHA-256                                                   |
 | `orchestrator/signals/format/mod.rs`      | `format_signal_with_metrics()` — selects stable prefix by stage type, assembles 4 sections                                |
-| `orchestrator/signals/format/sections.rs` | Semi-stable (`format_semi_stable_section`), Dynamic (`format_dynamic_section`), Recitation (`format_recitation_section`)  |
+| `orchestrator/signals/format/sections/*.rs` | Semi-stable (`format_semi_stable_section`), Dynamic (`format_dynamic_section`), Recitation (`format_recitation_section`)  |
 | `orchestrator/signals/types.rs`           | `EmbeddedContext`, `DependencyStatus`, `SandboxSummary`                                                                   |
 | `orchestrator/signals/knowledge.rs`       | Knowledge-stage signal path: `generate_knowledge_signal()`                                                                |
 | `orchestrator/signals/recovery.rs`        | Recovery signal: recovery context header, last known state, recovery actions                                              |
@@ -94,22 +96,22 @@
 
 ## Terminal Backend
 
-- `orchestrator/terminal/backend.rs` - `SessionBackend`: the facade over the tmux lane for spawn, kill and liveness; `require_tmux`, `tmux_on_path` and `TMUX_MISSING_MESSAGE`
+- `orchestrator/terminal/tmux/backend.rs` - `TmuxBackend`: spawn, kill and liveness; `orchestrator/terminal/backend.rs` - `require_tmux`, `tmux_on_path` and `TMUX_MISSING_MESSAGE`
 - `orchestrator/terminal/mod.rs` - terminal module root; re-exports the backend and `TmuxBackend`
 - `orchestrator/terminal/tmux/` - `TmuxBackend`, one tmux server per session (`mod.rs`, `backend.rs`, `socket.rs`, `viewer.rs`, `reconcile.rs`, `history.rs`)
 - `orchestrator/terminal/launch/mod.rs` - `build_claude_command` and the re-exports of the launch machinery
 - `orchestrator/terminal/launch/prepare.rs` - assembles one session's launch (capsule, settings, wrapper, build cache)
 - `orchestrator/terminal/launch/pid_tracking.rs` - Wrapper script paths, PID tracking, env vars
-- `orchestrator/liveness.rs` - LivenessService: wraps the shared SessionBackend; fixed_for_tests() stub for unit tests
+- `orchestrator/liveness.rs` - LivenessService: wraps the shared TmuxBackend; fixed_for_tests() stub for unit tests
 
 ## Orchestrator Core Recovery Functions
 
 | Function                            | File                                  | Called From                                                      |
 | ----------------------------------- | ------------------------------------- | ---------------------------------------------------------------- |
 | `reconcile_and_update_graph()`      | `orchestrator/core/recovery.rs`       | `orchestrator/core/run.rs::initialize_run` and `::run_tick`      |
-| `sync_graph_with_stage_files()`     | `orchestrator/core/recovery.rs`       | `orchestrator/core/run.rs::initialize_run` and `::run_tick`      |
-| `sync_queued_status_to_files()`     | `orchestrator/core/recovery.rs`       | `orchestrator/core/run.rs::initialize_run` and `::run_tick`      |
-| `recover_orphaned_sessions()`       | `orchestrator/core/recovery.rs`       | `orchestrator/core/run.rs::initialize_run` only                  |
+| `sync_graph_with_stage_files()`     | `orchestrator/core/recovery_sync.rs`  | `orchestrator/core/run.rs::initialize_run` and `::run_tick`      |
+| `sync_queued_status_to_files()`     | `orchestrator/core/recovery_queued_sync.rs` | `orchestrator/core/run.rs::initialize_run` and `::run_tick`      |
+| `recover_current_sessions()`        | `orchestrator/core/recovery_sessions.rs` | `orchestrator/core/run.rs::initialize_run` only                  |
 | `spawn_merge_resolution_sessions()` | `orchestrator/core/merge_handler.rs`  | `orchestrator/core/run.rs::initialize_run` and `::run_tick`      |
 | `start_ready_stages()`              | `orchestrator/core/stage_executor.rs` | `orchestrator/core/run.rs::run_tick`                             |
 
@@ -142,7 +144,7 @@ the environment wins over the derived one: `loom stage admin-proof` (secret thro
 `LOOM_ADMIN_TOKEN`) exists only to mint a narrowly scoped capability for another process.
 
 `daemon/server/client.rs` verifies the preface in constant time and fails closed on missing or
-malformed credentials. `commands/stage/admin_proof.rs` owns minting, exact-request verification,
+malformed credentials. `fs/admin_proof.rs` owns minting, exact-request verification,
 and replay protection.
 
 ## Dispute Criteria — Current Implementation
@@ -166,7 +168,7 @@ pub fn dispute_criteria(
 - `--failure-output` is a path; the client loads it and truncates to 4KB on a UTF-8 char boundary. `models/dispute.rs` holds the one `truncate_to_byte_limit` and `FAILURE_OUTPUT_MAX_BYTES`; the daemon truncates again defensively.
 - The agent never writes `.loom/work/disputes/<stage>/<n>/verdict.md` or `applied.marker` — both are daemon-only.
 - With no daemon listening the dispute cannot be filed at all (the daemon is what persists it), and the command says so rather than reporting a bare connect error.
-- Server-side handler: `daemon/server/dispute.rs`. On-disk schema: `models/dispute.rs`. Verdict rules per field: [adjudication-lifecycle](../architecture/adjudication-lifecycle.md#dispute-kinds-criterion-findings-contract-integrity-impact-tests).
+- Server-side handler: `stage_service/dispute.rs`. On-disk schema: `models/dispute.rs`. Verdict rules per field: [adjudication-lifecycle](../architecture/adjudication-lifecycle.md#dispute-kinds-criterion-findings-contract-integrity-impact-tests).
 - Open: `DisputeField` (`cli/types_stage_disputes.rs`), `AmendField` and `CriterionField` mirror one enum three times (each names `artifacts` beside `acceptance`, `wiring` and `wiring_tests`), and `dispute_criteria_with_mode` takes nine arguments under `allow(too_many_arguments)` (see [code-quality-and-hook-debt](../concerns/code-quality-and-hook-debt.md)).
 
 ## Fix Attempts Counter — Current Usage
@@ -192,7 +194,7 @@ Alongside it on the `Stage` struct (all shipped): `dispute_count` (`models/stage
 | `verify/before_after.rs::find_prior_stage_work`                  | Pristine-workspace probe: commits on `loom/<id>` beyond base, or non-scaffold worktree changes → `Some(evidence)` (skip the gate)                                                                                                                      |
 | `git/branch/status.rs::list_working_tree_changes`                | `git status --porcelain` paths INCLUDING untracked (`has_uncommitted_changes` excludes them)                                                                                                                                                           |
 | `git/worktree/settings.rs::is_worktree_scaffold_path`            | Discounts loom-planted `.loom/work` / `.claude/` / `CLAUDE.md` when judging whether a worktree holds agent work                                                                                                                                        |
-| `commands/stage/complete_verification.rs::run_after_checks`      | Executes after_stage checks AFTER acceptance criteria; failure → stage stays Executing                                                                                                                                                                 |
+| `verify/completion/mod.rs::run_after_checks`      | Executes after_stage checks AFTER acceptance criteria; failure → stage stays Executing                                                                                                                                                                 |
 | `verify/before_after.rs`                                         | `run_before_stage_checks()` + `run_after_stage_checks()` — both delegate to `verify_truth_checks()`                                                                                                                                                    |
 | `verify/goal_backward/truths.rs::verify_truth_checks`            | `verify_truth_checks(checks, working_dir)` → `Vec<VerificationGap>`, 30s timeout per check                                                                                                                                                             |
 
@@ -210,7 +212,7 @@ The legacy `ToolEvent` reader remains able to consume an older `.loom/work/tool-
 - `commands/status/ui/` - TUI for `--live` mode (subscribes to daemon via IPC); entry point `commands/status/ui/tui/mod.rs` (`run_tui`)
 - `commands/status/diagnostics.rs` - `check_directory_structure()`, `check_parsing_errors()` for `loom status validate` / `doctor`
 - `commands/status/display/mod.rs` - `count_files()` helper
-- `commands/status/merge_status.rs` - Merge section data
+- `commands/status/render/merge.rs` - Merge section; the report comes from `git/merge/status.rs`
 - `commands/status/validation.rs` - `validate_markdown_files()`
 
 **3 display modes:**
@@ -240,7 +242,7 @@ Design and limits: [architecture/usage-evidence.md](../architecture/usage-eviden
 
 | Path                                                             | Role                                                                                                                                                         |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `loom-hooks/subagent-verify-guard.sh` | PreToolUse:Bash guard: role and stage detection, runner matching, block output and token walk in one file |
+| `subagent-verify-guard` | PreToolUse:Bash guard: role and stage detection, runner matching, block output and token walk in one file |
 | `loom-hooks/_common.sh`                                          | `loom_is_subagent()` — payload-first detection gate, process-tree walk as fallback; 619 lines, also over the Rule 17 cap — see [concerns.md](../concerns.md) |
 | `loom/src/orchestrator/signals/tests_doctrine.rs` | Pins doctrine blocks across signals, the subagent preamble and the guard |
 | `loom/tests/integration/hooks_subagent_verify_guard.rs`          | harness: process-tree construction, env scrubbing, payload building                                                                                          |
@@ -256,6 +258,6 @@ so the children reach the parent's private helpers via `use super::*` without wi
 - `native_worker/index.rs` - the only read API for consumers: `stage_disposition`, `unit_state`, `stage_units`, `stage_threads`, `stages`. `store.rs` and `store_io.rs` write the record directory; `model.rs` and `ids.rs` hold the types and constants.
 - `native_worker/admission.rs` (+ `admission_brief.rs`) - daemon-side `admit_start`, `accept_message`, `accept_cancel`; called from `orchestrator/core/inbox_drain/worker_control.rs`. `runner.rs` and `runner_recover.rs` start and settle supervisors.
 - `native_worker/supervisor/`, `machine/`, `protocol/` - the per-worker loop, the pure reducer and the app-server wire. `boundary/`, `proxy/`, `bridge.rs` - the bubblewrap boundary, allowlist proxy and in-boundary forwarder.
-- `commands/subagents/native_start.rs`, `native_control.rs` and `wait/native.rs` - the CLI verbs and the wait binding; `commands/stage/native_gate.rs` - the shared gate; `relay/payload_native.rs` - the `subagents:control` payload; `loom-hooks/loom-control-subagents.sh` - the command pin.
+- `commands/subagents/native_start.rs`, `native_control.rs` and `wait/native.rs` - the CLI verbs and the wait binding; `native_worker/gate.rs` - the shared gate; `relay/payload.rs` - the `subagents:control` payload; `loom-control-subagents` - the command pin.
 
 Design and gates: [Native Codex Workers](../architecture/codex-concurrency.md).

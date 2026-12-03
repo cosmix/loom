@@ -56,7 +56,7 @@ healthy viewer instead of `kill-session`-ing it). Daemon log for any attach/reco
 
 ## Orphan Adoption Only Runs at Daemon Startup
 
-`adopt_orphaned_agents` is called from `recover_orphaned_sessions`, which
+`adopt_orphaned_agents` is called from `recover_current_sessions`, which
 `orchestrator.rs` invokes exactly ONCE, at daemon startup — not on the poll loop, despite the
 "every tick" phrasing that appeared in the brief that requested it. An agent orphaned mid-run
 therefore stays invisible until the next `loom run`. That is enough for the incident it was written
@@ -85,7 +85,7 @@ reason.
 
 ## Guard Hooks: Four Design Questions Deliberately Left Open
 
-The adversarial review of `read-guard.sh`/`poll-guard.sh`/`_read_discipline.sh` surfaced four
+The adversarial review of `read-guard.sh`/`poll-guard`/`_read_discipline.sh` surfaced four
 behaviours kept AS SPECIFIED rather than patched, because each needs a spec decision, not a
 one-line fix:
 
@@ -123,12 +123,12 @@ behaviour that makes it a latent bug elsewhere.
 
 `--approve` refuses while a live worker or merge resolver may write to the stage (`commands/stage/human_review.rs::refuse_live_writer`). A filing runs under the stage lock (`stage_service/dispute_store.rs::file_under_stage_lock`) and checks admission, budget and the transition on the locked stage before it publishes the request; `loom stage reset` closes open disputes (`commands/stage/state/loop_recovery/mod.rs`).
 
-- **A crash between a filing's two writes leaves a request the stage does not name.** `file_under_stage_lock` publishes `disputes/<stage>/<n>/request.md`, then updates the stage; a failed stage write withdraws the request (`stage_service/receipts.rs::withdraw`), but a crash between the two writes cannot. The receipt, when there is one, makes the retried filing reuse the request, and the adjudication scan settles it unjudged once a later filing has named another. `daemon/server/dispute.rs` and `dispute_kinds.rs` are transport adapters.
+- **A crash between a filing's two writes leaves a request the stage does not name.** `file_under_stage_lock` publishes `disputes/<stage>/<n>/request.md`, then updates the stage; a failed stage write withdraws the request (`stage_service/receipts.rs::withdraw`), but a crash between the two writes cannot. The receipt, when there is one, makes the retried filing reuse the request, and the adjudication scan settles it unjudged once a later filing has named another. `stage_service/dispute.rs` and `dispute_kinds.rs` are transport adapters.
 - **Unverified: a survivor may block the fresh spawn.** A surviving session with no PID identity can read as dead to an approval probe. If it stays in `active_sessions` and `stage.session`, `insert_active_session` (`orchestrator/core/session_lifecycle.rs`) may refuse the fresh session; verify this against the current retirement and adoption paths before changing behavior.
 
 ## `failure_info` Outlives the Attempt That Set It
 
-A status writer retires the reasons of the status it leaves: `Stage::try_transition` and `Stage::force_status_with_reason` (`models/stage/methods.rs`) call `retire_issues_of` (`models/stage/issue_history.rs`), which archives `failure_info` and `review_reason` into `issue_history` on entering WaitingForDeps, Queued, Executing, Completed or Skipped, archives `failure_info` on entering MergeConflict, archives a merge-conflict entry (with `merge.conflict_since` as its `detected_at`) on leaving MergeConflict, and drops a merge block labelled by the transition. Writers that record a reason for the new status write it after their transition. A failure overwritten without a status change goes through `Stage::replace_failure`, which archives the old one unless type and evidence are unchanged, so per-tick re-records add nothing. Explicit clears (`stage_service::apply_block`, `human-review --reject`, `loom stage retry --force`, `loom stage reset`, `clear_merge_block`) archive before clearing, so a stage Blocked with no `failure_info` still means `loom stage block` or a rejected review, never a crash (`orchestrator/core/event_handler/blocked.rs` relies on it).
+A status writer retires the reasons of the status it leaves: `Stage::try_transition` and `Stage::force_status_with_reason` (`models/stage/lifecycle.rs`) call `retire_issues_of` (`models/stage/issue_history.rs`), which archives `failure_info` and `review_reason` into `issue_history` on entering WaitingForDeps, Queued, Executing, Completed or Skipped, archives `failure_info` on entering MergeConflict, archives a merge-conflict entry (with `merge.conflict_since` as its `detected_at`) on leaving MergeConflict, and drops a merge block labelled by the transition. Writers that record a reason for the new status write it after their transition. A failure overwritten without a status change goes through `Stage::replace_failure`, which archives the old one unless type and evidence are unchanged, so per-tick re-records add nothing. Explicit clears (`stage_service::apply_block`, `human-review --reject`, `loom stage retry --force`, `loom stage reset`, `clear_merge_block`) archive before clearing, so a stage Blocked with no `failure_info` still means `loom stage block` or a rejected review, never a crash (`orchestrator/core/event_handler/blocked.rs` relies on it).
 
 Open gaps: re-blocking a crash-blocked stage (a legal Blocked to Blocked) archives the crash evidence but still cancels a pending auto-retry; `issue_history` is unbounded and ships whole in every status frame.
 
@@ -199,3 +199,31 @@ The browser render of the pressure dialog, run dialog, abandon dialogs and run s
 
 - A brief-path check for codex units: `loom-hooks/codex-forward.sh` could reject a forward prompt whose `doc/`, `src/` or `tests/` paths do not resolve from the unit's working directory, or rewrite them absolute. Twelve notes in one plan hit the recurrence recorded in [codex-worker-briefing](../mistakes/codex-worker-briefing.md).
 - A `loom plan verify` warning for a stage whose description asks for a "default" change, when the named `#[default]` already holds that value at the base.
+
+## Orchestrator and Planning-Server Follow-Ups
+
+Open items from the code-quality remediation reviews.
+
+**Orchestrator and host jobs**
+
+- `orchestrator/scheduling_report.rs::read` (behind alerts in both dashboards and the web model) reads `scheduling.json` with `std::fs::read_to_string`, following symlinks and unbounded; only `write` uses `fs::safe_read`.
+- `hooks/guard/finish/heartbeat/mod.rs::read_prior` deserializes a session-writable file with an unbounded `serde_json::from_reader`.
+- `orchestrator/core/inbox_drain/entry.rs::safe_open_dirfd` has no `O_NONBLOCK`; no test puts a FIFO in place of a session directory.
+- A tick takes three stage snapshots (`recovery_sync.rs`, `recovery_queued_sync.rs`, `stage_executor.rs`); one passed down would do.
+- A `Use` host job forces `Use` for acceptance, overriding the daemon's `LOOM_ACCEPTANCE_CACHE=0`, while its contract and impact runs follow the daemon environment (`host_verify/child_policy.rs`).
+- `commands/verify_relay.rs` compares a raw `"merge"` literal against `LOOM_SESSION_TYPE`, a third copy of the resolver-bypass rule. `AcceptanceDisplayOptions` carries the cache policy, which its name does not say; `commands/stage/complete.rs` passes a `(bool, bool)` tuple that is easy to swap.
+- `host_verify/submit.rs` lost the docs on why contract and at-base jobs never cover or get covered, and on cancellation semantics.
+
+**Planning server and bridge**
+
+- `plan_server/run/child.rs::collect_output` never calls `try_wait` while the pipes are open, so a descendant holding stdout keeps a finished child's job running until the 30-minute timeout.
+- A refused `concept` install still runs the engine's first batch, which can write under `doc/` (`plan_server/concept/engine.rs`). `install_dashboard` registers a drain hook on every call; only `begin_install` keeps it to one.
+- `plan_server/services.rs::Slot<T: ?Sized>` and its hand-written `Default` serve a trait-object slot that no longer exists; `chat/mod.rs::closing_message` falls back to an empty string with no provider and logs nothing; about 130 lines of `chat/guidance.rs` are test-only.
+- `web_server/serve.rs`: a listener that polls readable while `accept` returns `WouldBlock` would spin.
+- `plan_session/bridge`: `flow_state::Delivery` shares its name with `model::Delivery`; `SessionHost::submit_paste` defaults to a no-op, so a host that forgets it pastes without submitting; a driver tick delayed past `ENTER_AGAIN_AFTER` presses Enter twice in one tick.
+- Weak tests: `spool_drain_tests.rs` never drains while a record is invalid; `bridge/tests_paste_enter.rs` assumes `end()` lands within 150 ms; `tick_cache_tests.rs` would pass without the cache; the pressure, review, files and accept-loop install tests count only one of the effects their ordering guards. The operator probe `tests/plan_session_bridge_e2e/probes/paste.rs` presses Enter itself after a 150 ms sleep and its message still names `paste_text` alone.
+
+## Session Keys and Judge Draft Paths
+
+- `orchestrator/terminal/launch/mod.rs` falls back to the `loom-{stage}` tracking key when none is set; production callers assign the stage id, so the fallback can go if nothing else needs it.
+- `orchestrator/adjudication/prompt.rs::draft_location` names `$LOOM_SCRATCH_DIR/verdict-<n>.json`; a judge without scratch would expand it to `/verdict-<n>.json`.

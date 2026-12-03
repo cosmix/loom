@@ -45,7 +45,7 @@ wrapped or re-exported.
 | `orchestrator/core/event_handler/stage_takedown.rs` `confirm_session_gone` | `wait_with_deadline` | polls `backend.is_session_alive` for a session that is not a `Child` |
 | `plan_session/guard/paths.rs` `absolute_lexical` | `normalize_lexically` | adapter returning `Result<PathBuf, String>` with the guard's messages |
 | `handoff/completion/checkpoint.rs` | `parse_rfc3339_utc` | its errors carry chrono's message and tests match that wording |
-| `commands/plan/verify/report.rs` `verify_text` | `parse_metadata` | schema parse without retired-field guidance |
+| `plan_check/report.rs` `verify_text` | `parse_metadata` | schema parse without retired-field guidance |
 
 ### Properties of the git helpers
 
@@ -70,3 +70,22 @@ Every test that needs a repository or runs git uses one module, `loom/tests/test
 - **Guard.** `loom/tests/test_git_guard_contracts.rs` scans test code (every file under `tests/`, `src` paths with a test-module component, inline `#[cfg(test)] mod` blocks) for three offences: a `user.email` setup, a local runner named like `git`, `run_git`, `git_ok`, `git_in`, `git_out`, `isolated_git` and the rest of `RUNNER_NAMES`, and a hand-written `GIT_CONFIG_NOSYSTEM`. Exempt: the shared module, the two contract files, `src/git/repository.rs`, `src/git/init_blockers.rs`, and any file with a `bespoke-git-fixture: <reason>` comment. The marker exempts the whole file from all three rules.
 - **Bespoke fixtures** (eight marked files: `commands/run/plan_inputs/tests.rs`, `git/signing/tests.rs`, `git/user_git_tests.rs`, `git/worktree/pinned_settings_tests.rs`, `orchestrator/terminal/launch/tests_confinement_target.rs`, `tests_session_ref_moves.rs`, `tests/signing_env.rs`, `tests/target_attestation_scope_tests.rs`) have a subject that is git configuration, signing, hooks or the production git wrapper, so their environment or identity is the input under test. Their plain setup still uses the shared runners.
 - **Aliases.** Assertions stay byte-identical when a fixture is migrated, so `src/git/merge/test_support.rs` keeps `git_ok`, `git_out` and `isolated_git` as `use` aliases of the shared runners (34 assertion lines call them); the guard matches only `fn <name>` definitions and does not see an alias. Related: [shared fixture sweep mistakes](../mistakes/consolidation-drift.md), [open items](../concerns/consolidation-followups.md).
+
+## Single Owners for Ids, Tokens, Languages and Safe IO
+
+| Need | Owner |
+| ---- | ----- |
+| Id accept set (session ids, request keys, worktree ids) | `validation::validate_id` |
+| Stage id (also starts with an ASCII letter or digit) | `validation::validate_stage_id`: the plan validator and `native_worker::ids::validate_stage_id` |
+| Lowercase-hex of given lengths | `validation::lower_hex` |
+| Claude usage counts (parse, add, resident, saturating) | `provider_data::claude::ClaudeUsage` |
+| The four-count type of planning-session and pressure wire | `tokens::TokenUsage` |
+| Codex fresh input (excludes cache read and write) | `codex_tokens::uncached_input` |
+| File extension to language and skill | `language::registry::by_extension`; `skill_for_path` for skills |
+| Bounded, no-follow reads | `fs/safe_read.rs` (`read_bounded`, `read_to_string_no_follow`) |
+| No-follow opens and locked writes | `fs/safe_fs.rs` (`open_read_no_follow`, `safe_locked_write`) |
+| UTF-8 tail clamp | `utils::text::clamp_from_front` |
+| Shared goal-check and `Stage` field lists | `models/stage/shared_fields.rs` |
+| Writing an executable in a test | `test_support::write_executable` |
+
+An agent-chosen path (`--verdict-file`, `--failure-output`) is read bounded and no-follow. Runtime checks that call `validate_id` on a stage id keep the wider rule, because every stage id they see passed the plan validator.

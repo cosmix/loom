@@ -51,7 +51,7 @@ Two forms in YAML:
 - Simple: `- "cargo test"` (plain string)
 - Extended: `- command: "loom --help"\n  stdout_contains: ["Usage:"]` (object with TruthCheck fields)
 
-`has_any_goal_checks()` checks ONLY: artifacts, wiring, wiring_tests, dead_code_check.
+`has_any_goal_checks()` counts artifacts, wiring, wiring_tests, dead_code_check, regression_test and reachable (`models/stage/shared_fields.rs::declares_goal_checks`).
 Validation requires: acceptance OR goal-backward checks for standard/integration-verify stages.
 
 `StageDefinition` has no `truths`/`truth_checks` fields; strict deserialization rejects them. `before_stage`/`after_stage` remain supported and still use `TruthCheck`.
@@ -119,7 +119,7 @@ Some fields may use `tool_response` instead of `tool_result` depending on Claude
 - **New relay `RequestKind`:** one case in `loom-hooks/_relay_kinds.sh::relay_kind_at`, plus a
   `relay_kind_is_control` case when `is_control()` (pinned by `relay/kind_hook_parity_tests.rs`), and a
   `loom-hooks/tests/*.sh` test with its `run_test` line in the same change. A new control kind the relay guard
-  should cover also goes in `loom-relay-guard.sh`'s guarded list and its must-block cases. A new sourced helper
+  should cover also goes in `loom-relay-guard`'s guarded list and its must-block cases. A new sourced helper
   needs its `LOOM_HOOKS` row, and a new registered hook moves the count pins in
   `fs/permissions/tests/hooks_tests.rs` (PreToolUse 51, Stop 2).
 - **Worker briefs for a wave:** shared declaration sites owned by one worker, at most about 30 files per worker, no
@@ -139,7 +139,7 @@ for `implementers` and `subagent_timeout_secs`:
   `skip_serializing_if = "Option::is_none"` for `Option` fields so re-serialized plans stay clean.
 - Runtime `Stage` (`models/stage/types.rs`) — `#[serde(default)]`, so a stage file written
   before the field existed still loads mid-run.
-- Prefer a **closed enum over a string**: `Implementer` (`models/stage/types.rs::default`) derives
+- Prefer a **closed enum over a string**: `Implementer` (`models/stage/implementers.rs`) derives
   `Default` + `#[serde(rename_all = "kebab-case")]`, so a typo is a parse ERROR (`unknown variant
 'bogus-lane', expected 'claude' or 'codex'`), never a silent fallback. Pin `Display` to the serde
   spelling with a test (`plan/schema/tests/implementer_tests.rs`).
@@ -171,7 +171,7 @@ where a non-defaulted field breaks a running plan.
 ## A Main-Agent Smoke Command Must Not Unset `LOOM_MAIN_AGENT_PID`
 
 A stage signal's smoke/acceptance command, run directly by the main agent's own Bash tool (not
-inside `wiring_tests`), is blocked by `commit-filter.sh` if it unsets `LOOM_MAIN_AGENT_PID` — that
+inside `wiring_tests`), is blocked by `commit-filter` if it unsets `LOOM_MAIN_AGENT_PID` — that
 variable identifies the calling agent to the hook. `tests/integration/helpers.rs::RELAY_ENV_VARS_TO_CLEAR` is a template for scratch-repo smoke tests generally, but a plan author copying it into
 a main-agent command must drop that one variable (every other `RELAY_ENV_VARS_TO_CLEAR` entry is
 still safe to unset). `wiring_tests` entries run by `loom check` are a different execution path and
@@ -179,7 +179,7 @@ are unaffected.
 
 ## A Substantial Plan-Structure Change Bumps `version`
 
-`loom.version` is checked in `plan/schema/validation.rs`; versions 1 and 2 are accepted (`matches!(metadata.loom.version, 1 | 2)`). Operator rule: a substantial change to the structure of a loom plan (new verification sections, changed stage shape) ships as the next plan version, with the version check, the plan-writer skill template and the parser changed together. Additive optional fields that leave every existing plan's meaning unchanged follow the `#[serde(default)]` convention above and do not need a bump.
+`loom.version` is checked in `plan/schema/validation/plan_rules.rs::push_plan_errors`; versions 1 and 2 are accepted (`matches!(metadata.loom.version, 1 | 2)`). Operator rule: a substantial change to the structure of a loom plan (new verification sections, changed stage shape) ships as the next plan version, with the version check, the plan-writer skill template and the parser changed together. Additive optional fields that leave every existing plan's meaning unchanged follow the `#[serde(default)]` convention above and do not need a bump.
 
 ## Acceptance Lines Run Under sh -c
 

@@ -46,7 +46,7 @@ Three things hid the cause:
 
 **Prevention:** persistent state that the in-session runner reads is reset to an allowlist on every use, through descriptor-relative operations that never follow links, and a test seeds the hostile entries.
 
-**Fix:** `verify/criteria/confine_linked_home.rs::populate`. Writes made after populate survive until the next populate; closing that window needs a home the agent cannot write.
+**Fix:** `os_confine/scratch/linked_home.rs::populate`. Writes made after populate survive until the next populate; closing that window needs a home the agent cannot write.
 
 ## The Acceptance Cache Keyed on Git Metadata, So Every Completion After a Commit Re-Ran the Gate (2026-10-22)
 
@@ -131,4 +131,4 @@ Three things hid the cause:
 
 **Prevention:** a gate that fails on a run names what failed, read from the run's whole output, or shows that output's end. A check that a completion will refuse runs at `loom check` too. An environment guard that can nest restores correctly in any drop order.
 
-**Fix:** `TestRunnerAdapter::failed_tests` (`testrun/failed.rs`) and `ImpactFailure.failed_tests`, with an output excerpt fallback (`impact_tests/failure.rs::line`). A full check runs `daemon::check_integrity_gate` as the `test-integrity` outcome. `test_cache_env.rs::Pins` keeps a stack of alive pins.
+**Fix:** `TestRunnerAdapter::failed_tests` (`testrun/failed.rs`) and `ImpactFailure.failed_tests`, with an output excerpt fallback (`models/impact.rs::line`). A full check runs `daemon::check_integrity_gate` as the `test-integrity` outcome. `test_cache_env.rs::Pins` keeps a stack of alive pins.

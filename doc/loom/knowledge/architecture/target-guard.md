@@ -84,7 +84,7 @@ Open findings the plan's reviewers left, none a security gap beyond the residual
 
 **Behavior**
 
-- Ancestry tests against the live target ref remain outside the daemon's settle paths: `verify/transitions/state.rs` (two sites, `is_ancestor_of(.., branch_ref(target_branch), ..)`), `orchestrator/merge_lifecycle/orphans.rs`, `orchestrator/merge_lifecycle/containment.rs`. They run for stages already marked merged through a guarded path; moving them to `merged_into_accepted` is open.
+- Ancestry tests against the live target ref remain outside the daemon's settle paths: `stage_state/state.rs` (two sites, `is_ancestor_of(.., branch_ref(target_branch), ..)`), `orchestrator/merge_lifecycle/orphans.rs`, `orchestrator/merge_lifecycle/containment.rs`. They run for stages already marked merged through a guarded path; moving them to `merged_into_accepted` is open.
 - `record_merge` (`git/merge/mod.rs`) only warns when `record_advance` fails, so loom's own merge commit is evaluated against the old accepted tip next tick and can raise a `StageWork` or `ControlPaths` hold on loom's own merge; one retry or a louder message is open.
 - A contended-lock hold is not announced, but `record_merge_block` (`merge_handler/auto_merge_outcome.rs`) persists and prints it, so a CLI merge between `update-ref` and `record_advance` can make a concurrent daemon auto-merge record a false `MergeBlocked` for one tick. Skipping the tick without persisting is open.
 - `fmt_target_held` (`git/merge/tree.rs`) says the record could not be read for any empty `accepted`; `error_hold` also leaves it empty when the record is readable with no entry and the check failed for another reason.
@@ -93,7 +93,7 @@ Open findings the plan's reviewers left, none a security gap beyond the residual
 - `stage_work` keeps only `commit`-typed `loom/*` refs, so an annotated-tag-typed one is skipped; `changed_paths` passes revisions without `--`, so a committed file named like a ref fails closed.
 - `loom repair`'s hook check is marker-only (`commands/repair/hooks.rs`): a non-executable or stale loom hook reads healthy while `attestation_mode` reports it off; using the installer's `UpToDate`/`Installed` judgement would agree.
 - The attestation latch could also be raised in `start_target_guard` or at a low rate per tick (see Residuals).
-- `worktree_start_point` (`spawn_setup.rs`) also runs when the stage worktree exists, so a resume is held while the record is unreadable; it shares `spawn_skip_logged` with the scheduling-skip path, so one cause suppresses the other's warning, and returns `Option<Option<String>>` where a small enum (`UseTip`/`UseBase`/`Wait`) would read better.
+- `worktree_start_point` (`spawn_setup.rs`) also runs when the stage worktree exists, so a resume is held while the record is unreadable; it returns `Option<Option<String>>` where a small enum (`UseTip`/`UseBase`/`Wait`) would read better.
 - `clean` prunes base-graph cache layers and `init` runs startup repairs before their guard refusal; harmless caches, not literally "before anything".
 - `commands/target/status.rs` reports any failed `rev_parse` of the target as "does not resolve" with exit 0, and reads the record five times; a single snapshot accessor in `target_guard` would remove the torn view. `Hold.accepted` as a `String` with an empty sentinel would be safer as `Option<String>`; `accept_command` takes an unused `_target`.
 
@@ -166,7 +166,7 @@ multi-project root has only settings); flutter-test needs the substring `sdk: fl
 `probe::has_line`, not bare `flutter`; pytest evidence also accepts a `[tool.pytest]` table. Java versus kotlin
 follows the build-script DSL (`build.gradle.kts` is kotlin), not the source language; the runner stays correct.
 Probe reads use `fs::safe_read::read_bounded`; its no-follow nonblocking open and descriptor validation reject special files without blocking on a FIFO.
-`loom project detect [PATH] [--json]` (`commands/project.rs`, `cli/types_project.rs`, declared by `#[path]` in
+`loom project detect [PATH] [--json]` (`commands/project.rs`, `cli/types.rs::ProjectCommands`, declared in
 `types.rs`) prints per package the kinds, the runner and the skills; `"runner":null` means unsupported.
 `loom-hooks/skill-trigger.sh` maps a kind to `loom-<kind>` and finds no skill for `javascript`
 (`recommend::resolve_skill` maps it to `loom-typescript`).

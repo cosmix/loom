@@ -60,7 +60,7 @@ worked.
    names no tool and no subagent (the one `session-start.sh` writes, `last_tool: null`), or that has
    no heartbeat past `created_at` plus its budget. The token count decides because `session-start.sh`
    also fires on compaction and resume and rewrites the heartbeat in the same shape. Contract,
-   Knowledge, Merge, BaseConflict and Adjudication sessions keep their own handling.
+   Knowledge, Merge and Adjudication sessions keep their own handling.
 4. Adjudication sessions (judges) are measured and latched separately (`judge_watchdog.rs`
    `adjudicator_stall_event` → `MonitorEvent::AdjudicatorStalled`): a stalled judge has no stage to
    hand off, so it is closed and the stage it left in `NeedsAdjudication` is re-judged on the next
@@ -125,28 +125,28 @@ average budget/items and unmet-required count, last event time).
 
 ## Signal Sections: Semi-Stable, Dynamic, Recitation and EmbeddedContext
 
-### Semi-Stable Section (`format/sections.rs::format_semi_stable_section`)
+### Semi-Stable Section (`format/sections/semi_stable.rs::format_semi_stable_section`)
 
 Changes per **stage type**, not per session. Sub-sections, in order:
 
 - **Knowledge Brief**: the stage's retrieved pack (`format/brief.rs::format_stage_brief`), only when retrieval selected anything; its footer names `loom knowledge context --stage <id> --query "<question>" --budget-tokens <n>`.
 - **Reminder box**: Knowledge and KnowledgeDistill stages get "KNOWLEDGE UPDATES REQUIRED" (`append_knowledge_updates_required_box`). Standard and IntegrationVerify stages get no box; their memory reminder sits in `## Stage Memory`.
 - **`## Knowledge Management`** (Knowledge, KnowledgeDistill): with `knowledge_tree_empty` a "KNOWLEDGE BASE IS EMPTY" warning and the exploration order, otherwise "Extend the knowledge base as you work"; then the `loom knowledge update` command table. KnowledgeDistill adds `loom review` and the DOCUMENTATION UPDATE REQUIRED box.
-- **`## Stage Memory`** (Standard, IntegrationVerify): the SESSION MEMORY REQUIRED table (`mistake:`, `found:` and `gotcha:` notes, decisions, changes, questions, with `--evidence`), "NEVER use 'loom knowledge' in this stage — knowledge-distill curates memory into knowledge." and the auto-memory prohibition (`format_semi_stable_section` in `orchestrator/signals/format/sections.rs`).
+- **`## Stage Memory`** (Standard, IntegrationVerify): the SESSION MEMORY REQUIRED table (`mistake:`, `found:` and `gotcha:` notes, decisions, changes, questions, with `--evidence`), "NEVER use 'loom knowledge' in this stage — knowledge-distill curates memory into knowledge." and the auto-memory prohibition (`format_semi_stable_section` in `orchestrator/signals/format/sections/semi_stable.rs`).
 - **Codex implementers** (`format/codex.rs::format_codex_implementers_section`): only when `implementers` includes codex.
-- **`## Ultracode Mode`**: only when `embedded_context.ultracode`. It licenses the Workflow tool and states that Workflow fan-out spawns Claude subagents only: the codex lane (`gpt-6.1-terra`/`gpt-6.2-sol`/`gpt-6-luna`) is not addressable from a Workflow script, so on a stage licensed for both, codex-tier work goes through ordinary `loom-codex-forwarder` Agent spawns outside the Workflow.
+- **`## Ultracode Mode`**: only when `embedded_context.ultracode`. It licenses the Workflow tool and states that Workflow fan-out spawns Claude subagents only: the codex lane (`gpt-6.1-terra`/`gpt-6.2-sol`/`gpt-6-luna`) is not addressable from a Workflow script, so on a stage licensed for both, codex-tier work follows the Codex Implementers section's launch rules outside the Workflow.
 - **Sandbox restrictions** (`format/sandbox_section.rs::format_sandbox_section`): when a sandbox summary exists. With the sandbox enabled it always carries `append_package_cache_note()`, the package-manager-cache carve-out, after the filesystem deny/allow-write block and before the network section.
 - **Skill recommendations** (`format/skills.rs::format_skill_recommendations`): skill-index matches, when there are any.
 
 The semi-stable section carries no delegation guidance of its own.
 
-### Dynamic Section (`format/sections.rs::format_dynamic_section`)
+### Dynamic Section (`format/sections/dynamic.rs::format_dynamic_section`)
 
-Per-session content: Target (session, stage and plan ids, working_dir, execution path), Worktree Isolation, Plan Overview, the cross-stage summary (IntegrationVerify and KnowledgeDistill only), the Dependency Findings section (every stage with eligible direct dependencies, KnowledgeDistill excluded), the `## Model Budget` section when a provider has a fresh quota reading (below), Assignment, Dependencies Status and Dependency Outputs, the previous session's handoff (structured, prose, or a pointer to `.loom/work/handoffs/<file>.md`), Acceptance Criteria, Goal-Backward Verification (artifacts, wiring, wiring_tests, dead_code; `format/sections/goal_backward_section.rs`) and Files to Modify.
+Per-session content: Target (session, stage and plan ids, working_dir, execution path), Worktree Isolation, Plan Overview, the cross-stage summary (IntegrationVerify and KnowledgeDistill only), the Dependency Findings section (every stage with eligible direct dependencies, KnowledgeDistill excluded), the `## Model Budget` section when a provider has a fresh quota reading (below), Assignment, Dependencies Status and Dependency Outputs, the previous session's handoff (a structured summary or a pointer to `.loom/work/handoffs/<file>.md`), Acceptance Criteria, Goal-Backward Verification (artifacts, wiring, wiring_tests, dead_code; `format/sections/goal_backward_section.rs`) and Files to Modify.
 
 ### Model Budget Section (`format/budget.rs`)
 
-`## Model Budget` carries each provider's fresh 5h and 7d quota windows and at most one `Routing:` line. It is spliced between the dependency findings and `## Assignment` by `push_model_budget` (`format/sections.rs:400`, and `recovery_format.rs` for a recovered stage), so standard, integration-verify and recovery signals carry it; knowledge-bootstrap and contract-session signals never render it (`signals/knowledge.rs` does not call `format_dynamic_section`).
+`## Model Budget` carries each provider's fresh 5h and 7d quota windows and at most one `Routing:` line. It is spliced between the dependency findings and `## Assignment` by `format/budget.rs::push_model_budget` (called from `format/sections/dynamic.rs`, and `recovery_format.rs` for a recovered stage), so standard, integration-verify and recovery signals carry it; knowledge-bootstrap and contract-session signals never render it (`signals/knowledge.rs` does not call `format_dynamic_section`).
 
 - **Source.** `current_model_budget(work_dir)` (`budget.rs:78`) reads `quota::read_snapshot` at the wall clock and formats it with `format_model_budget_section(&QuotaSnapshot, now)`. `generate/context.rs:38` stores the string on `EmbeddedContext::model_budget`. `usage --quota` calls the same `current_model_budget` through the `signals` re-export (`signals/mod.rs:86`), so a plan author sees the text an agent would. A wiring entry on that re-export pins it: read the entry in `.loom/work/stages/<NN>-<stage>.md`, which human review may have amended, before changing the symbol.
 - **Freshness.** `fresh()` keeps a provider only when it has no `error`, at least one window, and `age_secs < quota::STALE_AFTER_SECS` (600 s). With no fresh provider the function returns `None` and the section is absent.
@@ -158,9 +158,9 @@ Per-session content: Target (session, stage and plan ids, working_dir, execution
 
 `orchestrator/signals/generate/product_sections.rs` `append_product_sections` adds `## Product Sections` to the dynamic suffix after the v2 section and before the merge handback and adjudicator feedback (`generate.rs` `assemble_signal` calls it as `product_sections::append_product_sections(`, and `recovery.rs` calls it through the `generate` re-export). It is emitted only for an `IntegrationVerify` stage whose plan's `Implements:` line names product sections (`planning::implements::implemented_section_paths` over the plan source resolved by `fs::resolve_source`; a read failure logs a warning and emits nothing): the section paths, then the **spec-conformance duty**. For each behaviour a section states that the build lacks or contradicts, fix the code; when the build is right and the section wrong, edit the section to match the build and record `loom memory decision "spec-conformance: <section path>: <what changed and why>"`; a gap neither fixed nor corrected becomes `loom memory question "spec-conformance: <section path>: <the gap>"`. The run review lists those entries under `## Spec Conformance` ([run reviews](planner-feature-screens.md#run-reviews)).
 
-The block lives in the dynamic section, not in the stable prefix: the duty has nothing to act on without sections, and `cache.rs` is pinned at 508 lines in `maintainability-baseline.txt` (a ratchet; a raise there raises `TI-ratchet`). A plan with `Implements: none` gets no block. Integration-verify may write `doc/product/`: the default `deny_write` is only `../../**` (`models/stage/sandbox_config.rs`), the merge special-cases only `doc/loom/knowledge` (`sandbox/config.rs`), settings emission skips `../` and knowledge denies (`sandbox/settings.rs`), and `worktree-file-guard.sh` allows any path inside the worktree.
+The block lives in the dynamic section, not in the stable prefix: the duty has nothing to act on without sections. A plan with `Implements: none` gets no block. Integration-verify may write `doc/product/`: the default `deny_write` is only `../../**` (`models/stage/sandbox_config.rs`), the merge special-cases only `doc/loom/knowledge` (`sandbox/config.rs`), settings emission skips `../` and knowledge denies (`sandbox/settings.rs`), and `worktree-file-guard.sh` allows any path inside the worktree.
 
-### Recitation Section (`format/sections.rs::format_recitation_section`)
+### Recitation Section (`format/sections/recitation.rs::format_recitation_section`)
 
 End of the signal, for maximum attention: a single `Context: {tokens} of {ceiling} tokens` line (absolute resident tokens against the resolved ceiling), `## Immediate Tasks`, the stage end sequence line (`append_stage_end_sequence()`, `format/helpers.rs`, recited right after the task list, before the trailing blank line), and `## Stage Memory` (with a prominent warning when it is empty).
 
@@ -170,7 +170,7 @@ Single container flowing through all four sections.
 
 ```rust
 pub struct EmbeddedContext {
-    pub handoff_content: Option<String>,      // V1 prose handoff
+    pub handoff_content: Option<String>,      // the original version 2 document, used by recovery signals
     pub parsed_handoff: Option<HandoffV2>,    // V2 structured handoff
     pub plan_overview: Option<String>,
     pub context_pack: Option<ContextPack>,    // this stage's retrieved brief, when retrieval selected anything
@@ -223,7 +223,7 @@ plans locate it by path (`test -f tests/signal_replay.rs` from `loom/`); a grep 
   file stem, so the harness copies `plan.md` to `<root>/doc/plans/PLAN-token-flow.md` and parses
   that path: every `stage.plan_id` reads `PLAN-token-flow` and the `worker_material` filter drops
   `doc/plans/PLAN-*` items from briefs as in production. The skipped knowledge stage is set
-  `Completed` with `merged = true` through `verify::transitions::update_stage`; `save_stage` is
+  `Completed` with `merged = true` through `fs::stage_store::update_stage`; `save_stage` is
   an alias of `create_stage` and refuses an existing stage.
 - **Output format `signal-replay v1`.** Between `=== signal-replay v1 ===` and
   `=== end signal-replay ===`, tab-separated records. The header is

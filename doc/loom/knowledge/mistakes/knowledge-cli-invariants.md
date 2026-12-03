@@ -29,7 +29,7 @@ thread already holds. `flock` is per open file description — it blocks forever
 
 **Prevention:** any write that must also refresh a sibling file in the same directory has to do
 it **after** the locked call returns, never inside the closure. Documented at
-`fs/knowledge/dir.rs::refresh_index_if_hierarchical`. (Tier-2 writes lock
+`fs/knowledge/dir.rs::refresh_index`. (Tier-2 writes lock
 `<root>/<category>/`, a different directory, so they do not collide.)
 
 ## `loom knowledge update` Appends — a Retry Duplicates the Block (2026-07-28)

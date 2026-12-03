@@ -77,7 +77,7 @@ The handoff chain includes:
 1. **`loom handoff create`** — CLI command accepting `--stage`, `--session`, `--trigger`, and `--message`.
 2. **`pre-compact.sh`** — two-phase block-then-allow interception, with a handoff written before each phase.
 3. **`session-end.sh`** — uses glob `*-${LOOM_STAGE_ID}.md` for stage file lookup, including depth prefixes.
-4. **Signals** — shared `CONTEXT_CEILING_HANDOFF` guidance tells the agent to hand off when the hook reports the ceiling (`orchestrator/signals/helpers.rs::CONTEXT_CEILING_HANDOFF`, `orchestrator/signals/cache.rs::generate_knowledge_stable_prefix`, `orchestrator/signals/contract.rs::generate_contract_signal`); dynamic sections embed prior handoffs (`orchestrator/signals/format/sections.rs::format_dynamic_section`).
+4. **Signals** — shared `CONTEXT_CEILING_HANDOFF` guidance tells the agent to hand off when the hook reports the ceiling (`orchestrator/signals/helpers.rs::CONTEXT_CEILING_HANDOFF`, `orchestrator/signals/cache.rs::generate_knowledge_stable_prefix`, `orchestrator/signals/contract.rs::generate_contract_signal`); dynamic sections embed prior handoffs (`orchestrator/signals/format/sections/dynamic.rs::format_dynamic_section`).
 5. **`session-start.sh`** — on compact or resume, emits an additionalContext re-anchor pointer to the signal file.
 
 ## How the Ceiling Reaches the Shell Hook, and the Last Resort

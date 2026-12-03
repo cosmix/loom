@@ -281,7 +281,7 @@ prepended with `&&` to every criterion (`verify/criteria/runner.rs`), and inside
 by hand, where each one passed.
 
 **Fix:** a failed or timed-out criterion now prints its exit code, the setup commands and the last
-20 lines of stderr and stdout (`commands/stage/criterion_output.rs`).
+20 lines of stderr and stdout (`verify/criteria/output.rs`).
 
 **Detection:** when every criterion fails instantly, including ones that cannot fail, suspect the
 shared prefix and read the stage's `setup` first.
@@ -313,7 +313,7 @@ shared prefix and read the stage's `setup` first.
 
 TMPDIR placement is only one of two leaks into a live session: even with TMPDIR correctly outside the repo, hook tests (`codex-forward-guard-blocks-edit.sh` and siblings) still inherited `LOOM_STAGE_ID`/`LOOM_SESSION_ID`/`LOOM_WORK_DIR` from the running session and wrote fake forward records to that session's live `.loom/work/subagents/<stage>/codex.jsonl` — a second leak that survives a correct TMPDIR. Clear the `LOOM_*` session variables before running hook tests, the same way TMPDIR must point outside the repo.
 
-**Fixed (job-lifecycle, 2026-09-13):** each `codex-forward-guard-*` test now unsets `LOOM_STAGE_ID`, `LOOM_SESSION_ID`, `LOOM_WORK_DIR`, `LOOM_SESSION_TYPE` and `LOOM_MAIN_AGENT_PID` on its own line 3 (`loom-hooks/tests/codex-forward-guard-blocks-edit.sh`). The unset must live inside the test script: `commit-filter.sh` blocks an orchestrator's Bash call that unsets `LOOM_MAIN_AGENT_PID`. Detection when in doubt: compare the line count of `.loom/work/subagents/<stage>/codex.jsonl` before and after a hook-suite run.
+**Fixed (job-lifecycle, 2026-09-13):** each `codex-forward-guard-*` test now unsets `LOOM_STAGE_ID`, `LOOM_SESSION_ID`, `LOOM_WORK_DIR`, `LOOM_SESSION_TYPE` and `LOOM_MAIN_AGENT_PID` on its own line 3 (`loom-hooks/tests/codex-forward-guard-blocks-edit.sh`). The unset must live inside the test script: `commit-filter` blocks an orchestrator's Bash call that unsets `LOOM_MAIN_AGENT_PID`. Detection when in doubt: compare the line count of `.loom/work/subagents/<stage>/codex.jsonl` before and after a hook-suite run.
 
 ## Gate Environment Traps Found by the Token-Optimization Plan (2026-09-13)
 

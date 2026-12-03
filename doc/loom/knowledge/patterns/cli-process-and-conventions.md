@@ -142,7 +142,7 @@ All writes to `.loom/work/config.toml` go through `fs/work_dir.rs` using `toml_e
 
 **`loom plan verify` contract:** run `parse_plan()` first (auto-runs Tier 1); if it returns `Err`, report fatal errors and exit non-zero. If it succeeds, run the three Tier 2 functions, print their warnings, exit 0 (advisory only).
 
-**Sandbox policy check:** `loom plan verify` runs `sandbox::validate_config` over each stage's merged sandbox config (`commands/plan/verify/checks.rs`), so a plan that sets `sandbox.permission_mode=bypass-permissions` is refused there, the same as at `loom init` (`commands/init/plan_setup.rs`) and at spawn time.
+**Sandbox policy check:** `loom plan verify` runs `sandbox::validate_config` over each stage's merged sandbox config (`plan_check/checks.rs`), so a plan that sets `sandbox.permission_mode=bypass-permissions` is refused there, the same as at `loom init` (`commands/init/plan_setup.rs`) and at spawn time.
 
 **Call site:** `loom/src/commands/init/plan_setup.rs` — shows the canonical order and how warnings are surfaced to the user.
 

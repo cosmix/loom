@@ -62,7 +62,7 @@
 - `completions/dynamic/mod.rs` - Context-aware dynamic completion engine
 - `completions/dynamic/commands.rs` - Per-command completion definitions
 - `completions/scripts/` - Shell-specific completion script templates
-- `completions/install.rs` - Auto-install and migration for shell completions
+- `completions/install.rs` - Auto-install for shell completions
 - `commands/status/ui/tui/mod.rs` - TUI dashboard entry (run_tui)
 - `commands/self_update/mod.rs` - Installation, update, skill download
 - `process/mod.rs` - bounded subprocess execution and structured timeout errors
@@ -73,7 +73,7 @@
 
 ## WorkDir Directory Helpers (Existing vs. Missing)
 
-The state root is `<repo>/.loom/work`. A workspace created before the move keeps `<repo>/.work`: `WorkDir` resolves whichever exists and never creates a new `.work` (`fs/work_dir.rs`, `Layout::{Nested, Legacy}`). That is why the git hooks still match both spellings.
+The state root is `<repo>/.loom/work`. It is the only state location: `fs/work_dir/discovery.rs::workspace_at` looks for `.loom/work`, and a `.work` directory is ordinary content.
 
 `WorkDir` in `fs/work_dir.rs` — existing helpers:
 
@@ -109,7 +109,7 @@ Two more subdirectories, resolved by their own modules rather than a `WorkDir` h
 - Streaming download with size limit enforcement (buffer size 8192)
 - Error propagation: `.context("Failed to ...")` pattern throughout
 
-**Never call `api.github.com` from the updater.** Anonymous REST calls share a 60 requests/hour budget per public IP with every other anonymous client behind the same router, so `loom update` fails with `HTTP 403 - Forbidden` once that budget is spent. `get_latest_release` (`commands/self_update/mod.rs`) resolves the tag from the `github.com/<repo>/releases/latest` redirect (`tag_from_release_location` parses the `/releases/tag/<tag>` segment) and `update_binary` builds `releases/download/<tag>/<asset>` URLs from the tag; neither carries that limit. `update_check::fetch_latest_version` reuses the same lookup.
+**Never call `api.github.com` from the updater.** Anonymous REST calls share a 60 requests/hour budget per public IP with every other anonymous client behind the same router, so `loom update` fails with `HTTP 403 - Forbidden` once that budget is spent. `get_latest_release` (`commands/self_update/mod.rs`) resolves the tag from the `github.com/<repo>/releases/latest` redirect (`tag_from_release_location` parses the `/releases/tag/<tag>` segment) and `update_binary` builds `releases/download/<tag>/<asset>` URLs from the tag; neither carries that limit. The update check receives `commands::self_update::latest_version` from `main.rs` and so uses the same lookup.
 
 This is the pattern for loom's HTTP consumers (self-update). The adjudicator is not one of them: it spawns an interactive loom session (`orchestrator/adjudication/session.rs::start_pending_adjudications`) and makes no HTTP call — see conventions/dispute-and-adjudication.md § Adjudicator Transport Convention.
 
@@ -123,12 +123,12 @@ Every reader of an installed asset uses those roots: the hooks dir (`hooks::gene
 
 | Path                                 | Role                                                                                                                                                  |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loom/src/fs/knowledge/types.rs`     | `KnowledgeFile`, `KnowledgeTarget`, `KnowledgeLayout`, tier-1 alias table                                                                             |
-| `loom/src/fs/knowledge/dir.rs`       | `KnowledgeDir` — initialize, append, layout detection; `replace_section`/`replace_section_target` delegate the actual splicing to `splice.rs`         |
+| `loom/src/fs/knowledge/types.rs`     | `KnowledgeFile`, `KnowledgeTarget`, tier-1 alias table                                                                             |
+| `loom/src/fs/knowledge/dir.rs`       | `KnowledgeDir` — initialize, append, index refresh; `replace_section`/`replace_section_target` delegate the actual splicing to `splice.rs`         |
 | `loom/src/fs/knowledge/splice.rs`    | `splice_section` — level-agnostic (`##` through `######`) section splicer; returns `SectionOutcome`                                                   |
 | `loom/src/fs/knowledge/index.rs`     | `scan_topics`, `generate_index`, `write_index`                                                                                                        |
 | `loom/src/fs/knowledge/templates.rs` | tier-1/tier-2 scaffolds                                                                                                                               |
 | `loom/src/commands/knowledge/mod.rs` | command implementations including `update` (append), `replace-section` (overwrite the section body at any heading level `##` to `######`), `context`, `sync` |
 | `loom/src/cli/types_memory.rs`       | clap definitions for the knowledge subcommands                                                                                                        |
 
-`loom knowledge update` preserves an existing flat layout. Creating a new knowledge directory scaffolds a hierarchical index. Writes in a hierarchical directory refresh the index, and `loom knowledge sync` explicitly upgrades a flat directory. See [Knowledge Hierarchy](../architecture/knowledge-hierarchy.md).
+Creating a new knowledge directory scaffolds an index, every write refreshes it, and `loom knowledge sync` rebuilds it. See [Knowledge Hierarchy](../architecture/knowledge-hierarchy.md).

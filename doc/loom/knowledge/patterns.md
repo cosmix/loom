@@ -19,7 +19,7 @@ Stage has 13 states (WaitingForDeps → ... → Completed, terminal); dependents
 
 ## Daemon IPC Pattern
 
-Unix socket IPC (`.loom/work/orchestrator.sock`, mode 0600) admits bounded requests under a stable-file `flock`; the 5-second polling loop syncs the stage graph, spawns ready stages, and drains monitor events. Signal generation (Manus KV-cache prefix layout), heartbeat/context-health monitoring, tmux session spawn, kill and liveness through `SessionBackend`, and the memory-spool drain for sandboxed writes are all part of the same daemon loop.
+Unix socket IPC (`.loom/work/orchestrator.sock`, mode 0600) admits bounded requests under a stable-file `flock`; the 5-second polling loop syncs the stage graph, spawns ready stages, and drains monitor events. Signal generation (Manus KV-cache prefix layout), heartbeat/context-health monitoring, tmux session spawn, kill and liveness through `TmuxBackend`, and the memory-spool drain for sandboxed writes are all part of the same daemon loop.
 
 → [Orchestrator Daemon Loop](patterns/orchestrator-daemon-loop.md)
 
@@ -158,8 +158,7 @@ classification in a hook has a specific normalise-then-tokenise shape.
 
 The knowledge base is **two-tier**. Tier-1 files (`architecture.md`, `patterns.md`, …) hold
 short summaries that link out; tier-2 topics live at `<category>/<slug>.md` and hold the detail.
-`INDEX.md` is generated and is the single layout predicate — a directory is hierarchical **iff**
-`INDEX.md` exists.
+`INDEX.md` is generated: every knowledge write and `loom knowledge sync` rewrite it.
 
 Reading protocol: index first, then the tier-1 summary for your area, then only the tier-2
 topics you actually touch. Writing protocol: a tier-1 section that grows past ~40 lines is spilled

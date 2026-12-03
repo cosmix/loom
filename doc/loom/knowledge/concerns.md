@@ -14,9 +14,9 @@
 
 Lower layers import from higher ones. Each edge was checked against the tree (the HMAC helpers moved to `utils/hmac.rs`, and `git` no longer imports `orchestrator`); the full list, with the module cycles, is in [Core Abstractions](architecture/core-abstractions.md#layering-violations-known-issues).
 
-- daemon calls commands: `loom/src/daemon/server/client.rs::authorize_preface` (`commands::stage::admin_proof::verify_and_consume_admin_proof`)
-- orchestrator calls commands: `loom/src/orchestrator/core/coherence.rs::begin_scheduling_pass` (`commands::stage::complete::strip_privileged_env_for_runtime`) and `loom/src/orchestrator/skip.rs::skip_stage` (`commands::stage::native_gate::ensure_no_native_workers`)
-- models imports plan, verify, git, assets and fs: `models/stage/{types,checks,methods}.rs` and `models/dispute_criterion.rs` (`plan`), `models/dispute.rs` (`verify`), `models/stage/merge_block.rs` (`git`), `models/forward_receipt/transcript/argv.rs` (`assets`), `models/stage/sandbox_config.rs` (`fs::permissions`)
+- daemon calls commands: `loom/src/daemon/server/client.rs::authorize_preface` (`fs::admin_proof::verify_and_consume_admin_proof`)
+- orchestrator calls commands: `loom/src/orchestrator/core/coherence.rs::begin_scheduling_pass` (`commands::stage::complete::strip_privileged_env_for_runtime`) and `loom/src/orchestrator/skip.rs::skip_stage` (`native_worker::gate::ensure_no_native_workers`)
+- models imports plan, git, assets and fs: `models/stage/{types,checks,methods}.rs` and `models/dispute_criterion.rs` (`plan`), `models/stage/merge_block.rs` (`git`), `models/forward_receipt/transcript/argv.rs` (`assets`), `models/stage/sandbox_config.rs` (`fs::permissions`)
 
 ## Code Quality Concerns
 
@@ -30,7 +30,7 @@ Extension-to-language lookup is shared; project manifest detection still has com
 
 ### Hook False-Positive Plan Follow-Ups
 
-`commit-filter.sh` (463 lines) needs a split; `subagent-verify-guard.sh` sources its runner matchers from `_verify_matchers.sh`. Seven guards and the codex lane record no blocks. The scratch-repo exemption reads repository state at hook time, and several tokenizer and resolver gaps remain (backslash-newline, `function`/`coproc`, logical `..`, `HOME`). `spawn-guard.sh`'s header still describes the old `updatedInput` behaviour.
+Three shell hooks exceed 400 lines and the built-in guards have known gaps. Several shell guards and the codex lane record no blocks. The scratch-repo exemption reads repository state at hook time, and several tokenizer and resolver gaps remain (backslash-newline, `function`/`coproc`, logical `..`, `HOME`). `spawn-guard.sh`'s header still describes the old `updatedInput` behaviour.
 
 → [Hook False-Positive Plan Follow-Ups](concerns/code-quality-and-hook-debt.md#hook-false-positive-plan-follow-ups)
 
@@ -165,8 +165,7 @@ gaps, duplicated helpers, provision and environment-lint gaps, gate and dispute 
 ## Merge Path and Recovery Gaps
 
 The merge/recovery edge cases: `loom stage merge`'s worktree-cwd requirement, a git-error-as-unverified
-revert path, the `BranchMissing` phantom-merge risk, the heuristic `BaseConflict` carve-out,
-`retry --force` racing orphan-recovery, the completion-broker's
+revert path, the `BranchMissing` phantom-merge risk, `retry --force` racing orphan-recovery, the completion-broker's
 post-transition nonce-burn ordering, the attribution code that has nothing left to attribute, the
 `update-ref` window,
 `human-review --force-complete` requiring no operator proof by design, a

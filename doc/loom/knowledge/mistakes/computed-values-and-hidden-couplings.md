@@ -282,3 +282,23 @@ every line-count rule ([Skill Catalog](../architecture/skill-catalog.md#why-most
 **Why:** The bar unit "fresh / min" was scaled from a 30 s window; the other rates on the same panel use the backend's ten-bucket `RATE_BUCKETS` window.
 **Prevention:** A chart labelled with a rate uses the window of the headline it sits beside, so its newest point equals that headline; a per-bucket chart is labelled per bucket.
 **Fix:** `modelHistoryBars` takes `rollingRate` over each agent's series with a ten-bucket window, padded by nine buckets so the oldest bar has a full window, and scales the newest bar to the backend span (`observed_at` minus the oldest bucket start, plus 1 s); on a live flow the newest bar read 32,375/min against a legend sum of 32,371/min.
+
+## A Process Environment Variable Was Used as a Function Parameter (2026-12-02)
+
+**What happened:** `--no-cache` wrote `LOOM_ACCEPTANCE_CACHE=0` into the process. It bypassed the cache where the help promised a refresh, reached the contract and impact runs only through that write, and a session's bypass crossed the relay as a `no_cache` boolean the host job read as refresh.
+
+**Why:** a value needed several layers down was passed through ambient state.
+
+**Prevention:** pass the value as a typed argument and carry the same type on every wire and record; an environment variable is read at the boundary and never written to steer the same process.
+
+**Fix:** `CachePolicy` through the relay, job record and wait state.
+
+## A Token Vector Rule Changed in One Producer and No Consumer (2026-12-02)
+
+**What happened:** `fresh = input - cache_read - cache_write` was applied to Codex rollout rows only. The validator, sums and comparison dimensions did not change, and execution receipts still used the old rule, so `--compare` refused a receipt run with `invalid-token-vector`.
+
+**Why:** the vector has two producers and several readers that each restate the identity.
+
+**Prevention:** when a derived field's rule changes, `rg` every constructor and every reader of the field and test through the validator.
+
+**Fix:** both producers use `codex_tokens::uncached_input`.

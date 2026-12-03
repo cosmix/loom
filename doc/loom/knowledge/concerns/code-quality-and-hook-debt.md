@@ -4,12 +4,13 @@
 
 ## Oversized Rust Units Remain Controlled Debt
 
-The maintainability gate does not yet prove that every production Rust file is at most 400 lines or
-every function at most 50 lines. Existing violations are recorded by exact identity and size in
-`loom/maintainability-baseline.txt`; `loom/tests/maintainability.rs` rejects new entries, growth of an
-existing entry, or a stale baseline entry. CI runs that gate, so the exception set can only stay flat
-or shrink. Treat this as controlled decomposition debt, not as completed decomposition, and remove
-an entry whenever its unit is brought under the limit.
+Production code has no row in `loom/maintainability-baseline.txt`: the ledger holds only
+over-50-line test functions. `loom/tests/maintainability.rs` rejects a new row, growth of an
+existing one and a stale one, and CI runs it. A test file has no file-length cap
+(`loom/tests/maintainability/scanner.rs::is_test_path`,
+[Code Size Limits](../conventions/code-style-and-structure.md)). The 300-line limit on an `impl`
+block is a convention nothing measures. The gate walks only the crate's Rust files, so hook
+scripts have no enforced cap.
 
 ## Hooks Ship Only Through the Embedded-Assets Binary
 
@@ -19,18 +20,15 @@ Remote releases deliver hooks through the embedded-assets binary. `install.sh::m
 
 The shared no-verify doctrine is pinned across signals, `loom-hooks/_subagent-preamble.txt`, and the guard refusal. It carries one scoped-command example, using `cargo`; a blocked Python or Go subagent therefore sees a Rust example. Language-specific examples can be appended as hook-local guidance outside the pinned block.
 
-## Subagent verification keeps a private shell scanner
-
-`subagent-verify-guard.sh` strips embedded content, normalizes separators and walks command-position tokens with quote tracking; its runner-specific matchers live in the sourced `_verify_matchers.sh`. The private whitespace splitter is not a complete shell parser. Review quoted separators, wrappers, substitutions and scoped-runner options with differential adversarial fixtures before replacing it. The stage-type exemption greps the entire stage Markdown, so it should use frontmatter-only state. Shared token helpers alone do not establish shell equivalence.
-
 ## Hook responsibility boundaries and file sizes
 
-Several shell hooks exceed the repository file-size limit. Refactor by responsibility while preserving shell sourcing order and hook registration.
-
-- `loom-hooks/credential-guard.sh` 599 lines
-- `loom-hooks/commit-filter.sh` 463 lines
-- `loom-hooks/codex-forward.sh` 412 lines
-- `loom-hooks/prefer-modern-tools.sh` 402 lines
+The Bash command guards are built into the binary
+([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run)). Three shell
+files under `loom-hooks/` exceed 400 lines: `credential-guard.sh`, `codex-forward.sh` and
+`codex-forward-guard.sh`. Refactor by responsibility while preserving shell sourcing order and
+hook registration. `loom_hook_deny_or_warn` (`_read_discipline.sh`) and
+`loom_git_targets_scratch_only` with its helpers (`_git-command.sh`) have no caller left in
+`loom-hooks/*.sh` since their guards moved into the binary.
 
 `loom/src/fs/permissions/constants.rs` embeds hook sources and lists `LOOM_HOOKS`; the hook configuration builder registers invoked hooks, and asset tests check installed inventory. `install.sh` invokes the binary asset installer and has no duplicated `all_hooks` arrays. Add a new embedded helper to the inventory, and register it as an event hook only if it is invoked directly.
 
@@ -47,16 +45,6 @@ Several shell hooks exceed the repository file-size limit. Refactor by responsib
 `orchestrator/core/stage_telemetry.rs::record_context_telemetry` uses the strict delivery
 observer to distinguish an absent record from an unreadable or corrupt ledger. The ordinary
 retrieval loader remains tolerant; the observer treats any corrupt ledger row as unavailable.
-
-## `git/worktree/settings.rs` Is Over the File Cap
-
-The file is 462 lines, over the 400-line guidance, and is a recorded violation in
-`loom/maintainability-baseline.txt`. It is multi-purpose: worktree `.loom/work`/`.claude`/`CLAUDE.md`
-scaffold planting, settings generation and permission merging, and the git-exclude writer
-(`add_to_gitignore_exclude`, `add_worktree_exclude_patterns`, `add_settings_local_to_worktree_gitignore`),
-which is self-contained and has its own tests. A structural split is not a surgical change and
-deserves a dedicated stage; any file at or near its ledger cap must be refactored in the same change
-that grows it (see `mistakes/testing-and-lint.md`).
 
 ## Ledger TUI: Tech Debt From the Live-Ledger-Dashboard Plan
 
@@ -144,9 +132,9 @@ The route is closed in the runner and has its fixtures: `without_gitlink_recursi
 
 ## Hook Rejects Commands That Name Stage Completion
 
-- `loom-hooks/loom-control-complete.sh` (PreToolUse) rejects any Bash command whose text contains a stage-complete-like phrase, such as a Python heredoc that mentions "complete" near "request" or "stage". Put the edit script in a scratch file with the Write tool, or use the Edit tool.
+- The `loom-control-complete` guard rejects any Bash command whose text contains a stage-completion-like phrase, such as a Python heredoc that mentions "complete" near "request" or "stage", or one naming the shell completions subcommand. Put the edit script in a scratch file with the Write tool, or use the Edit tool.
 - A subagent Bash command that names `src/commands/stage/complete_relay.rs` is refused as an unpinned `stage complete` call. Read such files with the Read tool.
-- `subagent-verify-guard.sh` lets a subagent compile (`cargo check`, `cargo build`, `cargo test --no-run`) but still refuses `cargo clippy`, `cargo fmt` and an unfiltered `cargo test`, even when the brief asks for them. Briefs may name targeted tests for the code and module without a run-count limit; full suites run through the stage gate.
+- `subagent-verify-guard` lets a subagent compile (`cargo check`, `cargo build`, `cargo test --no-run`) but refuses `cargo clippy`, `cargo fmt` (every form, `--check` included), project-wide builds with `--all-targets` and an unfiltered `cargo test`, even when the brief asks for them, and it blocks the whole command line, chained `loom memory` calls included. A worker brief names `rustfmt --check --edition <crate edition>` on the owned files and module-filtered tests.
 
 ## Guidance-and-Gate-Output Plan Follow-Ups
 
@@ -155,14 +143,14 @@ Reviewer suggestions and findings the plan left unimplemented, with no fix in th
 **Hooks**
 
 - **The large-output notice may never reach the model.** `_loom_bash_output_notice` in `loom-hooks/post-tool-use.sh` prints its notice on stderr and exits 0. Claude Code passes a hook's stderr to the model only on exit 2, so the notice reaches only the transcript. The fix shape is the stdout `additionalContext` JSON channel that `_loom_main_edit_advisory` uses ([hook-system.md](../architecture/hook-system.md)). The notice text already matches Rule 14 (log with `2>&1; echo "exit=$?"`, read failures with `rg -n`, no `tail`), and `loom-hooks/tests/post-tool-use-large-output-notice.sh` pins that wording.
-- **`post-tool-use.sh` is 398 of 400 lines (Rule 17).** The next addition moves `_loom_main_edit_advisory` into a sourced helper, as `_read_ledger.sh` was split for size; a new embedded helper costs the four hook-registration surfaces (`fs/permissions/constants.rs`, the hook configuration builder, the asset tests, `install.sh`).
+- **`post-tool-use.sh` is close to 400 lines (Rule 17).** A large addition moves `_loom_main_edit_advisory` into a sourced helper, as `_read_ledger.sh` was split for size; a new embedded helper costs the four hook-registration surfaces (`fs/permissions/constants.rs`, the hook configuration builder, the asset tests, `install.sh`).
 - **The advisory's tally is heavier than it needs to be.** It runs three `jq` processes per edit call (agent id, file path, line count), computes the ledger path twice and re-extracts the edited path that the EDIT RECORDING block already extracts. One `jq` call and a shared ledger-path helper would cut the hot-path cost; the recording block needs the `loom` binary and the tally must not, so the extractor cannot simply be shared.
 - **Worktree containment is a lexical prefix test.** A symlinked spelling of the worktree never tallies, unlike `is_within` in `worktree-file-guard.sh`, which canonicalizes with `pwd -P`. Risk is low because `terminal/launch/wrapper.rs` canonicalizes `LOOM_WORKTREE_PATH`.
 - **The `warned` check and the `warned` append are not locked.** Two parallel main-agent edit calls that both cross the limit can each print the advisory once. Rare duplicate, no data loss.
-- **`completion_rejection_reason` in `loom-hooks/loom-control-complete.sh` tests the unquoted-heredoc pattern first and against the raw command.** A refused command with an inner `cat <<X` inside a quoted body, or a `<<n` shift, reports "quote the delimiter" instead of the real cause (a separator, a relative path, a shell wrapper). Message text only; the refusal is unchanged. Check it after the `ATTEMPT_*` reasons.
+- **`rejection_reason` (`hooks/guard/finish/control_complete/detect/mod.rs`) tests the unquoted-heredoc pattern first and against the raw command.** A refused command with an inner `cat <<X` inside a quoted body, or a `<<n` shift, reports "quote the delimiter" instead of the real cause (a separator, a relative path, a shell wrapper). Message text only; the refusal is unchanged.
 - **`loom-hooks/session-start.sh` opens its re-anchor with "Context was compacted."** even for source `resume`, which template Rule 3b now routes to the same message; the wording could name both.
 - **The Rule 14 recipe logs to `${LOOM_SCRATCH_DIR:-${TMPDIR:-/tmp}}/<step>.log`.** With neither variable set that is a predictable name in shared `/tmp` (symlink clobbering on a multi-user host), and Rule 10 forbids reading outside the worktree while the Read tool cannot read scratch ([completion-runner-blocks.md](../mistakes/completion-runner-blocks.md)), so Bash `rg` is the only reader. The template sits at its byte ceiling, so a "scratch excepted" clause needs an offsetting trim. `skills/loom-debugging/SKILL.md` still shows a `for ...; do cargo test ... 2>&1 | tee /tmp/run || break; done` loop whose `|| break` tests `tee`.
-- **A subagent `git rm --cached` has now happened twice** ([subagent-orchestration.md](../mistakes/subagent-orchestration.md)). A PreToolUse rule in `commit-filter.sh` or `git-add-guard.sh` that denies `git rm --cached` and `git restore --staged` for a subagent would replace the brief sentence.
+- **A subagent `git rm --cached` has now happened twice** ([subagent-orchestration.md](../mistakes/subagent-orchestration.md)). A rule in the `commit-filter` or `git-add-guard` guard that denies `git rm --cached` and `git restore --staged` for a subagent would replace the brief sentence.
 
 **Doctrine text**
 
@@ -175,8 +163,7 @@ Reviewer suggestions and findings the plan left unimplemented, with no fix in th
 
 - **`tests_guidance_manifest.rs` has gaps.** `RELOCATIONS` has no length assertion while `FROZEN_LINES` is pinned at 40 lines and 21 headings, so deleting an entry together with its home text passes silently. Old template Rule 3's "committing nothing unverified (Rule 4)" has no entry. `the_writing_style_heading_is_still_mandatory` repeats `a_deleted_frozen_heading_fails_the_manifest_check` for a different heading and could fold into one table-driven test.
 - **`CLAUDE_MD_TEMPLATE` and `ORCHESTRATION_SKILL` `include_str!` constants are declared in seven test files.** A shared test-constants module would remove it.
-- **Go skill triggers.** `skills/loom-golang/SKILL.md` keeps the two-word triggers `go code`, `go test`, `go mod` and `in go` as weight-2 solo qualifiers; an imperative-"go" Rust prompt could hit them. `error` and `sync` are dropped by the indexer's `STOPWORDS` (`skill_index.rs`). `hooks_skill_trigger_evidence.rs` skips silently when `python3` is missing (`skip_unless_python3`); run the gate with `LOOM_TEST_REQUIRE_SANDBOX_FREE=1` so a skip fails. The Go test fails only when two or more removed bare words return, since one bare hit scores 1 against `MIN_SCORE` 2 (`skill-trigger.sh`); asserting that the built `skill-keywords.json` has no bare key for the ten removed words would catch a single one.
-- **`loom/tests/guidance_gate_contracts.rs` spawns about 320 bash plus `jq` pipelines serially.** It is isolated and correct, and the slowest test of the suite for its size.
+- **Go skill triggers.** `skills/loom-golang/SKILL.md` keeps the two-word triggers `go code`, `go test`, `go mod` and `in go` as weight-2 solo qualifiers; an imperative-"go" Rust prompt could hit them. `error` and `sync` are dropped by the indexer's `STOPWORDS` (`skills/keyword_index.rs`). `hooks_skill_trigger_evidence.rs` skips silently when `python3` is missing (`skip_unless_python3`); run the gate with `LOOM_TEST_REQUIRE_SANDBOX_FREE=1` so a skip fails. The Go test fails only when two or more removed bare words return, since one bare hit scores 1 against `MIN_SCORE` 2 (`skill-trigger.sh`); asserting that the built `skill-keywords.json` has no bare key for the ten removed words would catch a single one.
 
 ## The Binary Spawn Guard Runs Only in integration-verify
 
@@ -190,27 +177,17 @@ A worker whose one narrow check is a lib filter never runs `tests/maintainabilit
 
 State after the hook-guards work; the guard behaviour itself is in [Hook System](../architecture/hook-system.md#what-each-changed-guard-decides).
 
-- **`commit-filter.sh` exceeds the 400-line cap.** Its 463 lines cover attribution, subagent git and the scratch exemption. `loom/tests/maintainability.rs` walks only Rust files, so it does not enforce the shell-hook cap.
-- **Blocks the ledger does not record.** `commit-guard.sh`, `credential-guard.sh`, `spawn-guard.sh`, `plans-path-guard.sh`, `stage-terminal-guard.sh`, `codex-forward-guard.sh` and `poll-guard.sh`'s `loom_hook_deny_or_warn` never call `loom_record_block`, so `loom hook blocks` undercounts them. Codex-lane hooks cannot write the ledger at all: their sandbox denies `<repo>/.loom` and `loom_record_block` returns early on `LOOM_CODEX_FORWARD`. Infrastructure exits are also unrecorded: `worktree-file-guard.sh:45` (policy-load and `pwd` failures) writes no line while `worktree-isolation.sh`'s `block_policy_load` records `policy-load`, an inconsistency with the rule that infrastructure exits stay out. A comparison with the transcript evidence needs a transcript re-mine, not the ledger. The ledger records `role: main` for an unknown verdict; recording `unknown` would keep the by-rule main/subagent counts exact. A subject can still carry Unicode bidi format characters (U+202A-202E, U+2066-2069), which `char::is_control` does not replace in `blocks.rs`.
-- **A `.git` gitfile in a scratch repository retargets plain git** just as in-worktree git shares refs. `loom_git_targets_scratch_only` reads repository state at hook time and rejects tokens naming a `.git` component, but a script or git hook the command runs can still reach elsewhere. The exemption is best-effort like the rest of `commit-filter.sh`; the capsule stays the write boundary. A redirected git segment (`git commit -qm x 2>&1 | tail -3`) never gets the exemption, so a subagent hits a block there; `LOOM_TOKEN_LITERAL_DOLLAR` is command-wide, so one single-quoted `$` (`-m 'cost $5'`) disables scratch expansion for the whole command. Both err toward blocking.
-- **Resolver and tokenizer limits (fail open or over-restrictive).**
-  - A backslash-newline yields a newline token that `loom_tokens_command_word_index` reports as the command word, hiding `git` from `loom_policy_git_tokens` and `loom_git_runs_commit` (`cd x && \<nl> git -C /elsewhere commit`); a segment starting with a redirection is likewise invisible.
-  - `eval`/`source`/`.` count only at a command word, so `function f { . ./g; }; f` can reassign `LOOM_SCRATCH_DIR` for worktree-isolation's classing; treating `function` and `coproc` as unsafe command words closes that spelling.
-  - The resolver resolves `..` physically where bash `cd` is logical: `cd .loom/work/..` is tracked as `<repo>/.loom`, bash lands in `<wt>/.loom`. Over-restrictive.
-  - `~` expands to the hook's `HOME`; a quoted `'~'` or an earlier `HOME=` assignment differs from bash. It fails closed unless `HOME` lies in the worktree or scratch. An inherited `CDPATH` is not seen (only a `CDPATH` token in the command is).
-  - The git global-option scan in `_worktree_policy.sh` and `_git-command.sh` stops at an unlisted option that takes a separate value (older git's `--super-prefix`), hiding a following `-C`; list it or fail closed on an unlisted `--long` option without `=`.
-  - The tokenizer drops quotes, so `git -C '$LOOM_SCRATCH_DIR'` reads as the variable; the real target is `<cwd>/$LOOM_SCRATCH_DIR`, so there is no new exposure. Revisit if the tokenizer ever reports quote kinds.
-  - `own_re` in `check_cross_worktree_tokens` is unanchored, so `<repo>/.worktrees/other/.worktrees/<stage>/f` matches the own-stage exemption.
-  - `traversal_kind` and `traversal_path_part` run in command substitutions per token: hundreds of forks on a long command, costly on macOS; return the kind through a global.
-- **File-guard residuals.** `allow_tmpdir` refuses another session's uuid directory only at depth 2; sibling stages' temp files directly under `/tmp/claude-<uid>` stay readable to the Read tool. `allow_tmpdir` and `allow_tool_results` leave a gap between the hook's check and the harness read (a symlink swapped in by a background process); Bash already reads the target, so no capability is added, but a comment should name it.
-- **`subagent-verify-guard.sh` gaps.** `tsc --noEmit false` is read as tsc with file argument `false` and passes although tsc emits the whole project; only `tsc --noEmit false -p .` is pinned as blocked.
-- **`spawn-guard.sh` header (lines 37-39) is stale.** It says Claude Code discards an `updatedInput` that carries no `permissionDecision`; Claude Code 2.1.319 no longer does.
+- **Blocks the ledger does not record.** `commit-guard.sh`, `credential-guard.sh`, `spawn-guard.sh`, `plans-path-guard.sh`, `stage-terminal-guard.sh` and `codex-forward-guard.sh` never call `loom_record_block`, so `loom hook blocks` undercounts them. Codex-lane hooks cannot write the ledger at all: their sandbox denies `<repo>/.loom`, and both writers return early on `LOOM_CODEX_FORWARD`. Infrastructure exits are also unrecorded in `worktree-file-guard.sh` (policy-load and `pwd` failures). The ledger records `role: main` for an unknown verdict; recording `unknown` would keep the by-rule main/subagent counts exact. A subject can still carry Unicode bidi format characters (U+202A-202E, U+2066-2069), which `char::is_control` does not replace in `blocks.rs`.
+- **A `.git` gitfile in a scratch repository retargets plain git** just as in-worktree git shares refs. The scratch exemption reads repository state at hook time and rejects words naming a `.git` component, but a script or git hook the command runs can still reach elsewhere. The exemption is best-effort; the capsule stays the write boundary. A redirected git segment (`git commit -qm x 2>&1 | tail -3`) never gets the exemption, so a subagent hits a block there.
+- **File-guard residuals.** `allow_tmpdir` refuses another session's uuid directory only at depth 2; sibling stages' temp files directly under `/tmp/claude-<uid>` stay readable to the Read tool. `allow_tmpdir` and `allow_tool_results` leave a gap between the hook's check and the harness read (a symlink swapped in by a background process); Bash already reads the target, so no capability is added, but a comment should name it. In `_containment.sh`, `~` expands to the hook's `HOME`, and a git global-option scan in `_worktree_policy.sh` and `_git-command.sh` stops at an unlisted option that takes a separate value, hiding a following `-C`.
+- **`subagent-verify-guard` gap.** `tsc --noEmit false` is read as tsc with file argument `false` and passes although tsc emits the whole project; only `tsc --noEmit false -p .` is pinned as blocked. `-p`/`--package` counts as scoped (`hooks/guard/verify/matchers/mod.rs::scoped`), so in a one-package project the main agent can run the whole suite through it.
+- **`spawn-guard.sh` header is stale.** It says Claude Code discards an `updatedInput` that carries no `permissionDecision`; Claude Code 2.1.319 no longer does.
 - **Test and portability gaps.**
-  - No gate exercises bash 3.2: the `LOOM_HOOK_TEST_BSD=1` run shims only `wc`, `stat` and `date`, not bash 3.2, `/private` symlinks, BSD `ls -ldn`, `env -u`, `mktemp`, `sed` or `iconv`, and `check-hook-syntax.sh` uses the host `bash -n`. Whether bash 3.2 honours `local LC_ALL=C` in `_loom_utf8_cut` is unverified; if not the cut is 300 characters (up to 1,200 bytes), still under the reader's 4,096-byte limit.
-  - `loom-hooks/loom-control-complete.sh`'s process-walk branch of `completion_caller_is_main` (unknown verdict, no `transcript_path`, `! loom_is_subagent`) is untested; a fake live claude chain with a payload stripped of `agent_type` and `transcript_path` would pin it.
-  - `loom/src/commands/hook/tests_blocks.rs`'s FIFO test would hang until the suite timeout, not fail, if `O_NONBLOCK` regressed; bound it with a thread join. `loom/tests/read_gate_contracts.rs::control_inputs_are_exempt` runs the exemption only against the warn path (`Gate::live`); running it under `Gate::outlined` would pin the deny path.
+  - No gate exercises bash 3.2 for the shell hooks: the `LOOM_HOOK_TEST_BSD=1` run shims only `wc`, `stat` and `date`, and `check-hook-syntax.sh` uses the host `bash -n`. Sourcing `loom-hooks/tests/_bsd_path.sh` from zsh leaves `BASH_SOURCE` empty and installs no shim while tests still pass, so run it from bash.
+  - `loom/src/commands/hook/tests_blocks.rs`'s FIFO test would hang until the suite timeout, not fail, if `O_NONBLOCK` regressed; bound it with a thread join. `loom/tests/read_gate_contracts.rs::control_inputs_are_exempt` runs the exemption only against the warn path.
   - `loom-hooks/tests/_fixture_base.sh` leaves an empty `/tmp/claude-<uid>/loom-fixtures/<uuid>` directory after each run.
-  - `loom/tests/integration/hooks_subagent_verify_guard.rs` panics at `temp_dir_no_claude` when `TMPDIR` contains `claude`, as the Claude Code sandbox's does; run it with `TMPDIR` set to a claude-free writable directory (`$LOOM_SCRATCH_DIR`).
+  - `loom/tests/integration/hooks_subagent_verify_guard.rs` and the guard's helper tests panic when `TMPDIR` contains `claude`, as the Claude Code sandbox's does; run them with `TMPDIR` set to a claude-free writable directory (`$LOOM_SCRATCH_DIR`).
+  - `loom-hooks/tests/run-all.sh` cannot run with every `LOOM_*` variable unset from a stage session: the `commit-filter` guard blocks unsetting `LOOM_MAIN_AGENT_PID`.
 
 ## Hook Tests That Rebuild PATH Keep Leaking `LOOM_HOOK_PATH`
 
@@ -278,43 +255,34 @@ coordinator agent (with the Task tool) and removing the 2-level hierarchy from s
 
 ## The Retry Silence Report Mirrors `MAX_STALL_RECOVERIES`
 
-`commands/stage/skip_retry_silence.rs` keeps its own `MAX_STALL_RECOVERIES = 2`, because the constant is private to `orchestrator/core/event_handler/recover_hung.rs`, and it derives the escalation threshold by probing `never_worked::is_escalation` since `STALL_ESCALATION_MULTIPLIER` is private to `orchestrator/monitor/stall_line.rs`. A change to either value leaves the retry report wrong without a failing test. Fix: make both `pub(crate)` in `stall_line.rs`, import them in `recover_hung.rs` and `skip_retry_silence.rs`, and delete the local copy.
-
-## Relay Guard Tokenizer Edges
-
-Two accepted edges of `loom-hooks/loom-relay-guard.sh`, both from the shared tokenizer (`loom-hooks/_parser.sh`):
-
-- **Quoted descriptor digit.** `loom check s --criterion '2'>log` redirects stdout in bash (a quoted `2` is not a descriptor), but the glued flag in `LOOM_TOKEN_META` reads it as fd 2, so the guard passes it. Fix: mark quote-derived words as non-descriptors.
-- **Comments are not modelled.** An unmatched `(` inside a `#` comment (`# (draft` on one line, `loom check s` on the next) raises the next command's depth to 1, and the guard falsely refuses it as captured. Modelling `#` in the tokenizer changes every hook that sources `_parser.sh`, so it needs its own change with the full hook suite.
+`commands/stage/skip_retry_silence.rs` imports `MAX_STALL_RECOVERIES` from the orchestrator, but derives the escalation threshold by probing `never_worked::is_escalation`, because `STALL_ESCALATION_MULTIPLIER` is private to `orchestrator/monitor/stall_line.rs`. A change to that multiplier changes the retry report without a failing test.
 
 ## Tests Shell Out to Perl and Python
 
-Rust tests reach other languages for helper programs: 6 files under `loom/src` run `perl`, three by absolute path (`/usr/bin/perl` in `verify/criteria/confine_seatbelt_tests.rs`, `confine_seatbelt_loopback_tests.rs` and `confine_stage_cache_tests.rs`) and three by bare name (`confine_host_tests.rs`, `confine_seatbelt_signal_tests.rs` and `escapees_tests.rs`), and five `.rs` files spawn `python3` (three integration tests of `loom-hooks/skill-trigger.sh`, which is itself Python, plus `confine_scratch/warm_cache_tests.rs` and `stage_cache/toolchain_tests/python.rs`); the other 80 or so that mention `python` hold language ids or parse inputs and spawn nothing. The Python scripts under `scripts/` and the bash hooks add to the count. Each language adds an interpreter the test host and the sandbox must provide (macOS `/usr/bin/python3` is an xcrun shim). A probe that needs a real process inside a boundary can re-run the test binary itself instead (`std::env::current_exe()` with a hidden mode), as `process/host_job_lane_tests.rs` and `pressure/record/publication_tests.rs` do. Open: migrate the remaining Perl and Python helpers to it.
+Rust tests reach other languages for helper programs. Four files under `loom/src/verify/criteria` run `perl`, all in macOS-only tests: three by absolute path (`confine_seatbelt_tests.rs`, `confine_seatbelt_loopback_tests.rs`, `confine_stage_cache_tests.rs`) and `confine_seatbelt_signal_tests.rs` by bare name. Five `.rs` files spawn `python3` (three integration tests of `loom-hooks/skill-trigger.sh`, which is itself Python, plus `confine_warm_cache_tests.rs` and `stage_cache/toolchain_tests/python.rs`). Each language adds an interpreter the test host and the sandbox must provide (macOS `/usr/bin/python3` is an xcrun shim). A probe that needs a real process inside a boundary can re-run the test binary itself instead (`std::env::current_exe()` with a hidden mode), as `escapees_tests.rs`, `confine_host_tests.rs` and `process/host_job_lane_tests.rs` do. Open: migrate the remaining Perl helpers on a macOS host.
 
 ## Hook Proposals From Recurring Orchestrator Mistakes
 
 Two mistakes recurred across plans, so they get a mechanical guard proposal instead of another paragraph.
 
 - **Editing the tree while `loom-code-reviewer` runs** ([first record](../mistakes/planner-follow-ups-delivery.md#editing-a-file-while-the-code-reviewer-ran-skipped-its-round), again in `open-github-issues`: four reviewers each ended as `review_harvest_failed.worktree_changed`, no round was recorded, and the findings had to be carried into the fix brief by hand). The review hook binds a round to the tree fingerprint at spawn. Proposal: a PreToolUse guard that refuses `Edit` and `Write` in the main session while a `loom-code-reviewer` it spawned has not returned, naming the outstanding reviewer; `loom check` failures are fixed before spawning.
-- **A Bash command whose text holds both `stage` and `complete` is refused as an unpinned completion** ([first record](../mistakes/codex-worker-briefing.md#verification-loops-hid-the-tool-they-called), again twice in `open-github-issues`: a Python heredoc mentioning `completed_stages`, an inline script mentioning `stageCounts(record).completed`, and an edit script about plan completion). The text scan in `loom-control-complete.sh` cannot tell prose from a command. Proposal: scan only the command's first word and arguments for the exact `loom stage complete` shape, never heredoc bodies or quoted script text. Until then write edit scripts with the Write tool to the scratch directory and run `python3 <file>`.
+- **A Bash command whose text holds both `stage` and `complete` is refused as an unpinned completion** ([first record](../mistakes/codex-worker-briefing.md#verification-loops-hid-the-tool-they-called), again twice in `open-github-issues`: a Python heredoc mentioning `completed_stages`, an inline script mentioning `stageCounts(record).completed`, and an edit script about plan completion). The text scan in the `loom-control-complete` guard cannot tell prose from a command. Proposal: scan only the command's first word and arguments for the exact `loom stage complete` shape, never heredoc bodies or quoted script text. Until then write edit scripts with the Write tool to the scratch directory and run `python3 <file>`.
 
 ## Efficiency-Plan Debt: Hook File Size, Unwired False Positives, Baseline Pressure
 
-- **`loom-hooks/commit-filter.sh` is 463 lines**.
-  The repository's 400-line file cap is not enforced for `loom-hooks/*.sh`: `loom/tests/maintainability.rs`'s scanner walks
-  only the loom crate's `build`, `src` and `tests` Rust files, so no gate sees hook scripts. A refactor stage should
-  either split the script or extend the scanner to hooks.
 - **The stage-completion unwired-file detector uses the resolved source graph.**
-  `verify/wiring_detection.rs:37-115` inspects resolved edges, marks missing or incomplete graph
+  `verify/wiring_detection.rs` inspects resolved edges, marks missing or incomplete graph
   evidence uncertain, and excludes conventional test paths. `#[path]` support depends on graph
   extraction and resolution; any remaining false positive needs a current fixture with its graph
   evidence. It is not a grep of importable names in `mod.rs`.
-- **Every new `Stage` field costs a baseline line.** `Stage::default` (`models/stage/defaults.rs`) is the single
-  exhaustive literal and its `loom/maintainability-baseline.txt` entry (`function src/models/stage/defaults.rs default 76`)
-  is exact; the next field needs a field-grouping refactor (nested structs) rather than another raise.
 - **Two masked-exit shapes are still misjudged** (`plan/schema/validation/criterion_hazards/masked_exit.rs`): `cargo build && (cargo test ||
 true)` is flagged although a failing build still fails it, and `cmd || true 2>/dev/null` is not flagged. Both are rare;
   they are recorded in [plan-lifecycle-and-fields](../architecture/plan-lifecycle-and-fields.md).
+- **Test-integrity move detection misses two shapes** (`verify/integrity/moves_collect.rs`, `edits.rs`):
+  a destination declared under `cfg(all(test, target_os|unix))` or behind two `#[path]` hops, and a
+  test file declared by a parent-directory file. A byte-identical move then raises TI-edit and needs
+  a `loom stage dispute-integrity` filing. Fix: resolve declaring files from the parent directory and
+  accept platform-gated declarations.
 
 ## Non-Serial Tests Race Process-Wide State Their Serial Siblings Rewrite
 
@@ -323,3 +291,64 @@ true)` is flagged although a failing build still fails it, and `cmd || true 2>/d
 ## Fixture-Replay Test Helper Leftovers
 
 Reviewer suggestions on `plan_session/bridge/fixture_replay.rs` and its tests, left open because none is a defect: `consumed()` at `tests_background.rs:34` is redundant after the `wait_until` on both tasks (harmless, kept for symmetry); `consumed()` proves spool application only, so a test asserting transcript-derived state right after it (for example the agent steps at `tests_background.rs:57`) can race; the per-`received_at` count match over-counts for two same-millisecond lines that differ only outside the payload. Revisit when a test asserts on transcript state straight after `consumed()`.
+
+## Built-In Guard Gaps
+
+Unfixed review suggestions on `loom/src/hooks/guard/` and `loom/src/parser/shell_lex/`. The guards are best effort; the sandbox is the write boundary.
+
+**Commands the guards do not see or misread**
+
+- Substitutions in an unquoted heredoc body run in bash and no guard parses them (`shell_lex/command.rs`).
+- Newlines after `[[`, `&&` and `||` inside `[[ .. ]]` are legal bash; ending the conditional there turns a later `<` or `>` into a redirection (`shell_lex/syntax.rs`).
+- An unquoted heredoc terminator split by backslash-newline ends the body in bash and not here (`shell_lex/heredoc.rs`), and `$\<newline>` is not joined (`shell_lex/expand.rs`).
+- Inside `$(..)` the `[[ $c =~ ^(a|b)$ ]]` alternation yields `a` and `b` as commands, which `subagent-verify-guard` may block; marking commands found inside a conditional would let guards skip them.
+- `eval \git commit` or `eval g''it commit` passes the isolation-bypass check because the match is on raw words (`git/commit_filter/mod.rs`); matching on word values and refusing `eval` with expanding arguments would close it.
+- `git-add-guard` matches only exact `--all` and `-A` bundles; git also accepts `--al`, `--no-ignore-removal`, and `./` is not treated like `.` (`git/git_add.rs`).
+- `loom-control-complete` skips only `NAME=` and `env` before the command word (`finish/control_complete/detect/mod.rs`), so `time`, `nohup`, `exec` or `timeout N` before `loom stage complete` goes undetected; `loom-control-subagents` handles them.
+- `poll-guard` classifies only `cat`, `head`, `tail` and `sed -n`; `nl`, `less`, `awk` and `$PWD/` paths pass, and `tail -n +1 f` or `head -n -0 f` read as ranges (`discipline/poll_guard/reads.rs`).
+
+**Valid commands the guards refuse**
+
+- `if !(cmd); then` is refused as ambiguous although extglob is off by default; the message should suggest `! (cmd)`.
+- `$'..'` inside `"${..}"` is refused even without a backslash (`shell_lex/expand.rs`).
+- The advisory guards (`poll-guard`, `prefer-modern-tools`, `subagent-verify-guard`) block on a lexer refusal; mapping `Unparsed` to allow for them is an open choice.
+
+**Hardening and tests**
+
+- `session_ledger.rs` sets permissions by path after an `O_NOFOLLOW` open, `read_regular` opens without `O_NOFOLLOW`, and `private_dir` accepts a directory another user created under `/tmp/loom-<kind>/`.
+- No test pins the deadline expiry's tag, ledger row and exit status (`guard/entry.rs::overran`).
+- Only `git-add-guard`'s and the advisory registry rows are pinned; one table test over `registry::names()` would pin `on_bad_payload` and `requires_env` for the rest.
+- Registrations name the absolute binary path; a moved or deleted binary makes every guard exit 127, which does not block. `loom repair` or session start could check that the registered path exists.
+- Fail-closed errors the shell hooks printed untagged now carry `[<guard>/control-error]` and write a ledger row; no reader parses the untagged form.
+- Several guard files are under 60 lines (`tools/modern_tools/warnings.rs`, `isolation/worktree_isolation/{cross_worktree,main_checkout}.rs`, `paths/git_target/command.rs`) and could merge into their parents. `loom-hooks/_read_discipline.sh` has overlong comment lines to rewrap.
+
+## macOS-Gated Code Was Type-Checked From Linux Only
+
+Code under `cfg(target_os = "macos")` moved or edited by the code-quality remediation was linted from Linux for `aarch64-apple-darwin` and never executed:
+
+- `os_confine/{mod,developer_tools,scratch,roots}.rs`, `os_confine/scratch/{reclaim,removable,linked_home}.rs`
+- `verify/criteria/{mod,confine_host,confine_seatbelt}.rs`
+- `native_worker/boundary/macos_spec.rs`, `native_worker/supervisor/{mod,teardown}.rs`
+
+Not proven: `sandbox-exec` accepting the criteria profile with its twin and data-volume spellings, the macOS-only `confine_seatbelt` test modules, the macOS branches of `stage_cache` contract tests, and cache identity under a real `/private/var` scratch.
+
+**Before a release is cut from the merged branch**, the macOS CI jobs must pass on it: `test-macos` of `.github/workflows/nightly.yml` (dispatch with `gh workflow run nightly.yml --ref <branch> -f jobs=macos`), and `lint-macos` and `hooks-macos` of `.github/workflows/ci.yml`. The tests that skip without `LOOM_TEST_REQUIRE_SANDBOX_FREE=1`, `bun run test:browser` and the `Web dashboard` and `Hook syntax` jobs are not covered by a stage run either.
+
+## Remediation Cleanups Left Open
+
+Reviewer suggestions with no behaviour at stake.
+
+- `orchestrator/core/event_handler/session_dispatch.rs`: `handle_session_silence_event` is a third dispatcher whose nested `unreachable!` arms panic if an outer pattern and an inner match drift.
+- Duplicates: `sorted_by_level` and level counts (`commands/status/render/graph.rs`, `commands/graph/tree.rs`); `push_assignment` (`signals/knowledge.rs`, `format/sections/dynamic.rs`); the file and function limit filter (`tests/maintainability/{scanner,baseline}.rs`); `native_worker/ids.rs::validate_stage_id` repeats `validate_id`'s checks to keep its error variants.
+- `native_worker/supervisor/teardown.rs::retire_mac` can be private; `commands/subagents/render.rs::append_missing_summaries` lost its summary doc; `models/stage/defaults.rs` group comments mislabel fields; `fs/work_integrity.rs` repeats the `.loom/work` display literal.
+- Test files still named for deleted modules: `commands/usage/forward_join_native_tests.rs`, `render_forward_tests.rs`, `web/src/plan/chat/offer-handlers.test.ts`.
+- `fs/permissions/hooks/ownership.rs` has a binding that can be one expression; `sandbox/settings.rs::generate_settings_json` has no production caller.
+- `models/stage/mod.rs` holds the status transitions that would sit better in a child file; `fs/stage_loading.rs` builds with `Default` plus `copy_shared_stage_fields!`, so a field missing from the macro silently takes its default and only the round-trip test catches it.
+- `fs/knowledge/dir.rs::refresh_index` warns "the content was written" when `sync` or `bootstrap` call it; `commands/knowledge/bootstrap/mod.rs` lost rationale comments (why a symlinked `.loom` is refused); the `INDEX.md`-exists guard in `commands/knowledge/check.rs` and `verify/completion/knowledge.rs` serves a layout that is gone.
+- `fs/permissions/state_root.rs` still strips deny rules older loom versions wrote, an exception to the no-compatibility rule to keep or remove.
+- `.gitignore` and `git-add-guard` no longer cover `.work`, so a leftover `.work/admin.token` (stale) can be staged; operators should delete leftover `.work/` directories.
+- Test gaps: `git/worktree/main_identity_tests.rs` asserts only `is_ok()` for the discovered pair; `daemon/server/dispute_kinds_tests.rs` no longer covers the socket serve path; `tests/integration/hooks_skill_trigger_evidence.rs` still names `skill_index.rs` in a message; `signals/tests_doctrine_waiting.rs` lets a pinned phrase and its test constant change together; `verify/criteria/confine_host_tests.rs` copies the whole test binary per run (a hard link would do); `escapees_tests.rs` starts the full debug binary inside a 1 s criterion timeout, so confirm its two timeout tests run without `SKIP`.
+
+## Codex Effort: the Plan and the Signal Disagree
+
+A plan or stage description that pins `--effort high` meets a generic codex launch line in the signal that says `xhigh`, and stages resolved it differently. Proposal: the signal's Codex Implementers section prints the stage's declared effort, so there is one instruction.

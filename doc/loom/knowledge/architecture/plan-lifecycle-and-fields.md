@@ -9,14 +9,14 @@ verified: 5546d3c47ddc1f8890b40157134f057393b8b90e
 ## Adding New Plan Fields Checklist
 
 1. Add to StageDefinition (plan/schema/types.rs) with serde defaults
-2. Add validation in validation.rs
+2. Add rules in `plan/schema/validation/` (`stage_rules.rs`, `stage_content_rules.rs`, `plan_rules.rs`, `goal_checks.rs`, `preflight_stage.rs`)
 3. Add to Stage model (models/stage/types.rs) with serde defaults
-4. Copy in the canonical `Stage::from_definition()` builder (`models/stage/methods.rs`); init delegates to it
-5. If goal-check: update has_any_goal_checks() in BOTH StageDefinition and Stage
+4. A field both types carry under one name is added to `copy_shared_stage_fields!` (`models/stage/shared_fields.rs`); anything else is copied in `Stage::from_definition()` (`models/stage/methods.rs`)
+5. If goal-check: add it once in `declares_goal_checks` (`models/stage/shared_fields.rs`), which both `has_any_goal_checks()` methods call
 6. If verification: add verify function in verify/goal_backward/ and call from run_goal_backward_verification()
 7. Check ALL test files constructing Stage directly (src/ AND tests/ directories)
 8. If the field reaches the agent: copy it onto `EmbeddedContext` (orchestrator/signals/types.rs) and
-   emit it from BOTH format/sections.rs AND recovery_format.rs — the recovery signal embeds only the
+   emit it from `format/sections/{semi_stable,dynamic,recitation}.rs` AND `recovery_format.rs` — the recovery signal embeds only the
    stable prefix, so a gated section missing there vanishes on any retry
 9. Add the two backwards-compat tests (plan YAML without the key; legacy `.loom/work/stages/*.md` without
    the key) — see [Additive Schema Fields](../conventions.md); `#[serde(default)]` is the only migration
@@ -43,14 +43,14 @@ Note: truths.rs module and verify_truth_checks() are retained for before_stage/a
 ## before_stage / after_stage / code_review Schema Fields — Execution Status
 
 **Status (verified against `orchestrator/core/stage_preflight.rs::before_stage_gate_passed`,
-`models/stage/methods.rs::from_definition`, and `commands/stage/complete_verification.rs`):
+`models/stage/methods.rs::from_definition`, and `verify/completion/mod.rs`):
 `plan_setup.rs` does not set these fields, and the after-stage logic lives in
-`commands/stage/complete_verification.rs`.**
+`verify/completion/mod.rs::run_after_checks`.**
 
 | Field          | Schema Type                | Stored on Stage                                  | Executed | Where                                                                                            |
 | -------------- | -------------------------- | ------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
 | `before_stage` | `Vec<TruthCheck>`          | Yes (`models/stage/methods.rs::from_definition`) | Yes      | `orchestrator/core/stage_preflight.rs::before_stage_gate_passed` (called pre-spawn)              |
-| `after_stage`  | `Vec<TruthCheck>`          | Yes (`models/stage/methods.rs::from_definition`) | Yes      | `commands/stage/complete_verification.rs` (calls `verify::before_after::run_after_stage_checks`) |
+| `after_stage`  | `Vec<TruthCheck>`          | Yes (`models/stage/methods.rs::from_definition`) | Yes      | `verify/completion/mod.rs::run_after_checks` (calls `verify::before_after::run_after_stage_checks`) |
 | `code_review`  | `Option<CodeReviewConfig>` | Yes (`models/stage/methods.rs::from_definition`) | Signal   | `orchestrator/signals/generate.rs` renders it for IV signals                                     |
 
 **`before_stage` execution (`orchestrator/core/stage_preflight.rs::before_stage_gate_passed`):**
@@ -63,7 +63,7 @@ Note: truths.rs module and verify_truth_checks() are retained for before_stage/a
 - On errors (infrastructure): prints warning, continues anyway (advisory)
 - TruthCheck timeout: the check's `timeout_secs` (1-3600), else `DEFAULT_CHECK_TIMEOUT`, 30 seconds (`verify/criteria/config.rs`, applied in `verify/goal_backward/truths.rs:25`)
 
-**`after_stage` execution (`commands/stage/complete_verification.rs`, called from `loom stage complete`):**
+**`after_stage` execution (`verify/completion/mod.rs::run_after_checks`, called from `loom stage complete`):**
 
 - Runs during `loom stage complete`, AFTER acceptance criteria pass
 - Skipped entirely when the stage definition's `after_stage` list is empty
@@ -141,9 +141,9 @@ a flattened sub-struct or a moved unit, not a ledger raise (the dispute counters
 `TruthCheck`, `WiringCheck` and `AcceptanceCriterion` moved to `models/stage/checks.rs`.
 
 **Lints** (`plan/schema/validation/v2_lints/`, one entry `run(&LintContext, &mut notes)`, called from
-`commands/plan/verify/checks.rs` and mapped through `v2_fields::split_lint_findings`). A finding is an error when the plan
+`plan_check/checks.rs` and mapped through `v2_fields::split_lint_findings`). A finding is an error when the plan
 is v2 and the lint is `error_in_v2`, else a structural warning (so `--strict` fails on it). `plan verify` has no
-side effects: no cache or index writes, no builds. Commands are lexed with `validation/shell_lex.rs`.
+side effects: no cache or index writes, no builds. Commands are lexed with `parser/shell_lex.rs`.
 
 | Lint                                              | Rule                                                                                                                                                                                                                                                                           | Error in v2                                                                                                |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
@@ -266,7 +266,7 @@ A `wiring` pattern that starts with a definition keyword can only match where a 
 
 Prove entry-point reach with `reachable`; write `wiring` only for seams the source graph cannot see (registration by string, configuration, templates, macros, trait objects). When a stage's new units have no consumer anywhere in the plan, the stage declares `consumer_deferred: "<reason>"` (one line, at most 300 bytes, no control characters, trimmed; `plan/schema/types_v2.rs::deserialize_consumer_deferred`) instead of inventing a wiring check. It satisfies two plan-time rules:
 
-- the cross-stage wiring-coverage warning (`validation.rs::check_cross_stage_wiring_coverage`), which under `--strict` pushed a `version: 2` plan to invent a wiring check, and
+- the cross-stage wiring-coverage warning (`validation/wiring_warnings.rs::check_cross_stage_wiring_coverage`), which under `--strict` pushed a `version: 2` plan to invent a wiring check, and
 - the leaf rule ("Standard leaf stage has artifacts but no wiring"), which fires only in `version: 1` plans because every `version: 2` standard stage is an ancestor of integration-verify.
 
 A non-empty `reachable` list also satisfies the coverage warning. The reason is copied onto the `Stage`, shown in the stage's signal (`goal_backward_section.rs`, "Consumer deferred"; `Stage::has_any_goal_checks` ignores it, so the subsection renders only beside another goal check) and listed in integration-verify's reviewer brief. It waives nothing else: `reachable`, the unwired-file detection and the definition-site rule still apply.
@@ -293,7 +293,7 @@ When the scheduler finishes every stage, `daemon/server/orchestrator.rs::publish
 
 **Archive and current copy.** `publish` writes `<loom home>/stats/plans/<plan_id>.json` (`loom_home()` is the parent of the user config file, so `LOOM_HOME` moves it; file mode 0600, directory 0700) by hard-linking a synced temporary file, so the first record of a run stays and no reader sees a partial one; the file stem is cut to `[A-Za-z0-9_-]`, 128 characters (`file_name_for`; the web's `plan-math.ts::archiveFileName` does not repeat that cut). The archive survives `loom clean`. `finish_plan` is idempotent: an existing archive is used verbatim and the current copy (`<work dir>/plan-stats.json`, `plan_stats/current.rs`) is rewritten from it, so the two always agree. `finish_plan` does not itself require every stage terminal; the caller's success guard does.
 
-**Phases** (`models/stage/phases.rs`): `verify::transitions::persistence` calls `phases::record` on every persisted status or session change, so each span edge is a real transition time. `Phase` is `Contract`, `Executing`, `Adjudication`, `Retry` or `Waiting`; a stage keeps at most `MAX_PHASE_SPANS` (512) spans, the last slot being an overflow `Waiting` span.
+**Phases** (`models/stage/phases.rs`): `fs::stage_store::persistence` calls `phases::record` on every persisted status or session change, so each span edge is a real transition time. `Phase` is `Contract`, `Executing`, `Adjudication`, `Retry` or `Waiting`; a stage keeps at most `MAX_PHASE_SPANS` (512) spans, the last slot being an overflow `Waiting` span.
 
 **Feed.** `status/data/collector_snapshot.rs` reads the current copy into `StatusData.plan_stats`. `daemon/wire.rs` drops `plan_stats` from a response over `MAX_RESPONSE_BYTES`; the web feed keeps it out of every `state` message (`commands/status/web/feed_split.rs::FULL_ONLY_STATUS_KEYS`). Every `StageSummary` broadcast also carries up to 512 spans per stage though no live view reads them.
 

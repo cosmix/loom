@@ -298,7 +298,7 @@ higher) to be safe.
 
 **What happened:** a merge-resolver test simulated a concurrent merge by calling `save_stage` on a stage it had already written, and failed with "Stage already exists".
 
-**Why:** `save_stage` is a compatibility name for `create_stage` (`verify/transitions/persistence.rs`), which refuses to overwrite an existing stage file.
+**Why:** `save_stage` is a compatibility name for `create_stage` (`fs/stage_store/persistence.rs`), which refuses to overwrite an existing stage file.
 
 **Prevention:** to change a stage a test already wrote, call `update_stage`, the locked read-modify-write every production writer uses.
 

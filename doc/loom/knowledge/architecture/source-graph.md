@@ -143,7 +143,8 @@ standard `#ifdef __cplusplus / extern "C" {` guard still makes a header a whole-
 ([Source Graph Known Gaps](../concerns/source-graph-known-gaps.md)). `NodeLanguage` has a unit
 variant per dialect with an explicit `#[serde(rename = "<id>")]`, plus `Other(String)`.
 `crate::language::DetectedLanguage` (the stage and skill language, 11 variants) takes its extension mapping
-from `dialect_for_path`: TSX folds into TypeScript and `Other(_)` maps to no language.
+from `language::registry::by_extension` (`loom/src/language.rs`, beside the separate skill mapping): TSX
+folds into TypeScript, and Kotlin, Scala, Swift, Elixir and Dart have registry rows but no variant.
 
 **Gap vs Unknown.** `Lookup::Gap` is a dialect loom knows whose extractor is absent: the file
 still gets a file-level node with `FileCoverage::LexicalOnly` and a named detail
@@ -340,7 +341,7 @@ committed content.
 **Recovery signals need their own call.** Signal bytes are embedded once at write
 time and `start_stage` later re-uses them verbatim from disk, so a crash/hang retry
 that did not reconcile first would hand the agent a stale overlay (`skip_retry.rs`).
-`start_knowledge_stage` deliberately has no reconcile call — it runs in the main
+`launch_knowledge_stage` deliberately has no reconcile call — it runs in the main
 repo with no worktree, and `reconcile_overlay` returns early when the stage has no
 worktree directory.
 

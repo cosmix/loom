@@ -106,7 +106,7 @@ reads `guard.json` (`GuardPolicy`: schema, kind, project root, runtime dir, sess
   forms. A Grep/Glob is also refused when its root is a symlink or a strict ancestor of a credential
   path or the planning runtime root. The project's state root is `search::check_search`'s, which ports
   `loom-hooks/credential-guard.sh`'s `walks_into_state_root`: a root inside the state root, a root at
-  its parent (a legacy `.work` root's parent is the project root and stays searchable) and a filtered
+  its parent and a filtered
   Grep above it are denied. The state-root `.ignore` is not relied on: it lists only
   `STATE_ROOT_SECRET_FILES` (not `terminal-history`), ripgrep does not prune an explicitly named root,
   a Grep `glob` overrides ignore files, and native Grep runs outside the OS sandbox.

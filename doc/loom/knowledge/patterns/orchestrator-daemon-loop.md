@@ -14,7 +14,7 @@ Uses Manus KV-cache optimization with four sections:
 3. **Dynamic** (variable): Target metadata, plan overview, dependency status, handoff content, git history, files, tasks. Changes per session.
 4. **Recitation** (end): Memory entries (last 10), task state, critical context. Placed last for maximum attention weight.
 
-Four stage-type-specific prefix generators: standard, knowledge, integration-verify, knowledge-distill. Six signal types: Regular, Knowledge, Recovery, Merge, MergeConflict, BaseConflict. Signals are self-contained via `EmbeddedContext` struct.
+Four stage-type-specific prefix generators: standard, knowledge, integration-verify, knowledge-distill. Five signal types: Regular, Knowledge, Recovery, Merge, MergeConflict. Signals are self-contained via `EmbeddedContext` struct.
 
 KnowledgeDistill prefix: focuses on memory reading and knowledge curation; includes `loom memory show --all` and `loom knowledge update` guidance. The stage's own model follows the usual chain: a plan stage's `model` field overrides `[models]` in either config tier, which overrides the per-type default; for `knowledge-distill` that default is sonnet at high effort (`models/stage/defaults.rs`); other stage types do not all default to opus.
 
@@ -49,7 +49,7 @@ Each pass stamps `orchestrator.tick` with its phase, and `loom status` reads a t
 
 ## Session Spawning and Liveness Pattern
 
-The orchestrator holds one `Arc<SessionBackend>` and shares it with `LivenessService`. Spawn, kill and
+The orchestrator holds one `Arc<TmuxBackend>` and shares it with `LivenessService`. Spawn, kill and
 liveness all go through the one tmux lane. Use `LivenessService::is_alive(session)` rather than raw PID probes.
 Process identity is PID plus kernel start time, and destructive signaling fails closed when identity
 cannot be verified. For tests, `LivenessService::fixed_for_tests(bool)` avoids constructing a backend.
@@ -57,16 +57,16 @@ cannot be verified. For tests, `LivenessService::fixed_for_tests(bool)` avoids c
 ## Session Backend Dispatch Details
 
 The orchestrator holds
-`Arc<SessionBackend>` (`orchestrator/core/orchestrator.rs`, constructed via
-`SessionBackend::new`), and shares that same `Arc` with the `LivenessService`
+`Arc<TmuxBackend>` (`orchestrator/core/orchestrator.rs`, constructed via
+`TmuxBackend::new`), and shares that same `Arc` with the `LivenessService`
 (`orchestrator/liveness.rs::LivenessSource`):
 
 ```rust
-let backend = Arc::new(SessionBackend::new(config.work_dir.clone()));
+let backend = Arc::new(TmuxBackend::new(config.work_dir.clone()));
 let liveness = LivenessService::new(Arc::clone(&backend));
 ```
 
-`SessionBackend` is a facade over the tmux lane, which reads no configuration. Two rules follow:
+`TmuxBackend` reads no configuration. Two rules follow:
 
 - **Spawn** goes to tmux with no fallback marker and no automatic lane switch. A spawn with no
   tmux on PATH (`ensure_tmux`), or a tmux spawn failure, returns `Err` and blocks the stage.

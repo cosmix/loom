@@ -6,7 +6,7 @@
 
 **What happened:** a stage completed at 23:11:58Z, was `merge-blocked` until 07:57:45Z, and its plan stats held a Waiting span from 23:11:59 to 23:11:59. The plan timeline drew the stage as 1h00m with no hatched wait, and 8h45m of the run's wall time had no visible owner.
 
-**Why:** `record_phase_change` (`verify/transitions/persistence.rs`) stamped every terminal close with `completed_at`, which keeps the session's finish time. A span opened after completion (a merge wait) was closed before its start, and `phases::record` clamped that to zero length. Both timelines and `plan_stats::build::stage_end` also ended a stage at `completed_at`, so time after it could not be drawn.
+**Why:** `record_phase_change` (`fs/stage_store/persistence.rs`) stamped every terminal close with `completed_at`, which keeps the session's finish time. A span opened after completion (a merge wait) was closed before its start, and `phases::record` clamped that to zero length. Both timelines and `plan_stats::build::stage_end` also ended a stage at `completed_at`, so time after it could not be drawn.
 
 **Prevention:** a stage's `completed_at` is when its session finished, not when the stage left the graph; any code that ends a stage's extent takes the later of `completed_at` and its last phase end.
 

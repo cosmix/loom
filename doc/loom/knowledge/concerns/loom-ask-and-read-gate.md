@@ -59,13 +59,12 @@ the `read:*` cost falls by more than the denied calls cost (see [Read Gate](../a
 ## Unimplemented Reviewer Suggestions: Read Gate and Hook Parser
 
 - **Forms the gate does not see:** `cat < big`, `$(<big)`, `tail -n +1 big`, `sed -n p big`, `cat ~/x`,
-  `cat $PWD/x`, and other readers (`nl`, `less`, `awk`) pass unseen (`poll-guard.sh:166`). `tail -n +1 f` and
-  `head -n -0 f` are whole reads but classify as ranges and bypass it (`poll-guard.sh:131`). A pipe skips the
+  `cat $PWD/x`, and other readers (`nl`, `less`, `awk`) pass unseen (`hooks/guard/discipline/poll_guard/reads.rs`). `tail -n +1 f` and
+  `head -n -0 f` are whole reads but classify as ranges and bypass it. A pipe skips the
   read whatever the consumer is, so `cat big.json | jq .` sends the whole file without a denial; failing open
   is the safe direction, and restricting the skip to known reducers (`wc`, `grep`, `head`, `tail`, `jq` with a
-  filter) would be tighter (`poll-guard.sh:173`). If the `read:*` numbers disappoint, check these before
-  tightening anything else. A `cat a b` naming two large files is denied once per file in sequence
-  (`poll-guard.sh:199`).
+  filter) would be tighter. If the `read:*` numbers disappoint, check these before
+  tightening anything else. A `cat a b` naming two large files is denied once per file in sequence.
 - **Denial text:** only Markdown outlines are capped at 200 rows; a generated source file with thousands of
   symbols puts every row in the denial's stderr (`_read_discipline.sh:172`, hypothetical at this repository's
   file sizes). The `rg` advice interpolates the path unquoted, so a path with a space yields a wrong command
@@ -91,7 +90,7 @@ the `read:*` cost falls by more than the denied calls cost (see [Read Gate](../a
   ([record](../mistakes/completion-runtime.md)). Propose a `loom plan verify` check that fails an
   integration-verify criterion matching `cargo test --all-targets` unless it is an extended criterion with
   `timeout_secs` of at least 1200, and the same line in the plan-writer skill.
-- **A quoted heredoc holding many quotes is refused** by `loom-control-complete.sh` as "could not be
+- **A quoted heredoc holding many quotes is refused** by `loom-control-complete` as "could not be
   tokenized safely", though the command has nothing to do with completion. Apply bulk edits with the Edit and
   Write tools. Inside the sandbox `/tmp` is read-only and `spawn-guard-reviewer-model.sh` runs its hook under
   `env -i` with no `TMPDIR`, so `mktemp` fails and its "stderr not in warning" case fails on a clean HEAD too.

@@ -206,7 +206,7 @@ cost lines, `routes.rs` the four `/api/summaries/{panel,rebuild,release,answer}`
 - **Locks.** `Attribution` has its own mutex beside the scheduler state (it deletes claims and appends cost lines, both
   file writes); the two are never held together. `publish` holds `panel_sent` across the question broadcasts and reads
   the current question under the state lock, so the lock order is `panel_sent`, state, log.
-- **Install order.** `summaries::install` needs the chat's `Bridge` in `ctx.extensions()`, so its line in
+- **Install order.** `summaries::install` needs `ctx.services().bridge()`, so its line in
   `routes.rs` `install_all` follows `chat::install`; installed earlier it prints `summaries: no rebuilds` and never starts a
   session.
 - **Concept pages.** `publish` computes the pages to refresh from the evaluation's `Scope` through

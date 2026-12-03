@@ -63,9 +63,9 @@ drives the same builder.
   `SnapshotOutcome::describe` prints the parsed, reused and deleted counts on its
   advisory line.
 - **Oversized dirty files** (`context/source_graph/read.rs::source_identity`). A file within the extraction cap is identified by its content hash; a larger dirty file by stat identity (size, mtime, ctime, inode, device), opened by descriptor without following links and never read, which bounds memory. Two writes of equal size inside one timestamp tick can share an identity; the graph keeps only a size-and-hash `Oversized` entry for such a file.
-- `EXCLUDED_ROOTS` = `.loom`, `.work`, `.worktrees`, `target`, `node_modules`, `.git`
+- `EXCLUDED_ROOTS` = `.loom`, `.worktrees`, `target`, `node_modules`, `.git`
   (`refresh/source_graph.rs`), matched against the FIRST path segment only, applied to
-  enumerated, untracked and dirty paths alike. `.loom` and `.work` are two separate
+  enumerated, untracked and dirty paths alike. `.loom` and `.worktrees` are two separate
   top-level entries; there is no compound `.loom/work` entry.
 - Git results, scalar and NUL-delimited enumeration, go through `WorktreeGit::run_checked`;
   status listings parse untrimmed through `git::status_entries::parse_porcelain_v1_z`.

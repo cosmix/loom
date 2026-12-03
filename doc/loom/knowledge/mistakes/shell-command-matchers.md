@@ -4,7 +4,7 @@
 
 ## Token-Based Shell Matchers: Separators That Never Become Tokens (SYSTEMIC, 2026-07-28)
 
-**What happened:** `loom-hooks/subagent-verify-guard.sh` classifies a Bash command by splitting it
+**What happened:** `subagent-verify-guard` classifies a Bash command by splitting it
 into tokens and deciding whether a "runner" token sits in command position. Three separate
 bypass classes shipped and were fixed across two stages, each the same root cause.
 
@@ -29,7 +29,7 @@ normalizer looks correct. For any hook that classifies shell commands by tokenis
    the repo's own documented command forms — the piped `2>&1 | tail -50` shape that global
    CLAUDE.md Rule 14 mandates is the single most likely real-world bypass.
 
-**Fix:** normalisation lives in one place in `loom-hooks/subagent-verify-guard.sh`; regression cases
+**Fix:** normalisation lives in one place in `subagent-verify-guard`; regression cases
 are table-driven in `loom/tests/integration/hooks_subagent_verify_guard_cases.rs`.
 
 ## Glob + `head -1` Is Forgeable in a Security Gate (2026-07-28)
@@ -47,7 +47,7 @@ because whoever plants the decoy also writes its `id:`. The durable rule for any
 grants a privilege by reading a `.loom/work` file: **more than one glob match means ambiguous; fail
 safe and do not grant the relaxation.** Consult the file only when exactly one match exists.
 
-**Fix:** ambiguity check in `loom-hooks/subagent-verify-guard.sh`; refusal directions pinned in
+**Fix:** ambiguity check in `subagent-verify-guard`; refusal directions pinned in
 `loom/tests/integration/hooks_subagent_verify_guard_carveout.rs`.
 
 ## A Fail-Safe Fix Needs a Test That Asserts the REFUSAL (2026-07-28)
@@ -102,18 +102,18 @@ disable `set -e`.
 
 ## `\b` After an Escaped Period Is Not a Word Boundary in ERE (2026-07-28)
 
-**What happened:** `commit-filter.sh`'s subagent staging regex ends with `\b` after an escaped
+**What happened:** `commit-filter`'s subagent staging regex ends with `\b` after an escaped
 period, which in ERE is not a word boundary at end-of-string — so the dot form of staging the
 current directory escapes that check while the flag form matches.
 
-**Status:** pre-existing; `git-add-guard.sh` blocks the pattern independently, so protection
+**Status:** pre-existing; `git-add-guard` blocks the pattern independently, so protection
 holds. **Detection:** exercise a hook regex with _every literal variant_, not just one.
 
 ## `strip_embedded_content` Cannot Strip a Multi-Line `-m` Body (PRE-EXISTING)
 
 **What happened:** phase 2 of `strip_embedded_content` in `loom-hooks/_common.sh` is a line-oriented
 pattern for `-m` followed by a quoted run, so a quoted body spanning newlines never matches and
-survives into the "stripped" string. `git-add-guard.sh` Pattern 1 then matches the staging verb
+survives into the "stripped" string. `git-add-guard` Pattern 1 then matches the staging verb
 followed by an unanchored `.*` spanning the whole line — wrongly blocking a legitimate
 "stage one file && commit with a multi-line message that merely _mentions_ those flags". It is
 not limited to git: it blocked a plain `loom memory note` whose _text_ quoted the all-files flags.
@@ -121,11 +121,11 @@ not limited to git: it blocked a plain `loom memory note` whose _text_ quoted th
 **Workaround:** split staging and committing into separate Bash calls, and keep the all-files
 flag spellings out of message and note text.
 **Real fix (LANDED 2026-08-11):** see the next section — the raw-string scan was replaced by a
-token scan, so the workaround is no longer needed for `git-add-guard.sh`.
+token scan, so the workaround is no longer needed for `git-add-guard`.
 
 ## Regexing a Raw Command String Matches Prose Inside Quoted Arguments (2026-08-11)
 
-**What happened:** `git-add-guard.sh` stripped heredoc and `-m` bodies and then ran its three
+**What happened:** `git-add-guard` stripped heredoc and `-m` bodies and then ran its three
 patterns over the **raw command string**. Quoted argument bodies were never stripped, so a
 command that merely _mentioned_ the forbidden forms inside a quoted argument was blocked with no
 git invocation anywhere in it. Confirmed: `echo 'Never run git add -A or git add . because it
@@ -151,17 +151,17 @@ the same root cause before fixing only the loud one.
 
 **Fix:** `loom_tokenize_command` in `loom-hooks/_common.sh` (permissive: tolerates any shell text,
 returns non-zero only on an unterminated quote) plus `scan_git_add_tokens` in
-`loom-hooks/git-add-guard.sh`; the old regex block is retained solely as the unterminated-quote
+`git-add-guard`; the old regex block is retained solely as the unterminated-quote
 fallback so protection never drops below its previous level. Cases in
 `loom-hooks/tests/git-add-guard-quoting.sh`.
 
 **Swept 2026-08-26 (was "deliberately NOT swept").** The deferral above cost real work: the three
 deferred hooks kept blocking codex briefs for months, and the deferral note is what identified
-them when it finally bit. `commit-filter.sh`, `prefer-modern-tools.sh` and `worktree-isolation.sh`
+them when it finally bit. `commit-filter`, `prefer-modern-tools` and `worktree-isolation`
 now scan tokens too, sharing seven `loom_tokens_*` helpers in `_common.sh` rather than each
 re-implementing the walk. `strip_embedded_content` is still unchanged and still runs FIRST — it
 strips heredoc bodies, which would otherwise tokenize as real command words.
-`subagent-verify-guard.sh` remains on raw strings and still carries this bug class.
+`subagent-verify-guard` remains on raw strings and still carries this bug class.
 
 **The conversion itself is the dangerous part — see the section below.**
 
@@ -184,8 +184,8 @@ doubt. When two runs of "the same" check disagree, suspect the interpreter befor
 
 ## Converting a Raw-String Matcher to Token Scanning Silently Narrows It (2026-08-26)
 
-**What happened:** converting `commit-filter.sh`, `worktree-isolation.sh` and
-`prefer-modern-tools.sh` from regex-on-raw-string to argv-token scanning removed the documented
+**What happened:** converting `commit-filter`, `worktree-isolation` and
+`prefer-modern-tools` from regex-on-raw-string to argv-token scanning removed the documented
 false positives AND opened **seven bypasses**, every one of which the old regex had blocked. The
 full suite was green — 3090 Rust tests, 39 hook tests, clippy, fmt — and an adversarial review
 found six of them; a self-directed pass afterwards found the seventh. Confirmed bypasses:
@@ -251,20 +251,20 @@ asserts the parsed word content, not merely the hook's exit code.
 
 | Blocks | Guard and rule | Legitimate | What the agent did next |
 | --- | --- | --- | --- |
-| 123 | `worktree-isolation.sh` path traversal | ~all | same command with absolute paths |
-| 96 | `loom-control-complete.sh` exact pinned command (`loom stage complete X 2>&1 \| tail -30`) | yes | the pinned command |
-| 33 | `loom-control-complete.sh` bare `loom stage complete X`, the form the rules and signals print | yes | the pinned command |
+| 123 | `worktree-isolation` path traversal | ~all | same command with absolute paths |
+| 96 | `loom-control-complete` exact pinned command (`loom stage complete X 2>&1 \| tail -30`) | yes | the pinned command |
+| 33 | `loom-control-complete` bare `loom stage complete X`, the form the rules and signals print | yes | the pinned command |
 | 70 | `worktree-file-guard.sh` Read outside the worktree (harness `tool-results/*.txt`, `$TMPDIR/*.log`) | yes | `cat`/`sed` of the same file in Bash |
-| 42 | `subagent-verify-guard.sh` (`cargo check`, `cargo build`, `bun run build`, `tsc --noEmit`) | yes | `rustfmt` per file, or code left uncompiled |
-| 37 | `worktree-isolation.sh` git override (`git -C .`, `git -C "$SCRATCH/clone"`) | 36 of 37 | dropped `-C`; one `eval` loop became a Python `subprocess` loop |
+| 42 | `subagent-verify-guard` (`cargo check`, `cargo build`, `bun run build`, `tsc --noEmit`) | yes | `rustfmt` per file, or code left uncompiled |
+| 37 | `worktree-isolation` git override (`git -C .`, `git -C "$SCRATCH/clone"`) | 36 of 37 | dropped `-C`; one `eval` loop became a Python `subprocess` loop |
 | 19 | `_read_discipline.sh` large read | yes | identical retry |
-| 6 | `commit-filter.sh` subagent git in a scratch fixture repo | yes | rearranged commands |
-| 4 | `subagent-verify-guard.sh` gate-once, `cargo test --lib --no-run` | yes | filtered test |
-| 3 | `commit-filter.sh` isolation bypass (`unset LOOM_MAIN_AGENT_PID`) | no | correct block |
+| 6 | `commit-filter` subagent git in a scratch fixture repo | yes | rearranged commands |
+| 4 | `subagent-verify-guard` gate-once, `cargo test --lib --no-run` | yes | filtered test |
+| 3 | `commit-filter` isolation bypass (`unset LOOM_MAIN_AGENT_PID`) | no | correct block |
 
 The 42 verify-guard blocks left one stage's wave-2 code uncompiled at the gate, which then found six failures. The capsule was active and was the real write boundary (71 `Read-only file system` denials in the same window).
 
-**Why:** three causes. (1) Lexical matching with no working directory: `worktree-isolation.sh` matched `../` and `git -C` as text, so `cd <wt>/web/src && sed ../../doc/plans/x` blocked though it resolves inside the worktree. (2) Doctrine printed a command the hook rejected: the rules and signals tell the agent to run `loom stage complete <id>`, and `loom-control-complete.sh` refused that spelling and every `| tail` form. (3) A policy withheld compiler feedback: the verify guard blocked every runner that compiles, so subagents wrote code they never compiled. Each block named no sanctioned route, so agents learned to rewrite the command until it passed, which also trained them to treat guards as obstacles.
+**Why:** three causes. (1) Lexical matching with no working directory: `worktree-isolation` matched `../` and `git -C` as text, so `cd <wt>/web/src && sed ../../doc/plans/x` blocked though it resolves inside the worktree. (2) Doctrine printed a command the hook rejected: the rules and signals tell the agent to run `loom stage complete <id>`, and `loom-control-complete` refused that spelling and every `| tail` form. (3) A policy withheld compiler feedback: the verify guard blocked every runner that compiles, so subagents wrote code they never compiled. Each block named no sanctioned route, so agents learned to rewrite the command until it passed, which also trained them to treat guards as obstacles.
 
 **Prevention:**
 
@@ -293,3 +293,33 @@ The 42 verify-guard blocks left one stage's wave-2 code uncompiled at the gate, 
 **Prevention:** (1) distinguish empty byte input before stripping terminators and cover blank lines in tests. (2) Brief codex trims with the pinned phrases or have it `rg` for pins; run `orchestrator::signals::` after any template edit. (3) Before committing, run the frozen contract test with a non-claude `TMPDIR` and the plan's `after_stage` commands by hand. (4) Run `loom check`, `loom stage complete` and `loom memory` in the foreground; re-run the same command to keep waiting, but only once the tree is settled (wait on subagents with `loom subagents watch` while anyone edits). (5) Register a new test file that spawns the loom binary in `SANCTIONED_SPAWNERS` and its doc comment in the same change, and run `cargo test --test integration binary_spawn_guard`.
 
 **Fix:** each slip was corrected in the same plan; the spawner is registered in `loom/tests/integration/binary_spawn_guard.rs`.
+
+## Shell Tokenizer Bypasses Let Guarded Commands Through (2026-12-02)
+
+**What happened:** the shell guards read the rest of a line as quoted text after `$'..\''`, matched a heredoc marker prefix without reading quotes, stripped `-m` across quote boundaries, lost the command word after a backslash-newline, and the relay guard allowed a command it could not tokenize. `git commit`, `git -C`, `git add -A` and `cargo test` passed.
+
+**Why:** several regex and hand-rolled scanners, each modelling a part of shell syntax, with failure meaning allow.
+
+**Prevention:** one lexer (`parser/shell_lex.rs`) for every guard; a lexer refusal blocks. A new syntax case is a lexer test, compared with real bash. Where bash reads text two ways, refuse as ambiguous. Drop a special lexer mode that review keeps bypassing: seeing extra commands is the safe direction.
+
+**Fix:** the nine Bash guards run in the binary on that lexer.
+
+## A Ported Containment Check Used the Physical Cwd for the Shell's Logical PWD
+
+**What happened:** the Rust port treated the canonical process directory as `$PWD`, so a symlink inside a worktree that led outside disabled containment.
+
+**Why:** bash keeps the logical `$PWD`; the process cwd is physical.
+
+**Prevention:** when porting a shell guard, a `$PWD` or bare `pwd` decision is logical and `pwd -P` physical; test the symlinked-cwd case.
+
+**Fix:** `hooks/guard/paths/containment/worktree.rs`.
+
+## An Uncapped Probe of the Shell Lexer Took 67 GB
+
+**What happened:** deeply nested `( ( ... ) )` payloads run against the built binary reached 67 GB RSS, and a second stress test 44 GB.
+
+**Why:** each parse pass copied enclosing closer lists without dedup, doubling memory per level, and the depth limit was checked only on entry to a nested script. No probe had a memory cap.
+
+**Prevention:** run parser or hook probes as `( ulimit -v 2000000; timeout 20 ... )`. Compile first with `cargo test --lib --no-run` uncapped: the cap also applies to rustc, which then fails with `only metadata stub found` or SIGABRT. Every parser limit gets a test with an adversarial input.
+
+**Fix:** one-sweep group assignment; subshell depth, group nesting and command count fail closed.

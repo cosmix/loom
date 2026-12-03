@@ -55,7 +55,7 @@ refusing it outright — see the section below.
 **What happened:** a stage reported that it had completed successfully when it had not. In a
 sandboxed worktree, `loom stage complete` never completes the stage: `run_verification_phase`
 verifies, prints the `LOOM_CONTROL_VERIFICATION_PASSED` marker, and returns `Ok(())`. The real
-transition is applied out of band by `loom-hooks/loom-control-complete.sh`, which reads that marker
+transition is applied out of band by `loom-control-complete`, which reads that marker
 back out of the tool result and calls the daemon broker.
 
 **Why it was invisible:** the agent's only evidence was exit 0 plus a line containing "PASSED",
@@ -174,7 +174,7 @@ this kind of miss — grep the import, not just the call site.
 ## Completion Started With `run_in_background` Reached No Broker (2026-10-06)
 
 **What happened:** the main agent of integration-verify started `loom stage complete` with the Bash tool's
-`run_in_background`, as the plan's gate conventions advised. The PostToolUse hook `loom-control-complete.sh`
+`run_in_background`, as the plan's gate conventions advised. The PostToolUse hook `loom-control-complete`
 brokers completion from the command's own output, saw none, and recorded `evidence_missing_recorded`.
 
 **Why:** the plan assumed a 600 s foreground ceiling, but this harness allows a 3,600,000 ms foreground

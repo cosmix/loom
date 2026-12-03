@@ -19,9 +19,9 @@ requests and ends or recovers sessions. Contract: `doc/product/feat-planner/sect
 | `state.rs` | `StateMachine` over `Input::{Spool, Record, ...}` |
 | `transcript/` | the record mapper: `mod.rs` (dedup, routing), `records.rs` (classification), `content.rs`, `turns.rs`, `tools.rs`, `usage.rs` |
 | `input.rs`, `attachments/` | `check_send`, the 100 KB cap, the `<loom-attachments>` block (`format`, `parse`, `resolve`) |
-| `bridge/` | `Bridge` and `SessionHost` (`mod.rs`, `host.rs`), start path (`start.rs`), per-session state (`session.rs`), the driver tick (`driver.rs`, `registry.rs`), delivery and interrupt (`flow.rs`, `turns.rs`), cards (`requests.rs`), fetch rules and grant (`fetches.rs`), browser commands (`commands.rs`), end and teardown (`ending.rs`, `stopping.rs`), restart recovery (`recovery.rs`), the background-task table (`background.rs`, `background/`), the slash catalogue cell and class check (`catalogue.rs`) and a local delivery's barrier and settle (`local.rs`), test fakes (`fake_host.rs`, `harness.rs`) |
+| `bridge/` | `Bridge` and `SessionHost` (`mod.rs`, `host.rs`), start path (`start.rs`), per-session state (`session.rs`), the driver tick (`driver.rs`, `registry.rs`), delivery and interrupt (`flow.rs`, `flow_state.rs`, `confirm.rs`, `turns.rs`), cards (`requests.rs`), fetch rules and grant (`fetches.rs`), browser commands (`commands.rs`), end and teardown (`ending.rs`, `stopping.rs`), restart recovery (`recovery.rs`), the background-task table (`background.rs`, `background/`), the slash catalogue cell and class check (`catalogue.rs`) and a local delivery's barrier and settle (`local.rs`), test fakes (`fake_host.rs`, `harness.rs`) |
 | `commands/` | the session's command table, the native table and the side process that reads the rest ([slash commands](plan-server.md#slash-commands-and-skills-in-the-planner-chat)) |
-| `plan_server/chat/` | `dispatch.rs` (start, send, interrupt, end from the browser), `fetch_cmd.rs` (the card's fetch choices, Ask again), `guidance.rs` (`GuidanceSlot`), `mod.rs` (`install`, holder fill) |
+| `plan_server/chat/` | `dispatch.rs` (start, send, interrupt, end from the browser), `fetch_cmd.rs` (the card's fetch choices, Ask again), `guidance.rs` (`GuidanceProvider`, owner validation), `mod.rs` (`install`, holder fill) |
 | `plan_server/web_fetch/` | `web-fetch.json` in the runtime directory (temp file and rename), `GET`/`POST /api/web-fetch` (viewer read, holder write), the cell the bridge reads |
 
 ## Naming and the session directory
@@ -90,7 +90,7 @@ the parsed URL (punycode, cut at 2048 characters), `host`, `listable` (the host 
 that covered it, which the transcript line names). `Session::arrival_rule` runs after the recovered answer, the
 cut-input deny and an ending's `deny_new`, then reads `BridgeConfig::fetch_policy` (a shared
 `FetchPolicyCell` the server's `plan_server/web_fetch/` replaces on each Settings save) with the session's
-`Flow::fetch_grant`: Never denies (`settings`), Always and a listed host allow, the grant allows, else the
+`RequestBook::fetch_grant` (`flow.requests.fetch_grant`, `bridge/flow_state.rs`): Never denies (`settings`), Always and a listed host allow, the grant allows, else the
 card. Always and the grant allow only a non-local host name: an IP literal, `localhost`, `*.localhost`, a
 single label or an unreadable URL goes to the card, because the fetch runs in the unsandboxed Claude Code
 process. The policy file carries a `revision`; a Settings `POST` with a stale one gets 409 `stale_policy`,
@@ -132,14 +132,16 @@ death outside `Ending` is `Failed` (`FailureKind::Died`), a failed spawn `Failur
 Delivery happens only while `Idle`, one message at a time, from a server-side queue of at most
 `MAX_QUEUED` = 20. Three tmux commands on the session's socket: `load-buffer -b loom-input -` with the text on
 stdin (a writer thread, since 100 KB exceeds a pipe buffer), `paste-buffer -p -d` (bracketed paste, so newlines
-do not submit), then `send-keys Enter` `ENTER_AFTER_PASTE` = 150 ms later from a short-lived `loom-paste-enter` thread
-(`tmux_io.rs` `paste_text`, `enter_after_paste`): the paste stays synchronous so a failed paste still fails the opening,
-and the driver thread never sleeps, since one tick serves every session. A lost Enter is only logged. Never `load-buffer -w`
+do not submit), then `send-keys Enter`. `tmux_io.rs::paste_text` only pastes; `Session::pasted` sets `Delivery::enter_due`
+`ENTER_AFTER_PASTE` = 150 ms ahead (`bridge/flow.rs`) and `Bridge::enter_step` presses the Enter through
+`SessionHost::submit_paste` on the first driver tick after it. The paste stays synchronous so a failed paste still fails
+the opening; `take_paste` pastes nothing more for that session until the Enter is pressed, a session that leaves Live
+first is never pressed, and the driver thread never sleeps, since one tick serves every session. Never `load-buffer -w`
 (clipboard; crashes tmux 3.6a with a client attached). A delivery counts when `UserPromptSubmit` arrives within
 `delivery_timeout` = 10 s; otherwise the item is marked undelivered (the last `UNDELIVERED_KEPT` = 8 stay resendable).
 A failed paste of the opening fails the live session at once through `Bridge::fail_live`.
 
-**Background turns do not confirm a different message.** Every Agent call in a planning session runs in the background, and a finished subagent sends an `<agent-message>` hand-back and a `<task-notification>`, each opening a turn of its own (queued until Stop when the session is mid-turn; a mid-turn hand-back arrives as a `queued_command` attachment and still fires `UserPromptSubmit`). `confirm_prompt` (`bridge/flow.rs`) treats a prompt led by one of `transcript::BACKGROUND_TAGS` (`<task-notification>`, `<agent-message`; the same list the mapper uses to recognise these prompts) as a background prompt: it confirms the pasted delivery only when its sanitized text equals the delivery's `match_text` (a message the user wrote starting with the same tag), and otherwise only late-confirms by text (`late_confirm`). Claude Code can start such a turn between the bridge's idle and the paste, and the pasted message then waits behind it unsubmitted; it confirms by its own prompt, and when that comes after `delivery_timeout` the item shows Undelivered with Resend in the meantime ([the mistake](../mistakes/planner-ui-repair.md#a-question-was-reported-unanswered-after-a-background-turn)). Test: `tests_background_prompt.rs`.
+**Background turns do not confirm a different message.** Every Agent call in a planning session runs in the background, and a finished subagent sends an `<agent-message>` hand-back and a `<task-notification>`, each opening a turn of its own (queued until Stop when the session is mid-turn; a mid-turn hand-back arrives as a `queued_command` attachment and still fires `UserPromptSubmit`). `confirm_prompt` (`bridge/confirm.rs`, with the delivery timeout) treats a prompt led by one of `transcript::BACKGROUND_TAGS` (`<task-notification>`, `<agent-message`; the same list the mapper uses to recognise these prompts) as a background prompt: it confirms the pasted delivery only when its sanitized text equals the delivery's `match_text` (a message the user wrote starting with the same tag), and otherwise only late-confirms by text (`late_confirm`). Claude Code can start such a turn between the bridge's idle and the paste, and the pasted message then waits behind it unsubmitted; it confirms by its own prompt, and when that comes after `delivery_timeout` the item shows Undelivered with Resend in the meantime ([the mistake](../mistakes/planner-ui-repair.md#a-question-was-reported-unanswered-after-a-background-turn)). Test: `tests_background_prompt.rs`.
 
 **An unsubmitted opening.** `bridge/opening.rs` covers an opening whose Enter was swallowed: `enter_again` presses Enter
 again (never pastes again; `SessionHost::press_enter`, a default no-op that `TmuxHost` and `fake_host.rs` override) every
@@ -157,7 +159,7 @@ wrapper. `attachments/pasted.rs::unwrap_pasted` removes every complete expansion
 ASCII alphanumerics, `_` or `-`) and returns a message with no complete wrapper unchanged. `parse_message` is
 `unwrap_pasted` then `parse_unwrapped`. The transcript mapper (`transcript/mod.rs`) unwraps before `cap_chars`, because
 unwrapping after the 100 000-character cap would lose the close tag of a maximum-size delivery; the hook path
-(`bridge/flow.rs` prompt hook) calls `parse_message`. Every comparison of a sent message with what Claude Code recorded
+(`bridge/confirm.rs` prompt hook) calls `parse_message`. Every comparison of a sent message with what Claude Code recorded
 goes through `input.rs::match_key` on both sides (sanitise, remove wrappers, collapse whitespace): the mapper's pairing
 of a record with its `s-` item (`transcript/opening.rs`), `RecordMark::HumanUser`, `Delivering.match_text` and
 `confirm_prompt`. A record that pairs with one sent item shows the sent item's own text and attachments. Known limits:
@@ -235,11 +237,10 @@ new tab can repeat an item already in the snapshot ([concerns](../concerns/plann
 
 ## Guidance slot and dispatch
 
-`GuidanceSlot` (`RwLock<Arc<dyn GuidanceProvider>>`, `get`/`set`) in `plan_server/chat/guidance.rs` supplies
-launch files and the closing message. Chat installation sets `ChecklistGuidance` (it refuses an offer id the checklist
-does not currently offer, then defers to `FixedGuidance`, kept separate because `FixedGuidance` unit tests pin
-acceptance of unoffered ids); `plan_server::guidance::install` then `set`s the shared `PlanGuidance`, which renders the
-plugin and brief ([Planning Session Guidance](planning-document-model.md)).
+`ChatState.guidance` is a set-once `Slot<dyn GuidanceProvider>` that supplies launch files and the closing message.
+`chat::install_with` fills it with `guidance::provider(ctx)`, the shared `PlanGuidance` that renders the plugin and brief
+([Planning Session Guidance](planning-document-model.md)); `dispatch` refuses a start while the slot is empty.
+`plan_server/chat/guidance.rs` holds the `GuidanceProvider` trait, owner validation and the test-only `FixedGuidance`.
 `dispatch` validates the text before `take_authoring`, records the starter inside the guidance closure (the
 session directory name is the session id), serialises starts with `ChatState::starting` (a plain send to a
 running chat skips it), and `give_back` frees authoring a refused start took unless a chat is reserved or

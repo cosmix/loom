@@ -12,7 +12,7 @@ verified: 7d6a14caf1750cc1e516519e650e2ee68641e0a1
 ## An Acceptance Criterion That Greps One Phrase Proves Presence, Never Agreement (2026-07-28)
 
 **What happened:** the no-verify doctrine ("BLOCK-A") had to appear identically on three
-surfaces. At integration-verify time `loom-hooks/subagent-verify-guard.sh` carried a 15-line
+surfaces. At integration-verify time `subagent-verify-guard` carried a 15-line
 _reconstruction_ while `orchestrator/signals/cache.rs` and `CLAUDE.md.template` carried the
 authoritative 7-line block. **Every acceptance criterion passed**, because they all
 `rg -qF` a single anchor phrase that both wordings happened to contain.

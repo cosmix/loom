@@ -167,11 +167,11 @@ function that's still under the 400/50-line limit (those never need one).
 ## `loom stage complete`'s Unwired-File Check Has a False Positive on `#[path]` Test Modules
 
 **What happened:** `loom/src/status/attention_model_tests.rs` is wired at
-`commands/status/render/attention_model.rs`'s tail as `#[cfg(test)] #[path = "attention_model_tests.rs"] mod tests;` — the
+`status/attention_model.rs`'s tail as `#[cfg(test)] #[path = "attention_model_tests.rs"] mod tests;` — the
 same pattern `commands/status/render/attention.rs`/`commands/status/render/attention_tests.rs` and `status/data/collector.rs`/`status/data/collector_tests.rs` already use —
 but the finalization command's unwired-file checker looks for a `mod attention_model_tests;` declaration
 and finds none, so it flags the file as unwired even though `cargo test --lib
-commands::status::render::attention_model::tests::` reaches it fine.
+status::attention_model::tests::` reaches it fine.
 
 **Prevention:** when a stage adds a `#[path]`-included test file, record a note before finalizing the
 stage so the false flag isn't mistaken for a real gap; the checker itself is the thing that needs

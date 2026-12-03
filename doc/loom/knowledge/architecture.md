@@ -66,7 +66,7 @@ Four verification layers; **`truths` is NOT one of them** — merged into accept
 
 ## Hook System Architecture (loom-hooks/)
 
-The `loom-hooks/` scripts, how they are embedded and installed, the SessionStart `hookSpecificOutput` contract, and the enforcement layers that keep subagents inside their lane (`commit-filter.sh`, `subagent-verify-guard.sh`, the worktree guards). The guards resolve paths physically against a tracked cwd (`_containment.sh`) and record their blocks in a per-stage ledger read by `loom hook blocks`.
+The `loom-hooks/` scripts, how they are embedded and installed, the SessionStart `hookSpecificOutput` contract, and the enforcement layers that keep subagents inside their lane (`commit-filter`, `subagent-verify-guard`, the worktree guards). The guards resolve paths physically against a tracked cwd (`_containment.sh`) and record their blocks in a per-stage ledger read by `loom hook blocks`.
 
 → [Hook System](architecture/hook-system.md)
 
@@ -156,7 +156,7 @@ Foreground fan-out verified safe to 6 concurrent codex-companion tasks; backgrou
 
 ## Terminal Backends: SessionBackend / TmuxBackend [DETAILED]
 
-`SessionBackend` is the one facade every spawn/kill/liveness call goes through; every session runs in its own detached tmux server (`TmuxBackend`). Loom needs tmux on PATH: `loom run` refuses to start without it, and a spawn without it fails with one message.
+`TmuxBackend` (`orchestrator/terminal/tmux/backend.rs`) is the type every spawn, kill and liveness call goes through; every session runs in its own detached tmux server. Loom needs tmux on PATH: `loom run` refuses to start without it, and a spawn without it fails with one message.
 
 → [Terminal Backends](architecture/terminal-backends.md)
 

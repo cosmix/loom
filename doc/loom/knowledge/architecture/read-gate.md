@@ -13,7 +13,7 @@ sources:
 - loom-hooks/_read_discipline.sh
 - loom-hooks/_read_ledger.sh
 - loom-hooks/_containment.sh
-- loom-hooks/poll-guard.sh
+- loom/src/hooks/guard/discipline/poll_guard/mod.rs
 - loom-hooks/read-guard.sh
 - loom/src/map/views/markdown_outline.rs
 - loom/src/commands/usage/sections/reads.rs
@@ -62,7 +62,7 @@ outline and that agent's next whole read of the path passes. An unoutlined first
 message offers no route but a retry, so denying it taught nothing. The key is the agent and the absolute path, so a
 `Read` and a Bash `cat ../x` share one denial. The repeat is checked before the outline runs, so it never pays for
 `loom map --outline`. A denial is noted in the stage block ledger as `read-discipline/first-read`, under the tool
-named in `LOOM_READ_TOOL` (`read-guard.sh`: Read, `poll-guard.sh`: Bash).
+named in `LOOM_READ_TOOL` (`read-guard.sh`: Read, `poll-guard`: Bash).
 
 "Live" is `_loom_read_gate_live`: `LOOM_STAGE_ID` and `LOOM_MAIN_AGENT_PID` set, the main agent a live
 ancestor of the hook, and no `read_gate = false` under `[hooks]` in `$LOOM_WORK_DIR/config.toml`
@@ -82,7 +82,7 @@ therefore goes into `.loom/work/config.toml` after `loom init` and before `loom 
 
 ## Bash Reads
 
-`poll-guard.sh` applies the same rule to Bash `cat`, `head`, `tail` and `sed -n` forms that read a whole file.
+`poll-guard` applies the same rule to Bash `cat`, `head`, `tail` and `sed -n` forms that read a whole file.
 Byte counts, follow flags, and ranges are not whole reads (`_loom_read_bound_for_head_tail`,
 `_loom_read_bound_for_sed`). A command whose stdout goes to a pipe or a file never reaches the agent
 (`_loom_read_stdout_captured`, which reads `LOOM_TOKEN_SEPS`). A `cat a b` naming two large files is denied

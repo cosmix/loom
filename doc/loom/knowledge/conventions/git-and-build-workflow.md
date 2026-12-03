@@ -92,7 +92,7 @@ A request to commit and leave the repo clean means no uncommitted changes to tra
 
 ## Never Read the Daemon Credential Files
 
-`.loom/work/admin.token` and `.loom/work/user.token` (and their legacy `.work/` equivalents) are operator secrets. Never read them, never run a command whose output could include them, and never widen a shell command into a directory sweep. On 2026-09-03 the operator rejected two batched commands as attempts to read the admin token: one combined `rg`/`fd` sweeps over `loom-hooks/tests` and `loom/tests` with a whole-file `rg -n "" loom-hooks/<script>`; the other combined `loom plan verify` with `rg` sweeps over `doc/plans/briefs/<plan>/`. Run `loom plan verify` on its own, or ask the operator to run it with the `!` prefix; search with `rg -n <pattern> <explicit file>` on named files, never on directories that may hold fixtures or state; read hook scripts through narrow `rg -n <pattern> -A <n> loom-hooks/<file>` queries, never a whole-file dump.
+`.loom/work/admin.token` and `.loom/work/user.token` are operator secrets. Never read them, never run a command whose output could include them, and never widen a shell command into a directory sweep. On 2026-09-03 the operator rejected two batched commands as attempts to read the admin token: one combined `rg`/`fd` sweeps over `loom-hooks/tests` and `loom/tests` with a whole-file `rg -n "" loom-hooks/<script>`; the other combined `loom plan verify` with `rg` sweeps over `doc/plans/briefs/<plan>/`. Run `loom plan verify` on its own, or ask the operator to run it with the `!` prefix; search with `rg -n <pattern> <explicit file>` on named files, never on directories that may hold fixtures or state; read hook scripts through narrow `rg -n <pattern> -A <n> loom-hooks/<file>` queries, never a whole-file dump.
 
 `rg` and `fd` skip the token files through the state root's `.ignore`; sessions the daemon spawns additionally get `RIPGREP_CONFIG_PATH`, which backstops `rg` alone, so `rg -uu` sweeps skip them too. The daemon publishes both `.ignore` and `ripgreprc` before either token exists (`daemon/server/tokens.rs::publish_fresh_tokens`), and the wrapper only exports `RIPGREP_CONFIG_PATH` when `ripgreprc` is already on disk, so a `loom run --foreground` session — which has no daemon, no tokens, and no exclusion files — never exports it either.
 
@@ -200,7 +200,7 @@ inside a live stage session and not in a clean shell.
   test-held `Child` in a kill-and-wait `Drop` guard so it is reaped on every panic path too, and
   bound any blocking read from it with a short timeout.
 - **No AI attribution trailers in this repo**, whatever a harness reminder asks. CLAUDE.md Rule 9
-  forbids them and `commit-filter.sh` blocks the whole Bash call; see [Commits](commits.md).
+  forbids them and `commit-filter` blocks the whole Bash call; see [Commits](commits.md).
 
 ## Push Tooling Keeps No Cached Copy of the Repository
 
