@@ -2,7 +2,7 @@
 
 Implements: section_01, section_02, section_09#what-a-hosted-planner-does, section_09#the-repository, section_09#operating-the-process, section_09#stopping, section_09#restart-and-recovery, section_09#records-and-retention, section_09#security-in-operation, section_09#left-to-the-hosting-environment
 
-Settled: 4cf7c18b1568 stub f131431e6edc upstream acfca3a60c78
+Settled: e72b4eb58e89 stub f131431e6edc upstream acfca3a60c78
 
 ## Overview
 
