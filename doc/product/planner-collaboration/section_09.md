@@ -1,6 +1,6 @@
 # 09 — Hosted operation
 
-Settled: 9d42a1d36819 stub da362ff74081
+Settled: 9272e76c7683 stub da362ff74081
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -61,6 +61,13 @@ chooses nor manages the account and never shows the key to anyone. Planning sess
 mode's sandbox and write rules ([feat-planner section 12](../feat-planner/section_12.md)), and a
 session cannot read the account's credentials.
 
+A session reads the whole repository checkout, as in solo mode, including the documents of
+features the people in its chat do not belong to. This is intended: features are not secret
+from each other. Membership decides what the planner's screens show a person and what they may
+do in a feature ([section 02](section_02.md)); it is not a confidentiality boundary, and a member
+who asks Claude can have it quote any feature in the repository. Anyone with access to the
+repository itself reads every feature too.
+
 Every person's turns run under that one account. The chat shows who started each turn
 ([section 05](section_05.md)), and the planner's operator log names the person for each turn it
 starts, so an operator can attribute use.
@@ -100,8 +107,9 @@ hosting environment may also commit on its own schedule. People can then mark a 
 while the environment keeps its schedule; the version timeline treats every kind of commit alike.
 
 When `claude` is missing, not logged in, or the sandbox's prerequisites are missing, the planner
-starts in read-only mode as solo mode does: people can read, comment and review, nobody can
-address Claude, and every person sees a banner "Claude is not available on this planner. Contact
+runs without Claude: nobody can address Claude, and people can still read, edit, comment, review,
+settle and manage members according to their roles. Unlike solo mode's read-only mode, documents
+stay editable, because editing in a hosted planner does not depend on Claude. Every person sees a banner "Claude is not available on this planner. Contact
 your administrator." The banner names nobody, since the planner does not know who runs it; the
 operator log names what is missing and how to fix it.
 
@@ -206,7 +214,8 @@ it readable only by its own account and never serves it as files.
 Every request carries an identity the sign-in provider vouches for
 ([section 01](section_01.md#requests-without-an-identity)), and every action is checked against
 the person's role in that feature ([section 02](section_02.md)); nobody reaches a feature they
-do not belong to by guessing a link. Planning sessions keep solo mode's sandbox and write rules,
+do not belong to by guessing a link. A chat's Claude still reads every feature
+([Claude sessions](#claude-sessions)), since membership is not a confidentiality boundary. Planning sessions keep solo mode's sandbox and write rules,
 and can neither read nor write the planner's records ([Records and retention](#records-and-retention)).
 What a session writes into a chat is seen by every member who can read that chat, as in solo
 mode every viewer sees the chat.
