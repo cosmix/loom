@@ -1,6 +1,6 @@
 # Planner Collaboration — Metaplan
 
-Settled: 880481e57b33
+Settled: 0c0eb90baa7e
 
 This metaplan cuts the [planner-collaboration vision](../../product/planner-collaboration/index.md)
 into loom plans. The goal is a hosted mode of `loom plan`: teammates on their own machines sign in
@@ -203,9 +203,10 @@ security review focus; the hosted path must never fall back to solo's token gate
 must stay as it is; a key source that cannot be reached at start stops the planner rather than
 admitting everyone. Every read path that can show text (search, overviews, summaries,
 cross-references, diffs) must be filtered by membership and tested with a non-member, since hiding
-a control is never the guard. Section 09 says a feature's records go when the feature is deleted,
-but no section defines deleting a feature; this plan deletes a feature's records only when its
-directory is gone from the checked-out branch.
+a control is never the guard. A feature whose folders disappear through git keeps its records,
+hidden, until it returns or a new feature in the planner takes its name
+([section 02](../../product/planner-collaboration/section_02.md#deleting-a-feature)); nothing is
+deleted because a branch was switched.
 
 ## 2. Live collaboration (`PLAN-hosted-live-collaboration.md`)
 
