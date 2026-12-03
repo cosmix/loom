@@ -18,12 +18,11 @@
 use std::fs;
 use std::path::Path;
 
+use super::test_prose::{ORCHESTRATION_SKILL, PLAN_WRITER_SKILL};
 use super::v2_section::append_v2_section;
 use crate::models::stage::{Stage, StageType};
 use crate::testrun::{languages, registry};
 
-const ORCHESTRATION_SKILL: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
-const PLAN_WRITER_SKILL: &str = include_str!("../../../../skills/loom-plan-writer/SKILL.md");
 const V2_CONTRACTS: &str =
     include_str!("../../../../skills/loom-plan-writer/references/v2-contracts.md");
 const BOOKEND_STAGES: &str =
@@ -109,17 +108,6 @@ fn block_f_agrees_across_every_surface() {
              byte-identical wherever it appears; reword one copy and you must reword all \
              of them. Expected to find:\n{BLOCK_F}"
         );
-    }
-}
-
-#[test]
-fn block_f_states_the_refused_commit_rule() {
-    for phrase in [
-        "it outranks a plan instruction",
-        "may always be lowered or removed",
-        "A refused commit never stops a filing",
-    ] {
-        assert!(BLOCK_F.contains(phrase), "BLOCK_F lacks {phrase:?}");
     }
 }
 

@@ -1,5 +1,6 @@
 //! Codex implementer guidance for stage signals.
 
+use crate::codex::limits::{UNIT_DEADLINE_MS, WRAPPER_WAIT_MS};
 use crate::codex::{
     CodexLane, CODEX_FORWARD_SENTINEL, CODEX_IMPLEMENTER_EFFORT, CODEX_IMPLEMENTER_MODEL_LUNA,
     CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA,
@@ -114,7 +115,7 @@ fn push_codex_spawn_rules(content: &mut String) {
         "  \"--model {CODEX_IMPLEMENTER_MODEL_LUNA} --effort {CODEX_IMPLEMENTER_EFFORT} <task>\" only when the user or plan asks.\n",
         "  Give every logical Codex unit a stable unique id\n",
         "  matching `[A-Za-z0-9][A-Za-z0-9._-]{{0,63}}` and state `--unit-id <unit>` in the prompt. The forwarder\n",
-        "  (haiku, about 20,000 tokens per job) makes ONE foreground Bash call with timeout 1560000 ms and exact shape\n",
+        "  (haiku, about 20,000 tokens per job) makes ONE foreground Bash call with timeout {WRAPPER_WAIT_MS} ms and exact shape\n",
         "  `~/.claude/hooks/loom/codex-forward.sh task '<task>' --model <m> --effort <e> --write --unit-id <unit>`.\n",
         "  It passes the unit verbatim and never supplies `--invocation-id`; the guard injects it.\n",
     ),
@@ -122,13 +123,14 @@ fn push_codex_spawn_rules(content: &mut String) {
         CODEX_IMPLEMENTER_MODEL_SOL = CODEX_IMPLEMENTER_MODEL_SOL,
         CODEX_IMPLEMENTER_EFFORT = CODEX_IMPLEMENTER_EFFORT,
         CODEX_IMPLEMENTER_MODEL_LUNA = CODEX_IMPLEMENTER_MODEL_LUNA,
+        WRAPPER_WAIT_MS = WRAPPER_WAIT_MS,
     ));
-    content.push_str(concat!(
+    content.push_str(&format!(concat!(
         "- A codex job is ONE CONCERN: code, consumers and tests together in dependency order, in one brief.\n",
         "  It may span several files; two jobs never write one file. Size per file-sized change at high effort:\n",
         "  gpt-6.2-sol takes about 3 minutes and 50,000 tokens of context; gpt-6.1-terra about 1 minute and\n",
         "  20,000 tokens. Each job starts near 23,000 tokens. Budget twice the time at xhigh.\n",
-        "  Keep peak context at most about 250,000 tokens and finish well inside the 1500000 ms deadline:\n",
+        "  Keep peak context at most about 250,000 tokens and finish well inside the {UNIT_DEADLINE_MS} ms deadline:\n",
         "  about 4 to 6 file-sized changes on sol, about 12 on terra. The wrapper cancels at the deadline\n",
         "  and exits 124 timed_out. A timed-out job is NEVER re-forwarded as is: re-split against its partial\n",
         "  tree, giving each part its own id. A retry of the same logical job keeps the SAME unit id.\n",
@@ -136,6 +138,8 @@ fn push_codex_spawn_rules(content: &mut String) {
         "  squared. Four jobs of six changes cost about 1.8 times the Codex tokens of 24 single-change jobs.\n",
         "  Claude quota is scarcer: a haiku forwarder costs about 20,000 tokens per job plus orchestrator\n",
         "  turns, which can justify cohesive bundles. Never bundle unrelated concerns to reach a size.\n",
+    ),
+        UNIT_DEADLINE_MS = UNIT_DEADLINE_MS,
     ));
 }
 
@@ -164,10 +168,10 @@ fn push_codex_prompt_rules(content: &mut String) {
          once, each owning a DISJOINT file set, in the same file-ownership table as any sonnet\n\
          subagents in the wave.\n",
     );
-    content.push_str(concat!(
+    content.push_str(&format!(concat!(
         "- MIXED FAN-OUT: codex and Claude subagents may share a wave - file ownership keeps them\n",
         "  apart, enforced across lanes just as within one. FOREGROUND ONLY, and skip `--resume-last`:\n",
-        "  the wrapper waits at most 1500000 ms for one exact status snapshot, then cancels a still-running\n",
+        "  the wrapper waits at most {UNIT_DEADLINE_MS} ms for one exact status snapshot, then cancels a still-running\n",
         "  job and exits 124 with `\"outcome\":\"timed_out\"` - the unit was too large; re-split it. Start ONE\n",
         "  background `loom subagents watch`, naming one `--worker codex:<unit-id>` for each forwarded\n",
         "  unit and passing `--timeout 3600`; never use a model-driven status loop, a\n",
@@ -175,6 +179,8 @@ fn push_codex_prompt_rules(content: &mut String) {
         "  forwarder spawn with the SAME unit id; the guard mints a fresh invocation, so it cannot revive\n",
         "  the previous job. The watch binds those workers once, holds one lease for the parent session,\n",
         "  prints one initial record and one terminal record, then exits. Treat exits distinctly: 0 only\n",
+    ),
+        UNIT_DEADLINE_MS = UNIT_DEADLINE_MS,
     ));
     push_watch_exit_meanings(content);
     content.push_str(concat!(
@@ -210,7 +216,7 @@ fn push_codex_blast_radius_and_evidence(content: &mut String) {
          `git status --short` after each run - anything touched outside its files is yours to catch.\n",
     );
     push_codex_scope_bullet(content);
-    content.push_str(concat!(
+    content.push_str(&format!(concat!(
         "- ACCEPT A REPORT ONLY WITH EVIDENCE: the report is the forwarder's FINAL MESSAGE, and a\n",
         "  completed forward has wrapper-owned `LOOM-FORWARD-START` and `LOOM-FORWARD-END` markers, then\n",
         "  `--- LOOM-FORWARD-OUTPUT ---`, then a \"--- LOOM-CODEX-EVIDENCE ---\" trailer carrying `exit:`\n",
@@ -218,7 +224,7 @@ fn push_codex_blast_radius_and_evidence(content: &mut String) {
         "  then `record:`. Accept only when the named record has completed status with \"phase\":\"done\",\n",
         "  the trailer unit equals the unit you assigned, and its invocation matches that job's authorization.\n",
         "  A report with `state: timed_out` and an END marker carrying `\"outcome\":\"timed_out\"` means the\n",
-        "  wrapper cancelled the job at the 1500000 ms deadline: the unit was too large; re-split it. In\n",
+        "  wrapper cancelled the job at the {UNIT_DEADLINE_MS} ms deadline: the unit was too large; re-split it. In\n",
         "  `mode: direct (...)` (where the stage sandbox refuses nesting), `thread:` names one exact thread;\n",
         "  its START is printed when Codex reports the thread, its END only when the thread finishes.\n",
         "  A direct `state: unknown` (END outcome `unknown`, exit 125) is never success: retained ownership\n",
@@ -226,6 +232,8 @@ fn push_codex_blast_radius_and_evidence(content: &mut String) {
         "  `git status --short` and the unit's files show the tree has settled.\n",
         "  No matching markers, trailer, exact record, or exact thread leaves the forward state unresolved\n",
         "  for orchestrator review.\n",
+    ),
+        UNIT_DEADLINE_MS = UNIT_DEADLINE_MS,
     ));
     push_codex_verification_bullet(content);
 }
@@ -258,12 +266,13 @@ mod tests {
     use super::format_codex_implementers_section;
     use crate::codex::CodexLane;
     use crate::models::stage::{Implementer, Implementers};
+    use crate::orchestrator::signals::test_prose::collapse_whitespace;
 
     #[test]
     fn codex_doctrine_requires_exact_lifecycle_recovery() {
         let implementers = Implementers::new(vec![Implementer::Codex]);
         let rendered = format_codex_implementers_section(&implementers, &CodexLane::Legacy);
-        let collapsed = rendered.split_whitespace().collect::<Vec<_>>().join(" ");
+        let collapsed = collapse_whitespace(&rendered);
 
         assert!(collapsed.contains("[A-Za-z0-9][A-Za-z0-9._-]{0,63}"));
         assert!(collapsed.contains("--write --unit-id <unit>"));

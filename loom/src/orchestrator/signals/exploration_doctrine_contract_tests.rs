@@ -18,10 +18,9 @@ use crate::codex::CodexLane;
 use crate::models::stage::{Implementer, Implementers};
 
 use super::format::format_codex_implementers_section;
+use super::test_prose::{ORCHESTRATION_SKILL, PLAN_WRITER_SKILL};
 
 const BLOCKS_SOURCE: &str = include_str!("tests_doctrine_blocks.rs");
-const ORCHESTRATION: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
-const PLAN_WRITER: &str = include_str!("../../../../skills/loom-plan-writer/SKILL.md");
 const CODEX_REFERENCE: &str =
     include_str!("../../../../skills/loom-plan-writer/references/codex-implementers.md");
 
@@ -106,8 +105,8 @@ fn codex_may_take_bounded_exploration_and_debugging_stays_with_claude() {
     // (name, text, enumerates Claude's full reserved list, names the navigation kit)
     let surfaces = [
         ("BLOCK_B", block_b(), true, false),
-        ("orchestration SKILL.md", ORCHESTRATION, true, false),
-        ("plan-writer SKILL.md", PLAN_WRITER, false, false),
+        ("orchestration SKILL.md", ORCHESTRATION_SKILL, true, false),
+        ("plan-writer SKILL.md", PLAN_WRITER_SKILL, false, false),
         ("codex-implementers.md", CODEX_REFERENCE, true, true),
         ("native signal", native.as_str(), true, true),
         ("legacy signal", legacy.as_str(), true, true),

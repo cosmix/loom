@@ -4,13 +4,12 @@
 //! doctrine names the sol tier beside terra and luna.
 
 use super::format::format_codex_implementers_section;
+use super::test_prose::{collapse_whitespace, CODE_REVIEWER_AGENT, ORCHESTRATION_SKILL};
 use crate::codex::{CodexLane, CODEX_IMPLEMENTER_EFFORT, CODEX_IMPLEMENTER_MODEL_SOL};
 use crate::models::stage::{Implementer, Implementers};
 
 const SENIOR_ENGINEER_AGENT: &str =
     include_str!("../../../../agents/loom-senior-software-engineer.md");
-const ORCHESTRATION_SKILL: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
-const CODE_REVIEWER_AGENT: &str = include_str!("../../../../agents/loom-code-reviewer.md");
 const CODE_REVIEW_SKILL: &str = include_str!("../../../../skills/loom-code-review/SKILL.md");
 
 /// The lines between the first two `---` lines of a markdown file.
@@ -18,11 +17,6 @@ fn frontmatter_lines(text: &str) -> Vec<&str> {
     let mut lines = text.lines().skip_while(|line| line.trim() != "---");
     assert!(lines.next().is_some(), "file has no opening --- line");
     lines.take_while(|line| line.trim() != "---").collect()
-}
-
-/// Every run of whitespace collapsed to one space, so hard wraps do not matter.
-fn collapse_whitespace(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The text from the `## <heading>` line up to the next `## ` heading.

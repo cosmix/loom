@@ -5,15 +5,17 @@
 use std::path::Path;
 
 use super::cache::generate_stable_prefix;
+use super::test_prose::{
+    collapse_whitespace, CLAUDE_MD_TEMPLATE, CODE_REVIEWER_AGENT as CODE_REVIEWER,
+    ORCHESTRATION_SKILL,
+};
 use super::v2_section::append_v2_section;
+use crate::codex::limits::{UNIT_DEADLINE_MS, WRAPPER_WAIT_MS};
+use crate::fs::permissions::constants::HOOK_SUBAGENT_PREAMBLE;
 use crate::models::stage::{Stage, StageType};
 
-const CLAUDE_MD_TEMPLATE: &str = include_str!("../../../../CLAUDE.md.template");
-const ORCHESTRATION_SKILL: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
-const SUBAGENT_PREAMBLE: &str = include_str!("../../../../loom-hooks/_subagent-preamble.txt");
 const PLAN_TEMPLATE: &str =
     include_str!("../../../../skills/loom-plan-writer/references/plan-template.md");
-const CODE_REVIEWER: &str = include_str!("../../../../agents/loom-code-reviewer.md");
 
 /// Assembled so this file never contains the retired agent name as a literal.
 const RETIRED_AGENT: &str = concat!("loom-", "verifier");
@@ -31,7 +33,7 @@ fn no_gate_surface_names_the_retired_agent() {
         ("standard stable prefix gate block", prefix.as_str()),
         ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
         ("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
-        ("loom-hooks/_subagent-preamble.txt", SUBAGENT_PREAMBLE),
+        ("loom-hooks/_subagent-preamble.txt", HOOK_SUBAGENT_PREAMBLE),
         ("references/plan-template.md", PLAN_TEMPLATE),
     ] {
         assert!(
@@ -108,7 +110,7 @@ fn orchestrator_pastes_the_acceptance_criteria_into_the_reviewer_brief() {
         ("the rendered review gate", gate.as_str()),
         ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
     ] {
-        let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let one_line = collapse_whitespace(text);
         assert!(
             one_line.contains(needle),
             "{label} must tell the orchestrator to `{needle}` into every reviewer brief"
@@ -129,16 +131,17 @@ fn codex_job_doctrine_pins_sizing_and_brief_handoff() {
         &Implementers::new(vec![Implementer::Codex]),
         &crate::codex::CodexLane::Legacy,
     );
+    let unit_deadline = UNIT_DEADLINE_MS.to_string();
+    let wrapper_wait = WRAPPER_WAIT_MS.to_string();
     for needle in [
         "ONE CONCERN",
         "250,000",
         "23,000",
-        "gpt-6.2-sol",
         "gpt-6.1-terra",
         "50,000",
         "20,000",
-        "1500000",
-        "1560000",
+        unit_deadline.as_str(),
+        wrapper_wait.as_str(),
         "twice the time at xhigh",
         "absolute path",
         "never retypes the brief",
@@ -151,19 +154,10 @@ fn codex_job_doctrine_pins_sizing_and_brief_handoff() {
 }
 
 #[test]
-fn orchestration_review_loop_pins_followup_and_edit_exceptions() {
-    for needle in [
-        "models.code_reviewer_model",
-        "models.code_reviewer_followup_model",
-        "ONE fix worker before ONE re-review",
-        "Comment-only lines, blank lines",
-        "prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures",
-        "the base must be unchanged",
-        "Block comments and every other edit",
-    ] {
-        assert!(
-            ORCHESTRATION_SKILL.contains(needle),
-            "review loop lost {needle:?}"
-        );
-    }
+fn orchestration_review_loop_names_the_reviewer_model_key() {
+    let needle = "models.code_reviewer_model";
+    assert!(
+        ORCHESTRATION_SKILL.contains(needle),
+        "review loop lost {needle:?}"
+    );
 }

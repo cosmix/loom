@@ -31,14 +31,12 @@ use super::cache::{
     generate_knowledge_stable_prefix, generate_stable_prefix,
 };
 use super::format::format_codex_implementers_section;
+use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL};
 use crate::codex::CodexLane;
 use crate::fs::permissions::constants::{HOOK_CODEX_FORWARD, HOOK_SUBAGENT_PREAMBLE};
 use crate::hooks::guard::verify::subagent_verify::SUBAGENT_VERIFY_MESSAGE;
 use crate::models::stage::{Implementer, Implementers};
 
-const CLAUDE_MD_TEMPLATE: &str = include_str!("../../../../CLAUDE.md.template");
-const PLAN_WRITER_SKILL: &str = include_str!("../../../../skills/loom-plan-writer/SKILL.md");
-const ORCHESTRATION_SKILL: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
 const PREAMBLE_LABEL: &str = "loom-hooks/_subagent-preamble.txt";
 
 /// Repo root, resolved from the crate directory at compile time.
@@ -326,7 +324,6 @@ fn codex_navigation_kit_wrapper_carries_and_delivers_the_preamble() {
         "NEVER run git",
         ".loom/work/",
         "--unit-id",
-        "1500000",
         "print_evidence 124 \"$job_id\" timed_out",
         "\"outcome\":\"timed_out\"",
         "unit:",

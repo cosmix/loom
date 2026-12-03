@@ -43,6 +43,9 @@ mod handoffs_contract_tests;
 mod native_doctrine_contract_tests;
 
 #[cfg(test)]
+mod test_prose;
+
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 #[path = "tests_model_budget.rs"]

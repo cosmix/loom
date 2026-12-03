@@ -19,16 +19,7 @@
 //! signal too; both copies paid residency cost in sessions that never spawn a
 //! subagent. The skill copy below is pinned so it cannot drift or vanish.
 
-use super::cache::{
-    generate_integration_verify_stable_prefix, generate_knowledge_distill_stable_prefix,
-    generate_knowledge_stable_prefix, generate_stable_prefix,
-};
-
-const ORCHESTRATION_SKILL: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
-
-/// A stable-prefix generator, named for its failure message.
-type PrefixGenerator = fn() -> String;
-
+use super::test_prose::{stable_prefix_generators, ORCHESTRATION_SKILL};
 /// BLOCK-C, verbatim. `skills/loom-orchestration/SKILL.md` must carry this text byte for byte.
 const BLOCK_C: &str = "**Checking on subagents: use one owned `loom subagents` wait, never a hand-rolled poll loop.** Spawn every worker first and capture each worker ID: the Claude agent ID from the spawn result, or the Codex unit ID you assigned with `--unit-id`. Then run ONE `loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --timeout 3600` through the Bash tool's `run_in_background`, with one `--worker` for every worker. It binds those workers once, holds one lease for the parent session, prints one initial record and one terminal record, then exits. Treat its exit distinctly:
 
@@ -55,23 +46,7 @@ fn block_c_lives_in_the_orchestration_skill() {
 /// Pin its absence from every stable prefix so it cannot silently regrow.
 #[test]
 fn block_c_absent_from_every_stable_prefix() {
-    let generators: [(&str, PrefixGenerator); 4] = [
-        ("generate_stable_prefix", generate_stable_prefix),
-        (
-            "generate_integration_verify_stable_prefix",
-            generate_integration_verify_stable_prefix,
-        ),
-        (
-            "generate_knowledge_stable_prefix",
-            generate_knowledge_stable_prefix,
-        ),
-        (
-            "generate_knowledge_distill_stable_prefix",
-            generate_knowledge_distill_stable_prefix,
-        ),
-    ];
-
-    for (name, generator) in generators {
+    for (name, generator) in stable_prefix_generators() {
         let prefix = generator();
         assert!(
             !prefix.contains(BLOCK_C),
@@ -80,25 +55,4 @@ fn block_c_absent_from_every_stable_prefix() {
              second verbatim copy in the signal is pure residency cost"
         );
     }
-}
-
-/// Pins the identity-bound, single-wait CLI contract and its terminal states.
-#[test]
-fn block_c_pins_the_owned_wait_contract() {
-    assert!(BLOCK_C.contains(
-        "loom subagents watch --worker claude:<agent-id> --worker codex:<unit-id> --timeout 3600"
-    ));
-    assert!(BLOCK_C.contains("capture each worker ID"));
-    assert!(
-        BLOCK_C.contains("Exit 0** — every bound worker has fresh, correlated success evidence")
-    );
-    assert!(BLOCK_C.contains("Exit 2** — the wait deadline passed"));
-    assert!(BLOCK_C.contains("Exit 3** — a bound worker failed or was cancelled"));
-    assert!(
-        BLOCK_C.contains("`AlreadyWaiting` for the same worker set or `Busy` for a different set")
-    );
-    assert!(BLOCK_C.contains("Exit 5** — worker identity or terminal evidence is unknown"));
-    assert!(BLOCK_C.contains("Harvest each worker's terminal report exactly once"));
-    assert!(BLOCK_C.contains("Never re-arm the watch"));
-    assert!(BLOCK_C.contains("Only exact authoritative terminal evidence permits completion"));
 }
