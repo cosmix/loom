@@ -1,6 +1,6 @@
 # Planner Collaboration — Metaplan
 
-Settled: 976db0c02cf4
+Settled: 880481e57b33
 
 This metaplan cuts the [planner-collaboration vision](../../product/planner-collaboration/index.md)
 into loom plans. The goal is a hosted mode of `loom plan`: teammates on their own machines sign in
@@ -106,9 +106,12 @@ JSON files, and has no database and no CRDT library.
   than one socket per document; the cap of 48 live connections rises to fit 20 people with
   several tabs each. The server stays on its thread-per-connection model: `yrs` is synchronous,
   and 20 people per feature do not need an async runtime.
-- **No schema migrations.** The SQLite schema is created whole on first start; while loom is under
-  active development a schema change means a fresh records database, as the project's
-  `CLAUDE.md` requires.
+- **No schema migrations; a schema change resets only its part.** Each module's tables are one
+  part of the SQLite schema. While loom is under active development there is no migration code,
+  as the project's `CLAUDE.md` requires: a part whose schema changes is created afresh and every
+  other part keeps its rows, after a copy of the whole database is saved beside it. Memberships
+  are their own part, so an upgrade that changes chats or reviews never locks people out of their
+  features. (Decided with the user.)
 
 ## Plan map
 
@@ -143,9 +146,11 @@ Delivers hosted mode, identity, per-feature roles and operating the process. Its
 - **Mode and configuration.** `loom plan --hosted` with `--public-url`, `--provider`,
   `--trusted-proxy` and `--sign-out-url`; every hosted setting as a `plan.*` key in loom's
   configuration through `loom config`, with section 01's defaults; one up-front check of flags and
-  file together that stops the planner with one line per problem; solo mode loses its Share
-  control; planner settings show read-only, "Set by your operator", in hosted mode, and the web
-  fetch policy and its hosts are operator-only.
+  file together that stops the planner with one line per problem; `loom config` reads and writes
+  either configuration file from its command line as well as its editor; solo mode loses its
+  Share control; the web fetch policy and its hosts move into loom's configuration in both modes,
+  so no operator-controlled setting lives anywhere else; planner settings show read-only, "Set by
+  your operator", in hosted mode, and the web fetch policy and its hosts are operator-only.
 - **Identity.** The signed-assertion mode (JWT verification against the operator's key source,
   issued for the request's address) and the trusted-header mode (with `--trusted-proxy` and its
   warning), with the four named provider kinds' standard field names; forwarded scheme and host,
@@ -185,8 +190,9 @@ Implements [section 01](../../product/planner-collaboration/section_01.md) and
 [section 02](../../product/planner-collaboration/section_02.md) in full, and the operating parts of
 [section 09](../../product/planner-collaboration/section_09.md); section 09's Claude sessions and
 commits belong to plan 3, and its restart rules for live text and chats are completed by plans 2
-and 3. The first stage builds the mode switch, identity and records store; membership, operation
-and the harness then run in parallel.
+and 3. The first stage builds the mode switch, identity, the records store and the harness kit
+with its sign-in and open-planner journeys; membership and operation then run in parallel, each
+adding its own journeys to the kit.
 
 Depends on nothing in this feature. Plans 2 and 3 depend on its identity on every request, its
 records store, its role check and its harness. The SIGTERM step that writes pending text has
