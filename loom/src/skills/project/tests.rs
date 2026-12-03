@@ -90,6 +90,29 @@ fn directory_and_glob_assignments_include_descendant_packages() {
 }
 
 #[test]
+fn file_only_scope_selects_the_table_skill() {
+    let repo = TempDir::new().unwrap();
+    let profile = ProjectProfile {
+        root: repo.path().to_path_buf(),
+        types: Vec::new(),
+        packages: Vec::new(),
+        truncated: false,
+    };
+    for (file, kind) in [
+        ("src/Main.kt", "kotlin"),
+        ("src/App.scala", "scala"),
+        ("Sources/App.swift", "swift"),
+        ("lib/app.ex", "elixir"),
+        ("lib/main.dart", "dart"),
+        ("src/**/*.rs", "rust"),
+    ] {
+        let selected = profile.for_files(&[file.into()]);
+        assert_eq!(selected.len(), 1, "{file}");
+        assert_eq!(selected[0].kind, kind, "{file}");
+    }
+}
+
+#[test]
 fn plain_javascript_is_not_misclassified_as_typescript() {
     let repo = TempDir::new().unwrap();
     write(

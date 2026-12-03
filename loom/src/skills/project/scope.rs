@@ -25,13 +25,10 @@ pub(super) fn for_files(profile: &ProjectProfile, files: &[String]) -> Vec<Proje
                 selected.insert(kind.clone());
             }
         }
-        for language in crate::language::detect_languages_from_files(std::slice::from_ref(file)) {
-            if !selected
-                .iter()
-                .any(|kind| kind.kind == language.skill_name())
-            {
+        if let Some(skill) = crate::language::skill_for_path(file) {
+            if !selected.iter().any(|kind| kind.kind == skill) {
                 selected.insert(ProjectType {
-                    kind: language.skill_name().to_string(),
+                    kind: skill.to_string(),
                     path: prefix.parent().unwrap_or(Path::new("")).to_path_buf(),
                 });
             }
