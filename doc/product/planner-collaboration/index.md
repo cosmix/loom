@@ -1,6 +1,6 @@
 # Planner Collaboration — Product Vision
 
-Settled: 61b09123e44d
+Settled: c4faaa1edd26
 
 Teammates on their own machines plan a feature together in one hosted planner: they see each other,
 edit the same documents at once, talk to each other and to Claude in shared chats, and review and
@@ -132,7 +132,9 @@ A person's role is per feature: the same person can own one feature and only vie
   feature exists, except that a loom upgrade that changes how one kind of record is kept starts
   that kind afresh ([section 09](section_09.md#records-and-retention)).
 - **Security**: in hosted mode every request carries an identity the sign-in provider vouches
-  for; nobody can act as someone else or reach a feature they do not belong to.
+  for; nobody can act as someone else or reach a feature they do not belong to through the
+  planner's screens or addresses. Membership is not a confidentiality boundary: a chat's Claude
+  can read and quote every feature in the repository ([section 09](section_09.md#claude-sessions)).
 
 ## Success measures
 
@@ -179,6 +181,9 @@ number from the first cell of each row (`01` maps to `section_01.md`).
   all equal, and always keeps at least one. Owners settle documents,
   write documents and invite people. Editors edit documents and address Claude. Commenters read,
   chat with people and comment. Viewers read. People see only the features they belong to.
+  Membership shapes what the planner shows and lets people do; it does not keep a feature
+  secret, since a chat's Claude reads the whole repository
+  ([section 09](section_09.md#claude-sessions)).
 - **Several people and Claude edit one document at once (03, 04, 07).** Nobody holds a document.
   Each person's edits show live with their cursor and colour; Claude's edits arrive in the same view
   as another participant's. This replaces the authoring holder for hosted mode.
