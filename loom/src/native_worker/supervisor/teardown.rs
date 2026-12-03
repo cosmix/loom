@@ -4,7 +4,11 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+#[cfg(target_os = "macos")]
+use crate::native_worker::boundary::kill_mac;
 use crate::native_worker::boundary::{private_root, verify_quiescent, Quiescence, SpawnedBoundary};
+#[cfg(target_os = "macos")]
+use crate::native_worker::model::MacIdentity;
 use crate::native_worker::model::{BoundaryIdentity, NativeEvent, Outcome, EOF_GRACE_SECS};
 use crate::native_worker::store::EventLog;
 use crate::process::OwnedProcess;
@@ -27,7 +31,7 @@ pub(super) fn retire_recorded(
 ) -> Quiescence {
     #[cfg(target_os = "macos")]
     if let Some(mac) = &identity.mac {
-        return super::teardown_mac::retire_mac(process, mac);
+        return retire_mac(process, mac);
     }
     stop_process(process);
     verify_quiescent(identity)
@@ -97,7 +101,7 @@ fn stop_unrecorded(mut boundary: SpawnedBoundary) -> Quiescence {
             stop_process(&mut boundary.process);
             return Quiescence::Unverified("the macOS boundary reported no identity".into());
         };
-        super::teardown_mac::retire_mac(&mut boundary.process, &mac)
+        retire_mac(&mut boundary.process, &mac)
     }
     #[cfg(not(target_os = "macos"))]
     stop_process(&mut boundary.process);
@@ -188,6 +192,20 @@ pub(super) fn settle_exit(
             ExitCode::from(1)
         }
     }
+}
+
+/// A grace of `EOF_GRACE_SECS` for the leader to exit, without reaping it;
+/// then `kill_mac`, while the unreaped leader still pins the session and group
+/// number; then the leader is retired and reaped. The private invocation root
+/// goes only after `Released`; on `Unverified` it stays with the record.
+#[cfg(target_os = "macos")]
+pub(super) fn retire_mac(process: &mut OwnedProcess, mac: &MacIdentity) -> Quiescence {
+    // Never reaped here: reaping would free its pid, and with it the group
+    // number `kill_mac` signals. A wait error leaves the grace to `kill_mac`.
+    let _ = process.wait_unreaped(Duration::from_secs(EOF_GRACE_SECS));
+    let quiescence = kill_mac(mac);
+    process.retire();
+    private_root::reclaim(Some(mac), quiescence).unwrap_or_else(Quiescence::Unverified)
 }
 
 #[cfg(all(test, target_os = "linux"))]

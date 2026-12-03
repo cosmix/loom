@@ -6,7 +6,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::types::StageStatus;
+use super::StageStatus;
 use crate::models::session::SessionType;
 
 /// Most spans a stage keeps. The last slot is the overflow [`Phase::Waiting`] span.

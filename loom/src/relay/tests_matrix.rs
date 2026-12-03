@@ -1,7 +1,7 @@
 //! Tests for the per-writer matrix.
 //!
-//! Relocated out of `matrix.rs` to keep that file under the maintainability
-//! line-count baseline; see `loom/maintainability-baseline.txt`.
+//! Kept apart from `matrix.rs` so that file stays under the 400-line
+//! maintainability limit.
 
 use super::*;
 

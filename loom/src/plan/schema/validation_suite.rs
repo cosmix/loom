@@ -1,10 +1,9 @@
 //! Detects an unfiltered run of any test runner loom has an adapter for and
 //! warns when it appears outside the integration-verify stage, and warns in
 //! integration-verify when a filtered run repeats work a full-suite criterion
-//! already does. Split out of `validation.rs` (same reason as
-//! `structural_checks.rs`): a standard stage's acceptance should prove the
-//! code that stage wrote, not re-run the whole suite - the unfiltered run
-//! belongs to integration-verify alone, per `skills/loom-plan-writer/SKILL.md`
+//! already does. A standard stage's acceptance should prove the code that
+//! stage wrote, not re-run the whole suite - the unfiltered run belongs to
+//! integration-verify alone, per `skills/loom-plan-writer/SKILL.md`
 //! ("The full suite runs once, in integration-verify").
 
 use std::path::Path;
@@ -251,10 +250,7 @@ fn subsumes(full: &Run, filtered: &Run) -> bool {
 /// full-suite criterion of the same runner already covers.
 ///
 /// Called from `warn_ungrantable_acceptance`'s last statement (in
-/// `validation.rs`), not directly from `validate_structural_preflight` -
-/// that function is pinned at its recorded line count in
-/// `maintainability-baseline.txt`, and routing through an existing call
-/// keeps it from growing.
+/// `validation/preflight_stage.rs`).
 pub(super) fn warn_full_suite_outside_integration_verify(
     stage: &StageDefinition,
     resolved_type: StageType,

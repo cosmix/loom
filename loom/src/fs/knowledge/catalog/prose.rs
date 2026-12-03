@@ -40,17 +40,10 @@ use crate::context::schema::LifecycleState;
 use crate::context::source_graph::MAX_EXTRACTED_FILE_BYTES;
 use crate::fs::knowledge::chunker::{chunk_file, KnowledgeChunk};
 use crate::fs::safe_fs::{open_safely, safe_open_dirfd};
-use crate::fs::safe_read::read_bounded_at;
+use crate::fs::safe_read::{list_dir_no_follow, read_bounded_at, EntryKind};
 use crate::fs::work_dir::WorkDir;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
-
-#[path = "prose_walk.rs"]
-mod walk;
-
-#[cfg(test)]
-#[path = "tests_prose_safety.rs"]
-mod tests_safety;
 
 /// Prefix on every prose chunk id, and on every prose entry in
 /// `tree_revision`'s fingerprint list. See the module doc for why this must
@@ -180,7 +173,7 @@ impl ProseSources {
         let mut collected = Vec::new();
         let knowledge_relative = self.knowledge_root.strip_prefix(&self.project_root).ok();
         for root in &self.roots {
-            walk::collect_prose_files(&self.project_fd, root, knowledge_relative, &mut collected);
+            collect_prose_files(&self.project_fd, root, knowledge_relative, &mut collected);
         }
         collected.sort();
         collected.dedup();
@@ -291,3 +284,56 @@ pub(crate) fn prose_lifecycle(
     }
     Some(LifecycleState::Active)
 }
+
+/// Collect project-relative markdown paths beneath an already validated root.
+/// Every directory is reopened from the project descriptor, so a replacement
+/// symlink cannot redirect traversal outside the project.
+fn collect_prose_files(
+    project_fd: &OwnedFd,
+    dir: &Path,
+    knowledge_relative: Option<&Path>,
+    out: &mut Vec<PathBuf>,
+) {
+    // Curated knowledge already has its own catalog identity and path base.
+    if knowledge_relative.is_some_and(|knowledge| dir.starts_with(knowledge)) {
+        return;
+    }
+    let entries = match list_dir_no_follow(project_fd, dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::debug!(dir = %dir.display(), %error, "skipping unreadable prose directory");
+            return;
+        }
+    };
+    for (name, kind) in entries {
+        let display_name = name.to_string_lossy();
+        if display_name.starts_with('.') {
+            continue;
+        }
+        let relative = dir.join(&name);
+        match kind {
+            EntryKind::Directory => {
+                collect_prose_files(project_fd, &relative, knowledge_relative, out);
+            }
+            EntryKind::File if display_name.ends_with(".md") => {
+                if prose_lifecycle(&relative, None).is_some() {
+                    out.push(normalize_relative(&relative));
+                }
+            }
+            EntryKind::File | EntryKind::Symlink | EntryKind::Special => {}
+        }
+    }
+}
+
+fn normalize_relative(relative: &Path) -> PathBuf {
+    relative
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+        .into()
+}
+
+#[cfg(test)]
+#[path = "tests_prose_safety.rs"]
+mod tests_safety;

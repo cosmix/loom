@@ -7,7 +7,9 @@ use crate::models::session::Session;
 use crate::models::stage::Stage;
 use crate::models::worktree::Worktree;
 use crate::orchestrator::busy::{self, BusyOp};
-use crate::orchestrator::signals::{generate_contract_signal, generate_signal_with_skills};
+use crate::orchestrator::signals::{
+    generate_contract_signal, generate_signal_with_skills, SignalInputs,
+};
 use crate::orchestrator::tick::Phase;
 
 use super::stage_executor::get_dependency_status;
@@ -59,17 +61,17 @@ impl Orchestrator {
                 let deps = get_dependency_status(stage, &self.graph);
                 let handoff_file =
                     self.continuation_handoff_or_block(&stage.id, outgoing, &session.id)?;
-                generate_signal_with_skills(
+                generate_signal_with_skills(&SignalInputs {
                     session,
                     stage,
                     worktree,
-                    &deps,
-                    handoff_file.as_deref(),
-                    None, // git_history will be extracted from worktree in future enhancement
-                    &self.config.work_dir,
-                    self.skill_index.as_ref(),
-                    &self.detected_languages,
-                )
+                    dependencies_status: &deps,
+                    handoff_file: handoff_file.as_deref(),
+                    git_history: None,
+                    work_dir: &self.config.work_dir,
+                    skill_index: self.skill_index.as_ref(),
+                    detected_languages: &self.detected_languages,
+                })
             }
         };
         match generated {

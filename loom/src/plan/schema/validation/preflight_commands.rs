@@ -1,7 +1,8 @@
-//! Build-tool diagnostics for individual shell invocations.
+//! Repository path warnings for acceptance commands and stage files.
 
 use std::path::{Path, PathBuf};
 
+use super::super::types::StageDefinition;
 use super::v2_lints::visit_argvs;
 use crate::parser::shell_lex::Word;
 
@@ -49,7 +50,7 @@ fn config_path(argv: &[&Word], tool: &str, config: &str, cwd: &Path) -> PathBuf 
     selected.unwrap_or_else(|| cwd.join(config))
 }
 
-pub(super) fn warn(stage: &str, command: &str, cwd: &Path, warnings: &mut Vec<String>) {
+fn warn(stage: &str, command: &str, cwd: &Path, warnings: &mut Vec<String>) {
     visit_argvs(command, 0, &mut |argv| {
         let executable = argv[0];
         if argv.iter().any(|word| word.expands) {
@@ -68,6 +69,69 @@ pub(super) fn warn(stage: &str, command: &str, cwd: &Path, warnings: &mut Vec<St
     });
 }
 
-pub(super) fn has_working_dir_prefix(path: &str, working_dir: &str) -> bool {
+fn has_working_dir_prefix(path: &str, working_dir: &str) -> bool {
     Path::new(path).starts_with(Path::new(working_dir))
+}
+
+pub(super) fn warn_repo_paths(stage: &StageDefinition, root: &Path, warnings: &mut Vec<String>) {
+    let has_working_dir = !stage.working_dir.is_empty() && stage.working_dir != ".";
+    let working_dir = if has_working_dir {
+        root.join(&stage.working_dir)
+    } else {
+        root.to_path_buf()
+    };
+
+    for criterion in &stage.acceptance {
+        warn(&stage.id, criterion.command(), &working_dir, warnings);
+    }
+
+    if has_working_dir {
+        warn_prefixed_artifacts(stage, warnings);
+        warn_prefixed_wiring_sources(stage, warnings);
+        warn_prefixed_regression_file(stage, warnings);
+    }
+}
+
+fn warn_prefixed_artifacts(stage: &StageDefinition, warnings: &mut Vec<String>) {
+    for (idx, artifact) in stage.artifacts.iter().enumerate() {
+        if has_working_dir_prefix(artifact, &stage.working_dir) {
+            warnings.push(format!(
+                "Stage '{}': Artifact #{} '{}' may have redundant working_dir prefix '{}'. \
+                 Artifact paths are relative to working_dir.",
+                stage.id,
+                idx + 1,
+                artifact,
+                stage.working_dir
+            ));
+        }
+    }
+}
+
+fn warn_prefixed_wiring_sources(stage: &StageDefinition, warnings: &mut Vec<String>) {
+    for (idx, wiring) in stage.wiring.iter().enumerate() {
+        if has_working_dir_prefix(&wiring.source, &stage.working_dir) {
+            warnings.push(format!(
+                "Stage '{}': Wiring #{} source '{}' may have redundant working_dir prefix '{}'. \
+                 Wiring paths are relative to working_dir.",
+                stage.id,
+                idx + 1,
+                wiring.source,
+                stage.working_dir
+            ));
+        }
+    }
+}
+
+fn warn_prefixed_regression_file(stage: &StageDefinition, warnings: &mut Vec<String>) {
+    if let Some(ref rt) = stage.regression_test {
+        if has_working_dir_prefix(&rt.file, &stage.working_dir) {
+            warnings.push(format!(
+                "Stage '{}': regression_test.file '{}' may have redundant working_dir prefix '{}'. \
+                 Regression test paths are relative to working_dir.",
+                stage.id,
+                rt.file,
+                stage.working_dir
+            ));
+        }
+    }
 }

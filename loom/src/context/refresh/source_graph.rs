@@ -163,28 +163,28 @@ fn reconcile_scope(
     let enumerate_ms = elapsed_ms(enumerate_started);
     let (previous, base) = resolve_scope_layers(&scope, graph_store, project_root, &tree.head)?;
     let revision = scope_revision(&scope, tree);
-    let mut built = build_layer(
+    let extractors = extract::registry();
+    let ctx = layer::FileContext {
         project_root,
-        &scope,
-        &enumeration,
+        scope: &scope,
         tree,
-        revision.clone(),
-        previous.as_ref(),
-        base.as_ref(),
-        &extract::registry(),
-    );
+        enumeration: &enumeration,
+        previous: previous.as_ref(),
+        base: base.as_ref(),
+        extractors: &extractors,
+    };
+    let mut built = build_layer(&ctx, revision.clone());
     built.counters.enumerate_ms = enumerate_ms;
 
-    persist_and_stamp(
+    let target = PersistTarget {
         store,
         graph_store,
-        &scope,
-        previous.as_ref(),
-        base.as_ref(),
-        built,
-        revision,
+        scope: &scope,
+        previous: previous.as_ref(),
+        base: base.as_ref(),
         write,
-    )
+    };
+    persist_and_stamp(target, built, revision)
 }
 
 fn scope_revision(scope: &SourceGraphScope, tree: &WorkingTree) -> String {
@@ -194,24 +194,33 @@ fn scope_revision(scope: &SourceGraphScope, tree: &WorkingTree) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+struct PersistTarget<'a> {
+    store: &'a ContextStore,
+    graph_store: &'a GraphStore,
+    scope: &'a SourceGraphScope,
+    previous: Option<&'a GraphLayer>,
+    base: Option<&'a GraphLayer>,
+    write: BaseWrite,
+}
+
 fn persist_and_stamp(
-    store: &ContextStore,
-    graph_store: &GraphStore,
-    scope: &SourceGraphScope,
-    previous: Option<&GraphLayer>,
-    base: Option<&GraphLayer>,
+    target: PersistTarget<'_>,
     mut built: layer::LayerBuild,
     revision: String,
-    write: BaseWrite,
 ) -> Result<SourceGraphOutcome> {
     let (nodes, edges) = (built.layer.nodes().count(), built.layer.edges().count());
 
     let persist_started = Instant::now();
-    built.counters.bytes_serialized =
-        persist_layer(graph_store, scope, &built.layer, previous, base, write)?;
+    built.counters.bytes_serialized = persist_layer(
+        target.graph_store,
+        target.scope,
+        &built.layer,
+        target.previous,
+        target.base,
+        target.write,
+    )?;
     built.counters.persist_ms = elapsed_ms(persist_started);
-    let (freshness, state_persisted) = persist_semantic_freshness(store, revision)?;
+    let (freshness, state_persisted) = persist_semantic_freshness(target.store, revision)?;
 
     Ok(SourceGraphOutcome {
         nodes,

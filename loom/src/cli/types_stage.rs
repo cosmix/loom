@@ -7,21 +7,15 @@ use clap::Subcommand;
 mod amend;
 #[path = "types_stage_complete.rs"]
 mod complete;
-#[path = "types_stage_contracts.rs"]
-mod contracts;
 #[path = "types_stage_disputes.rs"]
 mod disputes;
-#[path = "types_stage_review.rs"]
-mod review;
 
 pub use amend::AmendArgs;
 pub use complete::{AdminProofArgs, CompleteArgs};
-pub use contracts::ContractsCommands;
 pub use disputes::{
     CriteriaDispute, DisputeContractArgs, DisputeCriteriaArgs, DisputeFindingsArgs,
     DisputeIntegrityArgs,
 };
-pub use review::ReviewCommands;
 
 #[derive(Subcommand)]
 pub enum StageCommands {
@@ -305,5 +299,77 @@ pub enum OutputCommands {
         /// Output key to remove
         #[arg(value_parser = clap_id_validator)]
         key: String,
+    },
+}
+
+/// `loom stage contracts` subcommands: the contract phase's freeze and the
+/// frozen record it leaves behind.
+#[derive(Subcommand)]
+pub enum ContractsCommands {
+    /// Run every contract test, confirm each one fails, and ask the daemon to
+    /// freeze the contract files. The contract session's last step.
+    Freeze {
+        /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
+        #[arg(value_parser = clap_id_validator)]
+        stage_id: String,
+
+        /// Name the test of one contract: `<contract-id>=<test identifier>`.
+        /// Repeat for every contract whose plan entry has no `test` hint. A
+        /// later freeze keeps the flags it does not repeat.
+        #[arg(long = "test", value_name = "ID=TEST")]
+        test: Vec<String>,
+
+        /// Name the runner adapter of one contract whose plan entry sets no
+        /// `runner`: `<contract-id>=<adapter>`. Repeatable; a later freeze
+        /// keeps the flags it does not repeat.
+        #[arg(long, value_name = "ID=ADAPTER")]
+        runner: Vec<String>,
+
+        /// Name the run directory of one contract whose plan entry sets no
+        /// `cwd`: `<contract-id>=<dir>`. Repeatable; a later freeze keeps the
+        /// flags it does not repeat.
+        #[arg(long, value_name = "ID=DIR")]
+        cwd: Vec<String>,
+    },
+
+    /// Print the freeze record: contracts with their outcomes, frozen files
+    /// with their hashes, and where the frozen copies are kept
+    Show {
+        /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
+        #[arg(value_parser = clap_id_validator)]
+        stage_id: String,
+    },
+
+    /// Copy frozen contract files back into the stage worktree
+    Restore {
+        /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
+        #[arg(value_parser = clap_id_validator)]
+        stage_id: String,
+
+        /// Restore only this contract's test file
+        #[arg(long, value_parser = clap_id_validator)]
+        contract: Option<String>,
+    },
+}
+
+/// `loom stage review` subcommands: a stage's recorded code reviews
+/// (DESIGN D12) and its test-integrity events (DESIGN D13).
+#[derive(Subcommand)]
+pub enum ReviewCommands {
+    /// Print the recorded review rounds, the open findings, whether the latest
+    /// round matches the worktree's current changes, and the files changed
+    /// since it: the brief for the next reviewer
+    Status {
+        /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
+        #[arg(value_parser = clap_id_validator)]
+        stage_id: String,
+    },
+    /// Print the stage's current test-integrity events (fallen declaration or
+    /// assertion totals, lost assertion statements, loosened ratchet files) with
+    /// their detail, and which of them are accepted
+    Integrity {
+        /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
+        #[arg(value_parser = clap_id_validator)]
+        stage_id: String,
     },
 }

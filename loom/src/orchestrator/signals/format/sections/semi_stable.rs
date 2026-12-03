@@ -1,0 +1,179 @@
+//! Format stage-specific brief, knowledge and implementation guidance.
+
+use crate::models::stage::StageType;
+use crate::orchestrator::signals::format::{
+    brief::format_stage_brief, codex::format_codex_implementers_section,
+    helpers::format_subagent_timeout_section, sandbox_section::format_sandbox_section,
+    section_boxes::append_knowledge_updates_required_box, skills::format_skill_recommendations,
+};
+use crate::orchestrator::signals::retrieval::STAGE_QUERY_INPUTS;
+use crate::orchestrator::signals::types::EmbeddedContext;
+
+const KNOWLEDGE_EMPTY_TREE_GUIDE: &str = concat!(
+    "```\n",
+    "┌────────────────────────────────────────────────────────────────────┐\n",
+    "│  CRITICAL: KNOWLEDGE BASE IS EMPTY                                 │\n",
+    "│                                                                    │\n",
+    "│  Before implementing ANYTHING, you MUST explore and document:     │\n",
+    "│                                                                    │\n",
+    "│  1. Entry Points                                                   │\n",
+    "│     - Main files, CLI entry, API endpoints                         │\n",
+    "│                                                                    │\n",
+    "│  2. Architectural Patterns                                         │\n",
+    "│     - Error handling, state management, data flow                  │\n",
+    "│                                                                    │\n",
+    "│  3. Coding Conventions                                             │\n",
+    "│     - Naming, file structure, testing patterns                     │\n",
+    "│                                                                    │\n",
+    "│  4. Mistakes and Lessons Learned                                   │\n",
+    "│     - Document errors and how to avoid them                        │\n",
+    "│                                                                    │\n",
+    "│  This prevents wasted context on repeated exploration.             │\n",
+    "└────────────────────────────────────────────────────────────────────┘\n",
+    "```\n\n",
+    "**Exploration Order (hierarchical):**\n\n",
+    "1. **Entry Points First** - Find main.rs, index.ts, app.py, etc.\n",
+    "2. **Core Modules** - Identify the key abstractions and data flow\n",
+    "3. **Patterns** - Document error handling, logging, config approaches\n",
+    "4. **Conventions** - Note naming, file organization, test patterns\n",
+    "5. **Coverage** - Cover ALL areas you touch — no sampling.\n\n",
+);
+
+const KNOWLEDGE_EXTEND_GUIDE: &str = concat!(
+    "**Extend the knowledge base** as you work:\n\n",
+    "- Check for undocumented modules in your working area\n",
+    "- Record new insights about system behavior\n",
+    "- Document edge cases and gotchas for future sessions\n\n",
+);
+
+const KNOWLEDGE_COMMANDS: &str = concat!(
+    "**Commands:**\n\n",
+    "| Discovery Type | Command |\n",
+    "|----------------|--------|\n",
+    "| Key entry point | `loom knowledge update entry-points \"## Section\\n\\n- path/file.rs - description\"` |\n",
+    "| Architectural pattern | `loom knowledge update patterns \"## Pattern Name\\n\\n- How it works\"` |\n",
+    "| Coding convention | `loom knowledge update conventions \"## Convention\\n\\n- Details\"` |\n",
+    "| Mistake/lesson | `loom knowledge update mistakes \"## What happened\\n\\n- Details\"` |\n",
+    "| Detail too long for a tier-1 file | `loom knowledge update <category>/<slug> \"## Section\\n\\n- Details\"` |\n\n",
+    "**For long content, use stdin:** `loom knowledge update <file> - <<'EOF'`\n\n",
+    "Use `loom knowledge replace-section` or `delete-section` for existing sections. Write knowledge only through these commands, never with a file tool or a shell redirect, `sed` or script.\n\n",
+);
+
+const DISTILL_REVIEW_DOC: &str = concat!(
+    "**Review Document:**\n\n",
+    "Generate a change summary for human reviewers:\n",
+    "```bash\nloom review\n```\n\n",
+    "```text\n",
+    "┌────────────────────────────────────────────────────────────────────┐\n",
+    "│  📄 DOCUMENTATION UPDATE REQUIRED                                  │\n",
+    "│                                                                    │\n",
+    "│  Update user-facing docs to reflect this plan's changes:           │\n",
+    "│  - README.md: new commands, features, config, workflows            │\n",
+    "│  - CONTRIBUTING.md: new dev patterns, build steps                  │\n",
+    "│  - Other docs referencing changed functionality                    │\n",
+    "│                                                                    │\n",
+    "│  Only update relevant sections. Skip if no user-facing changes.    │\n",
+    "│                                                                    │\n",
+    "│  ⚠️  System knowledge → loom knowledge update                      │\n",
+    "│  Do NOT modify the project's CLAUDE.md — it is the user's file.   │\n",
+    "└────────────────────────────────────────────────────────────────────┘\n",
+    "```\n\n",
+);
+
+const ULTRACODE_SECTION: &str = concat!(
+    "## Ultracode Mode\n\n",
+    "This stage is licensed for ultracode workflow orchestration. Use the Workflow tool\n",
+    "for the large fan-out this stage was designed for; scale agent count to the work.\n",
+    "Workflow agents are subagents (Rule 5 applies — no commits, no stage completion);\n",
+    "the stage's gate runs after them and the main agent commits. Do not exceed the stage's\n",
+    "scope just because orchestration is available.\n",
+    "Workflow fan-out spawns CLAUDE subagents only: the codex lane (gpt-6.1-terra /\n",
+    "gpt-6.2-sol / gpt-6-luna) is NOT addressable from a Workflow script. On a stage licensed for\n",
+    "both, codex work follows the Codex Implementers section's launch rules, outside\n",
+    "the Workflow.\n\n",
+);
+
+pub(in crate::orchestrator::signals::format) const STAGE_MEMORY_TABLE: &str = concat!(
+    "## Stage Memory\n\n",
+    "**SESSION MEMORY REQUIRED — RECORD AS YOU GO.** Record immediately when \
+                 these happen, not at stage end - each entry is advice to your future self:\n\n",
+    "| Trigger | Command |\n",
+    "|---------|---------|\n",
+    "| Mistake | `loom memory note \"mistake: ...\" --evidence loom/src/x.rs:42` |\n",
+    "| Decision | `loom memory decision \"...\" --context \"...\" --evidence loom/src/x.rs:42` |\n",
+    "| Surprise | `loom memory note \"found: ...\" --evidence loom/src/x.rs:42` |\n",
+    "| Gotcha | `loom memory note \"gotcha: ...\"` |\n",
+    "| File change | `loom memory change \"...\"` |\n",
+    "| Question | `loom memory question \"...\"` |\n\n",
+    "⚠️ NEVER use 'loom knowledge' in this stage — knowledge-distill curates \
+                 memory into knowledge.\n",
+    "⛔ NEVER use Claude Code's auto-memory system — ONLY 'loom memory' \
+                 commands; anything else is invisible to loom.\n\n",
+);
+
+/// SEMI-STABLE section: per-stage content (brief, facts), never per-session
+pub(in crate::orchestrator::signals) fn format_semi_stable_section(
+    embedded_context: &EmbeddedContext,
+    stage_type: StageType,
+    stage_id: &str,
+) -> String {
+    let mut content = String::new();
+    // Label the brief with the query inputs to avoid repeating the stage description.
+    if let Some(pack) = &embedded_context.context_pack {
+        content.push_str(&format_stage_brief(pack, stage_id, STAGE_QUERY_INPUTS));
+    }
+
+    match stage_type {
+        StageType::Knowledge | StageType::KnowledgeDistill => {
+            append_knowledge_updates_required_box(&mut content);
+            push_knowledge_management(&mut content, embedded_context, stage_type);
+        }
+        StageType::Standard | StageType::IntegrationVerify => content.push_str(STAGE_MEMORY_TABLE),
+    }
+
+    if embedded_context.implementers.includes_codex() {
+        content.push_str(&format_codex_implementers_section(
+            &embedded_context.implementers,
+            &embedded_context.codex_lane,
+        ));
+    }
+
+    // Tell the session the same explicit budget the orchestrator measures from outside.
+    if let Some(timeout_secs) = embedded_context.subagent_timeout_secs {
+        content.push_str(&format_subagent_timeout_section(timeout_secs));
+    }
+
+    if embedded_context.ultracode {
+        content.push_str(ULTRACODE_SECTION);
+    }
+
+    if let Some(sandbox_summary) = &embedded_context.sandbox_summary {
+        content.push_str(&format_sandbox_section(sandbox_summary));
+    }
+
+    if !embedded_context.skill_recommendations.is_empty() {
+        content.push_str(&format_skill_recommendations(
+            &embedded_context.skill_recommendations,
+        ));
+    }
+
+    content
+}
+
+fn push_knowledge_management(
+    content: &mut String,
+    embedded_context: &EmbeddedContext,
+    stage_type: StageType,
+) {
+    content.push_str("## Knowledge Management\n\n");
+    if embedded_context.knowledge_tree_empty {
+        content.push_str(KNOWLEDGE_EMPTY_TREE_GUIDE);
+    } else {
+        content.push_str(KNOWLEDGE_EXTEND_GUIDE);
+    }
+    content.push_str(KNOWLEDGE_COMMANDS);
+
+    if stage_type == StageType::KnowledgeDistill {
+        content.push_str(DISTILL_REVIEW_DOC);
+    }
+}

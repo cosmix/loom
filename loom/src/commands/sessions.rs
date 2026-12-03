@@ -1,6 +1,8 @@
 //! Session management commands
 //! Usage: `loom sessions [list|kill <id>...]`
 
+use std::path::Path;
+
 use anyhow::{bail, Context, Result};
 
 use crate::commands::common::work_dir_path;
@@ -50,29 +52,9 @@ pub fn list() -> Result<()> {
 pub fn kill(session_ids: Vec<String>, stage: Option<String>) -> Result<()> {
     let work_dir = work_dir_path()?;
 
-    // Collect all session IDs to kill
-    let mut ids_to_kill = session_ids;
-
-    // If --stage is provided, find all sessions for that stage
-    if let Some(stage_id) = &stage {
-        let stage_sessions = find_sessions_for_stage(stage_id, &work_dir)
-            .with_context(|| format!("Failed to find sessions for stage '{stage_id}'"))?;
-
-        if stage_sessions.is_empty() {
-            println!("No sessions found for stage '{stage_id}'");
-            return Ok(());
-        }
-
-        println!(
-            "Found {} session(s) for stage '{stage_id}'",
-            stage_sessions.len()
-        );
-        ids_to_kill.extend(stage_sessions);
-    }
-
-    if ids_to_kill.is_empty() {
-        bail!("No sessions specified. Provide session IDs or use --stage <stage-id>");
-    }
+    let Some(ids_to_kill) = ids_to_kill(&work_dir, session_ids, stage.as_deref())? else {
+        return Ok(());
+    };
 
     let mut success_count = 0;
     let mut failure_count = 0;
@@ -102,8 +84,37 @@ pub fn kill(session_ids: Vec<String>, stage: Option<String>) -> Result<()> {
     Ok(())
 }
 
+fn ids_to_kill(
+    work_dir: &Path,
+    mut session_ids: Vec<String>,
+    stage: Option<&str>,
+) -> Result<Option<Vec<String>>> {
+    // If --stage is provided, find all sessions for that stage
+    if let Some(stage_id) = stage {
+        let stage_sessions = find_sessions_for_stage(stage_id, work_dir)
+            .with_context(|| format!("Failed to find sessions for stage '{stage_id}'"))?;
+
+        if stage_sessions.is_empty() {
+            println!("No sessions found for stage '{stage_id}'");
+            return Ok(None);
+        }
+
+        println!(
+            "Found {} session(s) for stage '{stage_id}'",
+            stage_sessions.len()
+        );
+        session_ids.extend(stage_sessions);
+    }
+
+    if session_ids.is_empty() {
+        bail!("No sessions specified. Provide session IDs or use --stage <stage-id>");
+    }
+
+    Ok(Some(session_ids))
+}
+
 /// Kill a single session by ID or prefix
-fn kill_single_session(work_dir: &std::path::Path, session_id: &str) -> Result<()> {
+fn kill_single_session(work_dir: &Path, session_id: &str) -> Result<()> {
     let session_file = match find_session_file(work_dir, session_id)? {
         Some(path) => path,
         None => bail!("Session '{session_id}' not found"),

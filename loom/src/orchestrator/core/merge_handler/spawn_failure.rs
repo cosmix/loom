@@ -3,8 +3,7 @@
 //! than failing for an ordinary operational reason (owner decision 4), or
 //! when the failed spawn may have left a resolver running. Also the manual
 //! merge steps the review reasons name, and the next step printed for a
-//! stage whose auto-merge failed. Relocated out of `merge_handler.rs` to keep
-//! it within its maintainability-ledger line budget.
+//! stage whose auto-merge failed.
 
 use crate::git::branch::branch_name_for_stage;
 use crate::models::failure::FailureType;

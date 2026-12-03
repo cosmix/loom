@@ -9,7 +9,7 @@ use crate::plan::schema::{AcceptanceCriterion, CodeReviewConfig};
 use super::crud::{list_signals, read_signal, remove_signal, update_signal};
 use super::format::{extract_tasks_from_description, format_signal_content};
 use super::generate::{extract_plan_overview, generate_signal, render_review_dimensions};
-use super::types::{DependencyStatus, EmbeddedContext, SignalUpdates};
+use super::types::{DependencyStatus, EmbeddedContext, SignalInputs, SignalUpdates};
 
 // Submodules with additional tests
 #[path = "tests_brief.rs"]
@@ -107,17 +107,17 @@ fn test_signal_directs_agent_to_load_language_skill_from_files() {
     let worktree = create_test_worktree();
 
     // No project-level languages passed: detection must come from stage.files.
-    let signal_path = super::generate::generate_signal_with_skills(
-        &session,
-        &stage,
-        &worktree,
-        &[],
-        None,
-        None,
-        &work_dir,
-        Some(&index),
-        &[],
-    )
+    let signal_path = super::generate::generate_signal_with_skills(&SignalInputs {
+        session: &session,
+        stage: &stage,
+        worktree: &worktree,
+        dependencies_status: &[],
+        handoff_file: None,
+        git_history: None,
+        work_dir: &work_dir,
+        skill_index: Some(&index),
+        detected_languages: &[],
+    })
     .unwrap();
 
     let content = fs::read_to_string(&signal_path).unwrap();

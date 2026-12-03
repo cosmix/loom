@@ -30,16 +30,16 @@ fn test_wrapper_script_creation() {
     let pid_key = "loom-test-stage-session-abc123-1234567890";
     let claude_cmd = "claude 'test prompt'";
 
-    let wrapper_path = create_wrapper_script(
+    let wrapper_path = create_wrapper_script(&WrapperSpec {
         work_dir,
         pid_key,
         stage_id,
         session_id,
         claude_cmd,
-        None,
-        SessionType::Stage,
-        150_000,
-    )
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 
     assert!(wrapper_path.exists());
@@ -77,16 +77,16 @@ fn test_wrapper_script_with_working_dir() {
     let claude_cmd = "claude 'test prompt'";
     let working_dir = Path::new("/tmp/test-worktree");
 
-    let wrapper_path = create_wrapper_script(
+    let wrapper_path = create_wrapper_script(&WrapperSpec {
         work_dir,
         pid_key,
         stage_id,
         session_id,
         claude_cmd,
-        Some(working_dir),
-        SessionType::Stage,
-        150_000,
-    )
+        working_dir: Some(working_dir),
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 
     assert!(wrapper_path.exists());
@@ -111,16 +111,16 @@ fn merge_session_env_follows_kind_not_stage_id_prefix() {
     let claude_cmd = "claude 'resolve merge conflict'";
 
     // A merge session for a stage whose id carries no prefix at all.
-    let wrapper_path = create_wrapper_script(
+    let wrapper_path = create_wrapper_script(&WrapperSpec {
         work_dir,
-        "loom-merge-test-stage-session-merge-1234567890",
-        "test-stage",
-        "session-merge-1234567890",
+        pid_key: "loom-merge-test-stage-session-merge-1234567890",
+        stage_id: "test-stage",
+        session_id: "session-merge-1234567890",
         claude_cmd,
-        None,
-        SessionType::Merge,
-        150_000,
-    )
+        working_dir: None,
+        kind: SessionType::Merge,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 
     let content = fs::read_to_string(&wrapper_path).unwrap();
@@ -129,16 +129,16 @@ fn merge_session_env_follows_kind_not_stage_id_prefix() {
 
     // A REGULAR stage session whose stage id starts with `merge-` must not be
     // mistaken for one.
-    let regular_wrapper_path = create_wrapper_script(
+    let regular_wrapper_path = create_wrapper_script(&WrapperSpec {
         work_dir,
-        "loom-merge-adjacent-stage-session-regular-1234567890",
-        "merge-adjacent-stage",
-        "session-regular-1234567890",
+        pid_key: "loom-merge-adjacent-stage-session-regular-1234567890",
+        stage_id: "merge-adjacent-stage",
+        session_id: "session-regular-1234567890",
         claude_cmd,
-        None,
-        SessionType::Stage,
-        150_000,
-    )
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 
     let regular_content = fs::read_to_string(&regular_wrapper_path).unwrap();
@@ -160,16 +160,16 @@ fn worktree_path_is_exported_only_for_stage_sessions() {
         SessionType::Merge,
         SessionType::Adjudication,
     ] {
-        let wrapper = create_wrapper_script(
+        let wrapper = create_wrapper_script(&WrapperSpec {
             work_dir,
-            &format!("loom-{kind:?}-stage-session-1"),
-            "knowledge-bootstrap",
-            "session-1",
-            "claude 'test'",
-            Some(repo_root),
+            pid_key: &format!("loom-{kind:?}-stage-session-1"),
+            stage_id: "knowledge-bootstrap",
+            session_id: "session-1",
+            claude_cmd: "claude 'test'",
+            working_dir: Some(repo_root),
             kind,
-            150_000,
-        )
+            context_ceiling_tokens: 150_000,
+        })
         .unwrap();
         let content = fs::read_to_string(&wrapper).unwrap();
         assert!(
@@ -183,16 +183,16 @@ fn worktree_path_is_exported_only_for_stage_sessions() {
     // A contract session writes its tests in the same worktree the stage
     // session later works in.
     for kind in [SessionType::Stage, SessionType::Contract] {
-        let wrapper = create_wrapper_script(
+        let wrapper = create_wrapper_script(&WrapperSpec {
             work_dir,
-            &format!("loom-{kind:?}-build-api-session-2"),
-            "build-api",
-            "session-2",
-            "claude 'test'",
-            Some(Path::new("/tmp/repo/.worktrees/build-api")),
+            pid_key: &format!("loom-{kind:?}-build-api-session-2"),
+            stage_id: "build-api",
+            session_id: "session-2",
+            claude_cmd: "claude 'test'",
+            working_dir: Some(Path::new("/tmp/repo/.worktrees/build-api")),
             kind,
-            150_000,
-        )
+            context_ceiling_tokens: 150_000,
+        })
         .unwrap();
         let content = fs::read_to_string(&wrapper).unwrap();
         assert!(content.contains("LOOM_WORKTREE_PATH"), "{kind:?}");
@@ -212,16 +212,16 @@ fn wrapper_tees_claude_stderr_into_the_session_log() {
     let session_id = "session-stderr-1234567890";
     let claude_cmd = "claude 'test prompt'";
 
-    let wrapper_path = create_wrapper_script(
+    let wrapper_path = create_wrapper_script(&WrapperSpec {
         work_dir,
-        "loom-test-stage-session-stderr-1234567890",
-        "test-stage",
+        pid_key: "loom-test-stage-session-stderr-1234567890",
+        stage_id: "test-stage",
         session_id,
         claude_cmd,
-        None,
-        SessionType::Stage,
-        150_000,
-    )
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 
     assert!(work_dir.join("logs").is_dir());
@@ -267,16 +267,16 @@ fn wrapper_stderr_capture_survives_execution() {
     let work_dir = temp_dir.path();
     let session_id = "session-exec-stderr-1";
 
-    let wrapper_path = create_wrapper_script(
+    let wrapper_path = create_wrapper_script(&WrapperSpec {
         work_dir,
-        "loom-exec-stage-session-exec-stderr-1",
-        "exec-stage",
+        pid_key: "loom-exec-stage-session-exec-stderr-1",
+        stage_id: "exec-stage",
         session_id,
-        "sh -c 'echo refusal-canary >&2; echo tui-canary'",
-        None,
-        SessionType::Stage,
-        150_000,
-    )
+        claude_cmd: "sh -c 'echo refusal-canary >&2; echo tui-canary'",
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 
     // `output()` reads the pipes to EOF before returning, and `tee` holds fd 1
@@ -309,16 +309,16 @@ fn wrapper_executes_with_minimal_environment_and_no_ambient_secret() {
     let output_path = temp_dir.path().join("stage-environment.txt");
     let output_arg = escape(output_path.display().to_string().into());
     let command = format!("env > {output_arg}");
-    let wrapper = create_wrapper_script(
-        temp_dir.path(),
-        "loom-env-stage-session-1",
-        "env-stage",
-        "session-env-1",
-        &command,
-        None,
-        SessionType::Stage,
-        150_000,
-    )
+    let wrapper = create_wrapper_script(&WrapperSpec {
+        work_dir: temp_dir.path(),
+        pid_key: "loom-env-stage-session-1",
+        stage_id: "env-stage",
+        session_id: "session-env-1",
+        claude_cmd: &command,
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 
     let status = std::process::Command::new("bash")

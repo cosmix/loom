@@ -33,7 +33,7 @@ use crate::skills::{SkillIndex, SkillMatch};
 
 use super::cache::SignalMetrics;
 use super::format::{format_signal_with_metrics, FormattedSignal};
-use super::types::{DependencyStatus, EmbeddedContext, SandboxSummary};
+use super::types::{DependencyStatus, EmbeddedContext, SandboxSummary, SignalInputs};
 
 /// Default maximum number of skill recommendations to include in signals
 pub const DEFAULT_MAX_SKILL_RECOMMENDATIONS: usize = crate::skills::recommend::MAX_RECOMMENDATIONS;
@@ -47,7 +47,7 @@ pub fn generate_signal(
     git_history: Option<&GitHistory>,
     work_dir: &Path,
 ) -> Result<PathBuf> {
-    generate_signal_with_skills(
+    generate_signal_with_skills(&SignalInputs {
         session,
         stage,
         worktree,
@@ -55,36 +55,21 @@ pub fn generate_signal(
         handoff_file,
         git_history,
         work_dir,
-        None,
-        &[],
-    )
+        skill_index: None,
+        detected_languages: &[],
+    })
 }
 
 /// Generate a signal file with optional skill recommendations
-#[allow(clippy::too_many_arguments)]
-pub fn generate_signal_with_skills(
-    session: &Session,
-    stage: &Stage,
-    worktree: &Worktree,
-    dependencies_status: &[DependencyStatus],
-    handoff_file: Option<&str>,
-    git_history: Option<&GitHistory>,
-    work_dir: &Path,
-    skill_index: Option<&SkillIndex>,
-    detected_languages: &[DetectedLanguage],
-) -> Result<PathBuf> {
-    let (formatted, context) = assemble_signal(
-        session,
-        stage,
-        worktree,
-        dependencies_status,
-        handoff_file,
-        git_history,
-        work_dir,
-        skill_index,
-        detected_languages,
-    );
-    super::helpers::publish_signal(&session.id, &formatted.content, work_dir, stage, &context)
+pub fn generate_signal_with_skills(inputs: &SignalInputs<'_>) -> Result<PathBuf> {
+    let (formatted, context) = assemble_signal(inputs);
+    super::helpers::publish_signal(
+        &inputs.session.id,
+        &formatted.content,
+        inputs.work_dir,
+        inputs.stage,
+        &context,
+    )
 }
 
 /// Render the "## Review Dimensions" checklist for an integration-verify signal,
@@ -181,7 +166,7 @@ pub fn generate_signal_with_metrics(
     git_history: Option<&GitHistory>,
     work_dir: &Path,
 ) -> Result<(PathBuf, SignalMetrics)> {
-    let (formatted, context) = assemble_signal(
+    let (formatted, context) = assemble_signal(&SignalInputs {
         session,
         stage,
         worktree,
@@ -189,45 +174,47 @@ pub fn generate_signal_with_metrics(
         handoff_file,
         git_history,
         work_dir,
-        None,
-        &[],
-    );
+        skill_index: None,
+        detected_languages: &[],
+    });
     let signal_path =
         super::helpers::publish_signal(&session.id, &formatted.content, work_dir, stage, &context)?;
 
     Ok((signal_path, formatted.metrics))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn assemble_signal(
-    session: &Session,
-    stage: &Stage,
-    worktree: &Worktree,
-    dependencies_status: &[DependencyStatus],
-    handoff_file: Option<&str>,
-    git_history: Option<&GitHistory>,
-    work_dir: &Path,
-    skill_index: Option<&SkillIndex>,
-    detected_languages: &[DetectedLanguage],
-) -> (FormattedSignal, EmbeddedContext) {
-    let mut context = build_signal_context(session, stage, work_dir, handoff_file);
-    if let Some(index) = skill_index {
-        context.skill_recommendations =
-            declared_and_recommended_skills(index, stage, worktree, detected_languages);
+fn assemble_signal(inputs: &SignalInputs<'_>) -> (FormattedSignal, EmbeddedContext) {
+    let mut context = build_signal_context(
+        inputs.session,
+        inputs.stage,
+        inputs.work_dir,
+        inputs.handoff_file,
+    );
+    if let Some(index) = inputs.skill_index {
+        context.skill_recommendations = declared_and_recommended_skills(
+            index,
+            inputs.stage,
+            inputs.worktree,
+            inputs.detected_languages,
+        );
     }
     let mut formatted = format_signal_with_metrics(
-        session,
-        stage,
-        worktree,
-        dependencies_status,
-        handoff_file,
-        git_history,
+        inputs.session,
+        inputs.stage,
+        inputs.worktree,
+        inputs.dependencies_status,
+        inputs.handoff_file,
+        inputs.git_history,
         &context,
     );
     let original_len = formatted.content.len();
-    super::v2_section::append_v2_section(&mut formatted.content, stage, work_dir);
-    product_sections::append_product_sections(&mut formatted.content, stage, work_dir);
-    append_stage_feedback(&mut formatted.content, stage, work_dir);
+    super::v2_section::append_v2_section(&mut formatted.content, inputs.stage, inputs.work_dir);
+    product_sections::append_product_sections(
+        &mut formatted.content,
+        inputs.stage,
+        inputs.work_dir,
+    );
+    append_stage_feedback(&mut formatted.content, inputs.stage, inputs.work_dir);
     // Stage-specific suffixes belong to the dynamic stage content bucket.
     formatted.metrics.dynamic_bytes += formatted.content.len() - original_len;
     formatted.metrics.signal_size_bytes = formatted.content.len();

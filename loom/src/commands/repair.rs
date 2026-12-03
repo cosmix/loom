@@ -69,6 +69,37 @@ pub fn execute(fix: bool) -> Result<()> {
 
     crate::utils::print_logo_header("Workspace Repair");
 
+    print_mode_banner(fix);
+
+    // Collect all issues
+    let issues = check_all_issues(&repo_root);
+
+    if issues.is_empty() {
+        println!(
+            "{} No issues found - workspace is healthy!",
+            "✓".green().bold()
+        );
+        return Ok(());
+    }
+
+    print_issues(&issues);
+
+    // If fix mode, attempt repairs
+    if fix {
+        println!("{}", "Applying Fixes".bold());
+        println!("{}", "─".repeat(40).dimmed());
+
+        let result = apply_fixes(&repo_root, &issues)?;
+
+        print_fix_summary(&result);
+        return outcome(&result);
+    }
+
+    print_critical_hint(&issues);
+    Ok(())
+}
+
+fn print_mode_banner(fix: bool) {
     if fix {
         println!(
             "{} Running in {} mode - will attempt fixes",
@@ -84,19 +115,9 @@ pub fn execute(fix: bool) -> Result<()> {
         println!("  Use {} to apply fixes", "--fix".cyan());
     }
     println!();
+}
 
-    // Collect all issues
-    let issues = check_all_issues(&repo_root);
-
-    if issues.is_empty() {
-        println!(
-            "{} No issues found - workspace is healthy!",
-            "✓".green().bold()
-        );
-        return Ok(());
-    }
-
-    // Report issues
+fn print_issues(issues: &[DetectedIssue]) {
     println!("{}", "Issues Detected".bold());
     println!("{}", "─".repeat(40).dimmed());
     println!();
@@ -121,32 +142,21 @@ pub fn execute(fix: bool) -> Result<()> {
     }
 
     println!();
+}
 
-    // If fix mode, attempt repairs
-    if fix {
-        println!("{}", "Applying Fixes".bold());
-        println!("{}", "─".repeat(40).dimmed());
-
-        let result = apply_fixes(&repo_root, &issues)?;
-
-        print_fix_summary(&result);
-        return outcome(&result);
-    } else {
-        let critical_count = issues
-            .iter()
-            .filter(|i| i.severity == Severity::Critical)
-            .count();
-        if critical_count > 0 {
-            println!(
-                "{} {} critical issue(s) found. Run {} to fix.",
-                "!".red().bold(),
-                critical_count,
-                "loom repair --fix".cyan()
-            );
-        }
+fn print_critical_hint(issues: &[DetectedIssue]) {
+    let critical_count = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Critical)
+        .count();
+    if critical_count > 0 {
+        println!(
+            "{} {} critical issue(s) found. Run {} to fix.",
+            "!".red().bold(),
+            critical_count,
+            "loom repair --fix".cyan()
+        );
     }
-
-    Ok(())
 }
 
 fn print_fix_summary(result: &RepairResult) {

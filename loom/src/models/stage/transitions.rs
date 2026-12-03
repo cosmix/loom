@@ -1,6 +1,6 @@
 use anyhow::{bail, Result};
 
-use super::types::StageStatus;
+use super::StageStatus;
 
 impl StageStatus {
     /// Self transitions are accepted as no-ops in every state.

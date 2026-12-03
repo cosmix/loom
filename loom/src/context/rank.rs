@@ -151,7 +151,6 @@ fn by_score_then_id(left: &RankedCandidate, right: &RankedCandidate) -> Ordering
 /// share the rung ladder, the BM25 statistics and the candidate type, and
 /// keeping their per-document scorers the same shape is what makes a drift
 /// between them visible in a diff.
-#[allow(clippy::too_many_arguments)]
 fn score_chunk(
     query: &RankQuery,
     chunk: &KnowledgeChunk,

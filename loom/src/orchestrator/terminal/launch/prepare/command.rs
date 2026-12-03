@@ -41,6 +41,16 @@ pub(super) fn claude_command(
     (command, effort)
 }
 
+pub(super) struct CapsuleLaunch<'a> {
+    pub(super) work_dir: &'a Path,
+    pub(super) kind: SessionType,
+    pub(super) stage: &'a Stage,
+    pub(super) session_id: &'a str,
+    pub(super) sandbox: &'a MergedSandboxConfig,
+    pub(super) cwd: &'a Path,
+    pub(super) scratch_dir: &'a Path,
+}
+
 /// The session's scratch dir and its capsule, with the capsule settings file
 /// written and isolation confirmed.
 pub(super) fn session_capsule_for(
@@ -53,15 +63,15 @@ pub(super) fn session_capsule_for(
     cwd: &Path,
 ) -> Result<(PathBuf, SessionCapsule)> {
     let scratch_dir = host.prepare_scratch(session_id)?;
-    let settings_file = host.write_capsule(
+    let settings_file = host.write_capsule(&CapsuleLaunch {
         work_dir,
         kind,
         stage,
         session_id,
         sandbox,
         cwd,
-        &scratch_dir,
-    )?;
+        scratch_dir: &scratch_dir,
+    })?;
     let prefix_file = super::resolve_prompt_cache_split_prefix_file(work_dir, stage);
     let capsule = super::super::session_capsule(
         host.capsule_support,

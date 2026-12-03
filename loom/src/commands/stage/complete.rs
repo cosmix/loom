@@ -14,7 +14,9 @@ use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::orchestrator::merge_attribution::{attribute_main_repo_merge, MergeAttribution};
 use crate::relay::emit::{mode, EnvSnapshot};
+use crate::verify::completion::{CompletionFailure, OutputStream, VerificationChecks};
 use crate::verify::criteria::CachePolicy;
+use crate::verify::impact_tests::{observed_impact, record_observed};
 
 use super::acceptance_runner::{
     cache_policy_for, resolve_stage_execution_paths, run_acceptance_with_display,
@@ -30,28 +32,23 @@ use super::session::cleanup_session_resources;
 pub(super) mod complete_authorization;
 #[path = "complete_force.rs"]
 pub(super) mod complete_force;
-#[path = "complete_impact.rs"]
-pub(crate) mod complete_impact;
 #[path = "complete_relay.rs"]
 pub(super) mod complete_relay;
-#[path = "complete_verification.rs"]
-pub(crate) mod complete_verification;
 
 use complete_authorization::authorize_privileged_completion;
 use complete_force::handle_force_unsafe_completion;
 
-#[path = "complete_resolved.rs"]
-mod complete_resolved;
-pub(crate) use complete_resolved::verify_resolved_completion;
-
 #[path = "complete_route.rs"]
 mod complete_route;
 use complete_route::{print_daemon_managed_notice, spawn_resolver_for_route};
-pub use complete_route::{route_complete_for_conflicts, CompleteConflictRoute};
+pub use complete_route::{route_complete_for_conflicts, CompleteConflictRoute, RouteFlags};
 #[path = "complete_dispatch.rs"]
 mod complete_dispatch;
 #[path = "complete_pipeline.rs"]
 mod complete_pipeline;
+#[cfg(test)]
+#[path = "complete_verification_v2_tests.rs"]
+mod complete_verification_v2_tests;
 
 pub fn complete(
     stage_id: String,
@@ -96,7 +93,7 @@ pub fn complete(
         cache,
         work_dir,
     )
-    .inspect_err(|error| complete_impact::after_failed_completion(&stage_id, work_dir, error))
+    .inspect_err(|error| after_failed_completion(&stage_id, work_dir, error))
 }
 
 /// Knowledge completion skips `complete_stage`, so this repeats the
@@ -168,9 +165,11 @@ fn resolve_completion_route(
         &all_stages,
         &repo_root,
         work_dir,
-        DaemonServer::is_running(work_dir),
-        force_unsafe,
-        assume_merged,
+        RouteFlags {
+            daemon_running: DaemonServer::is_running(work_dir),
+            force_unsafe,
+            assume_merged,
+        },
     )?;
     Ok((route, repo_root))
 }
@@ -248,4 +247,55 @@ fn run_acceptance_phase(
     };
 
     Ok(acceptance_result)
+}
+
+/// The impact-test record of a failed completion (DESIGN D14, D15): how the
+/// failures the impact gate observed reach the stage's observed record
+/// (`verify::impact_tests::observed`), which a dispute of them names. Every
+/// failing completion replaces the record, so a dispute names only failures
+/// of the latest run. The operator's completion records it here; a session's
+/// completion runs as a host job, whose child records it
+/// (`host_verify::child_complete`).
+///
+/// After the operator's completion of `stage_id` failed with `error`, record
+/// what the impact gate observed. A record that cannot be kept is a warning;
+/// the completion's own error stands.
+fn after_failed_completion(stage_id: &str, work_dir: &Path, error: &anyhow::Error) {
+    if let Err(error) = record_observed(work_dir, stage_id, &observed_impact(error)) {
+        eprintln!("Warning: the impact-test failures were not recorded: {error:#}");
+    }
+}
+
+/// Operator adapter for trusted resolver completion checks.
+pub(crate) fn verify_resolved_completion(stage: &Stage, work_dir: &Path) -> Result<Stage> {
+    crate::verify::completion::resolved::verify_resolved_completion_for_operator(
+        stage,
+        work_dir,
+        print_event,
+    )
+    .inspect_err(|error| {
+        if CompletionFailure::find(error).is_some() {
+            crate::commands::stage::acceptance_runner::print_acceptance_failure_guidance(&stage.id);
+        }
+    })
+}
+
+/// Operator adapter for shared completion checks.
+fn print_event(stream: OutputStream, line: &str) {
+    match stream {
+        OutputStream::Stdout => println!("{line}"),
+        OutputStream::Stderr => eprintln!("{line}"),
+    }
+}
+
+/// Stop at the first failing check and show operator guidance for goal gaps.
+fn run_verification_checks(checks: &VerificationChecks<'_>) -> anyhow::Result<()> {
+    crate::verify::completion::run_checks(checks, &mut |label, checked| {
+        if label == "goal-backward" && checked.is_err() {
+            crate::commands::stage::acceptance_runner::print_acceptance_failure_guidance(
+                checks.stage_id,
+            );
+        }
+        checked
+    })
 }

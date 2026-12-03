@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::types::PermissionMode;
+use super::PermissionMode;
 
 /// How far loom confines a plan-authored command when it executes it.
 ///

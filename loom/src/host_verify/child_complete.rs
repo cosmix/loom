@@ -5,7 +5,7 @@
 //! A knowledge stage runs the snapshot and its acceptance in the repository
 //! root. Any other stage captures the snapshot (the tree committed and clean,
 //! HEAD at the stage branch tip, which must be the request's head), runs
-//! acceptance, then every completion check (`complete_verification`) with the
+//! acceptance, then every completion check (`verify::completion`) with the
 //! daemon's gates and fail-closed detection: test integrity and the review
 //! gate are checked when the daemon applies the result. The checks run only
 //! once acceptance passes, as on the operator's path; each one then runs even

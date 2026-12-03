@@ -31,7 +31,7 @@ pub(super) fn run_verification_phase(phase: VerificationPhase<'_>) -> Result<()>
             &mut std::io::stdout(),
         );
     }
-    complete_verification::run(&complete_verification::VerificationChecks {
+    run_verification_checks(&VerificationChecks {
         stage: phase.stage,
         stage_id: phase.stage_id,
         acceptance_dir: phase.acceptance_dir.as_deref(),
@@ -40,7 +40,7 @@ pub(super) fn run_verification_phase(phase: VerificationPhase<'_>) -> Result<()>
         fail_closed: false,
         cache: phase.cache,
         expected_policy: None,
-        emit: complete_verification::print_event,
+        emit: print_event,
         work_dir: phase.work_dir,
     })?;
     let snapshot = phase.snapshot.context("missing verification snapshot")?;

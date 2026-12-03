@@ -8,10 +8,11 @@ use anyhow::Result;
 use super::classify::{self, SubagentState, SubagentSummary};
 use super::forward_jobs;
 use super::table;
-use crate::provider_data::resolve::{self, Resolution};
+use crate::provider_data::{
+    ledger,
+    resolve::{self, Resolution},
+};
 
-#[path = "render_forward.rs"]
-mod forward;
 #[path = "render_native.rs"]
 mod native;
 
@@ -92,7 +93,7 @@ fn gather_with_index(
                 lifecycle,
                 forward_index,
             );
-            forward::append_missing_summaries(&mut summaries, forward_index, work_dir);
+            append_missing_summaries(&mut summaries, forward_index, work_dir);
             native::append_summaries(&mut summaries, work_dir);
             Gathered::Found(summaries)
         }
@@ -105,7 +106,7 @@ fn missing_gathered(
     work_dir: Option<&Path>,
 ) -> Gathered {
     let mut summaries = Vec::new();
-    forward::append_missing_summaries(&mut summaries, forward_index, work_dir);
+    append_missing_summaries(&mut summaries, forward_index, work_dir);
     native::append_summaries(&mut summaries, work_dir);
     if summaries.is_empty() {
         Gathered::NotFound(looked_for)
@@ -294,6 +295,26 @@ fn is_forward_state(state: SubagentState) -> bool {
         state,
         SubagentState::ForwardWait | SubagentState::ForwardFailed | SubagentState::ForwardUnknown
     )
+}
+
+/// Forwarding collection for list and harvest.
+fn append_missing_summaries(
+    summaries: &mut Vec<SubagentSummary>,
+    forward_index: Option<&forward_jobs::ForwardIndex>,
+    work_dir: Option<&Path>,
+) {
+    let Some(index) = forward_index else {
+        return;
+    };
+    for agent_id in forward_jobs::expected_agent_ids(index) {
+        if summaries.iter().any(|summary| summary.agent_id == agent_id) {
+            continue;
+        }
+        let agent_type = ledger::agent_type(work_dir, &agent_id);
+        if let Some(summary) = classify::forward::missing_summary(agent_id, agent_type, index) {
+            summaries.push(summary);
+        }
+    }
 }
 
 #[cfg(test)]

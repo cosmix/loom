@@ -78,36 +78,7 @@ impl Detection {
             let current_status = &stage.status;
 
             if previous_status != Some(current_status) {
-                match current_status {
-                    StageStatus::Completed => {
-                        events.push(MonitorEvent::StageCompleted {
-                            stage_id: stage.id.clone(),
-                        });
-                    }
-                    StageStatus::Blocked => {
-                        events.push(MonitorEvent::StageBlocked {
-                            stage_id: stage.id.clone(),
-                            reason: stage
-                                .close_reason
-                                .clone()
-                                .unwrap_or_else(|| "Unknown reason".to_string()),
-                        });
-                    }
-                    StageStatus::NeedsHandoff => {}
-                    StageStatus::WaitingForInput => {
-                        events.push(MonitorEvent::StageWaitingForInput {
-                            stage_id: stage.id.clone(),
-                            session_id: stage.session.clone(),
-                        });
-                    }
-                    StageStatus::NeedsHumanReview => {
-                        events.push(MonitorEvent::StageNeedsHumanReview {
-                            stage_id: stage.id.clone(),
-                            review_reason: stage.review_reason.clone(),
-                        });
-                    }
-                    _ => {}
-                }
+                events.extend(status_change_event(stage));
 
                 // Check for transition FROM WaitingForInput TO Executing
                 if previous_status == Some(&StageStatus::WaitingForInput)
@@ -317,6 +288,30 @@ impl Detection {
         }
 
         events
+    }
+}
+
+fn status_change_event(stage: &Stage) -> Option<MonitorEvent> {
+    match stage.status {
+        StageStatus::Completed => Some(MonitorEvent::StageCompleted {
+            stage_id: stage.id.clone(),
+        }),
+        StageStatus::Blocked => Some(MonitorEvent::StageBlocked {
+            stage_id: stage.id.clone(),
+            reason: stage
+                .close_reason
+                .clone()
+                .unwrap_or_else(|| "Unknown reason".to_string()),
+        }),
+        StageStatus::WaitingForInput => Some(MonitorEvent::StageWaitingForInput {
+            stage_id: stage.id.clone(),
+            session_id: stage.session.clone(),
+        }),
+        StageStatus::NeedsHumanReview => Some(MonitorEvent::StageNeedsHumanReview {
+            stage_id: stage.id.clone(),
+            review_reason: stage.review_reason.clone(),
+        }),
+        _ => None,
     }
 }
 

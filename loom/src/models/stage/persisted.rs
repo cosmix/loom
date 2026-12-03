@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Deserializer};
 
-use super::types::ALLOWED_REASONING_EFFORTS;
+use super::ALLOWED_REASONING_EFFORTS;
 
 /// `StageDefinition` (plan parse time) rejects an out-of-allowlist effort with a
 /// hard error, but a persisted `Stage` is re-read from `.loom/work/stages/<id>.md` on

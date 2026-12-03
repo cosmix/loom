@@ -23,6 +23,37 @@ pub(crate) use host_env::{accepted_loom_bin, operator_executable_dirs, WrapperHo
 /// Line continuation inside the generated `exec env -i …` invocation.
 const CONTINUATION: &str = "\\\n";
 
+/// Inputs for a session's wrapper script.
+pub struct WrapperSpec<'a> {
+    /// The .loom/work directory path
+    pub work_dir: &'a Path,
+    /// The per-session tracking key naming the PID file / wrapper
+    /// script (the session's stage-key + `session.id`). Distinct from `stage_id`
+    /// so two consecutive sessions for the same stage never share a PID file.
+    pub pid_key: &'a str,
+    /// The value exported as `LOOM_STAGE_ID`. Always the plain plan
+    /// stage id, for every session kind. The kind-prefixed form (`merge-…`,
+    /// `knowledge-…`) names OS resources only — it must never
+    /// reach the environment, because every consumer (`loom memory`,
+    /// `loom handoff`, the heartbeat files, `session-end.sh`'s stage-file glob)
+    /// looks the value up as a real stage id.
+    pub stage_id: &'a str,
+    /// The session identifier (for LOOM_SESSION_ID env var)
+    pub session_id: &'a str,
+    /// The claude command to execute (e.g., "claude 'prompt here'")
+    pub claude_cmd: &'a str,
+    /// The working directory to cd into before running claude
+    pub working_dir: Option<&'a Path>,
+    /// The session kind. Exported directly as `LOOM_SESSION_TYPE`, and
+    /// also drives the two conditional env vars that are NOT derivable from
+    /// `stage_id`; see `kind_env`.
+    pub kind: SessionType,
+    /// The session's resolved context ceiling
+    /// (tokens), used to size `CLAUDE_CODE_AUTO_COMPACT_WINDOW`; see
+    /// `auto_compact_window_tokens`.
+    pub context_ceiling_tokens: u32,
+}
+
 /// Create a wrapper script that writes its PID before exec'ing claude.
 ///
 /// The wrapper script:
@@ -34,88 +65,38 @@ const CONTINUATION: &str = "\\\n";
 ///    with claude's stderr teed into `logs/<session_id>.stderr.log` so a
 ///    refusal to start outlives the terminal pane that showed it
 ///
-/// # Arguments
-/// * `work_dir` - The .loom/work directory path
-/// * `pid_key` - The per-session tracking key naming the PID file / wrapper
-///   script (the session's stage-key + `session.id`). Distinct from `stage_id`
-///   so two consecutive sessions for the same stage never share a PID file.
-/// * `stage_id` - The value exported as `LOOM_STAGE_ID`. Always the plain plan
-///   stage id, for every session kind. The kind-prefixed form (`merge-…`,
-///   `knowledge-…`) names OS resources only — it must never
-///   reach the environment, because every consumer (`loom memory`,
-///   `loom handoff`, the heartbeat files, `session-end.sh`'s stage-file glob)
-///   looks the value up as a real stage id.
-/// * `session_id` - The session identifier (for LOOM_SESSION_ID env var)
-/// * `claude_cmd` - The claude command to execute (e.g., "claude 'prompt here'")
-/// * `working_dir` - The working directory to cd into before running claude
-/// * `kind` - The session kind. Exported directly as `LOOM_SESSION_TYPE`, and
-///   also drives the two conditional env vars that are NOT derivable from
-///   `stage_id`; see `kind_env`.
-/// * `context_ceiling_tokens` - The session's resolved context ceiling
-///   (tokens), used to size `CLAUDE_CODE_AUTO_COMPACT_WINDOW`; see
-///   `auto_compact_window_tokens`.
-///
 /// # Returns
 /// The path to the created wrapper script
 ///
 /// Delegates to `create_session_wrapper_script` without build-cache or host exports.
-#[allow(clippy::too_many_arguments)]
-pub fn create_wrapper_script(
-    work_dir: &Path,
-    pid_key: &str,
-    stage_id: &str,
-    session_id: &str,
-    claude_cmd: &str,
-    working_dir: Option<&Path>,
-    kind: SessionType,
-    context_ceiling_tokens: u32,
-) -> Result<PathBuf> {
-    create_session_wrapper_script(
-        work_dir,
-        pid_key,
-        stage_id,
-        session_id,
-        claude_cmd,
-        working_dir,
-        kind,
-        context_ceiling_tokens,
-        false,
-        &WrapperHostEnv::default(),
-    )
+pub fn create_wrapper_script(spec: &WrapperSpec<'_>) -> Result<PathBuf> {
+    create_session_wrapper_script(spec, false, &WrapperHostEnv::default())
 }
 
 /// Real body behind [`create_wrapper_script`]; same contract, plus `rustc_wrapper_allowed` —
 /// whether this session's merged sandbox config permits sccache; see `sccache_env` — and
 /// `host_env`, the `LOOM_SCRATCH_DIR` / `LOOM_BIN` / `LOOM_HOOK_PATH` exports the launch
 /// resolved for this session.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn create_session_wrapper_script(
-    work_dir: &Path,
-    pid_key: &str,
-    stage_id: &str,
-    session_id: &str,
-    claude_cmd: &str,
-    working_dir: Option<&Path>,
-    kind: SessionType,
-    context_ceiling_tokens: u32,
+    spec: &WrapperSpec<'_>,
     rustc_wrapper_allowed: bool,
     host_env: &WrapperHostEnv,
 ) -> Result<PathBuf> {
-    create_wrappers_dir(work_dir)?;
-    create_logs_dir(work_dir)?;
-    create_pid_dir(work_dir)?;
+    create_wrappers_dir(spec.work_dir)?;
+    create_logs_dir(spec.work_dir)?;
+    create_pid_dir(spec.work_dir)?;
 
-    let wrapper_path = wrapper_script_path(work_dir, pid_key);
-    let host_pid_file = pid_file_path(work_dir, pid_key);
+    let wrapper_path = wrapper_script_path(spec.work_dir, spec.pid_key);
+    let host_pid_file = pid_file_path(spec.work_dir, spec.pid_key);
     let script = build_wrapper_script(&WrapperInput {
-        work_dir,
+        work_dir: spec.work_dir,
         host_pid_file: &host_pid_file,
-        stage_id,
-        session_id,
-        claude_cmd,
-        working_dir,
-        kind,
-        context_ceiling_tokens,
+        stage_id: spec.stage_id,
+        session_id: spec.session_id,
+        claude_cmd: spec.claude_cmd,
+        working_dir: spec.working_dir,
+        kind: spec.kind,
+        context_ceiling_tokens: spec.context_ceiling_tokens,
         rustc_wrapper_allowed,
         host_env,
     });

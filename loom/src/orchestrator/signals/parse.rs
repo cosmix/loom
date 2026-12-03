@@ -126,104 +126,117 @@ fn validate_field_format(line: &str, section: &str, session_id: &str) {
     }
 }
 
-/// Parse signal file content with format validation.
-///
-/// This function parses a signal file and extracts structured content.
-/// It also validates the format and logs warnings for any issues found.
-pub fn parse_signal_content(session_id: &str, content: &str) -> Result<SignalContent> {
-    // Validate format and log any warnings
-    validate_signal_format(content, session_id);
+#[derive(Default)]
+struct ParsedFields {
+    stage_id: String,
+    plan_id: Option<String>,
+    stage_name: String,
+    description: String,
+    tasks: Vec<String>,
+    acceptance_criteria: Vec<String>,
+    context_files: Vec<String>,
+    files_to_modify: Vec<String>,
+}
 
-    let mut stage_id = String::new();
-    let mut plan_id = None;
-    let mut stage_name = String::new();
-    let mut description = String::new();
-    let mut tasks = Vec::new();
-    let mut acceptance_criteria = Vec::new();
-    let mut context_files = Vec::new();
-    let mut files_to_modify = Vec::new();
-    let mut current_section = "";
-
-    for (line, outside_fence, heading) in super::helpers::signal_sections(content) {
-        let trimmed = line.trim();
-
-        if let Some((2, section)) = heading {
-            current_section = section;
-            continue;
+impl ParsedFields {
+    fn record_target(&mut self, line: &str) {
+        if let Some(id) = super::helpers::field_value(line, "Stage") {
+            self.stage_id = id.to_string();
+        } else if let Some(pid) = super::helpers::field_value(line, "Plan") {
+            self.plan_id = Some(strip_plan_suffix(pid).to_string());
         }
+    }
 
-        // Validate field format within known sections
-        if outside_fence && !trimmed.is_empty() && !current_section.is_empty() {
-            validate_field_format(trimmed, current_section, session_id);
+    fn record_assignment(&mut self, line: &str) {
+        if !line.is_empty() && !self.description.is_empty() {
+            self.description.push('\n');
         }
-
-        if !outside_fence && current_section != "Assignment" {
-            continue;
-        }
-        match current_section {
-            "Target" => {
-                if let Some(id) = super::helpers::field_value(trimmed, "Stage") {
-                    stage_id = id.to_string();
-                } else if let Some(pid) = super::helpers::field_value(trimmed, "Plan") {
-                    // Strip the plan ID suffix if present (handles both old and new formats)
-                    let clean_pid = pid
-                        .strip_suffix(" (reference only - content embedded below)")
-                        .or_else(|| pid.strip_suffix(" (overview embedded below)"))
-                        .unwrap_or(pid);
-                    plan_id = Some(clean_pid.to_string());
-                }
+        if let Some((name, desc)) = line.split_once(": ") {
+            if self.stage_name.is_empty() {
+                self.stage_name = name.to_string();
+                self.description = desc.to_string();
+            } else {
+                self.description.push_str(line);
             }
-            "Assignment" => {
-                if !trimmed.is_empty() && !description.is_empty() {
-                    description.push('\n');
-                }
-                if let Some((name, desc)) = trimmed.split_once(": ") {
-                    if stage_name.is_empty() {
-                        stage_name = name.to_string();
-                        description = desc.to_string();
-                    } else {
-                        description.push_str(trimmed);
-                    }
-                } else if !trimmed.is_empty() {
-                    description.push_str(trimmed);
-                }
+        } else if !line.is_empty() {
+            self.description.push_str(line);
+        }
+    }
+
+    fn record_context_file(&mut self, line: &str) {
+        if let Some(file) = line.strip_prefix("- `") {
+            if let Some(f) = file
+                .strip_suffix("` - Stage definition")
+                .or_else(|| file.strip_suffix("` - **READ THIS FIRST** - Previous session handoff"))
+                .or_else(|| file.strip_suffix("` - Previous handoff"))
+                .or_else(|| file.strip_suffix("` - Relevant code to modify"))
+                .or_else(|| file.strip_suffix("` - Relevant code"))
+                .or_else(|| file.strip_suffix('`'))
+            {
+                self.context_files.push(f.to_string());
             }
+        }
+    }
+
+    fn record(&mut self, section: &str, line: &str) {
+        match section {
+            "Target" => self.record_target(line),
+            "Assignment" => self.record_assignment(line),
             "Immediate Tasks" => {
-                if let Some(task) = super::helpers::numbered_item(trimmed) {
-                    tasks.push(task.to_string());
+                if let Some(task) = super::helpers::numbered_item(line) {
+                    self.tasks.push(task.to_string());
                 }
             }
             "Acceptance Criteria" => {
-                if let Some(criterion) = trimmed.strip_prefix("- [ ] ") {
-                    acceptance_criteria.push(criterion.to_string());
+                if let Some(criterion) = line.strip_prefix("- [ ] ") {
+                    self.acceptance_criteria.push(criterion.to_string());
                 }
             }
-            "Context Restoration" => {
-                if let Some(file) = trimmed.strip_prefix("- `") {
-                    if let Some(f) = file
-                        .strip_suffix("` - Stage definition")
-                        .or_else(|| {
-                            file.strip_suffix("` - **READ THIS FIRST** - Previous session handoff")
-                        })
-                        .or_else(|| file.strip_suffix("` - Previous handoff"))
-                        .or_else(|| file.strip_suffix("` - Relevant code to modify"))
-                        .or_else(|| file.strip_suffix("` - Relevant code"))
-                        .or_else(|| file.strip_suffix('`'))
-                    {
-                        context_files.push(f.to_string());
-                    }
-                }
-            }
+            "Context Restoration" => self.record_context_file(line),
             "Files to Modify" => {
-                if let Some(file) = trimmed.strip_prefix("- ") {
-                    files_to_modify.push(file.to_string());
+                if let Some(file) = line.strip_prefix("- ") {
+                    self.files_to_modify.push(file.to_string());
                 }
             }
             _ => {}
         }
     }
+}
 
-    if stage_id.is_empty() {
+fn strip_plan_suffix(plan_id: &str) -> &str {
+    plan_id
+        .strip_suffix(" (reference only - content embedded below)")
+        .or_else(|| plan_id.strip_suffix(" (overview embedded below)"))
+        .unwrap_or(plan_id)
+}
+
+/// Parse signal file content with format validation.
+///
+/// This function parses a signal file and extracts structured content.
+/// It also validates the format and logs warnings for any issues found.
+pub fn parse_signal_content(session_id: &str, content: &str) -> Result<SignalContent> {
+    validate_signal_format(content, session_id);
+
+    let mut fields = ParsedFields::default();
+    let mut current_section = "";
+
+    for (line, outside_fence, heading) in super::helpers::signal_sections(content) {
+        let trimmed = line.trim();
+        if let Some((2, section)) = heading {
+            current_section = section;
+            continue;
+        }
+
+        if outside_fence && !trimmed.is_empty() && !current_section.is_empty() {
+            validate_field_format(trimmed, current_section, session_id);
+        }
+        if !outside_fence && current_section != "Assignment" {
+            continue;
+        }
+        fields.record(current_section, trimmed);
+    }
+
+    if fields.stage_id.is_empty() {
         bail!(
             "Signal file is missing required 'stage_id' field in Target section. \
              Expected format: '- **Stage**: stage-id'"
@@ -232,14 +245,14 @@ pub fn parse_signal_content(session_id: &str, content: &str) -> Result<SignalCon
 
     Ok(SignalContent {
         session_id: session_id.to_string(),
-        stage_id,
-        plan_id,
-        stage_name,
-        description,
-        tasks,
-        acceptance_criteria,
-        context_files,
-        files_to_modify,
+        stage_id: fields.stage_id,
+        plan_id: fields.plan_id,
+        stage_name: fields.stage_name,
+        description: fields.description,
+        tasks: fields.tasks,
+        acceptance_criteria: fields.acceptance_criteria,
+        context_files: fields.context_files,
+        files_to_modify: fields.files_to_modify,
         git_history: None, // Git history is informational, not parsed back
     })
 }

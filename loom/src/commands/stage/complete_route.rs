@@ -37,18 +37,22 @@ pub enum CompleteConflictRoute {
     Refuse { message: String },
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RouteFlags {
+    pub daemon_running: bool,
+    pub force_unsafe: bool,
+    pub assume_merged: bool,
+}
+
 /// Pure routing helper — read-only. All persistence happens in `complete()`
 /// on the success path so refusal preserves stage file state.
-#[allow(clippy::too_many_arguments)]
 pub fn route_complete_for_conflicts(
     stage: &Stage,
     sessions: &[Session],
     all_stages: &[Stage],
     repo_root: &Path,
     work_dir: &Path,
-    daemon_running: bool,
-    force_unsafe: bool,
-    assume_merged: bool,
+    flags: RouteFlags,
 ) -> Result<CompleteConflictRoute> {
     // Rule 1: Knowledge stages always proceed (no branch/merge state).
     if stage.stage_type == StageType::Knowledge {
@@ -65,16 +69,22 @@ pub fn route_complete_for_conflicts(
     let attributed_to_this_stage = matches!(
         &attribution, MergeAttribution::Attributed { stage_id, .. } if stage_id == &stage.id
     );
-    if force_unsafe {
+    if flags.force_unsafe {
         return force_route(
             stage,
-            assume_merged,
+            flags.assume_merged,
             attributed_to_this_stage,
             repo_root,
             work_dir,
         );
     }
-    status_route(stage, &attribution, daemon_running, repo_root, work_dir)
+    status_route(
+        stage,
+        &attribution,
+        flags.daemon_running,
+        repo_root,
+        work_dir,
+    )
 }
 
 fn worktree_merge_route(stage: &Stage, repo_root: &Path) -> Option<CompleteConflictRoute> {

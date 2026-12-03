@@ -42,7 +42,6 @@ use std::collections::{BTreeMap, BTreeSet};
 /// failure — and since [`prepare_lexical`] now hands back only the SURVIVING
 /// terms, "every term has an entry" is no longer an invariant anyone can lean
 /// on anyway.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn score_bm25(
     query_terms: &[String],
     document_frequencies: &BTreeMap<String, usize>,

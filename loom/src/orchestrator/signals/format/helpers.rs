@@ -128,7 +128,27 @@ pub(super) fn format_structured_handoff(handoff: &HandoffV2) -> String {
         handoff.session_id, handoff.context_tokens
     ));
 
-    // Completed tasks
+    push_completed_tasks(&mut content, handoff);
+    push_key_decisions(&mut content, handoff);
+    push_bullet_section(
+        &mut content,
+        "### Discovered Facts\n\n",
+        &handoff.discovered_facts,
+    );
+    push_bullet_section(
+        &mut content,
+        "### Open Questions\n\n",
+        &handoff.open_questions,
+    );
+    push_next_actions(&mut content, handoff);
+    push_git_state(&mut content, handoff);
+    push_files_read(&mut content, handoff);
+    push_files_modified(&mut content, handoff);
+
+    content
+}
+
+fn push_completed_tasks(content: &mut String, handoff: &HandoffV2) {
     if !handoff.completed_tasks.is_empty() {
         content.push_str("### Completed Tasks\n\n");
         for task in &handoff.completed_tasks {
@@ -141,8 +161,9 @@ pub(super) fn format_structured_handoff(handoff: &HandoffV2) -> String {
         }
         content.push('\n');
     }
+}
 
-    // Key decisions
+fn push_key_decisions(content: &mut String, handoff: &HandoffV2) {
     if !handoff.key_decisions.is_empty() {
         content.push_str("### Key Decisions\n\n");
         content.push_str("| Decision | Rationale |\n");
@@ -154,26 +175,19 @@ pub(super) fn format_structured_handoff(handoff: &HandoffV2) -> String {
         }
         content.push('\n');
     }
+}
 
-    // Discovered facts
-    if !handoff.discovered_facts.is_empty() {
-        content.push_str("### Discovered Facts\n\n");
-        for fact in &handoff.discovered_facts {
-            content.push_str(&format!("- {fact}\n"));
+fn push_bullet_section(content: &mut String, heading: &str, items: &[String]) {
+    if !items.is_empty() {
+        content.push_str(heading);
+        for item in items {
+            content.push_str(&format!("- {item}\n"));
         }
         content.push('\n');
     }
+}
 
-    // Open questions
-    if !handoff.open_questions.is_empty() {
-        content.push_str("### Open Questions\n\n");
-        for question in &handoff.open_questions {
-            content.push_str(&format!("- {question}\n"));
-        }
-        content.push('\n');
-    }
-
-    // Next actions (prioritized)
+fn push_next_actions(content: &mut String, handoff: &HandoffV2) {
     if !handoff.next_actions.is_empty() {
         content.push_str("### Next Actions (Prioritized)\n\n");
         for (i, action) in handoff.next_actions.iter().enumerate() {
@@ -181,8 +195,9 @@ pub(super) fn format_structured_handoff(handoff: &HandoffV2) -> String {
         }
         content.push('\n');
     }
+}
 
-    // Git state
+fn push_git_state(content: &mut String, handoff: &HandoffV2) {
     if handoff.branch.is_some()
         || !handoff.commits.is_empty()
         || !handoff.uncommitted_files.is_empty()
@@ -205,8 +220,9 @@ pub(super) fn format_structured_handoff(handoff: &HandoffV2) -> String {
         }
         content.push('\n');
     }
+}
 
-    // Files read for context
+fn push_files_read(content: &mut String, handoff: &HandoffV2) {
     if !handoff.files_read.is_empty() {
         content.push_str("### Files Read for Context\n\n");
         for file_ref in &handoff.files_read {
@@ -215,8 +231,9 @@ pub(super) fn format_structured_handoff(handoff: &HandoffV2) -> String {
         }
         content.push('\n');
     }
+}
 
-    // Files modified
+fn push_files_modified(content: &mut String, handoff: &HandoffV2) {
     if !handoff.files_modified.is_empty() {
         content.push_str("### Files Modified\n\n");
         for file in &handoff.files_modified {
@@ -224,8 +241,6 @@ pub(super) fn format_structured_handoff(handoff: &HandoffV2) -> String {
         }
         content.push('\n');
     }
-
-    content
 }
 
 /// Append the "stage end sequence" recap emitted at the end of "## Immediate

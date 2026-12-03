@@ -4,7 +4,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use super::types::{Stage, StageStatus};
+use super::{Stage, StageStatus};
 use crate::git::MergeBlock;
 use crate::models::failure::{FailureInfo, FailureType};
 

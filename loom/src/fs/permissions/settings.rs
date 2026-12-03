@@ -30,10 +30,15 @@ use super::write_rules::{heal_inert_write_denies, prune_loom_read_denies};
 use crate::fs::locking::locked_write;
 
 mod hook_detection;
+mod identity;
 mod merge;
 mod report;
 
 pub use hook_detection::settings_json_has_hooks;
+pub use identity::{
+    scrub_main_repo_settings_identity, scrub_session_identity_env, scrub_stale_work_dir_env,
+    SESSION_IDENTITY_ENV_KEYS,
+};
 
 /// Read a settings file into a JSON value, creating its `.claude` directory and
 /// defaulting to an empty object when the file does not exist yet.
@@ -83,106 +88,6 @@ pub(crate) fn codex_forward_home_allow_entry() -> Option<String> {
     ))
 }
 
-/// Per-session identity env vars that must NEVER be persisted in settings files.
-///
-/// These are set dynamically by the session wrapper script (`export LOOM_...`
-/// before `exec claude`) so they always reflect the actual running session.
-/// Settings-file `env` blocks override the process environment, so a persisted
-/// value from an earlier session silently shadows the wrapper's fresh exports:
-/// `loom memory` files entries under the wrong stage, hooks heartbeat the wrong
-/// session, and commit-filter misidentifies the main agent.
-pub const SESSION_IDENTITY_ENV_KEYS: &[&str] =
-    &["LOOM_MAIN_AGENT_PID", "LOOM_STAGE_ID", "LOOM_SESSION_ID"];
-
-/// Remove per-session identity env vars from a settings document.
-///
-/// Returns `true` if any key was removed. Missing or non-object `env` blocks
-/// are left untouched.
-pub fn scrub_session_identity_env(settings: &mut Value) -> bool {
-    let Some(env) = settings.get_mut("env").and_then(|v| v.as_object_mut()) else {
-        return false;
-    };
-    let mut removed = false;
-    for key in SESSION_IDENTITY_ENV_KEYS {
-        removed |= env.remove(*key).is_some();
-    }
-    removed
-}
-
-/// Env var name for the pinned `.loom/work` directory path.
-const WORK_DIR_ENV_KEY: &str = "LOOM_WORK_DIR";
-
-/// Remove a stale `LOOM_WORK_DIR` pin from a settings document.
-///
-/// `LOOM_WORK_DIR` is deliberately excluded from `SESSION_IDENTITY_ENV_KEYS`
-/// above: it is repo-stable rather than per-session, so a *live* pin (naming
-/// a `.loom/work/` that still exists) is worth persisting — it saves every
-/// hook and CLI invocation in the repo the upward search `WorkDir::new` would
-/// otherwise perform, and callers reading it while a stage is running rely
-/// on it being there. But once the directory it names is gone — e.g. `loom
-/// repair --fix` deleted a corrupted `.loom/work/` — the pin is strictly worse
-/// than having none at all: Claude Code's settings `env` block overrides the
-/// process environment, so the stale value shadows `WorkDir::new`'s upward
-/// search instead of falling through to it, and hooks/CLI invocations in the
-/// repo silently resolve nothing until someone notices and hand-edits the
-/// settings file.
-///
-/// Returns `true` if the key was removed. A missing/non-object `env` block,
-/// a missing key, or a key whose path still exists on disk are all left
-/// untouched.
-pub fn scrub_stale_work_dir_env(settings: &mut Value) -> bool {
-    let Some(env) = settings.get_mut("env").and_then(|v| v.as_object_mut()) else {
-        return false;
-    };
-    let Some(work_dir) = env.get(WORK_DIR_ENV_KEY).and_then(|v| v.as_str()) else {
-        return false;
-    };
-    if Path::new(work_dir).exists() {
-        return false;
-    }
-    env.remove(WORK_DIR_ENV_KEY);
-    true
-}
-
-/// Heal the MAIN repo's settings files of stale per-session identity env and
-/// a stale `LOOM_WORK_DIR` pin.
-///
-/// Claude Code applies the main repository's settings env to sessions running
-/// in linked worktrees, so stale identity in either main-repo settings file
-/// shadows the wrapper script's fresh exports in EVERY session of this repo —
-/// worktree stages included. Scrubbing the worktree-side copies is therefore
-/// not enough; the main files must be healed in the run path, not only on
-/// `loom init`/`loom repair` (which polluted repos may never re-run). The two
-/// heals travel together here — see [`scrub_session_identity_env`] and
-/// [`scrub_stale_work_dir_env`] for what each removes and why.
-///
-/// Best-effort: missing or unparseable files are skipped. Returns the paths
-/// that were healed.
-pub fn scrub_main_repo_settings_identity(repo_root: &Path) -> Vec<std::path::PathBuf> {
-    let mut healed = Vec::new();
-    for name in ["settings.json", "settings.local.json"] {
-        let path = repo_root.join(".claude").join(name);
-        let Ok(content) = fs::read_to_string(&path) else {
-            continue;
-        };
-        let Ok(mut settings) = serde_json::from_str::<Value>(&content) else {
-            continue;
-        };
-        let identity_removed = scrub_session_identity_env(&mut settings);
-        let stale_work_dir_removed = scrub_stale_work_dir_env(&mut settings);
-        if !identity_removed && !stale_work_dir_removed {
-            continue;
-        }
-        let Ok(updated) = serde_json::to_string_pretty(&settings) else {
-            continue;
-        };
-        if locked_write(&path, &updated).is_ok() {
-            healed.push(path);
-        }
-    }
-    healed
-}
-
 /// Ensure `.claude/settings.json` has loom permissions configured
 ///
 /// This function:
@@ -217,7 +122,6 @@ fn ensure_loom_permissions_inner(
     hooks_dir: Option<&Path>,
     verbose: bool,
 ) -> Result<()> {
-    // Install loom hooks
     let hooks_installed = match hooks_dir {
         Some(dir) => install_loom_hooks_to(dir)?,
         None => install_loom_hooks()?,
@@ -228,8 +132,6 @@ fn ensure_loom_permissions_inner(
 
     let settings_path = repo_root.join(".claude").join("settings.json");
     let mut settings = load_settings_or_default(&settings_path)?;
-
-    // Ensure settings is an object
     let settings_obj = require_object(&mut settings, "settings.json")?;
 
     // Merge loom's permission grants into permissions.allow (see merge::merge_permissions).
@@ -250,30 +152,34 @@ fn ensure_loom_permissions_inner(
         || denies_removed
         || attribution_added
     {
-        let content = serde_json::to_string_pretty(&settings)
-            .context("Failed to serialize settings to JSON")?;
-
-        locked_write(&settings_path, &content)
-            .with_context(|| format!("Failed to write {}", settings_path.display()))?;
+        write_settings_json(&settings, &settings_path)?;
 
         if verbose {
-            if added_permissions > 0 {
-                println!(
-                    "  Updated .claude/settings.json with {added_permissions} loom permission(s)"
-                );
-            }
-            if removed_permissions > 0 {
-                println!("  Removed {removed_permissions} retired permission grant(s)");
-            }
-            if migrated {
-                println!("  Removed migrated Loom hooks/env from .claude/settings.json");
-            }
+            report_permission_changes(added_permissions, removed_permissions, migrated);
         }
     } else if verbose {
         println!("  Claude Code permissions already configured");
     }
 
     Ok(())
+}
+
+fn write_settings_json(settings: &Value, path: &Path) -> Result<()> {
+    let content =
+        serde_json::to_string_pretty(settings).context("Failed to serialize settings to JSON")?;
+    locked_write(path, &content).with_context(|| format!("Failed to write {}", path.display()))
+}
+
+fn report_permission_changes(added_permissions: usize, removed_permissions: usize, migrated: bool) {
+    if added_permissions > 0 {
+        println!("  Updated .claude/settings.json with {added_permissions} loom permission(s)");
+    }
+    if removed_permissions > 0 {
+        println!("  Removed {removed_permissions} retired permission grant(s)");
+    }
+    if migrated {
+        println!("  Removed migrated Loom hooks/env from .claude/settings.json");
+    }
 }
 
 /// Write loom hooks and env vars to `.claude/settings.local.json`
@@ -296,17 +202,7 @@ fn ensure_loom_hooks_local_inner(repo_root: &Path, verbose: bool) -> Result<()> 
     // Configure hooks
     let hooks_configured = configure_loom_hooks(settings_obj)?;
 
-    // Configure agent teams environment variable
-    let env_map = super::drift::coerced_object(settings_obj, "env")?;
-    let env_configured = if !env_map.contains_key("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS") {
-        env_map.insert(
-            "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS".to_string(),
-            json!("1"),
-        );
-        true
-    } else {
-        false
-    };
+    let env_configured = configure_agent_teams_env(settings_obj)?;
 
     // Drop stale per-session identity env vars left behind by older loom
     // versions (they used to be written here by knowledge-stage spawns and
@@ -317,21 +213,7 @@ fn ensure_loom_hooks_local_inner(repo_root: &Path, verbose: bool) -> Result<()> 
         scrub_session_identity_env(&mut settings) | scrub_stale_work_dir_env(&mut settings);
     let settings_obj = require_object(&mut settings, "settings.local.json")?;
 
-    // Disable Claude Code's worktree isolation for subagents in the main repo.
-    //
-    // Knowledge stages (and interactive sessions) run in the main checkout
-    // rather than a loom worktree. With Claude Code's default bgIsolation
-    // ("worktree"), their subagents would be forced into nested git worktrees,
-    // leaving stray branches behind. "none" lets subagents edit the checkout
-    // directly. Worktree stage sessions get the same setting via the sandbox
-    // settings generator. (Claude Code v2.1.143+; older versions ignore it.)
-    let worktree_map = super::drift::coerced_object(settings_obj, "worktree")?;
-    let worktree_configured = if worktree_map.get("bgIsolation") != Some(&json!("none")) {
-        worktree_map.insert("bgIsolation".to_string(), json!("none"));
-        true
-    } else {
-        false
-    };
+    let worktree_configured = disable_subagent_worktree_isolation(settings_obj)?;
 
     // Heals inert `Write(...)` spellings and loom-written `Read(...)` denies;
     // see doc/loom/knowledge/concerns.md § "No Read(...) Deny Rule May Exist".
@@ -350,6 +232,35 @@ fn ensure_loom_hooks_local_inner(repo_root: &Path, verbose: bool) -> Result<()> 
     ];
 
     report::write_settings_local_if_changed(&settings, &settings_local_path, &changes, verbose)
+}
+
+fn configure_agent_teams_env(settings_obj: &mut Map<String, Value>) -> Result<bool> {
+    let env_map = super::drift::coerced_object(settings_obj, "env")?;
+    if env_map.contains_key("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS") {
+        return Ok(false);
+    }
+    env_map.insert(
+        "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS".to_string(),
+        json!("1"),
+    );
+    Ok(true)
+}
+
+fn disable_subagent_worktree_isolation(settings_obj: &mut Map<String, Value>) -> Result<bool> {
+    // Disable Claude Code's worktree isolation for subagents in the main repo.
+    //
+    // Knowledge stages (and interactive sessions) run in the main checkout
+    // rather than a loom worktree. With Claude Code's default bgIsolation
+    // ("worktree"), their subagents would be forced into nested git worktrees,
+    // leaving stray branches behind. "none" lets subagents edit the checkout
+    // directly. Worktree stage sessions get the same setting via the sandbox
+    // settings generator. (Claude Code v2.1.143+; older versions ignore it.)
+    let worktree_map = super::drift::coerced_object(settings_obj, "worktree")?;
+    if worktree_map.get("bgIsolation") == Some(&json!("none")) {
+        return Ok(false);
+    }
+    worktree_map.insert("bgIsolation".to_string(), json!("none"));
+    Ok(true)
 }
 
 /// Remove owned hooks and environment after the local destination is written.

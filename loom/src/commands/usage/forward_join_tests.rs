@@ -16,7 +16,7 @@ use crate::commands::usage::time_range::TimeRange;
 use crate::commands::usage::transcript::{
     Request, RequestNormalization, ToolUse, TranscriptDiagnostics, UserEntry,
 };
-use crate::models::forward_receipt::{ForwardObservation, FORWARD_RECEIPT_SCHEMA};
+use crate::models::forward_receipt::{receipts_path, ForwardObservation, FORWARD_RECEIPT_SCHEMA};
 use crate::provider_data::claude::ClaudeUsage;
 
 fn identity(agent: &str, tool: &str, stage: &str) -> ForwardIdentity {

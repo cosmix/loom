@@ -153,8 +153,27 @@ pub fn attribute_main_repo_merge(
         None => return Ok(MergeAttribution::None),
     };
 
-    // 1) MergeSession — orphaned or live SessionType::Merge with
-    //    merge_source_branch matching loom/<X>.
+    let attribution = attribute_by_merge_session(repo_root, &merge, stages, sessions)
+        .or_else(|| attribute_by_branch_head(repo_root, &merge, stages))
+        .or_else(|| attribute_by_completed_commit(&merge, stages));
+
+    let _ = work_dir; // signature parity with planned API
+    Ok(match attribution {
+        Some((stage_id, source)) => MergeAttribution::Attributed {
+            stage_id,
+            merge,
+            source,
+        },
+        None => MergeAttribution::GlobalUnattributed(merge),
+    })
+}
+
+fn attribute_by_merge_session(
+    repo_root: &Path,
+    merge: &InProgressMerge,
+    stages: &[Stage],
+    sessions: &[Session],
+) -> Option<(String, AttributionSource)> {
     for sess in sessions
         .iter()
         .filter(|s| s.session_type == SessionType::Merge)
@@ -175,18 +194,23 @@ pub fn attribute_main_repo_merge(
                 Err(_) => false,
             };
             if head_match {
-                return Ok(MergeAttribution::Attributed {
-                    stage_id: stage_id.to_string(),
-                    merge,
-                    source: AttributionSource::MergeSession {
+                return Some((
+                    stage_id.to_string(),
+                    AttributionSource::MergeSession {
                         session_id: sess.id.clone(),
                     },
-                });
+                ));
             }
         }
     }
+    None
+}
 
-    // 2) BranchHeadMatch — MERGE_HEAD SHA equals a stage's loom/<id> HEAD.
+fn attribute_by_branch_head(
+    repo_root: &Path,
+    merge: &InProgressMerge,
+    stages: &[Stage],
+) -> Option<(String, AttributionSource)> {
     for stage in stages {
         let branch_name = branch_name_for_stage(&stage.id);
         let head = match get_branch_head(&branch_name, repo_root) {
@@ -194,30 +218,24 @@ pub fn attribute_main_repo_merge(
             Err(_) => continue,
         };
         if merge.merge_heads.contains(&head) {
-            return Ok(MergeAttribution::Attributed {
-                stage_id: stage.id.clone(),
-                merge,
-                source: AttributionSource::BranchHeadMatch,
-            });
+            return Some((stage.id.clone(), AttributionSource::BranchHeadMatch));
         }
     }
+    None
+}
 
-    // 3) CompletedCommitMatch — MERGE_HEAD SHA equals stage.completed_commit.
+fn attribute_by_completed_commit(
+    merge: &InProgressMerge,
+    stages: &[Stage],
+) -> Option<(String, AttributionSource)> {
     for stage in stages {
         if let Some(commit) = &stage.completed_commit {
             if merge.merge_heads.contains(commit) {
-                return Ok(MergeAttribution::Attributed {
-                    stage_id: stage.id.clone(),
-                    merge,
-                    source: AttributionSource::CompletedCommitMatch,
-                });
+                return Some((stage.id.clone(), AttributionSource::CompletedCommitMatch));
             }
         }
     }
-
-    // 4) Fall through: detected but unattributable.
-    let _ = work_dir; // signature parity with planned API
-    Ok(MergeAttribution::GlobalUnattributed(merge))
+    None
 }
 
 /// Reconcile any main-repo active merge with stage state on disk.
@@ -252,46 +270,48 @@ pub fn reconcile_main_repo_active_merge(
             );
             Ok(ReconciliationOutcome::UnattributedLogged)
         }
-        MergeAttribution::Attributed { stage_id, .. } => {
-            let (prior_status, stage, status_mutated) =
-                reconcile_attributed_stage_record(&stage_id, work_dir).with_context(|| {
-                    format!("Failed to update attributed stage '{stage_id}' for reconciliation")
-                })?;
-            if !matches!(
-                prior_status,
-                StageStatus::Completed | StageStatus::MergeConflict | StageStatus::MergeBlocked
-            ) {
-                tracing::warn!(
-                    stage_id = %stage_id,
-                    status = ?prior_status,
-                    "Active merge attributed to stage in non-merge-related status; \
-                     leaving stage unchanged"
-                );
-                return Ok(ReconciliationOutcome::AttributedNoOp {
-                    stage_id,
-                    status: prior_status,
-                });
-            }
-
-            if status_mutated {
-                tracing::error!(
-                    stage_id = %stage_id,
-                    "Detected active merge for a Completed, unmerged stage; moving \
-                     it to MergeConflict."
-                );
-                return Ok(ReconciliationOutcome::StageMutated {
-                    stage_id,
-                    prior_status,
-                    new_status: StageStatus::MergeConflict,
-                });
-            }
-
-            Ok(ReconciliationOutcome::AttributedNoOp {
-                stage_id,
-                status: stage.status,
-            })
-        }
+        MergeAttribution::Attributed { stage_id, .. } => outcome_for_attributed(stage_id, work_dir),
     }
+}
+
+fn outcome_for_attributed(stage_id: String, work_dir: &Path) -> Result<ReconciliationOutcome> {
+    let (prior_status, stage, status_mutated) =
+        reconcile_attributed_stage_record(&stage_id, work_dir).with_context(|| {
+            format!("Failed to update attributed stage '{stage_id}' for reconciliation")
+        })?;
+    if !matches!(
+        prior_status,
+        StageStatus::Completed | StageStatus::MergeConflict | StageStatus::MergeBlocked
+    ) {
+        tracing::warn!(
+            stage_id = %stage_id,
+            status = ?prior_status,
+            "Active merge attributed to stage in non-merge-related status; \
+             leaving stage unchanged"
+        );
+        return Ok(ReconciliationOutcome::AttributedNoOp {
+            stage_id,
+            status: prior_status,
+        });
+    }
+
+    if status_mutated {
+        tracing::error!(
+            stage_id = %stage_id,
+            "Detected active merge for a Completed, unmerged stage; moving \
+             it to MergeConflict."
+        );
+        return Ok(ReconciliationOutcome::StageMutated {
+            stage_id,
+            prior_status,
+            new_status: StageStatus::MergeConflict,
+        });
+    }
+
+    Ok(ReconciliationOutcome::AttributedNoOp {
+        stage_id,
+        status: stage.status,
+    })
 }
 
 /// Compute the next state for the merge signal text based on `ActiveMergeState`.

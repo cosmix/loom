@@ -71,10 +71,12 @@ fn upgrade_on_a_stopped_server(base: &Path) -> Vec<u8> {
         &head,
         base,
         Some(&lane),
-        &running,
-        &limits,
-        &policy,
-        local,
+        &crate::web_server::ConnInfo {
+            local,
+            policy: &policy,
+            limits: &limits,
+            running: &running,
+        },
     );
     let mut response = Vec::new();
     client.read_to_end(&mut response).unwrap();

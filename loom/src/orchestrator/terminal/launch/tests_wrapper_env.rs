@@ -1,6 +1,6 @@
 //! Unit tests for the wrapper script's `LOOM_SESSION_TYPE` export.
 
-use super::wrapper::{create_session_wrapper_script, WrapperHostEnv};
+use super::wrapper::{create_session_wrapper_script, WrapperHostEnv, WrapperSpec};
 use super::*;
 use crate::models::session::SessionType;
 use std::path::PathBuf;
@@ -8,16 +8,16 @@ use tempfile::TempDir;
 
 fn wrapper_script_for(kind: SessionType) -> String {
     let work_dir = TempDir::new().unwrap();
-    let path = create_wrapper_script(
-        work_dir.path(),
-        "loom-test-session",
-        "feature",
-        "session1",
-        "claude 'prompt'",
-        None,
+    let path = create_wrapper_script(&WrapperSpec {
+        work_dir: work_dir.path(),
+        pid_key: "loom-test-session",
+        stage_id: "feature",
+        session_id: "session1",
+        claude_cmd: "claude 'prompt'",
+        working_dir: None,
         kind,
-        100_000,
-    )
+        context_ceiling_tokens: 100_000,
+    })
     .unwrap();
     std::fs::read_to_string(path).unwrap()
 }
@@ -33,14 +33,16 @@ fn wrapper_script_with(
 ) -> String {
     let work_dir = TempDir::new().unwrap();
     let path = create_session_wrapper_script(
-        work_dir.path(),
-        "loom-test-session",
-        "feature",
-        "session1",
-        "claude 'prompt'",
-        None,
-        kind,
-        100_000,
+        &WrapperSpec {
+            work_dir: work_dir.path(),
+            pid_key: "loom-test-session",
+            stage_id: "feature",
+            session_id: "session1",
+            claude_cmd: "claude 'prompt'",
+            working_dir: None,
+            kind,
+            context_ceiling_tokens: 100_000,
+        },
         rustc_wrapper_allowed,
         host_env,
     )
@@ -131,16 +133,16 @@ fn wrapper_script_exports_session_type() {
 fn wrapper_script_exports_ripgrep_config_path_when_published() {
     let work_dir = TempDir::new().unwrap();
     std::fs::write(work_dir.path().join("ripgreprc"), "").unwrap();
-    let path = create_wrapper_script(
-        work_dir.path(),
-        "loom-test-session",
-        "feature",
-        "session1",
-        "claude 'prompt'",
-        None,
-        SessionType::Stage,
-        100_000,
-    )
+    let path = create_wrapper_script(&WrapperSpec {
+        work_dir: work_dir.path(),
+        pid_key: "loom-test-session",
+        stage_id: "feature",
+        session_id: "session1",
+        claude_cmd: "claude 'prompt'",
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 100_000,
+    })
     .unwrap();
     let script = std::fs::read_to_string(path).unwrap();
 

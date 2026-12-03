@@ -119,11 +119,13 @@ fn observe(
         identity,
         call,
         &start,
-        ForwardState::Running,
-        call.timestamp,
-        None,
-        backend.thread.clone(),
-        backend.locator.clone(),
+        Observed {
+            state: ForwardState::Running,
+            observed_at: call.timestamp,
+            exit_code: None,
+            codex_thread_id: backend.thread.clone(),
+            locator: backend.locator.clone(),
+        },
     )];
     let terminal = terminal_evidence(start.backend, end, closed, backend.authoritative);
     if let Some((state, exit_code)) = terminal {
@@ -131,11 +133,13 @@ fn observe(
             identity,
             call,
             &start,
-            state,
-            result.timestamp,
-            exit_code,
-            backend.thread,
-            backend.locator,
+            Observed {
+                state,
+                observed_at: result.timestamp,
+                exit_code,
+                codex_thread_id: backend.thread,
+                locator: backend.locator,
+            },
         ));
     }
     observations
@@ -207,16 +211,19 @@ fn terminal_evidence(
         },
     }
 }
-#[allow(clippy::too_many_arguments)]
-fn observation(
-    identity: &ForwardIdentity,
-    call: &ForwardingInvocation,
-    start: &StartMarker,
+struct Observed {
     state: ForwardState,
     observed_at: DateTime<Utc>,
     exit_code: Option<i32>,
     codex_thread_id: Option<String>,
     locator: Option<String>,
+}
+
+fn observation(
+    identity: &ForwardIdentity,
+    call: &ForwardingInvocation,
+    start: &StartMarker,
+    observed: Observed,
 ) -> ForwardObservation {
     ForwardObservation {
         schema: FORWARD_RECEIPT_SCHEMA,
@@ -228,11 +235,11 @@ fn observation(
         loom_session_id: identity.loom_session_id.clone(),
         backend: start.backend,
         backend_id: start.backend_id.clone(),
-        state,
-        observed_at,
-        exit_code,
-        codex_thread_id,
-        locator,
+        state: observed.state,
+        observed_at: observed.observed_at,
+        exit_code: observed.exit_code,
+        codex_thread_id: observed.codex_thread_id,
+        locator: observed.locator,
         model: Some(call.model.clone()),
         effort: Some(call.effort.clone()),
     }

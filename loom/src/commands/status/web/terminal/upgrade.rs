@@ -4,7 +4,6 @@ use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
 use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::protocol::{CloseFrame, WebSocketConfig};
@@ -22,8 +21,8 @@ use crate::commands::status::web::{TerminalLane, MAX_INBOUND_BYTES};
 use crate::web_server::access::{same_origin, AccessPolicy};
 use crate::web_server::connection::fail;
 use crate::web_server::http::RequestHead;
-use crate::web_server::limits::{acquire_terminal_slot, Limits, Slot};
-use crate::web_server::token;
+use crate::web_server::limits::{acquire_terminal_slot, Slot};
+use crate::web_server::{token, ConnInfo};
 
 /// Close reasons for a failed attach. `web/src/api/terminal.ts` keys on the
 /// close code, so these only need to read well.
@@ -61,18 +60,14 @@ impl TerminalLane {
 }
 
 /// Upgrade one validated terminal request, or answer its pre-upgrade refusal.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn handle_upgrade(
     mut stream: TcpStream,
     head: &RequestHead,
     base: &Path,
     lane: Option<&TerminalLane>,
-    running: &AtomicBool,
-    limits: &Arc<Limits>,
-    policy: &AccessPolicy,
-    local: SocketAddr,
+    conn: &ConnInfo<'_>,
 ) {
-    let Some(admission) = admit(&mut stream, head, lane, running, limits, policy, local) else {
+    let Some(admission) = admit(&mut stream, head, lane, conn) else {
         return;
     };
     let config = WebSocketConfig::default()
@@ -88,7 +83,7 @@ pub(crate) fn handle_upgrade(
             stage_id,
             control,
             slot: _slot,
-        } => start_bridge(socket, stage_id, base, control, running),
+        } => start_bridge(socket, stage_id, base, control, conn.running),
     }
 }
 
@@ -96,22 +91,19 @@ fn admit<'a>(
     stream: &mut TcpStream,
     head: &'a RequestHead,
     lane: Option<&TerminalLane>,
-    running: &AtomicBool,
-    limits: &Arc<Limits>,
-    policy: &AccessPolicy,
-    local: SocketAddr,
+    conn: &ConnInfo<'_>,
 ) -> Option<Admission<'a>> {
-    let (stage_id, control) = authorize(stream, head, lane, policy, local)?;
+    let (stage_id, control) = authorize(stream, head, lane, conn.policy, conn.local)?;
     // Both refusals below complete the handshake first (see `handle_upgrade`):
     // an HTTP failure reads in the browser as a rejected cookie. A stopping
     // server is checked before the slot so it takes none.
-    if !running.load(Ordering::SeqCst) {
+    if !conn.running.load(Ordering::SeqCst) {
         return Some(Admission::Close {
             code: CLOSE_SERVER_STOPPING,
             reason: "server stopping",
         });
     }
-    let Some(slot) = acquire_terminal_slot(limits) else {
+    let Some(slot) = acquire_terminal_slot(conn.limits) else {
         return Some(Admission::Close {
             code: CLOSE_BUSY,
             reason: "terminal limit reached",

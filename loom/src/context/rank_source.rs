@@ -200,6 +200,15 @@ pub fn rank_source(
     rank_source_channel(query, graph, config).candidates
 }
 
+struct NodePass<'a, 'g> {
+    corpus: &'a LexicalCorpus,
+    gate: &'a ExactGate<'g>,
+    config: &'a RetrievalConfig,
+    surviving: &'a BTreeSet<&'a str>,
+    corpus_size: f32,
+    lexical_weight: f32,
+}
+
 /// Score every node against the query, keeping each surviving candidate beside
 /// the `(path, line_start)` key its ties break on. `lexical_weight` scales each
 /// node's lexical contribution and never its rungs.
@@ -219,23 +228,20 @@ fn score_nodes<'a>(
         .iter()
         .map(String::as_str)
         .collect();
+    let pass = NodePass {
+        corpus,
+        gate,
+        config,
+        surviving: &surviving,
+        corpus_size,
+        lexical_weight,
+    };
     nodes
         .iter()
         .copied()
         .enumerate()
         .filter_map(|(index, node)| {
-            score_node(
-                query,
-                node,
-                corpus,
-                gate,
-                config,
-                &surviving,
-                corpus_size,
-                index,
-                lexical_weight,
-            )
-            .map(|candidate| ScoredNode {
+            score_node(query, node, index, &pass).map(|candidate| ScoredNode {
                 candidate,
                 order: (node.path.as_path(), node.span.line_start),
             })
@@ -245,41 +251,35 @@ fn score_nodes<'a>(
 
 /// Score one node, returning `None` when no reason fired — a node nothing in
 /// the query pointed at is not a candidate at all.
-#[allow(clippy::too_many_arguments)]
 fn score_node(
     query: &RankQuery,
     node: &SourceNode,
-    corpus: &LexicalCorpus,
-    gate: &ExactGate<'_>,
-    config: &RetrievalConfig,
-    surviving: &BTreeSet<&str>,
-    corpus_size: f32,
     index: usize,
-    lexical_weight: f32,
+    pass: &NodePass<'_, '_>,
 ) -> Option<RankedCandidate> {
-    let mut rungs = withhold_partial_coverage(node, score_exact_rungs(query, node, gate));
+    let mut rungs = withhold_partial_coverage(node, score_exact_rungs(query, node, pass.gate));
     // Deliberately after the coverage guard: partial extraction says nothing
     // about whether this file belongs to a stage we depend on, and the guard is
     // about high-confidence rungs, which this medium-tier one is not.
     if names_dependency_path(query, node) {
         rungs.award(BOOST_STAGE_DEPENDENCY, SelectionReason::StageDependency);
     }
-    let (lexical_score, matched_term_count) = corpus.score(corpus_size, index);
+    let (lexical_score, matched_term_count) = pass.corpus.score(pass.corpus_size, index);
     // A rung already established that the query pointed at this node, so its
     // lexical score rides along unexamined; without one, `candidacy` decides
     // whether ordinary words matching a ~10-token document mean anything.
     let lexical_admitted = matched_term_count > 0
-        && (!rungs.is_empty() || admits_lexical_evidence(query, node, surviving, gate));
+        && (!rungs.is_empty() || admits_lexical_evidence(query, node, pass.surviving, pass.gate));
     if lexical_admitted {
         rungs.reasons.push(SelectionReason::Lexical);
-        rungs.score += lexical_score * lexical_weight;
+        rungs.score += lexical_score * pass.lexical_weight;
     }
     if rungs.is_empty() {
         return None;
     }
     // Both read before `reasons` is moved out of `rungs` below.
     let confidence_ceiling = rungs.confidence_ceiling();
-    let score = apply_test_path_factor(node, rungs.score, config);
+    let score = apply_test_path_factor(node, rungs.score, pass.config);
     Some(RankedCandidate {
         id: ChunkId::from(node.id.as_str()),
         channel: Channel::Source,

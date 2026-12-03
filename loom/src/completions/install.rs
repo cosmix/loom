@@ -96,6 +96,14 @@ pub fn install(shell: super::generator::Shell) -> Result<()> {
         Shell::Fish => None,
     };
 
+    write_completion_file(shell, &path)?;
+    integrate_shell_rc(shell, home.as_deref(), &path)?;
+    print_post_install(shell, &path);
+
+    Ok(())
+}
+
+fn write_completion_file(shell: super::generator::Shell, path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("Failed to create directory: {}", parent.display()))?;
@@ -107,7 +115,7 @@ pub fn install(shell: super::generator::Shell) -> Result<()> {
         eprintln!("Updating existing completions at: {}", path.display());
     }
 
-    std::fs::write(&path, content)
+    std::fs::write(path, content)
         .with_context(|| format!("Failed to write completions to: {}", path.display()))?;
 
     eprintln!(
@@ -116,24 +124,28 @@ pub fn install(shell: super::generator::Shell) -> Result<()> {
         path.display()
     );
 
+    Ok(())
+}
+
+fn integrate_shell_rc(
+    shell: super::generator::Shell,
+    home: Option<&Path>,
+    path: &Path,
+) -> Result<()> {
+    use super::generator::Shell;
+
     match shell {
         Shell::Zsh => {
-            let home = home.as_deref().context("zsh installation requires $HOME")?;
+            let home = home.context("zsh installation requires $HOME")?;
             if path.starts_with(home.join(".zfunc")) {
                 ensure_zshrc_fpath(home)?;
             }
         }
         Shell::Bash => {
-            ensure_bashrc_completion(
-                home.as_deref()
-                    .context("bash installation requires $HOME")?,
-                &path,
-            )?;
+            ensure_bashrc_completion(home.context("bash installation requires $HOME")?, path)?;
         }
         Shell::Fish => {}
     }
-
-    print_post_install(shell, &path);
 
     Ok(())
 }

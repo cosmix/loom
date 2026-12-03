@@ -9,7 +9,6 @@ use crate::models::stage::{Stage, StageStatus};
 use crate::orchestrator::monitor::MonitorEvent;
 
 use super::clear_status_line;
-use super::heartbeat_apply::HeartbeatApply;
 use super::Orchestrator;
 
 mod blocked;
@@ -20,13 +19,13 @@ mod human_review;
 #[path = "loop_recovery/mod.rs"]
 mod loop_recovery;
 mod recover_hung;
+mod session_dispatch;
 mod stage_takedown;
 mod stalled_judge;
 mod takedown_evidence;
 
 use handoff_state::mark_needs_handoff;
 use human_review::announce_needs_human_review;
-use recover_hung::HungReport;
 pub(crate) use recover_hung::MAX_STALL_RECOVERIES;
 
 /// The console line for a blocked stage. `reason` is the free text a stage agent
@@ -120,104 +119,29 @@ impl Orchestrator {
                 eprintln!("{}", blocked_line(&stage_id, &reason));
                 self.on_stage_blocked(&stage_id)?;
             }
-            MonitorEvent::SessionContextWarning {
-                session_id: id,
-                context_tokens: used,
-                ceiling_tokens: max,
-            } => announce_context_band("Warning", &id, used, max),
-            MonitorEvent::SessionContextCritical {
-                session_id: id,
-                context_tokens: used,
-                ceiling_tokens: max,
-            } => announce_context_band("Critical", &id, used, max),
-            MonitorEvent::SessionCrashed {
-                session_id,
-                stage_id,
-                crash_report_path,
-            } => self.handle_session_crashed(&session_id, stage_id, crash_report_path)?,
-            MonitorEvent::SessionNeedsHandoff {
-                session_id,
-                stage_id,
-            } => self.on_needs_handoff(&session_id, &stage_id)?,
-            event @ MonitorEvent::StageWaitingForInput { .. } => {
-                self.handle_loop_recovery_event(event)?;
+            event @ (MonitorEvent::SessionContextWarning { .. }
+            | MonitorEvent::SessionContextCritical { .. }
+            | MonitorEvent::SessionHung { .. }
+            | MonitorEvent::HeartbeatReceived { .. }
+            | MonitorEvent::BudgetExceeded { .. }
+            | MonitorEvent::AdjudicatorStalled { .. }) => {
+                self.handle_session_health_event(event)?
             }
+            event @ (MonitorEvent::SessionCrashed { .. }
+            | MonitorEvent::SessionNeedsHandoff { .. }
+            | MonitorEvent::MergeSessionCompleted { .. }
+            | MonitorEvent::ContractPhaseFinished { .. }
+            | MonitorEvent::ContractSessionEnded { .. }) => self.handle_session_end_event(event)?,
+            event @ (MonitorEvent::StageWaitingForInput { .. }
+            | MonitorEvent::CompletionPending { .. }
+            | MonitorEvent::CompletionBlocked { .. }) => self.handle_loop_recovery_event(event)?,
             MonitorEvent::StageResumedExecution { stage_id } => {
                 self.on_stage_resumed_event(&stage_id)?;
-            }
-            MonitorEvent::MergeSessionCompleted {
-                session_id,
-                stage_id,
-            } => self.handle_merge_session_completed(&session_id, &stage_id)?,
-            MonitorEvent::SessionHung {
-                session_id,
-                stage_id,
-                stale_duration_secs,
-                timeout_secs,
-                last_activity,
-                finished_without_completing,
-            } => {
-                // Advisory first; `recover_hung` acts on a silence deep
-                // enough to prove death, or on a session that never worked.
-                self.on_session_hung(HungReport {
-                    session_id: &session_id,
-                    stage_id: stage_id.as_deref(),
-                    stale_duration_secs,
-                    timeout_secs,
-                    last_activity: last_activity.as_deref(),
-                    finished_without_completing,
-                })?;
-            }
-            MonitorEvent::HeartbeatReceived {
-                stage_id: stage,
-                session_id: session,
-                progress_at: at,
-                context_tokens: tokens,
-                transcript_path: path,
-                last_tool: _,
-            } => self.apply_heartbeat(HeartbeatApply::new(stage, session, at, tokens, path))?,
-            MonitorEvent::BudgetExceeded {
-                session_id,
-                stage_id,
-                context_tokens,
-                ceiling_tokens,
-            } => {
-                self.handle_budget_exceeded(
-                    &session_id,
-                    &stage_id,
-                    context_tokens,
-                    ceiling_tokens,
-                )?;
-            }
-            MonitorEvent::AdjudicatorStalled {
-                session_id,
-                stage_id,
-                stale_duration_secs,
-                timeout_secs,
-            } => {
-                self.on_adjudicator_stalled(
-                    &session_id,
-                    &stage_id,
-                    stale_duration_secs,
-                    timeout_secs,
-                )?;
             }
             MonitorEvent::StageNeedsHumanReview {
                 stage_id,
                 review_reason,
             } => announce_needs_human_review(&stage_id, review_reason.as_deref()),
-            event @ MonitorEvent::CompletionPending { .. }
-            | event @ MonitorEvent::CompletionBlocked { .. } => {
-                self.handle_loop_recovery_event(event)?;
-            }
-            MonitorEvent::ContractPhaseFinished {
-                stage_id,
-                session_id,
-            } => self.on_contract_phase_finished(&stage_id, &session_id)?,
-            MonitorEvent::ContractSessionEnded {
-                stage_id,
-                session_id,
-            } => self.on_contract_session_ended(&stage_id, &session_id)?,
         }
         Ok(())
     }

@@ -190,54 +190,45 @@ fn transform_worktree_path(permission: &str) -> Option<String> {
     let perm_type = &permission[..open_paren];
     let path_str = &permission[open_paren + 1..close_paren];
 
-    // Try to transform the path
-    let transformed_path = if let Some(worktrees_idx) = path_str.find(".worktrees/") {
-        // Only transform if .worktrees/ is NOT at the start of the path.
-        // If at start (position 0), it's a relative path to the worktrees directory
-        // (e.g., .worktrees/stage-1/**) which references sibling worktrees and
-        // doesn't map cleanly to main repo paths - filter these out.
-        if worktrees_idx == 0 {
-            None
-        } else {
-            // Handle absolute path with .worktrees/stage-id/
-            // e.g., /home/user/.worktrees/stage-1/loom/src/** -> loom/src/**
-            let after_worktrees = &path_str[worktrees_idx + ".worktrees/".len()..];
-            // Skip stage-id (everything up to next /)
-            if let Some(stage_sep) = after_worktrees.find('/') {
-                let portable_path = &after_worktrees[stage_sep + 1..];
-                if portable_path.is_empty() {
-                    None
-                } else {
-                    Some(portable_path.to_string())
-                }
-            } else {
-                None
-            }
-        }
+    let transformed_path = if path_str.contains(".worktrees/") {
+        portable_from_worktrees_dir(path_str)
     } else if path_str.starts_with("../") {
-        // Handle any relative path that starts with ../ (single or multiple levels).
-        // Resolve by stripping all ../ prefixes.
-        // ../doc/**     -> doc/**
-        // ../../../.loom/work/** -> .loom/work/**
-        let mut path = path_str;
-        while path.starts_with("../") {
-            path = &path[3..];
-        }
-        if path.is_empty() || path == "**" {
-            // Filter out bare "**" — this results from stripping ../
-            // prefixes from escape-prevention rules like "../../**",
-            // and would match everything if synced to the main repo.
-            None
-        } else {
-            Some(path.to_string())
-        }
+        portable_from_parent_escape(path_str)
     } else {
-        // Contains .worktrees/ pattern but not at start of path or ../../
-        // This might be a more complex case, return None to keep original behavior
         None
     };
 
     transformed_path.map(|p| format!("{}({})", perm_type, p))
+}
+
+fn portable_from_worktrees_dir(path_str: &str) -> Option<String> {
+    let (prefix, after_worktrees) = path_str.split_once(".worktrees/")?;
+    // Relative paths starting with .worktrees/ refer to sibling worktrees.
+    if prefix.is_empty() {
+        return None;
+    }
+
+    let (_, portable_path) = after_worktrees.split_once('/')?;
+    if portable_path.is_empty() {
+        return None;
+    }
+
+    Some(portable_path.to_string())
+}
+
+fn portable_from_parent_escape(path_str: &str) -> Option<String> {
+    let mut path = path_str.strip_prefix("../")?;
+    while let Some(remainder) = path.strip_prefix("../") {
+        path = remainder;
+    }
+
+    // Stripping escape-prevention rules like "../../**" would otherwise
+    // produce a rule that matches everything in the main repo.
+    if path.is_empty() || path == "**" {
+        return None;
+    }
+
+    Some(path.to_string())
 }
 
 #[cfg(test)]

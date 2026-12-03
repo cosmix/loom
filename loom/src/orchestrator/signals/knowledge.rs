@@ -13,6 +13,7 @@ use super::cache::generate_knowledge_stable_prefix;
 use super::format::{extract_tasks_from_stage, format_stage_brief};
 use super::generate::build_embedded_context_for_stage;
 use super::retrieval::STAGE_QUERY_INPUTS;
+use super::section_formatters::push_assignment;
 use super::types::DependencyStatus;
 
 /// Generate a signal file for a knowledge stage
@@ -60,20 +61,14 @@ fn format_knowledge_signal_content(
 ) -> String {
     let mut content = String::new();
 
-    // Header with session ID
     content.push_str(&format!("# Signal: {}\n\n", session.id));
-
-    // Knowledge-specific stable prefix
     content.push_str(&generate_knowledge_stable_prefix());
 
-    // The brief the prefix just promised ("your signal carries a Knowledge
-    // Brief — read it first"). Placed directly after the prefix so it sits
-    // where the semi-stable section puts it on every other signal path.
+    // Keep the brief immediately after the prefix, as on the other signal paths.
     if let Some(pack) = &embedded_context.context_pack {
         content.push_str(&format_stage_brief(pack, &stage.id, STAGE_QUERY_INPUTS));
     }
 
-    // Target section
     content.push_str(&super::helpers::format_knowledge_target_section(
         &session.id,
         &stage.id,
@@ -87,15 +82,7 @@ fn format_knowledge_signal_content(
         content.push_str(&super::wrap::wrap_untrusted("plan-overview", plan_overview));
     }
 
-    // Assignment section
-    content.push_str("## Assignment\n\n");
-    content.push_str(&format!("{}: ", stage.name));
-    if let Some(desc) = &stage.description {
-        content.push_str(desc);
-    } else {
-        content.push_str("(no description provided)");
-    }
-    content.push_str("\n\n");
+    push_assignment(&mut content, stage);
 
     // Dependencies status
     if !dependencies_status.is_empty() {
@@ -107,7 +94,12 @@ fn format_knowledge_signal_content(
     // Acceptance Criteria and Files to Explore
     content.push_str(&format_knowledge_criteria_and_files(stage));
 
-    // Immediate tasks
+    push_immediate_tasks(&mut content, stage);
+
+    content
+}
+
+fn push_immediate_tasks(content: &mut String, stage: &Stage) {
     content.push_str("## Immediate Tasks\n\n");
     let tasks = extract_tasks_from_stage(stage);
     if tasks.is_empty() {
@@ -123,8 +115,6 @@ fn format_knowledge_signal_content(
         }
     }
     content.push('\n');
-
-    content
 }
 
 /// Format the "## Acceptance Criteria" and "## Files to Explore" sections of a

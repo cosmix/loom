@@ -13,11 +13,10 @@ use std::str::FromStr;
 use super::dispatch_admin;
 use super::dispatch_stage;
 use super::types::{
-    Commands, CompletionsArgs, ContextCommands, HookCommands, KnowledgeCommands, MemoryCommands,
-    PlanCommands, PlanServeArgs, ProjectCommands, RequestCommands, RunArgs, SessionsCommands,
-    StatusArgs, TargetCommands, WorktreeCommands,
+    CleanArgs, Commands, CompletionsArgs, ContextCommands, HandoffArgs, HookCommands, InitArgs,
+    KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
+    RequestCommands, RunArgs, SessionsCommands, StatusArgs, TargetCommands, WorktreeCommands,
 };
-use super::types_memory::KnowledgeContextArgs;
 
 // `dispatch_stage` reaches these through `super::dispatch::{..}`; re-exporting
 // here keeps that path working now that the implementations live in
@@ -37,7 +36,7 @@ fn dispatch_knowledge(command: KnowledgeCommands) -> Result<()> {
             knowledge::delete_section(file, heading)
         }
         KnowledgeCommands::Annotate(args) => knowledge::annotate::annotate(args),
-        KnowledgeCommands::Context(args) => dispatch_knowledge_context(args),
+        KnowledgeCommands::Context(args) => knowledge::context::context(args),
         KnowledgeCommands::Eval {
             cases,
             budget_tokens,
@@ -65,20 +64,6 @@ fn dispatch_knowledge(command: KnowledgeCommands) -> Result<()> {
             write_baseline,
         }),
     }
-}
-
-fn dispatch_knowledge_context(args: KnowledgeContextArgs) -> Result<()> {
-    knowledge::context::context(
-        args.stage,
-        args.query,
-        args.budget_tokens,
-        args.scope,
-        args.require_id,
-        args.history,
-        args.require_compact,
-        args.explain,
-        args.json,
-    )
 }
 
 /// `loom plan [<subcommand>]` dispatch: bare `loom plan` serves the planning app.
@@ -277,6 +262,22 @@ fn dispatch_status(args: StatusArgs) -> Result<()> {
     }
 }
 
+fn dispatch_init(args: InitArgs) -> Result<()> {
+    init::execute(
+        Some(PathBuf::from(args.plan_path)),
+        args.clean,
+        args.no_repair,
+    )
+}
+
+fn dispatch_handoff(args: HandoffArgs) -> Result<()> {
+    handoff::create::execute(args.stage, args.session, args.trigger, args.message)
+}
+
+fn dispatch_clean(args: CleanArgs) -> Result<()> {
+    clean::execute(args.all, args.worktrees, args.sessions, args.state)
+}
+
 fn dispatch_project(command: ProjectCommands) -> Result<()> {
     let ProjectCommands::Detect { path, json } = command;
     project::execute(path, json)
@@ -284,11 +285,7 @@ fn dispatch_project(command: ProjectCommands) -> Result<()> {
 
 pub fn dispatch(command: Commands) -> Result<()> {
     match command {
-        Commands::Init {
-            plan_path,
-            clean,
-            no_repair,
-        } => init::execute(Some(PathBuf::from(plan_path)), clean, no_repair),
+        Commands::Init(args) => dispatch_init(args),
         Commands::Run(args) => dispatch_run(args),
         Commands::Status(args) => dispatch_status(args),
         Commands::Resume { stage_id } => resume::execute(stage_id),
@@ -297,12 +294,7 @@ pub fn dispatch(command: Commands) -> Result<()> {
         Commands::Attach { stage_id } => attach::execute(stage_id),
         Commands::Target { command } => dispatch_target(command),
         Commands::Graph => graph::show(),
-        Commands::Handoff {
-            stage,
-            session,
-            trigger,
-            message,
-        } => handoff::create::execute(stage, session, trigger, message),
+        Commands::Handoff(args) => dispatch_handoff(args),
         Commands::Stage { command } => dispatch_stage::dispatch_stage(command),
         Commands::Knowledge { command } => dispatch_knowledge(command),
         Commands::Memory { command } => dispatch_memory(command),
@@ -311,12 +303,7 @@ pub fn dispatch(command: Commands) -> Result<()> {
         Commands::Update => self_update::execute(),
         Commands::InstallAssets { skills } => install_assets::execute(skills),
         Commands::Config(args) => config::execute(args),
-        Commands::Clean {
-            all,
-            worktrees,
-            sessions,
-            state,
-        } => clean::execute(all, worktrees, sessions, state),
+        Commands::Clean(args) => dispatch_clean(args),
         Commands::Repair { fix } => repair::execute(fix),
         Commands::Ask { args } => ask::execute(args),
         Commands::Map { args } => map::execute(args),

@@ -11,16 +11,16 @@ use std::path::PathBuf;
 /// Stands in for a wrapper script an attempted spawn already wrote, so the
 /// abort path has something to clean up.
 fn wrapper_left_by_an_attempted_spawn(work: &Path, pid_key: &str) {
-    launch::create_wrapper_script(
-        work,
+    launch::create_wrapper_script(&launch::WrapperSpec {
+        work_dir: work,
         pid_key,
-        "abort-stage",
-        "session-abcd1234-1111111111",
-        "claude 'prompt'",
-        None,
-        SessionType::Stage,
-        150_000,
-    )
+        stage_id: "abort-stage",
+        session_id: "session-abcd1234-1111111111",
+        claude_cmd: "claude 'prompt'",
+        working_dir: None,
+        kind: SessionType::Stage,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
 }
 

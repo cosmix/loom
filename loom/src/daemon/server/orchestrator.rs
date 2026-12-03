@@ -141,17 +141,13 @@ fn initialize_orchestrator(
         eprintln!("No base_branch in config.toml; using the repository default branch");
     }
 
-    // Configure orchestrator using daemon config
-    let config = orchestrator_config(
-        daemon_config,
-        work_dir,
+    let plan = PlanInputs {
         repo_root,
         base_branch,
-        plan_sandbox,
-        shutdown_flag,
-        lock_identity,
+        sandbox: plan_sandbox,
         plan_id,
-    );
+    };
+    let config = orchestrator_config(daemon_config, work_dir, plan, shutdown_flag, lock_identity);
     crate::fs::tmux_tmpdir::record_tmux_tmpdir_best_effort(work_dir);
 
     let orchestrator = Orchestrator::new(config, graph).context("Failed to create orchestrator")?;
@@ -250,17 +246,20 @@ fn log_stage_lists(result: &OrchestratorResult) {
     }
 }
 
+struct PlanInputs {
+    repo_root: PathBuf,
+    base_branch: Option<String>,
+    sandbox: SandboxConfig,
+    plan_id: Option<String>,
+}
+
 /// Build the `OrchestratorConfig` for a daemon-spawned orchestrator run.
-#[allow(clippy::too_many_arguments)]
 fn orchestrator_config(
     daemon_config: &DaemonConfig,
     work_dir: &Path,
-    repo_root: PathBuf,
-    base_branch: Option<String>,
-    plan_sandbox: SandboxConfig,
+    plan: PlanInputs,
     shutdown_flag: Arc<AtomicBool>,
     lock_identity: Option<LockIdentity>,
-    plan_id: Option<String>,
 ) -> OrchestratorConfig {
     let defaults = OrchestratorConfig::default();
     let max_parallel_sessions = daemon_config
@@ -271,13 +270,13 @@ fn orchestrator_config(
         manual_mode: daemon_config.manual_mode,
         watch_mode: daemon_config.watch_mode,
         work_dir: work_dir.to_path_buf(),
-        repo_root,
+        repo_root: plan.repo_root,
         auto_merge: daemon_config.auto_merge,
-        base_branch,
-        sandbox_config: plan_sandbox,
+        base_branch: plan.base_branch,
+        sandbox_config: plan.sandbox,
         shutdown_flag: Some(shutdown_flag),
         lock_identity,
-        plan_id,
+        plan_id: plan.plan_id,
         ..defaults
     }
 }

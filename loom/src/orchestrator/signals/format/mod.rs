@@ -14,6 +14,8 @@ mod helpers;
 mod sandbox_section;
 mod section_boxes;
 mod sections;
+#[cfg(test)]
+mod sections_contract_tests;
 mod skills;
 
 // Re-export public functions

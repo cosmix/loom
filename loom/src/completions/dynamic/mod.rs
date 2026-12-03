@@ -268,36 +268,7 @@ fn complete_after_subcommand(
     sub: &str,
 ) -> Result<Vec<String>> {
     match (cmd, sub) {
-        ("stage", "complete" | "commit") => complete_stage_ids_filtered(cwd, prefix, &EXECUTING),
-        ("stage", "retry") => complete_stage_ids_filtered(
-            cwd,
-            prefix,
-            &[
-                "blocked",
-                "completed-with-failures",
-                "merge-blocked",
-                "needs-handoff",
-            ],
-        ),
-        ("stage", "merge") => {
-            complete_stage_ids_filtered(cwd, prefix, &["merge-conflict", "merge-blocked"])
-        }
-        ("stage", "reset") => complete_stage_ids_filtered(
-            cwd,
-            prefix,
-            &[
-                "blocked",
-                "executing",
-                "completed-with-failures",
-                "needs-handoff",
-            ],
-        ),
-        (
-            "stage",
-            "human-review" | "dispute-criteria" | "admin-proof" | "amend" | "dispute-contract"
-            | "dispute-findings" | "dispute-integrity" | "block" | "hold" | "release" | "skip"
-            | "waiting" | "resume",
-        ) => complete_stage_ids(cwd, prefix),
+        ("stage", _) => complete_after_stage_subcommand(cwd, prefix, sub),
 
         // Output subcommands take stage IDs
         ("output", "set" | "get" | "list" | "remove") => complete_stage_ids(cwd, prefix),
@@ -314,6 +285,37 @@ fn complete_after_subcommand(
         // Plan subcommands
         ("plan", "verify") => complete_plan_files(cwd, prefix),
 
+        _ => Ok(Vec::new()),
+    }
+}
+
+fn complete_after_stage_subcommand(cwd: &Path, prefix: &str, sub: &str) -> Result<Vec<String>> {
+    match sub {
+        "complete" | "commit" => complete_stage_ids_filtered(cwd, prefix, &EXECUTING),
+        "retry" => complete_stage_ids_filtered(
+            cwd,
+            prefix,
+            &[
+                "blocked",
+                "completed-with-failures",
+                "merge-blocked",
+                "needs-handoff",
+            ],
+        ),
+        "merge" => complete_stage_ids_filtered(cwd, prefix, &["merge-conflict", "merge-blocked"]),
+        "reset" => complete_stage_ids_filtered(
+            cwd,
+            prefix,
+            &[
+                "blocked",
+                "executing",
+                "completed-with-failures",
+                "needs-handoff",
+            ],
+        ),
+        "human-review" | "dispute-criteria" | "admin-proof" | "amend" | "dispute-contract"
+        | "dispute-findings" | "dispute-integrity" | "block" | "hold" | "release" | "skip"
+        | "waiting" | "resume" => complete_stage_ids(cwd, prefix),
         _ => Ok(Vec::new()),
     }
 }

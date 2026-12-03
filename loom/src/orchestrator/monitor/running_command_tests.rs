@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::models::session::SessionType;
 use crate::orchestrator::monitor::direct_worker::live_tests::cannot_run_live_trees;
-use crate::orchestrator::terminal::launch::create_wrapper_script;
+use crate::orchestrator::terminal::launch::{create_wrapper_script, WrapperSpec};
 #[cfg(target_os = "linux")]
 use crate::test_stand_in::require_signals;
 use crate::test_stand_in::StandIn;
@@ -209,16 +209,16 @@ fn run_wrapped_stub(dir: &Path, session: &Session, pid_key: &str) -> StandIn {
     std::fs::write(&stub, stub_claude(dir)).unwrap();
     let claude_cmd = format!("/bin/sh '{}'", stub.display());
     let stage_id = session.stage_id.as_deref().unwrap();
-    let wrapper = create_wrapper_script(
-        dir,
+    let wrapper = create_wrapper_script(&WrapperSpec {
+        work_dir: dir,
         pid_key,
         stage_id,
-        &session.id,
-        &claude_cmd,
-        None,
-        SessionType::Adjudication,
-        150_000,
-    )
+        session_id: &session.id,
+        claude_cmd: &claude_cmd,
+        working_dir: None,
+        kind: SessionType::Adjudication,
+        context_ceiling_tokens: 150_000,
+    })
     .unwrap();
     // `bash <script>` reads the script instead of executing the file just
     // written, so a sibling test's fork cannot fail the spawn with ETXTBSY.

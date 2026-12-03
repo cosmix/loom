@@ -59,7 +59,6 @@ pub(super) fn dispatch(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn handle_route(
     stream: &mut TcpStream,
     head: &RequestHead,

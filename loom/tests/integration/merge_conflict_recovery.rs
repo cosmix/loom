@@ -21,7 +21,9 @@ use serial_test::serial;
 use tempfile::TempDir;
 
 use super::helpers::{git_checked, git_unchecked, TestRepo};
-use loom::commands::stage::complete::{route_complete_for_conflicts, CompleteConflictRoute};
+use loom::commands::stage::complete::{
+    route_complete_for_conflicts, CompleteConflictRoute, RouteFlags,
+};
 use loom::fs::stage_store::{load_stage, save_stage, update_stage};
 use loom::git::merge::{merge_head_exists, merge_stage, MergeBlock, MergeGate, MergeResult};
 use loom::models::stage::{Stage, StageStatus, StageType};
@@ -96,9 +98,11 @@ fn force_unsafe_refuses_when_merge_head_present_in_main_repo() {
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        true, // force_unsafe alone
-        false,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true, // force_unsafe alone
+            assume_merged: false,
+        },
     )
     .unwrap();
     assert!(
@@ -126,9 +130,11 @@ fn force_unsafe_assume_merged_refuses_when_commit_not_ancestor() {
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        true,
-        true, // assume_merged
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: true, // assume_merged
+        },
     )
     .unwrap();
     assert!(
@@ -162,9 +168,11 @@ fn force_unsafe_assume_merged_succeeds_when_commit_is_ancestor() {
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        true,
-        true,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: true,
+        },
     )
     .unwrap();
     assert!(
@@ -216,9 +224,7 @@ fn complete_routes_merge_blocked_to_resolver_same_as_merge_conflict() {
         std::slice::from_ref(&stage_a),
         root,
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
     let route_b = route_complete_for_conflicts(
@@ -227,9 +233,7 @@ fn complete_routes_merge_blocked_to_resolver_same_as_merge_conflict() {
         std::slice::from_ref(&stage_b),
         root,
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
 
@@ -258,8 +262,14 @@ fn complete_completed_with_active_merge_reverts_only_an_unmerged_stage() {
     for merged in [false, true] {
         stage.merged = merged;
         let stages = std::slice::from_ref(&stage);
-        let route =
-            route_complete_for_conflicts(&stage, &[], stages, root, &work_dir, false, false, false);
+        let route = route_complete_for_conflicts(
+            &stage,
+            &[],
+            stages,
+            root,
+            &work_dir,
+            RouteFlags::default(),
+        );
         let route = route.unwrap();
         let revert = matches!(route, CompleteConflictRoute::RevertAndSpawnResolver { .. });
         let refuse = matches!(route, CompleteConflictRoute::Refuse { .. });
@@ -284,9 +294,11 @@ fn complete_completed_with_active_merge_returns_daemon_managed_when_daemon_runni
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        true, // daemon running
-        false,
-        false,
+        RouteFlags {
+            daemon_running: true, // daemon running
+            force_unsafe: false,
+            assume_merged: false,
+        },
     )
     .unwrap();
     assert!(

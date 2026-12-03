@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use crate::validation::clap_id_validator;
 use clap::{Parser, Subcommand};
 
@@ -10,21 +12,10 @@ pub use super::types_ops::{
 };
 pub use super::types_stage::{OutputCommands, StageCommands};
 
-#[path = "types_status_web.rs"]
-mod status_web;
-pub(super) use status_web::parse_web_host;
-
 #[path = "types_runtime.rs"]
 mod runtime;
-pub use runtime::{CompletionsArgs, RunArgs, StatusArgs};
-
-#[path = "types_project.rs"]
-mod project;
-pub use project::ProjectCommands;
-
-#[path = "types_target.rs"]
-mod target;
-pub use target::TargetCommands;
+pub(super) use runtime::parse_web_host;
+pub use runtime::{CleanArgs, CompletionsArgs, HandoffArgs, InitArgs, RunArgs, StatusArgs};
 
 #[derive(Parser)]
 #[command(name = "loom")]
@@ -45,19 +36,7 @@ pub struct Cli {
 #[derive(Subcommand)]
 pub enum Commands {
     /// Initialize .loom/work/ directory from a plan
-    Init {
-        /// Path to the plan file
-        plan_path: String,
-
-        /// Clean up stale resources before initialization
-        /// (removes old .loom/work/, prunes worktrees, kills orphaned sessions)
-        #[arg(long)]
-        clean: bool,
-
-        /// Skip the automatic workspace repair pass
-        #[arg(long)]
-        no_repair: bool,
-    },
+    Init(InitArgs),
 
     /// Run stages from a plan (starts orchestrator in background)
     Run(RunArgs),
@@ -107,23 +86,7 @@ pub enum Commands {
     },
 
     /// Create a handoff file capturing current session state
-    Handoff {
-        /// Stage ID (auto-detected from LOOM_STAGE_ID env var if not provided)
-        #[arg(long, value_parser = clap_id_validator)]
-        stage: Option<String>,
-
-        /// Session ID (auto-detected from LOOM_SESSION_ID env var if not provided)
-        #[arg(long)]
-        session: Option<String>,
-
-        /// Trigger type (e.g., precompact, session_end, manual)
-        #[arg(long, default_value = "manual")]
-        trigger: String,
-
-        /// Optional message to include in the handoff
-        #[arg(long)]
-        message: Option<String>,
-    },
+    Handoff(HandoffArgs),
 
     /// Manage curated codebase knowledge
     Knowledge {
@@ -168,23 +131,7 @@ pub enum Commands {
     Config(ConfigArgs),
 
     /// Clean up loom resources (worktrees, sessions, state)
-    Clean {
-        /// Remove all loom resources
-        #[arg(long)]
-        all: bool,
-
-        /// Remove only worktrees and their branches
-        #[arg(long)]
-        worktrees: bool,
-
-        /// Kill only loom sessions
-        #[arg(long)]
-        sessions: bool,
-
-        /// Remove only .loom/work/ state directory
-        #[arg(long)]
-        state: bool,
-    },
+    Clean(CleanArgs),
 
     /// Repair loom workspace issues (corrupted .loom/work, missing hooks, sandbox settings, etc.)
     ///
@@ -287,6 +234,41 @@ pub enum Commands {
         /// Command line arguments being completed
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
+    },
+}
+
+/// `loom project` subcommands: facts about the checkout itself.
+#[derive(Subcommand)]
+pub enum ProjectCommands {
+    /// Report each package's language kinds, test runner and language skills
+    ///
+    /// Scans the checkout that contains PATH and prints its root, whether the
+    /// bounded scan was truncated, and one line per package. A package whose
+    /// stack has no test-runner adapter reports `runner=unsupported`
+    /// (`"runner":null` with --json).
+    Detect {
+        /// Directory inside the checkout to scan (default: the current directory)
+        path: Option<PathBuf>,
+
+        /// Print one line of compact JSON instead of the human-readable report
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// `loom target` subcommands: review a move of the target branch loom did not
+/// make.
+#[derive(Subcommand)]
+pub enum TargetCommands {
+    /// Show the target branch guard: the accepted tip, the current tip, and any hold
+    Status,
+
+    /// Accept the current target tip after reviewing a move loom did not make;
+    /// --to must name the current tip
+    Accept {
+        /// The commit to accept; it must be the target's current tip
+        #[arg(long)]
+        to: String,
     },
 }
 

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::super::complete::{route_complete_for_conflicts, CompleteConflictRoute};
+use super::super::complete::{route_complete_for_conflicts, CompleteConflictRoute, RouteFlags};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::test_git::{git, TestRepo};
 
@@ -37,9 +37,7 @@ fn knowledge_stage_proceeds_regardless() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
     assert_eq!(route, CompleteConflictRoute::Proceed);
@@ -58,9 +56,11 @@ fn merge_conflict_with_daemon_running_returns_daemon_managed() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        true, // daemon running
-        false,
-        false,
+        RouteFlags {
+            daemon_running: true, // daemon running
+            force_unsafe: false,
+            assume_merged: false,
+        },
     )
     .unwrap();
     assert_eq!(
@@ -84,9 +84,7 @@ fn merge_conflict_with_daemon_off_returns_spawn_resolver() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
     match route {
@@ -110,9 +108,7 @@ fn merge_blocked_routes_same_as_merge_conflict() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
     assert!(matches!(route, CompleteConflictRoute::SpawnResolver { .. }));
@@ -142,9 +138,11 @@ fn force_unsafe_assume_merged_with_ancestor_returns_verified() {
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        true,
-        true,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: true,
+        },
     )
     .unwrap();
     match route {
@@ -178,9 +176,11 @@ fn force_unsafe_assume_merged_with_no_ancestor_refuses() {
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        true,
-        true,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: true,
+        },
     )
     .unwrap();
     assert!(matches!(route, CompleteConflictRoute::Refuse { .. }));
@@ -209,9 +209,11 @@ fn force_unsafe_assume_merged_derives_when_completed_commit_missing_and_branch_m
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        true,
-        true,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: true,
+        },
     )
     .unwrap();
     match route {
@@ -236,9 +238,11 @@ fn force_unsafe_assume_merged_refuses_when_branch_missing_and_no_commit() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        false,
-        true,
-        true,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: true,
+        },
     )
     .unwrap();
     assert!(matches!(route, CompleteConflictRoute::Refuse { .. }));
@@ -258,9 +262,11 @@ fn force_unsafe_alone_with_no_active_merge_returns_stale_flag_route() {
         std::slice::from_ref(&stage),
         repo.path(),
         &work_dir,
-        false,
-        true,
-        false,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: false,
+        },
     )
     .unwrap();
     assert_eq!(route, CompleteConflictRoute::ForceUnsafeAllowedStaleFlag);
@@ -292,9 +298,11 @@ fn refusal_preserves_stage_state_on_disk() {
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        true,
-        true,
+        RouteFlags {
+            daemon_running: false,
+            force_unsafe: true,
+            assume_merged: true,
+        },
     )
     .unwrap();
 
@@ -328,9 +336,7 @@ fn unattributed_main_repo_merge_is_refused() {
         std::slice::from_ref(&stage),
         root,
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
     assert!(matches!(route, CompleteConflictRoute::Refuse { .. }));
@@ -371,9 +377,7 @@ fn other_stage_merge_active_refuses_for_this_stage() {
         &[stage_a, stage_b.clone()],
         root,
         &work_dir,
-        false,
-        false,
-        false,
+        RouteFlags::default(),
     )
     .unwrap();
     assert!(matches!(route, CompleteConflictRoute::Refuse { .. }));

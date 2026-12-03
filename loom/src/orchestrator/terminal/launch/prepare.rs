@@ -282,14 +282,16 @@ fn prepare_session_launch_with(
     let context_ceiling_tokens =
         crate::fs::work_dir::resolve_context_ceiling_tokens(work_dir, stage.context_ceiling_tokens);
     let wrapper_path = super::wrapper::create_session_wrapper_script(
-        work_dir,
-        &pid_key,
-        &stage.id,
-        &session.id,
-        &claude_cmd,
-        Some(cwd),
-        kind,
-        context_ceiling_tokens,
+        &super::wrapper::WrapperSpec {
+            work_dir,
+            pid_key: &pid_key,
+            stage_id: &stage.id,
+            session_id: &session.id,
+            claude_cmd: &claude_cmd,
+            working_dir: Some(cwd),
+            kind,
+            context_ceiling_tokens,
+        },
         super::build_cache::sccache_usable_in(&sandbox),
         &host_env,
     )?;

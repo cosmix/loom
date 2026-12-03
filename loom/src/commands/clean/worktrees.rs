@@ -167,7 +167,24 @@ fn print_held_worktrees(target_branch: &str, held: &[HeldWorktree]) {
 pub(super) fn clean_worktrees(repo_root: &Path) -> Result<(usize, usize)> {
     let worktrees_dir = repo_root.join(".worktrees");
 
-    // First, always prune stale git worktrees
+    prune_stale_worktrees(repo_root);
+
+    if !worktrees_dir.exists() {
+        println!("  {} No {} directory", "─".dimmed(), ".worktrees/".dimmed());
+        return Ok((0, 0));
+    }
+
+    // Collect all stage IDs from .worktrees/ directory
+    let stage_ids = worktree_stage_ids(&worktrees_dir)?;
+
+    let removed = remove_stage_worktrees(repo_root, &stage_ids);
+    remove_stage_caches(repo_root, &stage_ids);
+    remove_worktrees_dir(&worktrees_dir)?;
+
+    Ok(removed)
+}
+
+fn prune_stale_worktrees(repo_root: &Path) {
     match prune_worktrees(repo_root) {
         Ok(()) => {
             println!("  {} Stale worktrees pruned", "✓".green().bold());
@@ -180,15 +197,9 @@ pub(super) fn clean_worktrees(repo_root: &Path) -> Result<(usize, usize)> {
             );
         }
     }
+}
 
-    if !worktrees_dir.exists() {
-        println!("  {} No {} directory", "─".dimmed(), ".worktrees/".dimmed());
-        return Ok((0, 0));
-    }
-
-    // Collect all stage IDs from .worktrees/ directory
-    let stage_ids = worktree_stage_ids(&worktrees_dir)?;
-
+fn remove_stage_worktrees(repo_root: &Path, stage_ids: &[String]) -> (usize, usize) {
     // Use shared cleanup utilities for batch cleanup
     let config = CleanupConfig::forced();
     let stage_id_refs: Vec<&str> = stage_ids.iter().map(|s| s.as_str()).collect();
@@ -228,11 +239,13 @@ pub(super) fn clean_worktrees(repo_root: &Path) -> Result<(usize, usize)> {
         }
     }
 
-    remove_stage_caches(repo_root, &stage_ids);
+    (worktrees_removed, branches_removed)
+}
 
+fn remove_worktrees_dir(worktrees_dir: &Path) -> Result<()> {
     // Remove the .worktrees directory itself if it still exists
     if worktrees_dir.exists() {
-        fs::remove_dir_all(&worktrees_dir).with_context(|| {
+        fs::remove_dir_all(worktrees_dir).with_context(|| {
             format!(
                 "Failed to remove .worktrees/ directory at {}",
                 worktrees_dir.display()
@@ -245,7 +258,7 @@ pub(super) fn clean_worktrees(repo_root: &Path) -> Result<(usize, usize)> {
         );
     }
 
-    Ok((worktrees_removed, branches_removed))
+    Ok(())
 }
 
 /// A stage whose worktree survived cleanup still loses its worktree directory
@@ -270,48 +283,4 @@ fn remove_stage_caches(repo_root: &Path, stage_ids: &[String]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::process::Command;
-    use tempfile::TempDir;
-
-    #[test]
-    fn test_clean_worktrees_when_no_directory() {
-        let temp_dir = TempDir::new().unwrap();
-
-        // Initialize as a git repo so git commands don't fail
-        Command::new("git")
-            .args(["init"])
-            .current_dir(temp_dir.path())
-            .output()
-            .unwrap();
-
-        let result = clean_worktrees(temp_dir.path());
-        assert!(result.is_ok());
-        // Returns (0, 0) when no .worktrees directory exists
-        assert_eq!(result.unwrap(), (0, 0));
-    }
-
-    #[test]
-    fn failed_branch_listing_never_authorizes_cleanup() {
-        for branches in [Vec::new(), vec![("loom/unfinished".into(), 2)]] {
-            let listing = UnmergedBranches {
-                target_branch: "main".into(),
-                branches,
-                listing_error: Some("git branch --list failed".into()),
-            };
-            let error = confirm_branch_deletion_listing(listing, Vec::new()).unwrap_err();
-            assert!(error.to_string().contains("cannot inspect loom branches"));
-        }
-    }
-
-    #[test]
-    fn successful_empty_branch_listing_authorizes_cleanup() {
-        let listing = UnmergedBranches {
-            target_branch: "main".into(),
-            branches: Vec::new(),
-            listing_error: None,
-        };
-        assert!(confirm_branch_deletion_listing(listing, Vec::new()).unwrap());
-    }
-}
+mod tests;

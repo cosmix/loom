@@ -45,10 +45,12 @@ const STABLE_PREFIX_MAX_BYTES: usize = 8_192;
 /// The stable-prefix + semi-stable-section floor every standard-stage signal
 /// pays, independent of the stage's own assignment text.
 ///
-/// This is NOT the whole floor: `format_dynamic_section` (`format/sections.rs`)
-/// emits its own stage-invariant prose before `## Assignment` — the "WHERE
-/// COMMANDS EXECUTE" box (`sections.rs:348-365`) and the Worktree Isolation
-/// ALLOWED/FORBIDDEN lists (`sections.rs:374-403`). That text lands in
+/// This is NOT the whole floor: `format_dynamic_section`
+/// (`format/sections/dynamic.rs`) emits its own stage-invariant prose before
+/// `## Assignment` — the "WHERE COMMANDS EXECUTE" box
+/// (`append_execution_path_box` in `format/section_boxes.rs`) and the Worktree
+/// Isolation ALLOWED/FORBIDDEN lists (`push_worktree_isolation`). That text
+/// lands in
 /// `metrics.dynamic_bytes` mixed with genuinely per-stage content (the
 /// assignment, dependencies, acceptance criteria, files to modify), so it
 /// cannot be pinned to a fixed ceiling without either splitting it out of

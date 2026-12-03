@@ -128,6 +128,37 @@ pub fn initialize_with_plan(
     let canonical_path = &plan.canonical_path;
     let parsed_plan = &plan.parsed_plan;
 
+    print_plan_notices(parsed_plan, repo_root);
+    suggest_network_domains(parsed_plan, repo_root);
+
+    let stages = parsed_plan.stages.clone();
+
+    // Run structural preflight validation (non-fatal warnings)
+    let preflight_warnings = validate_structural_preflight(&stages, Some(repo_root));
+    for warning in &preflight_warnings {
+        println!("  {} {}", "⚠".yellow().bold(), warning.yellow());
+    }
+
+    write_plan_table(
+        work_dir,
+        parsed_plan,
+        canonical_path,
+        repo_root,
+        base_branch,
+    )?;
+    persist_run_records(work_dir, parsed_plan)?;
+    persist_context_ceilings(work_dir, parsed_plan)?;
+
+    println!(
+        "  {} Config saved {}",
+        "✓".green().bold(),
+        "config.toml".dimmed()
+    );
+
+    write_stage_files(work_dir, parsed_plan, &stages)
+}
+
+fn print_plan_notices(parsed_plan: &ParsedPlan, repo_root: &Path) {
     println!(
         "  {} Plan parsed: {}",
         "✓".green().bold(),
@@ -150,7 +181,9 @@ pub fn initialize_with_plan(
     for warning in &sandbox_warnings {
         println!("  {} {}", "⚠".yellow().bold(), warning.yellow());
     }
+}
 
+fn suggest_network_domains(parsed_plan: &ParsedPlan, repo_root: &Path) {
     // If plan has no sandbox network domains, suggest some based on project type
     if parsed_plan
         .metadata
@@ -172,15 +205,15 @@ pub fn initialize_with_plan(
             }
         }
     }
+}
 
-    let stages = parsed_plan.stages.clone();
-
-    // Run structural preflight validation (non-fatal warnings)
-    let preflight_warnings = validate_structural_preflight(&stages, Some(repo_root));
-    for warning in &preflight_warnings {
-        println!("  {} {}", "⚠".yellow().bold(), warning.yellow());
-    }
-
+fn write_plan_table(
+    work_dir: &WorkDir,
+    parsed_plan: &ParsedPlan,
+    canonical_path: &Path,
+    repo_root: &Path,
+    base_branch: &str,
+) -> Result<()> {
     // Store source_path as relative to the project root so it works from
     // both the main repo and worktrees (where the state directory is a symlink).
     // Falls back to canonical (absolute) if the plan is outside the repo.
@@ -206,7 +239,10 @@ pub fn initialize_with_plan(
     let plan_table = plan_table(parsed_plan, relative_source_path, base_branch)?;
     doc.insert("plan", Item::Table(plan_table));
 
-    work_dir::write_config(work_dir.root(), &doc).context("Failed to write config.toml")?;
+    work_dir::write_config(work_dir.root(), &doc).context("Failed to write config.toml")
+}
+
+fn persist_run_records(work_dir: &WorkDir, parsed_plan: &ParsedPlan) -> Result<()> {
     // The finished-plan record of an earlier run is not this run's.
     crate::plan_stats::remove_current(work_dir.root())?;
 
@@ -221,8 +257,10 @@ pub fn initialize_with_plan(
         work_dir.root(),
         &crate::remote_control::RemoteControlConfig::default(),
     )
-    .context("Failed to persist remote control config")?;
+    .context("Failed to persist remote control config")
+}
 
+fn persist_context_ceilings(work_dir: &WorkDir, parsed_plan: &ParsedPlan) -> Result<()> {
     // Persist [context] only for the ceiling keys the plan itself set — one
     // insert_key per key, so a plan setting only one of the pair does not
     // freeze the other's built-in into the file and shadow a user config
@@ -243,37 +281,34 @@ pub fn initialize_with_plan(
         .context("Failed to persist context config")?;
     }
 
-    println!(
-        "  {} Config saved {}",
-        "✓".green().bold(),
-        "config.toml".dimmed()
-    );
+    Ok(())
+}
 
-    let depths = compute_all_levels(&stages, |s| s.id.as_str(), |s| &s.dependencies);
-
+fn write_stage_files(
+    work_dir: &WorkDir,
+    parsed_plan: &ParsedPlan,
+    stages: &[StageDefinition],
+) -> Result<usize> {
+    let depths = compute_all_levels(stages, |s| s.id.as_str(), |s| &s.dependencies);
     let stages_dir = work_dir.root().join("stages");
     if !stages_dir.exists() {
         fs::create_dir_all(&stages_dir).context("Failed to create stages directory")?;
     }
 
     let stage_count = stages.len();
-    println!(
-        "\n{} {}",
-        "Stages".bold(),
-        format!("({stage_count})").dimmed()
-    );
+    let stage_count_label = format!("({stage_count})").dimmed();
+    println!("\n{} {}", "Stages".bold(), stage_count_label);
     println!("{}", "─".repeat(40).dimmed());
 
     let max_id_len = stages.iter().map(|s| s.id.len()).max().unwrap_or(0);
 
-    for stage_def in &stages {
+    for stage_def in stages {
         let stage = create_stage_from_definition(stage_def, &PlanIdentity::from(parsed_plan));
         let depth = depths.get(&stage.id).copied().unwrap_or(0);
         let stage_path = stage_file_path(&stages_dir, depth, &stage.id);
 
         let content = serialize_stage_to_markdown(&stage)
             .with_context(|| format!("Failed to serialize stage: {}", stage.id))?;
-
         fs::write(&stage_path, content)
             .with_context(|| format!("Failed to write stage file: {}", stage_path.display()))?;
 
@@ -333,58 +368,4 @@ pub(crate) fn create_stage_from_definition(
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::{refuse_unconfined_sandbox, require_utf8_plan_path};
-    use crate::models::stage::Stage;
-    use crate::plan::schema::{SandboxConfig, StageSandboxConfig};
-    use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt;
-    use std::path::PathBuf;
-
-    #[test]
-    fn rejects_non_utf8_plan_path_before_persistence() {
-        let path = PathBuf::from(OsString::from_vec(b"doc/plans/PLAN-\xFF.md".to_vec()));
-        let error = require_utf8_plan_path(&path).unwrap_err().to_string();
-        assert!(error.contains("not valid UTF-8"));
-    }
-
-    fn stage(id: &str) -> Stage {
-        Stage {
-            id: id.to_string(),
-            ..Stage::default()
-        }
-    }
-
-    #[test]
-    fn accepts_a_plan_with_no_unsafe_sandbox_settings() {
-        let plan_sandbox = SandboxConfig::default();
-        assert!(refuse_unconfined_sandbox(&plan_sandbox, &[stage("stage-1")]).is_ok());
-    }
-
-    #[test]
-    fn refuses_a_plan_level_disabled_sandbox_without_asking_for_acknowledgement() {
-        let plan_sandbox = SandboxConfig {
-            enabled: false,
-            ..SandboxConfig::default()
-        };
-        let error = refuse_unconfined_sandbox(&plan_sandbox, &[stage("stage-1")]).unwrap_err();
-        let error = format!("{error:#}");
-        assert!(error.contains("sandbox.enabled=false is not permitted"));
-        assert!(!error.contains("--allow-unsafe-plan"));
-    }
-
-    #[test]
-    fn refuses_a_stage_level_unsandboxed_escape_without_asking_for_acknowledgement() {
-        let mut stage_with_escape = stage("stage-1");
-        stage_with_escape.sandbox = StageSandboxConfig {
-            allow_unsandboxed_escape: Some(true),
-            ..StageSandboxConfig::default()
-        };
-        let plan_sandbox = SandboxConfig::default();
-        let error = refuse_unconfined_sandbox(&plan_sandbox, &[stage_with_escape]).unwrap_err();
-        let error = format!("{error:#}");
-        assert!(error.contains("allow_unsandboxed_escape=true is not permitted"));
-        assert!(error.contains("stage-1"));
-        assert!(!error.contains("--allow-unsafe-plan"));
-    }
-}
+mod tests;

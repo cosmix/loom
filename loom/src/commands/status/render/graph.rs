@@ -8,7 +8,9 @@ use std::io::Write;
 
 use colored::{Color, Colorize};
 
-use crate::commands::common::tree::{compute_connector, format_dep_annotation};
+use crate::commands::common::tree::{
+    compute_connector, count_per_level, format_dep_annotation, sorted_by_level,
+};
 use crate::commands::graph::colors::color_by_index;
 use crate::commands::graph::indicators::status_indicator;
 use crate::models::levels;
@@ -213,29 +215,10 @@ pub fn render_graph<W: Write>(w: &mut W, data: &StatusData) -> std::io::Result<(
 
     let levels = compute_stage_levels(&data.stages);
 
-    // Sort stages by level ASC, then id ASC
-    let mut sorted_stages: Vec<&StageSummary> = data.stages.iter().collect();
-    sorted_stages.sort_by(|a, b| {
-        let level_a = levels.get(&a.id).copied().unwrap_or(0);
-        let level_b = levels.get(&b.id).copied().unwrap_or(0);
-        level_a.cmp(&level_b).then_with(|| a.id.cmp(&b.id))
-    });
-
-    // Create position-based color map so adjacent stages have different colors
-    let color_map: HashMap<&str, Color> = sorted_stages
-        .iter()
-        .enumerate()
-        .map(|(i, stage)| (stage.id.as_str(), color_by_index(i)))
-        .collect();
-
-    // Count stages per level for connector logic (last stage at each level
-    // gets `└─`; others get `├─`).
-    let mut level_counts: HashMap<usize, usize> = HashMap::new();
-    let mut level_indices: HashMap<usize, usize> = HashMap::new();
-    for stage in &sorted_stages {
-        let level = levels.get(&stage.id).copied().unwrap_or(0);
-        *level_counts.entry(level).or_insert(0) += 1;
-    }
+    let sorted_stages = sorted_by_level(&data.stages, &levels, |s| s.id.as_str());
+    let color_map = color_map_for(&sorted_stages);
+    let level_counts = count_per_level(&sorted_stages, &levels, |s| s.id.as_str());
+    let mut level_indices = HashMap::new();
 
     for (global_index, stage) in sorted_stages.iter().enumerate() {
         let level = levels.get(&stage.id).copied().unwrap_or(0);
@@ -243,20 +226,9 @@ pub fn render_graph<W: Write>(w: &mut W, data: &StatusData) -> std::io::Result<(
         let level_size = level_counts.get(&level).copied().unwrap_or(1);
 
         let connector = compute_connector(level, index_in_level, level_size);
-        let indicator = status_indicator(&stage.status);
-        let deps = format_dep_annotation(&stage.dependencies, &color_map);
         let color = color_by_index(global_index);
-        let colored_id = stage.id.color(color);
-        let tags = stage_tags(stage);
-        let annotations = format_stage_annotations(stage);
-
-        // Layout: <indent> <connector> <indicator>  <id> <model> <contracts> <deps> <annotations>
-        // Two spaces between indicator and id give room to breathe; deps and
-        // annotations sit inline (no fragile column padding).
-        writeln!(
-            w,
-            "{ROW_INDENT}{connector}{indicator}  {colored_id}{tags}{deps}{annotations}"
-        )?;
+        let row = stage_row(stage, &connector, color, &color_map);
+        writeln!(w, "{ROW_INDENT}{row}")?;
 
         write_row_hints(w, stage, &connector)?;
 
@@ -268,6 +240,33 @@ pub fn render_graph<W: Write>(w: &mut W, data: &StatusData) -> std::io::Result<(
     render_legend(w, &sorted_stages)?;
 
     Ok(())
+}
+
+fn color_map_for<'a>(sorted: &[&'a StageSummary]) -> HashMap<&'a str, Color> {
+    // Create position-based color map so adjacent stages have different colors
+    sorted
+        .iter()
+        .enumerate()
+        .map(|(i, stage)| (stage.id.as_str(), color_by_index(i)))
+        .collect()
+}
+
+fn stage_row(
+    stage: &StageSummary,
+    connector: &str,
+    color: Color,
+    color_map: &HashMap<&str, Color>,
+) -> String {
+    let indicator = status_indicator(&stage.status);
+    let deps = format_dep_annotation(&stage.dependencies, color_map);
+    let colored_id = stage.id.color(color);
+    let tags = stage_tags(stage);
+    let annotations = format_stage_annotations(stage);
+
+    // Layout: <indent> <connector> <indicator>  <id> <model> <contracts> <deps> <annotations>
+    // Two spaces between indicator and id give room to breathe; deps and
+    // annotations sit inline (no fragile column padding).
+    format!("{connector}{indicator}  {colored_id}{tags}{deps}{annotations}")
 }
 
 /// The hint lines under a stage's row: each writer is a no-op for a stage it

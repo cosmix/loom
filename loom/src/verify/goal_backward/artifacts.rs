@@ -47,51 +47,50 @@ pub fn verify_artifacts(artifacts: &[String], working_dir: &Path) -> Result<Vec<
             continue;
         }
 
-        // Check each matched file for stubs
         for path in matches {
-            // Skip stub detection for markdown files - they naturally reference
-            // TODO/FIXME in rule text and templates
-            let is_markdown = path.extension().is_some_and(|ext| {
-                let ext_lower = ext.to_ascii_lowercase();
-                ext_lower == "md" || ext_lower == "mdx" || ext_lower == "markdown"
-            });
-
-            let relative = path.strip_prefix(working_dir).with_context(|| {
-                format!(
-                    "Artifact match escaped working directory: {}",
-                    path.display()
-                )
-            })?;
-            let bytes = crate::fs::safe_read::read_bounded(
-                working_dir,
-                relative,
-                MAX_VERIFICATION_FILE_BYTES,
-            )?;
-            let content = String::from_utf8_lossy(&bytes);
-
-            if content.trim().is_empty() {
-                gaps.push(VerificationGap::new(
-                    GapType::ArtifactEmpty,
-                    format!("Artifact is empty: {}", path.display()),
-                    "Add implementation to the file".to_string(),
-                ));
-                continue;
-            }
-
-            for stub in STUB_PATTERNS {
-                if !is_markdown && content.contains(stub) {
-                    gaps.push(VerificationGap::new(
-                        GapType::ArtifactStub,
-                        format!("Artifact contains stub '{}': {}", stub, path.display()),
-                        format!("Replace '{stub}' with actual implementation"),
-                    ));
-                    break;
-                }
-            }
+            gaps.extend(check_artifact_file(&path, working_dir)?);
         }
     }
 
     Ok(gaps)
+}
+
+fn check_artifact_file(path: &Path, working_dir: &Path) -> Result<Option<VerificationGap>> {
+    // Skip stub detection for markdown files - they naturally reference
+    // TODO/FIXME in rule text and templates
+    let is_markdown = path.extension().is_some_and(|ext| {
+        let ext_lower = ext.to_ascii_lowercase();
+        ext_lower == "md" || ext_lower == "mdx" || ext_lower == "markdown"
+    });
+
+    let relative = path.strip_prefix(working_dir).with_context(|| {
+        format!(
+            "Artifact match escaped working directory: {}",
+            path.display()
+        )
+    })?;
+    let bytes =
+        crate::fs::safe_read::read_bounded(working_dir, relative, MAX_VERIFICATION_FILE_BYTES)?;
+    let content = String::from_utf8_lossy(&bytes);
+
+    if content.trim().is_empty() {
+        return Ok(Some(VerificationGap::new(
+            GapType::ArtifactEmpty,
+            format!("Artifact is empty: {}", path.display()),
+            "Add implementation to the file".to_string(),
+        )));
+    }
+
+    for stub in STUB_PATTERNS {
+        if !is_markdown && content.contains(stub) {
+            return Ok(Some(VerificationGap::new(
+                GapType::ArtifactStub,
+                format!("Artifact contains stub '{}': {}", stub, path.display()),
+                format!("Replace '{stub}' with actual implementation"),
+            )));
+        }
+    }
+    Ok(None)
 }
 
 /// Files matching an artifact pattern; directories are skipped, having no content to check.
@@ -159,6 +158,14 @@ pub fn verify_regression_test(
         return Ok(gaps);
     }
 
+    Ok(missing_pattern_gaps(regression_test, &content))
+}
+
+fn missing_pattern_gaps(
+    regression_test: &crate::plan::schema::RegressionTest,
+    content: &str,
+) -> Vec<VerificationGap> {
+    let mut gaps = Vec::new();
     for pattern in &regression_test.must_contain {
         if !content.contains(pattern.as_str()) {
             gaps.push(VerificationGap::new(
@@ -172,7 +179,7 @@ pub fn verify_regression_test(
         }
     }
 
-    Ok(gaps)
+    gaps
 }
 
 #[cfg(test)]

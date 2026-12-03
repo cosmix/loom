@@ -1,11 +1,13 @@
 //! Renders the per-stage "## Knowledge Brief" section.
 //!
-//! Called from both `sections::format_semi_stable_section` (the fresh-spawn
-//! path) and `recovery_format::format_recovery_signal` (the resume path),
-//! which is why this lives beside them rather than inside the ledgered
-//! `sections.rs`. `commands::hook::user_prompt` is a third caller: the prompt
-//! hook wraps this exact rendering in its own JSON envelope rather than
-//! forking it, so a change here reaches all three surfaces at once.
+//! The semi-stable section of fresh and recovery signals
+//! (`sections/semi_stable.rs`), the knowledge signal and the contract signal
+//! call this through [`format_stage_brief`]. The prompt hook
+//! (`commands::hook::user_prompt_compose`), the worker brief
+//! (`commands::hook::worker_brief`) and `knowledge eval` call
+//! [`format_knowledge_brief`] directly. The prompt hook wraps this exact
+//! rendering in its own JSON envelope rather than forking it, so a change here
+//! reaches every one of these surfaces at once.
 //!
 //! ## Layout
 //!

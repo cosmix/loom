@@ -135,23 +135,31 @@ pub fn generate_crash_report(report: &CrashReport, crashes_dir: &Path) -> Result
         })?;
     }
 
-    // Use log tail from report if provided
-    let log_tail = report.log_tail.clone();
+    let crash_path = crashes_dir.join(crash_report_filename(report));
+    let mut content = [
+        crash_report_front_matter(report),
+        crash_report_summary(report),
+        crash_report_log_section(report),
+    ]
+    .concat();
+    content.push_str(crash_report_recovery_steps());
 
-    // Use log path from report if provided
-    let log_path = report.log_path.clone();
+    std::fs::write(&crash_path, &content)
+        .with_context(|| format!("Failed to write crash report: {}", crash_path.display()))?;
 
-    // Generate filename with timestamp
+    Ok(crash_path)
+}
+
+fn crash_report_filename(report: &CrashReport) -> String {
     let timestamp = report.detected_at.format("%Y%m%d-%H%M%S");
-    let filename = if let Some(stage_id) = &report.stage_id {
+    if let Some(stage_id) = &report.stage_id {
         format!("{timestamp}-{stage_id}.md")
     } else {
         format!("{timestamp}-{}.md", report.session_id)
-    };
+    }
+}
 
-    let crash_path = crashes_dir.join(&filename);
-
-    // Build the crash report content
+fn crash_report_front_matter(report: &CrashReport) -> String {
     let mut content = String::new();
     content.push_str("---\n");
     content.push_str(&format!(
@@ -169,11 +177,15 @@ pub fn generate_crash_report(report: &CrashReport, crashes_dir: &Path) -> Result
         "reason: \"{}\"\n",
         report.reason.replace('"', "\\\"")
     ));
-    if let Some(path) = &log_path {
+    if let Some(path) = &report.log_path {
         content.push_str(&format!("log_file: \"{}\"\n", path.display()));
     }
     content.push_str("---\n\n");
+    content
+}
 
+fn crash_report_summary(report: &CrashReport) -> String {
+    let mut content = String::new();
     content.push_str("# Crash Report\n\n");
     content.push_str("## Summary\n\n");
     content.push_str(&format!(
@@ -189,8 +201,12 @@ pub fn generate_crash_report(report: &CrashReport, crashes_dir: &Path) -> Result
     }
     content.push_str(&format!("- **Reason**: {}\n", report.reason));
     content.push('\n');
+    content
+}
 
-    if let Some(tail) = &log_tail {
+fn crash_report_log_section(report: &CrashReport) -> String {
+    let mut content = String::new();
+    if let Some(tail) = &report.log_tail {
         content.push_str(&format!("## Last {CRASH_LOG_TAIL_LINES} Lines of Log\n\n"));
         content.push_str("```\n");
         content.push_str(tail);
@@ -204,23 +220,23 @@ pub fn generate_crash_report(report: &CrashReport, crashes_dir: &Path) -> Result
             .push_str("*No log output captured. Session logging may not have been enabled.*\n\n");
     }
 
-    if let Some(path) = &log_path {
+    if let Some(path) = &report.log_path {
         if path.exists() {
             content.push_str("## Full Log File\n\n");
             content.push_str(&format!("See full output at: `{}`\n", path.display()));
         }
     }
+    content
+}
 
-    content.push_str("\n## Recovery\n\n");
-    content.push_str("This stage has been marked as blocked. To retry:\n\n");
-    content.push_str("1. Investigate the crash cause using the log output above\n");
-    content.push_str("2. Fix any issues in the codebase or configuration\n");
-    content.push_str("3. Run `loom resume <stage-id>` to retry the stage\n");
-
-    std::fs::write(&crash_path, &content)
-        .with_context(|| format!("Failed to write crash report: {}", crash_path.display()))?;
-
-    Ok(crash_path)
+fn crash_report_recovery_steps() -> &'static str {
+    concat!(
+        "\n## Recovery\n\n",
+        "This stage has been marked as blocked. To retry:\n\n",
+        "1. Investigate the crash cause using the log output above\n",
+        "2. Fix any issues in the codebase or configuration\n",
+        "3. Run `loom resume <stage-id>` to retry the stage\n",
+    )
 }
 
 #[cfg(test)]
