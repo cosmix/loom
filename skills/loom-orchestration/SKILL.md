@@ -239,6 +239,7 @@ HEAD). An accept writes it to the worktree.
 
 **The review loop** (standard and integration-verify stages):
 
+0. Logic probe (first round only): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE after the workers return, before the first review and the one `loom check`. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the first reviewer brief.
 1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name` or model override.
    The guard uses `models.code_reviewer_model` (opus by default) for the first round,
    `models.code_reviewer_followup_model` (sonnet by default) for later rounds.
@@ -249,6 +250,7 @@ HEAD). An accept writes it to the worktree.
 2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.
    Brief with `loom stage review status <stage-id>`: rounds, all open finding ids
    (own and carried), tree match and changed files. Review changed files and findings; list each open id under `resolved` or `unresolved`.
+   A finding whose scenario names a concrete input gets its regression test first: the fix worker confirms it fails on the current tree, then fixes; one it cannot reproduce returns as a dispute candidate.
 3. Findings block completion at every severity; suggestions do not. Fix and re-review
    or dispute each finding. A later `resolved`, or a judge's `dismiss` or `defer`,
    closes it; `uphold` leaves it open.

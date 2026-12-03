@@ -19,6 +19,19 @@ use crate::verify::review::store::load_carried;
 /// orchestration skill's copy.
 const REVIEW_ORDER: &str = "**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>`, then one re-review on the follow-up model, then complete. Run no `loom check` after the re-review; `loom stage complete` runs every criterion. After the final round, code edits including formatting need re-review. Comment-only lines, blank lines, and prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures need none; the base must be unchanged. Block comments and every other edit need re-review. Commits do not change it.";
 
+/// The review gate's instruction to run the logic prober once, before the
+/// first review round.
+const LOGIC_PROBE_BULLET: &str = "- Logic probe: when the change touches a logic-risk area \
+    (parsing or formats, state machines, trust or permission decisions, check-then-use of one \
+    resource, numeric width or boundary rules, concurrency or retries, a rule applied to a sibling \
+    case) or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT \
+    TYPE, without `name`, after the workers return and before the first review round and the one \
+    `loom check`; never on a re-review. Brief it with the changed files, the `INVARIANTS:` line, \
+    the acceptance criteria and the build command. Snapshot the worktree before it and restore any \
+    change it made per the orchestration skill's `references/logic-probe.md`, then paste its \
+    `## Probe Report` into the first reviewer brief. Integration-verify runs one over the plan's \
+    changed files in those areas before its `loom check`.\n";
+
 /// The review gate of a v2 standard or integration-verify stage: what
 /// `loom stage complete` checks, how reviews are run and briefed, the review
 /// order, and the findings an earlier stage deferred to this one.
@@ -45,6 +58,7 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
          which counts for nothing. The reviewer never sees this signal: paste the stage's \
          acceptance criteria (with `exit_code` and `stdout_contains` where set) and its \
          description into every reviewer brief.\n\
+         {probe}\
          - Paste the output of `loom stage review status {id}` into every re-review brief. It \
          lists the rounds, every open finding with its id, whether the latest round matches the \
          current worktree, and the files changed since that round.\n\
@@ -56,6 +70,7 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
          the files the plan changed, the plan's briefs directory and every `consumer_deferred`. Do not \
          paste them. A reviewer reports a finding for each lost guard that no equal or stronger check \
          replaces; fix it, or dispute the event, before the final round.\n\n",
+        probe = LOGIC_PROBE_BULLET,
         id = stage.id
     ));
     append_dispute_commands(content, stage);

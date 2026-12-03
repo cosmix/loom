@@ -6,9 +6,14 @@ use crate::commands::usage::transcript::{Request, Scope, Transcript};
 
 use super::fmt::percentile;
 
-/// Subagent types whose last act is a recorded verdict, so they have no
-/// orientation phase to measure.
-const READ_ONLY_TYPES: [&str; 3] = ["loom-code-reviewer", "loom-advisor", "Explore"];
+/// Read-only subagent types, excluded from orientation measurement: they never
+/// edit or commit, and `loom-advisor` spawns only `Explore`.
+const READ_ONLY_TYPES: [&str; 4] = [
+    "loom-code-reviewer",
+    "loom-logic-prober",
+    "loom-advisor",
+    "Explore",
+];
 
 #[derive(Debug, serde::Serialize, Default)]
 pub struct Orientation {

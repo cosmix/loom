@@ -127,6 +127,29 @@ fn two_distinct_type_mentions_are_reported_unknown_rather_than_guessed() {
     assert_eq!(agent_type(&transcript), "unknown");
 }
 
+#[test]
+fn logic_prober_mention_infers_its_type() {
+    let transcript = transcript(
+        Scope::Subagent,
+        "session-1",
+        Some("You are spawned as loom-logic-prober for this task."),
+        &[],
+    );
+    assert_eq!(agent_type(&transcript), "loom-logic-prober");
+}
+
+/// Why a reviewer brief carrying the probe report never names the prober.
+#[test]
+fn reviewer_prompt_naming_the_prober_is_ambiguous() {
+    let transcript = transcript(
+        Scope::Subagent,
+        "session-1",
+        Some("As loom-code-reviewer, judge the findings of loom-logic-prober."),
+        &[],
+    );
+    assert_eq!(agent_type(&transcript), "unknown");
+}
+
 /// Delimiter anchoring: `loom-advisor` must not match as a prefix of the
 /// longer, unrelated word `loom-advisory`.
 #[test]

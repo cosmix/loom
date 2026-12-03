@@ -68,9 +68,10 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 
 /// Every stage main session loads `skills/loom-orchestration/SKILL.md`, so its
 /// bytes are paid on every later request of that session. The ceiling equals
-/// the actual size (22,600 bytes), so any addition fails here. The
-/// model-allocation plan authorized the one raise to this size.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 22_600;
+/// the actual size (23,177 bytes), so any addition fails here. The
+/// model-allocation plan and the logic-bug-review plan (review-loop step 0)
+/// authorized the raises.
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 23_177;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

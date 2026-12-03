@@ -260,11 +260,12 @@ fn parent_matches(
 
 /// Known prompt identities; excludes the ordinary word `Explore` to avoid
 /// false matches in task prose.
-const KNOWN_AGENT_TYPES: [&str; 7] = [
+const KNOWN_AGENT_TYPES: [&str; 8] = [
     "loom-senior-software-engineer",
     "loom-software-engineer",
     "loom-codex-forwarder",
     "loom-code-reviewer",
+    "loom-logic-prober",
     "general-purpose",
     "loom-advisor",
     "loom-software-developer",

@@ -107,6 +107,7 @@ loom:
         CONTEXT: read the plan's Overview, any Decisions section and the
         stage sections it concerns, by line range (doc/plans/), loom memory show --all,
         doc/loom/knowledge/INDEX.md and only the relevant sections.
+        LOGIC PROBE: before loom check and the reviewers, one logic prober over the plan's changed files in logic-risk areas (review-loop step 0); its ## Probe Report goes into exactly one first-round reviewer brief, the reviewer covering those files.
         BUILD & TEST (zero tolerance — fix ALL warnings/errors): run
         `loom check integration-verify` once (full suite, lint as errors,
         build); a specific test's proof goes in stdout_contains on the
