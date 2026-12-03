@@ -32,7 +32,7 @@ rejected on write and dropped from a project file. Precedence: flag, project, us
 `models.knowledge_model` opus / `models.knowledge_effort` medium (`knowledge`);
 `models.knowledge_distill_model` sonnet / `models.knowledge_distill_effort` high
 (`knowledge-distill`); `models.integration_verify_model` opus /
-`models.integration_verify_effort` xhigh (`integration-verify`). Merge and base-conflict
+`models.integration_verify_effort` xhigh (`integration-verify`). Merge
 sessions stay pinned at opus/high; adjudication keeps its own `[adjudication] model`; neither
 is configurable through `[models]`.
 

@@ -31,7 +31,7 @@ The full hook roster — every script in `loom-hooks/`, the event it binds to, w
 
 ## Terminal Backends and `loom attach`
 
-The `SessionBackend` facade, the tmux lane, the launch machinery and the `loom attach` entry
+`TmuxBackend`, the tmux lane, the launch machinery and the `loom attach` entry
 points all live in one topic file.
 
 Full detail: [terminal-backends.md](architecture/terminal-backends.md).

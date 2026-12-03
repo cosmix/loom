@@ -354,12 +354,14 @@ Autonomous agent work fails in a small number of predictable ways. Loom answers 
 The rules that matter are not left to the model. Loom installs Claude Code hooks, a Codex-native hook subset, and a git `pre-commit` hook that fire regardless of what an agent intends:
 
 - `commit-guard.sh` warns when a session ends with uncommitted work or a stage still `Executing`; `loom-relay-stop.sh` blocks an unattended stop of an `Executing` stage session that has nothing pending (no live subagent, worker or host job), up to three times and once per tool call, and tells it to finish, dispute or block
-- `git-add-guard.sh` blocks `git add -A` / `git add .`; `git-pre-commit-hook.sh` blocks commits containing `.loom/work` or `.worktrees`
-- `worktree-isolation.sh` / `worktree-file-guard.sh` block cross-worktree writes, reads, and path traversal, and `worktree-isolation.sh` blocks an absolute path into the main checkout from a stage session (loom's own state, the stage's worktree and its scratch directory stay reachable)
-- `commit-filter.sh` blocks subagent git operations (a subagent commit loses the main agent's work) and blocks AI attribution in commit messages
-- `subagent-verify-guard.sh` blocks subagents from running project-wide build/test/lint suites, so implementers never verify — with `integration-verify` stages carved out, and no opt-out environment variable. It also blocks the main agent of a live `standard` stage from an unfiltered test suite (build, clippy, fmt and lint stay allowed for it), never an ordinary session
+- `git-add-guard` blocks `git add -A` / `git add .`; `git-pre-commit-hook.sh` blocks commits containing `.loom/work` or `.worktrees`
+- `worktree-isolation` / `worktree-file-guard.sh` block cross-worktree writes, reads, and path traversal, and `worktree-isolation` blocks an absolute path into the main checkout from a stage session (loom's own state, the stage's worktree and its scratch directory stay reachable)
+- `commit-filter` blocks subagent git operations (a subagent commit loses the main agent's work) and blocks AI attribution in commit messages
+- `subagent-verify-guard` blocks subagents from running project-wide build/test/lint suites, so implementers never verify — with `integration-verify` stages carved out, and no opt-out environment variable. It also blocks the main agent of a live `standard` stage from an unfiltered test suite (build, clippy, fmt and lint stay allowed for it), never an ordinary session
 - `pre-compact.sh` blocks compaction, writes a handoff, then allows it; `session-start.sh` re-anchors the resumed agent to its signal file
 - `plans-path-guard.sh` keeps plans in `doc/plans/` where loom and git can see them
+
+A name without an extension is a guard built into the binary. The guards that decide whether a Bash command runs are registered as `<absolute loom path> hook run <name>`, share one shell lexer, and block a command they cannot parse with exit 2 and a `[<name>/unparsed]` line. A name ending in `.sh` is a script. After moving or upgrading the binary, `loom repair --fix` rewrites the registrations.
 
 Subagent detection is a live process-tree ancestry check, not a PPID comparison. See [Implementers Do Not Verify](#implementers-do-not-verify).
 
@@ -430,7 +432,7 @@ Loom is under active development. Signed binaries are published for Linux x86_64
 | Rust toolchain (`cargo`)   | building the `loom` binary                                        | only when building from source                                                          |
 | `git`                      | worktrees, merges, crash reports                                  | yes, 2.40 or newer; `loom run` refuses older versions                                   |
 | `claude` (Claude Code CLI) | every orchestrated session                                        | yes                                                                                     |
-| `jq`                       | every loom hook parses the Claude Code hook payload with it       | yes; `install.sh` and `loom run` refuse to proceed without it, `loom repair` reports it |
+| `jq`                       | loom's shell hooks parse the Claude Code hook payload with it     | yes; `install.sh` and `loom run` refuse to proceed without it, `loom repair` reports it |
 | `minisign`                 | verifies downloaded release binaries before execution             | required for release downloads; install with `brew install minisign` or `sudo apt install minisign` |
 | `rg` (ripgrep) and `fd`    | the installed CLAUDE.md steers agents to these over `grep`/`find` | recommended; `install.sh` and `loom run` warn when missing                              |
 | `tmux`                     | every orchestrated session runs in a detached tmux server         | yes; `loom run` refuses to start without it, `loom init <plan>` warns                   |
@@ -502,7 +504,7 @@ loom run [--manual] [--max-parallel N] [--foreground] [--watch] [--no-merge]
 loom status [--live] [--compact] [--verbose] [--web [PORT] [--host HOST] [--terminals]]
 loom stop
 loom resume <stage-id>
-loom check <stage-id> [--suggest] [--no-cache] [--criterion <n>]...   # without --criterion, a frozen standard stage also runs its contracts after the goal-backward checks
+loom check <stage-id> [--suggest] [--no-cache] [--criterion <n>]...   # without --criterion, a frozen standard stage also runs its contracts after the goal-backward checks; --no-cache runs every criterion again and stores the verified passes
 loom check <stage-id> --contracts [--replacement <frozen-file>=<path>]...   # Plan version 2: run the stage's contracts; with --replacement, trial an edited copy of a frozen file
 loom check <stage-id> --criterion <n> --at-base   # run the criterion against the stage's base commit as a host job and record the result as base evidence (needs --criterion; not with --contracts)
 loom pressure <plan-path> [--rounds N] [--claude-model M] [--claude-effort E] [--codex-model M] [--codex-effort E] [--address-model M] [--address-effort E] [--dry-run]
@@ -571,7 +573,7 @@ Each Claude Code session of the planning app runs in its own tmux server named `
 ### Stage Commands
 
 ```bash
-loom stage complete <stage-id> [--session <id>] [--no-verify] [--force-unsafe --assume-merged] [--no-cache]
+loom stage complete <stage-id> [--session <id>] [--no-verify] [--force-unsafe --assume-merged] [--no-cache]   # --no-cache: run every criterion again and store the verified passes; LOOM_ACCEPTANCE_CACHE=0 bypasses the cache
 loom stage block <stage-id> <reason>
 loom stage commit <stage-id> -m <message>                                   # Relay the staged index for the daemon to commit and sign; wait with `loom request status <id> --wait 90`
 loom stage reset <stage-id> [--hard] [--kill-session]
@@ -690,6 +692,7 @@ loom graph
 loom project detect [PATH] [--json]                                          # Per package: language kinds, the test runner loom would use (or unsupported), and the matching skills
 loom context record-edit --stage <id> --path <path> [--path <path>...]       # Deprecated compatibility no-op; validates the stage ID
 loom hook user-prompt                                                        # UserPromptSubmit entry point; invoked by loom's hooks
+loom hook run <name>                                                         # Run one built-in PreToolUse guard on the payload on stdin; invoked by loom's hook registrations
 loom hook blocks [--since-hours N] [--by-rule]                               # Summarize the guard block ledgers in $LOOM_WORK_DIR/heartbeat (default 168 h): the 20 newest blocks, or with --by-rule counts per guard/rule by role
 loom request status <id> [--session <id>] [--wait <secs>]                    # Plumbing: has the daemon applied a request relayed through the sandbox? <id> is printed after the originating command
 loom skill-index                                                             # Plumbing: rebuild the skill keyword index the skill-trigger hook reads
@@ -1038,7 +1041,7 @@ An agent that genuinely believes a criterion is wrong or impossible has a sancti
 
 In an orchestrated Loom stage, an implementing subagent compiles the files it wrote freely (`cargo check`, `cargo build`, `cargo test --no-run`, `tsc --noEmit`, `<pm> run build`) and runs the tests for the code it wrote and its module when it is confident the code is ready or the fix is correct, never the whole suite. Full test suites, `cargo clippy`, every `cargo fmt` form and repo-wide lint or typecheck runs belong to the stage's gate: in a `standard` stage the orchestrator runs `loom check` on the finished tree, and an `integration-verify` stage is exempt: its orchestrator and reviewers run the full suite through `loom check integration-verify [--criterion <n>]`. The orchestrator acts on the result: it delegates the fixes and commits.
 
-This is enforced, not just advised: `loom-hooks/subagent-verify-guard.sh` (a `PreToolUse:Bash` hook) blocks project-wide verification — an unfiltered `cargo test`, `cargo clippy`, every `cargo fmt` form, `make test`, a whole-project `tsc`, lint and typecheck scripts — when the caller is detected as a subagent. Compile commands (`cargo check`, `cargo build`, `cargo test --no-run`, `tsc --noEmit`, `<pm> run build`) and scoped invocations pass, quoted mentions are ignored, and unrecognised commands are always allowed: a false block would strand a subagent mid-task. The main agent of a live loom `standard` stage is held to one rule: an unfiltered test suite of any runner loom has an adapter for (`cargo test`, `cargo nextest run`, `go test`, `bun test`, `jest`, `pytest`, `rake test`, `sbt test` and the rest) is refused, because the full suite runs only through `loom check`; filtered runs, builds, clippy, fmt and lint pass. The hook is installed globally, so it acts only when `LOOM_MAIN_AGENT_PID` names a live process-tree ancestor: an ordinary Claude Code session is never blocked.
+This is enforced, not just advised: `subagent-verify-guard` (a built-in `PreToolUse:Bash` hook, `loom hook run subagent-verify-guard`) blocks project-wide verification — an unfiltered `cargo test`, `cargo clippy`, every `cargo fmt` form, `make test`, a whole-project `tsc`, lint and typecheck scripts — when the caller is detected as a subagent. Compile commands (`cargo check`, `cargo build`, `cargo test --no-run`, `tsc --noEmit`, `<pm> run build`) and scoped invocations pass, quoted mentions are ignored, and unrecognised commands are always allowed: a false block would strand a subagent mid-task. The main agent of a live loom `standard` stage is held to one rule: an unfiltered test suite of any runner loom has an adapter for (`cargo test`, `cargo nextest run`, `go test`, `bun test`, `jest`, `pytest`, `rake test`, `sbt test` and the rest) is refused, because the full suite runs only through `loom check`; filtered runs, builds, clippy, fmt and lint pass. The hook is installed globally, so it acts only when `LOOM_MAIN_AGENT_PID` names a live process-tree ancestor: an ordinary Claude Code session is never blocked.
 
 Outside an orchestrated stage, operators and contributors run the native checks appropriate to their work; no Loom stage is required for verification.
 

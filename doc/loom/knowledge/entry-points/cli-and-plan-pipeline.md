@@ -32,7 +32,7 @@
 | `repair`      | `commands/repair.rs`              | Fix workspace issues                           |
 | `map`         | `commands/map.rs`                 | Codebase structure analysis                    |
 | `pressure`    | `commands/pressure/mod.rs`        | Plan pressure-testing driver (Claude + Codex)  |
-| `plan verify` | `commands/plan/verify.rs`         | Validate plan file without side effects (result and `--json` types: `verify/report.rs`) |
+| `plan verify` | `commands/plan/verify.rs`         | Validate plan file without side effects (result and `--json` types: `plan_check/report.rs`) |
 | `check`       | `commands/verify.rs`              | Goal-backward verification (`verify::execute`) |
 | `skill-index` | `commands/skill_index.rs`         | Build skill keyword index for skill-trigger    |
 | `completions` | `completions/mod.rs`              | Shell completions (custom scripts + dynamic)   |
@@ -67,7 +67,7 @@ Three files to add a new subcommand:
 
 - `plan/parser/mod.rs` - Markdown plan parser (extracts YAML from `<!-- loom METADATA -->`)
 - `plan/schema/types.rs` - LoomMetadata, StageDefinition structs
-- `plan/schema/validation.rs` - Stage validation (goal-backward required for Standard only)
+- `plan/schema/validation.rs` - validation entry points; rules in `plan/schema/validation/` (goal-backward required for Standard only, in `goal_checks.rs`)
 - `plan/graph/mod.rs` - Execution DAG with cycle detection
 
 ## Verification System
@@ -76,7 +76,7 @@ Three files to add a new subcommand:
 - `verify/criteria/executor.rs` - Single criterion with timeout, SIGKILL on timeout
 - `verify/goal_backward/mod.rs` - Goal-backward verification (artifacts, wiring, wiring_tests, dead_code) — truths removed from goal-backward
 - `verify/goal_backward/truths.rs` - verify_truth_checks() retained for before_after.rs only
-- `verify/transitions/state.rs` - Atomic stage status changes
+- `stage_state/state.rs` - Atomic stage status changes
 - `verify/before_after.rs` - Before/after stage checks using TruthCheck definitions
 
 ## Plan Validation Functions (plan/schema/validation.rs)
@@ -88,11 +88,11 @@ Key public functions for `loom plan verify` to call:
 | `validate(&metadata)`                                | `Result<(), Vec<ValidationError>>` | Fatal — called by `parse_plan()` automatically                     |
 | `validate_structural_preflight(&stages, repo_root)`  | `Vec<String>`                      | Advisory warnings                                                  |
 | `check_knowledge_recommendations(stages, repo_root)` | `Vec<String>`                      | Advisory; only when the knowledge tree is missing or scaffold-only |
-| `check_sandbox_recommendations(&metadata)`           | `Vec<String>`                      | Advisory suggestions                                               |
+| `check_sandbox_recommendations(&metadata)`           | `Vec<String>`                      | Advisory suggestions (defined in `validation/sandbox_rules.rs`)    |
 
 `validate()` runs inside `parse_and_validate()` → called by `parse_plan_content()` → called by `parse_plan()`. Any new command that calls `parse_plan()` automatically gets fatal validation for free.
 
-`commands/plan/verify/checks.rs` additionally runs a verify-only per-stage check, `plan/schema/host_paths.rs::stage_host_path_errors`, rejecting `allow_write` grants under `/tmp` or missing on the host, `TMPDIR=` overrides, hardcoded `/tmp/` paths, and `mkdir`/`touch`/output redirects aimed outside the worktree in stage commands — `loom init` and `loom run` do not run this check.
+`plan_check/checks.rs` additionally runs a verify-only per-stage check, `plan/schema/host_paths.rs::stage_host_path_errors`, rejecting `allow_write` grants under `/tmp` or missing on the host, `TMPDIR=` overrides, hardcoded `/tmp/` paths, and `mkdir`/`touch`/output redirects aimed outside the worktree in stage commands — `loom init` and `loom run` do not run this check.
 
 ## Plan Parser Module (plan/parser/mod.rs)
 

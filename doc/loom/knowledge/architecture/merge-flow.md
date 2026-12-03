@@ -80,7 +80,7 @@ The daemon ancestry settles of a stage (the sweep in `sync_graph_with_stage_file
 
 ## Recovery from every non-merged outcome
 
-The resolver works in `.worktrees/<id>` and commits the target merge on `loom/<id>`. `loom stage merge <id> --resolved` reaches the authenticated `MergeResolved` handler in `orchestrator/core/inbox_drain/merge_resolved.rs`, or the local CLI resolved-merge path. Both call `commands/stage/complete_resolved.rs::verify_resolved_completion` before landing. Ancestry and cleanliness alone do not authorize a landing: resolved content must pass fresh completion gates.
+The resolver works in `.worktrees/<id>` and commits the target merge on `loom/<id>`. `loom stage merge <id> --resolved` reaches the authenticated `MergeResolved` handler in `orchestrator/core/inbox_drain/merge_resolved.rs`, or the local CLI resolved-merge path. Both call `commands/stage/complete.rs::verify_resolved_completion` before landing. Ancestry and cleanliness alone do not authorize a landing: resolved content must pass fresh completion gates.
 
 The shared verifier checks the registered branch/worktree and original commit ancestry, captures content and effective-policy snapshots, runs acceptance and the complete verification pipeline, then validates the snapshot against current state under the stage lock before updating `completed_commit`. The merge lock compares the landing tip to that verified commit. The merge session's authorization stays separate from the completion host job. Resolver verification runs synchronously in its trusted caller.
 
@@ -131,10 +131,6 @@ A merge resolver cannot repair content its own merge commit made fail `verify_re
 ## Post-completion plan commits
 
 The DONE rename is committed from an isolated index rooted at the observed target HEAD. The merge lock covers preparation, signed commit creation, compare-and-swap ref movement, index synchronization for the two owned plan paths, and exact-commit attestation. Other staged and unstaged paths remain operator-owned.
-
-## Legacy worktree cleanup API
-
-`fs::worktree_files` remains public for compatibility; its legacy cleanup operations and types are deprecated because they omit stage retirement duties including liveness, final relay drain, settings and memory handling. Session listing uses `fs::session_files` directly; the canonical session and stage lookup re-exports remain available. The legacy option to clean signals only applies when session cleanup is enabled; disabling stage archiving leaves the stage file in place.
 
 ## Merge Checkout State
 

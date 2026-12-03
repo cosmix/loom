@@ -37,7 +37,7 @@ Memory can enter prompts across stages through one fenced `Dependency Findings` 
 ## The Design
 
 The session-inbox relay (`relay/emit.rs`) is the default write path. Direct write with a spool
-fallback serves only sessions spawned without `LOOM_SCRATCH_DIR` (`RelayMode::Legacy`).
+fallback serves only sessions spawned without `LOOM_SCRATCH_DIR` (`RelayMode::NoScratch`).
 
 ```text
 RelayMode::Relay (default: LOOM_SESSION_ID + LOOM_SCRATCH_DIR set, no hook process)
@@ -50,7 +50,7 @@ daemon (outside the sandbox)
                        (spool.rs::validate_spooled_entry, pub(crate) for this reuse) and
                        calls append_entry() straight into .loom/work/memory/<stage>.md
 
-RelayMode::Legacy (LOOM_SESSION_ID set, LOOM_SCRATCH_DIR absent — pre-relay-upgrade session)
+RelayMode::NoScratch (LOOM_SESSION_ID set, LOOM_SCRATCH_DIR absent)
 sandboxed agent      loom memory note "..."
                      ├─ try direct write to .loom/work/memory/<stage>.md
                      └─ on PermissionDenied/EROFS only:
@@ -64,7 +64,7 @@ daemon (outside the sandbox)
 `RelayMode::Operator` (no session id, or a hook process) writes directly.
 `commands/memory/handlers/record.rs::record_with_mode` makes the choice.
 
-**Attribution is by filesystem location** for the Legacy/spool path. The spool payload carries
+**Attribution is by filesystem location** for the spool path. The spool payload carries
 **no stage id** — the daemon attributes each entry to the stage that owns the worktree it drained
 from. An agent cannot forge which worktree it is running in, but could trivially forge a field.
 The Relay path's ticket does carry a `stage_id`, but `RelayContext::check` (`relay/emit.rs`)
@@ -73,8 +73,8 @@ non-forgeability holds.
 
 Key modules: `relay/emit.rs` (`mode`, `RelayContext`, ticket emission),
 `orchestrator/core/inbox_drain/apply.rs` (daemon-side handling per request kind),
-`fs/memory/spool.rs` (primitives plus the shared `drain_into_journal`, used by the Legacy path),
-`orchestrator/core/spool_drain.rs` (per-tick spool drain, Legacy path only),
+`fs/memory/spool.rs` (primitives plus the shared `drain_into_journal`, used by the spool path),
+`orchestrator/core/spool_drain.rs` (per-tick spool drain, spool path only),
 `git/cleanup/batch.rs` (teardown spool drain).
 
 ## Invariants That Are Easy To Break

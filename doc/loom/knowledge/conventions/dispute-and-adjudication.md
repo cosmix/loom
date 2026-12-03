@@ -13,7 +13,7 @@ verified: 5546d3c47ddc1f8890b40157134f057393b8b90e
 | File                                             | Authority            | Notes                                                                                  |
 | ------------------------------------------------ | -------------------- | -------------------------------------------------------------------------------------- |
 | `.loom/work/disputes/<stage>/<n>/request.md`     | agent-attestable     | written by the daemon on behalf of the agent's RPC, or drained from the worktree spool |
-| `.loom/work/disputes/<stage>/<n>/verdict.json`   | adjudication session | the session's DRAFT, not the record — it has no authority until recorded               |
+| `$LOOM_SCRATCH_DIR/verdict-<n>.json`             | adjudication session | the session's DRAFT, not the record — it has no authority until recorded               |
 | `.loom/work/disputes/<stage>/<n>/verdict.md`     | daemon-only          | the record `apply_pending_verdicts` reads                                              |
 | `.loom/work/disputes/<stage>/<n>/applied.marker` | daemon-only          | zero-byte idempotency sentinel                                                         |
 | `.loom/work/disputes/<stage>/<n>/attempts`       | daemon-only          | respawn budget, spent when an adjudication job is handed out                           |
@@ -111,7 +111,7 @@ run things.
 - **It judges, it does not fix:** no edits, no commits, never `loom stage complete`. The single
   authorized execution is the disputed criterion itself — the same command the stage already runs,
   under the same sandbox, so it is not new exposure.
-- **Return path:** the session writes its verdict JSON to `.loom/work/disputes/<stage>/<n>/verdict.json` and
+- **Return path:** the session writes its verdict JSON to `$LOOM_SCRATCH_DIR/verdict-<n>.json` (`orchestrator/adjudication/prompt.rs::draft_location`) and
   runs `loom stage adjudicate --stage <id> --dispute <n> --verdict-file <path>`. The daemon's
   existing `apply_pending_verdicts` applies it on the next tick. Nothing waits on the session; the
   daemon observes the state change, exactly as it does for a merge resolution session.

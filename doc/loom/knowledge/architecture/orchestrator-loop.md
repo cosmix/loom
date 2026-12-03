@@ -23,12 +23,12 @@ The runtime loop lives in `loom/src/orchestrator/core/run.rs`. `run_tick` execut
 ```text
 1. check_target_guard()
 2. reconcile_and_update_graph()
-3. sync_graph_with_stage_files()
+3. synced = sync_graph_with_stage_files(); begin_tick_target()
 4. sync_queued_status_to_files()
 5. check_pending_disputes()
 6. apply_pending_verdicts()
 7. spawn_merge_resolution_sessions()
-8. drain_stage_spools()
+8. drain_stage_spools(&synced)
 9. drain_session_inboxes()
 10. tick_host_jobs()
 11. sweep_merged_leftovers()
@@ -38,9 +38,11 @@ The runtime loop lives in `loom/src/orchestrator/core/run.rs`. `run_tick` execut
 15. monitor.poll() → handle_events() [automatic mode]
 ```
 
+The sync returns the stage ids it loaded, and the spool drain visits those instead of scanning the stage directory again; the target branch is resolved once per tick (`target_hold.rs::begin_tick_target`). Per-tick memory (merge retries, one skip log per `SkipReason`) lives in `TickStates` (`core/tick_state.rs`), and `forget_stage` clears it when a stage starts or leaves Completed, Queued or WaitingForDeps. The tick marks only graph nodes not already completed.
+
 The constructor and configuration live in `core/orchestrator.rs`; that file does not own the loop. Worker draining is not a separate call in this sequence. Verdicts are applied before scheduling, so a stage re-queued by a verdict can start in the same tick. Spools, inboxes, and frozen-contract handoff also run in manual mode.
 
-`initialize_run` validates state, starts the target guard, reconciles and synchronizes stages, recovers orphaned sessions, refreshes readiness, synchronizes queued stages, checks disputes, applies verdicts, spawns merge resolvers, and sweeps leftovers. `wait_for_next_tick` uses the configured poll interval with 100 ms shutdown checks.
+`initialize_run` validates state, starts the target guard, reconciles and synchronizes stages, recovers current sessions (`recover_current_sessions`), refreshes readiness, synchronizes queued stages, checks disputes, applies verdicts, spawns merge resolvers, and sweeps leftovers. `wait_for_next_tick` uses the configured poll interval with 100 ms shutdown checks.
 
 ## Monitor Subsystem (orchestrator/monitor/)
 
@@ -69,7 +71,7 @@ Main files:
 6. Return `Vec<MonitorEvent>`
 
 **LivenessService injection:** `Monitor::set_liveness(liveness: LivenessService)` is called by the
-orchestrator after the shared `SessionBackend` is constructed. Backend liveness uses the lane recorded
+orchestrator after the shared `TmuxBackend` is constructed. Backend liveness uses the lane recorded
 on `Session.backend` and verified process identity; missing identity is unverifiable, not permission to
 fall back to a raw PID signal.
 
@@ -77,7 +79,7 @@ fall back to a raw PID signal.
 
 A hung report escalates to recovery (re-queue, or park after `MAX_STALL_RECOVERIES`) once a session's silence reaches three times its response budget (`orchestrator/monitor/stall_line.rs::is_stall_escalation`). A zero budget only ever warns.
 
-The pinned `loom stage complete` is one foreground Bash call, so no heartbeat fires until its last check. While the session's latest heartbeat carries `COMPLETION_ACTIVITY` ("Stage completion running", written by the PreToolUse branch of `loom-control-complete.sh`), the line becomes `completion_line_secs`:
+The pinned `loom stage complete` is one foreground Bash call, so no heartbeat fires until its last check. While the session's latest heartbeat carries `COMPLETION_ACTIVITY` ("Stage completion running", written by the PreToolUse branch of `loom-control-complete`), the line becomes `completion_line_secs`:
 
 - (acceptance + wiring_tests + dead-code check + regression test) × `DEFAULT_COMMAND_TIMEOUT` (300 s) + 1800 s, for goal-backward/contract checks, impact tests and the review gate;
 - never below the normal line;

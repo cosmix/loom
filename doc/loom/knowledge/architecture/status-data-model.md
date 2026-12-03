@@ -6,7 +6,7 @@
 
 Static and compact `loom status` read `StatusData`, built by `collect_status_data` (`loom/src/status/data/collector.rs`). `loom status --live` does not poll it: the TUI subscribes to the daemon's push channel over the Unix socket (`SubscribeStatus`, `loom/src/commands/status/ui/tui/daemon_client.rs`; daemon side registers the subscriber in `status_subscribers`, `loom/src/daemon/server/core.rs`). The pushed value is a `StatusData` built by the same collector, so static, compact and live all read one model; only the transport differs (file poll vs socket push). The TUI event loop separately polls terminal input every 100ms (`POLL_TIMEOUT`, `loom/src/commands/status/ui/tui/app.rs`) and re-reads scheduler alerts from files at most once a second (`ALERT_REFRESH_INTERVAL`, `app.rs`; `refresh_alerts`, `app.rs`); the same throttle also refreshes `TuiApp::tick` (the parsed `Tick`) from `orchestrator::tick::read`.
 
-Stage files `.loom/work/stages/<id>.md` and session files `.loom/work/sessions/<id>.md` are the `Stage`/`Session` structs serialized directly as frontmatter — there is no reduced on-disk schema for status (`list_all_stages` in `loom/src/verify/transitions/persistence.rs` parses each stage file with `parse_stage_from_markdown`; `load_session_from_file` in `collector.rs` parses each session file with `parse_from_markdown`).
+Stage files `.loom/work/stages/<id>.md` and session files `.loom/work/sessions/<id>.md` are the `Stage`/`Session` structs serialized directly as frontmatter — there is no reduced on-disk schema for status (`list_all_stages` in `loom/src/fs/stage_store/persistence.rs` parses each stage file with `parse_stage_from_markdown`; `load_session_from_file` in `collector.rs` parses each session file with `parse_from_markdown`).
 
 ## CLI Flags and Dispatch
 
@@ -22,7 +22,7 @@ Defined in `loom/src/cli/types.rs`; dispatched in `loom/src/commands/status.rs`.
 
 ## StageStatus — 13 Variants
 
-`StageStatus` has 13 variants. Icon, label, color, and bold come from `types.rs`; the progress bucket from `types.rs`.
+`StageStatus` has 13 variants. Icon, label, color, bold and the progress bucket come from `models/stage/status_display.rs`; the `StageStatus` and `StatusBucket` enums are in `models/stage/status.rs`.
 
 | Variant               | Icon        | Label      | Color    | Bold | Bucket                                                                                  | Needs a human                             |
 | --------------------- | ----------- | ---------- | -------- | ---- | --------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -49,11 +49,11 @@ Related enums on `Stage`: `StageType` is Standard, Knowledge, IntegrationVerify,
 `Stage` carries far more than status. Fields grouped by purpose:
 
 - **Identity/graph**: id, name, description, status, dependencies, stage_type, worktree, session, held.
-- **Timing**: created_at/updated_at/completed_at, started_at (first transition to Executing, `types.rs`), duration_secs (final elapsed time), execution_secs (accumulated active time, excludes backoff, `types.rs`), attempt_started_at.
+- **Timing**: created_at/updated_at/completed_at, started_at (set by `models/stage/lifecycle.rs::try_mark_executing`), duration_secs (final elapsed time), execution_secs (accumulated active time, excludes backoff, `types.rs`), attempt_started_at.
 - **Retry/failure**: retry_count, max_retries (`types.rs`, `None` means the global default of 3), last_failure_at, failure_info: `Option<FailureInfo>` with failure_type, detected_at, evidence.
 - **Merge**: base_branch, base_merged_from, completed_commit, cleanup_warning, merged, merge_assumed, merge_conflict, verification_status.
 - **Context**: context_ceiling_tokens.
-- **Adjudication/verification**: fix_attempts, max_fix_attempts, dispute_count (capped at 3, `methods.rs`), evidence_rounds, amendments_applied, stall_recoveries (automatic stall recoveries spent; reset by `human-review --approve`, `stage reset` and `stage retry`), review_reason.
+- **Adjudication/verification**: fix_attempts, max_fix_attempts, dispute_count (capped at 3, `models/stage/dispute_budgets.rs`), evidence_rounds, amendments_applied, stall_recoveries (automatic stall recoveries spent; reset by `human-review --approve`, `stage reset` and `stage retry`), review_reason.
 - **Execution policy**: model (override), reasoning_effort, implementers, subagent_timeout_secs, files, auto_merge, outputs.
 
 Helper accessors: `effective_model()`, `effective_subagent_timeout_secs()`, `get_effective_max_fix_attempts()`.
@@ -68,7 +68,7 @@ There are five distinct counters on `Stage` — retry_count, fix_attempts, dispu
 
 `SessionStatus`: Spawning, Running, Paused, Completed, Crashed, ContextExhausted.
 
-`SessionType`: Stage, Merge, BaseConflict, Knowledge, Adjudication, Contract (the contract-writer phase's session kind, tracking key `loom-contract-{stage_id}`).
+`SessionType`: Stage, Merge, Knowledge, Adjudication, Contract (the contract-writer phase's session kind, tracking key `loom-contract-{stage_id}`).
 
 `context_tokens: u32` is the resident token count as of the last heartbeat that carried a reading; a heartbeat tick with no measurement leaves the previous value in place.
 
@@ -160,7 +160,7 @@ Known gaps: [Busy Status Follow-Ups](../concerns/platform-and-commit-gaps.md#bus
 
 `check_merge_state` checks git ancestry first (`completed_commit` against the merge point), falling back to `Stage.merge_conflict` only when ancestry cannot be determined.
 
-`MergeStatusReport`: merged, pending, conflicts, warnings. `commands/status/merge_status.rs` only re-exports this.
+`MergeStatusReport`: merged, pending, conflicts, warnings. `git/merge/status.rs` computes it and `commands/status/render/merge.rs` renders it.
 
 ## Retry and Backoff
 
@@ -213,7 +213,7 @@ The header's liveness indicator ("daemon running, tick Ns ago") is computed CLIE
 
 TUI cell padding measures with `Span::width()` (unicode-width aware, `ledger/header.rs`'s `text_width()` and `ledger/text.rs`), never `chars().count()` — at least one status icon (`⚡` MergeConflict, U+26A1) is East-Asian Wide (one char, two terminal cells), and a char-count pad shifts every later column by one cell on that row.
 
-Colors and icons for `StageStatus` come from `loom/src/models/stage/types.rs` (see "StageStatus — 13 Variants" above); the ledger has no separate per-stage color cycle.
+Colors and icons for `StageStatus` come from `loom/src/models/stage/status_display.rs` (see "StageStatus — 13 Variants" above); the ledger has no separate per-stage color cycle.
 
 `loom status --web [PORT]` (see [web-dashboard.md](web-dashboard.md)) is a second live renderer of the identical `StatusData`/`StageSummary` payload, alongside the compact view and this TUI ledger. It does not reimplement the Rust-side derivation: it reuses `render::attention_entries`, `render::failure_label`, `scheduling_report::alerts`, `tick::read`, and `data::collect_status_data` directly, and ports only the TUI's display semantics (icons, labels, legend text) to TypeScript in `web/src/lib/format.ts`, pinned against this file's serde output by `loom/src/commands/status/web/model_tests.rs`.
 
@@ -226,7 +226,7 @@ Stated explicitly because these are natural things to expect and go looking for:
 - **Subagent state.** Subagent STATE (Done/ToolWait/Generating classification from `loom subagents`, `classify.rs`) is still never read by the status path, and `peak_resident_tokens`/`request_count` remain outside the status models. What the status path DOES now read from `.loom/work/subagents` is the spawn ledger (`spawns.jsonl`) and the codex ledger (`codex.jsonl`), for `StageSummary.execution_models` — distinct execution-model display names in first-seen order, empty until a subagent spawns (see "Execution-Model Ledgers" below). Both ledgers are written by PreToolUse hooks running outside the stage's Bash sandbox, so a worktree stage session records normally and `execution_models` is empty only until the first subagent spawns.
 - **Per-criterion acceptance results.** `CriterionResult`/`AcceptanceResult` are never serialized to disk; only `failure_info.evidence` survives a run. The pass cache is keyed by command digest and is not read by status.
 - **Historical handoff counts.** Status only checks that the handoffs directory exists; compact mode counts stages currently in `NeedsHandoff`, not historical handoff events.
-- **An orchestrator event log on the status path.** `.loom/work/stage-events.jsonl` (`fs/stage_events.rs`) records each persisted status or session change, appended from `verify/transitions/persistence.rs::record_status_change`; it is a 1 MiB spool that drops appends once full, and status reads none of it.
+- **An orchestrator event log on the status path.** `.loom/work/stage-events.jsonl` (`fs/stage_events.rs`) records each persisted status or session change, appended from `fs/stage_store/persistence.rs::record_status_change`; it is a 1 MiB spool that drops appends once full, and status reads none of it.
 - **The plan's source path or the IN_PROGRESS/DONE filename prefix** on `StatusData`. A finished run's identity (`plan_id`) and start time reach it only inside `StatusData.plan_stats`, the finished-plan record, which exists once the last stage is done ([Plan Stats Overview](plan-lifecycle-and-fields.md)); a live plan has none.
 - **A `RemoteControl` struct on the status path.** `[remote_control]` is only a section of `.loom/work/config.toml`.
 
@@ -252,7 +252,7 @@ commands/status/
   ui/                       # TUI backed by daemon IPC subscription
   diagnostics.rs            # Workspace integrity checks
   display.rs                # count_files() helper
-  merge_status.rs           # Merge section data
+  render/merge.rs           # Merge section
   validation.rs             # Markdown + cross-reference validation
 ```
 

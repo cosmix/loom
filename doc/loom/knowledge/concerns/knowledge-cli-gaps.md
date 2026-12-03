@@ -77,6 +77,6 @@ Nothing blocks file tools on `doc/loom/knowledge/`; CLAUDE.md Rule 12 keeps stag
 in-place channels are `replace-section` (rewrites a section body, keeps its heading) and
 `delete-section` (removes a heading and its subsections); a heading rename is delete plus `update`. A surgical
 fix inside a long section means regenerating the whole body: extract it with a FENCE-AWARE scanner, apply
-exact-once substitutions, and pipe the result to `replace-section` from a file. `loom-control-complete.sh` strips
+exact-once substitutions, and pipe the result to `replace-section` from a file. `loom-control-complete` strips
 inert heredoc bodies (quoted delimiter, inert reader), but a long body still belongs in a file fed on
 stdin; name that file `.distill-body-*` so the main-agent edit advisory ignores it.

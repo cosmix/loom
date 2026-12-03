@@ -8,7 +8,7 @@ Every v2 gate reads `stage.plan_version == 2` (a `Stage` field, default 1, set t
 `PlanIdentity` in `Stage::from_definition`); none re-reads the plan file for the version. A v1 stage runs
 none of them.
 
-**Completion order** (`verify/completion/mod.rs::run_checks`): goal-backward checks, then `verify/completion/complete_verification_v2.rs::run_v2` for v2 stages, then `after_stage`, unwired and duplicate checks, and the aggregated integration check. The command module `commands/stage/complete_verification.rs` prints operator guidance. The host child calls the same service; daemon gates defer integrity and review checks until the daemon applies the result. The preserved test file `commands/stage/complete_verification_v2_tests.rs` is loaded through its command wrapper and tests the shared v2 service.
+**Completion order** (`verify/completion/mod.rs::run_checks`): goal-backward checks, then `verify/completion/complete_verification_v2.rs::run_v2` for v2 stages, then `after_stage`, unwired and duplicate checks, and the aggregated integration check. The command module `commands/stage/complete.rs` (`run_verification_checks`, `print_event`) prints operator guidance. The host child calls the same service; daemon gates defer integrity and review checks until the daemon applies the result. The preserved test file `commands/stage/complete_verification_v2_tests.rs` is loaded through its command wrapper and tests the shared v2 service.
 
 **No gate has a verifier subagent.** Integration-verify: the orchestrator and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]` (`orchestrator/signals/cache.rs::INTEGRATION_VERIFY_OVERRIDE`). A covered request joins the live host job, an uncovered check from the same session waits behind it in the pending slot, completed passes are reused from the cache, and callers wait for the result. Its acceptance criteria are the full gate, and `loom stage complete` can reuse valid cached passes. Beyond that check, the orchestrator runs only what completion does not: functional
 checks, markdownlint, flake-check, Cargo.lock and ledger diffs, and clippy, fmt and maintainability checks first.
@@ -39,7 +39,7 @@ exact name, preferring symbol-level nodes over `File` nodes (a `File` node takes
 `from: main` would otherwise make everything in `main.rs` reachable), walks `impact_with`, passes when any
 symbol node is reached from any `from` node. That is a false-pass risk for bare names such as `run`; use a
 distinctive name. `has_any_goal_checks` counts `reachable` and `regression_test`, so a stage whose only goal
-check is `reachable` runs it at completion. A field added to `has_any_goal_checks` also needs a
+check is `reachable` runs it at completion. A field added to `declares_goal_checks` also needs a
 subsection in `signals/format/sections/goal_backward_section.rs`, or the signal emits an empty
 `## Goal-Backward Verification` header.
 The worktree graph (`context/worktree_graph.rs`, `build_for_worktree`) is in-memory and read-only: newest base
@@ -72,7 +72,7 @@ Impact-selected tests have their own section below.
 `daemon/server/observer.rs`). Both the review gate (comparing a round's fingerprint with the current one) and
 the test-integrity gate (comparing counts derived from it) need one value computed the same way at both ends.
 A sandbox's view of the tree differs from the host's: a sandbox mounts `/dev/null` over root dotfiles the host
-does not have (`verify/tool_artifacts.rs`), masks git's global config, and runs with its own `HOME`, so two
+does not have (`git/tool_artifacts.rs`), masks git's global config, and runs with its own `HOME`, so two
 processes computing the fingerprint for identical content disagree (see mistakes/sandbox-state-channels.md,
 "The Same Value Computed in Two Filesystem Views Never Matches"). The loom daemon that owns
 the worktree is the one observer: `fingerprint::compute` asks it over `Request::ObserveChanges` on
@@ -204,7 +204,7 @@ Records live under `<state root>/verification/<stage>/` (`host_verify/store.rs`)
 - States (`JobState`): `queued` and `running` leave; `passed`, `failed`, `cancelled` and `interrupted` are terminal.
 - Every record change is a compare-and-set under the stage lock (`submit.rs`, `runner.rs`): the record is reloaded and changed only while it is still this job in the expected state.
 
-A covered check joins the live job whatever its session (`submit.rs::covers`); a merge resolver's request counts as uncached (`inbox_drain/check.rs::apply_check`), so it joins only a job that reads no pass cache; an uncovered check of the same session, head and tree waits in the pending slot (`submit.rs::waits_behind`); a check behind a live completion, freeze or verdict-completion job is refused; any other request supersedes the live job and cancels the waiting one. Waiting selections are unioned with each other, not with the running selection; a full selection covers all, and a no-cache request makes the waiting job no-cache. The job copy is written before the slot and wins if they differ. Slot changes hold the stage lock.
+A covered check joins the live job whatever its session (`submit.rs::covers`); a job answers or absorbs a request only when its policy is at least as strict (`Use` < `Refresh` < `Bypass`; a waiting job that absorbs one takes the stricter), and a merge resolver's request is `Bypass` (`inbox_drain/check.rs::apply_check`), so it joins only a job that reads no pass cache; an uncovered check of the same session, head and tree waits in the pending slot (`submit.rs::waits_behind`); a check behind a live completion, freeze or verdict-completion job is refused; any other request supersedes the live job and cancels the waiting one. Waiting selections are unioned with each other, not with the running selection; a full selection covers all, and a no-cache request makes the waiting job no-cache. The job copy is written before the slot and wins if they differ. Slot changes hold the stage lock.
 
 ## Components
 
@@ -220,9 +220,9 @@ A covered check joins the live job whatever its session (`submit.rs::covers`); a
 ## Child Run
 
 - Paths come from the state root (`JobTree::resolve`). A stage's checkout is its worktree. A knowledge stage runs in the repository root with no worktree root, so a `working_dir` below the root does not grant the whole repository. The child reads the repository through `WorkDir::main_project_root` and `resolve_acceptance_dir`; it does not call `acceptance_runner::resolve_knowledge_execution_paths`.
-- Caching follows the record. Unless the record says `no_cache`, the child sets `CachePolicy::Use` and the cache directory under the state root, so the daemon's environment never decides caching.
+- Caching follows the record, which carries a `CachePolicy` (`use`, `refresh`, `bypass`; `host_verify/child_policy.rs::check_cache_policy` forces `Bypass` for a merge resolver). The child sets the cache directory under the state root and passes `Refresh` or `Bypass` explicitly to the contract and impact-test runs; `Use` leaves those on the daemon environment's default. `--no-cache` means `Refresh`: every criterion runs and verified passes are stored. `LOOM_ACCEPTANCE_CACHE=0` is the operator's bypass, read and never written.
 - A knowledge stage's child creates the completion attestation key first (`handoff::attestation_key`), because its confinement binds over the state root's secret files.
-- Acceptance runs first. The completion checks (`complete_verification`) then each run, even after an earlier failure, so one run names every failing check. Test integrity and the review gate are not run by a completion child; the daemon runs them before it queues the job and again at apply.
+- Acceptance runs first. The completion checks (`verify/completion/mod.rs::run_checks`) then each run, even after an earlier failure, so one run names every failing check. Test integrity and the review gate are not run by a completion child; the daemon runs them before it queues the job and again at apply.
 - A full check (no `--criterion`) of a stage the gates cover runs the test-integrity gate last, as the `test-integrity` outcome (`daemon::check_integrity_gate`, the integrity half of `check_completion_gates`), so an unaccepted event fails `loom check` while the stage can still revert or dispute it. The review gate stays with completion, since review rounds follow the checks.
 
 ## Cancellation and Restart
@@ -270,7 +270,7 @@ Gates and a check must not share a worktree. `--resolved` (after its worktree re
 
 A standard stage runs one full `loom check <stage-id>`, beside the final review round. `commands/verify_timing.rs` refuses the other cases from a stage session, before a request ticket is written, with exit 3 and the reason on stderr:
 
-- **A worker is out.** Any selection except `--at-base` is refused while `subagents/<stage>/starts.jsonl` holds a start for this session whose `agent_type` is not `loom-code-reviewer` and `lifecycle.jsonl` holds no terminal record for it, or while a native Codex worker is outstanding (`commands/stage/native_gate.rs`). A reviewer being out refuses nothing.
+- **A worker is out.** Any selection except `--at-base` is refused while `subagents/<stage>/starts.jsonl` holds a start for this session whose `agent_type` is not `loom-code-reviewer` and `lifecycle.jsonl` holds no terminal record for it, or while a native Codex worker is outstanding (`native_worker/gate.rs`). A reviewer being out refuses nothing.
 - **A review round is recorded.** A full check (no `--criterion`, `--contracts`, `--at-base`) is refused once `reviews/<stage>/` holds a round. Fix rounds use `--criterion <n>`; the full gate then belongs to `loom stage complete`.
 
 `--force` overrides both. A call that finds its own pending request (the wait or join call) is never refused. Operator shells, integration-verify stages, knowledge stages and merge resolvers are outside the guard. After a result the check prints a `Next:` line naming the following step and, on failure, the exact `--criterion` re-check.

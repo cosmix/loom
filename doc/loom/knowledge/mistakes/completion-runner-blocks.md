@@ -55,7 +55,7 @@
 - `rg -q -g '!tests/**' read-receipt ../loom-hooks` still matched `loom-hooks/tests/post-tool-use-tool-event.sh`. The glob is applied relative to the search root, so `!tests/**` never excludes `../loom-hooks/tests/`; `'!**/tests/**'` does.
 - A wiring pattern spanning a call's first argument (`let text = worker_query_text(&config.stage`) broke when rustfmt split the call across lines (`worker_brief.rs`).
 - `loom check` exits non-zero when an acceptance criterion fails: `ensure_passed` (`loom/src/commands/verify.rs::ensure_passed`) returns an error when acceptance or the goal check fails, and the summary shows `Acceptance: ✗`. An earlier note here read the exit code as 0; the tree does not.
-- `loom check` shows only the last 20 lines of a failing criterion's output (`TAIL_LINES`, `loom/src/commands/stage/criterion_output.rs::TAIL_LINES`) and persists no full output, so an unfiltered `cargo test` failure cannot be named from it.
+- `loom check` shows only the last 20 lines of a failing criterion's output (`TAIL_LINES`, `loom/src/verify/criteria/output.rs::TAIL_LINES`) and persists no full output, so an unfiltered `cargo test` failure cannot be named from it.
 
 **Why:** the runner's report is a rendering of the result, and each one drops something a shell run shows: the full output and rustfmt's final layout.
 
@@ -104,7 +104,7 @@ fail the same 26 tests in a Claude Code sandboxed shell, none touched by the dif
 (`verify::before_after`, `goal_backward::truths`, criteria `working_dir`, confine `tool_tests`)
 with `EROFS` at `/var/tmp/.loom-command-*`, and 9 `hooks_subagent_verify_guard` integration tests.
 
-**Why:** `confine_scratch.rs` `scratch_roots` drops the root equal to the tree under test, leaving
+**Why:** `os_confine/scratch.rs` `scratch_roots` drops the root equal to the tree under test, leaving
 only `/tmp` and `/var/tmp`, both read-only in the sandbox. The 9 guard tests refuse a `TMPDIR`
 containing `claude` (`tests/integration/hooks_subagent_verify_guard.rs::temp_dir_no_claude`); `TMPDIR` pointed at
 `$LOOM_SCRATCH_DIR` fixes those 9 and not the 17.
@@ -194,7 +194,7 @@ The unfiltered suite ran only inside host jobs.
 
 ## A Functional Check Briefed Through a Scratch Repo Cannot Finish in a Stage
 
-**What happened:** integration-verify's functional check (a scratch repo, `loom init` of a two-stage plan, `loom check <stage> --criterion 1`) could not finish in a stage session. `loom init` worked, but `loom check` refused with `Stage has no assigned worktree`. Only `loom run` assigns one, through a daemon on a unix socket the session sandbox denies. `commit-filter.sh` also refused `git commit` in the scratch repo. The stage ran `loom check integration-verify --criterion 4` through the relay instead, which printed `Host job: passed`.
+**What happened:** integration-verify's functional check (a scratch repo, `loom init` of a two-stage plan, `loom check <stage> --criterion 1`) could not finish in a stage session. `loom init` worked, but `loom check` refused with `Stage has no assigned worktree`. Only `loom run` assigns one, through a daemon on a unix socket the session sandbox denies. `commit-filter` also refused `git commit` in the scratch repo. The stage ran `loom check integration-verify --criterion 4` through the relay instead, which printed `Host job: passed`.
 
 **Why:** the brief assumed a stage session could reach a daemon-run stage.
 
@@ -214,7 +214,7 @@ The unfiltered suite ran only inside host jobs.
 
 **What happened:** the hook-guards stage session typed the pinned `/home/<user>/.local/bin/loom stage complete hook-guards`; Claude Code's auto-mode classifier refused it as "Production Deploy" and the session stopped before completion.
 
-**Why:** `loom-hooks/loom-control-complete.sh` returned its own allow only for the plain spelling it rewrites; for the exact pinned form it wrote the heartbeat and exited 0 with no decision. No permission rule matches the absolute path (sessions grant `Bash(loom *)`), so the classifier decided.
+**Why:** `loom-control-complete` returned its own allow only for the plain spelling it rewrites; for the exact pinned form it wrote the heartbeat and exited 0 with no decision. No permission rule matches the absolute path (sessions grant `Bash(loom *)`), so the classifier decided.
 
 **Prevention:** a command a guard hook pins gets the hook's own `permissionDecision: "allow"`. A settings allow rule for it would be a second source that drifts from `resolve_trusted_loom`'s fallback.
 

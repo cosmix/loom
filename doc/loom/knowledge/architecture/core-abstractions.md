@@ -48,14 +48,13 @@ Signal generation has 4 stable prefix generators in cache.rs (standard, knowledg
 
 States: Spawning -> Running -> Completed | Crashed | ContextExhausted | Paused. Tracks PID, terminal window ID, absolute `context_tokens` plus `transcript_path` (not a usage percentage — there is no `context_limit` field, so there is no denominator stored per-session; the ceiling is resolved per stage, see architecture.md "Context Budget Enforcement"), timestamps.
 
-### SessionBackend (orchestrator/terminal/)
+### TmuxBackend (orchestrator/terminal/tmux/)
 
-`SessionBackend` is the shared dispatcher for every spawn, kill, and liveness operation. It selects
-the default tmux lane or the opt-in native host-terminal lane per spawn and persists the lane on
-`Session.backend`. Later kill and liveness calls dispatch by that recorded value, so configuration
-changes and daemon restarts cannot route an existing session through the wrong backend.
+`TmuxBackend` (`orchestrator/terminal/tmux/backend.rs`) is the one type every spawn, kill and
+liveness call goes through. Tmux is the only lane: nothing selects another, and a `Session`
+records no backend.
 
-`LivenessService` wraps the same shared `Arc<SessionBackend>`. Process checks use verified PID plus
+`LivenessService` wraps the same shared `Arc<TmuxBackend>`. Process checks use verified PID plus
 start-time identity; a missing or mismatched identity fails closed instead of falling back to raw
 `kill -0` signaling.
 
@@ -106,11 +105,11 @@ Correct dependency direction: commands/ -> orchestrator/ -> models/ (top), daemo
 
 Upward edges in production code (test modules excluded), each checked against the tree. The HMAC helpers live in `utils/hmac.rs`, so `handoff` and `commands` share them without an edge between the two; no `git` module imports `orchestrator`, and `subagent_lifecycle` imports no `commands`:
 
-- **daemon -> commands:** `daemon/server/client.rs:89` (`commands::stage::admin_proof::verify_and_consume_admin_proof`).
-- **orchestrator -> commands:** `orchestrator/core/coherence.rs:41` (`commands::stage::complete::strip_privileged_env_for_runtime`) and `orchestrator/skip.rs:45` (`commands::stage::native_gate::ensure_no_native_workers`).
+- **daemon -> commands:** `daemon/server/client.rs:89` (`fs::admin_proof::verify_and_consume_admin_proof`).
+- **orchestrator -> commands:** `orchestrator/core/coherence.rs:41` (`commands::stage::complete::strip_privileged_env_for_runtime`) and `orchestrator/skip.rs:45` (`native_worker::gate::ensure_no_native_workers`).
 - **process -> daemon:** `process/sandbox_probe/needs.rs:8` (`daemon::{socket_path_fits, SUN_PATH_MAX}`, defined in `daemon/socket.rs`). `daemon` imports `process`, so `process` is the lower layer.
-- **models -> plan, verify, git, assets, fs:** `plan` at `models/dispute_criterion.rs:7` and `models/stage/{checks,types,methods}.rs`, `verify` at `models/dispute.rs:15-18`, `git` at `models/stage/merge_block.rs:8`, `assets` at `models/forward_receipt/transcript/argv.rs:24`, `fs::permissions` at `models/stage/sandbox_config.rs:161`.
-- **verify, host_verify -> daemon:** `ContractRunReport` is defined in `stage_service/mod.rs:43` and re-exported by `daemon/protocol.rs`; `verify/contracts/{store,freeze,freeze/prepared}.rs` and `host_verify/{freeze,freeze_format,freeze_memo}.rs` import it through `crate::daemon`, and `stage_service` itself imports it from its own module. The edge `daemon -> stage_service` (`daemon/server/contracts.rs:18`) is a downward call.
+- **models -> plan, git, assets, fs:** `plan` at `models/dispute_criterion.rs:7` and `models/stage/{checks,types,methods}.rs`, `git` at `models/stage/merge_block.rs:8`, `assets` at `models/forward_receipt/transcript/argv.rs:24`, `fs::permissions` at `models/stage/sandbox_config.rs:161`.
+- **verify, host_verify -> daemon:** `ContractRunReport` is defined in `stage_service/mod.rs:43` and re-exported by `daemon/protocol.rs`; `verify/contracts/{store,freeze,freeze/prepared}.rs` and `host_verify/{freeze,freeze_format,freeze_memo}.rs` import it through `crate::daemon`, and `stage_service` itself imports it from its own module. The edge `daemon -> stage_service` (`stage_service/contracts.rs`) is a downward call.
 - **handoff <-> orchestrator (cycle):** `handoff/mod.rs:28` re-exports `orchestrator::continuation` (the continuation code lives in `orchestrator` because of its spawner and signal dependencies) and `handoff/session_content.rs:21` imports `orchestrator::monitor::stage_context_tokens`; `orchestrator/continuation/context.rs:9-10`, `orchestrator/core/stage_handoff.rs:3`, `orchestrator/core/inbox_drain/complete.rs:13` and `orchestrator/monitor/completion_blockers.rs:6` import `crate::handoff`.
 
 ### Edges of `context`, `telemetry` and `process`
@@ -205,3 +204,22 @@ constructor for `ConfigState`.
 every `sectionRows`/`laneState`/`filterSections` test runs off that one real fixture. Any change to
 `configKindSchema` in `web/src/api/config.ts` throws at import time unless the fixture is
 regenerated in the same change.
+
+## Module Owners and the Layering Contract
+
+`loom/tests/layering_contracts.rs` pins: only `commands`, `cli`, `main.rs` and `lib.rs` reference `crate::commands`; `models`, `fs` and `git` do not import `verify`; `testrun` does not import `plan`; stage persistence is in `fs`; no re-export shim exists and a moved item has one path.
+
+| Concern | Owner |
+| ------- | ----- |
+| Stage file load, save, locked update | `fs/stage_store/` (`load_stage`, `save_stage`, `update_stage`) |
+| Stage state machine and dependency cache | `stage_state/`; graph levels in `models/levels.rs` |
+| Daemon request handlers (dispute, contracts, control block) | `stage_service/`, called from `daemon/server/stage_control.rs` |
+| Dispute payload types | `models/{review,integrity,impact}.rs`, embedded by `models/dispute.rs` |
+| Tool artifacts (what is not a change) | `git/tool_artifacts.rs` |
+| Plan verification checks and report | `plan_check/` |
+| Shell lexer | `parser/shell_lex.rs` |
+| OS confinement (both launchers) | `os_confine/` |
+| Status data and attention model | `status/` |
+| Admin proof, native-worker gate | `fs/admin_proof.rs`, `native_worker/gate.rs` |
+
+A new upward edge is moved or inverted (a function passed in, as `main.rs` passes `latest_version` to the update check), never re-exported.

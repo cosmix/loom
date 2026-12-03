@@ -19,7 +19,7 @@
 
 ## Cross-Platform Timeout in Hooks (2026-03-31)
 
-**What happened:** `git-add-guard.sh` used bare `timeout` command without `gtimeout` fallback, which fails silently on macOS without GNU coreutils.
+**What happened:** `git-add-guard` used bare `timeout` command without `gtimeout` fallback, which fails silently on macOS without GNU coreutils.
 **Why:** macOS doesn't have `timeout` by default; GNU coreutils provides it as `gtimeout`.
 **How to avoid:** Hooks reading stdin use the cascade `gtimeout` → `timeout` → `cat`. Any other command that needs a bound goes through `loom_run_bounded` (`_read_ledger.sh`), whose last tier is a bash watchdog; never skip the command or run it unbounded when both binaries are missing ([The First macOS Hook Run](hooks-macos-and-bash32.md#the-first-macos-hook-run-found-bash-32-and-bsd-faults-the-linux-shims-hid-2026-10-13)).
 
@@ -40,7 +40,7 @@
 ## The Finalization Guard Hook Scans Bash Command Text, Including Heredoc Bodies
 
 **What happened:** `loom knowledge replace-section`/`update` calls piping prose through a heredoc
-were rejected by `loom-hooks/loom-control-complete.sh` with `LOOM_CONTROL_ERROR: completion must be one
+were rejected by `loom-control-complete` with `LOOM_CONTROL_ERROR: completion must be one
 exact pinned command`, even though the actual command was a harmless knowledge write. Bisecting
 showed the trigger was purely textual: a heredoc body mentioning the orchestration unit by name
 ("stage") somewhere earlier, and a word containing "finish"/"done"-ish vocabulary for it later in
@@ -54,7 +54,7 @@ but the original version scanned the RAW command string, heredoc bodies and quot
 included, and could not tell literal prose from live shell tokens.
 
 **Status (2026-09-19):** the guard now strips heredoc bodies first (`is_completion_command`,
-`loom-hooks/loom-control-complete.sh::detect_completion`) and ignores a body only when it is provably inert:
+`loom-control-complete::detect_completion`) and ignores a body only when it is provably inert:
 every body terminated, single fully quoted `<<'WORD'` openers, no comment, backtick, `$'`, `${`,
 arithmetic or line splice, no `)` in a stripped line when `$(`/`<(`/`>(` exists, and every command on
 an allowlist of inert readers (`cat tee wc head tail cd mkdir touch echo printf true :`, `loom
@@ -270,11 +270,11 @@ command that can fail; write to a scratch file and `mv` on success.
 
 ## A Hook Fixture Copying a Subset of `loom-hooks/` Dies on `_common.sh`'s Sources
 
-**What happened:** the `guard-warns-without-jq` contract and an integration-verify functional check copied only `_common.sh`, `_bounded.sh` and `subagent-verify-guard.sh` into a temp directory. The guard exited 1 before its jq check, so stderr never named jq and the contract could not pass. With the seven helpers added but `_verify_matchers.sh` absent, a `cargo test` payload exits 0 for a dead or empty `LOOM_MAIN_AGENT_PID` and for the main agent.
+**What happened:** the `guard-warns-without-jq` contract and an integration-verify functional check copied only `_common.sh`, `_bounded.sh` and `subagent-verify-guard` into a temp directory. The guard exited 1 before its jq check, so stderr never named jq and the contract could not pass. With the seven helpers added but `_verify_matchers` absent, a `cargo test` payload exits 0 for a dead or empty `LOOM_MAIN_AGENT_PID` and for the main agent.
 
 **Why:** `loom-hooks/_common.sh:178-184` sources `_parser`, `_parser_expand`, `_parser_scan`, `_identity`, `_stage_lookup`, `_containment` and `_heartbeat` with `|| return 1`, and the guard runs under `set -e`, so a missing helper ends the script on the `source` line, before the role check.
 
-**Prevention:** a fixture, contract or plan check that copies a hook into a temp directory copies the script plus every helper `_common.sh` sources (`rg -n 'source .*return 1' loom-hooks/_common.sh`), plus `_verify_matchers.sh` when the case reaches runner matching, and the plan's description names them.
+**Prevention:** a fixture, contract or plan check that copies a hook into a temp directory copies the script plus every helper `_common.sh` sources (`rg -n 'source .*return 1' loom-hooks/_common.sh`), plus `_verify_matchers` when the case reaches runner matching, and the plan's description names them.
 
 **Fix:** the contract writes the guard plus the seven helpers; `require-jq-advisory.sh` unsets `LOOM_WORK_DIR`, `LOOM_SESSION_ID`, `LOOM_STAGE_ID`, `LOOM_SESSION_TYPE` and `LOOM_HOOK_PATH`, as its sibling tests do (the recurrence of the `LOOM_HOOK_PATH` leak in [Hook Tests Inherit the Live Session's Environment](#hook-tests-inherit-the-live-sessions-environment-2026-09-19)).
 

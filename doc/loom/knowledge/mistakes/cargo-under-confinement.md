@@ -70,7 +70,7 @@ it from the directory that holds `Cargo.lock`: the command has no `--manifest-pa
 
 **Prevention:** to hide a path from a Seatbelt profile that allows metadata globally, deny the operations by name: `(deny file-read-metadata file-test-existence (literal P))` plus `(deny file-read* (literal P))`, on the canonical `/private/...` path. Test it under the real `sandbox-exec` (`confine_seatbelt_tests.rs`), never by asserting profile text alone. A macOS test that can fail in CI prints its diagnostics in the assertion message, so one CI round settles the cause.
 
-**Fix:** `confine_ancestors.rs` emits the named-operation denies for every spelling `seatbelt_spellings` produces. `confine_seatbelt_probe_tests.rs` prints the profile in use and the results of six rule variants when the absence test fails.
+**Fix:** `os_confine/seatbelt/ancestors.rs` emits the named-operation denies for every spelling `seatbelt_spellings` produces. `confine_seatbelt_probe_tests.rs` prints the profile in use and the results of six rule variants when the absence test fails.
 
 ## The Contract Freeze Rebuilt Every Dependency on macOS Because Its Cargo Home Path Differed From the Session's
 
@@ -80,7 +80,7 @@ it from the directory that holds `Cargo.lock`: the command has no `--manifest-pa
 
 **Prevention:** a confined Cargo command must see the session's Cargo home path, not only a stable one. A test of the Cargo home asserts equality with the host path on every platform (`confine_cargo_home_tests.rs::every_confined_command_for_one_tree_shares_one_cargo_home`). When builds look cold, run the same command with `-v` and read the `Dirty <crate>: <reason>` lines before forming a hypothesis.
 
-**Fix:** `CargoHome::Host` (`verify/criteria/confine_scratch.rs`): under Seatbelt the command reads the host Cargo home in place. Nothing in the home is writable, and Cargo only warns `failed to save last-use data`. Cargo's state files are readable, and its config and credentials files are hidden by name (`confine_seatbelt.rs::host_cargo_home_rules`). The linked home remains only for a Cargo home that overlaps the tree. Two confined `cargo test --lib --no-run -v` runs against the session-warmed `loom/target` then reported `Fresh=264 Compiling=0 Dirty=0` in 0.2 s each.
+**Fix:** `CargoHome::Host` (`os_confine/scratch.rs`): under Seatbelt the command reads the host Cargo home in place. Nothing in the home is writable, and Cargo only warns `failed to save last-use data`. Cargo's state files are readable, and its config and credentials files are hidden by name (`confine_seatbelt.rs::host_cargo_home_rules`). The linked home remains only for a Cargo home that overlaps the tree. Two confined `cargo test --lib --no-run -v` runs against the session-warmed `loom/target` then reported `Fresh=264 Compiling=0 Dirty=0` in 0.2 s each.
 
 ## A Stale Build-Script Output Directory Embeds Another Session's Scratch Paths
 

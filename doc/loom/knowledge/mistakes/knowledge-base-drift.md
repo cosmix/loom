@@ -203,7 +203,7 @@ hundred bytes of the budget, shorten other blurbs (`loom knowledge annotate <top
 name) instead of skipping the topic. A tier-1 summary is 3 to 5 lines with a link; when a tier-1 file sits at its cap,
 move an existing section's detail into its tier-2 topic first. Split a tier-2 section at a natural paragraph before it
 reaches 80 lines. Write prose without file-name-shaped tokens that do not exist. Feed long bodies to `loom knowledge update
-<topic> -` from a scratch file rather than a heredoc: `loom-control-complete.sh` blocks a Bash command whose text names
+<topic> -` from a scratch file rather than a heredoc: `loom-control-complete` blocks a Bash command whose text names
 `loom` and the stage-completion path.
 
 ## Moving a Knowledge Section Silently Breaks Eval Ground Truth (2026-10-01)

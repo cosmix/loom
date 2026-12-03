@@ -87,7 +87,7 @@ The `loom` on `PATH` during this plan predated the merge and still advertised al
 deleted `loom knowledge` verbs, so `loom knowledge --help` "proved" nothing had been
 deleted. Check `loom/src/cli/types_memory.rs` instead.
 
-This has teeth beyond confusion: `KnowledgeDir::refresh_index_if_hierarchical`
+This has teeth beyond confusion: `KnowledgeDir::refresh_index`
 (`fs/knowledge/dir.rs`) rewrites `INDEX.md` after EVERY `loom knowledge update`,
 and a pre-collapse binary writes the pre-collapse generated-by marker — which names a
 deleted verb, silently re-injecting into `doc/loom/knowledge/` the exact string this

@@ -43,14 +43,14 @@ all.
 
 The reachable attack on class 2 is the settings `env` block, which overrides process env (see
 [Session Identity Env](../mistakes/session-identity-env.md)). It is closed by
-`fs/permissions/settings.rs::scrub_session_identity_env` and by every capsule denying `.claude` in
+`fs/permissions/settings/identity.rs::scrub_session_identity_env` and by every capsule denying `.claude` in
 both layers (`sandbox/control_surfaces/session_denies.rs::session_denies`, `sandbox/control_surfaces.rs::HOME_SURFACES`).
 
 What remains is command-text matching, which is bypassable and documented as such —
-the SECURITY NOTE header of `loom-hooks/commit-filter.sh`: _"command substitution that builds `git` from pieces, `$IFS`
+the boundary the commit filter has always documented: _"command substitution that builds `git` from pieces, `$IFS`
 tricks, `base64|sh`, or spawning git from a child interpreter… The DURABLE guarantee is
 architectural."_ Its anti-evasion guard covers two spellings of the gate unset
-(`gate_var_unset_intent`, called from `commit-filter.sh::block_anti_evasion`) and bare `eval`.
+(`unsets_gate`, called from `hooks/guard/git/commit_filter/mod.rs::isolation_bypass`) and bare `eval`.
 
 **Observed gap in that guard:** nothing checks `git commit --no-verify`, which skips the installed
 pre-commit hook (`loom-hooks/git-pre-commit-hook.sh`, the staged-path check) outright.
@@ -79,7 +79,7 @@ call site_, without reading three modules to find out which class it is in.
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 PLANS      | `loom-hooks/plans-path-guard.sh` denies a plan file outside `doc/plans/`                                                                                                                                                                                                                                                                                                                                         | 2       | `loom-hooks/tests/plans-path-guard-allows-doc-plans.sh`, `plans-path-guard-blocks-claude-plans.sh`, `plans-path-guard-blocks-project-plans.sh`, `plans-path-guard-multiedit.sh`                                                                                               |
 | 2 MEMORY     | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in the stage wrapper (`loom/src/orchestrator/terminal/launch/wrapper.rs::build_wrapper_script`) and the capsule's `.claude/projects/**` deny (`HOME_SURFACES` in `loom/src/sandbox/control_surfaces.rs`)                                                                                                                                                                     | 3       | none found for the env line or the deny                                                                                                                                                                                                                                       |
-| 3 GIT        | `loom-hooks/commit-filter.sh` (blocks `git commit` and a subagent's stage completion), `loom-hooks/git-add-guard.sh` (blanket staging) and the PreToolUse pin in `loom-hooks/loom-control-complete.sh` (class 2); the daemon completes a stage only from its own host job and refuses a completion request from a subagent (`is_control` in `loom/src/relay/kind.rs`, `loom/src/host_verify/apply.rs`) (class 3) | 2 and 3 | `loom/tests/integration/hooks_commit_filter.rs` (`blocks_git_commit_in_a_stage_session`), `loom-hooks/tests/git-add-guard-quoting.sh`, `loom-hooks/tests/loom-control-complete-heredoc.sh`, `loom/tests/daemon_completion_contracts.rs` (`subagents_cannot_relay_completion`) |
+| 3 GIT        | `commit-filter` (blocks `git commit` and a subagent's stage completion), `git-add-guard` (blanket staging) and the PreToolUse pin in `loom-control-complete` (class 2); the daemon completes a stage only from its own host job and refuses a completion request from a subagent (`is_control` in `loom/src/relay/kind.rs`, `loom/src/host_verify/apply.rs`) (class 3) | 2 and 3 | `loom/tests/integration/hooks_commit_filter.rs` (`blocks_git_commit_in_a_stage_session`), `loom-hooks/tests/git-add-guard-quoting.sh`, `loom-hooks/tests/loom-control-complete-heredoc.sh`, `loom/tests/daemon_completion_contracts.rs` (`subagents_cannot_relay_completion`) |
 | 4 CONTEXT    | the `CONTEXT CEILING REACHED` report in `loom-hooks/post-tool-use.sh` (class 2); the daemon backstop in `loom/src/orchestrator/monitor/ceiling.rs`, which writes the handoff a session in the Red band is owed (class 3)                                                                                                                                                                                         | 2 and 3 | `loom-hooks/tests/post-tool-use-ceiling-hard-block.sh`, `post-tool-use-ceiling-warn-once.sh`, `post-tool-use-ceiling-resolution.sh`; `loom/src/orchestrator/monitor/tests/ceilings.rs`                                                                                        |
 | 5 BRANCHES   | none: no hook matches `git checkout -b`, `git switch -c` or `git branch <name>`                                                                                                                                                                                                                                                                                                                                  | none    | none                                                                                                                                                                                                                                                                          |
 | 6 DELEGATION | `_loom_main_edit_advisory` in `loom-hooks/post-tool-use.sh`: one advisory per session past 20 changed lines or 2 files; advisory only, it never denies                                                                                                                                                                                                                                                           | 2       | `loom/tests/guidance_gate_contracts.rs` (`main_session_edit_advisory_fires_once_past_the_limit`), `loom-hooks/tests/post-tool-use-main-edit-advisory.sh`                                                                                                                      |
@@ -90,7 +90,7 @@ Stop 5 has no mechanical check, stop 6 only an advisory, and stop 2 has no pinni
 
 ### G1 — Commits are policed by text matching rather than by who can commit
 
-`commit-filter.sh`, `commit-guard.sh`, `git-add-guard.sh` and the installed pre-commit hook all
+`commit-filter`, `commit-guard.sh`, `git-add-guard` and the installed pre-commit hook all
 police who commits and which paths get staged. All four are class 2: text matching, best effort by
 their own headers.
 
@@ -100,13 +100,13 @@ commit-msg hooks in the session's own sandbox and relays the staged tree (`git w
 the HEAD it saw. The daemon writes the commit outside the sandbox with `commit-tree` (signed when
 `commit.gpgsign` is set) and moves the one ref the session's scope allows with a compare-and-swap
 `update-ref` (`git/stage_commit.rs`, `orchestrator/core/inbox_drain/commit.rs`), refusing a staged
-path under `.loom/`, `.work/` or `.worktrees/` and any gitlink. The daemon runs no repository hook
+path under `.loom/` or `.worktrees/` and any gitlink. The daemon runs no repository hook
 and stages nothing itself: it checks that the index still writes the tree the session named and
 commits that tree, so it never reads an agent-written file through a symlink swapped in between
 git's `lstat` and `open`.
 
-What stays class 2: `commit-filter.sh` blocks a direct `git commit` in a stage session
-(`git_runs_commit`), and the relay mode comes from the session's own environment, so a session
+What stays class 2: `commit-filter` blocks a direct `git commit` in a stage session
+(`runs_commit`), and the relay mode comes from the session's own environment, so a session
 that unsets `LOOM_HOOK_CONTEXT` and `LOOM_SCRATCH_DIR` sends `loom stage commit` down
 `commit_in_process` with its own privileges. It still cannot sign there, so the daemon-owned
 commit is doctrine plus a best-effort hook, not a boundary.
@@ -156,7 +156,7 @@ commit is doctrine plus a best-effort hook, not a boundary.
   `checkout_git` (`verify/review/observer.rs`). `checkout_git` pins git to a stage worktree's
   registered git directory; for any other directory it discovers git as the `.git` there directs.
   Hooks `commit-guard.sh`, `stage-terminal-guard.sh` and `codex-forward-guard.sh` run bare git
-  (`poll-guard.sh`, `no-preexisting-failures.sh` and `_progress-classification.sh` run no git).
+  (`poll-guard`, `no-preexisting-failures.sh` and `_progress-classification.sh` run no git).
 - **A planted `commondir` in `R/.git`** redirects every discovery-based git call in `R`;
   `GIT_COMMON_DIR` stops it, `GIT_DIR` alone does not. Checkout-rooted sessions (knowledge stages,
   merge resolution, an adjudicator in `R`) can plant it.
@@ -282,7 +282,7 @@ environment scrubbing only.
 
 The doctrine is BLOCK-F (`orchestrator/signals/helpers.rs::STAGE_EXIT_RULES`, byte-identical across the standard, integration-verify and knowledge-distill stable prefixes, pinned by `tests_doctrine_v2.rs`): a wrong criterion, wiring check, contract, review finding or test-integrity event gets a dispute, whose filing ends the agent's turn by design (the process stays alive and idle until verdict apply retires it through `retire_disputing_agents`, `orchestrator/core/event_handler/stage_takedown.rs:285`; `orchestrator/core/orchestrator.rs:323`); a fresh session follows the verdict unless the verdict changes nothing and the agent's last daemon-run gates passed (or failed only `impact-tests`), when the daemon finishes the stage without a session (`host_verify/verdict_complete.rs`; [adjudication-lifecycle](../architecture/adjudication-lifecycle.md#retirement-and-fresh-session-boundary)); a need only a person can meet gets `loom stage block <stage-id> "<reason>"`. A stage agent's block retires the stage's live session and shows the reason in `loom status` (`orchestrator/core/event_handler/blocked.rs`). `loom plan verify` checks the plan's environment (provision entries, registry domains, JS packages without provision, pre-commit hook network needs; see [plan-lifecycle-and-fields](../architecture/plan-lifecycle-and-fields.md)). Open gaps:
 
-- **Subagents are told by text only.** `loom-hooks/commit-filter.sh` blocks a subagent's `loom stage complete` and git commands mechanically, but `loom stage block` and `dispute-*` rely on the `_subagent-preamble.txt` line. A subagent block now retires the main session, so the hook branch should refuse them too. `agents/loom-software-engineer.md` and the coordinator preamble in `skills/loom-orchestration/SKILL.md` do not repeat the report-instead-of-file rule, so an untyped spawn that pastes only BLOCK-A never receives it.
+- **Subagents are told by text only.** `commit-filter` blocks a subagent's `loom stage complete` and git commands mechanically, but `loom stage block` and `dispute-*` rely on the `_subagent-preamble.txt` line. A subagent block now retires the main session, so the hook branch should refuse them too. `agents/loom-software-engineer.md` and the coordinator preamble in `skills/loom-orchestration/SKILL.md` do not repeat the report-instead-of-file rule, so an untyped spawn that pastes only BLOCK-A never receives it.
 - **A surviving agent on a Blocked stage is never retried.** When retirement leaves survivors, `blocked.rs` warns once; `StageBlocked` is not re-emitted. Only `loom stage reset --kill-session` clears it.
 - **Duplicated block mutation.** The `NotListening` arm of `commands/stage/state_relay.rs` repeats the `try_mark_blocked` / `close_reason` / `failure_info` / `updated_at` writes of `handle_block_stage`; `event_handler/stage_takedown.rs::retirable_agents` repeats the session assembly of `stage_agents`. Each pair can drift.
 
@@ -297,7 +297,7 @@ and keeps the index under its `OversizedIndex` budget. A search of `verify/` and
 found no completion-time knowledge check, so a stale index or a doubled heading merges unnoticed.
 Those invariants are the value at stake; the channel adds nothing apart from them.
 
-**A contradicted justification.** `plan/schema/validation.rs::warn_ignored_knowledge_denies` says
+**A contradicted justification.** `plan/schema/validation/sandbox_rules.rs::warn_ignored_knowledge_denies` says
 "every stage records knowledge through `loom knowledge update`". Rule 12 has standard stages record
 `stale-knowledge:` memories and never run `loom knowledge update`. Unverified: whether any
 standard-stage path (the memory spool drain, an index refresh) writes the directory.
@@ -312,7 +312,7 @@ standard-stage path (the memory spool drain, an index refresh) writes the direct
    path (write globs are skipped on Linux, G2) and add a probe with matched controls (G3).
 3. Add an exact-once `loom knowledge edit <topic> --old <text> --new <text>` verb, which removes the
    shell-transform recipe for most surgical fixes.
-4. No Bash-side text matcher: the SECURITY NOTE header of `commit-filter.sh` records why that class loses to `python -c`.
+4. No Bash-side text matcher: that class loses to `python -c`.
 
 ## Sibling Directory Denies: Residuals
 

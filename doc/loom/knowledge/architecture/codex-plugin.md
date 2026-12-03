@@ -76,9 +76,9 @@ Those are the external Claude plugin's hooks. Loom separately installs a Codex-n
 The per-stage `implementers` field names which agent lanes a stage may spawn subagents from.
 Three moving parts:
 
-1. **The field.** `Implementer` enum (`models/stage/types.rs`), `claude` | `codex`,
+1. **The field.** `Implementer` enum (`models/stage/implementers.rs`), `claude` | `codex`,
    `#[serde(rename_all = "kebab-case")]`, closed — an unknown value is a parse error. It is held by
-   `Implementers` (`models/stage/types.rs`), a `#[serde(transparent)]` newtype over
+   `Implementers` (`models/stage/implementers.rs`), a `#[serde(transparent)]` newtype over
    `Vec<Implementer>` whose `Default` is `vec![Claude]`. Carried on `StageDefinition`
    (`plan/schema/types.rs`) and `Stage` (`models/stage/types.rs`), both `#[serde(default)]`; copied
    at `commands/init/plan_setup.rs` and onto the signal's `EmbeddedContext` at
@@ -98,12 +98,12 @@ Three moving parts:
    the blast-radius rules. That is exactly the hole the original `implementer == Codex` equality
    check left, and `tests_cache.rs` pins both the mixed-signal and mixed-recovery cases against it.
 
-   Validation (`plan/schema/validation.rs`) REJECTS an empty list and a repeated lane (order would
+   Validation (`plan/schema/validation/stage_rules.rs::push_implementer_errors`; lane warnings in `validation/preflight_stage.rs::warn_codex_lane_misuse`) REJECTS an empty list and a repeated lane (order would
    be ambiguous), and WARNS when codex is listed on a knowledge, knowledge-distill, or
    integration-verify stage — on membership, not preference, for the same reason.
 
 3. **The gated signal block.** `format_codex_implementers_section(&Implementers)`
-   (`orchestrator/signals/format/sections.rs`) emits `## Codex Implementers`, gated on
+   (`orchestrator/signals/format/codex.rs`, called from `format/sections/semi_stable.rs::format_semi_stable_section`) emits `## Codex Implementers`, gated on
    `includes_codex()`. It names every licensed lane, and on a mixed stage tells the orchestrator to
    choose the lane PER SUBAGENT and to keep ONE file-ownership table across lanes (cross-lane
    collisions lose work exactly as same-lane ones do). It lives in the **semi-stable** section
@@ -118,7 +118,7 @@ Three moving parts:
    integration tests, boilerplate, scaffolding and simple unit tests; sol takes a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once; luna
    runs only when the user or plan asks for it. The failure ladder is terra, sol, then Claude at
-   the tier the piece needs. The section sits in `format/codex.rs`, not `format/sections.rs`.
+   the tier the piece needs.
 4. **Settings carry-forward.** `PRESERVED_SETTINGS_KEYS` / `preserve_unowned_keys`
    (`loom/src/sandbox/settings.rs`) — see the scope section below.
 

@@ -74,7 +74,7 @@ classes of refusal close code, `4004/4008/4009`, the attach and capacity codes `
 ## Resolver: from stage id to a tmux target (`resolve.rs`)
 
 `resolve_target` composes two independent lookups, never trusting a status
-field: `known_stage` from `verify::transitions::load_stage` (does the stage exist at all),
+field: `known_stage` from `fs::stage_store::load_stage` (does the stage exist at all),
 and `live` from `live_tmux_sessions(work_dir.root())` — the PID-verified liveness list
 (`orchestrator/terminal/tmux/viewer.rs::live_tmux_sessions`; a recorded session is live only if its PID
 still resolves to the right process identity, so a `Paused` session — no live PID — is never

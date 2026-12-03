@@ -217,7 +217,7 @@ Lock types that own a `flock` release it in `Drop` with `flock(LOCK_UN)`, becaus
 - No test fails when the planner pass ignores its checkpoint offsets: with message-id dedup a pass that re-reads every source from offset 0 adds exactly the new tokens (`tokens/planner_contract_tests.rs:55`, `planner_tests.rs`'s `a_pass_reads_only_what_a_file_gained` included). A test asserting the saved offsets equal the file lengths would guard them.
 - `bridge/fixture_replay.rs:115` `spool_first` relies on a fixed 300 ms sleep and degrades silently to `rest` order under load; wait on the spool's `Background` event. The negative checks after a 300 ms `settle()` in `background_contract_tests.rs:137` can pass vacuously under load (weaker mutation detection, never a false red).
 - The bridge-level "no second `SubagentStopped`" check after a reopen (`tests_background_more.rs:83`) never ends the agent again; `background/tests.rs:206-213` is the real guard of the stopped set.
-- The socket-to-`commandsFrameAtom` path is proven by `socket-commands.test.ts` and `commands.contracts.test.tsx`; `composer-delivery.test.tsx` writes the atom directly. Six web test files each define their own `FakeSocket`; share one.
+- The socket-to-`commandsFrameAtom` path is proven by `socket-commands.test.ts` and `commands.contracts.test.tsx`; `composer-delivery.test.tsx` writes the atom directly.
 
 ## Planner chat web open items
 

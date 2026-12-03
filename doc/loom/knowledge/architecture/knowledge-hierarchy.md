@@ -15,8 +15,8 @@ verified: fffbcda55b1c83af0e06059063cab7bf93c6de67
 
 | File                                     | Owns                                                                                                                                            |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `types.rs`                               | `KnowledgeFile`, `KnowledgeTarget`, `KnowledgeLayout`, `INDEX_FILENAME`, the tier-1 alias table                                                 |
-| `dir.rs`                                 | `KnowledgeDir` — `initialize`, `append_target`, `replace_section_target`, `layout` detection, index read/write, `refresh_index_if_hierarchical` |
+| `types.rs`                               | `KnowledgeFile`, `KnowledgeTarget`, `INDEX_FILENAME`, the tier-1 alias table                                                 |
+| `dir.rs`                                 | `KnowledgeDir` — `initialize`, `append_target`, `replace_section_target`, index read/write, `refresh_index` |
 | `index.rs`                               | `scan_topics`, `generate_index`, `write_index`, `MAX_BLURB_CHARS`                                                                               |
 | `catalog.rs`                             | `catalog::build` — deterministic chunk list plus `CatalogIssue` diagnostics over the curated tree (see _Audit Rules_ below)                     |
 | `catalog/issue.rs`                       | the `CatalogIssue` enum and `is_review_only`                                                                                                    |
@@ -40,12 +40,6 @@ The alias table lives in `types.rs`, not the CLI layer:
 through `KnowledgeTarget::parse`, which matches the no-slash case against
 `KnowledgeFile::parse`, so the data layer and the CLI cannot drift.
 
-## Layout Predicate
-
-A knowledge directory is **`Hierarchical` iff `INDEX.md` exists**, otherwise `Legacy`
-(`dir.rs::layout`). Nothing else is consulted — not topic directories, not content, not links.
-Creating `INDEX.md` flips the layout; deleting it downgrades instantly.
-
 ## Targets: Tier-1 vs Tier-2
 
 `KnowledgeTarget::parse` splits on the first `/`. No slash → a tier-1 file (resolved through the
@@ -61,11 +55,11 @@ category directory is created automatically on first write.
 ## INDEX.md Generation
 
 There is no dedicated index-generation verb. `INDEX.md` regenerates automatically —
-`KnowledgeDir::refresh_index_if_hierarchical` calls `index::write_index` (which
-renders through `generate_index`) after every `loom knowledge update`,
-`replace-section` and `annotate`, and `loom knowledge sync` regenerates it on every
-run and is the one command that creates it for a flat directory. `write_index`
-skips the write when the rendered bytes already match the file on disk.
+`KnowledgeDir::refresh_index` calls `index::write_index` (which renders through
+`generate_index`) after every `loom knowledge update`, `replace-section` and
+`annotate`; `initialize` writes the index for a directory it creates, and
+`loom knowledge sync` regenerates it on every run. `write_index` skips the write
+when the rendered bytes already match the file on disk.
 
 The generated file opens with `GENERATED_MARKER` (an HTML comment saying not to edit
 by hand), a `# Knowledge Index` title, and a header blockquote telling the reader to
@@ -88,8 +82,7 @@ line, blurb the first `>` line (`extract_title_and_blurb`), falling back to the
 slug and an empty string.
 
 Regeneration is idempotent and does a full atomic overwrite, so hand edits to
-`INDEX.md` are silently destroyed. Every knowledge write refreshes the index — but
-**only once the directory is already hierarchical**. The generated index is capped
+`INDEX.md` are silently destroyed. The generated index is capped
 at `MAX_INDEX_BYTES = 24_576` bytes (`catalog/size.rs`, roughly 6k tokens for the
 first read of every session); exceeding it surfaces as an `OversizedIndex` issue
 from `loom knowledge check` rather than being repaired automatically.
@@ -128,25 +121,6 @@ checked-in case file), `telemetry` (summarizes delivery and retrieval events),
 
 No knowledge-coverage metric exists. `CoverageReport` (`context/coverage/mod.rs`)
 measures source-graph parse coverage per file, and there is no `--min-coverage` gate.
-
-## Migration Is Opt-In (a Deliberate Backwards-Compatibility Exception)
-
-This project otherwise forbids compatibility shims and migration routines. The
-knowledge layout is the documented exception: `KnowledgeDir::initialize()` captures
-`let fresh = !root.exists()` and writes `INDEX.md` **only for a directory it just
-created**. An existing flat knowledge base is never migrated as a side effect, and
-`KnowledgeLayout` keeps its `Legacy` arm indefinitely.
-
-The reason is that a knowledge base is **user-curated prose, not code**. Silently
-restructuring thousands of lines of someone's writing as a side effect of an
-unrelated command is destructive and unreviewable; a wrong migration cannot be
-recovered by re-running a build. Upgrading is therefore explicit:
-`loom knowledge sync` is the one command that migrates. On a `Legacy` directory it
-writes the first `INDEX.md` (`upgrade_flat_layout`, a hard failure if that write
-fails); on an already-hierarchical one it regenerates the index best-effort before
-rebuilding the derived catalog. `update`, `replace-section`, `annotate` and every
-retrieval path leave a flat directory flat. Writing an `INDEX.md` by hand also opts
-a directory in, since the layout predicate checks only that the file exists.
 
 ## Locking
 

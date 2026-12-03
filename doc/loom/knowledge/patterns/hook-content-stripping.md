@@ -33,8 +33,8 @@ The matching pipeline, in order:
 prose payload is not. `loom_token_is_word` is that discriminator — so a quoted real path
 (`cat "../../x"`) is still blocked while a brief mentioning `../../src/y` is not.
 
-**Which hooks do this:** `git-add-guard.sh`, `commit-filter.sh`, `worktree-isolation.sh`,
-`prefer-modern-tools.sh`, and the finalize bridge. `subagent-verify-guard.sh` is the ONLY hook
+**Which hooks do this:** `git-add-guard`, `commit-filter`, `worktree-isolation`,
+`prefer-modern-tools`, and the finalize bridge. `subagent-verify-guard` is the ONLY hook
 still matching raw strings and still carries the bug class — see `concerns.md`.
 
 **New command-matching logic must scan tokens.** Do not add a regex over the raw or stripped
@@ -53,8 +53,8 @@ Each hook sources `_common.sh` via `source "$(dirname "$0")/_common.sh"`. The in
 
 Full hook inventory (24 top-level scripts in `loom-hooks/`; 64 including `loom-hooks/tests/`):
 
-- PreToolUse: worktree-isolation.sh, commit-filter.sh, subagent-verify-guard.sh,
-  git-add-guard.sh, prefer-modern-tools.sh, worktree-file-guard.sh,
+- PreToolUse: worktree-isolation, commit-filter, subagent-verify-guard,
+  git-add-guard, prefer-modern-tools, worktree-file-guard.sh,
   plans-path-guard.sh, ask-user-pre.sh
 - PostToolUse: post-tool-use.sh, ask-user-post.sh
 - Stop: commit-guard.sh, learning-validator.sh
@@ -83,80 +83,46 @@ the invocation on tokens; inspect message content on the raw string.
 
 ## Two Ways The Stage-Finalize Prefilter Blocks A Command You Never Typed
 
-The completion pin (`loom-hooks/loom-control-complete.sh`, a PreToolUse hook) guards the most destructive
-operation in loom, so it fails closed: anything its prefilter matches must be
-byte-identical to the pinned invocation or it is rejected. The prefilter was
-hardened to tokenize the Bash command instead of globbing the raw string, and that
-fix is real - matching now happens on argv VALUES at command positions, so quoting
-can neither forge nor evade it (`scan_completion_segment` and `detect_completion`, `loom-hooks/loom-control-complete.sh::scan_completion_segment`).
+The completion pin (the `loom-control-complete` guard, `hooks/guard/finish/control_complete/`) guards the
+most destructive operation in loom, so it fails closed: a command it reads as a completion must be
+byte-identical to the pinned invocation or it is rejected. It acts inside a stage worktree or a confined
+knowledge session. Both false-positive paths below are most exposed in a knowledge-distillation stage,
+whose job is feeding long prose through the loom CLI.
 
-Both remaining false-positive paths were reproduced from a knowledge-distillation
-stage, the stage type most exposed to them because its whole job is feeding long
-prose through the loom CLI.
+### Path 1: the parser matches your example
 
-### Path 1 - the tokenizer succeeds and matches your EXAMPLE
+`detect/mod.rs::completion` looks for three words at a command position, after assignments and `env`: a
+binary, `stage`, and a word containing the completion verb. Prose that spells that shape out where the
+parser reads a command matches, and a quoted example there cannot be told from a real invocation.
 
-The matcher looks for three tokens at a command position: argv[0] whose basename
-contains `loom`, argv[1] exactly `stage`, and argv[2] containing the completion verb.
-Prose that spells that shape out verbatim - in a heredoc, a doc comment, or a
-knowledge file - tokenizes into exactly those three tokens and matches. The matcher
-is behaving correctly; a quoted example is indistinguishable from the real
-invocation.
+**So never write the pinned triple literally inside a Bash command.** Render it as
+`loom stage <VERB> x` and name the verb in prose.
 
-**So the pinned triple cannot be written literally inside any Bash command.**
-Render it as `loom stage <VERB> x` and name the verb in prose.
+### Path 2: a heredoc body is not inert
 
-### Path 2 - the heredoc body is not stripped, so the raw command text decides
-
-`is_completion_command` (`loom-hooks/loom-control-complete.sh::is_completion_command`) strips heredoc bodies
-through `strip_heredoc_bodies` first, and a stripped body is ignored only when it is provably
-inert (`heredoc_bodies_are_inert`). The raw decision still stands (the old raw-substring glob over the lowercased command,
-matching `loom` followed anywhere by the verb) when any of these hold:
-
-- a body has no terminator, or the quote-blind `-m`/`--message` rewrite fired;
-- an opener is not a single fully quoted `<<'WORD'` / `<<"WORD"` at an unquoted position on a line
-  that ends unquoted (an unquoted delimiter, `<<-`, a here-string or a second opener on the line);
-- the stripped text holds a comment `#`, a backtick, `$'`, `${`, `((`, `$[` or a line splice;
-- `$(`, `<(` or `>(` exists and a stripped line held a `)` (bash 5.2 ends a body inside `$( )` at a
-  line reading `EOF)` and then runs the following lines; zsh rejects the same text);
-- any command in the stripped text is off the inert-reader allowlist (`cat tee wc head tail cd
-mkdir touch echo printf true :`, `loom knowledge`, `loom memory`, `git commit`).
-
-A body fed to a shell, `eval`, `source`, `xargs` or an interpreter (python, perl, node, ruby, bun
-and peers) also takes the raw substring test, so a quoted completion command hidden in a python
-heredoc is still caught. Tokenizer failure (a bare apostrophe in English prose reads as an
-unterminated single quote) falls back to the same raw glob, which matches on mere co-occurrence of
-`loom` and the verb; every `loom knowledge update` call already supplies `loom` from its own argv.
-
-Net effect in a knowledge stage: `loom knowledge update|replace-section - <<'EOF'` with a quoted
-delimiter and prose free of the constructs above passes; an unquoted `<<EOF` or a body containing a
-backtick or `${` does not, and the block message names no completion command you typed.
+`heredoc.rs::completion` ignores heredoc bodies only when every body has a quoted delimiter (and, inside a
+substitution, holds no line reading the delimiter followed by `)`) and every command in the call is an
+inert reader (`cat tee wc head tail cd mkdir touch echo printf true :`, `loom knowledge`, `loom memory`,
+`git commit`). Otherwise each body is parsed as a script and a completion shape in it counts. A call that
+holds `loom`, `stage` and `complete` anywhere and feeds a shell, `eval`, `source`, `xargs` or an
+interpreter (python, perl, ruby, node, bun and peers) also counts, so a quoted completion command hidden
+in a python heredoc is caught. A command the lexer cannot parse is refused as `unparsed`.
 
 ### Detection and what to do
 
-**Detection:** a hard block naming a completion command you never typed, on a command that is
-obviously not a completion attempt. Identify which path fired: does the text contain the three-token
-shape (path 1), or is the heredoc outside the trusted-inert conditions above (path 2)?
+**Detection:** a block naming a completion command you never typed, on a command that is plainly not a
+completion attempt.
 
-**What to do:** prefer a quoted delimiter and an inert reader, keep the body free of backticks,
-`${`, `$'` and comment-hash lines, and use a placeholder for the verb. When a long body still trips
-it, extract the section to a file inside the worktree and feed it with `- < file`: the file body is
-never part of the Bash command text. Several smaller `loom knowledge update` calls also cost less to
-diagnose than one large one.
+**What to do:** use a quoted delimiter and an inert reader, and use a placeholder for the verb. Write a
+long edit script or body with the Write tool and run it by path (`- < file` for `loom knowledge`): the
+file's text is never part of the Bash command.
 
-**What NOT to do.** Do not transform or re-encode the command text so the guard sees something
-different from what runs - that is hook evasion, it will be refused by the permission classifier,
-and it defeats a control that exists to prevent lost work. Do not write the knowledge file with a
-file tool from a path outside the worktree either: `worktree-file-guard.sh` blocks file tools
-outside the worktree. Two exceptions: the session's own harness scratchpad
-(`/tmp/claude-<uid>/<project>/<session>/scratchpad/`), allowed by `allow_scratchpad`
-(`loom-hooks/worktree-file-guard.sh::allow_scratchpad`) when the path is canonical and owned by the uid;
-and the loom relay scratch directory `$LOOM_SCRATCH_DIR`, where judges draft verdicts, allowed by
-`allow_loom_scratch` when it is a uid-owned directory named for `$LOOM_SESSION_ID` and the target
-resolves inside it.
+**What NOT to do.** Do not transform or re-encode the command text so the guard sees something different
+from what runs: that is hook evasion and defeats a control that prevents lost work. Do not write a
+knowledge file with a file tool from outside the worktree: `worktree-file-guard.sh` blocks it, except for
+the session's own harness scratchpad (`allow_scratchpad`) and the loom relay scratch directory
+`$LOOM_SCRATCH_DIR` (`allow_loom_scratch`), where judges draft verdicts.
 
-**Do not "fix" the raw fallback by loosening it.** A non-match on that branch exits 0 and ALLOWS,
-so the fallback is fail-safe by construction, and narrowing it opens a bypass rather than merely
-reducing noise: quoting the verb inside an otherwise valid invocation still finalizes the stage
-while evading a naive quote-stripped matcher. The heredoc strip above is the narrowing that was
-threat-analysed, which is why it trusts a body only under the full list of conditions.
+**Do not "fix" the interpreter fallback by loosening it.** A non-match allows, so the fallback is
+fail-safe by construction, and narrowing it opens a bypass: quoting the verb inside an otherwise valid
+invocation still completes the stage while evading a naive quote-stripped matcher.

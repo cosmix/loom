@@ -104,12 +104,12 @@ from a subagent by `drop_control_kinds` before an inbox entry exists; it asks
 `_relay_kinds.sh::relay_kind_is_control`, which `relay/kind_hook_parity_tests.rs` pins to
 `is_control()` for every kind.
 
-**Two more hooks guard the relay line.** The PreToolUse guard `loom-hooks/loom-relay-guard.sh`
+**Two more hooks guard the relay line.** The PreToolUse guard `loom-relay-guard`
 (global, self-gated on `LOOM_SESSION_ID` and `LOOM_SCRATCH_DIR`) refuses with exit 2 a `block`,
 `commit`, `dispute`, `file-dispute`, `merge-resolved`, `verdict`, `freeze-contracts`, `handoff` or
 `check` invocation that runs with `run_in_background`, inside a capture (`$(...)`, backticks, a
 subshell, a `bash -c` payload), or with stdout redirected, detached or piped into anything but a
-final `tail -N` / `tail -n N` (`relay-stdout`, decided by `_relay_kinds.sh::relay_stdout_fate`).
+final `tail -N` / `tail -n N` (`relay-stdout`, decided in `hooks/guard/relay/relay_guard/`).
 It also refuses any pipeline with a loom invocation whose filter consumer names `LOOM_R`,
 `RELAY_V1` or `^LOOM` (`relay-filter`, memory included). `complete` and `subagents:control` are
 left to their pins, and `memory` and `telemetry` are swept. The Stop hook
@@ -137,7 +137,7 @@ agent to run `loom request status <id>` before any rerun.
 in a session are host jobs (below): the daemon runs the gate on the host, and only a passing
 `complete` job lets the daemon complete the stage.
 
-**The completion pin is a PreToolUse hook, not a bridge.** `loom-hooks/loom-control-complete.sh`
+**The completion pin is a PreToolUse hook, not a bridge.** `loom-control-complete`
 refuses every spelling of the completion command except the exact pinned
 `<loom-bin> stage complete <stage-id>` (exit 2, `LOOM_CONTROL_ERROR`) and writes the completion
 heartbeat the stall monitor reads. It carries no verdict. A Bash call whose text names the
@@ -145,7 +145,7 @@ completion subcommand is refused unless it is that exact command, so a heredoc t
 hook scripts is refused too: make such edits with the Edit tool. Run the pinned command bare, with
 no redirect or pipe, since the verdict comes from the daemon's host job rather than from output.
 
-**The worker-control pin follows the same shape.** `loom-hooks/loom-control-subagents.sh` admits
+**The worker-control pin follows the same shape.** `loom-control-subagents` admits
 exactly one spelling of `loom subagents start`, `message` and `cancel` (`<bin> subagents <verb>`,
 then `--flag value` pairs, then an optional `2>&1`), rewrites it to the trusted absolute loom
 binary, and refuses every other spelling and every caller other than the stage's main agent. It

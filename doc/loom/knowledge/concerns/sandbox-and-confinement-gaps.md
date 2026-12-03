@@ -63,7 +63,7 @@ confinement does and does not guarantee.
 carrying either cannot run. `allow_all_unix_sockets: true` needs the operator's
 `loom run --accept-unix-socket-risk` (`sandbox/config/preflight/unix_sockets.rs`). The remaining
 widening fields, `allow_write`, `allow_local_binding` and `linux.enable_weaker_nested`
-(`models/stage/types.rs`), need no acknowledgement: `plan/schema/validation.rs` only checks that
+(`models/stage/sandbox_config.rs`), need no acknowledgement: `plan/schema/validation/sandbox_rules.rs` only checks that
 `allow_write` entries are valid globs.
 
 ## Accepted Gaps From the State-Confinement Work
@@ -139,9 +139,7 @@ subdirectory.
 
 ## Locked publication and component-safe traversal
 
-`fs/locking.rs::atomic_write` opens the temporary leaf with `O_NOFOLLOW`, but `lock_parent_dir` creates and opens the parent through pathname resolution (lines 41-58), and publication re-resolves that path (lines 82-123). Parent symlinks therefore remain outside this helper's protection.
-
-The crate also has anchored component-safe filesystem helpers in `fs/safe_fs.rs`; callers do not consistently use that owner. Consolidate publication policies through the anchored helper where the target is untrusted, preserving stable locking, crash-atomic replacement and directory durability. Do not describe all crate writers as lacking component-safe traversal.
+`fs/locking.rs::atomic_write` opens the temporary leaf with `O_NOFOLLOW`, but `lock_parent_dir` creates and opens the parent through pathname resolution (lines 41-58), and publication re-resolves that path (lines 82-123). Parent symlinks therefore remain outside this helper's protection. The crate also has anchored component-safe filesystem helpers in `fs/safe_fs.rs`; callers do not consistently use that owner. Consolidate publication policies through the anchored helper where the target is untrusted, preserving stable locking, crash-atomic replacement and directory durability. Do not describe all crate writers as lacking component-safe traversal.
 
 ## Bubblewrap Confinement Reads as Stage Evidence in Remote-Tools Mode (unconfirmed)
 
@@ -260,13 +258,13 @@ Still reachable, and stated in the `loom run` refusal and the plan-verify note: 
 
 ## Terminal History Is Guarded by a Hook, Not a Boundary
 
-Saved tmux scrollback (`.loom/work/terminal-history/<session-id>.terminal`) is in every capsule's OS-level `denyRead`, so no session's Bash can read it. The native file tools run outside the OS sandbox, and `loom-hooks/credential-guard.sh` rule (b) stands in for it in a loom session (`LOOM_SESSION_ID`, `LOOM_STAGE_ID` and `LOOM_WORK_DIR` all set; the operator's own sessions are exempt): it refuses a target inside the directory, a Grep or Glob rooted at the state root or its parent, and a Grep `glob` or a Glob absolute or `..` pattern on a search rooted above the state root, since an include glob overrides `.gitignore`. A worktree session is covered, because ripgrep does not follow its `.loom/work` link. A session in the main checkout (knowledge, merge, base-conflict) is not fully covered:
+Saved tmux scrollback (`.loom/work/terminal-history/<session-id>.terminal`) is in every capsule's OS-level `denyRead`, so no session's Bash can read it. The native file tools run outside the OS sandbox, and `loom-hooks/credential-guard.sh` rule (b) stands in for it in a loom session (`LOOM_SESSION_ID`, `LOOM_STAGE_ID` and `LOOM_WORK_DIR` all set; the operator's own sessions are exempt): it refuses a target inside the directory, a Grep or Glob rooted at the state root or its parent, and a Grep `glob` or a Glob absolute or `..` pattern on a search rooted above the state root, since an include glob overrides `.gitignore`. A worktree session is covered, because ripgrep does not follow its `.loom/work` link. A session in the main checkout (knowledge, merge) is not fully covered:
 
 - A path-less Grep after a Bash `cd .loom/work` (or `cd .loom`) is judged against `CLAUDE_PROJECT_DIR` while ripgrep searches the current directory, and reads every transcript.
 - A plain repo-root Grep relies on `.loom/work` being ignored, and the session can write `.ignore` or `.gitignore`.
 - A Glob with a relative pattern such as `**/*.terminal` lists transcript names, not contents.
 
-In a legacy `.work` checkout the parent rule refuses a plain repo-root Grep, because the state root's parent is the repo root. Rule (a) matches the token files only by the `.loom/work`/`.work` spellings, so with a state root symlinked to a directory of another name `completion-attestation.key` (and, from the main checkout, `admin.token`) is readable; this predates rule (b). `credential-guard.sh` is 575 lines, over the 400-line limit.
+Rule (a) matches the token files only by the `.loom/work` spelling, so with a state root symlinked to a directory of another name `completion-attestation.key` (and, from the main checkout, `admin.token`) is readable; this predates rule (b). `credential-guard.sh` is over the 400-line limit.
 
 Fix direction: keep transcripts outside the repository (a per-user state directory), so no repo-rooted search can reach them and the hook needs only a path-prefix rule and a refusal of searches rooted at that directory's ancestors; check rule (a) against the canonical `$LOOM_WORK_DIR`; move rule (b) into a sourced file. Nothing prunes the directory; each file is capped at 4 MiB.
 
@@ -314,13 +312,6 @@ denyWrite and credential denies in force. The history of this failure is in
 
 `bwrap` can mask a state-root secret only when the file exists when the command starts, because `--ro-bind /dev/null` needs a target. `completion-attestation.key` (`handoff/completion/attest.rs`) is created lazily, so the host child creates it with `attestation_key` before any criterion runs (`host_verify/child.rs`). A mask added for a file that a criterion's command has not yet created does not hold. Revisit when a new state-root secret is added: create it before the wrapper starts.
 
-## The Full Suite Fails 26 Tests Only in a Sandboxed Shell
-
-The unfiltered `cargo test --all-targets` fails 26 loom tests in a Claude Code sandboxed shell. Under `loom check`, the confined runner that stage completion uses, the suite passes, and on macOS that is true because the tests that launch a confined command, signal a process, allocate a PTY or bind a socket probe the host job and skip there ([Tests in a Host Job](../conventions/host-job-test-guards.md)). CI runs them: both full-suite steps set `LOOM_TEST_REQUIRE_SANDBOX_FREE=1`, so a skip fails the job. A green `loom check` on macOS therefore proves less than a green CI run for those tests. The mistake and its evidence: [The Full Suite Fails 26 Tests in a Verifier Shell](../mistakes/completion-runner-blocks.md#the-full-suite-fails-26-tests-in-a-verifier-shell-and-passes-under-loom-check).
-
-- 17 lib tests (`verify::before_after`, `goal_backward::truths`, criteria `working_dir`, confine `tool_tests`) fail with `EROFS` at `/var/tmp/.loom-command-*`. `scratch_roots` (`verify/criteria/confine_scratch.rs::scratch_roots`) drops the root equal to the tree under test and keeps `/tmp` and `/var/tmp`, both read-only in the sandbox.
-- 9 `hooks_subagent_verify_guard` integration tests refuse a TMPDIR containing `claude` (`loom/tests/integration/hooks_subagent_verify_guard.rs::temp_dir_no_claude`), because that name collapses the guard's main-agent and subagent detection. A TMPDIR under `$LOOM_SCRATCH_DIR` fixes those 9 and not the 17.
-
 ## Credential Reads: Denied Files, Plain Paths and What Stays Readable
 
 Every capsule's OS `denyRead` list is `sandbox/settings/policy.rs::mandatory_deny_read(codex_licensed)`, which a plan's own `deny_read` cannot shorten, plus loom's state tokens and attestation key (`deny_read_patterns`, `add_resolved_state_root_rules`). It has three parts, all in `fs/permissions/state_root.rs`:
@@ -331,7 +322,7 @@ Every capsule's OS `denyRead` list is `sandbox/settings/policy.rs::mandatory_den
 
 How Claude Code applies a `denyRead` entry on Linux: a file is bound from `/dev/null`, a directory is covered by a tmpfs (with `allowRead` and `allowWrite` paths re-mounted inside it), an absent path mounts nothing, and a glob is expanded into one mount per match (a warning above 256). bubblewrap mounts every non-dev bind `nodev`, so opening a read-denied file fails with EACCES (`Permission denied`); it does not read empty (measured with bubblewrap 0.11.1, also nested in a host-job-style `bwrap --unshare-all`; Claude Code 2.1.306 binds with `--ro-bind /dev/null <p>`). `npm config get`, `bun install`, `cargo build --offline` and `git credential-store get` still succeed with the credential files bound this way; the bubblewrap probe asserts a non-zero `cat` status and 0 bytes per file, with an unlisted file as the readable control ([the failed probe that assumed an empty read](../mistakes/sandbox-tooling-and-network.md)).
 
-**Still readable.** A listed file that is absent when the session spawns mounts nothing, so a session can create it and read back only what it wrote. Unlisted and therefore readable wherever they exist: `~/.docker/` and `~/.kube/` files other than the two listed, `~/.claude.json`, shell histories, browser profiles, password-manager stores, and any credential location an environment variable relocates (`DOCKER_CONFIG`, `KUBECONFIG`, `GH_CONFIG_DIR`, ...). A session of a codex-licensed stage can read `~/.codex/auth.json`. The network filter narrows exfiltration to the plan's allowed domains; it does not remove it (a registry publish to an allowed domain is one channel). The file tools of a checkout-rooted session (knowledge, adjudication, base-conflict) are still unchecked against the credential list: `credential-guard.sh` rule (b) reads only an operator-authored `settings.local.json` (see the `Read(...)` section above), and `worktree-file-guard.sh` confines only worktree sessions. Release checklist rows 1, 3 and 10 are the live checks.
+**Still readable.** A listed file that is absent when the session spawns mounts nothing, so a session can create it and read back only what it wrote. Unlisted and therefore readable wherever they exist: `~/.docker/` and `~/.kube/` files other than the two listed, `~/.claude.json`, shell histories, browser profiles, password-manager stores, and any credential location an environment variable relocates (`DOCKER_CONFIG`, `KUBECONFIG`, `GH_CONFIG_DIR`, ...). A session of a codex-licensed stage can read `~/.codex/auth.json`. The network filter narrows exfiltration to the plan's allowed domains; it does not remove it (a registry publish to an allowed domain is one channel). The file tools of a checkout-rooted session (knowledge, adjudication) are still unchecked against the credential list: `credential-guard.sh` rule (b) reads only an operator-authored `settings.local.json` (see the `Read(...)` section above), and `worktree-file-guard.sh` confines only worktree sessions. Release checklist rows 1, 3 and 10 are the live checks.
 
 ## Residuals of the Sibling Administrative Directory Denies
 
@@ -350,7 +341,7 @@ The `config.worktree` read has no window: pinned git reads a validated private c
 
 ## Per-Command Package-Manager Caches
 
-Only a confined command that runs without a stage cache gets per-command caches: `verify/criteria/confine_scratch.rs::apply_environment` points `UV_CACHE_DIR`, `BUN_INSTALL_CACHE_DIR` and `XDG_CACHE_HOME` at subdirectories of the per-command scratch. That path serves plan dry-run, `spawn_confined`, `format_problems` and tests. On Linux, `cache_lowers` and `overlay_supported` make the uv and Bun ones overlays whose lower is the host's default cache (`~/.cache/uv`, `~/.bun/install/cache`), so a dependency present only there resolves offline and the command's own writes stay in its private upper (`confine_scratch/warm_cache_tests.rs`, `warm_cache_bun_tests.rs`, against real tools). They start cold under Seatbelt, bubblewrap before 0.11, or a filesystem that refuses the overlay mount, and when the command's environment points a cache anywhere but the host default (it warns and uses an empty private cache).
+Only a confined command that runs without a stage cache gets per-command caches: `os_confine/scratch.rs::apply_environment` points `UV_CACHE_DIR`, `BUN_INSTALL_CACHE_DIR` and `XDG_CACHE_HOME` at subdirectories of the per-command scratch. That path serves plan dry-run, `spawn_confined`, `format_problems` and tests. On Linux, `cache_lowers` and `overlay_supported` make the uv and Bun ones overlays whose lower is the host's default cache (`~/.cache/uv`, `~/.bun/install/cache`), so a dependency present only there resolves offline and the command's own writes stay in its private upper (`confine_warm_cache_tests.rs`, `confine_warm_cache_bun_tests.rs`, against real tools). They start cold under Seatbelt, bubblewrap before 0.11, or a filesystem that refuses the overlay mount, and when the command's environment points a cache anywhere but the host default (it warns and uses an empty private cache).
 
 Every stage's session, workers and host jobs use the stage cache instead ([Stage Build Cache](../architecture/stage-build-cache.md)); what that leaves cold is in [Worktree Build Cold Start](worktree-build-cold-start.md#build-sharing-what-the-stage-cache-covers-and-what-stays-cold). The Cargo home has its own stable reset ([execution containment](../architecture/execution-containment.md#read-this-first-what-containment-means-in-loom)).
 
@@ -396,3 +387,13 @@ Open: Seatbelt on macOS denies by path, and whether its deny on the literal pare
 ## OwnedProcess::retire Signals the Group Once
 
 `process/owned.rs:135-155` sends one `kill_group` and waits only for the leader. On macOS a child forked while `killpg` runs can join the group after the signal and survive. `loom-hooks/_codex-direct.py` `_retire` re-signals until the group is empty ([mistake](../mistakes/spawn-observer-and-group-retirement-races.md)). The Rust path claims nothing about the group being empty, so a straggler can outlive it unseen. Revisit when a Rust owner of a process group must prove the group retired.
+
+## Confinement Owner Follow-Ups
+
+Open items on `loom/src/os_confine/` and the settings emitters:
+
+- `os_confine/seatbelt.rs::quote` uses `to_string_lossy`, so a non-UTF-8 path is written with replacement characters and names a different file; a deny rule for it would not apply. Refuse it as control characters are refused.
+- `seatbelt/files.rs::readable_file_rules` and `host_cargo_home_rules` allow one literal spelling while the hidden rules carry every spelling, so a `/var` versus `/private/var` mismatch on a Cargo home or Git config path would deny a read the profile means to allow.
+- No Linux-run test pins that the criteria write allow and per-root write deny carry the twin and `/System/Volumes/Data` spellings (`verify/criteria/confine_seatbelt.rs`), nor the non-UTF-8 refusal of `sandbox/settings/emit.rs::abs_rule`, which also lacks a module doc.
+- `os_confine/scratch.rs` carries `cfg_attr(not(target_os = "linux"), allow(unused_variables))` on `overlays`.
+- A capsule hook entry emits `hooks` before `matcher` (`launch/session_settings/contents.rs`); the JSON is equivalent.

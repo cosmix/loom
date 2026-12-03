@@ -75,7 +75,7 @@ prints the record; `loom stage contracts restore <stage> [--contract <id>]` copi
 **Session-kind filters.** A second worker kind breaks every filter keyed on `SessionType::Stage`. Six sites
 missed it: `orchestrator/coherence.rs` (`worker_session_type`, now `is_worker_session_type` and
 `live_worker_sessions`), `core/session_adoption.rs`, `launch/wrapper.rs::kind_env` (`LOOM_WORKTREE_PATH` export, else
-`relay/emit/cwd.rs::checkout_boundary` and `loom-control-complete.sh` treat the agent as a main-repo agent),
+`relay/emit/cwd.rs::checkout_boundary` and `loom-control-complete` treat the agent as a main-repo agent),
 `status/render/graph.rs`, `self_service.rs` (`BlockStage`), and `relay/matrix.rs` (Contract sends everything
 Stage does except `Dispute`, `Verdict` and completion, plus `FreezeContracts`, which only Contract may send).
 A relayed freeze is dropped unless `loom-hooks/_relay_kinds.sh` `relay_kind_at` maps `stage:contracts` to
@@ -94,14 +94,14 @@ be left behind as an empty regular file or directory. Every in-session freeze ch
 any of these as the writer's own change. `changes::changed_paths`/`special_files`
 (`verify/contracts/changes.rs`) and `fingerprint::compute_local` (`verify/review/fingerprint.rs`)
 drop an untracked path whose final component is one of the eleven names, at any depth, when
-`verify::tool_artifacts::is_tool_artifact` finds it the `/dev/null` device, an empty regular file,
+`git::tool_artifacts::is_tool_artifact` finds it the `/dev/null` device, an empty regular file,
 an empty directory, or gone; a FIFO, a socket, or real content at that name is kept, and so is
 every path under another name, an absolute path and a path with a `..` component.
 
 Git for every one of these checks runs through a `WorktreeGit` (`git/worktree/pinned.rs`). The
 writer's own freeze pre-check (`commands/stage/contracts/freeze.rs`) uses the worktree's own
 `.git` (`WorktreeGit::discovered`): it already runs inside the writer's own sandbox with the
-writer's own privileges. The daemon's re-check (`daemon/server/contracts.rs`) and the change
+writer's own privileges. The daemon's re-check (`stage_service/contracts.rs`) and the change
 fingerprint (`fingerprint::compute_local`) pin git to the worktree's git directory as registered
 in the main repository (`WorktreeGit::pinned`), so a `.git` file the writer rewrote to point
 elsewhere cannot choose which configuration git reads.
@@ -123,7 +123,7 @@ daemon's own read of it.
 ## Visible Everywhere `loom status` Renders
 
 Contract phase = `StageStatus::Executing` + `SessionType::Contract` on a `StageType::Standard`
-stage (`render/attention_model.rs::is_contract_phase`). Static/compact: a magenta `contracts` tag
+stage (`status/attention_model.rs::is_contract_phase`). Static/compact: a magenta `contracts` tag
 right after `[model]` (`render/graph.rs::stage_tags`), added to the legend while such a stage
 exists. Live TUI: the activity cell reads `writing contract tests`, or once stale, `contract
 writer idle <duration>` (`ui/tui/ledger/rows.rs`). Web dashboard (`web/src/lib/format.ts::isContractPhase`):

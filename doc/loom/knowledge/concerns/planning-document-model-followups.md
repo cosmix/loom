@@ -92,9 +92,6 @@ Open question for the operator: the "incomplete" row of `doc/product/feat-planne
 lists a removed member summary as a trigger, but with seal requiring every member cited a removal stales the citing
 overview sentences instead, so that route is reachable only by a hand edit. Confirm the stale direction and amend the row.
 
-Also open: `loom/maintainability-baseline.txt:42` could not be confirmed as a decrease from the range alone; check `git diff`
-for the rows of `dispatch`, `verify_artifacts`, `verify_regression_test` and `work_dir.rs`.
-
 ## Concept mode server gaps
 
 Each item is a known limit of `loom/src/plan_server/concept/`, none of them reachable by a normal rebuild; fix them with the next change that touches the same files. Design in [Plan Server](../architecture/plan-server.md#page-route-and-page-model).

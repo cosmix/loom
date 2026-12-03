@@ -69,12 +69,6 @@ Scope spans the daemon (retry policy, block record), the CLI (block and dispute 
 
 A retry after a successful archive whose DONE rename then failed writes another timestamped archive directory under `.loom/memory/archive/`. The clutter is harmless; an archive-once guard would remove it.
 
-## BaseConflict Carve-out is Heuristic
-
-`attribute_main_repo_merge` carves out `loom/_base/*` merges with a heuristic on the current branch name and on `SessionType::BaseConflict` session metadata. If a base-merge ever runs from a non-`loom/_base/*` branch (manual flow, future refactor) and no `BaseConflict` session is alive, attribution would tie the active merge to the stage whose branch HEAD shows up in `MERGE_HEAD` — leading to a spurious revert.
-
-**Hardening path:** Tag base merges explicitly via session metadata (e.g., a marker file or distinct `SessionType::BaseConflict` always present during the base-merge window) and key the carve-out off that signal alone, not the current branch name. Until then, the heuristic is documented here so future work knows where to look.
-
 ## Retry session identity and startup recovery
 
 Explicit retry clears the previous session pointer on the simple path (`commands/stage/skip_retry.rs:236-243`). A retry with recovery context assigns a new session id (`:216`); `apply_retry_delta` persists the planned identity under the stages lock (`:313-336`). Orphan adoption runs at startup (`orchestrator/core/run.rs:70`). Any residual recovery issue requires a trace distinguishing the context path from the simple retry path.

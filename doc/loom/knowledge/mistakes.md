@@ -244,4 +244,4 @@ The persisted main-checkout identity pinned the volume's device number, which ch
 
 ## Fixture-Replay Wait Summary
 
-A replay test that waits on a state the session already holds (`Idle`) passes before the bridge consumes the replayed spool line; wait on `Replay::consumed` first. → [Fixture-Replay Waits](mistakes/fixture-replay-waits.md)
+A replay test that waits on a state the session already holds (`Idle`) passes before the bridge consumes the replayed spool line; wait on `Replay::consumed` first. → [Fixture-Replay Waits](mistakes/fixture-replay-waits.md) Shell-lexer bypasses, per-tick state never cleared and weakened tests: [Shell Command Matchers](mistakes/shell-command-matchers.md), [Remediation Delivery](mistakes/remediation-delivery.md).

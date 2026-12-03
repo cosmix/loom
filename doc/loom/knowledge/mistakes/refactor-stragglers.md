@@ -339,3 +339,33 @@ before the parent's import can go.
 **What happened:** after the native backend was removed from `terminal/launch/mod.rs`, the test submodules `tests_session_settings`, `tests_wrapper_env` and `tests_capsule` stopped compiling: they had received `Path`, `PathBuf`, `Stage`, `SessionType` and `Result` through `use super::*` from imports that only `NativeBackend` used.
 
 **Prevention:** before deleting an import from a module root, `rg 'use super::\*'` its test submodules and give each an explicit import list. While the crate does not compile, a test-cfg typecheck of one territory works from a scratch copy of `loom/` with the repository's top-level directories symlinked (`build/assets.rs` needs `agents/` and friends) and the blocking parse error patched in the copy.
+
+## A Scripted Import Rewrite Moved a cfg Attribute to Another use (2026-12-02)
+
+**What happened:** `cfg(feature = "source-graph")` moved from one import to another; default builds stayed green and only review caught it.
+
+**Why:** the text rewrite split and reordered use groups without keeping attributes with their item.
+
+**Prevention:** after a tree-wide import rewrite run `cargo check --all-targets --no-default-features`.
+
+**Fix:** attribute restored.
+
+## Moving a Context Wrapper Hid the Error a Test Matched (2026-12-02)
+
+**What happened:** `dispatch_spawn` moved onto `TmuxBackend`, and a test reading `err.to_string()` saw only the new outer context.
+
+**Why:** `to_string()` prints the top context only.
+
+**Prevention:** when a `with_context` layer moves, `rg` for `to_string()` on that type's errors and run its module tests.
+
+**Fix:** the test formats `{err:#}`.
+
+## A Survey Missed Two Hand-Rolled No-Follow Opens (2026-12-02)
+
+**What happened:** moving call sites onto `fs::safe_fs` left two behind.
+
+**Why:** the site list came from a survey and no final scan checked for the flag pair.
+
+**Prevention:** after moving call sites onto a primitive, `rg` the whole crate for the raw flags and account for every hit.
+
+**Fix:** both moved.

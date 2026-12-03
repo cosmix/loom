@@ -15,8 +15,8 @@
   - ALL stage types (Knowledge, KnowledgeDistill, Standard, IntegrationVerify) → `Auto`
 - `loom/src/sandbox/config.rs::merge_config` — `merge_config(plan, stage, stage_type)` — precedence: stage > plan > `default_mode_for`
 - `loom/src/sandbox/config.rs::validate_config` — `validate_config(merged)` — rejects `BypassPermissions` unconditionally
-- `loom/src/sandbox/config.rs::test_merge_config_stage_overrides` — `test_default_mode_for_stage_type`
-- `loom/src/sandbox/config.rs::test_merge_config_knowledge_stage` — `test_merge_config_permission_mode_precedence`
+- `loom/src/sandbox/config/tests.rs::test_merge_config_stage_overrides` — `test_default_mode_for_stage_type`
+- `loom/src/sandbox/config/tests.rs::test_merge_config_knowledge_stage` — `test_merge_config_permission_mode_precedence`
 
 ### 2. permission mode delivery — TWO mechanisms (settings file is NOT enough for `auto`)
 
@@ -83,14 +83,14 @@
 5. `/usr/local/bin/claude`
 6. `/opt/homebrew/bin/claude`
 
-Used by every `SessionBackend::spawn_*` method before building the claude command string.
+Used by every `TmuxBackend::spawn_*` method before building the claude command string.
 
 ### 3. Claude command-build sites
 
-Every `SessionBackend::spawn_*` method funnels through `dispatch_spawn` into the tmux lane's single `spawn()` in `loom/src/orchestrator/terminal/tmux/backend.rs`, which calls `prepare_session_launch()` (`launch/prepare.rs`), which calls the shared `build_claude_command()`. Command shape: `{claude} --model {m} --effort {e} --permission-mode {mode} {prompt}[ --remote-control[=name]]`.
+Every `TmuxBackend::spawn_*` method funnels through `dispatch_spawn` into the tmux lane's single `spawn()` in `loom/src/orchestrator/terminal/tmux/backend.rs`, which calls `prepare_session_launch()` (`launch/prepare.rs`), which calls the shared `build_claude_command()`. Command shape: `{claude} --model {m} --effort {e} --permission-mode {mode} {prompt}[ --remote-control[=name]]`.
 
 - **`--remote-control[=name]`** — `build_claude_command` takes `remote_control: &RemoteControlInvocation` (not a bool). `prepare_session_launch` computes the name via `remote_control_session_name(kind, stage)` (kind-prefixed table in architecture/remote-control.md), then calls `crate::remote_control::resolve_invocation(work_dir, &rc_name)` to get the `Disabled`/`Bare`/`Named(rc_name)` to pass in. `Named` is joined to the flag with `=`, not a space — see architecture/remote-control.md's known-limitations note on why (optional-argument flag-reparsing risk).
 - **`--permission-mode {mode}`** is resolved inside `prepare_session_launch()` via `merge_config(read_plan_sandbox(work_dir), stage.sandbox, stage.stage_type).permission_mode` → `.as_settings_value()`. Reads the SAME `[plan_sandbox]` snapshot that `OrchestratorConfig.sandbox_config` loads from, so the CLI flag and the generated settings file never disagree. `validate_config` rejects `bypass-permissions`, so it never reaches the flag.
-- Model/effort policy: `spawn_session` / `spawn_knowledge_session` use `stage.effective_model()` + `stage.effective_reasoning_effort()`; `spawn_merge_session_in_worktree` uses `opus` / `xhigh`. `SessionType::BaseConflict` remains readable for historical session attribution, but there is no public base-conflict spawn path.
+- Model/effort policy: `spawn_session` / `spawn_main_repo_session` use `stage.effective_model()` + `stage.effective_reasoning_effort()`; a merge resolver spawn uses `opus` / `xhigh`. There is no base-conflict spawn path.
 
 All three spawn operations use the shared `prepare_session_launch()` path, which creates the PID-tracking wrapper before dispatching to the tmux lane.

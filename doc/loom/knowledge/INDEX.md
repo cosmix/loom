@@ -10,11 +10,11 @@
 | --- | --- | --- |
 | [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 246 |
 | [entry-points.md](entry-points.md) | Key files agents should read first | 86 |
-| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 200 |
+| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 199 |
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 230 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 247 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 116 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 249 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 248 |
 
 ## Tier 2 — Topics
 
@@ -31,30 +31,30 @@
 | [context-retrieval-state](architecture/context-retrieval-state.md) | Layers | 253 |
 | [contract-collection](architecture/contract-collection.md) |  | 124 |
 | [contract-phase](architecture/contract-phase.md) | Freeze | 281 |
-| [core-abstractions](architecture/core-abstractions.md) | Graph | 207 |
-| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a completed/parked/stalled session's disposition is proven trustworthy, and… | 186 |
+| [core-abstractions](architecture/core-abstractions.md) | Graph | 225 |
+| [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a completed/parked/stalled session's disposition is proven trustworthy, and… | 185 |
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
-| [execution-containment](architecture/execution-containment.md) |  | 399 |
-| [hook-system](architecture/hook-system.md) |  | 343 |
-| [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 346 |
+| [execution-containment](architecture/execution-containment.md) |  | 398 |
+| [hook-system](architecture/hook-system.md) |  | 372 |
+| [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
 | [memory-spool](architecture/memory-spool.md) |  | 211 |
-| [merge-flow](architecture/merge-flow.md) |  | 161 |
-| [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 214 |
+| [merge-flow](architecture/merge-flow.md) |  | 157 |
+| [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 216 |
 | [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 302 |
 | [plan-server](architecture/plan-server.md) | Chat | 293 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
 | [planner-web-shell](architecture/planner-web-shell.md) | Shell | 149 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
-| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 355 |
+| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 356 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 148 |
 | [planning-trace](architecture/planning-trace.md) |  | 145 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
-| [remote-control](architecture/remote-control.md) |  | 81 |
+| [remote-control](architecture/remote-control.md) |  | 80 |
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
 | [security-and-isolation](architecture/security-and-isolation.md) | Deny | 203 |
 | [signal-generation](architecture/signal-generation.md) |  | 261 |
-| [skill-catalog](architecture/skill-catalog.md) |  | 158 |
-| [source-graph](architecture/source-graph.md) |  | 372 |
+| [skill-catalog](architecture/skill-catalog.md) |  | 155 |
+| [source-graph](architecture/source-graph.md) |  | 373 |
 | [source-graph-build](architecture/source-graph-build.md) |  | 142 |
 | [source-graph-resolution](architecture/source-graph-resolution.md) |  | 269 |
 | [stage-build-cache](architecture/stage-build-cache.md) | Per-stage cache root: env, seeds, sockets, read roots, xcrun bypass | 60 |
@@ -62,7 +62,7 @@
 | [status-data-model](architecture/status-data-model.md) | Fields | 269 |
 | [summary-store](architecture/summary-store.md) |  | 352 |
 | [target-guard](architecture/target-guard.md) | Tip | 180 |
-| [terminal-backends](architecture/terminal-backends.md) |  | 198 |
+| [terminal-backends](architecture/terminal-backends.md) |  | 199 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 355 |
 | [usage-evidence](architecture/usage-evidence.md) |  | 256 |
 | [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 278 |
@@ -76,19 +76,19 @@
 | [cli-and-plan-pipeline](entry-points/cli-and-plan-pipeline.md) | CLI | 197 |
 | [context-and-source-graph](entry-points/context-and-source-graph.md) |  | 80 |
 | [filesystem-and-integration-modules](entry-points/filesystem-and-integration-modules.md) |  | 134 |
-| [hooks](entry-points/hooks.md) |  | 152 |
-| [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 261 |
+| [hooks](entry-points/hooks.md) |  | 149 |
+| [orchestrator-daemon-and-sessions](entry-points/orchestrator-daemon-and-sessions.md) |  | 263 |
 | [remote-control](entry-points/remote-control.md) | RC | 96 |
 
 ### patterns
 
 | Topic | Blurb | Lines |
 | --- | --- | --- |
-| [canonical-helpers](patterns/canonical-helpers.md) |  | 72 |
+| [canonical-helpers](patterns/canonical-helpers.md) |  | 91 |
 | [cli-process-and-conventions](patterns/cli-process-and-conventions.md) |  | 229 |
 | [doctrine-cross-surface](patterns/doctrine-cross-surface.md) | Pins | 144 |
-| [hook-content-stripping](patterns/hook-content-stripping.md) | Text | 162 |
-| [merge-and-recovery](patterns/merge-and-recovery.md) |  | 111 |
+| [hook-content-stripping](patterns/hook-content-stripping.md) | Text | 128 |
+| [merge-and-recovery](patterns/merge-and-recovery.md) |  | 109 |
 | [orchestrator-daemon-loop](patterns/orchestrator-daemon-loop.md) | Loop | 112 |
 | [remote-control](patterns/remote-control.md) | RC | 51 |
 | [security-sandbox-and-hooks](patterns/security-sandbox-and-hooks.md) |  | 144 |
@@ -100,14 +100,14 @@
 
 | Topic | Blurb | Lines |
 | --- | --- | --- |
-| [code-style-and-structure](conventions/code-style-and-structure.md) |  | 298 |
+| [code-style-and-structure](conventions/code-style-and-structure.md) |  | 294 |
 | [commits](conventions/commits.md) | Format | 24 |
 | [config-plan-and-gate-rules](conventions/config-plan-and-gate-rules.md) |  | 39 |
 | [defect-triage](conventions/defect-triage.md) | Blocking and security defects are fixed when found, not deferred | 9 |
 | [dispute-and-adjudication](conventions/dispute-and-adjudication.md) |  | 156 |
 | [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 222 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 134 |
-| [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 67 |
+| [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 80 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 147 |
 | [plan-web](conventions/plan-web.md) |  | 215 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 194 |
@@ -127,14 +127,14 @@
 | [closed-pipe-panics](mistakes/closed-pipe-panics.md) | println! on a closed stdout panics a server thread; drain piped stdout in tests | 23 |
 | [codex-lane-rogue-wrapper](mistakes/codex-lane-rogue-wrapper.md) |  | 207 |
 | [codex-navigation](mistakes/codex-navigation.md) | Reader | 202 |
-| [codex-worker-briefing](mistakes/codex-worker-briefing.md) |  | 258 |
+| [codex-worker-briefing](mistakes/codex-worker-briefing.md) |  | 268 |
 | [completion-broker-credential](mistakes/completion-broker-credential.md) |  | 225 |
 | [completion-runner-blocks](mistakes/completion-runner-blocks.md) |  | 231 |
 | [completion-runtime](mistakes/completion-runtime.md) | Churn | 134 |
-| [computed-values-and-hidden-couplings](mistakes/computed-values-and-hidden-couplings.md) | Values | 284 |
-| [concurrency-and-locking](mistakes/concurrency-and-locking.md) |  | 207 |
+| [computed-values-and-hidden-couplings](mistakes/computed-values-and-hidden-couplings.md) | Values | 304 |
+| [concurrency-and-locking](mistakes/concurrency-and-locking.md) |  | 227 |
 | [consolidation-drift](mistakes/consolidation-drift.md) |  | 139 |
-| [contract-autonomy-delivery](mistakes/contract-autonomy-delivery.md) | Bypass | 127 |
+| [contract-autonomy-delivery](mistakes/contract-autonomy-delivery.md) | Bypass | 137 |
 | [daemon-singleton](mistakes/daemon-singleton.md) |  | 176 |
 | [detached-spawn-in-tests](mistakes/detached-spawn-in-tests.md) |  | 95 |
 | [dev-install](mistakes/dev-install.md) | Daemon | 68 |
@@ -168,20 +168,21 @@
 | [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 225 |
 | [planning-sandbox-delivery](mistakes/planning-sandbox-delivery.md) |  | 98 |
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
-| [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 341 |
+| [refactor-stragglers](mistakes/refactor-stragglers.md) |  | 371 |
+| [remediation-delivery](mistakes/remediation-delivery.md) | Code-quality remediation: weak tests, test environments, orchestration slips | 53 |
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
 | [review-final-wave](mistakes/review-final-wave.md) |  | 200 |
 | [review-integration-verification](mistakes/review-integration-verification.md) |  | 311 |
 | [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs | 123 |
 | [review-tracker](mistakes/review-tracker.md) |  | 363 |
 | [sandbox-and-settings](mistakes/sandbox-and-settings.md) |  | 391 |
-| [sandbox-protected-hooks-dir](mistakes/sandbox-protected-hooks-dir.md) | Sandbox-protected hooks/ dir, inert Write() rules, hook preflight denylist | 113 |
+| [sandbox-protected-hooks-dir](mistakes/sandbox-protected-hooks-dir.md) | Sandbox-protected hooks/ dir, inert Write() rules, hook preflight denylist | 111 |
 | [sandbox-state-channels](mistakes/sandbox-state-channels.md) |  | 299 |
 | [sandbox-tooling-and-network](mistakes/sandbox-tooling-and-network.md) |  | 397 |
 | [schema-reuse-and-silent-skips](mistakes/schema-reuse-and-silent-skips.md) |  | 130 |
 | [session-identity-env](mistakes/session-identity-env.md) | Env | 126 |
 | [sessions-and-liveness](mistakes/sessions-and-liveness.md) |  | 399 |
-| [shell-command-matchers](mistakes/shell-command-matchers.md) |  | 295 |
+| [shell-command-matchers](mistakes/shell-command-matchers.md) |  | 325 |
 | [source-graph-delivery](mistakes/source-graph-delivery.md) | Misses | 182 |
 | [spawn-observer-and-group-retirement-races](mistakes/spawn-observer-and-group-retirement-races.md) | Process-wide spawn observer races; killpg missing a concurrent fork on macOS | 63 |
 | [spurious-waiting-for-input](mistakes/spurious-waiting-for-input.md) | Idle | 53 |
@@ -211,27 +212,27 @@
 | --- | --- | --- |
 | [agent-rule-bending-hardening](concerns/agent-rule-bending-hardening.md) |  | 351 |
 | [automatic-knowledge-source-graph-followups](concerns/automatic-knowledge-source-graph-followups.md) | Gap | 68 |
-| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 325 |
-| [consolidation-followups](concerns/consolidation-followups.md) |  | 147 |
+| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 354 |
+| [consolidation-followups](concerns/consolidation-followups.md) |  | 140 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 122 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
-| [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 107 |
-| [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 105 |
+| [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
+| [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 139 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 221 |
-| [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 212 |
-| [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 173 |
+| [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 216 |
+| [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 170 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 234 |
-| [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 237 |
-| [review-remediation-followups](concerns/review-remediation-followups.md) | Open review suggestions and findings left out of the remediation plan | 112 |
-| [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 201 |
-| [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 398 |
+| [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 232 |
+| [review-remediation-followups](concerns/review-remediation-followups.md) | Open review suggestions and findings left out of the remediation plan | 111 |
+| [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 229 |
+| [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 399 |
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 94 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 287 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open reviewer suggestions, proposed checks after exits plan | 82 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 77 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 323 |
-| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 247 |
+| [verification-v2-followups](concerns/verification-v2-followups.md) |  | 244 |
 | [web-dashboard-latent-issues](concerns/web-dashboard-latent-issues.md) | UI | 100 |
 | [worktree-build-cold-start](concerns/worktree-build-cold-start.md) | Cold | 121 |

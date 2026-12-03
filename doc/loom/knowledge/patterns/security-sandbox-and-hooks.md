@@ -9,7 +9,7 @@
 
 Hooks receive data via **stdin JSON**. Read with `timeout 1 cat`. Response: exit 0 = allow, exit 2 = block (stderr shown). Advanced JSON response supports `permissionDecision: allow/deny/ask` with `updatedInput`.
 
-**Key hooks**: commit-guard.sh (Stop) blocks exit without commit; commit-filter.sh (PreToolUse:Bash) blocks subagent commits; subagent-verify-guard.sh (PreToolUse:Bash) blocks subagent full-suite verification; plans-path-guard.sh (PreToolUse:Edit/Write) blocks plan writes outside `doc/plans/`; worktree-file-guard.sh and credential-guard.sh (PreToolUse on the file tools) confine file-tool paths to the worktree and away from credential paths; prefer-modern-tools.sh blocks grep/find; post-tool-use.sh updates heartbeat; pre-compact.sh triggers handoff; session-start/end.sh handle lifecycle.
+**Key hooks**: commit-guard.sh (Stop) blocks exit without commit; commit-filter (PreToolUse:Bash) blocks subagent commits; subagent-verify-guard (PreToolUse:Bash) blocks subagent full-suite verification; plans-path-guard.sh (PreToolUse:Edit/Write) blocks plan writes outside `doc/plans/`; worktree-file-guard.sh and credential-guard.sh (PreToolUse on the file tools) confine file-tool paths to the worktree and away from credential paths; prefer-modern-tools blocks grep/find; post-tool-use.sh updates heartbeat; pre-compact.sh triggers handoff; session-start/end.sh handle lifecycle.
 
 **Subagent detection**: Wrapper script exports `LOOM_MAIN_AGENT_PID`. `loom_is_subagent()` requires that PID to be a live ancestor, then classifies the caller payload-first via `loom_payload_agent_verdict` (`.agent_type`/`.transcript_path`); an intervening-Claude-process walk is only the fallback for a payload-less or unrecognized caller — it is not a `$PPID` comparison. Subagents are blocked from git mutation and stage completion.
 
@@ -49,7 +49,7 @@ YAML key is `permission_mode` (snake_case), values are kebab-case: `"auto"`, `"a
 `context/untrusted.rs::inline_safe` is the single definition shared by THREE surfaces: the two
 agent-facing renderers — the Knowledge Brief (`orchestrator/signals/format/brief.rs`) and `loom knowledge context`'s
 stdout (`commands/knowledge/context.rs`) — plus the operator-facing `loom
-status` payload (`sanitize_stage_summary` in `commands/status/data/sanitize.rs`, applied to every `StageSummary` by `collect_status_data` in `commands/status/data/collector.rs`; it covers the untrusted
+status` payload (`sanitize_stage_summary` in `status/data/sanitize.rs`, applied to every `StageSummary` by `collect_status_data` in `status/data/collector.rs`; it covers the untrusted
 strings reaching `StatusData`: stage/session ids, `model`, `last_tool`, `last_activity`, evidence lines).
 Its docstring states outright that a second copy would duplicate a security rule that must never drift.
 

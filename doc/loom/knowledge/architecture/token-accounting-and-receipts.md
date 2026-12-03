@@ -34,7 +34,7 @@ sources:
 - loom-hooks/_read_discipline.sh
 - loom-hooks/spawn-guard.sh
 - loom-hooks/pre-compact.sh
-- loom-hooks/poll-guard.sh
+- loom/src/hooks/guard/discipline/poll_guard/mod.rs
 - loom-hooks/codex-forward-guard.sh
 - agents/loom-codex-forwarder.md
 - loom-hooks/_read_ledger.sh

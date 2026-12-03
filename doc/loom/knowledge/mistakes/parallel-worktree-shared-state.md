@@ -170,7 +170,7 @@ contract phase.
 **Why:** Claude Code's `bwrap` Bash sandbox bind-mounts `/dev/null` over the same fixed set of
 worktree-root dotfiles the Codex sandbox does (above), visible only inside its own mount
 namespace. On the host each mount point is an empty regular file while a sandboxed command runs,
-and is sometimes left behind after it (`verify/tool_artifacts.rs` module doc); left-behind stubs
+and is sometimes left behind after it (`git/tool_artifacts.rs` module doc); left-behind stubs
 blocked post-merge worktree cleanup until `git/cleanup/worktree.rs::remove_sandbox_stubs` removed
 the empty, untracked ones. `git status` reads the DIRECTORY ENTRY at each
 path, which inside the sandbox's namespace is an ordinary mount point, so git reports it `??`
@@ -183,8 +183,8 @@ node (the bind-mount itself, or `mknod`, which needs `CAP_MKNOD` no session has)
 
 **Prevention:** an in-session git-status reader that must treat "untracked" as "the writer created
 this" has to drop untracked artifacts at the eleven protected root names specifically, never every
-unexpected untracked path — `verify::tool_artifacts::is_tool_artifact`
-(`loom/src/verify/tool_artifacts.rs`, replaces the removed `git::branch::is_device_node`) matches
+unexpected untracked path — `git::tool_artifacts::is_tool_artifact`
+(`loom/src/git/tool_artifacts.rs`, replaces the removed `git::branch::is_device_node`) matches
 a listed name only when `symlink_metadata` finds it a char/block device, an empty regular file, an
 empty directory, or gone (the mount point seen from inside the sandbox, from the host, or after
 cleanup), applied to `changes::changed_paths`/`status_paths` (`verify/contracts/changes.rs`),
@@ -358,4 +358,4 @@ One question catches the class: **was this path resolved through `main_project_r
 
 **Prevention:** recognise a sandbox placeholder by its final path component and the state of the entry, at any depth, never by where it sits. When a freeze or a completion names an untracked path the session never wrote, run `stat -c %F <path>` on it before disputing: a character device is the sandbox's mount.
 
-**Fix:** `artifact_among` (`loom/src/verify/tool_artifacts.rs`) matches the final component at any depth and keeps absolute paths and paths with a `..` component as changes; `special_walk::sandbox_mount` (`loom/src/verify/contracts/special_walk.rs`) lost its root-only check. Regression test: `untracked_sandbox_artifacts_below_the_root_are_not_changes` (`verify/contracts/changes_tests.rs`).
+**Fix:** `artifact_among` (`loom/src/git/tool_artifacts.rs`) matches the final component at any depth and keeps absolute paths and paths with a `..` component as changes; `special_walk::sandbox_mount` (`loom/src/verify/contracts/special_walk.rs`) lost its root-only check. Regression test: `untracked_sandbox_artifacts_below_the_root_are_not_changes` (`verify/contracts/changes_tests.rs`).

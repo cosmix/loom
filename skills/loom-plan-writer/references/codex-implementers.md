@@ -170,9 +170,9 @@ the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate an
 
    Calibration: a codex unit's spec is about as long as the sonnet equivalent. An anchored unit is
    well specified at any length; an unanchored one is not.
-2. NEVER put a `.work/` or `.loom/` path in a codex stage's `files:` list or its description. Codex
+2. NEVER put a `.loom/` path in a codex stage's `files:` list or its description. Codex
    runs with sandbox `workspace-write` and approval policy `never` — it edits anything under the
-   git root without asking, and in a worktree `.loom/work` (or the legacy `.work`) is a SYMLINK to
+   git root without asking, and in a worktree `.loom/work` is a SYMLINK to
    state shared with every parallel stage. That is the one write inside the boundary that escapes it.
 3. Write the stage description so it tells its codex subagents NOT to run `git` at all, and tells
    the orchestrator to check `git status --short` after each codex run. Loom's hooks guard Claude

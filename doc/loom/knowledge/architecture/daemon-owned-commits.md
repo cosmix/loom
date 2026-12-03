@@ -34,12 +34,11 @@ daemon never runs repository hooks (`NO_HOOKS_ARGS` pins `core.hooksPath` away f
 | Status polling                         | `commands/request/status.rs` (`loom request status <id> --wait <s>`)                                                                    |
 | Completion guard                       | `orchestrator/core/inbox_drain/complete.rs::validate` (uncommitted changes and a HEAD mismatch are refused before a host job is queued) |
 | Startup check                          | `commands/run/signing_preflight.rs`                                                                                                     |
-| Hook block                             | `loom-hooks/commit-filter.sh` `git_runs_commit`                                                                                         |
+| Hook block                             | `commit-filter` `runs_commit`                                                                                             |
 
 ## Scopes
 
 `apply_commit` maps the session kind to the one ref it may move; Contract, Adjudication and
-BaseConflict sessions are refused.
 
 - `Stage`: `loom/<stage-id>` in the stage's worktree, while the stage is `Executing` and the
   session owns it.
@@ -58,7 +57,7 @@ BaseConflict sessions are refused.
 A refusal leaves the ref unmoved and settles the request `Refused` with the reason.
 
 - a HEAD other than the one the session saw, or an index that no longer writes the tree it named;
-- a staged path under `.loom/`, `.work/` or `.worktrees/` (ASCII case ignored, as `is_control_path`
+- a staged path under `.loom/` or `.worktrees/` (ASCII case ignored, as `is_control_path`
   does, since a case-insensitive filesystem resolves both names) or any gitlink; a Merge scope allows
   an entry only when it equals HEAD's or `MERGE_HEAD`'s;
 - in a Merge scope, a path matching the stage's worktree-relative plan/stage `deny_write` globs
@@ -133,8 +132,8 @@ allowlist so it reads the operator's global git configuration.
 
 ## Session-side guards
 
-`loom-hooks/commit-filter.sh` blocks `git commit` in a stage session by walking `LOOM_TOKENS`
-(`git_runs_commit`), not by probing option words and subcommand across segments. The scan covers the
+The `commit-filter` guard blocks `git commit` in a stage session from the parsed command
+(`hooks/guard/paths/git_target/command.rs::runs_commit`), not by probing option words and subcommand across segments. The scan covers the
 whole Bash command text, so a codex forward prompt that quotes `git commit` text is blocked before
 codex runs; point to the brief instead of quoting it. `RelayMode` comes from the session's env
 (`LOOM_HOOK_CONTEXT`, `LOOM_SCRATCH_DIR`), so a session that unsets them sends `loom stage commit`

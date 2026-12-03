@@ -324,7 +324,7 @@ The sweep follow-ups on executable startup, cache coverage, hook-path navigation
 
 ## Linux-Gated Test Helpers Break the macOS Test Build (2026-11-17)
 
-**What happened:** `spawn_payload`/`spawn_payload_with_codex_home` are `#[cfg(all(test, target_os = "linux"))]`, but `runtime_contract_tests.rs` and `supervisor/tests.rs` imported them unconditionally; several other test files kept imports or `mut` bindings used only inside Linux-gated code. The macOS job failed with E0432 and `-D warnings` unused-import errors, which Linux clippy never sees. The same day, after that fix, macOS Lint, Test and Flake check failed again with `dead_code`: `BOUNDARY_TMPDIR`, `SpawnedBoundary::namespace_pid`, `CargoScratch::prepare_private`, `confine_scratch::reclaim::remove`, `parse_cpu_ticks` and `removable::listed::with` were compiled on every platform but read only by Linux-gated code.
+**What happened:** `spawn_payload`/`spawn_payload_with_codex_home` are `#[cfg(all(test, target_os = "linux"))]`, but `runtime_contract_tests.rs` and `supervisor/tests.rs` imported them unconditionally; several other test files kept imports or `mut` bindings used only inside Linux-gated code. The macOS job failed with E0432 and `-D warnings` unused-import errors, which Linux clippy never sees. The same day, after that fix, macOS Lint, Test and Flake check failed again with `dead_code`: `BOUNDARY_TMPDIR`, `SpawnedBoundary::namespace_pid`, `CargoScratch::prepare_private`, `os_confine::scratch::reclaim::remove`, `parse_cpu_ticks` and `removable::listed::with` were compiled on every platform but read only by Linux-gated code.
 
 **Why:** a `cfg(target_os)` gate on a caller does not gate the items it calls, and the Linux build cannot report the gap. A plain `cargo clippy --target aarch64-apple-darwin` stops in the aws-lc-sys build script, which needs an Apple C toolchain and SDK, so the gap looked impossible to check before pushing.
 
@@ -364,7 +364,7 @@ This catches macOS dead code and unused imports. It cannot run tests, so macOS r
 
 ## A Linux-Only Module Used the Dev-Only wait-timeout Crate
 
-**What happened:** `verify/criteria/confine_scratch/overlay.rs` (`#[cfg(target_os = "linux")]`) called `wait_timeout::ChildExt`, but `wait-timeout` is only in `[dev-dependencies]`. Every Linux build of the library failed with E0432/E0599: Lint, Test (linux) and Hook syntax went red, and both Linux web smoke steps failed because there was no binary to run. The macOS jobs and local macOS checks compiled the module out and passed.
+**What happened:** `os_confine/scratch/overlay.rs` (`#[cfg(target_os = "linux")]`) called `wait_timeout::ChildExt`, but `wait-timeout` is only in `[dev-dependencies]`. Every Linux build of the library failed with E0432/E0599: Lint, Test (linux) and Hook syntax went red, and both Linux web smoke steps failed because there was no binary to run. The macOS jobs and local macOS checks compiled the module out and passed.
 
 **Why:** a dev-dependency resolves under `--all-targets`, but only test code can use it. A Linux-gated library module is invisible to every macOS check, so nothing before CI compiled it. Its author also missed that `process::wait_with_deadline` exists so that library code avoids the `wait-timeout` SIGCHLD handler (see "Knowledge checks must tolerate restricted process operations" in `sandbox-tooling-and-network.md`).
 

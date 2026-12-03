@@ -15,7 +15,7 @@ loom/src/
     core.rs, lifecycle.rs, protocol.rs, status.rs, client.rs, orchestrator.rs
   orchestrator/             # Core engine
     core/                   # Main loop, stage executor, persistence, recovery
-    terminal/               # SessionBackend facade over the tmux lane
+    terminal/               # TmuxBackend and launch machinery
       launch/               # Session launch prep: capsule, settings, wrapper, PID tracking
       tmux/                 # Detached, per-session tmux servers
     monitor/                # Session health, heartbeat, failure tracking

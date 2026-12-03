@@ -120,7 +120,7 @@ index)` section (one unfenced bullet per file, symbols/spans/reasons
   guard. The module doc names three surfaces: the brief
   (`orchestrator/signals/format/brief.rs`), `loom knowledge context`'s stdout
   (`commands/knowledge/context.rs`), and the daemon's status payload
-  (`commands::status::data::sanitize`), where a surviving ESC would be an ANSI
+  (`status::data::sanitize`), where a surviving ESC would be an ANSI
   sequence the operator's terminal obeys; `loom knowledge check` and
   `loom knowledge telemetry` flatten their untrusted fields through it as well.
   `MAX_INLINE_CHARS = 200`; backticks become `ˋ` (U+02CB).

@@ -13,7 +13,7 @@ Paths below are relative to `.loom/work/`, the run state directory:
 | Path | Authority | Purpose |
 | --- | --- | --- |
 | `disputes/<stage>/<n>/request.md` | daemon on behalf of the stage agent | Criterion, reason, evidence, failure output, attempt count and timestamp |
-| `disputes/<stage>/<n>/verdict.json` | adjudication session | Draft passed to `loom stage adjudicate`; not authoritative |
+| `$LOOM_SCRATCH_DIR/verdict-<n>.json` | adjudication session | Draft passed to `loom stage adjudicate`; not authoritative |
 | `disputes/<stage>/<n>/verdict.md` | guarded adjudication record path | Immutable verdict, reasoning or questions, citations, plan patch and judge identity |
 | `disputes/<stage>/<n>/applied.marker` | daemon | Terminal marker that keeps the applied verdict out of pending scans |
 | `disputes/<stage>/<n>/closed.marker` | daemon | Marks an abandoned dispute settled |
@@ -98,10 +98,10 @@ test code builds `DisputeKind::criterion(Default::default(), vec![0])`. The four
 Each request may name several ids, so one retire-and-respawn covers a whole review round. The four counters
 plus `evidence_rounds` and `amendments_applied` live in one `#[serde(flatten)]` struct
 (`models/stage/dispute_budgets.rs`, `stage.tally`), which keeps the on-disk YAML keys unchanged and keeps the
-ledgered `Stage::default` literal (`models/stage/defaults.rs`) from growing; `dispute_count` stays a top-level
+`Stage::default` literal (`models/stage/defaults.rs`) small; `dispute_count` stays a top-level
 field because 35 files read it. Each counter allows `MAX_DISPUTES_PER_KIND` (3); exhaustion goes to
 `NeedsHumanReview`. The handler is `stage_service/dispute_kinds.rs` (`Request::FileDispute`, reached through
-`daemon/server/dispute_kinds.rs`); it checks every id against what loom itself holds (an open or carried finding, a
+`daemon/server/stage_control.rs`, which calls `stage_service::handle_file_dispute_for_session`); it checks every id against what loom itself holds (an open or carried finding, a
 frozen contract, a current integrity event, a failure in `reviews/<stage>/impact-observed.json`) before spending, and
 cuts the reason to `DISPUTE_REASON_MAX_BYTES`.
 
@@ -117,7 +117,7 @@ is refused. A failing run replaces the record; a passing run leaves it, so a dis
 failing run.
 
 **Verdict rules** (`orchestrator/adjudication/verdict.rs`, `verdict_kinds.rs`, `apply.rs`, `apply_kinds.rs`).
-`FindingRuling.ruling` reuses `verify::review::store::RulingKind`. `defer` is valid only when the disputing
+`FindingRuling.ruling` reuses `models::review::RulingKind`. `defer` is valid only when the disputing
 stage is not integration-verify and `target_stage` transitively depends on it and is not already finished;
 anything else is coerced to `needs-more-evidence` naming why. Integration-verify never defers. A contract,
 integrity or impact-test `accept` without a plan patch stores `PlanPatch { inner: {} }` because `{}` is the only

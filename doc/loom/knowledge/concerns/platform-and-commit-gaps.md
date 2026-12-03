@@ -81,10 +81,10 @@ runs on the host (a local `cargo test`) and in CI.
   original strings in the initial environment block, readable through `/proc/<daemon pid>/environ` by
   a same-uid process outside a PID namespace. They are paths, not credentials; confirm the stage
   sandbox hides the daemon's `/proc`.
-- Several tail helpers keep the last N bytes or lines of text (`launch.rs` via `clamp_from_front`,
+- Several tail helpers keep the last N bytes or lines of text (`launch.rs`,
   `commit.rs` `last_lines`, `signing.rs` `stderr_tail`, `provision.rs` `tail_lines`,
-  `verify/criteria/cache_contract.rs` `diagnostic_tail`); the first reuses a shared helper, the rest
-  differ in behaviour (trim, line or byte caps, `display_safe`) and stay separate.
+  `verify/criteria/cache_contract.rs` `diagnostic_tail`). The UTF-8 byte clamp is
+  `utils/text.rs::clamp_from_front`; each caller keeps its own line, trim and `display_safe` rules.
 
 ## Sessions Do Not Receive Proxy, CA or CLAUDE_CONFIG_DIR Variables
 
@@ -130,11 +130,6 @@ completion evidence, and both sides use the same constant.
 - **Completion guard cost.** `refuse_uncommitted_index` adds up to three git subprocesses inside
   `locked_dir_update(&sessions_dir)`, a blocking flock with no timeout that the tick thread's session
   writes also take. The check is read-only and could run before the lock, like `check_completion_gates`.
-- **Hook coverage.** `commit-filter.sh`'s `git_runs_commit` does not step over `--config-env <name>=<var>`
-  (a separate value token) or `-c alias.x=commit x`; the file is 494 lines and must not grow. The block
-  also hits `git commit` in throwaway fixture repos a stage session runs under `/tmp`.
-  `commit-filter-session-git-commit.sh` lacks cases for `git -c k=v commit`, `env git commit`,
-  `command git commit`, `bash -c 'git commit'` and `git --config-env`.
 - **Test coverage.** `inbox_drain.rs`'s trait forward to `Orchestrator::hold_merge_for_signing` is
   covered by wiring grep only (the drain test uses `FakeHost`, the orchestrator test calls the method
   directly). `daemon_owned_commits_contracts.rs` is a frozen contract file: `planted_hooks_never_run`

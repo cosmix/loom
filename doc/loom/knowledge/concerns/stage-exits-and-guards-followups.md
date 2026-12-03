@@ -15,14 +15,14 @@ Each row is a decision to leave something out, with the condition that reopens i
 
 ## Stage-Exits Plan: Unimplemented Reviewer Suggestions
 
-**Idle-stop block** (`commands/hook/idle_stop.rs`, `orchestrator/core/loop_recovery/child_disposition.rs`, `loom-hooks/loom-relay-stop.sh`)
+**Idle-stop block** (`commands/hook/idle_stop.rs`, `orchestrator/core/loop_recovery/park.rs`, `loom-hooks/loom-relay-stop.sh`)
 
 - A stop with `stop_hook_active` set is skipped, so an unattended session gets at most one block per turn and the three-block cap only counts across turns. Revisit if sessions end idle with blocks still unspent.
 - The decision replays the lifecycle journal of every stage of the plan on every Stop of an owned Executing stage session. The daemon does the same per tick; a stage-scoped replay would bound the hook's cost to the stage. `session_child_disposition_in` only wraps the free function; making that function `pub(crate)` removes the layer.
 - `LOOM_SCRATCH_DIR` is used for the marker without `check_scratch_dir`/`validate_session_dir` (`commands/hook/relay.rs`, `relay/scratch.rs`), which the relay applies.
 - A nested headless `claude -p` started from the stage's Bash inherits `LOOM_*` and passes every check, so it would be told to commit and complete the outer stage. Consider a main-agent identity check; whether hooks load in that process is unverified.
 
-**Main-checkout rule** (`loom-hooks/worktree-isolation.sh`, `loom-hooks/_containment.sh`). Best effort by design; the OS sandbox enforces writes.
+**Main-checkout rule** (`worktree-isolation`, `loom-hooks/_containment.sh`). Best effort by design; the OS sandbox enforces writes.
 
 - Glob or variable tokens into the main checkout (`/repo/src/*.rs`), `~user/` forms, colon-joined values (`PYTHONPATH=.:/repo/x`), `@/repo/x`, combined short flags (`tar -xC/repo`), multi-letter attached options (`-isystem/repo/include`) and `-Wl,-rpath,/repo` pass the rule.
 - Relative tokens are not resolved against `LOOM_TOKEN_CWD`: `cd ~ && rg foo src/loom/loom/src` reaches the main checkout unblocked.

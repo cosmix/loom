@@ -10,7 +10,7 @@
 
 - A nested `sandbox-exec` with a profile that differs from the outer one (`sandbox_apply: Operation not permitted`, exit 71). Provision tests, `verify::before_after`, native wrapper tests and every test that confines a command hit it. `confined_commands_runnable()` starts a trivial `sandbox-exec ... true` (the macOS branch of `confined_command_blocker`; the Linux branch starts `bwrap`) and memoizes the answer; the launcher wait is bounded (`launcher.rs` polls `try_wait` for 5 s, then kills and reaps).
 - Signals to a process outside the sandbox, and PTY allocation (`process_groups_signalable`, `pty_allocatable`); loopback and unix-socket bind (`loopback_bindable`, `unix_socket_bindable`); a socket path over SUN_LEN under the job's TMPDIR; writes to `/tmp` (plan locks live in `/tmp/loom-plan-locks-<uid>/`, `fs/locking.rs`, so amendment e2e tests fail there, and `apply_pending_verdicts` swallows the error into `tracing::warn`); `ps`, so the process tree is invisible (`process_tree_visible`: hook, relay and spawn-guard tests prove `LOOM_MAIN_AGENT_PID` is a live ancestor); `/dev/fd` process substitution; a read of an ancestor `bun.lock`; a TMUX_TMPDIR.
-- Ancestor directories above the worktree are listable (a literal grant for each, `confine_ancestors.rs` `listing_rules`), so a tool sees the names there but reads no file except an existing ancestor `package.json` (`read_rules`); an ancestor `Cargo.toml` and `.cargo/config.toml` are hidden.
+- Ancestor directories above the worktree are listable (a literal grant for each, `os_confine/seatbelt/ancestors.rs` `listing_rules`), so a tool sees the names there but reads no file except an existing ancestor `package.json` (`read_rules`); an ancestor `Cargo.toml` and `.cargo/config.toml` are hidden.
 
 ### Guard rules
 
@@ -27,7 +27,7 @@ A contract never launches a confined command. It asserts on the policy loom gene
 ## Fixture Traps Met by the Dispute Tests
 
 - A contract-dispute filing resolves the stage worktree (`verify::contracts::site::stage_site`) to run `frozen_drift`, so any test that files one needs `<repo>/.worktrees/<stage>` holding the frozen files; a missing worktree is the refusal `has no worktree`. The file-dispute cell of `inbox_drain/tests_matrix.rs` needs the same `contract_worktree` fixture as the freeze cell.
-- `verify::transitions::save_stage` is create-only (`persistence.rs:46`); a test that changes a fixture stage uses `update_stage`.
+- `fs::stage_store::save_stage` is create-only (`persistence.rs:46`); a test that changes a fixture stage uses `update_stage`.
 - Tests that assert the pre-change re-freeze (`gate_dedup_contracts.rs`, `plan_server/chat/drafts/delete_tests.rs`) fail once an accept freezes recorded files at vetted bytes; update them with the behaviour.
 - `tests/integration` relay e2e tests fail in a session or host job with `this Bash call is not running inside session`, because the sandbox hides the process tree; that is the environment, not a defect.
 - `adjudication_e2e` amendment tests need a writable `/tmp` for the plan lock; run them through `loom check`, not in a worker sandbox.
@@ -65,3 +65,16 @@ A directory a test creates takes `0o777 & !umask` from `tempfile::tempdir()` and
 - **A fixture's own git commands are not hardened.** `test_git::git` bypasses the runner's `--ignore-submodules=dirty`, so a plain checkout in a repository holding a nested repo runs `git status` inside the submodule and fires its planted filter. Configure the filter and dirty the submodule only after the last fixture git command.
 - **Assert the whole message.** `error.contains("more than {MAX_ENTRIES}")` also matched the work-cap message `more than 1000000 ...` (100000 is a prefix of it), so a chain test passed with the cache bypassed. Assert the full phrase (`more than {MAX_ENTRIES} configuration entries`).
 - **A test that depends on a new shape of a frozen contract fixture** pins the shape the fixture needs: a version 1 standard stage needs `artifacts` or `acceptance` and, as a leaf, `wiring`, or `validate()` fails with unrelated errors, so fixtures carry `artifacts: [README.md]` and a `README.md` wiring check, and use `literal: false` (`literal: true` needs plan version 2).
+
+## Test Environment Traps in a Stage Session
+
+- A new test that spawns the built binary, a frozen contract file included, is listed in `SANCTIONED_SPAWNERS` (`loom/tests/integration/binary_spawn_guard.rs`); the contract writer cannot see that failure from its own file.
+- `integration::hooks_subagent_verify_guard` and the guard helper tests need a `TMPDIR` without `claude` in it.
+- `tests/file_mode_contracts.rs` (`stale_opened_hash_returns_current_text`, `invalid_plan_needs_save_with_errors`) fail in a session sandbox: integration builds lock plans under read-only `/tmp`.
+- A confined loopback test cannot run under confinement in an agent sandbox: bubblewrap cannot create the namespace.
+- A filter that matches no test exits 0. A `#[path]` module changes the test path (`confine_host.rs` is `verify::criteria::confine::host`), so read the `running N tests` line.
+- The Bash tool shell is zsh: an unquoted variable is not split into words, and sourcing a bash helper leaves `BASH_SOURCE` empty.
+- A cross check (`cargo check --target aarch64-apple-darwin --all-targets`) finds helpers a Linux-only change stranded; gate them, never `allow`.
+- Run the maintainability test after `rustfmt`: formatting a long table can push a test function past 50 lines.
+- `cargo check --all-targets --no-default-features` reports unused-import warnings in `context/refresh` and `verify` tests.
+- `bun run build` in `web/` prints an over-500 kB chunk warning for the `elk` chunks and exits 0.

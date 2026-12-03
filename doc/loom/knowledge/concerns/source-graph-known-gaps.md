@@ -54,7 +54,7 @@ Reviewer suggestions that are small, local fixes live in [Review Backlog](source
 
 ## The Labelled Corpora Enter Loom's Own Graph
 
-`EXCLUDED_ROOTS` (`.loom`, `.work`, `.worktrees`, `target`, `node_modules`, `.git`) matches only the FIRST path
+`EXCLUDED_ROOTS` (`.loom`, `.worktrees`, `target`, `node_modules`, `.git`) matches only the FIRST path
 segment, so the twelve corpora under `loom/tests/fixtures/source/labeled/` (and any nested `node_modules`)
 enter loom's own graph: their symbols appear in `loom map --find-all`, in census counts for the loom subproject
 (the go and rust corpora count as their own subprojects), and as retrieval candidates. The test-path factor

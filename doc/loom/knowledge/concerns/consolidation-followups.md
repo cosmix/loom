@@ -13,9 +13,6 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
 - `host_verify/store_fs.rs` `append_locked` and `commands/subagents/wait/lease_fs.rs`
   `validate_target` open without `O_NONBLOCK`, so a FIFO planted at the job file or `lease.json`
   blocks the wait; `append_locked` also skips `safe_read::single_link_regular_file` after the flock.
-- `fs/memory/storage.rs` `create_journal` and `orchestrator/adjudication/feedback.rs`
-  `write_notice` follow a symlink and truncate or overwrite its target; `safe_fs::safe_locked_write`
-  already does a no-follow, locked, single-link write.
 - `hooks/events.rs` and `telemetry/mod.rs` keep unbounded readers that follow a symlink at the log
   name; `fs/jsonl_spool.rs` `read_complete_lines` accepts a multi-link file although the appender
   refuses one.
@@ -68,7 +65,7 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
   logs non-ESRCH failures and could serve as the model.
 - `verify/criteria/spawn_observer.rs:51`: a `try_wait` I/O error goes straight to the final kill and
   logs "did not stop".
-- `orchestrator/core/stage_launch_policy.rs:56`: if `start_knowledge_stage` already blocked the stage
+- `orchestrator/core/stage_launch_policy.rs:56`: if `launch_knowledge_stage` already blocked the stage
   and returned `Err`, the second `block_stage` is refused (Blocked to Blocked) and logs a spurious
   "failed to persist Blocked state" error. `orchestrator/core/session_lifecycle.rs:138,180` print an
   `eprintln` that drops the cause and repeats `block_stage`'s `tracing::error`.
@@ -90,13 +87,9 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
   `TMPDIR` cannot be normalized; confirm the caller reads `None` as no allowance.
 - `plan_session/bridge/team.rs:44` falls back to `project_root`, which is safe only because a root
   containing `..` never matches a normalized path; state that in a comment.
-- `planning/guidance/plugin.rs:122` and `planning/summary/format.rs:241` match the error string "No
-  frontmatter delimiter found at start of content" from `parser/frontmatter.rs:83`; use a shared
-  constant or a typed error. `planning/summary/format.rs:285` `parse_draft` still probes for `---`
-  itself. `completions/dynamic/stages.rs:80` `status_matches` closes frontmatter on any indented
-  `---`. `parser/frontmatter.rs:82` `first_line.trim()` accepts leading and Unicode whitespace on the
-  opening delimiter, looser than the stated trailing-whitespace rule. `parser/markdown.rs:146` has no
-  case for an unindented `--- # c` line.
+- `planning/summary/format.rs` `parse_draft` probes for `---` itself; other planning callers match
+  the typed `parser/frontmatter.rs::FrontmatterError`. `parser/markdown.rs` has no case for an
+  unindented `--- # c` line.
 - `planning/summary/brief.rs:170`: frontmatter-only text without a trailing newline prints the
   closing `---`.
 - `utils.rs:270` `truncate` returns three characters for `max_chars < 3`, over the budget the
@@ -104,9 +97,9 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
   ellipsis; `truncate_for_display` is the canonical form. `commands/stage/contracts/freeze_follow.rs:68`
   flattens the marker note with `split_whitespace`; use `utils::text::single_line` if it can carry
   agent text.
-- `commands/plan/verify/report.rs:179` defines a second `parse_metadata` (an `Option`, no
+- `plan_check/report.rs:179` defines a second `parse_metadata` (an `Option`, no
   retired-field guidance) under the name of `plan::parser::parse_metadata`; rename it.
-  `commands/stage/admin_proof.rs:204` has a `resolve_work_dir` that canonicalizes, a different
+  `fs/admin_proof.rs:204` has a `resolve_work_dir` that canonicalizes, a different
   behaviour under a name the one-definition sweep matches.
 - `handoff/completion/content_inputs.rs:63`: a declaration climbing out of the repository no longer
   marks the in-repo file of that name as a declared input, so it can fall under a completion

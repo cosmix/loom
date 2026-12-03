@@ -8,7 +8,7 @@ verified: 5546d3c47ddc1f8890b40157134f057393b8b90e
 
 ## A Credential That Must Be Read Cannot Express a Narrow Capability (2026-08-11)
 
-**What happened:** no worktree stage could complete through its only sanctioned path. `loom-hooks/loom-control-complete.sh` runs the completion broker, which called `read_user_token()`, which `sandbox/settings.rs` denies to every worktree agent (S-1). The failure surfaced as `trusted completion broker could not read .loom/work/user.token`, and the stage simply could not finish.
+**What happened:** no worktree stage could complete through its only sanctioned path. `loom-control-complete` runs the completion broker, which called `read_user_token()`, which `sandbox/settings.rs` denies to every worktree agent (S-1). The failure surfaced as `trusted completion broker could not read .loom/work/user.token`, and the stage simply could not finish.
 
 **Why:** both halves were individually correct and nobody reconciled them. `.loom/work/user.token` authorizes EVERY User-capability RPC, so handing it to a stage agent is privilege escalation and denying it is right. But completing its own stage is the one RPC that agent is supposed to make. One global secret cannot say "this caller may complete its own stage, and nothing else" — the capability it grants is fixed by the token, not by who presents it.
 

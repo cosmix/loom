@@ -95,7 +95,6 @@ Reviewer suggestions and open questions of the planner redesign nobody implement
 
 - `plan_session/sandbox/mod.rs` does not re-export `assert_planning_settings_for`, so the sandbox contract test can only use the kind-free check, which accepts `auto` for a summary session.
 - `scripts/plan-journeys.sh`: the token URL is on node's command line, readable through `/proc` (pass it in the environment); `fake_claudes` matches `^sleep 98765$` with a global `pgrep`, so two parallel runs can fail each other's J8. `web/scripts/plan-journeys-kit.mjs` never resets `lastSession`, so a stale ended session makes `chatEnded()` true early (reset it at the start of J4); `plan-journeys-chat.mjs:144` should skip `killSockets(newSockets(before))` when `!env.tmuxOk`, or it scans the operator's `/tmp/tmux-<uid>`.
-- `web/scripts/bundle-rules.json`: the group chunks `assets/cm-view.js` and `assets/cm-lang.js` have no manifest `src`, so the `@codemirror` and `@lezer` globs cannot match them and only the `cm-editor` text sentinel guards; add `assets/cm-*.js` globs.
 - `loom/tests/integration/binary_spawn_guard.rs:69`: `plan_handoff_operator.rs` contains neither forbidden pattern, so its `SANCTIONED_SPAWNERS` entry only weakens the guard; remove it and fix the doc comment at line 49.
 - `plan_server/mod.rs:259`: the early-signal window has no deterministic ordering test (one `ctrlc` handler per process, no injection point between install and announce); `tests/plan_server_cli.rs:237` covers it end to end.
 - J4 of `scripts/plan-journeys.sh` fails in a stage sandbox at its context step (no spine nav on `section_05` at 1440; cause not traced), and J5 and J8 print PENDING because tmux cannot create a socket; an operator runs them outside a stage. J5's start-command step failed once in three cold runs on one build (the form still fading in); watch it.
@@ -210,3 +209,8 @@ Measured on a fixture clone (debug build): CLS 0.11 at 1440 and 0.18 at 390 read
 ## Bundle budget
 
 `plan.js` is 451 kB, held under the 500 kB warning by lazy Coverage, Findings and handoff-dialog chunks. The app code is the weight: chat 150 kB, trace 59, concept 59 and files 51 of `src/plan`'s 575 kB. Route-level lazy for `/new`, `/changes`, home and concept and a lazy settings dialog in `shell.tsx` need their synchronous test asserts (`router.test.tsx`, `shell.test.tsx:111`) rewritten first.
+
+## Socket Client Follow-Ups
+
+- `web/src/api/terminal.ts::openSocket` calls the socket constructor without `try`/`catch`; a constructor that throws escapes `TerminalConnection`, while the dashboard and planning clients catch it.
+- `web/src/test/fake-plan-socket.ts` records a frame in `sent` even when `sendResult` is false; document that on `sent`.

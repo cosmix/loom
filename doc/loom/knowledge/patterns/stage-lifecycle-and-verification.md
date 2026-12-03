@@ -20,7 +20,7 @@ All state persisted to `.loom/work/` as markdown with YAML frontmatter. Benefits
 
 `locked_read`/`locked_write` serialize _individual_ reads/writes, but the load → mutate → save flow releases the lock between load and save. Each `save_stage` serializes the **entire** `Stage`, so a writer that loaded the stage minutes earlier (e.g. `loom stage complete` holding a stage across a multi-minute acceptance run) reverts any field a concurrent writer changed in the gap — a lost update (status reverted, `dispute_count`/`retry_count`/`close_reason`/`session`/amended `acceptance` clobbered).
 
-**Fix — `verify::transitions::update_stage(stage_id, work_dir, |s| { ... })`:** holds the `stages/` directory lock across a _fresh_ on-disk read, the closure, and the crash-atomic write. The closure mutates the **current** persisted `Stage`, so it only touches the fields the operation owns; a concurrent writer's other fields survive. Returns the written `Stage`. The file must already exist; creation uses `create_stage` (`save_stage` is a creation-only compatibility alias and refuses overwrites). A closure `Err` leaves the file untouched.
+**Fix — `fs::stage_store::update_stage(stage_id, work_dir, |s| { ... })`:** holds the `stages/` directory lock across a _fresh_ on-disk read, the closure, and the crash-atomic write. The closure mutates the **current** persisted `Stage`, so it only touches the fields the operation owns; a concurrent writer's other fields survive. Returns the written `Stage`. The file must already exist; creation uses `create_stage` (`save_stage` is a creation-only compatibility alias and refuses overwrites). A closure `Err` leaves the file untouched.
 
 ```rust
 // Re-read under the lock, apply only the operation-owned delta:
@@ -48,7 +48,7 @@ Underlying primitives (`fs/locking.rs`): `locked_dir_update(dir, f)` locks a dir
 
 ## Field Propagation Checklist
 
-When adding new fields to StageDefinition: (1) plan/schema/types.rs, (2) models/stage/types.rs + Default, (3) commands/init/plan_setup.rs mapping, (4) plan/schema/tests/mod.rs make_stage(), (5) ALL test files constructing Stage, (6) validation.rs rules, (7) fs/stage_loading.rs, plan/graph/tests.rs, models/stage/methods.rs.
+When adding new fields to StageDefinition: (1) plan/schema/types.rs, (2) models/stage/types.rs + Default, (3) commands/init/plan_setup.rs mapping, (4) plan/schema/tests/mod.rs make_stage(), (5) ALL test files constructing Stage, (6) rules in `plan/schema/validation/` (`stage_rules.rs`, `stage_content_rules.rs`, `plan_rules.rs`), (7) fs/stage_loading.rs, plan/graph/tests.rs, models/stage/methods.rs.
 
 ## NeedsHumanReview Orchestrator Handling Pattern
 
@@ -94,7 +94,7 @@ Four verification layers: **Artifacts** (files must exist, stub detection blocks
 
 **Truths is NOT a layer here.** It is part of the acceptance field as `AcceptanceCriterion::Extended(TruthCheck)`, not a standalone goal-backward layer. Required for `stage_type: standard` and `integration-verify` — must have acceptance OR goal-backward checks.
 
-Validation limits (`plan/schema/validation.rs`): max 100 artifacts; max 20 `before_stage` checks; max 20 `after_stage` checks.
+Validation limits (`plan/schema/validation/stage_content_rules.rs`): max 100 artifacts; max 20 `before_stage` checks; max 20 `after_stage` checks.
 
 Before/after stage checks: before_stage runs AFTER worktree creation, BEFORE Executing — blocking (failed check → stage Blocked, no session spawned), and only while the workspace is pristine (skipped once the stage branch/worktree holds prior work; see architecture.md). after_stage runs in complete.rs (blocking). Both use TruthCheck definitions via `verify_truth_checks()` in truths.rs.
 
