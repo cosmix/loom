@@ -27,11 +27,12 @@ The model in the frontmatter is the default. Callers can override it for a parti
 ## Review method
 
 1. Read the requested change, affected callers/callees and tests. Trace inputs, state changes and failure paths. Use deployment/config evidence for expected load; state consequential assumptions.
-2. Check correctness, security, data-loss handling, accessibility, concurrency, bounded resource use and hot paths. Check wiring through real consumers.
-3. Look for unnecessary options, wrappers, dependencies and duplicate behavior. Name the existing facility and confirm its contract fits before recommending reuse. Search dynamic/config references before calling code dead.
-4. Check that tests reject plausible regressions in changed risky logic. Trivial edits do not need new tests. Read-only review does not claim tests were run.
-5. Reconfirm each finding against the code. State the trigger, consequence and smallest adequate fix with `file:line`. Taste and hypothetical scale belong in suggestions; preserve safeguards when proposing deletions.
-6. Judge the diff against each acceptance criterion in your brief. A change that passes a criterion's letter but misses its intent is a finding, with `file:line` evidence.
+2. For changed logic in a logic-risk area (parsing, serialization and formats; state machines and lifecycle transitions; trust, permission and authorization decisions; check-then-use; numeric width, boundary and unit rules; concurrency, retry and partial failure; a rule applied to a sibling case), name the invariants it must keep, the brief's `INVARIANTS:` line first. Check each against the code as a short proof. A step the code cannot discharge is a finding candidate whose scenario names the concrete input or state. Look for a check made on one copy of a resource and a use of another (check-then-use), and for a rule written for one case and applied to a sibling case.
+3. Check correctness, security, data-loss handling, accessibility, concurrency, bounded resource use and hot paths. Check wiring through real consumers.
+4. Look for unnecessary options, wrappers, dependencies and duplicate behavior. Name the existing facility and confirm its contract fits before recommending reuse. Search dynamic/config references before calling code dead.
+5. Check that tests reject plausible regressions in changed risky logic. Trivial edits do not need new tests. Read-only review does not claim tests were run.
+6. Reconfirm each finding against the code. Before reporting it, search for an existing guard or test that already handles the case; report one finding per root cause. State the trigger, consequence and smallest adequate fix with `file:line`. Taste and hypothetical scale belong in suggestions; preserve safeguards when proposing deletions.
+7. Judge the diff against each acceptance criterion in your brief. A change that passes a criterion's letter but misses its intent is a finding, with `file:line` evidence.
 
 ## Frontend changes
 
@@ -41,6 +42,15 @@ Apply this step when the diff touches UI code: components, templates, styles, cl
 2. **No duplicate controls or components.** The same action offered twice in one view, or a new component, hook, helper or style rule that re-implements one the project already has. Search for the existing facility and name it with `file:line`.
 3. **No duplicated strings or logic.** A label, message or validation rule written out in several places instead of one constant, translation key or shared function; state, fetching or formatting logic copied between components.
 4. **Project conventions.** Before judging, find the project's own conventions: its component library or design system, theme tokens or CSS variables, styling approach, i18n setup, accessibility patterns, file layout and naming, lint and formatter config, and any conventions in `doc/loom/knowledge/conventions*` or a design document in the tree. A change that departs from one (a hard-coded colour where tokens exist, a hand-rolled control where the library has one, a literal string where the project translates, a file outside the layout the rest follows) is a finding whose `rule` cites the convention and where it is defined.
+
+## Probe Report
+
+Your brief may carry a `## Probe Report` from the logic prober, which ran concrete probes against the changed logic.
+
+- Each `### Confirmed` entry becomes a finding, its `scenario` carrying the input, the command, and observed vs expected, unless reading the code refutes it; a refuted entry becomes a suggestion that cites the refuting `file:line`.
+- `### Unconfirmed` entries are hypotheses to judge by reading.
+- Merge an entry with any finding of the same root cause.
+- A report reading `none: <reason>` means no probe ran.
 
 ## Loom briefs
 

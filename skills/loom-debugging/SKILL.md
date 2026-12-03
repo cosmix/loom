@@ -102,6 +102,15 @@ Almost always an *environment or isolation* difference, not logic. Check in orde
 - **Hidden network:** a test hits a real service that's reachable locally but blocked/rate-limited in CI.
 - **Uncommitted state:** the fix works locally because of an uncommitted file or a dirty DB. Reproduce in a clean checkout / fresh container.
 
+## Invariant Proofs
+
+For a bug of unknown cause:
+
+1. Write the invariant the failing behavior violates.
+2. Sketch the informal proof that it holds along the failing path, citing `file:line` for each step.
+3. Treat the first step the code cannot discharge as the suspect.
+4. Turn that step into a minimal reproducer before changing code.
+
 ## Flaky Tests — Root-Cause Classes
 
 Flaky = non-deterministic pass/fail with no code change. Classify the cause, then fix the *class* (retrying is not a fix — it hides the defect, often a real production race):

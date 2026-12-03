@@ -41,11 +41,19 @@ adequate repairs; disclose consequential gaps in what you checked.
    fixtures and config. Use source-graph queries where available, then targeted reads.
 2. Trace success and failure paths beyond the diff. Confirm new preconditions are enforced
    and changed defaults, signatures or formats reach every consumer.
-3. Establish expected load from repository/deployment evidence. Check concurrency and resource
+3. For changed logic in a logic-risk area (parsing, serialization and formats; state machines
+   and lifecycle transitions; trust, permission and authorization decisions; check-then-use;
+   numeric width, boundary and unit rules; concurrency, retry and partial failure; a rule
+   applied to a sibling case), name the invariants it must keep, a supplied `INVARIANTS:` line
+   first. Check each against the code as a short proof. A step the code cannot discharge is a
+   finding candidate whose scenario names the concrete input or state.
+4. Establish expected load from repository/deployment evidence. Check concurrency and resource
    growth against it; state assumptions that affect a finding.
-4. Apply the four lenses below, including missing tests and error handling.
-5. Reconfirm each finding: the caller exists, the input/state is possible, and the cited code
-   produces the consequence. Include a concrete scenario or violated requirement and a repair.
+5. Apply the four lenses below, including missing tests and error handling.
+6. Reconfirm each finding: the caller exists, the input/state is possible, and the cited code
+   produces the consequence. Search for an existing guard or test that already handles the
+   case; report one finding per root cause. Include a concrete scenario or violated requirement
+   and a repair.
 
 For a requested repository audit, map entry points and data flows first, then inspect the
 highest-risk paths deeply. Report unexamined areas; do not page every file.
@@ -53,7 +61,9 @@ highest-risk paths deeply. Report unexamined areas; do not page every file.
 ## Four lenses
 
 - **Correctness:** boundary values, parsing, cleanup on early returns, idempotency, retry safety,
-  races, lock ordering and compatibility. Follow errors through callers.
+  races, lock ordering and compatibility. Check-then-use: a check on one copy of a resource and a
+  use of another. A rule written for one case and applied to a sibling case. Follow errors through
+  callers.
 - **Security:** validation at trust boundaries, authorization, injection, secret exposure and
   data-loss prevention. Preserve these and accessibility when simplifying. For substantive
   auth/crypto/payment or trust-boundary changes, use `loom-security-audit` or `loom-threat-model`
@@ -64,6 +74,14 @@ highest-risk paths deeply. Report unexamined areas; do not page every file.
   project facility, then standard/platform facilities or installed dependencies. Name the reuse
   target and verify its contract. Search callers, config and dynamic references before declaring
   code unused. Preserve project boundaries; avoid abstraction for hypothetical consumers.
+
+## Probing
+
+When you can execute code (this skill's `allowed-tools` include Bash; the `loom-code-reviewer`
+agent has no Bash), turn each undischarged proof step into a concrete probe in a scratch
+directory outside the tree (`${TMPDIR:-/tmp}/loom-probe/`), run it, and report observed vs
+expected. Inside a loom stage this is the `loom-logic-prober`'s job: the reviewer runs no probe
+and reads its `## Probe Report`.
 
 ## Frontend changes
 
@@ -93,6 +111,10 @@ which runs through `loom check <stage-id>`.
   isolated unit test does not prove registration, mounting, dispatch or execution.
 - **Dependencies:** confirm required packages/data/services exist; a manifest or config entry
   alone does not establish availability.
+- **Probe report:** when the change touches a logic-risk area or the stage description carries an
+  `INVARIANTS:` line, the `loom-logic-prober` runs once, before the first review round. A confirmed
+  probe in its `## Probe Report` is a finding unless reading the code refutes it; a refuted one is
+  a suggestion that cites the refuting `file:line`. Unconfirmed entries are judged by reading.
 - **Review protocol:** the `loom-code-reviewer` agent's `loom-review` schema governs stage
   output. Every recorded finding blocks completion regardless of severity; suggestions do not.
   Classify taste or unproven concerns as suggestions, and account for all open finding IDs.

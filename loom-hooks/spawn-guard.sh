@@ -117,7 +117,7 @@ if loom_native_lane_spawn "$AGENT_TYPE_REQ" "$GATE_PASSED"; then exit 2; fi # he
 # --- 2. DENY: UNTYPED SPAWN --------------------------------------------------
 # ENFORCEMENT GATE passes: deny; else warn, and with no model requested rewrite to sonnet.
 # With an explicit `model` nothing is inherited; the message says so.
-TYPED_AGENTS='loom-software-engineer (sonnet, default) / loom-senior-software-engineer (opus) / loom-software-developer (haiku) / loom-code-reviewer / loom-advisor (fable, read-only) / loom-codex-forwarder / Explore'
+TYPED_AGENTS='loom-software-engineer (sonnet, default) / loom-senior-software-engineer (opus) / loom-software-developer (haiku) / loom-code-reviewer / loom-logic-prober (opus, scratch probes) / loom-advisor (fable, read-only) / loom-codex-forwarder / Explore'
 if [[ -z "$MODEL_REQ" ]]; then
 	UNTYPED_MSG="Untyped spawn inherits the model of the spawning session. Use ${TYPED_AGENTS}. Pass \`model\` only to escalate, and record why."
 else

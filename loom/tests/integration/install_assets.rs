@@ -59,6 +59,7 @@ fn assert_claude_tree(claude_dir: &Path) {
     for path in [
         claude_dir.join("CLAUDE.md"),
         claude_dir.join("agents/loom-code-reviewer.md"),
+        claude_dir.join("agents/loom-logic-prober.md"),
         claude_dir.join("hooks/loom/post-tool-use.sh"),
     ] {
         assert!(

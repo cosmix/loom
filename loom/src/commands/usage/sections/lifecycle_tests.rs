@@ -129,6 +129,16 @@ fn read_only_subagents_are_skipped_and_never_ending_ones_counted() {
 }
 
 #[test]
+fn a_logic_prober_is_skipped_as_read_only() {
+    let mut prober = subagent("none", 0);
+    prober.agent_type = Some("loom-logic-prober".to_owned());
+    prober.entries = vec![tool_request("Read", 10)];
+    let orientation = lifecycle_orientation::build(&[prober]);
+    assert_eq!(orientation.skipped_read_only, 1);
+    assert_eq!(orientation.subagent.without_end, 0);
+}
+
+#[test]
 fn main_orientation_alone_counts_as_lifecycle_data() {
     let mut main = subagent("none", 0);
     main.scope = Scope::Main;
