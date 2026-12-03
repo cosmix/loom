@@ -121,6 +121,7 @@ impl Fixture {
             kind,
             loom_bin: &self.loom_bin,
             home: &self.home,
+            sandbox: true,
         }
     }
 

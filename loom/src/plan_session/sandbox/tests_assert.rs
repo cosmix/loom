@@ -86,9 +86,9 @@ fn extra_pre_tool_use_hook_is_refused() {
 
 fn refused_after(pointer: &str, mutate: impl FnOnce(&mut Value)) {
     let mut settings = Fixture::new().build(&SessionKind::Authoring, &[]).unwrap();
-    assert_planning_settings(&settings).unwrap();
+    assert_planning_settings(&settings, true).unwrap();
     mutate(&mut settings);
-    let error = assert_planning_settings(&settings)
+    let error = assert_planning_settings(&settings, true)
         .expect_err(pointer)
         .to_string();
     assert!(error.contains(pointer), "{pointer} not named in {error}");

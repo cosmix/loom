@@ -19,6 +19,8 @@ mod tests;
 #[cfg(test)]
 mod tests_assert;
 #[cfg(test)]
+mod tests_disabled;
+#[cfg(test)]
 mod tests_features;
 #[cfg(test)]
 mod tests_kinds;
@@ -73,6 +75,9 @@ pub struct SandboxInputs<'a> {
     pub loom_bin: &'a Path,
     /// The user's home, absolute.
     pub home: &'a Path,
+    /// `plan.sandbox`: whether layer 1, Claude Code's OS sandbox, is on. Off drops only that
+    /// layer; the permission rules and the guard hook stay.
+    pub sandbox: bool,
 }
 
 /// One hook registration beside the guard's `PreToolUse`.
@@ -137,27 +142,10 @@ pub fn build_settings(
         scope: scope::load(inputs.session_dir)?,
         done: inputs.session_dir.done(),
     };
-    let (deny_write, allow_write) = filesystem::write_lists(&build)?;
-    let reads = read_denies(inputs.home, inputs.project_root, &inputs.runtime.dir)?;
-    let mut allow_read = reads.carve_outs;
+    let sandbox = sandbox_layer(&build)?;
     let pressure = matches!(build.target, Target::Pressure { .. });
-    if pressure {
-        allow_read.push(filesystem::text(&build.done)?);
-    }
     let mut settings = json!({
-        "sandbox": {
-            "enabled": true,
-            "failIfUnavailable": true,
-            "autoAllowBashIfSandboxed": false,
-            "allowUnsandboxedCommands": false,
-            "network": { "strictAllowlist": true },
-            "filesystem": {
-                "denyWrite": deny_write,
-                "allowWrite": allow_write,
-                "denyRead": reads.denied,
-                "allowRead": allow_read,
-            },
-        },
+        "sandbox": sandbox,
         "permissions": permissions::permissions(&build)?,
         "worktree": { "bgIsolation": "none" },
         "hooks": permissions::hooks(&build, extra_hooks)?,
@@ -170,6 +158,34 @@ pub fn build_settings(
         settings["teammateMode"] = json!("in-process");
     }
     Ok(settings)
+}
+
+/// Layer 1, the `sandbox` object: the full OS-sandbox block, or `{"enabled": false}` alone when
+/// `plan.sandbox` is off (the filesystem and network blocks would be dead config).
+fn sandbox_layer(build: &Build<'_>) -> Result<Value> {
+    let inputs = build.inputs;
+    if !inputs.sandbox {
+        return Ok(json!({ "enabled": false }));
+    }
+    let (deny_write, allow_write) = filesystem::write_lists(build)?;
+    let reads = read_denies(inputs.home, inputs.project_root, &inputs.runtime.dir)?;
+    let mut allow_read = reads.carve_outs;
+    if matches!(build.target, Target::Pressure { .. }) {
+        allow_read.push(filesystem::text(&build.done)?);
+    }
+    Ok(json!({
+        "enabled": true,
+        "failIfUnavailable": true,
+        "autoAllowBashIfSandboxed": false,
+        "allowUnsandboxedCommands": false,
+        "network": { "strictAllowlist": true },
+        "filesystem": {
+            "denyWrite": deny_write,
+            "allowWrite": allow_write,
+            "denyRead": reads.denied,
+            "allowRead": allow_read,
+        },
+    }))
 }
 
 /// Create the runtime directory and its grants: `drafts/`, `claims/` and `attachments/` (0700)
@@ -222,7 +238,7 @@ pub fn write_session_sandbox(
     }
     let locked = LockedSet::scan(inputs.project_root)?;
     let settings = build_settings(inputs, &locked, extra_hooks)?;
-    assert::assert_planning_settings_for(&settings, inputs.kind)?;
+    assert::assert_planning_settings_for(&settings, inputs.kind, inputs.sandbox)?;
     // GuardPolicy (`plan_session::guard`), written from its exact fields so this module does not
     // depend on the guard; `build_settings` refused every non-UTF-8 path above.
     let guard = json!({

@@ -344,6 +344,7 @@ fn value_of_has_an_arm_for_every_registered_key() {
             "plan.spec_authoring_effort" => assert_eq!(value, "medium"),
             "plan.plan_authoring_model" => assert_eq!(value, "opus"),
             "plan.plan_authoring_effort" => assert_eq!(value, "high"),
+            "plan.sandbox" => assert_eq!(value, "true"),
             "pressure.claude_model" => assert_eq!(value, "opus"),
             "pressure.claude_effort" => assert_eq!(value, "xhigh"),
             "pressure.codex_model" => assert_eq!(value, "gpt-6.2-sol"),

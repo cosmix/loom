@@ -65,6 +65,7 @@ fn kickoff_settings() -> Value {
         kind: &SessionKind::Authoring,
         loom_bin: &loom_bin,
         home: &home,
+        sandbox: true,
     };
     let files = write_session_sandbox(&inputs, &[]).unwrap();
     serde_json::from_str(&fs::read_to_string(files.settings).unwrap()).unwrap()

@@ -78,7 +78,7 @@ fn bridge(fixture: &Fixture) -> Arc<Bridge> {
         tick: Duration::from_millis(200),
         fetch_policy: Default::default(),
     };
-    Bridge::new(config, Arc::new(TmuxHost), None)
+    Bridge::new(config, Arc::new(TmuxHost { sandbox: true }), None)
 }
 
 #[test]

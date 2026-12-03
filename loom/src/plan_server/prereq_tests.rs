@@ -1,6 +1,6 @@
 //! Tests for read-only prerequisites.
 
-use super::prereq::{collect_problems, ReadOnly};
+use super::prereq::{collect_problems, sandbox_problem, ReadOnly};
 use super::wire::server::{MissingPrereq, PrereqKind};
 use crate::claude::auth::AuthProbe;
 
@@ -73,4 +73,17 @@ fn auth_outcomes_control_login_problem() {
             fix: "Run claude auth login".into(),
         }
     );
+}
+
+#[test]
+fn a_disabled_sandbox_skips_the_prerequisite_probe() {
+    let probe = || Some("bwrap is missing".to_string());
+    assert_eq!(
+        sandbox_problem(true, probe),
+        Some("bwrap is missing".into())
+    );
+    assert_eq!(sandbox_problem(false, || unreachable!("probed")), None);
+    assert!(collect_problems(true, None, sandbox_problem(false, probe))
+        .iter()
+        .all(|problem| problem.what != PrereqKind::Sandbox));
 }

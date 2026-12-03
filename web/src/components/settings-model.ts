@@ -164,7 +164,7 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = {
 export const SECTION_CAPTIONS: Readonly<Record<string, string>> = {
   pressure: "who runs each step of loom pressure",
   models: "model and effort for each kind of session a stage runs",
-  plan: "model and effort for loom plan's sessions",
+  plan: "model, effort and OS sandbox for loom plan's sessions",
 };
 
 export const ROW_CAPTIONS: Readonly<Record<string, string>> = {

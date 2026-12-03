@@ -11,6 +11,17 @@ fn defaults_are_used_for_unset_plan_values() {
     assert_eq!(config.plan_summary_backend(), "claude");
     assert_eq!(config.plan_summary_codex_model(), "gpt-6.1-terra");
     assert_eq!(config.plan_summary_codex_effort(), "high");
+    assert!(config.plan_sandbox());
+}
+
+#[test]
+fn the_sandbox_switch_reads_the_plan_table() {
+    for (text, expected) in [("false", false), ("true", true)] {
+        let config = parse_document(&format!("[plan]\nsandbox = {text}\n")).unwrap();
+        assert_eq!(config.plan_sandbox(), expected);
+    }
+    let error = parse_document("[plan]\nsandbox = \"off\"\n").unwrap_err();
+    assert!(error.to_string().contains("plan.sandbox"), "{error}");
 }
 
 #[test]
@@ -46,6 +57,6 @@ fn plan_toml_lists_all_resolved_keys() {
     let rendered = UserConfig::default().plan_toml();
     assert_eq!(
         rendered,
-        "[plan]\ndocument_summary_model = \"haiku\"\ndocument_summary_effort = \"high\"\noverview_model = \"sonnet\"\noverview_effort = \"high\"\nsummary_backend = \"claude\"\nsummary_codex_model = \"gpt-6.1-terra\"\nsummary_codex_effort = \"high\"\nspec_authoring_model = \"opus\"\nspec_authoring_effort = \"medium\"\nplan_authoring_model = \"opus\"\nplan_authoring_effort = \"high\"\n"
+        "[plan]\ndocument_summary_model = \"haiku\"\ndocument_summary_effort = \"high\"\noverview_model = \"sonnet\"\noverview_effort = \"high\"\nsummary_backend = \"claude\"\nsummary_codex_model = \"gpt-6.1-terra\"\nsummary_codex_effort = \"high\"\nspec_authoring_model = \"opus\"\nspec_authoring_effort = \"medium\"\nplan_authoring_model = \"opus\"\nplan_authoring_effort = \"high\"\nsandbox = true\n"
     );
 }

@@ -9,22 +9,14 @@ pub struct ReadOnly {
 }
 
 impl ReadOnly {
-    pub fn detect() -> Self {
+    /// Probe the host. `sandbox` is `plan.sandbox`: with it off, bubblewrap and socat are not
+    /// needed, so their absence does not make the server read-only.
+    pub fn detect(sandbox: bool) -> Self {
         let tmux = which::which("tmux").is_ok();
         let claude = crate::claude::find_claude_path()
             .ok()
             .map(|path| stage_auth_status(&path));
-        #[cfg(target_os = "linux")]
-        let sandbox = {
-            let version = std::fs::read_to_string("/proc/version").ok();
-            crate::sandbox::prerequisites::sandbox_prerequisite_problem(
-                version.as_deref(),
-                which::which("bwrap").is_ok(),
-                which::which("socat").is_ok(),
-            )
-        };
-        #[cfg(not(target_os = "linux"))]
-        let sandbox = None;
+        let sandbox = sandbox_problem(sandbox, host_sandbox_problem);
         Self::from_problems(collect_problems(tmux, claude, sandbox))
     }
 
@@ -39,6 +31,33 @@ impl ReadOnly {
     pub fn problems(&self) -> &[MissingPrereq] {
         &self.problems
     }
+}
+
+/// The sandbox prerequisite problem `probe` finds; none when the sandbox is off.
+pub(super) fn sandbox_problem(
+    enabled: bool,
+    probe: impl FnOnce() -> Option<String>,
+) -> Option<String> {
+    if enabled {
+        probe()
+    } else {
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn host_sandbox_problem() -> Option<String> {
+    let version = std::fs::read_to_string("/proc/version").ok();
+    crate::sandbox::prerequisites::sandbox_prerequisite_problem(
+        version.as_deref(),
+        which::which("bwrap").is_ok(),
+        which::which("socat").is_ok(),
+    )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn host_sandbox_problem() -> Option<String> {
+    None
 }
 
 fn problem(what: PrereqKind, message: impl Into<String>, fix: &str) -> MissingPrereq {

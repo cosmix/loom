@@ -122,7 +122,7 @@ Claude Code `/fast`; it is not a model id and never belongs in `CODEX_MODELS`.
 
 ## `[plan]` Keys and Defaults
 
-Eleven string keys pick the model, reasoning effort and backend of planning sessions. Summary keys (`planning/summary/config.rs`,
+Eleven string keys pick the model, reasoning effort and backend of planning sessions, and one bool key, `plan.sandbox` (default `true`), switches their OS sandbox ([Planning Session Sandbox](../architecture/planning-session-sandbox.md#the-plansandbox-switch)). Summary keys (`planning/summary/config.rs`,
 `SummaryModels::resolve`; defaults `DEFAULT_PLAN_*` in `user_config/plan.rs`): `plan.document_summary_model` haiku and
 `plan.document_summary_effort` high for a document summary; `plan.overview_model` sonnet (`DEFAULT_PLAN_OVERVIEW_MODEL`, `user_config/plan.rs`) and `plan.overview_effort` high for an
 overview and the summary session that rebuilds them. `plan.summary_backend` (`claude` default, or `codex`) picks the agent that
@@ -138,7 +138,7 @@ tier is the `[planning]` table of `.loom/work/config.toml` (`fs/work_dir/config_
 `deny_unknown_fields`). The tables differ because the project `[plan]` table already holds the run identity (`plan_id`,
 `source_path`, ...), so the keys sit in `[planning]` there. A project table holding one unknown or malformed key is dropped whole
 without a log line, so every project override reverts to the user tier; this mirrors `read_pressure_config`. The README
-configuration table lists every row, and the web Settings dialog pairs the keys into six `plan` rows (`web/src/components/settings-model.ts`,
+configuration table lists every row, and the web Settings dialog shows the keys as seven `plan` rows, six model/effort pairs plus `plan.sandbox` (`web/src/components/settings-model.ts`,
 pinned by `settings-model.test.ts`; the Codex pair is `plan.summary_codex`). The server resolves the keys once at start (see
 [follow-ups](../concerns/planner-follow-ups-followups.md#planning-guidance-follow-ups)). The allowed backends are one constant, `SUMMARY_BACKENDS` (`user_config/plan.rs`), shared by the key list, the user tier and the project tier.
 

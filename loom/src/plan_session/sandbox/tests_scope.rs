@@ -28,6 +28,7 @@ fn build(f: &Fixture, dir: &SessionDir) -> Result<Value> {
         kind: &SessionKind::Authoring,
         loom_bin: Path::new("/usr/bin/loom"),
         home: &f.home,
+        sandbox: true,
     };
     build_settings(&inputs, &LockedSet::scan(&f.root)?, &[])
 }
@@ -48,7 +49,7 @@ fn team_scope_keeps_peer_tools_in_process() -> Result<()> {
     assert!(!deny.contains(&json!("SendMessage")));
     assert!(!deny.contains(&json!("ListAgents")));
     assert_eq!(settings["teammateMode"], json!("in-process"));
-    assert_planning_settings(&settings)?;
+    assert_planning_settings(&settings, true)?;
     Ok(())
 }
 
@@ -76,7 +77,7 @@ fn open_and_kickoff_scopes_keep_the_same_other_permissions() -> Result<()> {
         assert!(deny.contains(&json!("SendMessage")));
         assert!(deny.contains(&json!("ListAgents")));
         assert_eq!(settings.get("teammateMode"), None);
-        assert_planning_settings(settings)?;
+        assert_planning_settings(settings, true)?;
     }
     let mut open_allow = open["permissions"]["allow"].as_array().unwrap().clone();
     open_allow
@@ -188,7 +189,7 @@ fn missing_peer_denies_require_in_process_teammates() -> Result<()> {
         if let Some(mode) = mode {
             object.insert("teammateMode".to_owned(), mode);
         }
-        let error = assert_planning_settings(&settings).unwrap_err();
+        let error = assert_planning_settings(&settings, true).unwrap_err();
         assert!(error
             .to_string()
             .contains("/permissions/deny lacks SendMessage"));
@@ -209,7 +210,7 @@ fn team_scope_still_requires_other_tool_denies() -> Result<()> {
             .as_array_mut()
             .unwrap()
             .retain(|rule| rule != tool);
-        let error = assert_planning_settings(&settings).unwrap_err();
+        let error = assert_planning_settings(&settings, true).unwrap_err();
         assert!(error
             .to_string()
             .contains(&format!("/permissions/deny lacks {tool}")));

@@ -44,6 +44,7 @@ impl Fixture {
                 kind: &kind,
                 loom_bin: Path::new("/opt/loom"),
                 home: &home,
+                sandbox: true,
             },
             &[],
         )?;

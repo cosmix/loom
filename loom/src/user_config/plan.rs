@@ -21,6 +21,8 @@ pub const DEFAULT_PLAN_SUMMARY_BACKEND: &str = "claude";
 pub const DEFAULT_PLAN_SUMMARY_CODEX_MODEL: &str = "gpt-6.1-terra";
 /// Default Codex reasoning effort for document summaries and overviews.
 pub const DEFAULT_PLAN_SUMMARY_CODEX_EFFORT: &str = "high";
+/// Whether planning sessions run under Claude Code's OS sandbox.
+pub const DEFAULT_PLAN_SANDBOX: bool = true;
 
 /// Values explicitly set in the user-tier `[plan]` section.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -36,6 +38,7 @@ pub(super) struct PlanSection {
     pub(super) spec_authoring_effort: Option<String>,
     pub(super) plan_authoring_model: Option<String>,
     pub(super) plan_authoring_effort: Option<String>,
+    sandbox: Option<bool>,
 }
 
 impl PlanSection {
@@ -70,6 +73,7 @@ impl PlanSection {
             spec_authoring_effort: parse::get_enum(doc, "plan", "spec_authoring_effort", efforts)?,
             plan_authoring_model: parse::get_enum(doc, "plan", "plan_authoring_model", models)?,
             plan_authoring_effort: parse::get_enum(doc, "plan", "plan_authoring_effort", efforts)?,
+            sandbox: parse::get_bool(doc, "plan", "sandbox")?,
         })
     }
 }
@@ -131,61 +135,75 @@ impl UserConfig {
             .unwrap_or(DEFAULT_PLAN_SUMMARY_CODEX_EFFORT)
     }
 
+    /// Whether planning sessions run under the OS sandbox.
+    pub fn plan_sandbox(&self) -> bool {
+        self.plan.sandbox.unwrap_or(DEFAULT_PLAN_SANDBOX)
+    }
+
     /// Return the resolved value and origin for a `plan.*` key.
     pub(super) fn plan_value_of(&self, spec: &KeySpec) -> Option<(ConfigValue, Origin)> {
         Some(match spec.name {
-            "plan.document_summary_model" => (
-                ConfigValue::Text(self.plan_document_summary_model().to_string()),
-                self.origin_of(self.plan.document_summary_model.as_ref()),
+            "plan.document_summary_model" => self.plan_text(
+                self.plan_document_summary_model(),
+                &self.plan.document_summary_model,
             ),
-            "plan.document_summary_effort" => (
-                ConfigValue::Text(self.plan_document_summary_effort().to_string()),
-                self.origin_of(self.plan.document_summary_effort.as_ref()),
+            "plan.document_summary_effort" => self.plan_text(
+                self.plan_document_summary_effort(),
+                &self.plan.document_summary_effort,
             ),
-            "plan.overview_model" => (
-                ConfigValue::Text(self.plan_overview_model().to_string()),
-                self.origin_of(self.plan.overview_model.as_ref()),
+            "plan.overview_model" => {
+                self.plan_text(self.plan_overview_model(), &self.plan.overview_model)
+            }
+            "plan.overview_effort" => {
+                self.plan_text(self.plan_overview_effort(), &self.plan.overview_effort)
+            }
+            "plan.summary_backend" => {
+                self.plan_text(self.plan_summary_backend(), &self.plan.summary_backend)
+            }
+            "plan.summary_codex_model" => self.plan_text(
+                self.plan_summary_codex_model(),
+                &self.plan.summary_codex_model,
             ),
-            "plan.overview_effort" => (
-                ConfigValue::Text(self.plan_overview_effort().to_string()),
-                self.origin_of(self.plan.overview_effort.as_ref()),
+            "plan.summary_codex_effort" => self.plan_text(
+                self.plan_summary_codex_effort(),
+                &self.plan.summary_codex_effort,
             ),
-            "plan.summary_backend" => (
-                ConfigValue::Text(self.plan_summary_backend().to_string()),
-                self.origin_of(self.plan.summary_backend.as_ref()),
+            "plan.spec_authoring_model" => self.plan_text(
+                self.plan_spec_authoring_model(),
+                &self.plan.spec_authoring_model,
             ),
-            "plan.summary_codex_model" => (
-                ConfigValue::Text(self.plan_summary_codex_model().to_string()),
-                self.origin_of(self.plan.summary_codex_model.as_ref()),
+            "plan.spec_authoring_effort" => self.plan_text(
+                self.plan_spec_authoring_effort(),
+                &self.plan.spec_authoring_effort,
             ),
-            "plan.summary_codex_effort" => (
-                ConfigValue::Text(self.plan_summary_codex_effort().to_string()),
-                self.origin_of(self.plan.summary_codex_effort.as_ref()),
+            "plan.plan_authoring_model" => self.plan_text(
+                self.plan_plan_authoring_model(),
+                &self.plan.plan_authoring_model,
             ),
-            "plan.spec_authoring_model" => (
-                ConfigValue::Text(self.plan_spec_authoring_model().to_string()),
-                self.origin_of(self.plan.spec_authoring_model.as_ref()),
+            "plan.plan_authoring_effort" => self.plan_text(
+                self.plan_plan_authoring_effort(),
+                &self.plan.plan_authoring_effort,
             ),
-            "plan.spec_authoring_effort" => (
-                ConfigValue::Text(self.plan_spec_authoring_effort().to_string()),
-                self.origin_of(self.plan.spec_authoring_effort.as_ref()),
-            ),
-            "plan.plan_authoring_model" => (
-                ConfigValue::Text(self.plan_plan_authoring_model().to_string()),
-                self.origin_of(self.plan.plan_authoring_model.as_ref()),
-            ),
-            "plan.plan_authoring_effort" => (
-                ConfigValue::Text(self.plan_plan_authoring_effort().to_string()),
-                self.origin_of(self.plan.plan_authoring_effort.as_ref()),
+            "plan.sandbox" => (
+                ConfigValue::Bool(self.plan_sandbox()),
+                self.origin_of(self.plan.sandbox.as_ref()),
             ),
             _ => return None,
         })
     }
 
+    /// A text-valued `plan.*` key's value and origin.
+    fn plan_text<T>(&self, value: &str, set: &Option<T>) -> (ConfigValue, Origin) {
+        (
+            ConfigValue::Text(value.to_string()),
+            self.origin_of(set.as_ref()),
+        )
+    }
+
     /// Render the resolved `[plan]` section with a final newline.
     pub(super) fn plan_toml(&self) -> String {
         format!(
-            "[plan]\ndocument_summary_model = {}\ndocument_summary_effort = {}\noverview_model = {}\noverview_effort = {}\nsummary_backend = {}\nsummary_codex_model = {}\nsummary_codex_effort = {}\nspec_authoring_model = {}\nspec_authoring_effort = {}\nplan_authoring_model = {}\nplan_authoring_effort = {}\n",
+            "[plan]\ndocument_summary_model = {}\ndocument_summary_effort = {}\noverview_model = {}\noverview_effort = {}\nsummary_backend = {}\nsummary_codex_model = {}\nsummary_codex_effort = {}\nspec_authoring_model = {}\nspec_authoring_effort = {}\nplan_authoring_model = {}\nplan_authoring_effort = {}\nsandbox = {}\n",
             ConfigValue::Text(self.plan_document_summary_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.plan_document_summary_effort().to_string()).to_toml_literal(),
             ConfigValue::Text(self.plan_overview_model().to_string()).to_toml_literal(),
@@ -197,6 +215,7 @@ impl UserConfig {
             ConfigValue::Text(self.plan_spec_authoring_effort().to_string()).to_toml_literal(),
             ConfigValue::Text(self.plan_plan_authoring_model().to_string()).to_toml_literal(),
             ConfigValue::Text(self.plan_plan_authoring_effort().to_string()).to_toml_literal(),
+            ConfigValue::Bool(self.plan_sandbox()).to_toml_literal(),
         )
     }
 }

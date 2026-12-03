@@ -293,6 +293,13 @@ pub const KEYS: &[KeySpec] = &[
         help: "Reasoning effort a loom plan authoring session runs at for plan steps",
     },
     KeySpec {
+        name: "plan.sandbox",
+        section: "plan",
+        field: "sandbox",
+        kind: ValueKind::Bool,
+        help: "Run planning sessions (authoring chat, summaries, pressure) under Claude Code's OS sandbox; false lets their shell commands write anywhere you can and reach the network; read when the plan server starts",
+    },
+    KeySpec {
         name: "codex.backend",
         section: "codex",
         field: "backend",

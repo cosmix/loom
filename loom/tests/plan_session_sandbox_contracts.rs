@@ -171,7 +171,7 @@ fn pressure_settings_write_only_the_plan_its_bundle_omissions_and_marker() {
 fn assert_planning_settings_refuses_each_escape_hatch() {
     let f = Fixture::new();
     let good = f.settings(&SessionKind::Authoring);
-    assert_planning_settings(&good).expect("freshly built authoring settings pass");
+    assert_planning_settings(&good, true).expect("freshly built authoring settings pass");
     let cases = [
         ("/permissions/defaultMode", json!("bypassPermissions")),
         ("/permissions/defaultMode", json!("acceptEdits")),
@@ -182,7 +182,7 @@ fn assert_planning_settings_refuses_each_escape_hatch() {
     for (pointer, value) in cases {
         let mut settings = good.clone();
         set_pointer(&mut settings, pointer, value);
-        let refused = assert_planning_settings(&settings).is_err();
+        let refused = assert_planning_settings(&settings, true).is_err();
         assert!(refused, "{pointer} changed and the assert still passed");
     }
 }

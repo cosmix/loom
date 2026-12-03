@@ -125,7 +125,9 @@ impl ChatState {
 pub fn install(ctx: &Arc<PlanContext>) {
     install_with(
         ctx,
-        Arc::new(TmuxHost),
+        Arc::new(TmuxHost {
+            sandbox: crate::planning::sandbox_switch::load(ctx.root()),
+        }),
         super::guidance::provider(ctx),
         |_config| {
             #[cfg(not(test))]

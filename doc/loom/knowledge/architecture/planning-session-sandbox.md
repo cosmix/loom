@@ -14,11 +14,11 @@ The contract is `doc/product/feat-planner/section_12.md` ("Planning sessions"); 
 | File | Owns |
 | --- | --- |
 | `kind.rs` | `SessionKind` (`Authoring`, `Summary`, `Pressure { plan }`; `label`, `pressure_bundle`) and `SessionDir` (the per-session paths: `settings`, `guard`, `record`, `launch_script`, `brief`, `plugin`, `events`, `answers`, `done`, `marker`, `codex_log`) |
-| `sandbox/mod.rs` | `write_session_sandbox` (entry), `build_settings`, `ensure_runtime_grants`, `hook_command`, the `PreToolUse` matcher and timeout |
+| `sandbox/mod.rs` | `write_session_sandbox` (entry), `build_settings`, `sandbox_layer` (layer 1, gated by `SandboxInputs.sandbox`), `ensure_runtime_grants`, `hook_command`, the `PreToolUse` matcher and timeout |
 | `sandbox/filesystem.rs` | layer 1 `denyWrite`/`allowWrite` (`write_lists`, one function per kind), `OMISSIONS` |
 | `sandbox/permissions.rs` | layer 2 `permissions` and `hooks` per kind |
 | `sandbox/reads.rs` | `read_denies` -> `ReadDenies { denied, carve_outs }`, shared with the guard |
-| `sandbox/assert.rs` | `assert_planning_settings`: refuses a settings object that lost a switch, a deny or the guard hook |
+| `sandbox/assert.rs` | `assert_planning_settings(settings, sandbox)` and `_for(settings, kind, sandbox)`: refuse a settings object whose sandbox state differs from the configured one, or that lost a switch, a deny or the guard hook |
 | `guard/` | layer 3, `loom plan hook PreToolUse`: `mod.rs` (decide), `paths.rs` (read rules), `search.rs` (Grep/Glob) |
 | `hook_cli.rs` | `loom plan hook <event> --session-dir <dir>`: always exit 0, prints a deny line or nothing; `PreToolUse` is the guard, the ten spool events are in [Planning Session Bridge](planning-session-bridge.md) |
 
@@ -146,3 +146,15 @@ exists. Unit tests mutate the builder (hard-coded deny list, skipped `collapse`,
 summary built with authoring rules, guard returning `allow`, symlink check removed) and each goes red.
 
 Open items and accepted limits: [Planning Session Sandbox Limits](../concerns/planning-session-sandbox-limits.md).
+
+## The `plan.sandbox` switch
+
+`plan.sandbox` (bool, default `true`; user tier `[plan]` of `~/.loom/config.toml`, project tier `[planning]` of
+`.loom/work/config.toml`) is resolved by `planning/sandbox_switch.rs::load`, project over user over default. The plan
+server reads it at start twice: `plan_server/mod.rs::launch_command` passes it to `ReadOnly::detect`, which skips the
+bubblewrap/socat probe when off (`plan_server/prereq.rs::sandbox_problem`), and `plan_server/chat/mod.rs::install` builds
+`TmuxHost { sandbox }`, the one production host for authoring, summary and pressure sessions. `launch.rs` copies it into
+`SandboxInputs.sandbox`. Off makes `sandbox_layer` emit `{"enabled": false}` alone; layers 2 and 3 and the runtime grants
+are unchanged, so file tools stay confined while Bash and its children can write wherever the user can and reach the
+network. `TmuxHost` has no `Default`, so a defaulted `false` cannot drop the sandbox silently. A change takes effect on the
+next plan-server start.

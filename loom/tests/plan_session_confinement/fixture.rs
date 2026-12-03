@@ -126,6 +126,7 @@ fn write_settings(root: &Path, home: &Path, runtime: &RuntimePaths, session: &Se
         kind: &kind,
         loom_bin: Path::new(LOOM),
         home,
+        sandbox: true,
     };
     let files = write_session_sandbox(&inputs, &[]).expect("write the session sandbox");
     let text = fs::read_to_string(files.settings).unwrap();

@@ -79,6 +79,7 @@ impl Fixture {
             kind: &SessionKind::Authoring,
             loom_bin: Path::new("/opt/loom"),
             home: &self.home,
+            sandbox: true,
         }
     }
 
@@ -127,7 +128,7 @@ fn permission_mode_matches_each_session_kind() -> Result<()> {
             settings["permissions"]["defaultMode"],
             expected["permissions"]["defaultMode"]
         );
-        super::assert::assert_planning_settings_for(&settings, &kind)?;
+        super::assert::assert_planning_settings_for(&settings, &kind, true)?;
     }
     Ok(())
 }
@@ -143,7 +144,7 @@ fn authoring_ask_rules_match_each_scope() -> Result<()> {
             settings["permissions"]["ask"], expected_ask,
             "{session_scope:?}"
         );
-        super::assert::assert_planning_settings_for(&settings, &SessionKind::Authoring)?;
+        super::assert::assert_planning_settings_for(&settings, &SessionKind::Authoring, true)?;
     }
     Ok(())
 }

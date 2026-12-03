@@ -37,7 +37,7 @@ impl Rig {
     /// A facade over a temp runtime directory; `env_bridge` lets its tick see the bridge, which
     /// knows no session.
     pub(super) fn new(env_bridge: bool) -> Rig {
-        Rig::with_host(Arc::new(TmuxHost), env_bridge)
+        Rig::with_host(Arc::new(TmuxHost { sandbox: true }), env_bridge)
     }
 
     /// [`Rig::new`] over `host`, the program the bridge launches sessions with.

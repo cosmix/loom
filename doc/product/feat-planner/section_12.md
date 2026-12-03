@@ -543,7 +543,7 @@ orchestration-state reads, and plan-authored `sandbox:` config, which planning h
 | Reused as is                                                                 | Where                                     |
 | ---------------------------------------------------------------------------- | ----------------------------------------- |
 | `failIfUnavailable`, `allowUnsandboxedCommands: false`, `strictAllowlist`    | `sandbox/settings/policy.rs:64-120`       |
-| The refusals of bypass mode, a disabled sandbox, and the unsandboxed escape, asserted on every planning settings file | `sandbox/config.rs:159` |
+| The refusals of bypass mode, the unsandboxed escape and any sandbox state other than the configured `plan.sandbox`, asserted on every planning settings file | `sandbox/config.rs:159` |
 | Tool denies `LSP`, `RemoteTrigger`, `CronCreate`, `PushNotification`, `Workflow` | `SESSION_TOOL_DENIES`, `launch/session_settings/contents.rs:35` |
 | Credential read denies                                                       | `policy::mandatory_deny_read`             |
 | Daemon token read denies                                                     | `state_root::token_deny_paths`            |
@@ -617,6 +617,20 @@ would exit at startup. At start the server runs `sandbox_prerequisite_problem` o
 WSL (bubblewrap, socat, not WSL1); a problem puts the server in section 02's read-only mode,
 and the app and terminal name the missing piece, as for missing `tmux` or `claude`. macOS's
 sandbox is built in.
+
+`plan.sandbox` (default `true`; the `[plan]` table of `~/.loom/config.toml` and the `[planning]`
+table of `.loom/work/config.toml`, project over user) turns layer 1 off for every planning
+session: the authoring chat, summary runs and pressure runs. The settings then carry
+`"sandbox": {"enabled": false}` and no other sandbox key, since filesystem and network blocks
+would be dead config. Layer 2 (permission rules, `disableBypassPermissionsMode: "disable"`, the
+mode per kind) and layer 3 (the `PreToolUse` guard hook and `guard.json`) are unchanged, and the
+runtime grants are still created. The self-check takes the configured state: it requires
+`/sandbox/enabled` to equal it and refuses a settings object in the other state, with every
+permission and guard check still required. With the key off the server skips the
+`sandbox_prerequisite_problem` check, so a host without bubblewrap or socat is not read-only;
+the `tmux` and `claude` checks stay. The server reads the key once when it starts, so a change
+applies from the next start. Turning it off lets the session's shell commands write anywhere
+the user can and reach the network.
 
 ## Server-side checks
 

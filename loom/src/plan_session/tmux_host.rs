@@ -6,12 +6,15 @@ use crate::plan_session::{launch, tmux_io};
 use crate::process::{verify_process_identity, IdentityStatus, ProcessIdentity};
 
 /// Runs sessions in tmux.
-#[derive(Default, Clone, Copy, Debug)]
-pub struct TmuxHost;
+#[derive(Clone, Copy, Debug)]
+pub struct TmuxHost {
+    /// `plan.sandbox`, resolved once when the plan server started.
+    pub sandbox: bool,
+}
 
 impl SessionHost for TmuxHost {
     fn spawn(&self, spec: &LaunchSpec) -> anyhow::Result<Spawned> {
-        launch::launch(spec)
+        launch::launch(spec, self.sandbox)
     }
 
     fn deliver(&self, socket: &str, target: &str, text: &str) -> anyhow::Result<()> {

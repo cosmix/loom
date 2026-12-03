@@ -69,9 +69,9 @@ describe("sectionRows", () => {
     expect(models?.caption).toBe("model and effort for each kind of session a stage runs");
   });
 
-  it("pairs plan into six rows", () => {
+  it("pairs plan into seven rows", () => {
     const plan = sections[4];
-    expect(plan?.rows).toHaveLength(6);
+    expect(plan?.rows).toHaveLength(7);
     expect(plan?.rows.map((row) => rowLabel(row))).toEqual([
       "document_summary",
       "overview",
@@ -79,6 +79,7 @@ describe("sectionRows", () => {
       "summary_codex",
       "spec_authoring",
       "plan_authoring",
+      "sandbox",
     ]);
   });
 

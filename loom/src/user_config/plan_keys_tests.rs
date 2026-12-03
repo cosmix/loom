@@ -53,3 +53,27 @@ fn summary_keys_parse_valid_values_and_reject_unknown_variants() {
         assert!(err.contains("bogus"), "{err}");
     }
 }
+
+#[test]
+fn sandbox_key_resolves_default_and_set_values_with_their_origin() {
+    let key = spec("plan.sandbox").unwrap();
+    assert_eq!(key.kind, keys::ValueKind::Bool);
+    assert_eq!(
+        UserConfig::default().value_of(key),
+        (ConfigValue::Bool(true), Origin::Default)
+    );
+    let off = parse_document("[plan]\nsandbox = false\n").unwrap();
+    assert_eq!(off.value_of(key), (ConfigValue::Bool(false), Origin::Set));
+}
+
+#[test]
+fn sandbox_key_parses_booleans_and_rejects_other_text() {
+    let key = spec("plan.sandbox").unwrap();
+    assert_eq!(key.parse("false").unwrap(), ConfigValue::Bool(false));
+    assert_eq!(key.parse("true").unwrap(), ConfigValue::Bool(true));
+    let error = key.parse("bogus").unwrap_err().to_string();
+    assert!(
+        error.contains("plan.sandbox") && error.contains("bogus"),
+        "{error}"
+    );
+}

@@ -21,7 +21,7 @@ pub(super) struct Fixture {
     pub(super) root: PathBuf,
     pub(super) home: PathBuf,
     pub(super) runtime: RuntimePaths,
-    session: SessionDir,
+    pub(super) session: SessionDir,
 }
 
 impl Fixture {
@@ -72,15 +72,24 @@ impl Fixture {
     }
 
     pub(super) fn build(&self, kind: &SessionKind, hooks: &[HookSpec]) -> anyhow::Result<Value> {
-        let inputs = SandboxInputs {
+        build_settings(
+            &self.inputs(kind, true),
+            &LockedSet::scan(&self.root)?,
+            hooks,
+        )
+    }
+
+    /// The inputs of a session of `kind` with `plan.sandbox` set to `sandbox`.
+    pub(super) fn inputs<'a>(&'a self, kind: &'a SessionKind, sandbox: bool) -> SandboxInputs<'a> {
+        SandboxInputs {
             project_root: &self.root,
             runtime: &self.runtime,
             session_dir: &self.session,
             kind,
             loom_bin: Path::new("/usr/bin/loom"),
             home: &self.home,
-        };
-        build_settings(&inputs, &LockedSet::scan(&self.root)?, hooks)
+            sandbox,
+        }
     }
 
     fn paths(&self, relative: &[&str]) -> Vec<PathBuf> {
@@ -231,7 +240,7 @@ macro_rules! tool_denies_test {
             for tool in ["SendMessage", "ListAgents"] {
                 assert_eq!(deny.contains(&json!(tool)), $peers, "{tool}");
             }
-            assert_planning_settings(&settings).unwrap();
+            assert_planning_settings(&settings, true).unwrap();
         }
     };
 }

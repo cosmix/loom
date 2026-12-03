@@ -9,10 +9,10 @@ const fixture = configResponseSchema.parse(fixtureJson);
 it("the plan section rows carry a caption and pair model with effort", () => {
   const plan = sectionRows(fixture.entries).find((s) => s.section === "plan");
   expect(plan).toBeDefined();
-  expect(plan?.caption).toBe("model and effort for loom plan's sessions");
+  expect(plan?.caption).toBe("model, effort and OS sandbox for loom plan's sessions");
 
   const rows = plan?.rows ?? [];
-  expect(rows).toHaveLength(6);
+  expect(rows).toHaveLength(7);
   const pairs = rows.map((row) =>
     row.kind === "pair" ? [row.model.name, row.effort.name] : [row.kind, row.entry.name],
   );
@@ -23,6 +23,7 @@ it("the plan section rows carry a caption and pair model with effort", () => {
     ["plan.summary_codex_model", "plan.summary_codex_effort"],
     ["plan.spec_authoring_model", "plan.spec_authoring_effort"],
     ["plan.plan_authoring_model", "plan.plan_authoring_effort"],
+    ["single", "plan.sandbox"],
   ]);
   expect(rows.find((row) => row.kind === "pair" && row.label === "summary_codex")).toMatchObject({
     caption: "summaries and overviews, Codex",
@@ -36,6 +37,7 @@ it("the plan section rows carry a caption and pair model with effort", () => {
           "plan.summary_backend",
           "plan.summary_codex_model",
           "plan.summary_codex_effort",
+          "plan.sandbox",
         ].includes(entry.name),
       )
       .map((entry) => [entry.name, entry.default]),
@@ -45,5 +47,6 @@ it("the plan section rows carry a caption and pair model with effort", () => {
     ["plan.summary_backend", "claude"],
     ["plan.summary_codex_model", "gpt-6.1-terra"],
     ["plan.summary_codex_effort", "high"],
+    ["plan.sandbox", true],
   ]);
 });

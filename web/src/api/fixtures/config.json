@@ -744,6 +744,27 @@
       }
     },
     {
+      "name": "plan.sandbox",
+      "help": "Run planning sessions (authoring chat, summaries, pressure) under Claude Code's OS sandbox; false lets their shell commands write anywhere you can and reach the network; read when the plan server starts",
+      "kind": {
+        "type": "bool"
+      },
+      "scopes": ["user", "project"],
+      "default": true,
+      "user": {
+        "value": true,
+        "set": false
+      },
+      "project": {
+        "value": true,
+        "set": false
+      },
+      "effective": {
+        "value": true,
+        "source": "default"
+      }
+    },
+    {
       "name": "codex.backend",
       "help": "Codex worker lane for stage leads: native workers or legacy forwarders (default: native)",
       "kind": {

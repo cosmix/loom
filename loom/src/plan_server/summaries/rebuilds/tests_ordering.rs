@@ -142,7 +142,7 @@ fn a_stall_failing_the_running_ids_notifies_concept_mode() {
         no_seal_timeout: Duration::ZERO,
         ..SchedulerConfig::standard(None)
     };
-    let rig = Rig::build(Arc::new(TmuxHost), false, config, false);
+    let rig = Rig::build(Arc::new(TmuxHost { sandbox: true }), false, config, false);
     rig.report_missing();
     rig.sent.lock().unwrap().clear();
     rig.rebuilds.tick();

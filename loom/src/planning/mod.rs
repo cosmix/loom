@@ -33,6 +33,7 @@ pub mod problems;
 pub mod project;
 pub mod run_review;
 pub mod runtime;
+pub mod sandbox_switch;
 pub mod sections;
 pub mod slug;
 pub mod summary;

@@ -190,7 +190,7 @@ fn launch_sh_runs_claude_with_the_planning_flags_from_the_project_root() {
     ];
     for name in names {
         let f = fixture(name, RECORDING_CLAUDE);
-        let script = prepare(&f.spec).unwrap();
+        let script = prepare(&f.spec, true).unwrap();
         let syntax = Command::new("sh").arg("-n").arg(&script).status().unwrap();
         assert!(syntax.success(), "sh -n refused launch.sh for {name:?}");
         let (argv, env) = run_script(&f, &script);
@@ -221,7 +221,7 @@ fn launch_sh_runs_claude_with_the_planning_flags_from_the_project_root() {
 #[test]
 fn launch_sh_is_private_and_settings_register_the_spool_hooks() {
     let f = fixture("loom plan: hooks", RECORDING_CLAUDE);
-    let script = prepare(&f.spec).unwrap();
+    let script = prepare(&f.spec, true).unwrap();
     assert_eq!(script, f.spec.dir.launch_script());
     let mode = fs::metadata(&script).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o700, "launch.sh mode {mode:o}");
@@ -250,7 +250,7 @@ fn launch_sh_is_private_and_settings_register_the_spool_hooks() {
 #[test]
 fn prepare_trusts_the_project_root_in_the_session_home() {
     let f = fixture("loom plan: trust", RECORDING_CLAUDE);
-    prepare(&f.spec).unwrap();
+    prepare(&f.spec, true).unwrap();
 
     let state = fs::read_to_string(f.spec.home.join(".claude.json")).unwrap();
     let state: Value = serde_json::from_str(&state).unwrap();
@@ -264,7 +264,7 @@ fn prepare_fails_before_writing_anything_when_the_trust_entry_cannot_be_written(
     let f = fixture("loom plan: untrusted", RECORDING_CLAUDE);
     fs::write(f.spec.home.join(".claude.json"), "[]").unwrap();
 
-    let error = format!("{:#}", prepare(&f.spec).unwrap_err());
+    let error = format!("{:#}", prepare(&f.spec, true).unwrap_err());
     assert!(error.contains("trust dialog"), "{error}");
     assert!(
         !f.spec.dir.launch_script().exists(),
@@ -284,7 +284,7 @@ fn launch_starts_claude_in_its_own_server_and_identifies_it() {
     let f = fixture("loom plan: real tmux", &body);
     let _server = TmuxServerGuard::new(&f.spec.socket);
 
-    let spawned = launch(&f.spec).unwrap();
+    let spawned = launch(&f.spec, true).unwrap();
     assert_eq!(
         verify_process_identity(spawned.identity),
         IdentityStatus::VerifiedAlive
@@ -314,7 +314,8 @@ fn a_launch_whose_claude_exits_at_once_is_torn_down_and_reported() {
 
     // The pane's process is gone before `spawn_in_tmux`'s probe and option calls return, so
     // the identity read sees a dead pane (`remain-on-exit on`) or no start time.
-    let error = launch(&f.spec).expect_err("a claude that exits at once must fail the launch");
+    let error =
+        launch(&f.spec, true).expect_err("a claude that exits at once must fail the launch");
     let message = format!("{error:#}");
     assert!(
         message.contains("already exited") || message.contains("start time"),

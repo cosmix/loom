@@ -23,6 +23,7 @@ pub struct PlanConfig {
     spec_authoring_effort: Option<String>,
     plan_authoring_model: Option<String>,
     plan_authoring_effort: Option<String>,
+    sandbox: Option<bool>,
 }
 
 impl PlanConfig {
@@ -130,6 +131,11 @@ impl PlanConfig {
             "plan.plan_authoring_effort",
         )
     }
+
+    /// Return the project's planning-session sandbox switch when it sets one.
+    pub fn sandbox(&self) -> Option<bool> {
+        self.sandbox
+    }
 }
 
 /// Read `[planning]`, falling back to an empty config if it cannot be read.
@@ -182,6 +188,14 @@ mod authoring_tests {
         assert_eq!(config.summary_backend(), None);
         assert_eq!(config.summary_codex_model(), None);
         assert_eq!(config.summary_codex_effort(), None);
+    }
+
+    #[test]
+    fn sandbox_switch_is_read_from_the_planning_table() {
+        let off = PlanConfig::from_section_toml("sandbox = false").unwrap();
+        assert_eq!(off.sandbox(), Some(false));
+        assert_eq!(PlanConfig::from_section_toml("").unwrap().sandbox(), None);
+        assert!(PlanConfig::from_section_toml("sandbox = \"off\"").is_err());
     }
 
     #[test]

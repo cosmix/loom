@@ -247,11 +247,12 @@ fn launch_command(
     args: &PlanServeArgs,
     ownership: Arc<lock::Ownership>,
 ) -> Result<RunningServer> {
+    let sandbox = crate::planning::sandbox_switch::load(root);
     start_owned(Launch {
         root: root.to_path_buf(),
         host: args.host,
         port: args.port,
-        read_only: Box::new(ReadOnly::detect),
+        read_only: Box::new(move || ReadOnly::detect(sandbox)),
         install: Box::new(|ctx| {
             lifecycle::print_lines(startup::read_only_lines(ctx.read_only().problems()));
             routes::install_all(ctx);

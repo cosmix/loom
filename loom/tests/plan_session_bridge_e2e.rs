@@ -80,7 +80,7 @@ struct Running {
 
 impl Running {
     fn new(config: BridgeConfig) -> Running {
-        let bridge = Bridge::new(config, Arc::new(TmuxHost), None);
+        let bridge = Bridge::new(config, Arc::new(TmuxHost { sandbox: true }), None);
         let events: Arc<Mutex<Vec<BridgeEvent>>> = Arc::default();
         let deltas: Arc<Mutex<Vec<ChatDelta>>> = Arc::default();
         let (seen, published) = (events.clone(), deltas.clone());

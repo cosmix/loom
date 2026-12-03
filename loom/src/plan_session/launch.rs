@@ -22,8 +22,9 @@ const LAUNCH_SCRIPT_MODE: libc::mode_t = 0o700;
 /// Write the session's sandbox and `launch.sh`, start its tmux server and read the identity of
 /// the pane's process. A failure once the server may exist tears the server down first, so an
 /// error leaves nothing running (`SessionHost::spawn`) unless it is a [`TeardownFailed`].
-pub fn launch(spec: &LaunchSpec) -> Result<Spawned> {
-    let script = prepare(spec)?;
+/// `sandbox` is `plan.sandbox`, resolved when the plan server started.
+pub fn launch(spec: &LaunchSpec, sandbox: bool) -> Result<Spawned> {
+    let script = prepare(spec, sandbox)?;
     match start(spec, &script) {
         Ok(identity) => Ok(Spawned { identity }),
         Err(error) => Err(abandon(&spec.socket, error)),
@@ -32,7 +33,7 @@ pub fn launch(spec: &LaunchSpec) -> Result<Spawned> {
 
 /// The project root's trust entry in `<home>/.claude.json`, `settings.json` and `guard.json` with
 /// the spool hooks registered, then `launch.sh` (0700); returns the script's path.
-fn prepare(spec: &LaunchSpec) -> Result<PathBuf> {
+fn prepare(spec: &LaunchSpec, sandbox: bool) -> Result<PathBuf> {
     // Claude Code runs no hook, `SessionStart` included, while its folder-trust dialog is open,
     // and neither a `--settings` key nor a trusted parent directory skips it: only this entry
     // does. Without it the session never leaves Starting, so a failure here is a hard error.
@@ -50,6 +51,7 @@ fn prepare(spec: &LaunchSpec) -> Result<PathBuf> {
         kind: &spec.kind,
         loom_bin: &spec.loom_bin,
         home: &spec.home,
+        sandbox,
     };
     let files = write_session_sandbox(&inputs, &SPOOL_EVENTS)
         .context("cannot write the planning session's sandbox")?;

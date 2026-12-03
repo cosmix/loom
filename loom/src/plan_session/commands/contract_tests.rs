@@ -103,6 +103,7 @@ fn authoring_settings(base: &Path) -> Value {
         kind: &SessionKind::Authoring,
         loom_bin: Path::new("/usr/bin/loom"),
         home: &home,
+        sandbox: true,
     };
     build_settings(&inputs, &LockedSet::scan(&root).unwrap(), &[]).unwrap()
 }

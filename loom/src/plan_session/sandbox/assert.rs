@@ -23,23 +23,28 @@ const MODE_POINTER: &str = "/permissions/defaultMode";
 
 /// Refuse `settings` unless every planning invariant holds for a session of `kind`:
 /// `/permissions/defaultMode` equal to `permission_mode(kind)`, then the checks of
-/// [`assert_planning_settings`].
-pub fn assert_planning_settings_for(settings: &Value, kind: &SessionKind) -> Result<()> {
+/// [`assert_planning_settings`]. `sandbox` is the configured `plan.sandbox`.
+pub fn assert_planning_settings_for(
+    settings: &Value,
+    kind: &SessionKind,
+    sandbox: bool,
+) -> Result<()> {
     let wanted = permission_mode(kind);
     if settings.pointer(MODE_POINTER) != Some(&json!(wanted)) {
         bail!("planning settings: {MODE_POINTER} must be \"{wanted}\" for this session kind");
     }
-    check_shared(settings)
+    check_shared(settings, sandbox)
 }
 
 /// Refuse `settings` unless every planning invariant holds: a permission mode of `"auto"` or
 /// `"default"` (never `acceptEdits`, `bypassPermissions` or anything else; callers that know
-/// the session kind use `assert_planning_settings_for`), the bypass lock, the sandbox
-/// switches, no network escape, no `Write(` rule and no `Read(` deny, every required tool deny
+/// the session kind use `assert_planning_settings_for`), the bypass lock, the sandbox state
+/// `sandbox` names (`plan.sandbox`): with it on the sandbox switches and no network escape, with
+/// it off `/sandbox/enabled` equal to `false`, no `Write(` rule and no `Read(` deny, every required tool deny
 /// plus `AskUserQuestion`, no background worktree isolation, and the guard's `PreToolUse` hook.
 /// Peer-tool denies are optional for pressure sessions (inferred from their
 /// `Bash(touch <marker>)` allow) and sessions with `teammateMode` set to `"in-process"`.
-pub fn assert_planning_settings(settings: &Value) -> Result<()> {
+pub fn assert_planning_settings(settings: &Value, sandbox: bool) -> Result<()> {
     let mode = settings.pointer(MODE_POINTER).and_then(Value::as_str);
     if !matches!(mode, Some("auto" | "default")) {
         let found = settings
@@ -47,22 +52,35 @@ pub fn assert_planning_settings(settings: &Value) -> Result<()> {
             .map_or_else(|| "nothing".to_owned(), Value::to_string);
         bail!("planning settings: {MODE_POINTER} must be \"auto\" or \"default\", found {found}");
     }
-    check_shared(settings)
+    check_shared(settings, sandbox)
+}
+
+/// The sandbox pairs of the state `sandbox` names. Layer 1 off emits `enabled: false` alone;
+/// no other state is accepted, so a settings object never differs from the configured one.
+fn sandbox_pairs(sandbox: bool) -> Vec<(&'static str, Value)> {
+    if sandbox {
+        vec![
+            ("/sandbox/enabled", json!(true)),
+            ("/sandbox/failIfUnavailable", json!(true)),
+            ("/sandbox/allowUnsandboxedCommands", json!(false)),
+            ("/sandbox/autoAllowBashIfSandboxed", json!(false)),
+        ]
+    } else {
+        vec![("/sandbox/enabled", json!(false))]
+    }
 }
 
 /// Every invariant that does not depend on the permission mode.
-fn check_shared(settings: &Value) -> Result<()> {
+fn check_shared(settings: &Value, sandbox: bool) -> Result<()> {
     let expected = [
         (
             "/permissions/disableBypassPermissionsMode",
             json!("disable"),
         ),
-        ("/sandbox/enabled", json!(true)),
-        ("/sandbox/failIfUnavailable", json!(true)),
-        ("/sandbox/allowUnsandboxedCommands", json!(false)),
-        ("/sandbox/autoAllowBashIfSandboxed", json!(false)),
         ("/worktree/bgIsolation", json!("none")),
-    ];
+    ]
+    .into_iter()
+    .chain(sandbox_pairs(sandbox));
     for (pointer, wanted) in expected {
         let found = settings.pointer(pointer);
         if found != Some(&wanted) {
@@ -70,6 +88,15 @@ fn check_shared(settings: &Value) -> Result<()> {
             bail!("planning settings: {pointer} must be {wanted}, found {found}");
         }
     }
+    if sandbox {
+        check_network(settings)?;
+    }
+    check_rules(settings)?;
+    check_guard_hook(settings)
+}
+
+/// No `sandbox.network` key that opens a way out of the sandbox.
+fn check_network(settings: &Value) -> Result<()> {
     for key in NETWORK_ESCAPES {
         if settings
             .pointer(&format!("/sandbox/network/{key}"))
@@ -78,8 +105,7 @@ fn check_shared(settings: &Value) -> Result<()> {
             bail!("planning settings: /sandbox/network/{key} must be absent");
         }
     }
-    check_rules(settings)?;
-    check_guard_hook(settings)
+    Ok(())
 }
 
 /// No `Write(` rule anywhere, no `Read(` deny, and every required deny present. Peer-tool
@@ -186,7 +212,7 @@ mod tests {
 
     /// `settings` must be refused with a message naming `key`.
     fn refused(settings: &Value, key: &str) {
-        let error = assert_planning_settings(settings)
+        let error = assert_planning_settings(settings, true)
             .expect_err(key)
             .to_string();
         assert!(error.contains(key), "{key} not named in: {error}");
@@ -194,7 +220,7 @@ mod tests {
 
     #[test]
     fn good_settings_pass() {
-        assert_planning_settings(&good()).unwrap();
+        assert_planning_settings(&good(), true).unwrap();
     }
 
     #[test]
@@ -228,14 +254,14 @@ mod tests {
         for (kind, right, wrong) in cases {
             let mut settings = good();
             set(&mut settings, "/permissions/defaultMode", json!(right));
-            assert_planning_settings_for(&settings, &kind).unwrap();
-            assert_planning_settings(&settings).unwrap();
+            assert_planning_settings_for(&settings, &kind, true).unwrap();
+            assert_planning_settings(&settings, true).unwrap();
             set(&mut settings, "/permissions/defaultMode", json!(wrong));
-            let error = assert_planning_settings_for(&settings, &kind)
+            let error = assert_planning_settings_for(&settings, &kind, true)
                 .expect_err("wrong mode for the kind")
                 .to_string();
             assert!(error.contains("/permissions/defaultMode"), "{error}");
-            assert_planning_settings(&settings).unwrap();
+            assert_planning_settings(&settings, true).unwrap();
         }
     }
 
@@ -246,7 +272,7 @@ mod tests {
             set(&mut settings, "/permissions/defaultMode", json!(mode));
             refused(&settings, "/permissions/defaultMode");
             let kind = SessionKind::Authoring;
-            assert!(assert_planning_settings_for(&settings, &kind).is_err());
+            assert!(assert_planning_settings_for(&settings, &kind, true).is_err());
         }
     }
 
@@ -300,7 +326,7 @@ mod tests {
         allow.push(json!("Bash(touch /s/done/complete)"));
         deny_without(&mut settings, "SendMessage");
         deny_without(&mut settings, "ListAgents");
-        assert_planning_settings(&settings).unwrap();
+        assert_planning_settings(&settings, true).unwrap();
         deny_without(&mut settings, "Workflow");
         refused(&settings, "Workflow");
     }
