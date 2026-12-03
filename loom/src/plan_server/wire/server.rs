@@ -1,7 +1,8 @@
-//! Wire types for server status, sharing and command refusals.
+//! Wire types for server status and command refusals.
 
 use serde::{Deserialize, Serialize};
 
+use super::hosted::PersonView;
 use crate::plan_server::ids::PublicId;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,7 +14,25 @@ pub struct ServerInfo {
     pub remote: bool,
     pub read_only: Vec<MissingPrereq>,
     pub stopping: bool,
+    #[serde(default = "summaries_auto_default")]
+    pub summaries_auto: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosted: Option<HostedView>,
     pub you: You,
+}
+
+fn summaries_auto_default() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostedView {
+    pub open: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_out_url: Option<String>,
+    pub may_create: bool,
+    pub needs_nickname: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,20 +57,8 @@ pub enum PrereqKind {
 pub struct You {
     pub public_id: PublicId,
     pub name: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ShareLink {
-    pub url: String,
-    pub bind: BindKind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BindKind {
-    Loopback,
-    Remote,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<PersonView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,15 +82,24 @@ mod tests {
 
     #[test]
     fn server_info_fixture_matches_serde_output() {
+        let fixture = include_str!("../../../../web/src/plan/api/fixtures/server-info.json");
+        let mut expected: Value = serde_json::from_str(fixture).unwrap();
+        expected["summaries_auto"] = json!(true);
+        let info: ServerInfo = serde_json::from_str(fixture).unwrap();
+        assert_eq!(serde_json::to_value(info).unwrap(), expected);
+    }
+
+    #[test]
+    fn test_round_trip_hosted_server_info() {
         assert_fixture::<ServerInfo>(include_str!(
-            "../../../../web/src/plan/api/fixtures/server-info.json"
+            "../../../../web/src/plan/api/fixtures/server-info-hosted.json"
         ));
     }
 
     #[test]
-    fn share_fixture_matches_serde_output() {
-        assert_fixture::<ShareLink>(include_str!(
-            "../../../../web/src/plan/api/fixtures/share.json"
+    fn test_round_trip_hosted_you() {
+        assert_fixture::<You>(include_str!(
+            "../../../../web/src/plan/api/fixtures/you-hosted.json"
         ));
     }
 
@@ -104,14 +120,6 @@ mod tests {
         ] {
             assert_eq!(serde_json::to_value(kind).unwrap(), json!(value));
         }
-        assert_eq!(
-            serde_json::to_value(BindKind::Loopback).unwrap(),
-            json!("loopback")
-        );
-        assert_eq!(
-            serde_json::to_value(BindKind::Remote).unwrap(),
-            json!("remote")
-        );
     }
 
     #[test]
@@ -126,9 +134,22 @@ mod tests {
             "command": "save", "reason": "denied", "unexpected": true
         }))
         .is_err());
-        assert!(serde_json::from_value::<ShareLink>(json!({
-            "url": "http://localhost", "bind": "loopback", "unexpected": true
-        }))
-        .is_err());
+    }
+
+    #[test]
+    fn test_reject_unknown_fields_in_hosted_views() {
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../../web/src/plan/api/fixtures/server-info-hosted.json"
+        ))
+        .unwrap();
+        value["hosted"]["unexpected"] = json!(true);
+        assert!(serde_json::from_value::<ServerInfo>(value).is_err());
+
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../../web/src/plan/api/fixtures/you-hosted.json"
+        ))
+        .unwrap();
+        value["person"]["unexpected"] = json!(true);
+        assert!(serde_json::from_value::<You>(value).is_err());
     }
 }

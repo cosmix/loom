@@ -22,12 +22,47 @@ pub struct PlanServeArgs {
 
     /// Address to bind: an IPv4/IPv6 literal or `localhost`. Binding off loopback serves
     /// plain HTTP and prints a warning
-    #[arg(long, value_parser = parse_web_host, default_value = "127.0.0.1")]
-    pub host: IpAddr,
+    #[arg(long, value_parser = parse_web_host)]
+    pub host: Option<IpAddr>,
 
     /// Print the URL without opening a browser
     #[arg(long)]
     pub no_open: bool,
+
+    /// Serve a hosted planner
+    #[arg(long)]
+    pub hosted: bool,
+
+    /// Public URL people use to reach the planner
+    #[arg(long, value_name = "URL", requires = "hosted")]
+    pub public_url: Option<String>,
+
+    /// Sign-in provider
+    #[arg(
+        long,
+        value_name = "KIND",
+        requires = "hosted",
+        value_parser = [
+            "pomerium",
+            "entra-app-proxy",
+            "authelia",
+            "traefik-forward-auth",
+            "oauth2-proxy",
+        ],
+    )]
+    pub provider: Option<String>,
+
+    /// Trust identity headers from this IP address or CIDR range (repeatable)
+    #[arg(
+        long = "trusted-proxy",
+        value_name = "ADDR-OR-RANGE",
+        requires = "hosted"
+    )]
+    pub trusted_proxy: Vec<String>,
+
+    /// URL to open when a person signs out
+    #[arg(long, value_name = "URL", requires = "hosted")]
+    pub sign_out_url: Option<String>,
 }
 
 #[derive(Subcommand)]

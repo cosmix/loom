@@ -7,6 +7,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
 
+use tungstenite::handshake::server::{Request, Response};
+use tungstenite::http::{HeaderName, HeaderValue};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error, Message, WebSocket};
 
@@ -17,10 +19,26 @@ const SOCKET_TIMEOUT: Duration = Duration::from_millis(250);
 
 /// Complete the handshake with bounded inbound frames and socket I/O.
 pub(crate) fn accept(stream: TcpStream, max_inbound: usize) -> io::Result<WebSocket<TcpStream>> {
+    accept_with_headers(stream, max_inbound, [])
+}
+
+pub(crate) fn accept_with_headers(
+    stream: TcpStream,
+    max_inbound: usize,
+    headers: impl IntoIterator<Item = (HeaderName, HeaderValue)>,
+) -> io::Result<WebSocket<TcpStream>> {
+    // tungstenite fixes the callback's error type.
+    #[allow(clippy::result_large_err)]
+    let add_headers = move |_: &Request, mut response: Response| {
+        for (name, value) in headers {
+            response.headers_mut().append(name, value);
+        }
+        Ok(response)
+    };
     let config = WebSocketConfig::default()
         .max_message_size(Some(max_inbound))
         .max_frame_size(Some(max_inbound));
-    let mut socket = tungstenite::accept_with_config(stream, Some(config))
+    let mut socket = tungstenite::accept_hdr_with_config(stream, add_headers, Some(config))
         .map_err(|error| io::Error::other(format!("WebSocket handshake failed: {error}")))?;
     // A write timeout keeps a peer that stops reading from parking the worker.
     let peer = socket.get_mut();

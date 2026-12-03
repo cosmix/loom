@@ -1,16 +1,22 @@
 //! The `/api/summaries/...` routes.
 
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Deserialize;
 
 use super::rebuilds::{Rebuilds, ReleaseRefused};
 use super::scheduler::{AnswerRefused, AnswerRight};
+use super::AUTO_KEY;
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::lifecycle::{line, safe};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::planning::summary::cost::Trigger;
 use crate::planning::summary::store::{expected_ids, validate_id};
+use crate::user_config::{self, ConfigScope, ConfigValue};
+
+const PROJECT_CONFIG: &str = ".loom/work/config.toml";
 
 #[cfg(test)]
 mod tests;
@@ -42,6 +48,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/summaries/panel",
             body: BodyKind::None,
             role: Role::Viewer,
+            access: RouteAccess::Handler,
             handler: panel,
         },
         RouteSpec {
@@ -49,6 +56,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/summaries/rebuild",
             body: BodyKind::Json,
             role: Role::Viewer,
+            access: RouteAccess::Handler,
             handler: rebuild,
         },
         RouteSpec {
@@ -56,6 +64,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/summaries/auto",
             body: BodyKind::Json,
             role: Role::Viewer,
+            access: RouteAccess::SoloOnly,
             handler: auto,
         },
         RouteSpec {
@@ -63,6 +72,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/summaries/release",
             body: BodyKind::Json,
             role: Role::Viewer,
+            access: RouteAccess::Handler,
             handler: release,
         },
         RouteSpec {
@@ -70,6 +80,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/summaries/answer",
             body: BodyKind::Json,
             role: Role::Viewer,
+            access: RouteAccess::Handler,
             handler: answer,
         },
     ]
@@ -87,8 +98,8 @@ fn writable(req: &ApiRequest<'_>) -> Result<(Arc<Rebuilds>, AnswerRight), ApiRes
     if let Some(reason) = rebuilds.panel().read_only {
         return Err(ApiResponse::error(409, "read_only", &safe(&reason)));
     }
-    // These actions use the lease's current right without taking authoring.
-    let right = if req.ctx.authoring().is_holder(req.browser) {
+    // In solo, use the lease's current right without taking authoring.
+    let right = if req.ctx.acts_as_holder(req.browser) {
         AnswerRight::Holder
     } else if req.ctx.authoring().holder().is_none() {
         AnswerRight::FreeAuthoring
@@ -175,8 +186,28 @@ fn auto(req: &ApiRequest<'_>) -> ApiResponse {
         Ok(body) => body,
         Err(response) => return response,
     };
+    // Keep concurrent saves and their scheduler updates in the same order.
+    static AUTO_UPDATE: Mutex<()> = Mutex::new(());
+    let _update = AUTO_UPDATE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Err(error) = save_auto(req.ctx.root(), body.enabled) {
+        let reason = safe(&format!("{error:#}"));
+        line(&format!("summaries: could not save {AUTO_KEY}: {reason}"));
+        return ApiResponse::error(500, "config_write", "could not save the summaries setting");
+    }
     rebuilds.set_auto(body.enabled);
     ApiResponse::json(200, &rebuilds.panel())
+}
+
+fn save_auto(root: &Path, enabled: bool) -> anyhow::Result<()> {
+    let spec = user_config::keys::spec(AUTO_KEY)?;
+    let scope = if user_config::source_of(root, spec) == Some(ConfigScope::Project)
+        || root.join(PROJECT_CONFIG).exists()
+    {
+        ConfigScope::Project
+    } else {
+        ConfigScope::User
+    };
+    user_config::set_scoped(root, scope, spec, &ConfigValue::Bool(enabled))
 }
 
 fn release(req: &ApiRequest<'_>) -> ApiResponse {

@@ -73,6 +73,9 @@ fn send_dropped(
 }
 
 fn replay_pending(ctx: &Arc<PlanContext>, state: Arc<ReviewState>) {
+    if ctx.is_hosted() {
+        return;
+    }
     let weak = Arc::downgrade(ctx);
     ctx.hub().on_open(Box::new(move |conn| {
         let Some(ctx) = weak.upgrade() else {

@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use super::context::PlanContext;
+use super::hosted::access::{Action, RouteAccess, TargetFrom};
 use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use super::wire::files::{DocChanged, FileTree};
@@ -29,16 +30,21 @@ use validate::ValidationCache;
 
 /// The file-mode routes: tree, document, save and the two diffs.
 pub fn routes() -> Vec<RouteSpec> {
-    let viewer = |path, handler: fn(&ApiRequest<'_>) -> ApiResponse| RouteSpec {
+    let viewer = |path, access, handler: fn(&ApiRequest<'_>) -> ApiResponse| RouteSpec {
         method: Method::Get,
         path,
         body: BodyKind::None,
         role: Role::Viewer,
+        access,
         handler,
     };
+    let read_document = RouteAccess::Feature {
+        action: Action::ReadDocuments,
+        from: TargetFrom::DocQuery("path"),
+    };
     vec![
-        viewer("/api/tree", tree_route),
-        viewer("/api/doc", doc::doc_route),
+        viewer("/api/tree", RouteAccess::Handler, tree_route),
+        viewer("/api/doc", read_document, doc::doc_route),
         RouteSpec {
             method: Method::Post,
             path: "/api/save",
@@ -46,10 +52,14 @@ pub fn routes() -> Vec<RouteSpec> {
                 max: doc::MAX_EDIT_BYTES,
             },
             role: Role::HolderOrTake,
+            access: RouteAccess::Feature {
+                action: Action::EditDocuments,
+                from: TargetFrom::DocQuery("path"),
+            },
             handler: save::save_route,
         },
-        viewer("/api/diff/head", diff::head_diff),
-        viewer("/api/diff/turn", diff::turn_diff),
+        viewer("/api/diff/head", read_document, diff::head_diff),
+        viewer("/api/diff/turn", read_document, diff::turn_diff),
     ]
 }
 

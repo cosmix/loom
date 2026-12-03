@@ -1,5 +1,6 @@
 //! Execution handoff routes and their access requirements.
 
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 
 pub fn all() -> Vec<RouteSpec> {
@@ -9,6 +10,7 @@ pub fn all() -> Vec<RouteSpec> {
             path: "/api/run/state",
             body: BodyKind::None,
             role: Role::Viewer,
+            access: RouteAccess::SoloOnly,
             handler: super::state::get_state,
         },
         RouteSpec {
@@ -16,6 +18,7 @@ pub fn all() -> Vec<RouteSpec> {
             path: "/api/run/commit",
             body: BodyKind::Json,
             role: Role::Holder,
+            access: RouteAccess::SoloOnly,
             handler: super::commit::post_commit,
         },
         RouteSpec {
@@ -23,6 +26,7 @@ pub fn all() -> Vec<RouteSpec> {
             path: "/api/run/start",
             body: BodyKind::Json,
             role: Role::Holder,
+            access: RouteAccess::SoloOnly,
             handler: super::start::post_start,
         },
         RouteSpec {
@@ -30,6 +34,7 @@ pub fn all() -> Vec<RouteSpec> {
             path: "/api/run/dashboard",
             body: BodyKind::None,
             role: Role::Viewer,
+            access: RouteAccess::SoloOnly,
             handler: super::dashboard::post_dashboard,
         },
     ];

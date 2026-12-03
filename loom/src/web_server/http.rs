@@ -10,7 +10,7 @@ mod body;
 pub use body::read_body;
 pub(crate) use body::read_body_within;
 
-/// Largest request head accepted by the server.
+/// Request head limit for solo planners and the dashboard.
 pub const MAX_HEAD_BYTES: usize = 16 * 1024;
 
 /// Largest request body accepted by the server.
@@ -44,6 +44,50 @@ pub struct RequestHead {
     pub content_length: Option<String>,
     /// The [`CSRF_HEADER`] value presented by a mutating request.
     pub csrf_token: Option<String>,
+    /// Additional request headers with lowercase names, in wire order.
+    pub headers: Vec<(String, String)>,
+}
+
+impl RequestHead {
+    /// Look up an additional header only when the request supplied it once.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let mut matches = self
+            .headers
+            .iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case(name));
+        let (_, value) = matches.next()?;
+        matches.next().is_none().then_some(value.as_str())
+    }
+}
+
+/// Drop non-UTF-8 values. For repeated fields keep the name of each occurrence
+/// so a router can reject duplicate identity headers even if one value is malformed.
+fn additional_headers(headers: &[httparse::Header<'_>]) -> Vec<(String, String)> {
+    let mut extra = Vec::new();
+    for header in headers {
+        let name = header.name.to_ascii_lowercase();
+        if matches!(
+            name.as_str(),
+            "upgrade" | "origin" | "host" | "cookie" | "content-type" | "content-length"
+        ) || name.eq_ignore_ascii_case(CSRF_HEADER)
+        {
+            continue;
+        }
+        match std::str::from_utf8(header.value) {
+            Ok(value) => extra.push((name, value.to_owned())),
+            Err(_)
+                if headers
+                    .iter()
+                    .filter(|h| h.name.eq_ignore_ascii_case(&name))
+                    .count()
+                    > 1 =>
+            {
+                extra.push((name, String::new()));
+            }
+            Err(_) => {}
+        }
+    }
+    extra
 }
 
 /// Read one header's value as UTF-8, if the request carries it.
@@ -117,6 +161,7 @@ pub fn parse_head_with_len(buf: &[u8]) -> Result<Option<(RequestHead, usize)>> {
             content_type: header_value(&request, "Content-Type")?,
             content_length: header_value(&request, "Content-Length")?,
             csrf_token: header_value(&request, CSRF_HEADER)?,
+            headers: additional_headers(request.headers),
         },
         head_len,
     )))
@@ -129,7 +174,7 @@ pub fn parse_head_with_len(buf: &[u8]) -> Result<Option<(RequestHead, usize)>> {
 /// bytes and the start of a body. Returning that remainder is what lets
 /// [`read_body`] account for bytes already off the socket instead of waiting
 /// for them a second time.
-pub fn read_head(stream: &mut TcpStream) -> Result<(RequestHead, Vec<u8>)> {
+pub fn read_head(stream: &mut TcpStream, max_head_bytes: usize) -> Result<(RequestHead, Vec<u8>)> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut buffer = Vec::with_capacity(1024);
     let mut chunk = [0_u8; 1024];
@@ -141,12 +186,13 @@ pub fn read_head(stream: &mut TcpStream) -> Result<(RequestHead, Vec<u8>)> {
             bail!("client closed connection before completing request head");
         }
         buffer.extend_from_slice(&chunk[..read]);
-        if let Some((head, head_len)) = parse_head_with_len(&buffer)? {
+        let candidate = &buffer[..buffer.len().min(max_head_bytes)];
+        if let Some((head, head_len)) = parse_head_with_len(candidate)? {
             let body = buffer.split_off(head_len);
             return Ok((head, body));
         }
-        if buffer.len() >= MAX_HEAD_BYTES {
-            bail!("request head exceeds {MAX_HEAD_BYTES} bytes");
+        if buffer.len() >= max_head_bytes {
+            bail!("request head exceeds {max_head_bytes} bytes");
         }
     }
 }
@@ -200,10 +246,14 @@ pub fn reason_phrase(status: u16) -> &'static str {
 /// WebSocket: CSP3 matches a same-origin `ws://` URL against `'self'`, and
 /// `web/src/api/ws.ts` builds its URL from `location`. `style-src` keeps
 /// `'unsafe-inline'` for React's inline styles.
-const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/// Hosted planner pages can load HTTPS avatars from an identity provider.
+pub const HOSTED_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// Encode the status line, the fixed security headers and any
 /// `extra_headers` for a body of `content_length` bytes.
+#[allow(clippy::too_many_arguments)]
 fn response_head(
     status: u16,
     reason: &str,
@@ -212,6 +262,7 @@ fn response_head(
     location: Option<&str>,
     set_cookies: &[&str],
     extra_headers: &[(&str, &str)],
+    policy: &str,
 ) -> String {
     let cookies: String = set_cookies
         .iter()
@@ -222,7 +273,7 @@ fn response_head(
         .map(|(name, value)| format!("{name}: {value}\r\n"))
         .collect();
     format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Length: {content_length}\r\nContent-Type: {content_type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: {CONTENT_SECURITY_POLICY}\r\n{}{cookies}{extra}Connection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Length: {content_length}\r\nContent-Type: {content_type}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: {policy}\r\n{}{cookies}{extra}Connection: close\r\n\r\n",
         location.map(|value| format!("Location: {value}\r\n")).unwrap_or_default(),
     )
 }
@@ -233,8 +284,17 @@ fn response_head(
 /// `write_response_with_headers`.
 #[cfg(test)]
 pub fn response_bytes(status: u16, reason: &str, content_type: &str, body: &[u8]) -> Vec<u8> {
-    let mut bytes =
-        response_head(status, reason, content_type, body.len(), None, &[], &[]).into_bytes();
+    let mut bytes = response_head(
+        status,
+        reason,
+        content_type,
+        body.len(),
+        None,
+        &[],
+        &[],
+        CONTENT_SECURITY_POLICY,
+    )
+    .into_bytes();
     bytes.extend_from_slice(body);
     bytes
 }
@@ -250,12 +310,21 @@ pub fn write_response(
     body: &[u8],
     send_body: bool,
 ) -> std::io::Result<()> {
-    write_response_with_headers(stream, status, reason, content_type, body, send_body, &[])
+    write_response_with_headers(
+        stream,
+        status,
+        reason,
+        content_type,
+        body,
+        send_body,
+        &[],
+        CONTENT_SECURITY_POLICY,
+    )
 }
 
 /// [`write_response`], adding `extra_headers` after the fixed security
-/// headers. The fixed headers and the Content-Security-Policy are never
-/// replaced.
+/// headers and selecting the page's content security policy.
+#[allow(clippy::too_many_arguments)]
 pub fn write_response_with_headers(
     stream: &mut TcpStream,
     status: u16,
@@ -264,6 +333,7 @@ pub fn write_response_with_headers(
     body: &[u8],
     send_body: bool,
     extra_headers: &[(&str, &str)],
+    policy: &str,
 ) -> std::io::Result<()> {
     let mut bytes = response_head(
         status,
@@ -273,6 +343,7 @@ pub fn write_response_with_headers(
         None,
         &[],
         extra_headers,
+        policy,
     )
     .into_bytes();
     if send_body {
@@ -299,6 +370,7 @@ pub(crate) fn write_redirect(
         Some(location),
         set_cookies,
         extra_headers,
+        CONTENT_SECURITY_POLICY,
     );
     stream.write_all(bytes.as_bytes())?;
     stream.flush()

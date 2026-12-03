@@ -28,7 +28,7 @@ fn a_set_round_trips_through_a_subsequent_read() {
 }
 
 #[test]
-fn list_reflects_a_set_key_as_set_and_others_as_default() {
+fn list_names_the_user_file_for_a_set_key_and_marks_defaults() {
     let (_temp, _guard) = redirect();
     set_key("update.check_interval_hours", "6").unwrap();
 
@@ -37,13 +37,16 @@ fn list_reflects_a_set_key_as_set_and_others_as_default() {
         .lines()
         .find(|line| line.starts_with("update.check_interval_hours"))
         .unwrap_or_else(|| panic!("missing update.check_interval_hours line in {out:?}"));
-    assert!(set_line.contains("set"), "{set_line}");
+    assert!(
+        set_line.ends_with("user: ~/.loom/config.toml"),
+        "{set_line}"
+    );
 
     let default_line = out
         .lines()
         .find(|line| line.starts_with("plan.summary_backend"))
         .unwrap_or_else(|| panic!("missing plan.summary_backend line in {out:?}"));
-    assert!(default_line.contains("default"), "{default_line}");
+    assert!(default_line.ends_with("default"), "{default_line}");
 }
 
 #[test]
@@ -58,12 +61,56 @@ fn print_resolved_renders_every_key_with_a_set_value_applied() {
     assert!(out.contains("[update]"), "{out}");
 }
 
+#[test]
+fn test_print_resolved_merges_project_settings_per_key() {
+    let (temp, _guard) = redirect();
+    set_key("plan.claude_turns", "3").unwrap();
+    set_key("plan.public_url", "https://planner.example.com").unwrap();
+    let user = UserConfig::load_strict().unwrap();
+    let project = r#"
+[planning]
+claude_turns = 6
+public_url = ""
+[plan]
+port = 9000
+"#
+    .parse()
+    .unwrap();
+    let workspace = Workspace::from_document(temp.path(), &project).unwrap();
+
+    let output = resolved_toml(&user, Some(&workspace)).unwrap();
+    let doc: toml::Value = toml::from_str(&output).unwrap();
+    assert_eq!(doc["plan"]["claude_turns"].as_integer(), Some(6));
+    assert_eq!(
+        doc["plan"]["public_url"].as_str(),
+        Some("https://planner.example.com")
+    );
+    assert_eq!(doc["plan"]["port"].as_integer(), Some(7272));
+    assert!(doc.get("planning").is_none());
+}
+
+#[test]
+fn test_project_flag_requires_a_key_and_value() {
+    use clap::Parser;
+
+    use crate::cli::Cli;
+
+    assert!(Cli::try_parse_from(["loom", "config", "--project"]).is_err());
+    for read_flag in ["--list", "--print"] {
+        assert!(Cli::try_parse_from(["loom", "config", "--project", read_flag]).is_err());
+    }
+    let read = ["loom", "config", "--project", "-k", "plan.claude_turns"];
+    assert!(Cli::try_parse_from(read).is_err());
+    assert!(Cli::try_parse_from(read.into_iter().chain(["6"])).is_ok());
+}
+
 fn args(key: Option<&str>, list: bool, print: bool) -> ConfigArgs {
     ConfigArgs {
         key: key.map(str::to_string),
         value: None,
         list,
         print,
+        project: false,
     }
 }
 

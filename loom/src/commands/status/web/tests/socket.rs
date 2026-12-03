@@ -95,7 +95,7 @@ fn read_head_rejects_oversized() {
             .expect("write oversized request");
     });
     let (mut stream, _) = listener.accept().expect("accept client");
-    assert!(http::read_head(&mut stream).is_err());
+    assert!(http::read_head(&mut stream, http::MAX_HEAD_BYTES).is_err());
     writer.join().expect("writer thread");
 }
 

@@ -38,8 +38,15 @@ pub enum OriginRequirement {
 /// bound address and never re-derived per connection.
 #[derive(Debug, Clone)]
 pub struct AccessPolicy {
-    remote: bool,
+    mode: AccessMode,
     auth: Option<Auth>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AccessMode {
+    Loopback,
+    Remote,
+    Hosted,
 }
 
 impl AccessPolicy {
@@ -48,14 +55,26 @@ impl AccessPolicy {
     /// refuses to serve a remote policy without `auth`.
     pub fn new(local_addr: SocketAddr, auth: Option<Auth>) -> Self {
         Self {
-            remote: !local_addr.ip().is_loopback(),
+            mode: if local_addr.ip().is_loopback() {
+                AccessMode::Loopback
+            } else {
+                AccessMode::Remote
+            },
             auth,
         }
     }
 
-    /// Whether the bind is not loopback, so the strict remote checks apply.
+    /// Delegate Host, Origin and identity checks to the hosted planning router.
+    pub fn hosted() -> Self {
+        Self {
+            mode: AccessMode::Hosted,
+            auth: None,
+        }
+    }
+
+    /// Whether the strict remote token policy applies.
     pub fn is_remote(&self) -> bool {
-        self.remote
+        self.mode == AccessMode::Remote
     }
 
     /// The process token and cookie this server authenticates with, if any.
@@ -80,7 +99,10 @@ impl AccessPolicy {
     /// and an absent one is refused (HTTP/1.1 mandates it, RFC 9112 section
     /// 3.2).
     pub fn host_allowed(&self, local: SocketAddr, head: &RequestHead) -> bool {
-        if !self.remote {
+        if self.mode == AccessMode::Hosted {
+            return true;
+        }
+        if self.mode == AccessMode::Loopback {
             return head.host.as_deref().is_some_and(loopback_host);
         }
         match head.host.as_deref() {
@@ -100,7 +122,10 @@ impl AccessPolicy {
         requirement: OriginRequirement,
     ) -> bool {
         let require = requirement == OriginRequirement::Required;
-        if !self.remote {
+        if self.mode == AccessMode::Hosted {
+            return true;
+        }
+        if self.mode == AccessMode::Loopback {
             return match (head.origin.as_deref(), head.host.as_deref()) {
                 (None, _) => !require,
                 (Some(origin), Some(host)) => loopback_host(host) && same_origin(origin, host),

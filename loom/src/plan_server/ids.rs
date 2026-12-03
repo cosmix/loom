@@ -3,8 +3,11 @@
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Read};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+
+use super::hosted::identity::Person;
 
 /// The secret identifier stored in a browser cookie.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -55,6 +58,8 @@ impl PublicId {
 pub struct ConnId(pub u64);
 
 pub struct ConnCtx {
+    pub person: Option<Arc<Person>>,
+    pub sign_out_url: Option<String>,
     pub id: ConnId,
     pub browser: BrowserId,
     pub public_id: PublicId,

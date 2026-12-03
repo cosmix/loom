@@ -8,6 +8,7 @@ use crate::git::revision::head_commit;
 use crate::git::worktree::WorktreeGit;
 use crate::plan_server::concept::links::implemented_by as section_plans;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::{Action, RouteAccess, TargetFrom};
 use crate::plan_server::request::{ApiRequest, ApiResponse, QueryParams};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::wire::paths::to_doc_rel;
@@ -26,11 +27,12 @@ use super::questions::open_question_counts;
 
 /// The review-loop HTTP endpoints and their authorization rules.
 pub fn routes() -> Vec<RouteSpec> {
-    let viewer = |path, handler: fn(&ApiRequest<'_>) -> ApiResponse| RouteSpec {
+    let viewer = |path, access, handler: fn(&ApiRequest<'_>) -> ApiResponse| RouteSpec {
         method: Method::Get,
         path,
         body: BodyKind::None,
         role: Role::Viewer,
+        access,
         handler,
     };
     vec![
@@ -39,16 +41,35 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/restore",
             body: BodyKind::Json,
             role: Role::Holder,
+            access: RouteAccess::Handler,
             handler: super::turn_routes::restore,
         },
-        viewer("/api/turn-sections", super::turn_routes::turn_sections),
-        viewer("/api/hashes", hashes),
-        viewer("/api/ref", reference),
-        viewer("/api/compare", compare),
-        viewer("/api/at-commit", at_commit),
-        viewer("/api/built", built),
-        viewer("/api/open-questions", open_questions),
-        viewer("/api/implemented-by", implemented_by),
+        viewer(
+            "/api/turn-sections",
+            RouteAccess::Handler,
+            super::turn_routes::turn_sections,
+        ),
+        viewer("/api/hashes", RouteAccess::Handler, hashes),
+        viewer("/api/ref", RouteAccess::Handler, reference),
+        viewer("/api/compare", RouteAccess::Handler, compare),
+        viewer(
+            "/api/at-commit",
+            RouteAccess::Feature {
+                action: Action::ReadHistory,
+                from: TargetFrom::RepoDocQuery("path"),
+            },
+            at_commit,
+        ),
+        viewer(
+            "/api/built",
+            RouteAccess::Feature {
+                action: Action::ReadDocuments,
+                from: TargetFrom::DocQuery("section"),
+            },
+            built,
+        ),
+        viewer("/api/open-questions", RouteAccess::Handler, open_questions),
+        viewer("/api/implemented-by", RouteAccess::Handler, implemented_by),
     ]
 }
 

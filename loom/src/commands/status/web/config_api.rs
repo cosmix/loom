@@ -10,10 +10,9 @@
 //!
 //! # What it exposes
 //!
-//! Exactly [`crate::user_config::keys::KEYS`], projected by `entries`. The
-//! shared workspace registry determines which keys also have a project tier;
-//! the payload reports available tiers and the effective value. Adding a key
-//! to the registry adds it to the dashboard.
+//! The dashboard exposes registry keys available for browser editing. The
+//! shared workspace registry determines which keys also have a project tier,
+//! and the payload reports available tiers and the effective value.
 
 mod apply;
 mod csrf;
@@ -29,6 +28,7 @@ use std::path::Path;
 use anyhow::{bail, Result};
 
 use crate::user_config::keys::{self, KeySpec};
+use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::workspace::Workspace;
 use crate::user_config::{ConfigValue, UserConfig};
 
@@ -41,14 +41,7 @@ use wire::{error_body, ConfigPayload, ConfigUpdate, ConfigUpdated, ProjectScope}
 /// nothing it serves names a directory on the operator's disk.
 const PROJECT_CONFIG_PATH: &str = ".loom/work/config.toml";
 
-/// Which config file a write targets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scope {
-    /// `~/.loom/config.toml`.
-    User,
-    /// `<repo>/.loom/work/config.toml`.
-    Project,
-}
+pub(crate) use crate::user_config::ConfigScope as Scope;
 
 impl Scope {
     fn parse(raw: &str) -> Result<Self> {
@@ -134,6 +127,12 @@ fn parse_value(
     scope: Scope,
     value: Option<ConfigValue>,
 ) -> Result<Option<ConfigValue>, UpdateError> {
+    if is_operator_key(spec) {
+        return Err(UpdateError::Invalid(format!(
+            "{}: set operator keys with loom config",
+            spec.name
+        )));
+    }
     if scope == Scope::Project && !entries::project_scoped(spec) {
         return Err(UpdateError::Invalid(format!(
             "{}: has no project scope; set it at user scope instead",

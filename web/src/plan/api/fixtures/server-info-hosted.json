@@ -1,0 +1,31 @@
+{
+  "project": "example",
+  "project_key": "example-1234",
+  "port": 7272,
+  "remote": false,
+  "read_only": [
+    {
+      "what": "claude",
+      "message": "Claude is not available on this planner. Contact your administrator.",
+      "fix": ""
+    }
+  ],
+  "stopping": false,
+  "summaries_auto": false,
+  "hosted": {
+    "open": false,
+    "sign_out_url": "https://login.example.test/sign-out",
+    "may_create": true,
+    "needs_nickname": false
+  },
+  "you": {
+    "public_id": "0123456789abcdef",
+    "name": "Ada",
+    "person": {
+      "id": "ada",
+      "display_name": "Ada",
+      "email": "ada@example.test",
+      "avatar": "https://images.example.test/ada.png"
+    }
+  }
+}

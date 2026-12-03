@@ -1,16 +1,24 @@
-use std::net::{IpAddr, Ipv4Addr};
-
 use serde_json::json;
 
 use crate::plan_server::gate::{access_cookie_name, browser_cookie_name};
+use crate::plan_server::hosted::config::HostedConfig;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::tests::support::{
-    bootstrap, cookie_header, cookie_pair, get, json_body, options, project, serve, serve_with,
-    skip, status,
+    bootstrap, cookie_header, cookie_pair, get, get_as, json_body, options, post_as, post_json,
+    project, serve, serve_hosted, serve_with, skip, status,
 };
 use crate::plan_server::wire::server::{MissingPrereq, PrereqKind};
+use crate::plan_server::RunningServer;
 use crate::planning::runtime::project_key;
+use crate::user_config::redirect_user_config;
+
+const NICKNAME: &str = "/api/nickname";
+
+fn stop_hosted(server: RunningServer) {
+    let drains = server.ctx.shutdown().begin(|_| {});
+    server.stop_when_drained(drains).expect("stop");
+}
 
 #[test]
 fn server_reports_project_prerequisites_and_caller() {
@@ -18,6 +26,8 @@ fn server_reports_project_prerequisites_and_caller() {
         return;
     }
     let project = project();
+    let config = tempfile::tempdir().unwrap();
+    let _config = redirect_user_config(config.path().join("config.toml"));
     let mut opts = options(&project);
     opts.read_only = ReadOnly::from_problems(vec![MissingPrereq {
         what: PrereqKind::Tmux,
@@ -41,6 +51,7 @@ fn server_reports_project_prerequisites_and_caller() {
             "remote": false,
             "read_only": [{"what": "tmux", "message": "tmux missing", "fix": "Install tmux"}],
             "stopping": false,
+            "summaries_auto": true,
             "you": {
                 "public_id": server.ctx.presence().public_id(&browser),
                 "name": server.ctx.presence().name_of(&browser),
@@ -76,48 +87,133 @@ fn server_without_a_browser_cookie_records_no_presence() {
 }
 
 #[test]
-fn share_on_loopback_returns_tokenized_url() {
-    if skip("share_on_loopback_returns_tokenized_url") {
+fn test_me_returns_the_solo_browser() {
+    if skip("test_me_returns_the_solo_browser") {
         return;
     }
     let project = project();
     let server = serve(&project);
     let cookies = bootstrap(&server);
-    let port = server.local.port();
 
-    let response = get(&server, "/api/share", &cookies);
-
-    assert_eq!(status(&response), 200, "{response}");
-    assert_eq!(
-        json_body(&response),
-        json!({
-            "url": format!("http://127.0.0.1:{port}/?token={}", server.token),
-            "bind": "loopback",
-        })
-    );
+    let info = get(&server, "/api/server", &cookies);
+    let response = get(&server, "/api/me", &cookies);
     server.stop().expect("stop");
+    assert_eq!(status(&info), 200, "{info}");
+    assert_eq!(status(&response), 200, "{response}");
+    assert_eq!(json_body(&response), json_body(&info)["you"]);
+    assert!(json_body(&response).get("person").is_none());
 }
 
 #[test]
-fn share_on_wildcard_bind_returns_first_url_without_tunnel() {
-    if skip("share_on_wildcard_bind_returns_first_url_without_tunnel") {
+fn test_server_and_me_report_provider_identity() {
+    if skip("test_server_and_me_report_provider_identity") {
         return;
     }
     let project = project();
-    let mut opts = options(&project);
-    opts.host = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
-    let server = serve_with(opts);
-    let cookies = bootstrap(&server);
-
-    let response = get(&server, "/api/share", &cookies);
+    let mut config = HostedConfig::for_tests(project.path().to_path_buf());
+    let sign_out_url = "https://login.example.test/sign-out";
+    config.sign_out_url = Some(sign_out_url.into());
+    config.summaries_auto = false;
+    let server = serve_hosted(config);
+    let response = get_as(&server, "ada", "/api/server");
+    let me = get_as(&server, "ada", "/api/me");
+    stop_hosted(server);
 
     assert_eq!(status(&response), 200, "{response}");
+    assert_eq!(status(&me), 200, "{me}");
+    let info = json_body(&response);
+    assert_eq!(info["remote"], false);
+    assert_eq!(info["summaries_auto"], false);
+    assert_eq!(info["read_only"], json!([]));
     assert_eq!(
-        json_body(&response),
+        info["hosted"],
         json!({
-            "url": server.ctx.bind().urls.first().cloned().unwrap_or_default(),
-            "bind": "remote",
+            "open": false,
+            "sign_out_url": sign_out_url,
+            "may_create": true,
+            "needs_nickname": false,
         })
     );
+    assert_eq!(info["you"]["person"]["id"], "ada");
+    assert_eq!(info["you"]["person"]["email"], "ada@example.com");
+    assert_eq!(json_body(&me)["person"], info["you"]["person"]);
+}
+
+#[test]
+fn test_nickname_creates_and_updates_the_open_planner_person() {
+    if skip("test_nickname_creates_and_updates_the_open_planner_person") {
+        return;
+    }
+    let project = project();
+    let mut config = HostedConfig::for_tests(project.path().to_path_buf());
+    config.provider = None;
+    let server = serve_hosted(config);
+    let initial = get(&server, "/api/server", "");
+    let cookies = cookie_header(&initial);
+    let chosen = post_json(&server, NICKNAME, &cookies, r#"{"nickname":"  Ada  "}"#);
+    let renamed = post_json(&server, NICKNAME, &cookies, r#"{"nickname":"Alex"}"#);
+    let persisted = get(&server, "/api/server", &cookies);
+    stop_hosted(server);
+
+    for response in [&initial, &chosen, &renamed, &persisted] {
+        assert_eq!(status(response), 200, "{response}");
+    }
+    let initial = json_body(&initial);
+    assert_eq!(initial["hosted"]["open"], true);
+    assert_eq!(initial["hosted"]["needs_nickname"], true);
+    let chosen = json_body(&chosen);
+    let renamed = json_body(&renamed);
+    assert_eq!(chosen["person"]["display_name"], "Ada");
+    assert_eq!(renamed["person"]["display_name"], "Alex");
+    assert_eq!(chosen["person"]["id"], initial["you"]["person"]["id"]);
+    assert_eq!(renamed["person"]["id"], chosen["person"]["id"]);
+    let persisted = json_body(&persisted);
+    assert_eq!(persisted["hosted"]["needs_nickname"], false);
+    assert_eq!(persisted["you"], renamed);
+}
+
+#[test]
+fn test_nickname_rejects_empty_name_and_preserves_identity() {
+    if skip("test_nickname_rejects_empty_name_and_preserves_identity") {
+        return;
+    }
+    let project = project();
+    let mut config = HostedConfig::for_tests(project.path().to_path_buf());
+    config.provider = None;
+    let server = serve_hosted(config);
+    let cookies = cookie_header(&get(&server, "/api/server", ""));
+    let chosen = post_json(&server, NICKNAME, &cookies, r#"{"nickname":"Ada"}"#);
+    let rejected = post_json(&server, NICKNAME, &cookies, r#"{"nickname":"  "}"#);
+    let me = get(&server, "/api/me", &cookies);
+    stop_hosted(server);
+
+    assert_eq!(status(&chosen), 200, "{chosen}");
+    assert_eq!(status(&rejected), 400, "{rejected}");
+    let error = json_body(&rejected);
+    assert_eq!(error["error"], "bad_nickname");
+    assert!(error["message"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(status(&me), 200, "{me}");
+    assert_eq!(json_body(&me), json_body(&chosen));
+}
+
+#[test]
+fn test_nickname_is_missing_outside_the_open_planner() {
+    if skip("test_nickname_is_missing_outside_the_open_planner") {
+        return;
+    }
+    let project = project();
+    let body = r#"{"nickname":"Ada"}"#;
+    let server = serve(&project);
+    let cookies = bootstrap(&server);
+    let solo = post_json(&server, NICKNAME, &cookies, body);
     server.stop().expect("stop");
+
+    let server = serve_hosted(HostedConfig::for_tests(project.path().to_path_buf()));
+    let hosted = post_as(&server, "ada", NICKNAME, "application/json", body);
+    stop_hosted(server);
+
+    for response in [solo, hosted] {
+        assert_eq!(status(&response), 404, "{response}");
+        assert_eq!(json_body(&response)["error"], "not_found");
+    }
 }

@@ -41,6 +41,8 @@ mod status_tests;
 use std::sync::Arc;
 
 use super::context::PlanContext;
+use super::hosted::access::TargetFrom::{DocQuery, PathTail, Query};
+use super::hosted::access::{Action, RouteAccess};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 
 /// Install the settle commit worker's queue.
@@ -51,12 +53,14 @@ pub fn install(ctx: &Arc<PlanContext>) {
 /// `GET /api/trace/<feature>`, `POST /api/settle`, `POST /api/settle-all`,
 /// `POST /api/findings/status` and `GET /api/settled-version`.
 pub fn routes() -> Vec<RouteSpec> {
+    let feature_access = |action, from| RouteAccess::Feature { action, from };
     vec![
         RouteSpec {
             method: Method::Get,
             path: view_route::PREFIX,
             body: BodyKind::None,
             role: Role::Viewer,
+            access: feature_access(Action::ReadDocuments, PathTail(view_route::PREFIX)),
             handler: view_route::trace_route,
         },
         RouteSpec {
@@ -64,6 +68,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/settle",
             body: BodyKind::None,
             role: Role::HolderOrTake,
+            access: feature_access(Action::MarkSettled, DocQuery("path")),
             handler: settle_route::settle_route,
         },
         RouteSpec {
@@ -71,6 +76,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/settle-all",
             body: BodyKind::None,
             role: Role::HolderOrTake,
+            access: feature_access(Action::MarkSettled, Query("feature")),
             handler: settle_all::settle_all_route,
         },
         RouteSpec {
@@ -78,6 +84,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/findings/status",
             body: BodyKind::Json,
             role: Role::HolderOrTake,
+            access: RouteAccess::Handler,
             handler: status_route::status_route,
         },
         RouteSpec {
@@ -85,6 +92,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: "/api/settled-version",
             body: BodyKind::None,
             role: Role::Viewer,
+            access: feature_access(Action::ReadHistory, DocQuery("path")),
             handler: version_route::version_route,
         },
     ]

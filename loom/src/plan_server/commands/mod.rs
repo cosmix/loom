@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::context::untrusted::inline_safe;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::wire::commands::{CatalogueWireState, CommandsView};
@@ -29,6 +30,7 @@ pub fn routes() -> Vec<RouteSpec> {
         path: "/api/session/commands",
         body: BodyKind::None,
         role: Role::Viewer,
+        access: RouteAccess::Handler,
         handler: commands,
     }]
 }

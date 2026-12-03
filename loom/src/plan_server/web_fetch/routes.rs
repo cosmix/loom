@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::{settings, ReplaceError};
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::lifecycle::{line, safe};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
@@ -26,6 +27,7 @@ pub fn routes() -> Vec<RouteSpec> {
             path: PATH,
             body: BodyKind::None,
             role: Role::Viewer,
+            access: RouteAccess::Open,
             handler: read,
         },
         RouteSpec {
@@ -34,6 +36,7 @@ pub fn routes() -> Vec<RouteSpec> {
             body: BodyKind::Json,
             // The gate refuses every other browser before the body is read.
             role: Role::Holder,
+            access: RouteAccess::SoloOnly,
             handler: replace,
         },
     ]

@@ -1,14 +1,17 @@
 //! Summary route contracts through the planning server's loopback HTTP helpers.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::net::{IpAddr, Ipv4Addr};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 
-use super::routes;
+use super::{auto, routes, PROJECT_CONFIG};
 use crate::plan_server::lifecycle::safe;
 use crate::plan_server::prereq::ReadOnly;
+use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::summaries::rebuilds::Rebuilds;
 use crate::plan_server::summaries::scheduler::SessionSpawner;
 use crate::plan_server::tests::support::{
@@ -21,6 +24,7 @@ use crate::planning::summary::cost::Trigger;
 use crate::planning::summary::engine::EngineUpdate;
 use crate::planning::summary::evaluate::fixtures::{self, Fixture, ID1};
 use crate::planning::summary::evaluate::{Evaluation, SummaryEval, SummaryState};
+use crate::user_config::redirect_user_config;
 
 pub(super) const PANEL: &str = "/api/summaries/panel";
 pub(super) const REBUILD: &str = "/api/summaries/rebuild";
@@ -54,8 +58,20 @@ pub(super) fn start(f: &Fixture, read_only: Option<&str>) -> RunningServer {
         read_only: ReadOnly::from_problems(problems.into_iter().collect()),
     };
     let mut table = routes();
+    let auto_route = table.iter_mut().find(|route| route.path == AUTO).unwrap();
+    auto_route.handler = isolated_auto;
     table.extend(test_routes());
     start_with_routes(options, table).expect("start the planning server")
+}
+
+fn user_config_path(root: &Path) -> PathBuf {
+    root.with_file_name("user-config.toml")
+}
+
+fn isolated_auto(req: &ApiRequest<'_>) -> ApiResponse {
+    // The test redirect is thread-local and the server handles requests on worker threads.
+    let _redirect = redirect_user_config(user_config_path(req.ctx.root()));
+    auto(req)
 }
 
 /// [`start`] with the facade replaced by one over a recording spawner.
@@ -352,6 +368,11 @@ fn holder_can_toggle_auto_and_rebuild_without_changing_authoring() {
     let response = post_json(&server, AUTO, &cookies, r#"{"enabled":false}"#);
     assert_eq!(status(&response), 200, "{}", safe(&response));
     assert_eq!(json_body(&response), snapshot(&rebuilds));
+    let saved = fs::read_to_string(user_config_path(&fixture.root)).unwrap();
+    let saved: toml::Table = toml::from_str(&saved).unwrap();
+    assert_eq!(saved["plan"]["summaries_auto"].as_bool(), Some(false));
+    assert!(!fixture.root.join(PROJECT_CONFIG).exists());
+    assert!(!rebuilds.auto_enabled());
     rebuilds.enqueue(vec![ID1.to_owned()], Trigger::Background);
     let question = rebuilds.panel().question.expect("one id asks");
     assert_eq!(question.ids, vec![ID1]);
@@ -366,6 +387,60 @@ fn holder_can_toggle_auto_and_rebuild_without_changing_authoring() {
     assert_eq!(status(&response), 202, "{}", safe(&response));
     assert_eq!(*spawner.0.lock().unwrap(), vec![vec![ID1.to_owned()]]);
     assert_eq!(server.ctx.authoring().holder(), held);
+    server.stop().unwrap();
+}
+
+#[test]
+fn test_save_auto_with_existing_project_config() {
+    if skip("test_save_auto_with_existing_project_config") {
+        return;
+    }
+    let fixture = fixtures::two_sections();
+    fixtures::put(&fixture.root, PROJECT_CONFIG, "[planning]\n");
+    let user_path = user_config_path(&fixture.root);
+    let user_config = "[plan]\nsummaries_auto = true\n";
+    fs::write(&user_path, user_config).unwrap();
+    let (server, rebuilds, _) = serve(&fixture, None);
+    let cookies = bootstrap(&server);
+    take(&server, &cookies);
+
+    let response = post_json(&server, AUTO, &cookies, r#"{"enabled":false}"#);
+    assert_eq!(status(&response), 200, "{}", safe(&response));
+    let saved = fs::read_to_string(fixture.root.join(PROJECT_CONFIG)).unwrap();
+    let saved: toml::Table = toml::from_str(&saved).unwrap();
+    assert_eq!(saved["planning"]["summaries_auto"].as_bool(), Some(false));
+    assert_eq!(fs::read_to_string(user_path).unwrap(), user_config);
+    assert!(!rebuilds.auto_enabled());
+    server.stop().unwrap();
+}
+
+#[test]
+fn test_save_auto_with_read_only_project_config() {
+    if skip("test_save_auto_with_read_only_project_config") {
+        return;
+    }
+    let fixture = fixtures::two_sections();
+    let project_config = "[planning]\nsummaries_auto = true\n";
+    fixtures::put(&fixture.root, PROJECT_CONFIG, project_config);
+    let project_path = fixture.root.join(PROJECT_CONFIG);
+    let user_path = user_config_path(&fixture.root);
+    let user_config = "[plan]\nsummaries_auto = true\n";
+    fs::write(&user_path, user_config).unwrap();
+    let (server, rebuilds, _) = serve(&fixture, None);
+    let cookies = bootstrap(&server);
+    take(&server, &cookies);
+    let mut permissions = fs::metadata(&project_path).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&project_path, permissions).unwrap();
+    let before = snapshot(&rebuilds);
+
+    let response = post_json(&server, AUTO, &cookies, r#"{"enabled":false}"#);
+    refused(&response, 500, "config_write");
+    assert!(rebuilds.auto_enabled());
+    assert_eq!(snapshot(&rebuilds), before);
+    assert_eq!(fs::read_to_string(project_path).unwrap(), project_config);
+    assert_eq!(fs::read_to_string(user_path).unwrap(), user_config);
+    server.stop().unwrap();
 }
 
 #[test]

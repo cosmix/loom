@@ -77,7 +77,7 @@ pub(super) fn interrupted_runs(root: &Path, report: &RecoveryReport) -> Vec<Stri
         .map(|plan| {
             delete_report(root, plan);
             format!(
-                "pressure run on {} was interrupted when the last server stopped",
+                "pressure run: interrupted when the last server stopped: {}",
                 safe(&plan.display().to_string())
             )
         })

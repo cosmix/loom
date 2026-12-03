@@ -52,6 +52,19 @@ pub(super) fn get_u32(doc: &DocumentMut, section: &str, field: &str) -> Result<O
     }
 }
 
+pub(super) fn get_string(doc: &DocumentMut, section: &str, field: &str) -> Result<Option<String>> {
+    let Some(item) = section_item(doc, section, field) else {
+        return Ok(None);
+    };
+    let text = item.as_str().ok_or_else(|| {
+        anyhow::anyhow!(
+            "{section}.{field}: expected a string, found {}",
+            item.type_name()
+        )
+    })?;
+    Ok((!text.is_empty()).then(|| text.to_owned()))
+}
+
 /// Extract and validate an enum-typed field against `allowed`, a
 /// `&'static [&'static str]` (see [`super::keys::ValueKind::Enum`]).
 pub(super) fn get_enum(

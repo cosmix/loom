@@ -6,6 +6,7 @@ pub mod checklist;
 pub mod commands;
 pub mod concept;
 pub mod files;
+pub mod hosted;
 pub mod kickoff;
 pub mod message;
 pub mod paths;

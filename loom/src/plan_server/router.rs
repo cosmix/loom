@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use super::context::PlanContext;
 use super::gate::{self, Admitted, Denied, WS_PATH};
+use super::hosted::admit::{admit_hosted, check_asset, LastUpsert};
 use super::ids::{BrowserId, ConnCtx, PublicId};
 use super::loading::{LoadState, LOAD_WAIT};
 use super::request::{self, ApiRequest, ApiResponse, QueryParams, REFERRER_POLICY};
@@ -31,6 +32,7 @@ const PLAIN: &str = "text/plain; charset=utf-8";
 pub struct PlanRouter {
     ctx: Arc<PlanContext>,
     routes: Vec<RouteSpec>,
+    last_upsert: LastUpsert,
     _ownership: Arc<super::lock::Ownership>,
 }
 
@@ -39,6 +41,7 @@ impl PlanRouter {
         PlanRouter {
             ctx,
             routes,
+            last_upsert: LastUpsert::default(),
             _ownership: Arc::default(),
         }
     }
@@ -52,29 +55,53 @@ impl PlanRouter {
         self.ctx.bind().local.port()
     }
 
+    fn admit(&self, head: &RequestHead, conn: &ConnInfo<'_>) -> Result<Admitted, ApiResponse> {
+        match self.ctx.hosted() {
+            Some(hosted) => admit_hosted(&self.ctx, hosted, &self.last_upsert, head, conn),
+            None => gate::admit(head, conn.local, conn.policy).map_err(refusal),
+        }
+    }
+
     /// Admit and serve one `/ws` connection on the thread it arrived on.
     fn serve_websocket(&self, mut stream: TcpStream, peeked: &RequestHead, conn: &ConnInfo<'_>) {
-        let admitted = match gate::admit(peeked, conn.local, conn.policy) {
+        let admitted = match self.admit(peeked, conn) {
             Ok(admitted) => admitted,
-            Err(denial) => return refuse(&mut stream, peeked, &denial),
+            Err(response) => return response.write(&mut stream, peeked, &[]),
         };
         if !peeked.upgrade_websocket {
             let response =
                 ApiResponse::error(400, "bad_request", "a WebSocket upgrade is required");
-            return response.write(&mut stream, peeked, None);
+            return response.write(&mut stream, peeked, &[]);
         }
         // Held for the life of the connection, so open tabs cannot use up the slots that
         // ordinary requests draw on.
         let Some(_slot) = Slot::acquire(conn.limits, Lane::WebSocket) else {
             let response = ApiResponse::error(503, "busy", "too many open planning tabs");
-            return response.write(&mut stream, peeked, None);
+            return response.write(&mut stream, peeked, &[]);
         };
         if stream.set_read_timeout(None).is_err() {
             return;
         }
         if let Err(response) = self.hold_until_loaded(conn) {
-            return response.write(&mut stream, peeked, None);
+            return response.write(&mut stream, peeked, &[]);
         }
+        let socket =
+            match ws::conn::accept_admitted(stream, MAX_INBOUND_BYTES, &admitted.set_cookies) {
+                Ok(socket) => socket,
+                Err(error) => {
+                    tracing::debug!("planning WebSocket ended: {error}");
+                    return;
+                }
+            };
+        self.serve_socket(socket, admitted, conn.running);
+    }
+
+    fn serve_socket(
+        &self,
+        socket: tungstenite::WebSocket<TcpStream>,
+        admitted: Admitted,
+        running: &AtomicBool,
+    ) {
         let ctx = &self.ctx;
         let on_message = |conn: &ConnCtx, msg: ClientMessage| dispatch(ctx, conn, msg);
         let on_bad_frame = |conn: &ConnCtx, reason: &str| {
@@ -85,18 +112,17 @@ impl PlanRouter {
             ctx.hub()
                 .send_to_conn(conn.id, &PlanMessage::Refused(refused));
         };
-        let served = ws::run_connection(
-            stream,
-            ctx.conn_ctx(admitted.browser),
+        let mut connection = ctx.conn_ctx(admitted.browser);
+        connection.person = admitted.person;
+        connection.sign_out_url = admitted.sign_out_url;
+        ws::conn::serve_socket(
+            socket,
+            connection,
             ctx.hub(),
-            MAX_INBOUND_BYTES,
-            conn.running,
+            running,
             &on_message,
             &on_bad_frame,
         );
-        if let Err(error) = served {
-            tracing::debug!("planning WebSocket ended: {error}");
-        }
     }
 
     /// `GET /?token=`: the right token sets both cookies and redirects to `/`; a wrong one is
@@ -111,7 +137,7 @@ impl PlanRouter {
         // A foreign Origin means this did not come from opening the printed link.
         let Some(access) = exchanged.filter(|_| gate::origin_matches(head, false)) else {
             let refusal = ApiResponse::text(403, PLAIN, "token not accepted");
-            refusal.write(stream, head, None);
+            refusal.write(stream, head, &[]);
             return true;
         };
         let minted = match gate::browser_of(head, self.port()) {
@@ -120,7 +146,7 @@ impl PlanRouter {
                 Ok(id) => Some(gate::browser_cookie(self.port(), &id)),
                 Err(error) => {
                     let message = format!("cannot mint a browser id: {error}");
-                    ApiResponse::error(500, "internal", &message).write(stream, head, None);
+                    ApiResponse::error(500, "internal", &message).write(stream, head, &[]);
                     return true;
                 }
             },
@@ -136,17 +162,33 @@ impl PlanRouter {
     /// Embedded `/assets/`, `/fonts/` and [`ROOT_FILES`] paths (404 if missing), or the app page
     /// otherwise.
     fn serve_static(&self, stream: &mut TcpStream, head: &RequestHead, conn: &ConnInfo<'_>) {
+        let asset = head.path.starts_with("/assets/")
+            || head.path.starts_with("/fonts/")
+            || ROOT_FILES.contains(&head.path.as_str());
+        let mut set_cookies = Vec::new();
+        let mut policy = http::CONTENT_SECURITY_POLICY;
+        if let Some(hosted) = self.ctx.hosted() {
+            let result = if asset {
+                check_asset(hosted, head, conn).map(|()| Vec::new())
+            } else {
+                admit_hosted(&self.ctx, hosted, &self.last_upsert, head, conn)
+                    .map(|admitted| admitted.set_cookies)
+            };
+            set_cookies = match result {
+                Ok(cookies) => cookies,
+                Err(response) => return response.write(stream, head, &[]),
+            };
+            policy = http::HOSTED_CONTENT_SECURITY_POLICY;
+        }
+        let cookies: Vec<_> = set_cookies.iter().map(String::as_str).collect();
         if !matches!(head.method.as_str(), "GET" | "HEAD") {
             let response = ApiResponse::text(405, PLAIN, "GET required");
-            return response.write(stream, head, None);
+            return response.write(stream, head, &cookies);
         }
-        if head.path == "/" && self.bootstrap(stream, head, conn) {
+        if !self.ctx.is_hosted() && head.path == "/" && self.bootstrap(stream, head, conn) {
             return;
         }
-        let (status, mime, body) = if head.path.starts_with("/assets/")
-            || head.path.starts_with("/fonts/")
-            || ROOT_FILES.contains(&head.path.as_str())
-        {
+        let (status, mime, body) = if asset {
             match assets::lookup(&head.path) {
                 Some((body, mime)) => (200, mime, body),
                 None => (404, PLAIN, b"not found".as_slice()),
@@ -154,7 +196,7 @@ impl PlanRouter {
         } else {
             assets::page_response(assets::page(APP_PAGE), NOT_EMBEDDED)
         };
-        request::write_response(stream, head, status, mime, body, None);
+        request::write_response(stream, head, status, mime, body, &cookies, policy);
     }
 
     /// Gate, route and answer one `/api/*` request.
@@ -170,17 +212,23 @@ impl PlanRouter {
             Lookup::Found(spec) => Some(spec),
             Lookup::WrongMethod | Lookup::Missing => None,
         };
-        let admitted = match gate::admit(head, conn.local, conn.policy) {
+        let admitted = match self.admit(head, conn) {
             Ok(admitted) => admitted,
-            Err(denial) => return refuse(stream, head, &denial),
+            Err(response) => return response.write(stream, head, &[]),
         };
+        let cookies: Vec<_> = admitted.set_cookies.iter().map(String::as_str).collect();
         if let Err(response) = self.hold_until_loaded(conn) {
-            return response.write(stream, head, admitted.set_cookie.as_deref());
+            return response.write(stream, head, &cookies);
         }
         // After the hold: the role check can take authoring, whose subscribers the load registers.
         if let Some(spec) = spec {
             if let Err(denial) = gate::check_route(head, &self.ctx, &admitted, spec) {
-                return refuse(stream, head, &denial);
+                let cookies = if self.ctx.is_hosted() {
+                    cookies.as_slice()
+                } else {
+                    &[]
+                };
+                return refusal(denial).write(stream, head, cookies);
             }
         }
         let response = match lookup {
@@ -190,7 +238,7 @@ impl PlanRouter {
             }
             Lookup::Missing => ApiResponse::error(404, "not_found", "no such API route"),
         };
-        response.write(stream, head, admitted.set_cookie.as_deref());
+        response.write(stream, head, &cookies);
     }
 
     /// Hold an admitted request until the background load ends (`loading` says why). No handler
@@ -256,6 +304,8 @@ impl PlanRouter {
             self.ctx.presence().public_id(&admitted.browser)
         };
         let request = ApiRequest {
+            person: admitted.person.clone(),
+            sign_out_url: admitted.sign_out_url.clone(),
             ctx: &self.ctx,
             head,
             browser: &admitted.browser,
@@ -293,8 +343,8 @@ fn still_loading() -> ApiResponse {
     ApiResponse::error(503, "loading", "the project is still loading; try again")
 }
 
-fn refuse(stream: &mut TcpStream, head: &RequestHead, denial: &Denied) {
-    ApiResponse::error(denial.status, denial.code, &denial.message).write(stream, head, None);
+fn refusal(denial: Denied) -> ApiResponse {
+    ApiResponse::error(denial.status, denial.code, &denial.message)
 }
 
 impl Router for PlanRouter {

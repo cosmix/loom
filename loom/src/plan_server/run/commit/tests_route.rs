@@ -15,6 +15,7 @@ fn request(ctx: &Arc<PlanContext>, paths: &[&str], message: &str) -> ApiResponse
         method: "POST".into(),
         path: "/api/run/commit".into(),
         query: None,
+        headers: Vec::new(),
         upgrade_websocket: false,
         origin: None,
         host: None,
@@ -24,6 +25,8 @@ fn request(ctx: &Arc<PlanContext>, paths: &[&str], message: &str) -> ApiResponse
         csrf_token: None,
     };
     post_commit(&ApiRequest {
+        person: None,
+        sign_out_url: None,
         ctx,
         head: &head,
         browser: &browser,

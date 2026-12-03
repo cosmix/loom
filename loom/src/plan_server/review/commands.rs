@@ -15,9 +15,13 @@ use super::suggest::{
 };
 
 pub(crate) fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ReviewCommand) {
-    let result = match cmd {
-        ReviewCommand::Suggest { passage, note } => suggest(ctx, conn, passage, &note),
-        ReviewCommand::SuggestionAnswer { id, action } => answer(ctx, conn, &id, action),
+    let result = if ctx.is_hosted() {
+        Err("Not available on a hosted planner.".to_owned())
+    } else {
+        match cmd {
+            ReviewCommand::Suggest { passage, note } => suggest(ctx, conn, passage, &note),
+            ReviewCommand::SuggestionAnswer { id, action } => answer(ctx, conn, &id, action),
+        }
     };
     if let Err(reason) = result {
         ctx.hub().send_to_conn(

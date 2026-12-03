@@ -78,7 +78,7 @@ pub fn lock_plan(path: &Path) -> Result<File> {
 ///
 /// A unit test process only contends with itself, and `/tmp` is read-only in a
 /// session sandbox, so a test build uses its own temporary directory.
-fn plan_lock_dir() -> Result<std::path::PathBuf> {
+pub(crate) fn plan_lock_dir() -> Result<std::path::PathBuf> {
     use std::os::unix::fs::DirBuilderExt;
 
     // SAFETY: geteuid has no preconditions and does not access caller memory.

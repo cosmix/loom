@@ -22,7 +22,7 @@
 //!
 //! # Writes are locked and atomic
 //!
-//! [`set`] and [`unset`] (both in `write.rs`) go through
+//! User-scope edits go through
 //! [`crate::fs::locking::locked_update`], which holds the exclusive
 //! parent-directory lock across the whole read-modify-write, presents a missing
 //! file as an empty string, creates `~/.loom/` as a side effect of locking, and
@@ -64,6 +64,7 @@ use toml_edit::DocumentMut;
 use crate::models::constants::DEFAULT_CONTEXT_CEILING_TOKENS;
 
 pub mod keys;
+pub mod keys_hosted;
 pub mod value;
 
 pub use codex::CODEX_BACKENDS;
@@ -76,13 +77,16 @@ mod models;
 mod parse;
 mod plan;
 mod plan_authoring;
+pub(crate) mod plan_hosted;
 mod pressure;
 mod render;
+mod scoped;
 mod write;
 
 /// The project tier under this one: `<repo>/.loom/work/config.toml`.
 pub(crate) mod workspace;
 
+pub use scoped::{load_strict, set_scoped, set_scoped_all, source_of, ConfigScope};
 pub use write::{set, unset};
 /// The path-explicit write seams, for tests that must not touch a real
 /// `~/.loom/config.toml`. `set`/`unset` are the production entry points.
@@ -107,13 +111,7 @@ mod plan_keys_tests;
 #[cfg(test)]
 mod tests;
 
-/// Where a resolved key's value came from.
-///
-/// `loom config` reads only the user config, never a workspace config, so
-/// these two are the whole space — a workspace `[context]`/
-/// `[pressure]`/`[models]`/`[planning]` section is a separate resolution tier that
-/// [`crate::fs::work_dir::read_context_config`] merge in themselves, above
-/// this module.
+/// Where a value resolved by [`UserConfig`] came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// Explicitly set in `~/.loom/config.toml`.
@@ -133,9 +131,7 @@ impl std::fmt::Display for Origin {
 
 /// The user-level config resolved from `~/.loom/config.toml`.
 ///
-/// Every field is `Option` so "explicitly set in the file" stays
-/// distinguishable from "fell through to the built-in default": the resolved
-/// getters below collapse that distinction for an ordinary caller, while
+/// Resolved getters return the stored value or the built-in default.
 /// [`UserConfig::value_of`] and the
 /// `context_ceiling_tokens_set` accessor keep it for `loom config --list` and
 /// for the workspace fallback tier in `crate::fs::work_dir`, both of which
@@ -147,6 +143,7 @@ pub struct UserConfig {
     update_check_interval_hours: Option<u32>,
     context_ceiling_tokens: Option<u32>,
     plan: plan::PlanSection,
+    hosted_plan: plan_hosted::HostedPlanSection,
     pressure: pressure::PressureSection,
     models: models::ModelsSection,
 }
@@ -211,6 +208,26 @@ fn read_config_path() -> Result<Option<PathBuf>> {
     Ok(redirect::test_redirect())
 }
 
+fn read_user_file() -> Result<Option<(PathBuf, String)>> {
+    let Some(path) = read_config_path()? else {
+        return Ok(None);
+    };
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(Some((path, text))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("failed to read {}", path.display())),
+    }
+}
+
+/// Read the raw user document for callers that validate keys independently.
+pub(crate) fn read_user_toml() -> Result<Option<toml::Value>> {
+    read_user_file()?
+        .map(|(path, text)| {
+            toml::from_str(&text).with_context(|| format!("failed to parse {}", path.display()))
+        })
+        .transpose()
+}
+
 /// The file [`set`] and [`unset`] write to. Unlike the read side there is no
 /// "absent" case: a write with nowhere to go is an error. Shares the same
 /// thread-local redirect as [`read_config_path`], so a test installing one
@@ -247,15 +264,8 @@ impl UserConfig {
     /// report a broken user config rather than silently fall back to
     /// defaults. Does not create `~/.loom`.
     pub fn load_strict() -> Result<UserConfig> {
-        let Some(path) = read_config_path()? else {
+        let Some((path, text)) = read_user_file()? else {
             return Ok(UserConfig::default());
-        };
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(UserConfig::default()),
-            Err(e) => {
-                return Err(e).with_context(|| format!("failed to read {}", path.display()));
-            }
         };
         parse_document(&text).with_context(|| format!("failed to parse {}", path.display()))
     }
@@ -297,6 +307,7 @@ pub(crate) fn parse_document(text: &str) -> Result<UserConfig> {
         update_check_interval_hours: parse::get_u32(&doc, "update", "check_interval_hours")?,
         context_ceiling_tokens: parse::get_u32(&doc, "context", "ceiling_tokens")?,
         plan: plan::PlanSection::parse(&doc)?,
+        hosted_plan: plan_hosted::HostedPlanSection::parse(&doc)?,
         pressure: pressure::PressureSection::parse(&doc)?,
         models: models::ModelsSection::parse(&doc)?,
     })

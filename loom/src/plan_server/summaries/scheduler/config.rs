@@ -43,4 +43,9 @@ impl Scheduler {
     pub fn set_auto(&mut self, enabled: bool) {
         self.config.limit = if enabled { AUTO_LIMIT } else { 0 };
     }
+
+    /// Whether the automatic budget allows any rebuild.
+    pub(crate) fn auto_enabled(&self) -> bool {
+        self.config.limit > 0
+    }
 }

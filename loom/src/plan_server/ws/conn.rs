@@ -5,14 +5,15 @@ use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use tungstenite::http::header::{HeaderValue, SET_COOKIE};
 use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::protocol::CloseFrame;
 use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
 use super::hub::PlanHub;
 use crate::plan_server::ids::ConnCtx;
-use crate::plan_server::wire::message::ClientMessage;
-use crate::web_server::ws::{accept, send_pending};
+use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
+use crate::web_server::ws::{accept_with_headers, send_pending};
 
 /// Outbound silence after which a protocol ping is sent, so an idle
 /// connection through a proxy or NAT is not reaped.
@@ -20,45 +21,53 @@ const KEEPALIVE: Duration = Duration::from_secs(10);
 
 type Socket = WebSocket<TcpStream>;
 
-/// Complete the handshake on an admitted stream, then serve it: the hub's
-/// `on_open` frames first, then queued frames out and client messages in,
-/// until the client leaves, the hub drops the connection, or `running`
-/// clears. Inbound messages and frames are capped at `max_inbound` bytes; a
-/// larger one closes the connection. A text frame that is not a
-/// [`ClientMessage`], and every binary frame, goes to `on_bad_frame` and the
-/// connection stays open.
-///
-/// Fails only when the handshake or the socket setup fails, before the hub
-/// sees the connection. Once registered, the connection is unregistered and
-/// the `on_close` hooks run on every exit path, a panic included.
-pub fn run_connection(
+/// Include each newly issued cookie on the switching-protocols response.
+pub(crate) fn accept_admitted(
     stream: TcpStream,
+    max_inbound: usize,
+    cookies: &[String],
+) -> io::Result<Socket> {
+    let headers = cookies
+        .iter()
+        .map(|cookie| HeaderValue::from_str(cookie).map(|value| (SET_COOKIE, value)))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| io::Error::other("invalid planning cookie header"))?;
+    accept_with_headers(stream, max_inbound, headers)
+}
+
+/// Serve an admitted socket until the client leaves or the server closes it.
+/// Registration runs the close hooks on every exit path.
+pub(crate) fn serve_socket(
+    mut socket: Socket,
     conn: ConnCtx,
     hub: &PlanHub,
-    max_inbound: usize,
     running: &AtomicBool,
     on_message: &dyn Fn(&ConnCtx, ClientMessage),
     on_bad_frame: &dyn Fn(&ConnCtx, &str),
-) -> io::Result<()> {
-    let mut socket = accept(stream, max_inbound)?;
-    let rx = hub.register(&conn);
+) {
+    let (rx, signed_out_on_drain) = hub.register_socket(&conn);
     let registration = Registration { hub, conn };
     let conn = &registration.conn;
     let mut last_write = Instant::now();
     for frame in hub.open_frames(conn) {
         if write(&mut socket, &frame, &mut last_write).is_err() {
-            return Ok(());
+            return;
         }
     }
-    while running.load(Ordering::SeqCst) {
+    loop {
+        // Drain even on shutdown so the final server_stopping frame is written.
+        let stopping = !running.load(Ordering::SeqCst);
         let Some(sent) = send_pending(&mut socket, &rx) else {
-            return Ok(());
+            break;
         };
+        if stopping {
+            break;
+        }
         if sent > 0 {
             last_write = Instant::now();
         }
         if !keep_alive(&mut socket, &mut last_write) {
-            return Ok(());
+            return;
         }
         match read_one(&mut socket) {
             Inbound::Idle => {}
@@ -67,14 +76,14 @@ pub fn run_connection(
                 Err(error) => on_bad_frame(conn, &error.to_string()),
             },
             Inbound::Binary => on_bad_frame(conn, "binary frames are not accepted"),
-            Inbound::Closed => return Ok(()),
+            Inbound::Closed => return,
         }
     }
-    // Stopping: flush what is queued (a final `server_stopping`) and say goodbye.
-    let _ = send_pending(&mut socket, &rx);
+    if signed_out_on_drain.load(Ordering::Acquire) {
+        let _ = socket.send(Message::text(PlanMessage::SignedOut.to_frame()));
+    }
     let _ = socket.close(None);
     let _ = socket.flush();
-    Ok(())
 }
 
 /// Unregisters the connection and runs the `on_close` hooks when dropped.

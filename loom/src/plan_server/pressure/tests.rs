@@ -322,6 +322,8 @@ pub(super) fn call_on(
     let head = parse_head(raw.as_bytes()).unwrap().unwrap();
     let public_id = ctx.presence().public_id(browser);
     let request = ApiRequest {
+        person: None,
+        sign_out_url: None,
         ctx,
         head: &head,
         browser,

@@ -1,26 +1,14 @@
 //! Coverage for [`ConfigValue`]: round trips through the two TOML
-//! representations, `Display`, `to_toml_literal`, `checked`, and the
-//! free-text `ValueKind::String` arm no registered key exercises yet.
+//! representations, `Display`, `to_toml_literal`, and `checked`.
 
-use super::super::keys::ValueKind;
-use super::super::{ConfigValue, KeySpec};
+use super::super::keys::{spec, ValueKind};
+use super::super::ConfigValue;
 
 const BOOL_KEY: &str = "update.check";
 const NUMBER_KEY: &str = "context.ceiling_tokens";
 const ENUM_KEY: &str = "plan.summary_backend";
 const ENUM_VARIANTS: &[&str] = &["claude", "codex"];
-
-/// A `ValueKind::String` key. No entry in `keys::KEYS` uses this kind yet, so
-/// tests that want to drive it need their own [`KeySpec`].
-fn string_key_spec() -> KeySpec {
-    KeySpec {
-        name: "test.free_text",
-        section: "test",
-        field: "free_text",
-        kind: ValueKind::String,
-        help: "test-only free-text key",
-    }
-}
+const STRING_KEY: &str = "plan.repository";
 
 /// The `toml_edit::Value` [`ConfigValue::to_toml_edit`] produced, read back
 /// out as the `toml` crate's own `Value` type — the shape
@@ -43,7 +31,7 @@ fn round_trips_through_to_toml_edit_and_from_toml_value() {
         (ValueKind::Bool, BOOL_KEY, "true"),
         (ValueKind::Number, NUMBER_KEY, "24"),
         (ValueKind::Enum(ENUM_VARIANTS), ENUM_KEY, "claude"),
-        (ValueKind::String, "test.free_text", "opus"),
+        (ValueKind::String, STRING_KEY, "my project"),
     ];
     for (kind, name, raw) in cases {
         let parsed = ConfigValue::parse(&kind, name, raw).unwrap();
@@ -120,7 +108,7 @@ fn checked_accepts_the_matching_variant() {
     );
     assert_eq!(
         ConfigValue::Text("anything at all".to_string())
-            .checked(&ValueKind::String, "test.free_text")
+            .checked(&ValueKind::String, STRING_KEY)
             .unwrap(),
         ConfigValue::Text("anything at all".to_string())
     );
@@ -185,7 +173,7 @@ fn checked_never_coerces_text_that_happens_to_reparse_as_the_target_kind() {
 
 #[test]
 fn checked_rejects_bool_and_number_against_the_string_kind() {
-    let string_key = "test.free_text";
+    let string_key = STRING_KEY;
 
     let bool_vs_string = ConfigValue::Bool(true)
         .checked(&ValueKind::String, string_key)
@@ -256,12 +244,13 @@ fn from_toml_value_rejects_a_wrong_toml_type_naming_the_key() {
 
 #[test]
 fn the_string_kind_accepts_free_text() {
-    let spec = string_key_spec();
+    let spec = spec(STRING_KEY).unwrap();
+    assert_eq!(spec.kind, ValueKind::String);
     // Not a valid bool or integer, proving this genuinely falls into the
     // free-text arm rather than an earlier one.
     let raw = "my project";
 
-    let parsed = ConfigValue::parse(&spec.kind, spec.name, raw).unwrap();
+    let parsed = spec.parse(raw).unwrap();
     assert_eq!(parsed, ConfigValue::Text(raw.to_string()));
 
     let toml_value = toml::Value::String(raw.to_string());

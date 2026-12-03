@@ -54,6 +54,8 @@ fn call(route: &RouteSpec, ctx: &Arc<PlanContext>, query: &str) -> ApiResponse {
         head: &head,
         browser: &browser,
         public_id: &public_id,
+        person: None,
+        sign_out_url: None,
         query: QueryParams::parse(head.query.as_deref()).unwrap(),
         body: Vec::new(),
     };

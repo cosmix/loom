@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::plan_server::hosted::access::RouteAccess;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 
@@ -22,6 +23,7 @@ pub fn route() -> RouteSpec {
         path: "/api/session/brief",
         body: BodyKind::None,
         role: Role::Viewer,
+        access: RouteAccess::Handler,
         handler: brief,
     }
 }

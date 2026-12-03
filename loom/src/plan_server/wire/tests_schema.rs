@@ -5,7 +5,7 @@ use super::commands::CatalogueWireState;
 use super::concept::ConceptChanged;
 use super::message::{ClientMessage, PlanMessage};
 use super::presence::{AuthoringView, PresenceList};
-use super::server::{BindKind, PrereqKind, Refused};
+use super::server::{PrereqKind, Refused};
 use crate::planning::checklist::Offer;
 
 const SCHEMA_TS: &str = include_str!("../../../../web/src/plan/api/schema.ts");
@@ -61,13 +61,6 @@ fn all_prereq_kinds() -> Vec<PrereqKind> {
         PrereqKind::ClaudeLogin,
         PrereqKind::Sandbox,
     ]
-}
-
-fn all_bind_kinds() -> Vec<BindKind> {
-    match BindKind::Loopback {
-        BindKind::Loopback | BindKind::Remote => {}
-    }
-    vec![BindKind::Loopback, BindKind::Remote]
 }
 
 fn all_mark_views() -> Vec<MarkView> {
@@ -207,6 +200,7 @@ fn assert_exhaustive(message: &PlanMessage) {
         | PlanMessage::Authoring(_)
         | PlanMessage::Checklist(_)
         | PlanMessage::ServerStopping
+        | PlanMessage::SignedOut
         | PlanMessage::Refused(_)
         | PlanMessage::TreeChanged(_)
         | PlanMessage::DocChanged(_)
@@ -234,7 +228,6 @@ fn assert_exhaustive(message: &PlanMessage) {
 }
 
 fn all_plan_messages() -> Vec<PlanMessage> {
-    assert_exhaustive(&PlanMessage::ServerStopping);
     let kickoff_drafts = serde_json::from_str(include_str!(
         "../../../../web/src/plan/api/fixtures/kickoff-drafts.json"
     ))
@@ -257,6 +250,7 @@ fn all_plan_messages() -> Vec<PlanMessage> {
         PlanMessage::Authoring(AuthoringView { holder: None }),
         checklist,
         PlanMessage::ServerStopping,
+        PlanMessage::SignedOut,
         PlanMessage::Commands {
             session: String::new(),
             state: CatalogueWireState::Loading,
@@ -273,14 +267,14 @@ fn all_plan_messages() -> Vec<PlanMessage> {
             command: String::new(),
             reason: String::new(),
         }),
+        PlanMessage::ConceptChanged(ConceptChanged {
+            feature: None,
+            pages: vec![],
+            out_of_date: vec![],
+            sources: vec![],
+        }),
     ];
     messages.extend(files_messages());
-    messages.push(PlanMessage::ConceptChanged(ConceptChanged {
-        feature: None,
-        pages: vec![],
-        out_of_date: vec![],
-        sources: vec![],
-    }));
     messages
 }
 
@@ -324,11 +318,6 @@ fn prereq_kind_wire_values_are_in_plan_schema() {
 }
 
 #[test]
-fn bind_kind_wire_values_are_in_plan_schema() {
-    assert_all_in_schema(&all_bind_kinds(), "BindKind", "BIND_KINDS", None);
-}
-
-#[test]
 fn mark_view_wire_values_are_in_plan_schema() {
     assert_all_in_schema(&all_mark_views(), "MarkView", "STEP_MARKS", None);
 }
@@ -352,6 +341,7 @@ fn offer_kind_wire_values_are_in_plan_schema() {
 
 #[test]
 fn plan_message_wire_values_are_in_plan_schema() {
+    assert_exhaustive(&PlanMessage::ServerStopping);
     assert_all_in_schema(
         &all_plan_messages(),
         "PlanMessage",

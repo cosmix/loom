@@ -12,7 +12,7 @@ mod tests_shutdown;
 
 pub use routes::routes;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::thread::{self, JoinHandle};
@@ -28,6 +28,9 @@ use super::shutdown::ShutdownHook;
 use crate::plan_session::bridge::Bridge;
 use crate::plan_session::model::SessionState;
 use crate::quota::poller::spawn_quota_poller;
+use crate::user_config::{self, ConfigValue};
+
+const AUTO_KEY: &str = "plan.summaries_auto";
 
 /// How often the running session's claims and its stall are checked.
 const TICK: Duration = Duration::from_secs(5);
@@ -47,6 +50,11 @@ pub fn install(ctx: &Arc<PlanContext>) {
     if !ctx.services().set_rebuilds(Arc::clone(&rebuilds)) {
         return;
     }
+    let auto_enabled = ctx.hosted().map_or_else(
+        || solo_auto_enabled(ctx.root()),
+        |hosted| hosted.config.summaries_auto,
+    );
+    rebuilds.set_auto(auto_enabled);
     let concept = ctx.services().concept();
     let bridge = ctx.services().bridge();
     match (&concept, &bridge) {
@@ -64,6 +72,20 @@ pub fn install(ctx: &Arc<PlanContext>) {
     spawn_tick(ctx, &rebuilds);
     let stop = start_quota_poller(ctx, spawn_quota_poller);
     register_shutdown(ctx, &rebuilds, stop);
+}
+
+fn solo_auto_enabled(root: &Path) -> bool {
+    let value =
+        user_config::keys::spec(AUTO_KEY).and_then(|spec| user_config::load_strict(root, spec));
+    let reason = match value {
+        Ok(ConfigValue::Bool(enabled)) => return enabled,
+        Ok(_) => "expected a boolean".to_owned(),
+        Err(error) => safe(&format!("{error:#}")),
+    };
+    line(&format!(
+        "summaries: could not read {AUTO_KEY}: {reason}; keeping it enabled"
+    ));
+    true
 }
 
 /// Start the quota poller detached from the server's stop if its stop flag can be installed.

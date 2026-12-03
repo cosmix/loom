@@ -2,7 +2,14 @@
 
 use std::io::{self, Write};
 
-use super::lifecycle::{safe, write_lines};
+use super::hosted::oplog::OpEvent;
+use super::lifecycle::{hosted_note, safe, write_lines};
+
+#[test]
+fn test_hosted_note_preserves_a_line_without_a_colon() {
+    let text = "waiting for a settle commit's hooks to finish";
+    assert!(matches!(hosted_note(text), OpEvent::Note { message } if message == text));
+}
 
 #[test]
 fn safe_preserves_ordinary_text() {

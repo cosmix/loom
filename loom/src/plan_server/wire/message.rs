@@ -48,6 +48,9 @@ pub enum PlanMessage {
     Checklist(ProjectChecklistView),
     /// The server is shutting down.
     ServerStopping,
+    /// The caller's sign-in has expired.
+    #[serde(deserialize_with = "deserialize_signed_out")]
+    SignedOut,
     /// A command was refused.
     Refused(Refused),
     /// The document tree changed.
@@ -111,6 +114,17 @@ pub enum PlanMessage {
     },
 }
 
+// Serde's internally tagged unit variants accept extra fields by default.
+fn deserialize_signed_out<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<(), D::Error> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {}
+
+    Body::deserialize(deserializer).map(|_| ())
+}
+
 impl PlanMessage {
     /// Serialize this message into one WebSocket text frame.
     pub fn to_frame(&self) -> String {
@@ -148,12 +162,29 @@ mod tests {
     #[test]
     fn hello_fixture_matches_serde_output() {
         let fixture = include_str!("fixtures/hello.json");
-        assert_fixture::<PlanMessage>(fixture);
         let message: PlanMessage = serde_json::from_str(fixture).unwrap();
+        let mut expected: Value = serde_json::from_str(fixture).unwrap();
+        expected["server"]["summaries_auto"] = json!(true);
+        assert_eq!(serde_json::to_value(&message).unwrap(), expected);
         assert_eq!(
             serde_json::from_str::<Value>(&message.to_frame()).unwrap(),
-            serde_json::from_str::<Value>(fixture).unwrap()
+            expected
         );
+    }
+
+    #[test]
+    fn test_round_trip_signed_out_frame() {
+        assert_fixture::<PlanMessage>(include_str!(
+            "../../../../web/src/plan/api/fixtures/signed-out.json"
+        ));
+    }
+
+    #[test]
+    fn test_reject_unknown_fields_in_signed_out_frame() {
+        assert!(serde_json::from_value::<PlanMessage>(json!({
+            "type": "signed_out", "unexpected": true
+        }))
+        .is_err());
     }
 
     #[test]
@@ -187,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn message_tags_and_nullable_reading() {
+    fn message_tags() {
         let cases = [
             (
                 PlanMessage::Presence(PresenceList { entries: vec![] }),
@@ -201,6 +232,7 @@ mod tests {
                 PlanMessage::ServerStopping,
                 json!({"type": "server_stopping"}),
             ),
+            (PlanMessage::SignedOut, json!({"type": "signed_out"})),
             (
                 PlanMessage::PressureOptionsChanged,
                 json!({"type": "pressure_options_changed"}),
@@ -226,6 +258,10 @@ mod tests {
                 message
             );
         }
+    }
+
+    #[test]
+    fn test_round_trip_reading_with_no_path() {
         let reading = ClientMessage::Reading { path: None };
         assert_eq!(
             serde_json::to_value(&reading).unwrap(),

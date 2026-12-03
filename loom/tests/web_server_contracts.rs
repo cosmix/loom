@@ -61,6 +61,7 @@ fn start(calls: Arc<AtomicUsize>) -> Running {
     let config = ServeConfig {
         policy: AccessPolicy::new(addr, None),
         limits: Limits::new(1024 * 1024),
+        max_head_bytes: loom::web_server::http::MAX_HEAD_BYTES,
         thread_name: "contract-web",
     };
     let router: Arc<dyn Router> = Arc::new(ProbeRouter { calls });

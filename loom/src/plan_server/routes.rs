@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use super::context::PlanContext;
+use super::hosted::access::RouteAccess;
 use super::request::{ApiRequest, ApiResponse};
 
 /// The HTTP methods an API route answers. `HEAD` is answered by `GET` routes.
@@ -35,7 +36,7 @@ pub enum BodyKind {
     },
 }
 
-/// Who may call a route.
+/// Who may call a route in solo mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     /// Every browser holding the access cookie.
@@ -53,6 +54,8 @@ pub struct RouteSpec {
     pub path: &'static str,
     pub body: BodyKind,
     pub role: Role,
+    /// Access policy in hosted mode.
+    pub access: RouteAccess,
     pub handler: fn(&ApiRequest<'_>) -> ApiResponse,
 }
 
@@ -87,7 +90,7 @@ pub fn all_routes() -> Vec<RouteSpec> {
     routes
 }
 
-/// Run every route module's `install`, one line per module that has one.
+/// Install the route modules for this context's mode.
 ///
 /// The presence and authoring hub hooks come first, so `hello` is the first frame every
 /// WebSocket receives and later modules' `on_open` frames follow it. Only the first call for a
@@ -107,8 +110,10 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
     // After concept (its `ConceptState`) and chat (the session `Bridge`): both are read at install.
     super::summaries::install(ctx);
     super::review::install(ctx);
-    super::pressure::install(ctx);
-    super::run::install(ctx);
+    if !ctx.is_hosted() {
+        super::pressure::install(ctx);
+        super::run::install(ctx);
+    }
     super::uploads::install(ctx);
     super::trace::install(ctx);
 }
@@ -146,6 +151,9 @@ mod tests {
     use serial_test::serial;
 
     use super::*;
+    use crate::plan_server::hosted::access::{Action, TargetFrom};
+    use crate::plan_server::hosted::config::HostedConfig;
+    use crate::plan_server::tests::support::{project, serve_hosted, skip};
 
     #[test]
     #[serial]
@@ -161,6 +169,55 @@ mod tests {
         assert!(ctx.services().text_store().is_none());
     }
 
+    #[test]
+    fn test_install_skips_pressure_when_hosted() {
+        if skip("test_install_skips_pressure_when_hosted") {
+            return;
+        }
+        let project = project();
+        let server = serve_hosted(HostedConfig::for_tests(project.path().to_path_buf()));
+        let pressure_installed = server.ctx.services().pressure_runs().is_some();
+        let drains = server.ctx.shutdown().begin(|_| {});
+        server
+            .stop_when_drained(drains)
+            .expect("stop hosted planner");
+
+        assert!(
+            !pressure_installed,
+            "hosted planner installed pressure services"
+        );
+    }
+
+    #[test]
+    fn test_route_access_declarations_for_hosted() {
+        let routes = all_routes();
+        for route in &routes {
+            if route.path.starts_with("/api/run/") || route.path.starts_with("/api/pressure/") {
+                assert_eq!(route.access, RouteAccess::SoloOnly, "{}", route.path);
+            }
+            let open = matches!(
+                (route.method, route.path),
+                (Method::Get, "/api/server" | "/api/me" | "/api/web-fetch")
+                    | (Method::Post, "/api/nickname")
+            );
+            assert_eq!(route.access == RouteAccess::Open, open, "{}", route.path);
+        }
+
+        let access = |method, path| match find(&routes, method, path) {
+            Lookup::Found(route) => route.access,
+            _ => panic!("missing route {method} {path}"),
+        };
+        assert_eq!(access("POST", "/api/summaries/auto"), RouteAccess::SoloOnly);
+        assert_eq!(access("POST", "/api/web-fetch"), RouteAccess::SoloOnly);
+        assert_eq!(
+            access("GET", "/api/at-commit"),
+            RouteAccess::Feature {
+                action: Action::ReadHistory,
+                from: TargetFrom::RepoDocQuery("path"),
+            }
+        );
+    }
+
     fn handler(_: &ApiRequest<'_>) -> ApiResponse {
         ApiResponse::error(500, "unused", "never routed")
     }
@@ -171,6 +228,7 @@ mod tests {
             path,
             body: BodyKind::None,
             role: Role::Viewer,
+            access: RouteAccess::Handler,
             handler,
         }
     }

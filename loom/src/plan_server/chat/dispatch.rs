@@ -331,6 +331,10 @@ pub(super) fn refuse_new_work(ctx: &PlanContext) -> Result<(), String> {
 
 /// Take authoring when free; true when this call took it.
 pub(super) fn take_authoring(ctx: &PlanContext, conn: &ConnCtx) -> Result<bool, String> {
+    if ctx.is_hosted() {
+        ctx.refuse_claude().map_err(str::to_owned)?;
+        return Ok(false);
+    }
     let held = ctx.authoring().is_holder(&conn.browser);
     ctx.require_authoring(&conn.browser, Take::TakeIfFree)
         .map_err(|refusal| ctx.refusal_message(&refusal))?;

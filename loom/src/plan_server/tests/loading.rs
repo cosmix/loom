@@ -15,9 +15,11 @@ use super::support::{
     bootstrap, connect_ws_at, get, host, json_body, options, project, request, send, skip, status,
     WAIT,
 };
+use crate::plan_server::launch::Mode;
 use crate::plan_server::loading::Install;
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::{routes, start_owned, Launch, RunningServer};
+use crate::planning::runtime::server_runtime_paths;
 use crate::web_server::limits::MAX_HELD;
 
 /// How long a held request is watched for an answer it must not give.
@@ -42,6 +44,8 @@ fn start_blocked(project: &tempfile::TempDir, after: Install) -> Blocked {
     let (started_tx, started) = mpsc::channel();
     thread::spawn(move || {
         let server = start_owned(Launch {
+            mode: Mode::Solo,
+            runtime: server_runtime_paths(&options.root).unwrap().0,
             root: options.root,
             host: options.host,
             port: options.port,
@@ -159,6 +163,8 @@ fn a_stop_during_the_prerequisite_checks_does_not_wait_for_them() {
     let (entered_tx, entered) = mpsc::channel();
     let (release, released) = mpsc::channel::<()>();
     let server = start_owned(Launch {
+        mode: Mode::Solo,
+        runtime: server_runtime_paths(&options.root).unwrap().0,
         root: options.root,
         host: options.host,
         port: options.port,

@@ -8,7 +8,9 @@ use std::time::SystemTime;
 
 use anyhow::Result;
 
-use super::authoring::{Authoring, Refusal, Take};
+use super::authoring::Authoring;
+use super::context_hosted::Hosted;
+use super::hosted::identity::Person;
 use super::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use super::loading::Loading;
 use super::prereq::ReadOnly;
@@ -20,18 +22,18 @@ use super::wire::message::{Hello, PlanMessage};
 use super::wire::server::{ServerInfo, You};
 use super::ws::PlanHub;
 use crate::planning::project::Project;
-use crate::planning::runtime::{project_key, server_runtime_paths, RuntimePaths};
+use crate::planning::runtime::{project_key, RuntimePaths};
 use crate::planning::watch::{Batch, OwnWrites};
 use crate::web_server::interfaces::matching_addresses;
 
-/// Where the server listens and the tokenized URLs that reach it.
+/// Where the server listens and the URLs that reach it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BindInfo {
     /// The bound listener address (a wildcard address for a wildcard bind).
     pub local: SocketAddr,
     /// True for every non-loopback bind, wildcard included.
     pub remote: bool,
-    /// `http://<addr>/?token=<token>`, one per address a browser can use.
+    /// Browser URLs. Solo URLs include the access token.
     pub urls: Vec<String>,
 }
 
@@ -81,6 +83,7 @@ pub struct PlanContext {
     project_key: String,
     runtime: RuntimePaths,
     loading: Loading,
+    pub(super) hosted: OnceLock<Hosted>,
     loaded: OnceLock<Loaded>,
     presence: Presence,
     hub: PlanHub,
@@ -101,22 +104,28 @@ impl PlanContext {
         bind: BindInfo,
         own_writes: OwnWrites,
     ) -> Result<Self> {
-        let ctx = Self::unloaded(root, bind, own_writes)?;
+        let (runtime, _) = crate::planning::runtime::server_runtime_paths(&root)?;
+        let ctx = Self::unloaded(root, runtime, bind, own_writes)?;
         ctx.load_project(read_only)?;
         ctx.loading.finish(super::loading::LoadState::Ready);
         Ok(ctx)
     }
 
-    /// Compute the runtime paths (nothing is created) and read nothing under `doc/`.
+    /// Construct the context without reading anything under `doc/`.
     /// `own_writes` is the registry the `doc/` watcher is built with.
-    pub(crate) fn unloaded(root: PathBuf, bind: BindInfo, own_writes: OwnWrites) -> Result<Self> {
-        let (runtime, _) = server_runtime_paths(&root)?;
+    pub(crate) fn unloaded(
+        root: PathBuf,
+        runtime: RuntimePaths,
+        bind: BindInfo,
+        own_writes: OwnWrites,
+    ) -> Result<Self> {
         Ok(PlanContext {
             background: super::background::Background::default(),
             project_key: project_key(&root)?,
             root,
             runtime,
             loading: Loading::default(),
+            hosted: OnceLock::new(),
             loaded: OnceLock::new(),
             presence: Presence::new(),
             hub: PlanHub::new(),
@@ -218,29 +227,6 @@ impl PlanContext {
         self.shutdown.is_stopping()
     }
 
-    /// [`Authoring::require`] for `browser`, with its public id and the stopping flag.
-    pub fn require_authoring(&self, browser: &BrowserId, take: Take) -> Result<(), Refusal> {
-        let public_id = self.presence.public_id(browser);
-        self.authoring()
-            .require(browser, &public_id, take, self.is_stopping())
-    }
-
-    /// The text a refused browser is shown.
-    pub fn refusal_message(&self, refusal: &Refusal) -> String {
-        match refusal {
-            Refusal::NotHolder { .. } => {
-                let holder = self.authoring().view(&self.presence).holder;
-                match holder {
-                    Some(holder) => format!("Another browser holds authoring ({})", holder.name),
-                    None => "Another browser holds authoring".to_owned(),
-                }
-            }
-            Refusal::NoHolder => "Nobody holds authoring".to_owned(),
-            Refusal::ReadOnlyMode => "loom plan is in read-only mode".to_owned(),
-            Refusal::Stopping => "loom plan is stopping".to_owned(),
-        }
-    }
-
     /// Run `f` after every watcher batch has refreshed the project, in registration order.
     pub fn on_batch(&self, f: BatchHookFn) {
         self.batch_hooks
@@ -282,6 +268,8 @@ impl PlanContext {
     /// A new connection's context for `browser`.
     pub(crate) fn conn_ctx(&self, browser: BrowserId) -> ConnCtx {
         ConnCtx {
+            person: None,
+            sign_out_url: None,
             id: ConnId(self.next_conn.fetch_add(1, Ordering::Relaxed)),
             public_id: self.presence.public_id(&browser),
             browser,
@@ -291,13 +279,21 @@ impl PlanContext {
     /// What `GET /api/server` and `hello` tell `browser` (whose public id this request or
     /// connection uses) about the server. Records nothing: a browser not yet recorded shows an
     /// empty name.
-    pub fn server_info(&self, browser: &BrowserId, public_id: &PublicId) -> ServerInfo {
+    pub fn server_info(
+        &self,
+        browser: &BrowserId,
+        public_id: &PublicId,
+        person: Option<&Person>,
+        sign_out_url: Option<&str>,
+    ) -> ServerInfo {
         let project = self
             .root
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| self.root.display().to_string());
-        ServerInfo {
+        let mut info = ServerInfo {
+            hosted: None,
+            summaries_auto: super::server_info::summaries_auto(self),
             project,
             project_key: self.project_key.clone(),
             port: self.bind.local.port(),
@@ -305,10 +301,15 @@ impl PlanContext {
             read_only: self.read_only().problems().to_vec(),
             stopping: self.is_stopping(),
             you: You {
+                person: None,
                 public_id: public_id.clone(),
                 name: self.presence.name_of(browser),
             },
+        };
+        if let Some(hosted) = self.hosted() {
+            hosted.fill_server_info(&mut info, person, sign_out_url);
         }
+        info
     }
 
     /// Send the presence list to every connection.
@@ -350,6 +351,9 @@ impl PlanContext {
 
     fn connection_opened(&self, conn: &ConnCtx) -> Vec<PlanMessage> {
         self.presence.opened(conn);
+        if let Some(person) = &conn.person {
+            self.presence.set_name(&conn.browser, &person.display_name);
+        }
         self.authoring().connection_opened(&conn.browser);
         let hello = self.hello(conn);
         self.broadcast_presence();
@@ -376,7 +380,12 @@ impl PlanContext {
 
     fn hello(&self, conn: &ConnCtx) -> Hello {
         let planning = self.checklist_of(&self.project());
-        let server = self.server_info(&conn.browser, &conn.public_id);
+        let server = self.server_info(
+            &conn.browser,
+            &conn.public_id,
+            conn.person.as_deref(),
+            conn.sign_out_url.as_deref(),
+        );
         Hello {
             you: server.you.clone(),
             server,

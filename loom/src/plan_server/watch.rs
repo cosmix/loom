@@ -95,6 +95,9 @@ pub fn spawn_tick(
         .spawn(move || {
             let mut reported: Option<String> = None;
             while !stop.load(Ordering::SeqCst) {
+                if ctx.is_hosted() {
+                    super::hosted::push::close_stale(&ctx, Instant::now());
+                }
                 ctx.authoring().tick(SystemTime::now());
                 report_walk_error(&errors, &mut reported);
                 sleep_unless_stopped(&stop);

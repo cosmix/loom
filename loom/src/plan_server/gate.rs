@@ -4,9 +4,13 @@
 
 use std::fmt;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use super::authoring::{Refusal, Take};
 use super::context::PlanContext;
+use super::hosted::access::RouteAccess;
+use super::hosted::admit::log_refusal;
+use super::hosted::identity::Person;
 use super::ids::BrowserId;
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::web_server::access::AccessPolicy;
@@ -19,16 +23,18 @@ pub const WS_PATH: &str = "/ws";
 /// A request that passed the gate.
 pub struct Admitted {
     pub browser: BrowserId,
-    /// A `Set-Cookie` value when the request carried no valid browser cookie and got a new one.
-    pub set_cookie: Option<String>,
+    pub person: Option<Arc<Person>>,
+    pub sign_out_url: Option<String>,
+    pub set_cookies: Vec<String>,
+    minted: bool,
 }
 
-/// `set_cookie` carries the browser id's value, so `{:?}` shows only whether one is set.
+/// Keep cookie values and identity details out of diagnostics.
 impl fmt::Debug for Admitted {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Admitted")
             .field("browser", &self.browser)
-            .field("set_cookie", &self.set_cookie.as_ref().map(|_| ".."))
+            .field("minted", &self.minted)
             .finish()
     }
 }
@@ -37,7 +43,7 @@ impl Admitted {
     /// True when the request presented no browser cookie and the gate minted this id. Such an
     /// id is one-shot until the browser sends it back, so nothing records it.
     pub fn minted(&self) -> bool {
-        self.set_cookie.is_some()
+        self.minted
     }
 }
 
@@ -127,17 +133,33 @@ pub fn check_route(
     admitted: &Admitted,
     spec: &RouteSpec,
 ) -> Result<(), Denied> {
+    if ctx.is_hosted() {
+        // Stage membership-and-roles adds gate_require here, using admitted.person.
+        let result = match spec.access {
+            RouteAccess::SoloOnly => {
+                Err(denied(403, "hosted", "Not available on a hosted planner."))
+            }
+            RouteAccess::Open | RouteAccess::Feature { .. } | RouteAccess::Handler => {
+                check_body(head, spec)
+            }
+        };
+        return result
+            .inspect_err(|d| log_refusal(head, d.status, d.code, admitted.person.as_deref()));
+    }
     check_body(head, spec)?;
     check_role(ctx, admitted, spec.role)
 }
 
 /// The request's browser id. An HTTP request without a valid one gets a new id and a cookie;
 /// a WebSocket without one is refused (the app calls `GET /api/server` first).
-fn identify(head: &RequestHead, port: u16, websocket: bool) -> Result<Admitted, Denied> {
+pub(super) fn identify(head: &RequestHead, port: u16, websocket: bool) -> Result<Admitted, Denied> {
     if let Some(browser) = browser_of(head, port) {
         return Ok(Admitted {
             browser,
-            set_cookie: None,
+            person: None,
+            sign_out_url: None,
+            set_cookies: Vec::new(),
+            minted: false,
         });
     }
     if websocket {
@@ -150,10 +172,13 @@ fn identify(head: &RequestHead, port: u16, websocket: bool) -> Result<Admitted, 
             format!("cannot mint a browser id: {error}"),
         )
     })?;
-    let set_cookie = Some(browser_cookie(port, &browser));
+    let cookie = browser_cookie(port, &browser);
     Ok(Admitted {
         browser,
-        set_cookie,
+        person: None,
+        sign_out_url: None,
+        set_cookies: vec![cookie],
+        minted: true,
     })
 }
 
