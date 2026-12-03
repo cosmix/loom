@@ -1,6 +1,6 @@
 # 02 — Features, membership and roles
 
-Settled: 928d5db80c87 stub 4bae7da79494
+Settled: e60e507d0d5c stub 4bae7da79494
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -253,6 +253,9 @@ A person sees only the features they belong to:
 - The planner refuses every read or change on a feature from a person who is not a member, and
   every change the person's role does not allow, whichever screen or address it comes from. Hiding
   a control is never the only guard (vision, Quality requirements: Security).
+- These rules govern the planner's screens and addresses. They do not make a feature secret: a
+  chat's Claude reads the whole repository and can quote any feature to whoever asks
+  ([section 09](section_09.md#claude-sessions)).
 
 ## Deleting a feature
 
