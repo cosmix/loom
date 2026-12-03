@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::attachments::Attachment;
+use crate::tokens::TokenUsage;
 
 /// The current state of a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,15 +68,6 @@ pub enum FailureKind {
     Died,
 }
 
-/// Token usage accumulated for a turn.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct TokenCounts {
-    pub input: u64,
-    pub cache_write: u64,
-    pub cache_read: u64,
-    pub output: u64,
-}
-
 /// A file changed during a turn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangedFile {
@@ -91,7 +83,7 @@ pub struct Turn {
     pub started_at: String,
     pub duration_ms: Option<u64>,
     pub open: bool,
-    pub tokens: TokenCounts,
+    pub tokens: TokenUsage,
     pub items: Vec<Item>,
     pub changed_files: Vec<ChangedFile>,
     pub summaries_rebuilding: Vec<String>,
@@ -287,7 +279,7 @@ pub enum ChatDelta {
         turn_id: String,
         duration_ms: Option<u64>,
         open: bool,
-        tokens: TokenCounts,
+        tokens: TokenUsage,
         changed_files: Vec<ChangedFile>,
         summaries_rebuilding: Vec<String>,
     },

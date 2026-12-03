@@ -14,9 +14,10 @@ use crate::commands::usage::provider_types::{
 };
 use crate::commands::usage::time_range::TimeRange;
 use crate::commands::usage::transcript::{
-    Request, RequestNormalization, TokenUsage, ToolUse, TranscriptDiagnostics, UserEntry,
+    Request, RequestNormalization, ToolUse, TranscriptDiagnostics, UserEntry,
 };
 use crate::models::forward_receipt::{ForwardObservation, FORWARD_RECEIPT_SCHEMA};
+use crate::provider_data::claude::ClaudeUsage;
 
 fn identity(agent: &str, tool: &str, stage: &str) -> ForwardIdentity {
     ForwardIdentity::new("parent-1", agent, tool, stage, "loom-1").expect("safe fixture identity")
@@ -63,10 +64,10 @@ fn transcript(identity: &ForwardIdentity) -> Transcript {
         message_id: Some("message-1".to_owned()),
         timestamp,
         model: "same-model".to_owned(),
-        usage: TokenUsage {
+        usage: ClaudeUsage {
             input: 7,
             output: 3,
-            ..TokenUsage::default()
+            ..ClaudeUsage::default()
         },
         tool_uses: vec![ToolUse {
             id: identity.tool_use_id.clone(),

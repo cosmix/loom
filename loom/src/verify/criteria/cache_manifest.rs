@@ -230,10 +230,7 @@ impl ObjectFormat {
             ObjectFormat::Sha1 => 40,
             ObjectFormat::Sha256 => 64,
         };
-        value.len() == len
-            && value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        crate::validation::lower_hex(value, &[len])
     }
 
     /// The id git gives a blob of the file's bytes, read within `remaining`.

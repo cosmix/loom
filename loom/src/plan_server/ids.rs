@@ -18,11 +18,7 @@ impl BrowserId {
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        if value.len() == 32
-            && value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
+        if crate::validation::lower_hex(value, &[32]) {
             Some(Self(value.to_owned()))
         } else {
             None

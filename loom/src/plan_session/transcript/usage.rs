@@ -4,12 +4,12 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::plan_session::model::TokenCounts;
 use crate::provider_data::claude;
+use crate::tokens::TokenUsage;
 
 #[derive(Default)]
 pub(crate) struct MessageUsage {
-    messages: HashMap<String, TokenCounts>,
+    messages: HashMap<String, TokenUsage>,
 }
 
 impl MessageUsage {
@@ -18,25 +18,15 @@ impl MessageUsage {
             return;
         }
         let (usage, _) = claude::parse(usage);
-        self.messages.insert(
-            message_id.to_owned(),
-            TokenCounts {
-                input: usage.input,
-                cache_write: usage.cache_creation,
-                cache_read: usage.cache_read,
-                output: usage.output,
-            },
-        );
+        self.messages
+            .insert(message_id.to_owned(), TokenUsage::from(&usage));
     }
 
-    pub(crate) fn total(&self) -> TokenCounts {
+    pub(crate) fn total(&self) -> TokenUsage {
         self.messages
             .values()
-            .fold(TokenCounts::default(), |mut total, usage| {
-                total.input = total.input.saturating_add(usage.input);
-                total.cache_write = total.cache_write.saturating_add(usage.cache_write);
-                total.cache_read = total.cache_read.saturating_add(usage.cache_read);
-                total.output = total.output.saturating_add(usage.output);
+            .fold(TokenUsage::default(), |mut total, usage| {
+                total.add(usage);
                 total
             })
     }
@@ -66,7 +56,7 @@ mod tests {
 
         assert_eq!(
             messages.total(),
-            TokenCounts {
+            TokenUsage {
                 input: 1,
                 cache_write: 2,
                 cache_read: 3,
@@ -84,7 +74,7 @@ mod tests {
 
         assert_eq!(
             messages.total(),
-            TokenCounts {
+            TokenUsage {
                 input: 11,
                 cache_write: 22,
                 cache_read: 33,
@@ -107,7 +97,7 @@ mod tests {
 
         assert_eq!(
             messages.total(),
-            TokenCounts {
+            TokenUsage {
                 input: 1,
                 cache_write: 2,
                 cache_read: 3,
@@ -118,7 +108,7 @@ mod tests {
 
     #[test]
     fn empty_usage_has_zero_total() {
-        assert_eq!(MessageUsage::default().total(), TokenCounts::default());
+        assert_eq!(MessageUsage::default().total(), TokenUsage::default());
     }
 
     #[test]
@@ -137,9 +127,9 @@ mod tests {
 
         assert_eq!(
             messages.total(),
-            TokenCounts {
+            TokenUsage {
                 cache_write: 5,
-                ..TokenCounts::default()
+                ..TokenUsage::default()
             }
         );
     }
@@ -153,7 +143,7 @@ mod tests {
 
         assert_eq!(
             messages.total(),
-            TokenCounts {
+            TokenUsage {
                 input: u64::MAX,
                 cache_write: u64::MAX,
                 cache_read: u64::MAX,

@@ -1,16 +1,15 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::commands::usage::transcript::{
-    Request, RequestNormalization, TokenUsage, ToolUse, UserEntry,
-};
+use crate::commands::usage::transcript::{Request, RequestNormalization, ToolUse, UserEntry};
+use crate::provider_data::claude::ClaudeUsage;
 
 fn request(tool_uses: Vec<ToolUse>) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
         model: "claude-sonnet-5".to_owned(),
-        usage: TokenUsage::default(),
+        usage: ClaudeUsage::default(),
         tool_uses,
         thinking_chars: 0,
         text_chars: 0,

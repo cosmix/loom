@@ -75,9 +75,8 @@ pub fn validate_unit_id(value: &str) -> Result<(), IdError> {
     Ok(())
 }
 
-/// Validate a stage identifier with loom's stage-id rule (`crate::validation::validate_id`):
-/// at most 128 ASCII alphanumerics, `-` and `_`, a leading `-` or `_` allowed. The rule
-/// excludes `/` and `.`, so a valid stage id is one safe path component.
+/// Validate a safe stage path component that starts with an ASCII letter or digit.
+/// Uses [`crate::validation::validate_stage_id`] for the shared stage ID rule.
 pub fn validate_stage_id(value: &str) -> Result<(), IdError> {
     if value.is_empty() {
         return Err(IdError::Empty);
@@ -91,7 +90,7 @@ pub fn validate_stage_id(value: &str) -> Result<(), IdError> {
     {
         return Err(IdError::BadCharacter(c));
     }
-    crate::validation::validate_id(value).map_err(|_| IdError::BadShape)
+    crate::validation::validate_stage_id(value).map_err(|_| IdError::BadShape)
 }
 
 /// Validate a message identifier using the unit identifier rules.

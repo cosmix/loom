@@ -1,7 +1,8 @@
 //! Tests for agent-type inference and synthetic-model filtering.
 
 use super::*;
-use crate::commands::usage::transcript::{Entry, Request, TokenUsage, UserEntry};
+use crate::commands::usage::transcript::{Entry, Request, UserEntry};
+use crate::provider_data::claude::ClaudeUsage;
 
 fn user_entry(text: &str) -> UserEntry {
     UserEntry {
@@ -16,7 +17,7 @@ fn request(model: &str) -> Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
         model: model.to_owned(),
-        usage: TokenUsage::default(),
+        usage: ClaudeUsage::default(),
         tool_uses: Vec::new(),
         thinking_chars: 0,
         text_chars: 0,

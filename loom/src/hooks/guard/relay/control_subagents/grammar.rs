@@ -151,12 +151,9 @@ fn need_worker_and_invocation(flags: &Flags<'_>) -> Result<(), String> {
         "--invocation",
         "inv- and 32 lowercase hex digits",
         |value| {
-            value.strip_prefix("inv-").is_some_and(|id| {
-                id.len() == 32
-                    && id
-                        .bytes()
-                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-            })
+            value
+                .strip_prefix("inv-")
+                .is_some_and(|id| crate::validation::lower_hex(id, &[32]))
         },
     )
 }

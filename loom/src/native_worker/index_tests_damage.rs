@@ -131,12 +131,11 @@ fn disposition_attributes_corrupt_manifest_to_invocation() {
 
 #[test]
 fn disposition_none_for_loom_stage_ids_without_records() {
-    for stage_id in ["s".repeat(70), "_x".to_string(), "-x".to_string()] {
-        let work = TempDir::new().unwrap();
-        assert_eq!(
-            stage_disposition(work.path(), &stage_id),
-            NativeDisposition::None,
-            "{stage_id}"
-        );
-    }
+    let stage_id = "s".repeat(70);
+    let work = TempDir::new().unwrap();
+    assert_eq!(
+        stage_disposition(work.path(), &stage_id),
+        NativeDisposition::None,
+        "{stage_id}"
+    );
 }

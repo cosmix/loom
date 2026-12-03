@@ -204,13 +204,11 @@ fn idle_budget_expired(
     let Some(observed) = checkpoint
         .last_observed_at
         .as_deref()
-        .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+        .and_then(crate::utils::parse_rfc3339_utc)
     else {
         return false;
     };
-    let elapsed = now
-        .signed_duration_since(observed.with_timezone(&Utc))
-        .num_seconds();
+    let elapsed = now.signed_duration_since(observed).num_seconds();
     u64::try_from(elapsed).is_ok_and(|seconds| seconds > stage.effective_subagent_timeout_secs())
 }
 

@@ -3,9 +3,10 @@
 //! record remains useful, and a read-only command should not suggest a
 //! monetary precision it cannot guarantee.
 
-use super::transcript_types::{saturated_counter, TokenUsage};
 use chrono::{Datelike, Duration, NaiveDate, TimeZone, Utc, Weekday};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
+
+use crate::provider_data::claude::{saturated_counter, ClaudeUsage};
 
 /// S2 weights, relative to fresh input.
 pub(crate) const CACHE_READ_WEIGHT: f64 = 0.1;
@@ -25,7 +26,7 @@ pub struct Accounting {
 }
 
 impl Accounting {
-    pub fn of(usage: &super::transcript::TokenUsage) -> Accounting {
+    pub fn of(usage: &ClaudeUsage) -> Accounting {
         Accounting {
             s1: saturated_counter(usage.resident(), usage.output),
             s2: usage.input as f64
@@ -50,12 +51,12 @@ impl Accounting {
 /// projects the historic flat field names at the report boundary.
 #[derive(Debug, Default)]
 pub(crate) struct UsageSummary {
-    pub(crate) usage: TokenUsage,
+    pub(crate) usage: ClaudeUsage,
     pub(crate) accounting: Accounting,
 }
 
 impl UsageSummary {
-    pub(crate) fn add(&mut self, usage: &TokenUsage) {
+    pub(crate) fn add(&mut self, usage: &ClaudeUsage) {
         self.usage.add(usage);
         self.accounting.add(&Accounting::of(usage));
     }
@@ -93,7 +94,7 @@ pub struct Window {
     pub start: chrono::DateTime<chrono::Utc>,
     pub end: chrono::DateTime<chrono::Utc>,
     pub requests: usize,
-    pub usage: super::transcript::TokenUsage,
+    pub usage: ClaudeUsage,
     pub accounting: Accounting,
 }
 

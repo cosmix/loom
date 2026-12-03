@@ -19,6 +19,7 @@ use std::time::Duration;
 use crate::git::runner::GIT_READ_TIMEOUT;
 use crate::git::worktree::WorktreeGit;
 use crate::process::ProcessTimeoutError;
+use crate::utils::text::clamp_from_front;
 
 /// The bound on every signing call: an agent that needs a passphrase no one
 /// can type would otherwise hold the commit forever.
@@ -281,11 +282,7 @@ fn stderr_tail(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     let lines: Vec<&str> = text.trim().lines().collect();
     let tail = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");
-    let mut start = tail.len().saturating_sub(TAIL_BYTES);
-    while !tail.is_char_boundary(start) {
-        start += 1;
-    }
-    tail[start..].to_string()
+    clamp_from_front(&tail, TAIL_BYTES).to_string()
 }
 
 /// [`probe_in`] over the process environment plus `env`'s variables; only

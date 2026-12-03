@@ -160,7 +160,7 @@ pub fn totals(log: &[CostLine], now: DateTime<Local>) -> Totals {
     };
     let week_start = now - Duration::days(7);
     for line in log {
-        let Ok(time) = DateTime::parse_from_rfc3339(&line.time) else {
+        let Some(time) = crate::utils::parse_rfc3339_utc(&line.time) else {
             continue;
         };
         if time > now {

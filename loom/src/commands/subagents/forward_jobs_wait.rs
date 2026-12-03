@@ -159,10 +159,7 @@ fn wait_exit_code(state: ForwardState) -> i32 {
 }
 
 fn valid_receipt_id(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+    crate::validation::lower_hex(value, &[64])
 }
 
 #[cfg(test)]

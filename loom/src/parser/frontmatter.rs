@@ -1,5 +1,25 @@
-use anyhow::{bail, Context, Result};
+use std::fmt;
+
+use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
+
+/// Errors locating the delimiters of YAML frontmatter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrontmatterError {
+    NoOpening,
+    Unclosed,
+}
+
+impl fmt::Display for FrontmatterError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::NoOpening => "No frontmatter delimiter found at start of content",
+            Self::Unclosed => "Frontmatter not properly closed with ---",
+        })
+    }
+}
+
+impl std::error::Error for FrontmatterError {}
 
 /// Parse a type from markdown content with YAML frontmatter
 ///
@@ -82,7 +102,7 @@ pub(crate) fn split_frontmatter_raw(content: &str) -> Result<(&str, &str)> {
     let first_newline = content.find('\n').unwrap_or(content.len());
     let first_line = &content[..first_newline];
     if first_line.trim() != "---" {
-        bail!("No frontmatter delimiter found at start of content");
+        return Err(FrontmatterError::NoOpening.into());
     }
 
     let opening_indent = first_line.len() - first_line.trim_start().len();
@@ -90,7 +110,7 @@ pub(crate) fn split_frontmatter_raw(content: &str) -> Result<(&str, &str)> {
     let body_start = if first_newline < content.len() {
         first_newline + 1
     } else {
-        bail!("Frontmatter not properly closed with ---");
+        return Err(FrontmatterError::Unclosed.into());
     };
 
     let mut closing_start = body_start;
@@ -104,7 +124,7 @@ pub(crate) fn split_frontmatter_raw(content: &str) -> Result<(&str, &str)> {
         }
         closing_start += line.len();
     }
-    bail!("Frontmatter not properly closed with ---");
+    Err(FrontmatterError::Unclosed.into())
 }
 
 /// Extract YAML frontmatter from markdown content and deserialize it.

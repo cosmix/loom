@@ -1,54 +1,12 @@
 //! Record and entry type definitions for parsed Claude Code transcripts.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
-static COUNTER_OVERFLOW_REPORTED: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn saturated_counter(left: u64, right: u64) -> u64 {
-    left.checked_add(right).unwrap_or_else(|| {
-        if !COUNTER_OVERFLOW_REPORTED.swap(true, Ordering::Relaxed) {
-            eprintln!(
-                "loom usage: token totals saturated after u64 overflow; these totals are not exact"
-            );
-        }
-        u64::MAX
-    })
-}
+use crate::provider_data::claude::ClaudeUsage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Scope {
     Main,
     Subagent,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
-pub struct TokenUsage {
-    pub input: u64,
-    pub cache_creation: u64,
-    pub cache_read: u64,
-    pub output: u64,
-    pub ephemeral_5m: u64,
-    pub ephemeral_1h: u64,
-}
-
-impl TokenUsage {
-    /// Tokens the model had resident for this request.
-    pub fn resident(&self) -> u64 {
-        saturated_counter(
-            saturated_counter(self.input, self.cache_creation),
-            self.cache_read,
-        )
-    }
-    /// Field-wise sum, for rolling totals.
-    pub fn add(&mut self, other: &TokenUsage) {
-        self.input = saturated_counter(self.input, other.input);
-        self.cache_creation = saturated_counter(self.cache_creation, other.cache_creation);
-        self.cache_read = saturated_counter(self.cache_read, other.cache_read);
-        self.output = saturated_counter(self.output, other.output);
-        self.ephemeral_5m = saturated_counter(self.ephemeral_5m, other.ephemeral_5m);
-        self.ephemeral_1h = saturated_counter(self.ephemeral_1h, other.ephemeral_1h);
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -63,7 +21,7 @@ pub struct Request {
     pub message_id: Option<String>,
     pub timestamp: chrono::DateTime<chrono::Utc>,
     pub model: String,
-    pub usage: TokenUsage,
+    pub usage: ClaudeUsage,
     pub tool_uses: Vec<ToolUse>,
     pub thinking_chars: usize,
     pub text_chars: usize,
@@ -73,7 +31,7 @@ pub struct Request {
 #[derive(Debug, Clone, Default)]
 pub struct RequestNormalization {
     pub usage_observed: bool,
-    pub first_usage: Option<TokenUsage>,
+    pub first_usage: Option<ClaudeUsage>,
     pub first_thinking_output_tokens: Option<u64>,
     pub usage_observations: usize,
     pub changed_usage_fields: usize,
@@ -185,9 +143,9 @@ impl Transcript {
         })
     }
 
-    pub fn total_usage(&self) -> TokenUsage {
+    pub fn total_usage(&self) -> ClaudeUsage {
         self.requests()
-            .fold(TokenUsage::default(), |mut total, request| {
+            .fold(ClaudeUsage::default(), |mut total, request| {
                 total.add(&request.usage);
                 total
             })

@@ -52,8 +52,8 @@ fn session() -> SessionView {
     }
 }
 
-fn tokens() -> TokenCounts {
-    TokenCounts {
+fn tokens() -> TokenUsage {
+    TokenUsage {
         input: 1,
         cache_write: 2,
         cache_read: 3,
@@ -346,8 +346,8 @@ fn item_enums_round_trip_as_snake_case() {
 #[test]
 fn token_counts_default_to_zero() {
     assert_eq!(
-        TokenCounts::default(),
-        TokenCounts {
+        TokenUsage::default(),
+        TokenUsage {
             input: 0,
             cache_write: 0,
             cache_read: 0,

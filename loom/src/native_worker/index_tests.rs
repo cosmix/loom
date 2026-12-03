@@ -338,7 +338,7 @@ fn stages_lists_only_safe_directories_in_sorted_order() {
     }
     fs::write(root.join("file"), b"").unwrap();
     std::os::unix::fs::symlink(root.join("a-stage"), root.join("link")).unwrap();
-    assert_eq!(stages(work.path()), ["_leading", "a-stage", "z-stage"]);
+    assert_eq!(stages(work.path()), ["a-stage", "z-stage"]);
 }
 
 #[test]

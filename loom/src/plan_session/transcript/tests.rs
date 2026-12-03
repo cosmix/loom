@@ -8,9 +8,8 @@ use serde_json::{json, Value};
 
 use super::notification::{parse_task_notification, BackgroundEvidence};
 use super::{CommandMark, Ingest, Mapper, RecordMark};
-use crate::plan_session::model::{
-    ChatDelta, Delivery, Item, NoticeKind, Origin, TokenCounts, ToolStatus, Turn,
-};
+use crate::plan_session::model::{ChatDelta, Delivery, Item, NoticeKind, Origin, ToolStatus, Turn};
+use crate::tokens::TokenUsage;
 
 const ROOT: &str = "/work/proj";
 
@@ -52,8 +51,8 @@ pub(super) fn at(secs: i64) -> DateTime<Utc> {
     start + Duration::seconds(secs)
 }
 
-pub(super) fn tokens(input: u64, cache_write: u64, cache_read: u64, output: u64) -> TokenCounts {
-    TokenCounts {
+pub(super) fn tokens(input: u64, cache_write: u64, cache_read: u64, output: u64) -> TokenUsage {
+    TokenUsage {
         input,
         cache_write,
         cache_read,

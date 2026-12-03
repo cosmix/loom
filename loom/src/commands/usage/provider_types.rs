@@ -184,105 +184,86 @@ pub(crate) struct CoverageCounts {
     pub(crate) fallback_coverage_rows: usize,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-pub(crate) struct ProviderDiagnostics {
-    pub(crate) files_seen: usize,
-    pub(crate) missing_roots: usize,
-    pub(crate) unreadable_files: usize,
-    pub(crate) malformed_rows: usize,
-    pub(crate) missing_timestamp_rows: usize,
-    pub(crate) invalid_thinking_rows: usize,
-    pub(crate) invalid_token_rows: usize,
-    pub(crate) invalid_cache_relations: usize,
-    pub(crate) total_token_mismatches: usize,
-    pub(crate) streamed_messages: usize,
-    pub(crate) stream_first_last_changes: usize,
-    pub(crate) stream_changed_fields: usize,
-    pub(crate) stream_first_observed: StreamTokenTotals,
-    pub(crate) stream_terminal_observed: StreamTokenTotals,
-    pub(crate) fallback_duplicate_snapshots: usize,
-    pub(crate) mixed_schema_files: usize,
-    pub(crate) unknown_fallback_relations: usize,
-    pub(crate) receipt_files_seen: usize,
-    pub(crate) malformed_receipts: usize,
-    pub(crate) unsupported_receipt_versions: usize,
-    pub(crate) unattributable_receipts: usize,
-    pub(crate) forward_receipt_files_seen: usize,
-    pub(crate) malformed_forward_receipts: usize,
-    pub(crate) truncated_forward_receipt_files: usize,
-    pub(crate) missing_forward_receipt_roots: usize,
-    pub(crate) forward_receipt_scope_unavailable: usize,
-    pub(crate) forward_identity_absent: usize,
-    pub(crate) forward_identity_ambiguous: usize,
-    pub(crate) forward_identity_conflicts: usize,
-    /// Session records of the selected work that name a transcript the report
-    /// did not read.
-    pub(crate) missed_session_transcripts: usize,
-    /// Session records (or the session directory) that could not be read.
-    pub(crate) unreadable_session_records: usize,
-    /// Codex rows removed because no forward receipt of this project names
-    /// their thread.
-    pub(crate) foreign_codex_rows: usize,
-    /// Receipt threads in the window that no kept Codex row carries.
-    pub(crate) missing_forward_threads: usize,
-    /// In-window forward receipts that carry no thread id.
-    pub(crate) unthreaded_forward_receipts: usize,
-    /// 1 when the receipts could not be read, so the Codex scope is unknown.
-    pub(crate) codex_scope_unavailable: usize,
-    /// Rollout files whose thread could not be established for this selection.
-    pub(crate) codex_unknown_file_identity: usize,
-    /// Threads claimed by more than one stage in a stage selection.
-    pub(crate) ambiguous_forward_threads: usize,
-    /// Execution receipts without stage identity excluded from a stage selection.
-    pub(crate) unscoped_execution_receipts: usize,
-    pub(crate) selection_unavailable: usize,
+macro_rules! provider_diagnostics {
+    (
+        before: [$($(#[$bm:meta])* $b:ident),* $(,)?],
+        streams: [$s1:ident, $s2:ident],
+        after: [$($(#[$am:meta])* $a:ident),* $(,)?]
+    ) => {
+        #[derive(Debug, Clone, Default, Serialize)]
+        pub(crate) struct ProviderDiagnostics {
+            $($(#[$bm])* pub(crate) $b: usize,)*
+            pub(crate) $s1: StreamTokenTotals,
+            pub(crate) $s2: StreamTokenTotals,
+            $($(#[$am])* pub(crate) $a: usize,)*
+        }
+
+        impl ProviderDiagnostics {
+            pub(crate) fn merge(&mut self, other: Self) {
+                $(self.$b += other.$b;)*
+                self.$s1.merge(other.$s1);
+                self.$s2.merge(other.$s2);
+                $(self.$a += other.$a;)*
+            }
+        }
+    };
 }
 
-impl ProviderDiagnostics {
-    pub(crate) fn merge(&mut self, other: Self) {
-        self.files_seen += other.files_seen;
-        self.missing_roots += other.missing_roots;
-        self.unreadable_files += other.unreadable_files;
-        self.malformed_rows += other.malformed_rows;
-        self.missing_timestamp_rows += other.missing_timestamp_rows;
-        self.invalid_thinking_rows += other.invalid_thinking_rows;
-        self.invalid_token_rows += other.invalid_token_rows;
-        self.invalid_cache_relations += other.invalid_cache_relations;
-        self.total_token_mismatches += other.total_token_mismatches;
-        self.streamed_messages += other.streamed_messages;
-        self.stream_first_last_changes += other.stream_first_last_changes;
-        self.stream_changed_fields += other.stream_changed_fields;
-        self.stream_first_observed
-            .merge(other.stream_first_observed);
-        self.stream_terminal_observed
-            .merge(other.stream_terminal_observed);
-        self.fallback_duplicate_snapshots += other.fallback_duplicate_snapshots;
-        self.mixed_schema_files += other.mixed_schema_files;
-        self.unknown_fallback_relations += other.unknown_fallback_relations;
-        self.receipt_files_seen += other.receipt_files_seen;
-        self.malformed_receipts += other.malformed_receipts;
-        self.unsupported_receipt_versions += other.unsupported_receipt_versions;
-        self.unattributable_receipts += other.unattributable_receipts;
-        self.forward_receipt_files_seen += other.forward_receipt_files_seen;
-        self.malformed_forward_receipts += other.malformed_forward_receipts;
-        self.truncated_forward_receipt_files += other.truncated_forward_receipt_files;
-        self.missing_forward_receipt_roots += other.missing_forward_receipt_roots;
-        self.forward_receipt_scope_unavailable += other.forward_receipt_scope_unavailable;
-        self.forward_identity_absent += other.forward_identity_absent;
-        self.forward_identity_ambiguous += other.forward_identity_ambiguous;
-        self.forward_identity_conflicts += other.forward_identity_conflicts;
-        self.missed_session_transcripts += other.missed_session_transcripts;
-        self.unreadable_session_records += other.unreadable_session_records;
-        self.foreign_codex_rows += other.foreign_codex_rows;
-        self.missing_forward_threads += other.missing_forward_threads;
-        self.unthreaded_forward_receipts += other.unthreaded_forward_receipts;
-        self.codex_scope_unavailable += other.codex_scope_unavailable;
-        self.codex_unknown_file_identity += other.codex_unknown_file_identity;
-        self.ambiguous_forward_threads += other.ambiguous_forward_threads;
-        self.unscoped_execution_receipts += other.unscoped_execution_receipts;
-        self.selection_unavailable += other.selection_unavailable;
-    }
-}
+provider_diagnostics!(
+    before: [
+        files_seen,
+        missing_roots,
+        unreadable_files,
+        malformed_rows,
+        missing_timestamp_rows,
+        invalid_thinking_rows,
+        invalid_token_rows,
+        invalid_cache_relations,
+        total_token_mismatches,
+        streamed_messages,
+        stream_first_last_changes,
+        stream_changed_fields,
+    ],
+    streams: [stream_first_observed, stream_terminal_observed],
+    after: [
+        fallback_duplicate_snapshots,
+        mixed_schema_files,
+        unknown_fallback_relations,
+        receipt_files_seen,
+        malformed_receipts,
+        unsupported_receipt_versions,
+        unattributable_receipts,
+        forward_receipt_files_seen,
+        malformed_forward_receipts,
+        truncated_forward_receipt_files,
+        missing_forward_receipt_roots,
+        forward_receipt_scope_unavailable,
+        forward_identity_absent,
+        forward_identity_ambiguous,
+        forward_identity_conflicts,
+        /// Session records of the selected work that name a transcript the report
+        /// did not read.
+        missed_session_transcripts,
+        /// Session records (or the session directory) that could not be read.
+        unreadable_session_records,
+        /// Codex rows removed because no forward receipt of this project names
+        /// their thread.
+        foreign_codex_rows,
+        /// Receipt threads in the window that no kept Codex row carries.
+        missing_forward_threads,
+        /// In-window forward receipts that carry no thread id.
+        unthreaded_forward_receipts,
+        /// 1 when the receipts could not be read, so the Codex scope is unknown.
+        codex_scope_unavailable,
+        /// Rollout files whose thread could not be established for this selection.
+        codex_unknown_file_identity,
+        /// Threads claimed by more than one stage in a stage selection.
+        ambiguous_forward_threads,
+        /// Execution receipts without stage identity excluded from a stage selection.
+        unscoped_execution_receipts,
+        selection_unavailable,
+    ]
+);
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub(crate) struct Distribution {

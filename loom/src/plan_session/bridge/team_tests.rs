@@ -1,8 +1,8 @@
 use serde_json::{json, Value};
 
 use super::{TeamTracker, TeammateState, TeammateStatus};
-use crate::plan_session::model::TokenCounts;
 use crate::tokens::tail::MAX_LINE_BYTES;
+use crate::tokens::TokenUsage;
 
 fn tracker() -> TeamTracker {
     TeamTracker::new("/repo".into())
@@ -48,7 +48,7 @@ fn tokens_count_distinct_messages_with_the_latest_usage_winning() {
     assert!(tracker.ingest("agent", "Writer", &lines));
     assert_eq!(
         status(&tracker).tokens,
-        TokenCounts {
+        TokenUsage {
             input: 51,
             cache_write: 62,
             cache_read: 73,
@@ -64,7 +64,7 @@ fn tokens_count_distinct_messages_with_the_latest_usage_winning() {
     ));
     assert_eq!(
         status(&tracker).tokens,
-        TokenCounts {
+        TokenUsage {
             input: 3,
             cache_write: 5,
             cache_read: 7,
@@ -91,9 +91,9 @@ fn usage_parsing_preserves_cache_normalization_and_rejects_invalid_updates() {
     assert!(!tracker.ingest("agent", "Writer", &[invalid]));
     assert_eq!(
         status(&tracker).tokens,
-        TokenCounts {
+        TokenUsage {
             cache_write: 5,
-            ..TokenCounts::default()
+            ..TokenUsage::default()
         }
     );
 }
@@ -109,7 +109,7 @@ fn message_ids_are_deduplicated_separately_for_each_teammate() {
     let statuses = tracker.statuses();
     assert_eq!(
         statuses[0].tokens,
-        TokenCounts {
+        TokenUsage {
             input: 1,
             cache_write: 2,
             cache_read: 3,
@@ -222,7 +222,7 @@ fn new_teammates_and_nonempty_name_changes_are_visible() {
             documents: vec![],
             current: None,
             state: TeammateState::Working,
-            tokens: TokenCounts::default(),
+            tokens: TokenUsage::default(),
         }
     );
     assert!(!tracker.ingest("agent", "", &[]));
@@ -307,7 +307,7 @@ fn real_teammate_fixture_counts_latest_message_usage_and_finishes_idle() {
             documents: vec![],
             current: None,
             state: TeammateState::Idle,
-            tokens: TokenCounts {
+            tokens: TokenUsage {
                 input: 8,
                 cache_write: 27438,
                 cache_read: 71550,

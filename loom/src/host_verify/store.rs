@@ -288,8 +288,7 @@ pub(crate) fn job_ids(work_dir: &Path, stage_id: &str) -> Result<Vec<String>> {
 
 /// A job id is exactly 32 lowercase hex digits.
 pub(crate) fn validate_job_id(job_id: &str) -> Result<()> {
-    let hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-    if job_id.len() == 32 && job_id.bytes().all(hex) {
+    if crate::validation::lower_hex(job_id, &[32]) {
         return Ok(());
     }
     bail!("job id {job_id:?} is not 32 lowercase hex digits")

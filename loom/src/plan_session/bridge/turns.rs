@@ -94,7 +94,7 @@ impl Session {
                 turn_id: found.id.clone(),
                 duration_ms: found.duration_ms,
                 open: found.open,
-                tokens: found.tokens.clone(),
+                tokens: found.tokens,
                 changed_files: changed.clone(),
                 summaries_rebuilding: found.summaries_rebuilding.clone(),
             };

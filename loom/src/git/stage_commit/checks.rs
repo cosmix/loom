@@ -63,10 +63,7 @@ fn is_attribution(line: &str) -> bool {
 /// `value` is a full object id (40 or 64 lowercase hex characters), so no
 /// agent-supplied string reaches git's argv unchecked.
 pub(super) fn require_object_id(name: &str, value: &str) -> Result<(), CommitRefusal> {
-    let hex = value
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    if hex && matches!(value.len(), 40 | 64) {
+    if crate::validation::lower_hex(value, &[40, 64]) {
         Ok(())
     } else {
         Err(refused(format!(

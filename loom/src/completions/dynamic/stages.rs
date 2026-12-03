@@ -4,6 +4,8 @@ use anyhow::Result;
 use std::fs;
 use std::path::Path;
 
+use crate::parser::frontmatter::extract_frontmatter_field;
+
 /// Complete stage IDs from .loom/work/stages/*.md
 ///
 /// # Arguments
@@ -67,33 +69,16 @@ pub fn complete_stage_ids_filtered(
     Ok(results)
 }
 
-/// Check if a stage file's status matches any of the allowed statuses.
-///
-/// Parses the YAML frontmatter to find a `status:` field.
+/// Check the top-level `status` field of the stage file's YAML frontmatter.
+/// Unreadable files and files with missing or invalid frontmatter do not match.
 fn status_matches(path: &Path, allowed_statuses: &[&str]) -> bool {
     let content = match fs::read_to_string(path) {
         Ok(c) => c,
         Err(_) => return false,
     };
 
-    // Look for status in YAML frontmatter (between --- delimiters)
-    let mut in_frontmatter = false;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed == "---" {
-            if in_frontmatter {
-                break; // End of frontmatter
-            }
-            in_frontmatter = true;
-            continue;
-        }
-        if in_frontmatter {
-            if let Some(value) = trimmed.strip_prefix("status:") {
-                let status = value.trim().trim_matches('"').trim_matches('\'');
-                return allowed_statuses.contains(&status);
-            }
-        }
-    }
-
-    false
+    matches!(
+        extract_frontmatter_field(&content, "status"),
+        Ok(Some(status)) if allowed_statuses.contains(&status.as_str())
+    )
 }

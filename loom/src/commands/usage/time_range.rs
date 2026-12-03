@@ -24,8 +24,8 @@ impl TimeRange {
 }
 
 pub(crate) fn parse_since_at(spec: &str, now: DateTime<Utc>) -> Result<DateTime<Utc>> {
-    if let Ok(instant) = DateTime::parse_from_rfc3339(spec) {
-        return Ok(instant.with_timezone(&Utc));
+    if let Some(instant) = crate::utils::parse_rfc3339_utc(spec) {
+        return Ok(instant);
     }
     if let Ok(date) = NaiveDate::parse_from_str(spec, "%Y-%m-%d") {
         let midnight = date

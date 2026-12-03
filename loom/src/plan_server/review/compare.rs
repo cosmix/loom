@@ -70,7 +70,7 @@ pub struct ChangedDoc {
 
 /// True when `text` is a full 40-hex lowercase commit id.
 pub(crate) fn is_commit_id(text: &str) -> bool {
-    text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    crate::validation::lower_hex(text, &[40])
 }
 
 /// Refuse anything but a full commit id, so no user text reaches git as a ref.

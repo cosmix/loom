@@ -1,7 +1,7 @@
-use anyhow::Result;
 use chrono::{DateTime, Utc};
 
 use super::checks::{AcceptanceCriterion, PlanIdentity};
+use super::shared_fields::{copy_shared_stage_fields, declares_goal_checks};
 use super::types::{Stage, StageOutput, StageStatus};
 use super::DEFAULT_HUNG_TIMEOUT_SECS;
 use crate::plan::schema::{detect_stage_type, StageDefinition};
@@ -18,52 +18,20 @@ impl Stage {
 
     /// Build the canonical runtime record for a parsed plan stage.
     ///
-    /// Runtime-only fields retain [`Stage::new`] defaults. Every plan field
-    /// represented by `Stage` is copied here so initialization and any recovery
-    /// path cannot silently diverge as policy fields are added.
+    /// Runtime-only fields use defaults unless initialized from the plan.
     pub fn from_definition(definition: &StageDefinition, plan: &PlanIdentity<'_>) -> Self {
-        let mut stage = Self::new(definition.name.clone(), definition.description.clone());
-        stage.id = definition.id.clone();
-        stage.summary = definition.summary.clone();
+        let mut stage = Self::default();
+        copy_shared_stage_fields!(definition => stage);
         stage.status = if definition.dependencies.is_empty() {
             StageStatus::Queued
         } else {
             StageStatus::WaitingForDeps
         };
-        stage.dependencies = definition.dependencies.clone();
-        stage.parallel_group = definition.parallel_group.clone();
-        stage.acceptance = definition.acceptance.clone();
-        stage.setup = definition.setup.clone();
-        stage.files = definition.files.clone();
         stage.stage_type = detect_stage_type(definition);
         stage.plan_id = Some(plan.id.to_string());
         stage.plan_version = plan.version;
         stage.ratchet_files = plan.ratchet_files.to_vec();
-        stage.auto_merge = definition.auto_merge;
         stage.working_dir = Some(definition.working_dir.clone());
-        stage.context_ceiling_tokens = definition.context_ceiling_tokens;
-        stage.plan_overview = definition.plan_overview;
-        stage.artifacts = definition.artifacts.clone();
-        stage.wiring = definition.wiring.clone();
-        stage.wiring_tests = definition.wiring_tests.clone();
-        stage.dead_code_check = definition.dead_code_check.clone();
-        stage.before_stage = definition.before_stage.clone();
-        stage.after_stage = definition.after_stage.clone();
-        stage.sandbox = definition.sandbox.clone();
-        stage.execution_mode = definition.execution_mode;
-        stage.bug_fix = definition.bug_fix;
-        stage.regression_test = definition.regression_test.clone();
-        stage.model = definition.model.clone();
-        stage.reasoning_effort = definition.reasoning_effort.clone();
-        stage.code_review = definition.code_review.clone();
-        stage.ultracode = definition.ultracode;
-        stage.implementers = definition.implementers.clone();
-        stage.subagent_timeout_secs = definition.subagent_timeout_secs;
-        stage.skills = definition.skills.clone();
-        stage.contracts = definition.contracts.clone();
-        stage.harness = definition.harness.clone();
-        stage.reachable = definition.reachable.clone();
-        stage.consumer_deferred = definition.consumer_deferred.clone();
         stage
     }
 
@@ -142,216 +110,6 @@ impl Stage {
     pub fn release_session(&mut self) {
         self.session = None;
         self.updated_at = Utc::now();
-    }
-
-    /// Attempt to transition the stage to a new status with validation.
-    ///
-    /// This is the primary method for changing stage status. It validates
-    /// that the transition is allowed before applying it.
-    ///
-    /// # Arguments
-    /// * `new_status` - The target status to transition to
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if the transition is invalid
-    pub fn try_transition(&mut self, new_status: StageStatus) -> Result<()> {
-        let validated_status = self.status.try_transition(new_status)?;
-        let from = std::mem::replace(&mut self.status, validated_status);
-        self.retire_issues_of(&from);
-        self.updated_at = Utc::now();
-        Ok(())
-    }
-
-    /// Force the stage into `status`, bypassing transition validation.
-    ///
-    /// This is the **single sanctioned** direct-assignment API. Every place that
-    /// previously caught a `try_transition` error and assigned `stage.status`
-    /// directly should route through here so the bypass is uniform and visible.
-    ///
-    /// A forced assignment means the transition was deemed illegal by the state
-    /// machine yet applied anyway — usually because a recovery/failure path knows
-    /// better than the table, or papers over a caller whose mental model is wrong.
-    /// Either way it is noteworthy, so it logs at `tracing::error!` with the stage
-    /// id, the from/to statuses, and the caller-supplied `reason`. Prefer adding a
-    /// legal edge to `can_transition_to` (and using `try_mark_*`) over forcing.
-    ///
-    /// # Arguments
-    /// * `status` - The status to assign unconditionally
-    /// * `reason` - Why the forced assignment is being made (logged)
-    pub fn force_status_with_reason(&mut self, status: StageStatus, reason: &str) {
-        let from = self.status.clone();
-        tracing::error!(
-            stage_id = %self.id,
-            from = %from,
-            to = %status,
-            reason = %reason,
-            "Forced stage status assignment bypassing transition validation"
-        );
-        self.status = status;
-        self.retire_issues_of(&from);
-        self.updated_at = Utc::now();
-    }
-
-    /// Stamp `completed_at` now and `duration_secs` from `started_at`.
-    pub(super) fn stamp_completed(&mut self) {
-        let now = Utc::now();
-        self.completed_at = Some(now);
-        if let Some(start) = self.started_at {
-            self.duration_secs = Some(now.signed_duration_since(start).num_seconds());
-        }
-    }
-
-    /// Complete the stage with validation.
-    ///
-    /// Computes and stores `duration_secs` from `started_at` to completion.
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_complete(&mut self, reason: Option<String>) -> Result<()> {
-        self.try_transition_to_completed()?;
-        self.close_reason = reason;
-        self.stamp_completed();
-        Ok(())
-    }
-
-    /// Mark the stage as needing handoff with validation.
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_mark_needs_handoff(&mut self) -> Result<()> {
-        self.try_transition(StageStatus::NeedsHandoff)
-    }
-
-    /// Mark the stage as queued with validation.
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_mark_queued(&mut self) -> Result<()> {
-        self.try_transition(StageStatus::Queued)
-    }
-
-    /// Mark the stage as executing with validation.
-    ///
-    /// Sets `started_at` timestamp if not already set (preserves original
-    /// start time across retries).
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_mark_executing(&mut self) -> Result<()> {
-        self.try_transition(StageStatus::Executing)?;
-        // Only set started_at on first execution (preserve across retries)
-        if self.started_at.is_none() {
-            self.started_at = Some(Utc::now());
-        }
-        Ok(())
-    }
-
-    /// Mark the stage as waiting for input with validation.
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_mark_waiting_for_input(&mut self) -> Result<()> {
-        self.try_transition(StageStatus::WaitingForInput)
-    }
-
-    /// Mark the stage as blocked, banking the running attempt into `execution_secs`
-    /// (the next `begin_attempt` would discard it). `Err` if the transition is invalid.
-    pub fn try_mark_blocked(&mut self) -> Result<()> {
-        self.try_transition(StageStatus::Blocked)?;
-        self.accumulate_attempt_time(Utc::now());
-        Ok(())
-    }
-
-    /// Mark the stage as skipped with validation.
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_skip(&mut self, reason: Option<String>) -> Result<()> {
-        self.try_transition(StageStatus::Skipped)?;
-        self.close_reason = reason;
-        Ok(())
-    }
-
-    /// Mark the stage as completed with failures (acceptance criteria failed).
-    ///
-    /// This indicates the stage finished executing but acceptance criteria failed.
-    /// The stage can be retried by transitioning back to Executing.
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_complete_with_failures(&mut self) -> Result<()> {
-        self.try_transition(StageStatus::CompletedWithFailures)
-    }
-
-    /// Request human review for this stage.
-    ///
-    /// Transitions from Executing to NeedsHumanReview and records the reason.
-    ///
-    /// # Arguments
-    /// * `reason` - Why the stage needs human review
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_request_human_review(&mut self, reason: String) -> Result<()> {
-        self.try_transition(StageStatus::NeedsHumanReview)?;
-        self.replace_review_reason(reason);
-        Ok(())
-    }
-
-    /// Approve human review: NeedsHumanReview to Queued. The caller refuses
-    /// while a worker session is live (`live_worker_sessions`), which the
-    /// executor would adopt instead of spawning a fresh session. Entering
-    /// `Queued` archives the review reason and any failure into `issue_history`.
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_approve_review(&mut self) -> Result<()> {
-        self.try_transition(StageStatus::Queued)
-    }
-
-    /// Reject human review and block the stage.
-    ///
-    /// Transitions from NeedsHumanReview to Blocked and updates the review reason.
-    ///
-    /// # Arguments
-    /// * `reason` - Why the review was rejected
-    ///
-    /// # Returns
-    /// `Ok(())` if the transition succeeded, `Err` if invalid
-    pub fn try_reject_review(&mut self, reason: String) -> Result<()> {
-        self.try_transition(StageStatus::Blocked)?;
-        self.replace_review_reason(reason);
-        Ok(())
-    }
-
-    /// Request adjudication for a disputed acceptance, wiring or wiring-test entry.
-    ///
-    /// Transitions to NeedsAdjudication. From `Executing` this is a
-    /// direct transition; from `CompletedWithFailures` the stage steps
-    /// through `Executing` first, as required by the state machine.
-    ///
-    /// `reason` is recorded in `review_reason` for now — the
-    /// authoritative copy lives in `request.md` written by the daemon.
-    pub fn try_request_adjudication(&mut self, reason: Option<String>) -> Result<()> {
-        match self.status {
-            StageStatus::Executing => {
-                self.try_transition(StageStatus::NeedsAdjudication)?;
-            }
-            StageStatus::CompletedWithFailures => {
-                // Two-step: CompletedWithFailures → Executing →
-                // NeedsAdjudication, mirroring the existing dispute path.
-                self.try_transition(StageStatus::Executing)?;
-                self.try_transition(StageStatus::NeedsAdjudication)?;
-            }
-            _ => {
-                // Defer to the state machine for the bail message.
-                self.try_transition(StageStatus::NeedsAdjudication)?;
-            }
-        }
-        if let Some(r) = reason {
-            self.replace_review_reason(r);
-        }
-        Ok(())
     }
 
     /// Increment the fix attempt counter and return the new count.
@@ -447,12 +205,16 @@ impl Stage {
         self.outputs.iter().any(|o| o.key == key)
     }
 
-    /// Mirrors `StageDefinition::has_any_goal_checks` in plan/schema/types.rs; keep both in sync.
+    /// Whether the stage declares any goal-backward verification checks.
     pub fn has_any_goal_checks(&self) -> bool {
-        (!self.artifacts.is_empty() || !self.wiring.is_empty() || !self.wiring_tests.is_empty())
-            || (self.dead_code_check.is_some()
-                || self.regression_test.is_some()
-                || !self.reachable.is_empty())
+        declares_goal_checks(
+            &self.artifacts,
+            &self.wiring,
+            &self.wiring_tests,
+            self.dead_code_check.as_ref(),
+            self.regression_test.as_ref(),
+            &self.reachable,
+        )
     }
 
     /// Begin a new execution attempt: bank one still open (an approved

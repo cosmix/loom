@@ -276,9 +276,14 @@ fn invalid_codex_vector(vector: &ProviderTokenVector) -> bool {
         .input_tokens
         .zip(vector.resident_input_tokens)
         .is_some_and(|(input, resident)| input != resident);
-    let input_mismatch = sum2(vector.fresh_input_tokens, vector.cache_read_input_tokens)
-        .zip(vector.input_tokens)
-        .is_some_and(|(sum, input)| sum != input);
+    // Codex input holds the cache write; a row without the count wrote none.
+    let input_mismatch = sum3(
+        vector.fresh_input_tokens,
+        vector.cache_read_input_tokens,
+        Some(vector.cache_creation_input_tokens.unwrap_or(0)),
+    )
+    .zip(vector.input_tokens)
+    .is_some_and(|(sum, input)| sum != input);
     let total_mismatch = sum2(vector.input_tokens, vector.output_tokens)
         .zip(vector.total_tokens)
         .is_some_and(|(sum, total)| sum != total);

@@ -82,7 +82,7 @@ pub fn extension(media_type: &str) -> Option<&'static str> {
 
 /// Whether `id` is [`ID_LEN`] lowercase hex characters, the only shape a path is built from.
 pub fn valid_id(id: &str) -> bool {
-    id.len() == ID_LEN && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    crate::validation::lower_hex(id, &[ID_LEN])
 }
 
 /// `<dir>/<id>.<ext>` for a valid `id` and an allow-listed `media_type`.

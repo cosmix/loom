@@ -77,7 +77,7 @@ impl Mapper {
             turn_id: turn.id.clone(),
             duration_ms: turn.duration_ms,
             open: turn.open,
-            tokens: turn.tokens.clone(),
+            tokens: turn.tokens,
             changed_files: turn.changed_files.clone(),
             summaries_rebuilding: turn.summaries_rebuilding.clone(),
         }

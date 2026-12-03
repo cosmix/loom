@@ -2,6 +2,7 @@
 //! A child of `run_evidence_tests.rs` (size limit), whose fixtures it reuses.
 
 use super::*;
+use crate::commands::usage::comparison_eval;
 use crate::commands::usage::provider_report;
 use crate::commands::usage::provider_types::{ProviderDiagnostics, ProviderReport};
 
@@ -48,6 +49,48 @@ fn a_partial_report_of_an_unassigned_provider_does_not_change_provenance() {
         accounting_provenance(&ledger, &assigned, &tokens),
         AccountingProvenance::Measured
     );
+}
+
+/// A measured Codex row with 40 of `input` cached, writing `write` to cache.
+fn codex_row(input: u64, write: Option<u64>) -> NormalizedEvent {
+    let measured = ProvenanceStatus::MeasuredCanonical;
+    let mut event = row(Provider::Codex, measured, Some(1));
+    event.tokens.input_tokens = Some(input);
+    event.tokens.fresh_input_tokens = Some(input - 40 - write.unwrap_or(0));
+    event.tokens.cache_creation_input_tokens = write;
+    event.tokens.cache_read_input_tokens = Some(40);
+    event.tokens.resident_input_tokens = Some(input);
+    event.tokens.total_tokens = Some(input + 1);
+    event
+}
+
+/// The comparison reasons for a pair whose two runs both carry `tokens`.
+fn codex_comparison_reasons(tokens: &ProviderTokenVector) -> Vec<&'static str> {
+    let mut artifact: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/token_optimization/comparison/valid_improvement.json"
+    ))
+    .unwrap();
+    for side in ["baseline", "candidate"] {
+        let run = &mut artifact["pairs"][0][side];
+        run["assignments"][0]["provider"] = serde_json::json!("codex");
+        run["quota_observations"] = serde_json::Value::Null;
+        run["provider_tokens"] = serde_json::json!({ "codex": tokens });
+    }
+    comparison_eval::evaluate(serde_json::from_value(artifact).unwrap()).reason_codes
+}
+
+#[test]
+fn codex_rows_with_and_without_a_cache_write_sum_to_a_valid_vector() {
+    let assigned = BTreeSet::from([Provider::Codex]);
+    let rows = vec![codex_row(100, Some(10)), codex_row(60, None)];
+    let tokens = provider_tokens(&ledger(rows), &assigned);
+    let summed = &tokens[&Provider::Codex];
+
+    assert_eq!(summed.cache_creation_input_tokens, Some(10));
+    assert_eq!(summed.fresh_input_tokens, Some(70));
+    assert!(!codex_comparison_reasons(summed).contains(&"invalid-token-vector"));
+    let silent = provider_tokens(&ledger(vec![codex_row(60, None)]), &assigned);
+    assert_eq!(silent[&Provider::Codex].cache_creation_input_tokens, None);
 }
 
 /// Creates two stages, each with one open finding, in `order`.

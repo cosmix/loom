@@ -13,6 +13,7 @@ use super::runner::RunnerConfig;
 use super::{store, JobState, BUDGET_POLICY_ENV, DETAIL_MAX_BYTES};
 use crate::fs::work_dir::WorkDir;
 use crate::process::OwnedProcess;
+use crate::utils::text::clamp_from_front;
 
 /// Variables of the daemon's environment the child never inherits, beside
 /// every `LOOM_SESSION*`: it is the daemon's process, never a session's.
@@ -134,11 +135,7 @@ fn with_log_tail(prefix: &str, log: &File) -> String {
         Some((_, rest)) if start > 0 => rest,
         _ => &text[..],
     };
-    let mut cut = text.len().saturating_sub(budget);
-    while !text.is_char_boundary(cut) {
-        cut += 1;
-    }
-    match text[cut..].trim() {
+    match clamp_from_front(text, budget).trim() {
         "" => prefix.to_string(),
         tail => format!("{prefix}: {tail}"),
     }

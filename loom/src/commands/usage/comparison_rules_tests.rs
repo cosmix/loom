@@ -234,3 +234,45 @@ fn a_changed_environment_makes_the_pair_incomparable() {
     assert!(!same.reason_codes.contains(&"incomparable-environment"));
     assert!(changed.reason_codes.contains(&"incomparable-environment"));
 }
+
+/// The fixture pair as a Codex run with 100 input tokens, 40 of them cached,
+/// on each side; `writes` are the baseline and candidate cache writes, taken
+/// out of fresh input.
+fn codex_fixture(writes: [Option<u64>; 2]) -> Value {
+    let mut value = fixture();
+    for (side, write) in ["baseline", "candidate"].into_iter().zip(writes) {
+        let run = &mut value["pairs"][0][side];
+        run["assignments"][0]["provider"] = json!("codex");
+        run["quota_observations"] = Value::Null;
+        let fresh = 60 - write.unwrap_or(0);
+        run["provider_tokens"] = json!({"codex": {
+            "input_tokens": 100,
+            "fresh_input_tokens": fresh,
+            "cache_creation_input_tokens": write,
+            "cache_read_input_tokens": 40,
+            "cache_write_5m_input_tokens": null,
+            "cache_write_1h_input_tokens": null,
+            "output_tokens": 10,
+            "thinking_output_tokens": 2,
+            "resident_input_tokens": 100,
+            "total_tokens": 110
+        }});
+    }
+    value
+}
+
+#[test]
+fn a_codex_cache_write_is_part_of_input() {
+    let report = evaluate(codex_fixture([Some(10), Some(10)]));
+
+    assert!(!report.reason_codes.contains(&"invalid-token-vector"));
+    assert!(report.reason_codes.contains(&"no-token-proxy-reduction"));
+}
+
+#[test]
+fn moving_codex_fresh_input_into_cache_writes_is_not_a_reduction() {
+    let report = evaluate(codex_fixture([None, Some(10)]));
+
+    assert_eq!(report.token_proxy_verdict, Outcome::Inconclusive);
+    assert!(report.reason_codes.contains(&"token-dimension-tradeoff"));
+}

@@ -176,14 +176,14 @@ fn write_tick(work_dir: &Path, phase: Phase, busy: Option<&Busy>) {
 fn parse_busy(line: &str) -> Option<Busy> {
     let mut parts = line.strip_prefix("busy ")?.splitn(3, ' ');
     let op = BusyOp::parse(parts.next()?)?;
-    let started_at = DateTime::parse_from_rfc3339(parts.next()?).ok()?;
+    let started_at = crate::utils::parse_rfc3339_utc(parts.next()?)?;
     let stage_id = parts
         .next()
         .filter(|id| crate::validation::validate_id(id).is_ok())?;
     Some(Busy {
         op,
         stage_id: stage_id.to_string(),
-        started_at: started_at.with_timezone(&Utc),
+        started_at,
     })
 }
 
@@ -204,13 +204,13 @@ pub fn read(work_dir: &Path) -> Result<Option<Tick>> {
     let Some(timestamp) = lines.next() else {
         return Ok(None);
     };
-    let Ok(recorded_at) = DateTime::parse_from_rfc3339(timestamp.trim()) else {
+    let Some(recorded_at) = crate::utils::parse_rfc3339_utc(timestamp.trim()) else {
         return Ok(None);
     };
 
     let phase = lines.next().and_then(|p| Phase::from_str(p.trim()));
     Ok(Some(Tick {
-        recorded_at: recorded_at.with_timezone(&Utc),
+        recorded_at,
         phase,
         busy: lines.next().and_then(parse_busy),
     }))

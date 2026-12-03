@@ -10,8 +10,8 @@
 //! ordinary torn write harmless instead of making a read-only report fail.
 
 pub(super) use super::transcript_types::{
-    Entry, Request, RequestNormalization, Scope, TokenUsage, ToolUse, Transcript,
-    TranscriptDiagnostics, UserEntry,
+    Entry, Request, RequestNormalization, Scope, ToolUse, Transcript, TranscriptDiagnostics,
+    UserEntry,
 };
 
 use anyhow::Context;

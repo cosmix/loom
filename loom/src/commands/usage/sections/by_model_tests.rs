@@ -1,14 +1,15 @@
 //! Tests for synthetic-model filtering in the model breakdown.
 
 use super::*;
-use crate::commands::usage::transcript::{Entry, Request, TokenUsage};
+use crate::commands::usage::transcript::{Entry, Request};
+use crate::provider_data::claude::ClaudeUsage;
 
 fn request(model: &str) -> Request {
     Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
         model: model.to_owned(),
-        usage: TokenUsage::default(),
+        usage: ClaudeUsage::default(),
         tool_uses: Vec::new(),
         thinking_chars: 0,
         text_chars: 0,

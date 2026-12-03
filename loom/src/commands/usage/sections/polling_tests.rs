@@ -1,17 +1,18 @@
 //! Tests for observation-only request accounting in `polling.rs`.
 
 use super::*;
-use crate::commands::usage::transcript::{Entry, Scope, TokenUsage};
+use crate::commands::usage::transcript::{Entry, Scope};
+use crate::provider_data::claude::ClaudeUsage;
 
 fn request(tools: &[(&str, &str)], input: u64) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
         model: "claude-sonnet-5".to_owned(),
-        usage: TokenUsage {
+        usage: ClaudeUsage {
             input,
             output: 7,
-            ..TokenUsage::default()
+            ..ClaudeUsage::default()
         },
         tool_uses: tools
             .iter()

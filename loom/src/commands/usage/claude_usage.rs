@@ -1,25 +1,18 @@
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use super::transcript::{RequestNormalization, TokenUsage};
+use super::transcript::RequestNormalization;
+use crate::provider_data::claude::{self, ClaudeUsage};
 
 pub(super) fn parse(
     value: Option<&Value>,
     timestamp: DateTime<Utc>,
     ordinal: usize,
-) -> (TokenUsage, RequestNormalization) {
+) -> (ClaudeUsage, RequestNormalization) {
     let Some(value) = value else {
-        return (TokenUsage::default(), RequestNormalization::default());
+        return (ClaudeUsage::default(), RequestNormalization::default());
     };
-    let (normalized, invalid_cache_relation) = crate::provider_data::claude::parse(value);
-    let usage = TokenUsage {
-        input: normalized.input,
-        cache_creation: normalized.cache_creation,
-        cache_read: normalized.cache_read,
-        output: normalized.output,
-        ephemeral_5m: normalized.ephemeral_5m,
-        ephemeral_1h: normalized.ephemeral_1h,
-    };
+    let (usage, invalid_cache_relation) = claude::parse(value);
     (
         usage,
         normalization(value, usage, timestamp, ordinal, invalid_cache_relation),
@@ -28,7 +21,7 @@ pub(super) fn parse(
 
 fn normalization(
     value: &Value,
-    usage: TokenUsage,
+    usage: ClaudeUsage,
     timestamp: DateTime<Utc>,
     ordinal: usize,
     invalid_cache_relation: bool,
@@ -49,7 +42,7 @@ fn normalization(
         usage_observations: 1,
         thinking_output_tokens,
         invalid_thinking_output,
-        invalid_usage: crate::provider_data::claude::invalid_usage(value),
+        invalid_usage: claude::invalid_usage(value),
         invalid_cache_relation,
         line_ordinal: ordinal,
         first_usage_timestamp: Some(timestamp),
