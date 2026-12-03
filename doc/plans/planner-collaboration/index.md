@@ -1,6 +1,6 @@
 # Planner Collaboration — Metaplan
 
-Settled: fa4c56e1215c
+Settled: 4a0aa521690a
 
 This metaplan cuts the [planner-collaboration vision](../../product/planner-collaboration/index.md)
 into loom plans. The goal is a hosted mode of `loom plan`: teammates on their own machines sign in
