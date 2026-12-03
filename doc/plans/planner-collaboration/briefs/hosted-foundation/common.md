@@ -135,7 +135,8 @@ pub fn nickname_person(id: &PersonId, nickname: &str) -> Result<Person, &'static
 // hosted/config.rs  [config worker]
 pub enum ProviderKind { Pomerium, EntraAppProxy, Authelia, TraefikForwardAuth, Oauth2Proxy }
 // EntraAppProxy: Microsoft Entra application proxy, trusted-headers mode only; its trusted
-// proxy is the connector's address; default sign-out is Microsoft's common sign-out address
+// proxy is the connector's address and is required (check() refuses an empty list); default
+// sign-out is Microsoft's common sign-out address
 pub enum IdentityMode { Assertion, Headers }
 pub enum KeySource { Url(String), File(PathBuf) }
 pub struct ProviderConfig {
@@ -164,7 +165,13 @@ pub struct HostedConfig {
     pub web_fetch: FetchPolicy,             // crate::plan_session::web_fetch::FetchPolicy
     pub summaries_auto: bool,               // plan.summaries_auto, default true (Decision 26; solo reads the key too)
 }
-impl HostedConfig { #[cfg(test)] pub fn for_tests(repository: PathBuf) -> HostedConfig; }
+impl HostedConfig {
+    #[cfg(test)] pub fn for_tests(repository: PathBuf) -> HostedConfig;
+    // false for ProviderKind::EntraAppProxy, true otherwise (plan Decision 30): when false, an
+    // email never identifies a person: plan.superowners entries, grants and pending grants
+    // match the stable id only
+    pub fn email_identifies(&self) -> bool;
+}
 // headers mode, oauth2-proxy names, trusted 127.0.0.1/32, listen 127.0.0.1:0, runtime_dir None,
 // defaults elsewhere
 // hosted/check.rs  [config worker]: the one entry that reads flags and both files
@@ -493,7 +500,8 @@ view structs go in `loom/src/plan_server/wire/hosted.rs`. Every new optional fie
   hosted-core and comes from `creation::may_create` in membership-and-roles; `needs_nickname` is
   true for an open-planner visitor who has not picked one). Stage membership-and-roles adds
   `level: Option<PlannerLevel>` (`"superowner"`, `"owner"` or absent; always absent on an open
-  planner), which the People dialog and Home read. In hosted mode `remote` is `false`
+  planner), which the People dialog and Home read, and `email_identifies: bool`
+  (`HostedConfig::email_identifies()`, Decision 30), which the grant field reads. In hosted mode `remote` is `false`
   and `read_only` holds at most one entry, `PrereqKind::Claude` with the message "Claude is not
   available on this planner. Contact your administrator." and an empty `fix`; the prerequisite
   detail goes to the operator log only.
@@ -509,9 +517,9 @@ view structs go in `loom/src/plan_server/wire/hosted.rs`. Every new optional fie
   `Feature(feature)`, sent through `to_members` after any grant change on the feature, a group's
   included, so every open view refetches its roles. `PlanMessage::LevelChanged(LevelChangedView
   { level: Option<PlannerLevel> })`, wire name `level_changed`, scope `Direct`, sent only to the
-  person whose level changed. (My call: the wire names `membership_changed` and
-  `members_changed` stay, since every signed-in person is still a member of every feature and
-  plans 2 and 3 already name them.)
+  person whose level changed. The wire names `membership_changed` and `members_changed` stay,
+  since every signed-in person is still a member of every feature and plans 2 and 3 already name
+  them.
 - Refusal body for a request without identity: status 401, `{"error":"not_signed_in","message":
   "You are not signed in. Open <public URL> to sign in."}`.
 - `POST /api/nickname` answers 200 with the new `You`, or 400

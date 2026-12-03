@@ -43,14 +43,17 @@ mode and the open planner.
      audience and the signature. Take the person's fields from the configured claim names; `groups` may be an array of
      strings or one comma-separated string.
    - Headers mode: read the configured header names. An empty or missing id header is
-     `NotSignedIn`. Groups header: comma-separated.
+     `NotSignedIn`. Any configured identity header (id, name, email, avatar, groups) that occurs
+     more than once in the request, matched without regard to case, is
+     `NotSignedIn { reason: "duplicate_header" }` (plan Decision 30), with a unit test per field.
+     Groups header: comma-separated.
    - The id is trimmed and must be 1 to 256 characters with no control characters; the display
      name, email and avatar are trimmed, at most 256 characters, control characters removed; an
      avatar that is not an `https://` URL is dropped (the hosted page's CSP allows images from
      `https:` only). `display_name` falls back to email, then id.
 
 `NotSignedIn.reason` is a fixed word for the operator log (`missing`, `expired`, `bad_signature`,
-`wrong_audience`, `wrong_issuer`, `untrusted_peer`, `unknown_key`), never the token text.
+`wrong_audience`, `wrong_issuer`, `untrusted_peer`, `unknown_key`, `duplicate_header`), never the token text.
 
 ## `jsonwebtoken`: read the crate before coding
 
@@ -87,10 +90,10 @@ to start without one); an open planner has none.
 
 `entra-app-proxy` reads identity headers like the other header kinds, with the field names of
 the config brief's table, and trusts them only from `--trusted-proxy` addresses when the list is
-set (the connector's address). Whether the Entra connector replaces a client-supplied header of
-the same name was not checked at plan time; the trusted-proxy list is what keeps a request that
-bypasses the connector from naming a person, and the start warning for an empty list applies
-unchanged.
+set (the connector's address). Microsoft's documentation does not say whether the Entra connector
+replaces a client-supplied header of the same name (plan Decision 30); the trusted-proxy list keeps
+a request that bypasses the connector from naming a person, and the duplicate-header rule in
+headers mode refuses a request where the connector's header and a client's copy both arrive.
 
 ## Open planner (`open.rs`)
 

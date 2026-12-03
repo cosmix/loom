@@ -110,6 +110,8 @@ A person's level (plan Decision 15):
 
 - **Configured.** `HostedConfig.superowners` names stable ids or emails. A person whose id equals
   an entry, or whose email equals one ignoring case, is a superowner whatever `levels` holds.
+  When `HostedConfig::email_identifies()` is false (`entra-app-proxy`, plan Decision 30) only the
+  id is matched, here and in every grant and pending-grant match below.
   `level_of_id` reads the email from the person's `people` row. Configured superowners count for
   the last-superowner rule whether or not they have signed in.
 - **Stored.** Otherwise the `levels` row, if any.
@@ -121,9 +123,9 @@ A person's level (plan Decision 15):
   the commit pushes `LevelChanged` and runs the level hooks with `actor` `None`. Every path that
   serves an identified person reaches `level_of` (`server_info`'s `HostedView.level`, the access
   check), so the first person whose request is admitted is raised, a returning person included
-  after an upgrade cleared the levels part (section 09 "Records and retention"). (My call: the
-  raise rides on the first admitted request rather than on `on_new_person`, because after a
-  levels reset the next person to sign in is usually not a new person.) `level_of_id` never
+  after an upgrade cleared the levels part (section 09 "Records and retention"). The raise rides
+  on the first admitted request rather than on `on_new_person`, because after a levels reset the
+  next person to sign in is usually not a new person. `level_of_id` never
   raises.
 - **Operator warning.** When `install` finds `first_raise` `open` and no superowner (stored or
   configured), it emits `OpEvent::Warning { message: "no superowner yet: the next person to sign in becomes superowner; set plan.superowners to choose" }`.
@@ -161,9 +163,9 @@ leaves every `role_grants` row as it is: they keep the features they own.
 
 `people` lists every `people` row, superowners first, then owners, then everyone else, each by
 display name; configured superowners who have not signed in show as `PersonView { id: <entry>,
-display_name: <entry>, email: None, avatar: None }` with `configured: true`. (My call: the
-People dialog lists everyone who has signed in, not only those with a level, since a superowner
-raises people from it.) `log` is newest first, at most 200 entries; `may_manage` is the
+display_name: <entry>, email: None, avatar: None }` with `configured: true`. The People
+dialog lists everyone who has signed in, not only those with a level, since a superowner raises
+people from it (section 02 "Superowners and owners"). `log` is newest first, at most 200 entries; `may_manage` is the
 viewer's own superowner level.
 
 ## Roles (`routes.rs`, `store.rs`)
@@ -183,7 +185,8 @@ answers refusals with `denied_response`.
 `POST /api/roles/set` takes exactly one of `who` and `group` (400 `bad_subject` otherwise) and a
 `role` of `viewer`, `commenter`, `editor` or `owner`:
 
-- `who` matches a `people` row by id, or by email ignoring case: the person's `role_grants` row
+- `who` matches a `people` row by id, or by email ignoring case (id only when
+  `email_identifies()` is false): the person's `role_grants` row
   is set (`viewer` deletes it). No match: a `pending_grants` row keyed by the lowercased text
   (`viewer` deletes it, which withdraws the grant). A pending grant is listed in the roles list
   and applies when that person first signs in.
@@ -247,7 +250,8 @@ change, under `catch_unwind`:
 
 Pending grants become grants when that person is first seen: `install` registers a hook with
 `records::people::on_new_person(ctx, hook)` that, in one transaction, moves every `pending_grants`
-row matching the person's id, or their email when they have one, into `role_grants` (keeping the
+row matching the person's id, or their email when they have one and `email_identifies()` is
+true, into `role_grants` (keeping the
 higher role when a row exists), sets `subject` to the person id on each matching `granted` log row
 whose `subject` is the invitee text (no new row), then pushes as above and fires `Granted`.
 Claiming is idempotent (a person with no pending row claims nothing), so it is safe to run again.
@@ -348,7 +352,9 @@ through a bridge). Your own tests also cover: `confirm` refused for a person wit
 taken name refused with "Pick another name."; the pending row exists before the bridge send; a
 failed send removes it (`chat::` tests in `chat/tests.rs` with its existing fake-bridge
 `Fixture`); discarding a confirmed kickoff before its vision is written deletes its pending row;
-a confirmation whose send fails leaves no pending row; two people admitted at once on a fresh
+a confirmation whose send fails leaves no pending row; with `email_identifies()` false, a
+`plan.superowners` email entry, a grant typed as a signed-in person's email and a pending grant
+keyed by an email each match nobody while id entries still match; two people admitted at once on a fresh
 store raise exactly one superowner; the operator warning at install with an open raise and none
 when `superowners` is set; a levels part reset (reopen with changed SQL) reopens the raise while
 `role_grants` rows stay.

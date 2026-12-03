@@ -126,7 +126,10 @@ sign-in provider").
   name; no other row does. Keep the read in `roles-dialog.tsx` (the stage's wiring check looks
   for `presentPeopleAtom` there).
 - **Grant field.** A combobox that suggests people from `/api/people?q=` by display name and email
-  as the owner types, and accepts any typed email or identifier; a role select (commenter, editor,
+  as the owner types, and accepts any typed email or identifier; when
+  `server.hosted.email_identifies` is false (Entra application proxy) its label and placeholder ask
+  for the person's Entra object id instead, and a typed email is taken as an identifier and so
+  matches nobody (section 02 "Granting roles"); a role select (commenter, editor,
   owner); Grant. When `groups_known` is true a second field takes a group name with a role select
   of commenter and editor only; when it is false no group field renders (section 02 "Granting
   roles").

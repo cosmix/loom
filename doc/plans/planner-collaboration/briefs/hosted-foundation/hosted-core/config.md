@@ -120,7 +120,9 @@ Layout:
 | `plan.summaries_auto` | Bool | `true` (the automatic summary rebuild switch in both modes, Decision 26; `HostedConfig.summaries_auto` when hosted) |
 
 `plan.superowners` becomes `HostedConfig.superowners`: entries trimmed, empty entries dropped,
-kept as typed (stage membership-and-roles matches them against ids and, ignoring case, emails).
+kept as typed (stage membership-and-roles matches them against ids and, ignoring case, emails;
+ids only when `HostedConfig::email_identifies` is false, which this worker implements: false for
+`entra-app-proxy`, plan Decision 30).
 
 Field names per provider kind (claims for the assertion, headers otherwise):
 
@@ -138,10 +140,14 @@ attribute. The names above are loom's documented defaults, which the operator en
 (`X-Entra-User-Id` from `user.objectid`, the stable identifier; `X-Entra-User-Name` from
 `user.displayname`; `X-Entra-User-Email` from `user.mail`); `plan.id_field` and the other field
 keys override them when the operator chose other names, and `plan.groups_field` names a groups
-header when the operator sends one. (My call: documented defaults keep the common deployment free
-of loom configuration, and the object id is the attribute that never changes for a person.) The
-README's hosted section (knowledge-distill) gives the mapping and says the trusted proxy is the
-connector's address. `entra-app-proxy` uses trusted identity headers only: `plan.identity =
+header when the operator sends one. Documented defaults keep the common deployment free of loom
+configuration, and the object id is the attribute that never changes for a person. The README's
+hosted section (knowledge-distill) gives the mapping and states, per plan Decision 30: the
+trusted proxy is the connector's address and is required; every header loom reads must be
+configured in Entra's header single sign-on, since one Entra does not set may come from the
+client; a groups header is best sent as "Groups assigned to the application", and a person in
+more than 150 to 200 groups gets no groups header at all and so loses every role held through a
+group. `entra-app-proxy` uses trusted identity headers only: `plan.identity =
 "assertion"` with it is a problem ("plan.identity: entra-app-proxy sends identity headers, not an
 assertion").
 
@@ -244,7 +250,9 @@ gives `project: None`. Problems reported:
   `plan.web_fetch_hosts` rejected by `FetchPolicy::validated`
 - `--public-url` or `plan.public_url` not `http://` or `https://` with a host
 - an unparseable trusted proxy
-- Authelia without a sign-out URL; `entra-app-proxy` with `plan.identity = "assertion"`; an
+- Authelia without a sign-out URL; `entra-app-proxy` with `plan.identity = "assertion"`;
+  `entra-app-proxy` with no trusted proxy ("plan.trusted_proxies: entra-app-proxy needs
+  --trusted-proxy set to the connector's address", plan Decision 30); an
   assertion mode without a key source (pomerium with neither
   a key source nor a public URL)
 - a key source that cannot be read or fetched (fetch it with the existing `reqwest` blocking
