@@ -1,6 +1,6 @@
 # 02 — Features, membership and roles
 
-Settled: 616e71444a67 stub 9e84cc38780e
+Settled: 3a908a19ecbf stub 9e84cc38780e
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -170,7 +170,9 @@ a role:
 - A person is named by their email or stable identifier as [section 01](section_01.md#identity)
   defines them. The field suggests people who have signed in to this planner before, by display
   name and email; an owner may also type an email or identifier that has never signed in, and
-  the role applies when that person first signs in.
+  the role applies when that person first signs in. With Entra application proxy only the Entra
+  object id identifies a person: a typed email is not matched, and the field asks for the object
+  id of someone who has not signed in ([section 01](section_01.md#sign-in-providers)).
 - A group is one the sign-in provider reports ([section 01](section_01.md#identity)). The group
   field shows only when the provider has reported at least one group; otherwise roles are granted
   person by person.
