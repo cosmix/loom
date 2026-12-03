@@ -108,7 +108,9 @@ after the wave.
   content `aria-label="Account"`: the name and email, then "Sign out" (a link to
   `hosted.sign_out_url`) with a provider, or "Change nickname" (opens the nickname dialog) in the
   open planner. It mounts in the wide header where Share was and also in the narrow overflow row
-  (`overflow.tsx`, `plan-overflow-row`). Solo's header shows no person menu.
+  (`overflow.tsx`, `plan-overflow-row`). Solo's header shows no person menu. Stage
+  membership-and-roles adds a "People" item to it, and the Roles control in the feature header,
+  so keep the menu's items in one list that a later edit extends.
 - **Open planner.** `hosted.open` shows, in the banner stack of `banners.tsx`, a banner that
   cannot be dismissed: "Open planner: anyone with this address can join under any name." (exact
   text). `hosted.needs_nickname` opens `hosted/nickname-dialog.tsx` before anything else is usable

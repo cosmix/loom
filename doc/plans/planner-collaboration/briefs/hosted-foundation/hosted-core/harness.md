@@ -29,7 +29,7 @@ own `doc/`.
 
 `--only <name>` runs `web/scripts/hosted/journey-<name>.mjs`; several `--only` flags are allowed;
 a name that matches no file exits non-zero and lists the known names (the file names without
-`journey-` and `.mjs`). Later stages and plans spell it the same way (`--only membership`,
+`journey-` and `.mjs`). Later stages and plans spell it the same way (`--only roles`,
 `--only stop`).
 
 Exit status: non-zero when any journey prints `FAIL` or the runner throws. It never touches the
@@ -48,7 +48,7 @@ operator's `~/.loom`, `~/.claude` or tmux server. Run it from the repository roo
    writes the fake `claude` of `plan-journeys.sh` into a scratch `bin` first on `PATH`; `"none"`
    leaves `claude` off `PATH`.
 1. Writes `config` into `$LOOM_HOME/config.toml` as a `[plan]` table. `config` is an object whose
-   keys are written without the `plan.` prefix (`{ default_owner: "ada", version_pause_secs: 2 }`)
+   keys are written without the `plan.` prefix (`{ superowners: "ada", version_pause_secs: 2 }`)
    and whose JS values are written as typed TOML: a number as a number, a boolean as
    `true`/`false`, a string as a string. A key the binary does not know throws before the binary
    starts: take the known names from `<binary> config --list` (run with the scratch `LOOM_HOME`;

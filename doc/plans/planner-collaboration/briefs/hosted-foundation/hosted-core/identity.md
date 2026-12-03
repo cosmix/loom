@@ -80,7 +80,17 @@ calls it, so an unreachable key source stops the planner.
 
 `plan.sign_out_url` when set; else per kind on the public origin: oauth2-proxy
 `/oauth2/sign_out`, pomerium `/.pomerium/sign_out`, traefik-forward-auth `/_oauth/logout`;
-Authelia has none (the check refuses to start without one); an open planner has none.
+entra-app-proxy the absolute `https://login.microsoftonline.com/common/oauth2/v2.0/logout`,
+whatever host the request reached (the application proxy has no sign-out address on the
+planner's host; section 01 "Requests without an identity"); Authelia has none (the check refuses
+to start without one); an open planner has none.
+
+`entra-app-proxy` reads identity headers like the other header kinds, with the field names of
+the config brief's table, and trusts them only from `--trusted-proxy` addresses when the list is
+set (the connector's address). Whether the Entra connector replaces a client-supplied header of
+the same name was not checked at plan time; the trusted-proxy list is what keeps a request that
+bypasses the connector from naming a person, and the start warning for an empty list applies
+unchanged.
 
 ## Open planner (`open.rs`)
 

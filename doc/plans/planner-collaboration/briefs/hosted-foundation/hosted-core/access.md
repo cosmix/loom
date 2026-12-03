@@ -49,8 +49,8 @@ All paths above are under `loom/src/plan_server/`.
 `permits(role, action, own)` encodes section 02's table row for row, with an exhaustive `match`
 on `Action` (no wildcard). Rows marked "Own" (`EditOwnComment` for every role from commenter up;
 `ResolveThread` for a commenter) need `own == true`; `ResolveThread` for editor and owner ignores
-`own`. `TakeOwnership` is `Editor` only (owners already own; non-members who may take ownership
-are decided by stage membership-and-roles, not this table). `LeaveFeature` is every role.
+`own`. `GrantRoles` is `Owner` only (the table's last row; who may lower their own role is
+stage membership-and-roles' handler rule, not this table).
 `table_tests.rs` holds one test per row asserting the four roles' answers exactly as the table
 reads, so a changed row fails a named test.
 
@@ -59,10 +59,12 @@ reads, so a changed row fails a named test.
 `Target::of_doc(repo_rel)`: `planning::kinds::feature_dir_name` gives `Some(feature)` ->
 `Feature(feature)`; otherwise `planning::kinds::classify` returning `Plan { feature: None, .. }`,
 `Brief`, or `RunReview` -> `Standalone`; everything else under `doc/` (knowledge, the summary
-store, other documents) -> `ProjectWide`. Section 02: standalone plans are open to every signed-in
-person with an editor's rights, project-wide documents are read-only for everyone.
-`pub fn role_for_open_target(target: &Target) -> Option<FeatureRole>` returns `Some(Editor)` for
-`Standalone`, `Some(Viewer)` for `ProjectWide`, `None` for `Feature` (membership decides).
+store, other documents) -> `ProjectWide`. Section 02: everyone signed in reads standalone plans,
+superowners and owners (the planner levels) edit them, and project-wide documents are read-only
+for everyone.
+`pub fn role_for_open_target(target: &Target) -> Option<FeatureRole>` returns `Some(Viewer)` for
+`ProjectWide` and `None` for `Feature` and `Standalone` (stage membership-and-roles decides them
+from the person's grants and level).
 
 `pub fn resolve(from: &TargetFrom, req_path: &str, query: &QueryParams) -> Option<Target>`:
 
@@ -88,11 +90,11 @@ Each row matches the route modules and the query parameters their handlers read.
 
 | Route | `access` |
 | --- | --- |
-| `GET /api/tree`, `/api/features`, `/api/search`, `/api/summaries/panel` | `Handler` (the handler filters the list by visibility) |
+| `GET /api/tree`, `/api/features`, `/api/search`, `/api/summaries/panel` | `Handler` (every signed-in person reads them; `/api/features` adds the person's role per feature, the panel drops a missing feature's ids) |
 | `GET /api/kickoffs`, `GET /api/kickoffs/<id>` | `Handler` (the person's own kickoffs only) |
 | `GET /api/doc`, `/api/diff/head`, `/api/diff/turn` | `Feature { ReadDocuments, DocQuery("path") }` |
 | `GET /api/turn-sections` | `Handler` (`session` and `turn`; the turn's paths decide) |
-| `GET /api/hashes`, `/api/open-questions`, `/api/implemented-by` | `Handler` (project-wide lists, filtered) |
+| `GET /api/hashes`, `/api/open-questions`, `/api/implemented-by` | `Handler` (project-wide lists; a missing feature's paths dropped) |
 | `GET /api/built` | `Feature { ReadDocuments, DocQuery("section") }` |
 | `GET /api/compare` (`commit`), `GET /api/ref` (`name`) | `Handler` |
 | `GET /api/at-commit` | `Feature { ReadHistory, RepoDocQuery("path") }` |
@@ -106,7 +108,7 @@ Each row matches the route modules and the query parameters their handlers read.
 | `POST /api/findings/status` | `Handler` (`TriageFindings`) |
 | `GET /api/session/brief`, `/api/session/commands` | `Handler` (the session's feature, `JoinChat`) |
 | `POST /api/attachments` | `Handler` (`AddressClaude` on the chat's feature) |
-| `POST /api/summaries/rebuild`, `/api/summaries/release`, `/api/summaries/answer` | `Handler` (`EditDocuments` on the summary's feature: `overview/<feature>/..` is that feature, `plans/<slug>` through the plan table; an unknown id answers as a non-member) |
+| `POST /api/summaries/rebuild`, `/api/summaries/release`, `/api/summaries/answer` | `Handler` (`EditDocuments` on the summary's feature: `overview/<feature>/..` is that feature, `plans/<slug>` through the plan table; an unknown id answers as a missing feature) |
 | `POST /api/summaries/auto` | `SoloOnly` |
 | every `/api/run/*` and `/api/pressure/*` route | `SoloOnly` |
 | `GET /api/web-fetch` | `Open` |

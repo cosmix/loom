@@ -133,7 +133,9 @@ pub fn mint_cookie(port: u16) -> io::Result<(String, String)>;   // (id, Set-Coo
 pub fn nickname_person(id: &PersonId, nickname: &str) -> Result<Person, &'static str>;
 
 // hosted/config.rs  [config worker]
-pub enum ProviderKind { Pomerium, Authelia, TraefikForwardAuth, Oauth2Proxy }
+pub enum ProviderKind { Pomerium, EntraAppProxy, Authelia, TraefikForwardAuth, Oauth2Proxy }
+// EntraAppProxy: Microsoft Entra application proxy, trusted-headers mode only; its trusted
+// proxy is the connector's address; default sign-out is Microsoft's common sign-out address
 pub enum IdentityMode { Assertion, Headers }
 pub enum KeySource { Url(String), File(PathBuf) }
 pub struct ProviderConfig {
@@ -154,9 +156,8 @@ pub struct HostedConfig {
                                             // directory is <dir>/plan/<project key>
                                             // (planning::runtime::runtime_paths_under); None =
                                             // the loom user directory, as solo
-    pub feature_creators: Option<String>,
-    pub default_owner: Option<PersonId>,
-    pub orphan_period: Duration,            // 90 days
+    pub superowners: Vec<String>,           // plan.superowners: stable ids or emails, as typed;
+                                            // empty = the first sign-in raise (Decision 15)
     pub version_pause: Duration,            // 45 s (plan 2 reads it)
     pub inbox_read_period: Duration,        // 30 days (plan 3 reads it)
     pub claude_turns: u32,                  // 4 (plan 3 reads it)
@@ -247,11 +248,11 @@ pub fn new_person_seen(ctx: &PlanContext, person: &Person);   // the gate calls 
 #[serde(rename_all = "snake_case")]
 pub enum FeatureRole { Viewer, Commenter, Editor, Owner }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action { SeeFeature, ReadDocuments, SeePresence, SeeMembers, JoinChat, StopTurn,
+pub enum Action { SeeFeature, ReadDocuments, SeePresence, SeeRoles, JoinChat, StopTurn,
     ReadComments, ReadHistory, PostToPeople, StartThread, AttachSuggestion, EditOwnComment,
     ResolveThread, Approve, EditDocuments, DecideSuggestion, StartChat, AddressClaude,
     AnswerOwnPrompt, AnswerOrphanPrompt, EndChat, RestoreVersion, TriageFindings, RequestReview,
-    MarkSettled, CommitChanges, ManageMembers, TakeOwnership, LeaveFeature }
+    MarkSettled, CommitChanges, GrantRoles }
 pub fn permits(role: FeatureRole, action: Action, own: bool) -> bool;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target { Feature(String), Standalone, ProjectWide }
@@ -333,24 +334,42 @@ pub fn connect_ws_as(server: &RunningServer, person: &str) -> Socket;
 // connect_ws_as takes a browser cookie through get_as first, then upgrades with that cookie,
 // the identity headers, Host and Origin. Every contract scenario that posts names its content
 // type. Stage membership-and-roles adds (its membership worker owns support.rs in that stage):
-pub fn serve_hosted_with(owner: &str, members: &[(&str, FeatureRole)]) -> RunningServer;
-// sets default_owner, serves, invites each member to the fixture features as the owner, then
-// sends one request as each invitee. Stage hosted-operation does not edit support.rs.
+pub fn serve_hosted_with(superowner: &str, grants: &[(&str, FeatureRole)]) -> RunningServer;
+// sets superowners = [superowner], serves, sends one request as the superowner, grants each
+// person the role on the fixture features alpha and beta through POST /api/roles/set, then sends
+// one request as each grantee so a pending grant applies. The fixture features have no recorded
+// roles, so the superowner runs them.
+pub fn post_as_in(server: &RunningServer, person: &str, groups: &[&str], path: &str,
+                  content_type: &str, body: &str) -> String;
+// post_as with X-Forwarded-Groups: <groups joined by ","> (group-role contracts).
+// Stage hosted-operation does not edit support.rs.
 ```
 
-## Membership interfaces (stage membership-and-roles)
+## Levels and roles interfaces (stage membership-and-roles)
+
+Section 02's model: every signed-in person sees every feature that exists and holds at least
+the viewer role on it; a feature's owners and the superowners grant commenter, editor or owner
+to a person and commenter or editor to a provider group; a person's role is the highest of their
+own grant and their groups' grants. Superowners act as owners of every feature. Planner-wide
+levels (superowner, owner) decide who creates features and who edits standalone plans. Nothing is
+hidden from a signed-in person except a missing feature (Decision 10) and other people's kickoff
+drafts.
 
 ```rust
 // hosted/access/enforce.rs  [enforce worker]
 impl PlanContext { pub fn access(&self) -> AccessCheck<'_>; }
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum AccessDenied { NotMember, RoleTooLow { needed: FeatureRole }, ReadOnlyDocument }
+pub enum AccessDenied { NotFound, RoleTooLow { needed: FeatureRole }, ReadOnlyDocument }
 impl AccessCheck<'_> {
-    pub fn role_of(&self, person: &Person, feature: &str) -> Option<FeatureRole>; // role_of_id
-    pub fn role_of_id(&self, id: &PersonId, feature: &str) -> Option<FeatureRole>;
+    /// None only for a feature that does not exist (never created, or missing from the
+    /// checkout); else the effective role, Viewer when nothing is granted.
+    pub fn role_of(&self, person: &Person, feature: &str) -> Option<FeatureRole>; // groups from
+                                                                                // the request
+    pub fn role_of_id(&self, id: &PersonId, feature: &str) -> Option<FeatureRole>; // groups from
+                                                                  // the person's people row
     pub fn require(&self, person: &Person, target: &Target, action: Action, own: bool)
         -> Result<(), AccessDenied>;
-    /// `owner` is the feature an id belongs to; None (an unknown id) is NotMember.
+    /// `owner` is the feature an id belongs to; None (an unknown id) is NotFound.
     pub fn require_for_id(&self, person: &Person, owner: Option<&str>, action: Action, own: bool)
         -> Result<(), AccessDenied>;
     pub fn visible(&self, person: &Person) -> Visible;   // feature(&str), doc(&Path), target(&Target)
@@ -358,10 +377,12 @@ impl AccessCheck<'_> {
 pub fn denied_response(denied: &AccessDenied) -> ApiResponse;
 pub fn denied_text(denied: &AccessDenied) -> &'static str;   // the WebSocket form of the answer
 // Fixed refusal texts (HTTP message and WebSocket text alike):
-//   NotMember        "No feature here, or you are not a member. Ask an owner to invite you."
+//   NotFound         "No feature here."
 //   RoleTooLow       "Your role in this feature does not allow this."
 //   ReadOnlyDocument "Project-wide documents are read-only in the planner."
 // gate.rs: check_route calls a helper gate_require(..) that wraps ctx.access().require(..)
+// Target::Standalone: Editor for a superowner or owner (level), Viewer for everyone else;
+// Target::ProjectWide: Viewer for everyone. Open planner: Owner of everything.
 
 // hosted/access/frames.rs  [enforce worker]
 pub enum FrameScope { All, Feature(String), Doc(PathBuf), Paths(Vec<PathBuf>), Person(PersonId),
@@ -376,24 +397,42 @@ pub fn check_command(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage) -> 
 // a later plan adds its arms here and lists the file in its stage
 
 // hosted/push.rs  [enforce worker adds]
+/// Every open connection whose person can see `feature` (every signed-in connection while the
+/// feature exists; nobody while it is missing).
 pub fn to_members(ctx: &PlanContext, feature: &str, msg: &PlanMessage);
-pub fn refresh_person(ctx: &PlanContext, id: &PersonId); // a freshly filtered Checklist and
-                                                         // TreeChanged to that person's tabs
 
 // hosted/membership/mod.rs  [membership worker]
-pub enum MembershipChangeKind { Invited, RoleChanged, Removed, Left, TookOwnership }
-pub struct MembershipChange { pub feature: String, pub person: PersonId,
-                              pub kind: MembershipChangeKind, pub role: Option<FeatureRole>,
-                              pub actor: Option<PersonId> }
+pub enum RoleSubject { Person(PersonId), Group(String) }
+pub enum MembershipChangeKind { Granted, RoleChanged }
+// Granted: a subject that held no grant on the feature gets one (a route grant, a pending grant
+// claimed at first sign-in, the creator at feature creation). RoleChanged: an existing grant is
+// raised or lowered, lowering to viewer included (the grant row is then deleted).
+pub struct MembershipChange { pub feature: String, pub subject: RoleSubject,
+                              pub kind: MembershipChangeKind, pub role: FeatureRole,
+                              pub actor: Option<PersonId> }   // role: the grant now (Viewer when
+                                                              // lowered); actor None at a claim
 pub fn on_change(ctx: &PlanContext,
                  hook: Box<dyn Fn(&PlanContext, &MembershipChange) + Send + Sync>);
 // hooks are kept in a Slot field on Services (plan_server/services.rs)
-pub struct FeatureFlags { pub role: Option<FeatureRole>, pub possibly_orphaned: bool,
-                          pub may_take: bool }
+pub struct FeatureFlags { pub role: FeatureRole }
 pub fn feature_flags(ctx: &PlanContext, person: &Person, feature: &str) -> FeatureFlags;
-pub fn orphans_for(ctx: &PlanContext, person: &Person) -> Vec<String>;
+
+// hosted/membership/levels.rs  [membership worker]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlannerLevel { Owner, Superowner }
+/// The acting person's level. While the first sign-in raise is open (Decision 15) it raises this
+/// person to superowner first, inside one Records::write that re-checks the rule.
+pub fn level_of(ctx: &PlanContext, person: &Person) -> Option<PlannerLevel>;
+/// Another person's level, read only (people row email for the plan.superowners match).
+pub fn level_of_id(ctx: &PlanContext, id: &PersonId) -> Option<PlannerLevel>;
+pub struct LevelChange { pub person: PersonId, pub level: Option<PlannerLevel>,
+                         pub actor: Option<PersonId> }   // actor None for the first sign-in raise
+pub fn on_level_change(ctx: &PlanContext,
+                       hook: Box<dyn Fn(&PlanContext, &LevelChange) + Send + Sync>);
+
 // hosted/membership/creation.rs
-pub fn may_create(ctx: &PlanContext, person: &Person) -> bool;  // server_info calls it
+pub fn may_create(ctx: &PlanContext, person: &Person) -> bool;  // level_of is Some; open: true
 /// The person whose unexpired pending creation names `feature`; the enforce worker's chat
 /// scope reads it.
 pub fn pending_of(ctx: &PlanContext, feature: &str) -> Option<PersonId>;
@@ -401,30 +440,29 @@ pub fn pending_of(ctx: &PlanContext, feature: &str) -> Option<PersonId>;
 // project.tree.feature_names() (DocTree::feature_names) contains it.
 ```
 
-Membership hooks run after the change commits, once per change, under `catch_unwind`. Every join
-fires exactly one event: `Invited` for a route invitation, the first sign-in of a pending
-invitee, the pending-creation owner and the default-owner sweep; `TookOwnership` for taking
-ownership. `role` is the new role, `None` for `Removed` and `Left`; `actor` is `None` for the
-sweep and a first sign-in. The default-owner sweep runs once after every module's `install` has
-run, then on each batch. Contract `membership-hooks-see-committed-change` registers a hook the
-way a later plan does and proves the hook sees the committed row, once per change.
+Role and level hooks run after the change commits, once per change, under `catch_unwind`. A
+person's change fires one `MembershipChange` with `RoleSubject::Person`; a group's change fires
+one with `RoleSubject::Group` and no per-person event (the people a group covers are known only
+from their own requests). `actor` is `None` for a pending grant claimed at first sign-in and for
+the first sign-in raise. Contract `membership-hooks-see-committed-change` registers both hooks the
+way a later plan does and proves each sees the committed row, once per change.
 
-Members dialog presence (Decision 27): `web/src/plan/members/presence.ts` exports
+Roles dialog presence (Decision 27): `web/src/plan/members/presence.ts` exports
 `presentPeopleAtom` (a writable jotai atom of `ReadonlySet<string>`, person ids present on the
-dialog's feature, empty in this plan); each member row whose `person.id` it holds shows "Here
+dialog's feature, empty in this plan); each roles-list row whose `person.id` it holds shows "Here
 now". Plan 2's `live-presence` writes it.
 
-`membership_log.invitee` holds the typed text of an invitation to someone not yet signed in
-(else null); claiming that invitation sets the row's `subject` to the person id and writes no
-second row (Decision 28).
+`role_log.invitee` holds the typed text of a grant to someone not yet signed in (else null);
+claiming that grant sets the row's `subject` to the person id and writes no second row
+(Decision 28).
 
 Frames in hosted mode: every hub send (`broadcast`, `send_to_browser`, `send_to_others`,
 `send_to_holder`, `send_to_conn`) and the `on_open` frames check the recipient against
 `scope_of`. A `Direct` frame is delivered only through `send_to_conn` and `push::to_person`; a
 `Direct` frame handed to a broadcast reaches nobody and logs an `OpEvent::Note`. The hub never
 calls `ctx.access()` while holding its connection lock: it collects recipients under the lock and
-computes each person's view outside it. `PlanContext::checklist_of` stays unfiltered. Membership
-code calls `to_person` and `to_members` after `Records::write` has returned.
+computes each person's view outside it. `PlanContext::checklist_of` stays unfiltered. Role and
+level code calls `to_person` and `to_members` after `Records::write` has returned.
 
 Later plans map their actions onto section 02's rows and never add variants for a row that
 exists: reply and mention -> `StartThread`; reopen -> `ResolveThread`; attach a suggestion ->
@@ -436,14 +474,16 @@ exists: reply and mention -> `StartThread`; reopen -> `ResolveThread`; attach a 
 restore and undo a turn's edit -> `RestoreVersion`. Starting a chat for a feature or a plan is
 `StartChat` on that target; a feature-size kickoff is decided by `creation::may_create`; a small
 kickoff needs no feature role. A route or command addressed by an id (thread, comment, version,
-chat) checks `require_for_id` with the id's feature, so an unknown id answers as a non-member.
+chat) checks `require_for_id` with the id's feature, so an unknown id answers as a missing
+feature.
 Suggestions (`Suggest`, `SuggestionAnswer`) are refused in hosted mode with "Not available on a
 hosted planner." until plan 3 replaces that arm of `check_command`.
 
 ## Wire additions
 
 Owners: the hosted-core web worker owns the Rust wire files, `schema.ts` and fixtures in stage
-hosted-core; the membership worker adds the membership frames in stage membership-and-roles. New
+hosted-core; the membership worker adds the role and level frames and `HostedView.level` in stage
+membership-and-roles. New
 view structs go in `loom/src/plan_server/wire/hosted.rs`. Every new optional field carries
 `#[serde(default, skip_serializing_if = "Option::is_none")]` and is `.nullish()` in zod.
 
@@ -451,7 +491,9 @@ view structs go in `loom/src/plan_server/wire/hosted.rs`. Every new optional fie
   Summaries switch's state, Decision 26) and `hosted: Option<HostedView>`; `HostedView { open: bool,
   sign_out_url: Option<String>, may_create: bool, needs_nickname: bool }` (`may_create` is `true` in
   hosted-core and comes from `creation::may_create` in membership-and-roles; `needs_nickname` is
-  true for an open-planner visitor who has not picked one). In hosted mode `remote` is `false`
+  true for an open-planner visitor who has not picked one). Stage membership-and-roles adds
+  `level: Option<PlannerLevel>` (`"superowner"`, `"owner"` or absent; always absent on an open
+  planner), which the People dialog and Home read. In hosted mode `remote` is `false`
   and `read_only` holds at most one entry, `PrereqKind::Claude` with the message "Claude is not
   available on this planner. Contact your administrator." and an empty `fix`; the prerequisite
   detail goes to the operator log only.
@@ -460,10 +502,16 @@ view structs go in `loom/src/plan_server/wire/hosted.rs`. Every new optional fie
   (`id` is the `PersonId` text).
 - `PlanMessage::SignedOut` (no fields, scope `Direct`): sent before the server closes a
   person's connections.
-- `PlanMessage::MembershipChanged(MembershipChangedView { feature: String, role:
-  Option<FeatureRole> })`, wire name `membership_changed`, scope `Direct`, sent only to the
-  subject through `to_person`. `PlanMessage::MembersChanged { feature: String }`, wire name
-  `members_changed`, scope `Feature(feature)`, sent through `to_members`.
+- `PlanMessage::MembershipChanged(MembershipChangedView { feature: String, role: FeatureRole
+  })`, wire name `membership_changed`, scope `Direct`, sent only to the person whose own grant
+  changed, through `to_person`; `role` is their effective role after the change.
+  `PlanMessage::MembersChanged { feature: String }`, wire name `members_changed`, scope
+  `Feature(feature)`, sent through `to_members` after any grant change on the feature, a group's
+  included, so every open view refetches its roles. `PlanMessage::LevelChanged(LevelChangedView
+  { level: Option<PlannerLevel> })`, wire name `level_changed`, scope `Direct`, sent only to the
+  person whose level changed. (My call: the wire names `membership_changed` and
+  `members_changed` stay, since every signed-in person is still a member of every feature and
+  plans 2 and 3 already name them.)
 - Refusal body for a request without identity: status 401, `{"error":"not_signed_in","message":
   "You are not signed in. Open <public URL> to sign in."}`.
 - `POST /api/nickname` answers 200 with the new `You`, or 400
@@ -489,10 +537,11 @@ written as typed TOML (a JS number as an integer, a boolean as `true`/`false`, a
 string); an unknown key throws before the binary starts. Journeys export
 `default async function (h)` and print one `PASS <name>` or `FAIL <name> <why>` line. Later stages
 and plans add journeys and may add exports to `harness.mjs`, naming the file in their rows. Stage
-membership-and-roles adds `h.invite(feature, personId, role)`, which signs in as the default owner
-(`config` must set `default_owner`) and calls `POST /api/members/invite`, so a journey sets roles
-up in one line; its journeys start with `claude: "fake"` and first assert that
-`server.read_only` is empty, failing with the missing prerequisite's name otherwise.
+membership-and-roles adds `h.grant(feature, personId, role)`, which signs in as the first person
+named in `config.superowners` (it throws when `config` sets no `superowners`) and calls
+`POST /api/roles/set`, so a journey sets roles up in one line; its journeys start with
+`claude: "fake"` and first assert that `server.read_only` is empty, failing with the missing
+prerequisite's name otherwise.
 
 Parallel stages never commit `web/dist`. To run journeys from a stage session, build, run, then
 restore the bundle:

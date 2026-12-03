@@ -1,8 +1,8 @@
 # membership-and-roles / enforce — the role check on every route, command and frame
 
 Read `../common.md` first (hosted-core is merged: check every pinned name against the tree with
-`loom map --find-all` and record drift in loom memory). Section 02 "Role permissions" and "Who sees
-which features" are your contract. This is the guard every other plan relies on: hiding a control
+`loom map --find-all` and record drift in loom memory). Section 02 "Role permissions" and "What
+every person sees" are your contract. This is the guard every other plan relies on: hiding a control
 is never the guard.
 
 ## What exists before you start
@@ -12,16 +12,19 @@ workers compile against each other from the start:
 
 - `pub mod membership;` in `loom/src/plan_server/hosted/mod.rs` and
   `loom/src/plan_server/hosted/membership/mod.rs` with the types pinned in `common.md`
-  "Membership interfaces" (bodies the membership worker fills in);
-- the `memberships` `SchemaPart` in `hosted/membership/store.rs` with the SQL pinned in
-  `membership.md`, listed in `records::schema::all_parts()`;
-- `PlanMessage::MembershipChanged(MembershipChangedView)` and `PlanMessage::MembersChanged {
-  feature }` in `wire/message.rs`, `MembershipChangedView` in `wire/hosted.rs`, and their arms in
-  `wire/tests_schema.rs`;
+  "Levels and roles interfaces" (bodies the membership worker fills in);
+- `hosted/membership/levels.rs` with the pinned level types;
+- the `roles` `SchemaPart` in `hosted/membership/store.rs` and the `levels` `SchemaPart` in
+  `hosted/membership/level_store.rs` with the SQL pinned in `membership.md`, listed in
+  `records::schema::all_parts()`;
+- `PlanMessage::MembershipChanged(MembershipChangedView)`, `PlanMessage::MembersChanged {
+  feature }` and `PlanMessage::LevelChanged(LevelChangedView)` in `wire/message.rs`, the views
+  in `wire/hosted.rs`, and their arms in `wire/tests_schema.rs`;
 - every module line the contract freeze scaffolded (keep them).
 
-Read your role data from `memberships(feature, person_id, role)` directly; the membership worker
-owns the rest of that module.
+Read grants from `role_grants(feature, person_id, role)` and `group_grants(feature, group_name,
+role)` directly, and levels through `membership::levels::level_of` (the acting person) and
+`level_of_id` (anyone else); the membership worker owns the rest of that module.
 
 ## You own
 
@@ -40,12 +43,14 @@ New files:
 Edited files:
 
 - `loom/src/plan_server/hosted/access/mod.rs` (the `mod` and `pub use` lines for the new files)
-- `loom/src/plan_server/hosted/push.rs` (`to_members`, `refresh_person`)
+- `loom/src/plan_server/hosted/push.rs` (`to_members`)
 - `loom/src/plan_server/context.rs`: at most three lines, in `install_hub_hooks` (install the
   frame filter in hosted mode). The file is at 390 lines; everything else goes in the files
   above or in `context_hosted.rs`.
 - `loom/src/plan_server/context_hosted.rs` (`HostedView.may_create` from
-  `membership::creation::may_create` in the hosted part of `server_info`)
+  `membership::creation::may_create` and `HostedView.level` from `membership::levels::level_of`
+  in the hosted part of `server_info`; `level_of` there is what raises the first person on a
+  fresh planner, so call it for every identified person)
 - `loom/src/plan_server/gate.rs` (the hosted arms of `check_route`, through `gate_require`)
 - `loom/src/plan_server/ws/hub.rs` (the filtered sends and `open_frames`)
 - `loom/src/plan_server/ws/dispatch.rs` (calls `check_command` first in hosted mode)
@@ -71,36 +76,47 @@ owns them in parallel.
 
 ## AccessCheck
 
-The signatures are pinned in `common.md` "Membership interfaces"; the rules:
+The signatures are pinned in `common.md` "Levels and roles interfaces"; the rules:
 
-- Solo: every call allows; `visible` is `all`. Open planner: `Owner` of every feature, `all`.
-- Hosted with a provider: `role_of_id` reads `memberships`; `role_of(person, f)` is
-  `role_of_id(&person.id, f)`. `Target::Standalone` -> `Editor`; `ProjectWide` -> `Viewer`, with
-  `ReadOnlyDocument` for any action beyond reading. `NotMember` for a feature the person does not
-  belong to, whether or not it exists.
-- A feature whose directory is missing from the project (`project.tree.feature_names()`,
-  `DocTree::feature_names`, does not list it) has no members as far as every call is concerned:
-  `role_of_id` answers `None`, `require` answers `NotMember`, and `visible` leaves it out, even
-  though its `memberships` rows are kept (plan Decision 10, section 02 "Deleting a feature"). The
-  rows come back into force when the directory returns. This holds in the open planner too.
+- Solo: every call allows; `visible` is `all`. Open planner: `Owner` of every feature and of
+  standalone plans, `all`.
+- Hosted with a provider, for a feature that exists: a superowner (`level_of` /
+  `level_of_id`) is `Owner`; everyone else holds the highest of their `role_grants` row and the
+  `group_grants` rows of their groups, and `Viewer` when nothing is granted. `role_of(person, f)`
+  takes the groups from `person.groups` (the request); `role_of_id(id, f)` takes them from the
+  person's `people` row (`groups_json`, the last profile the provider sent), and an id with no
+  `people` row has its own grant only. `Target::Standalone` -> `Editor` for a superowner or owner
+  level, `Viewer` for everyone else (section 02 "What a feature is in hosted mode");
+  `ProjectWide` -> `Viewer`, with `ReadOnlyDocument` for any action beyond reading. A role the
+  table does not allow is `RoleTooLow`.
+- A feature that does not exist, or whose directory is missing from the project
+  (`project.tree.feature_names()`, `DocTree::feature_names`, does not list it), answers the same
+  for every person: `role_of_id` answers `None`, `require` answers `NotFound`, and `visible` leaves
+  it out, even though its grant rows are kept (plan Decision 10, section 02 "Deleting a
+  feature"). The rows come back into force when the directory returns. This holds in the open
+  planner too.
+- `visible(person)` admits every feature in `project.tree.feature_names()`, every standalone plan
+  and every project-wide document: nothing is hidden from a signed-in person except a missing
+  feature and the kickoff drafts and kickoff chats other people started (the starter rule below).
 - `require_for_id(person, owner, action, own)`: `owner` is the feature an id (thread, comment,
-  version, chat) belongs to; `None`, an unknown id, answers `NotMember`, so an unknown id and an id
-  of a feature the person cannot see give the same answer.
-- Cache the person's role map for one request only (membership changes apply at once; 20 people
-  need no cache).
-- Copy names out of `ctx.project()` and drop the guard before reading `memberships`: the records
+  version, chat) belongs to; `None`, an unknown id, answers `NotFound`, so an unknown id and an id
+  of a missing feature give the same answer.
+- Cache the person's grants for one request only (role changes apply at once; 20 people need no
+  cache).
+- Copy names out of `ctx.project()` and drop the guard before reading the records: the records
   mutex and the project lock are never held together.
 
 Answers, fixed texts:
 
 | Denial | HTTP (`denied_response`) | WebSocket (`denied_text`) |
 | --- | --- | --- |
-| `NotMember` | 404 `{"error":"not_found","message":NOT_FOUND_MESSAGE}` | `NOT_FOUND_MESSAGE` |
+| `NotFound` | 404 `{"error":"not_found","message":NOT_FOUND_MESSAGE}` | `NOT_FOUND_MESSAGE` |
 | `RoleTooLow` | 403 `{"error":"forbidden_role","message":"Your role in this feature does not allow this."}` | the same message |
 | `ReadOnlyDocument` | 403 `{"error":"read_only_document","message":"Project-wide documents are read-only in the planner."}` | the same message |
 
-`NOT_FOUND_MESSAGE` is "No feature here, or you are not a member. Ask an owner to invite you.",
-the body the read-path worker also returns for a missing feature, so the two cannot be told apart.
+`NOT_FOUND_MESSAGE` is "No feature here." (section 02 "What every person sees"), the body the
+read-path worker also returns for an unknown feature, so a missing feature and one that never
+existed cannot be told apart.
 
 ## Gate
 
@@ -227,6 +243,7 @@ doc-relative, and compare through `Visible::doc` on the repository path.
 | `SignedOut` | `Direct` |
 | `MembershipChanged` | `Direct` |
 | `MembersChanged { feature }` | `Feature(feature)` |
+| `LevelChanged` | `Direct` |
 
 A session's scope: `session_access(ctx, Some(session))` (or `None` for the running chat), then
 `Feature(f)`, the plan's document as `Doc`, or the starter rule.
@@ -267,20 +284,18 @@ batch); filtering happens only in the hub. The stage's wiring check looks for `s
 ```rust
 // hosted/push.rs
 pub fn to_members(ctx: &PlanContext, feature: &str, msg: &PlanMessage);
-pub fn refresh_person(ctx: &PlanContext, id: &PersonId);
 ```
 
-`to_members` sends to every open connection whose person is a member of `feature` (every
-connection in an open planner), through `send_to_conn`. `refresh_person` sends that person's
-connections a `Checklist` (`ctx.checklist_of(&project)`, project guard dropped before filtering)
-and a `TreeChanged` built from `files::current_tree_of(ctx)` (the read-path worker's), both
-through `send_to_conn` so the filter rewrites them for that person. The membership worker calls
-it for the subject after every committed change, after `Records::write` has returned.
+`to_members` sends to every open connection whose person can see `feature` (every signed-in
+connection while the feature exists, none while it is missing), through `send_to_conn`. A role
+change never changes what a person sees, only what they may do, so no checklist or tree refresh
+follows it: the web refetches `/api/features` on `membership_changed` and `members_changed`.
 
 ## Contracts this worker's code must pass
 
-From the plan: `non-member-reads-nothing`, `role-table-enforced-on-routes`,
-`broadcast-skips-non-members`, `chat-commands-checked`, `missing-feature-hidden-then-returns`, and
+From the plan: `viewer-reads-every-feature`, `missing-and-unknown-feature-look-alike`,
+`role-table-enforced-on-routes`, `standalone-plans-need-owner-level`,
+`doc-change-reaches-viewers`, `chat-commands-checked`, `missing-feature-hidden-then-returns`, and
 the frame and command contracts the plan adds for this stage:
 
 - `chat-commands-checked`: the viewer's refusal text equals the `RoleTooLow` message above; an
@@ -288,17 +303,20 @@ the frame and command contracts the plan adds for this stage:
   (`chat::install_with`) `start_session` is never called for the viewer.
 - `claude-absent-keeps-saves`: with Claude unavailable, an editor's `Send` is refused with the
   banner text, and the same editor's `POST /api/save` succeeds.
-- `settle-sends-non-member-nothing`: a settle by an owner sends a non-member no frame
-  (`SettleCommit` included).
-- `chat-snapshot-skips-non-member`: a non-member who connects while a chat exists in alpha
-  receives no chat frame, on open or from a later `ItemAdded` delta, while alpha's owner receives
-  the snapshot on open and the delta (the authorized receiver is asserted too, so a filter that
-  drops every chat frame fails).
-- `server-stopping-reaches-everyone`: a non-member's socket receives `server_stopping`.
+- `kickoff-chat-reaches-starter-only`: a chat with no feature and no plan started by bo reaches
+  bo on open and through a later `ItemAdded` delta, and reaches neither ada (a superowner) nor
+  carol (the starter is asserted too, so a filter that drops every chat frame fails).
+- `server-stopping-reaches-everyone`: the socket of a person with no grant receives
+  `server_stopping`.
+- `group-role-applies-to-members` (with the membership worker): `role_of` takes the request's
+  groups.
 - Unit tests: a `Direct` frame handed to `broadcast` reaches nobody; `require_for_id` with `None`
-  and with another feature's id give the same `denied_response` bytes; `role_of_id` for an
-  unknown id is `None`; `OpenQuestions` and a summary rebuild's `SummaryPanel` reach a non-member
-  without alpha's paths and ids.
+  and with an id of a missing feature give the same `denied_response` bytes; `role_of_id` for an
+  unknown feature is `None` and for a person with no grant on an existing one is `Viewer`; a
+  superowner is `Owner` of a feature with no grants; `Target::Standalone` gives `Editor` to an
+  owner level and `Viewer` to a person with none; `OpenQuestions` and a summary rebuild's
+  `SummaryPanel` reach a person with no grant unchanged; a missing feature's `TraceChanged`
+  reaches nobody.
 
 Use `tests::support::serve_hosted_with`, `get_as`, `post_as` (with its content type) and
 `connect_ws_as`; never build identity headers by hand.

@@ -56,8 +56,8 @@ step; you never edit it.
 ## Flags
 
 Add to `PlanServeArgs` (clap derive, keep the existing three fields and their help):
-`--hosted` (bool), `--public-url <URL>`, `--provider <KIND>` (`pomerium`, `authelia`,
-`traefik-forward-auth`, `oauth2-proxy`), `--trusted-proxy <ADDR-OR-RANGE>` (repeatable,
+`--hosted` (bool), `--public-url <URL>`, `--provider <KIND>` (`pomerium`, `entra-app-proxy`,
+`authelia`, `traefik-forward-auth`, `oauth2-proxy`), `--trusted-proxy <ADDR-OR-RANGE>` (repeatable,
 `Vec<String>`), `--sign-out-url <URL>`. Every new flag `requires = "hosted"` so solo cannot take
 one. `--host` keeps its solo default `127.0.0.1` in solo; in hosted mode an unset `--host` means
 all interfaces: make `host` an `Option<IpAddr>` and resolve the solo default in the solo branch
@@ -105,7 +105,7 @@ Layout:
 | --- | --- | --- |
 | `plan.host`, `plan.port` | String (IP literal), Number (0-65535) | `""` (all interfaces); 7272 walking forward when unset, fixed when set |
 | `plan.public_url` | String | `""` |
-| `plan.provider` | Enum `none`, `pomerium`, `authelia`, `traefik-forward-auth`, `oauth2-proxy` | `none` |
+| `plan.provider` | Enum `none`, `pomerium`, `entra-app-proxy`, `authelia`, `traefik-forward-auth`, `oauth2-proxy` | `none` |
 | `plan.identity` | Enum `assertion`, `headers` | `assertion` for pomerium, `headers` otherwise |
 | `plan.assertion_header` | String | pomerium: `X-Pomerium-Jwt-Assertion` |
 | `plan.key_source` | String (`https://...` or `file:<path>`) | pomerium: `<public URL>/.well-known/pomerium/jwks.json` |
@@ -113,20 +113,37 @@ Layout:
 | `plan.trusted_proxies` | String list | `""` |
 | `plan.sign_out_url` | String | per kind (section 01) |
 | `plan.repository`, `plan.runtime_dir` | String path | start folder; solo's runtime directory |
-| `plan.feature_creators`, `plan.default_owner` | String | `""` |
-| `plan.orphan_days`, `plan.version_pause_secs`, `plan.inbox_read_days`, `plan.claude_turns` | Number | 90, 45, 30, 4 |
+| `plan.superowners` | String list (stable ids or emails) | `""` (the first person to sign in to a new planner becomes superowner, plan Decision 15) |
+| `plan.version_pause_secs`, `plan.inbox_read_days`, `plan.claude_turns` | Number | 45, 30, 4 |
 | `plan.web_fetch_mode` | Enum `ask`, `listed`, `always`, `never` | `ask` |
 | `plan.web_fetch_hosts` | String list | `""` |
 | `plan.summaries_auto` | Bool | `true` (the automatic summary rebuild switch in both modes, Decision 26; `HostedConfig.summaries_auto` when hosted) |
+
+`plan.superowners` becomes `HostedConfig.superowners`: entries trimmed, empty entries dropped,
+kept as typed (stage membership-and-roles matches them against ids and, ignoring case, emails).
 
 Field names per provider kind (claims for the assertion, headers otherwise):
 
 | Kind | id | name | email | avatar | groups |
 | --- | --- | --- | --- | --- | --- |
 | pomerium (assertion) | `sub` | `name` | `email` | `picture` | `groups` |
+| entra-app-proxy | `X-Entra-User-Id` | `X-Entra-User-Name` | `X-Entra-User-Email` | none | none |
 | authelia | `Remote-User` | `Remote-Name` | `Remote-Email` | none | `Remote-Groups` |
 | traefik-forward-auth | `X-Forwarded-User` | none | none | none | none |
 | oauth2-proxy | `X-Forwarded-User` | `X-Forwarded-Preferred-Username` | `X-Forwarded-Email` | none | `X-Forwarded-Groups` |
+
+Entra application proxy has no fixed header names: its header-based single sign-on sends the
+headers the Entra administrator configures on the enterprise application, each mapped from a user
+attribute. The names above are loom's documented defaults, which the operator enters in Entra
+(`X-Entra-User-Id` from `user.objectid`, the stable identifier; `X-Entra-User-Name` from
+`user.displayname`; `X-Entra-User-Email` from `user.mail`); `plan.id_field` and the other field
+keys override them when the operator chose other names, and `plan.groups_field` names a groups
+header when the operator sends one. (My call: documented defaults keep the common deployment free
+of loom configuration, and the object id is the attribute that never changes for a person.) The
+README's hosted section (knowledge-distill) gives the mapping and says the trusted proxy is the
+connector's address. `entra-app-proxy` uses trusted identity headers only: `plan.identity =
+"assertion"` with it is a problem ("plan.identity: entra-app-proxy sends identity headers, not an
+assertion").
 
 Resolution order for each setting: the project file's `[planning]` key when
 `.loom/work/config.toml` sets it, else the user file's `[plan]` key, else the flag, else the
@@ -227,7 +244,8 @@ gives `project: None`. Problems reported:
   `plan.web_fetch_hosts` rejected by `FetchPolicy::validated`
 - `--public-url` or `plan.public_url` not `http://` or `https://` with a host
 - an unparseable trusted proxy
-- Authelia without a sign-out URL; an assertion mode without a key source (pomerium with neither
+- Authelia without a sign-out URL; `entra-app-proxy` with `plan.identity = "assertion"`; an
+  assertion mode without a key source (pomerium with neither
   a key source nor a public URL)
 - a key source that cannot be read or fetched (fetch it with the existing `reqwest` blocking
   client, 10 s timeout, through `KeyCache::load`, which the identity worker writes)
@@ -329,8 +347,9 @@ default, the empty-string rule, and `set_scoped` / `source_of` / `load_strict` a
 ## Contracts this worker's code must pass
 
 `config-cli-project-scope`, `hosted-file-setting-beats-flag`,
-`hosted-project-file-beats-user-file`, `hosted-check-reports-every-problem` and
-`operator-note-keeps-no-detail` (see the plan), which cover these cases:
+`hosted-project-file-beats-user-file`, `hosted-check-reports-every-problem`,
+`entra-app-proxy-defaults` and `operator-note-keeps-no-detail` (see the plan), which cover these
+cases:
 
 - project `[planning] trusted_proxies = "10.1.0.0/16"` beats user `[plan] trusted_proxies =
   "10.0.0.0/8"` beats flag `192.168.1.1`

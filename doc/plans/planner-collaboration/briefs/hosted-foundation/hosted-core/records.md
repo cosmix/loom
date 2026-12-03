@@ -84,13 +84,13 @@ CREATE INDEX people_email ON people(lower(email));
 ```
 
 `upsert_person` inserts or updates every field and `last_seen`, returning `true` when the row is
-new and also when the update changes the person's email (so pending invitations can match an
+new and also when the update changes the person's email (so pending grants can match an
 email the provider sends late). `pub fn on_new_person(ctx: &PlanContext, hook: Box<dyn Fn(&PlanContext, &Person) + Send +
 Sync>)` appends a hook to the new-person list in `Records` (no name, so no replacement; a panic is
 logged as "new-person hook") and `pub fn new_person_seen(ctx: &PlanContext, person: &Person)`
 runs them in registration order under the same `catch_unwind` runner; the gate worker calls
 `new_person_seen` whenever `upsert_person` returns `true`. Stage membership-and-roles turns pending
-invitations into memberships there. An open-planner nickname is a `display_name` update through
+grants into roles there. An open-planner nickname is a `display_name` update through
 the same function. `suggest` matches a case-insensitive prefix of display name or email, ordered
 by display name, at most `limit` rows. `last_seen` returns the stored instant. Times are RFC 3339
 UTC strings.

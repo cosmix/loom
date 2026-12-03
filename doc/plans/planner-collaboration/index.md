@@ -48,7 +48,7 @@ JSON files, and has no database and no CRDT library.
   a second copy of the text that would have to be kept in step with git and Claude. (Decided with
   the user; vnkt's approach of saving Yjs snapshots in its database was considered and rejected
   for this reason.)
-- **Records live in one SQLite database.** Memberships and the membership log, chats and their
+- **Records live in one SQLite database.** Superowner and owner levels, roles and their logs, chats and their
   messages, permission prompts and their answers, comment threads, suggested edits, review
   requests and answers, settle snapshots, version attributions, inbox items and each person's
   "last seen" versions are rows in one embedded SQLite database, used through `rusqlite` with its
@@ -111,9 +111,9 @@ JSON files, and has no database and no CRDT library.
 - **No schema migrations; a schema change resets only its part.** Each module's tables are one
   part of the SQLite schema. While loom is under active development there is no migration code,
   as the project's `CLAUDE.md` requires: a part whose schema changes is created afresh and every
-  other part keeps its rows, after a copy of the whole database is saved beside it. Memberships
-  are their own part, so an upgrade that changes chats or reviews never locks people out of their
-  features. (Decided with the user.)
+  other part keeps its rows, after a copy of the whole database is saved beside it. Levels and
+  roles are parts of their own, so an upgrade that changes chats or reviews never clears who runs
+  the planner or who may edit a feature. (Decided with the user.)
 
 ## Plan map
 
@@ -147,7 +147,8 @@ Delivers hosted mode, identity, per-feature roles and operating the process. Its
 
 - **Mode and configuration.** `loom plan --hosted` with `--public-url`, `--provider`,
   `--trusted-proxy` and `--sign-out-url`; every hosted setting as a `plan.*` key in loom's
-  configuration through `loom config`, with section 01's defaults; one up-front check of flags and
+  configuration through `loom config`, with section 01's defaults, the "Superowners" setting
+  among them; one up-front check of flags and
   file together that stops the planner with one line per problem; `loom config` reads and writes
   either configuration file from its command line as well as its editor; solo mode loses its
   Share control; the web fetch policy and its hosts move into loom's configuration in both modes,
@@ -155,25 +156,32 @@ Delivers hosted mode, identity, per-feature roles and operating the process. Its
   your operator", in hosted mode, and the web fetch policy and its hosts are operator-only.
 - **Identity.** The signed-assertion mode (JWT verification against the operator's key source,
   issued for the request's address) and the trusted-header mode (with `--trusted-proxy` and its
-  warning), with the four named provider kinds' standard field names; forwarded scheme and host,
+  warning), with the field names of the five named provider kinds (Pomerium, Microsoft Entra
+  application proxy, Authelia, Traefik forward-auth, oauth2-proxy; Azure's "Easy Auth" is not
+  one); forwarded scheme and host,
   or the pinned public URL; the open planner with nicknames, its start warning and its permanent
   banner; the "You are not signed in" screen; closing live connections within 5 minutes of the
-  provider's session ending; Sign out through the provider's address.
+  provider's session ending; Sign out through the provider's address (Microsoft's common sign-out
+  address for Entra application proxy).
 - **Records store.** The SQLite database in the runtime directory and its first records: people
-  (stable id, display name, email, avatar, groups, last sign-in), memberships and the membership
-  log.
-- **Membership and roles.** The creator owns a feature; "Feature creators" limits creation;
-  features without a membership go to the default owner; the Members control replaces Share,
-  with invitations by email or identifier (including people not yet signed in), role changes,
-  removal, leaving, the last-owner rule and the membership log; "Possibly orphaned" after the
-  orphan period and **Take ownership**; changes reaching open views within 5 seconds. In hosted
-  mode the planner's route roles (viewer, holder) give way to a per-feature check of the person's
-  role against
+  (stable id, display name, email, avatar, groups, last sign-in), superowner and owner levels,
+  roles granted on features, and their logs.
+- **Levels and roles.** The first person to sign in to a new planner becomes its superowner
+  unless the "Superowners" setting names them; superowners make people owners or superowners in
+  the People dialog, nobody lowers another superowner, and the last one cannot step down.
+  Superowners and owners create features, and the creator owns a feature; features without
+  owners are run by superowners. The Roles control replaces Share: a feature's owners and the
+  superowners grant commenter, editor or owner to a person by email or identifier (including
+  people not yet signed in) and commenter or editor to a provider group; a person holds the
+  highest of their own and their groups' roles; nobody lowers another owner, and anyone may lower
+  their own role; the role and level logs; changes reaching open views within 5 seconds. In
+  hosted mode the planner's route roles (viewer, holder) give way to a per-feature check of the
+  person's role against
   [section 02's permission table](../../product/planner-collaboration/section_02.md#role-permissions)
-  on every route and WebSocket command, and Home, the switcher, file mode, search,
-  cross-references and overviews show only the features a person belongs to, with one page for a
-  missing feature and a feature the person is not in. Standalone plans are open to everyone as
-  editors; project-wide documents are read-only.
+  on every route, WebSocket command and frame. Every signed-in person sees every feature, at
+  least as a viewer, and a missing feature answers like one that never existed. Superowners and
+  owners edit standalone plans and everyone else reads them; project-wide documents are
+  read-only.
 - **Operation.** `/healthz` and `/readyz`; the operator log on standard output with lifecycle
   events only and no document or chat text; the SIGTERM sequence (banner, refuse new turns and
   chats, write pending text, ask running turns to finish, exit within 25 seconds, a second
@@ -184,7 +192,7 @@ Delivers hosted mode, identity, per-feature roles and operating the process. Its
   banner when `claude` or the sandbox prerequisites are missing; browsers reconnecting by
   themselves after a restart and returning to their place.
 - **The hosted test harness** described under the plan map, with journeys for sign-in, the open
-  planner, membership and role enforcement.
+  planner, levels, role enforcement and what a person without a grant sees.
 
 Covers: section_01, section_02, section_09#what-a-hosted-planner-does, section_09#the-repository, section_09#operating-the-process, section_09#stopping, section_09#restart-and-recovery, section_09#records-and-retention, section_09#security-in-operation, section_09#left-to-the-hosting-environment
 
@@ -193,7 +201,7 @@ Implements [section 01](../../product/planner-collaboration/section_01.md) and
 [section 09](../../product/planner-collaboration/section_09.md); section 09's Claude sessions and
 commits belong to plan 3, and its restart rules for live text and chats are completed by plans 2
 and 3. The first stage builds the mode switch, identity, the records store and the harness kit
-with its sign-in and open-planner journeys; membership and operation then run in parallel, each
+with its sign-in and open-planner journeys; levels and roles, and operation, then run in parallel, each
 adding its own journeys to the kit.
 
 Depends on nothing in this feature. Plans 2 and 3 depend on its identity on every request, its
@@ -203,9 +211,10 @@ nothing to write until plan 2's write path exists; plan 2 connects it.
 Risks: identity is security-sensitive (signature checks, header trust, origin checks) and gets
 security review focus; the hosted path must never fall back to solo's token gate, and solo's gate
 must stay as it is; a key source that cannot be reached at start stops the planner rather than
-admitting everyone. Every read path that can show text (search, overviews, summaries,
-cross-references, diffs) must be filtered by membership and tested with a non-member, since hiding
-a control is never the guard. A feature whose folders disappear through git keeps its records,
+admitting everyone. Every route, WebSocket command and frame must check the person's role, since
+hiding a control is never the guard; nobody may lower another owner or superowner, and the first
+sign-in raise must fire once and never when the operator names the superowners. Every signed-in
+person reads every feature, so read paths are tested with a person who holds no grant. A feature whose folders disappear through git keeps its records,
 hidden, until it returns or a new feature in the planner takes its name
 ([section 02](../../product/planner-collaboration/section_02.md#deleting-a-feature)); nothing is
 deleted because a branch was switched.
@@ -311,7 +320,7 @@ Delivers the shared chats and the asynchronous side. Its parts:
   and their rules; grouping; "Waiting on you"; the "your turn" pill for prompts; read state per
   person across browsers; the read-item period; "3 for you" on Home cards; "What changed since you
   last looked" kept per person against the version they last saw. Inbox items are derived from
-  the records the other parts keep (membership log, messages, comments, review requests, answers,
+  the records the other parts keep (role and level logs, messages, comments, review requests, answers,
   prompts) plus each person's read state, so no other part carries inbox code: one place
   builds items, so an event cannot be wired in one module and missed in another.
 - **Tests on the harness.** Chat, comment, review and inbox journeys with several people; a load

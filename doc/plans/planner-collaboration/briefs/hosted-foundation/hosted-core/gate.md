@@ -132,7 +132,7 @@ headers.
   "message":"Not available on a hosted planner."}` and emits `Refused`, before `check_body`;
   `route.role` is ignored (no holder in hosted mode); every other `RouteAccess` passes here.
   Write the match on `RouteAccess` exhaustively, with a comment saying stage
-  membership-and-roles adds the membership checks there (through `gate_require`, reading
+  membership-and-roles adds the role checks there (through `gate_require`, reading
   `admitted.person`), so that stage needs no `router.rs` change.
 
 `PlanContext::require_authoring` in hosted mode returns `Err(Refusal::Stopping)` for

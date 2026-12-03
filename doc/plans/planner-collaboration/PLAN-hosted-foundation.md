@@ -8,8 +8,8 @@ Settled: c354c0e98123 stub 7a0e8f4265ec upstream 149734a21006
 
 This plan delivers hosted mode of `loom plan`: `loom plan --hosted` behind an organisation's
 sign-in provider (or open, with nicknames), a person on every request and WebSocket, the SQLite
-records store, per-feature membership and roles enforced on every route, command, frame and read
-path, and the operation a container platform expects (health checks, an operator log, an ordered
+records store, the planner-wide superowner and owner levels and per-feature roles enforced on
+every route, command and frame, and the operation a container platform expects (health checks, an operator log, an ordered
 SIGTERM stop, restart and recovery). It is plan 1 of the
 [planner-collaboration metaplan](index.md#1-hosted-foundation-plan-hosted-foundationmd); plans 2
 (`plan/hosted-live-collaboration`) and 3 (`plan/hosted-rooms-and-reviews`) build on its identity,
@@ -23,29 +23,33 @@ summary rebuild switch (Decision 26) in loom's configuration.
 
 ## Scope
 
-In scope: everything the metaplan's entry "1. Hosted foundation" lists: mode and configuration,
-identity (signed assertion, trusted headers, open planner, not-signed-in screen, sign-out, closing
-live connections within 5 minutes), the records store with people, memberships and the membership
-log, membership and roles (creation, feature creators, default owner, Members control, invitations,
-role changes, removal, leaving, last owner, possibly orphaned, Take ownership, changes reaching
-open views within 5 seconds, the per-feature check on every route and WebSocket command, read paths
-filtered by membership), operation (health checks, operator log, SIGTERM sequence, refused
-execution, repository rules, runtime directory, read-only banner, reconnect after restart) and the
-hosted test harness with its sign-in, open-planner, membership and role journeys.
+In scope: everything the metaplan's entry "1. Hosted foundation" lists: mode and configuration
+(the "Superowners" setting included), identity (signed assertion, trusted headers for every named
+provider kind including Microsoft Entra application proxy, open planner, not-signed-in screen,
+sign-out, closing live connections within 5 minutes), the records store with people, levels,
+roles and their logs, levels and roles (the first sign-in raise, the People dialog, creation by
+superowners and owners, the Roles control with grants to people and groups, role changes and
+lowering one's own role, owner and superowner protection, features without owners run by
+superowners, changes reaching open views within 5 seconds, the per-feature check on every route,
+WebSocket command and frame, every signed-in person reading every feature, a missing feature
+answering like one that never existed), operation (health checks, operator log, SIGTERM sequence,
+refused execution, repository rules, runtime directory, read-only banner, reconnect after
+restart) and the hosted test harness with its sign-in, open-planner, level, role and viewer
+journeys.
 
 Not in scope: live co-editing, presence, versions and the write path the SIGTERM step calls (plan
 2); chat rooms, concurrent sessions, the turn cap, comments, reviews, settle and commit authorship,
 the inbox (plan 3). Section 09's restart rules for live text and chats are completed by plans 2 and
-3; this plan gives them the stop step and the reconnect. The presence mark in the members list
-is drawn by this plan's dialog from `presentPeopleAtom` and filled by plan 2 (Decision 27).
+3; this plan gives them the stop step and the reconnect. The presence mark in the roles list is
+drawn by this plan's dialog from `presentPeopleAtom` and filled by plan 2 (Decision 27).
 
 Intended, not built: a per-session read fence. A hosted chat's Claude session reads the whole
 checkout (`SessionScope::Open` names no feature, the session's read denials in
 `plan_session/sandbox/reads.rs` name no feature directory, and git objects stay readable), so a
-member of one feature can have Claude quote another feature's documents into a chat. The owner
-confirmed this is acceptable because features are not secret from each other: membership governs
-the planner's screens and addresses, and is not a confidentiality boundary
-([section 09](../../product/planner-collaboration/section_09.md#claude-sessions)). No stage limits
+chat in one feature can have Claude quote another feature's documents. Features are not secret
+from each other: every signed-in person reads every feature
+([section 02](../../product/planner-collaboration/section_02.md#what-every-person-sees),
+[section 09](../../product/planner-collaboration/section_09.md#claude-sessions)). No stage limits
 what a session reads by feature.
 
 ## Decisions
@@ -53,7 +57,7 @@ what a session reads by feature.
 Technical choices this plan makes; each is binding on the stages.
 
 1. **Where hosted code lives.** `loom/src/plan_server/hosted/` (config, check, identity, access,
-   oplog, push, and membership from stage 2), `loom/src/plan_server/records/` (the store) and
+   oplog, push, and membership (levels and roles) from stage 2), `loom/src/plan_server/records/` (the store) and
    `loom/src/plan_server/operation/` (health, stop deadline): the planner server's own module
    tree, since nothing outside `plan_server` needs these.
 2. **Mode chosen by the flag only.** `--hosted` selects hosted mode; there is no config key for the
@@ -138,7 +142,7 @@ Technical choices this plan makes; each is binding on the stages.
    part it touches. Each part's hash (of its name and SQL) and the tables its SQL created are
    stored in the database. At start, a part whose hash differs, or a stored part no longer listed,
    has its tables dropped and is created afresh; a new part is created; unchanged parts keep their
-   rows, so an upgrade that adds chat tables keeps memberships. The part diff is computed outside
+   rows, so an upgrade that adds chat tables keeps levels and roles. The part diff is computed outside
    any transaction; when a drop is needed the store first writes a copy of the whole database
    (`VACUUM INTO` a bound parameter naming `records.sqlite.<UTC timestamp>.old`, a name that does
    not exist yet), sets the copy to mode 0600, then opens the transaction. A copy that fails
@@ -147,9 +151,12 @@ Technical choices this plan makes; each is binding on the stages.
    process opens the store meanwhile. `OpEvent::Start` carries `records_reset` (the reset part
    names) and `records_backup` (the copy's absolute path, or null). Tables whose name starts with `sqlite_` are never listed for a
    part. Parts never reference another part's tables (no cross-part foreign keys), so each can be
-   reset alone. Memberships are their own part, since losing them locks people out of every
-   feature: the planner's database is the only place they are kept, and the sign-in provider
-   cannot rebuild them. `Records::read` and `Records::write` take closures returning
+   reset alone. Levels and roles are two parts of their own (`levels`, `roles`): the planner's
+   database is the only place they are kept and the sign-in provider cannot rebuild them, so an
+   upgrade that changes chats or reviews never clears who runs the planner or who may edit a
+   feature. An upgrade that resets `levels` reopens the first sign-in raise and the operator log
+   warns at that start (Decision 15); one that resets `roles` leaves every feature without owners,
+   which superowners then run (section 09 "Records and retention"). `Records::read` and `Records::write` take closures returning
    `Result<T, E>` with `E: Into<anyhow::Error>`; `write` rolls back on any `Err`.
    The runtime directory is solo's `<loom user dir>/plan/<project key>`. `plan.runtime_dir`
    names a directory that stands in for the loom user directory: the runtime directory is then
@@ -158,8 +165,9 @@ Technical choices this plan makes; each is binding on the stages.
    `<dir>/plan`. `check()` refuses a repository inside `<dir>/plan`.
 10. **A missing feature's records are hidden, and cleared only when its name is reused**
     (section 02, "Deleting a feature"). Nothing is deleted when a feature's directory leaves the
-    checkout: `ctx.access()` treats a feature with no directory as one nobody belongs to, so every
-    read path, frame and route already hides it, and its rows return with the directory.
+    checkout: `ctx.access()` treats a feature with no directory as one that does not exist, for
+    every person, so every read path, frame and route already hides it, and its rows return with
+    the directory.
     `records::deletion::clear_rows(records, parts, feature)` deletes the rows of every
     `FeatureTable` for that name in one transaction; `records::clear_feature(ctx, name)` calls it,
     then runs the `records::on_feature_deleted` hooks (plan 2's hidden refs) and logs a line. Its
@@ -202,13 +210,16 @@ Technical choices this plan makes; each is binding on the stages.
     concurrent sessions break that premise: it must give its chat frames a session id and scope
     them by it (blocking note for `PLAN-hosted-rooms-and-reviews.md`, stage `chat-rooms`). The hub never calls `ctx.access()` while
     holding its connection lock: it collects recipients under the lock and filters outside it.
-    Membership changes use two frames: `membership_changed` (`Direct`, to the subject only) and
-    `members_changed` (`Feature`, to the feature's members); the subject also gets a freshly
-    filtered `checklist` and `tree_changed` (`hosted::push::refresh_person`). A new variant cannot
-    compile without a scope.
-13. **"Not a member" and "no such feature" are one answer**: the same status, body and page.
-    Take ownership refused for any reason (missing, hidden, not orphaned, not entitled) gives the
-    same answer.
+    Visibility is narrow in this model: every signed-in person sees every existing feature, so the
+    scopes hide only a missing feature's frames and the kickoff chats and drafts other people
+    started. Role changes use two frames: `membership_changed` (`Direct`, to the person whose own
+    grant changed) and `members_changed` (`Feature`, to every open view of the feature); a level
+    change sends `level_changed` (`Direct`) to its subject. No checklist or tree refresh follows a
+    role or level change, since neither changes what a person sees. A new variant cannot compile
+    without a scope.
+13. **A missing feature and one that never existed are one answer**: the same status, body and
+    page, "No feature here." (section 02 "What every person sees", "Deleting a feature"). Nobody is
+    refused a feature that exists for want of a grant: a person with none is its viewer.
 14. **Feature creation** records a pending creation at kickoff confirmation, before the bridge
     send, keyed by the kickoff's session id (`pending_creations.kickoff`); a failed send, or a
     confirmation that rolls back, removes it, and discarding or setting aside that kickoff
@@ -217,24 +228,42 @@ Technical choices this plan makes; each is binding on the stages.
     carried that name in the previous project snapshot and the document is not in `HEAD`'s tree
     (`git cat-file -e HEAD:<path>` fails): a kickoff writes a new, uncommitted vision, while a
     feature restored by a checkout or a branch switch arrives committed. A restored feature
-    deletes the pending row and keeps its old members and log. When fulfilled, any records left under the name by an
+    deletes the pending row and keeps its old roles and log. When fulfilled, any records left under the name by an
     earlier, missing feature are then cleared (Decision 10) and the pending creator becomes its
     only owner, in one `Records::write` transaction that also deletes the pending row (the
     `on_feature_deleted` hooks run after it commits). Otherwise the row and the existing
-    membership rows stay as they are. Rows expire after 1 hour. A name is taken
-    when `project.tree.feature_names()` (`DocTree::feature_names`) contains it. A directory that appears with no pending creation
-    and no membership goes to the default owner, else nobody (the feature stays invisible). The
-    kickoff writes the vision after confirmation, so membership cannot be granted to a directory
-    that does not exist yet. Every join fires exactly one `membership::on_change` event
-    (`Invited`, or `TookOwnership` for taking ownership), and the default-owner sweep runs once
-    after every module's `install` and then on each batch.
-15. **Possibly orphaned is computed per request**, never stored, from each owner's age
-    `max(people.last_seen, memberships.added_at)`, so it clears the moment an owner is seen and a
-    default owner who has not signed in yet is not orphaned on day 0. `last_seen` is updated at
-    most once a minute per person; a request whose provider profile (display name, email,
-    avatar, groups) differs from the last one written is upserted at once, so a change at the
-    provider shows on the next request (section 01). A missing feature is never possibly
-    orphaned.
+    grant rows stay as they are. Rows expire after 1 hour. A name is taken
+    when `project.tree.feature_names()` (`DocTree::feature_names`) contains it. A directory that
+    appears with no pending creation and no recorded roles (there before the hosted planner first
+    started, arrived or renamed through git) has no owner: everyone views it and superowners run
+    it (section 02 "Creating a feature"); nothing sweeps it. The kickoff writes the vision after
+    confirmation, so the creator's owner grant cannot be written for a directory that does not
+    exist yet. The creator's grant fires one `membership::on_change` event (`Granted`). Only a
+    superowner or owner may create (`creation::may_create`).
+15. **Levels.** A person is a superowner when `plan.superowners` names their stable id, or their
+    email ignoring case; else their `levels` row decides (superowner, owner or none). The `levels`
+    part starts with its first sign-in raise open; `install` closes it when `plan.superowners` is
+    set, so the setting stops anyone being raised by signing in first. While it is open, the first
+    admitted request of any person raises that person to superowner, in one `Records::write` that
+    re-checks the rule, then closes it; the raise rides on `levels::level_of`, which every
+    identified request reaches through `server_info` and the access check, so after an upgrade
+    reset the levels the next person to sign in is raised even though they are known already.
+    (My call: a lazy raise in `level_of` instead of the new-person hook, because a returning
+    person never fires that hook.) At start, an open raise with no superowner writes an
+    `OpEvent::Warning` saying the next person to sign in becomes superowner and naming
+    `plan.superowners`. Superowners act as `Owner` of every feature and edit standalone plans,
+    and only they change levels; nobody lowers another superowner; a superowner steps down to
+    owner or none only while another superowner exists (configured ones count, signed in or not),
+    and a configured superowner cannot step down in the app (409 `configured_superowner`): the
+    operator edits the setting and restarts, which is also how a planner whose superowners have
+    all gone gets one back. Owners (the level) create features and edit standalone plans;
+    lowering an owner leaves their feature grants as they are. Levels are given only to people who
+    have signed in (`people` rows), apart from the configured ones. (My call: the People dialog
+    lists everyone who has signed in, so a superowner raises people from it, and an unknown name
+    there is refused.) `last_seen` is updated at most once a minute per person; a request whose
+    provider profile (display name, email, avatar, groups) differs from the last one written is
+    upserted at once, so a change at the provider shows on the next request (section 01), and
+    `role_of_id` reads a person's groups from that row.
 16. **Operator log** is one JSON object per line on stdout (`ts`, `event`, fixed fields). In
     hosted mode `lifecycle::line` and `lifecycle::print_lines` go through
     `lifecycle::hosted_note(text) -> OpEvent`, which keeps only the text before the first `": "`;
@@ -257,7 +286,7 @@ Technical choices this plan makes; each is binding on the stages.
     (`PlanContext::refuse_if_stopping`); the stopping flag does not refuse WebSocket document
     updates, and a component with its own worker thread keeps running until the process exits.
 18. **Hosted read-only means Claude is unavailable**; documents stay editable: saves,
-    settles, membership and reading continue; Claude-bound commands (starting a chat, sending to
+    settles, role and level changes and reading continue; Claude-bound commands (starting a chat, sending to
     Claude, confirming or continuing a kickoff) are refused through `PlanContext::refuse_claude`
     with "Claude is not available on this planner. Contact your administrator." The hosted
     `ServerInfo.read_only` stays a list of `MissingPrereq`: when read-only it holds one entry,
@@ -287,7 +316,7 @@ Technical choices this plan makes; each is binding on the stages.
     operator". Planning sessions still cannot write either configuration file (the sandbox's
     control-surface rules), so a session cannot widen its own fetch rights.
 20. **The harness kit is built in the first stage** with its sign-in and open-planner journeys,
-    so the membership and operation stages add their journeys in parallel. Membership's journeys
+    so the membership-and-roles and operation stages add their journeys in parallel. Their journeys
     need the kit merged first, so the kit is in the first stage and the journeys spread over the
     three stages.
     Journeys run in a CI job "Hosted journeys" and from each stage session's shell; they are not
@@ -300,8 +329,8 @@ Technical choices this plan makes; each is binding on the stages.
     journey script, then restore `web/dist` where the stage does not commit it. The orchestrator
     builds `web/dist`, never a worker.
 22. **No extension map.** `PlanContext` holds no map of per-plan state: `plan_server/services.rs` holds one
-    typed `Slot<T>` field per service. `membership::on_change` keeps its hooks in a `Slot` field
-    on `Services`; a later plan keeps its per-context state in its own `Slot<T>` field there.
+    typed `Slot<T>` field per service. `membership::on_change` and `levels::on_level_change` keep
+    their hooks in a `Slot` field on `Services`; a later plan keeps its per-context state in its own `Slot<T>` field there.
 23. **Hosted launch.** `launch::start_hosted(config: Arc<HostedConfig>, runtime: RuntimePaths,
     ownership: Arc<lock::Ownership>, read_only: CheckReadOnly) -> Result<RunningServer>` is built
     on `start_owned` (`Launch` gains the mode and the runtime paths; `PlanContext::unloaded` takes
@@ -360,20 +389,46 @@ Technical choices this plan makes; each is binding on the stages.
     an error it keeps the old value and shows the error). The other Settings panes are per-person
     reading preferences (font, size, source marks) and the fetch policy (Decision 19); the
     integration-verify spec walk checks that inventory against section 01 "Planner settings".
-27. **The Members dialog takes plan 2's presence through one atom.** `members/presence.ts`
+27. **The Roles dialog takes plan 2's presence through one atom.** `members/presence.ts`
     exports `presentPeopleAtom: Atom<ReadonlySet<string>>` (person ids present on the dialog's
-    feature now), a writable atom holding an empty set in this plan. Each member row renders the
-    "Here now" mark (`aria-label="Here now"`) when its `person.id` is in the set. Plan 2's
+    feature now), a writable atom holding an empty set in this plan. Each roles-list row renders
+    the "Here now" mark (`aria-label="Here now"`) when its `person.id` is in the set. Plan 2's
     `live-presence` writes the atom from its presence registry, keyed by the stable person id
     (blocking note for `PLAN-hosted-live-collaboration.md`, below).
-28. **A claimed invitation keeps its one log row.** `membership_log` has an `invitee` column (the
-    typed text of a pending invitation, else null). An invitation to someone not yet signed in
-    writes its `invited` row with `subject` = the invitee text and `invitee` = the same text; when
-    that person is first seen, the claiming transaction moves the `pending_invites` rows into
-    `memberships` and sets `subject` to the person id on those `invited` rows (actor, `invitee`
-    and `at` unchanged), writing no second row. Plan 3 derives exactly one invitation per row
-    keyed by `subject`, so a pending invitation becomes one inbox item for the stable id and stays
-    one after a restart or an email change.
+28. **A claimed grant keeps its one log row.** `role_log` has an `invitee` column (the typed
+    text of a pending grant, else null). A grant to someone not yet signed in writes its `granted`
+    row with `subject` = the invitee text and `invitee` = the same text; when that person is first
+    seen, the claiming transaction moves the `pending_grants` rows into `role_grants` and sets
+    `subject` to the person id on those `granted` rows (actor, `invitee` and `at` unchanged),
+    writing no second row. Plan 3 derives exactly one item per row keyed by `subject`, so a
+    pending grant becomes one inbox item for the stable id and stays one after a restart or an
+    email change.
+29. **Grants, not memberships.** Every signed-in person is a member and viewer of every feature
+    that exists, so nothing is stored for a viewer: `role_grants` holds commenter, editor and
+    owner grants to people, `group_grants` commenter and editor grants to provider groups, and
+    lowering a subject to viewer deletes its row. A person's role is the highest of their grant
+    and their groups' grants (groups from the request in `role_of`, from the `people` row in
+    `role_of_id`); a superowner is `Owner` everywhere. One route, `POST /api/roles/set`, grants,
+    changes and lowers; its owner check (nobody lowers another owner, superowners included) runs
+    inside the write. A person may lower their own grant whatever their role; a role held through
+    a group stays. (My call: one route for grant and change, since section 02 treats a grant to
+    someone who already holds a role as a change.) There is no removal, leaving, last-owner rule,
+    orphan period, default owner or Take ownership: a feature that loses its owners is run by
+    superowners (section 02 "Changing roles").
+30. **Microsoft Entra application proxy** is provider kind `entra-app-proxy`, trusted-headers mode
+    only, with loom's documented header names (`X-Entra-User-Id` from `user.objectid`,
+    `X-Entra-User-Name`, `X-Entra-User-Email`; no avatar or groups header by default) that the
+    operator configures in Entra's header-based single sign-on and may rename with the field keys.
+    Its trusted proxy is the connector's address; its default sign-out URL is
+    `https://login.microsoftonline.com/common/oauth2/v2.0/logout` whatever host the request
+    reached, and `--sign-out-url` overrides it (section 01 "Requests without an identity"). Azure
+    App Service and Container Apps "Easy Auth" is not a provider kind (section 01 "Sign-in
+    providers"). (My call: documented default names instead of a required id-field setting, so a
+    common Entra deployment needs no loom configuration beyond `--provider`.) Unverified, and to be
+    checked against Microsoft's header-based single sign-on documentation before the hosted-core
+    stage relies on it: whether the connector replaces a header of the same name sent by the
+    client, and whether it can send group claims. Until then the operator guide states that
+    `--trusted-proxy` set to the connector's address is required with Entra, never optional.
 
 ## Deferred points
 
@@ -390,19 +445,21 @@ Agreed with the `live` and `rooms` plan writers; names are pinned in
 | --- | --- | --- |
 | `Person`, `PersonId`; `ApiRequest.person`, `ConnCtx.person`, `sign_out_url`; `ctx.is_hosted()`, `ctx.hosted()` (`context_hosted.rs`) | hosted-core | plans 2, 3 |
 | `PersonView { id, display_name, email, avatar }` in `wire/hosted.rs`, the one person shape on the wire (`id` is the `PersonId` text) | hosted-core | plans 2, 3 |
-| `HostedConfig` (`version_pause`, `inbox_read_period`, `claude_turns`, `web_fetch`) | hosted-core | plans 2, 3 |
+| `HostedConfig` (`version_pause`, `inbox_read_period`, `claude_turns`, `web_fetch`, `superowners`) | hosted-core | plans 2, 3 |
 | No extension map: per-context state is a typed `Slot<T>` field in `plan_server/services.rs`, which the later plan's stage lists in `files:` | hosted-core | plans 2, 3 |
 | `records::Records` (`of`, `read<T, E>`, `write<T, E>`), `SchemaPart`/`FeatureTable`, `all_parts()`, `on_feature_deleted`, `people` table, `people::get`, `people::get_many` | hosted-core | plans 2, 3 |
 | `RouteAccess`, `Action`, `FeatureRole`, `permits`, `Target`, `TargetFrom` | hosted-core | plans 2, 3 declare their routes |
 | `POST /api/save` stays a hosted route with its hash check; plan 2 re-routes its write through its live document and keeps contract `role-table-enforced-on-routes` passing unchanged | hosted-core | plan 2 |
 | `PlanContext::refuse_if_stopping`, `refuse_claude`, `acts_as_holder` | hosted-core | plans 2, 3 refuse work while stopping or without Claude |
-| `ctx.access()` (`require`, `require_for_id`, `role_of`, `role_of_id`, `visible`), `denied_text`, `frames::scope_of(ctx, msg)` with `FrameScope::Direct` for one-connection frames | membership-and-roles | plans 2, 3 check commands and ids and add a scope per new frame |
+| `ctx.access()` (`require`, `require_for_id`, `role_of`, `role_of_id`, `visible`), `AccessDenied::{NotFound, RoleTooLow, ReadOnlyDocument}`, `denied_text`, `frames::scope_of(ctx, msg)` with `FrameScope::Direct` for one-connection frames | membership-and-roles | plans 2, 3 check commands and ids and add a scope per new frame |
 | `hosted/access/commands.rs` (`check_command`): later plans add their command arms there and list the file in their stage | membership-and-roles | plans 2, 3 |
-| `hosted::push::to_person`, `close_stale` (hosted-core), `to_members`, `refresh_person` (membership-and-roles) | both | plan 3 (chats, prompts, inbox) |
-| `memberships`, `pending_invites`, `membership_log` (with `invitee`; a claimed invitation's row carries the person id as `subject`, Decision 28) tables; `membership::on_change` with `MembershipChange` (with `actor`), its hooks run after the change commits, once per change, proven by contract `membership-hooks-see-committed-change` | membership-and-roles | plan 3 (inbox items, withdrawn reviews); plan 2 (editor turns read-only) |
+| `hosted::push::to_person`, `close_stale` (hosted-core), `to_members` (membership-and-roles; every open view of an existing feature) | both | plan 3 (chats, prompts, inbox) |
+| `role_grants`, `group_grants`, `pending_grants`, `role_log` (with `subject_kind` and `invitee`; a claimed grant's row carries the person id as `subject`, Decision 28) tables; `membership::on_change` with `MembershipChange { feature, subject: RoleSubject::{Person, Group}, kind: Granted \| RoleChanged, role: FeatureRole, actor }`, its hooks run after the change commits, once per change, proven by contract `membership-hooks-see-committed-change` | membership-and-roles | plan 3 (inbox items, reviews withdrawn when a person drops to viewer); plan 2 (editor turns read-only) |
+| `levels`, `level_log` tables; `membership::levels::{PlannerLevel, level_of, level_of_id, on_level_change}` with `LevelChange { person, level, actor }`; `HostedView.level`; frame `level_changed` | membership-and-roles | plan 3 (inbox items for level changes) |
 | `user_config::set_scoped_all` (one atomic write of several keys to one file) | hosted-core | hosted-operation's fetch policy save |
-| The members dialog (`web/src/plan/members/members-dialog.tsx`) draws "Here now" on each row whose person id is in `presentPeopleAtom` (`web/src/plan/members/presence.ts`, empty here); plan 2 writes the atom (Decision 27) | membership-and-roles | plan 2 |
-| `tests/support.rs` `serve_hosted`, `get_as`, `post_as`, `connect_ws_as` (hosted-core), `serve_hosted_with` (membership-and-roles); harness `h.invite` | hosted-core; membership-and-roles | plans 2, 3 tests and journeys |
+| The Roles dialog (`web/src/plan/members/roles-dialog.tsx`) draws "Here now" on each row whose person id is in `presentPeopleAtom` (`web/src/plan/members/presence.ts`, empty here); plan 2 writes the atom (Decision 27) | membership-and-roles | plan 2 |
+| `GET /api/people?q=` (every signed-in person; display name and email) | membership-and-roles | plan 3 (the mention list offers everyone who has signed in) |
+| `tests/support.rs` `serve_hosted`, `get_as`, `post_as`, `connect_ws_as` (hosted-core), `serve_hosted_with(superowner, grants)`, `post_as_in` (membership-and-roles); harness `h.grant` (needs `config.superowners`) | hosted-core; membership-and-roles | plans 2, 3 tests and journeys |
 | `hosted::oplog::emit(&OpEvent)` | hosted-core | plan 3 adds per-turn lines |
 | `ShutdownStep::WritePendingText` (8 s budget), `register_step`; drain-caused ends carry `EndCause::Draining`, which later plans treat as interrupted by a restart | hosted-operation | plan 2 connects its write path; plan 3 restores chats |
 | `scripts/hosted-journeys.sh` (`--only <name>`), `web/scripts/hosted/harness.mjs` (`startHosted` returning `cookieFor`, `origin`, `plannerUrl`, `fetchAs`); later plans may add exports to `harness.mjs` and name the file in their rows | hosted-core | plans 2, 3 add journeys, load and restart runs |
@@ -413,21 +470,40 @@ These are changes the sibling plans must make before they execute; this plan doe
 
 1. **`PLAN-hosted-live-collaboration.md`, stage `live-presence`:** write
    `presentPeopleAtom` (`web/src/plan/members/presence.ts`, Decision 27) from the presence
-   registry for the open Members dialog's feature, keyed by stable person id; list
+   registry for the open Roles dialog's feature, keyed by stable person id; list
    `web/src/plan/members/presence.ts` in its `files:`; add an acceptance contract on the real
-   dialog: a second person's tab joins (the mark shows), their last tab leaves (the mark stays
-   through the presence grace period, then goes).
+   dialog (`roles-dialog.tsx`): a second person's tab joins (the mark shows), their last tab
+   leaves (the mark stays through the presence grace period, then goes).
 2. **`PLAN-hosted-rooms-and-reviews.md`, stage `chat-rooms`:** concurrent sessions break
    Decision 12's premise that a chat delta belongs to the running chat; give chat frames a
    session id and scope them by that session's feature in `hosted::access::frames::scope_of`.
-3. **`PLAN-hosted-rooms-and-reviews.md`, stage `inbox`:** derive invitation items from
-   `membership_log` rows keyed by `subject` (the person id once claimed, Decision 28); the
-   `invitee` column holds the typed address and is never matched against the person.
+3. **`PLAN-hosted-rooms-and-reviews.md`, stage `inbox`:** derive "role granted or changed"
+   items from `role_log` rows whose `subject_kind` is `person`, keyed by `subject` (the person id
+   once claimed, Decision 28), and "level changed" items from `level_log`; the `invitee` column
+   holds the typed address and is never matched against the person. There is no removal item,
+   and every item stays readable to its person, since nobody loses sight of a feature.
 4. **Both siblings' first-step preflights** check this plan's merged consumer surface, not
    files that exist in solo: `loom/src/plan_server/hosted/membership/mod.rs` (`on_change`),
+   `loom/src/plan_server/hosted/membership/levels.rs` (`on_level_change`),
    `loom/src/plan_server/hosted/push.rs` (`to_person`, `to_members`), `tests/support.rs`
-   (`serve_hosted_with`, `connect_ws_as`), `web/scripts/hosted/harness.mjs` (`invite`) and the
+   (`serve_hosted_with`, `connect_ws_as`), `web/scripts/hosted/harness.mjs` (`grant`) and the
    passing contract `membership-hooks-see-committed-change`.
+5. **Both siblings:** the role model is section 02's grants (Decision 29). Replace every check of
+   "member or not" with the role: a signed-in person with no grant is a viewer of every existing
+   feature, `AccessDenied::NotFound` (was `NotMember`) answers only for a missing or unknown
+   feature, and a role drop is a `MembershipChange` with `kind: RoleChanged` and `role` below
+   the old one (there is no `Removed`, `Left`, `Invited` or `TookOwnership`, and `role` is never
+   null). A group's change arrives as one event with `RoleSubject::Group`; code that must react
+   per person (plan 2's editor turning read-only, plan 3's review withdrawal) also rechecks
+   `ctx.access().role_of(..)` on the person's next action. Journeys set roles with
+   `h.grant(feature, personId, role)` and `config: { superowners: "<id>" }`, never
+   `default_owner`.
+6. **`PLAN-hosted-rooms-and-reviews.md`, stage `comments-reviews`:** withdraw a pending review
+   request when its reviewer's grant drops to viewer (`RoleChanged` with `role` `Viewer`), shown
+   as "withdrawn: can no longer comment" (section 02 "Changing roles"). Stage `inbox` and the
+   comment composer: the mention list offers everyone who has signed in (`GET /api/people`,
+   section 08 "What reaches the inbox"); a review is still requested only from people who can
+   comment.
 
 ## Execution Diagram
 
@@ -469,7 +545,7 @@ request path every refusal crosses), records (sonnet), access (sonnet), web (son
 Risk walk: untrusted input (assertions, headers, nicknames) -> `assertion-rejects-foreign-audience`
 (with its admitting case), `assertion-rejects-foreign-issuer`, `assertion-rejects-hmac-algorithm`, `headers-ignored-from-untrusted-peer`,
 `origin-must-match-public-origin`, `large-head-admitted-when-hosted`; configuration propagation ->
-`config-cli-project-scope`, `hosted-file-setting-beats-flag`, `hosted-project-file-beats-user-file`,
+`entra-app-proxy-defaults`, `config-cli-project-scope`, `hosted-file-setting-beats-flag`, `hosted-project-file-beats-user-file`,
 `hosted-check-reports-every-problem`, `hosted-summaries-auto-from-config`,
 `solo-summaries-auto-in-config`, `summaries-switch-read-only-when-hosted`; filesystem -> the records store refuses a symlinked file
 (unit test) and `records-schema-change-resets-only-its-part`; lifecycle -> `records-kept-until-cleared`,
@@ -484,38 +560,43 @@ Risk walk: untrusted input (assertions, headers, nicknames) -> `assertion-reject
 (provider header and claim names) is taken from the providers' documented names in the config
 brief and exercised end to end by the harness's identity proxy.
 
-### 2. membership-and-roles — membership records, the role check everywhere, the Members control
+### 2. membership-and-roles — superowner and owner levels, roles per feature, the role check everywhere, the Roles control
 
 Implements (stage:membership-and-roles): section_02, section_09#security-in-operation
 
-Adds the membership tables and routes (invite, including people not yet signed in; role change;
-removal; leave; last-owner rule; take ownership; the membership log), feature creation with
-"Feature creators" and the default owner, possibly orphaned features, `ctx.access()` with the check
-on every route, WebSocket command and broadcast frame, every read path filtered by membership with
-"no such feature" and "not a member" indistinguishable, membership changes pushed to open views,
-the Members control, role-aware controls, Home's role labels and orphan shelf, the not-a-member
-page, and the membership, role and non-member journeys. Separate from hosted-operation because the
-two write disjoint files and run in parallel; separate from hosted-core because it needs the
-identity gate and the route declarations merged (Q1).
+Adds the levels (the first sign-in raise, `plan.superowners`, the People dialog with its level
+log, stepping down, superowner protection) and the roles (grants to people, including people not
+yet signed in, and to provider groups; changes and lowering one's own role; owner protection;
+the role log), feature creation by superowners and owners, features without owners run by
+superowners, `ctx.access()` with the check on every route, WebSocket command and broadcast frame,
+every signed-in person reading every existing feature, a missing feature answering exactly like
+one that never existed, role and level changes pushed to open views, the Roles control,
+role-aware controls, Home's role labels and the "Start a conversation" card for superowners and
+owners only, the "No feature here." page, and the level, role, viewer and Claude-absent journeys.
+Separate from hosted-operation because the two write disjoint files and run in parallel;
+separate from hosted-core because it needs the identity gate and the route declarations merged
+(Q1).
 
 Workers (briefs under `.../membership-and-roles/`): enforce (opus: the guard every plan relies
 on), read-paths (sonnet), membership (sonnet), members-ui (sonnet), journeys (sonnet). Its first
 step checks hosted-core's merged names against the pinned interfaces and records drift in loom
-memory; its foundation step then adds the membership module, the `memberships` schema part and
-the two membership frames, so enforce and membership compile against each other from the start.
+memory; its foundation step then adds the membership module, the `roles` and `levels` schema
+parts and the three frames, so enforce and membership compile against each other from the start.
 
-Risk walk: untrusted input and reachability -> `non-member-reads-nothing` (every GET route as a
-non-member, no sentinel text, and an owner answered on each), `missing-and-forbidden-feature-look-alike`,
-`role-table-enforced-on-routes`, `chat-commands-checked`, `claude-absent-keeps-saves`,
-`creation-needs-creator`; lifecycle and concurrency -> `broadcast-skips-non-members`,
-`settle-sends-non-member-nothing`, `chat-snapshot-skips-non-member` (and reaches the member),
-`server-stopping-reaches-everyone`, `removal-pushed-to-removed-person`, `last-owner-cannot-leave`,
-`invite-applies-at-first-sign-in` (one log row), `pending-invite-claimed-after-install`,
-`missing-feature-hidden-then-returns`, `new-feature-under-old-name-inherits-nothing`,
-`restored-feature-keeps-its-members`; consumer contract -> `membership-hooks-see-committed-change`,
-`member-row-shows-presence`; configuration propagation -> `orphan-period-setting-read`,
-`unowned-feature-goes-to-default-owner`; web reachability -> `removed-member-taken-home`,
-`viewer-sees-no-edit-controls`.
+Risk walk: untrusted input and reachability -> `viewer-reads-every-feature` (every GET route as a
+person with no grant, each answered), `missing-and-unknown-feature-look-alike`,
+`role-table-enforced-on-routes`, `standalone-plans-need-owner-level`, `chat-commands-checked`,
+`claude-absent-keeps-saves`, `creation-needs-owner-level`, `group-role-applies-to-members`;
+privilege -> `nobody-lowers-another-owner`, `last-superowner-cannot-step-down`,
+`first-sign-in-becomes-superowner`; lifecycle and concurrency -> `doc-change-reaches-viewers`,
+`kickoff-chat-reaches-starter-only` (and reaches the starter), `server-stopping-reaches-everyone`,
+`lowering-pushed-to-person`, `grant-applies-at-first-sign-in` (one log row),
+`pending-grant-claimed-after-install`, `missing-feature-hidden-then-returns`,
+`new-feature-under-old-name-inherits-nothing`, `restored-feature-keeps-its-roles`; consumer
+contract -> `membership-hooks-see-committed-change`, `role-row-shows-presence`; configuration
+propagation -> `superowners-setting-read`, `unowned-feature-run-by-superowners`; web reachability
+-> `lowered-role-hides-controls`, `viewer-sees-no-edit-controls`, `start-card-needs-owner-level`,
+`group-field-only-when-groups-reported`, `people-dialog-controls-for-superowners`.
 
 ### 3. hosted-operation — stopping, health, what a hosted planner refuses and shows
 
@@ -564,7 +645,7 @@ fetch policy belongs to the project.
 | `cargo deny` (licenses, bans, sources) | hosted-core, integration-verify | `cargo deny --manifest-path loom/Cargo.toml --offline` (finds `loom/deny.toml`; checked clean at plan time) |
 | A writable `/tmp` for the save lock (`/tmp/loom-plan-locks-<uid>`, `loom/src/fs/locking.rs`) | every stage, journeys, a hosted deployment | the stage sandbox and CI runners provide it; a hosted `check()` reports it when missing |
 | Chrome for the journeys | session shell, CI | `/usr/bin/google-chrome` or `CHROME_PATH`, launched with `--no-sandbox` (as `web/scripts/theme-preview-test.mjs` does); not an acceptance criterion |
-| tmux for `claude: "fake"` journeys | session shell, CI | the membership, roles, non-member and stop journeys use `claude: "fake"` and fail naming the missing prerequisite; the others default to `claude: "none"`; the http-smoke run needs neither Chrome nor tmux |
+| tmux for `claude: "fake"` journeys | session shell, CI | the levels, roles, viewer and stop journeys use `claude: "fake"` and fail naming the missing prerequisite; the others default to `claude: "none"`; the http-smoke run needs neither Chrome nor tmux |
 | Network for a JWKS URL | none | tests use `file:` key sources only |
 
 ## Other pending plans
@@ -617,7 +698,7 @@ loom:
         PATHS: working_dir is the repository root; Rust lives in loom/, the app in web/. Locate every seam with loom map --outline / --find-all before briefing; line numbers in briefs are advisory.
         PUBLIC SURFACE (the contract session writes the contracts from this text and common.md "Pinned interfaces" before any code):
         - loom::plan_server::hosted::config::HostedConfig with #[cfg(test)] HostedConfig::for_tests(repository: PathBuf) (headers mode, oauth2-proxy names: id X-Forwarded-User, email X-Forwarded-Email, name X-Forwarded-Preferred-Username, groups X-Forwarded-Groups; trusted proxy 127.0.0.1/32; listen 127.0.0.1:0; runtime_dir None, since under cfg(test) the loom user directory is a per-process TempDir).
-        - loom::plan_server::hosted::check::check(args: &PlanServeArgs, cwd: &Path) -> Result<HostedConfig, Vec<String>>, the one pinned entry: every problem in one call, one line each naming the flag or key (e.g. "plan.key_source: cannot read file:/x/jwks.json"). It reads the raw TOML of both files and validates key by key, so two bad values in one file give two lines. The project file .loom/work/config.toml table [planning] beats ~/.loom/config.toml table [plan] beats the flag; a checkout without .loom/work has an empty project tier; plan.repository is read from the user file only (PlanServeArgs has no repository flag). plan.port is checked 0-65535, plan.web_fetch_hosts through FetchPolicy::validated; a save-lock directory under /tmp that cannot be created or written is a problem. In-crate tests point the user file at a TempDir with user_config::redirect_user_config(<TempDir>/config.toml) (LOOM_HOME is ignored under cfg(test)); only the binary harness uses LOOM_HOME.
+        - loom::plan_server::hosted::check::check(args: &PlanServeArgs, cwd: &Path) -> Result<HostedConfig, Vec<String>>, the one pinned entry: every problem in one call, one line each naming the flag or key (e.g. "plan.key_source: cannot read file:/x/jwks.json"). It reads the raw TOML of both files and validates key by key, so two bad values in one file give two lines. The project file .loom/work/config.toml table [planning] beats ~/.loom/config.toml table [plan] beats the flag; a checkout without .loom/work has an empty project tier; plan.repository is read from the user file only (PlanServeArgs has no repository flag). plan.port is checked 0-65535, plan.web_fetch_hosts through FetchPolicy::validated; a save-lock directory under /tmp that cannot be created or written is a problem. plan.superowners (comma-separated stable ids or emails, trimmed, empties dropped) becomes HostedConfig.superowners: Vec<String>; there are no feature-creator, default-owner or orphan keys. plan.provider entra-app-proxy (ProviderKind::EntraAppProxy) gives headers mode with id field X-Entra-User-Id, name X-Entra-User-Name, email X-Entra-User-Email and no avatar or groups field unless the field keys name them; plan.identity = "assertion" with it is a problem; IdentityGate::sign_out_url answers https://login.microsoftonline.com/common/oauth2/v2.0/logout for it on any host unless plan.sign_out_url is set. In-crate tests point the user file at a TempDir with user_config::redirect_user_config(<TempDir>/config.toml) (LOOM_HOME is ignored under cfg(test)); only the binary harness uses LOOM_HOME.
         - loom config: the non-interactive path takes --project to read or write the project's .loom/work/config.toml ([planning]) instead of ~/.loom/config.toml ([plan]); reads without --project (-k, --list, --print) resolve both files: `loom config -k plan.claude_turns` prints the bare effective value (6 when the project file sets it, project file over user file), and --list names the file each value comes from. loom::user_config::{ConfigScope::{User, Project}, set_scoped(base: &Path, scope: ConfigScope, spec: &KeySpec, value: &ConfigValue) -> anyhow::Result<()>, source_of(base: &Path, spec: &KeySpec) -> Option<ConfigScope>, load_strict(base: &Path, spec: &KeySpec) -> anyhow::Result<ConfigValue>, set_scoped_all(base: &Path, scope: ConfigScope, entries: &[(&KeySpec, &ConfigValue)]) -> anyhow::Result<()>} back both (base is the planner root, the git top level); set_scoped_all reads the one file, sets every entry and replaces the file atomically (temporary file in the same directory, then rename), so a failure leaves every entry as it was, and set_scoped calls it with one entry; the solo web fetch reads and writes (hosted-operation) call them. plan.summaries_auto (bool, default true) is HostedConfig.summaries_auto when hosted and is read in solo too (Decision 26): plan_server::run reads it with user_config::load_strict before the solo launch and refuses to start on a bad value. The dashboard's config API leaves out the keys of user_config/keys_hosted.rs.
         - loom::plan_server::hosted::identity::{IdentityGate, Identified, IdentityDenied, KeyCache, IdentityLeases, Person, PersonId}: IdentityGate::new(&HostedConfig, Option<KeyCache>) (Some for an assertion provider, None for headers mode and the open planner); admit(&RequestHead, peer: SocketAddr, websocket: bool) -> Result<Identified, IdentityDenied>; IdentityDenied::NotSignedIn { reason } | ForbiddenOrigin | ForbiddenHost. Assertions: ES256/RS256/EdDSA only, exp required, aud must contain the public origin's host name without a port, and for pomerium iss must equal that host name (reason word wrong_issuer); the key source is refetched on an unknown kid at most once a minute and also reloaded (URL or file) when the cached set is older than 10 minutes. Headers from a peer outside a non-empty trusted list are ignored; an IPv4-mapped peer is normalised first. IdentityLeases::touch(&self, id: &PersonId, browser: &BrowserId, now: Instant); IdentityLeases::expired(&self, now: Instant) -> Vec<(PersonId, BrowserId)> (also drops the entries it returns); leases only when a provider is configured, none for a one-shot minted browser id. The gate upserts a person at most once a minute while their provider profile is unchanged, and at once when display name, email, avatar or groups differ from the last profile it wrote.
         - crate::plan_server::launch::start_hosted (launch stays a private module; hosted::run and in-crate tests reach it) (config: Arc<HostedConfig>, runtime: RuntimePaths, ownership: Arc<lock::Ownership>, read_only: CheckReadOnly) -> Result<RunningServer>, built on start_owned; loom::plan_server::hosted::run::run_hosted(args: &PlanServeArgs) -> Result<()>, called from plan_server::run when --hosted is set (check, runtime directory, lock, start_hosted, stop handler, publish the lock record with no token, OpEvent::Start, serve). Requests without identity answer 401 {"error":"not_signed_in",...}; a solo access cookie or ?token= never admits a hosted request; RouteAccess::SoloOnly routes answer 403 {"error":"hosted",...} in hosted mode, before the body check; hosted heads up to 64 KiB pass both the peek and http::read_head; the hosted Content-Security-Policy has img-src 'self' data: blob: https:, solo's is unchanged. hosted::push::close_stale(ctx: &PlanContext, now: Instant), called by the 1 s tick with Instant::now(), sends {"type":"signed_out"} to each expired (person, browser) through PlanHub::close_person_browser(&self, id: &PersonId, browser: &BrowserId), which then closes that browser's connections bound to that person and no other connection. In hosted mode routes::install_all installs neither run nor pressure, so no run strip is published or replayed; summaries::install applies plan.summaries_auto with Rebuilds::set_auto (HostedConfig.summaries_auto when hosted, user_config::load_strict in solo), and Rebuilds::auto_enabled(&self) -> bool reads it back; in solo POST /api/summaries/auto writes plan.summaries_auto with user_config::set_scoped (project file when source_of answers Project or .loom/work/config.toml exists, else the user file) before set_auto, and a failed write answers 500 {"error":"config_write",...} with the scheduler unchanged. PlanContext::{acts_as_holder(&self, browser: &BrowserId) -> bool, refuse_if_stopping(&self) -> Result<(), &'static str>, refuse_claude(&self) -> Result<(), &'static str>} in loom/src/plan_server/context_hosted.rs.
@@ -792,6 +873,10 @@ loom:
           file: loom/src/plan_server/hosted/config_contract_tests.rs
           scenario: "the redirected user file with [plan] colour = \"red\", provider = \"authelia\" and no sign-out URL, public_url = \"ftp://x\", port = 70000 and claude_turns = \"six\"; check() in a directory that is not a git repository"
           rejects: "a check that stops at the first problem or loads the file through a loader that gives up on one bad value, instead of one error line each naming plan.colour, plan.sign_out_url, plan.public_url, plan.port, plan.claude_turns and the repository"
+        - id: entra-app-proxy-defaults
+          file: loom/src/plan_server/hosted/config_contract_tests.rs
+          scenario: "the user file redirected with user_config::redirect_user_config(<TempDir>/config.toml) holding [plan] superowners = \" ada , bo@example.com,\"; check() with --hosted --provider entra-app-proxy --trusted-proxy 10.0.0.5 on a TempDir git repository; IdentityGate::new(&config, None).sign_out_url for a request with Host planner.example.com; then admit a request from peer 10.0.0.5 carrying X-Entra-User-Id: 1f2e, X-Entra-User-Name: Ada and X-Entra-User-Email: ada@example.com; then check() again with plan.sign_out_url = \"https://login.example.com/out\", and once more with plan.identity = \"assertion\""
+          rejects: "an entra kind mapped onto another provider's header names, an assertion mode, or a sign-out address built on the request host, instead of headers mode, superowners exactly [ada, bo@example.com], sign_out_url https://login.microsoftonline.com/common/oauth2/v2.0/logout, a Person with id 1f2e, display name Ada and email ada@example.com, https://login.example.com/out once the key is set, and one problem line naming plan.identity for the assertion"
         - id: operator-note-keeps-no-detail
           file: loom/src/plan_server/hosted/config_contract_tests.rs
           scenario: "lifecycle::hosted_note(\"summary engine failed: <sentinel>\") serialised as an operator log line"
@@ -862,8 +947,8 @@ loom:
           rejects: "a reopen that drops rows of unchanged parts, or a clear that misses a part or touches beta, instead of every row kept through the reopen, clear_rows returning the alpha row count, alpha gone from both parts and beta's rows kept"
         - id: permission-table-matches-section-02
           file: loom/src/plan_server/hosted/access/contract_tests.rs
-          scenario: "permits() for every Action and FeatureRole, own false and true, compared with section 02's table (Viewer cannot EditDocuments, Commenter ResolveThread only own, Editor TakeOwnership yes, Owner TakeOwnership no, only Owner MarkSettled, CommitChanges, ManageMembers, RequestReview)"
-          rejects: "a table that treats roles as a plain order for every row, instead of TakeOwnership refused to Owner and own-only rows refused when own is false"
+          scenario: "permits() for every Action and FeatureRole, own false and true, compared with section 02's table (Viewer cannot EditDocuments or PostToPeople, Commenter ResolveThread only own, EditOwnComment only own for every role from Commenter up, StopTurn and SeeRoles for every role, only Owner MarkSettled, CommitChanges, GrantRoles, RequestReview)"
+          rejects: "a table that treats roles as a plain order for every row, instead of own-only rows refused when own is false for every role (EditOwnComment refused to Owner with own false) and ResolveThread refused to Commenter with own false"
         - id: share-control-gone-in-solo
           file: web/src/plan/hosted/hosted-core.contracts.test.tsx
           scenario: "renders the plan header with a solo ServerInfo (hosted absent) at desktop width, then at narrow width with the More popover opened"
@@ -886,41 +971,42 @@ loom:
           rejects: "a plain-HTTP warning on a hosted planner, or a hosted read-only banner that adds solo's lead or a fix line, instead of no plain-HTTP banner and exactly \"Claude is not available on this planner. Contact your administrator.\" for the hosted store, and the plain-HTTP banner for the solo store"
 
     - id: membership-and-roles
-      name: "Membership and roles"
-      summary: "Features get members with roles; every route, WebSocket command, broadcast and read path checks them, non-members see nothing, and owners manage members from the header's Members control."
+      name: "Levels and roles"
+      summary: "The first person in becomes superowner, superowners make owners, owners create features and grant roles to people and groups; every signed-in person reads every feature with the role they hold, and every route, WebSocket command and broadcast checks it."
       stage_type: standard
       skills: ["loom-rust", "loom-security-audit", "loom-react", "loom-typescript"]
       subagent_timeout_secs: 1200
       working_dir: "."
       dependencies: ["hosted-core"]
       description: |
-        Build stage 2 of doc/plans/planner-collaboration/PLAN-hosted-foundation.md. Read its Decisions and doc/plans/planner-collaboration/briefs/hosted-foundation/common.md first; the contract is doc/product/planner-collaboration/section_02.md.
+        Build stage 2 of doc/plans/planner-collaboration/PLAN-hosted-foundation.md. Read its Decisions (13, 14, 15 and 29 above all) and doc/plans/planner-collaboration/briefs/hosted-foundation/common.md first; the contract is doc/product/planner-collaboration/section_02.md, with section_01.md "Identity" and "Operators inside the planner".
         Use parallel subagents and skills to maximize performance.
-        FIRST STEP (you): check hosted-core's merged names against common.md "Pinned interfaces" with loom map --find-all (Person, PersonView, RouteAccess, TargetFrom, Records, push::to_person, push::close_stale, upsert_person, people::get, on_new_person, IdentityLeases, acts_as_holder, refuse_claude, refuse_if_stopping, serve_hosted, connect_ws_as, post_as) and record any drift as loom memory note "interface-drift: ..."; correct the briefs' names in the worker prompts.
-        FOUNDATION (you, after the first step and before the wave): the contract freeze has scaffolded module declarations for the contract files; keep every line it wrote. Then add `pub mod membership;` to loom/src/plan_server/hosted/mod.rs and write loom/src/plan_server/hosted/membership/mod.rs with the pinned types (MembershipChangeKind, MembershipChange, the on_change signature); add the memberships SchemaPart in loom/src/plan_server/hosted/membership/store.rs (SQL as pinned in the membership brief) and list it in records::schema::all_parts(); add PlanMessage::MembershipChanged(MembershipChangedView) and PlanMessage::MembersChanged { feature: String } with MembershipChangedView in loom/src/plan_server/wire/hosted.rs and their arms in wire/tests_schema.rs, so the enforce and membership workers compile against each other from the start.
-        PUBLIC SURFACE (the contract session writes the contracts from this text, common.md and the membership brief's route table):
-        - PlanContext::access() -> AccessCheck: require(&Person, &Target, Action, own) -> Result<(), AccessDenied>; role_of(&Person, feature) (delegates to role_of_id); role_of_id(&self, id: &PersonId, feature: &str) -> Option<FeatureRole>; require_for_id(&self, person: &Person, owner: Option<&str>, action: Action, own: bool) -> Result<(), AccessDenied> (None is NotMember); visible(&Person) -> Visible; pub fn denied_text(denied: &AccessDenied) -> &'static str for WebSocket answers. AccessDenied::NotMember answers 404 {"error":"not_found","message":"No feature here, or you are not a member. Ask an owner to invite you."}, byte-identical to an unknown feature; RoleTooLow answers 403 {"error":"forbidden_role","message":"Your role in this feature does not allow this."}; ReadOnlyDocument answers 403 {"error":"read_only_document","message":"Project-wide documents are read-only in the planner."}; denied_text gives the same messages. gate.rs checks declared routes through gate_require(..), which wraps ctx.access().require(..).
+        FIRST STEP (you): check hosted-core's merged names against common.md "Pinned interfaces" with loom map --find-all (Person, PersonView, RouteAccess, TargetFrom, Records, push::to_person, push::close_stale, upsert_person, people::get, on_new_person, IdentityLeases, acts_as_holder, refuse_claude, refuse_if_stopping, serve_hosted, connect_ws_as, post_as, HostedConfig.superowners) and record any drift as loom memory note "interface-drift: ..."; correct the briefs' names in the worker prompts.
+        FOUNDATION (you, after the first step and before the wave): the contract freeze has scaffolded module declarations for the contract files; keep every line it wrote. Then add `pub mod membership;` to loom/src/plan_server/hosted/mod.rs and write loom/src/plan_server/hosted/membership/mod.rs with the pinned types (RoleSubject, MembershipChangeKind, MembershipChange, FeatureFlags, the on_change signature) and loom/src/plan_server/hosted/membership/levels.rs with PlannerLevel, LevelChange and the level_of, level_of_id and on_level_change signatures; add the roles SchemaPart in loom/src/plan_server/hosted/membership/store.rs and the levels SchemaPart in loom/src/plan_server/hosted/membership/level_store.rs (SQL as pinned in the membership brief) and list both in records::schema::all_parts(); add PlanMessage::MembershipChanged(MembershipChangedView), PlanMessage::MembersChanged { feature: String } and PlanMessage::LevelChanged(LevelChangedView) with the views in loom/src/plan_server/wire/hosted.rs and their arms in wire/tests_schema.rs, so the enforce and membership workers compile against each other from the start.
+        PUBLIC SURFACE (the contract session writes the contracts from this text, common.md and the membership brief's route tables):
+        - PlanContext::access() -> AccessCheck: require(&Person, &Target, Action, own) -> Result<(), AccessDenied>; role_of(&Person, feature) -> Option<FeatureRole> (None only for a feature that does not exist or is missing from the checkout; Viewer when nothing is granted; Owner for a superowner; else the highest of the person's grant and the grants of the groups the request carries); role_of_id(&self, id: &PersonId, feature: &str) -> Option<FeatureRole> (groups from the people row); require_for_id(&self, person: &Person, owner: Option<&str>, action: Action, own: bool) -> Result<(), AccessDenied> (None is NotFound); visible(&Person) -> Visible (every existing feature, standalone plan and project-wide document); pub fn denied_text(denied: &AccessDenied) -> &'static str for WebSocket answers. AccessDenied::NotFound answers 404 {"error":"not_found","message":"No feature here."}, byte-identical for a missing feature and one that never existed; RoleTooLow answers 403 {"error":"forbidden_role","message":"Your role in this feature does not allow this."}; ReadOnlyDocument answers 403 {"error":"read_only_document","message":"Project-wide documents are read-only in the planner."}; denied_text gives the same messages. Target::Standalone is Editor for a superowner or owner level and Viewer for everyone else. gate.rs checks declared routes through gate_require(..), which wraps ctx.access().require(..).
         - hosted::access::commands::check_command(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage) -> Result<(), String>, one exhaustive match over every client command, called first by ws/dispatch.rs in hosted mode (Decision 25); after the role check Start, Send, ConfirmKickoff and ContinueKickoff go through refuse_claude (Withdraw, Permission, Interrupt and End do not); Suggest and SuggestionAnswer answer "Not available on a hosted planner.".
-        - Membership routes (RouteAccess::Handler): GET /api/members?feature=, GET /api/people?q=, POST /api/members/invite {feature, who, role}, /role {feature, person, role}, /remove {feature, person} or {feature, invitee}, /leave {feature} (409 last_owner for the last owner), /take-ownership {feature} (every refusal is the NotMember 404). In solo mode they answer 404; on an open planner 409 {"error":"open_planner"}. The members route carries no presence (the dialog reads presentPeopleAtom, which plan 2 fills); log entries carry subject_person: Option<PersonView>.
-        - GET /api/features in hosted mode adds per feature role, possibly_orphaned and may_take, and a top-level orphans list, from membership::feature_flags(ctx: &PlanContext, person: &Person, feature: &str) -> FeatureFlags and membership::orphans_for(ctx: &PlanContext, person: &Person) -> Vec<String>; HostedView.may_create comes from membership::creation::may_create(ctx, &Person); membership::creation::pending_of(ctx: &PlanContext, feature: &str) -> Option<PersonId> names the person whose unexpired pending creation holds a name (the enforce worker's chat scope reads it). A name is taken when project.tree.feature_names() contains it.
-        - Tables memberships, pending_invites, membership_log (with invitee TEXT: the typed text of a pending invitation, else null), pending_creations (with kickoff TEXT NOT NULL, the kickoff's session id) in hosted::membership::store::SCHEMA. Claiming a pending invitation sets subject to the person id on its existing invited log rows and writes no second row (Decision 28); claiming runs in the new-person hook, on an email change, and in after_install over every people row, so an invitation never depends on the first request arriving after install. A pending creation is removed by its kickoff's failed send, rolled-back confirmation, discard or set-aside, and fulfilled only when the kickoff document appears, was absent from the previous snapshot and is not in HEAD's tree; clearing old rows, the owner row and deleting the pending row are one Records::write (Decision 14). plan.default_owner owns an unowned feature directory (the sweep runs after every install and on each batch); plan.orphan_days sets the orphan period, measured from max(people.last_seen, memberships.added_at). MembershipChange carries pub actor: Option<PersonId>; on_change hooks live in a Slot field of plan_server/services.rs and run after the change commits, once per change, so a hook reading the records sees the committed row.
-        - Frames: hosted::access::frames::scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope with FrameScope::{All, Feature(String), Doc(PathBuf), Paths(Vec<PathBuf>), Person(PersonId), PerConnection, Direct}; every hub send and open_frames checks it in hosted mode; ServerStopping is All, SignedOut and MembershipChanged are Direct. PlanMessage::MembershipChanged(MembershipChangedView { feature: String, role: Option<FeatureRole> }) (wire membership_changed) goes only to the subject through push::to_person; PlanMessage::MembersChanged { feature } (wire members_changed) goes to the feature's members through push::to_members; hosted::push::refresh_person(ctx, id) sends the subject a freshly filtered checklist and tree_changed after every committed change.
-        - Test support: tests::support::serve_hosted_with(owner: &str, members: &[(&str, FeatureRole)]) -> RunningServer sets default_owner, serves, invites each member to the fixture features as the owner, then sends one request as each invitee.
-        - web: Members header control (MembersButton from web/src/plan/members/members-button.tsx; membersViewSchema, roleSchema), the role folded into canAuthorAtom (owner rights when there is no hosted ServerInfo; closed when hosted and the role is unknown), useMembershipEvents mounted in PlanHeader, a membership_changed frame with role null navigates Home with "You are no longer a member of <feature>.", a members_changed frame refetches the members list; /api/features is fetched after the first hello and after each checklist, membership_changed and members_changed frame; an unknown feature shows section 02's line without echoing the name; members/presence.ts exports presentPeopleAtom (a writable atom of a ReadonlySet<string> of person ids, empty here) and each member row whose person.id it holds shows "Here now" (Decision 27).
-        CONTRACT FILES: loom/src/plan_server/tests/hosted_access_contracts.rs, loom/src/plan_server/hosted/membership/contract_tests.rs, web/src/plan/members/members.contracts.test.tsx. Contract tests start the server with tests::support::serve_hosted(HostedConfig::for_tests(..)) or serve_hosted_with(..) on a TempDir repository holding features alpha and beta whose visions carry a sentinel sentence, act as people through get_as, post_as (naming the content type) and connect_ws_as from 127.0.0.1.
+        - Role and level routes (RouteAccess::Handler): GET /api/roles?feature= ({owners, grants, groups, pending, log, may_manage, groups_known}); GET /api/people?q= (every signed-in person); POST /api/roles/set {feature, who, role} or {feature, group, role} with role viewer, commenter, editor or owner (viewer deletes the grant or withdraws a pending one; a group's owner is 400 bad_role; a subject holding an owner grant other than the actor is 403 owner_protected for everyone, superowners included; without GrantRoles a person may only lower their own grant); GET /api/levels ({people, log, may_manage}, everyone who has signed in plus configured superowners); POST /api/levels/set {person, level: superowner|owner|none}: 403 forbidden_level for a non-superowner, 404 unknown_person, 403 superowner_protected when lowering another superowner, 409 configured_superowner when a superowner named by plan.superowners lowers themself, 409 last_superowner when no other superowner (stored or configured) exists. In solo mode they answer 404; on an open planner 409 {"error":"open_planner"}. The roles route carries no presence (the dialog reads presentPeopleAtom, which plan 2 fills); log entries carry subject_person: Option<PersonView>.
+        - Levels (Decision 15): membership::levels::level_of(ctx, &Person) -> Option<PlannerLevel> raises the acting person to superowner while the first sign-in raise is open (level_meta first_raise = open, set when the levels part is created; closed at install when plan.superowners is set, and after the first raise), in one Records::write; server_info's HostedView.level and the access check reach it for every identified person; level_of_id never raises; a plan.superowners entry matches a stable id, or an email ignoring case; install emits one OpEvent::Warning naming plan.superowners when the raise is open and no superowner exists. may_create is level_of(..).is_some(), true for everyone on an open planner.
+        - GET /api/features in hosted mode adds per feature role, from membership::feature_flags(ctx: &PlanContext, person: &Person, feature: &str) -> FeatureFlags { role: FeatureRole }; HostedView.may_create comes from membership::creation::may_create(ctx, &Person) and HostedView.level from levels::level_of; membership::creation::pending_of(ctx: &PlanContext, feature: &str) -> Option<PersonId> names the person whose unexpired pending creation holds a name (the enforce worker's chat scope reads it). A name is taken when project.tree.feature_names() contains it.
+        - Tables role_grants, group_grants, pending_grants, role_log (with subject_kind TEXT and invitee TEXT: the typed text of a pending grant, else null), pending_creations (with kickoff TEXT NOT NULL, the kickoff's session id) in hosted::membership::store::SCHEMA; levels, level_log, level_meta in hosted::membership::level_store::SCHEMA. Claiming a pending grant sets subject to the person id on its existing granted log rows and writes no second row (Decision 28); claiming runs in the new-person hook, on an email change, and in after_install over every people row, so a grant never depends on the first request arriving after install. A pending creation is removed by its kickoff's failed send, rolled-back confirmation, discard or set-aside, and fulfilled only when the kickoff document appears, was absent from the previous snapshot and is not in HEAD's tree; clearing old rows, the creator's owner grant and deleting the pending row are one Records::write (Decision 14). A feature directory with no recorded roles has no owner, everyone views it and superowners run it; nothing sweeps it. MembershipChange { feature, subject: RoleSubject::{Person(PersonId), Group(String)}, kind: MembershipChangeKind::{Granted, RoleChanged}, role: FeatureRole, actor: Option<PersonId> }; LevelChange { person, level: Option<PlannerLevel>, actor: Option<PersonId> }; on_change and on_level_change hooks live in a Slot field of plan_server/services.rs and run after the change commits, once per change, so a hook reading the records sees the committed row.
+        - Frames: hosted::access::frames::scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope with FrameScope::{All, Feature(String), Doc(PathBuf), Paths(Vec<PathBuf>), Person(PersonId), PerConnection, Direct}; every hub send and open_frames checks it in hosted mode; Feature and Doc reach every signed-in connection while the feature exists and nobody while it is missing; a chat with no feature and no plan, or whose feature has a pending creation by its starter, is Person(starter); ServerStopping is All, SignedOut, MembershipChanged and LevelChanged are Direct. PlanMessage::MembershipChanged(MembershipChangedView { feature: String, role: FeatureRole }) (wire membership_changed) goes only to the person whose own grant changed, through push::to_person, with their effective role after it; PlanMessage::MembersChanged { feature } (wire members_changed) goes through push::to_members after any grant change on the feature, a group's included; PlanMessage::LevelChanged(LevelChangedView { level: Option<PlannerLevel> }) (wire level_changed) goes only to its subject.
+        - Test support: tests::support::serve_hosted_with(superowner: &str, grants: &[(&str, FeatureRole)]) -> RunningServer sets superowners = [superowner], serves, sends one request as the superowner, grants each person the role on the fixture features alpha and beta through POST /api/roles/set, then sends one request as each grantee; post_as_in(server, person, groups: &[&str], path, content_type, body) is post_as with X-Forwarded-Groups.
+        - web: Roles header control (RolesButton from web/src/plan/members/roles-button.tsx; rolesViewSchema, roleSchema, levelsViewSchema, levelSchema), the People item in the person menu opening the People dialog (members/people-dialog.tsx) with level menus only for superowners and none on another superowner's row, the role folded into canAuthorAtom (owner rights when there is no hosted ServerInfo; closed when hosted and the role is unknown; on standalone plan pages editor only with hosted.level set), useMembershipEvents mounted in PlanHeader refetching /api/features after the first hello and after each checklist, membership_changed, members_changed and level_changed frame (and /api/server after level_changed); no frame navigates; Home cards show the role and "Start a conversation" renders only when hosted.may_create; the grant field's group input renders only when groups_known; an unknown or missing feature route shows "No feature here." without echoing the name; members/presence.ts exports presentPeopleAtom (a writable atom of a ReadonlySet<string> of person ids, empty here) and each roles-list row whose person.id it holds shows "Here now" (Decision 27).
+        CONTRACT FILES: loom/src/plan_server/tests/hosted_access_contracts.rs, loom/src/plan_server/hosted/membership/contract_tests.rs, web/src/plan/members/members.contracts.test.tsx. Contract tests start the server with tests::support::serve_hosted(HostedConfig::for_tests(..)) or serve_hosted_with(..) on a TempDir repository holding features alpha and beta (no recorded roles) whose visions carry a sentinel sentence and a standalone plan, act as people through get_as, post_as (naming the content type), post_as_in and connect_ws_as from 127.0.0.1.
         WAVE: one wave, all five workers in ONE message, each with "Your brief: <path>. Read it in full before anything else." enforce is loom-senior-software-engineer (opus, effort medium); the rest loom-software-engineer (sonnet).
 
         | Worker | Role | Tier | Files owned | Shared context | Brief path |
         | ------ | ---- | ---- | ----------- | -------------- | ---------- |
-        | enforce | AccessCheck (role_of_id, require_for_id, denied_text), gate_require in gate.rs, check_command in hosted/access/commands.rs with refuse_claude on Claude-bound commands, frame scopes checked in every hub send and open_frames (recipients collected under the lock, filtered outside it), Hello and filter_for, ServerStopping All, the may_create call in server_info, ChatState's starter PersonId, push::to_members and refresh_person | opus | loom/src/plan_server/hosted/access/enforce.rs; loom/src/plan_server/hosted/access/enforce_tests.rs; loom/src/plan_server/hosted/access/frames.rs; loom/src/plan_server/hosted/access/frames_tests.rs; loom/src/plan_server/hosted/access/commands.rs; loom/src/plan_server/hosted/access/commands_tests.rs; loom/src/plan_server/hosted/access/mod.rs; loom/src/plan_server/hosted/push.rs; loom/src/plan_server/context.rs; loom/src/plan_server/context_hosted.rs; loom/src/plan_server/gate.rs; loom/src/plan_server/ws/hub.rs; loom/src/plan_server/ws/dispatch.rs; loom/src/plan_server/chat/access.rs; loom/src/plan_server/chat/dispatch.rs; loom/src/plan_server/chat/mod.rs; loom/src/plan_server/chat/publish.rs; loom/src/plan_server/review/commands.rs; loom/src/plan_server/review/setup.rs; loom/src/plan_server/trace/settle_queue.rs | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/enforce.md |
-        | read-paths | Handler checks and list filtering on every read path (search ranking, concept pages), kickoffs listed per starter (the draft store keeps the starter), summary targets, the feature_flags and orphans_for call in features.rs, the missing-versus-forbidden comparison sending one browser cookie | sonnet | loom/src/plan_server/features.rs; loom/src/plan_server/files/tree.rs; loom/src/plan_server/files/mod.rs; loom/src/plan_server/search/mod.rs; loom/src/plan_server/search/index.rs; loom/src/plan_server/concept/routes.rs; loom/src/plan_server/concept/links.rs; loom/src/plan_server/concept/body.rs; loom/src/plan_server/concept/page.rs; loom/src/plan_server/review/routes.rs; loom/src/plan_server/review/turn_routes.rs; loom/src/plan_server/review/compare.rs; loom/src/plan_server/trace/mod.rs; loom/src/plan_server/trace/status_route.rs; loom/src/plan_server/summaries/routes.rs; loom/src/plan_server/guidance/brief_route.rs; loom/src/plan_server/commands/mod.rs; loom/src/plan_server/uploads/mod.rs; loom/src/plan_server/chat/drafts.rs; loom/src/plan_server/chat/drafts/store.rs; loom/src/plan_server/chat/drafts/encode.rs; loom/src/plan_server/chat/drafts/handlers.rs; loom/src/plan_server/tests/hosted_reads.rs; loom/src/plan_server/tests/mod.rs | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/read-paths.md |
-        | membership | Tables, membership routes (404 solo, 409 open, last-owner check inside the write, re-invite updates, withdraw by invitee), creation (may_create, record_pending with the kickoff session id before the bridge send, take_pending on a failed send, drop_kickoff on discard and set-aside; fulfilment only for a document absent from HEAD, in one transaction with the clear and the owner row; 1-hour expiry), orphans and feature_flags, on_change hooks in a services.rs Slot run after commit with one event per change, the batch hook registered before files::install, pending invites claimed in the new-person hook, on email change and in after_install, the claimed invitation's log row updated in place (invitee column), serve_hosted_with, membership wire in wire/hosted.rs, the /api/features zod schema and fixture | sonnet | loom/src/plan_server/hosted/membership/mod.rs; loom/src/plan_server/hosted/membership/store.rs; loom/src/plan_server/hosted/membership/routes.rs; loom/src/plan_server/hosted/membership/creation.rs; loom/src/plan_server/hosted/membership/orphan.rs; loom/src/plan_server/hosted/membership/tests.rs; loom/src/plan_server/records/schema.rs; loom/src/plan_server/routes.rs; loom/src/plan_server/services.rs; loom/src/plan_server/tests/support.rs; loom/src/plan_server/chat/kickoff_cmd.rs; loom/src/plan_server/chat/draft_cmd.rs; loom/src/plan_server/chat/draft_continue.rs; loom/src/plan_server/chat/tests.rs; loom/src/plan_server/wire/hosted.rs; loom/src/plan_server/wire/mod.rs; loom/src/plan_server/wire/message.rs; loom/src/plan_server/wire/tests_schema.rs; loom/src/plan_server/wire/fixtures/**; web/src/plan/api/schema.ts; web/src/plan/api/fixtures/** | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/membership.md |
-        | members-ui | Members control (MembersButton) with the presentPeopleAtom mark (members/presence.ts), role folded into canAuthorAtom, useMembershipEvents in PlanHeader, /api/features fetches, Home roles, orphan shelf and the removal notice (members/role-atoms.ts, home/home.tsx), the Possibly orphaned label in the header's feature switcher, UnknownFeature in feature-layout.tsx with section 02's line (not-member.tsx), suggestion controls hidden when hosted | sonnet | web/src/plan/members/**; web/src/plan/header/header.tsx; web/src/plan/header/overflow.tsx; web/src/plan/header/feature-switcher.tsx; web/src/plan/home/**; web/src/plan/not-member.tsx; web/src/plan/feature/feature-layout.tsx; web/src/plan/state/atoms.ts; web/src/plan/state/atoms.test.ts; web/src/plan/trace/**; web/src/plan/files/doc-heading-view.tsx; web/src/plan/offers/offer-button.tsx; web/src/plan/chat/start-chat.tsx; web/src/plan/attachments/add-to-chat.tsx; web/src/plan/chat/stop-control.tsx; web/src/plan/chat/suggestion-cards.tsx; web/src/plan/review/send-to-author.tsx | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/members-ui.md |
-        | journeys | Membership (including the member list after a restart), role and non-member journeys on claude: "fake" (each asserts server.read_only is empty first), the claude-absent journey on claude: "none" (an editor opens, edits and saves a document through the page), the harness invite helper | sonnet | web/scripts/hosted/harness.mjs; web/scripts/hosted/journey-membership.mjs; web/scripts/hosted/journey-roles.mjs; web/scripts/hosted/journey-non-member.mjs; web/scripts/hosted/journey-claude-absent.mjs | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/journeys.md |
+        | enforce | AccessCheck (role_of with request groups, role_of_id with stored groups, superowners as Owner, standalone by level, require_for_id, denied_text), gate_require in gate.rs, check_command in hosted/access/commands.rs with refuse_claude on Claude-bound commands, frame scopes checked in every hub send and open_frames (recipients collected under the lock, filtered outside it), Hello and filter_for, ServerStopping All, the may_create and level_of calls in server_info, ChatState's starter PersonId, push::to_members | opus | loom/src/plan_server/hosted/access/enforce.rs; loom/src/plan_server/hosted/access/enforce_tests.rs; loom/src/plan_server/hosted/access/frames.rs; loom/src/plan_server/hosted/access/frames_tests.rs; loom/src/plan_server/hosted/access/commands.rs; loom/src/plan_server/hosted/access/commands_tests.rs; loom/src/plan_server/hosted/access/mod.rs; loom/src/plan_server/hosted/push.rs; loom/src/plan_server/context.rs; loom/src/plan_server/context_hosted.rs; loom/src/plan_server/gate.rs; loom/src/plan_server/ws/hub.rs; loom/src/plan_server/ws/dispatch.rs; loom/src/plan_server/chat/access.rs; loom/src/plan_server/chat/dispatch.rs; loom/src/plan_server/chat/mod.rs; loom/src/plan_server/chat/publish.rs; loom/src/plan_server/review/commands.rs; loom/src/plan_server/review/setup.rs; loom/src/plan_server/trace/settle_queue.rs | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/enforce.md |
+        | read-paths | Handler checks on every Handler route (a missing feature's paths dropped from project-wide lists, turn sections of a missing feature or another person's kickoff answered as unknown, restore, findings status, summary targets, session brief and commands, attachments), kickoffs listed per starter (the draft store keeps the starter), the feature_flags call in features.rs, the missing-versus-unknown comparison sending one browser cookie | sonnet | loom/src/plan_server/features.rs; loom/src/plan_server/review/routes.rs; loom/src/plan_server/review/turn_routes.rs; loom/src/plan_server/review/compare.rs; loom/src/plan_server/trace/mod.rs; loom/src/plan_server/trace/status_route.rs; loom/src/plan_server/summaries/routes.rs; loom/src/plan_server/guidance/brief_route.rs; loom/src/plan_server/commands/mod.rs; loom/src/plan_server/uploads/mod.rs; loom/src/plan_server/chat/drafts.rs; loom/src/plan_server/chat/drafts/store.rs; loom/src/plan_server/chat/drafts/encode.rs; loom/src/plan_server/chat/drafts/handlers.rs; loom/src/plan_server/tests/hosted_reads.rs; loom/src/plan_server/tests/mod.rs | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/read-paths.md |
+        | membership | Tables (roles and levels parts), role and level routes (404 solo, 409 open, the owner and superowner checks inside the write, pending grants by id or email, group grants without owner), levels (configured superowners, the first sign-in raise in level_of, the install warning, stepping down), creation (may_create from the level, record_pending with the kickoff session id before the bridge send, take_pending on a failed send, drop_kickoff on discard and set-aside; fulfilment only for a document absent from HEAD, in one transaction with the clear and the creator's owner grant; 1-hour expiry), feature_flags, on_change and on_level_change hooks in a services.rs Slot run after commit with one event per change, the batch hook registered before files::install, pending grants claimed in the new-person hook, on email change and in after_install, the claimed grant's log row updated in place (invitee column), serve_hosted_with and post_as_in, role and level wire in wire/hosted.rs and HostedView.level in wire/server.rs, the zod schemas and fixtures | sonnet | loom/src/plan_server/hosted/membership/mod.rs; loom/src/plan_server/hosted/membership/store.rs; loom/src/plan_server/hosted/membership/level_store.rs; loom/src/plan_server/hosted/membership/levels.rs; loom/src/plan_server/hosted/membership/routes.rs; loom/src/plan_server/hosted/membership/level_routes.rs; loom/src/plan_server/hosted/membership/creation.rs; loom/src/plan_server/hosted/membership/tests.rs; loom/src/plan_server/hosted/membership/level_tests.rs; loom/src/plan_server/records/schema.rs; loom/src/plan_server/routes.rs; loom/src/plan_server/services.rs; loom/src/plan_server/tests/support.rs; loom/src/plan_server/chat/kickoff_cmd.rs; loom/src/plan_server/chat/draft_cmd.rs; loom/src/plan_server/chat/draft_continue.rs; loom/src/plan_server/chat/tests.rs; loom/src/plan_server/wire/hosted.rs; loom/src/plan_server/wire/server.rs; loom/src/plan_server/wire/mod.rs; loom/src/plan_server/wire/message.rs; loom/src/plan_server/wire/tests_schema.rs; loom/src/plan_server/wire/fixtures/**; web/src/plan/api/schema.ts; web/src/plan/api/fixtures/** | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/membership.md |
+        | members-ui | Roles control (RolesButton) with the presentPeopleAtom mark (members/presence.ts), grant field with the group input only when groups_known, own-row lowering, People dialog from the person menu with superowner level menus, role folded into canAuthorAtom (standalone pages by level), useMembershipEvents in PlanHeader, /api/features and /api/server fetches, Home role labels and the Start a conversation card by may_create (members/role-atoms.ts, home/home.tsx), UnknownFeature in feature-layout.tsx with "No feature here.", suggestion controls hidden when hosted | sonnet | web/src/plan/members/**; web/src/plan/header/header.tsx; web/src/plan/header/overflow.tsx; web/src/plan/header/person-menu.tsx; web/src/plan/header/person-menu.test.tsx; web/src/plan/home/**; web/src/plan/feature/feature-layout.tsx; web/src/plan/state/atoms.ts; web/src/plan/state/atoms.test.ts; web/src/plan/trace/**; web/src/plan/files/doc-heading-view.tsx; web/src/plan/offers/offer-button.tsx; web/src/plan/chat/start-chat.tsx; web/src/plan/attachments/add-to-chat.tsx; web/src/plan/chat/stop-control.tsx; web/src/plan/chat/suggestion-cards.tsx; web/src/plan/review/send-to-author.tsx | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/members-ui.md |
+        | journeys | Levels (including the levels after a restart), roles and viewer journeys on claude: "fake" (each asserts server.read_only is empty first), the claude-absent journey on claude: "none" (an editor opens, edits and saves a document through the page), the harness grant helper | sonnet | web/scripts/hosted/harness.mjs; web/scripts/hosted/journey-levels.mjs; web/scripts/hosted/journey-roles.mjs; web/scripts/hosted/journey-viewer.mjs; web/scripts/hosted/journey-claude-absent.mjs | common.md | doc/plans/planner-collaboration/briefs/hosted-foundation/membership-and-roles/journeys.md |
 
         A struct literal or exhaustive match the compiler names in a file no row owns goes to the row whose change caused it; record the file in loom memory.
         WEB DIST: do not commit web/dist (hosted-operation runs in parallel; integration-verify rebuilds it). Build it locally for the journeys, then restore it: git restore --source=HEAD --worktree web/dist and remove untracked files under web/dist before committing.
-        AFTER THE WAVE: cargo fmt --all (in loom/); one loom check membership-and-roles; review rounds: one reviewer with the loom-security-audit skill on enforce and read-paths (a route, command or frame that can carry feature text to a non-member; differences between "missing" and "not a member" in status, body, headers or timing-independent counts), one on membership and members-ui (last-owner rule, owner protection, invitation matching by email case-insensitively). FUNCTIONAL from the session shell, in this order: cd web && bun run build; cd loom && cargo build; scripts/hosted-journeys.sh --only membership --only roles --only non-member --only claude-absent loom/target/debug/loom "$LOOM_SCRATCH_DIR/hosted-journeys"; restore web/dist; record each outcome in loom memory.
+        AFTER THE WAVE: cargo fmt --all (in loom/); one loom check membership-and-roles; review rounds: one reviewer with the loom-security-audit skill on enforce, read-paths and the level and role routes (a write a role or level does not allow, a way to lower another owner or superowner, a configured superowner stepping down in the app, a group made owner, the first sign-in raise firing twice or after plan.superowners is set, a missing feature's records reachable by status, body, headers or count), one on membership and members-ui (pending grants matched by email case-insensitively, owner and superowner protection, the group field rule, controls following a role change without navigation). FUNCTIONAL from the session shell, in this order: cd web && bun run build; cd loom && cargo build; scripts/hosted-journeys.sh --only levels --only roles --only viewer --only claude-absent loom/target/debug/loom "$LOOM_SCRATCH_DIR/hosted-journeys"; restore web/dist; record each outcome in loom memory.
         MEMORY: record mistakes, decisions and surprises via loom memory immediately (subagents too); NEVER loom knowledge; NEVER Claude Code auto-memory.
       files:
         - "loom/src/plan_server/hosted/access/**"
@@ -967,8 +1053,8 @@ loom:
         - "web/src/plan/home/**"
         - "web/src/plan/header/header.tsx"
         - "web/src/plan/header/overflow.tsx"
-        - "web/src/plan/header/feature-switcher.tsx"
-        - "web/src/plan/not-member.tsx"
+        - "web/src/plan/header/person-menu.tsx"
+        - "web/src/plan/header/person-menu.test.tsx"
         - "web/src/plan/feature/feature-layout.tsx"
         - "web/src/plan/state/atoms.ts"
         - "web/src/plan/state/atoms.test.ts"
@@ -981,9 +1067,9 @@ loom:
         - "web/src/plan/chat/suggestion-cards.tsx"
         - "web/src/plan/review/send-to-author.tsx"
         - "web/scripts/hosted/harness.mjs"
-        - "web/scripts/hosted/journey-membership.mjs"
+        - "web/scripts/hosted/journey-levels.mjs"
         - "web/scripts/hosted/journey-roles.mjs"
-        - "web/scripts/hosted/journey-non-member.mjs"
+        - "web/scripts/hosted/journey-viewer.mjs"
         - "web/scripts/hosted/journey-claude-absent.mjs"
       acceptance:
         - command: "cargo build --manifest-path loom/Cargo.toml"
@@ -1013,13 +1099,15 @@ loom:
         - command: "test -f loom/src/plan_server/hosted/access/table.rs && test -f loom/src/plan_server/records/people.rs"
           description: "hosted-core is merged"
       after_stage:
-        - command: "rg -qF 'CREATE TABLE memberships' loom/src/plan_server/hosted/membership/store.rs"
-          description: "the membership table is part of the records schema"
+        - command: "rg -qF 'CREATE TABLE role_grants' loom/src/plan_server/hosted/membership/store.rs && rg -qF 'CREATE TABLE levels' loom/src/plan_server/hosted/membership/level_store.rs"
+          description: "the roles and levels tables are parts of the records schema"
+        - command: "! rg -q 'default_owner|feature_creators|orphan_days|take-ownership' loom/src/plan_server web/src/plan"
+          description: "no default owner, feature creators, orphan period or Take ownership remains"
       wiring:
         - source: "loom/src/plan_server/routes.rs"
           pattern: "hosted::membership::routes()"
           literal: true
-          description: "the membership routes are registered"
+          description: "the role and level routes are registered"
         - source: "loom/src/plan_server/gate.rs"
           pattern: "gate_require("
           literal: true
@@ -1032,122 +1120,157 @@ loom:
           pattern: "check_command("
           literal: true
           description: "hosted WebSocket commands pass the one command check"
-        - source: "web/src/plan/header/header.tsx"
-          pattern: "MembersButton"
+        - source: "loom/src/plan_server/context_hosted.rs"
+          pattern: "level_of("
           literal: true
-          description: "the header mounts the Members control"
-        - source: "web/src/plan/members/members-dialog.tsx"
+          description: "server_info reads the person's level, which raises the first person on a fresh planner"
+        - source: "web/src/plan/header/header.tsx"
+          pattern: "RolesButton"
+          literal: true
+          description: "the header mounts the Roles control"
+        - source: "web/src/plan/header/person-menu.tsx"
+          pattern: "PeopleDialog"
+          literal: true
+          description: "the person menu opens the People dialog"
+        - source: "web/src/plan/members/roles-dialog.tsx"
           pattern: "presentPeopleAtom"
           literal: true
-          description: "the member rows read the presence atom plan 2 fills"
+          description: "the roles-list rows read the presence atom plan 2 fills"
         - source: "web/scripts/hosted/harness.mjs"
-          pattern: "invite("
+          pattern: "grant("
           literal: true
-          description: "the harness offers the invite helper later plans' journeys use"
+          description: "the harness offers the grant helper later plans' journeys use"
       artifacts:
         - "loom/src/plan_server/hosted/access/enforce.rs"
         - "loom/src/plan_server/hosted/access/frames.rs"
         - "loom/src/plan_server/hosted/access/commands.rs"
         - "loom/src/plan_server/hosted/membership/routes.rs"
+        - "loom/src/plan_server/hosted/membership/level_routes.rs"
+        - "loom/src/plan_server/hosted/membership/levels.rs"
         - "loom/src/plan_server/hosted/membership/mod.rs"
         - "loom/src/plan_server/hosted/push.rs"
         - "loom/src/plan_server/tests/support.rs"
-        - "web/src/plan/members/members-dialog.tsx"
+        - "web/src/plan/members/roles-dialog.tsx"
+        - "web/src/plan/members/people-dialog.tsx"
         - "web/src/plan/members/presence.ts"
-        - "web/scripts/hosted/journey-membership.mjs"
+        - "web/scripts/hosted/journey-levels.mjs"
       contracts:
-        - id: non-member-reads-nothing
+        - id: viewer-reads-every-feature
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "serve_hosted_with(\"ada\", &[]): ada owns alpha, carol belongs to nothing; carol calls every GET route of all_routes() with feature=alpha, path=product/alpha/index.md, the trace and concept keys of alpha, q=<alpha sentinel>, and each route's own parameters (commit=<HEAD> for /api/compare and /api/at-commit, at-commit with path=doc/product/alpha/index.md, name= for /api/ref, section= an alpha section for /api/built, and for /api/diff/turn and /api/turn-sections a session id of alpha and then a session id that does not exist); ada then calls each route except /api/diff/turn and /api/turn-sections with the same parameters (the tests run without Claude, so no real turn exists)"
-          rejects: "filtering only /api/features and /api/tree, or a route that answers 400 for a missing parameter before any check, instead of no response body for carol containing the alpha sentinel or the name alpha in a list, carol's answers from /api/diff/turn and /api/turn-sections for alpha's session byte-identical to those for the unknown session, and a non-error answer for ada from every other route"
-        - id: missing-and-forbidden-feature-look-alike
+          scenario: "serve_hosted_with(\"ada\", &[]): ada is a superowner, carol has no grant and no level; carol calls every GET route of all_routes() except /api/diff/turn and /api/turn-sections with feature=alpha, path=product/alpha/index.md, the trace and concept keys of alpha, q=<alpha sentinel>, and each route's own parameters (commit=<HEAD> for /api/compare and /api/at-commit, at-commit with path=doc/product/alpha/index.md, name= for /api/ref, section= an alpha section for /api/built)"
+          rejects: "a read path that still filters by grant, or a route that answers 400 for a missing parameter before any check, instead of a non-error answer for carol from every route, alpha's sentinel in her /api/doc and /api/search answers, and /api/features listing alpha and beta with role viewer"
+        - id: missing-and-unknown-feature-look-alike
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "carol, sending the same browser cookie on every request, requests GET /api/trace/alpha (exists, not a member) and GET /api/trace/nosuch (does not exist); plan.feature_creators unset, she then posts take-ownership for alpha and for nosuch with Content-Type application/json"
-          rejects: "a 403 for the existing feature, a different body, or a take-ownership answer that tells an existing feature from a missing one, instead of byte-identical 404 responses for each pair"
+          scenario: "serve_hosted_with(\"ada\", &[(\"bo\", Editor)]); alpha's directories are removed and a watcher batch runs; carol, sending the same browser cookie on every request, requests GET /api/trace/alpha and GET /api/trace/nosuch; then ada posts POST /api/roles/set {feature: alpha, who: carol, role: editor} and the same for nosuch with Content-Type application/json"
+          rejects: "a 403 or a different body for the missing feature, or a role route that tells a missing feature from one that never existed, instead of byte-identical 404 responses with message \"No feature here.\" for each pair and no role_grants row written"
         - id: role-table-enforced-on-routes
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "bo is a viewer of alpha then an editor; POST /api/save?path=product/alpha/index.md with Content-Type text/plain and the current hash each time; then POST /api/settle on it (no body) as the editor"
-          rejects: "a gate that checks membership but not role, instead of 403 forbidden_role for the viewer's save, the editor's save accepted, and 403 for the editor's settle"
+          scenario: "bo has no grant on alpha (a viewer), then ada grants him editor; POST /api/save?path=product/alpha/index.md with Content-Type text/plain and the current hash each time; then POST /api/settle on it (no body) as the editor"
+          rejects: "a gate that checks existence but not role, instead of 403 forbidden_role for the viewer's save, the editor's save accepted, and 403 for the editor's settle"
+        - id: standalone-plans-need-owner-level
+          file: loom/src/plan_server/tests/hosted_access_contracts.rs
+          scenario: "serve_hosted_with(\"ada\", &[]); bo (no level) posts POST /api/save for the fixture's standalone plan with Content-Type text/plain and the current hash; ada raises bo to owner through POST /api/levels/set; bo saves again; carol (no level) GETs the plan through /api/doc"
+          rejects: "standalone plans open to every editor of a feature or to everyone, instead of 403 forbidden_role for bo's first save, his second save accepted, and carol's read answered 200"
         - id: chat-commands-checked
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "a hosted server whose chat install records every start_session call; bo is a viewer of alpha and cy an editor; over connect_ws_as sockets bo, then cy, send a chat Start for feature alpha"
+          scenario: "a hosted server whose chat install records every start_session call; bo has no grant on alpha and cy is an editor; over connect_ws_as sockets bo, then cy, send a chat Start for feature alpha"
           rejects: "WebSocket commands that bypass the role check or fail only because Claude is absent, instead of bo's refusal text equal to \"Your role in this feature does not allow this.\", cy's Start failing with a different reason, and start_session never called for bo"
         - id: claude-absent-keeps-saves
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
           scenario: "a hosted server whose read-only check reports Claude missing; cy is an editor of alpha; cy sends a chat Send over connect_ws_as, then POST /api/save?path=product/alpha/index.md with Content-Type text/plain and the current hash"
           rejects: "a planner that locks documents when Claude is missing, or lets Claude-bound commands through, instead of the Send refused with \"Claude is not available on this planner. Contact your administrator.\" and the save accepted"
-        - id: creation-needs-creator
-          file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "plan.feature_creators = \"ada\"; GET /api/server as ada and as bo; then membership::creation::record_pending for ada, the name alpha (which doc/product/alpha already carries) and kickoff session k1"
-          rejects: "a may_create that is always true or a creation that takes an existing name, instead of hosted.may_create true for ada and false for bo, and alpha refused with no pending row written"
-        - id: broadcast-skips-non-members
+        - id: group-role-applies-to-members
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "ada (owner of alpha) and carol (no membership) hold connect_ws_as sockets; a file under doc/product/alpha changes on disk"
-          rejects: "an unfiltered broadcast, instead of ada receiving doc_changed for the path and carol receiving no frame naming alpha"
-        - id: settle-sends-non-member-nothing
+          scenario: "serve_hosted_with(\"ada\", &[]); ada posts POST /api/roles/set {feature: alpha, group: design, role: editor}, then {feature: alpha, group: design, role: owner}; bo saves product/alpha/index.md through post_as_in with groups [design], cy through post_as_in with groups [ops]; then ada grants bo commenter in person and bo saves again with groups [design]"
+          rejects: "group grants ignored, groups read only from a stored profile, a group made owner, or a person's own lower grant overriding the group's, instead of 400 bad_role for the owner grant, bo's saves accepted both times, and cy's refused with 403 forbidden_role"
+        - id: doc-change-reaches-viewers
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "ada (owner of alpha) and carol (no membership) hold connect_ws_as sockets; ada settles doc/product/alpha/index.md through POST /api/settle"
-          rejects: "a filter on broadcast only, letting send_to_others carry settle_commit, instead of carol receiving no frame naming alpha or its path"
-        - id: chat-snapshot-skips-non-member
+          scenario: "ada (superowner) and carol (no grant) hold connect_ws_as sockets; a file under doc/product/alpha changes on disk; then alpha's directories are removed and a batch runs, and a trace_changed frame for alpha is broadcast"
+          rejects: "a filter that still drops a feature's frames for people without a grant, or one that leaks a missing feature's frames, instead of ada and carol both receiving doc_changed for the path, and neither receiving the trace_changed frame for missing alpha"
+        - id: kickoff-chat-reaches-starter-only
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "a chat session for feature alpha exists (its ChatDelta::Session published through the chat module's publish path); ada (owner of alpha) and carol (no membership) then open connect_ws_as sockets; then an ItemAdded delta for that session is published through the same path"
-          rejects: "unfiltered on-open frames, or a filter that drops chat frames for everyone, instead of ada's opening frames holding the chat snapshot and ada receiving the ItemAdded delta, and carol's opening and later frames holding no chat frame and no text naming alpha"
+          scenario: "a chat session with no feature and no plan, started by bo (ChatState records bo as starter; its ChatDelta::Session published through the chat module's publish path); ada (superowner), bo and carol then open connect_ws_as sockets; then an ItemAdded delta for that session is published through the same path"
+          rejects: "unfiltered on-open frames, or a filter that drops chat frames for everyone, instead of bo's opening frames holding the chat snapshot and bo receiving the ItemAdded delta, and ada's and carol's opening and later frames holding no frame of that chat"
         - id: server-stopping-reaches-everyone
           file: loom/src/plan_server/tests/hosted_access_contracts.rs
-          scenario: "carol (no membership) holds a connect_ws_as socket; begin_shutdown runs"
-          rejects: "a scope that drops frames without a feature for people with no membership, instead of carol's socket receiving server_stopping"
-        - id: last-owner-cannot-leave
+          scenario: "carol (no grant, no level) holds a connect_ws_as socket; begin_shutdown runs"
+          rejects: "a scope that drops frames without a feature for people without a grant, instead of carol's socket receiving server_stopping"
+        - id: creation-needs-owner-level
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "ada is the only owner of alpha; POST /api/members/leave {feature: alpha} as ada; then ada makes bo an owner and leaves"
-          rejects: "a leave that empties the owners, instead of 409 last_owner first and success after bo is an owner"
-        - id: invite-applies-at-first-sign-in
+          scenario: "plan.superowners = \"ada\"; GET /api/server as ada and as bo; ada raises bo to owner through POST /api/levels/set with Content-Type application/json; GET /api/server as bo again; then membership::creation::record_pending for bo, the name alpha (which doc/product/alpha already carries) and kickoff session k1"
+          rejects: "a may_create that is always true or reads groups, or a creation that takes an existing name, instead of hosted.may_create true for ada and false for bo, then true for bo, and alpha refused with no pending row written"
+        - id: first-sign-in-becomes-superowner
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "ada invites Bo@Example.com to alpha as editor before any request from bo; bo's first request carries X-Forwarded-User: bo and X-Forwarded-Email: bo@example.com"
-          rejects: "matching invitations by id only or case-sensitively, or logging the claim as a second row, instead of bo seeing alpha with role editor and alpha's membership_log holding exactly one invited row, with subject bo, actor ada, invitee bo@example.com and the invitation's original at"
-        - id: removal-pushed-to-removed-person
+          scenario: "serve_hosted(HostedConfig::for_tests(..)) with no superowners on a fresh runtime directory; GET /api/server as ada, then as bo; the server stops and serve_hosted starts again on the same runtime directory; GET /api/server as cy, then as ada"
+          rejects: "a raise that fires for every new person, for a later first-time person after a restart, or never, instead of hosted.level superowner for ada both times, and no level for bo and cy"
+        - id: superowners-setting-read
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "serve_hosted_with(\"ada\", &[(\"bo\", Editor)]); ada and bo hold connect_ws_as sockets; ada removes bo through POST /api/members/remove with Content-Type application/json"
-          rejects: "a removal that only changes the table, or one membership frame sent to everyone, instead of bo's socket receiving membership_changed {feature: alpha, role: null} and a checklist frame without alpha within 5 s, ada's socket receiving members_changed {feature: alpha} and no membership_changed, and bo's next GET /api/doc on alpha answering 404"
+          scenario: "plan.superowners = \"Bo@Example.com\" on a fresh runtime directory; ada sends the first request (GET /api/server), then bo (email bo@example.com); then bo posts POST /api/levels/set {person: bo, level: none} with Content-Type application/json"
+          rejects: "a first sign-in raise that ignores the setting, or a match that is case-sensitive or by id only, instead of no level for ada, superowner for bo, and 409 configured_superowner with bo still a superowner"
+        - id: last-superowner-cannot-step-down
+          file: loom/src/plan_server/hosted/membership/contract_tests.rs
+          scenario: "no superowners setting; ada signs in first, then bo; ada posts POST /api/levels/set {person: ada, level: owner}; ada raises bo to superowner; bo posts {person: ada, level: owner}; ada posts {person: ada, level: owner} again"
+          rejects: "a planner left without a superowner, or one superowner able to lower another, instead of 409 last_superowner first, 403 superowner_protected for bo, then 200 with ada an owner and bo the superowner"
+        - id: nobody-lowers-another-owner
+          file: loom/src/plan_server/hosted/membership/contract_tests.rs
+          scenario: "serve_hosted_with(\"ada\", &[(\"bo\", Owner), (\"cy\", Owner)]); bo posts POST /api/roles/set {feature: alpha, who: cy, role: viewer}; ada (superowner) posts the same; cy lowers her own role to viewer; bo lowers his own role to viewer; ada saves product/alpha/index.md and grants dee owner of alpha"
+          rejects: "an owner or superowner able to lower another owner, or a last-owner rule that keeps the last owner in place, instead of 403 owner_protected for bo and for ada, 200 for both self-lowerings leaving alpha with no owner grant, and ada's save and grant accepted"
+        - id: grant-applies-at-first-sign-in
+          file: loom/src/plan_server/hosted/membership/contract_tests.rs
+          scenario: "ada (superowner) grants Bo@Example.com editor on alpha before any request from bo; bo's first request carries X-Forwarded-User: bo and X-Forwarded-Email: bo@example.com"
+          rejects: "matching pending grants by id only or case-sensitively, or logging the claim as a second row, instead of bo holding role editor on alpha and alpha's role_log holding exactly one granted row, with subject bo, actor ada, invitee bo@example.com and the grant's original at"
+        - id: lowering-pushed-to-person
+          file: loom/src/plan_server/hosted/membership/contract_tests.rs
+          scenario: "serve_hosted_with(\"ada\", &[(\"bo\", Editor)]); ada and bo hold connect_ws_as sockets; ada posts POST /api/roles/set {feature: alpha, who: bo, role: viewer} with Content-Type application/json"
+          rejects: "a change that only writes the table, or one role frame sent to everyone, instead of bo's socket receiving membership_changed {feature: alpha, role: viewer} within 5 s, ada's socket receiving members_changed {feature: alpha} and no membership_changed, bo's next save on alpha answering 403 forbidden_role and his GET /api/doc on alpha answering 200"
         - id: missing-feature-hidden-then-returns
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "bo is an editor of alpha; alpha's directories are removed and a watcher batch runs; bo calls GET /api/features and GET /api/doc on alpha; the directories are restored and a batch runs; bo calls both again"
-          rejects: "a feature that stays listed while missing, or loses its members when it leaves the checkout, instead of alpha absent and 404 not_found while missing and bo an editor of alpha again after the restore"
+          scenario: "bo is an editor of alpha; alpha's directories are removed and a watcher batch runs; bo calls GET /api/features, GET /api/doc and GET /api/roles on alpha; the directories are restored and a batch runs; bo calls them again"
+          rejects: "a feature that stays listed while missing, or loses its roles when it leaves the checkout, instead of alpha absent and 404 not_found while missing and bo an editor of alpha again after the restore"
         - id: new-feature-under-old-name-inherits-nothing
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "bo is an editor of alpha and alpha has a membership log; alpha's directories are removed and a watcher batch runs; membership::creation::record_pending records cy's pending creation of alpha (no kickoff is confirmed through a bridge); then the kickoff's document doc/product/alpha/index.md is written and a batch runs"
-          rejects: "a new feature that keeps bo or the old log, instead of cy as alpha's only member and owner, bo answered 404 on alpha, and the old rows gone through clear_feature"
-        - id: restored-feature-keeps-its-members
+          scenario: "bo is an editor of alpha and alpha has a role log; alpha's directories are removed and a watcher batch runs; membership::creation::record_pending records cy's pending creation of alpha (no kickoff is confirmed through a bridge); then the kickoff's document doc/product/alpha/index.md is written and a batch runs"
+          rejects: "a new feature that keeps bo's grant or the old log, instead of cy as alpha's only owner grant, bo a viewer of alpha, and the old rows gone through clear_feature"
+        - id: restored-feature-keeps-its-roles
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "bo is an editor of alpha and alpha has a membership log, all committed in the TempDir repository; alpha's directories are removed from the worktree (not committed) and a watcher batch runs; membership::creation::record_pending records cy's pending creation of alpha for kickoff session k1; then git checkout HEAD -- doc restores alpha and a batch runs"
-          rejects: "a fulfilment that trusts the name alone, instead of bo still an editor of alpha, the membership log unchanged, cy no member, and no pending_creations row left"
-        - id: pending-invite-claimed-after-install
+          scenario: "bo is an editor of alpha and alpha has a role log, all committed in the TempDir repository; alpha's directories are removed from the worktree (not committed) and a watcher batch runs; membership::creation::record_pending records cy's pending creation of alpha for kickoff session k1; then git checkout HEAD -- doc restores alpha and a batch runs"
+          rejects: "a fulfilment that trusts the name alone, instead of bo still an editor of alpha, the role log unchanged, cy with no grant, and no pending_creations row left"
+        - id: pending-grant-claimed-after-install
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "a records store holding a people row for bo (email bo@example.com) and a pending_invites row for Bo@Example.com on alpha, written before the planner starts (as a first request during the load, or a restart between the people insert and the claim, would leave it); serve_hosted on that store; get_as bo GET /api/features"
+          scenario: "a records store holding a people row for bo (email bo@example.com) and a pending_grants row for Bo@Example.com on alpha, written before the planner starts (as a first request during the load, or a restart between the people insert and the claim, would leave it); serve_hosted on that store; get_as bo GET /api/features"
           rejects: "claiming only in the new-person hook, instead of bo an editor of alpha after the load with no further sign-in and the pending row gone"
         - id: membership-hooks-see-committed-change
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "a hook registered with membership::on_change before serve_hosted (as a later plan registers it) records each MembershipChange and, inside the callback, reads the subject's memberships row through Records::read; ada invites bo (known) as editor, changes bo's role to commenter, then to viewer, then removes bo; cy, pending, signs in and claims an invitation"
-          rejects: "hooks fired before the commit, more than once per change, or not at all for a SQL write or a claimed invitation, instead of exactly five events in order (Invited actor ada, RoleChanged commenter, RoleChanged viewer, Removed, Invited actor None) and each callback reading the row as committed (editor, commenter, viewer, absent, cy's row present)"
-        - id: unowned-feature-goes-to-default-owner
+          scenario: "hooks registered with membership::on_change and membership::levels::on_level_change before serve_hosted (as a later plan registers them) record each change and, inside the callback, read the subject's row through Records::read; no superowners setting; ada signs in first; ada grants bo (known) editor on alpha, changes bo to commenter, then to viewer, grants the group design commenter, raises bo to owner; cy, pending, signs in and claims an editor grant"
+          rejects: "hooks fired before the commit, more than once per change, or not at all for a SQL write, a group grant, a claimed grant or the first sign-in raise, instead of level events in order (ada Superowner actor None, bo Owner actor ada) and role events in order (Granted Person bo editor actor ada, RoleChanged commenter, RoleChanged viewer, Granted Group design commenter, Granted Person cy editor actor None), each callback reading the row as committed (ada's levels row, editor, commenter, absent, design's row, bo's levels row, cy's row)"
+        - id: unowned-feature-run-by-superowners
           file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "plan.default_owner = ada; the repository already holds feature beta with no membership when the hosted planner starts; then a run with no default owner on a fresh records store"
-          rejects: "showing an unowned feature to everyone, instead of ada as beta's only owner in the first run and beta invisible to every person in the second"
-        - id: orphan-period-setting-read
-          file: loom/src/plan_server/hosted/membership/contract_tests.rs
-          scenario: "plan.orphan_days = 7; alpha's only owner last seen 10 days ago and made owner 10 days ago (people.last_seen and memberships.added_at set directly); an editor of alpha calls POST /api/members/take-ownership with Content-Type application/json"
-          rejects: "a check hard-wired to 90 days, instead of the take-ownership succeeding and the editor becoming an owner"
-        - id: removed-member-taken-home
+          scenario: "plan.superowners = ada; the repository already holds feature beta with no recorded roles when the hosted planner starts; ada and bo call GET /api/roles?feature=beta and save beta's vision; ada grants bo owner of beta; bo saves again"
+          rejects: "an unowned feature hidden, handed to someone automatically, or open to every editor, instead of beta listed for both with no owners, ada's save accepted, bo's first save refused with 403 forbidden_role and his second accepted"
+        - id: lowered-role-hides-controls
           file: web/src/plan/members/members.contracts.test.tsx
-          scenario: "mounts the shell on /f/alpha with a hosted ServerInfo, delivers members_changed {feature: alpha}, then membership_changed {feature: alpha, role: null}"
-          rejects: "navigating on any membership frame, or leaving the page mounted, instead of the page staying on /f/alpha after members_changed, then the Home route and \"You are no longer a member of alpha.\""
+          scenario: "mounts the shell on a document page of /f/alpha with a hosted ServerInfo and an /api/features answer giving role editor; delivers members_changed {feature: alpha} with the refetch still answering editor, then membership_changed {feature: alpha, role: viewer} with the refetch answering viewer"
+          rejects: "navigating on a role frame, or keeping the controls of the old role, instead of the page staying on /f/alpha throughout, the Edit control present after members_changed and gone after membership_changed"
         - id: viewer-sees-no-edit-controls
           file: web/src/plan/members/members.contracts.test.tsx
           scenario: "renders a document page of alpha whose /api/features answer gives role viewer"
-          rejects: "hiding only the Members invite field, instead of no Edit and no settle control"
-        - id: member-row-shows-presence
+          rejects: "hiding only the Roles dialog's grant field, instead of no Edit and no settle control"
+        - id: role-row-shows-presence
           file: web/src/plan/members/members.contracts.test.tsx
-          scenario: "opens the Members dialog of alpha with members ada and bo, then sets presentPeopleAtom to a set holding bo, then to an empty set"
+          scenario: "opens the Roles dialog of alpha with owner ada and editor bo, then sets presentPeopleAtom to a set holding bo, then to an empty set"
           rejects: "a presence mark plan 2 has nowhere to put, or one keyed by display name, instead of no \"Here now\" mark at first, one on bo's row only after the set holds bo, and none after it empties"
+        - id: start-card-needs-owner-level
+          file: web/src/plan/members/members.contracts.test.tsx
+          scenario: "renders Home with a hosted ServerInfo whose may_create is false and level absent, then with may_create true and level owner"
+          rejects: "a Start a conversation card shown to everyone, instead of no \"Start a conversation\" control the first time and one the second"
+        - id: group-field-only-when-groups-reported
+          file: web/src/plan/members/members.contracts.test.tsx
+          scenario: "opens the Roles dialog of alpha as a person with may_manage true and groups_known false, then with groups_known true, and opens the group field's role select"
+          rejects: "a group field shown when the provider reports no groups, or one offering owner, instead of no group field the first time, and a group field whose role select offers exactly commenter and editor the second"
+        - id: people-dialog-controls-for-superowners
+          file: web/src/plan/members/members.contracts.test.tsx
+          scenario: "opens the People dialog from the person menu with /api/levels answering may_manage true and rows for ada (superowner, the viewer), cy (superowner) and bo (no level); then with may_manage false; then with a ServerInfo whose hosted.open is true"
+          rejects: "level controls for everyone, a control on another superowner's row, or a People item on an open planner, instead of a level menu on bo's row and a step-down menu on ada's row and none on cy's the first time, no level menu the second, and no People item in the person menu the third"
 
     - id: hosted-operation
       name: "Hosted operation"
@@ -1320,7 +1443,7 @@ loom:
         CONTEXT: read the plan's Overview, Decisions and Interfaces sections by line range, loom memory show --all (interface-drift and journey notes first), doc/loom/knowledge/INDEX.md and only the relevant sections.
         WEB DIST: you build it (no subagent does): cd web && bun run build after the last code change and before the final review round, then commit web/dist with the stage (the parallel stages did not); a rebuild after that round needs a fresh review.
         BUILD AND TEST (zero tolerance, nothing is pre-existing): run loom check integration-verify once beside the final review round; fix every failure through an engineer agent and re-check only failed criteria with --criterion <n>.
-        CODE REVIEW: parallel loom-code-reviewer subagents: (1) security, with the loom-security-audit skill: identity (assertion algorithm and audience, header trust, forwarded origin, open-planner cookie), the not-signed-in path, access on every route, command and frame, read paths as a non-member, records file permissions and SQL parameters, the operator log never carrying document or chat text; (2) architecture: solo unchanged (diff every solo path), interfaces match common.md for plans 2 and 3, maintainability; (3) tests: each contract fails on its named wrong implementation. Every finding is fixed or disputed, never deferred. Weigh every pending reviewer suggestion; resolve each one implemented with loom memory resolve <id> --outcome implemented --reason <what changed>.
+        CODE REVIEW: parallel loom-code-reviewer subagents: (1) security, with the loom-security-audit skill: identity (assertion algorithm and audience, header trust, forwarded origin, open-planner cookie), the not-signed-in path, access on every route, command and frame, a missing feature's records on every read path, role and level changes (owner and superowner protection, the first sign-in raise, configured superowners), records file permissions and SQL parameters, the operator log never carrying document or chat text; (2) architecture: solo unchanged (diff every solo path), interfaces match common.md for plans 2 and 3, maintainability; (3) tests: each contract fails on its named wrong implementation. Every finding is fixed or disputed, never deferred. Weigh every pending reviewer suggestion; resolve each one implemented with loom memory resolve <id> --outcome implemented --reason <what changed>.
         FUNCTIONAL from the session shell, in this order: cd web && bun run build; cd loom && cargo build; cd loom && cargo audit --no-fetch; scripts/hosted-journeys.sh loom/target/debug/loom "$LOOM_SCRATCH_DIR/hosted-journeys" (all journeys); a manual hosted start with an unreachable key source (exits non-zero naming plan.key_source); loom plan --hosted --help. Record outcomes and the commit SHA reviewed in loom memory; the CI job "Hosted journeys" must be green on that SHA before the plan branch merges (say so in memory if this session cannot run Chrome).
         SPEC CONFORMANCE: walk section_01, section_02 and the section_09 headings on the Implements line, every Settings pane against section_01 "Planner settings" (Decision 26: planner-wide settings read-only in hosted mode, per-person reading preferences kept in the browser), and doc/product/feat-planner/section_12.md where it says the web fetch policy belongs to the project (Decision 19 moves it into loom's configuration); fix the code for each gap or record a spec-conformance question.
         Record discoveries to loom memory for knowledge-distill, including stale knowledge: loom memory note "stale-knowledge: ...".
@@ -1359,8 +1482,8 @@ loom:
         SINGLE-AGENT: do NOT spawn subagents; lean on the memories and keep code spot-reads narrow.
         START with loom memory pending --group; read the plan's Overview, Decisions and Interfaces by line range and the knowledge sections it touches.
         CORRECTIONS FIRST: apply every stale-knowledge memory in place with loom knowledge replace-section <file> "<heading>" "<body>"; plan-server.md "Gate order", "Shutdown" and "Presence and authoring", and planner-web-shell.md "Header and dock" (Share is gone) are expected to need it, and architecture/planning-session-bridge.md, which says the web fetch policy lives in web-fetch.json and belongs to the project (Decision 19 moves it into loom's configuration).
-        Then a tier-2 topic architecture/planner-hosted-mode (identity gate and modes, records store and schema parts, missing features and clear_feature, RouteAccess and permits, AccessCheck, command check and frame scopes, push, operator log, stop steps, harness), with a blurb and a 2-4 line summary in architecture.md; mistakes as ## headings with What happened, Why, Prevention, Fix; interface drift recorded by the later stages' first steps belongs in the topic as current truth.
-        README.md: a "Hosted planner" section covering loom plan --hosted and its flags --public-url, --provider, --trusted-proxy and --sign-out-url; the plan.* keys (plan.provider and the rest) and where they live; providers and trusted proxies; the open planner warning; health checks; the operator log; SIGTERM, with the sentence "Set terminationGracePeriodSeconds: 30 or more, since the planner exits at most 28 seconds after SIGTERM."; the runtime directory on a persistent volume; the sentence "Back up the runtime directory and the repository together."; a recommendation that nested codebases be git submodules of the top repository, since only submodules record which version of each codebase the project holds (section 09 "The repository"); the sentence "Settings apply at restart."; the sentence "/tmp must be writable: the planner keeps its save lock there."; a list headed "Left to the hosting environment" naming the checkout, TLS and the Claude credentials; and that git push --mirror publishes refs/loom/ (metaplan "Versions in git"). CONTRIBUTING.md: how to run scripts/hosted-journeys.sh.
+        Then a tier-2 topic architecture/planner-hosted-mode (identity gate and modes, records store and schema parts, missing features and clear_feature, RouteAccess and permits, levels and roles (the first sign-in raise, plan.superowners, person and group grants, owner and superowner protection), AccessCheck, command check and frame scopes, push, operator log, stop steps, harness), with a blurb and a 2-4 line summary in architecture.md; mistakes as ## headings with What happened, Why, Prevention, Fix; interface drift recorded by the later stages' first steps belongs in the topic as current truth.
+        README.md: a "Hosted planner" section covering loom plan --hosted and its flags --public-url, --provider, --trusted-proxy and --sign-out-url; the plan.* keys (plan.provider, plan.superowners and the rest) and where they live; providers and trusted proxies, with every provider kind (pomerium, entra-app-proxy, authelia, traefik-forward-auth, oauth2-proxy), the entra-app-proxy header names to configure in Entra's header-based single sign-on (X-Entra-User-Id from user.objectid, X-Entra-User-Name, X-Entra-User-Email), its connector's address as the trusted proxy, its default sign-out URL, and that Azure "Easy Auth" is not supported; superowners (the first person to sign in, or plan.superowners, which is also how an operator restores superowners; set it before an upgrade that clears levels); the open planner warning; health checks; the operator log; SIGTERM, with the sentence "Set terminationGracePeriodSeconds: 30 or more, since the planner exits at most 28 seconds after SIGTERM."; the runtime directory on a persistent volume; the sentence "Back up the runtime directory and the repository together."; a recommendation that nested codebases be git submodules of the top repository, since only submodules record which version of each codebase the project holds (section 09 "The repository"); the sentence "Settings apply at restart."; the sentence "/tmp must be writable: the planner keeps its save lock there."; a list headed "Left to the hosting environment" naming the checkout, TLS and the Claude credentials; and that git push --mirror publishes refs/loom/ (metaplan "Versions in git"). CONTRIBUTING.md: how to run scripts/hosted-journeys.sh.
         SUGGESTIONS: record every unimplemented reviewer suggestion in concerns or its topic, then resolve it promoted, merged or discarded.
         RECEIPTS: every memory taken into knowledge gets loom memory resolve <id> right after the write; finish with loom memory pending --strict.
         LAST, if this stage removed structural issues: loom knowledge check --write-baseline doc/loom/knowledge/check-baseline.txt
@@ -1371,6 +1494,8 @@ loom:
         - "rg -qF 'loom plan --hosted' README.md"
         - "rg -qF -- '--public-url' README.md"
         - "rg -qF 'plan.provider' README.md"
+        - "rg -qF 'plan.superowners' README.md"
+        - "rg -qF 'entra-app-proxy' README.md"
         - "rg -qF -- '--trusted-proxy' README.md"
         - "rg -qF -- '--sign-out-url' README.md"
         - "rg -qi 'submodule' README.md"
@@ -1389,3 +1514,7 @@ loom:
 ## Pressure tests
 
 - 2026-12-03: Claude fable, Codex gpt-6.2-astra; 1 round, review addressed
+- Note (after section 02's roles rewrite): findings of that round about invitations, the default
+  owner, "Feature creators", possibly orphaned features, Take ownership and non-member filtering
+  no longer apply; Decisions 13, 14, 15, 28 and 29 state the levels-and-roles model that replaced
+  them, and the plan has not been pressure-tested since.

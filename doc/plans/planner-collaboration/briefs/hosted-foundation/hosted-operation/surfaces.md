@@ -39,8 +39,8 @@ Journeys: `web/scripts/hosted/journey-restart.mjs`, `web/scripts/hosted/journey-
 This stage does not edit `web/src/plan/state/atoms.ts`: hosted-core's web worker already made
 `canAuthorAtom` ignore `read_only` in hosted mode, and stage membership-and-roles folds the role
 into it. Stage membership-and-roles runs in parallel and owns `api/`, `members/`, `trace/`,
-`files/`, `home/`, `header/header.tsx`, `header/overflow.tsx`, `header/feature-switcher.tsx`,
-`state/atoms.ts`, `not-member.tsx`, `offers/offer-button.tsx`, `chat/start-chat.tsx`,
+`files/`, `home/`, `header/header.tsx`, `header/overflow.tsx`, `header/person-menu.tsx`,
+`state/atoms.ts`, `offers/offer-button.tsx`, `chat/start-chat.tsx`,
 `chat/stop-control.tsx`, `chat/suggestion-cards.tsx`, `attachments/add-to-chat.tsx`,
 `review/send-to-author.tsx` and `feature/feature-layout.tsx`; neither stage edits
 `concept/page-heading.tsx`, `router.tsx`, `offers/actions-run.ts` or `offers/actions-pressure.ts`
@@ -158,7 +158,7 @@ Build, run and restore `web/dist` for both exactly as `common.md` "The hosted ha
 `--only stop` or `--only restart`, then the `web/dist` restore).
 
 - **stop**: two runs. (1) A held turn: `startHosted` with `claude: "fake"` and
-  `config: { default_owner: "ada" }`; assert `server.read_only` is empty first and fail naming the
+  `config: { superowners: "ada" }`; assert `server.read_only` is empty first and fail naming the
   missing prerequisite otherwise; ada has a document open and starts a chat on `alpha` through the
   page, which the fake `claude` never ends; send SIGTERM; within 2 s the page shows "The planner is
   restarting"; `/readyz` answers 503 while `/healthz` answers 200 until exit; the process exits
@@ -170,7 +170,8 @@ Build, run and restore `web/dist` for both exactly as `common.md` "The hosted ha
   open at a scrolled position and sets `window.__hostedMarker`; `kill("SIGKILL")`, `restart()`;
   within 60 s of the restart the page is usable again on the same route without a new sign-in and
   without a reload (the marker is still there) and the person menu shows the same nickname. The
-  member-list assertion is not here: stage membership-and-roles' `journey-membership.mjs` holds it.
+  levels-after-restart assertion is not here: stage membership-and-roles' `journey-levels.mjs`
+  holds it.
 
 ## Contracts this worker's code must pass
 
