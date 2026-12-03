@@ -153,3 +153,13 @@
 **Why**: The header let the selector size to its text.
 **Prevention**: Allocate the control a responsive width and keep its chevron aligned regardless of label length.
 **Fix**: Give the selector a wider, fixed-height surface with truncation for long names.
+
+## Menu item hit area: transform: none does not cancel Tailwind v4 translate
+
+**What happened**: Settle and Pressure-test menu items only fired when pressed exactly on the verb, and the home page's invitation card only fired on its link. Each control stretches an absolute `::after` over its row or card. `trace-settle.css` reset `transform` on the pressed menu button, but the shadcn `Button` carries `active:translate-y-px`, which Tailwind v4 compiles to the separate `translate` property. `a.invitation__cta` had no reset at all for `design.css`'s `.plan-button:active` `translateY(1px)`. In both cases the pressed control became the containing block of its `::after`, the hit area shrank, and a press starting elsewhere ended outside the control, so no click fired.
+
+**Why**: `translate`, `rotate` and `scale` are independent CSS properties in Tailwind v4; `transform: none` leaves them in effect. Any control given `.plan-button` or `Button` gets a press nudge.
+
+**Prevention**: A control whose hit area is a stretched `::after` must reset `transform` and `translate` on `:active`. Check the component's own utility classes as well as the project stylesheets.
+
+**Fix**: `transform: none; translate: none` on `.trace-menu__item .plan-button:active` and `a.invitation__cta:active`; `settle-menu-press.test.tsx` and `invitation-press.test.ts` assert them.
