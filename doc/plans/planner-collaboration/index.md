@@ -1,6 +1,6 @@
 # Planner Collaboration — Metaplan
 
-Settled: 4a0aa521690a
+Settled: fd75d5963508
 
 This metaplan cuts the [planner-collaboration vision](../../product/planner-collaboration/index.md)
 into loom plans. The goal is a hosted mode of `loom plan`: teammates on their own machines sign in
@@ -156,7 +156,8 @@ Delivers hosted mode, identity, per-feature roles and operating the process. Its
   your operator", in hosted mode, and the web fetch policy and its hosts are operator-only.
 - **Identity.** The signed-assertion mode (JWT verification against the operator's key source,
   issued for the request's address) and the trusted-header mode (with `--trusted-proxy` and its
-  warning), with the field names of the five named provider kinds (Pomerium, Microsoft Entra
+  warning, and a request carrying an identity header twice refused; Entra application proxy
+  refuses to start without `--trusted-proxy`), with the field names of the five named provider kinds (Pomerium, Microsoft Entra
   application proxy, Authelia, Traefik forward-auth, oauth2-proxy; Azure's "Easy Auth" is not
   one); forwarded scheme and host,
   or the pinned public URL; the open planner with nicknames, its start warning and its permanent
@@ -172,7 +173,8 @@ Delivers hosted mode, identity, per-feature roles and operating the process. Its
   Superowners and owners create features, and the creator owns a feature; features without
   owners are run by superowners. The Roles control replaces Share: a feature's owners and the
   superowners grant commenter, editor or owner to a person by email or identifier (including
-  people not yet signed in) and commenter or editor to a provider group; a person holds the
+  people not yet signed in; by identifier only with Entra application proxy, whose emails never
+  identify anyone) and commenter or editor to a provider group; a person holds the
   highest of their own and their groups' roles; nobody lowers another owner, and anyone may lower
   their own role; the role and level logs; changes reaching open views within 5 seconds. In
   hosted mode the planner's route roles (viewer, holder) give way to a per-feature check of the
