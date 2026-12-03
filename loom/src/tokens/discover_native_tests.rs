@@ -5,40 +5,10 @@ use crate::models::forward_receipt::{
     receipts_path, ForwardBackend, ForwardIdentity, ForwardObservation, ForwardState,
     FORWARD_RECEIPT_SCHEMA,
 };
-use crate::native_worker::{
-    model::{NativeEvent, NativeManifest},
-    store::{create_invocation, EventLog},
-};
 use crate::process::sandbox_probe::require_directory_owners;
+use crate::test_native_seed::seed_invocation;
 use crate::test_private_dirs::create_dirs;
-use sha2::{Digest, Sha256};
 use std::fs;
-
-fn seed(work: &Path, stage: &str, started: bool) {
-    let manifest = NativeManifest {
-        v: 1,
-        stage_id: stage.into(),
-        unit_id: "unit-1".into(),
-        invocation_id: "inv-0123456789abcdef0123456789abcdef".into(),
-        owner_session_id: "session-1".into(),
-        workspace_root: work.to_path_buf(),
-        brief_path: work.join("brief.md"),
-        brief_sha256: hex::encode(Sha256::digest(b"brief")),
-        model: "gpt-6.1-terra".into(),
-        effort: "xhigh".into(),
-        deadline_secs: 1500,
-        created_at: chrono::Utc::now(),
-    };
-    let dir = create_invocation(work, &manifest, b"brief").unwrap();
-    if started {
-        EventLog::open(&dir)
-            .unwrap()
-            .append(NativeEvent::ThreadStarted {
-                thread_id: "thread-n".into(),
-            })
-            .unwrap();
-    }
-}
 
 fn unit() -> NativeUnit {
     NativeUnit {
@@ -59,7 +29,7 @@ fn setup(started: bool) -> (Fixture, PathBuf) {
         "{}\n",
     )
     .unwrap();
-    seed(&fx.work_dir, STAGE, started);
+    seed_invocation(&fx.work_dir, STAGE, started);
     (fx, root)
 }
 
@@ -139,7 +109,7 @@ fn a_macos_workers_rollout_is_found_once_its_private_root_is_reclaimed() {
     use crate::native_worker::boundary::{private_root, Quiescence};
     let fx = Fixture::new().unwrap();
     save_session(&fx.session, &fx.work_dir).unwrap();
-    seed(&fx.work_dir, STAGE, true);
+    seed_invocation(&fx.work_dir, STAGE, true);
     let base = fx.workspace.canonicalize().unwrap();
     let cache = base.join("cache");
     create_dirs(&cache).unwrap();

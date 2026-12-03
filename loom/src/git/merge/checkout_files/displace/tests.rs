@@ -1,5 +1,6 @@
 use super::*;
 use crate::git::merge::test_support::{init_repo, rev, stage_branch};
+use crate::test_support::write_executable;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
 /// `loom/s1` adds `u.txt` and `d/v.txt`; the checkout on `main` holds the
@@ -208,8 +209,7 @@ fn exec_bit_survives_a_round_trip() {
     let root = repo.path();
     stage_branch(root, "s1", &[("run.sh", "#!/bin/sh\n")]);
     let script = root.join("run.sh");
-    std::fs::write(&script, "#!/bin/sh\n").unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&script, "#!/bin/sh\n");
     let tip = rev(root, "loom/s1");
 
     let displaced = displace_files(root, "s1", &tip, &["run.sh".to_string()]).unwrap();

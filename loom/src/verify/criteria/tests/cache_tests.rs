@@ -9,6 +9,7 @@ use tempfile::TempDir;
 
 use crate::models::stage::CommandConfinement;
 use crate::test_git::{git, TestRepo};
+use crate::test_support::write_executable;
 use crate::verify::criteria::cache::is_cacheable;
 use crate::verify::criteria::cache_fingerprint::{
     capture, capture_with_budget, ExecutionIdentity, InputFingerprint,
@@ -96,8 +97,7 @@ fn executable_content_change_invalidates_execution_identity() {
     let repo = init_repo();
     let tools = TempDir::new().unwrap();
     let executable = tools.path().join("tool");
-    std::fs::write(&executable, "#!/bin/sh\nprintf a\n").unwrap();
-    make_executable(&executable);
+    write_executable(&executable, "#!/bin/sh\nprintf a\n");
     let spec = CommandSpec::program(executable.to_string_lossy(), std::iter::empty::<&str>());
     let prepared = prepare_confined(
         &spec,
@@ -116,17 +116,6 @@ fn executable_content_change_invalidates_execution_identity() {
 
     assert_ne!(before, after);
 }
-
-#[cfg(unix)]
-fn make_executable(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let mut permissions = path.metadata().unwrap().permissions();
-    permissions.set_mode(0o700);
-    std::fs::set_permissions(path, permissions).unwrap();
-}
-
-#[cfg(not(unix))]
-fn make_executable(_path: &Path) {}
 
 #[test]
 fn hash_budget_exhaustion_is_ineligible() {

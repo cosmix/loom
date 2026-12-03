@@ -1,7 +1,6 @@
 use super::*;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 
 use crate::plan_server::context::BindInfo;
 use crate::plan_server::prereq::ReadOnly;
@@ -53,8 +52,7 @@ impl Repo {
 
     fn hook(&self, name: &str, script: &str) {
         let path = self.0.path().join("hooks").join(name);
-        fs::write(&path, script).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_support::write_executable(&path, script);
     }
 
     fn commit(&self, paths: &[&str], message: &str) -> Result<i32> {

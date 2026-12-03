@@ -12,6 +12,8 @@ use crate::verify::criteria::{
 const CHILD_ENV: &str = "LOOM_ESCAPEES_TEST_COPY";
 /// Longest a copy of the test binary may run.
 const COPY_DEADLINE: Duration = Duration::from_secs(60);
+/// The shell text `escape_group_exec` runs in a process group of its own.
+const EXEC_ENV: &str = "LOOM_ESCAPEES_EXEC";
 
 fn entry(pid: u32, ppid: u32, pgid: u32, sid: u32) -> ProcessEntry {
     ProcessEntry {
@@ -87,16 +89,39 @@ fn in_my_session_only_the_criterions_branches_and_later_orphans_are_found() {
     assert_eq!(pids(members(&unled, timed, 10, &start)), [21]);
 }
 
+/// The helper process of `escaping_criterion` and `leave_an_orphan`: it leads a
+/// new process group of its session and becomes `sh -c` of `EXEC_ENV`. Run as
+/// an ordinary test, with that variable unset, it does nothing.
+#[test]
+fn escape_group_exec() {
+    use std::os::unix::process::CommandExt;
+    let Some(script) = std::env::var_os(EXEC_ENV) else {
+        return;
+    };
+    let current = nix::unistd::Pid::from_raw(0);
+    nix::unistd::setpgid(current, current)
+        .unwrap_or_else(|error| panic!("lead a new process group: {error}"));
+    let error = Command::new("sh").arg("-c").arg(script).exec();
+    panic!("exec sh: {error}");
+}
+
+/// The shell text that runs `sh -c <script>` as the leader of a new process
+/// group, through `escape_group_exec` in this test binary.
+fn in_new_group(script: &str) -> String {
+    format!(
+        "{EXEC_ENV}={} {} --exact verify::criteria::escapees::tests::escape_group_exec --nocapture",
+        shell_escape::escape(script.into()),
+        shell_escape::escape(std::env::current_exe().unwrap().to_string_lossy())
+    )
+}
+
 /// A criterion that leaves a child in a group of its own, and an orphan in a
 /// group whose leader exited, each writing its pid into `dir`, then waits.
 fn escaping_criterion(dir: &Path) -> CommandSpec {
     let dir = shell_escape::escape(dir.to_string_lossy());
-    CommandSpec::shell(format!(
-        "cd {dir}; \
-         perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'echo $$ > child.pid; exec sleep 30' & \
-         perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '(sleep 30 & echo $! > orphan.pid)'; \
-         sleep 30"
-    ))
+    let first = in_new_group("echo $$ > child.pid; exec sleep 30");
+    let second = in_new_group("(sleep 30 & echo $! > orphan.pid)");
+    CommandSpec::shell(format!("cd {dir}; {first} & {second}; sleep 30"))
 }
 
 /// The processes a copy of the test binary started, by the pids they wrote
@@ -318,7 +343,10 @@ fn run_as_host_child(dir: &Path) {
 fn leave_an_orphan(dir: &Path) {
     let status = Command::new("sh")
         .arg("-c")
-        .arg("perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'echo $$ > earlier.pid; exec sleep 30' &")
+        .arg(format!(
+            "{} &",
+            in_new_group("echo $$ > earlier.pid; exec sleep 30")
+        ))
         .current_dir(dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

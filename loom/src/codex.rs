@@ -335,8 +335,12 @@ const CODEX_CLI_MISSING: &str = "codex CLI not found in PATH or common install l
 
 #[path = "codex_backend.rs"]
 mod backend;
+pub mod limits;
 pub use backend::{codex_lane, configured_backend, CodexBackend, CodexLane};
 
 #[cfg(test)]
 #[path = "codex_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod limits_contract_tests;

@@ -1,10 +1,10 @@
 use super::*;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use tempfile::TempDir;
 
 use crate::git::signing::tests::{fake_signer, git_in};
 use crate::test_git::TestRepo;
+use crate::test_support::write_executable;
 
 #[path = "tests_guarded.rs"]
 mod guarded;
@@ -365,8 +365,7 @@ fn planted_hooks_never_run() {
         let hook = hooks.join(name);
         let marker = markers.path().join(name);
         let body = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
-        fs::write(&hook, body).unwrap();
-        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        write_executable(&hook, &body);
     }
     git_in(root, &["config", "core.hooksPath", hooks.to_str().unwrap()]);
     stage(root, "a.txt", "a\n");

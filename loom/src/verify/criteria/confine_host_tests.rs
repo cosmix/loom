@@ -355,11 +355,31 @@ fn temporary_directories_are_private_and_writable() {
     }
 }
 
+/// Set for the copy of the test binary that runs `loopback_probe_child`.
+#[cfg(target_os = "linux")]
+const LOOPBACK_PROBE_ENV: &str = "LOOM_LOOPBACK_PROBE";
+
+/// The probe `a_confined_command_binds_and_connects_on_its_own_loopback` runs
+/// confined: listen on loopback and connect to it. Run as an ordinary test,
+/// with `LOOPBACK_PROBE_ENV` unset, it does nothing.
+#[cfg(target_os = "linux")]
+#[test]
+fn loopback_probe_child() {
+    if std::env::var_os(LOOPBACK_PROBE_ENV).is_none() {
+        return;
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+    let address = listener.local_addr().expect("listener address");
+    std::net::TcpStream::connect(address).expect("connect");
+    println!("LOOPBACK_OK");
+}
+
 /// Bubblewrap's private network namespace has its own loopback: a confined
 /// command listens on `127.0.0.1` and connects to itself. Seatbelt grants that
 /// only to a stage that sets `allow_local_binding`
-/// (`confine_seatbelt_loopback_tests.rs`). Skips where the boundary has no
-/// `perl`.
+/// (`confine_seatbelt_loopback_tests.rs`). The command is a copy of this test
+/// binary in the working directory, because a confined command's read roots do
+/// not include the build directory.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_confined_command_binds_and_connects_on_its_own_loopback() {
@@ -367,11 +387,12 @@ fn a_confined_command_binds_and_connects_on_its_own_loopback() {
         return;
     }
     let cwd = tempfile::tempdir().unwrap();
-    let line = "command -v perl >/dev/null || { echo NO_PERL; exit 0; }; \
-        perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(LocalAddr => \
-        \"127.0.0.1\", LocalPort => 0, Proto => \"tcp\", Listen => 1) or die \"listen\\n\"; \
-        IO::Socket::INET->new(PeerAddr => \"127.0.0.1\", PeerPort => $s->sockport, \
-        Proto => \"tcp\") or die \"connect\\n\"; print \"LOOPBACK_OK\\n\"'";
+    let copy = cwd.path().join("loopback-probe");
+    std::fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    let line = format!(
+        "{LOOPBACK_PROBE_ENV}=1 ./loopback-probe --exact \
+         verify::criteria::confine::host::tests::loopback_probe_child --nocapture"
+    );
     let result = run_spec_with_timeout(
         &CommandSpec::shell(line),
         Some(cwd.path()),
@@ -379,10 +400,6 @@ fn a_confined_command_binds_and_connects_on_its_own_loopback() {
         CommandConfinement::Confined,
     )
     .unwrap();
-    if result.stdout.contains("NO_PERL") {
-        eprintln!("SKIP a_confined_command_binds_and_connects_on_its_own_loopback: no perl");
-        return;
-    }
     assert!(
         result.success && result.stdout.contains("LOOPBACK_OK"),
         "the confined loopback listener takes a connect: {result:?}"

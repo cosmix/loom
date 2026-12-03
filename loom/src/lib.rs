@@ -67,6 +67,13 @@ pub(crate) mod test_private_dirs;
 #[cfg(test)]
 pub(crate) mod test_stand_in;
 
+#[cfg(test)]
+pub(crate) mod test_support;
+
+#[cfg(test)]
+#[path = "native_worker/testkit/seed.rs"]
+pub(crate) mod test_native_seed;
+
 /// ASCII art logo for loom CLI
 pub const LOGO: &str = "   ╷
    │  ┌─┐┌─┐┌┬┐

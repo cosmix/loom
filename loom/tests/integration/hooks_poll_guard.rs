@@ -20,14 +20,13 @@
 //! regression in `hooks_poll_guard_gate.rs` (see each file's module docs) - all split out purely
 //! for size, sharing this file's harness via `use super::*`.
 
-use super::helpers::clear_relay_env;
+use super::helpers::{clear_relay_env, test_support::write_executable};
 use loom::fs::permissions::constants::{
     HOOK_COMMON, HOOK_READ_DISCIPLINE, HOOK_READ_GUARD, HOOK_READ_LEDGER,
 };
 use loom::process::sandbox_probe::{process_tree_visible, skip_unless};
 use serde_json::{json, Value};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
@@ -38,11 +37,6 @@ struct HookOutput {
     stderr: String,
 }
 
-fn write_exec(path: &Path, content: &str) {
-    fs::write(path, content).expect("write file");
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
-}
-
 /// A temp directory holding a shim that runs the poll-guard, and its path.
 fn setup_hook() -> (TempDir, PathBuf) {
     let temp = TempDir::new().expect("create temp dir");
@@ -51,35 +45,35 @@ fn setup_hook() -> (TempDir, PathBuf) {
 }
 
 fn install_parser_dependencies(root: &Path) {
-    write_exec(
+    write_executable(
         &root.join("_parser.sh"),
         loom::fs::permissions::constants::HOOK_PARSER,
     );
-    write_exec(
+    write_executable(
         &root.join("_parser_expand.sh"),
         loom::fs::permissions::constants::HOOK_PARSER_EXPAND,
     );
-    write_exec(
+    write_executable(
         &root.join("_parser_scan.sh"),
         loom::fs::permissions::constants::HOOK_PARSER_SCAN,
     );
-    write_exec(
+    write_executable(
         &root.join("_identity.sh"),
         loom::fs::permissions::constants::HOOK_IDENTITY,
     );
-    write_exec(
+    write_executable(
         &root.join("_stage_lookup.sh"),
         loom::fs::permissions::constants::HOOK_STAGE_LOOKUP,
     );
-    write_exec(
+    write_executable(
         &root.join("_containment.sh"),
         loom::fs::permissions::constants::HOOK_CONTAINMENT,
     );
-    write_exec(
+    write_executable(
         &root.join("_heartbeat.sh"),
         loom::fs::permissions::constants::HOOK_HEARTBEAT,
     );
-    write_exec(
+    write_executable(
         &root.join("_spawn_policy.sh"),
         loom::fs::permissions::constants::HOOK_SPAWN_POLICY,
     );
@@ -89,19 +83,19 @@ fn install_parser_dependencies(root: &Path) {
 /// poll-guard shim, for the tests proving both hooks share the same read ledger.
 fn setup_both_hooks() -> (TempDir, PathBuf, PathBuf) {
     let (temp, poll_hook) = setup_hook();
-    write_exec(
+    write_executable(
         &temp.path().join("_bounded.sh"),
         loom::fs::permissions::constants::HOOK_BOUNDED,
     );
-    write_exec(&temp.path().join("_common.sh"), HOOK_COMMON);
+    write_executable(&temp.path().join("_common.sh"), HOOK_COMMON);
     install_parser_dependencies(temp.path());
-    write_exec(
+    write_executable(
         &temp.path().join("_read_discipline.sh"),
         HOOK_READ_DISCIPLINE,
     );
-    write_exec(&temp.path().join("_read_ledger.sh"), HOOK_READ_LEDGER);
+    write_executable(&temp.path().join("_read_ledger.sh"), HOOK_READ_LEDGER);
     let read_hook = temp.path().join("read-guard.sh");
-    write_exec(&read_hook, HOOK_READ_GUARD);
+    write_executable(&read_hook, HOOK_READ_GUARD);
     (temp, poll_hook, read_hook)
 }
 
@@ -120,7 +114,7 @@ fn covered_stub_dir(root: &Path) -> PathBuf {
     fs::create_dir_all(&dir).expect("create stub dir");
     let body = "-> Outline: stub\n\tL14-L14\tconstant\tPOLL_INTERVAL\tconst POLL_INTERVAL: ...\n\tL40-L61\tfunction\tgather\tfn gather(\ncoverage: full";
     let script = format!("#!/usr/bin/env bash\ncat <<'EOF'\n{body}\nEOF\n");
-    write_exec(&dir.join("loom"), &script);
+    write_executable(&dir.join("loom"), &script);
     dir
 }
 

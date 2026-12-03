@@ -9,6 +9,7 @@ use super::{
     push_codex_intro, push_codex_scope_bullet, push_codex_verification_bullet,
     push_watch_exit_meanings,
 };
+use crate::codex::limits::UNIT_DEADLINE_MS;
 use crate::codex::{
     CODEX_IMPLEMENTER_EFFORT, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_SOL,
     CODEX_IMPLEMENTER_MODEL_TERRA,
@@ -109,13 +110,14 @@ fn push_sizing_bullets(content: &mut String) {
             "  span several files; two units never write one file. Size per file-sized change at high effort:\n",
             "  {SOL} takes about 3 minutes and 50,000 tokens of context; {TERRA} about 1 minute and\n",
             "  20,000 tokens. Each unit starts near 23,000 tokens. Budget twice the time at xhigh. Keep peak context\n",
-            "  at most about 250,000 tokens and finish well inside the 1500000 ms deadline: about 4 to 6\n",
+            "  at most about 250,000 tokens and finish well inside the {UNIT_DEADLINE_MS} ms deadline: about 4 to 6\n",
             "  file-sized changes on sol, about 12 on terra. At the deadline the host cancels the worker and it ends\n",
             "  timed out: the unit was too large. A timed-out unit is NEVER restarted as is: re-split against its\n",
             "  partial tree, giving each part its own unit id. A retry of the same logical unit keeps the SAME unit id.\n",
         ),
         SOL = CODEX_IMPLEMENTER_MODEL_SOL,
         TERRA = CODEX_IMPLEMENTER_MODEL_TERRA,
+        UNIT_DEADLINE_MS = UNIT_DEADLINE_MS,
     ));
     content.push_str(concat!(
         "- Fill only cohesive units: every turn re-reads the whole context, so cost grows with its length squared.\n",
@@ -153,19 +155,17 @@ fn push_brief_and_blast_bullets(content: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::super::format_codex_implementers_section;
+    use crate::codex::limits::{UNIT_DEADLINE_MS, WRAPPER_WAIT_MS};
     use crate::codex::{
         CodexLane, CODEX_FORWARD_SENTINEL, CODEX_IMPLEMENTER_MODEL_LUNA,
         CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA,
     };
     use crate::models::stage::{Implementer, Implementers};
     use crate::native_worker::ids::{MAX_ACTIVE_PER_STAGE, NATIVE_DEADLINE_SECS};
+    use crate::orchestrator::signals::test_prose::collapse_whitespace;
 
     fn native_text(implementers: &Implementers) -> String {
         format_codex_implementers_section(implementers, &CodexLane::Native)
-    }
-
-    fn collapsed(text: &str) -> String {
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
     fn codex_only() -> Implementers {
@@ -174,7 +174,8 @@ mod tests {
 
     #[test]
     fn native_text_names_every_command() {
-        let text = collapsed(&native_text(&codex_only()));
+        let text = collapse_whitespace(&native_text(&codex_only()));
+        let deadline = format!("{UNIT_DEADLINE_MS} ms deadline");
         for needle in [
             "loom subagents start --provider codex",
             "loom subagents watch --worker codex:<unit-id>",
@@ -186,7 +187,7 @@ mod tests {
             "loom request status <id> --wait 90",
             "admitted as",
             "at most 6 running workers",
-            "1500000 ms deadline",
+            deadline.as_str(),
             "git status --short",
             ".loom/work/",
             "SAME unit id",
@@ -201,12 +202,13 @@ mod tests {
 
     #[test]
     fn native_text_has_no_forwarder_spawn() {
-        let text = collapsed(&native_text(&codex_only()));
+        let text = collapse_whitespace(&native_text(&codex_only()));
+        let wrapper_wait = WRAPPER_WAIT_MS.to_string();
         for forbidden in [
             "subagent_type",
             "codex-forward.sh",
             CODEX_FORWARD_SENTINEL,
-            "1560000",
+            wrapper_wait.as_str(),
             "--resume-last",
             "--write --unit-id",
         ] {

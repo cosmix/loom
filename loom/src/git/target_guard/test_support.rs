@@ -2,12 +2,12 @@
 //! scratch repositories on the shared git fixtures, the stand-in hook
 //! that turns attestation on, and a recorded target held by an operator move.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::{attestation_mode, check, AttestationMode, GuardState, HOOK_MARKER};
 use crate::test_git::TestRepo;
+use crate::test_support::write_executable;
 
 pub(crate) use crate::test_git::git;
 
@@ -55,8 +55,7 @@ pub(crate) fn repo() -> Repo {
 pub(crate) fn activate(root: &Path) {
     let hook = root.join(".git/hooks/reference-transaction");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    std::fs::write(&hook, format!("#!/bin/sh\n# {HOOK_MARKER}\nexit 0\n")).unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable(&hook, &format!("#!/bin/sh\n# {HOOK_MARKER}\nexit 0\n"));
     assert_eq!(
         attestation_mode(root, &root.join(".loom/work")),
         AttestationMode::Active,

@@ -1,24 +1,8 @@
 //! Tests for excluding synthetic requests from report totals.
 
+use super::super::test_request::request;
 use super::*;
-use crate::commands::usage::transcript::{Entry, Request, Scope};
-use crate::provider_data::claude::ClaudeUsage;
-
-fn request(model: &str, resident_input: u64) -> Request {
-    Request {
-        message_id: None,
-        timestamp: chrono::Utc::now(),
-        model: model.to_owned(),
-        usage: ClaudeUsage {
-            input: resident_input,
-            ..ClaudeUsage::default()
-        },
-        tool_uses: Vec::new(),
-        thinking_chars: 0,
-        text_chars: 0,
-        normalization: Default::default(),
-    }
-}
+use crate::commands::usage::transcript::{Entry, Scope};
 
 #[test]
 fn totals_excludes_synthetic_requests_from_the_report_count() {

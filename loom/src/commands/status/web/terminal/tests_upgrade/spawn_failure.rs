@@ -3,7 +3,6 @@
 //! close code, not hand the socket to the bridge or close with another code.
 
 use std::io::ErrorKind;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -36,13 +35,10 @@ const STAGE_ID: &str = "missing";
 /// program to; the process `PATH` stays untouched.
 fn self_removing_tmux(dir: &Path) -> PathBuf {
     let tmux = dir.join("tmux");
-    std::fs::write(
+    crate::test_support::write_executable(
         &tmux,
         "#!/bin/sh\nPATH=/usr/bin:/bin rm -- \"$0\"\nexit 0\n",
-    )
-    .expect("write the tmux stand-in");
-    std::fs::set_permissions(&tmux, std::fs::Permissions::from_mode(0o755))
-        .expect("make the tmux stand-in executable");
+    );
     tmux
 }
 

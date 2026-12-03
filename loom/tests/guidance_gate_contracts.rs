@@ -1,22 +1,21 @@
 //! Contract for stage guidance-and-gate-output: `loom-hooks/post-tool-use.sh`
 //! warns a stage's main session once, on stdout as PostToolUse JSON, when its
 //! own Edit/Write calls inside the worktree pass the small-change limit, and
-//! never again in that session, even after the ledger trims its warned row.
+//! never again in that session, even with its warned row at the ledger cap.
 //! Subagent edits and files outside the worktree never count.
 //!
 //! Requires `bash`, `rg` and `jq` on PATH.
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-/// Rows past `_LOOM_LEDGER_MAX_ROWS` (300) in `loom-hooks/_read_ledger.sh`.
-const EDITS_PAST_LEDGER_CAP: usize = 305;
+#[path = "test_support/mod.rs"]
+mod test_support;
 
 struct Fixture {
     _dir: TempDir,
@@ -41,8 +40,7 @@ impl Fixture {
             fs::create_dir_all(root.join(sub)).expect("create fixture dir");
         }
         let stub = root.join("bin/loom");
-        fs::write(&stub, "#!/bin/sh\nexit 0\n").expect("write loom stub");
-        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).expect("chmod loom stub");
+        test_support::write_executable(&stub, "#!/bin/sh\nexit 0\n");
         let wt = root.join("wt");
         Self {
             _dir: dir,
@@ -167,7 +165,7 @@ fn advisory(run: &HookRun, what: &str) -> String {
 }
 
 /// s-main: two 3-line edits stay under the limit, a third file trips it, and
-/// every later edit, including those past the ledger's row cap, stays silent.
+/// every later edit, including those at the ledger's row cap, stays silent.
 fn scenario_main(fx: &Fixture) {
     let s = "s-main";
     assert_silent(&fx.run(s, &fx.main_edit(&fx.src("a.rs"), 3)), "s-main a.rs");
@@ -182,11 +180,28 @@ fn scenario_main(fx: &Fixture) {
 }
 
 fn repeated_edits_stay_silent(fx: &Fixture, session: &str) {
+    let ledger = fx
+        .root
+        .join("work/hooks/mainedits")
+        .join(session)
+        .join("main.tsv");
+    let timestamp = "2026-01-01T00:00:00.000Z";
+    let edit = format!("edit\t{}\t1\t{timestamp}\n", fx.src("a.rs").display());
+    // At the 300-row cap, another append would trim the leading warning.
+    let seed = format!("warned\t{timestamp}\n{}", edit.repeat(299));
+    fs::write(&ledger, seed).expect("seed main edit ledger at its row cap");
+    let before = fs::read(&ledger).expect("read seeded main edit ledger");
+
     let payload = fx.main_edit(&fx.src("e.rs"), 1);
-    for i in 1..=EDITS_PAST_LEDGER_CAP {
-        let run = fx.run(session, &payload);
-        assert_silent(&run, &format!("{session} e.rs edit {i} after the warning"));
-    }
+    let run = fx.run(session, &payload);
+    assert_silent(&run, &format!("{session} e.rs edit 1 after the warning"));
+    assert_eq!(
+        fs::read(&ledger).expect("read main edit ledger after the hook"),
+        before,
+        "the warned session must leave the ledger unchanged"
+    );
+    let run = fx.run(session, &payload);
+    assert_silent(&run, &format!("{session} e.rs edit 2 after the warning"));
 }
 
 #[test]

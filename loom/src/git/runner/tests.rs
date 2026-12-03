@@ -1,6 +1,7 @@
 use super::*;
 use crate::process::sandbox_probe::skip_without_group_signals;
 use crate::test_git::{commit_file, git, TestRepo};
+use crate::test_support::write_executable;
 
 #[test]
 fn git_deadlines_are_operation_specific() {
@@ -116,8 +117,6 @@ const HOOK_NAMES: [&str; 5] = [
 /// to merge or check out, and leaves `main` checked out.
 #[cfg(unix)]
 fn repo_with_marker_hooks() -> (TestRepo, std::path::PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
-
     let repo = TestRepo::builder()
         .seed("seed.txt", "seed", "seed")
         .create();
@@ -139,14 +138,10 @@ fn repo_with_marker_hooks() -> (TestRepo, std::path::PathBuf) {
     for hook in HOOK_NAMES {
         let script_path = hooks_dir.join(hook);
         let marker_path = markers_dir.join(hook);
-        std::fs::write(
+        write_executable(
             &script_path,
-            format!("#!/bin/sh\ntouch \"{}\"\n", marker_path.display()),
-        )
-        .unwrap();
-        let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&script_path, perms).unwrap();
+            &format!("#!/bin/sh\ntouch \"{}\"\n", marker_path.display()),
+        );
     }
     git(
         &root,

@@ -1,24 +1,7 @@
 //! Tests for excluding synthetic requests from rewrite pairing.
 
+use super::super::test_request::request;
 use super::*;
-use crate::commands::usage::transcript::Request;
-use crate::provider_data::claude::ClaudeUsage;
-
-fn request(model: &str, resident_input: u64) -> Request {
-    Request {
-        message_id: None,
-        timestamp: chrono::Utc::now(),
-        model: model.to_owned(),
-        usage: ClaudeUsage {
-            input: resident_input,
-            ..ClaudeUsage::default()
-        },
-        tool_uses: Vec::new(),
-        thinking_chars: 0,
-        text_chars: 0,
-        normalization: Default::default(),
-    }
-}
 
 /// A synthetic row following a large-residency request must not be counted
 /// as a rewrite: no model row, and no inflated totals.

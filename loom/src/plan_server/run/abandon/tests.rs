@@ -8,7 +8,6 @@ mod route;
 
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serial_test::serial;
@@ -52,8 +51,7 @@ impl Repo {
         fs::create_dir_all(&root).unwrap();
         fs::create_dir_all(&fake).unwrap();
         fs::write(fake.join("root"), root.display().to_string()).unwrap();
-        fs::write(fake.join("loom"), FAKE_LOOM).unwrap();
-        fs::set_permissions(fake.join("loom"), fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_support::write_executable(&fake.join("loom"), FAKE_LOOM);
         let repo = Repo { temp, root, fake };
         TestRepo::builder()
             .identity("Abandon Tests", "abandon@example.invalid")

@@ -12,15 +12,11 @@ use tempfile::TempDir;
 
 use super::cache::{
     generate_integration_verify_stable_prefix, generate_knowledge_distill_stable_prefix,
-    generate_knowledge_stable_prefix, generate_stable_prefix, KNOWLEDGE_CONSUMPTION_CONTRACT,
+    generate_stable_prefix, KNOWLEDGE_CONSUMPTION_CONTRACT,
 };
 use super::generate::generate_signal_with_metrics;
+use super::test_prose::{stable_prefix_generators, CLAUDE_MD_TEMPLATE};
 use super::tests::{create_test_session, create_test_stage, create_test_worktree};
-
-const CLAUDE_MD_TEMPLATE: &str = include_str!("../../../../CLAUDE.md.template");
-
-/// A stable-prefix generator, named for its failure message.
-type PrefixGenerator = fn() -> String;
 
 /// The "settled stage" completion doctrine (`is the LAST act of your
 /// session` / `post-completion work is LOST WORK`) must reach every stable
@@ -28,23 +24,7 @@ type PrefixGenerator = fn() -> String;
 /// pin - a fourth generator added later gets no coverage from those two.
 #[test]
 fn settled_completion_doctrine_present_in_all_stable_prefixes() {
-    let generators: [(&str, PrefixGenerator); 4] = [
-        ("generate_stable_prefix", generate_stable_prefix),
-        (
-            "generate_integration_verify_stable_prefix",
-            generate_integration_verify_stable_prefix,
-        ),
-        (
-            "generate_knowledge_distill_stable_prefix",
-            generate_knowledge_distill_stable_prefix,
-        ),
-        (
-            "generate_knowledge_stable_prefix",
-            generate_knowledge_stable_prefix,
-        ),
-    ];
-
-    for (name, generator) in generators {
+    for (name, generator) in stable_prefix_generators() {
         let prefix = generator();
         assert!(
             prefix.contains("is the LAST act of your session"),
@@ -159,8 +139,6 @@ fn integration_verify_prefix_retains_required_quality_and_isolation_guards() {
         "warnings even when tests pass",
         "is a BLOCKER, not a workaround",
         "failed criteria are re-checked with `--criterion` after those fixes",
-        "CONTEXT CEILING - HOOK-REPORTED ONLY",
-        "SUBAGENT CEILING REACHED",
         "Build/test/sandbox",
         "Knowledge Brief",
         "Binding rules: ~/.claude/CLAUDE.md",

@@ -11,6 +11,8 @@ pub mod polling;
 pub mod reads;
 pub mod rewrites;
 pub mod skills;
+#[cfg(test)]
+mod test_request;
 pub mod tools;
 pub mod totals;
 pub mod windows;

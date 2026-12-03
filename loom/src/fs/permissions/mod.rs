@@ -43,6 +43,8 @@ pub use settings::{
     ensure_loom_permissions_to, scrub_main_repo_settings_identity, scrub_session_identity_env,
     scrub_stale_work_dir_env, settings_json_has_hooks, SESSION_IDENTITY_ENV_KEYS,
 };
+#[cfg(test)]
+pub(crate) use sync::extract_permissions;
 pub use sync::fold_back_approvals;
 pub use trust::{trust_project, trust_worktree, untrust_worktree};
 

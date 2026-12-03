@@ -7,12 +7,11 @@
 #[allow(dead_code)]
 mod helpers;
 
-use helpers::{clear_relay_env, run_hook_process};
+use helpers::{clear_relay_env, run_hook_process, test_support::write_executable};
 use loom::fs::permissions::constants as hooks;
 use loom::process::sandbox_probe::skip_without_process_tree;
 use serde_json::{json, Value};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
@@ -52,14 +51,9 @@ fn install_guard(dir: &Path) -> PathBuf {
         ("_subagent-preamble.txt", hooks::HOOK_SUBAGENT_PREAMBLE),
         ("spawn-guard.sh", hooks::HOOK_SPAWN_GUARD),
     ] {
-        executable(&dir.join(name), content);
+        write_executable(&dir.join(name), content);
     }
     dir.join("spawn-guard.sh")
-}
-
-fn executable(path: &Path, content: &str) {
-    fs::write(path, content).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
 }
 
 fn worker_brief() -> String {
@@ -80,7 +74,7 @@ fn run_guard(dir: &Path, payload: &Value, worker: &str, reviewer: &str) -> Outpu
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).expect("create stub bin");
     let stub = bin.join("loom");
-    executable(&stub, STUB);
+    write_executable(&stub, STUB);
     let mut cmd = Command::new("bash");
     clear_relay_env(&mut cmd)
         .arg(&guard)

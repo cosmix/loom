@@ -5,7 +5,6 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -24,7 +23,7 @@ use loom::verify::contracts::store::{
 };
 use tempfile::TempDir;
 
-use crate::helpers::test_support::git_repo::TestRepo;
+use crate::helpers::test_support::{git_repo::TestRepo, write_executable};
 use crate::hv_support;
 
 pub const STAGE: &str = "stage-a";
@@ -280,13 +279,6 @@ pub fn temp_dir_no_claude() -> TempDir {
         .unwrap()
 }
 
-fn write_exec(path: &Path, content: &str) {
-    fs::write(path, content).unwrap();
-    let mut perms = fs::metadata(path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(path, perms).unwrap();
-}
-
 /// Write into `dir` the shim that runs the guard; returns the hook.
 pub fn install_guard(dir: &Path) -> PathBuf {
     crate::helpers::write_guard_shim(dir, "subagent-verify-guard")
@@ -315,11 +307,11 @@ pub fn run_guard_as_main(
 ) -> (i32, String) {
     let mid = dir.join("claude-mid.sh");
     let outer = dir.join("claude-outer.sh");
-    write_exec(
+    write_executable(
         &mid,
         &format!("#!/usr/bin/env bash\nbash \"{}\"\n", hook.display()),
     );
-    write_exec(
+    write_executable(
         &outer,
         &format!(
             "#!/usr/bin/env bash\nexport LOOM_MAIN_AGENT_PID=$$\nbash \"{}\"\n",

@@ -74,7 +74,7 @@ fn read_main_settings(main_repo_path: &Path) -> Value {
 }
 
 /// Extract allow and deny permission arrays from settings
-fn extract_permissions(settings: &Value) -> (Vec<String>, Vec<String>) {
+pub(crate) fn extract_permissions(settings: &Value) -> (Vec<String>, Vec<String>) {
     let permissions = settings.get("permissions");
 
     let allow = permissions

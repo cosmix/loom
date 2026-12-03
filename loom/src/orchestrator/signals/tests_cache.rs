@@ -3,6 +3,7 @@
 use std::{fs, path::Path};
 use tempfile::TempDir;
 
+use crate::codex::limits::{UNIT_DEADLINE_MS, WRAPPER_WAIT_MS};
 use crate::codex::{
     CODEX_FORWARD_SENTINEL, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_TERRA,
 };
@@ -358,7 +359,7 @@ fn test_signal_codex_implementers_section_gated() {
              run; no hook covers codex's own shell commands"
         );
 
-        #[rustfmt::skip] let needles = ["1560000", "1500000", "timed_out", "6 when a bound worker is hung"];
+        #[rustfmt::skip] let needles = [WRAPPER_WAIT_MS.to_string(), UNIT_DEADLINE_MS.to_string(), "timed_out".to_string(), "6 when a bound worker is hung".to_string()];
         assert!(
             needles.iter().all(|needle| content.contains(needle)),
             "the codex block must tell the orchestrator to state an explicit Bash \

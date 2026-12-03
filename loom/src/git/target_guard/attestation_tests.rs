@@ -3,6 +3,7 @@
 use super::test_support::{activate, git, repo};
 use super::tests::{attest, commit, guard, held, record};
 use super::*;
+use crate::test_support::write_executable;
 
 fn off_reason(root: &Path, work: &Path) -> String {
     match attestation_mode(root, work) {
@@ -84,12 +85,11 @@ fn a_host_commit_that_skips_the_hook_in_a_repository_hooks_path_holds() {
 /// directory, from tracked content, or through a link.
 #[test]
 fn a_hook_loom_may_not_install_at_turns_attestation_off() {
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::symlink;
     let install = |dir: &Path| {
         std::fs::create_dir_all(dir).unwrap();
         let hook = dir.join("reference-transaction");
-        std::fs::write(&hook, format!("#!/bin/sh\n# {HOOK_MARKER}\nexit 0\n")).unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_executable(&hook, &format!("#!/bin/sh\n# {HOOK_MARKER}\nexit 0\n"));
     };
     let outside = tempfile::TempDir::new().unwrap();
     install(outside.path());

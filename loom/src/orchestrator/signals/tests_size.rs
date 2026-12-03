@@ -19,6 +19,7 @@ use super::cache::generate_stable_prefix;
 use super::generate::{
     extract_plan_overview, extract_plan_overview_from, generate_signal_with_metrics,
 };
+use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 
 /// `CLAUDE.md.template` is pasted into every session's context on every spawn,
 /// across every stage, in every plan. Rules 3 and 3b live in the hooks that
@@ -45,14 +46,11 @@ const STABLE_PREFIX_MAX_BYTES: usize = 8_192;
 /// The stable-prefix + semi-stable-section floor every standard-stage signal
 /// pays, independent of the stage's own assignment text.
 ///
-/// This is NOT the whole floor: `format_dynamic_section`
-/// (`format/sections/dynamic.rs`) emits its own stage-invariant prose before
-/// `## Assignment` — the "WHERE COMMANDS EXECUTE" box
-/// (`append_execution_path_box` in `format/section_boxes.rs`) and the Worktree
-/// Isolation ALLOWED/FORBIDDEN lists (`push_worktree_isolation`). That text
-/// lands in
-/// `metrics.dynamic_bytes` mixed with genuinely per-stage content (the
-/// assignment, dependencies, acceptance criteria, files to modify), so it
+/// Before `## Assignment`, `format_dynamic_section` emits the
+/// "WHERE COMMANDS EXECUTE" box via `append_execution_path_box` and the
+/// Worktree Isolation ALLOWED/FORBIDDEN lists via `push_worktree_isolation`.
+/// Those sections count toward `metrics.dynamic_bytes` alongside per-stage
+/// content (the assignment, dependencies, acceptance criteria, files to modify), so the prose
 /// cannot be pinned to a fixed ceiling without either splitting it out of
 /// `format_dynamic_section` first or asserting on its literal text (fragile).
 /// A future stage tightening this ratchet should do that split and add a
@@ -73,9 +71,6 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 /// the actual size (22,600 bytes), so any addition fails here. The
 /// model-allocation plan authorized the one raise to this size.
 const ORCHESTRATION_SKILL_MAX_BYTES: usize = 22_600;
-
-const CLAUDE_MD_TEMPLATE: &str = include_str!("../../../../CLAUDE.md.template");
-const ORCHESTRATION_SKILL: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

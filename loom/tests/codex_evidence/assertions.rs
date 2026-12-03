@@ -131,8 +131,15 @@ fn assert_task_args(call: &Value) -> Result<()> {
 
 fn assert_status_args(call: &Value, job_id: &str) -> Result<()> {
     let args = string_args(call)?;
+    let deadline = loom::codex::limits::UNIT_DEADLINE_MS.to_string();
     ensure!(
-        args == [job_id, "--wait", "--json", "--timeout-ms", "1500000"],
+        args == [
+            job_id,
+            "--wait",
+            "--json",
+            "--timeout-ms",
+            deadline.as_str()
+        ],
         "status call was not the one bounded exact wait: {args:?}"
     );
     Ok(())

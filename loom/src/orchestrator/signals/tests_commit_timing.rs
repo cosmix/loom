@@ -14,36 +14,14 @@ use super::super::cache::{
 };
 use super::super::generate::generate_signal_with_metrics;
 use super::super::merge::format_merge_signal_content;
+use super::super::test_prose::{stable_prefix_generators, CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 use super::{create_test_session, create_test_stage, create_test_worktree};
 
-const CLAUDE_MD_TEMPLATE: &str = include_str!("../../../../CLAUDE.md.template");
-const ORCHESTRATION_SKILL: &str = include_str!("../../../../skills/loom-orchestration/SKILL.md");
 const COMMIT_GUARD_HOOK: &str = include_str!("../../../../loom-hooks/commit-guard.sh");
-
-/// A stable-prefix generator, named for its failure message.
-type PrefixGenerator = fn() -> String;
-
-fn all_generators() -> [(&'static str, PrefixGenerator); 4] {
-    [
-        ("generate_stable_prefix", generate_stable_prefix),
-        (
-            "generate_integration_verify_stable_prefix",
-            generate_integration_verify_stable_prefix,
-        ),
-        (
-            "generate_knowledge_distill_stable_prefix",
-            generate_knowledge_distill_stable_prefix,
-        ),
-        (
-            "generate_knowledge_stable_prefix",
-            generate_knowledge_stable_prefix,
-        ),
-    ]
-}
 
 #[test]
 fn commit_timing_doctrine_present_in_all_stable_prefixes() {
-    for (name, generator) in all_generators() {
+    for (name, generator) in stable_prefix_generators() {
         let prefix = generator();
         assert!(
             prefix.contains("When to Commit (ORCHESTRATOR ONLY"),
@@ -126,7 +104,7 @@ fn retired_commit_wording_is_gone() {
         "**Commit to your worktree branch** - it will be ",
         "merged after verification"
     );
-    for (name, generator) in all_generators() {
+    for (name, generator) in stable_prefix_generators() {
         let prefix = generator();
         assert!(
             !prefix.contains(retired),
@@ -242,7 +220,7 @@ fn sandbox_section_says_whether_unix_sockets_are_allowed() {
 
 #[test]
 fn commit_command_doctrine_is_on_every_surface() {
-    let mut surfaces: Vec<(&str, String)> = all_generators()
+    let mut surfaces: Vec<(&str, String)> = stable_prefix_generators()
         .into_iter()
         .map(|(name, generator)| (name, generator()))
         .collect();
@@ -276,7 +254,7 @@ fn retired_session_commit_wording_is_gone() {
         concat!("git add <specific-files> &&", " git commit -m"),
         concat!("git add doc/loom/knowledge/ &&", " git commit"),
     ];
-    let mut surfaces: Vec<(&str, String)> = all_generators()
+    let mut surfaces: Vec<(&str, String)> = stable_prefix_generators()
         .into_iter()
         .map(|(name, generator)| (name, generator()))
         .collect();

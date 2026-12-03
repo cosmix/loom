@@ -1,7 +1,6 @@
 use super::*;
 use crate::process::sandbox_probe::skip_without_group_signals;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Barrier;
 
 use crate::plan_server::authoring::Take;
@@ -41,14 +40,12 @@ fn context() -> (TempDir, Arc<PlanContext>) {
 
 fn fake(root: &Path, body: &str) -> std::path::PathBuf {
     let path = root.join("fake-loom");
-    fs::write(
+    crate::test_support::write_executable(
         &path,
-        format!(
+        &format!(
             "#!/bin/sh\nprintf '%s\\n' \"$$\" >> starts\nprintf '%s\\n' \"$*\" > args\n{body}\n"
         ),
-    )
-    .unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     path
 }
 

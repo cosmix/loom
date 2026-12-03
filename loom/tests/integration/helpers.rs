@@ -80,6 +80,30 @@ pub fn delete_branch(branch: &str, repo_root: &Path) {
     git_checked(repo_root, &["branch", "-D", branch]);
 }
 
+/// A minimal valid plan (standard stage with acceptance, no artifacts).
+pub fn minimal_valid_plan(name: &str) -> String {
+    format!(
+        r#"# {name}
+
+<!-- loom METADATA -->
+
+```yaml
+loom:
+  version: 1
+  stages:
+    - id: stage-one
+      name: "Stage One"
+      stage_type: standard
+      working_dir: "."
+      acceptance:
+        - "true"
+```
+
+<!-- END loom METADATA -->
+"#
+    )
+}
+
 /// Path to the `loom` binary this test run built.
 const LOOM: &str = env!("CARGO_BIN_EXE_loom");
 

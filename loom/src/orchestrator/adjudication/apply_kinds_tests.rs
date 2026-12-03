@@ -5,14 +5,13 @@
 use chrono::Utc;
 use serde_json::json;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tempfile::TempDir;
 
-use super::contract_verdict_fixtures::{contract_kind, rulings_verdict};
+use super::contract_verdict_fixtures::{contract_kind, frozen_contract_fixture, rulings_verdict};
 use super::tests::{make_stage, reject_verdict, write_request, write_stage, write_verdict};
 use super::{feedback, AdjudicatorRegistry};
 use crate::fs::stage_store::load_stage;
-use crate::fs::work_dir::WorkDir;
 use crate::models::dispute::{
     Citation, ContractRulingKind, DisputeKind, DisputeVerdict, FileReplacement, FindingRuling,
     FindingSnapshot, PlanPatch,
@@ -21,12 +20,8 @@ use crate::models::integrity::{EventKind, IntegrityEvent};
 use crate::models::review::{Finding, RulingKind};
 use crate::models::stage::{Stage, StageStatus, StageType};
 use crate::utils::sha256_hex;
-use crate::verify::contracts::store::{
-    self as contract_store, FreezeRecord, FrozenContract, FrozenFile,
-};
-use crate::verify::contracts::test_support::{
-    contract, contract_worktree, red_reports, CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID,
-};
+use crate::verify::contracts::store as contract_store;
+use crate::verify::contracts::test_support::{CONTRACT_CONTENT, CONTRACT_FILE, CONTRACT_ID};
 use crate::verify::integrity;
 use crate::verify::review::store::{self, RecordedFinding, ReviewRound};
 
@@ -182,40 +177,6 @@ fn defer_from_integration_verify_is_coerced() {
     let asked = feedback::read_feedback(work, "iv").unwrap().unwrap();
     assert!(asked.contains("integration-verify never defers"), "{asked}");
     assert_eq!(load_stage("iv", work).unwrap().tally.evidence_rounds, 1);
-}
-
-/// A repository whose stage worktree holds the contract file, a state
-/// directory beside it, and the stage under adjudication with its contract
-/// frozen at [`CONTRACT_CONTENT`].
-fn frozen_contract_fixture() -> (TempDir, PathBuf, PathBuf) {
-    let tmp = TempDir::new().unwrap();
-    let repo = tmp.path().join("repo");
-    let worktree = contract_worktree(&repo, "s1");
-    let workspace = WorkDir::new(&repo).unwrap();
-    workspace.adopt_existing().unwrap();
-    let work = workspace.root().to_path_buf();
-    let stage = Stage {
-        plan_version: 2,
-        worktree: Some("s1".to_string()),
-        contracts: vec![contract()],
-        ..make_stage("s1")
-    };
-    write_stage(&work, &stage);
-    let record = FreezeRecord {
-        version: contract_store::FREEZE_RECORD_VERSION,
-        stage_id: "s1".to_string(),
-        session_id: "contract-session".to_string(),
-        frozen_at: Utc::now(),
-        base: "main".to_string(),
-        files: vec![FrozenFile {
-            path: CONTRACT_FILE.to_string(),
-            sha256: sha256_hex(CONTRACT_CONTENT),
-        }],
-        contracts: red_reports().iter().map(FrozenContract::from).collect(),
-    };
-    let copies = [(CONTRACT_FILE.to_string(), CONTRACT_CONTENT.to_vec())];
-    contract_store::write_freeze(&work, &record, &copies).unwrap();
-    (tmp, work, worktree)
 }
 
 #[test]

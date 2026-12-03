@@ -7,9 +7,8 @@
 //! rule bullets as they stand at this plan's base.
 
 use super::cache::generate_stable_prefix;
+use super::test_prose::CLAUDE_MD_TEMPLATE;
 use crate::fs::permissions::constants::{HOOK_POST_TOOL_USE, HOOK_SESSION_START};
-
-const TEMPLATE: &str = include_str!("../../../../CLAUDE.md.template");
 
 /// Rule 14's verbose-output bullet. It is rewritten and relocated, so it may
 /// leave the template; identified by its text, never by position.
@@ -171,7 +170,7 @@ const RELOCATIONS: &[Relocation] = &[
 
 fn home_text(home: &str) -> String {
     match home {
-        TEMPLATE_HOME => TEMPLATE.to_string(),
+        TEMPLATE_HOME => CLAUDE_MD_TEMPLATE.to_string(),
         POST_TOOL_USE_HOME => HOOK_POST_TOOL_USE.to_string(),
         SESSION_START_HOME => HOOK_SESSION_START.to_string(),
         PREFIX_HOME => generate_stable_prefix(),
@@ -212,7 +211,7 @@ fn every_relocated_item_is_carried_by_its_home() {
 
 #[test]
 fn every_frozen_template_line_survives_or_is_relocated() {
-    let missing = missing_frozen_lines(TEMPLATE);
+    let missing = missing_frozen_lines(CLAUDE_MD_TEMPLATE);
     assert!(
         missing.is_empty(),
         "template lines deleted without a recorded home:\n{}",
@@ -222,7 +221,7 @@ fn every_frozen_template_line_survives_or_is_relocated() {
 
 #[test]
 fn a_deleted_frozen_heading_fails_the_manifest_check() {
-    let template = TEMPLATE.replace("### 3b. POST-COMPACTION RECOVERY", "");
+    let template = CLAUDE_MD_TEMPLATE.replace("### 3b. POST-COMPACTION RECOVERY", "");
     assert_eq!(
         missing_frozen_lines(&template),
         vec!["### 3b. POST-COMPACTION RECOVERY"]
@@ -231,7 +230,7 @@ fn a_deleted_frozen_heading_fails_the_manifest_check() {
 
 #[test]
 fn the_writing_style_heading_is_still_mandatory() {
-    let template = TEMPLATE.replace("### 19. WRITING STYLE", "");
+    let template = CLAUDE_MD_TEMPLATE.replace("### 19. WRITING STYLE", "");
     assert_eq!(
         missing_frozen_lines(&template),
         vec!["### 19. WRITING STYLE"]
@@ -240,7 +239,7 @@ fn the_writing_style_heading_is_still_mandatory() {
 
 #[test]
 fn replacing_the_rule_14_bullet_is_allowed() {
-    let template = TEMPLATE.replace(RULE_14_VERBOSE_BULLET, "- replaced");
+    let template = CLAUDE_MD_TEMPLATE.replace(RULE_14_VERBOSE_BULLET, "- replaced");
     assert!(missing_frozen_lines(&template).is_empty());
 }
 
