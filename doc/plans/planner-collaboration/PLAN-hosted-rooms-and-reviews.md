@@ -2,7 +2,7 @@
 
 Implements: section_05, section_09#claude-sessions, section_06, section_06#deferred-to-planning, section_09#commits, section_08
 
-Settled: 5f881aa8300d stub bd32747ff52e upstream 5f0c24dadf1c
+Settled: 0384448f6fd5 stub bd32747ff52e upstream 5f0c24dadf1c
 
 ## Overview
 
