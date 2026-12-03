@@ -19,7 +19,7 @@ pub struct DraftTeamView {
 mod tests {
     use super::*;
     use crate::plan_session::bridge::team::TeammateState;
-    use crate::plan_session::model::TokenCounts;
+    use crate::tokens::TokenUsage;
     use serde_json::json;
 
     #[test]
@@ -33,7 +33,7 @@ mod tests {
                 documents: vec!["doc/product/demo/section_01.md".into()],
                 current: Some("doc/product/demo/section_01.md".into()),
                 state: TeammateState::Working,
-                tokens: TokenCounts {
+                tokens: TokenUsage {
                     input: 10,
                     cache_write: 20,
                     cache_read: 30,

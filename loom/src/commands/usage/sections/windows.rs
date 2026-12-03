@@ -4,8 +4,9 @@
 //! by five or more hours of silence, not a billing-period reconstruction.
 
 use crate::commands::usage::accounting::{bucket, Accounting, Window, Windowing};
-use crate::commands::usage::transcript::{TokenUsage, Transcript};
+use crate::commands::usage::transcript::Transcript;
 use crate::commands::usage::transcript_types::SYNTHETIC_MODEL;
+use crate::provider_data::claude::ClaudeUsage;
 
 use super::fmt::{format_f64, format_u64, heading, no_data};
 
@@ -40,7 +41,7 @@ pub fn build(transcripts: &[Transcript], windowing: Windowing) -> WindowReport {
         .collect::<Vec<_>>();
     requests.sort_by_key(|request| request.timestamp);
     let windows = bucket(&requests, windowing);
-    let mut usage = TokenUsage::default();
+    let mut usage = ClaudeUsage::default();
     for request in &requests {
         usage.add(&request.usage);
     }

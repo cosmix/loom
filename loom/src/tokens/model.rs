@@ -2,6 +2,7 @@
 //! `.loom/work/tokens/flow.json`.
 
 use crate::fs::safe_read::read_bounded;
+use crate::provider_data::claude::ClaudeUsage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -30,6 +31,17 @@ pub struct TokenUsage {
     pub cache_write: u64,
     pub cache_read: u64,
     pub output: u64,
+}
+
+impl From<&ClaudeUsage> for TokenUsage {
+    fn from(usage: &ClaudeUsage) -> Self {
+        Self {
+            input: usage.input,
+            cache_write: usage.cache_creation,
+            cache_read: usage.cache_read,
+            output: usage.output,
+        }
+    }
 }
 
 impl TokenUsage {

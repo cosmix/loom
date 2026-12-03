@@ -1,14 +1,15 @@
 //! Tests for the peak-resident-context-by-scope section.
 
 use super::*;
-use crate::commands::usage::transcript::{Entry, Request, TokenUsage};
+use crate::commands::usage::transcript::{Entry, Request};
+use crate::provider_data::claude::ClaudeUsage;
 
 fn request(resident: u64) -> Request {
     Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
         model: "claude-sonnet-5".to_owned(),
-        usage: TokenUsage {
+        usage: ClaudeUsage {
             input: resident,
             ..Default::default()
         },

@@ -121,8 +121,8 @@ fn run_window(args: &UsageArgs) -> Result<TimeRange> {
 
 fn rfc3339_flag<'a>(flag: &str, value: Option<&'a str>) -> Result<&'a str> {
     let value = value.ok_or_else(|| anyhow!("{flag} is required with --run-evidence"))?;
-    chrono::DateTime::parse_from_rfc3339(value)
-        .map_err(|_| anyhow!("{flag} must be an RFC3339 instant with --run-evidence"))?;
+    crate::utils::parse_rfc3339_utc(value)
+        .ok_or_else(|| anyhow!("{flag} must be an RFC3339 instant with --run-evidence"))?;
     Ok(value)
 }
 
@@ -164,22 +164,31 @@ fn provider_tokens(
                 .iter()
                 .filter(|row| row.provider == *provider && row.provenance.is_measured())
                 .collect();
-            (!rows.is_empty()).then(|| (*provider, sum_vectors(&rows)))
+            (!rows.is_empty()).then(|| (*provider, sum_vectors(*provider, &rows)))
         })
         .collect()
 }
 
 /// A field is the sum only when every row carries it: unknown is not zero.
-fn sum_vectors(rows: &[&NormalizedEvent]) -> ProviderTokenVector {
+/// The exception is the Codex cache write, absent from a row that reports none:
+/// it counts as 0 beside a row that has it, as in that row's fresh input.
+fn sum_vectors(provider: Provider, rows: &[&NormalizedEvent]) -> ProviderTokenVector {
     let sum = |get: fn(&ProviderTokenVector) -> Option<u64>| {
         rows.iter().try_fold(0u64, |total, row| {
             get(&row.tokens).map(|value| total.saturating_add(value))
         })
     };
+    let cache_creation = match provider {
+        Provider::Claude => sum(|t| t.cache_creation_input_tokens),
+        Provider::Codex => rows
+            .iter()
+            .filter_map(|row| row.tokens.cache_creation_input_tokens)
+            .reduce(u64::saturating_add),
+    };
     ProviderTokenVector {
         input_tokens: sum(|t| t.input_tokens),
         fresh_input_tokens: sum(|t| t.fresh_input_tokens),
-        cache_creation_input_tokens: sum(|t| t.cache_creation_input_tokens),
+        cache_creation_input_tokens: cache_creation,
         cache_read_input_tokens: sum(|t| t.cache_read_input_tokens),
         cache_write_5m_input_tokens: sum(|t| t.cache_write_5m_input_tokens),
         cache_write_1h_input_tokens: sum(|t| t.cache_write_1h_input_tokens),

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use crate::commands::usage::transcript_types::SYNTHETIC_MODEL;
+use crate::provider_data::claude;
 
 /// Metrics that describe the requests represented by one subagent transcript.
 #[derive(Debug, Default)]
@@ -55,15 +56,11 @@ fn request_id(entry: &Value) -> Option<String> {
 }
 
 fn resident_tokens(entry: &Value) -> Option<u64> {
-    let usage = entry.get("message")?.get("usage")?.as_object()?;
-    let fields = [
-        "input_tokens",
-        "cache_creation_input_tokens",
-        "cache_read_input_tokens",
-    ];
-    Some(fields.into_iter().fold(0, |total, field| {
-        total.saturating_add(usage.get(field).and_then(Value::as_u64).unwrap_or(0))
-    }))
+    let usage = entry.get("message")?.get("usage")?;
+    if !usage.is_object() {
+        return None;
+    }
+    Some(claude::parse(usage).0.resident())
 }
 
 #[cfg(test)]

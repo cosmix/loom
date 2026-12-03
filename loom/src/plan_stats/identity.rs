@@ -14,6 +14,7 @@ use toml_edit::{value, Item, Table};
 use uuid::Uuid;
 
 use crate::fs::work_dir::{load_config, update_config};
+use crate::utils::parse_rfc3339_utc;
 
 const INITIALIZED_AT_KEY: &str = "stats_initialized_at";
 const SLUG_KEY: &str = "stats_source_slug";
@@ -103,16 +104,10 @@ fn valid_slug(slug: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-fn parse_at(text: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(text)
-        .ok()
-        .map(|at| at.with_timezone(&Utc))
-}
-
 /// The identity held by the `[plan]` keys `get` reads, when all three are valid.
 fn parse_identity<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Option<RunIdentity> {
     Some(RunIdentity {
-        initialized_at: get(INITIALIZED_AT_KEY).and_then(parse_at)?,
+        initialized_at: get(INITIALIZED_AT_KEY).and_then(parse_rfc3339_utc)?,
         slug: get(SLUG_KEY).filter(|slug| valid_slug(slug))?.to_string(),
         run_id: get(RUN_ID_KEY).and_then(|id| Uuid::parse_str(id).ok())?,
     })
@@ -149,7 +144,8 @@ pub(crate) fn ensure(work_dir: &Path) -> Result<RunIdentity> {
 fn fill_missing(plan: &mut Table) {
     let text = |plan: &Table, key: &str| plan.get(key).and_then(Item::as_str).map(str::to_string);
     if text(plan, INITIALIZED_AT_KEY)
-        .and_then(|at| parse_at(&at))
+        .as_deref()
+        .and_then(parse_rfc3339_utc)
         .is_none()
     {
         set_initialized_at(plan, Utc::now());

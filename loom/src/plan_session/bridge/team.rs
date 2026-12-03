@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::fs::lexical::normalize_lexically;
-use crate::plan_session::model::TokenCounts;
 use crate::plan_session::transcript::Mapper;
 use crate::tokens::tail::MAX_LINE_BYTES;
+use crate::tokens::TokenUsage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -25,7 +25,7 @@ pub struct TeammateStatus {
     pub documents: Vec<String>,
     pub current: Option<String>,
     pub state: TeammateState,
-    pub tokens: TokenCounts,
+    pub tokens: TokenUsage,
 }
 
 struct Teammate {
@@ -95,7 +95,7 @@ impl Teammate {
                 documents: Vec::new(),
                 current: None,
                 state: TeammateState::Working,
-                tokens: TokenCounts::default(),
+                tokens: TokenUsage::default(),
             },
             usage,
         }
@@ -117,7 +117,7 @@ impl Teammate {
         }
         self.usage.ingest_tokens_only(line);
         if let Some(turn) = self.usage.turns().first() {
-            self.status.tokens = turn.tokens.clone();
+            self.status.tokens = turn.tokens;
         }
         if record
             .pointer("/message/stop_reason")

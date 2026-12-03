@@ -1,16 +1,17 @@
 //! Tests for excluding synthetic requests from rewrite pairing.
 
 use super::*;
-use crate::commands::usage::transcript::{Request, TokenUsage};
+use crate::commands::usage::transcript::Request;
+use crate::provider_data::claude::ClaudeUsage;
 
 fn request(model: &str, resident_input: u64) -> Request {
     Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
         model: model.to_owned(),
-        usage: TokenUsage {
+        usage: ClaudeUsage {
             input: resident_input,
-            ..TokenUsage::default()
+            ..ClaudeUsage::default()
         },
         tool_uses: Vec::new(),
         thinking_chars: 0,

@@ -104,6 +104,48 @@ fn codex_receipt_with_unordered_cache_keeps_other_measured_fields() -> Result<()
 }
 
 #[test]
+fn codex_receipt_cache_write_is_not_fresh_input() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut value = receipt(1, Some("response-1"));
+    value["provider"] = json!("codex");
+    value["usage"]["input_tokens"] = json!(100);
+    value["usage"]["cache_read_input_tokens"] = json!(40);
+    value["usage"]["cache_creation_input_tokens"] = json!(10);
+    fs::write(root.path().join("one.json"), value.to_string())?;
+
+    let normalized = normalize(Some(root.path()), &range());
+    let row = &normalized.rows[0];
+
+    assert_eq!(row.tokens.fresh_input_tokens, Some(50));
+    assert_eq!(row.tokens.cache_creation_input_tokens, Some(10));
+    assert_eq!(row.tokens.resident_input_tokens, Some(100));
+    assert_eq!(
+        normalized.diagnostics[&Provider::Codex].invalid_cache_relations,
+        0
+    );
+    Ok(())
+}
+
+#[test]
+fn codex_receipt_cache_read_plus_write_above_input_is_diagnostic() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut value = receipt(1, Some("response-1"));
+    value["provider"] = json!("codex");
+    value["usage"]["cache_read_input_tokens"] = json!(6);
+    value["usage"]["cache_creation_input_tokens"] = json!(5);
+    fs::write(root.path().join("one.json"), value.to_string())?;
+
+    let normalized = normalize(Some(root.path()), &range());
+
+    assert_eq!(normalized.rows[0].tokens.fresh_input_tokens, None);
+    assert_eq!(
+        normalized.diagnostics[&Provider::Codex].invalid_cache_relations,
+        1
+    );
+    Ok(())
+}
+
+#[test]
 fn inconsistent_receipt_ttl_split_is_unknown_and_diagnostic() -> Result<()> {
     let root = tempfile::tempdir()?;
     let mut value = receipt(1, Some("request-1"));

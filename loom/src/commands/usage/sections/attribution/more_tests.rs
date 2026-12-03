@@ -8,9 +8,10 @@ use serde_json::json;
 use super::classify::tool_result;
 use super::{build, Attribution, MAX_ROWS};
 use crate::commands::usage::transcript_types::{
-    AttachmentEntry, Entry, Request, RequestNormalization, Scope, TokenUsage, ToolUse, Transcript,
-    UserEntry, SYNTHETIC_MODEL,
+    AttachmentEntry, Entry, Request, RequestNormalization, Scope, ToolUse, Transcript, UserEntry,
+    SYNTHETIC_MODEL,
 };
+use crate::provider_data::claude::ClaudeUsage;
 
 fn tool(name: &str, input: serde_json::Value) -> ToolUse {
     ToolUse {
@@ -70,14 +71,14 @@ fn non_read_tools_have_their_own_classes() {
 }
 
 fn request(minute: u32) -> Entry {
-    let usage = TokenUsage {
+    let usage = ClaudeUsage {
         input: 1,
-        ..TokenUsage::default()
+        ..ClaudeUsage::default()
     };
     request_of(minute, "claude-sonnet-5", usage)
 }
 
-fn request_of(minute: u32, model: &str, usage: TokenUsage) -> Entry {
+fn request_of(minute: u32, model: &str, usage: ClaudeUsage) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: Some(format!("m{minute}")),
         timestamp: Utc
@@ -167,10 +168,10 @@ fn user_text_is_a_row_and_untyped_subagents_group_as_unknown() {
 /// An API-error row that never reached the API, with usage large enough to show
 /// in any total that lets it in.
 fn synthetic(minute: u32) -> Entry {
-    let usage = TokenUsage {
+    let usage = ClaudeUsage {
         input: 1000,
         output: 1000,
-        ..TokenUsage::default()
+        ..ClaudeUsage::default()
     };
     request_of(minute, SYNTHETIC_MODEL, usage)
 }
@@ -305,10 +306,10 @@ fn each_transcript_settles_alone_and_the_merged_tail_keeps_its_cost() {
         })
         .collect();
     let excess = transcript(vec![request(0), request(1), request(2)], attachments);
-    let reads = TokenUsage {
+    let reads = ClaudeUsage {
         input: 1,
         cache_read: 50_000,
-        ..TokenUsage::default()
+        ..ClaudeUsage::default()
     };
     let unexplained = transcript(
         vec![

@@ -1,5 +1,6 @@
-use super::{parse_line, ClaudeLine};
+use super::{parse_observation, ClaudeObservation};
 use crate::tokens::model::TokenUsage;
+use chrono::DateTime;
 use serde_json::{json, Value};
 
 #[test]
@@ -7,10 +8,10 @@ fn test_parse_line_captured_sample_returns_usage() {
     let line = r#"{"type":"assistant","timestamp":"2026-09-30T21:09:35.379Z","isSidechain":true,"agentId":"a04baa183f888b773","sessionId":"01ed9f4c-608e-4e2c-8edf-05d26adcd4d6","message":{"id":"msg_011CfaJtKtxUSKsEhtf2ECes","model":"claude-sonnet-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":14477,"cache_read_input_tokens":4542,"cache_creation":{"ephemeral_5m_input_tokens":14477,"ephemeral_1h_input_tokens":0},"output_tokens":20,"service_tier":"standard","inference_geo":"not_available"}}}"#;
 
     assert_eq!(
-        parse_line(line),
-        ClaudeLine::Usage {
+        parse_observation(line),
+        ClaudeObservation::Usage {
             message_id: Some("msg_011CfaJtKtxUSKsEhtf2ECes".into()),
-            timestamp: 1_790_802_575,
+            timestamp: DateTime::from_timestamp(1_790_802_575, 379_000_000).unwrap(),
             model: Some("claude-sonnet-5-5".into()),
             effort: None,
             usage: TokenUsage {
@@ -36,10 +37,10 @@ fn test_parse_line_missing_optional_fields_returns_defaults() {
     let line = assistant_usage().to_string();
 
     assert_eq!(
-        parse_line(&line),
-        ClaudeLine::Usage {
+        parse_observation(&line),
+        ClaudeObservation::Usage {
             message_id: None,
-            timestamp: 1_790_802_575,
+            timestamp: DateTime::from_timestamp(1_790_802_575, 379_000_000).unwrap(),
             model: None,
             effort: None,
             usage: TokenUsage {
@@ -59,7 +60,10 @@ fn test_parse_line_invalid_required_counts_returns_unreadable() {
             let mut line = assistant_usage();
             line["message"]["usage"][field] = invalid;
 
-            assert_eq!(parse_line(&line.to_string()), ClaudeLine::Unreadable);
+            assert_eq!(
+                parse_observation(&line.to_string()),
+                ClaudeObservation::Unreadable
+            );
         }
         let mut line = assistant_usage();
         line["message"]["usage"]
@@ -68,8 +72,8 @@ fn test_parse_line_invalid_required_counts_returns_unreadable() {
             .remove(field);
 
         assert!(matches!(
-            parse_line(&line.to_string()),
-            ClaudeLine::Usage { .. }
+            parse_observation(&line.to_string()),
+            ClaudeObservation::Usage { .. }
         ));
     }
 }
@@ -80,7 +84,10 @@ fn test_parse_line_invalid_cache_count_returns_unreadable() {
         let mut line = assistant_usage();
         line["message"]["usage"][field] = json!("20");
 
-        assert_eq!(parse_line(&line.to_string()), ClaudeLine::Unreadable);
+        assert_eq!(
+            parse_observation(&line.to_string()),
+            ClaudeObservation::Unreadable
+        );
     }
 }
 
@@ -90,10 +97,10 @@ fn test_parse_line_zero_and_maximum_counts_are_preserved() {
     line["message"]["usage"] = json!({"input_tokens": 0, "output_tokens": u64::MAX});
 
     assert_eq!(
-        parse_line(&line.to_string()),
-        ClaudeLine::Usage {
+        parse_observation(&line.to_string()),
+        ClaudeObservation::Usage {
             message_id: None,
-            timestamp: 1_790_802_575,
+            timestamp: DateTime::from_timestamp(1_790_802_575, 379_000_000).unwrap(),
             model: None,
             effort: None,
             usage: TokenUsage {
@@ -112,12 +119,18 @@ fn test_parse_line_missing_or_invalid_timestamp_returns_unreadable() {
         let mut line = assistant_usage();
         line["timestamp"] = invalid;
 
-        assert_eq!(parse_line(&line.to_string()), ClaudeLine::Unreadable);
+        assert_eq!(
+            parse_observation(&line.to_string()),
+            ClaudeObservation::Unreadable
+        );
     }
     let mut line = assistant_usage();
     line.as_object_mut().unwrap().remove("timestamp");
 
-    assert_eq!(parse_line(&line.to_string()), ClaudeLine::Unreadable);
+    assert_eq!(
+        parse_observation(&line.to_string()),
+        ClaudeObservation::Unreadable
+    );
 }
 
 #[test]
@@ -126,19 +139,19 @@ fn test_parse_line_timestamp_offset_is_converted_to_utc() {
     line["timestamp"] = json!("2026-10-01T00:09:35.379+03:00");
 
     assert!(matches!(
-        parse_line(&line.to_string()),
-        ClaudeLine::Usage {
+        parse_observation(&line.to_string()),
+        ClaudeObservation::Usage {
             timestamp,
             ..
-        } if timestamp == 1_790_802_575
+        } if timestamp == DateTime::from_timestamp(1_790_802_575, 379_000_000).unwrap()
     ));
 }
 
 #[test]
 fn test_parse_line_torn_usage_json_returns_unreadable() {
     assert_eq!(
-        parse_line(r#"{"type":"assistant","message":{"usage":{"input_tokens":2"#),
-        ClaudeLine::Unreadable
+        parse_observation(r#"{"type":"assistant","message":{"usage":{"input_tokens":2"#),
+        ClaudeObservation::Unreadable
     );
 }
 
@@ -159,7 +172,7 @@ fn test_parse_line_non_usage_records_return_other() {
         "[]",
         "",
     ] {
-        assert_eq!(parse_line(line), ClaudeLine::Other, "{line}");
+        assert_eq!(parse_observation(line), ClaudeObservation::Other, "{line}");
     }
 }
 
@@ -170,10 +183,10 @@ fn test_parse_line_null_cache_counts_are_zero() {
     line["message"]["usage"]["cache_read_input_tokens"] = Value::Null;
 
     assert_eq!(
-        parse_line(&line.to_string()),
-        ClaudeLine::Usage {
+        parse_observation(&line.to_string()),
+        ClaudeObservation::Usage {
             message_id: None,
-            timestamp: 1_790_802_575,
+            timestamp: DateTime::from_timestamp(1_790_802_575, 379_000_000).unwrap(),
             model: None,
             effort: None,
             usage: TokenUsage {
@@ -191,8 +204,8 @@ fn effort_of(extra: Value) -> Option<String> {
     for (key, value) in extra.as_object().unwrap() {
         line[key] = value.clone();
     }
-    match parse_line(&line.to_string()) {
-        ClaudeLine::Usage { effort, .. } => effort,
+    match parse_observation(&line.to_string()) {
+        ClaudeObservation::Usage { effort, .. } => effort,
         other => panic!("expected usage, got {other:?}"),
     }
 }
@@ -228,7 +241,10 @@ fn test_parse_line_non_numeric_cache_counts_stay_unreadable() {
             let mut line = assistant_usage();
             line["message"]["usage"][field] = invalid;
 
-            assert_eq!(parse_line(&line.to_string()), ClaudeLine::Unreadable);
+            assert_eq!(
+                parse_observation(&line.to_string()),
+                ClaudeObservation::Unreadable
+            );
         }
     }
 }

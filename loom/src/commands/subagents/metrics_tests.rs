@@ -54,6 +54,26 @@ fn peak_resident_tokens_includes_caches_and_excludes_output() {
     assert_eq!(metrics.peak_resident_tokens, Some(150_000));
 }
 
+#[test]
+fn peak_resident_tokens_counts_split_cache_creation() {
+    let entries = [serde_json::json!({
+        "type": "assistant",
+        "message": {
+            "usage": {
+                "input_tokens": 10,
+                "cache_read_input_tokens": 5,
+                "cache_creation": {
+                    "ephemeral_5m_input_tokens": 100,
+                    "ephemeral_1h_input_tokens": 50,
+                },
+            },
+        },
+    })];
+
+    let metrics = extract(&entries);
+    assert_eq!(metrics.peak_resident_tokens, Some(165));
+}
+
 /// An API-error/synthetic first assistant row with no `message.model` must
 /// not latch the model as permanently unknown -- the first row that actually
 /// names one should win.

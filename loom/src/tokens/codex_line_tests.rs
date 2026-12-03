@@ -1,4 +1,5 @@
 use super::*;
+use chrono::DateTime;
 use serde_json::json;
 
 const FIRST: &str = r#"{"timestamp":"2026-10-14T08:00:36.048Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":21255,"cached_input_tokens":12160,"cache_write_input_tokens":0,"output_tokens":110,"reasoning_output_tokens":0,"total_tokens":21365},"last_token_usage":{"input_tokens":21255,"cached_input_tokens":12160,"cache_write_input_tokens":0,"output_tokens":110,"reasoning_output_tokens":0,"total_tokens":21365},"model_context_window":475000}}}"#;

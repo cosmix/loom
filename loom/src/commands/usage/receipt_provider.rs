@@ -6,6 +6,7 @@ use crate::models::execution_receipt::{
     decode, ExecutionReceipt, ReceiptDecodeError, ReceiptProvider, ReceiptUsage,
 };
 
+use super::codex_tokens::uncached_input;
 use super::provider_normalization::classify_by_id;
 use super::provider_types::{
     Attribution, NormalizedEvent, ProvenanceStatus, Provider, ProviderDiagnostics,
@@ -103,10 +104,8 @@ fn add_receipt(
         diagnostics.invalid_cache_relations += 1;
     }
     if provider == Provider::Codex
-        && receipt
-            .usage
-            .cache_read_input_tokens
-            .is_some_and(|cached| cached > receipt.usage.input_tokens)
+        && receipt.usage.cache_read_input_tokens.is_some()
+        && codex_fresh_input(&receipt.usage).is_none()
     {
         diagnostics.invalid_cache_relations += 1;
     }
@@ -187,10 +186,7 @@ fn receipt_tokens(receipt: &ExecutionReceipt, invalid_cache_split: bool) -> Prov
                         .saturating_add(creation)
                 }),
         ),
-        ReceiptProvider::Codex => (
-            cache_read.and_then(|read| usage.input_tokens.checked_sub(read)),
-            Some(usage.input_tokens),
-        ),
+        ReceiptProvider::Codex => (codex_fresh_input(usage), Some(usage.input_tokens)),
     };
     ProviderTokenVector {
         input_tokens: Some(usage.input_tokens),
@@ -204,6 +200,15 @@ fn receipt_tokens(receipt: &ExecutionReceipt, invalid_cache_split: bool) -> Prov
         resident_input_tokens: resident,
         total_tokens: None,
     }
+}
+
+/// Unknown without a cache read, or when read plus write exceed the input.
+fn codex_fresh_input(usage: &ReceiptUsage) -> Option<u64> {
+    uncached_input(
+        usage.input_tokens,
+        usage.cache_read_input_tokens?,
+        usage.cache_creation_input_tokens,
+    )
 }
 
 fn cache_split_invalid(usage: &ReceiptUsage) -> bool {

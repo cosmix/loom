@@ -11,11 +11,11 @@ use super::*;
 use crate::plan_server::context::PlanContext;
 use crate::plan_session::bridge::{BridgeEvent, EndOutcome};
 use crate::plan_session::kind::SessionKind;
-use crate::plan_session::model::TokenCounts;
 use crate::planning::summary::engine::EngineUpdate;
 use crate::planning::summary::evaluate::evaluate;
 use crate::planning::summary::evaluate::fixtures::{self, Fixture, ID1, PRODUCT, S1, VISION};
 use crate::planning::watch::Batch;
+use crate::tokens::TokenUsage;
 
 const CHAT: &str = "chat";
 
@@ -26,7 +26,7 @@ fn mate(state: TeammateState) -> TeammateStatus {
         documents: Vec::new(),
         current: None,
         state,
-        tokens: TokenCounts::default(),
+        tokens: TokenUsage::default(),
     }
 }
 

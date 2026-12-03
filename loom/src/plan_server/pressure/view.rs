@@ -6,10 +6,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::plan_server::wire::pressure::{
     CodexState, CodexStatus, PressureEnd, PressureRunView, PressureStepKind, PressureStepView,
-    RunEndKind, StepState, TokenTotals,
+    RunEndKind, StepState,
 };
 use crate::plan_session::model::ChatSnapshot;
+use crate::plan_stats::all_tokens;
 use crate::pressure::{PipelineOutcome, RECORD_STEP_LABEL};
+use crate::tokens::TokenUsage;
 
 /// Shown as who stopped a run that ended at the holder's grace expiry.
 pub(super) const HOLDER_AWAY: &str = "the holder was away for 10 minutes";
@@ -30,7 +32,7 @@ pub(super) enum StopCause {
 /// What a finished Claude step used and changed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct StepUsage {
-    pub(super) tokens: Option<TokenTotals>,
+    pub(super) tokens: Option<TokenUsage>,
     pub(super) edits: Vec<String>,
 }
 
@@ -111,7 +113,9 @@ impl RunView {
             step.edits = usage.edits;
         }
         let totals = self.0.steps.iter().filter_map(|step| step.tokens.as_ref());
-        self.0.tokens_total = totals.fold(0u64, |total, tokens| total.saturating_add(sum(tokens)));
+        self.0.tokens_total = totals.fold(0u64, |total, tokens| {
+            total.saturating_add(all_tokens(tokens))
+        });
     }
 
     /// Codex finished with `status`.
@@ -170,17 +174,6 @@ fn running_step(
     }
 }
 
-fn sum(tokens: &TokenTotals) -> u64 {
-    [
-        tokens.input,
-        tokens.cache_write,
-        tokens.cache_read,
-        tokens.output,
-    ]
-    .iter()
-    .fold(0u64, |total, n| total.saturating_add(*n))
-}
-
 /// The tokens of session `session`'s turns and the union of the paths they changed, from a
 /// chat snapshot taken when it ended (an ended chat is the snapshot's `previous`).
 pub(super) fn step_usage(snapshot: &ChatSnapshot, session: &str) -> StepUsage {
@@ -189,18 +182,10 @@ pub(super) fn step_usage(snapshot: &ChatSnapshot, session: &str) -> StepUsage {
         (_, Some(ended)) if ended.session.id == session => &ended.turns,
         _ => return StepUsage::default(),
     };
-    let mut tokens = TokenTotals {
-        input: 0,
-        cache_write: 0,
-        cache_read: 0,
-        output: 0,
-    };
+    let mut tokens = TokenUsage::default();
     let mut edits = BTreeSet::new();
     for turn in turns {
-        tokens.input = tokens.input.saturating_add(turn.tokens.input);
-        tokens.cache_write = tokens.cache_write.saturating_add(turn.tokens.cache_write);
-        tokens.cache_read = tokens.cache_read.saturating_add(turn.tokens.cache_read);
-        tokens.output = tokens.output.saturating_add(turn.tokens.output);
+        tokens.add(&turn.tokens);
         edits.extend(turn.changed_files.iter().map(|file| file.path.clone()));
     }
     StepUsage {

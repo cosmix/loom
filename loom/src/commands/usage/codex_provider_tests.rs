@@ -155,6 +155,20 @@ fn direct_record_uses_explicit_vector_and_codex_input_semantics() -> Result<()> 
 }
 
 #[test]
+fn codex_cache_write_is_not_fresh_input() -> Result<()> {
+    let mut record = direct("response-1", 100, 40, 20);
+    record["payload"]["usage"]["cache_write_input_tokens"] = json!(10);
+    let (_root, path) = write(&[record])?;
+
+    let normalized = normalize(&[path], &range());
+    let row = &normalized.rows[0];
+
+    assert_eq!(row.tokens.fresh_input_tokens, Some(50));
+    assert_eq!(row.tokens.cache_creation_input_tokens, Some(10));
+    Ok(())
+}
+
+#[test]
 fn fallback_same_last_with_changed_total_is_preserved() -> Result<()> {
     let first = fallback(5, 5);
     let second = fallback(5, 10);

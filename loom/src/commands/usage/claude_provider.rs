@@ -64,12 +64,10 @@ fn diagnostics(transcripts: &[Transcript]) -> ProviderDiagnostics {
 
 fn record_stream_diagnostics(request: &Request, diagnostics: &mut ProviderDiagnostics) {
     if let Some(first) = request.normalization.first_usage {
-        diagnostics.stream_first_observed.add(usage_values(first));
+        diagnostics.stream_first_observed.add(&first);
     }
     if request.normalization.usage_observed {
-        diagnostics
-            .stream_terminal_observed
-            .add(usage_values(request.usage));
+        diagnostics.stream_terminal_observed.add(&request.usage);
     }
     if request.normalization.usage_observations > 1 {
         diagnostics.streamed_messages += 1;
@@ -87,17 +85,6 @@ fn record_stream_diagnostics(request: &Request, diagnostics: &mut ProviderDiagno
     if request.normalization.invalid_cache_relation {
         diagnostics.invalid_cache_relations += 1;
     }
-}
-
-fn usage_values(usage: super::transcript::TokenUsage) -> [u64; 6] {
-    [
-        usage.input,
-        usage.cache_creation,
-        usage.cache_read,
-        usage.output,
-        usage.ephemeral_5m,
-        usage.ephemeral_1h,
-    ]
 }
 
 fn normalized_row(transcript: &Transcript, request: &Request) -> NormalizedEvent {
@@ -154,13 +141,7 @@ fn claude_tokens(request: &Request) -> ProviderTokenVector {
         cache_write_1h_input_tokens: cache_writes.1,
         output_tokens: Some(request.usage.output),
         thinking_output_tokens: request.normalization.thinking_output_tokens,
-        resident_input_tokens: Some(
-            request
-                .usage
-                .input
-                .saturating_add(request.usage.cache_creation)
-                .saturating_add(request.usage.cache_read),
-        ),
+        resident_input_tokens: Some(request.usage.resident()),
         total_tokens: None,
     }
 }

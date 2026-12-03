@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::tokens::TokenUsage;
+
 pub mod disabled_reason {
     pub const CODEX_MISSING: &str = "The codex CLI is not installed.";
     pub const CODEX_SKILL_MISSING: &str =
@@ -92,15 +94,6 @@ pub struct CodexStatus {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub struct TokenTotals {
-    pub input: u64,
-    pub cache_write: u64,
-    pub cache_read: u64,
-    pub output: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub struct PressureStepView {
     pub round: u32,
     pub kind: PressureStepKind,
@@ -110,7 +103,7 @@ pub struct PressureStepView {
     pub state: StepState,
     pub started_ms: u64,
     pub ended_ms: Option<u64>,
-    pub tokens: Option<TokenTotals>,
+    pub tokens: Option<TokenUsage>,
     pub codex: Option<CodexStatus>,
     pub edits: Vec<String>,
 }

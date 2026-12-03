@@ -12,7 +12,8 @@ use super::team::{TeammateState, TeammateStatus};
 use super::tests::{append_record, assistant_tools, pressure, wait_for, wait_until};
 use super::BridgeEvent;
 use crate::plan_session::kind::SessionKind;
-use crate::plan_session::model::{Item, TokenCounts};
+use crate::plan_session::model::Item;
+use crate::tokens::TokenUsage;
 
 const PRIVATE_TEXT: &str = "private teammate draft text";
 const DOCUMENT: &str = "doc/product/f/section_02.md";
@@ -39,8 +40,8 @@ fn teammate_record(message: &str, tool: &str, document: &Path) -> Value {
             "cache_creation_input_tokens": 3, "cache_read_input_tokens": 5}}})
 }
 
-fn tokens() -> TokenCounts {
-    TokenCounts {
+fn tokens() -> TokenUsage {
+    TokenUsage {
         input: 100,
         cache_write: 3,
         cache_read: 5,
@@ -196,7 +197,7 @@ fn an_ordinary_subagent_keeps_its_nested_tools_and_usage() {
     let turn = h.bridge.chat_snapshot(true).turns.pop().unwrap();
     assert_eq!(
         turn.tokens,
-        TokenCounts {
+        TokenUsage {
             input: 102,
             output: 16,
             ..tokens()

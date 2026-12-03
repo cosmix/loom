@@ -25,12 +25,12 @@ use crate::plan_session::bridge::{
     EndCause, EndMode, RecoveredSession, RecoveryReport, Transcripts,
 };
 use crate::plan_session::kind::SessionKind;
-use crate::plan_session::model::TokenCounts;
 use crate::plan_session::transcript::Mapper;
 use crate::process::is_process_alive;
 // An adopted group is signalled only once its leader's start time is read,
 // which `require_orphan_signals!()` checks this host allows.
 use crate::test_stand_in::{require_orphan_signals, AdoptedGroup};
+use crate::tokens::TokenUsage;
 
 const TEAMMATE: &str = include_str!("../fixtures/teammate.jsonl");
 const TEAMMATE_META: &str = include_str!("../fixtures/teammate.meta.json");
@@ -122,7 +122,7 @@ fn the_teammate_fixture_adds_its_usage_to_the_open_turn_and_no_item() {
         mapper.ingest_tokens_only(line);
     }
     let turn = &mapper.turns()[0];
-    let expected = TokenCounts {
+    let expected = TokenUsage {
         input: 2 + 6,
         cache_write: 27026 + 412,
         cache_read: 22262 + 49288,

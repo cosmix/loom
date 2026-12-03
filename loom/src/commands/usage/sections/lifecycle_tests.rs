@@ -1,7 +1,8 @@
 //! Tests for lifecycle counts within the selected time window.
 
 use super::*;
-use crate::commands::usage::transcript::{Request, TokenUsage, UserEntry};
+use crate::commands::usage::transcript::{Request, UserEntry};
+use crate::provider_data::claude::ClaudeUsage;
 
 fn user_entry(text: &str) -> UserEntry {
     UserEntry {
@@ -16,7 +17,7 @@ fn request() -> Request {
         message_id: None,
         timestamp: chrono::Utc::now(),
         model: "claude-sonnet-5".to_owned(),
-        usage: TokenUsage::default(),
+        usage: ClaudeUsage::default(),
         tool_uses: Vec::new(),
         thinking_chars: 0,
         text_chars: 0,
@@ -85,10 +86,10 @@ fn only_in_window_transcripts_contribute_to_the_count() {
 
 fn tool_request(tool: &str, input: u64) -> Entry {
     let mut item = request();
-    item.usage = TokenUsage {
+    item.usage = ClaudeUsage {
         input,
         output: 1,
-        ..TokenUsage::default()
+        ..ClaudeUsage::default()
     };
     item.tool_uses
         .push(crate::commands::usage::transcript::ToolUse {

@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+use crate::provider_data::claude::ClaudeUsage;
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub(crate) struct StreamTokenTotals {
     pub(crate) observations: usize,
@@ -12,14 +14,14 @@ pub(crate) struct StreamTokenTotals {
 }
 
 impl StreamTokenTotals {
-    pub(crate) fn add(&mut self, values: [u64; 6]) {
+    pub(crate) fn add(&mut self, usage: &ClaudeUsage) {
         self.observations += 1;
-        self.input = self.input.saturating_add(values[0]);
-        self.cache_creation = self.cache_creation.saturating_add(values[1]);
-        self.cache_read = self.cache_read.saturating_add(values[2]);
-        self.output = self.output.saturating_add(values[3]);
-        self.cache_write_5m = self.cache_write_5m.saturating_add(values[4]);
-        self.cache_write_1h = self.cache_write_1h.saturating_add(values[5]);
+        self.input = self.input.saturating_add(usage.input);
+        self.cache_creation = self.cache_creation.saturating_add(usage.cache_creation);
+        self.cache_read = self.cache_read.saturating_add(usage.cache_read);
+        self.output = self.output.saturating_add(usage.output);
+        self.cache_write_5m = self.cache_write_5m.saturating_add(usage.ephemeral_5m);
+        self.cache_write_1h = self.cache_write_1h.saturating_add(usage.ephemeral_1h);
     }
 
     pub(super) fn merge(&mut self, other: Self) {

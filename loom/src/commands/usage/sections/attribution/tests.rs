@@ -13,10 +13,10 @@ use crate::commands::usage::completeness::SessionInventory;
 use crate::commands::usage::discovery::DiscoveredFile;
 use crate::commands::usage::time_range::TimeRange;
 use crate::commands::usage::transcript_types::{
-    AttachmentEntry, Entry, Request, RequestNormalization, Scope, TokenUsage, ToolUse, Transcript,
-    UserEntry,
+    AttachmentEntry, Entry, Request, RequestNormalization, Scope, ToolUse, Transcript, UserEntry,
 };
 use crate::commands::usage::{provider, sections, transcript, ProviderSelection};
+use crate::provider_data::claude::ClaudeUsage;
 
 // A `static` because a scope with a set inside cannot be promoted to `'static`.
 static UNSCOPED: CodexScope = CodexScope::Unscoped;
@@ -29,15 +29,15 @@ fn at(minute: u32) -> DateTime<Utc> {
         .unwrap()
 }
 
-fn usage(input: u64, output: u64) -> TokenUsage {
-    TokenUsage {
+fn usage(input: u64, output: u64) -> ClaudeUsage {
+    ClaudeUsage {
         input,
         output,
-        ..TokenUsage::default()
+        ..ClaudeUsage::default()
     }
 }
 
-fn request(minute: u32, usage: TokenUsage, tool_uses: Vec<ToolUse>) -> Entry {
+fn request(minute: u32, usage: ClaudeUsage, tool_uses: Vec<ToolUse>) -> Entry {
     Entry::Assistant(Box::new(Request {
         message_id: Some(format!("m{minute}")),
         timestamp: at(minute),
@@ -116,7 +116,7 @@ fn transcript_of(
 /// The three requests the totals contracts share: a first request that writes
 /// to both cache tiers, then two that read.
 fn three_requests() -> Vec<Entry> {
-    let first = TokenUsage {
+    let first = ClaudeUsage {
         input: 10,
         cache_creation: 100,
         cache_read: 0,
@@ -124,11 +124,11 @@ fn three_requests() -> Vec<Entry> {
         ephemeral_5m: 60,
         ephemeral_1h: 40,
     };
-    let second = TokenUsage {
+    let second = ClaudeUsage {
         cache_read: 110,
         ..usage(1, 30)
     };
-    let third = TokenUsage {
+    let third = ClaudeUsage {
         cache_read: 5000,
         ..usage(1, 50)
     };

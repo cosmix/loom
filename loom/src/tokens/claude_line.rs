@@ -5,18 +5,6 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ClaudeLine {
-    Usage {
-        message_id: Option<String>,
-        timestamp: i64,
-        model: Option<String>,
-        effort: Option<String>,
-        usage: TokenUsage,
-    },
-    Other,
-    Unreadable,
-}
-
 pub(super) enum ClaudeObservation {
     Usage {
         message_id: Option<String>,
@@ -29,28 +17,7 @@ pub(super) enum ClaudeObservation {
     Unreadable,
 }
 
-/// Extract usage only from assistant messages with a usage object.
-pub fn parse_line(line: &str) -> ClaudeLine {
-    match parse_observation(line) {
-        ClaudeObservation::Usage {
-            message_id,
-            timestamp,
-            model,
-            effort,
-            usage,
-        } => ClaudeLine::Usage {
-            message_id,
-            timestamp: timestamp.timestamp(),
-            model,
-            effort,
-            usage,
-        },
-        ClaudeObservation::Other => ClaudeLine::Other,
-        ClaudeObservation::Unreadable => ClaudeLine::Unreadable,
-    }
-}
-
-/// Retain subsecond precision for live message revision ordering.
+/// Extract usage from assistant messages, retaining subsecond precision for revision ordering.
 pub(super) fn parse_observation(line: &str) -> ClaudeObservation {
     let value: Value = match serde_json::from_str(line) {
         Ok(value) => value,
@@ -70,13 +37,13 @@ pub(super) fn parse_observation(line: &str) -> ClaudeObservation {
     let Some(timestamp) = value
         .get("timestamp")
         .and_then(Value::as_str)
-        .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+        .and_then(crate::utils::parse_rfc3339_utc)
     else {
         return ClaudeObservation::Unreadable;
     };
     ClaudeObservation::Usage {
         message_id: message.get("id").and_then(Value::as_str).map(str::to_owned),
-        timestamp: timestamp.with_timezone(&Utc),
+        timestamp,
         model: message
             .get("model")
             .and_then(Value::as_str)
@@ -94,12 +61,7 @@ fn parse_usage(fields: &Value) -> Option<TokenUsage> {
         return None;
     }
     let (usage, _) = crate::provider_data::claude::parse(fields);
-    Some(TokenUsage {
-        input: usage.input,
-        cache_write: usage.cache_creation,
-        cache_read: usage.cache_read,
-        output: usage.output,
-    })
+    Some(TokenUsage::from(&usage))
 }
 
 #[cfg(test)]

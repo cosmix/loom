@@ -2,8 +2,9 @@
 //! thinking-character estimate; measured thinking tokens live in the separate
 //! versioned provider ledger.
 
-use crate::commands::usage::transcript::{TokenUsage, Transcript};
+use crate::commands::usage::transcript::Transcript;
 use crate::commands::usage::transcript_types::SYNTHETIC_MODEL;
+use crate::provider_data::claude::ClaudeUsage;
 
 use super::fmt::{format_u64, heading, no_data, row};
 
@@ -22,7 +23,7 @@ pub struct Totals {
 }
 
 pub fn build(transcripts: &[Transcript]) -> Totals {
-    let mut usage = TokenUsage::default();
+    let mut usage = ClaudeUsage::default();
     let mut requests = 0;
     let mut thinking_chars = 0;
     for transcript in transcripts {

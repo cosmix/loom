@@ -18,9 +18,10 @@ use crate::plan_session::bridge::{
 };
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{
-    ChangedFile, ChatSnapshot, EndedChat, SessionState, SessionView, TokenCounts, Turn,
+    ChangedFile, ChatSnapshot, EndedChat, SessionState, SessionView, Turn,
 };
 use crate::process::ProcessIdentity;
+use crate::tokens::TokenUsage;
 
 /// How a started session behaves.
 #[derive(Debug, Clone)]
@@ -57,7 +58,7 @@ type Listener = Arc<dyn Fn(&BridgeEvent) + Send + Sync>;
 type Hook = Box<dyn Fn(&str) + Send + Sync>;
 
 /// Every token count a fake turn carries; a step of one turn uses 20 tokens.
-pub(in crate::plan_server::pressure) const TURN_TOKENS: TokenCounts = TokenCounts {
+pub(in crate::plan_server::pressure) const TURN_TOKENS: TokenUsage = TokenUsage {
     input: 10,
     cache_write: 2,
     cache_read: 3,

@@ -4,7 +4,7 @@
 pub(crate) mod accumulate;
 mod anchor;
 mod checkpoint;
-pub mod claude_line;
+mod claude_line;
 pub mod codex_line;
 mod discover;
 mod flow_build;
