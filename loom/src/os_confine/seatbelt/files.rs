@@ -11,7 +11,7 @@ use crate::os_confine::scratch::linked_home::STATE_FILES;
 
 /// Git's per-user ignore and attributes files, which it and Cargo's Git
 /// library read by default when no config names others (the user's config is
-/// already out: `GIT_CONFIG_GLOBAL=/dev/null` in `apply_environment`). The
+/// already out: `GIT_CONFIG_GLOBAL=/dev/null` from `os_confine::env::fixed_tool_env`). The
 /// stage environment carries no `XDG_CONFIG_HOME`, so they sit under
 /// `$HOME/.config/git`. Unreadable, the ignore file failed every Cargo build
 /// script's first fingerprint with "Could not read repository exclude", and

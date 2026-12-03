@@ -229,13 +229,6 @@ Do not manually edit these files unless you know what you're doing.
         self.root.join("crashes")
     }
 
-    /// Legacy path retained for compatibility; active knowledge belongs to
-    /// the project root rather than this state directory.
-    #[deprecated(note = "use KnowledgeDir with WorkDir::project_root instead")]
-    pub fn knowledge_dir(&self) -> PathBuf {
-        self.root.join("knowledge")
-    }
-
     /// Path to `.loom/work/disputes/` — adjudication artifacts. See
     /// `models/dispute.rs` for the per-id directory schema.
     pub fn disputes_dir(&self) -> PathBuf {

@@ -6,6 +6,7 @@ use std::path::Path;
 #[cfg(test)]
 mod contract_tests;
 
+/// Write `body` to `path` and mark it executable (mode 0755); panics on I/O failure.
 pub(crate) fn write_executable(path: &Path, body: &str) {
     // Close the write descriptor before chmod. A concurrent fork could
     // otherwise inherit the descriptor and make a later exec fail with ETXTBSY.

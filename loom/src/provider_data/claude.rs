@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::Value;
 
-pub(crate) static COUNTER_OVERFLOW_REPORTED: AtomicBool = AtomicBool::new(false);
+static COUNTER_OVERFLOW_REPORTED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn saturated_counter(left: u64, right: u64) -> u64 {
     left.checked_add(right).unwrap_or_else(|| {

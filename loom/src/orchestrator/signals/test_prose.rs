@@ -1,3 +1,6 @@
+//! Shared fixtures for the signal prose tests: the embedded template and skill
+//! texts, whitespace-insensitive comparison, and the stable-prefix generators.
+
 use super::cache::{
     generate_integration_verify_stable_prefix, generate_knowledge_distill_stable_prefix,
     generate_knowledge_stable_prefix, generate_stable_prefix,
