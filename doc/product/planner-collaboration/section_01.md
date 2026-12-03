@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: cc7c52240e7a stub c82c00632c35
+Settled: c7b76c82cf77 stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -25,7 +25,7 @@ The planner runs in one of two modes, supported equally:
 - **Hosted mode** is a planner the system runs on a VM, in a container or in Kubernetes, normally
   behind the organisation's sign-in provider, or as a quick open setup without one
   ([Hosting without a sign-in provider](#hosting-without-a-sign-in-provider)). Teammates reach it
-  in their browsers from their own machines. Every collaboration behaviour in this feature (membership, presence, co-editing,
+  in their browsers from their own machines. Every collaboration behaviour in this feature (roles, presence, co-editing,
   shared chats, comments, reviews, history, the inbox) exists in hosted mode only.
 
 The mode is chosen once, when the planner starts, and holds for the life of the process. A
@@ -69,7 +69,7 @@ about each one left off:
 | --- | --- |
 | Listen address (`--host`, `--port`) | All interfaces, on solo mode's default port, so the planner is reachable inside a container or pod. When that port is taken the planner tries successively higher ports until one is free, as solo mode does, and logs the port it bound. |
 | Public URL (`--public-url`) | None: the provisioning around the planner decides the public address, and proxies may rewrite it. The planner takes the scheme and host each request reached the proxy with, as the proxy forwards them, and accepts any host name. Setting it pins one address: the planner then accepts only that host name and origin. |
-| Sign-in provider (`--provider`) | None: an open planner where people pick a nickname ([Hosting without a sign-in provider](#hosting-without-a-sign-in-provider)). Each provider kind (`pomerium`, `authelia`, `traefik-forward-auth`, `oauth2-proxy`) brings that provider's standard assertion or header names and, for Pomerium, its standard key source. |
+| Sign-in provider (`--provider`) | None: an open planner where people pick a nickname ([Hosting without a sign-in provider](#hosting-without-a-sign-in-provider)). Each provider kind (`pomerium`, `entra-app-proxy`, `authelia`, `traefik-forward-auth`, `oauth2-proxy`) brings that provider's standard assertion or header names and, for Pomerium, its standard key source. |
 | Trusted proxies (`--trusted-proxy`) | None: identity headers are accepted from any address, with a warning ([Sign-in providers](#sign-in-providers)). |
 | Repository | The folder `loom plan` is started in ([section 09](section_09.md#the-repository)). |
 | Runtime directory | The place outside the repository where solo mode keeps its own state for this project. An operator changes it only to put it on a persistent volume, as a container needs ([section 09](section_09.md#records-and-retention)). |
@@ -99,9 +99,7 @@ through `loom config`:
 | Sign-out URL | `--sign-out-url`. The provider's sign-out address, behind "Sign out" in the person menu. Optional except with Authelia; otherwise it defaults to the provider kind's standard address ([Requests without an identity](#requests-without-an-identity)). |
 | Repository | The checkout the planner works in ([section 09](section_09.md#the-repository)). |
 | Runtime directory | Where the planner keeps its records between restarts ([section 09](section_09.md#records-and-retention)). |
-| Feature creators | Optional. The provider group or claim whose holders may create features. When unset, everyone the provider admits may create features ([section 02](section_02.md#creating-a-feature)). |
-| Default owner | Optional. The stable identifier of the person who owns every feature that has no owner, such as one already in the repository when the planner first starts, or one that arrives through git ([section 02](section_02.md#creating-a-feature)). The same person, among others, may take ownership of a possibly orphaned feature ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
-| Orphan period | Optional, 90 days by default. How long none of a feature's owners may sign in before the feature is marked possibly orphaned ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)). |
+| Superowners | Optional. The stable identifiers or emails of the planner's superowners ([section 02](section_02.md#superowners-and-owners)). When set, these people are superowners and the first person to sign in is not raised; when unset, the first person to sign in to a newly installed planner becomes its superowner. The operator restores superowners by changing this setting and restarting. |
 | Version pause | Optional, 45 seconds by default. How long nobody may edit a document before the planner makes a version of it ([section 07](section_07.md#when-a-version-is-made)). |
 | Inbox read-item period | Optional, 30 days by default. How long a read inbox item stays listed before it leaves the inbox ([section 08](section_08.md#read-unread-and-how-long-items-stay)). |
 | Claude turns at once | Optional, 4 by default. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
@@ -125,9 +123,10 @@ proxies, which stay as they are in solo mode.
 
 Links are plain addresses under the public URL: a feature, a document or a chat has a link a
 person can paste into another tool, and opening it takes a member straight there after signing
-in. A link never carries a token or grants access; what a person sees is decided by membership
+in. A link never carries a token or grants access; what a person may do is decided by their role
 ([section 02](section_02.md)). There is no Share link with a token in hosted mode: access comes
-from identity and membership, so a link that leaks reveals only a location. Revisit if teams need
+from identity, which the sign-in provider establishes, so a link that leaks reveals only a
+location. Revisit if teams need
 to share with people outside the sign-in provider.
 
 Live updates (presence, pointers, edits, chat) travel over the same public URL and through the
@@ -138,8 +137,11 @@ more needs no special setting; the planner keeps its live connections active wit
 
 A hosted planner with a sign-in provider has no sign-in screen of its own. The provider sits in front of the planner, signs people in
 with the organisation's own accounts, and vouches for each request. Supported providers by name:
-Pomerium, Authelia, Traefik forward-auth and oauth2-proxy. The operator picks one per planner,
-since each identity must mean one person.
+Pomerium, Microsoft Entra application proxy, Authelia, Traefik forward-auth and oauth2-proxy. The operator picks one per planner,
+since each identity must mean one person. Azure's built-in sign-in for App Service and Container
+Apps ("Easy Auth") is not supported: the first Azure deployment is a VM behind Entra application
+proxy, and Easy Auth applies only to those hosting services. Revisit when a hosted planner runs on
+one of them.
 
 A provider vouches for a person in one of two ways, and the operator names which:
 
@@ -147,8 +149,10 @@ A provider vouches for a person in one of two ways, and the operator names which
   to each request. The planner checks the signature against the keys the operator names and
   accepts only an unexpired token issued for the address the request reached (the pinned public
   URL when one is set).
-- **Trusted identity headers.** The provider or proxy adds plain identity headers (as Authelia,
-  Traefik forward-auth and oauth2-proxy can). Such headers prove nothing on their own: anyone
+- **Trusted identity headers.** The provider or proxy adds plain identity headers (as Microsoft
+  Entra application proxy, Authelia, Traefik forward-auth and oauth2-proxy can). With Entra
+  application proxy the trusted address is that of its connector, the agent inside the
+  organisation's network that forwards requests to the planner. Such headers prove nothing on their own: anyone
   who can reach the planner directly, around the proxy, can type any name into one. Listing the
   proxy addresses (`--trusted-proxy`) is the switch that closes this; the planner then accepts
   identity headers only from those addresses. Without the list it accepts them from anyone and
@@ -175,8 +179,8 @@ planner. It is the irresponsible choice, offered on purpose for small trusted te
   nobody mistakes an open planner for a signed-in one.
 - Every collaboration behaviour still works: presence, co-editing, shared chats, comments,
   reviews, history and the inbox, attributed to nicknames.
-- Roles and membership do not apply: everyone in an open planner is an owner of every feature,
-  sees every feature, and the Members dialog and invitations are not shown. A nickname anyone can
+- Roles do not apply: everyone in an open planner is an owner of every feature and may create
+  features, there is no superowner, and the People dialog and Roles control are not shown. A nickname anyone can
   copy cannot back a permission, so enforcing roles on it would mislead.
 - The person menu shows "Change nickname" and no "Sign out".
 
@@ -195,14 +199,16 @@ Each person has:
 - an **email**, when the provider supplies one;
 - an **avatar** from the provider's picture, else the person's initials on their identity colour
   ([section 03](section_03.md));
-- the **groups** the provider supplies, used only for the feature-creators setting.
+- the **groups** the provider supplies, if any, used only for roles granted to a group
+  ([section 02](section_02.md#granting-roles)). Many providers report none, and the planner works
+  fully without them.
 
 The planner refreshes name, email, avatar and groups from each request, so a change made at the
 provider shows the next time the person loads a page or reconnects. A changed display name
 updates everywhere the person appears, including past comments, messages and versions, because
 those record the stable identifier; a name changes when the organisation renames
 someone at the provider, never inside the planner. Identity survives restarts: a person keeps their
-memberships, comments and history across them.
+roles, comments and history across them.
 
 One person is one participant however many browsers, tabs or machines they use: each tab shows
 in presence as the same person ([section 03](section_03.md)), and none locks another out. Two
@@ -210,8 +216,10 @@ people in one browser are two people, because each signs in through the provider
 labels only; two people with the same display name stay separate, and the planner tells them
 apart by email where it shows a list of people.
 
-A person is known to the planner from their first signed-in request. Inviting someone who has
-never signed in is [section 02](section_02.md)'s concern.
+A person is known to the planner from their first signed-in request. The first person known to a
+newly installed planner becomes its superowner unless the operator names the superowners
+([section 02](section_02.md#superowners-and-owners)). Granting a role to someone who has never
+signed in is [section 02](section_02.md#granting-roles)'s concern.
 
 ## Requests without an identity
 
@@ -231,17 +239,21 @@ Signing out is the provider's job: the provider holds the sign-in session, so th
 a person out by sending them to the provider's sign-out address. The person menu always shows
 "Sign out". It goes to the sign-out URL the operator set, or else to the standard address of the
 provider kind on the host the person reached the planner at: `/oauth2/sign_out` for oauth2-proxy, `/.pomerium/sign_out`
-for Pomerium and `/_oauth/logout` for Traefik forward-auth. Authelia signs out on its own portal
+for Pomerium and `/_oauth/logout` for Traefik forward-auth. Entra application proxy has no
+sign-out address on the planner's host, so its default is Microsoft's common sign-out address,
+`https://login.microsoftonline.com/common/oauth2/v2.0/logout`, which ends the person's Entra
+session whatever their tenant. Authelia signs out on its own portal
 host, so with Authelia the planner refuses to start until the operator sets the sign-out URL.
 
 ## Operators inside the planner
 
 The operator configures the planner through flags, `loom config` and the environment and has no
 special role inside the app. An operator who also signs in is a person like any other, with the
-roles their memberships give them. An in-app administrator role would be a second permission
-system beside per-feature roles. The feature's editors, people who may create features and the
-default owner may take ownership of a feature none of whose owners has signed in for a long time ([section 02](section_02.md#a-feature-whose-owners-are-all-gone)),
-so no administrator role is needed to rescue it.
+level and roles the planner gives them. The operator's one say over people is the "Superowners"
+setting ([What an operator configures](#what-an-operator-configures)): it names the superowners
+up front, so nobody else can become superowner by signing in first, and it restores superowners
+when all have gone. Inside the app, superowners manage people
+([section 02](section_02.md#superowners-and-owners)); planner settings stay the operator's.
 
 ## Planner settings
 
@@ -258,8 +270,9 @@ planner will do for them, such as the fetch policy and the always-fetchable host
 concern only the operator, such as the listen address or the provider's details, are not shown. Settings that belong to one person
 (theme, layout) stay theirs. Choices that bind one feature or one chat are made under the rules
 of the section that owns them: a fetch permission granted in a chat is [section 05](section_05.md)'s,
-and lasts no longer than that section says. Without an in-app administrator, a planner-wide
-change from a browser would let any member widen what every session may reach.
+and lasts no longer than that section says. Planner-wide settings stay with the operator even
+for superowners, who manage people: a change from a browser would let one person widen what every
+session may reach without the operator knowing.
 
 ## Open questions
 
@@ -267,7 +280,7 @@ None.
 
 ## Out of scope for this section
 
-- Who may create features, invitations, roles and who sees which features: [section 02](section_02.md).
+- Superowners, owners, who may create features, roles and granting them: [section 02](section_02.md).
 - How a person appears in presence, identity colours and follow mode: [section 03](section_03.md).
 - The repository, the Claude account, restarts, recovery and retention: [section 09](section_09.md).
 - TLS certificates, DNS and the sign-in provider's own setup: the hosting environment
