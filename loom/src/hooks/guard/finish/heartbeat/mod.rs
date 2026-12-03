@@ -4,9 +4,9 @@ mod lock;
 #[cfg(test)]
 mod tests;
 
-use std::fs::{self, DirBuilder, OpenOptions, Permissions};
+use std::fs::{self, DirBuilder, Permissions};
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::Path;
 
 use chrono::Utc;
@@ -14,6 +14,7 @@ use serde_json::{json, Number, Value};
 
 use super::super::context::Context;
 use super::super::stage_file::{self, StageFile};
+use crate::fs::safe_fs::open_read_no_follow;
 use crate::orchestrator::monitor::stall_line::COMPLETION_ACTIVITY;
 
 pub(crate) fn write_completion(ctx: &Context) {
@@ -78,11 +79,7 @@ fn owner_is_current(work: &Path, stage: &str, session: &str, prior: &Value) -> b
 }
 
 fn read_prior(path: &Path) -> Option<Value> {
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
+    let file = open_read_no_follow(path).ok()?;
     if !file.metadata().ok()?.is_file() {
         return None;
     }

@@ -1,4 +1,83 @@
 use super::*;
+use std::os::unix::fs::{symlink, FileTypeExt};
+use std::sync::mpsc;
+use std::time::Duration;
+
+#[test]
+fn open_read_no_follow_opens_a_regular_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("file");
+    std::fs::write(&path, b"body").unwrap();
+
+    let mut file = open_read_no_follow(&path).unwrap();
+    let mut contents = Vec::new();
+    file.read_to_end(&mut contents).unwrap();
+    assert_eq!(contents, b"body");
+}
+
+#[test]
+fn open_read_no_follow_returns_eloop_for_a_symlink() {
+    let target = tempfile::NamedTempFile::new().unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("link");
+    symlink(target.path(), &path).unwrap();
+
+    let error = open_read_no_follow(&path).unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(libc::ELOOP));
+}
+
+fn call_with_fifo<T: Send + 'static>(operation: impl FnOnce(&Path) -> T + Send + 'static) -> T {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("pipe");
+    nix::unistd::mkfifo(&path, Mode::S_IRWXU).unwrap();
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(operation(&path));
+    });
+
+    receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("operation blocked on a FIFO")
+}
+
+#[test]
+fn open_read_no_follow_opens_a_fifo_without_blocking() {
+    let file = call_with_fifo(open_read_no_follow).unwrap();
+    assert!(file.metadata().unwrap().file_type().is_fifo());
+}
+
+#[test]
+fn read_bounded_no_follow_refuses_a_fifo_without_blocking() {
+    let error = call_with_fifo(|path| read_bounded_no_follow(path, 1024)).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains("not a regular file"), "{message}");
+}
+
+#[test]
+fn read_bounded_no_follow_preserves_missing_path_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("missing");
+
+    let error = read_bounded_no_follow(&path, 1024).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("Refusing unsafe read of {}", path.display())
+    );
+    assert!(is_not_found(&error));
+}
+
+#[test]
+fn read_to_string_no_follow_refuses_invalid_utf8() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("invalid");
+    std::fs::write(&path, [0xff]).unwrap();
+
+    let error = read_to_string_no_follow(&path, 1024).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("Failed to read file: {}: not valid UTF-8", path.display())
+    );
+}
 
 #[test]
 fn regular_no_follow_accepts_only_a_regular_file() {

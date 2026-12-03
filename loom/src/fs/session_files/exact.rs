@@ -4,7 +4,8 @@ use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Utc};
 use std::path::{Path, PathBuf};
 
-use crate::fs::locking::{locked_read, locked_update};
+use crate::fs::locking::{locked_read, locked_update, MAX_LOCKED_FILE_BYTES};
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::models::session::{Session, SessionExitReason, SessionStatus};
 use crate::parser::frontmatter::parse_from_markdown;
 
@@ -50,7 +51,7 @@ pub fn load_session_exact(work_dir: &Path, session_id: &str) -> Result<Option<Se
 /// whole version of the file.
 pub fn load_session_exact_unlocked(work_dir: &Path, session_id: &str) -> Result<Option<Session>> {
     load_exact_with(work_dir, session_id, |path| {
-        std::fs::read_to_string(path).map_err(anyhow::Error::from)
+        read_to_string_no_follow(path, MAX_LOCKED_FILE_BYTES)
     })
 }
 

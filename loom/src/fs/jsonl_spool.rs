@@ -2,12 +2,12 @@
 use anyhow::{bail, ensure, Context, Result};
 use fs2::FileExt;
 use serde::{de::DeserializeOwned, Serialize};
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::{Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use super::safe_fs::{safe_create_dir_all, safe_open_append};
+use super::safe_read::{is_not_found, read_bounded_no_follow};
 
 pub(crate) const MAX_BYTES: u64 = 1024 * 1024;
 
@@ -50,31 +50,13 @@ pub(crate) fn read_complete_lines(
     max_bytes: u64,
     max_rows: usize,
 ) -> Result<Vec<Vec<u8>>> {
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+    let bytes = match read_bounded_no_follow(path, max_bytes) {
+        Ok(bytes) => bytes,
+        Err(error) if is_not_found(&error) => return Ok(Vec::new()),
         Err(error) => {
-            return Err(error).with_context(|| format!("Failed to open {}", path.display()))
+            return Err(error).with_context(|| format!("Failed to read {}", path.display()));
         }
     };
-    ensure!(
-        file.metadata()?.is_file(),
-        "{} is not a regular file",
-        path.display()
-    );
-    let mut bytes = Vec::new();
-    file.take(max_bytes.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .with_context(|| format!("Failed to read {}", path.display()))?;
-    ensure!(
-        bytes.len() as u64 <= max_bytes,
-        "{} exceeds its {max_bytes}-byte read cap",
-        path.display()
-    );
     let mut parts: Vec<&[u8]> = bytes.split(|byte| *byte == b'\n').collect();
     // The part after the last newline is empty, or a torn write.
     parts.pop();

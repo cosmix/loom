@@ -32,6 +32,8 @@
 use anyhow::{bail, Context, Result};
 use std::path::Path;
 
+use crate::fs::safe_fs::MAX_LOG_BYTES;
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::fs::stage_store::{load_stage, update_stage};
 use crate::models::dispute::{dispute_dir, verdict_file, DisputeKind};
 use crate::models::stage::{Stage, StageStatus};
@@ -76,7 +78,7 @@ pub fn record_verdict(
     verdict_path: &Path,
     session_id: Option<String>,
 ) -> Result<AdjudicateOutcome> {
-    let raw = std::fs::read_to_string(verdict_path)
+    let raw = read_to_string_no_follow(verdict_path, MAX_LOG_BYTES as u64)
         .with_context(|| format!("Failed to read verdict file: {}", verdict_path.display()))?;
     record_verdict_text(work_dir, stage_id, dispute_id, &raw, session_id)
 }

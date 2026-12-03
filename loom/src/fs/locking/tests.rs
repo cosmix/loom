@@ -43,6 +43,35 @@ fn test_locked_update_refuses_a_symlinked_file_and_leaves_the_target() {
 }
 
 #[test]
+fn locked_update_creates_an_absent_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("new.md");
+
+    locked_update(&path, |content| {
+        assert_eq!(content, "");
+        Ok("created content".to_string())
+    })
+    .unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), b"created content");
+}
+
+#[test]
+fn failed_modifier_leaves_the_old_bytes() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("existing.md");
+    let original = b"original content\n";
+    std::fs::write(&path, original).unwrap();
+
+    let error = locked_update(&path, |content| {
+        assert_eq!(content.as_bytes(), original);
+        anyhow::bail!("modifier failed");
+    })
+    .unwrap_err();
+    assert_eq!(error.to_string(), "modifier failed");
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn test_locked_read_refuses_a_fifo_without_blocking() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("pipe");

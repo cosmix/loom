@@ -2,8 +2,10 @@
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
-use std::fs;
 use std::path::{Path, PathBuf};
+
+use crate::fs::locking::MAX_LOCKED_FILE_BYTES;
+use crate::fs::safe_read::read_to_string_no_follow;
 
 use super::recovery_types::{LastHeartbeatInfo, RecoveryReason, RecoverySignalContent};
 
@@ -17,7 +19,7 @@ pub fn read_recovery_signal(
         return Ok(None);
     }
 
-    let content = fs::read_to_string(&signal_path)
+    let content = read_to_string_no_follow(&signal_path, MAX_LOCKED_FILE_BYTES)
         .with_context(|| format!("Failed to read recovery signal: {}", signal_path.display()))?;
 
     // Check if this is a recovery signal by looking for the recovery context section

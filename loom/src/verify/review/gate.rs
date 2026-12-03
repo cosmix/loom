@@ -7,15 +7,13 @@
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::fs::{File, OpenOptions};
-use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use super::base_move;
 use super::fingerprint::{self, ChangeFingerprint};
 use super::frozen_cover::{frozen_digests, only_intact_frozen};
 use super::store::{self, ReviewRound};
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::models::review::OpenFinding;
 use crate::models::stage::{Stage, StageType};
 use crate::utils::text::single_line;
@@ -135,20 +133,7 @@ fn reviewer_rows(path: &Path) -> Vec<Value> {
 }
 
 fn read_ledger(path: &Path) -> Option<String> {
-    let file: File = OpenOptions::new()
-        .read(true)
-        // O_NONBLOCK keeps a planted FIFO from blocking the open; `is_file`
-        // below then refuses it.
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
-    let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_LEDGER_BYTES {
-        return None;
-    }
-    let mut text = String::new();
-    file.take(MAX_LEDGER_BYTES).read_to_string(&mut text).ok()?;
-    Some(text)
+    read_to_string_no_follow(path, MAX_LEDGER_BYTES).ok()
 }
 
 /// `text` reduced to `[A-Za-z0-9_.-]`, at most [`MAX_FIELD_CHARS`] characters.

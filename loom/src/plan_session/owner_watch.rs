@@ -1,18 +1,17 @@
 //! Reclaim a session's tmux server after its project owner has stayed absent.
 
-use std::fs::OpenOptions;
-use std::io::Read;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
+use crate::fs::safe_read::read_bounded_no_follow;
 use crate::orchestrator::terminal::tmux::{socket_path_for, teardown_socket};
 use crate::process::{verify_process_identity, IdentityStatus, ProcessIdentity};
 
 pub const OWNER_GRACE: Duration = Duration::from_secs(15 * 60);
 pub const OWNER_POLL: Duration = Duration::from_secs(15);
+const HOLDER_MAX_BYTES: u64 = 4096;
 
 /// What the watch asks of the world; a test supplies a fake.
 pub trait OwnerWatchProbe {
@@ -56,17 +55,7 @@ fn read_holder(path: &Path) -> Option<ProcessIdentity> {
         start_time: Option<u64>,
     }
 
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK)
-        .open(path)
-        .ok()?;
-    let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > 4096 {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    file.take(4096).read_to_end(&mut bytes).ok()?;
+    let bytes = read_bounded_no_follow(path, HOLDER_MAX_BYTES).ok()?;
     let holder: Holder = serde_json::from_slice(&bytes).ok()?;
     (holder.pid != 0).then_some(ProcessIdentity {
         pid: holder.pid,

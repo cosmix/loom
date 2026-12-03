@@ -1,5 +1,4 @@
-use anyhow::{bail, Context, Result};
-use std::fs;
+use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
 
 use crate::context::untrusted::inline_safe;
@@ -7,6 +6,7 @@ use crate::git::stage_commit::guarded_restore_command;
 use crate::models::session::Session;
 use crate::models::stage::Stage;
 
+use super::crud::read_signal_text;
 use super::helpers;
 use super::types::MergeSignalContent;
 
@@ -68,7 +68,7 @@ pub fn read_merge_signal(session_id: &str, work_dir: &Path) -> Result<Option<Mer
         return Ok(None);
     }
 
-    let content = fs::read_to_string(&signal_path).context("Failed to read signal file")?;
+    let content = read_signal_text(&signal_path)?;
 
     // Check if this is a merge signal by looking for the merge-specific header
     if !content

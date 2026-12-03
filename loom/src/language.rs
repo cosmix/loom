@@ -4,12 +4,12 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::path::Path;
 
-use crate::context::extract::dialect::dialect_for_path;
-use crate::context::source_graph::NodeLanguage;
-
 pub(crate) mod evidence;
 #[cfg(test)]
 mod evidence_tests;
+pub(crate) mod registry;
+#[cfg(test)]
+mod registry_contract_tests;
 
 /// Detected programming language in a project
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -46,46 +46,57 @@ impl fmt::Display for DetectedLanguage {
 }
 
 impl DetectedLanguage {
+    fn id(&self) -> &'static str {
+        match self {
+            Self::Rust => "rust",
+            Self::TypeScript => "typescript",
+            Self::JavaScript => "javascript",
+            Self::Python => "python",
+            Self::Go => "go",
+            Self::Java => "java",
+            Self::CSharp => "csharp",
+            Self::Ruby => "ruby",
+            Self::Php => "php",
+            Self::C => "c",
+            Self::Cpp => "cpp",
+        }
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        Some(match id {
+            "rust" => Self::Rust,
+            "typescript" => Self::TypeScript,
+            "javascript" => Self::JavaScript,
+            "python" => Self::Python,
+            "go" => Self::Go,
+            "java" => Self::Java,
+            "csharp" => Self::CSharp,
+            "ruby" => Self::Ruby,
+            "php" => Self::Php,
+            "c" => Self::C,
+            "cpp" => Self::Cpp,
+            _ => return None,
+        })
+    }
+
     /// Return the skill name for this language.
     ///
     /// This is the name used to look up skills in the skill index
     /// (e.g., the directory name under ~/.claude/skills/).
     /// Decoupled from Display to avoid breakage if display names diverge.
     pub fn skill_name(&self) -> &'static str {
-        match self {
-            DetectedLanguage::Rust => "rust",
-            DetectedLanguage::TypeScript => "typescript",
-            DetectedLanguage::JavaScript => "javascript",
-            DetectedLanguage::Python => "python",
-            DetectedLanguage::Go => "golang",
-            DetectedLanguage::Java => "java",
-            DetectedLanguage::CSharp => "csharp",
-            DetectedLanguage::Ruby => "ruby",
-            DetectedLanguage::Php => "php",
-            DetectedLanguage::C => "c",
-            DetectedLanguage::Cpp => "cpp",
-        }
+        registry::by_id(self.id())
+            .and_then(|spec| spec.skill)
+            .expect("every detected language has a skill")
     }
 
     /// Package-registry hosts suggested for the sandbox network allowlist.
     ///
     /// Empty for C and C++, which have no single canonical registry.
     pub fn registry_domains(&self) -> &'static [&'static str] {
-        match self {
-            DetectedLanguage::Rust => &["crates.io", "static.crates.io"],
-            DetectedLanguage::TypeScript | DetectedLanguage::JavaScript => &["registry.npmjs.org"],
-            DetectedLanguage::Python => &["pypi.org"],
-            DetectedLanguage::Go => &["proxy.golang.org"],
-            DetectedLanguage::Java => &[
-                "repo.maven.apache.org",
-                "plugins.gradle.org",
-                "services.gradle.org",
-            ],
-            DetectedLanguage::CSharp => &["api.nuget.org"],
-            DetectedLanguage::Ruby => &["rubygems.org"],
-            DetectedLanguage::Php => &["repo.packagist.org"],
-            DetectedLanguage::C | DetectedLanguage::Cpp => &[],
-        }
+        registry::by_id(self.id())
+            .expect("every detected language has a registry row")
+            .registry_domains
     }
 }
 
@@ -105,19 +116,25 @@ pub fn detect_project_languages(root: &Path) -> Vec<DetectedLanguage> {
 /// Sandbox network domains suggested for the project at `root`: GitHub plus each
 /// detected ecosystem's registries. Empty when no supported project is detected.
 ///
-/// Kotlin stays out of [`DetectedLanguage`], but a Kotlin manifest is a Gradle
-/// Kotlin DSL build, which resolves through the same hosts as a Java Gradle build.
+/// A Kotlin manifest also contributes the registry hosts for Gradle Kotlin DSL builds.
 pub fn suggested_network_domains(root: &Path) -> Vec<String> {
     let found = evidence::detect(root);
-    let mut languages = project_languages(&found);
+    let mut registries: Vec<_> = project_languages(&found)
+        .iter()
+        .map(DetectedLanguage::registry_domains)
+        .collect();
     if found.contains(&evidence::LanguageEvidence::Kotlin) {
-        languages.push(DetectedLanguage::Java);
+        registries.push(
+            registry::by_id("kotlin")
+                .expect("Kotlin has a registry row")
+                .registry_domains,
+        );
     }
-    if languages.is_empty() {
+    if registries.is_empty() {
         return Vec::new();
     }
     let mut domains = vec!["github.com".to_string(), "api.github.com".to_string()];
-    for domain in languages.iter().flat_map(|lang| lang.registry_domains()) {
+    for domain in registries.into_iter().flatten() {
         if !domains.iter().any(|known| known == domain) {
             domains.push((*domain).to_string());
         }
@@ -148,8 +165,8 @@ fn project_languages(found: &BTreeSet<evidence::LanguageEvidence>) -> Vec<Detect
 ///
 /// Inspects each entry's file extension — handling globs like `src/**/*.rs`,
 /// `frontend/**/*.tsx`, or bare `*.py` by matching on the trailing extension.
-/// The extension-to-language mapping comes from the source graph's `DIALECTS`
-/// registry, so there is one extension table.
+/// The extension mapping comes from `registry::by_extension`. Kotlin, Scala,
+/// Swift, Elixir, and Dart have registry rows and yield no [`DetectedLanguage`].
 /// Returns the distinct languages in first-seen order.
 ///
 /// Unlike [`detect_project_languages`] (which inspects manifest files at a single
@@ -170,28 +187,23 @@ pub fn detect_languages_from_files(files: &[String]) -> Vec<DetectedLanguage> {
 
 /// Map a single file path or glob to a language by its extension.
 ///
-/// The mapping comes from `DIALECTS` via `dialect_for_path`. Returns `None`
-/// for paths with no recognized extension (directories, `Makefile`, dotfiles
-/// like `.gitignore`, or unknown extensions).
+/// The mapping comes from `registry::by_extension`. Returns `None` for paths
+/// without a recognized extension and for Kotlin, Scala, Swift, Elixir, and
+/// Dart, whose registry rows have no [`DetectedLanguage`] variant.
 fn language_for_path(path: &str) -> Option<DetectedLanguage> {
+    DetectedLanguage::from_id(spec_for_path(path)?.id)
+}
+
+pub(crate) fn skill_for_path(path: &str) -> Option<&'static str> {
+    spec_for_path(path)?.skill
+}
+
+fn spec_for_path(path: &str) -> Option<&'static registry::LanguageSpec> {
     // Isolate the filename component so a dot in a directory name
     // (e.g. `my.dir/Makefile`) is never mistaken for an extension.
     let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
-    let dialect = dialect_for_path(Path::new(file))?;
-    match &dialect.language {
-        NodeLanguage::Rust => Some(DetectedLanguage::Rust),
-        NodeLanguage::TypeScript | NodeLanguage::Tsx => Some(DetectedLanguage::TypeScript),
-        NodeLanguage::JavaScript => Some(DetectedLanguage::JavaScript),
-        NodeLanguage::Python => Some(DetectedLanguage::Python),
-        NodeLanguage::Go => Some(DetectedLanguage::Go),
-        NodeLanguage::Java => Some(DetectedLanguage::Java),
-        NodeLanguage::CSharp => Some(DetectedLanguage::CSharp),
-        NodeLanguage::Ruby => Some(DetectedLanguage::Ruby),
-        NodeLanguage::Php => Some(DetectedLanguage::Php),
-        NodeLanguage::C => Some(DetectedLanguage::C),
-        NodeLanguage::Cpp => Some(DetectedLanguage::Cpp),
-        NodeLanguage::Other(_) => None,
-    }
+    let extension = Path::new(file).extension()?.to_str()?;
+    registry::by_extension(extension)
 }
 
 #[cfg(test)]

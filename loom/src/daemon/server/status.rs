@@ -6,6 +6,8 @@ use chrono::{DateTime, Utc};
 use std::fs;
 use std::path::Path;
 
+use crate::fs::locking::MAX_LOCKED_FILE_BYTES;
+use crate::fs::safe_read::{is_not_found, read_to_string_no_follow};
 use crate::models::stage::{Stage, StatusBucket};
 use crate::parser::frontmatter::parse_from_markdown;
 
@@ -191,15 +193,15 @@ fn outcome_diagnostic(outcome: TerminalOutcome) -> Option<String> {
 }
 
 fn read_terminal_outcome(work_dir: &Path) -> TerminalOutcome {
-    match fs::read_to_string(work_dir.join(COMPLETION_MARKER)) {
+    match read_to_string_no_follow(&work_dir.join(COMPLETION_MARKER), MAX_LOCKED_FILE_BYTES) {
         Ok(content) => serde_json::from_str(&content).unwrap_or_else(|error| {
             TerminalOutcome::SchedulerFailure(format!("Cannot read terminal outcome: {error}"))
         }),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        Err(error) if is_not_found(&error) => {
             TerminalOutcome::SchedulerFailure("terminal outcome is missing".into())
         }
         Err(error) => {
-            TerminalOutcome::SchedulerFailure(format!("Cannot read terminal outcome: {error}"))
+            TerminalOutcome::SchedulerFailure(format!("Cannot read terminal outcome: {error:#}"))
         }
     }
 }
@@ -209,7 +211,7 @@ fn completion_plan_path(work_dir: &Path) -> Result<String> {
     if !config_path.exists() {
         return Ok("unknown".to_string());
     }
-    let config_content = fs::read_to_string(config_path)?;
+    let config_content = read_to_string_no_follow(&config_path, MAX_LOCKED_FILE_BYTES)?;
     let config: toml::Value = toml::from_str(&config_content)?;
     Ok(config
         .get("plan")
@@ -240,8 +242,7 @@ fn completion_stages(stages_dir: &Path, errors: &mut Vec<String>) -> Vec<Stage> 
         if path.extension().and_then(|s| s.to_str()) != Some("md") {
             continue;
         }
-        let stage = fs::read_to_string(&path)
-            .map_err(anyhow::Error::from)
+        let stage = read_to_string_no_follow(&path, MAX_LOCKED_FILE_BYTES)
             .and_then(|content| parse_from_markdown::<Stage>(&content, "Stage"));
         match stage {
             Ok(stage) => stages.push(stage),

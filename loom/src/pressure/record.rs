@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{ensure, Context, Result};
 
 use crate::fs::knowledge::splice::fence_mask;
+use crate::fs::safe_fs::open_read_no_follow;
 use crate::planning::sections::sections_of;
 
 const MAX_PLAN_BYTES: u64 = 8 * 1024 * 1024;
@@ -218,12 +219,8 @@ fn same_revision(current: &Metadata, original: &Metadata) -> bool {
 }
 
 fn read_plan(path: &Path, original: &Metadata) -> Result<Option<(File, String)>> {
-    let mut file = match OpenOptions::new()
-        .read(true)
-        // Avoid following a swapped symlink or blocking on a swapped FIFO.
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    // Avoid following a swapped symlink or blocking on a swapped FIFO.
+    let mut file = match open_read_no_follow(path) {
         Ok(file) => file,
         Err(error)
             if error.kind() == ErrorKind::NotFound

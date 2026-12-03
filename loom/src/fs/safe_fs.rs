@@ -18,8 +18,10 @@
 
 use anyhow::{bail, Context, Result};
 use std::ffi::{CString, OsStr};
+use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::path::{Component, Path};
 
@@ -41,6 +43,17 @@ pub use write::{
 /// Maximum bytes accepted in one write or append call. Append callers must
 /// enforce any total-file or retention bound separately.
 pub const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
+
+/// Open a file for reading without following the final path component if it is
+/// a symlink. `O_NONBLOCK` lets a FIFO open so the caller's regular-file check
+/// can refuse it and has no effect on regular files. The standard library adds
+/// `O_CLOEXEC`.
+pub(crate) fn open_read_no_follow(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+}
 
 /// Open `work_dir` as a dirfd suitable as a base for the rest of this module.
 ///

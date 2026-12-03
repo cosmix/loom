@@ -13,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use super::safe_fs::{open_safely, safe_open_dirfd};
+use super::safe_fs::{open_read_no_follow, open_safely, safe_open_dirfd};
 
 mod tail;
 pub(crate) use tail::read_tail;
@@ -59,6 +59,22 @@ pub(crate) fn single_link_regular_file(file: &File) -> Result<()> {
 pub fn read_bounded(root: &Path, relative: &Path, max_bytes: usize) -> Result<Vec<u8>> {
     let root_fd = safe_open_dirfd(root)?;
     read_bounded_at(&root_fd, relative, max_bytes)
+}
+
+/// Read a regular file up to `max_bytes`, refusing a symlink in the final
+/// component. Intermediate directories are resolved normally.
+pub fn read_bounded_no_follow(path: &Path, max_bytes: u64) -> Result<Vec<u8>> {
+    let file = open_read_no_follow(path)
+        .with_context(|| format!("Refusing unsafe read of {}", path.display()))?;
+    let bound = usize::try_from(max_bytes).unwrap_or(usize::MAX);
+    read_open_bounded(file, path, bound)
+}
+
+/// Read bounded UTF-8 text without following a symlink in the final component.
+pub fn read_to_string_no_follow(path: &Path, max_bytes: u64) -> Result<String> {
+    let bytes = read_bounded_no_follow(path, max_bytes)?;
+    String::from_utf8(bytes)
+        .with_context(|| format!("Failed to read file: {}: not valid UTF-8", path.display()))
 }
 
 /// Bounded read anchored to an already-open directory, without taking a lock.

@@ -1,10 +1,36 @@
 use anyhow::{bail, Context, Result};
 use std::fs;
+use std::os::fd::AsRawFd;
 use std::path::Path;
+
+use crate::fs::locking::MAX_LOCKED_FILE_BYTES;
+use crate::fs::safe_fs::{safe_locked_write_in_workdir, safe_open_dirfd};
+use crate::fs::safe_read::read_to_string_no_follow;
 
 use super::format::format_dependency_table;
 use super::parse::parse_signal_content;
 use super::types::{SignalContent, SignalUpdates};
+
+pub(super) fn read_signal_text(path: &Path) -> Result<String> {
+    read_to_string_no_follow(path, MAX_LOCKED_FILE_BYTES).context("Failed to read signal file")
+}
+
+pub(super) fn write_signal_text(signals_dir: &Path, session_id: &str, content: &str) -> Result<()> {
+    let dirfd = safe_open_dirfd(signals_dir).with_context(|| {
+        format!(
+            "Failed to open signals directory: {}",
+            signals_dir.display()
+        )
+    })?;
+    let filename = format!("{session_id}.md");
+    safe_locked_write_in_workdir(dirfd.as_raw_fd(), Path::new(&filename), content.as_bytes())
+        .with_context(|| {
+            format!(
+                "Failed to write signal file: {}",
+                signals_dir.join(&filename).display()
+            )
+        })
+}
 
 pub fn update_signal(session_id: &str, updates: SignalUpdates, work_dir: &Path) -> Result<()> {
     let signal_path = work_dir.join("signals").join(format!("{session_id}.md"));
@@ -13,7 +39,7 @@ pub fn update_signal(session_id: &str, updates: SignalUpdates, work_dir: &Path) 
         bail!("Signal file does not exist: {}", signal_path.display());
     }
 
-    let content = fs::read_to_string(&signal_path).context("Failed to read signal file")?;
+    let content = read_signal_text(&signal_path)?;
 
     let mut updated_content = content;
 
@@ -71,7 +97,7 @@ pub fn update_signal(session_id: &str, updates: SignalUpdates, work_dir: &Path) 
         }
     }
 
-    fs::write(&signal_path, updated_content).context("Failed to update signal file")?;
+    write_signal_text(&work_dir.join("signals"), session_id, &updated_content)?;
 
     Ok(())
 }
@@ -94,7 +120,7 @@ pub fn read_signal(session_id: &str, work_dir: &Path) -> Result<Option<SignalCon
         return Ok(None);
     }
 
-    let content = fs::read_to_string(&signal_path).context("Failed to read signal file")?;
+    let content = read_signal_text(&signal_path)?;
 
     let parsed = parse_signal_content(session_id, &content)?;
     Ok(Some(parsed))

@@ -2,9 +2,10 @@
 //!
 //! Always compiled, with no `cfg`, so a build without a grammar pack can still
 //! name the dialects it cannot parse and report them as gaps instead of
-//! mislabelling them as unknown files. Stage and skill file detection
-//! (`crate::language`) shares this extension registry; project detection uses
-//! separate manifest evidence rules.
+//! mislabelling them as unknown files. Project and file-glob detection
+//! (`crate::language`) reads its own table, `crate::language::registry`, and
+//! `language::tests::test_every_dialect_extension_maps_to_a_language` ties
+//! every extension here to a language.
 
 use std::path::Path;
 

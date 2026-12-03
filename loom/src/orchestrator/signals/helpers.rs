@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::crud::write_signal_text;
+
 // Shared knowledge retrieval and delivery helpers.
 pub(super) use super::retrieval::{
     ensure_trailing_newline, knowledge_tree_is_empty, persist_delivery, retrieve_stage_pack,
@@ -43,8 +45,7 @@ pub(super) fn write_signal_file(
 
     let signal_path = signals_dir.join(format!("{session_id}.md"));
 
-    fs::write(&signal_path, content)
-        .with_context(|| format!("Failed to write signal file: {}", signal_path.display()))?;
+    write_signal_text(&signals_dir, session_id, content)?;
 
     Ok(signal_path)
 }

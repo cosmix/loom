@@ -11,9 +11,11 @@
 //! and `loom/src/models/dispute.rs` for the on-disk schema.
 
 use anyhow::{Context, Result};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use super::dispute_transport::{send, Dispute};
+use crate::fs::safe_fs::open_read_no_follow;
 use crate::models::dispute::{truncate_to_byte_limit, CriterionTarget, FAILURE_OUTPUT_MAX_BYTES};
 use crate::relay::emit::{mode, EnvSnapshot, RelayMode, RelaySink, StdSink};
 
@@ -65,14 +67,26 @@ fn dispute_criteria_with_mode(
     send(dispute, relay_mode, cwd, sink)
 }
 
-/// Load `failure_output_path` and truncate the contents at the last
-/// UTF-8 char boundary that fits within `FAILURE_OUTPUT_MAX_BYTES`
-/// (4KB). Avoids the multi-byte panic documented in
-/// knowledge/mistakes.md § "String Handling: UTF-8 Truncation Panic".
+/// Read a bounded prefix and truncate it at a UTF-8 character boundary.
 fn load_and_truncate_failure_output(path: &Path) -> Result<String> {
-    let raw = std::fs::read_to_string(path)
-        .with_context(|| format!("Failed to read failure_output file: {}", path.display()))?;
-    Ok(truncate_to_byte_limit(&raw, FAILURE_OUTPUT_MAX_BYTES))
+    let read = || -> Result<String> {
+        let file = open_read_no_follow(path)?;
+        anyhow::ensure!(file.metadata()?.is_file(), "not a regular file");
+
+        // The extra bytes can complete a character that crosses the output limit.
+        let mut bytes = Vec::new();
+        file.take(FAILURE_OUTPUT_MAX_BYTES as u64 + 4)
+            .read_to_end(&mut bytes)?;
+        let text = match std::str::from_utf8(&bytes) {
+            Ok(text) => text,
+            Err(error) if error.error_len().is_none() => {
+                std::str::from_utf8(&bytes[..error.valid_up_to()])?
+            }
+            Err(error) => return Err(error.into()),
+        };
+        Ok(truncate_to_byte_limit(text, FAILURE_OUTPUT_MAX_BYTES))
+    };
+    read().with_context(|| format!("Failed to read failure_output file: {}", path.display()))
 }
 
 #[cfg(test)]

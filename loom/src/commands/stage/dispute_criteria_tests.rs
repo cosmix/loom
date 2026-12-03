@@ -40,6 +40,57 @@ fn truncate_failure_output_passthrough_under_limit() {
     assert_eq!(truncated, "hello world");
 }
 
+#[test]
+fn truncate_failure_output_from_a_large_file() {
+    let file = NamedTempFile::new().unwrap();
+    file.as_file().set_len(5 * 1024 * 1024).unwrap();
+    let truncated = load_and_truncate_failure_output(file.path()).unwrap();
+    assert_eq!(truncated.len(), FAILURE_OUTPUT_MAX_BYTES);
+}
+
+#[test]
+fn truncate_failure_output_with_an_incomplete_character_at_the_read_limit() {
+    let mut file = NamedTempFile::new().unwrap();
+    file.write_all(&vec![b'x'; FAILURE_OUTPUT_MAX_BYTES + 3])
+        .unwrap();
+    file.write_all("€".as_bytes()).unwrap();
+    let truncated = load_and_truncate_failure_output(file.path()).unwrap();
+    assert_eq!(truncated, "x".repeat(FAILURE_OUTPUT_MAX_BYTES));
+}
+
+#[test]
+fn failure_output_refuses_a_symlink() {
+    let directory = tempfile::tempdir().unwrap();
+    let target = directory.path().join("log");
+    let link = directory.path().join("link");
+    std::fs::write(&target, "log output").unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+
+    let error = load_and_truncate_failure_output(&link).unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("Failed to read failure_output file"));
+}
+
+#[test]
+fn failure_output_refuses_a_fifo_without_blocking() {
+    let directory = tempfile::tempdir().unwrap();
+    let fifo = directory.path().join("fifo");
+    nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::S_IRWXU).unwrap();
+
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(load_and_truncate_failure_output(&fifo));
+    });
+    let error = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("read blocked on FIFO")
+        .unwrap_err();
+    assert!(error
+        .to_string()
+        .contains("Failed to read failure_output file"));
+}
+
 #[derive(Default)]
 struct VecSink {
     stdout: Vec<u8>,

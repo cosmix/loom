@@ -17,22 +17,7 @@ pub use tree::{safe_remove_empty_dir_in_workdir, safe_remove_tree_in_workdir};
 /// data inode before truncation; it does not provide the crash-atomic
 /// replacement semantics of `locking::locked_write`.
 pub fn safe_locked_write_in_workdir(dirfd: RawFd, relpath: &Path, content: &[u8]) -> Result<()> {
-    let content = enforce_size_limit(content)?;
-    let fd = open_locked_regular(dirfd, relpath, libc::O_WRONLY | libc::O_CREAT, 0o600)?;
-    // Truncate after locking so cooperating writers do not overwrite each other.
-    // SAFETY: `fd` is a live, exclusively locked descriptor opened for writing.
-    if unsafe { libc::ftruncate(fd.as_raw_fd(), 0) } < 0 {
-        return Err(io::Error::last_os_error())
-            .with_context(|| format!("safe_fs: ftruncate failed on {}", relpath.display()));
-    }
-    write_all_at(&fd, content, relpath)?;
-    // fsync to ensure data hits disk before flock releases.
-    // SAFETY: `fd` remains live and owned for the duration of the call.
-    if unsafe { libc::fsync(fd.as_raw_fd()) } < 0 {
-        return Err(io::Error::last_os_error())
-            .with_context(|| format!("safe_fs: fsync failed on {}", relpath.display()));
-    }
-    Ok(())
+    write_locked_in_place(dirfd, relpath, content, 0o600, None)
 }
 
 /// Append the complete buffer while holding an exclusive flock; cooperating
@@ -156,21 +141,34 @@ pub fn safe_write_with_mode_in_workdir(
     content: &[u8],
     mode: libc::mode_t,
 ) -> Result<()> {
+    write_locked_in_place(dirfd, relpath, content, mode, Some(mode))
+}
+
+fn write_locked_in_place(
+    dirfd: RawFd,
+    relpath: &Path,
+    content: &[u8],
+    create_mode: libc::mode_t,
+    forced_mode: Option<libc::mode_t>,
+) -> Result<()> {
     let content = enforce_size_limit(content)?;
     #[allow(clippy::useless_conversion)] // mode_t is u32 on Linux but u16 on macOS
-    let mode_u32: u32 = mode.into();
-    let fd = open_locked_regular(dirfd, relpath, libc::O_WRONLY | libc::O_CREAT, mode_u32)?;
+    let create_mode: u32 = create_mode.into();
+    let fd = open_locked_regular(dirfd, relpath, libc::O_WRONLY | libc::O_CREAT, create_mode)?;
+    // Truncate after locking so another writer cannot truncate during our write.
     // SAFETY: `fd` is a live, exclusively locked descriptor opened for writing.
     if unsafe { libc::ftruncate(fd.as_raw_fd(), 0) } < 0 {
         return Err(io::Error::last_os_error())
             .with_context(|| format!("safe_fs: ftruncate failed on {}", relpath.display()));
     }
     write_all_at(&fd, content, relpath)?;
-    // Force the requested mode regardless of umask.
-    // SAFETY: `fd` is live and `mode` is a platform `mode_t` supplied by the caller.
-    if unsafe { libc::fchmod(fd.as_raw_fd(), mode) } < 0 {
-        return Err(io::Error::last_os_error())
-            .with_context(|| format!("safe_fs: fchmod failed on {}", relpath.display()));
+    if let Some(mode) = forced_mode {
+        // Force the requested mode regardless of umask.
+        // SAFETY: `fd` is live and `mode` is a platform `mode_t` supplied by the caller.
+        if unsafe { libc::fchmod(fd.as_raw_fd(), mode) } < 0 {
+            return Err(io::Error::last_os_error())
+                .with_context(|| format!("safe_fs: fchmod failed on {}", relpath.display()));
+        }
     }
     // SAFETY: `fd` remains live and owned for the duration of the call.
     if unsafe { libc::fsync(fd.as_raw_fd()) } < 0 {
@@ -269,3 +267,26 @@ fn enforce_size_limit(content: &[u8]) -> Result<&[u8]> {
 
 #[cfg(all(test, not(target_os = "macos")))]
 mod non_utf8_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fs::safe_fs::safe_open_dirfd;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn locked_write_preserves_the_mode_of_an_existing_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = safe_open_dirfd(temp.path()).unwrap();
+        let relative = Path::new("file");
+        let path = temp.path().join(relative);
+        std::fs::write(&path, b"old content").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+
+        safe_locked_write_in_workdir(dir.as_raw_fd(), relative, b"new").unwrap();
+
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        let permissions = std::fs::metadata(&path).unwrap().permissions();
+        assert_eq!(permissions.mode() & 0o777, 0o640);
+    }
+}

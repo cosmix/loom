@@ -136,10 +136,16 @@ fn test_skill_name() {
 #[test]
 fn test_registry_domains() {
     use DetectedLanguage::*;
-    assert_eq!(Rust.registry_domains(), ["crates.io", "static.crates.io"]);
+    assert_eq!(
+        Rust.registry_domains(),
+        ["crates.io", "index.crates.io", "static.crates.io"]
+    );
     assert_eq!(TypeScript.registry_domains(), ["registry.npmjs.org"]);
     assert_eq!(JavaScript.registry_domains(), ["registry.npmjs.org"]);
-    assert_eq!(Python.registry_domains(), ["pypi.org"]);
+    assert_eq!(
+        Python.registry_domains(),
+        ["pypi.org", "files.pythonhosted.org"]
+    );
     assert_eq!(Go.registry_domains(), ["proxy.golang.org"]);
     assert_eq!(
         Java.registry_domains(),

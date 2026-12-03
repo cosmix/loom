@@ -20,6 +20,8 @@ pub mod plan_lifecycle;
 mod plan_lifecycle_contract_tests;
 pub mod plan_review;
 pub mod safe_fs;
+#[cfg(test)]
+mod safe_io_contract_tests;
 pub mod safe_read;
 pub mod safe_replace;
 pub mod session_files;

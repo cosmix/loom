@@ -3,17 +3,16 @@
 //! stage's sandbox must allow it. A command the confined completion runner
 //! executes has no network at all, so it is reported whatever the sandbox allows.
 
-use crate::plan::schema::StageDefinition;
-
 use super::{command_policy, stage_commands, visit_argvs, CommandPolicy, LintContext, LintFinding};
+use crate::language::registry;
 use crate::parser::shell_lex::Word;
+use crate::plan::schema::StageDefinition;
 
 pub(super) type Domains = &'static [&'static str];
 
-const NPM: Domains = &["registry.npmjs.org"];
-const CRATES: Domains = &["crates.io", "index.crates.io", "static.crates.io"];
-const PYPI: Domains = &["pypi.org", "files.pythonhosted.org"];
-const GO_PROXY: Domains = &["proxy.golang.org"];
+fn domains(id: &str) -> Domains {
+    registry::by_id(id).map_or(&[], |spec| spec.registry_domains)
+}
 
 /// `xargs` options that take their value as the next word.
 const XARGS_VALUE_OPTIONS: [&str; 8] = ["-n", "-I", "-P", "-d", "-L", "-a", "-E", "-s"];
@@ -27,7 +26,7 @@ pub(super) fn registry_need(argv: &[&Word]) -> Option<(String, Domains)> {
     let rest: Vec<&str> = rest.iter().map(|word| word.value.as_str()).collect();
     if matches!(name, "python" | "python3") {
         let installs = rest.starts_with(&["-m", "pip", "install"]);
-        return installs.then(|| (format!("{name} -m pip install"), PYPI));
+        return installs.then(|| (format!("{name} -m pip install"), domains("python")));
     }
     let subs: Vec<&str> = rest
         .iter()
@@ -47,10 +46,10 @@ pub(super) fn registry_need(argv: &[&Word]) -> Option<(String, Domains)> {
         _ => return None,
     };
     let domains = match name {
-        "cargo" => CRATES,
-        "uv" | "uvx" | "pip" | "pip3" => PYPI,
-        "go" => GO_PROXY,
-        _ => NPM,
+        "cargo" => domains("rust"),
+        "uv" | "uvx" | "pip" | "pip3" => domains("python"),
+        "go" => domains("go"),
+        _ => domains("typescript"),
     };
     let label = std::iter::once(name)
         .chain(subs.iter().copied().take(used))

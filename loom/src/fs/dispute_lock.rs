@@ -1,9 +1,8 @@
 //! Shared lock for dispute filing and retirement.
-use crate::fs::safe_fs::flock_exclusive;
+use crate::fs::safe_fs::{flock_exclusive, open_safely, safe_open_dirfd};
 use crate::fs::stage_admission::{flock_within, DAEMON_LOCK_WAIT};
 use anyhow::{Context, Result};
-use std::fs::OpenOptions;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
 
 /// Take the per-stage lock that serialises dispute filings for the stage
@@ -28,13 +27,12 @@ pub(crate) fn lock_stage_dispute_dir_for_daemon(stage_dir: &Path) -> Result<Owne
 fn open_lock_file(stage_dir: &Path) -> Result<OwnedFd> {
     std::fs::create_dir_all(stage_dir)
         .with_context(|| format!("Failed to create {}", stage_dir.display()))?;
-    let lock_path = stage_dir.join(".lock");
-    let lock_file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(&lock_path)
-        .with_context(|| format!("Failed to open {}", lock_path.display()))?;
-    Ok(OwnedFd::from(lock_file))
+    let dirfd = safe_open_dirfd(stage_dir)?;
+    open_safely(
+        dirfd.as_raw_fd(),
+        Path::new(".lock"),
+        libc::O_RDWR | libc::O_CREAT,
+        0o600,
+    )
+    .with_context(|| format!("Failed to open {}", stage_dir.join(".lock").display()))
 }

@@ -8,7 +8,10 @@ use chrono::Utc;
 use std::fs;
 use std::path::Path;
 
-use crate::fs::locking::{atomic_write_locked, locked_dir_update, locked_read};
+use crate::fs::locking::{
+    atomic_write_locked, locked_dir_update, locked_read, MAX_LOCKED_FILE_BYTES,
+};
+use crate::fs::safe_read::read_to_string_no_follow;
 use crate::fs::stage_events::{append_event, StageEvent};
 use crate::fs::stage_files::{find_stage_file, stage_file_path};
 use crate::models::levels::compute_all_levels;
@@ -156,7 +159,7 @@ fn update_stage_file_locked<F>(stage_id: &str, stage_path: &Path, modify: F) -> 
 where
     F: FnOnce(&mut Stage) -> Result<()>,
 {
-    let content = std::fs::read_to_string(stage_path)
+    let content = read_to_string_no_follow(stage_path, MAX_LOCKED_FILE_BYTES)
         .with_context(|| format!("Failed to read stage file: {}", stage_path.display()))?;
     let mut stage = parse_stage_from_markdown(&content)
         .with_context(|| format!("Failed to parse stage from: {}", stage_path.display()))?;

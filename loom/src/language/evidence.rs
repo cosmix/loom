@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use crate::fs::safe_read::is_regular_no_follow;
 
+use super::registry;
+
 const MAX_FILE_BYTES: usize = 256 * 1024;
 const MAX_LISTED_ENTRIES: usize = 4_096;
 
@@ -30,15 +32,21 @@ pub(crate) enum LanguageEvidence {
     Dart,
 }
 
+use LanguageEvidence::*;
+
 impl LanguageEvidence {
-    pub(crate) fn project_kind(self) -> &'static str {
-        use LanguageEvidence::*;
+    const ALL: [Self; 15] = [
+        Rust, TypeScript, JavaScript, Python, Go, Java, Kotlin, Scala, CSharp, Ruby, Php, Swift,
+        Elixir, Cpp, Dart,
+    ];
+
+    fn id(self) -> &'static str {
         match self {
             Rust => "rust",
             TypeScript => "typescript",
             JavaScript => "javascript",
             Python => "python",
-            Go => "golang",
+            Go => "go",
             Java => "java",
             Kotlin => "kotlin",
             Scala => "scala",
@@ -51,43 +59,17 @@ impl LanguageEvidence {
             Dart => "dart",
         }
     }
+
+    fn spec(self) -> &'static registry::LanguageSpec {
+        registry::by_id(self.id()).expect("every evidence language has a registry row")
+    }
+
+    pub(crate) fn project_kind(self) -> &'static str {
+        self.spec()
+            .skill
+            .expect("every evidence language has a skill")
+    }
 }
-
-use LanguageEvidence::*;
-
-const MARKERS: &[(LanguageEvidence, &[&str])] = &[
-    (Rust, &["Cargo.toml"]),
-    (Go, &["go.mod", "go.sum"]),
-    (
-        Python,
-        &[
-            "pyproject.toml",
-            "setup.py",
-            "requirements.txt",
-            "Pipfile",
-            "poetry.lock",
-        ],
-    ),
-    (TypeScript, &["tsconfig.json"]),
-    (Java, &["pom.xml", "build.gradle", "settings.gradle"]),
-    (Kotlin, &["build.gradle.kts", "settings.gradle.kts"]),
-    (Scala, &["build.sbt"]),
-    (Ruby, &["Gemfile"]),
-    (Php, &["composer.json"]),
-    (Swift, &["Package.swift"]),
-    (Elixir, &["mix.exs"]),
-    (
-        Cpp,
-        &[
-            "CMakeLists.txt",
-            "meson.build",
-            "conanfile.txt",
-            "conanfile.py",
-            "vcpkg.json",
-        ],
-    ),
-    (Dart, &["pubspec.yaml"]),
-];
 
 pub(crate) fn detect(dir: &Path) -> BTreeSet<LanguageEvidence> {
     let mut found = BTreeSet::new();
@@ -97,12 +79,14 @@ pub(crate) fn detect(dir: &Path) -> BTreeSet<LanguageEvidence> {
     {
         return found;
     }
-    for (language, names) in MARKERS {
-        if names
+    for language in LanguageEvidence::ALL {
+        if language
+            .spec()
+            .manifests
             .iter()
-            .any(|name| is_regular_no_follow(&dir.join(name)))
+            .any(|&name| name != "package.json" && is_regular_no_follow(&dir.join(name)))
         {
-            found.insert(*language);
+            found.insert(language);
         }
     }
     add_extensions(dir, &mut found);
@@ -111,20 +95,24 @@ pub(crate) fn detect(dir: &Path) -> BTreeSet<LanguageEvidence> {
 }
 
 fn add_extensions(dir: &Path, found: &mut BTreeSet<LanguageEvidence>) {
+    let suffixes: Vec<_> = LanguageEvidence::ALL
+        .into_iter()
+        .flat_map(|language| {
+            language
+                .spec()
+                .manifest_suffixes
+                .iter()
+                .filter_map(move |suffix| Some((language, suffix.strip_prefix('.')?)))
+        })
+        .collect();
     for file in files_where(dir, |_| true) {
-        let ext = file
-            .extension()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_ascii_lowercase();
-        match ext.as_str() {
-            "csproj" | "sln" | "slnx" => {
-                found.insert(CSharp);
+        let Some(ext) = file.extension().and_then(|ext| ext.to_str()) else {
+            continue;
+        };
+        for &(language, suffix) in &suffixes {
+            if suffix.eq_ignore_ascii_case(ext) {
+                found.insert(language);
             }
-            "gemspec" => {
-                found.insert(Ruby);
-            }
-            _ => {}
         }
     }
 }
