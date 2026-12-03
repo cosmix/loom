@@ -12,9 +12,9 @@
 //! ticket only counts when it sits in this session's own scratch directory and
 //! matches the line's size and hash. Attribution comes from the environment,
 //! never from the ticket. A control ticket also needs the lead's call marker
-//! (`loom-relay-guard.sh`) and a modification time inside the call, so a
-//! ticket planted earlier is never relayed as the lead's; a control ticket
-//! refused because a subagent printed it is deleted. Every refusal is
+//! (`loom hook run loom-relay-guard`) and a modification time inside the call,
+//! so a ticket planted earlier is never relayed as the lead's; a control
+//! ticket refused because a subagent printed it is deleted. Every refusal is
 //! reported; a line with no ticket behind it (a test fixture, an echoed
 //! transcript) is dropped silently.
 //!

@@ -1,20 +1,23 @@
 //! Contract for stage hooks-and-delivery (CR-67): when
-//! `loom-hooks/loom-control-complete.sh` admits the pinned `loom stage complete`
+//! `loom hook run loom-control-complete` admits the pinned `loom stage complete`
 //! command, only the stage's main agent marks its heartbeat with the completion
 //! activity. A positive subagent (payload `agent_type`, live
 //! `LOOM_MAIN_AGENT_PID` ancestor) leaves no such mark.
 //!
 //! The fixture mirrors `loom-hooks/tests/loom-control-complete-heartbeat.sh`
-//! (its setup and `run_pre`). Requires `bash` and `jq` in /usr/bin or /bin.
+//! (its setup and `run_pre`).
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 use tempfile::TempDir;
+
+/// The trusted control binary the guard pins: outside the shared temporary directories and the
+/// fixture checkout.
+const LOOM: &str = env!("CARGO_BIN_EXE_loom");
 
 /// `COMPLETION_ACTIVITY` in `loom/src/orchestrator/monitor/stall_line.rs`.
 const ACTIVITY: &str = "Stage completion running";
@@ -35,9 +38,7 @@ impl Fixture {
         let dir = TempDir::new().expect("create temp dir");
         let root = fs::canonicalize(dir.path()).expect("canonicalize temp dir");
         let work = root.join("repo/.loom/work");
-        for sub in [root.join("bin"), root.join("repo/.worktrees/build-api")] {
-            fs::create_dir_all(sub).expect("create fixture dir");
-        }
+        fs::create_dir_all(root.join("repo/.worktrees/build-api")).expect("create fixture dir");
         fs::create_dir_all(work.join("stages")).expect("create stages dir");
         fs::create_dir_all(work.join("heartbeat")).expect("create heartbeat dir");
         fs::write(
@@ -45,18 +46,7 @@ impl Fixture {
             "---\nid: build-api\nsession: session-123\n---\n# Stage\n",
         )
         .expect("write stage file");
-        let stub = root.join("bin/loom");
-        fs::write(
-            &stub,
-            "#!/usr/bin/env bash\nprintf \"LOOM_CONTROL_OUTCOME accepted\\n\"\n",
-        )
-        .expect("write loom stub");
-        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).expect("chmod loom stub");
         Self { _dir: dir, root }
-    }
-
-    fn stub(&self) -> PathBuf {
-        self.root.join("bin/loom")
     }
 
     fn heartbeat(&self) -> PathBuf {
@@ -66,23 +56,17 @@ impl Fixture {
     /// Runs the PreToolUse branch on the pinned command. `agent_type` goes into
     /// the payload and `main_pid` into `LOOM_MAIN_AGENT_PID` when given.
     fn run_pinned(&self, agent_type: Option<&str>, main_pid: Option<u32>) -> HookRun {
-        let hook =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../loom-hooks/loom-control-complete.sh");
-        let command = format!("{} stage complete build-api", self.stub().display());
+        let command = format!("{LOOM} stage complete build-api");
         let mut payload = json!({"tool_name": "Bash", "tool_input": {"command": command}});
         if let Some(kind) = agent_type {
             payload["agent_type"] = Value::from(kind);
         }
-        let mut cmd = Command::new("bash");
-        cmd.arg(&hook)
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_loom"));
+        cmd.args(["hook", "run", "loom-control-complete"])
             .env_clear()
-            .env(
-                "PATH",
-                format!("{}:/usr/bin:/bin", self.root.join("bin").display()),
-            )
+            .env("PATH", "/usr/bin:/bin")
             .env("HOME", &self.root)
-            .env("LOOM_CONTROL_TESTING", "1")
-            .env("LOOM_CONTROL_TEST_BIN", self.stub())
+            .env("LOOM_BIN", LOOM)
             .env("LOOM_STAGE_ID", "build-api")
             .env("LOOM_SESSION_ID", "session-123")
             .env(
@@ -98,7 +82,7 @@ impl Fixture {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn loom-control-complete.sh");
+            .expect("spawn loom-control-complete");
         let mut stdin = child.stdin.take().expect("hook stdin");
         stdin
             .write_all(payload.to_string().as_bytes())

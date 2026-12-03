@@ -78,9 +78,9 @@ fn daemon_env() -> DaemonEnv {
     }
 }
 
-/// The `tool_use_id` of every hook call here; `loom-relay-guard.sh` writes
-/// `.pre-<id>` before a control call, and the relay refuses a control ticket
-/// without it.
+/// The `tool_use_id` of every hook call here; `loom hook run
+/// loom-relay-guard` writes `.pre-<id>` before a control call, and the relay
+/// refuses a control ticket without it.
 const TOOL_USE_ID: &str = "toolu_e2e";
 
 /// `loom stage complete stage-a` as the stage session.

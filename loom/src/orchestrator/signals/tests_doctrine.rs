@@ -8,7 +8,7 @@
 //! - BLOCK-A (the no-verify rule): the signal prefixes from `cache.rs`, the
 //!   subagent preamble `loom-hooks/_subagent-preamble.txt` that
 //!   `spawn-guard.sh` prepends to spawn prompts, and the stderr of
-//!   `loom-hooks/subagent-verify-guard.sh`.
+//!   `loom hook run subagent-verify-guard`.
 //! - BLOCK-B (the model playbook): `skills/loom-orchestration/SKILL.md`
 //!   (Rule 7) and `skills/loom-plan-writer/SKILL.md`.
 //! - BLOCK-C (subagent-waiting): pinned in the sibling
@@ -32,9 +32,8 @@ use super::cache::{
 };
 use super::format::format_codex_implementers_section;
 use crate::codex::CodexLane;
-use crate::fs::permissions::constants::{
-    HOOK_CODEX_FORWARD, HOOK_SUBAGENT_PREAMBLE, HOOK_SUBAGENT_VERIFY_GUARD,
-};
+use crate::fs::permissions::constants::{HOOK_CODEX_FORWARD, HOOK_SUBAGENT_PREAMBLE};
+use crate::hooks::guard::verify::subagent_verify::SUBAGENT_VERIFY_MESSAGE;
 use crate::models::stage::{Implementer, Implementers};
 
 const CLAUDE_MD_TEMPLATE: &str = include_str!("../../../../CLAUDE.md.template");
@@ -119,8 +118,8 @@ fn block_a_agrees_across_every_surface() {
         ("signal stable prefix", signal_prefix.as_str()),
         (PREAMBLE_LABEL, HOOK_SUBAGENT_PREAMBLE),
         (
-            "loom-hooks/subagent-verify-guard.sh",
-            HOOK_SUBAGENT_VERIFY_GUARD,
+            "loom hook run subagent-verify-guard",
+            SUBAGENT_VERIFY_MESSAGE,
         ),
     ] {
         assert!(

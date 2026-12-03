@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# loom-control-complete.sh rewrites the main agent's plain completion spelling
+# The loom-control-complete guard rewrites the main agent's plain completion spelling
 # (bare `loom`, optional `2>&1`, one `| tail`/`| head` line count) to the pinned
 # command through updatedInput, allows the main agent's exact pinned command the
 # same way, and still refuses, records and explains every other
@@ -7,8 +7,11 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/loom-control-complete.sh"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-control-complete-rewrite.XXXXXX")
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
+# The guard trusts a LOOM_BIN only outside the shared temporary directories, so
+# the fixture and its stub binary live under the build directory.
+mkdir -p "$ROOT/loom/target"
+TMP=$(mktemp -d "$ROOT/loom/target/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 TMP=$(cd "$TMP" && pwd -P)
 
@@ -21,7 +24,7 @@ chmod 700 "$TMP/tmpdir"
 mkdir -p "$WORKTREE/.loom"
 ln -s ../../../.loom/work "$WORKTREE/.loom/work"
 printf '%s\n' '---' 'id: build-api' 'session: session-123' '---' '# Stage' >"$WORK/stages/01-build-api.md"
-# The hook only compares paths; the binary is never run.
+# The guard only compares paths; the stub is never run.
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/bin/loom"
 chmod +x "$TMP/bin/loom"
 PINNED="$TMP/bin/loom stage complete build-api"
@@ -34,14 +37,14 @@ fail() {
 	exit 1
 }
 
-# run_payload <payload> - Run the hook from the worktree; sets RC, OUT, ERR.
+# run_payload <payload> - Run the guard from the worktree; sets RC, OUT, ERR.
 run_payload() {
 	set +e
 	printf '%s' "$1" | (cd "$WORKTREE" && env -u LOOM_SCRATCH_DIR -u LOOM_MAIN_AGENT_PID TMPDIR="$TMP/tmpdir" \
-		PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" LOOM_CONTROL_TESTING=1 \
-		LOOM_CONTROL_TEST_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
+		PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" \
+		LOOM_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
 		LOOM_SESSION_ID=session-123 LOOM_WORKTREE_PATH="$WORKTREE" LOOM_WORK_DIR="$WORK" \
-		bash "$HOOK" >"$TMP/out" 2>"$TMP/err")
+		"$LOOM_HOOK_TEST_BIN" hook run loom-control-complete >"$TMP/out" 2>"$TMP/err")
 	RC=$?
 	set -e
 	OUT=$(cat "$TMP/out")
@@ -90,7 +93,7 @@ expect_refused() {
 		and .subject == ($c | .[0:300])' >/dev/null || fail "wrong ledger line for: $1: $(tail -n 1 "$LEDGER")"
 }
 
-# The main agent's exact pinned command gets the hook's own allow, so auto
+# The main agent's exact pinned command gets the guard's own allow, so auto
 # mode's classifier never judges it; only timeout and description carry over.
 rm -f "$WORK/heartbeat/build-api.json"
 expect_rewrite "$PINNED" '{"timeout":300000,"description":"Complete","run_in_background":true,"dangerouslyDisableSandbox":true}'
@@ -100,7 +103,7 @@ jq -e '.hookSpecificOutput | .permissionDecisionReason == "loom: pinned completi
 jq -e '.activity == "Stage completion running" and .session_id == "session-123"' \
 	"$WORK/heartbeat/build-api.json" >/dev/null || fail "pinned allow did not write the heartbeat"
 
-# A subagent's exact pinned command is admitted with no allow (commit-filter.sh
+# A subagent's exact pinned command is admitted with no allow (commit-filter
 # refuses its completion), and still marks the heartbeat.
 rm -f "$WORK/heartbeat/build-api.json"
 run_pre "$PINNED" '{}' '{"agent_type":"loom-software-engineer"}'

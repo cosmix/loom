@@ -1,4 +1,4 @@
-//! Carve-out tests for `subagent-verify-guard.sh`: the integration-verify
+//! Carve-out tests for `loom hook run subagent-verify-guard`: the integration-verify
 //! refusals and the types that have no carve-out (`loom-verifier` included).
 //!
 //! Split from the parent file for size. The parent covers the integration-verify

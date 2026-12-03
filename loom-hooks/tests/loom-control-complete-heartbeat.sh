@@ -9,16 +9,20 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-HOOK="$SCRIPT_DIR/../loom-control-complete.sh"
+source "$SCRIPT_DIR/_loom_hook.sh"
 POST_HOOK="$SCRIPT_DIR/../post-tool-use.sh"
 STALL_LINE="$SCRIPT_DIR/../../loom/src/orchestrator/monitor/stall_line.rs"
-export LOOM_BIN="${LOOM_BIN:-$SCRIPT_DIR/../../loom/target/debug/loom}"
+export LOOM_BIN="${LOOM_BIN:-$LOOM_HOOK_TEST_BIN}"
+# The guard trusts a LOOM_BIN only outside the shared temporary directories, so
+# the fixture and its stub binary live under the build directory.
+mkdir -p "$SCRIPT_DIR/../../loom/target"
 TMP=""
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-control-complete-heartbeat.XXXXXX") && [[ -n "$TMP" ]] || {
+TMP=$(mktemp -d "$SCRIPT_DIR/../../loom/target/loom-hooktest.XXXXXX") && [[ -n "$TMP" ]] || {
 	echo "FAIL: could not create scratch directory"
 	exit 1
 }
 trap '[[ -n "${TMP:-}" ]] && rm -rf -- "$TMP"' EXIT
+TMP=$(cd "$TMP" && pwd -P)
 
 ACTIVITY="Stage completion running"
 WORKTREE="$TMP/repo/.worktrees/build-api"
@@ -44,10 +48,10 @@ run_pre() {
 	payload=$(jq -n --arg command "$1" '{tool_name:"Bash",tool_input:{command:$command}}')
 	set +e
 	printf '%s' "$payload" |
-		env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" LOOM_CONTROL_TESTING=1 \
-			LOOM_CONTROL_TEST_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
+		env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" \
+			LOOM_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
 			LOOM_SESSION_ID="${2:-session-123}" LOOM_WORKTREE_PATH="$WORKTREE" \
-			LOOM_WORK_DIR="$WORK" bash "$HOOK" >/dev/null 2>&1
+			LOOM_WORK_DIR="$WORK" "$LOOM_HOOK_TEST_BIN" hook run loom-control-complete >/dev/null 2>&1
 	HOOK_RC=$?
 	set -e
 }
@@ -60,10 +64,10 @@ run_pre_as() {
 	payload=$(jq -n --arg command "$command" "{tool_name:\"Bash\",tool_input:{command:\$command}} + $fragment")
 	set +e
 	printf '%s' "$payload" |
-		env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" LOOM_CONTROL_TESTING=1 \
-			LOOM_CONTROL_TEST_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
+		env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" \
+			LOOM_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
 			LOOM_SESSION_ID=session-123 LOOM_WORKTREE_PATH="$WORKTREE" \
-			LOOM_WORK_DIR="$WORK" "$@" bash "$HOOK" >/dev/null 2>&1
+			LOOM_WORK_DIR="$WORK" "$@" "$LOOM_HOOK_TEST_BIN" hook run loom-control-complete >/dev/null 2>&1
 	HOOK_RC=$?
 	set -e
 }
@@ -139,9 +143,9 @@ rm -f "$HEARTBEAT"
 # Without a state directory the completion still runs; nothing is written.
 set +e
 jq -n --arg command "$PINNED" '{tool_name:"Bash",tool_input:{command:$command}}' |
-	env PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" LOOM_CONTROL_TESTING=1 \
-		LOOM_CONTROL_TEST_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
-		LOOM_SESSION_ID=session-123 LOOM_WORKTREE_PATH="$WORKTREE" bash "$HOOK" >/dev/null 2>&1
+	env -u LOOM_WORK_DIR PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" \
+		LOOM_BIN="$TMP/bin/loom" LOOM_STAGE_ID=build-api \
+		LOOM_SESSION_ID=session-123 LOOM_WORKTREE_PATH="$WORKTREE" "$LOOM_HOOK_TEST_BIN" hook run loom-control-complete >/dev/null 2>&1
 rc=$?
 set -e
 [[ "$rc" == 0 && ! -e "$HEARTBEAT" ]] || fail "missing LOOM_WORK_DIR blocked or wrote (rc $rc)"

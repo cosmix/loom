@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# loom-relay-guard.sh: a Bash call that would hide the LOOM_RELAY_V1 line of a
+# The loom-relay-guard guard: a Bash call that would hide the LOOM_RELAY_V1 line of a
 # guarded loom command (backgrounded, redirected, captured, piped into anything
 # but a closing `tail -N`, or piped through a filter on the relay line) is
 # refused with exit 2 and a block-ledger line; every other spelling passes.
@@ -8,7 +8,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/loom-relay-guard.sh"
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
+GUARD=("$LOOM_HOOK_TEST_BIN" hook run loom-relay-guard)
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-relayguard.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/scratch" "$TMP/work"
@@ -24,23 +25,23 @@ payload() {
 			   elif $b == "string" then {run_in_background: "true"} else {} end))}'
 }
 
-# run_guard <payload> - Print the guard's exit status; its stderr lands in
+# guard_status <payload> - Print the guard's exit status; its stderr lands in
 # $TMP/stderr. The environment is the guard's own and nothing inherited.
-run_guard() {
+guard_status() {
 	local rc=0
 	# A here-string, not a pipe: a guard that exits before reading stdin
 	# would fail the writer under pipefail.
 	env -i HOME="$TMP" PATH="$PATH" \
 		LOOM_SESSION_ID=session-1 LOOM_SCRATCH_DIR="$TMP/scratch" \
 		LOOM_WORK_DIR="$TMP/work" LOOM_STAGE_ID=stage-a \
-		bash "$HOOK" <<<"$1" 2>"$TMP/stderr" >/dev/null || rc=$?
+		"${GUARD[@]}" <<<"$1" 2>"$TMP/stderr" >/dev/null || rc=$?
 	printf '%s' "$rc"
 }
 
 # blocked <command> [background] - The guard must exit 2 and say why.
 blocked() {
 	local got
-	got=$(run_guard "$(payload "$1" "${2:-}")")
+	got=$(guard_status "$(payload "$1" "${2:-}")")
 	if [[ "$got" != 2 ]]; then
 		echo "FAIL: [$1] bg='${2:-}': expected exit 2, got $got" >&2
 		FAILED=1
@@ -56,7 +57,7 @@ blocked() {
 # passes <command> - The guard must let the call through silently.
 passes() {
 	local got
-	got=$(run_guard "$(payload "$1")")
+	got=$(guard_status "$(payload "$1")")
 	if [[ "$got" != 0 ]]; then
 		echo "FAIL: [$1]: expected exit 0, got $got: $(cat "$TMP/stderr")" >&2
 		FAILED=1
@@ -165,18 +166,18 @@ passes '{ loom memory note a; echo hi | grep LOOM_RELAY; }'
 passes '{ echo a; } | grep LOOM_RELAY; loom memory note a'
 
 # The payload must be a Bash tool call, and the env gate decides.
-got=$(run_guard '{"tool_name":"Read","tool_input":{"command":"loom stage commit s | rg x"}}')
+got=$(guard_status '{"tool_name":"Read","tool_input":{"command":"loom stage commit s | rg x"}}')
 [[ "$got" == 0 ]] || { echo "FAIL: non-Bash payload: exit $got" >&2; FAILED=1; }
 got=$(env -i HOME="$TMP" PATH="$PATH" \
-	bash "$HOOK" <<<"$(payload 'loom stage commit s | rg x')" >/dev/null 2>&1 && echo 0 || echo $?)
+	"${GUARD[@]}" <<<"$(payload 'loom stage commit s | rg x')" >/dev/null 2>&1 && echo 0 || echo $?)
 [[ "$got" == 0 ]] || { echo "FAIL: env gate unset: exit $got" >&2; FAILED=1; }
 got=$(env -i HOME="$TMP" PATH="$PATH" \
-	LOOM_SESSION_ID=session-1 bash "$HOOK" <<<"$(payload 'loom stage commit s | rg x')" >/dev/null 2>&1 && echo 0 || echo $?)
+	LOOM_SESSION_ID=session-1 "${GUARD[@]}" <<<"$(payload 'loom stage commit s | rg x')" >/dev/null 2>&1 && echo 0 || echo $?)
 [[ "$got" == 0 ]] || { echo "FAIL: scratch gate unset: exit $got" >&2; FAILED=1; }
 
 # A blocked call appends exactly one block-ledger line.
 rm -rf "$TMP/work/heartbeat"
-run_guard "$(payload "$INCIDENT")" >/dev/null
+guard_status "$(payload "$INCIDENT")" >/dev/null
 if [[ ! -f "$LEDGER" ]] || [[ "$(wc -l <"$LEDGER" | tr -d ' ')" != 1 ]]; then
 	echo "FAIL: expected one ledger line in $LEDGER" >&2
 	FAILED=1

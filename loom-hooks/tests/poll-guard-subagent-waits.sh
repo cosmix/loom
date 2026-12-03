@@ -2,8 +2,7 @@
 # Regression coverage for bounded `loom subagents` observations and owned waits.
 set -euo pipefail
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
-hook="$root/loom-hooks/poll-guard.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 
 fail() {
 	printf 'FAIL: %s\n' "$1"
@@ -35,12 +34,14 @@ run_hook() {
 		'{tool_name:"Bash",tool_input:{command:$command},agent_id:$agent,session_id:$session}')
 	set +e
 	printf '%s' "$payload" |
-		env -u LOOM_HOOK_DEBUG -u COMMIT_FILTER_DEBUG -u LOOM_HOOK_PATH \
+		(
+			unset LOOM_HOOK_PATH
 			LOOM_WORK_DIR="$fixture_work" \
-			LOOM_STAGE_ID="$fixture_stage" \
-			LOOM_SESSION_ID="$fixture_session" \
-			LOOM_MAIN_AGENT_PID="$fixture_main_pid" \
-			bash "$hook" >"$fixture_dir/stdout" 2>"$fixture_dir/stderr"
+				LOOM_STAGE_ID="$fixture_stage" \
+				LOOM_SESSION_ID="$fixture_session" \
+				LOOM_MAIN_AGENT_PID="$fixture_main_pid" \
+				run_guard poll-guard
+		) >"$fixture_dir/stdout" 2>"$fixture_dir/stderr"
 	HOOK_CODE=$?
 	set -e
 	HOOK_STDOUT=$(<"$fixture_dir/stdout")

@@ -5,7 +5,7 @@
 //! Each hook runs from a temp cwd with a cleared environment: PATH from the test
 //! process, HOME a temp directory and no `LOOM_` variable.
 //!
-//! Requires `bash` and `jq` on PATH.
+//! The shell hooks require `bash` and `jq` on PATH.
 
 use std::io::Write;
 use std::path::Path;
@@ -13,12 +13,8 @@ use std::process::{Command, Stdio};
 
 use tempfile::TempDir;
 
-const BLOCKING_GUARDS: [&str; 3] = [
-    "commit-filter.sh",
-    "git-add-guard.sh",
-    "credential-guard.sh",
-];
-const ADVISORY_HOOKS: [&str; 2] = ["prefer-modern-tools.sh", "no-preexisting-failures.sh"];
+const BLOCKING_GUARDS: [&str; 3] = ["commit-filter", "git-add-guard", "credential-guard.sh"];
+const ADVISORY_HOOKS: [&str; 2] = ["prefer-modern-tools", "no-preexisting-failures.sh"];
 const UNREADABLE_BODIES: [&str; 2] = ["", r#"{"tool_name":"Ba"#];
 const CONTROL_BODY: &str = r#"{"tool_name":"NoSuchTool"}"#;
 
@@ -28,18 +24,32 @@ struct HookRun {
     stderr: String,
 }
 
-/// Runs `loom-hooks/<hook>` with `body` on stdin from a fresh temp cwd.
+/// The command of a hook: `loom-hooks/<hook>` under bash for a script name, else the built-in
+/// guard `loom hook run <hook>`.
+fn hook_command(hook: &str) -> Command {
+    if hook.ends_with(".sh") {
+        let mut command = Command::new("bash");
+        command.arg(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../loom-hooks")
+                .join(hook),
+        );
+        command
+    } else {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_loom"));
+        command.args(["hook", "run", hook]);
+        command
+    }
+}
+
+/// Runs `hook` with `body` on stdin from a fresh temp cwd.
 fn run_hook(hook: &str, body: &str) -> HookRun {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../loom-hooks")
-        .join(hook);
     let dir = TempDir::new().expect("create temp dir");
     let home = dir.path().join("home");
     let cwd = dir.path().join("cwd");
     std::fs::create_dir_all(&home).expect("create temp home");
     std::fs::create_dir_all(&cwd).expect("create temp cwd");
-    let mut child = Command::new("bash")
-        .arg(&script)
+    let mut child = hook_command(hook)
         .env_clear()
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("HOME", &home)
@@ -98,7 +108,7 @@ fn blocking_guards_refuse_empty_and_truncated_input() {
 
 #[test]
 fn advisory_hook_still_allows_empty_input() {
-    assert_refused("commit-filter.sh", "");
+    assert_refused("commit-filter", "");
     for hook in ADVISORY_HOOKS {
         assert_allowed(hook, "");
     }

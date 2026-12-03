@@ -230,6 +230,7 @@ pub(super) fn write_capsule(
         work_dir: &checkout.work_dir,
         repo_root: &checkout.repo,
         hooks_dir,
+        loom_bin: Path::new("/opt/loom/bin/loom"),
         scratch_dir: &scratch_dir,
         surfaces: &surfaces_for(checkout),
         writable_roots: &[],

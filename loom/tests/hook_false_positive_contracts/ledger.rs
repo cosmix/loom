@@ -11,8 +11,8 @@ use std::process::Command;
 pub const STAGE: &str = "s";
 pub const SESSION: &str = "x";
 
-/// One call that must block, and the ledger line it must leave. The hook is `<guard>.sh`; the
-/// recorded role is `subagent` for a subagent payload and `main` otherwise.
+/// One call that must block, and the ledger line it must leave. The hook is the built-in guard
+/// `<guard>`, else the script `<guard>.sh`; the recorded role is `subagent` for a subagent payload and `main` otherwise.
 pub struct BlockCase<'a> {
     pub guard: &'a str,
     pub rule: &'a str,
@@ -44,7 +44,7 @@ pub fn assert_block_recorded(fx: &Fixture, case: BlockCase, ledger: &Path) {
         Agent::Subagent(_) => "subagent",
         Agent::Plain => "main",
     };
-    let hook = format!("{}.sh", case.guard);
+    let hook = fx.hook_file(case.guard);
     let before = ledger_lines(ledger).len();
     let run = fx.run(&hook, case.agent, case.payload, &fx.wt, &case.env);
     run.assert_code(2, &tag);

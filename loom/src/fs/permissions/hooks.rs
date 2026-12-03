@@ -12,18 +12,22 @@ use super::drift;
 pub(super) mod ownership;
 
 #[path = "hooks/config.rs"]
-mod config;
+pub(super) mod config;
+
+#[path = "hooks/loom_bin.rs"]
+pub(super) mod loom_bin;
 
 /// Generate global hooks configuration for a specific hooks directory.
 /// `pub(super)`: also used by [`loom_hooks_config`] and by [`super::drift`]
 /// to build the canonical config a settings document is compared against.
-pub(super) fn loom_hooks_config_for_dir(hooks_dir: &str) -> Value {
+/// Fails when the running loom binary's path cannot be resolved.
+pub(super) fn loom_hooks_config_for_dir(hooks_dir: &str) -> Result<Value> {
     config::build(hooks_dir)
 }
 
 /// Generate global Loom registrations installed in the main repository's
 /// settings.local.json; session capsules add session-specific registrations.
-pub fn loom_hooks_config() -> Value {
+pub fn loom_hooks_config() -> Result<Value> {
     loom_hooks_config_for_dir(&crate::assets::install::claude_hooks_dir_text())
 }
 
@@ -31,6 +35,9 @@ pub fn loom_hooks_config() -> Value {
 /// (`assets::install::claude_hooks_dir`). Use `install_loom_hooks_to` for
 /// testability with custom directories.
 pub fn install_loom_hooks() -> Result<usize> {
+    // Registrations follow the scripts and need the binary's path: fail before
+    // anything is written.
+    loom_bin::loom_binary()?;
     let hooks_dir = crate::assets::install::try_claude_hooks_dir()
         .context("Failed to determine the loom hooks directory")?;
     install_loom_hooks_to(&hooks_dir)
@@ -138,7 +145,7 @@ pub(super) fn configure_loom_hooks_with_dir(
     settings_obj: &mut serde_json::Map<String, Value>,
     hooks_dir: &str,
 ) -> Result<bool> {
-    let loom_hooks = loom_hooks_config_for_dir(hooks_dir);
+    let loom_hooks = loom_hooks_config_for_dir(hooks_dir)?;
 
     let hooks = settings_obj.entry("hooks").or_insert_with(|| json!({}));
     let hooks_obj = drift::coerce_container(hooks, || json!({}))

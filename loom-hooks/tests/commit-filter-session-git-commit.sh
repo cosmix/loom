@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # commit-filter-session-git-commit.sh - in a loom stage session (LOOM_STAGE_ID
-# and LOOM_SESSION_ID both set) commit-filter.sh blocks the main agent's own
+# and LOOM_SESSION_ID both set) the commit-filter guard blocks the main agent's own
 # `git commit`: commits go through `loom stage commit`, which the daemon
 # applies. The block matches `commit` only as git's SUBCOMMAND (the first
 # non-option word after git's global options), so `git cat-file commit HEAD`
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/commit-filter.sh"
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -20,7 +20,7 @@ trap 'rm -rf "$TMP"' EXIT
 run_hook() {
 	local input="$1"
 	shift
-	LAST_STDERR=$(cd "$TMP" && printf '%s' "$input" | env -u LOOM_WORK_DIR -u LOOM_STAGE_ID -u LOOM_SESSION_ID -u LOOM_MAIN_AGENT_PID -u LOOM_HOOK_CONTEXT "$@" bash "$HOOK" 2>&1 >/dev/null)
+	LAST_STDERR=$(cd "$TMP" && printf '%s' "$input" | env -u LOOM_WORK_DIR -u LOOM_STAGE_ID -u LOOM_SESSION_ID -u LOOM_MAIN_AGENT_PID -u LOOM_HOOK_CONTEXT "$@" "$LOOM_HOOK_TEST_BIN" hook run commit-filter 2>&1 >/dev/null)
 }
 
 expect_exit() {

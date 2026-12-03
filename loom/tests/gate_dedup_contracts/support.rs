@@ -1,7 +1,7 @@
 //! Fixtures for `tests/gate_dedup_contracts.rs`: an accepted contract dispute
 //! over a stage whose harness glob matches a frozen support file, a version 1
 //! plan for `loom plan verify`, and a simulated main-agent process tree for
-//! `subagent-verify-guard.sh`.
+//! `loom hook run subagent-verify-guard`.
 
 use std::fs;
 use std::io::Write;
@@ -287,48 +287,9 @@ fn write_exec(path: &Path, content: &str) {
     fs::set_permissions(path, perms).unwrap();
 }
 
-/// Install the guard and its sourced helpers into `dir`; returns the hook.
+/// Write into `dir` the shim that runs the guard; returns the hook.
 pub fn install_guard(dir: &Path) -> PathBuf {
-    use loom::fs::permissions::constants::{HOOK_BOUNDED, HOOK_COMMON, HOOK_VERIFY_MATCHERS};
-    write_exec(&dir.join("_bounded.sh"), HOOK_BOUNDED);
-    write_exec(&dir.join("_common.sh"), HOOK_COMMON);
-    write_exec(
-        &dir.join("_parser.sh"),
-        loom::fs::permissions::constants::HOOK_PARSER,
-    );
-    write_exec(
-        &dir.join("_parser_expand.sh"),
-        loom::fs::permissions::constants::HOOK_PARSER_EXPAND,
-    );
-    write_exec(
-        &dir.join("_parser_scan.sh"),
-        loom::fs::permissions::constants::HOOK_PARSER_SCAN,
-    );
-    write_exec(
-        &dir.join("_identity.sh"),
-        loom::fs::permissions::constants::HOOK_IDENTITY,
-    );
-    write_exec(
-        &dir.join("_stage_lookup.sh"),
-        loom::fs::permissions::constants::HOOK_STAGE_LOOKUP,
-    );
-    write_exec(
-        &dir.join("_containment.sh"),
-        loom::fs::permissions::constants::HOOK_CONTAINMENT,
-    );
-    write_exec(
-        &dir.join("_heartbeat.sh"),
-        loom::fs::permissions::constants::HOOK_HEARTBEAT,
-    );
-    write_exec(
-        &dir.join("_spawn_policy.sh"),
-        loom::fs::permissions::constants::HOOK_SPAWN_POLICY,
-    );
-    write_exec(&dir.join("_verify_matchers.sh"), HOOK_VERIFY_MATCHERS);
-    let hook = dir.join("subagent-verify-guard.sh");
-    let script = loom::fs::permissions::constants::HOOK_SUBAGENT_VERIFY_GUARD;
-    write_exec(&hook, script);
-    hook
+    crate::helpers::write_guard_shim(dir, "subagent-verify-guard")
 }
 
 /// Write `stages/01-<stage_id>.md` declaring a running standard stage.

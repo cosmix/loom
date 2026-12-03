@@ -21,7 +21,8 @@ fn hook_drift_is_empty_for_a_freshly_configured_settings_document() {
 
 #[test]
 fn hook_drift_reports_every_registration_when_hooks_are_absent() {
-    let canonical_count = flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR)).len();
+    let canonical_count =
+        flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR).unwrap()).len();
     let drift = hook_drift_for_dir(&json!({}), TEST_HOOKS_DIR);
     assert_eq!(drift.missing.len(), canonical_count);
     assert!(drift.obsolete.is_empty());
@@ -35,7 +36,7 @@ fn hook_drift_reports_every_registration_when_hooks_are_absent() {
 /// and every session, not just loom stage worktrees.
 #[test]
 fn canonical_config_carries_session_start_knowledge_orient() {
-    let canonical = flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR));
+    let canonical = flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR).unwrap());
     assert!(
         canonical.iter().any(|(event, matcher, command)| {
             event == "SessionStart" && matcher == "*" && command.ends_with("/knowledge-orient.sh")
@@ -180,10 +181,11 @@ fn configure_loom_hooks_replaces_a_non_array_event_value() {
     configure_loom_hooks_with_dir(&mut settings_obj, TEST_HOOKS_DIR).unwrap();
 
     let settings = Value::Object(settings_obj);
-    let canonical_pre_tool_use = flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR))
-        .into_iter()
-        .filter(|(event, _, _)| event == "PreToolUse")
-        .count();
+    let canonical_pre_tool_use =
+        flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR).unwrap())
+            .into_iter()
+            .filter(|(event, _, _)| event == "PreToolUse")
+            .count();
     let healed_pre_tool_use = settings["hooks"]["PreToolUse"]
         .as_array()
         .expect("PreToolUse must be an array after healing")
@@ -203,7 +205,7 @@ fn configure_loom_hooks_replaces_a_non_object_hooks_block() {
         .as_object()
         .expect("hooks must be an object after healing");
     let canonical_events: std::collections::BTreeSet<String> =
-        flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR))
+        flatten_hook_triples(&loom_hooks_config_for_dir(TEST_HOOKS_DIR).unwrap())
             .into_iter()
             .map(|(event, _, _)| event)
             .collect();
@@ -265,4 +267,27 @@ fn ensure_loom_hooks_local_still_errors_on_a_non_object_document() {
     fs::write(claude_dir.join("settings.local.json"), "[]").unwrap();
 
     assert!(ensure_loom_hooks_local(repo_root).is_err());
+}
+
+/// A guard registration naming another binary path, as after loom moved, is
+/// drift; the guard command itself names no script and is never obsolete.
+#[test]
+#[serial_test::serial]
+fn a_changed_guard_binary_path_is_reported_as_drift() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = crate::assets::install::test_env::InstallRootsEnv::isolate(home.path());
+    let repo = tempfile::tempdir().unwrap();
+    ensure_loom_hooks_local(repo.path()).unwrap();
+    assert!(settings_local_hook_drift(repo.path()).is_empty());
+
+    let path = repo.path().join(".claude/settings.local.json");
+    let binary = crate::fs::permissions::hooks::loom_bin::loom_binary().unwrap();
+    let binary = binary.to_str().unwrap();
+    let content = fs::read_to_string(&path).unwrap();
+    assert!(content.contains(binary));
+    fs::write(&path, content.replace(binary, "/old/place/loom")).unwrap();
+
+    let drift = settings_local_hook_drift(repo.path());
+    assert_eq!(drift.missing.len(), 9, "{drift:?}");
+    assert!(drift.obsolete.is_empty(), "{drift:?}");
 }

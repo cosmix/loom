@@ -32,7 +32,7 @@ pub(super) const CONTRACT_ID: &str = "rejects-x";
 pub(super) const CONTRACT_FILE: &str = "tests/x_contract.rs";
 pub(super) const FROZEN: &str = "#[test]\nfn rejects_x() { assert!(false); }\n";
 pub(super) const REASON: &str = "r";
-/// The `tool_use_id` of the hook call; `loom-relay-guard.sh` writes
+/// The `tool_use_id` of the hook call; `loom hook run loom-relay-guard` writes
 /// `.pre-<id>` before a control call, and the relay refuses a control ticket
 /// without it.
 const TOOL_USE_ID: &str = "toolu_e2e";

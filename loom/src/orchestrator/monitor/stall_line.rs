@@ -7,7 +7,7 @@
 //! `pending`; each exits 0, so PostToolUse fires after it. The job runs every
 //! acceptance criterion and later check, and a stage with many compiling
 //! criteria runs well past three response budgets in all. When the
-//! PreToolUse branch of `loom-hooks/loom-control-complete.sh` admits the pinned
+//! PreToolUse branch of `loom hook run loom-control-complete` admits the pinned
 //! command it writes the session's heartbeat with [`COMPLETION_ACTIVITY`].
 //! While that heartbeat is the session's latest, its line is
 //! [`completion_line_secs`]. An observation or a subagent's heartbeat keeps
@@ -28,8 +28,8 @@ use super::heartbeat::Heartbeat;
 /// restarts well below this line and cannot trip it.
 const STALL_ESCALATION_MULTIPLIER: u64 = 3;
 
-/// The heartbeat activity `loom-control-complete.sh` writes when it admits the
-/// pinned completion command. The hook spells the same string.
+/// The heartbeat activity `loom hook run loom-control-complete` writes when
+/// it admits the pinned completion command. The hook spells the same string.
 pub(crate) const COMPLETION_ACTIVITY: &str = "Stage completion running";
 
 /// Time past the stage's own commands for the completion's later work:

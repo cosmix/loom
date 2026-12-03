@@ -9,16 +9,18 @@ use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
 use tempfile::NamedTempFile;
 
+use super::hooks::config::{loom_command, Handler};
 use super::hooks::install_loom_hooks_to;
+use super::hooks::loom_bin::loom_binary;
 
-const BASH_HOOKS: &[&str] = &[
-    "prefer-modern-tools.sh",
-    "commit-filter.sh",
-    "subagent-verify-guard.sh",
-    "git-add-guard.sh",
-    "worktree-isolation.sh",
-    "no-preexisting-failures.sh",
-    "poll-guard.sh",
+const BASH_HOOKS: &[Handler] = &[
+    Handler::Loom("hook run prefer-modern-tools"),
+    Handler::Loom("hook run commit-filter"),
+    Handler::Loom("hook run subagent-verify-guard"),
+    Handler::Loom("hook run git-add-guard"),
+    Handler::Loom("hook run worktree-isolation"),
+    Handler::Script("no-preexisting-failures.sh"),
+    Handler::Loom("hook run poll-guard"),
 ];
 
 /// Install Codex hook scripts and merge their registrations into hooks.json,
@@ -28,10 +30,16 @@ pub fn install_codex_hooks() -> Result<usize> {
 }
 
 /// Testable counterpart to [`install_codex_hooks`] for an explicit Codex root.
+/// An unresolvable loom binary fails before anything is written.
 pub fn install_codex_hooks_to(codex_dir: &Path) -> Result<usize> {
+    install_with(codex_dir, &loom_binary()?)
+}
+
+/// Install under `codex_dir` with every guard run by `loom_bin`.
+fn install_with(codex_dir: &Path, loom_bin: &Path) -> Result<usize> {
     let hooks_dir = codex_dir.join("hooks/loom");
     let installed = install_loom_hooks_to(&hooks_dir)?;
-    merge_hooks_file(&codex_dir.join("hooks.json"), &hooks_dir)?;
+    merge_hooks_file(&codex_dir.join("hooks.json"), &hooks_dir, loom_bin)?;
     Ok(installed)
 }
 
@@ -42,8 +50,12 @@ pub fn codex_hooks_need_install() -> bool {
         .is_ok_and(|paths| codex_hooks_need_install_in(&paths.codex_dir))
 }
 
-/// Testable drift check for an explicit Codex configuration root.
+/// Testable drift check for an explicit Codex configuration root. An
+/// unresolvable loom binary counts as drift; the install reports why.
 pub fn codex_hooks_need_install_in(codex_dir: &Path) -> bool {
+    let Ok(loom_bin) = loom_binary() else {
+        return true;
+    };
     let hooks_dir = codex_dir.join("hooks/loom");
     if !super::drift::hook_scripts_needing_install(&hooks_dir).is_empty() {
         return true;
@@ -52,12 +64,12 @@ pub fn codex_hooks_need_install_in(codex_dir: &Path) -> bool {
         return true;
     };
     let before = root.clone();
-    merge_hooks(&mut root, &hooks_dir).is_err() || root != before
+    merge_hooks(&mut root, &hooks_dir, &loom_bin).is_err() || root != before
 }
 
-fn merge_hooks_file(config_path: &Path, hooks_dir: &Path) -> Result<()> {
+fn merge_hooks_file(config_path: &Path, hooks_dir: &Path, loom_bin: &Path) -> Result<()> {
     let mut root = read_root(config_path)?;
-    merge_hooks(&mut root, hooks_dir)?;
+    merge_hooks(&mut root, hooks_dir, loom_bin)?;
     write_root(config_path, &root)
 }
 
@@ -74,8 +86,8 @@ fn read_root(path: &Path) -> Result<Map<String, Value>> {
         .with_context(|| format!("{} must contain a JSON object", path.display()))
 }
 
-fn merge_hooks(root: &mut Map<String, Value>, hooks_dir: &Path) -> Result<()> {
-    let desired = desired_hooks(hooks_dir);
+fn merge_hooks(root: &mut Map<String, Value>, hooks_dir: &Path, loom_bin: &Path) -> Result<()> {
+    let desired = desired_hooks(hooks_dir, loom_bin);
     let hooks = root.entry("hooks").or_insert_with(|| json!({}));
     let hooks = hooks
         .as_object_mut()
@@ -95,10 +107,13 @@ fn merge_hooks(root: &mut Map<String, Value>, hooks_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn desired_hooks(hooks_dir: &Path) -> Map<String, Value> {
+fn desired_hooks(hooks_dir: &Path, loom_bin: &Path) -> Map<String, Value> {
     let bash_handlers = BASH_HOOKS
         .iter()
-        .map(|script| handler(hooks_dir, script, None))
+        .map(|registration| match registration {
+            Handler::Script(script) => handler(hooks_dir, script, None),
+            Handler::Loom(arguments) => command_handler(loom_command(loom_bin, arguments)),
+        })
         .collect();
     let apply_patch_handlers = vec![
         handler(hooks_dir, "codex-apply-patch.sh", Some("pre")),
@@ -156,6 +171,10 @@ fn handler(hooks_dir: &Path, script: &str, argument: Option<&str>) -> Value {
         command.push(' ');
         command.push_str(argument);
     }
+    command_handler(command)
+}
+
+fn command_handler(command: String) -> Value {
     json!({"type": "command", "command": command})
 }
 

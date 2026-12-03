@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Exercise installed guards against their shared policy, including data drift.
+# Exercise the guards against their shared policy. The worktree-file-guard
+# script reads the installed copy, so data drift is exercised on it; the
+# worktree-isolation guard compiles the policy into the binary (its unit tests
+# cover drift and corruption).
 set -euo pipefail
 
 SOURCE="$(cd "$(dirname "$0")/.." && pwd)"
+source "$SOURCE/tests/_loom_hook.sh"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-policy-test.XXXXXX")
 TMP=$(cd -P "$TMP" && pwd -P)
 trap 'rm -rf "$TMP"' EXIT
@@ -15,10 +19,16 @@ cp "$SOURCE/"*.sh "$SOURCE/"*.py "$HOOKS/"
 cp "$SOURCE/worktree-policy.json" "$HOOKS/"
 ln -s ../../../.loom/work "$WORKTREE/.loom/work"
 
+# A *.sh hook is an installed script; any other name is a built-in guard.
 expect_status() {
-    local expected="$1" hook="$2" payload="$3" output status=0
+    local expected="$1" hook="$2" payload="$3" output status=0 command
+    if [[ "$hook" == *.sh ]]; then
+        command=(bash "$HOOKS/$hook")
+    else
+        command=("$LOOM_HOOK_TEST_BIN" hook run "$hook")
+    fi
     output=$(cd "$WORKTREE" && printf '%s' "$payload" |
-        env -u LOOM_SCRATCH_DIR -u LOOM_WORK_DIR TMPDIR="$TMP/tmpdir" bash "$HOOKS/$hook" 2>&1) || status=$?
+        env -u LOOM_SCRATCH_DIR -u LOOM_WORK_DIR TMPDIR="$TMP/tmpdir" "${command[@]}" 2>&1) || status=$?
     if [[ "$status" -ne "$expected" ]]; then
         printf 'FAIL: %s expected %s, got %s: %s\n' "$hook" "$expected" "$status" "$output" >&2
         exit 1
@@ -38,24 +48,18 @@ change_policy() {
     mv "$HOOKS/policy.next" "$HOOKS/worktree-policy.json"
 }
 
-expect_status 0 worktree-isolation.sh "$(bash_payload 'git --fixture-root=/tmp status')"
-expect_status 2 worktree-isolation.sh "$(bash_payload 'git --work-tree=/tmp status')"
+expect_status 0 worktree-isolation "$(bash_payload 'git --fixture-root=/tmp status')"
+expect_status 2 worktree-isolation "$(bash_payload 'git --work-tree=/tmp status')"
 expect_status 0 worktree-file-guard.sh "$(file_payload '.loom/work/handoffs/proof.md')"
 
-# Change a temporary installed copy: both token and malformed-command fallback
-# must consume the data, rather than silently retaining their old literals.
-change_policy '(.git_options[] | select(.flag == "--work-tree") | .flag) = "--fixture-root"'
-expect_status 2 worktree-isolation.sh "$(bash_payload 'git --fixture-root=/tmp status')"
-expect_status 2 worktree-isolation.sh "$(bash_payload 'git --fixture-root=/tmp "')"
-expect_status 0 worktree-isolation.sh "$(bash_payload 'git --work-tree=/tmp status')"
+# Change a temporary installed copy: the script must consume the data, rather
+# than silently retaining old literals.
 change_policy '.shared_state.handoffs.live_write = "deny"'
 expect_status 2 worktree-file-guard.sh "$(file_payload '.loom/work/handoffs/proof.md')"
 
-# Changes to lexical primitives reach both live enforcement paths. The path
-# holds no `..`, so only the changed pair makes it a traversal candidate; it
-# resolves outside the worktree and blocks.
+# Changes to lexical primitives reach the script. The path holds no `..`, so
+# only the changed component makes it a traversal candidate.
 change_policy '.parent_pair = "fixture-parent" | .parent_component = "fixture-component"'
-expect_status 2 worktree-isolation.sh "$(bash_payload 'cat /x/fixture-parent')"
 expect_status 2 worktree-file-guard.sh "$(file_payload 'src/fixture-component')"
 
 for corruption in missing malformed schema invalid_regex; do
@@ -66,7 +70,6 @@ for corruption in missing malformed schema invalid_regex; do
     schema) printf '{}' >"$HOOKS/worktree-policy.json" ;;
     invalid_regex) change_policy '.parent_pair = "["' ;;
     esac
-    expect_status 2 worktree-isolation.sh "$(bash_payload 'git status')"
     expect_status 2 worktree-file-guard.sh "$(file_payload 'src/main.rs')"
 done
 

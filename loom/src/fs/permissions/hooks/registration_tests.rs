@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn test_worktree_file_guard_registered_for_every_file_tool() {
-    let config = loom_hooks_config();
+    let config = loom_hooks_config().unwrap();
     let pre_tool_use = config
         .get("PreToolUse")
         .expect("PreToolUse must exist")
@@ -42,7 +42,7 @@ fn test_worktree_file_guard_registered_for_every_file_tool() {
 
 #[test]
 fn test_plans_path_guard_registered_for_every_write_tool() {
-    let config = loom_hooks_config();
+    let config = loom_hooks_config().unwrap();
     let pre_tool_use = config
         .get("PreToolUse")
         .expect("PreToolUse must exist")
@@ -69,7 +69,7 @@ fn test_plans_path_guard_registered_for_every_write_tool() {
 
 #[test]
 fn test_completion_control_hook_registered_before_bash_only() {
-    let config = loom_hooks_config();
+    let config = loom_hooks_config().unwrap();
     for (phase, expected) in [("PreToolUse", 1), ("PostToolUse", 0)] {
         let entries = config[phase].as_array().unwrap();
         let matches: Vec<_> = entries
@@ -77,7 +77,7 @@ fn test_completion_control_hook_registered_before_bash_only() {
             .filter(|entry| {
                 entry["hooks"][0]["command"]
                     .as_str()
-                    .is_some_and(|command| command.contains("loom-control-complete.sh"))
+                    .is_some_and(|command| command.ends_with(" hook run loom-control-complete"))
             })
             .collect();
         assert_eq!(
@@ -95,7 +95,7 @@ fn test_completion_control_hook_registered_before_bash_only() {
 /// minted invocation id unchecked.
 #[test]
 fn the_codex_forward_guard_covers_every_tool_that_runs_a_shell_command() {
-    let config = loom_hooks_config();
+    let config = loom_hooks_config().unwrap();
     let entries = config["PreToolUse"].as_array().unwrap();
     for tool in ["Bash", "Monitor", "PowerShell"] {
         assert!(
@@ -258,7 +258,7 @@ fn a_hooks_dir_with_shell_metacharacters_registers_one_runnable_word_once() {
 
 #[test]
 fn the_unexpanded_default_dir_stays_unquoted_for_the_shell_to_expand() {
-    let config = loom_hooks_config_for_dir("~/.claude/hooks/loom");
+    let config = loom_hooks_config_for_dir("~/.claude/hooks/loom").unwrap();
     assert_eq!(
         config["Stop"][0]["hooks"][0]["command"],
         "~/.claude/hooks/loom/commit-guard.sh"
@@ -304,4 +304,79 @@ fn reconciliation_preserves_user_handlers_and_distinct_registrations() {
     );
     assert_eq!(rules[1]["matcher"], "Write");
     assert_eq!(rules[2]["hooks"][0]["command"], "/other/check.sh");
+}
+
+#[test]
+fn a_guard_command_from_any_absolute_binary_is_a_loom_hook() {
+    for command in [
+        "/old/path/loom-x86_64 hook run commit-filter",
+        "'/home/my user/bin/loom' hook run poll-guard",
+        "'/home/o'\\''brien/bin/loom' hook run git-add-guard",
+    ] {
+        assert!(is_loom_hook_in(command, None, None), "{command}");
+    }
+    for command in [
+        "/usr/bin/loom hook run something-else",
+        "/usr/bin/loom hook run commit-filter extra",
+        "/usr/bin/loom hook run commit-filter > /tmp/log",
+        "/usr/bin/loom hook run commit-filter; /custom/check.sh",
+        "loom hook run commit-filter",
+    ] {
+        assert!(!is_loom_hook_in(command, None, home()), "{command}");
+    }
+}
+
+/// The real build names the running binary, and a second init must recognise
+/// what the first wrote.
+#[test]
+fn configuring_twice_leaves_the_guard_registrations_unchanged() {
+    let mut settings = serde_json::Map::new();
+    configure_loom_hooks_with_dir(&mut settings, "/installed/loom").unwrap();
+    let once = settings.clone();
+    configure_loom_hooks_with_dir(&mut settings, "/installed/loom").unwrap();
+    assert_eq!(once, settings);
+
+    let binary = loom_bin::loom_binary().unwrap();
+    let expected = config::loom_command(&binary, "hook run commit-filter");
+    let registered = once["hooks"]["PreToolUse"].as_array().unwrap();
+    let count = registered
+        .iter()
+        .filter(|rule| rule["hooks"][0]["command"] == expected.as_str())
+        .count();
+    assert_eq!(count, 1, "{expected}");
+}
+
+#[test]
+fn an_unresolvable_loom_binary_registers_nothing() {
+    for exe in [
+        Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+        Ok(std::path::PathBuf::from("loom")),
+    ] {
+        let error = config::build_from("/installed/loom", exe).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .starts_with("cannot register the loom guards:"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn a_binary_missing_from_disk_registers_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = dir.path().join("loom");
+    let replaced = dir.path().join("loom (deleted)");
+    for exe in [gone.clone(), replaced.clone()] {
+        let error = config::build_from("/installed/loom", Ok(exe)).unwrap_err();
+        let message = error.to_string();
+        assert!(
+            message.starts_with("cannot register the loom guards:"),
+            "{error}"
+        );
+        assert!(message.contains("does not exist"), "{error}");
+    }
+
+    std::fs::write(&gone, "").unwrap();
+    assert_eq!(loom_bin::resolve(Ok(replaced)).unwrap(), gone);
 }

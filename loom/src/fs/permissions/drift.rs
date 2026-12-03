@@ -12,6 +12,7 @@ use std::fs;
 use std::path::Path;
 
 use super::constants::LOOM_HOOKS;
+use super::hooks::ownership::is_loom_guard_command;
 use super::hooks::{extract_command_basename, is_loom_hook_in, loom_hooks_config_for_dir};
 use super::settings::{scrub_session_identity_env, scrub_stale_work_dir_env};
 
@@ -125,8 +126,21 @@ fn render_hook_triple(event: &str, matcher: &str, command: &str) -> String {
 /// variant of a genuine registration is real drift, not a false positive (see
 /// the `~ may not work in all contexts` comment above); paths are never
 /// normalised before comparing.
+///
+/// When the canonical configuration cannot be built, the reason is reported as
+/// the one missing entry; the install that follows reports the same error.
 pub fn hook_drift_for_dir(settings: &Value, hooks_dir: &str) -> HookDrift {
-    let canonical = flatten_hook_triples(&loom_hooks_config_for_dir(hooks_dir));
+    match loom_hooks_config_for_dir(hooks_dir) {
+        Ok(canonical) => drift_against(settings, &canonical, hooks_dir),
+        Err(error) => HookDrift {
+            missing: vec![format!("{error:#}")],
+            obsolete: Vec::new(),
+        },
+    }
+}
+
+fn drift_against(settings: &Value, canonical: &Value, hooks_dir: &str) -> HookDrift {
+    let canonical = flatten_hook_triples(canonical);
     let actual = settings
         .get("hooks")
         .map(flatten_hook_triples)
@@ -148,7 +162,8 @@ pub fn hook_drift_for_dir(settings: &Value, hooks_dir: &str) -> HookDrift {
     // Worktree settings files legitimately carry extra registrations
     // (SessionStart / PostToolUse / PreCompact / SessionEnd / Stop, written by
     // the session capsule emitter) whose basenames
-    // are all in `LOOM_HOOKS`, so this never flags them.
+    // are all in `LOOM_HOOKS`, so this never flags them. A built-in guard
+    // command names no script, so its basename says nothing.
     let mut obsolete: Vec<String> = actual
         .iter()
         .filter(|(_, _, command)| {
@@ -156,9 +171,10 @@ pub fn hook_drift_for_dir(settings: &Value, hooks_dir: &str) -> HookDrift {
                 command,
                 Some(Path::new(hooks_dir)),
                 dirs::home_dir().as_deref(),
-            ) && !LOOM_HOOKS
-                .iter()
-                .any(|(filename, _)| *filename == extract_command_basename(command))
+            ) && !is_loom_guard_command(command)
+                && !LOOM_HOOKS
+                    .iter()
+                    .any(|(filename, _)| *filename == extract_command_basename(command))
         })
         .map(|(event, matcher, command)| render_hook_triple(event, matcher, command))
         .collect();

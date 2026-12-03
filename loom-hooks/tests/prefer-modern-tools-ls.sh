@@ -4,7 +4,7 @@
 set -euo pipefail
 # See prefer-modern-tools-grep.sh for why the live stage vars must be unset.
 unset LOOM_WORK_DIR LOOM_SESSION_ID LOOM_STAGE_ID LOOM_SESSION_TYPE
-HOOK="$(dirname "$0")/../prefer-modern-tools.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 
 FAILED=0
 
@@ -12,7 +12,7 @@ run_hook() {
 	local cmd="$1" input tmp out
 	input=$(jq -nc --arg c "$cmd" '{"tool_name":"Bash","tool_input":{"command":$c}}')
 	tmp=$(mktemp -d "${TMPDIR:-/tmp}/pmt-ls.XXXXXX")
-	out=$(printf '%s' "$input" | TMPDIR="$tmp" bash "$HOOK")
+	out=$(printf '%s' "$input" | TMPDIR="$tmp" run_guard prefer-modern-tools)
 	rm -rf "$tmp"
 	printf '%s' "$out"
 }

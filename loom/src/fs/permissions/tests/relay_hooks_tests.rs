@@ -9,7 +9,7 @@ use tempfile::TempDir;
 use crate::fs::permissions::hooks::{install_loom_hooks_to, loom_hooks_config};
 
 fn registered(event: &str, matcher: &str, script: &str) -> usize {
-    loom_hooks_config()[event]
+    loom_hooks_config().unwrap()[event]
         .as_array()
         .unwrap()
         .iter()
@@ -23,7 +23,10 @@ fn command_of(entry: &Value) -> &str {
 
 #[test]
 fn the_relay_guard_is_a_global_pre_tool_hook_registered_once() {
-    assert_eq!(registered("PreToolUse", "Bash", "/loom-relay-guard.sh"), 1);
+    assert_eq!(
+        registered("PreToolUse", "Bash", " hook run loom-relay-guard"),
+        1
+    );
 }
 
 #[test]
@@ -39,11 +42,7 @@ fn installed_hooks_include_the_relay_kind_library_and_it_sources_alone() {
     let dir = TempDir::new().unwrap();
     let hooks_dir = dir.path().join("hooks/loom");
     install_loom_hooks_to(&hooks_dir).unwrap();
-    for name in [
-        "_relay_kinds.sh",
-        "loom-relay-guard.sh",
-        "loom-relay-stop.sh",
-    ] {
+    for name in ["_relay_kinds.sh", "loom-relay-stop.sh"] {
         assert!(hooks_dir.join(name).is_file(), "{name} was not installed");
     }
     let library = hooks_dir.join("_relay_kinds.sh");

@@ -7,6 +7,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
 source "$ROOT/loom-hooks/tests/_fixture_base.sh"
 TMP=$(mktemp -d "$(fixture_base)/worktree-inherited.XXXXXX")
 sleep 30 &
@@ -31,15 +32,21 @@ wait "$DEAD" || true
 READ=$(jq -nc --arg file "$UNRELATED/notes.txt" '{tool_name:"Read",tool_input:{file_path:$file}}')
 GIT=$(jq -nc '{tool_name:"Bash",tool_input:{command:"git -C /elsewhere status"}}')
 
-# run <hook> <payload> [VAR=value...] from the unrelated directory; sets CODE, OUT.
+# run <hook> <payload> [VAR=value...] from the unrelated directory; sets CODE,
+# OUT. A *.sh hook is a shell script; any other name is a built-in guard.
 run() {
-	local hook="$1" payload="$2"
+	local hook="$1" payload="$2" command
 	shift 2
+	if [[ "$hook" == *.sh ]]; then
+		command=(bash "$ROOT/loom-hooks/$hook")
+	else
+		command=("$LOOM_HOOK_TEST_BIN" hook run "$hook")
+	fi
 	CODE=0
 	OUT=$(cd "$UNRELATED" && printf '%s' "$payload" |
 		env -u LOOM_MAIN_AGENT_PID -u LOOM_MERGE_SESSION -u LOOM_SESSION_TYPE \
 			GIT_CEILING_DIRECTORIES="$TMP" LOOM_WORKTREE_PATH="$WORKTREE" "$@" \
-			bash "$ROOT/loom-hooks/$hook" 2>&1) || CODE=$?
+			"${command[@]}" 2>&1) || CODE=$?
 }
 
 # Inherited with no session, with a session that exited, and with a live process
@@ -47,7 +54,7 @@ run() {
 for agent in NONE="" LOOM_MAIN_AGENT_PID="$DEAD" LOOM_MAIN_AGENT_PID="$BYSTANDER"; do
 	run worktree-file-guard.sh "$READ" "$agent"
 	[[ $CODE -eq 0 ]] || { echo "FAIL: worktree-file-guard blocked an unrelated session ($agent): $OUT"; exit 1; }
-	run worktree-isolation.sh "$GIT" "$agent"
+	run worktree-isolation "$GIT" "$agent"
 	[[ $CODE -eq 0 ]] || { echo "FAIL: worktree-isolation blocked an unrelated session ($agent): $OUT"; exit 1; }
 	run commit-guard.sh '{}' "$agent"
 	[[ "$OUT" != *"COMPLETION CHECKLIST"* ]] || { echo "FAIL: commit-guard nagged an unrelated session ($agent): $OUT"; exit 1; }
@@ -57,7 +64,7 @@ done
 # for the agent, and is the hook's ancestor as the agent is. It stays contained.
 run worktree-file-guard.sh "$READ" LOOM_MAIN_AGENT_PID=$$
 [[ $CODE -eq 2 ]] || { echo "FAIL: a stage session escaped worktree-file-guard by leaving its worktree (exit $CODE)"; exit 1; }
-run worktree-isolation.sh "$GIT" LOOM_MAIN_AGENT_PID=$$
+run worktree-isolation "$GIT" LOOM_MAIN_AGENT_PID=$$
 [[ $CODE -eq 2 ]] || { echo "FAIL: a stage session escaped worktree-isolation by leaving its worktree (exit $CODE)"; exit 1; }
 run commit-guard.sh '{}' LOOM_MAIN_AGENT_PID=$$
 [[ "$OUT" == *"COMPLETION CHECKLIST for stage '$STAGE'"* ]] || { echo "FAIL: commit-guard lost a stage session that left its worktree: $OUT"; exit 1; }

@@ -1,11 +1,15 @@
 //! Ownership and reconciliation of individual hook handlers.
 //!
 //! Loom owns scripts in the installed directory and in `~/.claude/hooks/loom/`,
-//! including the `$HOME` and expanded home path spellings.
+//! including the `$HOME` and expanded home path spellings, and the commands
+//! that run one of its built-in guards from an absolute binary path.
 
 use serde_json::Value;
 use std::borrow::Cow;
 use std::path::Path;
+
+use super::config::guard_names;
+use crate::parser::shell_lex::{lex, simple_commands};
 
 /// The command's first shell word. A single-quoted word may hold spaces and
 /// the `'\X'` spelling `shell_escape` gives an apostrophe or `!`; anything else
@@ -33,13 +37,36 @@ pub(in crate::fs::permissions) fn executable(command: &str) -> Cow<'_, str> {
     }
 }
 
-/// Check whether the executable is in the installed directory or in
-/// `~/.claude/hooks/loom/` spelled with `~`, `$HOME`, or the expanded home path.
+/// A guard registration loom wrote: `<absolute binary> hook run <name>` and
+/// nothing else, with `<name>` a registered guard. The binary's file name does
+/// not matter. A bare `loom` is never one: loom writes none, so it is a user's.
+pub(crate) fn is_loom_guard_command(command: &str) -> bool {
+    let tokens = lex(command);
+    let commands = simple_commands(&tokens);
+    let [only] = commands.as_slice() else {
+        return false;
+    };
+    let [program, hook, run, name] = only.words.as_slice() else {
+        return false;
+    };
+    only.redirect_targets.is_empty()
+        && Path::new(&program.value).is_absolute()
+        && hook.value == "hook"
+        && run.value == "run"
+        && guard_names().any(|guard| guard == name.value)
+}
+
+/// Check whether the command runs a built-in guard, or an executable in the
+/// installed directory or in `~/.claude/hooks/loom/` spelled with `~`, `$HOME`,
+/// or the expanded home path.
 pub(in crate::fs::permissions) fn is_owned(
     command: &str,
     installed: Option<&Path>,
     home: Option<&Path>,
 ) -> bool {
+    if is_loom_guard_command(command) {
+        return true;
+    }
     let path = executable(command);
     let installed = installed.map(|dir| format!("{}/", dir.display()));
     let home_dir = home.map(|dir| format!("{}/.claude/hooks/loom/", dir.display()));

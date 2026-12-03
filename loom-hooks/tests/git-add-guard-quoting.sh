@@ -4,14 +4,14 @@
 # real invocation whose argument VALUE is dangerous regardless of quoting
 # (quoting changes how bash parses a command, never the argument's value).
 set -euo pipefail
-HOOK="$(dirname "$0")/../git-add-guard.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 
 expect_allow() {
     local desc="$1" cmd="$2"
     local input code
     input=$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')
     set +e
-    echo "$input" | bash "$HOOK" >/dev/null 2>&1
+    echo "$input" | run_guard git-add-guard >/dev/null 2>&1
     code=$?
     set -e
     if [[ $code -ne 0 ]]; then
@@ -26,7 +26,7 @@ expect_block() {
     local input code
     input=$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')
     set +e
-    echo "$input" | bash "$HOOK" >/dev/null 2>&1
+    echo "$input" | run_guard git-add-guard >/dev/null 2>&1
     code=$?
     set -e
     if [[ $code -ne 2 ]]; then
@@ -87,29 +87,34 @@ expect_block "git add -A inside a command substitution" 'echo $(git add -A)'
 
 # --- A3 regression: wrapper commands must not bypass the guard -------------
 #
-# scan_git_add_tokens used to walk the token stream itself, only recognizing
-# a bare `git`/`*/git` token as "the git invocation" - it never unwrapped a
-# leading wrapper command, so `sudo git add -A` and `env FOO=1 git add .`
-# slipped past entirely. It now resolves the effective command word via
-# _common.sh's loom_tokens_command_word_index (the same helper every other
-# hook's checks use), which already unwraps sudo/env/xargs/time/nohup/
-# command/nice/stdbuf/timeout/gtimeout and their own option words.
+# The git invocation is found behind leading wrapper commands (sudo, env,
+# xargs, time, nohup, command, nice, stdbuf, timeout) and their option words,
+# so none of them hides a dangerous add.
 expect_block "sudo git add -A is still blocked" "sudo git add -A"
 expect_block "env FOO=1 git add . is still blocked" "env FOO=1 git add ."
 
-# --- A5: raw-regex FALLBACK branch coverage ---------------------------------
+# --- A5: a command that cannot be parsed is refused -------------------------
 #
-# Nothing previously exercised the path loom_tokenize_command falls back to
-# on an unterminated quote. An UNTERMINATED QUOTE forces the pre-tokenizing
-# regex fallback in check_dangerous_patterns - a real dangerous `git add -A`
-# invocation inside that malformed command must still be blocked.
+# An unterminated quote leaves the guard no command to judge, so it blocks
+# under its `unparsed` rule, whatever the command would have staged.
 expect_block "unterminated quote wrapping a real 'git add -A' is still blocked" \
     'git add -A "oops'
 
-# The well-formed `git add .loom/work` cases above all exit through the token
-# scan, leaving Pattern 4 unexercised until an unterminated quote forces the
-# fallback.
-expect_allow "unterminated quote wrapping 'git add .work' is allowed" \
+expect_unparsed() {
+    local desc="$1" cmd="$2" input code err
+    input=$(jq -nc --arg c "$cmd" '{tool_name:"Bash",tool_input:{command:$c}}')
+    set +e
+    err=$(echo "$input" | run_guard git-add-guard 2>&1 >/dev/null)
+    code=$?
+    set -e
+    if [[ $code -ne 2 || "$err" != "[git-add-guard/unparsed] "* ]]; then
+        echo "FAIL: expected an unparsed block for: $desc (exit $code): $err"
+        echo "  command: $cmd"
+        exit 1
+    fi
+}
+
+expect_unparsed "unterminated quote wrapping 'git add .work'" \
     'git add .work "oops'
 expect_block "unterminated quote wrapping a real 'git add .loom/work' is still blocked" \
     'git add .loom/work "oops'

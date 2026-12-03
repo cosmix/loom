@@ -2,8 +2,7 @@
 # Semantic `loom subagents list` polling and forward-receipt guidance.
 set -euo pipefail
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
-hook="$root/loom-hooks/poll-guard.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 d=$(mktemp -d "${TMPDIR:-/tmp}/pg.XXXXXX") && [ -n "$d" ]
 trap 'rm -rf "$d"' EXIT
 
@@ -21,7 +20,7 @@ run_hook() {
 	local command="$1" agent="$2"
 	jq -nc --arg command "$command" --arg agent "$agent" --arg session "$session" \
 		'{tool_name:"Bash",tool_input:{command:$command},agent_id:$agent,session_id:$session}' |
-		LOOM_WORK_DIR="$work" LOOM_STAGE_ID="$stage" LOOM_SESSION_ID="$session" bash "$hook"
+		LOOM_WORK_DIR="$work" LOOM_STAGE_ID="$stage" LOOM_SESSION_ID="$session" run_guard poll-guard
 }
 
 # Same payload, but with no stage identity - an interactive session outside a stage.
@@ -31,7 +30,10 @@ run_hook_no_stage() {
 	local command="$1" agent="$2"
 	jq -nc --arg command "$command" --arg agent "$agent" --arg session "$session" \
 		'{tool_name:"Bash",tool_input:{command:$command},agent_id:$agent,session_id:$session}' |
-		env -u LOOM_STAGE_ID TMPDIR="$d/tmp" LOOM_WORK_DIR="$work" LOOM_SESSION_ID="$session" bash "$hook"
+		(
+			unset LOOM_STAGE_ID
+			TMPDIR="$d/tmp" LOOM_WORK_DIR="$work" LOOM_SESSION_ID="$session" run_guard poll-guard
+		)
 }
 
 third_output() {

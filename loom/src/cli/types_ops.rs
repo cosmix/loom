@@ -189,6 +189,13 @@ pub enum HookCommands {
     /// UserPromptSubmit entry point: emit a retrieval brief, or nothing
     UserPrompt,
 
+    /// PreToolUse entry point: run one built-in guard on the payload read
+    /// from stdin; exit 0 allows, exit 2 blocks.
+    Run {
+        /// The guard to run, e.g. `git-add-guard`
+        name: String,
+    },
+
     /// Internal maintenance entry point invoked by the UserPromptSubmit hook
     /// itself as a fire-and-forget nudge when the source graph looks stale.
     /// Not a user-facing command.

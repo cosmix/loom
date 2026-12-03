@@ -2,14 +2,14 @@
 # worktree-isolation-git-target.sh - a GLOBAL git -C / --git-dir /
 # --work-tree (between `git` and the subcommand) is allowed only when every
 # resolved target lies in the current worktree or the session scratch
-# directory. The token check matched `-C` anywhere in the segment, so
-# `git grep -C 3 x`, `git log -C` and `git rev-parse --git-dir` blocked, as
-# did a scratch clone under $LOOM_SCRATCH_DIR. Resolution is physical and
+# directory. `git grep -C 3 x`, `git log -C` and
+# `git rev-parse --git-dir` retarget nothing, and a scratch clone under
+# $LOOM_SCRATCH_DIR is allowed. Resolution is physical and
 # fails closed: an unknown directory, a `$` other than an expandable
 # $LOOM_SCRATCH_DIR, or a symlink out of scratch blocks.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-HOOK="$(cd "$SCRIPT_DIR/.." && pwd)/worktree-isolation.sh"
+source "$SCRIPT_DIR/_loom_hook.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-gittarget.XXXXXX")
 TMP=$(cd -P "$TMP" && pwd -P)
@@ -50,7 +50,7 @@ run_hook() {
     CODE=0
     (cd "$dir" && printf '%s' "$payload" | env -u LOOM_SCRATCH_DIR -u LOOM_WORKTREE_PATH \
         -u LOOM_MAIN_AGENT_PID -u LOOM_STAGE_ID -u LOOM_SESSION_ID -u LOOM_WORK_DIR \
-        TMPDIR="$TMP/tmpdir" PATH="$PATH_PREFIX" "$@" bash "$HOOK" >"$TMP/out" 2>"$TMP/err") ||
+        TMPDIR="$TMP/tmpdir" PATH="$PATH_PREFIX" "$@" "$LOOM_HOOK_TEST_BIN" hook run worktree-isolation >"$TMP/out" 2>"$TMP/err") ||
         CODE=$?
     OUT=$(cat "$TMP/out")
     ERR=$(cat "$TMP/err")
@@ -115,7 +115,7 @@ block "$WT" 'cd "$X" && git -C . log'
 block "$WT" "(cd $WT/a && :); git -C . log"
 block "$WT" 'git -C'
 block "$WT" "git -C . --work-tree=$REPO status"
-# The tokenizer keeps glob, brace and escape text literal; bash expands it, so
+# The lexer keeps glob, brace and escape text literal; bash expands it, so
 # each form blocks even where its literal text would name scratch.
 ANSI="\$'\\x2e\\x2e'"
 block "$WT" "git -C $S/cl* status" "$SCR"

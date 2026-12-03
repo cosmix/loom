@@ -30,7 +30,7 @@ fn no_guidance_surface_still_tells_a_subagent_to_verify() {
     assert!(
         leftovers.is_empty(),
         "guidance surfaces still carry phrasing the no-verify rule retired, so a \
-         subagent obeying them would be blocked by loom-hooks/subagent-verify-guard.sh \
+         subagent obeying them would be blocked by loom hook run subagent-verify-guard \
          with no allowed alternative:\n  {}",
         leftovers.join("\n  ")
     );

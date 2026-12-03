@@ -1,6 +1,6 @@
 //! Bash-side cat/sed/head/tail read cases for `hooks_poll_guard.rs`.
 //!
-//! Split out purely for size: these tests pin poll-guard.sh's reuse of read-guard.sh's rule 1
+//! Split out purely for size: these tests pin the poll-guard's reuse of read-guard.sh's rule 1
 //! (a Bash-side `cat`/`head`/`tail` full read gets the same large-file treatment as the Read
 //! tool), prove the two hooks share one read ledger rather than tracking reads separately, and
 //! pin the head/tail byte-count-and-follow exemption plus the `sed -n '1,$p'` full-read

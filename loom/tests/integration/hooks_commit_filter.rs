@@ -1,48 +1,17 @@
 //! Integration tests for hook commit message filtering
 //!
-//! Tests verify that the commit-filter hook correctly blocks commits
+//! Tests verify that the commit-filter guard correctly blocks commits
 //! containing Claude co-authorship attribution per CLAUDE.md rule 8.
 //!
-//! These tests run the hook script directly with bash - no loom invocation.
+//! These tests run `loom hook run commit-filter` over a payload on stdin.
 
-use loom::fs::permissions::constants::{HOOK_COMMIT_FILTER, HOOK_COMMON};
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 use tempfile::TempDir;
 
-/// Install hook script and its dependencies to temp directory and return path
+/// A temp directory holding a shim that runs the commit-filter guard, and its path.
 fn setup_hook() -> (TempDir, std::path::PathBuf) {
     let temp = TempDir::new().expect("create temp dir");
-    use loom::fs::permissions::constants as hooks;
-    for (name, content) in [
-        ("_bounded.sh", hooks::HOOK_BOUNDED),
-        ("_common.sh", HOOK_COMMON),
-        ("_git-command.sh", hooks::HOOK_GIT_COMMAND),
-        ("_parser.sh", hooks::HOOK_PARSER),
-        ("_parser_expand.sh", hooks::HOOK_PARSER_EXPAND),
-        ("_parser_scan.sh", hooks::HOOK_PARSER_SCAN),
-        ("_identity.sh", hooks::HOOK_IDENTITY),
-        ("_stage_lookup.sh", hooks::HOOK_STAGE_LOOKUP),
-        ("_containment.sh", hooks::HOOK_CONTAINMENT),
-        ("_heartbeat.sh", hooks::HOOK_HEARTBEAT),
-        ("_spawn_policy.sh", hooks::HOOK_SPAWN_POLICY),
-    ] {
-        fs::write(temp.path().join(name), content)
-            .unwrap_or_else(|error| panic!("write {name}: {error}"));
-    }
-    let common_path = temp.path().join("_common.sh");
-    let mut perms = fs::metadata(&common_path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&common_path, perms).expect("chmod _common.sh");
-
-    // Install the hook script
-    let hook_path = temp.path().join("commit-filter.sh");
-    fs::write(&hook_path, HOOK_COMMIT_FILTER).expect("write hook");
-    let mut perms = fs::metadata(&hook_path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&hook_path, perms).expect("chmod");
-
+    let hook_path = super::helpers::write_guard_shim(temp.path(), "commit-filter");
     (temp, hook_path)
 }
 
@@ -74,9 +43,6 @@ fn run_hook_with_env(
         .code()
         .unwrap_or(-1)
 }
-
-#[path = "hooks_commit_filter_session.rs"]
-mod session;
 
 #[path = "hooks_commit_filter_cases.rs"]
 mod cases;

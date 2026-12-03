@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # `git show`/`git diff` with no path prints an unbounded diff the agent then
-# re-reads from context; poll-guard.sh warns once and suggests --stat first,
+# re-reads from context; poll-guard warns once and suggests --stat first,
 # then a per-file -- <path>. Flags that already bound the output to no diff
 # at all (-s/--no-patch) or to a file list (--stat/--name-only/--name-status)
 # are not the anti-pattern this rule targets, and a real path argument means
 # the call is already scoped.
 set -euo pipefail
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
-hook="$root/loom-hooks/poll-guard.sh"
+source "$(dirname "$0")/_loom_hook.sh"
 
 fail() {
 	printf 'FAIL: %s\n' "$1"
@@ -21,10 +20,11 @@ run_hook() {
 	local payload
 	payload=$(jq -nc --arg command "$command" '{tool_name:"Bash",tool_input:{command:$command}}')
 	printf '%s' "$payload" |
-		env -u LOOM_HOOK_DEBUG -u COMMIT_FILTER_DEBUG -u LOOM_HOOK_PATH \
-			-u LOOM_WORK_DIR -u LOOM_STAGE_ID -u LOOM_SESSION_ID -u LOOM_MAIN_AGENT_PID \
-			-u LOOM_SESSION_TYPE \
-			TMPDIR="$tmp" bash "$hook" >"$tmp/stdout" 2>"$tmp/stderr"
+		(
+			unset LOOM_HOOK_PATH LOOM_WORK_DIR LOOM_STAGE_ID LOOM_SESSION_ID \
+				LOOM_MAIN_AGENT_PID LOOM_SESSION_TYPE
+			TMPDIR="$tmp" run_guard poll-guard
+		) >"$tmp/stdout" 2>"$tmp/stderr"
 	HOOK_CODE=$?
 	HOOK_STDOUT=$(<"$tmp/stdout")
 	rm -rf "$tmp"

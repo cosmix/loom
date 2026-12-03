@@ -55,8 +55,12 @@ fn strip_whitespace(s: &str) -> String {
 /// `web_host`'s `loom_cmd` (scrubs through `test_support::clear_loom_env`), and
 /// `plan_owner_watch_session`, which has no helper and scrubs inline in its
 /// test body before it spawns the `OwnerWatch` hook, and
-/// `removals_contracts`'s `loom_status`. A new test target that spawns the
-/// binary directly must scrub the same way and be added to this list.
+/// `removals_contracts`'s `loom_status`, `hook_payload_guard_contracts`'s
+/// `hook_command` (its caller clears the environment),
+/// `hook_main_checkout_contracts`'s `Fixture::run` and
+/// `hook_completion_heartbeat_contracts`'s `run_pinned` (clears the
+/// environment), and `hook_run_contracts`'s `run_hook`. A new test target that
+/// spawns the binary directly must scrub the same way and be added to this list.
 const SANCTIONED_SPAWNERS: &[&str] = &[
     "integration/helpers.rs",
     "worker_evidence/support.rs",
@@ -77,11 +81,23 @@ const SANCTIONED_SPAWNERS: &[&str] = &[
     "hook_false_positive_contracts/ledger.rs",
     "web_host.rs",
     "removals_contracts.rs",
+    "hook_payload_guard_contracts.rs",
+    "hook_main_checkout_contracts.rs",
+    "hook_completion_heartbeat_contracts.rs",
+    "hook_run_contracts.rs",
 ];
 
 /// Files (relative to `loom/tests/`) that name the binary handle without a
 /// direct spawn that skips the `LOOM_*` scrub, each with the reason.
 const NON_SPAWNING_REFERENCES: &[(&str, &str)] = &[
+    (
+        "test_support/mod.rs",
+        "path written into a guard shim; the shim's caller controls the environment",
+    ),
+    (
+        "hook_false_positive_contracts/support.rs",
+        "`LOOM_BIN` hand-off for the control guard, no spawn",
+    ),
     (
         "plan_session_sandbox_contracts/support.rs",
         "alias; spawns only through `loom_cmd`, which scrubs every `LOOM_*`",

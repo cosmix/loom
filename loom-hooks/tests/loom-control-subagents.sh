@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# loom-control-subagents.sh: the stage's main agent runs `loom subagents start`,
+# The loom-control-subagents guard: the stage's main agent runs `loom subagents start`,
 # `message` and `cancel` in exactly one spelling, rewritten to the trusted loom
 # binary; every other spelling and every subagent caller is refused, and every
 # other command passes silently.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/loom-control-subagents.sh"
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
+# The guard trusts a LOOM_BIN only outside the shared temporary directories, so
+# the fixture and its stub binary live under the build directory.
+mkdir -p "$ROOT/loom/target"
+TMP=$(mktemp -d "$ROOT/loom/target/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
+TMP=$(cd "$TMP" && pwd -P)
 WORKTREE="$TMP/repo/.worktrees/build-api"
 mkdir -p "$TMP/bin" "$WORKTREE" "$TMP/home"
 
-# The hook only compares paths; the binary is never run.
+# The guard only compares paths; the stub is never run.
 cat >"$TMP/bin/loom" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -25,10 +29,9 @@ HOOK_OUTPUT=""
 run_payload() {
 	set +e
 	HOOK_OUTPUT=$(printf '%s' "$1" |
-		env -u LOOM_BIN PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" LOOM_CONTROL_TESTING=1 \
-			LOOM_CONTROL_TEST_BIN="$STUB" \
+		env LOOM_BIN="$STUB" PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/home" \
 			LOOM_STAGE_ID="${TEST_STAGE_ID-build-api}" LOOM_SESSION_ID="${TEST_SESSION_ID-session-123}" \
-			LOOM_WORKTREE_PATH="${TEST_WORKTREE_OVERRIDE:-$WORKTREE}" bash "$HOOK" 2>&1)
+			LOOM_WORKTREE_PATH="${TEST_WORKTREE_OVERRIDE:-$WORKTREE}" "$LOOM_HOOK_TEST_BIN" hook run loom-control-subagents 2>&1)
 	HOOK_RC=$?
 	set -e
 }
@@ -117,8 +120,8 @@ expect_block block_env_unset_wrapper "env -u LOOM_SESSION_ID loom subagents canc
 [[ "$HOOK_OUTPUT" == *'an env wrapper'* ]] || fail "refusal does not name the env wrapper: $HOOK_OUTPUT"
 expect_block block_name_prefix_reason "FOO=1 $VALID"
 [[ "$HOOK_OUTPUT" == *'NAME=value prefix'* ]] || fail "refusal does not name the prefix: $HOOK_OUTPUT"
-# Every wrapper and keyword loom_tokens_command_word_index sees through, and so
-# loom-relay.sh relays as subagents:control, is detected and refused.
+# Every wrapper and keyword the lexer sees through, and so loom-relay.sh relays
+# as subagents:control, is detected and refused.
 for wrapped in "time $VALID" "command $VALID" "exec $VALID" "nohup $VALID" "timeout 5 $VALID" \
 	"timeout -s KILL 5 $VALID" "nice $VALID" "nice -n 5 $VALID" "setsid $VALID" "stdbuf -o L $VALID" \
 	"sudo $VALID" "sudo -E $VALID" "xargs $VALID" "/usr/bin/time $VALID" "{ $VALID; }" \
@@ -168,18 +171,13 @@ assert_rc 0
 [[ -z "$HOOK_OUTPUT" ]] || fail "expected no output: $HOOK_OUTPUT"
 expect_silent silent_subagent_unrelated_command 'cargo test --lib' general-purpose
 
-# The test-binary seam is honoured only next to a tests/ directory: an installed
-# copy never trusts LOOM_CONTROL_TEST_BIN.
-CASE=production_copy_ignores_test_binary
-installed="$TMP/installed"
-mkdir -p "$installed"
-cp "$ROOT"/loom-hooks/_*.sh "$installed/"
-cp "$HOOK" "$installed/loom-control-subagents.sh"
+# No variable but LOOM_BIN names a candidate: a test-binary override is ignored.
+CASE=production_ignores_test_binary
 set +e
 out=$(jq -n --arg command "$VALID" '{tool_name:"Bash",tool_input:{command:$command}}' |
 	env -u LOOM_BIN PATH="/usr/bin:/bin" HOME="$TMP/empty-home" LOOM_CONTROL_TESTING=1 LOOM_CONTROL_TEST_BIN="$STUB" \
 		LOOM_STAGE_ID=build-api LOOM_SESSION_ID=session-123 LOOM_WORKTREE_PATH="$WORKTREE" \
-		bash "$installed/loom-control-subagents.sh" 2>&1)
+		"$LOOM_HOOK_TEST_BIN" hook run loom-control-subagents 2>&1)
 rc=$?
 set -e
 # A host with a loom at a fixed install location pins that one instead.

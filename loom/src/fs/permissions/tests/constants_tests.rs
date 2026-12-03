@@ -14,6 +14,7 @@ use crate::fs::permissions::constants::{
     LOOM_PERMISSIONS, LOOM_PERMISSIONS_WORKTREE,
 };
 use crate::fs::permissions::hooks::loom_hooks_config;
+use crate::fs::permissions::is_loom_guard_command;
 
 const INSTALL_SH: &str = include_str!("../../../../../install.sh");
 
@@ -133,7 +134,7 @@ fn loom_permission_constants_never_grant_a_handoff_edit_rule() {
 ///     per-session hook) -- whichever kind this hook is. A sourced LIBRARY
 ///     (`_common.sh`, `_lifecycle.sh`, `_codex_forward.sh`, `_read_discipline.sh`,
 ///     `_read_ledger.sh`, `_progress-classification.sh`,
-///     `_post-tool-heartbeat.sh`, `_verify_matchers.sh`) is never invoked directly
+///     `_post-tool-heartbeat.sh`) is never invoked directly
 ///     and needs no third site.
 ///
 /// `loom_hooks_config_only_names_embedded_hooks` pins site 3's global half
@@ -345,7 +346,7 @@ fn install_sh_invokes_the_binary_exactly_once_from_a_local_checkout() {
 /// just formats whatever basename it is given into a command path.
 #[test]
 fn loom_hooks_config_only_names_embedded_hooks() {
-    let config = loom_hooks_config();
+    let config = loom_hooks_config().unwrap();
     let loom_hook_names: BTreeSet<&str> = LOOM_HOOKS.iter().map(|(name, _)| *name).collect();
 
     let Value::Object(events) = &config else {
@@ -362,6 +363,10 @@ fn loom_hooks_config_only_names_embedded_hooks() {
                 let command = command_entry["command"].as_str().unwrap_or_else(|| {
                     panic!("loom_hooks_config()[{event}] hook entry has no \"command\" string");
                 });
+                // A built-in guard runs the binary and names no script.
+                if is_loom_guard_command(command) {
+                    continue;
+                }
                 let basename = command.rsplit('/').next().unwrap_or(command);
                 assert!(
                     loom_hook_names.contains(basename),

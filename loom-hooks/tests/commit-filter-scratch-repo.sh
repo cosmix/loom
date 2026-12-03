@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # commit-filter-scratch-repo.sh - in a loom stage session, `git add` and
-# `git commit` in a repository under LOOM_SCRATCH_DIR pass commit-filter.sh for
-# a subagent and for the main agent (loom_git_targets_scratch_only in
-# _git-command.sh). Every way of pointing such a command back at the stage's
+# `git commit` in a repository under LOOM_SCRATCH_DIR pass the commit-filter
+# guard for a subagent and for the main agent. Every way of pointing such a command back at the stage's
 # own repository still blocks, as do `loom stage commit` and a subagent's
-# `loom stage complete`, the isolation-bypass rule and git-add-guard.sh.
+# `loom stage complete`, the isolation-bypass rule and git-add-guard.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-FILTER="$ROOT/loom-hooks/commit-filter.sh"
-ADD_GUARD="$ROOT/loom-hooks/git-add-guard.sh"
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
+FILTER=commit-filter
+ADD_GUARD=git-add-guard
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -50,7 +50,7 @@ run_hook() {
 			-u LOOM_WORKTREE_PATH -u LOOM_CODEX_FORWARD -u GIT_DIR -u GIT_WORK_TREE \
 			TMPDIR="$TMP/tmpdir" GIT_CEILING_DIRECTORIES="$TMP" \
 			LOOM_STAGE_ID=st LOOM_SESSION_ID=sess LOOM_SCRATCH_DIR="$S" \
-			${pid[@]+"${pid[@]}"} "$@" bash "$hook" 2>&1 >/dev/null)
+			${pid[@]+"${pid[@]}"} "$@" "$LOOM_HOOK_TEST_BIN" hook run "$hook" 2>&1 >/dev/null)
 }
 
 payload() { # <role> <command> [cwd]
@@ -129,7 +129,7 @@ for role in subagent main; do
 		"unset LOOM_MAIN_AGENT_PID; git status"; do
 		expect 2 "$role" "$command"
 	done
-	# Glob, brace and escape text the tokenizer keeps literal names another
+	# Glob, brace and escape text the lexer keeps literal names another
 	# directory once bash expands it, so it earns no scratch exemption.
 	ansi="\$'\\x67x'"
 	for target in "$S/g*" "$S/g?" "$S/[g]x" "$S/{gx,gy}" "'$S/g\\x'" "$S/$ansi"; do

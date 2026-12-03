@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# loom-control-complete.sh admission and binary choice (plan section 9): a
+# loom-control-complete admission and binary choice (plan section 9): a
 # confined Knowledge session (LOOM_SESSION_TYPE=knowledge plus
 # LOOM_SCRATCH_DIR) is held to the pinned completion command; Merge,
 # adjudication and legacy Knowledge sessions are not engaged; LOOM_BIN is
@@ -8,9 +8,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-HOOK="$ROOT/loom-hooks/loom-control-complete.sh"
-# Not under /tmp: the hook never trusts a binary there, and these cases run
-# without the LOOM_CONTROL_TESTING override so LOOM_BIN takes the real path.
+source "$ROOT/loom-hooks/tests/_loom_hook.sh"
+# Not under /tmp: the guard never trusts a binary there.
 mkdir -p "$ROOT/loom/target"
 TMP=$(mktemp -d "$ROOT/loom/target/loom-hooktest.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -19,7 +18,7 @@ TMP=$(cd "$TMP" && pwd -P)
 WORK_DIR="$TMP/repo/.loom/work"
 WORKTREE="$TMP/repo/.worktrees/build-api"
 mkdir -p "$TMP/bin" "$WORK_DIR" "$WORKTREE/bin" "$TMP/repo/bin" "$TMP/scratch/session-k"
-# The hook only compares paths; these binaries are never run.
+# The guard only compares paths; these binaries are never run.
 for bin in "$TMP/bin/loom" "$TMP/repo/bin/loom" "$WORKTREE/bin/loom"; do
 	printf '#!/usr/bin/env bash\nexit 0\n' >"$bin"
 	chmod +x "$bin"
@@ -31,14 +30,14 @@ fail() {
 }
 pre() { jq -nc --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c}}'; }
 
-# run_hook <payload> [VAR=value...] - no test override: the hook resolves its
-# binary exactly as in production, from LOOM_BIN or the fixed locations.
+# run_hook <payload> [VAR=value...] - the guard resolves its binary exactly as
+# in production, from LOOM_BIN or the fixed locations.
 run_hook() {
 	local input=$1
 	shift
 	printf '%s' "$input" | env -i HOME="$TMP/home" PATH="$PATH" \
 		LOOM_STAGE_ID=kstage LOOM_SESSION_ID=session-k LOOM_WORK_DIR="$WORK_DIR" \
-		LOOM_BIN="$TMP/bin/loom" ${1+"$@"} bash "$HOOK"
+		LOOM_BIN="$TMP/bin/loom" ${1+"$@"} "$LOOM_HOOK_TEST_BIN" hook run loom-control-complete
 }
 
 CONFINED=(LOOM_SESSION_TYPE=knowledge "LOOM_SCRATCH_DIR=$TMP/scratch/session-k")
