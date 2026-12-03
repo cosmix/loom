@@ -157,6 +157,22 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("cargo build", job)
         self.assertIn("LOOM_HOOK_TEST_REQUIRE_BINARY=1", job)
 
+    def test_hosted_journeys_run_for_rust_or_web_changes(self):
+        patterns = filter_patterns(self.ci, "rust")
+        for path in ("scripts/hosted-journeys.sh", "web/scripts/hosted/harness.mjs"):
+            with self.subTest(path=path):
+                self.assertTrue(covered(path, patterns), f"{path} is missing from the rust filter")
+
+        job = key_block(self.ci, "hosted-journeys")
+        self.assertTrue(
+            any("./scripts/hosted-journeys.sh " in command for command in run_bodies(job))
+        )
+        self.assertRegex(
+            job,
+            r"(?m)^ +if: needs\.changes\.outputs\.rust == 'true' \|\| "
+            r"needs\.changes\.outputs\.web == 'true' *$",
+        )
+
     def test_ci_checks_knowledge_strictly(self):
         self.assertIn(
             "knowledge check --strict --baseline doc/loom/knowledge/check-baseline.txt",

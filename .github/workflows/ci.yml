@@ -61,10 +61,12 @@ jobs:
               - "web/dist/**"
               - "web/src/api/**"
               - "web/src/plan/api/**"
+              - "web/scripts/hosted/**"
               - "*.md.template"
               - "install.sh"
               - "dev-install.sh"
               - "scripts/flake-check.sh"
+              - "scripts/hosted-journeys.sh"
               - "scripts/smoke-web-*.sh"
               - ".github/workflows/ci.yml"
             web:
@@ -569,3 +571,44 @@ jobs:
         run: |
           bun run build
           test -z "$(git status --short --untracked-files=all dist)"
+
+  hosted-journeys:
+    name: Hosted journeys
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Install bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install tmux
+        run: sudo apt-get update && sudo apt-get install -y tmux
+
+      - name: Install web dependencies
+        working-directory: web
+        run: bun install --frozen-lockfile
+
+      - name: Build web assets
+        working-directory: web
+        run: bun run build
+
+      - name: Build loom
+        run: cargo build --locked --bin loom --manifest-path loom/Cargo.toml
+
+      - name: Run hosted journeys
+        run: ./scripts/hosted-journeys.sh loom/target/debug/loom "$RUNNER_TEMP/hosted-journeys"
+
+      - name: Upload hosted journey logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hosted-journeys
+          path: ${{ runner.temp }}/hosted-journeys
