@@ -2,8 +2,7 @@
 //! queued binary frame leaving an idle connection promptly.
 //!
 //! The connection is driven as `ws/tests.rs` drives it: `accept_admitted` for the handshake, then
-//! `serve_socket(socket, conn, hub, max_inbound_text, running, on_message, on_binary,
-//! on_bad_frame)`, the loop the router runs for every planning tab.
+//! `serve_socket(socket, conn, hub, max_inbound_text, running, callbacks)`, the loop the router runs for every planning tab.
 
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::AtomicBool;
@@ -14,7 +13,7 @@ use std::time::{Duration, Instant};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
 
-use super::conn::{accept_admitted, serve_socket};
+use super::conn::{accept_admitted, serve_socket, SocketCallbacks};
 use super::{PlanHub, MAX_INBOUND_BYTES};
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
@@ -81,9 +80,11 @@ fn serve(hub: &Arc<PlanHub>) -> WebSocket<TcpStream> {
             &hub,
             MAX_INBOUND_BYTES,
             &running,
-            &|_: &ConnCtx, _: ClientMessage| {},
-            &|_: &ConnCtx, _: &[u8]| {},
-            &|_: &ConnCtx, _: &str| {},
+            SocketCallbacks {
+                on_message: &|_: &ConnCtx, _: ClientMessage| {},
+                on_binary: &|_: &ConnCtx, _: &[u8]| {},
+                on_bad_frame: &|_: &ConnCtx, _: &str| {},
+            },
         );
     });
     let stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");

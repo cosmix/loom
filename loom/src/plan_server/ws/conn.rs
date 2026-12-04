@@ -41,18 +41,22 @@ pub(crate) fn accept_admitted(
     )
 }
 
+/// The protocol callbacks the router supplies for one socket.
+pub(crate) struct SocketCallbacks<'a> {
+    pub(crate) on_message: &'a dyn Fn(&ConnCtx, ClientMessage),
+    pub(crate) on_binary: &'a dyn Fn(&ConnCtx, &[u8]),
+    pub(crate) on_bad_frame: &'a dyn Fn(&ConnCtx, &str),
+}
+
 /// Serve an admitted socket until the client leaves or the server closes it.
 /// Registration runs the close hooks on every exit path.
-#[allow(clippy::too_many_arguments)] // The router supplies each protocol callback.
 pub(crate) fn serve_socket(
     mut socket: Socket,
     conn: ConnCtx,
     hub: &PlanHub,
     max_inbound_text: usize,
     running: &AtomicBool,
-    on_message: &dyn Fn(&ConnCtx, ClientMessage),
-    on_binary: &dyn Fn(&ConnCtx, &[u8]),
-    on_bad_frame: &dyn Fn(&ConnCtx, &str),
+    callbacks: SocketCallbacks<'_>,
 ) {
     let (rx, signed_out_on_drain) = hub.register_socket(&conn);
     let binary = hub.register_binary(conn.id);
@@ -69,10 +73,10 @@ pub(crate) fn serve_socket(
         match read_one(socket, max_inbound_text) {
             Inbound::Idle => {}
             Inbound::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
-                Ok(msg) => on_message(conn, msg),
-                Err(error) => on_bad_frame(conn, &error.to_string()),
+                Ok(msg) => (callbacks.on_message)(conn, msg),
+                Err(error) => (callbacks.on_bad_frame)(conn, &error.to_string()),
             },
-            Inbound::Binary(bytes) => on_binary(conn, &bytes),
+            Inbound::Binary(bytes) => (callbacks.on_binary)(conn, &bytes),
             Inbound::Closed => return false,
         }
         true

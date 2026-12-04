@@ -635,12 +635,12 @@ fn test_restore_rejects_an_invalid_scope_ref_before_writing() {
 // whole-history reads observable without timing assertions or process-wide tracing.
 fn import_branch_history(root: &Path) {
     use std::{io::Write, process::Stdio};
-    let mut child = crate::test_git::git_command(root)
-        .args(["fast-import", "--quiet"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = child.stdin.take().unwrap();
+    let mut child = crate::test_stand_in::StandIn::exits_alone(
+        crate::test_git::git_command(root)
+            .args(["fast-import", "--quiet"])
+            .stdin(Stdio::piped()),
+    );
+    let mut input = child.child().stdin.take().unwrap();
     for n in 0..1100 {
         writeln!(input, "commit refs/heads/main").unwrap();
         input
@@ -661,7 +661,9 @@ fn import_branch_history(root: &Path) {
         .unwrap();
     }
     drop(input);
-    assert!(child.wait().unwrap().success());
+    assert!(child
+        .wait_within(std::time::Duration::from_secs(60))
+        .success());
 }
 
 #[test]

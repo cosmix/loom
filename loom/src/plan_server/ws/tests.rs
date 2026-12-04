@@ -11,7 +11,7 @@ use std::time::Duration;
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
 
-use super::conn::{accept_admitted, serve_socket};
+use super::conn::{accept_admitted, serve_socket, SocketCallbacks};
 use super::{PlanHub, MAX_INBOUND_BYTES};
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
@@ -105,15 +105,17 @@ fn serve_test_socket(
         hub,
         MAX_INBOUND_BYTES,
         &AtomicBool::new(true),
-        &|_, msg| {
-            let _ = events.send(Event::Message(msg));
-        },
-        &|conn, bytes| {
-            hub.send_to_conn(conn.id, &refused("before echo"));
-            hub.send_binary_to_conns(&[conn.id], Arc::from(bytes));
-        },
-        &|_, reason| {
-            let _ = events.send(Event::Bad(reason.to_owned()));
+        SocketCallbacks {
+            on_message: &|_, msg| {
+                let _ = events.send(Event::Message(msg));
+            },
+            on_binary: &|conn, bytes| {
+                hub.send_to_conn(conn.id, &refused("before echo"));
+                hub.send_binary_to_conns(&[conn.id], Arc::from(bytes));
+            },
+            on_bad_frame: &|_, reason| {
+                let _ = events.send(Event::Bad(reason.to_owned()));
+            },
         },
     );
 }

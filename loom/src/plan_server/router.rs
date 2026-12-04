@@ -127,15 +127,17 @@ impl PlanRouter {
             ctx.hub(),
             MAX_INBOUND_BYTES,
             running,
-            &on_message,
-            &|conn, bytes| {
-                if ctx.is_hosted() {
-                    crate::plan_server::live::on_binary(ctx, conn, bytes);
-                } else {
-                    on_bad_frame(conn, "binary frames are not accepted");
-                }
+            ws::conn::SocketCallbacks {
+                on_message: &on_message,
+                on_binary: &|conn, bytes| {
+                    if ctx.is_hosted() {
+                        crate::plan_server::live::on_binary(ctx, conn, bytes);
+                    } else {
+                        on_bad_frame(conn, "binary frames are not accepted");
+                    }
+                },
+                on_bad_frame: &on_bad_frame,
             },
-            &on_bad_frame,
         );
     }
 
