@@ -372,3 +372,13 @@ knowledge-distill the rewrite, or the stage changes it. Raise a cap to the measu
 **Prevention:** Before a plan states a predicate over paths, run it over the tree (`fd` for each pattern) and read the declaring `mod` line of every match that is not obviously a test. A match compiled without `cfg(test)` either changes the predicate or goes into a named exception list that a contract pins.
 
 **Fix:** The rule dropped the `_test` suffix and the scanner lists the three production module names; the contract scenario names one path of each kind.
+
+## Codex listed on an integration-verify stage
+
+**What happened:** two hosted planner plans set `implementers: ["claude", "codex"]` on integration-verify and routed its fixes to Codex jobs first. One plan called `loom plan verify`'s warning about codex there "intended", and a pressure test kept it.
+
+**Why:** a plan-wide "workers run on Codex" decision was applied to every stage except knowledge-distill, and the verify warning was explained away instead of fixed.
+
+**Prevention:** integration-verify never uses Codex. It lists `implementers: ["claude"]` (or omits the field, per `skills/loom-plan-writer/references/codex-implementers.md`), and its fix chain is Claude agents only: sonnet engineer, opus, opus at effort high, loom-advisor. A plan verify warning on implementers is a defect to fix.
+
+**Fix:** PLAN-hosted-live-collaboration (D9) and PLAN-hosted-rooms-and-reviews (D21) now list claude only on integration-verify, with a Claude-only LANES line.
