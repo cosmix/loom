@@ -13,6 +13,7 @@ import { reviewWireCommandSchema, reviewWireMessageSchema } from "./schema-revie
 import { summaryMessageSchemas } from "./schema-summaries";
 import { traceMessageSchemas } from "./schema-trace";
 
+export * from "../history/api";
 export {
   authoringViewSchema,
   holderViewSchema,

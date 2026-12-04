@@ -6,6 +6,7 @@ use super::author::Author;
 use super::disk::receipts::{self, Receipt};
 use super::docs::LiveDocs;
 use super::text::merge3::Merge3;
+use super::versions;
 use crate::plan_server::files::doc;
 use crate::plan_server::hosted::access::{
     denied_response, AccessDenied, Action, RouteAccess, Target,
@@ -18,7 +19,7 @@ use crate::plan_server::wire::live_writing::NoticeRange;
 use crate::planning::sections::normalized_hash;
 
 pub(in crate::plan_server) fn routes() -> Vec<RouteSpec> {
-    vec![RouteSpec {
+    let mut routes = vec![RouteSpec {
         method: Method::Post,
         path: "/api/live/return",
         body: BodyKind::Bytes {
@@ -28,7 +29,9 @@ pub(in crate::plan_server) fn routes() -> Vec<RouteSpec> {
         role: Role::Viewer,
         access: RouteAccess::Handler,
         handler: |req| doc::respond(return_draft(req)),
-    }]
+    }];
+    routes.extend(versions::routes::routes());
+    routes
 }
 
 #[derive(Deserialize)]
@@ -254,6 +257,7 @@ mod tests {
             docs: Arc::new(LiveDocs::new(&ctx, events.clone())),
             events,
             presence: Default::default(),
+            versions: Default::default(),
             presence_delivery: Default::default(),
             drafts: Default::default(),
         })));

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useReducer, type ReactNode } from "react";
 import { createBrowserRouter, Navigate, type RouteObject } from "react-router";
 
 import { ConceptRoute } from "@/plan/concept/concept-route";
@@ -6,6 +6,8 @@ import { FeatureSourcePage, MetaplanPage, VisionPage } from "@/plan/feature/docu
 import { FeatureLanding, FeatureLayout } from "@/plan/feature/feature-layout";
 import { Gaps } from "@/plan/feature/gaps";
 import { useFeature } from "@/plan/feature/use-feature";
+import { HistoryPage } from "@/plan/history/history-page";
+import { useHistoryActions } from "@/plan/history/use-history-actions";
 import { HomeRoute } from "@/plan/home/home";
 import { KickoffRoute } from "@/plan/new/kickoff-route";
 import { ChangesPage } from "@/plan/review/changes-page";
@@ -51,6 +53,17 @@ function conceptRoutes(scope: "product" | "engineering"): RouteObject[] {
   ];
 }
 
+function FeatureHistoryRoute() {
+  const [revision, refresh] = useReducer((current: number) => current + 1, 0);
+  const { dialog, ...actions } = useHistoryActions(refresh);
+  return (
+    <>
+      <HistoryPage key={revision} {...actions} />
+      {dialog}
+    </>
+  );
+}
+
 const featureRoutes: RouteObject = {
   path: "f/:feature",
   element: <FeatureLayout />,
@@ -79,6 +92,7 @@ const featureRoutes: RouteObject = {
         </Deferred>
       ),
     },
+    { path: "history", element: <FeatureHistoryRoute /> },
     // Any other child of a feature is a mistyped link: say so rather than draw a blank page.
     { path: "*", element: <LoadState state="not_found" title="No such page" /> },
   ],

@@ -1,5 +1,6 @@
 import { useAtomValue, useSetAtom, useStore } from "jotai/react";
 import {
+  History,
   Lock,
   MessageSquarePlus,
   Pencil,
@@ -24,6 +25,7 @@ import { revealChat } from "@/plan/chat/sheet-state";
 import { IsolatedSentence } from "@/plan/concept/sentence-text";
 import { openDiff } from "@/plan/diff/open-diff";
 import { sourceHref } from "@/plan/feature/source-href";
+import type { DocumentHistory } from "@/plan/history/document-history";
 import { canEditRoleAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
 import { canAuthorAtom } from "@/plan/state/atoms";
 import {
@@ -235,7 +237,26 @@ export function HeadingActions({
   );
 }
 
-export function FileDocHeading({ doc }: { doc: DocView }): JSX.Element {
+function HistoryAction({ history }: { history: DocumentHistory }) {
+  if (!history.available) return null;
+  return (
+    <button
+      type="button"
+      {...HEADING_BUTTON}
+      ref={history.trigger}
+      aria-expanded={history.open}
+      aria-controls={history.open ? history.id : undefined}
+      onClick={history.toggle}
+    >
+      <History aria-hidden="true" />
+      History
+    </button>
+  );
+}
+
+type FileHeadingProps = { doc: DocView; history?: DocumentHistory };
+
+export function FileDocHeading({ doc, history }: FileHeadingProps): JSX.Element {
   const setRoleFeature = useSetAtom(roleFeatureAtom);
   const feature = doc.feature;
   // The Files route has no FeatureLayout. Use the document's feature for the editor and chat.
@@ -244,10 +265,10 @@ export function FileDocHeading({ doc }: { doc: DocView }): JSX.Element {
     return () => setRoleFeature(null);
   }, [feature, setRoleFeature]);
 
-  return <FileDocHeadingBody doc={doc} />;
+  return <FileDocHeadingBody doc={doc} history={history} />;
 }
 
-function FileDocHeadingBody({ doc }: { doc: DocView }): JSX.Element {
+function FileDocHeadingBody({ doc, history }: FileHeadingProps): JSX.Element {
   const now = useNow(60_000);
   const facts = useFeatureFacts(doc.feature);
   const summaryPage = useSummaryPage(summaryPageKey(doc));
@@ -281,6 +302,7 @@ function FileDocHeadingBody({ doc }: { doc: DocView }): JSX.Element {
       actions={
         <ToolbarGroup>
           <HeadingActions doc={doc} pressureActive={pressureActive} />
+          {history && <HistoryAction history={history} />}
         </ToolbarGroup>
       }
       chips={chips}

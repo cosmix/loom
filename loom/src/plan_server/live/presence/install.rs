@@ -174,6 +174,7 @@ mod tests {
             docs: Arc::new(live::docs::LiveDocs::new(&ctx, events.clone())),
             events,
             presence: Default::default(),
+            versions: Default::default(),
             presence_delivery: Default::default(),
             drafts: Default::default(),
         });

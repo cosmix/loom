@@ -1,0 +1,127 @@
+{
+  "history_page": {
+    "feature": "alpha",
+    "versions": [
+      {
+        "id": "4444444444444444444444444444444444444444",
+        "kind": "restore",
+        "made_at": 1764806404000,
+        "people": [
+          { "role": "restorer", "author": { "kind": "person", "id": "ada", "name": "Ada" } }
+        ],
+        "added": 1,
+        "removed": 0,
+        "restored": { "version": "1111111111111111111111111111111111111111", "block": true },
+        "checkpoints": 1,
+        "group": "4444444444444444444444444444444444444444"
+      },
+      {
+        "id": "2222222222222222222222222222222222222222",
+        "kind": "claude_turn",
+        "made_at": 1764806402000,
+        "people": [
+          {
+            "role": "contributor",
+            "author": {
+              "kind": "claude",
+              "chat": "chat-1",
+              "asker": { "id": "ada", "name": "Ada" }
+            }
+          },
+          { "role": "asker", "author": { "kind": "person", "id": "ada", "name": "Ada" } },
+          {
+            "role": "contributor",
+            "author": {
+              "kind": "suggestion",
+              "suggester": { "id": "cora", "name": "Cora" },
+              "accepted_by": { "id": "ada", "name": "Ada" }
+            }
+          }
+        ],
+        "chat": "chat-1",
+        "added": 1,
+        "removed": 1,
+        "checkpoints": 1,
+        "group": "2222222222222222222222222222222222222222"
+      },
+      {
+        "id": "1111111111111111111111111111111111111111",
+        "kind": "commit",
+        "made_at": 1764806400000,
+        "people": [
+          { "role": "contributor", "author": { "kind": "repository", "name": "Grace Hopper" } }
+        ],
+        "added": 2,
+        "removed": 0,
+        "checkpoints": 1,
+        "group": "1111111111111111111111111111111111111111",
+        "commit": { "author": "Grace Hopper", "short_id": "1111111", "message": "Start the plan" }
+      }
+    ],
+    "more": false
+  },
+  "feature_page": {
+    "feature": "alpha",
+    "versions": [
+      {
+        "path": "product/alpha/draft.md",
+        "gone": true,
+        "version": {
+          "id": "3333333333333333333333333333333333333333",
+          "kind": "edit",
+          "made_at": 1764806403000,
+          "people": [
+            { "role": "contributor", "author": { "kind": "person", "id": "ada", "name": "Ada" } }
+          ],
+          "added": 0,
+          "removed": 1,
+          "checkpoints": 2,
+          "group": "0000000000000000000000000000000000000000"
+        }
+      }
+    ],
+    "more": false
+  },
+  "comparison": {
+    "feature": "alpha",
+    "before": "Café\nDelete this.\n",
+    "after": "Café\nNew.\n",
+    "from": "1111111111111111111111111111111111111111",
+    "to": "2222222222222222222222222222222222222222",
+    "passages": [
+      { "before": [6, 19], "after": [6, 6], "block": 0 },
+      {
+        "before": [19, 19],
+        "after": [6, 11],
+        "block": 1,
+        "author": { "kind": "claude", "chat": "chat-1", "asker": { "id": "ada", "name": "Ada" } }
+      }
+    ],
+    "contributors": [
+      { "kind": "claude", "chat": "chat-1", "asker": { "id": "ada", "name": "Ada" } },
+      {
+        "kind": "suggestion",
+        "suggester": { "id": "cora", "name": "Cora" },
+        "accepted_by": { "id": "ada", "name": "Ada" }
+      }
+    ]
+  },
+  "restore_preview": {
+    "open_by": [{ "id": "ada", "display_name": "Ada", "email": "ada@example.com" }],
+    "running_turn": { "chat": "chat-1", "turn": "chat-1/turn-2" },
+    "has_errors": false,
+    "locked": false
+  },
+  "restore_request": {
+    "path": "product/alpha/index.md",
+    "version": "1111111111111111111111111111111111111111",
+    "with_errors": false,
+    "block": {
+      "to": "2222222222222222222222222222222222222222",
+      "before": [6, 19],
+      "after": [6, 6],
+      "expected": ""
+    }
+  },
+  "restore_reply": { "version": "4444444444444444444444444444444444444444" }
+}

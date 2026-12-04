@@ -1,21 +1,31 @@
 import { useAtomValue } from "jotai/react";
-import { lazy, Suspense, useEffect, useRef, type JSX, type ReactNode, type RefObject } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useReducer,
+  useRef,
+  type JSX,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
-import { Button } from "@/components/ui/button";
-import { HazardPanel } from "@/aurora-ui/feedback/HazardPanel";
 import type { DocView, FileTree } from "@/plan/api/schema-files";
 import { SelectionAttach } from "@/plan/attachments";
-import { openDiff } from "@/plan/diff/open-diff";
 import { toAddress } from "@/plan/files/address";
 import { openDocAtom, previousOpenTextAtom } from "@/plan/files/atoms";
 import { FileDocHeading } from "@/plan/files/doc-heading-view";
 import { useOpenDoc, type Load, type SlugRef, type StaleRefresh } from "@/plan/files/open-doc";
 import { PlanView } from "@/plan/files/plan/plan-view";
 import { planRecordOffset, planSourceTail } from "@/plan/files/plan/source-offset";
+import { Notices } from "@/plan/files/reading-notices";
 import { planSlug, renamedPlan } from "@/plan/files/tree";
 import { treeDocs } from "@/plan/files/tree-docs";
 import { useDocMarkdownProps } from "@/plan/files/use-doc-markdown";
+import { useDocumentHistory, type DocumentHistory } from "@/plan/history/document-history";
+import { HistoryPanel } from "@/plan/history/timeline";
+import { useHistoryActions } from "@/plan/history/use-history-actions";
 import { PointerOverlay } from "@/plan/live/pointers";
 import { useLiveText } from "@/plan/live/use-live-text";
 import { Markdown } from "@/plan/markdown";
@@ -179,54 +189,6 @@ function useRenamedRedirect(doc: DocView | null, tree: FileTree | null, path: st
   }, [tree, doc, path, navigate]);
 }
 
-function StaleNotice({ refresh }: { refresh: StaleRefresh }) {
-  return (
-    <div role="alert" className="px-6 pb-4">
-      <HazardPanel tone="warning" title="Showing an earlier version">
-        <p className="text-sm leading-relaxed">
-          This document changed, but the new text could not be loaded ({refresh.message}). The text
-          below is the earlier version.
-        </p>
-        <Button variant="outline" size="sm" className="mt-3" onClick={refresh.retry}>
-          Retry
-        </Button>
-      </HazardPanel>
-    </div>
-  );
-}
-
-function Notices({
-  doc,
-  anchor,
-  missingAnchor,
-  previous,
-  refresh,
-}: {
-  doc: DocView;
-  anchor: string | null;
-  missingAnchor: boolean;
-  previous: { path: string } | null;
-  refresh: StaleRefresh | null;
-}) {
-  return (
-    <>
-      {refresh && <StaleNotice refresh={refresh} />}
-      {previous?.path === doc.path && (
-        <p className="px-6 pb-4 text-[13px] text-muted-foreground">
-          <Link to={openDiff("open", doc.path)} className="underline">
-            changed just now
-          </Link>
-        </p>
-      )}
-      {missingAnchor && (
-        <p className="px-6 pb-4 text-[13px] text-muted-foreground">
-          Section #{anchor} is not in this document any more
-        </p>
-      )}
-    </>
-  );
-}
-
 function LoadStates({
   load,
   loaded,
@@ -290,6 +252,7 @@ function DocPane({
   tree,
   marks,
   container,
+  history,
 }: {
   doc: DocView;
   anchor: string | null;
@@ -300,16 +263,18 @@ function DocPane({
   tree: FileTree | null;
   marks: string[];
   container: RefObject<HTMLDivElement | null>;
+  history: DocumentHistory;
 }) {
   return (
     <>
-      <FileDocHeading doc={doc} />
+      <FileDocHeading doc={doc} history={history} />
       <Notices
         doc={doc}
         anchor={anchor}
         missingAnchor={missingAnchor}
         previous={previous}
         refresh={refresh}
+        history={history}
       />
       {editing ? (
         <LazyEditMode doc={doc} />
@@ -329,6 +294,9 @@ export function ReadingColumn({ path, anchor, tree, opener }: Props): JSX.Elemen
   const open = useAtomValue(openDocAtom);
   const previous = useAtomValue(previousOpenTextAtom);
   const doc = open && open.doc.path === path && load.status !== "missing" ? open.doc : null;
+  const history = useDocumentHistory(doc, tree, previous);
+  const [revision, refreshHistory] = useReducer((current: number) => current + 1, 0);
+  const { dialog, ...actions } = useHistoryActions(refreshHistory);
   const editing = params.get("edit") === "1" && !!doc?.editable && !doc.truncated;
   const missingAnchor =
     !!doc &&
@@ -340,22 +308,35 @@ export function ReadingColumn({ path, anchor, tree, opener }: Props): JSX.Elemen
   useRenamedRedirect(doc, tree, path);
 
   return (
-    <div className="flex min-h-full min-w-0 flex-1 flex-col">
-      {opener}
-      <LoadStates load={load} loaded={!!doc} retry={retry} tree={tree} path={path} slug={slug} />
-      {doc && (
-        <DocPane
-          doc={doc}
-          anchor={anchor}
-          missingAnchor={missingAnchor}
-          previous={previous}
-          refresh={refresh}
-          editing={editing}
-          tree={tree}
-          marks={marks}
-          container={container}
+    <div className={history.open ? "history-reading-layout" : "contents"}>
+      <div className="flex min-h-full min-w-0 flex-1 flex-col">
+        {opener}
+        <LoadStates load={load} loaded={!!doc} retry={retry} tree={tree} path={path} slug={slug} />
+        {doc && (
+          <DocPane
+            doc={doc}
+            anchor={anchor}
+            missingAnchor={missingAnchor}
+            previous={previous}
+            refresh={refresh}
+            editing={editing}
+            tree={tree}
+            marks={marks}
+            container={container}
+            history={history}
+          />
+        )}
+      </div>
+      {history.open && doc && (
+        <HistoryPanel
+          key={revision}
+          id={history.id}
+          path={doc.path}
+          onClose={history.close}
+          {...actions}
         />
       )}
+      {dialog}
     </div>
   );
 }
