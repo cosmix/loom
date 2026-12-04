@@ -127,7 +127,8 @@ pub fn parse_head(buf: &[u8]) -> Result<Option<RequestHead>> {
 /// read: httparse reports it exactly, including for the bare-LF line endings a
 /// scan for `\r\n\r\n` would misjudge.
 pub fn parse_head_with_len(buf: &[u8]) -> Result<Option<(RequestHead, usize)>> {
-    let mut headers = [httparse::EMPTY_HEADER; 64];
+    // Both the 16 KiB solo/dashboard heads and 64 KiB hosted heads allow 128 headers.
+    let mut headers = [httparse::EMPTY_HEADER; 128];
     let mut request = httparse::Request::new(&mut headers);
     let head_len = match request.parse(buf)? {
         httparse::Status::Complete(len) => len,
@@ -251,19 +252,29 @@ pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 
 /// Hosted planner pages can load HTTPS avatars from an identity provider.
 pub const HOSTED_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-/// Encode the status line, the fixed security headers and any
-/// `extra_headers` for a body of `content_length` bytes.
-#[allow(clippy::too_many_arguments)]
-fn response_head(
-    status: u16,
-    reason: &str,
-    content_type: &str,
-    content_length: usize,
-    location: Option<&str>,
-    set_cookies: &[&str],
-    extra_headers: &[(&str, &str)],
-    policy: &str,
-) -> String {
+/// One response to encode: the fixed security headers come from the encoder, `extra_headers`
+/// follow them, and `policy` is the page's Content-Security-Policy.
+pub struct Response<'a> {
+    pub status: u16,
+    pub reason: &'a str,
+    pub content_type: &'a str,
+    pub body: &'a [u8],
+    pub extra_headers: &'a [(&'a str, &'a str)],
+    pub policy: &'a str,
+}
+
+/// Encode the status line, the fixed security headers, `location`, `set_cookies` and the
+/// response's extra headers for its body's length.
+fn response_head(response: &Response<'_>, location: Option<&str>, set_cookies: &[&str]) -> String {
+    let Response {
+        status,
+        reason,
+        content_type,
+        body,
+        extra_headers,
+        policy,
+    } = response;
+    let content_length = body.len();
     let cookies: String = set_cookies
         .iter()
         .map(|value| format!("Set-Cookie: {value}\r\n"))
@@ -284,17 +295,15 @@ fn response_head(
 /// `write_response_with_headers`.
 #[cfg(test)]
 pub fn response_bytes(status: u16, reason: &str, content_type: &str, body: &[u8]) -> Vec<u8> {
-    let mut bytes = response_head(
+    let response = Response {
         status,
         reason,
         content_type,
-        body.len(),
-        None,
-        &[],
-        &[],
-        CONTENT_SECURITY_POLICY,
-    )
-    .into_bytes();
+        body,
+        extra_headers: &[],
+        policy: CONTENT_SECURITY_POLICY,
+    };
+    let mut bytes = response_head(&response, None, &[]).into_bytes();
     bytes.extend_from_slice(body);
     bytes
 }
@@ -310,44 +319,26 @@ pub fn write_response(
     body: &[u8],
     send_body: bool,
 ) -> std::io::Result<()> {
-    write_response_with_headers(
-        stream,
+    let response = Response {
         status,
         reason,
         content_type,
         body,
-        send_body,
-        &[],
-        CONTENT_SECURITY_POLICY,
-    )
+        extra_headers: &[],
+        policy: CONTENT_SECURITY_POLICY,
+    };
+    write_response_with_headers(stream, &response, send_body)
 }
 
-/// [`write_response`], adding `extra_headers` after the fixed security
-/// headers and selecting the page's content security policy.
-#[allow(clippy::too_many_arguments)]
+/// [`write_response`] for a response with its own extra headers and content security policy.
 pub fn write_response_with_headers(
     stream: &mut TcpStream,
-    status: u16,
-    reason: &str,
-    content_type: &str,
-    body: &[u8],
+    response: &Response<'_>,
     send_body: bool,
-    extra_headers: &[(&str, &str)],
-    policy: &str,
 ) -> std::io::Result<()> {
-    let mut bytes = response_head(
-        status,
-        reason,
-        content_type,
-        body.len(),
-        None,
-        &[],
-        extra_headers,
-        policy,
-    )
-    .into_bytes();
+    let mut bytes = response_head(response, None, &[]).into_bytes();
     if send_body {
-        bytes.extend_from_slice(body);
+        bytes.extend_from_slice(response.body);
     }
     stream.write_all(&bytes)?;
     stream.flush()
@@ -362,16 +353,33 @@ pub(crate) fn write_redirect(
     extra_headers: &[(&str, &str)],
 ) -> std::io::Result<()> {
     super::connection::drain_pending(stream);
-    let bytes = response_head(
-        302,
-        reason_phrase(302),
-        "text/plain; charset=utf-8",
-        0,
-        Some(location),
-        set_cookies,
+    let response = Response {
+        status: 302,
+        reason: reason_phrase(302),
+        content_type: "text/plain; charset=utf-8",
+        body: &[],
         extra_headers,
-        CONTENT_SECURITY_POLICY,
-    );
+        policy: CONTENT_SECURITY_POLICY,
+    };
+    let bytes = response_head(&response, Some(location), set_cookies);
     stream.write_all(bytes.as_bytes())?;
     stream.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fmt::Write as _;
+
+    #[test]
+    fn test_parse_head_with_one_hundred_short_headers() {
+        let mut wire = String::from("GET / HTTP/1.1\r\n");
+        for i in 0..100 {
+            write!(wire, "X-Test-{i}: ok\r\n").unwrap();
+        }
+        wire.push_str("\r\n");
+        let head = parse_head(wire.as_bytes()).unwrap().unwrap();
+        assert_eq!(head.headers.len(), 100);
+        assert_eq!(head.header("X-Test-99"), Some("ok"));
+    }
 }

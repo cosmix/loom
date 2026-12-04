@@ -108,7 +108,7 @@ impl Fixture {
         Self::with_mode(read_only, false)
     }
 
-    fn with_mode(read_only: bool, hosted: bool) -> Fixture {
+    pub(super) fn with_mode(read_only: bool, hosted: bool) -> Fixture {
         let tmp = tempfile::tempdir().unwrap();
         let root = fixture_root(tmp.path(), hosted);
         let (message, fix) = ("tmux is missing".into(), "install tmux".into());
@@ -317,7 +317,7 @@ fn hosted_kickoff(person: &str) -> (Fixture, Tab, LaunchSpec) {
     (f, tab, s)
 }
 
-fn named_tab(f: &Fixture, name: &str) -> Tab {
+pub(super) fn named_tab(f: &Fixture, name: &str) -> Tab {
     let person =
         crate::plan_server::hosted::identity::open::nickname_person(&PersonId(name.into()), name)
             .unwrap();
@@ -744,4 +744,91 @@ fn a_pressure_session_neither_ends_at_grace_expiry_nor_releases_authoring() {
     wait_until("the end", || !f.ended(&s.id).is_empty());
     let held = f.ctx.authoring().is_holder(&holder);
     assert!(held, "a pressure end freed authoring");
+}
+
+mod returned_queue {
+    use super::{browser, json, named_tab, Fixture};
+    use crate::plan_server::chat::lock;
+    use crate::plan_server::chat::returned::{load, on_returned, RETURNED_FILE};
+    use crate::plan_session::bridge::take_unsaved;
+
+    const LIMIT: usize = 8 * 1024 * 1024;
+
+    #[test]
+    fn holderless_input_survives_another_person_opening_a_hosted_tab() {
+        let f = Fixture::with_mode(false, true);
+        let _first = named_tab(&f, "ada");
+        let state = f.ctx.services().chat_state();
+        on_returned(&f.ctx, state, vec!["private".into()]);
+        let other = named_tab(&f, "bo");
+        assert!(!other
+            .opened
+            .iter()
+            .any(|frame| frame["frame"] == "queue_returned"));
+        let saved = load(&f.ctx).entries;
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].holder, None);
+        assert_eq!(saved[0].texts, ["private"]);
+    }
+
+    #[test]
+    fn holderless_input_goes_to_the_first_solo_tab() {
+        let f = Fixture::new(false);
+        let state = f.ctx.services().chat_state();
+        on_returned(&f.ctx, state, vec!["draft".into()]);
+        let tab = f.connect(&browser());
+        assert!(tab.opened.iter().any(|frame| {
+            frame["frame"] == "queue_returned" && frame["texts"] == json!(["draft"])
+        }));
+        assert!(!f.ctx.runtime().dir.join(RETURNED_FILE).exists());
+    }
+
+    #[test]
+    fn unreadable_queues_survive_the_next_return() {
+        let f = Fixture::with_mode(false, true);
+        let state = f.ctx.services().chat_state();
+        let path = f.ctx.runtime().dir.join(RETURNED_FILE);
+        let mut oversized = br#"{"entries":[]}"#.to_vec();
+        oversized.resize(LIMIT + 1, b' ');
+        for original in [oversized, b"invalid JSON".to_vec()] {
+            std::fs::write(&path, &original).unwrap();
+            *lock(&state.returned) = load(&f.ctx);
+            on_returned(&f.ctx, state, vec!["incoming".into()]);
+            assert!(take_unsaved());
+            assert!(std::fs::read(&path).unwrap() == original);
+        }
+    }
+
+    #[test]
+    fn hosted_queue_drops_the_oldest_entries_by_encoded_size() {
+        let f = Fixture::with_mode(false, true);
+        let state = f.ctx.services().chat_state();
+        let latest = "\n".repeat(LIMIT / 2 - 100);
+        for text in [
+            "a".repeat(256),
+            "b".repeat(256),
+            "middle".into(),
+            latest.clone(),
+        ] {
+            on_returned(&f.ctx, state, vec![text]);
+        }
+        assert!(!take_unsaved());
+        let saved = load(&f.ctx).entries;
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].texts, ["middle"]);
+        assert_eq!(saved[1].texts, [latest]);
+        assert_eq!(lock(&state.returned).entries.len(), 2);
+    }
+
+    #[test]
+    fn recovery_keeps_an_arrival_that_cannot_fit_on_its_own() {
+        let f = Fixture::with_mode(false, true);
+        let state = f.ctx.services().chat_state();
+        on_returned(&f.ctx, state, vec!["saved".into()]);
+        on_returned(&f.ctx, state, vec!["x".repeat(LIMIT)]);
+        assert!(take_unsaved());
+        let saved = load(&f.ctx).entries;
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].texts, ["saved"]);
+    }
 }

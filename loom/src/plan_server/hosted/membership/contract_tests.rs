@@ -33,8 +33,8 @@ use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::records::people::upsert_person;
 use crate::plan_server::records::{schema, Records};
 use crate::plan_server::tests::support::{
-    connect_ws_as, get_as, json_body, post_as, serve_hosted, serve_hosted_with, skip, status,
-    Socket,
+    connect_ws_as, get_as, json_body, post_as, read_until, serve_hosted, serve_hosted_with, skip,
+    status, Socket,
 };
 use crate::plan_server::RunningServer;
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, server_runtime_paths};
@@ -497,6 +497,10 @@ fn lowering_pushed_to_person() {
     let server = serve_hosted_with("ada", &[("bo", FeatureRole::Editor)]);
     let mut ada = connect_ws_as(&server, "ada");
     let mut bo = connect_ws_as(&server, "bo");
+    // The upgrade answers before the hub registers the tab; `hello` is written after it, and a
+    // browser reloads its roles on `hello`, so a change committed before then is not pushed.
+    read_until(&mut ada, "hello");
+    read_until(&mut bo, "hello");
 
     let lowered = set_role(&server, "ada", "alpha", "bo", "viewer");
     assert_eq!(status(&lowered), 200, "{lowered}");

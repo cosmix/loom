@@ -23,6 +23,8 @@ mod tests_disabled;
 #[cfg(test)]
 mod tests_features;
 #[cfg(test)]
+mod tests_hosted;
+#[cfg(test)]
 mod tests_kinds;
 #[cfg(test)]
 mod tests_kinds_fixture;
@@ -47,7 +49,7 @@ use crate::fs::safe_fs::{
     safe_write_with_mode_in_workdir,
 };
 use crate::plan_session::kind::{SessionDir, SessionKind};
-use crate::plan_session::scope::{self, SessionScope};
+use crate::plan_session::scope::{self, writes, SessionScope};
 use crate::planning::paths::LockedSet;
 use crate::planning::runtime::{create_runtime_dir, RuntimePaths};
 use crate::sandbox::settings::emit;
@@ -113,6 +115,10 @@ struct Build<'a> {
     tree: filesystem::Tree,
     target: Target,
     scope: SessionScope,
+    /// A hosted planner's authoring session: the server wrote its write grant before launch.
+    /// Layer 1 then denies all of `doc/` to Bash, so only the file tools, which the guard checks
+    /// against the grant at every write, change a document.
+    hosted: bool,
     /// The session's `done/`, a pressure session's only write grant.
     done: PathBuf,
 }
@@ -134,12 +140,14 @@ pub fn build_settings(
     extra_hooks: &[HookSpec],
 ) -> Result<Value> {
     check_paths(inputs)?;
+    let hosted = hosted_authoring(inputs)?;
     let build = Build {
         inputs,
         locked,
         tree: filesystem::Tree::open(inputs.project_root)?,
         target: target(inputs.kind)?,
         scope: scope::load(inputs.session_dir)?,
+        hosted,
         done: inputs.session_dir.done(),
     };
     let sandbox = sandbox_layer(&build)?;
@@ -158,6 +166,24 @@ pub fn build_settings(
         settings["teammateMode"] = json!("in-process");
     }
     Ok(settings)
+}
+
+/// Whether `inputs` is a hosted authoring session, refused when layer 1 is off: Bash outside
+/// the OS sandbox could write any document, past the guard and the write grant. The grant file
+/// is the same signal the guard reads (`check_authoring_write`); `chat::write_grant::write_initial`
+/// writes it before the settings are built, and a solo planner never does.
+fn hosted_authoring(inputs: &SandboxInputs<'_>) -> Result<bool> {
+    if !matches!(inputs.kind, SessionKind::Authoring) || writes::load(inputs.session_dir)?.is_none()
+    {
+        return Ok(false);
+    }
+    if !inputs.sandbox {
+        bail!(
+            "a hosted planner needs plan.sandbox on: without the OS sandbox a chat's shell \
+             commands could write documents its starter may not edit"
+        );
+    }
+    Ok(true)
 }
 
 /// Layer 1, the `sandbox` object: the full OS-sandbox block, or `{"enabled": false}` alone when

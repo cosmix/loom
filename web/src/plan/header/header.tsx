@@ -17,7 +17,7 @@ import { Tabs } from "@/plan/header/tabs";
 import { RolesButton } from "@/plan/members/roles-button";
 import { RolesDialog } from "@/plan/members/roles-dialog";
 import { useMembershipEvents } from "@/plan/members/use-membership-events";
-import { serverInfoAtom } from "@/plan/state/atoms";
+import { featuresAtom, serverInfoAtom } from "@/plan/state/atoms";
 
 import "./header.css";
 
@@ -28,8 +28,12 @@ type HeaderActions = { onOpenSettings: () => void; onOpenHelp: () => void };
 
 function useHeaderRoles() {
   const hosted = useAtomValue(serverInfoAtom)?.hosted;
-  const match = useMatch("/f/:feature/*");
-  const feature = hosted && !hosted.open ? match?.params.feature : undefined;
+  const features = useAtomValue(featuresAtom);
+  const routeFeature = useMatch("/f/:feature/*")?.params.feature;
+  const feature =
+    hosted && !hosted.open && features.some((item) => item.feature === routeFeature)
+      ? routeFeature
+      : undefined;
   const [openFeature, setOpenFeature] = useState<string>();
   const trigger = useRef<HTMLButtonElement>(null);
   if (openFeature !== undefined && openFeature !== feature) setOpenFeature(undefined);

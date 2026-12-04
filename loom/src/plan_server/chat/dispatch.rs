@@ -266,7 +266,8 @@ fn retained_owner(ctx: &PlanContext, bridge: &Bridge) -> ChatOwner {
 }
 
 /// Start an authoring chat, the provider writing its guidance into the session directory;
-/// the new session's id.
+/// the new session's id. The write grant is refreshed once the session runs, since a role change
+/// committed while the guidance ran found no running chat to update.
 pub(super) fn launch(
     ctx: &Arc<PlanContext>,
     conn: &ConnCtx,
@@ -284,8 +285,6 @@ pub(super) fn launch(
     let Some(provider) = state.guidance.get() else {
         return Err(UNAVAILABLE.to_owned());
     };
-    // An offer, or the user's own first message (no origin); `start` refuses neither.
-    let opening_origin = offer.is_some().then_some(Origin::Offer);
     let extra_env = super::team::extra_env(offer.as_deref(), feature.as_deref())?;
     let first_message = message.map(|message| message.formatted);
     let (guide_ctx, guide_offer) = (Arc::clone(ctx), offer.clone());
@@ -297,23 +296,27 @@ pub(super) fn launch(
         validate_plan(&guide_ctx.project(), feature.as_deref(), plan.as_deref())?;
         let guidance = provider.authoring(&guide_ctx, dir, offer, first, feature.as_deref())?;
         super::team::prepare_scope(&guide_ctx, dir, offer, feature.as_deref(), resume.as_ref())?;
+        super::write_grant::write_initial(&guide_ctx, dir, person.as_deref().map(|p| &p.id))?;
         if let Some(grant) = resume.as_ref().filter(|_| reserve_feature) {
             reserve_continued_feature(&guide_ctx, dir, person.as_deref(), grant)?;
         }
         record_start(&state, dir, browser, person.as_deref());
         Ok(guidance)
     });
-    bridge
+    let id = bridge
         .start_session(StartRequest {
             kind: SessionKind::Authoring,
             guidance,
-            opening_origin,
+            // An offer, or the user's own first message (no origin); `start` refuses neither.
+            opening_origin: offer.is_some().then_some(Origin::Offer),
             offer,
             feature: session_feature,
             plan: session_plan,
             extra_env,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    super::write_grant::refresh(ctx);
+    Ok(id)
 }
 
 fn reserve_continued_feature(

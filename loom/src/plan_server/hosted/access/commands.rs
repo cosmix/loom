@@ -109,9 +109,10 @@ fn check_start(
     if let Some(target) = target(ctx, feature, plan)? {
         return require(ctx, person, &target, Action::StartChat, false);
     }
+    // `kickoff-small` grants nothing until `ConfirmKickoff`, which checks the level then.
     match offer {
-        Some("kickoff") => require_creation(ctx, person),
-        Some("kickoff-small") | None => Ok(()),
+        Some("kickoff") | None => require_creation(ctx, person),
+        Some("kickoff-small") => Ok(()),
         Some(_) => Err(role_too_low()),
     }
 }
@@ -120,11 +121,13 @@ fn check_send(ctx: &PlanContext, person: &Person) -> Check {
     if let Some(session) = running_session(ctx)? {
         return check_session(ctx, person, &session, Action::AddressClaude, false);
     }
-    let Some(bridge) = ctx.services().bridge() else {
-        return Ok(());
-    };
-    let Some(ended) = bridge.chat_snapshot(false).previous else {
-        return Ok(());
+    // With no session to resume, a send starts a new untargeted chat, as `Start` does.
+    let previous = ctx
+        .services()
+        .bridge()
+        .and_then(|bridge| bridge.chat_snapshot(false).previous);
+    let Some(ended) = previous else {
+        return require_creation(ctx, person);
     };
     let view = ended.session;
     let session = SessionAccess {

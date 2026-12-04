@@ -1,7 +1,8 @@
 import { atom } from "jotai";
 
 import type { SessionView } from "@/plan/api/schema-chat";
-import { featuresAtom, standaloneAtom } from "@/plan/state/atoms";
+import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
+import { featuresAtom, serverInfoAtom, standaloneAtom } from "@/plan/state/atoms";
 import { sessionAtom } from "./model";
 import { shownSessionAtom } from "./shown-session";
 
@@ -63,6 +64,14 @@ export const startOwnerAtom = atom<StartOwner>((get) => {
     feature: get(featuresAtom).find((item) => item.feature === screen?.feature)?.feature,
     plan: get(standaloneAtom).find((item) => item.slug === screen?.plan)?.slug,
   };
+});
+
+/** Without creation access, a new chat needs a target the person can edit. */
+export const canStartChatHereAtom = atom((get) => {
+  if (get(serverInfoAtom)?.hosted?.may_create !== false) return true;
+  const { feature, plan } = get(startOwnerAtom);
+  if (feature === undefined && plan === undefined) return false;
+  return canEditRole(get(roleForFeatureAtom)(feature ?? null));
 });
 
 /** Where a session belongs: the place its notice links to and its title in the window title. */

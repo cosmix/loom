@@ -129,17 +129,15 @@ pub(crate) fn write_response(
         headers.push(("Set-Cookie", cookie));
     }
     let send_body = head.method != "HEAD";
-    let reason = crate::web_server::http::reason_phrase(status);
-    let written = http::write_response_with_headers(
-        stream,
+    let response = http::Response {
         status,
-        reason,
+        reason: http::reason_phrase(status),
         content_type,
         body,
-        send_body,
-        &headers,
+        extra_headers: &headers,
         policy,
-    );
+    };
+    let written = http::write_response_with_headers(stream, &response, send_body);
     if let Err(error) = written {
         tracing::debug!("planning response write failed: {error}");
     }

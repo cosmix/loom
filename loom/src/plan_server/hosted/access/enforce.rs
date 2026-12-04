@@ -14,6 +14,7 @@ use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::hosted::membership::levels::{level_of, level_of_id, PlannerLevel};
 use crate::plan_server::records::Records;
 use crate::plan_server::request::ApiResponse;
+use crate::plan_session::scope::writes;
 
 pub const NOT_FOUND_MESSAGE: &str = "No feature here.";
 
@@ -27,8 +28,8 @@ pub enum AccessDenied {
 pub fn denied_text(denied: &AccessDenied) -> &'static str {
     match denied {
         AccessDenied::NotFound => NOT_FOUND_MESSAGE,
-        AccessDenied::RoleTooLow { .. } => "Your role in this feature does not allow this.",
-        AccessDenied::ReadOnlyDocument => "Project-wide documents are read-only in the planner.",
+        AccessDenied::RoleTooLow { .. } => writes::ROLE_TOO_LOW,
+        AccessDenied::ReadOnlyDocument => writes::READ_ONLY_DOCUMENT,
     }
 }
 
@@ -179,15 +180,43 @@ impl AccessCheck<'_> {
         action: Action,
         own: bool,
     ) -> Result<(), AccessDenied> {
+        let role = |feature: &str| self.role_of(person, feature);
+        self.require_with(target, action, own, role, || level_of(self.ctx, person))
+    }
+
+    /// [`Self::require`] for a person known by id only: their stored groups stand in for the
+    /// request's.
+    pub fn require_id(
+        &self,
+        id: &PersonId,
+        target: &Target,
+        action: Action,
+        own: bool,
+    ) -> Result<(), AccessDenied> {
+        let role = |feature: &str| self.role_of_id(id, feature);
+        self.require_with(target, action, own, role, || level_of_id(self.ctx, id))
+    }
+
+    fn require_with(
+        &self,
+        target: &Target,
+        action: Action,
+        own: bool,
+        role_of: impl Fn(&str) -> Option<FeatureRole>,
+        level: impl FnOnce() -> Option<PlannerLevel>,
+    ) -> Result<(), AccessDenied> {
         let Some(hosted) = self.ctx.hosted() else {
             return Ok(());
         };
         let role = match target {
-            Target::Feature(feature) => self
-                .role_of(person, feature)
-                .ok_or(AccessDenied::NotFound)?,
+            Target::Feature(feature) => role_of(feature).ok_or(AccessDenied::NotFound)?,
             Target::Standalone if hosted.config.provider.is_none() => FeatureRole::Owner,
-            Target::Standalone if level_of(self.ctx, person).is_some() => FeatureRole::Editor,
+            Target::Standalone if action == Action::GrantRoles => {
+                return Err(AccessDenied::RoleTooLow {
+                    needed: FeatureRole::Owner,
+                });
+            }
+            Target::Standalone if level().is_some() => FeatureRole::Owner,
             Target::Standalone => FeatureRole::Viewer,
             Target::ProjectWide => return require_project_read(action),
         };

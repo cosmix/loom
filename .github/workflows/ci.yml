@@ -600,6 +600,12 @@ jobs:
         working-directory: web
         run: bun run build
 
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: loom
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Build loom
         run: cargo build --locked --bin loom --manifest-path loom/Cargo.toml
 

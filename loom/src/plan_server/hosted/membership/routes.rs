@@ -322,8 +322,10 @@ fn resolve_subject(
     change: &SetRole,
 ) -> Result<Result<GrantSubject, ApiResponse>> {
     let bad_subject = || ApiResponse::error(400, "bad_subject", "Choose one person or one group.");
-    let subject = match (change.who.as_deref(), change.group.as_deref()) {
-        (Some(who), None) if !who.trim().is_empty() => {
+    let who = change.who.as_deref().map(str::trim);
+    let group = change.group.as_deref().map(str::trim);
+    let subject = match (who, group) {
+        (Some(who), None) if !who.is_empty() => {
             let matches = store::matching_people(conn, who, config.email_identifies())?;
             match matches.as_slice() {
                 [id] => GrantSubject::Person(id.clone()),
@@ -342,7 +344,7 @@ fn resolve_subject(
                 }
             }
         }
-        (None, Some(group)) if !group.trim().is_empty() => {
+        (None, Some(group)) if !group.is_empty() => {
             if change.role == FeatureRole::Owner {
                 return Ok(Err(ApiResponse::error(
                     400,

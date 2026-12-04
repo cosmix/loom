@@ -43,13 +43,14 @@ pub(super) struct Entry {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct EntriesFile {
-    entries: Vec<Entry>,
+struct EntriesFile<T = Vec<Entry>> {
+    entries: T,
 }
 
 /// The returned input of this server run.
 #[derive(Default)]
 pub(super) struct Returned {
+    pub(super) unreadable: bool,
     /// The tag of the browser that held authoring when the last server stopped.
     pub(super) prior: Option<String>,
     /// That browser, once one of its tabs opened.
@@ -61,20 +62,16 @@ pub(super) fn tag(browser: &BrowserId) -> String {
     crate::utils::sha256_hex(browser.as_str().as_bytes())
 }
 
-fn read_file<T: for<'de> Deserialize<'de>>(ctx: &PlanContext, name: &str) -> Option<T> {
+fn read_file<T: for<'de> Deserialize<'de>>(ctx: &PlanContext, name: &str) -> Result<Option<T>, ()> {
     let dir = &ctx.runtime().dir;
     match read_bounded(dir, Path::new(name), MAX_BYTES) {
-        Ok(bytes) => match serde_json::from_slice(&bytes) {
-            Ok(value) => Some(value),
-            Err(error) => {
-                tracing::warn!(file = name, %error, "cannot parse the returned-input state");
-                None
-            }
-        },
-        Err(error) if is_not_found(&error) => None,
+        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| {
+            tracing::warn!(file = name, "cannot parse the returned-input state");
+        }),
+        Err(error) if is_not_found(&error) => Ok(None),
         Err(error) => {
             tracing::warn!(file = name, %error, "cannot read the returned-input state");
-            None
+            Err(())
         }
     }
 }
@@ -104,12 +101,16 @@ fn remove_file(ctx: &PlanContext, name: &str) {
 
 /// What the last server left; read before any hook or recovery exists.
 pub(super) fn load(ctx: &PlanContext) -> Returned {
-    let prior = read_file::<HolderFile>(ctx, HOLDER_FILE).map(|file| file.holder);
-    let entries = read_file::<EntriesFile>(ctx, RETURNED_FILE).map(|file| file.entries);
+    let prior = read_file::<HolderFile>(ctx, HOLDER_FILE)
+        .ok()
+        .flatten()
+        .map(|file| file.holder);
+    let entries = read_file::<EntriesFile>(ctx, RETURNED_FILE);
     Returned {
         prior,
         browser: None,
-        entries: entries.unwrap_or_default(),
+        unreadable: entries.is_err(),
+        entries: entries.ok().flatten().unwrap_or_default().entries,
     }
 }
 
@@ -151,9 +152,7 @@ fn persist(ctx: &PlanContext, entries: &[Entry]) -> bool {
         remove_file(ctx, RETURNED_FILE);
         return true;
     }
-    let file = EntriesFile {
-        entries: entries.to_vec(),
-    };
+    let file = EntriesFile { entries };
     match serde_json::to_vec(&file) {
         Ok(bytes) => write_file(ctx, RETURNED_FILE, &bytes),
         Err(error) => {
@@ -161,6 +160,38 @@ fn persist(ctx: &PlanContext, entries: &[Entry]) -> bool {
             false
         }
     }
+}
+
+/// Keep the newest suffix that fits, including the JSON envelope and array separators.
+fn hosted_start(entries: &[Entry]) -> serde_json::Result<usize> {
+    let mut size = serde_json::to_vec(&EntriesFile::<Vec<Entry>>::default())?.len();
+    for (index, entry) in entries.iter().enumerate().rev() {
+        size += serde_json::to_vec(entry)?.len() + usize::from(index + 1 < entries.len());
+        if size > MAX_BYTES {
+            return Ok(index + 1);
+        }
+    }
+    Ok(0)
+}
+
+fn persist_hosted(ctx: &PlanContext, entries: &mut Vec<Entry>) {
+    match hosted_start(entries) {
+        Ok(start) if start == entries.len() => {
+            // Recovery keeps a single oversized arrival. Older saved entries still fit.
+            tracing::warn!(dropped = 1, "returned input exceeds the hosted queue limit");
+        }
+        Ok(start) if persist(ctx, &entries[start..]) => {
+            if start > 0 {
+                entries.drain(..start);
+                tracing::warn!(dropped = start, "trimmed the hosted returned-input queue");
+            }
+            return;
+        }
+        Ok(_) => {}
+        Err(error) => tracing::warn!(%error, "cannot encode the returned input"),
+    }
+    entries.pop();
+    input_unsaved();
 }
 
 /// Remove the entries `wanted` selects and return their texts in order.
@@ -184,16 +215,25 @@ fn frame(texts: Vec<String>) -> PlanMessage {
 /// first write reports it (`input_unsaved`) and recovery keeps that copy.
 pub(super) fn on_returned(ctx: &PlanContext, state: &ChatState, texts: Vec<String>) {
     let mut returned = lock(&state.returned);
+    if returned.unreadable {
+        tracing::warn!(
+            count = texts.len(),
+            "preserving unreadable returned-input state"
+        );
+        input_unsaved();
+        return;
+    }
     let holder = returned.prior.clone();
     returned.entries.push(Entry {
         holder: holder.clone(),
         texts,
     });
+    if ctx.is_hosted() {
+        persist_hosted(ctx, &mut returned.entries);
+        return;
+    }
     if !persist(ctx, &returned.entries) {
         input_unsaved();
-    }
-    if ctx.is_hosted() {
-        return;
     }
     let open = returned
         .browser

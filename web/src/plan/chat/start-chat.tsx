@@ -15,7 +15,12 @@ import { useCanEndChat } from "./end-chat";
 import { sessionAtom } from "./model";
 import { offerErrorAtom } from "./offer-error";
 import { confirmEndFirst, elsewhereRefusal, endCurrentChat, startError } from "./offer-flow";
-import { elsewhereSessionAtom, isActiveSession, panelSessionAtom } from "./session-home";
+import {
+  canStartChatHereAtom,
+  elsewhereSessionAtom,
+  isActiveSession,
+  panelSessionAtom,
+} from "./session-home";
 import { revealChat } from "./sheet-state";
 import { clearedChatAtom, shownSessionAtom } from "./shown-session";
 import { useSessionBrief } from "./use-session-brief";
@@ -73,7 +78,8 @@ function useNewChat() {
  */
 export function NewChatButton({ variant }: { variant: "head" | "concluded" }) {
   const canEdit = useAtomValue(canEditRoleAtom);
-  return canEdit ? <NewChatAction variant={variant} /> : null;
+  const canStart = useAtomValue(canStartChatHereAtom);
+  return canEdit && canStart ? <NewChatAction variant={variant} /> : null;
 }
 
 function NewChatAction({ variant }: { variant: "head" | "concluded" }) {

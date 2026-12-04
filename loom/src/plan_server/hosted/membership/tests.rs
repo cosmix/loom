@@ -456,3 +456,61 @@ fn test_claim_publishes_role_changed_for_raised_direct_grant() {
     assert_eq!(view.log.len(), 2);
     assert_eq!(view.log[1].subject, "bo");
 }
+
+#[test]
+fn test_new_person_claim_notifies_once_only_for_an_existing_feature() {
+    for exists in [false, true] {
+        let f = Fixture::new();
+        if exists {
+            write_document(f._dir.path(), "doc/product/alpha/index.md");
+        }
+        let ada = f.person("ada", "Ada", "ada@example.com", &[]);
+        assert!(matches!(
+            f.set(&ada, "bo", FeatureRole::Editor),
+            Ok(Change::Pending)
+        ));
+        let bo = f.person("bo", "Bo", "bo@example.com", &[]);
+        let (_dir, ctx) = f.into_context();
+        install(&ctx);
+        let changes = record_changes(&ctx);
+
+        people::new_person_seen(&ctx, &bo);
+        people::new_person_seen(&ctx, &bo);
+
+        let view = roles_view(&ctx.hosted().unwrap().records, "alpha", false).unwrap();
+        assert!(view.pending.is_empty());
+        assert_eq!(view.grants[0].role, FeatureRole::Editor);
+        let changes = changes.lock().unwrap();
+        assert_eq!(changes.len(), usize::from(exists));
+        if exists {
+            assert_eq!(changes[0].feature, "alpha");
+            assert_eq!(changes[0].subject, RoleSubject::Person(bo.id));
+        }
+    }
+}
+
+#[test]
+fn test_superowner_warnings_name_each_email_when_email_cannot_identify() {
+    use crate::plan_server::hosted::oplog::OpEvent;
+
+    let mut config = Fixture::new().config;
+    config
+        .superowners
+        .extend(["Ada@example.com".into(), "bo@example.com".into()]);
+    assert_eq!(super::levels::superowner_warnings(&config).count(), 0);
+
+    config.provider.as_mut().unwrap().kind = ProviderKind::EntraAppProxy;
+    let messages: Vec<_> = super::levels::superowner_warnings(&config)
+        .map(|event| match event {
+            OpEvent::Warning { message } => message,
+            _ => panic!("expected an operator warning"),
+        })
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            "plan.superowners: Ada@example.com cannot match anyone under entra-app-proxy",
+            "plan.superowners: bo@example.com cannot match anyone under entra-app-proxy"
+        ]
+    );
+}

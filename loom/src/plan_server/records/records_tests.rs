@@ -137,6 +137,47 @@ fn test_reset_excludes_sqlite_sequence_from_owned_tables() {
 }
 
 #[test]
+fn test_reset_drops_and_recreates_views_triggers_and_indexes() {
+    let part = SchemaPart {
+        name: "note_details",
+        sql: "CREATE TABLE note_details (name TEXT UNIQUE);
+              CREATE VIEW notes_view AS SELECT text FROM notes;
+              CREATE INDEX notes_text ON notes(text);
+              CREATE TRIGGER notes_insert AFTER INSERT ON notes BEGIN
+                  INSERT INTO note_details VALUES (NEW.text);
+              END;",
+        feature_tables: &[],
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let records = Records::open(dir.path(), &[NOTES, part]).unwrap();
+    insert_note(&records);
+    drop(records);
+
+    let records = notes(dir.path());
+    assert_eq!(records.reset_parts(), [part.name]);
+    assert_eq!(count_notes(&records), 1);
+    let remaining: i64 = records
+        .read(|conn| {
+            conn.query_row(
+                "SELECT count(*) FROM sqlite_master
+                 WHERE name IN ('note_details', 'notes_view', 'notes_text', 'notes_insert')",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(remaining, 0);
+    drop(records);
+
+    let records = Records::open(dir.path(), &[NOTES, part]).unwrap();
+    insert_note(&records);
+    let text: String = records
+        .read(|conn| conn.query_row("SELECT name FROM note_details", [], |row| row.get(0)))
+        .unwrap();
+    assert_eq!(text, "keep me");
+}
+
+#[test]
 fn test_open_drops_removed_part_with_internal_foreign_keys() {
     let part = SchemaPart {
         name: "linked",

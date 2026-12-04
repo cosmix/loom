@@ -13,6 +13,7 @@ use crate::planning::paths::symlink_component;
 
 mod arm;
 pub use arm::{arm_kickoff, ArmRefusal};
+pub mod writes;
 
 #[path = "scope_snapshot.rs"]
 mod scope_snapshot;

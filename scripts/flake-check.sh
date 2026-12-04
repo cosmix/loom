@@ -17,6 +17,9 @@
 # Usage: scripts/flake-check.sh [--runs N] [--load N] [--cpus N] [filter ...]
 set -euo pipefail
 
+# A test that skips for a missing sandbox capability proves nothing here: fail it instead.
+export LOOM_TEST_REQUIRE_SANDBOX_FREE=1
+
 usage() {
   cat <<'EOF'
 Usage: flake-check.sh [--runs N] [--load N] [--cpus N] [filter ...]

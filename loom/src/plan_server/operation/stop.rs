@@ -54,16 +54,25 @@ pub(super) fn arm_hosted_deadline(
         return None;
     }
     let shutdown = ctx.shutdown_handle();
-    let exit = Box::new(move |code| {
-        if !abort_within(shutdown, Duration::from_secs(3)) {
+    let exit = Box::new(move |code| exit_after_abort(shutdown, code));
+    Some(
+        deadline::arm(HOSTED_DEADLINE, finished, exit).unwrap_or_else(|error| {
             oplog::emit(&OpEvent::Warning {
-                message: "shutdown abort did not finish within three seconds".into(),
+                message: format!("could not start the shutdown deadline thread: {error}"),
             });
-        }
-        oplog::emit(&OpEvent::Stopped);
-        std::process::exit(code);
-    });
-    Some(deadline::arm(HOSTED_DEADLINE, finished, exit))
+            exit_after_abort(ctx.shutdown_handle(), 0)
+        }),
+    )
+}
+
+fn exit_after_abort(shutdown: Arc<shutdown::Shutdown>, code: i32) -> ! {
+    if !abort_within(shutdown, Duration::from_secs(3)) {
+        oplog::emit(&OpEvent::Warning {
+            message: "shutdown abort did not finish within three seconds".into(),
+        });
+    }
+    oplog::emit(&OpEvent::Stopped);
+    std::process::exit(code);
 }
 
 pub(super) fn abort_within(shutdown: Arc<shutdown::Shutdown>, budget: Duration) -> bool {
@@ -145,12 +154,20 @@ pub(crate) fn stopping_response(ctx: &PlanContext) -> ApiResponse {
 /// recorded as interrupted by a restart.
 pub fn begin_shutdown(ctx: &PlanContext) -> JoinHandle<()> {
     let drains = if ctx.is_hosted() {
-        oplog::emit(&OpEvent::Stopping);
-        ctx.shutdown().begin(|line| oplog::emit(&drain_event(line)))
+        begin_hosted(ctx.shutdown(), oplog::emit)
     } else {
         lifecycle::line("stopping; press Ctrl-C again to exit at once");
         ctx.shutdown().begin(lifecycle::line)
     };
     ctx.hub().broadcast(&PlanMessage::ServerStopping);
     drains
+}
+
+pub(super) fn begin_hosted(
+    shutdown: &shutdown::Shutdown,
+    emit: impl Fn(&OpEvent) + Send + Sync + 'static,
+) -> JoinHandle<()> {
+    shutdown.mark_stopping();
+    emit(&OpEvent::Stopping);
+    shutdown.begin(move |line| emit(&drain_event(line)))
 }

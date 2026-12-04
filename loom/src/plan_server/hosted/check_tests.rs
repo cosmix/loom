@@ -92,10 +92,11 @@ ignored = true
         "plan.superowners:",
         "plan.summaries_auto:",
         "plan.unknown:",
+        "plan.repository: read from the user file only",
     ] {
         assert_problem(&problems, name);
     }
-    assert_eq!(problems.len(), 11, "{problems:?}");
+    assert_eq!(problems.len(), 12, "{problems:?}");
 }
 
 #[test]

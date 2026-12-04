@@ -5,6 +5,9 @@ import type { ReactNode } from "react";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { serverInfoAtom, stoppingAtom } from "@/plan/state/atoms";
 
+const HOSTED_READ_ONLY_MESSAGE =
+  "Claude is not available on this planner. Contact your administrator.";
+
 function Banner({ children }: { children: ReactNode }) {
   return (
     // One line at desktop, wrapping on a phone: the glyph carries the tone, the words stay in
@@ -49,9 +52,7 @@ export function Banners() {
       {server &&
         server.read_only.length > 0 &&
         (hosted ? (
-          <Banner>
-            <Untrusted text={server.read_only[0].message} />
-          </Banner>
+          <Banner>{HOSTED_READ_ONLY_MESSAGE}</Banner>
         ) : (
           <Banner>
             loom plan is read-only.{" "}

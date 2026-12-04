@@ -389,16 +389,22 @@ other answer is the holder's own choice.)
 
 **Fetch policy.** `WebFetch` stays an `ask` rule in authoring and pressure sessions; the server
 answers the hook's request itself when a standing rule covers it, in section 07's order: Never,
-Always allow, a listed host, the session's grant, then the card. The policy belongs to the project
-and lives on the server, in the runtime directory's `web-fetch.json` (written through a temp file
-and a rename, the temp file synced first; read bounded and without following a symlink). Every
-browser reads it (`GET /api/web-fetch`, with a revision); only the authoring holder changes it
-(`POST /api/web-fetch`, a holder route, the whole policy at once, naming the revision it was read
-at), from Settings → Web fetches or a card's "Always allow". A change made since that read (another
-tab, a card's "Always allow") is refused with 409 and Settings reloads the policy and says so,
-instead of overwriting it. A session cannot
-write it: the runtime directory's root is outside every session's write set. A file that cannot
-be read, or that holds an invalid entry, counts as Ask every time and is named on the terminal.
+Always allow, a listed host, the session's grant, then the card. The policy is two keys of loom's
+configuration, `plan.web_fetch_mode` and `plan.web_fetch_hosts`, each read from the project's
+`.loom/work/config.toml` before the user's `~/.loom/config.toml`. Every browser reads it
+(`GET /api/web-fetch`, with a revision); only the authoring holder changes it (`POST
+/api/web-fetch`, a holder route, the whole policy at once, naming the revision it was read at),
+from Settings → Web fetches or a card's "Always allow". A save writes both keys in one atomic
+replacement, to the project file when it exists or already holds either key, else to the user
+file, and applies to a running session from its next fetch. A change made since that read
+(another tab, a card's "Always allow") is refused with 409 and Settings reloads the policy and
+says so, instead of overwriting it. A session cannot write it: both files are outside every
+session's write set. `loom plan` refuses to start on an unknown mode or an invalid host entry; a
+value that turns bad before the planner reads it gives Never, and the terminal says "web fetches
+disabled" with the reason. An edit made with `loom config` while the planner runs takes effect at
+its next start. On a hosted planner the policy is the operator's: it is read from the hosted
+configuration, Settings show it read-only, and no browser changes it ([planner collaboration,
+Planner settings](../planner-collaboration/section_01.md#planner-settings)).
 
 | Mode                     | A fetch is                                         | What it costs                                                                                                        |
 | ------------------------ | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -753,7 +759,7 @@ does (`http.rs:154-161`). The new figures are my call.
 | A planning session, mistaken or steered by injected text   | Edit code, locked plans, the knowledge base or summaries directly | The write table, enforced by the OS sandbox, permission rules, and the planning hook                |
 | The same session                                           | Read credentials or the server token                             | `denyRead` for Bash; the planning hook for file tools                                               |
 | The same session                                           | Send data out                                                    | No sandbox network; `WebFetch` asks the holder unless the holder chose a fetch policy or a session grant, and every fetch shows in the chat either way; Always allow and a session grant never answer an IP address, `localhost` or a single-label host, which reach metadata endpoints and local services from outside the sandbox; summary sessions have no web tools |
-| The same session                                           | Allow its own web fetches                                        | The grant and the policy change only through the holder's browser; `web-fetch.json` is outside the write set |
+| The same session                                           | Allow its own web fetches                                        | The grant and the policy change only through the holder's browser; loom's configuration files are outside the write set |
 | The same session                                           | Approve its own permission requests                              | Answer files unwritable; no Unix sockets (tmux) or network (server port); bypass mode disabled      |
 | A document with escape sequences                           | Type keys into a session through an attachment                   | Control characters stripped before delivery                                                         |
 | A document or transcript with HTML, scripts, or images     | Run script in the app, track readers                             | No raw HTML, link scheme allowlist, no document images, CSP                                         |

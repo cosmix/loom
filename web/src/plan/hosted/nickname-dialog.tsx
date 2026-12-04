@@ -1,5 +1,5 @@
 import { useAtomValue, useSetAtom, useStore } from "jotai/react";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -53,6 +53,7 @@ function useNicknameForm(initialName: string) {
 
 function NicknameForm({ required, initialName }: { required: boolean; initialName: string }) {
   const setRequested = useSetAtom(nicknameDialogOpenAtom);
+  const nicknameId = useId();
   const { canSave, draft, error, save, saving, setDraft } = useNicknameForm(initialName);
   const dismissible = !required && !saving;
   return (
@@ -66,8 +67,11 @@ function NicknameForm({ required, initialName }: { required: boolean; initialNam
         <DialogTitle>{required ? "Choose a nickname" : "Change nickname"}</DialogTitle>
         <DialogDescription>Other people on this planner will see this name.</DialogDescription>
         <form onSubmit={save} className="grid gap-3">
+          <label htmlFor={nicknameId} className="text-sm font-medium">
+            Nickname
+          </label>
           <input
-            aria-label="Nickname"
+            id={nicknameId}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             maxLength={MAX_NAME_CHARS}

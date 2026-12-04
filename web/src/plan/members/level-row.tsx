@@ -1,13 +1,10 @@
-import { ChevronDownIcon } from "lucide-react";
-import { DropdownMenu } from "radix-ui";
 import { useState } from "react";
 
 import type { z } from "@/api/zod";
-import { Button } from "@/components/ui/button";
 import type { levelsViewSchema, PersonView } from "@/plan/api/schema";
-import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
+import { Untrusted } from "@/plan/chat/visible-controls";
 import { initials } from "@/plan/header/presence";
-import { ActionError } from "@/plan/ui/action-error";
+import { ChangeMenu } from "@/plan/members/change-menu";
 
 export type LevelEntry = z.infer<typeof levelsViewSchema>["people"][number];
 export type RequestedLevel = NonNullable<LevelEntry["level"]> | "none";
@@ -51,60 +48,6 @@ function levelChoices(
   return ALL_LEVELS;
 }
 
-type LevelMenuProps = {
-  choices: readonly RequestedLevel[];
-  person: PersonView;
-  save: SaveLevel;
-};
-
-function LevelMenu({ choices, person, save }: LevelMenuProps) {
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const name = person.email ? `${person.display_name} (${person.email})` : person.display_name;
-
-  async function changeLevel(level: RequestedLevel) {
-    if (saving) return;
-    setOpen(false);
-    setSaving(true);
-    setError(null);
-    setError(await save(person.id, level));
-    setSaving(false);
-  }
-
-  return (
-    <>
-      {choices.length > 0 && (
-        <DropdownMenu.Root open={open} onOpenChange={(next) => setOpen(next && !saving)}>
-          <DropdownMenu.Trigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              data-look="quiet"
-              className="plan-button roles-row__menu"
-              aria-label={`Change level for ${visibleControls(name)}`}
-              aria-disabled={saving}
-            >
-              {saving ? "Saving…" : "Change level"}
-              <ChevronDownIcon aria-hidden="true" />
-            </Button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content className="roles-menu" data-loom-plan align="end" sideOffset={4}>
-              {choices.map((level) => (
-                <DropdownMenu.Item key={level} onSelect={() => void changeLevel(level)}>
-                  {LEVEL_LABEL[level]}
-                </DropdownMenu.Item>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      )}
-      {error && <ActionError message={error} />}
-    </>
-  );
-}
-
 export function LevelRow({
   entry,
   own,
@@ -117,6 +60,7 @@ export function LevelRow({
   save: SaveLevel;
 }) {
   const { person, level, configured } = entry;
+  const name = person.email ? `${person.display_name} (${person.email})` : person.display_name;
   return (
     <li className="roles-row">
       <PersonAvatar key={person.avatar} person={person} />
@@ -132,7 +76,13 @@ export function LevelRow({
         {configured && <div className="roles-note">Set by your operator</div>}
       </div>
       <span className="roles-row__role">{level && LEVEL_LABEL[level]}</span>
-      <LevelMenu person={person} choices={levelChoices(entry, own, mayManage)} save={save} />
+      <ChangeMenu
+        label="Change level"
+        name={name}
+        choices={levelChoices(entry, own, mayManage)}
+        labels={LEVEL_LABEL}
+        save={(choice) => save(person.id, choice)}
+      />
     </li>
   );
 }

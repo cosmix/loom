@@ -23,6 +23,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 
 use fixture::{fixture, Fixture, LOCKED_PLAN, LOOM, SECRET, SESSION_ID, SUMMARY_ID, SYMBOL};
+use loom::plan_session::kind::SessionKind;
+use loom::plan_session::sandbox::{write_session_sandbox, SandboxInputs};
+use loom::plan_session::scope::writes::{self, WriteGrant};
 use serial_test::serial;
 use srt::{quote, Confined, Probe};
 
@@ -242,6 +245,52 @@ fn the_doc_tree_stays_writable() {
         fx.root.join("doc/product/new.md").is_file(),
         "the write did not land"
     );
+}
+
+/// Rebuild the fixture's authoring settings after the planner wrote a write grant: a hosted
+/// session, whose `denyWrite` adds `doc`.
+fn hosted_settings(fx: &Fixture) -> serde_json::Value {
+    let grant = WriteGrant {
+        features: vec!["alpha".to_owned()],
+        standalone: false,
+    };
+    writes::write(&fx.session, &grant).expect("write the grant");
+    let kind = SessionKind::Authoring;
+    let inputs = SandboxInputs {
+        project_root: &fx.root,
+        runtime: &fx.runtime,
+        session_dir: &fx.session,
+        kind: &kind,
+        loom_bin: Path::new(LOOM),
+        home: &fx.home,
+        sandbox: true,
+    };
+    let files = write_session_sandbox(&inputs, &[]).expect("write the hosted sandbox");
+    let text = fs::read_to_string(files.settings).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+/// A hosted session cannot write a document from Bash, while a path its sandbox does grant
+/// (the summary drafts directory) still takes a write, so the refusal is not a blanket one.
+#[test]
+#[serial]
+fn a_hosted_session_cannot_write_a_document_from_bash() {
+    let name = "a_hosted_session_cannot_write_a_document_from_bash";
+    let Some((mut fx, _)) = confined(name) else {
+        return;
+    };
+    fx.settings = hosted_settings(&fx);
+    let confined = Confined::new(&fx);
+    fs::create_dir_all(fx.root.join("doc/product")).unwrap();
+    let document = fx.root.join("doc/product/x.md");
+    let probe = confined.run(&format!("printf x > {}", quote(&document)), &[]);
+    assert_refused(&probe, "a hosted write to doc/product/x.md");
+    assert!(!document.exists(), "{} was created", document.display());
+
+    let granted = fx.runtime.drafts.join("hosted-probe.md");
+    let probe = confined.run(&format!("printf x > {}", quote(&granted)), &[]);
+    assert_ok(&probe, "a write to the granted drafts directory");
+    assert!(granted.is_file(), "the drafts write did not land");
 }
 
 #[test]

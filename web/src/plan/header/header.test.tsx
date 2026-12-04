@@ -160,6 +160,14 @@ it.each([
   expect(screen.queryByRole("button", { name: "Roles" })).toBeNull();
 });
 
+it.each([true, false])("hides Roles for a missing feature at wide=%s", (wide) => {
+  const info = serverInfoSchema.parse(hostedInfoFixture);
+  show("/f/missing", wide, info.project, info);
+  if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
+
+  expect(screen.queryByRole("button", { name: "Roles" })).toBeNull();
+});
+
 it("links the Loom logo to the planner home", () => {
   show();
 

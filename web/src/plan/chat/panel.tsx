@@ -23,7 +23,7 @@ import { PanelHead } from "./panel-head";
 import { panelWidthAtom } from "./prefs";
 import { RunHeader } from "./run-header";
 import { ScreenSync } from "./screen-sync";
-import { elsewhereSessionAtom, sessionHereAtom } from "./session-home";
+import { canStartChatHereAtom, elsewhereSessionAtom, sessionHereAtom } from "./session-home";
 import { CHAT_PANEL_ID, chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
 import { shownSessionAtom } from "./shown-session";
 import { useQueueRefill } from "./stop-control";
@@ -198,6 +198,8 @@ function ElsewhereBody({ sheet }: { sheet: boolean }) {
  */
 function EmptyChat() {
   const heading = useId();
+  const canStart = useAtomValue(canStartChatHereAtom);
+  if (!canStart) return null;
   return (
     <section className="chat-empty" aria-labelledby={heading}>
       <h3 id={heading} className="chat-empty-title">

@@ -153,6 +153,8 @@ fn write_configured(root: &Path, policy: &FetchPolicy) -> anyhow::Result<()> {
         .to_owned(),
     );
     // An empty string clears the key. Keep an explicit empty list to shadow any user hosts.
+    // Both read_configured here and hosted/check.rs must trim and discard blank entries
+    // so the single space below round-trips as an empty list.
     let hosts = ConfigValue::Text(if policy.domains.is_empty() {
         " ".to_owned()
     } else {

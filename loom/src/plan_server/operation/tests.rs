@@ -12,7 +12,7 @@ use crate::plan_server::context_hosted::Hosted;
 use crate::plan_server::hosted::config::HostedConfig;
 use crate::plan_server::hosted::identity::IdentityGate;
 use crate::plan_server::hosted::oplog::OpEvent;
-use crate::plan_server::loading::LoadState;
+use crate::plan_server::loading::{report_ready, LoadState};
 use crate::plan_server::records::Records;
 use crate::plan_server::request::ApiResponse;
 use crate::plan_server::shutdown::{Shutdown, ShutdownHook};
@@ -76,7 +76,8 @@ fn test_hosted_deadline_covers_pending_worker_cleanup() {
         Box::new(move |code| {
             let _ = exit.send(code);
         }),
-    );
+    )
+    .unwrap();
     let (send, receive) = mpsc::channel();
     send.send(SignalStop {
         drains: begin_shutdown(&server.ctx),
@@ -177,4 +178,53 @@ fn test_health_probes_without_headers_across_load_and_stop() {
     assert_probes(&ctx, 200, "ready");
     begin_shutdown(&ctx).join().unwrap();
     assert_probes(&ctx, 503, "stopping");
+}
+
+#[test]
+fn ready_and_stopping_are_logged_in_order() {
+    let shutdown = Arc::new(Shutdown::new());
+    let (events, observed) = mpsc::channel();
+    let (entered, emitting) = mpsc::channel();
+    let (release, wait) = mpsc::channel();
+    let ready = {
+        let shutdown = shutdown.clone();
+        let events = events.clone();
+        thread::spawn(move || {
+            report_ready(&shutdown, |event| {
+                entered.send(()).unwrap();
+                wait.recv_timeout(WAIT).unwrap();
+                events.send(to_value(event).unwrap()).unwrap();
+            })
+        })
+    };
+    emitting.recv_timeout(WAIT).unwrap();
+    let (started, stopping) = mpsc::channel();
+    let stop = {
+        let shutdown = shutdown.clone();
+        let marked = Arc::downgrade(&shutdown);
+        let events = events.clone();
+        thread::spawn(move || {
+            started.send(()).unwrap();
+            super::stop::begin_hosted(&shutdown, move |event| {
+                assert!(marked.upgrade().unwrap().is_stopping());
+                events.send(to_value(event).unwrap()).unwrap();
+            })
+            .join()
+            .unwrap();
+        })
+    };
+    stopping.recv_timeout(WAIT).unwrap();
+    assert!(matches!(
+        observed.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ));
+    release.send(()).unwrap();
+    ready.join().unwrap();
+    stop.join().unwrap();
+    report_ready(&shutdown, |event| {
+        events.send(to_value(event).unwrap()).unwrap()
+    });
+    assert_eq!(observed.try_recv().unwrap(), json!({"event": "ready"}));
+    assert_eq!(observed.try_recv().unwrap(), json!({"event": "stopping"}));
+    assert!(observed.try_recv().is_err());
 }

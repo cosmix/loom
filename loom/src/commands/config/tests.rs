@@ -28,6 +28,25 @@ fn a_set_round_trips_through_a_subsequent_read() {
 }
 
 #[test]
+fn test_user_only_key_reads_despite_unparseable_project_config() {
+    let (_user, _guard) = redirect();
+    set_key("update.check_interval_hours", "6").unwrap();
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("config.toml"), "[planning").unwrap();
+    let load_workspace = || {
+        let doc = crate::fs::work_dir::read_config(project.path())?;
+        Workspace::from_document(project.path(), &doc).map(Some)
+    };
+
+    assert_eq!(
+        print_key_with_workspace("update.check_interval_hours", load_workspace).unwrap(),
+        "6\n"
+    );
+    let error = print_key_with_workspace("plan.claude_turns", load_workspace).unwrap_err();
+    assert!(error.to_string().contains("Failed to parse"));
+}
+
+#[test]
 fn list_names_the_user_file_for_a_set_key_and_marks_defaults() {
     let (_temp, _guard) = redirect();
     set_key("update.check_interval_hours", "6").unwrap();

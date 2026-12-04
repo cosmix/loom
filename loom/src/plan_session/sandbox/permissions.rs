@@ -117,13 +117,15 @@ fn authoring(build: &Build<'_>) -> Result<Rules> {
     }
     allow.extend(runtime_rules(build)?);
     let mut ask = vec![WEB_FETCH.to_owned()];
-    match build.scope {
-        SessionScope::Open => allow.extend(AUTHORING_DOC_WRITER_BASH.map(String::from)),
-        SessionScope::Team { .. } => {
+    // A hosted session's writers would write `doc/loom/`, which no grant covers and layer 1
+    // denies it, so it gets the kickoff rules: status allowed, every writer asked.
+    match (build.hosted, &build.scope) {
+        (false, SessionScope::Open) => allow.extend(AUTHORING_DOC_WRITER_BASH.map(String::from)),
+        (false, SessionScope::Team { .. }) => {
             allow.push(SUMMARY_BASH.to_owned());
             ask.push(KNOWLEDGE_BASH.to_owned());
         }
-        SessionScope::Kickoff(_) => {
+        (true, _) | (_, SessionScope::Kickoff(_)) => {
             allow.push(SUMMARY_STATUS_BASH.to_owned());
             ask.extend(KICKOFF_WRITER_ASKS.map(String::from));
         }

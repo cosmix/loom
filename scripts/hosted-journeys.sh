@@ -26,10 +26,20 @@ script_dir=$(cd "$(dirname "$0")" && pwd)
 HOSTED_SCRATCH=""
 tmux_dir=""
 runner_pid=""
+# shellcheck disable=SC2329 # Invoked by the EXIT trap.
 cleanup() {
   if [[ -n "$runner_pid" ]]; then
-    kill -TERM "$runner_pid" 2>/dev/null || true
+    kill -TERM -- "-$runner_pid" 2>/dev/null || true
     wait "$runner_pid" 2>/dev/null || true
+    # Playwright launches Chrome in a separate group and puts its profile under TMPDIR.
+    local pgid args
+    while read -r pgid args; do
+      case "$args" in
+        *" --user-data-dir=$HOSTED_SCRATCH/playwright_chromiumdev_profile-"*)
+          kill -TERM -- "-$pgid" 2>/dev/null || true
+          ;;
+      esac
+    done < <(ps -axww -o pgid= -o command=)
   fi
   if [[ -n "$tmux_dir" ]]; then
     for socket in "$tmux_dir/tmux-$(id -u)"/*; do
@@ -52,9 +62,16 @@ HOSTED_SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/hosted-journeys.XXXXXX")
 tmux_dir=$(mktemp -d /tmp/lhj.XXXXXX 2>/dev/null || mktemp -d "${TMPDIR:-/tmp}/lhj.XXXXXX")
 export HOSTED_BINARY HOSTED_SCRATCH HOSTED_OUT
 export TMUX_TMPDIR=$tmux_dir
-bun "$script_dir/../web/scripts/hosted/run-journeys.mjs" "${only[@]}" &
+runner=(bun "$script_dir/../web/scripts/hosted/run-journeys.mjs" ${only[@]+"${only[@]}"})
+if command -v setsid >/dev/null 2>&1; then
+  set +m
+  runner=(setsid "${runner[@]}")
+else
+  set -m
+fi
+TMPDIR=$HOSTED_SCRATCH "${runner[@]}" &
 runner_pid=$!
+set +m
 status=0
 wait "$runner_pid" || status=$?
-runner_pid=""
 exit "$status"

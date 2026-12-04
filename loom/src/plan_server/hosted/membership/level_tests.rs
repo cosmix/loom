@@ -280,3 +280,160 @@ fn test_concurrent_step_downs_keep_one_superowner() {
     statuses.sort();
     assert_eq!(statuses, [200, 409]);
 }
+
+#[test]
+fn test_system_person_raises_trimmed_level_subject() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = HostedConfig::for_tests(dir.path().into());
+    config.superowners.push("system".into());
+    let ctx = fixture(config, dir.path());
+    let actor = see_person(&ctx, "system");
+    let bo = see_person(&ctx, "bo");
+    let set = |person: &str| {
+        call(
+            &ctx,
+            actor.clone(),
+            Method::Post,
+            "/api/levels/set",
+            json!({ "person": person, "level": "owner" }),
+        )
+    };
+    assert_eq!(set("  ").status, 400);
+    assert_eq!(set(" bo ").status, 200);
+    assert_eq!(level_of_id(&ctx, &bo.id), Some(PlannerLevel::Owner));
+    let log = Records::of(&ctx)
+        .unwrap()
+        .read(level_store::recent_log)
+        .unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].subject, "bo");
+    assert_eq!(log[0].actor.as_deref(), Some("system"));
+}
+
+#[test]
+fn test_first_raise_has_no_actor() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = fixture(HostedConfig::for_tests(dir.path().into()), dir.path());
+    let person = see_person(&ctx, "ada");
+    assert_eq!(level_of(&ctx, &person), Some(PlannerLevel::Superowner));
+    let records = Records::of(&ctx).unwrap();
+    let actor: Option<String> = records
+        .read(|conn| {
+            conn.query_row(
+                "SELECT actor_id FROM level_log WHERE subject = 'ada'",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(actor, None);
+    assert_eq!(
+        records.read(level_store::recent_log).unwrap()[0].actor,
+        None
+    );
+}
+
+#[test]
+fn test_role_grants_trim_person_and_group_subjects() {
+    let dir = tempfile::tempdir().unwrap();
+    let vision = dir.path().join("doc/product/alpha");
+    std::fs::create_dir_all(&vision).unwrap();
+    std::fs::write(vision.join("index.md"), "# Alpha\n").unwrap();
+    let mut config = HostedConfig::for_tests(dir.path().into());
+    config.superowners.push("bo".into());
+    let ctx = fixture(config, dir.path());
+    let actor = see_person(&ctx, "bo");
+    let set = |field: &str, value: &str| {
+        call(
+            &ctx,
+            actor.clone(),
+            Method::Post,
+            "/api/roles/set",
+            json!({ "feature": "alpha", (field): value, "role": "editor" }),
+        )
+    };
+    for field in ["who", "group"] {
+        assert_eq!(set(field, "  ").status, 400);
+    }
+    assert_eq!(set("who", " Ada@Example.org ").status, 200);
+    assert_eq!(set("group", " editors ").status, 200);
+    let view = super::routes::roles_view(&Records::of(&ctx).unwrap(), "alpha", true).unwrap();
+    assert_eq!(view.pending[0].invitee, "ada@example.org");
+    assert_eq!(view.groups[0].group, "editors");
+}
+
+#[test]
+fn test_unmatchable_configured_entry_keeps_the_last_superowner() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = HostedConfig::for_tests(dir.path().into());
+    config.provider.as_mut().unwrap().kind = ProviderKind::EntraAppProxy;
+    let ctx = fixture(config.clone(), dir.path());
+    let bo = see_person(&ctx, "bo");
+    assert_eq!(level_of(&ctx, &bo), Some(PlannerLevel::Superowner));
+    drop(ctx);
+
+    config.superowners = vec!["ada@example.com".into()];
+    let ctx = fixture(config, dir.path());
+    let listed = call(&ctx, bo.clone(), Method::Get, "/api/levels", Value::Null);
+    let view: Value = serde_json::from_slice(&listed.body).unwrap();
+    let ids: Vec<_> = view["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["person"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["bo"]);
+    let body = json!({ "person": bo.id, "level": "none" });
+    let response = call(&ctx, bo, Method::Post, "/api/levels/set", body);
+    assert_eq!(response.status, 409);
+    let error: Value = serde_json::from_slice(&response.body).unwrap();
+    assert_eq!(error["error"], "last_superowner", "{error}");
+}
+
+#[test]
+fn test_first_raise_with_only_an_unmatchable_superowner() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = HostedConfig::for_tests(dir.path().into());
+    config.provider.as_mut().unwrap().kind = ProviderKind::EntraAppProxy;
+    config.superowners = vec!["ada@example.com".into()];
+    let ctx = fixture(config, dir.path());
+
+    let warning = prepare_first_raise(ctx.hosted().unwrap()).unwrap();
+    assert!(matches!(
+        warning,
+        Some(OpEvent::Warning { message })
+            if message.contains("the next person to sign in becomes superowner")
+    ));
+
+    let bo = see_person(&ctx, "bo");
+    assert_eq!(level_of(&ctx, &bo), Some(PlannerLevel::Superowner));
+    assert_eq!(level_of_id(&ctx, &bo.id), Some(PlannerLevel::Superowner));
+    let ada = see_person(&ctx, "ada");
+    assert_eq!(level_of(&ctx, &ada), None);
+}
+
+#[test]
+fn test_first_raise_with_a_matchable_superowner_is_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = HostedConfig::for_tests(dir.path().into());
+    config.provider.as_mut().unwrap().kind = ProviderKind::EntraAppProxy;
+    config.superowners = vec!["ada@example.com".into(), "bo".into()];
+    let ctx = fixture(config, dir.path());
+    let hosted = ctx.hosted().unwrap();
+
+    assert!(prepare_first_raise(hosted).unwrap().is_none());
+    assert!(!hosted
+        .records
+        .read(level_store::first_raise_available)
+        .unwrap());
+
+    let ada = see_person(&ctx, "ada");
+    assert_eq!(level_of(&ctx, &ada), None);
+    let bo = see_person(&ctx, "bo");
+    assert_eq!(level_of(&ctx, &bo), Some(PlannerLevel::Superowner));
+    assert!(hosted
+        .records
+        .read(level_store::recent_log)
+        .unwrap()
+        .is_empty());
+}

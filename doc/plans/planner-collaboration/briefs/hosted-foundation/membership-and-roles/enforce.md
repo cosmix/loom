@@ -85,8 +85,9 @@ The signatures are pinned in `common.md` "Levels and roles interfaces"; the rule
   `group_grants` rows of their groups, and `Viewer` when nothing is granted. `role_of(person, f)`
   takes the groups from `person.groups` (the request); `role_of_id(id, f)` takes them from the
   person's `people` row (`groups_json`, the last profile the provider sent), and an id with no
-  `people` row has its own grant only. `Target::Standalone` -> `Editor` for a superowner or owner
-  level, `Viewer` for everyone else (section 02 "What a feature is in hosted mode");
+  `people` row has its own grant only. `Target::Standalone` -> `Owner` for a superowner or owner
+  level, with `GrantRoles` refused as `RoleTooLow` (standalone plans have no grants), `Viewer`
+  for everyone else (section 02 "What a feature is in hosted mode");
   `ProjectWide` -> `Viewer`, with `ReadOnlyDocument` for any action beyond reading. A role the
   table does not allow is `RoleTooLow`.
 - A feature that does not exist, or whose directory is missing from the project
@@ -313,8 +314,8 @@ the frame and command contracts the plan adds for this stage:
 - Unit tests: a `Direct` frame handed to `broadcast` reaches nobody; `require_for_id` with `None`
   and with an id of a missing feature give the same `denied_response` bytes; `role_of_id` for an
   unknown feature is `None` and for a person with no grant on an existing one is `Viewer`; a
-  superowner is `Owner` of a feature with no grants; `Target::Standalone` gives `Editor` to an
-  owner level and `Viewer` to a person with none; `OpenQuestions` and a summary rebuild's
+  superowner is `Owner` of a feature with no grants; `Target::Standalone` gives `Owner` to an
+  owner level (with `GrantRoles` refused) and `Viewer` to a person with none; `OpenQuestions` and a summary rebuild's
   `SummaryPanel` reach a person with no grant unchanged; a missing feature's `TraceChanged`
   reaches nobody.
 

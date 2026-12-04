@@ -14,7 +14,8 @@ import { Tree } from "@/plan/files/tree";
 import { DrawerOpener, TreeDrawer, TreeDrawerRoot, useTreeDrawer } from "@/plan/files/tree-drawer";
 import { SentenceText } from "@/plan/concept/sentence-text";
 import { OfferButton } from "@/plan/offers/offer-button";
-import { featuresAtom } from "@/plan/state/atoms";
+import { hideExecutionOffers } from "@/plan/feature/checklist-offers";
+import { featuresAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { DocHeading } from "@/plan/ui/doc-heading";
 import { LoadState } from "@/plan/ui/load-state";
 
@@ -32,8 +33,11 @@ function GapView({
   target: string | null;
 }): JSX.Element {
   const features = useAtomValue(featuresAtom);
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
   const crumbs = feature !== null ? [featureCrumb(feature)] : [];
-  const checklist = features.find((candidate) => candidate.feature === feature);
+  const listed = features.find((candidate) => candidate.feature === feature);
+  // A hosted planner draws no run or pressure-test offer (use-feature.ts does the same).
+  const checklist = hosted && listed ? hideExecutionOffers(listed) : listed;
   const item = checklist?.items.find((candidate) => target !== null && candidate.path === target);
   const stepName = checklist?.steps.find((step) => step.number === item?.step)?.name;
   return (

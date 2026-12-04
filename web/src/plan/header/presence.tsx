@@ -6,7 +6,7 @@ import type { HolderView, PresenceEntry } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { NamePrompt } from "@/plan/header/name-prompt";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
-import { authoringAtom, presenceAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import { authoringAtom, presenceAtom, youAtom } from "@/plan/state/atoms";
 
 function freeTime(holder: HolderView | null, entry: PresenceEntry): string | null {
   if (!holder || holder.public_id !== entry.public_id || !holder.frees_at) return null;
@@ -112,7 +112,6 @@ export function Presence() {
   const presence = useAtomValue(presenceAtom);
   const you = useAtomValue(youAtom);
   const holder = useAtomValue(authoringAtom)?.holder ?? null;
-  const hosted = useAtomValue(serverInfoAtom)?.hosted;
   const entries = presence?.entries ?? [];
   return (
     <Popover>
@@ -126,7 +125,7 @@ export function Presence() {
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label="People here">
-        {!hosted && <NamePrompt />}
+        <NamePrompt />
         <ul aria-label="People here" className="flex flex-col gap-0.5">
           {entries.map((entry) => (
             <PresenceRow
