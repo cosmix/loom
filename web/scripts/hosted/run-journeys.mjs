@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { startHosted, stopHostedRuns } from "./harness.mjs";
 
 function selectJourneys(args) {
+  // Discovery includes the live collaboration journeys (journey-live-*.mjs).
   const pattern = /^journey-(.+)\.mjs$/;
   const known = readdirSync(import.meta.dir, { withFileTypes: true })
     .filter((entry) => entry.isFile())

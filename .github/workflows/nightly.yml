@@ -2,7 +2,7 @@ name: Nightly
 
 # The slow gates, off the push path: the macOS suites (the lib test crate's
 # rustc needs more memory than the 7 GB macOS runner has, so that build swaps)
-# and the strict toolchain probes, which need seeded host caches.
+# the strict toolchain probes, which need seeded host caches, and hosted live quality runs.
 on:
   schedule:
     - cron: "30 3 * * *"
@@ -18,6 +18,7 @@ on:
           - macos
           - macos-probes
           - probes
+          - live-load
   pull_request:
 
 concurrency:
@@ -240,6 +241,73 @@ jobs:
         env:
           LOOM_TEST_REQUIRE_SANDBOX_FREE: "1"
 
+
+  live-load:
+    name: Hosted live quality runs
+    needs: changes
+    if: needs.changes.outputs.run == 'true' && github.event_name != 'pull_request' && (inputs.jobs == '' || inputs.jobs == 'all' || inputs.jobs == 'live-load')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install tmux
+        run: sudo apt-get update && sudo apt-get install -y tmux
+
+      - name: Install web dependencies
+        working-directory: web
+        run: bun install --frozen-lockfile
+
+      - name: Build web assets
+        working-directory: web
+        run: bun run build
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: loom
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build loom
+        id: build
+        run: cargo build --locked --bin loom --manifest-path loom/Cargo.toml
+
+      - name: Measure live load
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node web/scripts/live-load/run.mjs loom/target/debug/loom "$RUNNER_TEMP/live-load"
+
+      # history.mjs runs scripts/live-history-fixture.sh itself.
+      - name: Measure live history
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node web/scripts/live-load/history.mjs loom/target/debug/loom "$RUNNER_TEMP/live-history"
+
+      - name: Measure live restart
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node web/scripts/live-restart.mjs loom/target/debug/loom "$RUNNER_TEMP/live-restart"
+
+      - name: Upload live quality reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: live-quality-reports
+          path: |
+            ${{ runner.temp }}/live-load/report.json
+            ${{ runner.temp }}/live-history/report.json
+            ${{ runner.temp }}/live-restart/report.json
 
   # The Linux jobs never see Darwin's sockets, sandbox, BSD userland or path
   # layout (/var/folders temp dirs that resolve under /private), and most

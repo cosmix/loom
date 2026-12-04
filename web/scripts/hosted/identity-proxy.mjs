@@ -201,7 +201,10 @@ export async function startIdentityProxy(identity) {
     },
     async stop() {
       for (const socket of sockets) closeSocket(socket, 1001);
-      await server.stop(true);
+      // Bun leaves this promise pending after the server has closed a WebSocket itself, which
+      // happens when the planner dies under an open socket. The listener closes at once, so a
+      // bounded wait loses nothing; await it outright once Bun settles it.
+      await Promise.race([server.stop(true), Bun.sleep(1000)]);
     },
   };
 }
