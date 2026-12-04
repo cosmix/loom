@@ -22,6 +22,7 @@ pub mod hosted;
 pub mod ids;
 mod launch;
 pub mod lifecycle;
+pub mod live;
 mod loading;
 pub mod lock;
 pub mod operation;

@@ -11,6 +11,7 @@ targets = [
 db-urls = ["https://github.com/rustsec/advisory-db"]
 ignore = [
     { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no safe upgrade; migrating its uses across the tree to jiff is tracked separately" },
+    { id = "RUSTSEC-2026-0215", reason = "smallstr is unmaintained with no safe upgrade; a dependency of yrs; revisit when yrs drops it" },
 ]
 
 [licenses]
