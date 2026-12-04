@@ -272,8 +272,9 @@ when all have gone. Inside the app, superowners manage people
 
 Every planner setting, in either mode, is stored in loom's configuration file and can be read and
 changed with `loom config` and, where one exists, set by a flag. In solo mode the web UI's
-Settings show and edit every planner setting too, since the person at the browser is the only
-user.
+Settings also show and edit the planner settings that apply while it runs, the web fetch policy
+and automatic summary rebuilds, since the person at the browser is the only user; the rest are
+set with `loom config`.
 
 In hosted mode, settings that apply to the whole planner, and so to every feature and person, are
 set only by the operator, by flag or through `loom config`. Nobody can change them from a browser; this

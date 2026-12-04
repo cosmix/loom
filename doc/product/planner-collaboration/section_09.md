@@ -141,8 +141,9 @@ When the platform asks the planner to stop (SIGTERM, as on a redeploy):
 2. Typing already made is written to the files.
 3. Running Claude turns are asked to finish their current step and write their state into the
    documents, as solo mode's first Ctrl-C does.
-4. The planner exits when the turns finish or when 25 seconds have passed, whichever is first.
-   The operator cannot change this wait; it fits inside the 30 seconds Kubernetes allows by default
+4. The planner exits when the turns finish or when 25 seconds have passed, whichever is first;
+   at 25 seconds it stops the remaining turns and gives them at most 3 more seconds. The operator
+   cannot change this wait; its 28 seconds fit inside the 30 seconds Kubernetes allows by default
    before it kills the process.
 
 A second SIGTERM, or the platform's kill, ends it at once, with the losses bounded by the

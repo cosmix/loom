@@ -259,8 +259,11 @@ pub struct SchemaPart { pub name: &'static str, pub sql: &'static str,
 pub fn on_feature_deleted(ctx: &PlanContext, name: &'static str,
                           hook: Box<dyn Fn(&PlanContext, &str) + Send + Sync>);
 // records/deletion.rs
-pub fn clear_rows(records: &Records, parts: &[SchemaPart], feature: &str) -> anyhow::Result<usize>;
-pub fn clear_feature(ctx: &PlanContext, name: &str) -> anyhow::Result<()>; // clear_rows, hooks, log
+// Deletes every FeatureTable row for `feature` inside the caller's transaction; the row count.
+pub(in crate::plan_server) fn clear_feature(tx: &Transaction<'_>, feature: &str) -> anyhow::Result<usize>;
+// clear_rows(records, parts, feature) is a test-only helper. Feature creation
+// (hosted/membership/creation.rs `finish_added`) calls clear_feature in its settle transaction,
+// then runs the on_feature_deleted hooks (`Records::run_feature_deleted`) and logs a note.
 // records/people.rs
 /// true for a new row and when the update changes the person's email
 pub fn upsert_person(records: &Records, person: &Person, now: DateTime<Utc>) -> anyhow::Result<bool>;
@@ -374,6 +377,10 @@ pub fn post_as_in(server: &RunningServer, person: &str, groups: &[&str], path: &
 // Stage hosted-operation does not edit support.rs.
 ```
 
+Returned input on a hosted planner: the input a restart returns is persisted to
+`returned-input.json` in the runtime directory (`plan_server/chat/returned.rs`, `RETURNED_FILE`);
+delivering it after a hosted restart belongs to plan 3's hosted recovery.
+
 ## Levels and roles interfaces (stage membership-and-roles)
 
 Section 02's model: every signed-in person sees every feature that exists and holds at least
@@ -410,7 +417,8 @@ pub fn denied_text(denied: &AccessDenied) -> &'static str;   // the WebSocket fo
 //   RoleTooLow       "Your role in this feature does not allow this."
 //   ReadOnlyDocument "Project-wide documents are read-only in the planner."
 // gate.rs: check_route calls a helper gate_require(..) that wraps ctx.access().require(..)
-// Target::Standalone: Editor for a superowner or owner (level), Viewer for everyone else;
+// Target::Standalone: Owner for a superowner or owner (level), except GrantRoles, which is
+// RoleTooLow (standalone plans have no grants); Viewer for everyone else.
 // Target::ProjectWide: Viewer for everyone. Open planner: Owner of everything.
 
 // hosted/access/frames.rs  [enforce worker]
