@@ -24,6 +24,7 @@ type Confirmation = { step: "first" | "branches"; branches: UnmergedBranch[] };
 export function AbandonDialog({ state }: { state: RunStateView }) {
   const holder = useAtomValue(isHolderAtom);
   const server = useAtomValue(serverInfoAtom);
+  if (server?.hosted != null) return null;
   if (state.abandon === null && state.finish_abandon === null) return null;
   const writable = holder && server !== null && server.read_only.length === 0;
 

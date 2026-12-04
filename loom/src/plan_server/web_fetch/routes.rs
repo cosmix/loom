@@ -1,4 +1,4 @@
-//! `GET /api/web-fetch` for every browser, `POST /api/web-fetch` for the authoring holder.
+//! `GET /api/web-fetch` in both modes, `POST /api/web-fetch` for the solo authoring holder.
 
 use serde::Deserialize;
 
@@ -67,7 +67,7 @@ fn replace(req: &ApiRequest<'_>) -> ApiResponse {
             "the web fetch settings changed since they were loaded",
         ),
         Err(ReplaceError::Save(error)) => {
-            // The chain can name the absolute runtime directory; it goes to the terminal only.
+            // The chain can name the absolute config path. Log it only on the terminal.
             line(&format!(
                 "web fetch settings not saved: {}",
                 safe(&format!("{error:#}"))

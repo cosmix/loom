@@ -15,7 +15,9 @@ use crate::planning::runtime::{
 use crate::planning::sandbox_switch;
 
 use super::super::{
-    install_stop_handler, launch, lifecycle, lock, prereq::ReadOnly, records::Records,
+    install_stop_handler, launch, lifecycle, lock,
+    prereq::{emit_hosted_warnings, ReadOnly},
+    records::Records,
     serve_until_stopped, startup, AlreadyRunning, RunningServer,
 };
 use super::check::check;
@@ -52,7 +54,11 @@ pub fn run_hosted(args: &PlanServeArgs) -> Result<()> {
         Arc::clone(&config),
         paths,
         ownership,
-        Box::new(move || ReadOnly::detect(sandbox)),
+        Box::new(move || {
+            let read_only = ReadOnly::detect(sandbox);
+            emit_hosted_warnings(read_only.problems());
+            read_only
+        }),
     )?;
     let drains = match install_stop_handler(&server) {
         Ok(drains) => drains,

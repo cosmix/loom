@@ -28,10 +28,8 @@ function withoutTrailingStop(message: string): string {
 }
 
 /**
- * Remote bind, read-only mode (one banner listing each prerequisite) and stopping. The read-only
- * banner is the one place the server's message and fix are drawn; a blocked control says
- * "Read-only" and nothing more. The shell draws these under the page: they arrive with the
- * server's hello frame, after the page has painted, and a band above the page would push it down.
+ * The shell draws banners under the page so the server's hello frame doesn't shift the page
+ * after it has painted. Hosted read-only snapshots carry one message about Claude availability.
  */
 export function Banners() {
   const server = useAtomValue(serverInfoAtom);
@@ -48,23 +46,27 @@ export function Banners() {
           document.
         </Banner>
       )}
-      {server && server.read_only.length > 0 && (
-        <Banner>
-          {!hosted && "loom plan is read-only. "}
-          {server.read_only.map((problem) => (
-            <span key={problem.what}>
-              <Untrusted
-                text={
-                  hosted
-                    ? problem.message
-                    : `${withoutTrailingStop(problem.message)}. ${withoutTrailingStop(problem.fix)}.`
-                }
-              />{" "}
-            </span>
-          ))}
-        </Banner>
+      {server &&
+        server.read_only.length > 0 &&
+        (hosted ? (
+          <Banner>
+            <Untrusted text={server.read_only[0].message} />
+          </Banner>
+        ) : (
+          <Banner>
+            loom plan is read-only.{" "}
+            {server.read_only.map((problem) => (
+              <span key={problem.what}>
+                <Untrusted
+                  text={`${withoutTrailingStop(problem.message)}. ${withoutTrailingStop(problem.fix)}.`}
+                />{" "}
+              </span>
+            ))}
+          </Banner>
+        ))}
+      {stopping && (
+        <Banner>{hosted ? "The planner is restarting" : "loom plan is stopping."}</Banner>
       )}
-      {stopping && <Banner>loom plan is stopping.</Banner>}
     </>
   );
 }

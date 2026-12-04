@@ -11,6 +11,7 @@ use super::gate::{self, Admitted, Denied, WS_PATH};
 use super::hosted::admit::{admit_hosted, check_asset, LastUpsert};
 use super::ids::{BrowserId, ConnCtx, PublicId};
 use super::loading::{LoadState, LOAD_WAIT};
+use super::operation::{self, stop::stopping_response};
 use super::request::{self, ApiRequest, ApiResponse, QueryParams, REFERRER_POLICY};
 use super::routes::{self, Lookup, Method, RouteSpec};
 use super::wire::message::{ClientMessage, PlanMessage};
@@ -269,11 +270,7 @@ impl PlanRouter {
                 "load_failed",
                 "the project could not be loaded; see the loom plan terminal",
             )),
-            LoadState::Loading if stopping() => Err(ApiResponse::error(
-                503,
-                "stopping",
-                "the server is stopping",
-            )),
+            LoadState::Loading if stopping() => Err(stopping_response(&self.ctx)),
             LoadState::Loading => Err(still_loading()),
         }
     }
@@ -291,7 +288,7 @@ impl PlanRouter {
             Ok(query) => query,
             Err(response) => return response,
         };
-        let body = match read_request_body(stream, head, prefix, spec, running) {
+        let body = match read_request_body(&self.ctx, stream, head, prefix, spec, running) {
             Ok(body) => body,
             Err(response) => return response,
         };
@@ -319,6 +316,7 @@ impl PlanRouter {
 
 /// The body of a `POST`, whose length the gate already checked; `GET` routes read none.
 fn read_request_body(
+    ctx: &PlanContext,
     stream: &mut TcpStream,
     head: &RequestHead,
     prefix: Vec<u8>,
@@ -334,7 +332,7 @@ fn read_request_body(
         if running.load(Ordering::SeqCst) {
             ApiResponse::error(400, "bad_request", &format!("{error:#}"))
         } else {
-            ApiResponse::error(503, "stopping", "the server is stopping")
+            stopping_response(ctx)
         }
     })
 }
@@ -370,7 +368,10 @@ impl Router for PlanRouter {
         body_prefix: Vec<u8>,
         conn: &ConnInfo<'_>,
     ) -> io::Result<()> {
-        if head.path == "/api" || head.path.starts_with("/api/") {
+        // Hosted mode answers /healthz and /readyz here before any gate.
+        if let Some(response) = operation::health::answer(&self.ctx, head) {
+            response.write(stream, head, &[]);
+        } else if head.path == "/api" || head.path.starts_with("/api/") {
             self.serve_api(stream, head, body_prefix, conn);
         } else {
             self.serve_static(stream, head, conn);

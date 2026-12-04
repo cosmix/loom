@@ -11,7 +11,12 @@ import {
   type PressureRunView,
 } from "@/plan/api/schema-pressure";
 import { visibleControls } from "@/plan/chat/visible-controls";
-import { authoringAtom, authorBlockReasonAtom, planSocketAtom } from "@/plan/state/atoms";
+import {
+  authoringAtom,
+  authorBlockReasonAtom,
+  planSocketAtom,
+  serverInfoAtom,
+} from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 export const pressureStartSchema = z.strictObject({
@@ -64,6 +69,7 @@ function nextOptionsRequest(store: Store): number {
 
 /** Fetches the options and stores them unless a newer request or a detach superseded this one. */
 export async function refreshPressureOptions(store: Store): Promise<void> {
+  if (store.get(serverInfoAtom)?.hosted != null) return;
   const current = nextOptionsRequest(store);
   const result = await fetchPressureOptions();
   if (current === optionsRequests.get(store)) store.set(pressureOptionsAtom, result);
@@ -136,12 +142,14 @@ export function installPressureSubscription(store: Store): () => void {
 }
 
 export function usePressureRun(): PressureRunView | null {
-  return useAtomValue(pressureRunAtom);
+  const run = useAtomValue(pressureRunAtom);
+  return useAtomValue(serverInfoAtom)?.hosted != null ? null : run;
 }
 
 /** Options loaded by installPressureSubscription, including reconnect results. */
 export function usePressureOptions(): ApiResult<PressureOptions> | null {
-  return useAtomValue(pressureOptionsAtom);
+  const options = useAtomValue(pressureOptionsAtom);
+  return useAtomValue(serverInfoAtom)?.hosted != null ? null : options;
 }
 
 /**

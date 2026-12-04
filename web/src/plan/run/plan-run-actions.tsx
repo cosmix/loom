@@ -6,7 +6,7 @@ import { visibleControls } from "@/plan/chat/visible-controls";
 import { pressureStatus, READ_PRESSURE_RECORD } from "@/plan/files/pressure-words";
 import { pressureDialogAtom } from "@/plan/offers/actions-pressure";
 import { runDialogAtom } from "@/plan/offers/actions-run";
-import { authorBlockReasonAtom, isHolderAtom } from "@/plan/state/atoms";
+import { authorBlockReasonAtom, isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { StateMenu, StateMenuItem, StateMenuLink } from "@/plan/trace/state-menu";
 import { type ButtonLook, DisabledReason } from "@/plan/ui/disabled-reason";
 
@@ -44,6 +44,7 @@ export function StartRunButton({
 }) {
   const setRun = useSetAtom(runDialogAtom);
   const runReason = useStartRunReason(blockedBy);
+  if (useAtomValue(serverInfoAtom)?.hosted != null) return null;
   return (
     <DisabledReason
       look={look}
@@ -78,6 +79,7 @@ export function PressureTestAction(props: {
   const options = usePressureOptions();
   const startReason = useStartReason(options?.ok ? options.value : null);
   const setPressure = useSetAtom(pressureDialogAtom);
+  if (useAtomValue(serverInfoAtom)?.hosted != null) return null;
   const { label, Icon, tone } = pressureStatus(date, active);
   return (
     <span className="pressure-test-action" data-tone={tone}>
@@ -114,5 +116,6 @@ export function PressureTestAction(props: {
 
 /** The pressure row's detail line: the Codex configuration notice, drawn only while one blocks. */
 export function PressureTestDetail() {
+  if (useAtomValue(serverInfoAtom)?.hosted != null) return null;
   return <ConfigBlockNotice context="plan" />;
 }

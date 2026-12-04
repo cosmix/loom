@@ -23,6 +23,7 @@ import { featureHref, useFeature } from "@/plan/feature/use-feature";
 import { DashboardLink, webUrl } from "@/plan/run/dashboard-button";
 import { StartRunButton, useStartRunReason } from "@/plan/run/plan-run-actions";
 import { fetchRunState, runStateAtom, runStripAtom } from "@/plan/run/use-run";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { openCount } from "@/plan/trace/findings-model";
 import { useTrace } from "@/plan/trace/state";
 import { INSTRUMENT_GLYPHS } from "@/plan/ui/glyphs";
@@ -148,8 +149,9 @@ function FindingsLedgerRow({ feature }: { feature: string }): JSX.Element | null
 
 /** The feature's run on the metaplan page, the Plans home; a feature with no plan has none. */
 export function RunRow(): JSX.Element | null {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
   const { checklist } = useFeature();
-  if (!checklist || checklist.plan_rows.length === 0) return null;
+  if (hosted || !checklist || checklist.plan_rows.length === 0) return null;
   return <RunLedgerRow checklist={checklist} />;
 }
 

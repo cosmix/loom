@@ -2,7 +2,7 @@ import { useAtomValue, useStore } from "jotai";
 import { useEffect, useState, type JSX } from "react";
 
 import { Untrusted } from "@/plan/chat/visible-controls";
-import { authorBlockReasonAtom, isHolderAtom } from "@/plan/state/atoms";
+import { authorBlockReasonAtom, isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { LoadState } from "@/plan/ui/load-state";
 
 import { fetchDashboard, runStripAtom, type RunDashboard } from "./use-run";
@@ -18,6 +18,11 @@ export const webUrl = (url: string | null | undefined) =>
   url && /^https?:\/\//i.test(url) ? url : null;
 
 export function DashboardButton({ variant = "full" }: { variant?: Variant }): JSX.Element | null {
+  if (useAtomValue(serverInfoAtom)?.hosted != null) return null;
+  return <SoloDashboardButton variant={variant} />;
+}
+
+function SoloDashboardButton({ variant }: { variant: Variant }): JSX.Element | null {
   const store = useStore();
   const strip = useAtomValue(runStripAtom);
   const holder = useAtomValue(isHolderAtom);
@@ -51,11 +56,11 @@ export function DashboardButton({ variant = "full" }: { variant?: Variant }): JS
 
   if (!result || result.holder !== holder || result.authorReason !== authorReason) return null;
   const url = webUrl(result.dashboard?.url);
-  if (!url) {
-    return result.error && variant === "full" ? (
+  const error =
+    result.error && variant === "full" ? (
       <LoadState state="error" size="compact" message={result.error} />
     ) : null;
-  }
+  if (!url) return error;
   return (
     <div className="space-y-1">
       <DashboardLink url={url} />
@@ -64,14 +69,13 @@ export function DashboardButton({ variant = "full" }: { variant?: Variant }): JS
           <Untrusted text={result.dashboard.tunnel} />
         </p>
       )}
-      {variant === "full" && result.error && (
-        <LoadState state="error" size="compact" message={result.error} />
-      )}
+      {error}
     </div>
   );
 }
 
 export function DashboardLink({ url }: { url: string }) {
+  if (useAtomValue(serverInfoAtom)?.hosted != null) return null;
   return (
     <a
       href={url}

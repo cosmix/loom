@@ -5,10 +5,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { initClient } from "@/plan/api/client";
 import hello from "@/plan/api/fixtures/hello.json";
 import stripFixture from "@/plan/api/fixtures/run-strip.json";
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import { runStripSchema } from "@/plan/api/schema-run";
 import { authoringAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 
-import { DashboardButton } from "./dashboard-button";
+import { DashboardButton, DashboardLink } from "./dashboard-button";
 import { runStripAtom } from "./use-run";
 
 function renderDashboard(holder = true, variant?: "full" | "link") {
@@ -37,6 +39,21 @@ function renderDashboard(holder = true, variant?: "full" | "link") {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it("hides both dashboard links and skips the dashboard request when hosted", () => {
+  const store = createStore();
+  store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
+  const fetchSpy = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetchSpy);
+  const { container } = render(
+    <Provider store={store}>
+      <DashboardButton />
+      <DashboardLink url="http://localhost:7373/" />
+    </Provider>,
+  );
+  expect(container.innerHTML).toBe("");
+  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 it("renders nothing until a dashboard URL is known", () => {

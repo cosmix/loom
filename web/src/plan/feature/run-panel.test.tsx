@@ -1,7 +1,11 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import traceFixture from "@/plan/api/fixtures/trace.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import {
   atlas,
   offer,
@@ -17,6 +21,7 @@ import { MetaplanPage } from "@/plan/feature/document-page";
 import { registerOfferAction } from "@/plan/offers/actions";
 import { runDialogAtom } from "@/plan/offers/actions-run";
 import { fetchRunState } from "@/plan/run/use-run";
+import { projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 
 // Keep the page's above slot while leaving the summary renderer out of these panel tests.
 vi.mock("@/plan/concept/concept-route", () => ({
@@ -53,6 +58,26 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const written = atlas({ plan_rows: [planRow("one", "written"), planRow("two", "written")] });
 const start = () => screen.getAllByRole("button", { name: "Start a run" });
+
+it("omits the hosted metaplan Run row without requesting run state", () => {
+  const store = createStore();
+  store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
+  store.set(projectAtom, { checklists: [written], standalone: [], moves: [] });
+  const fetchSpy = vi.fn<typeof fetch>(async () => json(traceFixture));
+  vi.stubGlobal("fetch", fetchSpy);
+  const router = createMemoryRouter([{ path: "/f/:feature/metaplan", element: <MetaplanPage /> }], {
+    initialEntries: [PATH],
+  });
+  render(
+    <Provider store={store}>
+      <RouterProvider router={router} />
+    </Provider>,
+  );
+
+  expect(screen.queryByText("Run")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start a run" })).toBeNull();
+  expect(fetchSpy.mock.calls.map(([url]) => url)).not.toContain("/api/run/state");
+});
 
 it("draws one Start a run button for the first written plan, however many are written", () => {
   const { store } = renderPage(<MetaplanPage />, PATH, written, {

@@ -11,6 +11,7 @@ use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_session::bridge::host::LaunchSpec;
 use crate::plan_session::model::{FetchRule, Item, PermissionStatus, SessionState};
 use crate::plan_session::web_fetch::{FetchMode, FetchPolicy};
+use crate::user_config::redirect_user_config;
 
 fn request(f: &Fixture, s: &LaunchSpec, tool: &str, input: serde_json::Value) -> String {
     let id = uuid::Uuid::new_v4().to_string();
@@ -51,6 +52,8 @@ fn client() -> Option<String> {
 
 #[test]
 fn an_observer_cannot_grant_list_or_revoke() {
+    let home = tempfile::tempdir().unwrap();
+    let _redirect = redirect_user_config(home.path().join("config.toml"));
     let f = fixture(false);
     let holder = f.connect(&browser());
     let observer = f.connect(&browser());
@@ -107,6 +110,8 @@ fn refuse_fetch_commands_on(f: &Fixture, holder: &Tab, request_id: &str) {
 
 #[test]
 fn always_allow_lists_the_requests_host_and_allows_its_subdomains_next() {
+    let home = tempfile::tempdir().unwrap();
+    let _redirect = redirect_user_config(home.path().join("config.toml"));
     let f = fixture(false);
     let holder = f.connect(&browser());
     let s = f.idle_chat(&holder);
@@ -151,6 +156,8 @@ fn always_allow_lists_the_requests_host_and_allows_its_subdomains_next() {
 
 #[test]
 fn always_allow_is_refused_for_a_host_the_list_cannot_hold() {
+    let home = tempfile::tempdir().unwrap();
+    let _redirect = redirect_user_config(home.path().join("config.toml"));
     let f = fixture(false);
     let holder = f.connect(&browser());
     let s = f.idle_chat(&holder);

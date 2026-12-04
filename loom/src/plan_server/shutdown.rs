@@ -1,13 +1,51 @@
-//! Two-signal shutdown: the first signal drains every registered component
-//! concurrently and names the ones still running; the second aborts them.
+//! The first signal drains components in ordered steps. The second aborts them.
+
+mod steps;
 
 use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 type Task = Box<dyn FnOnce() + Send>;
 type Report = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// A failed observer must not strand outstanding drains or stop the sequencer.
+fn report_line(report: &Report, line: &str) {
+    if catch_unwind(AssertUnwindSafe(|| report(line))).is_err() {
+        tracing::warn!("the shutdown reporter panicked");
+    }
+}
+
+/// Steps drain in declaration order, with hooks within each step draining concurrently.
+/// If a step exceeds its budget, the sequencer abandons its outstanding drains.
+/// `FinishTurns` has no budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShutdownStep {
+    Announce,
+    RefuseNew,
+    WritePendingText,
+    FinishTurns,
+}
+
+impl ShutdownStep {
+    const ORDER: [Self; 4] = [
+        Self::Announce,
+        Self::RefuseNew,
+        Self::WritePendingText,
+        Self::FinishTurns,
+    ];
+
+    pub fn budget(self) -> Option<Duration> {
+        match self {
+            Self::Announce | Self::RefuseNew => Some(Duration::from_secs(2)),
+            Self::WritePendingText => Some(Duration::from_secs(8)),
+            Self::FinishTurns => None,
+        }
+    }
+}
 
 /// A component's part in shutdown. `drain` runs on its own thread and may
 /// block until the component has finished its work; `abort` makes a running
@@ -22,6 +60,9 @@ pub struct ShutdownHook {
 /// A registered hook. `drain` is taken when it starts; `abort` is taken
 /// when it runs or when the drain returns, so each runs at most once.
 struct Slot {
+    step: ShutdownStep,
+    /// Counted by drain waiters until completion, abandonment or cancellation.
+    outstanding: bool,
     name: &'static str,
     drain: Option<Task>,
     abort: Option<Task>,
@@ -30,31 +71,30 @@ struct Slot {
 #[derive(Default)]
 struct State {
     hooks: Vec<Slot>,
-    /// Set by the first `begin`; later registrations drain at once.
+    /// Set by the first `begin` and shared by every drain.
     report: Option<Report>,
     aborted: bool,
-    draining: usize,
+    started_steps: usize,
+    sequencing: bool,
 }
 
 #[derive(Default)]
 struct Inner {
     state: Mutex<State>,
-    idle: Condvar,
+    changed: Condvar,
     stopping: AtomicBool,
 }
 
 impl Inner {
-    /// Every mutation of `State` is a single field update or push, so a
-    /// poisoned lock still holds consistent state.
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn wait_idle(&self) {
         let mut state = self.lock();
-        while state.draining > 0 {
+        while state.sequencing || state.hooks.iter().any(|slot| slot.outstanding) {
             state = self
-                .idle
+                .changed
                 .wait(state)
                 .unwrap_or_else(PoisonError::into_inner);
         }
@@ -62,9 +102,9 @@ impl Inner {
 }
 
 /// The registry of [`ShutdownHook`]s and the stopping flag.
-#[derive(Default)]
 pub struct Shutdown {
     inner: Arc<Inner>,
+    budgets: [Option<Duration>; 4],
 }
 
 pub(crate) struct DrainWait(Arc<Inner>);
@@ -75,38 +115,27 @@ impl DrainWait {
     }
 }
 
+impl Default for Shutdown {
+    fn default() -> Self {
+        Self::with_budgets(ShutdownStep::ORDER.map(ShutdownStep::budget))
+    }
+}
+
 impl Shutdown {
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Add a hook. After [`Shutdown::begin`] its drain starts at once; after
-    /// [`Shutdown::abort_all`] its abort runs at once instead.
-    pub fn register(&self, hook: ShutdownHook) {
-        let mut state = self.inner.lock();
-        if state.aborted {
-            drop(state);
-            (hook.abort)();
-            return;
+    pub(super) fn with_budgets(budgets: [Option<Duration>; 4]) -> Self {
+        Self {
+            inner: Arc::default(),
+            budgets,
         }
-        let index = state.hooks.len();
-        let Some(report) = state.report.clone() else {
-            state.hooks.push(Slot {
-                name: hook.name,
-                drain: Some(hook.drain),
-                abort: Some(hook.abort),
-            });
-            return;
-        };
-        state.hooks.push(Slot {
-            name: hook.name,
-            drain: None,
-            abort: Some(hook.abort),
-        });
-        state.draining += 1;
-        drop(state);
-        report(&format!("waiting on: {}", hook.name));
-        spawn_drain(&self.inner, index, hook.name, hook.drain, report);
+    }
+
+    /// Drain alongside existing components during the final, unbounded step.
+    pub fn register(&self, hook: ShutdownHook) {
+        self.register_step(ShutdownStep::FinishTurns, hook);
     }
 
     pub fn is_stopping(&self) -> bool {
@@ -117,10 +146,8 @@ impl Shutdown {
         self.inner.stopping.store(true, Ordering::SeqCst);
     }
 
-    /// First signal: mark stopping and run every registered drain on its own
-    /// thread. `report` gets `waiting on: a, b` once, then `finished: a` as
-    /// each drain returns. The handle joins once no drain is running. Later
-    /// calls start nothing and return a handle that waits for the same.
+    /// Mark stopping and start the ordered drains. Later calls join the same stop.
+    /// The report names waiting, finished and abandoned hooks.
     pub fn begin(&self, report: impl Fn(&str) + Send + Sync + 'static) -> JoinHandle<()> {
         let waiting = self.start_drains(report);
         thread::Builder::new()
@@ -130,36 +157,14 @@ impl Shutdown {
     }
 
     pub(crate) fn start_drains(&self, report: impl Fn(&str) + Send + Sync + 'static) -> DrainWait {
-        self.inner.stopping.store(true, Ordering::SeqCst);
-        let report: Report = Arc::new(report);
-        let started = self.take_drains(&report);
-        if !started.is_empty() {
-            let names: Vec<&str> = started.iter().map(|(_, name, _)| *name).collect();
-            report(&format!("waiting on: {}", names.join(", ")));
-        }
-        for (index, name, drain) in started {
-            spawn_drain(&self.inner, index, name, drain, Arc::clone(&report));
-        }
-        DrainWait(Arc::clone(&self.inner))
+        self.start_sequence(Arc::new(report), spawn_thread)
     }
 
     #[cfg(test)]
     pub(super) fn begin_with_failed_spawns(&self) {
-        self.mark_stopping();
-        let report: Report = Arc::new(|_| {});
-        for (index, name, drain) in self.take_drains(&report) {
-            spawn_drain_with(
-                &self.inner,
-                index,
-                name,
-                drain,
-                Arc::clone(&report),
-                |task| {
-                    drop(task);
-                    Err(io::Error::other("injected drain spawn failure"))
-                },
-            );
-        }
+        self.start_sequence(Arc::new(|_| {}), |_, _| {
+            Err(io::Error::other("injected drain spawn failure"))
+        });
     }
 
     /// Second signal: run every abort not yet run whose drain has not
@@ -174,53 +179,36 @@ impl Shutdown {
                 .hooks
                 .iter_mut()
                 .filter_map(|slot| {
-                    slot.drain = None;
+                    if slot.drain.take().is_some() {
+                        slot.outstanding = false;
+                    }
                     slot.abort.take()
                 })
                 .collect()
         };
+        self.inner.changed.notify_all();
         for abort in aborts {
             abort();
         }
     }
-
-    /// On the first `begin`, record `report` and take every drain not yet
-    /// started; nothing on later calls or after `abort_all`.
-    fn take_drains(&self, report: &Report) -> Vec<(usize, &'static str, Task)> {
-        let mut state = self.inner.lock();
-        if state.report.is_some() || state.aborted {
-            return Vec::new();
-        }
-        state.report = Some(Arc::clone(report));
-        let started: Vec<_> = state
-            .hooks
-            .iter_mut()
-            .enumerate()
-            .filter_map(|(index, slot)| slot.drain.take().map(|drain| (index, slot.name, drain)))
-            .collect();
-        state.draining += started.len();
-        started
-    }
 }
 
-/// Run `drain` on a thread named after the hook. Bookkeeping lives in
-/// [`DrainDone`], dropped when the drain returns or panics, or with the
-/// closure when the thread cannot be spawned.
-fn spawn_drain(inner: &Arc<Inner>, index: usize, name: &'static str, drain: Task, report: Report) {
-    spawn_drain_with(inner, index, name, drain, report, |task| {
-        thread::Builder::new()
-            .name(format!("plan-drain-{name}"))
-            .spawn(task)
-    });
+type Spawn = fn(&str, Task) -> io::Result<JoinHandle<()>>;
+
+fn spawn_thread(name: &str, task: Task) -> io::Result<JoinHandle<()>> {
+    thread::Builder::new()
+        .name(format!("plan-drain-{name}"))
+        .spawn(task)
 }
 
-fn spawn_drain_with(
+/// The guard also accounts for a panic or a thread that failed to spawn.
+fn spawn_drain(
     inner: &Arc<Inner>,
     index: usize,
     name: &'static str,
     drain: Task,
     report: Report,
-    spawn: impl FnOnce(Task) -> io::Result<JoinHandle<()>>,
+    spawn: Spawn,
 ) {
     let done = DrainDone {
         inner: Arc::clone(inner),
@@ -228,10 +216,16 @@ fn spawn_drain_with(
         name,
         report,
     };
-    let spawned = spawn(Box::new(move || {
-        let _done = done;
-        drain();
-    }));
+    let spawned = spawn(
+        name,
+        Box::new(move || {
+            // The step may have handed this task to the OS just before the second signal.
+            if !done.inner.lock().aborted {
+                drain();
+            }
+            drop(done);
+        }),
+    );
     if let Err(error) = spawned {
         tracing::warn!("could not start the {name} shutdown drain: {error}");
     }
@@ -246,14 +240,10 @@ struct DrainDone {
 
 impl Drop for DrainDone {
     fn drop(&mut self) {
-        {
-            let mut state = self.inner.lock();
-            state.hooks[self.index].abort = None;
-            state.draining -= 1;
-        }
-        self.inner.idle.notify_all();
-        // Last: a panicking reporter must not leave `stop_when_drained` waiting.
-        (self.report)(&format!("finished: {}", self.name));
+        self.inner.lock().hooks[self.index].abort = None;
+        report_line(&self.report, &format!("finished: {}", self.name));
+        self.inner.lock().hooks[self.index].outstanding = false;
+        self.inner.changed.notify_all();
     }
 }
 

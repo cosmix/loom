@@ -3,12 +3,12 @@ import type { ReactElement, ReactNode } from "react";
 
 import { BusyText } from "@/plan/ui/busy-text";
 
-/** Where a setting is kept: this browser's storage, or the project on the server. */
-export type Scope = "browser" | "project";
+/** Where a setting is kept. */
+export type Scope = "browser" | "configuration";
 
 const SCOPE = {
   browser: { Icon: MonitorIcon, words: "Remembered in this browser" },
-  project: { Icon: FolderIcon, words: "Saved for this project" },
+  configuration: { Icon: FolderIcon, words: "Saved in loom's configuration" },
 } as const;
 
 /** One glyph and the scope's words; while a save runs the words give way to "Saving". */

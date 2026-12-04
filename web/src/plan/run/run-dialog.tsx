@@ -6,7 +6,7 @@ import type { ApiResult } from "@/plan/api/client";
 import { runJobSchema, type RunJob, type RunStateView } from "@/plan/api/schema-run";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
 import { runDialogAtom } from "@/plan/offers/actions-run";
-import { authorBlockReasonAtom, isHolderAtom } from "@/plan/state/atoms";
+import { authorBlockReasonAtom, isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { ActionError } from "@/plan/ui/action-error";
 import { LoadState } from "@/plan/ui/load-state";
@@ -17,13 +17,14 @@ import { RunOutput } from "./run-output";
 import { commitRun, fetchRunState, runOutputAtom, runStateAtom, startRun } from "./use-run";
 
 export function RunDialog(): JSX.Element | null {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
   const store = useStore();
   const [dialog, setDialog] = useAtom(runDialogAtom);
   const state = useAtomValue(runStateAtom);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!dialog.open) return;
+    if (hosted || !dialog.open) return;
     let active = true;
     setError(null);
     void fetchRunState(store).then((result) => {
@@ -32,9 +33,9 @@ export function RunDialog(): JSX.Element | null {
     return () => {
       active = false;
     };
-  }, [store, dialog.open]);
+  }, [store, hosted, dialog.open]);
 
-  if (!dialog.open) return null;
+  if (hosted || !dialog.open) return null;
   const plan = dialog.plan ?? state?.preselected ?? state?.plans[0]?.path ?? "";
   return (
     <Dialog open onOpenChange={(open) => setDialog({ ...dialog, open })}>
