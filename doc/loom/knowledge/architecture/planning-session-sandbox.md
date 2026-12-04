@@ -158,3 +158,25 @@ bubblewrap/socat probe when off (`plan_server/prereq.rs::sandbox_problem`), and 
 are unchanged, so file tools stay confined while Bash and its children can write wherever the user can and reach the
 network. `TmuxHost` has no `Default`, so a defaulted `false` cannot drop the sandbox silently. A change takes effect on the
 next plan-server start.
+
+## Hosted write grant
+
+A hosted chat's session may write only what its starter's role allows. The route and command checks
+cannot see the writes Claude makes, so two further layers do:
+
+- **File tools.** The server writes `writes.json` into the session directory before launch
+  (`chat/write_grant.rs`, `plan_session/scope/writes.rs`) and rewrites it after every committed role
+  or level change, before that request answers. The PreToolUse guard reads it at each `doc/` write:
+  features the starter may edit, standalone plans when their level allows, never project-wide
+  documents. A solo session has no file and the guard is unchanged; the file's presence marks the
+  session hosted.
+- **Bash.** A hosted authoring session lists all of `doc/` in the OS sandbox's `denyWrite`
+  (`sandbox/filesystem.rs::authoring`), and settings build refuses a hosted session when
+  `plan.sandbox` is off (`sandbox/mod.rs::hosted_authoring`).
+
+Claude Code merges `Edit` allow rules into the sandbox's `allowWrite`, so the `doc` deny sits above
+allows such as `doc/product/`; it holds because srt applies denies after allows with a recursive
+read-only remount. Limits: a rewrite that fails logs an error and keeps the previous grant; the grant
+lists the features that exist when it is written, so a feature created during an untargeted chat is
+refused until the next role or level change. Why a file and not a round trip: the guard runs in
+Claude Code's hook process with only the session directory, and has no channel to the server.

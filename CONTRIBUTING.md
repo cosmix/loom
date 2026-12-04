@@ -111,6 +111,18 @@ CI (`.github/workflows/ci.yml`) runs when a push to `main` or a pull request tou
 
 The nightly workflow (`.github/workflows/nightly.yml`) runs the slow gates: the macOS lib, integration and host-job-lane suites, and the strict confined toolchain probes on Linux and macOS with seeded caches. It runs daily when `main` has moved since its last scheduled run, on pull requests, and on demand (`gh workflow run nightly.yml -f jobs=all|macos|linux-probes|macos-probes|probes`). The macOS suites stay off the push path because the lib test crate's rustc needs about 10 GB while the macOS runner has 7 GB, so that build swaps.
 
+### Hosted Planner Journeys
+
+`scripts/hosted-journeys.sh` drives a real hosted planner in Chrome. Run it after changing hosted mode (`loom/src/plan_server/hosted/`, `records/`, `operation/`, `web/src/plan/hosted/` or `members/`):
+
+```bash
+cd web && bun run build && cd ../loom && cargo build && cd ..
+scripts/hosted-journeys.sh loom/target/debug/loom "$(mktemp -d)"
+scripts/hosted-journeys.sh --only sign-in loom/target/debug/loom "$(mktemp -d)"
+```
+
+The arguments are the loom binary and an output directory; `--only <name>` (repeatable) selects `web/scripts/hosted/journey-<name>.mjs`. The binary embeds `web/dist`, so build the web app first, and restore `web/dist` if your change should not commit it. It needs `bun`, `git`, `tmux`, Google Chrome (or `CHROME_PATH`) and a writable `/tmp`, so it cannot run inside an agent sandbox. The CI job "Hosted journeys" runs it on pushes to `main` and pull requests that touch Rust or web code. Run web tests from `web/` (`bun run test`); `bun --cwd <dir> run ...` prints usage and runs nothing.
+
 ## Code Guidelines
 
 - Size limits: production file 400 lines, function 50 lines (test functions too), impl block 300 lines (a convention nothing measures). A test file has no file-length cap: some path component, with a file extension removed, is `tests`, or starts with `tests_` or `test_`, or ends with `_tests`; the three production modules `impact_tests`, `wiring_tests` and `zero_tests` are listed in the scanner and stay production code, and a name ending in `_test` does not count. The scanner skips test files for the file row only, and inline `#[cfg(test)]` modules still count toward their production file. `cargo test --test maintainability` enforces file and function limits, measured after rustfmt. Legacy exceptions live in `loom/maintainability-baseline.txt`. The pre-commit hook removes stale rows and lowers shrunk rows. It stages its ledger update when the other tracked files under `loom/` match the index, even if the gate then fails. The hook refuses the commit when it needs to update a ledger that already has unstaged edits. If other tracked files under `loom/` have unstaged edits, the hook leaves the updated ledger unstaged and tells you to commit it with the change that shrank the code. To update the ledger manually, run `LOOM_LEDGER_TIGHTEN=1 cargo test --test maintainability` from `loom/` and commit the ledger. Refactor any growth or new violation. Never add or raise a ledger row. Before growing a file or function, run `rg '<path-or-symbol>' loom/maintainability-baseline.txt`. The scanner parses every `.rs` file under the crate, including `tests/fixtures/`. A deliberately unparseable fixture must use an extension such as `.rs.broken`.

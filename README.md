@@ -148,6 +148,121 @@ The chat panel is the conversation with a planning session. Loom starts the sess
 
 Each planning session runs in its own tmux server named `loom-plan-<id>`, and `tmux -L <socket> attach -r` watches it read-only. Ctrl-C stops new sessions and waits for running ones to finish writing; a second Ctrl-C exits at once. If the server dies or restarts, messages a session had accepted but not yet confirmed are not replayed into it: they come back as one batch into the composer of the browser that held authoring, so you can read them and decide what to send again (attachments are not carried).
 
+## Hosted Planner
+
+```bash
+loom plan --hosted [--host <ADDR>] [--port <PORT>] [--public-url <URL>]
+                   [--provider <KIND>] [--trusted-proxy <ADDR-OR-RANGE>]...
+                   [--sign-out-url <URL>]
+```
+
+`loom plan --hosted` serves one project to a team: every request carries a person, each feature has roles, and the process behaves as a container platform expects. Only the flag selects hosted mode; without it `loom plan` is the solo planner above, whatever address it binds. Hosted mode is supported on Linux. The project folder must be a git checkout (not a loom stage worktree), one hosted planner serves it, and a solo `loom plan` on the same project is refused while it runs. A hosted planner opens no browser and prints no token.
+
+| Flag | Setting | Default |
+| --- | --- | --- |
+| `--host`, `--port` | `plan.host`, `plan.port` | All interfaces, port 7272, walking up when busy unless a port is set |
+| `--public-url` | `plan.public_url` | Whatever address the request reached the proxy at. When set, only that host and origin are accepted |
+| `--provider` | `plan.provider` | `none`: an open planner |
+| `--trusted-proxy` (repeatable) | `plan.trusted_proxies` | Identity headers accepted from any address, with a warning |
+| `--sign-out-url` | `plan.sign_out_url` | The provider kind's standard address |
+
+### Settings
+
+Every setting is a `plan.*` key in loom's configuration: table `[plan]` in `~/.loom/config.toml`, table `[planning]` in the project's `.loom/work/config.toml`. The project file wins key by key, and a file wins over a flag. Use `loom config -k <key> <value>` for the user file and add `--project` for the project file. The dashboard's settings dialog does not show these keys. Settings apply at restart.
+
+At start the planner checks flags and files together and exits with one line per problem.
+
+| Key | Meaning |
+| --- | --- |
+| `plan.repository` | The checkout to serve (user file only); default the current directory |
+| `plan.runtime_dir` | Directory for the planner's records (`<dir>/plan/<project key>`); default under `~/.loom` |
+| `plan.superowners` | Comma-separated stable ids or emails of superowners |
+| `plan.identity` | `assertion` (signed token) or `headers`; default `assertion` for Pomerium, else `headers` |
+| `plan.key_source` | HTTPS URL or `file:<path>` of the assertion keys; Pomerium defaults to its JWKS under the public URL |
+| `plan.assertion_header` | Header carrying the signed assertion |
+| `plan.id_field`, `plan.name_field`, `plan.email_field`, `plan.avatar_field`, `plan.groups_field` | Claim or header names for the person's id, name, email, avatar and groups |
+| `plan.web_fetch_mode`, `plan.web_fetch_hosts` | `ask` (default), `listed`, `always` or `never`, and the hosts fetched without asking |
+| `plan.summaries_auto` | Rebuild summaries automatically (default `true`) |
+| `plan.claude_turns`, `plan.version_pause_secs`, `plan.inbox_read_days` | Read and checked at start; the features that use them are not built yet |
+
+The Claude account or API key is not a loom setting: supply it through the process environment.
+
+### Sign-in providers and trusted proxies
+
+A provider sits in front of the planner and vouches for each request. A request without a valid identity gets "You are not signed in." and nothing else. A request carrying any configured identity header more than once is refused as not signed in. When the provider's session ends, the person's live connections close within 5 minutes.
+
+| `--provider` | Identity | Id / name / email / groups | Default sign-out |
+| --- | --- | --- | --- |
+| `pomerium` | Signed assertion in `X-Pomerium-Jwt-Assertion` | claims `sub`, `name`, `email`, `groups` | `/.pomerium/sign_out` |
+| `entra-app-proxy` | Headers | `X-Entra-User-Id`, `X-Entra-User-Name`, `X-Entra-User-Email`, none | `https://login.microsoftonline.com/common/oauth2/v2.0/logout` |
+| `authelia` | Headers | `Remote-User`, `Remote-Name`, `Remote-Email`, `Remote-Groups` | none: `--sign-out-url` is required |
+| `traefik-forward-auth` | Headers | `X-Forwarded-User`, none, none, none | `/_oauth/logout` |
+| `oauth2-proxy` | Headers | `X-Forwarded-User`, `X-Forwarded-Preferred-Username`, `X-Forwarded-Email`, `X-Forwarded-Groups` | `/oauth2/sign_out` |
+
+Plain headers prove nothing: anyone who can reach the planner around the proxy can type any name into one. Set `--trusted-proxy` to the proxy's addresses so headers are accepted only from there. With a signed assertion, set `--public-url` or `--trusted-proxy`; without either, a token issued for another address of the same provider is accepted. TLS ends at your proxy; loom reads `X-Forwarded-Proto` and `X-Forwarded-Host` under the same trust rule.
+
+Azure's built-in sign-in for App Service and Container Apps ("Easy Auth") is not supported.
+
+#### Microsoft Entra application proxy
+
+Use `--provider entra-app-proxy` and configure Entra's header-based single sign-on to send:
+
+| Header | Entra value |
+| --- | --- |
+| `X-Entra-User-Id` | `user.objectid` |
+| `X-Entra-User-Name` | the display name |
+| `X-Entra-User-Email` | the email |
+
+- `--trusted-proxy` must be the connector's address; the planner refuses to start without it.
+- Configure in Entra **every** header loom reads, including any you rename or add with the `plan.*_field` keys. A header loom reads that Entra does not set may arrive from the client.
+- Superowners, grants and grants to people who have not signed in name the Entra object id, never an email. The email is shown but identifies nobody.
+- Groups are optional: send them as a group header and name it in `plan.groups_field`. "Groups assigned to the application" is recommended. A person in more than 150 to 200 groups gets no group header and loses every role held through a group.
+
+##### Entra forgery check
+
+Run this once on every Entra deployment. Loom relies on the connector replacing a header it injects when the client sent one too, and Microsoft does not document that. Sign in through the public URL, open the browser's developer console on the planner page, and send forged headers (use your own names if you renamed them):
+
+```javascript
+await fetch("/api/me", {
+  headers: {
+    "X-Entra-User-Id": "forged-id",
+    "X-Entra-User-Name": "Forged Name",
+    "X-Entra-User-Email": "forged@example.com",
+  },
+}).then((r) => r.text());
+```
+
+`/api/me` must still name the signed-in person. If it names anyone else, or refuses the request, stop using the planner: the connector does not replace the headers a client sends.
+
+### Superowners and roles
+
+The first person to sign in becomes superowner, unless `plan.superowners` names them up front. Setting it turns the first-sign-in rule off for good, and editing it and restarting is how you restore superowners when all have gone. Set it before an upgrade that clears levels, or the next person to sign in is raised.
+
+Superowners act as owner of every feature and raise others in the **People** dialog (person menu). Superowners and owners may create features. Per feature a person is a viewer, commenter, editor or owner; everyone who signs in views every feature, and owners grant more from the **Roles** button, to people or to the provider's groups. Roles are not a confidentiality boundary: a chat's Claude session reads the whole checkout.
+
+### Open planner
+
+With no provider, **anyone who can reach the planner can join under any name and edit every feature.** People pick a nickname, there are no roles, the log carries a warning and every page shows a banner. Use it only for a small trusted team or a trial, and set `--public-url` so that only that host name is accepted.
+
+### Operating it
+
+- **Health checks.** `GET /healthz` answers once the process is up; `GET /readyz` answers 200 once the project is loaded and 503 while loading or stopping. Neither needs an identity.
+- **Operator log.** Standard output carries one JSON object per line (`start`, `ready`, `warning`, `refused` with its reason, `stopping`, `stopped`, `note`), with no document or chat text. It has no per-turn lines yet.
+- **Stopping.** On SIGTERM browsers show "The planner is restarting", new chats and turns are refused, and running turns are asked to finish. Set terminationGracePeriodSeconds: 30 or more, since the planner exits at most 28 seconds after SIGTERM. A second SIGTERM exits at once. Browsers reconnect by themselves after a restart.
+- **Claude and the sandbox.** Without `claude`, its login or the sandbox prerequisites the planner runs without Claude: documents stay editable and the log names what is missing. Chats are also refused when `plan.sandbox` is `false`. Run and pressure-test controls are not offered.
+- **Runtime directory.** It holds identities, levels and roles, and must persist across restarts (a persistent volume in a container). An upgrade that changes how one kind of record is kept starts that kind afresh, after copying the database to `records.sqlite.<timestamp>.old`.
+- **Backups.** Back up the runtime directory and the repository together.
+- **Temporary files.** /tmp must be writable: the planner keeps its save lock there.
+- **Nested codebases.** Prefer git submodules of the top repository for them: only submodules record which version of each codebase the project holds. Independent clones that the top repository ignores also work; the planner only reads them.
+- **Mirror pushes.** `git push --mirror` publishes `refs/loom/`; a plain push or clone does not.
+
+### Left to the hosting environment
+
+- The checkout: its branch, pulling, committing, pushing, pull requests and backups.
+- TLS certificates, DNS, the reverse proxies and the sign-in provider.
+- The Claude account or API key.
+- The machine or cluster, running plans with `loom run`, and monitoring beyond the health checks and the log.
+
 ## Human Expertise Where It Matters
 
 Writing the plan, in the planner or in Claude Code, is your part of the work. This section is about why it comes first.
@@ -312,6 +427,7 @@ Everything loom does, one line each, grouped by what you are doing at the time. 
 - [Why Loom](#why-loom)
 - [Quick Start](#quick-start)
 - [Feature Planner](#feature-planner)
+- [Hosted Planner](#hosted-planner)
 - [Human Expertise Where It Matters](#human-expertise-where-it-matters)
 - [It Learns From Every Plan](#it-learns-from-every-plan)
 - [How It Works](#how-it-works)
@@ -541,6 +657,7 @@ A run that finishes all its rounds appends one line to a `## Pressure tests` sec
 
 ```bash
 loom plan [--port <PORT>] [--host <HOST>] [--no-open]    # Serve the feature planner for this repository; see Feature Planner
+loom plan --hosted [OPTIONS]                              # Serve it to a team; see Hosted Planner
 loom plan verify <plan-path> [--strict] [--json] [--no-color] [--dry-run]
 loom plan check [--json]
 loom plan hook <event> --session-dir <dir>              # Hidden internal PreToolUse path guard run by Claude Code for planning sessions; not run by hand
@@ -701,7 +818,7 @@ loom clean [--all|--worktrees|--sessions|--state]                            # r
 loom target status                                                           # Accepted tip, current tip, attestation state, hold reasons and the review and restore commands
 loom target accept --to <commit>                                             # Accept the target's current tip after review; refuses inside a loom session
 loom update
-loom config [-k <key> [<value>] | --list | --print]                          # Read or write ~/.loom/config.toml; bare in a terminal it opens the settings screen (see Configuration)
+loom config [-k <key> [<value> [--project]] | --list | --print]              # Read or write loom's configuration; bare in a terminal it opens the settings screen (see Configuration)
 loom install-assets [--skills core|all]  # Install loom's agents, skills, commands, hooks and doctrine files into ~/.claude and ~/.codex; see Install script below for what --skills core|all installs where
 loom completions [<shell>] [--install]
 ```
@@ -731,7 +848,7 @@ Neither file needs to exist: every key has a built-in default. `LOOM_HOME` reloc
 
 There are three ways to change a setting:
 
-1. **`loom config`.** Run bare in a terminal it opens a settings screen; with flags it is scriptable. `loom config -k <key>` prints one key, `loom config -k <key> <value>` writes it (validated against the key's type and value set), `loom config --list` prints every key with its value and where it came from, and `loom config --print` prints the resolved user config as TOML. It reads and writes the user file only. The settings screen edits each row by its type: `↑↓`/`k`/`j` move, `←→`/`h`/`l`/space cycle an enum's variants or toggle a bool, `Enter` opens a text editor for a number or free-text key (and steps a bool/enum forward otherwise, so no keystroke opens a text field on a closed vocabulary), `s` saves, `Esc`/`q` quits, `*` marks a pending change.
+1. **`loom config`.** Run bare in a terminal it opens a settings screen; with flags it is scriptable. `loom config -k <key>` prints one key's effective value, `loom config -k <key> <value>` writes it to the user file, or to the project file with `--project` (validated against the key's type and value set), `loom config --list` prints every key with its value and which file it came from, and `loom config --print` prints the effective config as TOML. Reads resolve the project file over the user file. The settings screen edits each row by its type: `↑↓`/`k`/`j` move, `←→`/`h`/`l`/space cycle an enum's variants or toggle a bool, `Enter` opens a text editor for a number or free-text key (and steps a bool/enum forward otherwise, so no keystroke opens a text field on a closed vocabulary), `s` saves, `Esc`/`q` quits, `*` marks a pending change.
 2. **Edit the files.** Both files use the same `[section]` / `key = value` layout as the table below, except `plan.*` keys use `[plan]` in the user file and `[planning]` in the project file; project sections may be partial. `loom init` writes a `[context]` section into the project file, everything else is opt-in.
 3. **The dashboard.** `loom status --web` has a settings dialog that edits both files, one key at a time, with the resolution shown per key ([Web Dashboard Settings](#web-dashboard-settings)).
 
@@ -762,6 +879,9 @@ The keys, with their built-in defaults:
 | `plan.plan_authoring_model`        | `opus`          | `haiku`, `sonnet`, `opus`, `fable`                                      | per key       |
 | `plan.plan_authoring_effort`       | `high`          | `low`, `medium`, `high`, `xhigh`, `max`                                 | per key       |
 | `plan.sandbox`                     | `true`          | `true`, `false`                                                         | per key       |
+| `plan.web_fetch_mode`              | `ask`           | `ask`, `listed`, `always`, `never`                                      | per key       |
+| `plan.web_fetch_hosts`             | empty           | comma-separated hosts                                                   | per key       |
+| `plan.summaries_auto`              | `true`          | `true`, `false`                                                         | per key       |
 | `models.standard_model`            | `sonnet`      | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
 | `models.standard_effort`           | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `models.knowledge_model`           | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
@@ -778,6 +898,8 @@ The keys, with their built-in defaults:
 "Whole section" means a project `[context]` section replaces the user tier's section outright, so a key it omits takes the built-in. "Per key" means a project `[pressure]`, `[planning]`, `[models]`, or `[codex]` section overrides only the keys it names and the rest fall through to the user file. The `pressure.*` keys are explained under [Primary Commands](#primary-commands), the `models.*` keys under [Model Allocation](#model-allocation).
 
 `plan.sandbox` decides whether the planning sessions (the authoring chat, summary runs and pressure runs) run under Claude Code's OS sandbox. Set it to `false` and the sandbox is dropped for them: their shell commands can write anywhere you can and reach the network, and bubblewrap and socat are no longer required on the host. The permission rules and the guard hook that screens file tools stay in force. The plan server reads it once when it starts, so a change applies from the next `loom plan` start.
+
+`plan.web_fetch_mode` and `plan.web_fetch_hosts` hold the planner's web fetch policy, and `plan.summaries_auto` its automatic summary rebuilds; Settings in the planner edits them in solo mode; the dashboard's settings dialog does not show them. The other `plan.*` keys in the [Hosted Planner](#hosted-planner) settings apply only to hosted mode.
 
 ### Read gate
 

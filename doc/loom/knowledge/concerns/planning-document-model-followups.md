@@ -143,7 +143,6 @@ Known limits of `loom/src/plan_server/summaries/` and `web/src/plan/summaries/`,
 
 - Journeys J2 (needs sealed summaries in `doc/loom/summaries`), J3 and every server write (settle, findings status, save) fail on the read-only `/tmp` plan lock (`fs/locking.rs`); J4, J5 and J8 need tmux, which cannot create a socket. The walk covered a hand-written Settled line, hand-written `REVIEW-` files and ledger and stubbed frames instead.
 - Still open: a real Review the feature session, a real summary rebuild over a brief bundle, a real plan completion importing into the ledger, an actionable finding reaching a later plan's revisit mark (unit-tested, not driven), and `trace_changed` refetching without a reload (evidence is `trace_changed_follows_a_heading_edit` and the web refetch tests, not the walk).
-- `POST /api/summaries/auto` answers 403 when a chat start claims authoring, the browser posts the auto-rebuild setting on the holder transition, and the session fails to start and frees authoring before the post lands. Seen only when a session start fails within moments of the claim (tmux denied in a stage sandbox). A client settle timer narrows the window and cannot close it, and a server 200 would break the pinned assertion in `summaries/state.test.tsx` ("resends the current auto-rebuild preference after a reconnect hello").
 
 **Server and model limits:**
 

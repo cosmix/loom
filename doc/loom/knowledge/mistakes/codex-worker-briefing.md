@@ -266,3 +266,15 @@ exists, or pin the interface inline in the brief so codex does not wait for it.
 **Prevention:** take the edition from `Cargo.toml`; ask for `rustfmt --edition <it>` on owned files and module-filtered tests; run `loom memory` in its own call. When a type or import changes, list consumer and test files. After the last wave run the layering and maintainability tests; a brief adding an import under `src/{git,fs,models}` names the layering test. `rustfmt` on a `mod.rs` rewrites its children, so format through stdin in a parallel wave.
 
 **Fix:** the orchestrator ran the project-wide checks.
+
+## Offline Codex Units Could Not Build Against Newly Added Crates
+
+**What happened:** after a foundation `cargo add`, codex units failed to compile because the new
+crates were locked but not downloaded.
+
+**Why:** native codex workers compile offline and `cargo add` only writes the lock file.
+
+**Prevention:** the main agent runs `cargo fetch` after adding dependencies and before the first
+codex wave.
+
+**Fix:** the crates were fetched and the units relaunched.

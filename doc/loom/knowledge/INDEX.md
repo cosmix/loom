@@ -8,13 +8,13 @@
 
 | File | Description | Lines |
 | --- | --- | --- |
-| [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 246 |
-| [entry-points.md](entry-points.md) | Key files agents should read first | 86 |
+| [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 247 |
+| [entry-points.md](entry-points.md) | Key files agents should read first | 88 |
 | [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 199 |
-| [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 230 |
-| [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 247 |
+| [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 235 |
+| [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 248 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 116 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 250 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 249 |
 
 ## Tier 2 — Topics
 
@@ -41,12 +41,13 @@
 | [merge-flow](architecture/merge-flow.md) |  | 157 |
 | [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 216 |
 | [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 302 |
-| [plan-server](architecture/plan-server.md) | Chat | 293 |
+| [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
-| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 149 |
+| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 182 |
+| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 151 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
-| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 358 |
-| [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 160 |
+| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 366 |
+| [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 182 |
 | [planning-trace](architecture/planning-trace.md) |  | 145 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
 | [remote-control](architecture/remote-control.md) |  | 80 |
@@ -109,7 +110,7 @@
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 134 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 80 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 147 |
-| [plan-web](conventions/plan-web.md) |  | 215 |
+| [plan-web](conventions/plan-web.md) |  | 221 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 205 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 68 |
 
@@ -127,7 +128,7 @@
 | [closed-pipe-panics](mistakes/closed-pipe-panics.md) | println! on a closed stdout panics a server thread; drain piped stdout in tests | 23 |
 | [codex-lane-rogue-wrapper](mistakes/codex-lane-rogue-wrapper.md) |  | 207 |
 | [codex-navigation](mistakes/codex-navigation.md) | Reader | 202 |
-| [codex-worker-briefing](mistakes/codex-worker-briefing.md) |  | 268 |
+| [codex-worker-briefing](mistakes/codex-worker-briefing.md) |  | 280 |
 | [completion-broker-credential](mistakes/completion-broker-credential.md) |  | 225 |
 | [completion-runner-blocks](mistakes/completion-runner-blocks.md) |  | 231 |
 | [completion-runtime](mistakes/completion-runtime.md) | Churn | 134 |
@@ -144,6 +145,7 @@
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 319 |
 | [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 47 |
+| [hosted-foundation-delivery](mistakes/hosted-foundation-delivery.md) | Hosted mode build: no-op web gates, contract cwd, session writes, after_stage | 124 |
 | [knowledge-base-drift](mistakes/knowledge-base-drift.md) |  | 286 |
 | [knowledge-cli-invariants](mistakes/knowledge-cli-invariants.md) | Rules | 241 |
 | [knowledge-write-channel](mistakes/knowledge-write-channel.md) | Writes | 156 |
@@ -216,6 +218,7 @@
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 140 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 122 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
+| [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 95 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
 | [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
@@ -223,7 +226,7 @@
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 139 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 221 |
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 216 |
-| [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 170 |
+| [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 169 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 234 |
 | [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 232 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Open review suggestions and findings left out of the remediation plan | 111 |

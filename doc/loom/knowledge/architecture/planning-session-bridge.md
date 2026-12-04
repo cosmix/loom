@@ -21,8 +21,8 @@ requests and ends or recovers sessions. Contract: `doc/product/feat-planner/sect
 | `input.rs`, `attachments/` | `check_send`, the 100 KB cap, the `<loom-attachments>` block (`format`, `parse`, `resolve`) |
 | `bridge/` | `Bridge` and `SessionHost` (`mod.rs`, `host.rs`), start path (`start.rs`), per-session state (`session.rs`), the driver tick (`driver.rs`, `registry.rs`), delivery and interrupt (`flow.rs`, `flow_state.rs`, `confirm.rs`, `turns.rs`), cards (`requests.rs`), fetch rules and grant (`fetches.rs`), browser commands (`commands.rs`), end and teardown (`ending.rs`, `stopping.rs`), restart recovery (`recovery.rs`), the background-task table (`background.rs`, `background/`), the slash catalogue cell and class check (`catalogue.rs`) and a local delivery's barrier and settle (`local.rs`), test fakes (`fake_host.rs`, `harness.rs`) |
 | `commands/` | the session's command table, the native table and the side process that reads the rest ([slash commands](plan-server.md#slash-commands-and-skills-in-the-planner-chat)) |
-| `plan_server/chat/` | `dispatch.rs` (start, send, interrupt, end from the browser), `fetch_cmd.rs` (the card's fetch choices, Ask again), `guidance.rs` (`GuidanceProvider`, owner validation), `mod.rs` (`install`, holder fill) |
-| `plan_server/web_fetch/` | `web-fetch.json` in the runtime directory (temp file and rename), `GET`/`POST /api/web-fetch` (viewer read, holder write), the cell the bridge reads |
+| `plan_server/chat/` | `dispatch.rs` (start, send, interrupt, end from the browser), `fetch_cmd.rs` (the card's fetch choices, Ask again), `guidance.rs` (`GuidanceProvider`, owner validation), `access.rs` (`SessionAccess`: the pending-and-starter rule for hosted checks), `write_grant.rs` (a hosted chat's [write grant](planning-session-sandbox.md#hosted-write-grant)), `returned.rs` (input a restart returns), `mod.rs` (`install`, holder fill) |
+| `plan_server/web_fetch/` | the policy as `plan.web_fetch_mode` and `plan.web_fetch_hosts` in loom's configuration, `GET`/`POST /api/web-fetch` (viewer read, solo holder write), the cell the bridge reads |
 
 ## Naming and the session directory
 
@@ -93,14 +93,22 @@ cut-input deny and an ending's `deny_new`, then reads `BridgeConfig::fetch_polic
 `RequestBook::fetch_grant` (`flow.requests.fetch_grant`, `bridge/flow_state.rs`): Never denies (`settings`), Always and a listed host allow, the grant allows, else the
 card. Always and the grant allow only a non-local host name: an IP literal, `localhost`, `*.localhost`, a
 single label or an unreadable URL goes to the card, because the fetch runs in the unsandboxed Claude Code
-process. The policy file carries a `revision`; a Settings `POST` with a stale one gets 409 `stale_policy`,
-and `validated` keeps the serialized policy under half of `MAX_BODY_BYTES` so Settings can always save it. A rule-answered request is added as an already closed item, never pending, so no browser pings.
+process. The server counts a `revision` in memory (it guards two browsers, not the file); a Settings `POST` with a
+stale one gets 409 `stale_policy`, and `validated` keeps the serialized policy under half of `MAX_BODY_BYTES` so Settings can always save it. A rule-answered request is added as an already closed item, never pending, so no browser pings.
 The grant is set only by `Bridge::grant_fetches` (the holder's "Allow this session", through
 `plan_server/chat/fetch_cmd.rs` and `on_chat`), refused on a non-`WebFetch` card, cleared by
 `revoke_fetches`, and lives in `Flow`, so a new or recovered session starts without it. "Always allow"
 lists `Bridge::fetch_host` (the server-parsed host, never the browser's), moves Ask to Listed, then
 `answer_fetches` closes every open fetch card the rules now cover. Host matching uses the `url` crate:
 exact host or a `.`-suffix, punycode, IP hosts never listed.
+
+**Where the policy lives (`plan_server/web_fetch/mod.rs`).** Both modes keep it in `plan.web_fetch_mode` and
+`plan.web_fetch_hosts`. Solo reads it at start (`read_configured`: project file over user file, then default)
+and saves both keys in one atomic replacement (`user_config::set_scoped_all`): into the project file when
+either key is set there or `.loom/work/config.toml` exists, else into `~/.loom/config.toml`. A failed save
+leaves both keys and the applied policy unchanged; a `loom config` edit made while the planner runs applies
+at restart. A hosted planner takes the policy from `HostedConfig`, refuses `POST /api/web-fetch`, and refuses
+"Always allow" with "Set by your operator.". Planning sessions can write neither configuration file.
 
 ## State machine and its two honesty rules
 
