@@ -3,9 +3,11 @@
 use super::checklist::{offer_view, CurrentView, MarkView, OfferKind};
 use super::commands::CatalogueWireState;
 use super::concept::ConceptChanged;
+use super::hosted::{LevelChangedView, LevelsView, MembershipChangedView, PeopleView, RolesView};
 use super::message::{ClientMessage, PlanMessage};
 use super::presence::{AuthoringView, PresenceList};
 use super::server::{PrereqKind, Refused};
+use crate::plan_server::hosted::access::FeatureRole;
 use crate::planning::checklist::Offer;
 
 const SCHEMA_TS: &str = include_str!("../../../../web/src/plan/api/schema.ts");
@@ -201,6 +203,9 @@ fn assert_exhaustive(message: &PlanMessage) {
         | PlanMessage::Checklist(_)
         | PlanMessage::ServerStopping
         | PlanMessage::SignedOut
+        | PlanMessage::MembershipChanged(_)
+        | PlanMessage::MembersChanged { .. }
+        | PlanMessage::LevelChanged(_)
         | PlanMessage::Refused(_)
         | PlanMessage::TreeChanged(_)
         | PlanMessage::DocChanged(_)
@@ -228,10 +233,6 @@ fn assert_exhaustive(message: &PlanMessage) {
 }
 
 fn all_plan_messages() -> Vec<PlanMessage> {
-    let kickoff_drafts = serde_json::from_str(include_str!(
-        "../../../../web/src/plan/api/fixtures/kickoff-drafts.json"
-    ))
-    .unwrap();
     let hello = serde_json::from_str(include_str!("fixtures/hello.json")).unwrap();
     let checklist = serde_json::from_str(include_str!("fixtures/checklist-message.json")).unwrap();
     let settle_commit = serde_json::from_str(include_str!(
@@ -251,6 +252,26 @@ fn all_plan_messages() -> Vec<PlanMessage> {
         checklist,
         PlanMessage::ServerStopping,
         PlanMessage::SignedOut,
+        PlanMessage::MembershipChanged(MembershipChangedView {
+            feature: "alpha".to_owned(),
+            role: FeatureRole::Editor,
+        }),
+        PlanMessage::MembersChanged {
+            feature: "alpha".to_owned(),
+        },
+        PlanMessage::LevelChanged(LevelChangedView { level: None }),
+    ];
+    messages.extend(activity_messages());
+    messages.extend(files_messages());
+    messages
+}
+
+fn activity_messages() -> [PlanMessage; 6] {
+    let kickoff_drafts = serde_json::from_str(include_str!(
+        "../../../../web/src/plan/api/fixtures/kickoff-drafts.json"
+    ))
+    .unwrap();
+    [
         PlanMessage::Commands {
             session: String::new(),
             state: CatalogueWireState::Loading,
@@ -273,9 +294,7 @@ fn all_plan_messages() -> Vec<PlanMessage> {
             out_of_date: vec![],
             sources: vec![],
         }),
-    ];
-    messages.extend(files_messages());
-    messages
+    ]
 }
 
 /// The file-tree messages built from shared wire fixtures.
@@ -358,4 +377,34 @@ fn client_message_wire_values_are_in_plan_schema() {
         "CLIENT_MESSAGE_TYPES",
         Some("type"),
     );
+}
+
+fn assert_fixture<T: serde::de::DeserializeOwned + serde::Serialize>(fixture: &str) {
+    let expected: serde_json::Value = serde_json::from_str(fixture).unwrap();
+    let view: T = serde_json::from_value(expected.clone()).unwrap();
+    assert_eq!(serde_json::to_value(view).unwrap(), expected);
+}
+
+#[test]
+fn test_round_trip_membership_views() {
+    assert_fixture::<RolesView>(include_str!(
+        "../../../../web/src/plan/api/fixtures/roles.json"
+    ));
+    assert_fixture::<PeopleView>(include_str!(
+        "../../../../web/src/plan/api/fixtures/people.json"
+    ));
+    assert_fixture::<LevelsView>(include_str!(
+        "../../../../web/src/plan/api/fixtures/levels.json"
+    ));
+}
+
+#[test]
+fn test_round_trip_membership_frames() {
+    for fixture in [
+        include_str!("../../../../web/src/plan/api/fixtures/membership-changed.json"),
+        include_str!("../../../../web/src/plan/api/fixtures/members-changed.json"),
+        include_str!("../../../../web/src/plan/api/fixtures/level-changed.json"),
+    ] {
+        assert_fixture::<PlanMessage>(fixture);
+    }
 }

@@ -124,6 +124,15 @@ pub fn resolve_ref(root: &Path, raw: &str) -> Result<String, RefError> {
 /// between `commit` and the working tree, untracked documents included, sorted by path. Renames
 /// are a removal plus an addition.
 pub fn changed_since(root: &Path, commit: &str) -> Result<Vec<ChangedDoc>> {
+    changed_since_where(root, commit, |_| true)
+}
+
+/// Restrict the comparison to discoverable documents accepted by `visible`.
+pub(super) fn changed_since_where(
+    root: &Path,
+    commit: &str,
+    visible: impl Fn(&Path) -> bool,
+) -> Result<Vec<ChangedDoc>> {
     require_commit(commit)?;
     let diff_args = [
         "diff",
@@ -153,7 +162,10 @@ pub fn changed_since(root: &Path, commit: &str) -> Result<Vec<ChangedDoc>> {
                 change: ChangedDocChange::Added,
             }),
     );
-    docs.retain(|doc| discoverable(Path::new(&doc.path)));
+    docs.retain(|doc| {
+        let path = Path::new(&doc.path);
+        discoverable(path) && visible(path)
+    });
     docs.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(docs)
 }
@@ -278,4 +290,42 @@ fn cat_file(root: &Path, flag: &str, object: &str) -> Result<Option<String>> {
 /// True when `commit` is a 40-hex id naming a commit present in the repository.
 pub fn commit_exists(root: &Path, commit: &str) -> bool {
     is_commit_id(commit) && run_git_bool(&["cat-file", "-e", &format!("{commit}^{{commit}}")], root)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use crate::plan_server::hosted::config::HostedConfig;
+    use crate::plan_server::tests::support::{get_as, json_body, serve_hosted, skip, status};
+
+    use super::super::git_tests::{commit, put, repo, BEFORE};
+
+    #[test]
+    fn test_hosted_compare_hides_history_of_missing_features() {
+        if skip("test_hosted_compare_hides_history_of_missing_features") {
+            return;
+        }
+        let repo = repo();
+        let alpha = "doc/product/alpha/index.md";
+        let beta = "doc/product/beta/index.md";
+        put(&repo.root, alpha, "# Alpha\n");
+        put(&repo.root, beta, "# Beta\n");
+        let head = commit(&repo.root, BEFORE);
+        fs::remove_dir_all(repo.root.join("doc/product/alpha")).unwrap();
+        put(&repo.root, beta, "# Beta changed\n");
+
+        let runtime = tempfile::tempdir().unwrap();
+        let mut config = HostedConfig::for_tests(repo.root.clone());
+        config.runtime_dir = Some(runtime.path().to_path_buf());
+        config.superowners = vec!["ada".to_owned()];
+        let server = serve_hosted(config);
+        let response = get_as(&server, "carol", &format!("/api/compare?commit={head}"));
+        assert_eq!(status(&response), 200, "{response}");
+        assert_eq!(
+            json_body(&response)["docs"],
+            serde_json::json!([{ "path": beta, "change": "changed" }])
+        );
+        server.stop().unwrap();
+    }
 }

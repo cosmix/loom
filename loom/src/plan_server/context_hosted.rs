@@ -6,6 +6,7 @@ use super::authoring::{Refusal, Take};
 use super::context::{display_addrs, BindInfo, PlanContext};
 use super::hosted::config::HostedConfig;
 use super::hosted::identity::{IdentityGate, IdentityLeases, Person};
+use super::hosted::membership::{creation, levels};
 use super::ids::BrowserId;
 use super::records::Records;
 use super::wire::hosted::PersonView;
@@ -42,6 +43,7 @@ impl BindInfo {
 impl Hosted {
     pub(super) fn fill_server_info(
         &self,
+        ctx: &PlanContext,
         info: &mut ServerInfo,
         person: Option<&Person>,
         sign_out_url: Option<&str>,
@@ -50,8 +52,10 @@ impl Hosted {
         info.hosted = Some(HostedView {
             open,
             sign_out_url: sign_out_url.map(str::to_owned),
-            may_create: true,
+            may_create: person.is_some_and(|p| creation::may_create(ctx, p)),
             needs_nickname: open && person.is_some_and(|p| p.display_name.is_empty()),
+            level: person.and_then(|p| levels::level_of(ctx, p)),
+            email_identifies: self.config.email_identifies(),
         });
         info.remote = false;
         info.you.person = person.map(PersonView::from);

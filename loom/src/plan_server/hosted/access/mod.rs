@@ -2,14 +2,29 @@
 
 use serde::{Deserialize, Serialize};
 
+mod commands;
+pub mod enforce;
+pub mod frames;
 mod table;
 mod target;
 
+pub use commands::check_command;
+pub(crate) use enforce::gate_require;
+pub use enforce::{
+    denied_response, denied_text, AccessCheck, AccessDenied, Visible, NOT_FOUND_MESSAGE,
+};
+pub use frames::{filter_for, scope_of, FrameFilter, FrameScope};
 pub use table::{permits, role_for_open_target};
 pub use target::resolve;
 
 #[cfg(test)]
+mod commands_tests;
+#[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod enforce_tests;
+#[cfg(test)]
+mod frames_tests;
 #[cfg(test)]
 mod table_tests;
 

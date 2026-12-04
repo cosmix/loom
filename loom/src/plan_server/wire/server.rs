@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::hosted::PersonView;
+use crate::plan_server::hosted::membership::levels::PlannerLevel;
 use crate::plan_server::ids::PublicId;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +34,9 @@ pub struct HostedView {
     pub sign_out_url: Option<String>,
     pub may_create: bool,
     pub needs_nickname: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<PlannerLevel>,
+    pub email_identifies: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,9 +95,12 @@ mod tests {
 
     #[test]
     fn test_round_trip_hosted_server_info() {
-        assert_fixture::<ServerInfo>(include_str!(
-            "../../../../web/src/plan/api/fixtures/server-info-hosted.json"
-        ));
+        let fixture = include_str!("../../../../web/src/plan/api/fixtures/server-info-hosted.json");
+        assert_fixture::<ServerInfo>(fixture);
+        let mut expected: Value = serde_json::from_str(fixture).unwrap();
+        expected["hosted"]["level"] = json!("superowner");
+        let info: ServerInfo = serde_json::from_value(expected.clone()).unwrap();
+        assert_eq!(serde_json::to_value(info).unwrap(), expected);
     }
 
     #[test]

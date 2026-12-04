@@ -87,6 +87,7 @@ pub fn all_routes() -> Vec<RouteSpec> {
     routes.extend(super::chat::routes());
     routes.extend(super::trace::routes());
     routes.extend(super::web_fetch::routes());
+    routes.extend(super::hosted::membership::routes());
     routes
 }
 
@@ -103,6 +104,9 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
         return;
     }
     PlanContext::install_hub_hooks(ctx);
+    if ctx.is_hosted() {
+        super::hosted::membership::install(ctx);
+    }
     super::files::install(ctx);
     super::search::install(ctx);
     super::concept::install(ctx);
@@ -116,6 +120,9 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
     }
     super::uploads::install(ctx);
     super::trace::install(ctx);
+    if ctx.is_hosted() {
+        super::hosted::membership::after_install(ctx);
+    }
 }
 
 /// The outcome of looking a request up in the route table.

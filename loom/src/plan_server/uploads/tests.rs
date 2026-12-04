@@ -123,3 +123,20 @@ fn a_display_name_cannot_fake_a_chip_line_with_a_line_separator() {
     assert_eq!(name, "abcd");
     assert!(!name.chars().any(|c| c.is_control() || c.is_whitespace()));
 }
+
+#[test]
+fn test_idle_hosted_upload_requires_creation_or_feature_edit_access() {
+    use crate::plan_server::hosted::access::FeatureRole;
+    use crate::plan_server::tests::support::{post_as, serve_hosted_with, skip, status};
+    if skip("test_idle_hosted_upload_requires_creation_or_feature_edit_access") {
+        return;
+    }
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let server = serve_hosted_with("ada", &[("cy", FeatureRole::Editor)]);
+    let upload = |who| post_as(&server, who, super::PATH, "text/plain", "attachment");
+    assert_eq!(status(&upload("bo")), 403);
+    assert_eq!(status(&upload("cy")), 200);
+    assert_eq!(status(&upload("ada")), 200);
+    server.stop().unwrap();
+}

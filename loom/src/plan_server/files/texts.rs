@@ -197,6 +197,13 @@ impl TextStore {
             .is_some_and(|texts| texts.ended)
     }
 
+    /// Read the retained changes of an ended turn without touching the checkout.
+    pub fn ended_changes(&self, turn: &TurnId) -> Option<Vec<TurnChange>> {
+        let turns = self.turns();
+        let texts = turns.by_id.get(turn)?;
+        texts.ended.then(|| changes(&texts.pins, &texts.end))
+    }
+
     /// The text `rel` had when `turn` began. Once the turn has ended only a document it
     /// changed has one.
     pub fn turn_pin(&self, turn: &TurnId, rel: &Path) -> Option<PinnedText> {

@@ -12,7 +12,7 @@ use tungstenite::client::IntoClientRequest;
 use tungstenite::http::HeaderValue;
 use tungstenite::{Message, WebSocket};
 
-use crate::plan_server::hosted::access::RouteAccess;
+use crate::plan_server::hosted::access::{FeatureRole, RouteAccess};
 use crate::plan_server::hosted::config::HostedConfig;
 use crate::plan_server::launch::start_hosted;
 use crate::plan_server::prereq::ReadOnly;
@@ -78,6 +78,60 @@ pub(crate) fn serve_hosted(config: HostedConfig) -> RunningServer {
     )
     .and_then(RunningServer::loaded)
     .expect("load the hosted planner")
+}
+
+pub(crate) fn serve_hosted_with(superowner: &str, grants: &[(&str, FeatureRole)]) -> RunningServer {
+    let project = project();
+    for feature in ["alpha", "beta"] {
+        let dir = project.path().join("doc/product").join(feature);
+        std::fs::create_dir_all(&dir).expect("create the fixture feature directory");
+        std::fs::write(dir.join("index.md"), format!("# {feature}\n"))
+            .expect("write fixture vision");
+    }
+    let mut config = HostedConfig::for_tests(project.path().to_path_buf());
+    config.runtime_dir = Some(project.path().join("runtime"));
+    config.superowners = vec![superowner.to_owned()];
+    let server = serve_hosted(config);
+    server.ctx.services().keep(Arc::new(project));
+    if let Err(error) = grant_fixture_roles(&server, superowner, grants) {
+        let _ = server.stop();
+        panic!("set up hosted fixture roles: {error:#}");
+    }
+    server
+}
+
+fn grant_fixture_roles(
+    server: &RunningServer,
+    superowner: &str,
+    grants: &[(&str, FeatureRole)],
+) -> anyhow::Result<()> {
+    let signed_in = get_as(server, superowner, "/api/server");
+    anyhow::ensure!(
+        status(&signed_in) == 200,
+        "sign in as {superowner}: {signed_in}"
+    );
+    for &(person, role) in grants {
+        for feature in ["alpha", "beta"] {
+            let body = json!({ "feature": feature, "who": person, "role": role });
+            let response = post_as(
+                server,
+                superowner,
+                "/api/roles/set",
+                "application/json",
+                &body.to_string(),
+            );
+            anyhow::ensure!(
+                status(&response) == 200,
+                "grant {person} {role:?} on {feature}: {response}"
+            );
+        }
+        let signed_in = get_as(server, person, "/api/server");
+        anyhow::ensure!(
+            status(&signed_in) == 200,
+            "sign in as {person}: {signed_in}"
+        );
+    }
+    Ok(())
 }
 
 /// `POST /api/test/echo` (JSON, any viewer), `POST /api/test/take` (takes authoring when
@@ -161,9 +215,24 @@ pub(crate) fn post_as(
     content_type: &str,
     body: &str,
 ) -> String {
+    post_as_in(server, person, &[], path, content_type, body)
+}
+
+pub(crate) fn post_as_in(
+    server: &RunningServer,
+    person: &str,
+    groups: &[&str],
+    path: &str,
+    content_type: &str,
+    body: &str,
+) -> String {
     let [origin, user, email] = identity_headers(server, person);
     let content_type = format!("Content-Type: {content_type}");
-    let headers = [origin.as_str(), &user, &email, &content_type];
+    let mut headers = vec![origin.as_str(), &user, &email, &content_type];
+    let group_header = format!("X-Forwarded-Groups: {}", groups.join(","));
+    if !groups.is_empty() {
+        headers.push(&group_header);
+    }
     let raw = request("POST", server, path, "", &headers, body);
     send(server.local, raw.as_bytes())
 }

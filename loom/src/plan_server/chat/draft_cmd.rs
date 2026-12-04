@@ -9,6 +9,7 @@ use super::team::offer_size;
 use super::ChatState;
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::membership::creation;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::kickoff::KickoffShape;
 use crate::plan_session::attachments::{AttachmentInput, MAX_ATTACHMENTS};
@@ -111,11 +112,13 @@ pub(super) fn known_draft(
 /// [`SET_ASIDE_BOUND`].
 pub(super) fn set_aside(ctx: &PlanContext, conn: &ConnCtx, session: &str, now: bool) -> Outcome {
     let state = ctx.services().chat_state();
+    let _starting = ctx.is_hosted().then(|| state.starting());
     let draft = known_draft(ctx, state, session)?;
     on_chat(ctx, conn, CLOSING, |bridge, id| {
         if id != draft.session {
             return Err(BridgeError::Refused("That kickoff is not open".to_owned()));
         }
+        drop_pending(ctx, &draft).map_err(BridgeError::Refused)?;
         match now || draft.target.is_none() {
             true => bridge.end(id, EndMode::Teardown, EndCause::Holder),
             false => bridge.close_within(id, EndCause::Holder, SET_ASIDE_BOUND),
@@ -147,6 +150,8 @@ pub(super) fn discard(
     }
     if let Some(target) = draft.target.as_deref() {
         discard_files(ctx, &draft, target, delete_files)?;
+    } else {
+        drop_pending(ctx, &draft)?;
     }
     match drafts::remove(ctx, state, session) {
         true => Ok(Vec::new()),
@@ -166,10 +171,23 @@ fn discard_files(
     let foreign = drafts::target_size(target).is_ok_and(|size| size != draft.size);
     match (delete_files, foreign) {
         (true, true) => Err(SIZE_MISMATCH.to_owned()),
-        (true, false) => drafts::remove_written(ctx.root(), target).map(drop),
+        (true, false) => {
+            drop_pending(ctx, draft)?;
+            drafts::remove_written(ctx.root(), target).map(drop)
+        }
         (false, false) if wrote_files(ctx, target) => Err(WROTE_FILES.to_owned()),
-        (false, _) => Ok(()),
+        (false, _) => drop_pending(ctx, draft),
     }
+}
+
+fn drop_pending(ctx: &PlanContext, draft: &Draft) -> Result<(), String> {
+    if ctx.is_hosted() && draft.size == crate::plan_session::scope::KickoffSize::Feature {
+        creation::drop_kickoff(ctx, &draft.session).map_err(|error| {
+            tracing::warn!(session = %draft.session, "release a feature reservation: {error:#}");
+            "The feature name could not be released. Try again.".to_owned()
+        })?;
+    }
+    Ok(())
 }
 
 /// Whether the confirmed `target` has files on disk. A target that is no kickoff target has

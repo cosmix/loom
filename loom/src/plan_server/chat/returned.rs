@@ -37,7 +37,7 @@ struct HolderFile {
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Entry {
     /// The tag of the browser the texts wait for. `None`: no holder file was readable at the
-    /// restart, so the first tab that opens gets them (the accepted limit).
+    /// restart, so only a solo planner can return them to the first tab that opens.
     pub(super) holder: Option<String>,
     pub(super) texts: Vec<String>,
 }
@@ -192,6 +192,9 @@ pub(super) fn on_returned(ctx: &PlanContext, state: &ChatState, texts: Vec<Strin
     if !persist(ctx, &returned.entries) {
         input_unsaved();
     }
+    if ctx.is_hosted() {
+        return;
+    }
     let open = returned
         .browser
         .clone()
@@ -211,6 +214,11 @@ pub(super) fn on_open(
     state: &ChatState,
     browser: &BrowserId,
 ) -> Option<PlanMessage> {
+    // Existing recovery records identify only a browser. Its next signed-in person
+    // may be different, even when the browser still presents the same cookie.
+    if ctx.is_hosted() {
+        return None;
+    }
     let mut returned = lock(&state.returned);
     let own = tag(browser);
     let prior = returned.prior.as_deref() == Some(own.as_str());

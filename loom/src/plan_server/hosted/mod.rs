@@ -5,6 +5,7 @@ pub mod admit;
 pub mod check;
 pub mod config;
 pub mod identity;
+pub mod membership;
 pub mod oplog;
 pub mod push;
 pub mod run;

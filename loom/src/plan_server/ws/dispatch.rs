@@ -8,11 +8,29 @@
 use std::sync::Arc;
 
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::check_command;
 use crate::plan_server::ids::ConnCtx;
-use crate::plan_server::wire::message::ClientMessage;
+use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
+use crate::plan_server::wire::review::ReviewMessage;
 
 /// Handle one client message from `conn`. One arm per [`ClientMessage`] variant.
 pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
+    if ctx.is_hosted() {
+        if let Err(reason) = check_command(ctx, conn, &msg) {
+            match &msg {
+                ClientMessage::Reading { .. } => ctx.presence().set_reading(conn.id, None),
+                ClientMessage::Chat(cmd) => {
+                    crate::plan_server::chat::refuse(ctx, conn, cmd, reason)
+                }
+                ClientMessage::Review(_) => ctx.hub().send_to_conn(
+                    conn.id,
+                    &PlanMessage::Review(ReviewMessage::Refused { reason }),
+                ),
+                ClientMessage::SetName { .. } => {}
+            }
+            return;
+        }
+    }
     match msg {
         ClientMessage::SetName { name } => {
             if ctx.is_hosted() {

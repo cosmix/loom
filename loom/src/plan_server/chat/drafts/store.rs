@@ -9,12 +9,15 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 
-use super::{canonical, Draft, DIR, MAX_FILE_BYTES};
+use super::{canonical, Draft, MAX_FILE_BYTES};
 use crate::fs::plan_lifecycle::{DONE_PREFIX, IN_PROGRESS_PREFIX, RETIRED_PREFIX};
 use crate::fs::safe_fs::{safe_open_dirfd, safe_remove_in_workdir};
 use crate::fs::safe_read::read_bounded;
 use crate::plan_server::context::PlanContext;
 use crate::planning::slug::plan_slug;
+
+/// The directory of the draft files, inside the runtime directory.
+pub(super) const DIR: &str = "kickoffs";
 
 /// How long a draft is kept after its last change.
 const KEEP_DAYS: i64 = 30;

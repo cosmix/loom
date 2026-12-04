@@ -307,7 +307,7 @@ impl PlanContext {
             },
         };
         if let Some(hosted) = self.hosted() {
-            hosted.fill_server_info(&mut info, person, sign_out_url);
+            hosted.fill_server_info(self, &mut info, person, sign_out_url);
         }
         info
     }
@@ -329,6 +329,7 @@ impl PlanContext {
     /// `hello`; a closing one is uncounted; every change reaches every connection. The hooks
     /// hold a weak reference, so the context is not kept alive by its own hub.
     pub(crate) fn install_hub_hooks(ctx: &Arc<PlanContext>) {
+        super::hosted::access::FrameFilter::install_if_hosted(ctx);
         let weak = Arc::downgrade(ctx);
         ctx.hub.on_open(Box::new(move |conn| {
             weak.upgrade()

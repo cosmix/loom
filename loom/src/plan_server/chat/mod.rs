@@ -1,5 +1,6 @@
 //! Chat wiring of the planning server: installs the bridge, dispatches browser chat commands and publishes chat frames.
 
+mod access;
 pub(super) mod background;
 mod dispatch;
 mod draft_cmd;
@@ -35,8 +36,11 @@ mod tests_drafts;
 #[cfg(test)]
 mod tests_returned;
 
+pub(crate) use access::{session_access, SessionAccess};
 pub use dispatch::dispatch;
+pub(crate) use dispatch::refuse;
 pub use drafts::routes;
+pub(in crate::plan_server) use drafts::starter_of;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -66,12 +70,23 @@ use crate::plan_session::scope::KickoffSize;
 use crate::plan_session::tmux_host::TmuxHost;
 use crate::planning::runtime::RuntimePaths;
 
+/// The draft's kickoff size and its confirmed document path, if any.
+pub(crate) fn draft_target(
+    ctx: &PlanContext,
+    session: &str,
+) -> Result<(KickoffSize, Option<String>), String> {
+    draft_cmd::known_draft(ctx, ctx.services().chat_state(), session)
+        .map(|draft| (draft.size, draft.target))
+}
+
 /// What the chat wiring remembers between commands and events.
 #[derive(Default)]
 pub(super) struct ChatState {
     pub(in crate::plan_server) guidance: Slot<dyn GuidanceProvider>,
     /// The browser that started each authoring chat, by session id (px-state-R02).
     starters: Mutex<HashMap<String, PublicId>>,
+    session_access: Mutex<HashMap<String, SessionAccess>>,
+    published_chat: Mutex<Option<String>>,
     /// The last browser seen holding authoring: the hub addresses the holder by browser.
     holder: Mutex<Option<BrowserId>>,
     /// Held by a start from its take of authoring to its give-back, so another start's take,
@@ -314,6 +329,7 @@ fn follow_sessions(
                 outcome,
                 cause,
             } => {
+                state.chat_ended(id);
                 team::clear(&state, id);
                 draft_cmd::ended(&ctx, &state, id, *cause);
                 let (name, socket) = describe(&bridge, &runtime, id, kind);

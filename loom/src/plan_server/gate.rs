@@ -8,10 +8,11 @@ use std::sync::Arc;
 
 use super::authoring::{Refusal, Take};
 use super::context::PlanContext;
-use super::hosted::access::RouteAccess;
+use super::hosted::access::{gate_require, resolve, RouteAccess};
 use super::hosted::admit::log_refusal;
 use super::hosted::identity::Person;
 use super::ids::BrowserId;
+use super::request::QueryParams;
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::web_server::access::AccessPolicy;
 use crate::web_server::http::{parse_content_length, RequestHead, MAX_BODY_BYTES};
@@ -134,20 +135,34 @@ pub fn check_route(
     spec: &RouteSpec,
 ) -> Result<(), Denied> {
     if ctx.is_hosted() {
-        // Stage membership-and-roles adds gate_require here, using admitted.person.
-        let result = match spec.access {
-            RouteAccess::SoloOnly => {
-                Err(denied(403, "hosted", "Not available on a hosted planner."))
-            }
-            RouteAccess::Open | RouteAccess::Feature { .. } | RouteAccess::Handler => {
-                check_body(head, spec)
-            }
-        };
-        return result
+        return check_hosted_route(head, ctx, admitted, spec)
             .inspect_err(|d| log_refusal(head, d.status, d.code, admitted.person.as_deref()));
     }
     check_body(head, spec)?;
     check_role(ctx, admitted, spec.role)
+}
+
+fn check_hosted_route(
+    head: &RequestHead,
+    ctx: &PlanContext,
+    admitted: &Admitted,
+    spec: &RouteSpec,
+) -> Result<(), Denied> {
+    let person = admitted
+        .person
+        .as_deref()
+        .ok_or_else(|| denied(401, "not_signed_in", "You are not signed in."))?;
+    match spec.access {
+        RouteAccess::SoloOnly => Err(denied(403, "hosted", "Not available on a hosted planner.")),
+        RouteAccess::Open | RouteAccess::Handler => check_body(head, spec),
+        RouteAccess::Feature { action, from } => {
+            check_body(head, spec)?;
+            let bad_target = || denied(400, "bad_target", "Invalid request target.");
+            let query = QueryParams::parse(head.query.as_deref()).map_err(|_| bad_target())?;
+            let target = resolve(&from, &head.path, &query).ok_or_else(bad_target)?;
+            gate_require(ctx, person, &target, action)
+        }
+    }
 }
 
 /// The request's browser id. An HTTP request without a valid one gets a new id and a cookie;

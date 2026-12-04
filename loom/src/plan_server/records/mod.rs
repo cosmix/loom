@@ -109,7 +109,7 @@ impl Records {
         Ok(value)
     }
 
-    fn run_feature_deleted(&self, ctx: &PlanContext, feature: &str) {
+    pub(super) fn run_feature_deleted(&self, ctx: &PlanContext, feature: &str) {
         run_hooks(&self.feature_deleted_hooks, ctx, feature);
     }
 }

@@ -2,12 +2,77 @@
 
 use std::path::Path;
 
+use serde_json::json;
+
 use super::doc::{context, write_files};
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::files::diff::{head_texts, turn_texts};
+use crate::plan_server::files::diff::{head_texts, turn_texts, turn_texts_for};
 use crate::plan_server::files::doc::{text_store, MAX_EDIT_BYTES};
 use crate::plan_server::files::texts::{TurnId, MAX_TURNS};
+use crate::plan_server::tests::support::{
+    cookie_header, get_as, json_body, request, send, serve_hosted_with, skip, status,
+};
+use crate::plan_server::RunningServer;
 use crate::test_git::{git, TestRepo};
+
+#[test]
+fn test_turn_diff_hides_another_persons_kickoff() {
+    if skip("test_turn_diff_hides_another_persons_kickoff") {
+        return;
+    }
+    let server = serve_hosted_with("ada", &[]);
+    let kickoff = "00000000-0000-4000-8000-000000000001";
+    write_kickoff(&server, kickoff);
+    let key = TurnId(format!("{kickoff}/turn"));
+    let store = text_store(&server.ctx).expect("text store");
+    store.begin_turn(&key);
+    let updated = "# Alpha after the kickoff\n";
+    let path = "product/alpha/index.md";
+    std::fs::write(server.ctx.root().join("doc").join(path), updated).expect("edit alpha");
+    let changed = store.end_turn(&key, server.ctx.root(), &server.ctx.project());
+    let bo = crate::plan_server::hosted::identity::open::nickname_person(
+        &crate::plan_server::hosted::identity::PersonId("bo".into()),
+        "Bo",
+    )
+    .unwrap();
+    assert!(turn_texts_for(&server.ctx, Some(&key.0), Some(path), Some(&bo)).is_ok());
+    assert_eq!(
+        turn_texts(&server.ctx, Some(&key.0), Some(path))
+            .unwrap_err()
+            .status,
+        404
+    );
+    let diff = |turn: &str| format!("/api/diff/turn?path={path}&turn={turn}");
+    let own = get_as(&server, "bo", &diff(&key.0));
+    let cookie = cookie_header(&get_as(&server, "carol", "/api/server"));
+    let other = |path: &str| {
+        let headers = [
+            "X-Forwarded-User: carol",
+            "X-Forwarded-Email: carol@example.com",
+        ];
+        let raw = request("GET", &server, path, &cookie, &headers, "");
+        send(server.local, raw.as_bytes())
+    };
+    let hidden = other(&diff(&key.0));
+    let unknown = other(&diff("unknown/turn"));
+    server.stop().expect("stop hosted planner");
+    assert_eq!(changed.len(), 1);
+    assert_eq!(status(&own), 200, "{own}");
+    assert_eq!(json_body(&own)["after"], updated);
+    assert_eq!(status(&hidden), 404, "{hidden}");
+    assert_eq!(hidden, unknown);
+}
+
+fn write_kickoff(server: &RunningServer, session: &str) {
+    let dir = server.ctx.runtime().dir.join("kickoffs");
+    std::fs::create_dir_all(&dir).expect("make kickoffs directory");
+    let now = chrono::Utc::now().to_rfc3339();
+    let draft = json!({
+        "session": session, "starter": "bo", "size": "plan",
+        "started_at": now, "updated_at": now, "live": false,
+    });
+    std::fs::write(dir.join(format!("{session}.json")), draft.to_string()).expect("write kickoff");
+}
 
 fn commit_all(dir: &Path) {
     TestRepo::builder()

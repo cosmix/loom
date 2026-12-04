@@ -16,9 +16,11 @@ mod tests_store;
 
 use std::sync::Arc;
 
+use super::chat::SessionAccess;
 use super::context::PlanContext;
 use super::gate::media_type;
-use super::hosted::access::RouteAccess;
+use super::hosted::access::{denied_response, AccessDenied, Action, FeatureRole, RouteAccess};
+use super::hosted::membership::creation;
 use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_session::attachments::stored::MEDIA_TYPES;
@@ -60,6 +62,11 @@ pub fn install(ctx: &Arc<PlanContext>) {
 }
 
 fn upload(req: &ApiRequest<'_>) -> ApiResponse {
+    if req.ctx.is_hosted() {
+        if let Err(why) = check_upload_access(req) {
+            return denied_response(&why);
+        }
+    }
     let media = media_type(req.head.content_type.as_deref());
     if let Err(reason) = check::content(&media, &req.body) {
         return ApiResponse::error(422, "unprocessable", reason);
@@ -82,4 +89,24 @@ fn upload(req: &ApiRequest<'_>) -> ApiResponse {
             ApiResponse::error(500, "internal", "the file could not be stored")
         }
     }
+}
+
+fn check_upload_access(req: &ApiRequest<'_>) -> Result<(), AccessDenied> {
+    let person = req.person.as_deref().ok_or(AccessDenied::NotFound)?;
+    if let Some(session) = SessionAccess::running(req.ctx)? {
+        return session.require(req.ctx, person, Action::AddressClaude, false);
+    }
+    if creation::may_create(req.ctx, person) {
+        return Ok(());
+    }
+    let features = req.ctx.project().tree.feature_names();
+    let access = req.ctx.access();
+    let editor = features.iter().any(|name| {
+        access
+            .role_of(person, name)
+            .is_some_and(|role| role >= FeatureRole::Editor)
+    });
+    editor.then_some(()).ok_or(AccessDenied::RoleTooLow {
+        needed: FeatureRole::Editor,
+    })
 }

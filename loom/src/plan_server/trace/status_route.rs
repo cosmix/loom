@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::plan_server::files::save::{
     outcome_response, refusal_response, save_document, SaveOutcome, SaveRequest,
 };
+use crate::plan_server::hosted::access::{denied_response, Action, Target};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::paths::to_doc_rel;
 use crate::plan_server::wire::trace::{FindingKindView, FindingStatusView};
@@ -36,7 +37,16 @@ pub fn status_route(req: &ApiRequest<'_>) -> ApiResponse {
     if !is_feature_name(&body.feature) {
         return ApiResponse::error(400, "bad_request", "the feature name is invalid");
     }
-    if req.ctx.project().feature(&body.feature).is_none() {
+    if let Some(person) = req.person.as_deref() {
+        let target = Target::Feature(body.feature.clone());
+        if let Err(denied) =
+            req.ctx
+                .access()
+                .require(person, &target, Action::TriageFindings, false)
+        {
+            return denied_response(&denied);
+        }
+    } else if req.ctx.project().feature(&body.feature).is_none() {
         return ApiResponse::error(404, "not_found", "no such feature");
     }
     let status = match status_of(&body.status) {
@@ -92,4 +102,42 @@ pub(super) fn status_of(view: &FindingStatusView) -> Result<FindingStatus, &'sta
             Err("only an address session marks a finding addressed or not")
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn test_status_route_requires_triage_permission() {
+    use crate::plan_server::hosted::access::FeatureRole;
+    use crate::plan_server::tests::support::{json_body, post_as, serve_hosted_with, skip, status};
+
+    if skip("test_status_route_requires_triage_permission") {
+        return;
+    }
+    let server = serve_hosted_with("ada", &[("bo", FeatureRole::Editor)]);
+    let ledger = server.ctx.root().join(ledger_path("alpha"));
+    std::fs::create_dir_all(ledger.parent().expect("ledger directory"))
+        .expect("make ledger directory");
+    let text =
+        "# Findings\n\n## F-1 Flag\n\nAbout: section_01#one\nStatus: open\n\nRename the flag.\n";
+    std::fs::write(&ledger, text).expect("write ledger");
+    let body = serde_json::json!({
+        "feature": "alpha", "id": "F-1", "hash": "stale", "status": {"kind": "open"}
+    });
+    let post = |person| {
+        post_as(
+            &server,
+            person,
+            "/api/findings/status",
+            "application/json",
+            &body.to_string(),
+        )
+    };
+    let viewer = post("carol");
+    let editor = post("bo");
+    server.stop().expect("stop hosted planner");
+    assert_eq!(status(&viewer), 403, "{viewer}");
+    assert_eq!(json_body(&viewer)["error"], "forbidden_role");
+    assert!(!viewer.contains("Rename the flag."));
+    assert_eq!(status(&editor), 409, "{editor}");
+    assert!(editor.contains("Rename the flag."));
 }

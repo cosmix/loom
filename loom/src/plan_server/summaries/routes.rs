@@ -8,12 +8,18 @@ use serde::Deserialize;
 use super::rebuilds::{Rebuilds, ReleaseRefused};
 use super::scheduler::{AnswerRefused, AnswerRight};
 use super::AUTO_KEY;
-use crate::plan_server::hosted::access::RouteAccess;
+use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::frames::filter_for;
+use crate::plan_server::hosted::access::{
+    denied_response, AccessDenied, Action, RouteAccess, Target,
+};
 use crate::plan_server::lifecycle::{line, safe};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
+use crate::plan_server::wire::message::PlanMessage;
+use crate::planning::kinds::vision_path;
 use crate::planning::summary::cost::Trigger;
-use crate::planning::summary::store::{expected_ids, validate_id};
+use crate::planning::summary::store::{expected_ids, source_of, validate_id};
 use crate::user_config::{self, ConfigScope, ConfigValue};
 
 const PROJECT_CONFIG: &str = ".loom/work/config.toml";
@@ -95,8 +101,13 @@ fn state(req: &ApiRequest<'_>) -> Result<Arc<Rebuilds>, ApiResponse> {
 
 fn writable(req: &ApiRequest<'_>) -> Result<(Arc<Rebuilds>, AnswerRight), ApiResponse> {
     let rebuilds = state(req)?;
-    if let Some(reason) = rebuilds.panel().read_only {
-        return Err(ApiResponse::error(409, "read_only", &safe(&reason)));
+    let right = write_right(req, rebuilds.panel().read_only.as_deref())?;
+    Ok((rebuilds, right))
+}
+
+fn write_right(req: &ApiRequest<'_>, read_only: Option<&str>) -> Result<AnswerRight, ApiResponse> {
+    if let Some(reason) = read_only {
+        return Err(ApiResponse::error(409, "read_only", &safe(reason)));
     }
     // In solo, use the lease's current right without taking authoring.
     let right = if req.ctx.acts_as_holder(req.browser) {
@@ -113,7 +124,7 @@ fn writable(req: &ApiRequest<'_>) -> Result<(Arc<Rebuilds>, AnswerRight), ApiRes
             "another browser holds authoring",
         ));
     }
-    Ok((rebuilds, right))
+    Ok(right)
 }
 
 /// The body's ids, at most 64, each a well-formed summary id.
@@ -137,7 +148,7 @@ fn well_formed_ids(req: &ApiRequest<'_>) -> Result<Vec<String>, ApiResponse> {
 }
 
 /// [`well_formed_ids`], each also an expected summary id.
-fn ids(req: &ApiRequest<'_>) -> Result<Vec<String>, ApiResponse> {
+fn expected_request_ids(req: &ApiRequest<'_>) -> Result<Vec<String>, ApiResponse> {
     let ids = well_formed_ids(req)?;
     let expected = expected_ids(&req.ctx.project());
     if let Some(id) = ids.iter().find(|id| !expected.contains(id)) {
@@ -150,24 +161,73 @@ fn ids(req: &ApiRequest<'_>) -> Result<Vec<String>, ApiResponse> {
     Ok(ids)
 }
 
+fn target_of(ctx: &PlanContext, id: &str) -> Option<Target> {
+    let project = ctx.project();
+    if let Some(feature) = id
+        .strip_prefix("overview/")
+        .and_then(|id| id.strip_suffix("/product"))
+    {
+        project.tree.get(&vision_path(feature))?;
+        return Some(Target::Feature(feature.to_owned()));
+    }
+    source_of(&project, id).as_deref().map(Target::of_doc)
+}
+
+fn require_edits(req: &ApiRequest<'_>, ids: &[String]) -> Result<(), ApiResponse> {
+    let Some(person) = req.person.as_deref() else {
+        return Ok(());
+    };
+    let access = req.ctx.access();
+    for id in ids {
+        let target =
+            target_of(req.ctx, id).ok_or_else(|| denied_response(&AccessDenied::NotFound))?;
+        access
+            .require(person, &target, Action::EditDocuments, false)
+            .map_err(|denied| denied_response(&denied))?;
+    }
+    Ok(())
+}
+
+fn writable_ids(
+    req: &ApiRequest<'_>,
+    solo_ids: fn(&ApiRequest<'_>) -> Result<Vec<String>, ApiResponse>,
+) -> Result<(Arc<Rebuilds>, Vec<String>), ApiResponse> {
+    if req.person.is_some() {
+        let ids = well_formed_ids(req)?;
+        require_edits(req, &ids)?;
+        Ok((writable(req)?.0, ids))
+    } else {
+        Ok((writable(req)?.0, solo_ids(req)?))
+    }
+}
+
+fn panel_response(req: &ApiRequest<'_>, rebuilds: &Rebuilds, status: u16) -> ApiResponse {
+    let panel = rebuilds.panel();
+    let Some(person) = req.person.as_deref() else {
+        return ApiResponse::json(status, &panel);
+    };
+    let visible = req.ctx.access().visible(person);
+    let message = PlanMessage::SummaryPanel(Box::new(panel));
+    match filter_for(req.ctx, &visible, person, &message) {
+        Some(PlanMessage::SummaryPanel(panel)) => ApiResponse::json(status, &panel),
+        _ => ApiResponse::error(500, "internal", "summary panel is unavailable"),
+    }
+}
+
 fn panel(req: &ApiRequest<'_>) -> ApiResponse {
     match state(req) {
-        Ok(rebuilds) => ApiResponse::json(200, &rebuilds.panel()),
+        Ok(rebuilds) => panel_response(req, &rebuilds, 200),
         Err(response) => response,
     }
 }
 
 fn rebuild(req: &ApiRequest<'_>) -> ApiResponse {
-    let (rebuilds, _) = match writable(req) {
+    let (rebuilds, ids) = match writable_ids(req, expected_request_ids) {
         Ok(allowed) => allowed,
         Err(response) => return response,
     };
-    let ids = match ids(req) {
-        Ok(ids) => ids,
-        Err(response) => return response,
-    };
     rebuilds.enqueue(ids, Trigger::Button);
-    ApiResponse::json(202, &rebuilds.panel())
+    panel_response(req, &rebuilds, 202)
 }
 
 fn auto(req: &ApiRequest<'_>) -> ApiResponse {
@@ -211,18 +271,13 @@ fn save_auto(root: &Path, enabled: bool) -> anyhow::Result<()> {
 }
 
 fn release(req: &ApiRequest<'_>) -> ApiResponse {
-    let (rebuilds, _) = match writable(req) {
+    // Solo may also release claims on summaries whose documents have been removed.
+    let (rebuilds, ids) = match writable_ids(req, well_formed_ids) {
         Ok(allowed) => allowed,
         Err(response) => return response,
     };
-    // Whether an id is a terminal claim is the facade's call, not the expected set's: a claim
-    // on a summary whose document was removed stays in the panel and must be releasable.
-    let ids = match well_formed_ids(req) {
-        Ok(ids) => ids,
-        Err(response) => return response,
-    };
     match rebuilds.release_terminal_claims(&ids) {
-        Ok(()) => ApiResponse::json(200, &rebuilds.panel()),
+        Ok(()) => panel_response(req, &rebuilds, 200),
         Err(ReleaseRefused::NotTerminal(id)) => ApiResponse::error(
             409,
             "not_terminal",
@@ -240,21 +295,68 @@ fn release(req: &ApiRequest<'_>) -> ApiResponse {
 }
 
 fn answer(req: &ApiRequest<'_>) -> ApiResponse {
-    let (rebuilds, right) = match writable(req) {
+    let (rebuilds, right, body) = match answer_request(req) {
         Ok(allowed) => allowed,
         Err(response) => return response,
     };
-    let body: Answer = match req.json() {
-        Ok(body) => body,
-        Err(response) => return response,
-    };
     match rebuilds.answer(&body.question, body.rebuild, right) {
-        Ok(()) => ApiResponse::json(200, &rebuilds.panel()),
+        Ok(()) => panel_response(req, &rebuilds, 200),
         Err(AnswerRefused::NotAllowed) => {
             ApiResponse::error(403, "not_allowed", "another browser holds authoring")
         }
-        Err(AnswerRefused::NoSuchQuestion) => {
-            ApiResponse::error(404, "no_such_question", "no such question is open")
-        }
+        Err(AnswerRefused::NoSuchQuestion) => no_such_question(),
+    }
+}
+
+fn answer_request(
+    req: &ApiRequest<'_>,
+) -> Result<(Arc<Rebuilds>, AnswerRight, Answer), ApiResponse> {
+    let rebuilds = state(req)?;
+    let panel = rebuilds.panel();
+    if req.person.is_some() {
+        let body: Answer = req.json()?;
+        let question = panel
+            .question
+            .as_ref()
+            .filter(|question| question.id == body.question)
+            .ok_or_else(no_such_question)?;
+        require_edits(req, &question.ids)?;
+        let right = write_right(req, panel.read_only.as_deref())?;
+        return Ok((rebuilds, right, body));
+    }
+    let right = write_right(req, panel.read_only.as_deref())?;
+    Ok((rebuilds, right, req.json()?))
+}
+
+fn no_such_question() -> ApiResponse {
+    ApiResponse::error(404, "no_such_question", "no such question is open")
+}
+
+#[cfg(test)]
+#[test]
+fn test_summary_writes_require_permission_for_every_id() {
+    use crate::plan_server::hosted::access::FeatureRole;
+    use crate::plan_server::tests::support::{json_body, post_as, serve_hosted_with, skip, status};
+
+    if skip("test_summary_writes_require_permission_for_every_id") {
+        return;
+    }
+    let server = serve_hosted_with("ada", &[("bo", FeatureRole::Editor)]);
+    let lower = serde_json::json!({"feature": "beta", "who": "bo", "role": "viewer"});
+    let post = |path, body: &serde_json::Value, person| {
+        post_as(&server, person, path, "application/json", &body.to_string())
+    };
+    let lowered = post("/api/roles/set", &lower, "ada");
+    let mixed = serde_json::json!({"ids": ["overview/alpha/product", "overview/beta/product"]});
+    let unknown = serde_json::json!({"ids": ["overview/unknown/product"]});
+    let responses = ["/api/summaries/rebuild", "/api/summaries/release"]
+        .map(|path| (path, post(path, &mixed, "bo"), post(path, &unknown, "ada")));
+    server.stop().expect("stop hosted planner");
+    assert_eq!(status(&lowered), 200, "{lowered}");
+    for (path, denied, absent) in responses {
+        assert_eq!(status(&denied), 403, "{path}: {denied}");
+        assert_eq!(json_body(&denied)["error"], "forbidden_role");
+        assert_eq!(status(&absent), 404, "{path}: {absent}");
+        assert_eq!(json_body(&absent)["error"], "not_found");
     }
 }
