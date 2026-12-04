@@ -1,7 +1,6 @@
 //! The first signal drains components in ordered steps. The second aborts them.
 
 mod steps;
-pub use steps::ShutdownStep;
 
 use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -17,6 +16,34 @@ type Report = Arc<dyn Fn(&str) + Send + Sync>;
 fn report_line(report: &Report, line: &str) {
     if catch_unwind(AssertUnwindSafe(|| report(line))).is_err() {
         tracing::warn!("the shutdown reporter panicked");
+    }
+}
+
+/// Steps drain in declaration order, with hooks within each step draining concurrently.
+/// If a step exceeds its budget, the sequencer abandons its outstanding drains.
+/// `FinishTurns` has no budget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShutdownStep {
+    Announce,
+    RefuseNew,
+    WritePendingText,
+    FinishTurns,
+}
+
+impl ShutdownStep {
+    const ORDER: [Self; 4] = [
+        Self::Announce,
+        Self::RefuseNew,
+        Self::WritePendingText,
+        Self::FinishTurns,
+    ];
+
+    pub fn budget(self) -> Option<Duration> {
+        match self {
+            Self::Announce | Self::RefuseNew => Some(Duration::from_secs(2)),
+            Self::WritePendingText => Some(Duration::from_secs(8)),
+            Self::FinishTurns => None,
+        }
     }
 }
 

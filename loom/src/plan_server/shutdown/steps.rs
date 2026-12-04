@@ -3,34 +3,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{
-    report_line, spawn_drain, spawn_thread, DrainWait, Inner, Report, Shutdown, ShutdownHook, Slot,
-    Spawn,
+    report_line, spawn_drain, spawn_thread, DrainWait, Inner, Report, Shutdown, ShutdownHook,
+    ShutdownStep, Slot, Spawn,
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShutdownStep {
-    Announce,
-    RefuseNew,
-    WritePendingText,
-    FinishTurns,
-}
-
-impl ShutdownStep {
-    pub(super) const ORDER: [Self; 4] = [
-        Self::Announce,
-        Self::RefuseNew,
-        Self::WritePendingText,
-        Self::FinishTurns,
-    ];
-
-    pub fn budget(self) -> Option<Duration> {
-        match self {
-            Self::Announce | Self::RefuseNew => Some(Duration::from_secs(2)),
-            Self::WritePendingText => Some(Duration::from_secs(8)),
-            Self::FinishTurns => None,
-        }
-    }
-}
 
 impl Shutdown {
     /// Queue the hook until its step opens. Registrations for an open or finished
