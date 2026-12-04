@@ -1,6 +1,6 @@
 # 09 — Hosted operation
 
-Settled: 3e953db635c7 stub da362ff74081
+Settled: a4d145b8cf6d stub da362ff74081
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
