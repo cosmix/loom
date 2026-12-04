@@ -24,6 +24,7 @@ mod launch;
 pub mod lifecycle;
 mod loading;
 pub mod lock;
+pub mod operation;
 pub mod prereq;
 pub mod presence;
 pub mod pressure;
@@ -81,10 +82,8 @@ use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 
@@ -95,6 +94,8 @@ use context::{display_addrs, PlanContext};
 use launch::{start_owned, Launch};
 use loading::{LoadState, LOAD_WAIT};
 use lock::Acquired;
+pub use operation::stop::begin_shutdown;
+use operation::stop::{install_stop_handler, serve_until_stopped};
 use prereq::ReadOnly;
 use routes::RouteSpec;
 use wire::message::PlanMessage;
@@ -210,6 +211,7 @@ pub fn run(args: &PlanServeArgs) -> Result<()> {
     }
     let cwd = std::env::current_dir().context("cannot read the current directory")?;
     let root = root::resolve_project(&cwd)?;
+    web_fetch::read_configured(&root)?;
     crate::user_config::load_strict(
         &root,
         crate::user_config::keys::spec("plan.summaries_auto")?,
@@ -296,55 +298,6 @@ fn announce(server: &RunningServer, root: &Path, no_open: bool) {
     if let (OpenDecision::Open, Some(url)) = (browser::decide(&env, no_open), bind.urls.first()) {
         browser::open(url);
     }
-}
-
-/// Install the Ctrl-C handler and return the channel the first signal's drains arrive on. A
-/// second signal exits at once.
-///
-/// It runs before the URL exists because whoever reads the URL may signal at once, and without
-/// the handler that signal kills the server with no drain. A signal that arrives while the
-/// startup lines print only queues its drains on the channel, which [`serve_until_stopped`]
-/// reads once it starts.
-fn install_stop_handler(server: &RunningServer) -> Result<mpsc::Receiver<JoinHandle<()>>> {
-    let (drains_tx, drains_rx) = mpsc::channel();
-    let ctx = Arc::clone(&server.ctx);
-    let on_first = move || {
-        let _ = drains_tx.send(begin_shutdown(&ctx));
-    };
-    shutdown::install_signal_handler(
-        server.ctx.shutdown_handle(),
-        Box::new(on_first),
-        std::process::exit,
-    )
-    .context("failed to install the Ctrl-C handler")?;
-    Ok(drains_rx)
-}
-
-/// Block until the first stop signal's drains finish (then return the stop result), or until the
-/// accept loop ends by itself (then return its result).
-fn serve_until_stopped(
-    server: RunningServer,
-    drains_rx: mpsc::Receiver<JoinHandle<()>>,
-) -> Result<()> {
-    loop {
-        match drains_rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(drains) => return server.stop_when_drained(drains),
-            Err(RecvTimeoutError::Timeout) if server.is_serving() => {}
-            Err(_) => return server.stop(),
-        }
-    }
-}
-
-/// The first stop signal: tell every tab, then drain every registered shutdown hook while the
-/// accept loop, every WebSocket and every route stay up. The handle joins when the last drain
-/// returns.
-pub fn begin_shutdown(ctx: &PlanContext) -> JoinHandle<()> {
-    lifecycle::line("stopping; press Ctrl-C again to exit at once");
-    // Begin first: it sets the stopping flag, so a request racing the broadcast already sees
-    // the server as stopping.
-    let drains = ctx.shutdown().begin(lifecycle::line);
-    ctx.hub().broadcast(&PlanMessage::ServerStopping);
-    drains
 }
 
 /// This machine's host name, for the SSH tunnel hint; `localhost` when it cannot be read.

@@ -179,6 +179,8 @@ fn start(
     inputs: Vec<AttachmentInput>,
     owner: ChatOwner,
 ) -> Outcome {
+    // A restarting hosted planner says so whatever the frame holds.
+    ctx.refuse_if_stopping().map_err(str::to_owned)?;
     let typed = text.as_deref().is_some_and(|text| !text.trim().is_empty()) || !inputs.is_empty();
     if offer.is_none() && !typed {
         return Err(NO_MESSAGE.to_owned());

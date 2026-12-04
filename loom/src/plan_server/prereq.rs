@@ -1,7 +1,10 @@
 //! Detect prerequisites that make the planning server read-only.
 
 use crate::claude::auth::{stage_auth_status, AuthProbe};
-use crate::plan_server::wire::server::{MissingPrereq, PrereqKind};
+
+use super::hosted::oplog::{self, OpEvent};
+use super::lifecycle;
+use super::wire::server::{MissingPrereq, PrereqKind};
 
 #[derive(Clone, Debug)]
 pub struct ReadOnly {
@@ -31,6 +34,26 @@ impl ReadOnly {
     pub fn problems(&self) -> &[MissingPrereq] {
         &self.problems
     }
+}
+
+pub fn emit_hosted_warnings(problems: &[MissingPrereq]) {
+    for event in hosted_warnings(problems) {
+        oplog::emit(&event);
+    }
+}
+
+pub(super) fn hosted_warnings(problems: &[MissingPrereq]) -> Vec<OpEvent> {
+    problems
+        .iter()
+        .map(|problem| {
+            // Bound each field separately so a long diagnostic cannot cut off the fix.
+            let message = lifecycle::safe(&problem.message);
+            let fix = lifecycle::safe(&problem.fix);
+            OpEvent::Warning {
+                message: format!("{}. {fix}", message.trim_end_matches('.')),
+            }
+        })
+        .collect()
 }
 
 /// The sandbox prerequisite problem `probe` finds; none when the sandbox is off.

@@ -7,7 +7,7 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use super::shutdown::{Shutdown, ShutdownHook, SignalHandler};
+use super::shutdown::{Shutdown, ShutdownHook, ShutdownStep, SignalHandler};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -205,4 +205,167 @@ fn second_signal_aborts_then_exits_130() {
     assert_eq!(EXIT_CODE.load(Ordering::SeqCst), 130);
     assert_eq!(aborts.load(Ordering::SeqCst), 1);
     assert_eq!(firsts.load(Ordering::SeqCst), 1);
+}
+
+fn joined_at(handle: JoinHandle<()>) -> Receiver<Instant> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        handle.join().unwrap();
+        let _ = tx.send(Instant::now());
+    });
+    rx
+}
+
+fn blocking_hook(name: &'static str) -> (ShutdownHook, Receiver<()>, mpsc::Sender<()>) {
+    let (started, running) = mpsc::channel();
+    let (release, wait) = mpsc::channel();
+    let hook = hook(name, move || {
+        started.send(()).unwrap();
+        let _ = wait.recv();
+    });
+    (hook, running, release)
+}
+
+#[test]
+fn test_steps_run_in_order_and_join_after_finish_turns() {
+    use ShutdownStep::*;
+    let shutdown = Shutdown::new();
+    let (tx, rx) = mpsc::channel();
+    for step in [FinishTurns, WritePendingText, RefuseNew, Announce] {
+        let tx = tx.clone();
+        shutdown.register_step(
+            step,
+            hook("timed", move || {
+                let start = Instant::now();
+                if step == Announce {
+                    thread::sleep(Duration::from_millis(50));
+                }
+                tx.send((step, start, Instant::now())).unwrap();
+            }),
+        );
+    }
+    let joined = joined_at(shutdown.begin(|_| {}));
+    let mut previous_end = None;
+    for step in [Announce, RefuseNew, WritePendingText, FinishTurns] {
+        let (actual, start, end) = rx.recv_timeout(WAIT).unwrap();
+        assert_eq!(actual, step);
+        if let Some(previous_end) = previous_end {
+            assert!(start >= previous_end);
+        }
+        previous_end = Some(end);
+    }
+    assert!(joined.recv_timeout(WAIT).unwrap() >= previous_end.unwrap());
+}
+
+#[test]
+fn test_late_announce_starts_during_finish_and_delays_join() {
+    let shutdown = Shutdown::new();
+    let (finish, running, release_finish) = blocking_hook("finish");
+    shutdown.register(finish);
+    let log = Log::default();
+    let joined = joined_at(shutdown.begin(recording(&log)));
+    running.recv_timeout(WAIT).unwrap();
+    let (late, running, release_late) = blocking_hook("late announce");
+    shutdown.register_step(ShutdownStep::Announce, late);
+    running.recv_timeout(WAIT).unwrap();
+    release_finish.send(()).unwrap();
+    wait_until("finish to end", || {
+        lines(&log).contains(&"finished: finish".to_owned())
+    });
+    assert_eq!(
+        joined.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    release_late.send(()).unwrap();
+    joined.recv_timeout(WAIT).unwrap();
+}
+
+#[test]
+fn test_registration_during_announce_joins_its_named_step() {
+    let shutdown = Shutdown::new();
+    let (announce, running, release) = blocking_hook("announce");
+    shutdown.register_step(ShutdownStep::Announce, announce);
+    let handle = shutdown.begin(|_| {});
+    running.recv_timeout(WAIT).unwrap();
+    let (pending, pending_running, pending_release) = blocking_hook("pending text");
+    shutdown.register_step(ShutdownStep::WritePendingText, pending);
+    let (also_announce, also_running, also_release) = blocking_hook("second announce");
+    shutdown.register_step(ShutdownStep::Announce, also_announce);
+    also_running.recv_timeout(WAIT).unwrap();
+    release.send(()).unwrap();
+    assert_eq!(
+        pending_running.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    also_release.send(()).unwrap();
+    pending_running.recv_timeout(WAIT).unwrap();
+    pending_release.send(()).unwrap();
+    assert!(joins_within(handle, WAIT));
+}
+
+#[test]
+fn test_budget_abandons_a_blocked_hook_and_retains_its_abort() {
+    let budget = Duration::from_millis(50);
+    let shutdown = Shutdown::with_budgets([Some(budget), None, None, None]);
+    let (mut blocked, running, release) = blocking_hook("blocked");
+    let (aborted, abort_rx) = mpsc::channel();
+    blocked.abort = Box::new(move || {
+        aborted.send(()).unwrap();
+        release.send(()).unwrap();
+    });
+    shutdown.register_step(ShutdownStep::Announce, blocked);
+    let (next, next_rx) = mpsc::channel();
+    shutdown.register_step(
+        ShutdownStep::RefuseNew,
+        hook("next", move || {
+            next.send(Instant::now()).unwrap();
+        }),
+    );
+    let log = Log::default();
+    let start = Instant::now();
+    let handle = shutdown.begin(recording(&log));
+    running.recv_timeout(WAIT).unwrap();
+    assert!(next_rx.recv_timeout(WAIT).unwrap() >= start + budget);
+    assert!(joins_within(handle, WAIT));
+    shutdown.abort_all();
+    abort_rx.recv_timeout(WAIT).unwrap();
+    wait_until("abandoned hook to exit", || {
+        lines(&log).contains(&"finished: blocked".to_owned())
+    });
+    let abandoned: Vec<_> = lines(&log)
+        .into_iter()
+        .filter(|line| line.starts_with("abandoned: "))
+        .collect();
+    assert_eq!(abandoned, ["abandoned: blocked (Announce)"]);
+}
+
+#[test]
+fn test_abort_removes_queued_drains_and_aborts_later_registrations() {
+    let shutdown = Shutdown::new();
+    let (mut announce, running, release) = blocking_hook("announce");
+    announce.abort = Box::new(move || release.send(()).unwrap());
+    shutdown.register_step(ShutdownStep::Announce, announce);
+    let (drained, drains) = mpsc::channel();
+    let (aborted, aborts) = mpsc::channel();
+    let queued = |name| {
+        let (drained, aborted) = (drained.clone(), aborted.clone());
+        ShutdownHook {
+            name,
+            drain: Box::new(move || drained.send(name).unwrap()),
+            abort: Box::new(move || aborted.send(name).unwrap()),
+        }
+    };
+    shutdown.register_step(ShutdownStep::WritePendingText, queued("pending text"));
+    shutdown.register(queued("finish"));
+    let handle = shutdown.begin(|_| {});
+    running.recv_timeout(WAIT).unwrap();
+    shutdown.abort_all();
+    shutdown.register(queued("late"));
+    shutdown.abort_all();
+    assert!(joins_within(handle, WAIT));
+    assert_eq!(
+        aborts.try_iter().collect::<Vec<_>>(),
+        ["pending text", "finish", "late"]
+    );
+    assert!(drains.try_iter().next().is_none());
 }

@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Context, Result};
 
 use super::context::PlanContext;
+use super::hosted::oplog::{self, OpEvent};
 use super::launch::spawn_workers;
 use super::prereq::ReadOnly;
 use super::watch;
@@ -152,6 +153,9 @@ fn load_and_install(ctx: &Arc<PlanContext>, load: Load, registration: &Registrat
     (load.install)(ctx);
     spawn_workers(ctx, watcher, &load.stop, registration)?;
     ctx.loading().finish(LoadState::Ready);
+    if ctx.is_hosted() && !ctx.is_stopping() {
+        oplog::emit(&OpEvent::Ready);
+    }
     Ok(())
 }
 

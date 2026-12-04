@@ -16,7 +16,7 @@ use super::support::{
     WAIT,
 };
 use crate::plan_server::launch::Mode;
-use crate::plan_server::loading::Install;
+use crate::plan_server::loading::{Install, LoadState};
 use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::{routes, start_owned, Launch, RunningServer};
 use crate::planning::runtime::server_runtime_paths;
@@ -151,6 +151,23 @@ fn stopping_during_the_load_answers_held_requests_and_still_stops() {
     assert_eq!(json_body(&answer)["error"], "stopping", "{answer}");
     release.send(()).expect("the install waits");
     server.stop().expect("stop");
+}
+
+#[test]
+fn test_solo_load_reaches_ready_when_install_marks_stopping() {
+    if skip("test_solo_load_reaches_ready_when_install_marks_stopping") {
+        return;
+    }
+    let project = project();
+    let install: Install = Box::new(|ctx| {
+        routes::install_all(ctx);
+        ctx.shutdown().mark_stopping();
+    });
+    let Blocked { server, release } = start_blocked(&project, install);
+    release.send(()).expect("the install waits");
+    let state = server.ctx.loading().wait(WAIT, || false);
+    server.stop().expect("stop");
+    assert_eq!(state, LoadState::Ready);
 }
 
 #[test]

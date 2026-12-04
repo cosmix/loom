@@ -17,6 +17,9 @@ pub(super) fn allow_session(ctx: &PlanContext, conn: &ConnCtx, request_id: &str)
 /// `"Always allow <host>"`: the host the server reads from the card's URL goes on the allowlist,
 /// then every open fetch card the rules now cover is answered, this one included.
 pub(super) fn allow_host(ctx: &PlanContext, conn: &ConnCtx, request_id: &str) -> Outcome {
+    if ctx.is_hosted() {
+        return Err("Set by your operator.".to_owned());
+    }
     let settings = settings(ctx);
     on_chat(ctx, conn, CLOSING, |bridge, id| {
         // A card answered between this read and `answer_fetches` is still answered by the
