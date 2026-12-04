@@ -69,7 +69,8 @@ export function SettingsDialog({
           <SlidersHorizontalIcon aria-hidden="true" />
           <DialogTitle className="ps-title">Settings</DialogTitle>
           <DialogDescription className="sr-only">
-            Saved in this browser; web fetches are saved for this project
+            Personal settings are saved in this browser. Web fetch settings are saved in loom's
+            configuration.
           </DialogDescription>
         </DialogHeader>
         <div className="ps-shell">

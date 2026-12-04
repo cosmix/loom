@@ -7,10 +7,13 @@ import hello from "@/plan/api/fixtures/hello.json";
 import { pressureDialogAtom } from "@/plan/offers/actions-pressure";
 import { runDialogAtom } from "@/plan/offers/actions-run";
 import optionsFixture from "@/plan/api/fixtures/pressure-options.json";
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import { pressureOptionsSchema } from "@/plan/api/schema-pressure";
 import {
   installPressureSubscription,
   pressureOptionsAtom,
+  refreshPressureOptions,
 } from "@/plan/chat/pressure/use-pressure";
 import { authoringAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { PressureTestAction, PressureTestDetail, StartRunButton } from "./plan-run-actions";
@@ -57,6 +60,26 @@ function holdAuthoring(store: ReturnType<typeof createStore>) {
 function optionsWith(overrides: Record<string, unknown>) {
   return pressureOptionsSchema.parse({ ...optionsFixture, config_block: null, ...overrides });
 }
+
+it("hides the execution controls and skips pressure options when hosted", async () => {
+  const store = createStore();
+  holdAuthoring(store);
+  store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
+  store.set(pressureOptionsAtom, { ok: true, value: optionsWith({ config_block: blocked }) });
+  const fetchSpy = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetchSpy);
+
+  const { container } = render(
+    <Provider store={store}>
+      <PressureRow />
+      <StartRunButton path={path} />
+    </Provider>,
+  );
+  await refreshPressureOptions(store);
+
+  expect(container.innerHTML).toBe("");
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
 
 it("opens a menu from the state button, whose choice starts the test", async () => {
   const store = createStore();

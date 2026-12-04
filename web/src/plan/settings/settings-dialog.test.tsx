@@ -3,8 +3,12 @@ import { createStore, Provider } from "jotai";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
+import hostedServer from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
+import { serverInfoAtom } from "@/plan/state/atoms";
+import { readingFaceAtom } from "./preferences";
 import { SettingsDialog } from "./settings-dialog";
-import { renderSettings, useSettingsTestLifecycle } from "./settings-dialog-kit";
+import { openPane, renderSettings, useSettingsTestLifecycle } from "./settings-dialog-kit";
 
 function SettingsLauncher() {
   const [open, setOpen] = useState(false);
@@ -25,7 +29,8 @@ describe("planner settings sections", () => {
     renderSettings();
 
     const dialog = screen.getByRole("dialog", { name: "Settings" });
-    const description = "Saved in this browser; web fetches are saved for this project";
+    const description =
+      "Personal settings are saved in this browser. Web fetch settings are saved in loom's configuration.";
     expect(within(dialog).getByText(description).className).toContain("sr-only");
     const tabs = within(screen.getByRole("tablist", { name: "Settings sections" })).getAllByRole(
       "tab",
@@ -47,6 +52,21 @@ describe("planner settings sections", () => {
     expect(within(dialog).getByRole("heading", { name: "Appearance", level: 2 })).toBeTruthy();
     expect(within(dialog).getByRole("heading", { name: "Theme", level: 3 })).toBeTruthy();
     expect(within(dialog).getByText("Remembered in this browser")).toBeTruthy();
+  });
+
+  it("test_personal_settings_stay_editable_when_hosted", () => {
+    const store = createStore();
+    store.set(serverInfoAtom, serverInfoSchema.parse(hostedServer));
+    store.set(readingFaceAtom, "source-serif");
+    renderSettings(store);
+
+    const theme = screen.getByRole("button", { name: "Midnight theme" });
+    fireEvent.click(theme);
+    expect(theme.getAttribute("aria-pressed")).toBe("true");
+
+    openPane("Reading");
+    fireEvent.click(screen.getByRole("radio", { name: "Literata" }));
+    expect(store.get(readingFaceAtom)).toBe("literata");
   });
 
   it("shows one pane at a time, in the tab panel named by its tab", () => {

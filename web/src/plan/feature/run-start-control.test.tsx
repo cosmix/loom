@@ -1,11 +1,14 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { atlas, offer, planRow, renderPage, runState } from "@/plan/feature/pages-kit";
 import type { ReactNode } from "react";
 
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import { MetaplanPage } from "@/plan/feature/document-page";
 import { runDialogAtom } from "@/plan/offers/actions-run";
+import { serverInfoAtom } from "@/plan/state/atoms";
 
 // Keep the page's above slot while leaving the summary renderer out of these panel tests.
 vi.mock("@/plan/concept/concept-route", () => ({
@@ -37,6 +40,19 @@ const only = () => {
 const held = atlas({ plan_rows: [planRow("one", "running"), planRow("two", "written")] });
 const resume = (patch: Record<string, unknown> = {}) =>
   runState({ workspace: "stopped", active_plan: ONE, offer: "resume", preselected: ONE, ...patch });
+
+it("removes the resume control when a hosted snapshot replaces the solo snapshot", () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(() => new Promise(() => {})),
+  );
+  const { store } = renderPage(<MetaplanPage />, PATH, held, { holder: "me", run: resume() });
+  expect(only()).toBeTruthy();
+
+  act(() => store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture)));
+  expect(screen.queryByRole("button", { name: "Start a run" })).toBeNull();
+  expect(screen.queryByText("The run of one is stopped.")).toBeNull();
+});
 
 it("resumes a stopped run of this feature on its own plan, not on another written plan", () => {
   const { store } = renderPage(<MetaplanPage />, PATH, held, { holder: "me", run: resume() });

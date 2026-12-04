@@ -2,8 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createStore, Provider } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 
+import hostedServer from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import type { FetchPolicy } from "@/plan/api/schema-web-fetch";
-import { authoringAtom, youAtom } from "@/plan/state/atoms";
+import { authoringAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { WebFetchPane } from "./web-fetch-section";
 
 afterEach(() => {
@@ -47,8 +49,9 @@ function stubServer(saved: Saved) {
   return posts;
 }
 
-function renderGroup(holder = true) {
+function renderGroup(holder = true, hosted = false) {
   const store = createStore();
+  if (hosted) store.set(serverInfoAtom, serverInfoSchema.parse(hostedServer));
   store.set(youAtom, { public_id: holder ? "holder" : "reader", name: "You" });
   store.set(authoringAtom, {
     holder: { public_id: "holder", name: "Dana", away_since: null, frees_at: null },
@@ -67,6 +70,7 @@ it("shows the four modes with the saved one chosen", async () => {
   renderGroup();
 
   expect(screen.getByRole("heading", { name: "Web fetches" })).toBeTruthy();
+  expect(screen.getByText("Saved in loom's configuration")).toBeTruthy();
   const group = await screen.findByRole("radiogroup", {
     name: "When a session fetches a web page",
   });
@@ -76,6 +80,23 @@ it("shows the four modes with the saved one chosen", async () => {
   expect(names).toEqual(["ask", "listed", "always", "never"]);
   expect(radio("Always allow").checked).toBe(true);
   expect(radio("Never").getAttribute("aria-describedby")).toBeTruthy();
+});
+
+it.each([
+  ["listed", "Allow listed domains"],
+  ["never", "Never"],
+] as const)("test_fetch_policy_is_read_only_when_hosted (%s)", async (mode, title) => {
+  const posts = stubServer({ mode, domains: ["docs.rs"] });
+  renderGroup(true, true);
+
+  expect(await screen.findByRole("heading", { name: "Set by your operator" })).toBeTruthy();
+  expect(screen.getByText(title)).toBeTruthy();
+  const list = screen.getByRole("list", { name: "Listed domains" });
+  expect(within(list).getByText("docs.rs")).toBeTruthy();
+  expect(screen.queryAllByRole("radio")).toEqual([]);
+  expect(screen.queryAllByRole("textbox")).toEqual([]);
+  expect(screen.queryAllByRole("button")).toEqual([]);
+  expect(posts).toEqual([]);
 });
 
 it("the holder picks a mode and edits the list, each change saved on the server", async () => {

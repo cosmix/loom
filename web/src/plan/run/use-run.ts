@@ -13,7 +13,7 @@ import {
   type RunStrip as RunSummary,
   type UnmergedBranch,
 } from "@/plan/api/schema-run";
-import { planSocketAtom } from "@/plan/state/atoms";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 export const runStateAtom = atom<RunStateView | null>(null);
@@ -72,6 +72,14 @@ function nextStateRequest(store: Store): number {
 }
 
 export async function fetchRunState(store: Store): Promise<ApiResult<RunStateView>> {
+  if (store.get(serverInfoAtom)?.hosted != null) {
+    return {
+      ok: false,
+      status: 403,
+      error: "hosted",
+      message: "Not available on a hosted planner.",
+    };
+  }
   const current = nextStateRequest(store);
   const result = await apiGet("/api/run/state", runStateSchema);
   const known = store.get(runStateAtom) !== null;

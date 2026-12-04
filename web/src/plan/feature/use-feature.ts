@@ -1,8 +1,11 @@
 import { useAtomValue } from "jotai/react";
+import { useMemo } from "react";
 import { useParams } from "react-router";
 
 import type { ChecklistView } from "@/plan/api/schema";
-import { featuresAtom, projectAtom } from "@/plan/state/atoms";
+import { featuresAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
+
+import { hideExecutionOffers } from "./checklist-offers";
 
 function decodeFeature(feature: string): string {
   try {
@@ -30,10 +33,15 @@ export function useFeature(): {
   const { feature } = useParams();
   const features = useAtomValue(featuresAtom);
   const loaded = useAtomValue(projectAtom) !== null;
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
   const name = decodeFeature(feature ?? "");
   // Router params are normally decoded already; preserve names containing literal escapes.
   const checklist =
     features.find((candidate) => candidate.feature === feature) ??
     features.find((candidate) => candidate.feature === name);
-  return { name, checklist, loaded };
+  const visible = useMemo(
+    () => (hosted && checklist ? hideExecutionOffers(checklist) : checklist),
+    [hosted, checklist],
+  );
+  return { name, checklist: visible, loaded };
 }

@@ -3,7 +3,7 @@ import { useAtomValue } from "jotai";
 import { useId, type ReactElement } from "react";
 
 import type { FetchMode, FetchPolicy } from "@/plan/api/schema-web-fetch";
-import { isHolderAtom } from "@/plan/state/atoms";
+import { isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
 import { BusyText } from "@/plan/ui/busy-text";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -63,42 +63,61 @@ function ModeChoice({ policy, editable, saving, save }: PolicyProps): ReactEleme
   );
 }
 
-/**
- * Settings → Web fetches: the project's fetch policy, saved on the server. Every browser reads
- * it; only the authoring holder changes it, and the server refuses anyone else.
- */
+function HostedPolicy(props: Omit<PolicyProps, "editable">): ReactElement {
+  const { title, sub } = MODES.find(({ mode }) => mode === props.policy.mode)!;
+  return (
+    <PaneBlock title="Set by your operator">
+      <dl className="ps-row-text">
+        <dt className="ps-hint">When a session fetches a web page</dt>
+        <dd className="ps-row-title">{title}</dd>
+        <dd className="ps-row-sub">{sub}</dd>
+      </dl>
+      <div className="ps-block">
+        <AllowlistPanel {...props} editable={false} />
+      </div>
+    </PaneBlock>
+  );
+}
+
+function SoloPolicy(props: PolicyProps): ReactElement {
+  return (
+    <>
+      <PaneBlock title="When a session fetches a web page">
+        <ModeChoice {...props} />
+      </PaneBlock>
+      {props.policy.mode === "listed" && (
+        <div className="ps-block">
+          <AllowlistPanel {...props} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Every browser reads the fetch policy. Only the solo authoring holder can change it. */
 export function WebFetchPane(): ReactElement {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
   const isHolder = useAtomValue(isHolderAtom);
   const { load, error, saving, save, retry } = usePolicy();
   return (
     <SettingsPane
       title="Web fetches"
-      scope="project"
-      saving={saving}
+      scope="configuration"
+      saving={!hosted && saving}
       lede="An allowed fetch can carry what the session read to the site it names. Every fetch shows in the chat, asked or not."
     >
-      {!isHolder && (
+      {!hosted && !isHolder && (
         <p className="ps-row-reason" data-kind="info">
           <LockIcon aria-hidden="true" />
           <span>{NOT_HOLDER}</span>
         </p>
       )}
       {load.status === "ready" ? (
-        <>
-          <PaneBlock title="When a session fetches a web page">
-            <ModeChoice policy={load.policy} editable={isHolder} saving={saving} save={save} />
-          </PaneBlock>
-          {load.policy.mode === "listed" && (
-            <div className="ps-block">
-              <AllowlistPanel
-                policy={load.policy}
-                editable={isHolder}
-                saving={saving}
-                save={save}
-              />
-            </div>
-          )}
-        </>
+        hosted ? (
+          <HostedPolicy policy={load.policy} saving={saving} save={save} />
+        ) : (
+          <SoloPolicy policy={load.policy} editable={isHolder} saving={saving} save={save} />
+        )
       ) : load.status === "loading" ? (
         <p className="ps-hint ps-block">
           <BusyText>Loading web fetch settings</BusyText>
@@ -111,7 +130,7 @@ export function WebFetchPane(): ReactElement {
           </DisabledReason>
         </div>
       )}
-      {error && (
+      {!hosted && error && (
         <div className="ps-block">
           <ActionError message={error} />
         </div>

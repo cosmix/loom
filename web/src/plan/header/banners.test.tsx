@@ -119,4 +119,20 @@ describe("Banners", () => {
     );
     expect(screen.getAllByText("loom plan is stopping.")).toHaveLength(1);
   });
+
+  it.each(["socket event", "server snapshot"])("test_shows_hosted_restart_from_%s", (source) => {
+    renderBanners((store) => {
+      store.set(
+        serverInfoAtom,
+        serverInfoSchema.parse({
+          ...hostedInfoFixture,
+          read_only: [],
+          stopping: source === "server snapshot",
+        }),
+      );
+      store.set(stoppingAtom, source === "socket event");
+    });
+
+    expect(screen.getByRole("status").textContent).toBe("The planner is restarting");
+  });
 });

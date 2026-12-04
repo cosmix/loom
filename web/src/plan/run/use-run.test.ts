@@ -2,8 +2,10 @@ import { createStore } from "jotai/vanilla";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import stateFixture from "@/plan/api/fixtures/run-state.json";
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import { runStateSchema, type RunOutput, type UnmergedBranch } from "@/plan/api/schema-run";
-import { planSocketAtom } from "@/plan/state/atoms";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
@@ -73,6 +75,17 @@ describe("run output", () => {
 });
 
 describe("run requests", () => {
+  it("skips a direct state request on a hosted planner", async () => {
+    const store = createStore();
+    store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
+    const fetchSpy = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    expect(await fetchRunState(store)).toMatchObject({ ok: false, error: "hosted" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(store.get(runStateAtom)).toBeNull();
+  });
+
   it.each<{ branches: UnmergedBranch[] }>([
     { branches: [] },
     {
