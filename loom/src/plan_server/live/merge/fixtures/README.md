@@ -13,4 +13,4 @@ elsewhere. Each file contains a full Yjs v1 update for the shared text named
 | Fixture | Yjs edits | Expected text in yrs |
 | --- | --- | --- |
 | `emoji_insert.bin` | Insert `a😀b`, then insert `X` at UTF-16 index 3. | `a😀Xb` |
-| `two_clients.bin` | Start both clients at `hello world`. Client 1 inserts `big` before `world` while client 2 deletes `hello`. Then merge the edits. | `big world` |
+| `two_clients.bin` | Start both clients at `hello world`. Client 1 inserts the word `big` and a space before `world` while client 2 deletes the word `hello` and the space after it. Then merge the edits. | `big world` |
