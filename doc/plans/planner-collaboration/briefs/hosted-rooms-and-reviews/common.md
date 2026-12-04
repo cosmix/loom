@@ -76,10 +76,10 @@ that says otherwise:
 | Roles (section 02) | Every signed-in person is at least a viewer of every existing feature; nothing is stored for a viewer. Tables `role_grants (feature, person_id, role, granted_by, granted_at)` (role `commenter`, `editor` or `owner`), `group_grants (feature, group_name, role, granted_by, granted_at)` (`commenter` or `editor`), `pending_grants (feature, invitee, role, granted_by, at)`, `role_log (id, feature, actor_id, subject_kind, subject, kind, role, at, invitee)` with `subject_kind` `person` or `group`, `kind` `granted` or `role_changed`, `role` the role after the change (`viewer` when lowered), `subject` the person id once claimed (never match `invitee` against a person), `actor_id` `system` for a claim. Hook `hosted::membership::on_change(ctx, Box<dyn Fn(&PlanContext, &MembershipChange) + Send + Sync>)`, `MembershipChange { feature, subject: RoleSubject::{Person(PersonId), Group(String)}, kind: MembershipChangeKind::{Granted, RoleChanged}, role: FeatureRole, actor: Option<PersonId> }`, run once after the commit; a group's change is one event with `RoleSubject::Group` and none per person, so per-person reactions also recheck `role_of_id` on the person's next action. There is no removal, leaving, invitation or ownership-taking | `hosted/membership/` |
 | Levels | Tables `levels (person_id, level, set_by, set_at)` (`owner` or `superowner`), `level_log (id, subject, level, actor_id, at)` (`level` null when lowered to none, `actor_id` `system` for the first sign-in raise); `hosted::membership::levels::{PlannerLevel::{Owner, Superowner}, level_of(ctx, &Person), level_of_id(ctx, &PersonId), on_level_change(ctx, hook)}` with `LevelChange { person, level: Option<PlannerLevel>, actor: Option<PersonId> }`. A superowner acts as an owner of every feature without holding the role (`role_of` answers `Owner`) | `hosted/membership/levels.rs` |
 | People | `records::people::{get, get_many, suggest}`; `GET /api/people?q=` (every signed-in person, display name and email) for mention lists | `records/people.rs` |
-| Clearing a feature's records | rows of every `feature_tables` entry deleted in one transaction by `records::clear_feature`, run only when a new feature takes a missing feature's name (a feature whose directory is missing keeps its rows, hidden by the access check); then hooks from `records::on_feature_deleted(ctx, name, hook)` | `records/` |
+| Clearing a feature's records | rows of every `feature_tables` entry deleted in one transaction by `records::deletion::clear_feature`, run only when a new feature takes a missing feature's name (a feature whose directory is missing keeps its rows, hidden by the access check); then hooks from `records::on_feature_deleted(ctx, name, hook)` | `records/` |
 | Role check | `hosted::access::{FeatureRole, Action, Target, permits}`; `ctx.access().require(&person, &Target, action, own) -> Result<(), AccessDenied>`; `ctx.access().visible(&person)` (hides only missing features and other people's kickoff drafts); `ctx.access().role_of(&person, feature)` and `role_of_id(&PersonId, feature)` (`None` only for a missing feature, `Some(Viewer)` when nothing is granted, `Owner` for a superowner, group grants included); `AccessDenied::{NotFound, RoleTooLow, ReadOnlyDocument}` (`NotFound` answers "No feature here." for a missing or unknown feature or id); `RouteSpec.access: RouteAccess::{Open, Feature { action, from: TargetFrom::{Query, DocQuery, PathTail} }, Handler, SoloOnly}` | `hosted/access/` |
 | Actions this plan uses | Mapping from plan 1, never a new variant: read a chat, open, typing → `JoinChat`; post to people → `PostToPeople`; reply, mention → `StartThread`; reopen → `ResolveThread` (`own` for a commenter's own thread); accept, reject → `DecideSuggestion`; answer a review, requested or not → `Approve`; withdraw a review → `RequestReview`; unsettle, settle all → `MarkSettled`; withdraw or take back an own queued message → `AddressClaude` with `own = true` (the handler also checks authorship); reading threads, reviews and snapshots → `ReadComments`. All used: `JoinChat`, `StopTurn`, `ReadComments`, `PostToPeople`, `StartThread`, `AttachSuggestion`, `EditOwnComment`, `ResolveThread`, `Approve`, `DecideSuggestion`, `StartChat`, `AddressClaude`, `AnswerOwnPrompt`, `AnswerOrphanPrompt`, `EndChat`, `RequestReview`, `MarkSettled`, `CommitChanges`, `ReadHistory`, `SeeFeature` | plan 1 defines them all |
-| Frame scoping | `hosted::access::frames::scope_of(&PlanMessage) -> FrameScope`, an exhaustive match: every `PlanMessage` variant this plan adds gets an arm | `hosted/access/frames.rs` |
+| Frame scoping | `hosted::access::frames::scope_of(ctx, msg) -> FrameScope`, an exhaustive match: every `PlanMessage` variant this plan adds gets an arm; the chat and session arms delegate to `chat/scope.rs` (moved there by rooms-groundwork, D24) | `hosted/access/frames.rs` |
 | Push | `hosted::push::to_person(ctx, &PersonId, &PlanMessage)`, `hosted::push::to_members(ctx, feature, &PlanMessage)` | `hosted/push.rs` |
 | Stopping | `ctx.is_stopping()`; `ShutdownStep::{Announce, RefuseNew, WritePendingText, FinishTurns}`; `ctx.shutdown().register_step(step, hook)` (today's chat-bridge hook is already in `FinishTurns`); refusal text "The planner is restarting" | `operation/` |
 | Read-only planner | `ctx.read_only().is_read_only()`; in hosted mode it blocks only chat starts and addressing Claude, and shows the banner | `hosted/` |
@@ -94,24 +94,24 @@ Pinned in `doc/plans/planner-collaboration/briefs/hosted-live-collaboration/comm
 | Need | Name |
 | --- | --- |
 | Edit author | `live::author::Author::{Person(PersonId), Claude { chat, turn, asker: Option<PersonId> }, Suggestion { suggester: PersonId, accepted_by: PersonId, thread: String }, Repository}`; turn key `"{session}/{turn}"` |
-| Live documents | reached through `ctx.services().live()`, plan 2's `Slot<live::Live>` field in `Services`: `live::Live { docs: Arc<LiveDocs>, events: Arc<LiveEvents> }`; `live::docs::LiveDocs::{write_now(path, WriteReason) -> Result<WriteOutcome>, write_feature(feature, WriteReason), apply_as(path, Author, new_text) -> Result<EditBatch>, subscribe_edits(path, f) -> SubId, open_paths(feature), viewers(path)}`; `WriteReason::{BeforeTurn, BeforeSettle, BeforeCommit, ..}` |
-| Live events | `LiveEvents::subscribe(f)`, `LiveEvent::{Written, BeforeMerge, Merged, Removed { path, last_text, spans }, Moved { from, to }, TurnStarted { turn, feature }, TurnEnded { turn, chat, asker, paths }}`; plan 2 emits `TurnEnded` with `asker: None`, this plan fills it |
-| Pre-turn write | `TurnPins::before_turn(session_id)` called in `Bridge::deliver_step` before `host.deliver` (`plan_session/bridge/flow.rs`) |
+| Live documents | reached through `ctx.services().live()`, plan 2's `Slot<live::Live>` field in `Services`: `live::Live { docs: Arc<LiveDocs>, events: Arc<LiveEvents> }`; `live::docs::LiveDocs::{write_now(path, WriteReason) -> Result<WriteOutcome>, write_feature(feature, WriteReason), apply_as(path, Author, new_text) -> Result<EditBatch>, replace_as(path, Author, range, expected, replacement) -> Result<Option<EditBatch>>, subscribe_edits(f) -> SubId (every path), unsubscribe(SubId)}`; `EditBatch { path, seq, before_len, hunks }`; `WriteReason::{BeforeTurn, BeforeSettle, BeforeCommit, ..}`; `WriteOutcome::{Written { hash }, Unchanged, NotOpen, Failed { reason }}`. `Live.versions` is a `OnceLock` read at call time; `live::install` is the last line of `install_all`. `replace_as`, `seq`, `changed_since`, `latest`, `WriteOutcome` and versions of unopened documents are required sibling amendments (plan's Interfaces section) |
+| Live events | `LiveEvents::subscribe(f)`, `LiveEvent::{Written, BeforeMerge, Merged, Removed { path, last_text, spans }, Moved { from, to }, TurnStarted { turn, chat, asker, feature }, TurnEnded { turn, chat, asker, paths }}`; chat and asker come from the closure this plan installs with `TextPins::set_turn_context` (D9); nothing fills `asker` at `TurnEnded`; a disk merge into an open document emits `BeforeMerge`/`Merged`, never an `EditBatch` |
+| Pre-turn write | `TurnPins::before_turn(session_id, feature)` called in `Bridge::deliver_step` before `host.deliver` (`plan_session/bridge/flow.rs`), after the turn gate's `try_take` |
 | Claude-edit attribution | `live::disk::attribution::TurnFiles::{begin(turn_key, chat, asker), named(turn_key, path), end(turn_key), author_for(path) -> Author}`; keyed by turn key, built for one running turn; the version's people rows record the asker with role "asker" |
-| Position mapping | `live::text::position::{map_offset(old, new, offset, Bias) -> Mapped, map_range(old, new, Range) -> MappedRange::{Kept, Moved, Removed}, rematch_quote(text, quote, hint) -> Option<Range>}`; byte offsets on char boundaries |
+| Position mapping | `live::text::position::{map_range(old, new, Range) -> MappedRange::{Kept, Moved, Removed}, map_range_hunks(hunks, Range) -> MappedRange, rematch_quote(text, quote, hint) -> Option<Range>}`; byte offsets on char boundaries of LF-normalised text |
 | Versions | `live::versions::{Versions, VersionId(String), VersionKind::Settle { by, settled }}`; `Versions::{make(path, kind) -> Option<VersionId>, pin_current(path, by: Author) -> VersionId, turn_range(turn, path), text_at(path, &VersionId), latest(path) -> Result<Option<VersionId>>, compare(path, &from, Side::Current) -> Result<Comparison>}`; `VersionId` is a 40-hex commit id; every discovered document gets versions, brief-bundle files and unopened documents changed on disk included |
 | Staleness reader | `Versions::changed_since(path, &VersionId) -> Result<bool>`: true when any version of `path` (hidden-ref or branch commit) is newer than the given one (D15) |
 | History routes | `GET /api/history/compare?path=&from=&to=`, `from` a version id, `turn:<key>` or `settled`, `to` a version id or `current` |
 | Timeline web | `web/src/plan/history/timeline.tsx` (settle marks), `web/src/plan/diff/open-diff.ts` |
 | Presence colours | Rust `PresenceRegistry::colour_of(feature, &PersonId) -> Colour`; web `personColour(feature, personId): string` in `web/src/plan/live/presence-atoms.ts`; `PresenceAvatar` in `web/src/plan/live/presence-bar.tsx` |
-| Load statistics and lane | `web/scripts/live-load/client.mjs` (a protocol-level participant), `web/scripts/live-load/stats.mjs` `verdict({ samples, threshold_ms }) -> { p95, pass }`; nightly job `planner-live-load` in `.github/workflows/nightly.yml`; this plan adds `web/scripts/live-load/room-run.mjs` and one step |
+| Load statistics and lane | `web/scripts/live-load/client.mjs` (a protocol-level participant), `web/scripts/live-load/stats.mjs` `verdict({ samples, threshold_ms }) -> { p95, pass }`; nightly job `live-load` in `.github/workflows/nightly.yml` (it must install tmux for the room run); this plan adds `web/scripts/live-load/room-run.mjs` and one step |
 
 ## Module layout (created by `rooms-groundwork`)
 
 ```text
 loom/src/plan_server/collab/mod.rs          pub mod doc_key; events; rooms; comments; reviews; inbox
                                             (comments-reviews adds `pub mod commits;`)
-loom/src/plan_server/collab/doc_key.rs      stable document key (D12)
+loom/src/plan_server/collab/doc_key.rs      stable document key (D10)
 loom/src/plan_server/collab/events.rs       CollabEvents bus (D18)
 loom/src/plan_server/collab/rooms/          records.rs here; chat-rooms adds the room server
 loom/src/plan_server/collab/comments/       records.rs here; comments-reviews adds threads and anchors
@@ -130,7 +130,7 @@ only to its own submodule's `mod.rs`.
 Each submodule's `records.rs` defines `pub const SCHEMA: SchemaPart` and typed functions over
 `rusqlite::Connection` / `Transaction`; `records::schema::all_parts()` gets one line per part.
 Times are RFC 3339 UTC text; ids are UUID v4 text unless stated; every table has a `feature`
-column listed in `feature_tables`, so `records::clear_feature` removes all of it.
+column listed in `feature_tables`, so `records::deletion::clear_feature` removes all of it.
 
 ```sql
 -- rooms
@@ -230,12 +230,16 @@ Chat rooms extend `wire/chat.rs` and `web/src/plan/api/schema-chat.ts` (owner: `
 
 - `ChatCommand` variants `Send`, `Withdraw`, `Permission`, `AllowSessionFetches`, `Interrupt` and
   `End` gain `#[serde(default)] chat: Option<String>`; solo sends none and keeps today's path.
-- `ChatFrame::Snapshot` and `ChatFrame::Delta` gain `session: Option<String>` (`#[serde(default,
-  skip_serializing_if = "Option::is_none")]`, `.nullish()` in zod), the bridge session that
-  produced the frame; hosted mode always sets it and `scope_of` scopes the frame by that session
-  (plan 1's required amendment 2; R1 brief); solo sends none.
+- `ChatFrame::Snapshot(ChatSnapshot)` and `ChatFrame::Delta(ChatDelta)` stay unchanged and
+  solo-only (`ChatSnapshot.session` and `ChatDelta::Session` already serialize a `session` key).
+  Hosted mode sends a room's updates as `ChatFrame::Room(RoomFrame::Turn { chat, delta })` and a
+  non-room session's (a kickoff, a standalone plan's chat) as the new
+  `ChatFrame::Session { session_id: String, delta: ChatDelta }` and
+  `ChatFrame::SessionSnapshot { session_id: String, snapshot: Box<ChatSnapshot> }`;
+  `chat/scope.rs` scopes each by its own chat row or session record (plan 1's required
+  amendment 2; plan D23 and D24).
 - New `ChatCommand` variants (hosted only; a solo server refuses them): `Open { chat }`,
-  `Close { chat }`, `Typing { chat }`, `Post { chat, client_id, text, attachments, to_claude }`,
+  `Close { chat }`, `Typing { chat }`, `Post { chat: Option<String>, feature, plan, offer, client_id, text, attachments, to_claude }` (chat None starts a chat; the inbox stage's T1 adds `threads`),
   `Reclaim { chat, message }` (take a queued message back into the composer),
   `List { feature }`.
 - New `ChatFrame::Room(RoomFrame)` with `RoomFrame::{List { feature, chats: Vec<ChatRow> },
