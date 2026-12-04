@@ -126,6 +126,8 @@ pub enum LiveEvent {
     },
     TurnStarted {
         turn: String,
+        chat: String,
+        asker: Option<PersonId>,
         feature: Option<String>,
     },
     TurnEnded {

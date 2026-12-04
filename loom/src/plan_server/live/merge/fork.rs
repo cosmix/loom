@@ -53,10 +53,13 @@ impl Base {
 }
 
 pub struct DiskMerge {
+    /// State of the disk fork after its update, including only edits present on disk.
+    pub(in crate::plan_server::live) disk_base: Base,
     /// The v1 update already applied to the live document, ready to broadcast.
     pub update: Vec<u8>,
-    /// Byte ranges in the merged text affected by overlapping live and disk edits.
     pub collisions: Vec<Range<usize>>,
+    /// For each collision, the overlapping edits in the pre-merge live text.
+    pub(in crate::plan_server::live) live_edits: Vec<Vec<Range<usize>>>,
 }
 
 /// Merges disk text into the live document from its last synced base.
@@ -71,7 +74,7 @@ pub fn merge_disk(doc: &Doc, base: &Base, disk: &str, client: u64) -> Result<Dis
     let disk = disk.replace("\r\n", "\n").replace('\r', "\n");
     let edits = hunks(&base.text, &disk);
     let client = ClientID::new(client);
-    let update = fork_update(base, &disk, &edits, client)?;
+    let (update, disk_base) = fork_update(base, &disk, &edits, client)?;
     let decoded = Update::decode_v1(&update).context("decode disk branch update")?;
     let (before, after) = {
         let mut txn = doc
@@ -92,13 +95,25 @@ pub fn merge_disk(doc: &Doc, base: &Base, disk: &str, client: u64) -> Result<Dis
             .context("merge disk branch into live document")?;
         (before, root.get_string(&txn))
     };
-    let collisions = collisions(&base.text, &before, &after, &edits);
-    Ok(DiskMerge { update, collisions })
+    let (collisions, live_edits) = collisions(&base.text, &before, &after, &edits)
+        .into_iter()
+        .unzip();
+    Ok(DiskMerge {
+        disk_base,
+        update,
+        collisions,
+        live_edits,
+    })
 }
 
 // The branch carries only the fork's own transaction: its new blocks and the
 // deletions it made, so applying it twice changes nothing.
-fn fork_update(base: &Base, disk: &str, edits: &[Hunk], client: ClientID) -> Result<Vec<u8>> {
+fn fork_update(
+    base: &Base,
+    disk: &str,
+    edits: &[Hunk],
+    client: ClientID,
+) -> Result<(Vec<u8>, Base)> {
     let fork = Doc::with_options(Options {
         client_id: client,
         ..options()
@@ -107,7 +122,9 @@ fn fork_update(base: &Base, disk: &str, edits: &[Hunk], client: ClientID) -> Res
     restore(&fork, &root, base)?;
     let mut txn = fork.try_transact_mut().context("open disk branch")?;
     apply_edits(&root, &mut txn, base, disk, edits)?;
-    Ok(txn.encode_update_v1())
+    let update = txn.encode_update_v1();
+    drop(txn);
+    Ok((update, Base::capture(&fork)))
 }
 
 fn restore(fork: &Doc, root: &TextRef, base: &Base) -> Result<()> {
@@ -157,13 +174,15 @@ fn apply_edits(
     Ok(())
 }
 
-fn collisions(base: &str, live: &str, merged: &str, disk: &[Hunk]) -> Vec<Range<usize>> {
+type Collision = (Range<usize>, Vec<Range<usize>>);
+
+fn collisions(base: &str, live: &str, merged: &str, disk: &[Hunk]) -> Vec<Collision> {
     if disk.is_empty() || base == live {
         return Vec::new();
     }
     let live_edits = hunks(base, live);
     let mut overlaps = Vec::new();
-    for edit in disk {
+    for edit in collision_passages(base, disk) {
         let old = &edit.old;
         let first = live_edits.partition_point(|h| h.old.end < old.start);
         for other in live_edits[first..]
@@ -171,25 +190,48 @@ fn collisions(base: &str, live: &str, merged: &str, disk: &[Hunk]) -> Vec<Range<
             .take_while(|h| h.old.start <= old.end)
         {
             if let Some(range) = overlap(old, &other.old) {
-                overlaps.push(range);
+                overlaps.push((range, &other.new));
             }
         }
     }
     if overlaps.is_empty() {
-        return overlaps;
+        return Vec::new();
     }
-    let merged_edits = hunks(base, merged);
-    let mut ranges: Vec<Range<usize>> = Vec::new();
-    for overlap in overlaps {
+    let merged_edits = collision_passages(base, &hunks(base, merged));
+    let mut ranges: Vec<Collision> = Vec::new();
+    for (overlap, live_edit) in overlaps {
         let start = merged_offset(&merged_edits, overlap.start, false);
         let end = merged_offset(&merged_edits, overlap.end, true);
-        if let Some(last) = ranges.last_mut().filter(|last| start <= last.end) {
+        if let Some((last, edits)) = ranges.last_mut().filter(|(range, _)| start <= range.end) {
             last.end = last.end.max(end);
+            edits.push(live_edit.clone());
         } else {
-            ranges.push(start..end);
+            ranges.push((start..end, vec![live_edit.clone()]));
         }
     }
     ranges
+}
+
+// A word diff can match spaces between rewritten words and move an insertion
+// onto a hunk boundary. Treat those spaces as part of the rewritten passage
+// for collision detection and projection only.
+fn collision_passages(base: &str, edits: &[Hunk]) -> Vec<Hunk> {
+    let mut passages: Vec<Hunk> = Vec::new();
+    for edit in edits {
+        if let Some(last) = passages.last_mut() {
+            let gap = &base[last.old.end..edit.old.start];
+            if !last.old.is_empty()
+                && !edit.old.is_empty()
+                && gap.chars().all(|c| c != '\n' && c.is_whitespace())
+            {
+                last.old.end = edit.old.end;
+                last.new.end = edit.new.end;
+                continue;
+            }
+        }
+        passages.push(edit.clone());
+    }
+    passages
 }
 
 // Insertions collide at a common gap or strictly inside a replacement.

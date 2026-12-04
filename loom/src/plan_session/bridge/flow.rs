@@ -23,6 +23,8 @@ pub(super) const ENTER_AFTER_PASTE: Duration = Duration::from_millis(150);
 
 /// A paste the driver claimed.
 struct Paste {
+    closing: bool,
+    feature: Option<String>,
     socket: String,
     target: String,
     text: String,
@@ -39,6 +41,11 @@ impl Bridge {
         let Some(Some(paste)) = taken else {
             return;
         };
+        if !paste.closing {
+            if let Some(pins) = &self.pins {
+                pins.before_turn(id, paste.feature.as_deref());
+            }
+        }
         let pasted = self.host.deliver(&paste.socket, &paste.target, &paste.text);
         let pasted = pasted.map_err(|error| format!("{error:#}"));
         let failed = self.with_session(id, |session, step| session.pasted(pasted, step));
@@ -119,6 +126,8 @@ impl Session {
         }
         delivering.sent_at = Some(Instant::now());
         Some(Paste {
+            closing: delivering.closing,
+            feature: self.record.feature.clone(),
             socket: self.record.socket.clone(),
             target: self.record.tmux_session.clone(),
             text: delivering.text.clone(),

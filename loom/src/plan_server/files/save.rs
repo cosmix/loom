@@ -227,7 +227,27 @@ pub fn save_route(req: &ApiRequest<'_>) -> ApiResponse {
     };
     match outcome {
         Ok(outcome) => outcome_response(outcome),
+        Err(refusal) if removed_save(req.ctx, path, &refusal) => {
+            ApiResponse::error(409, "removed", "This document was removed.")
+        }
         Err(refusal) => refusal_response(req.ctx, &refusal),
+    }
+}
+
+fn removed_save(ctx: &PlanContext, path: &str, refusal: &SaveRefusal) -> bool {
+    let Some(live) = ctx.services().live() else {
+        return false;
+    };
+    match refusal {
+        // LiveDocs::save_as forwards the removed entry's refusal from change_open.
+        SaveRefusal::Io(reason) if reason == "removed" => true,
+        // Discovery and the pre-save disk read can see a deletion before save_as.
+        SaveRefusal::NotFound | SaveRefusal::Io(_) => {
+            !live.docs.subscribers(Path::new(path)).is_empty()
+                && check_relpath_syntax(path)
+                    .is_ok_and(|rel| matches!(ctx.root().join(rel).try_exists(), Ok(false)))
+        }
+        _ => false,
     }
 }
 
@@ -275,5 +295,65 @@ pub(crate) fn refusal_response(ctx: &PlanContext, refusal: &SaveRefusal) -> ApiR
             tracing::warn!("file mode save failed: {message}");
             ApiResponse::error(500, "internal", "the document could not be written")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan_server::hosted::config::HostedConfig;
+    use crate::plan_server::hosted::identity::PersonId;
+    use crate::plan_server::ids::ConnId;
+    use crate::plan_server::live::docs::Peer;
+    use crate::plan_server::tests::support::{
+        get_as, post_as, project, serve_hosted, skip, status,
+    };
+
+    #[test]
+    fn test_hosted_save_refuses_removed_document() {
+        if skip("test_hosted_save_refuses_removed_document") {
+            return;
+        }
+        let repo = project();
+        let feature = repo.path().join("doc/product/alpha");
+        std::fs::create_dir(&feature).unwrap();
+        std::fs::write(feature.join("index.md"), "# Alpha\n").unwrap();
+        std::fs::write(feature.join("notes.md"), "original\n").unwrap();
+        let mut config = HostedConfig::for_tests(repo.path().to_owned());
+        config.runtime_dir = Some(repo.path().join("runtime"));
+        config.superowners = vec!["ada".into()];
+        let server = serve_hosted(config);
+        assert_eq!(status(&get_as(&server, "ada", "/api/server")), 200);
+        let path = "product/alpha/notes.md";
+        let live = server.ctx.services().live().unwrap();
+        let peer = Peer {
+            conn: ConnId(42),
+            person: PersonId("ada".into()),
+        };
+        live.docs.open(&peer, path).unwrap();
+        assert!(live.docs.mark_removed(Path::new(path)).is_some());
+        let file = server.ctx.root().join("doc").join(path);
+        let original = std::fs::read_to_string(&file).unwrap();
+        let route = format!("/api/save?path={path}&hash={}", normalized_hash(&original));
+        let save = || {
+            let response = post_as(
+                &server,
+                "ada",
+                &route,
+                "text/plain; charset=utf-8",
+                "replacement",
+            );
+            assert_eq!(status(&response), 409, "{response}");
+            assert!(
+                response.contains("This document was removed."),
+                "{response}"
+            );
+        };
+        save();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+        std::fs::remove_file(&file).unwrap();
+        save();
+        assert!(!file.exists());
+        server.stop().unwrap();
     }
 }

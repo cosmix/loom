@@ -19,6 +19,7 @@ pub(super) struct Listeners {
 #[derive(Default)]
 pub(super) struct PathSlot {
     pub(super) reservation: Mutex<()>,
+    disk: Mutex<()>,
     sequence: AtomicU64,
     gate: Mutex<Gate>,
     advanced: Condvar,
@@ -32,6 +33,15 @@ struct Gate {
 }
 
 impl LiveDocs {
+    /// Serialises a document's file I/O between the writer (take, read, replace,
+    /// `finish_write`) and the disk merger (read, merge), so a stale read is never
+    /// merged after a write. Take it before any registry or entry lock. It is not reentrant.
+    pub fn with_disk_lock<T>(&self, path: &Path, f: impl FnOnce() -> T) -> T {
+        let slot = self.path_slot(path);
+        let _disk = lock(&slot.disk);
+        f()
+    }
+
     pub(super) fn path_slot(&self, path: &Path) -> Arc<PathSlot> {
         lock(&self.slots).entry(path.into()).or_default().clone()
     }

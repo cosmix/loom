@@ -184,12 +184,21 @@ impl SessionHost for FakeHost {
 /// Records each pin key; `end_turn` reports `changes`.
 #[derive(Default)]
 pub(super) struct FakePins {
+    pub(super) before: Mutex<Option<Box<BeforeTurn>>>,
     pub(super) begins: Mutex<Vec<String>>,
     pub(super) ends: Mutex<Vec<String>>,
     pub(super) changes: Mutex<Vec<(String, Option<String>)>>,
 }
 
+type BeforeTurn = dyn Fn(&str, Option<&str>) + Send;
+
 impl TurnPins for FakePins {
+    fn before_turn(&self, session_id: &str, feature: Option<&str>) {
+        if let Some(callback) = self.before.lock().unwrap().as_ref() {
+            callback(session_id, feature);
+        }
+    }
+
     fn begin_turn(&self, turn: &str) {
         self.begins.lock().unwrap().push(turn.to_owned());
     }

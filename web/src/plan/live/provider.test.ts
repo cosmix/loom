@@ -1,81 +1,13 @@
-import { createStore } from "jotai/vanilla";
 import { toBase64 } from "lib0/buffer";
 import * as decoding from "lib0/decoding";
-import * as encoding from "lib0/encoding";
 import { Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as sync from "y-protocols/sync";
 import * as Y from "yjs";
-import { afterEach, expect, it, vi } from "vitest";
-
-import { connectionAtom, planSocketAtom } from "@/plan/state/atoms";
-import { fakePlanSocket } from "@/test/fake-plan-socket";
+import { expect, it, vi } from "vitest";
 
 import { decodeFrame, encodeFrame, FrameKind } from "./frames";
-import {
-  openLiveDoc,
-  ORIGIN_LOCAL,
-  setIncarnationChangeHandler,
-  type LiveDocHandle,
-} from "./provider";
-
-const PATH = "product/f/a.md";
-const OPEN = { type: "live", command: "open", path: PATH };
-const close = (channel: number) => ({ type: "live", command: "close", channel });
-const cleanup: (() => void)[] = [];
-
-afterEach(() => {
-  while (cleanup.length > 0) cleanup.pop()?.();
-  setIncarnationChangeHandler(() => {});
-});
-
-function testClient() {
-  const store = createStore();
-  const setPhase = (phase: "open" | "connecting" | "reconnecting") => {
-    store.set(connectionAtom, (current) => ({ ...current, phase }));
-  };
-  const fake = fakePlanSocket({ sendResult: () => store.get(connectionAtom).phase === "open" });
-  store.set(planSocketAtom, fake.socket);
-  setPhase("open");
-  cleanup.push(fake.socket.dispose);
-  function acquire(path = PATH) {
-    let active = openLiveDoc(store, path);
-    const first = active;
-    let unsubscribe: () => void;
-    function follow(next: LiveDocHandle) {
-      unsubscribe?.();
-      active = next;
-      unsubscribe = active.onReplaced(follow);
-    }
-    follow(active);
-    cleanup.push(() => {
-      unsubscribe();
-      active.close();
-    });
-    return first;
-  }
-  return {
-    ...fake,
-    store,
-    setPhase,
-    acquire,
-    opened(channel: number, incarnation = "first", editable = true) {
-      fake.receive({ type: "live", event: "opened", path: PATH, channel, incarnation, editable });
-    },
-    inbound(channel: number, write: (encoder: encoding.Encoder) => void) {
-      const encoder = encoding.createEncoder();
-      write(encoder);
-      const frame = encodeFrame(FrameKind.Sync, channel, encoding.toUint8Array(encoder));
-      fake.receiveBinary(frame.slice().buffer);
-    },
-  };
-}
-
-function serverDoc(initial: string) {
-  const doc = new Y.Doc();
-  doc.getText("text").insert(0, initial);
-  cleanup.push(() => doc.destroy());
-  return doc;
-}
+import { ORIGIN_LOCAL, setIncarnationChangeHandler, type LiveDocHandle } from "./provider";
+import { close, OPEN, serverDoc, testClient, PATH } from "./provider-test-client";
 
 it("test_sync_lifecycle_with_remote_updates_and_awareness", async () => {
   const client = testClient();

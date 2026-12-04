@@ -1,11 +1,11 @@
 use anyhow::{ensure, Context, Result};
 use std::path::{Path, PathBuf};
 
+use crate::context::source_graph::body_hash;
+use crate::fs::safe_read::read_bounded;
 use crate::fs::safe_replace::replace_no_follow;
 use crate::plan_server::files::{doc::MAX_EDIT_BYTES, texts::TextStore};
-use crate::planning::discover::read_doc;
 use crate::planning::paths::{check_relpath_syntax, symlink_component};
-use crate::planning::sections::normalized_hash;
 
 use std::sync::{Arc, Mutex};
 
@@ -23,18 +23,26 @@ pub(super) fn checked_path(root: &Path, path: &Path) -> Result<PathBuf> {
 }
 
 pub(super) fn read_text(root: &Path, path: &Path) -> Result<(String, LineBreak)> {
+    let raw = read_raw(root, path)?;
+    Ok((normalize(&raw), line_break(&raw)))
+}
+
+fn read_raw(root: &Path, path: &Path) -> Result<String> {
     let rel = checked_path(root, path)?;
     let meta = std::fs::symlink_metadata(root.join(&rel)).context("stat live document")?;
     ensure!(meta.is_file(), "not a regular document");
     ensure!(meta.len() <= MAX_EDIT_BYTES as u64, "too_large");
-    let raw = read_doc(root, &rel).context("read live document")?;
-    ensure!(raw.len() <= MAX_EDIT_BYTES, "too_large");
-    let style = line_break(&raw);
-    Ok((normalize(&raw), style))
+    let bytes = read_bounded(root, &rel, MAX_EDIT_BYTES).context("read live document")?;
+    String::from_utf8(bytes).context("invalid UTF-8 in document")
 }
 
 pub fn normalize(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Revision of live text, whose line breaks have already been normalized to LF.
+pub(in crate::plan_server::live) fn revision(lf_text: &str) -> String {
+    body_hash(lf_text.as_bytes())
 }
 
 fn line_break(text: &str) -> LineBreak {
@@ -63,11 +71,26 @@ pub(super) fn write_checked(
     expected: Option<&str>,
     store: Option<&TextStore>,
 ) -> Result<String> {
-    let (disk, style) = read_text(root, path)?;
+    let disk = read_raw(root, path)?;
     if let Some(hash) = expected {
-        ensure!(normalized_hash(&disk) == hash, "document changed on disk");
+        ensure!(
+            revision(&normalize(&disk)) == hash,
+            "document changed on disk"
+        );
     }
+    replace_text(root, path, text, line_break(&disk), store)
+}
+
+fn replace_text(
+    root: &Path,
+    path: &Path,
+    text: &str,
+    style: LineBreak,
+    store: Option<&TextStore>,
+) -> Result<String> {
+    ensure!(text.len() <= MAX_EDIT_BYTES, "too_large");
     let text = normalize(text);
+    let hash = revision(&text);
     let bytes = match style {
         LineBreak::Lf => text,
         LineBreak::CrLf => text.replace('\n', "\r\n"),
@@ -81,10 +104,31 @@ pub(super) fn write_checked(
     if let Some(store) = store {
         store.refresh_path(root, &rel);
     }
-    Ok(normalized_hash(&bytes))
+    Ok(hash)
 }
 
 impl LiveDocs {
+    /// None asks the caller to release the disk lock and merge before taking again.
+    pub(in crate::plan_server::live) fn replace_taken(
+        &self,
+        path: &Path,
+        take: &WriteTake,
+    ) -> Result<Option<String>> {
+        let disk = read_raw(&self.root, path)?;
+        let hash = revision(&normalize(&disk));
+        if hash != take.synced_hash && !self.is_written_hash(path, &hash) {
+            return Ok(None);
+        }
+        replace_text(
+            &self.root,
+            path,
+            &take.text,
+            line_break(&disk),
+            self.store.as_deref(),
+        )
+        .map(Some)
+    }
+
     pub(super) fn write_file(
         &self,
         path: &Path,
@@ -108,8 +152,9 @@ impl LiveDocs {
                 return Ok(WriteOutcome::Unchanged);
             }
             ensure!(!state.writing, "document write in progress");
+            let take = WriteTake::capture(&state);
             state.writing = true;
-            WriteTake::capture(&state)
+            take
         };
         let hash = {
             let slot = self.path_slot(path);

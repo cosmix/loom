@@ -226,6 +226,36 @@ fn test_merge_with_deleted_paragraph() {
 }
 
 #[test]
+fn test_merge_reports_rewrite_collision_after_prior_disk_change() {
+    let original = "heading\n\nred blue green\n\nlast\n";
+    let doc = peer(1);
+    insert(&doc, 0, original);
+    let base = Base::capture(&doc);
+    let typist = peer(2);
+    apply(&typist, &full_state(&doc));
+    let offset = original.find("blue").unwrap() + "blue".len();
+    apply(&doc, &insert(&typist, offset as u32, " TYPED"));
+
+    let first = merge_disk(&doc, &base, "heading\n\nred blue green\n\nfooter\n", 21).unwrap();
+    assert!(first.collisions.is_empty());
+    let before = contents(&doc);
+    let second = merge_disk(
+        &doc,
+        &first.disk_base,
+        "heading\n\ncyan magenta yellow\n\nfooter\n",
+        22,
+    )
+    .unwrap();
+    let text = contents(&doc);
+    assert_eq!(second.collisions.len(), 1);
+    let collision = &second.collisions[0];
+    assert!(text[collision.clone()].contains("TYPED"), "{text:?}");
+    assert_eq!(second.live_edits[0].len(), 1);
+    assert!(before[second.live_edits[0][0].clone()].contains("TYPED"));
+    assert_eq!(text.matches("footer").count(), 1, "{text:?}");
+}
+
+#[test]
 fn test_merge_whole_file_replacement_preserves_unchanged_run() {
     let doc = new_doc("OLD\nkeep this line\nEND\n");
     let root = doc.get_or_insert_text("text");

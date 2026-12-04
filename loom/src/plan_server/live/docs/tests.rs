@@ -184,10 +184,48 @@ fn test_last_close_retains_entry_when_installed_writer_fails() -> Result<()> {
     dirty(&docs);
     docs.close(&peer, first.channel);
     assert_eq!(writer.0.load(Ordering::Relaxed), 1);
+    assert_eq!(docs.dirty_paths(), vec![PathBuf::from(PATH)]);
     assert!(docs.viewers(Path::new(PATH)).is_empty());
     let reopened = docs.open(&peer, PATH).expect("reopen retained entry");
     assert_eq!(first.incarnation, reopened.incarnation);
     assert_eq!(docs.text(Path::new(PATH)).as_deref(), Some("xtext"));
+    Ok(())
+}
+
+#[test]
+fn test_mark_removed_forgets_after_unlocking() -> Result<()> {
+    struct Writer {
+        docs: std::sync::Weak<LiveDocs>,
+        forgot: AtomicBool,
+    }
+
+    impl DocWriter for Writer {
+        fn edited(&self, _: &Path) {}
+        fn write_now(&self, _: &Path, _: WriteReason) -> WriteOutcome {
+            WriteOutcome::Unchanged
+        }
+        fn last_close(&self, _: &Path) -> bool {
+            true
+        }
+        fn forget(&self, path: &Path) {
+            let docs = self.docs.upgrade().expect("live registry");
+            assert!(docs.writer.try_write().is_ok());
+            let registry = docs.registry.try_write().expect("registry unlocked");
+            let entry = registry.entries.get(path).expect("subscribed entry");
+            assert!(entry.try_lock().expect("entry unlocked").removed);
+            self.forgot.store(true, Ordering::Relaxed);
+        }
+    }
+
+    let (_dir, docs, _, peer) = fixture("text")?;
+    docs.open(&peer, PATH).expect("open document");
+    let writer = Arc::new(Writer {
+        docs: Arc::downgrade(&docs),
+        forgot: AtomicBool::new(false),
+    });
+    docs.set_writer(writer.clone());
+    assert!(docs.mark_removed(Path::new(PATH)).is_some());
+    assert!(writer.forgot.load(Ordering::Relaxed));
     Ok(())
 }
 

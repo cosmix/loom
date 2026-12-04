@@ -74,6 +74,7 @@ pub fn all_routes() -> Vec<RouteSpec> {
     let mut routes = Vec::new();
     routes.extend(super::server_info::routes());
     routes.extend(super::files::routes());
+    routes.extend(super::live::routes());
     routes.extend(super::search::routes());
     routes.extend(super::features::routes());
     routes.extend(super::concept::routes());

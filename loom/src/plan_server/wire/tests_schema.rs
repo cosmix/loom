@@ -199,6 +199,7 @@ fn assert_exhaustive(message: &PlanMessage) {
     match message {
         PlanMessage::Hello(_)
         | PlanMessage::Live(_)
+        | PlanMessage::LiveWriting(_)
         | PlanMessage::Presence(_)
         | PlanMessage::Authoring(_)
         | PlanMessage::Checklist(_)
@@ -247,6 +248,7 @@ fn all_plan_messages() -> Vec<PlanMessage> {
     let mut messages = vec![
         hello,
         serde_json::from_str(include_str!("fixtures/live-opened.json")).unwrap(),
+        serde_json::from_str(include_str!("fixtures/live-notice.json")).unwrap(),
         settle_commit,
         background,
         PlanMessage::Presence(PresenceList { entries: vec![] }),
@@ -324,6 +326,7 @@ fn all_client_messages() -> Vec<ClientMessage> {
         | ClientMessage::Reading { .. }
         | ClientMessage::Chat(_)
         | ClientMessage::Live(_)
+        | ClientMessage::LiveWriting(_)
         | ClientMessage::Review(_) => {}
     }
     vec![
@@ -332,6 +335,9 @@ fn all_client_messages() -> Vec<ClientMessage> {
         },
         ClientMessage::Reading { path: None },
         ClientMessage::Live(super::live::LiveCommand::Close { channel: 1 }),
+        ClientMessage::LiveWriting(super::live_writing::WritingCommand::WriteNow {
+            path: "product/alpha/a.md".into(),
+        }),
     ]
 }
 

@@ -1,28 +1,38 @@
 //! Live documents exist only in memory and are rebuilt from their files when reopened.
 
 pub mod author;
+pub mod disk;
 pub mod docs;
 pub mod frame;
 #[cfg(test)]
 mod frame_tests;
 pub mod merge;
 pub mod text;
+mod write;
 
 mod role_drop;
+mod routes;
+pub(super) use routes::routes;
+#[cfg(test)]
+mod server_contract_tests;
 #[cfg(test)]
 mod tests;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use super::context::PlanContext;
 use super::hosted::membership::{self, levels};
 use super::ids::ConnCtx;
+use super::shutdown::ShutdownStep;
 use super::wire::live::LiveCommand;
-use docs::{LiveDocs, LiveEvents, Peer};
+use super::wire::live_writing::WritingCommand;
+use docs::{LiveDocs, LiveEvents, Peer, WriteReason};
 
 pub struct Live {
     pub docs: Arc<LiveDocs>,
     pub events: Arc<LiveEvents>,
+    drafts: disk::receipts::DraftLocks,
 }
 
 pub fn install(ctx: &Arc<PlanContext>) {
@@ -38,9 +48,20 @@ fn install_live_docs(ctx: &Arc<PlanContext>) {
     let live = Arc::new(Live {
         docs: docs.clone(),
         events,
+        drafts: Default::default(),
     });
-    if !ctx.services().set_live(live) {
+    if !ctx.services().set_live(live.clone()) {
         return;
+    }
+    disk::receipts::prune(ctx);
+    let merger = disk::install_disk_merger(ctx, &live);
+    if let Some((writer, start)) = write::spawn_writer(ctx, &live, merger) {
+        live.docs.set_writer(writer);
+        ctx.shutdown().register_step(
+            ShutdownStep::WritePendingText,
+            write::shutdown_hook(&live.docs),
+        );
+        let _ = start.send(());
     }
     ctx.hub()
         .on_close(Box::new(move |conn| docs.connection_gone(conn.id)));
@@ -76,6 +97,22 @@ pub(super) fn dispatch(ctx: &PlanContext, conn: &ConnCtx, cmd: LiveCommand) {
             let _ = live.docs.open(&peer, &path);
         }
         LiveCommand::Close { channel } => live.docs.close(&peer, channel),
+    }
+}
+
+pub(super) fn dispatch_writing(ctx: &PlanContext, conn: &ConnCtx, cmd: WritingCommand) {
+    let Some(live) = ctx.services().live() else {
+        return;
+    };
+    let WritingCommand::WriteNow { path } = cmd;
+    let path = Path::new(&path);
+    if live
+        .docs
+        .subscribers(path)
+        .iter()
+        .any(|(id, _)| *id == conn.id)
+    {
+        let _ = live.docs.write_now(path, WriteReason::CtrlS);
     }
 }
 

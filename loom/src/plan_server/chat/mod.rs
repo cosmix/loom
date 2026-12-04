@@ -84,6 +84,7 @@ pub(crate) fn draft_target(
 /// What the chat wiring remembers between commands and events.
 #[derive(Default)]
 pub(super) struct ChatState {
+    pub(in crate::plan_server) text_pins: Slot<TextPins>,
     pub(in crate::plan_server) guidance: Slot<dyn GuidanceProvider>,
     /// The browser that started each authoring chat, by session id (px-state-R02).
     starters: Mutex<HashMap<String, PublicId>>,
@@ -232,7 +233,8 @@ fn bridge_config(ctx: &PlanContext, state: &Arc<ChatState>) -> BridgeConfig {
 /// Turn diffs need plan 3's text store; without it turns carry no changed files.
 fn turn_pins(ctx: &Arc<PlanContext>) -> Option<Arc<dyn TurnPins>> {
     let store = ctx.services().text_store()?;
-    Some(Arc::new(TextPins::new(store, Arc::downgrade(ctx))))
+    let pins = &ctx.services().chat_state().text_pins;
+    Some(pins.get_or_init(|| Arc::new(TextPins::new(store, Arc::downgrade(ctx)))))
 }
 
 /// The bridge leaves the holder out of the view; it comes from authoring and presence.
@@ -333,9 +335,7 @@ fn follow_sessions(
                 outcome,
                 cause,
             } => {
-                state.chat_ended(id);
-                team::clear(&state, id);
-                draft_cmd::ended(&ctx, &state, id, *cause);
+                clear_session(&ctx, &state, id, *cause);
                 let (name, socket) = describe(&bridge, &runtime, id, kind);
                 lifecycle::line(&ended_line(id, kind, &name, &socket, outcome));
                 let starter = state.take_starter(id);
@@ -350,6 +350,15 @@ fn follow_sessions(
             _ => {}
         }
     }));
+}
+
+fn clear_session(ctx: &PlanContext, state: &ChatState, id: &str, cause: Option<EndCause>) {
+    if let Some(pins) = state.text_pins.get() {
+        pins.forget_session(id);
+    }
+    state.chat_ended(id);
+    team::clear(state, id);
+    draft_cmd::ended(ctx, state, id, cause);
 }
 
 /// Recovery runs before the first chat can start (the bridge refuses starts until it ends).

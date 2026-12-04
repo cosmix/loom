@@ -5,6 +5,7 @@ import { chatMessageSchema, chatWireCommandSchema } from "./schema-chat";
 import { conceptMessageSchemas } from "./schema-concept";
 import { filesMessageSchemas, planStateViewSchema } from "./schema-files";
 import { kickoffMessageSchemas } from "./schema-kickoff";
+import { liveWritingMessageSchema, writingCommandSchema } from "./schema-live-writing";
 import { pressureMessageSchemas } from "./schema-pressure";
 import { runMessageSchemas } from "./schema-run";
 import { reviewWireCommandSchema, reviewWireMessageSchema } from "./schema-review";
@@ -62,11 +63,11 @@ export const PLAN_MESSAGE_TYPES = [
   "background",
   "commands",
   "live",
+  "live_writing",
 ] as const;
-export const CLIENT_MESSAGE_TYPES = ["set_name", "reading", "live"] as const;
+export const CLIENT_MESSAGE_TYPES = ["set_name", "reading", "live", "live_writing"] as const;
 export const LIVE_EVENTS = ["opened", "edit_refused", "role_changed", "refused", "ack"] as const;
 export const LIVE_COMMANDS = ["open", "close"] as const;
-
 export const prereqKindSchema = z.enum(PREREQ_KINDS);
 export const markViewSchema = z.enum(STEP_MARKS);
 export const offerKindSchema = z.enum(OFFER_KINDS);
@@ -326,7 +327,6 @@ export const liveCommandSchema = z.discriminatedUnion("command", [
 ]);
 export type LiveMessage = z.infer<typeof liveMessageSchema>;
 export type LiveCommand = z.infer<typeof liveCommandSchema>;
-
 export const planMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("hello"), ...helloSchema.shape }),
   z.strictObject({ type: z.literal("presence"), ...presenceListSchema.shape }),
@@ -347,7 +347,7 @@ export const planMessageSchema = z.discriminatedUnion("type", [
   ...traceMessageSchemas,
   ...backgroundMessageSchemas,
   ...commandsMessageSchemas,
-  // The live event schema validates the fields beside the outer type tag.
+  liveWritingMessageSchema,
   z
     .looseObject(live)
     .refine((frame): frame is LiveMessage => liveMessageSchema.safeParse(frame).success),
@@ -355,11 +355,11 @@ export const planMessageSchema = z.discriminatedUnion("type", [
 export const clientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("set_name"), name: z.string() }),
   z.strictObject({ type: z.literal("reading"), path: z.string().nullable() }),
+  writingCommandSchema,
   z
     .looseObject(live)
     .refine((frame): frame is LiveCommand => liveCommandSchema.safeParse(frame).success),
 ]);
-
 export type PrereqKind = z.infer<typeof prereqKindSchema>;
 export type MarkView = z.infer<typeof markViewSchema>;
 export type OfferKind = z.infer<typeof offerKindSchema>;

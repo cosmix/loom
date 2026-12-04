@@ -1,3 +1,4 @@
+use std::sync::mpsc;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -37,14 +38,14 @@ impl WriteTake {
             return;
         }
         state.synced_hash = hash;
-        if state.base_gen == self.base_gen {
-            state.base = self.base.clone();
-            state.base_gen += 1;
-            state.dirty = state.seq != self.seq;
+        state.dirty = if state.base_gen == self.base_gen {
+            state.seq != self.seq
         } else {
-            // A merge during I/O may have introduced unwritten text.
-            state.dirty = state.text().as_str() != self.text.as_ref();
-        }
+            state.text().as_str() != self.text.as_ref()
+        };
+        // This take reached the file. Its CRDT history is still in this incarnation.
+        state.base = self.base.clone();
+        state.base_gen += 1;
     }
 }
 
@@ -85,30 +86,90 @@ impl LiveDocs {
         feature: &str,
         reason: WriteReason,
     ) -> Vec<(PathBuf, WriteOutcome)> {
-        self.open_paths(feature)
-            .into_iter()
-            .map(|path| {
-                let outcome =
-                    self.write_now(&path, reason)
-                        .unwrap_or_else(|e| WriteOutcome::Failed {
-                            reason: e.to_string(),
-                        });
-                (path, outcome)
-            })
-            .collect()
+        self.write_paths(self.open_paths(feature), reason)
+    }
+
+    pub fn write_all(&self, reason: WriteReason) -> Vec<(PathBuf, WriteOutcome)> {
+        let paths = self.registry().entries.keys().cloned().collect();
+        self.write_paths(paths, reason)
+    }
+
+    fn write_paths(
+        &self,
+        paths: Vec<PathBuf>,
+        reason: WriteReason,
+    ) -> Vec<(PathBuf, WriteOutcome)> {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let writer = self
+            .writer
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let Some(writer) = writer else {
+            return paths
+                .into_iter()
+                .map(|path| {
+                    let outcome =
+                        self.write_now(&path, reason)
+                            .unwrap_or_else(|e| WriteOutcome::Failed {
+                                reason: e.to_string(),
+                            });
+                    (path, outcome)
+                })
+                .collect();
+        };
+        if paths.is_empty() {
+            return Vec::new();
+        }
+        let (send, recv) = mpsc::channel();
+        let batch = paths.clone();
+        let spawned = std::thread::Builder::new()
+            .name("loom-plan-live-write-batch".into())
+            .spawn(move || {
+                for path in batch {
+                    let result = writer.write_now(&path, reason);
+                    let _ = send.send(result);
+                }
+            });
+        collect_writes(paths, recv, spawned.err(), deadline)
+    }
+
+    pub(in crate::plan_server::live) fn write_state(&self, path: &Path) -> Option<bool> {
+        let entry = self.entry(path)?;
+        let state = lock(&entry);
+        (!state.removed).then_some(state.dirty)
+    }
+
+    pub(in crate::plan_server::live) fn clear_writer(&self) {
+        self.writer
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
     }
 
     pub fn mark_removed(&self, path: &Path) -> Option<(Arc<str>, Vec<AuthorSpan>)> {
-        let mut registry = self.registry_mut();
-        let entry = registry.entries.get(path)?.clone();
-        let mut state = lock(&entry);
-        state.removed = true;
-        state.dirty = false;
-        state.base_gen += 1;
-        if state.subscribers.is_empty() {
-            registry.entries.remove(path);
+        let removed = {
+            let mut registry = self.registry_mut();
+            registry.entries.get(path).cloned().map(|entry| {
+                let mut state = lock(&entry);
+                state.removed = true;
+                state.dirty = false;
+                state.base_gen += 1;
+                if state.subscribers.is_empty() {
+                    registry.entries.remove(path);
+                }
+                (state.text().into(), state.spans.clone())
+            })
+        };
+        let writer = self
+            .writer
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(writer) = writer {
+            writer.forget(path);
         }
-        Some((state.text().into(), state.spans.clone()))
+        removed
     }
 
     pub fn rebuild_if_large(&self, path: &Path, max_state: usize, idle: Duration) -> bool {
@@ -170,4 +231,36 @@ impl LiveDocs {
         }
         Some(self.retire(&mut registry, path, &mut state))
     }
+}
+
+fn collect_writes(
+    paths: Vec<PathBuf>,
+    recv: mpsc::Receiver<WriteOutcome>,
+    spawn_error: Option<std::io::Error>,
+    deadline: Instant,
+) -> Vec<(PathBuf, WriteOutcome)> {
+    let mut results = Vec::with_capacity(paths.len());
+    let error = match spawn_error {
+        None => {
+            for path in &paths {
+                let left = deadline.saturating_duration_since(Instant::now());
+                let Ok(outcome) = recv.recv_timeout(left) else {
+                    break;
+                };
+                results.push((path.clone(), outcome));
+            }
+            "timed out".to_owned()
+        }
+        Some(error) => error.to_string(),
+    };
+    let remaining = paths.into_iter().skip(results.len());
+    results.extend(remaining.map(|p| {
+        (
+            p,
+            WriteOutcome::Failed {
+                reason: error.clone(),
+            },
+        )
+    }));
+    results
 }

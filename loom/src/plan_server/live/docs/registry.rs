@@ -5,14 +5,30 @@ use anyhow::{ensure, Context, Result};
 use yrs::sync::SyncMessage;
 use yrs::updates::encoder::Encode;
 
+struct Channel {
+    person: PersonId,
+    path: PathBuf,
+    entry: Arc<Mutex<Entry>>,
+}
+
 #[derive(Default)]
 pub(super) struct Registry {
     pub(super) entries: HashMap<PathBuf, Arc<Mutex<Entry>>>,
-    channels: HashMap<(ConnId, u16), (PersonId, PathBuf)>,
+    channels: HashMap<(ConnId, u16), Channel>,
 }
 
 impl LiveDocs {
     pub(super) fn retire(
+        &self,
+        registry: &mut Registry,
+        path: &Path,
+        state: &mut Entry,
+    ) -> Vec<(ConnId, u16)> {
+        registry.entries.remove(path);
+        self.detach(registry, path, state)
+    }
+
+    pub(super) fn detach(
         &self,
         registry: &mut Registry,
         path: &Path,
@@ -24,7 +40,6 @@ impl LiveDocs {
         for sub in state.subscribers.drain(..) {
             registry.channels.remove(&(sub.peer.conn, sub.channel));
         }
-        registry.entries.remove(path);
         recipients
     }
 }
@@ -102,24 +117,29 @@ impl LiveDocs {
         peer: &Peer,
         channel: u16,
         path: &Path,
-        entry: &Mutex<Entry>,
+        entry: &Arc<Mutex<Entry>>,
     ) -> Result<Vec<u8>> {
         // Only now expose the channel to fan-out. The snapshot includes every edit
         // that arrived while this subscription was still pending.
         let (vector, step2) = {
             let mut registry = self.registry_mut();
-            let mut entry = lock(entry);
-            let sub = entry
+            let mut state = lock(entry);
+            let sub = state
                 .subscribers
                 .iter_mut()
                 .find(|s| s.peer == *peer && s.channel == channel)
                 .context("channel closed during open")?;
             sub.ready = true;
-            registry
-                .channels
-                .insert((peer.conn, channel), (peer.person.clone(), path.into()));
+            registry.channels.insert(
+                (peer.conn, channel),
+                Channel {
+                    person: peer.person.clone(),
+                    path: path.into(),
+                    entry: entry.clone(),
+                },
+            );
             drop(registry);
-            let txn = entry.doc.transact();
+            let txn = state.doc.transact();
             (
                 txn.state_vector(),
                 txn.encode_state_as_update_v1(&Default::default()),
@@ -148,14 +168,21 @@ impl LiveDocs {
         let _reservation = lock(&slot.reservation);
         let channel = self.next_channel(peer.conn)?;
         let mut registry = self.registry_mut();
-        let entry = if let Some(entry) = registry.entries.get(path) {
+        let entry = if let Some(entry) = registry.entries.get(path).filter(|e| !lock(e).removed) {
             entry.clone()
         } else {
             drop(registry);
             let (text, style) = disk_io::read_text(&self.root, path)?;
             let entry = Arc::new(Mutex::new(Entry::new(&text, style)));
+            self.forget_written_hash(path);
             registry = self.registry_mut();
-            registry.entries.insert(path.into(), entry.clone());
+            if registry
+                .entries
+                .insert(path.into(), entry.clone())
+                .is_some()
+            {
+                lock(&self.awareness).remove(path);
+            }
             entry
         };
         let mut state = lock(&entry);
@@ -172,7 +199,10 @@ impl LiveDocs {
         drop(state);
         Ok((entry, channel, incarnation, editable))
     }
+}
 
+impl LiveDocs {
+    #[cfg(test)]
     pub(super) fn channel_path(&self, peer: &Peer, channel: u16) -> Option<PathBuf> {
         self.channel_entry(peer, channel).map(|(path, _)| path)
     }
@@ -183,35 +213,50 @@ impl LiveDocs {
         channel: u16,
     ) -> Option<(PathBuf, Arc<Mutex<Entry>>)> {
         let registry = self.registry();
-        let (person, path) = registry.channels.get(&(peer.conn, channel))?;
-        if *person != peer.person {
+        let channel = registry.channels.get(&(peer.conn, channel))?;
+        if channel.person != peer.person {
             return None;
         }
-        Some((path.clone(), registry.entries.get(path)?.clone()))
+        Some((channel.path.clone(), channel.entry.clone()))
     }
 
     pub fn close(&self, peer: &Peer, channel: u16) {
-        if let Some(path) = self.channel_path(peer, channel) {
-            self.remove_subscriber(&path, peer.conn, Some(channel));
+        if let Some((path, entry)) = self.channel_entry(peer, channel) {
+            self.remove_subscriber(&path, entry, peer.conn, Some(channel));
             self.close_awareness(&path, peer.conn, Some(channel));
         }
     }
 
     pub fn connection_gone(&self, conn: ConnId) {
-        let paths: Vec<_> = self.registry().entries.keys().cloned().collect();
-        for path in paths {
-            self.remove_subscriber(&path, conn, None);
+        let registry = self.registry();
+        let mut entries: Vec<_> = registry
+            .entries
+            .iter()
+            .map(|(path, entry)| (path.clone(), entry.clone()))
+            .collect();
+        // Removed incarnations can still have readers after this path reopened.
+        for ((id, _), channel) in &registry.channels {
+            if *id == conn && !entries.iter().any(|(_, e)| Arc::ptr_eq(e, &channel.entry)) {
+                entries.push((channel.path.clone(), channel.entry.clone()));
+            }
+        }
+        drop(registry);
+        for (path, entry) in entries {
+            self.remove_subscriber(&path, entry, conn, None);
             self.close_awareness(&path, conn, None);
         }
         lock(&self.next_channels).remove(&conn);
     }
 
-    fn remove_subscriber(&self, path: &Path, conn: ConnId, channel: Option<u16>) {
-        let (entry, revision) = {
+    fn remove_subscriber(
+        &self,
+        path: &Path,
+        entry: Arc<Mutex<Entry>>,
+        conn: ConnId,
+        channel: Option<u16>,
+    ) {
+        let revision = {
             let mut registry = self.registry_mut();
-            let Some(entry) = registry.entries.get(path).cloned() else {
-                return;
-            };
             let mut state = lock(&entry);
             let matches = |id, ch| id == conn && channel.is_none_or(|wanted| wanted == ch);
             let before = state.subscribers.len();
@@ -227,13 +272,17 @@ impl LiveDocs {
                 return;
             }
             if !state.dirty {
-                registry.entries.remove(path);
+                if registry
+                    .entries
+                    .get(path)
+                    .is_some_and(|e| Arc::ptr_eq(e, &entry))
+                {
+                    registry.entries.remove(path);
+                }
                 return;
             }
             state.closing = true;
-            let revision = (state.seq, state.last_edit);
-            drop(state);
-            (entry, revision)
+            (state.seq, state.last_edit)
         };
         self.flush_last_close(path, &entry, revision);
     }
@@ -314,38 +363,36 @@ impl LiveDocs {
             .collect()
     }
 
-    pub fn viewers(&self, path: &Path) -> Vec<PersonId> {
+    pub fn dirty_paths(&self) -> Vec<PathBuf> {
+        self.registry()
+            .entries
+            .iter()
+            .filter(|(_, entry)| lock(entry).dirty)
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    pub fn subscribers(&self, path: &Path) -> Vec<(ConnId, PersonId)> {
         let Some(entry) = self.entry(path) else {
             return Vec::new();
         };
-        let mut people: Vec<_> = lock(&entry)
+        let state = lock(&entry);
+        state
             .subscribers
             .iter()
             .filter(|s| s.ready)
-            .map(|s| s.peer.person.clone())
+            .map(|s| (s.peer.conn, s.peer.person.clone()))
+            .collect()
+    }
+
+    pub fn viewers(&self, path: &Path) -> Vec<PersonId> {
+        let mut people: Vec<_> = self
+            .subscribers(path)
+            .into_iter()
+            .map(|(_, person)| person)
             .collect();
         people.sort();
         people.dedup();
         people
-    }
-}
-
-impl LiveDocs {
-    pub(in crate::plan_server::live) fn subscriptions(
-        &self,
-    ) -> Vec<(Target, Peer, Arc<AtomicBool>)> {
-        let registry = self.registry();
-        let mut subscriptions = Vec::new();
-        for (path, entry) in registry.entries.iter() {
-            let target = Target::of_doc(&Path::new("doc").join(path));
-            for sub in &lock(entry).subscribers {
-                subscriptions.push((
-                    target.clone(),
-                    sub.peer.clone(),
-                    sub.editing_permitted.clone(),
-                ));
-            }
-        }
-        subscriptions
     }
 }
