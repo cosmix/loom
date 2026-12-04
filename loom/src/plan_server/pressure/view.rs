@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::models::dispute::truncate_to_byte_limit;
 use crate::plan_server::wire::pressure::{
     CodexState, CodexStatus, PressureEnd, PressureRunView, PressureStepKind, PressureStepView,
     RunEndKind, StepState,
 };
-use crate::plan_session::model::ChatSnapshot;
+use crate::plan_session::model::{ChatSnapshot, Item, Turn};
 use crate::plan_stats::all_tokens;
 use crate::pressure::{PipelineOutcome, RECORD_STEP_LABEL};
 use crate::tokens::TokenUsage;
@@ -29,11 +30,18 @@ pub(super) enum StopCause {
     Server,
 }
 
-/// What a finished Claude step used and changed.
+/// The most of a step's closing reply the run view carries: the view is broadcast whole on every
+/// change, to every browser, for each of up to thirty steps.
+const REPLY_BYTES: usize = 4000;
+/// Ends a reply that was cut.
+const REPLY_CUT: char = '…';
+
+/// What a finished Claude step used, changed and said last.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct StepUsage {
     pub(super) tokens: Option<TokenUsage>,
     pub(super) edits: Vec<String>,
+    pub(super) reply: Option<String>,
 }
 
 /// The run's view as the panel shows it.
@@ -111,6 +119,7 @@ impl RunView {
             step.ended_ms = Some(now_ms());
             step.tokens = usage.tokens;
             step.edits = usage.edits;
+            step.reply = usage.reply;
         }
         let totals = self.0.steps.iter().filter_map(|step| step.tokens.as_ref());
         self.0.tokens_total = totals.fold(0u64, |total, tokens| {
@@ -171,11 +180,31 @@ fn running_step(
         tokens: None,
         codex: None,
         edits: Vec::new(),
+        reply: None,
     }
 }
 
-/// The tokens of session `session`'s turns and the union of the paths they changed, from a
-/// chat snapshot taken when it ended (an ended chat is the snapshot's `previous`).
+/// The session's closing reply: the last assistant text of its turns that says anything, cut at
+/// `REPLY_BYTES` on a character boundary and ended with an ellipsis when cut.
+fn closing_reply(turns: &[Turn]) -> Option<String> {
+    let texts = turns.iter().flat_map(|turn| &turn.items);
+    let last = texts
+        .filter_map(|item| match item {
+            Item::Text { markdown, .. } => Some(markdown.trim()),
+            _ => None,
+        })
+        .rfind(|text| !text.is_empty())?;
+    if last.len() <= REPLY_BYTES {
+        return Some(last.to_owned());
+    }
+    let mut cut = truncate_to_byte_limit(last, REPLY_BYTES - REPLY_CUT.len_utf8());
+    cut.truncate(cut.trim_end().len());
+    cut.push(REPLY_CUT);
+    Some(cut)
+}
+
+/// The tokens of session `session`'s turns, the union of the paths they changed and its closing
+/// reply, from a chat snapshot taken when it ended (an ended chat is the snapshot's `previous`).
 pub(super) fn step_usage(snapshot: &ChatSnapshot, session: &str) -> StepUsage {
     let turns = match (&snapshot.session, &snapshot.previous) {
         (Some(view), _) if view.id == session => &snapshot.turns,
@@ -191,6 +220,7 @@ pub(super) fn step_usage(snapshot: &ChatSnapshot, session: &str) -> StepUsage {
     StepUsage {
         tokens: Some(tokens),
         edits: edits.into_iter().collect(),
+        reply: closing_reply(turns),
     }
 }
 
@@ -252,3 +282,6 @@ pub(super) fn now_ms() -> u64 {
         .unwrap_or_default();
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
+
+#[cfg(test)]
+mod tests;

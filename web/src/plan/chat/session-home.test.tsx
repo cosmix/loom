@@ -27,7 +27,6 @@ import { chatSheetOpenAtom } from "./sheet-state";
 vi.mock("./transcript", () => ({ Transcript: () => <div role="log">Transcript</div> }));
 vi.mock("./composer", () => ({ ComposerArea: () => <div>Composer</div> }));
 vi.mock("./attention", () => ({ useAttention: vi.fn() }));
-vi.mock("./run-header", () => ({ RunHeader: () => <div>Run header</div> }));
 vi.mock("./suggestion-cards", () => ({ useSuggestionFeed: vi.fn(), SuggestionCards: () => null }));
 vi.mock("@/plan/review/live", async (original) => ({
   ...(await original<typeof import("@/plan/review/live")>()),

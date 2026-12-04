@@ -1,5 +1,4 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { CodexStatus } from "@/plan/api/schema-pressure";
@@ -33,34 +32,32 @@ it("shows only the model plus the screen-reader status while running", () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("links a written review to its encoded file-mode address", () => {
-  render(
-    <MemoryRouter>
-      <CodexStatusItem
-        status={{ ...status, state: "review_written", report_path: "doc/reviews/Codex review.md" }}
-      />
-    </MemoryRouter>,
+it("says a review is written in plain words: the stop below it holds the way to the report", () => {
+  const { container } = render(
+    <CodexStatusItem
+      status={{ ...status, state: "review_written", report_path: "doc/reviews/Codex review.md" }}
+    />,
   );
 
-  expect(screen.getByText(status.model)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Review written" }).getAttribute("href")).toBe(
-    "/files/reviews/Codex%20review.md",
-  );
+  expect(container.querySelector("p")?.textContent).toBe(`${status.model} · Review written`);
+  expect(screen.queryByRole("link")).toBeNull();
   expect(screen.queryByRole("status")).toBeNull();
 });
 
-it("shows Review written without inventing a link when no report path is supplied", () => {
-  render(<CodexStatusItem status={{ ...status, state: "review_written" }} />);
+it("shows what the caller knows about a run still going, and drops it for the outcome", () => {
+  const view = render(<CodexStatusItem status={status} note="11m54s in round 1" />);
+  expect(view.container.querySelector("p")?.textContent).toBe(
+    `${status.model} · 11m54s in round 1`,
+  );
 
-  expect(screen.getByText("Review written")).toBeTruthy();
-  expect(screen.queryByRole("link")).toBeNull();
+  view.rerender(<CodexStatusItem status={{ ...status, state: "no_review" }} note="unused" />);
+  expect(view.container.querySelector("p")?.textContent).toBe(`${status.model} · No review`);
 });
 
 it("shows the model and No review", () => {
   render(<CodexStatusItem status={{ ...status, state: "no_review" }} />);
 
-  expect(screen.getByText(status.model)).toBeTruthy();
-  expect(screen.getByText("No review")).toBeTruthy();
+  expect(document.querySelector("p")?.textContent).toBe(`${status.model} · No review`);
   expect(screen.queryByRole("status")).toBeNull();
 });
 
@@ -71,8 +68,7 @@ it("renders a failed log tail literally as monospace text without creating HTML"
     <CodexStatusItem status={{ ...status, state: "failed", log_tail: tail }} />,
   );
 
-  expect(screen.getByText(status.model)).toBeTruthy();
-  expect(screen.getByText("Codex failed")).toBeTruthy();
+  expect(container.querySelector("p")?.textContent).toBe(`${status.model} · Codex failed`);
   expect(container.querySelector("pre code")?.textContent).toBe(tail);
   expect(container.querySelector("pre")?.classList.contains("font-mono")).toBe(true);
   expect(container.querySelector("img")).toBeNull();

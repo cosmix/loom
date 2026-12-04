@@ -1,303 +1,310 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { initClient } from "@/plan/api/client";
-import chatFixture from "@/plan/api/fixtures/chat-snapshot.json";
-import hello from "@/plan/api/fixtures/hello.json";
-import optionsFixture from "@/plan/api/fixtures/pressure-options.json";
-import runFixture from "@/plan/api/fixtures/pressure-run.json";
-import { sessionViewSchema } from "@/plan/api/schema-chat";
-import {
-  pressureRunSchema,
-  type CodexState,
-  type PressureRunView,
-  type PressureStepKind,
-  type PressureStepView,
-  type StepState,
-} from "@/plan/api/schema-pressure";
-import { authoringAtom, connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
-import { CodexStatusItem } from "./codex-status";
-import { PressureHeader } from "./pressure-header";
-import { socketHarness } from "./pressure-test-harness";
-import { installPressureSubscription, pressureRunAtom } from "./use-pressure";
+import type { ChatSnapshot } from "@/plan/api/schema-chat";
+import type { PressureRunView } from "@/plan/api/schema-pressure";
+import { snapshotAtom } from "../model";
+import { fixture, item, turn } from "../transcript-test-kit";
+import { finishedRound, railRun, railStep } from "./pressure-test-harness";
+import { StepRail } from "./pressure-timeline";
 
-vi.mock("./pressure-done", () => ({
-  PressureDone: ({ run }: { run: PressureRunView }) => (
-    <div data-testid="pressure-done" data-plan={run.plan} data-end={run.ended?.kind ?? "running"} />
-  ),
-}));
+const plan = "doc/plans/PLAN-example.md";
+const starting = () =>
+  railRun([railStep(1, "claude_pressure", "running"), railStep(1, "codex", "running")]);
+const roundTwo = (rounds = 2) =>
+  railRun(
+    [
+      ...finishedRound(1, "Both reviews are folded in."),
+      railStep(2, "claude_pressure", "done", { reply: "The round 1 fixes hold.", edits: [plan] }),
+      railStep(2, "codex", "running", { started_ms: 200_000 }),
+    ],
+    { rounds, step: "codex" },
+  );
 
-const run = pressureRunSchema.parse(runFixture);
-const session = sessionViewSchema.parse({
-  ...chatFixture.session,
-  id: "session-1",
-  kind: "pressure",
-});
-const disposers: (() => void)[] = [];
-
-function step(round: number, kind: PressureStepKind, state: StepState = "done"): PressureStepView {
-  return {
-    ...run.steps[0]!,
-    round,
-    kind,
-    state,
-    ended_ms: state === "running" ? null : 3000,
-    edits: [],
-    tokens: null,
-    codex: null,
-  };
-}
-
-function mount(view: PressureRunView = run) {
+function mount(run: PressureRunView, snapshot: Partial<ChatSnapshot> = {}) {
   const store = createStore();
-  store.set(serverInfoAtom, { ...hello.server, read_only: [] });
-  store.set(youAtom, hello.you);
-  store.set(authoringAtom, { holder: { ...hello.you, away_since: null, frees_at: null } });
-  store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: 4000 });
-  store.set(pressureRunAtom, view);
-  initClient(store);
-  const socket = socketHarness(store);
-  disposers.push(installPressureSubscription(store));
-  const rendered = render(
+  store.set(snapshotAtom, {
+    ...fixture,
+    session: null,
+    previous: null,
+    queue: [],
+    turns: [],
+    ...snapshot,
+  });
+  return render(
     <Provider store={store}>
       <MemoryRouter>
-        <PressureHeader session={session} />
+        <StepRail run={run} />
       </MemoryRouter>
     </Provider>,
   );
-  return { ...rendered, socket };
 }
+
+/** The rail's blocks in order, each as its stop's name and whether it stretches. */
+function blocks(container: HTMLElement): [string, boolean][] {
+  return [...container.querySelectorAll<HTMLElement>(".rail-blk")].map((block) => [
+    block.querySelector("[role=group]")?.getAttribute("aria-label") ?? block.dataset.part ?? "",
+    block.hasAttribute("data-stretch"),
+  ]);
+}
+
+const stop = (name: string) => screen.getByRole("group", { name });
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(4000);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => Response.json(optionsFixture)),
-  );
 });
 
 afterEach(() => {
   cleanup();
-  disposers.splice(0).forEach((dispose) => dispose());
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
-it("groups interleaved steps into chronological rounds with reviewers before address", () => {
-  mount({
-    ...run,
-    steps: [
-      step(2, "claude_address"),
-      step(1, "claude_pressure"),
-      step(2, "codex"),
-      step(1, "claude_address"),
-      step(2, "claude_pressure"),
-      step(1, "codex"),
-    ],
-  });
+it("draws a starting run in time order and stretches only the stops still ahead", () => {
+  const { container } = mount(starting());
 
-  expect(screen.getAllByRole("group").map((card) => card.getAttribute("aria-label"))).toEqual([
-    "Round 1 Codex",
+  expect(blocks(container)).toEqual([
+    ["intro", false],
+    ["round", false],
+    ["Round 1 /pressure", false],
+    ["Round 1 /address", true],
+    ["Round 2", true],
+    ["Run end", true],
+  ]);
+  // A stretching block leads with the gap that takes its share of the free height, and what has
+  // not run is drawn as queued (the dashed line).
+  for (const block of container.querySelectorAll<HTMLElement>(".rail-blk[data-stretch]")) {
+    expect(block.firstElementChild?.className).toBe("rail-gap");
+    expect(block.dataset.state).toBe("queued");
+  }
+  expect(container.querySelectorAll(".rail-blk:not([data-stretch]) .rail-gap")).toHaveLength(0);
+  expect(within(stop("Run end")).getByText("Log the run at the end of the plan")).toBeTruthy();
+  expect(within(stop("Round 2")).getByText("Round 2 of 2")).toBeTruthy();
+});
+
+it("runs the two reviews side by side on a split line, the address step after the join", () => {
+  const { container } = mount(starting());
+  const fork = container.querySelector<HTMLElement>(".rail-fork")!;
+
+  expect([...fork.children].map((child) => child.className)).toEqual([
+    "rail-split",
+    "rail-body",
+    "rail-body",
+    "rail-join",
+  ]);
+  expect(within(fork).getByText("Claude reviews the plan")).toBeTruthy();
+  expect(within(fork).getByText("Codex reviews the plan")).toBeTruthy();
+  expect(fork.contains(stop("Round 1 /address"))).toBe(false);
+});
+
+it("turns one arrow per running step and no other live sign", () => {
+  const { container } = mount(starting());
+
+  const arrows = container.querySelectorAll('.plan-arrow-spinner[data-busy="true"]');
+  expect([...arrows].map((arrow) => arrow.getAttribute("data-kind"))).toEqual([
+    "claude_pressure",
+    "codex",
+  ]);
+  expect(container.querySelector(".plan-spinner, .aurora-roundel, .activity-glyph")).toBeNull();
+});
+
+it("gives a single-round run no round ahead", () => {
+  const { container } = mount({ ...starting(), rounds: 1 });
+
+  expect(blocks(container).map(([name]) => name)).toEqual([
+    "intro",
+    "round",
     "Round 1 /pressure",
     "Round 1 /address",
-    "Round 2 Codex",
+    "Run end",
+  ]);
+  expect(screen.getByText("of 1")).toBeTruthy();
+});
+
+it("folds a finished round into one stop with what its address step settled", () => {
+  const { container } = mount(roundTwo(3));
+
+  const fold = stop("Round 1");
+  expect(fold.closest(".rail-blk")?.getAttribute("data-part")).toBe("fold");
+  expect(within(fold).getByText("Both reviews addressed · 1.5k tokens")).toBeTruthy();
+  expect(within(fold).getByText("Both reviews are folded in.")).toBeTruthy();
+  expect(fold.querySelector(".rail-reply")?.hasAttribute("data-clamp")).toBe(true);
+  expect(fold.querySelector(".rail-clock")?.textContent).toBe("1m15s");
+  expect(within(fold).getByRole("link", { name: "Diff" }).getAttribute("href")).toBe(
+    "/files/plans/PLAN-example.md?diff=head",
+  );
+  expect(screen.queryByRole("group", { name: "Round 1 /address" })).toBeNull();
+  expect(blocks(container).map(([name]) => name)).toEqual([
+    "intro",
+    "Round 1",
+    "round",
     "Round 2 /pressure",
     "Round 2 /address",
+    "Round 3",
+    "Run end",
   ]);
-  const roundOf = (name: string): HTMLElement => {
-    const round = screen.getByRole("group", { name }).closest("[data-pressure-round]");
-    if (!(round instanceof HTMLElement)) throw new Error(`no round element for ${name}`);
-    return round;
-  };
-  const firstRound = roundOf("Round 1 Codex");
-  const secondRound = roundOf("Round 2 Codex");
-  expect(within(firstRound).getAllByRole("group")).toHaveLength(3);
-  expect(within(secondRound).getAllByRole("group")).toHaveLength(3);
-  expect(firstRound).not.toBe(secondRound);
 });
 
-it("lists a round's steps as one row each, in review, review, address order", () => {
-  mount({
-    ...run,
-    steps: [step(1, "claude_pressure"), step(1, "claude_address"), step(1, "codex")],
-    round: 1,
-    ended: { kind: "interrupted", by: null, step: null, reason: null, line: null },
-  });
+it("opens a folded round into its three steps and folds it again", () => {
+  mount(roundTwo());
 
-  const codex = screen.getByRole("group", { name: "Round 1 Codex" });
-  const claude = screen.getByRole("group", { name: "Round 1 /pressure" });
-  const address = screen.getByRole("group", { name: "Round 1 /address" });
-  expect(codex.getAttribute("class")).toContain("grid-cols-[20px_minmax(0,1fr)_auto]");
-  expect(codex.parentElement).toBe(claude.parentElement);
-  expect(codex.nextElementSibling).toBe(claude);
-  expect(claude.nextElementSibling).toBe(address);
-  expect(screen.getByText("Round 1").className).toContain("uppercase");
+  fireEvent.click(screen.getByRole("button", { name: "Show the steps of round 1" }));
+
+  expect(stop("Round 1 /pressure")).toBeTruthy();
+  expect(stop("Round 1 Codex")).toBeTruthy();
+  expect(within(stop("Round 1 /address")).getByText("Both reviews are folded in.")).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Round 1" })).toBeNull();
+  const hide = screen.getByRole("button", { name: "Hide the steps of round 1" });
+  expect(hide.getAttribute("aria-expanded")).toBe("true");
+
+  fireEvent.click(hide);
+
+  expect(stop("Round 1")).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Round 1 /address" })).toBeNull();
+  // The current round has no fold: it is the one being read.
+  expect(screen.queryByRole("button", { name: /steps of round 2/ })).toBeNull();
 });
 
-it("derives queued rows for the missing steps, later rounds and the record line", () => {
-  mount({ ...run, round: 1, rounds: 2, steps: [step(1, "claude_pressure", "running")] });
+it("hands the focus to the toggle that replaces the one the reader used", () => {
+  mount(roundTwo());
+  const show = screen.getByRole("button", { name: "Show the steps of round 1" });
+  expect(show.getAttribute("aria-expanded")).toBe("false");
+  // Nothing takes the focus before the reader acts.
+  expect(document.activeElement).toBe(document.body);
 
-  const first = document.querySelector("[data-pressure-round='1']") as HTMLElement;
-  const second = document.querySelector("[data-pressure-round='2']") as HTMLElement;
-  expect(
-    within(first)
-      .getAllByText("queued")
-      .map((node) => node.parentElement?.textContent),
-  ).toEqual(["Codex reviews the planqueued", "Claude addresses both reviewsqueued"]);
-  expect(within(first).getAllByText("queued")).toHaveLength(2);
-  expect(within(second).getAllByText("queued")).toHaveLength(4);
-  const record = screen.getByText("Log the run at the end of the plan");
-  expect(record.textContent).toBe("Log the run at the end of the planqueued");
-  expect(record.closest("[data-pressure-round]")).toBe(second);
-  expect(first.contains(record)).toBe(false);
-  expect(screen.getAllByRole("group")).toHaveLength(1);
+  show.focus();
+  fireEvent.click(show);
+
+  const hide = screen.getByRole("button", { name: "Hide the steps of round 1" });
+  expect(document.activeElement).toBe(hide);
+  expect(hide.getAttribute("aria-expanded")).toBe("true");
+
+  fireEvent.click(hide);
+
+  const again = screen.getByRole("button", { name: "Show the steps of round 1" });
+  expect(document.activeElement).toBe(again);
+  expect(again.getAttribute("aria-expanded")).toBe("false");
 });
 
-it("shows the record line as done once recorded and drops queued rows when a run stops", () => {
-  const { container } = mount({
-    ...run,
-    round: 1,
-    rounds: 1,
-    steps: [step(1, "codex"), step(1, "claude_pressure"), step(1, "claude_address")],
-    ended: { kind: "recorded", by: null, step: null, reason: null, line: "ok" },
-  });
-  const recordText = screen.getByText("Log the run at the end of the plan");
-  const record = recordText.parentElement as HTMLElement;
-  expect(within(record).getByText("done")).toBeTruthy();
-  expect(recordText.closest("[data-pressure-round]")?.getAttribute("data-pressure-round")).toBe(
-    "1",
+it("shows a running step's model with its control characters made visible", () => {
+  mount(
+    railRun([
+      railStep(1, "claude_pressure", "running", { model: "opus\u202E" }),
+      railStep(1, "codex", "running"),
+    ]),
   );
-  expect(container.querySelector(".lucide-circle-dashed")).toBeNull();
+
+  const meta = stop("Round 1 /pressure").querySelector(".rail-meta")!;
+  expect(meta.textContent).not.toContain("\u202E");
+  expect(meta.textContent).toMatch(/^opus/);
+});
+
+it("estimates what is ahead from the round before, and a first round from nothing", () => {
+  mount(roundTwo(3));
+
+  expect(stop("Round 2 /address").querySelector(".rail-clock")?.textContent).toBe("~25s");
+  // Round 3 would be measured by round 2, which has not finished.
+  expect(stop("Round 3").querySelector(".rail-clock")).toBeNull();
+  expect(stop("Round 2 Codex").querySelector(".rail-meta p")?.textContent).toBe(
+    "gpt-6.1-terra · 50s in round 1",
+  );
   cleanup();
 
-  mount({
-    ...run,
-    round: 1,
-    rounds: 2,
-    steps: [step(1, "codex", "stopped")],
-    ended: { kind: "stopped", by: "Ada", step: null, reason: null, line: null },
-  });
-  expect(screen.queryByText("queued")).toBeNull();
-  expect(screen.queryByText("Log the run at the end of the plan")).toBeNull();
+  mount(starting());
+  expect(stop("Round 1 /address").querySelector(".rail-clock")).toBeNull();
+  expect(stop("Round 2").querySelector(".rail-clock")).toBeNull();
+  expect(stop("Round 1 Codex").querySelector(".rail-meta p")?.textContent).toBe(
+    "gpt-6.1-terra · its review appears here",
+  );
 });
 
-it("renders only the steps received for a partially completed round", () => {
-  mount({ ...run, steps: [step(2, "claude_pressure", "running")] });
+it("shows a finished step's reply, whole for the latest and cut for the ones before it", () => {
+  mount(roundTwo());
+  fireEvent.click(screen.getByRole("button", { name: "Show the steps of round 1" }));
 
-  expect(screen.getAllByRole("group").map((card) => card.getAttribute("aria-label"))).toEqual([
-    "Round 2 /pressure",
+  const latest = stop("Round 2 /pressure");
+  expect(within(latest).getByText("The round 1 fixes hold.")).toBeTruthy();
+  expect(latest.querySelector(".rail-reply")?.hasAttribute("data-clamp")).toBe(false);
+  expect(stop("Round 1 /address").querySelector(".rail-reply")?.hasAttribute("data-clamp")).toBe(
+    true,
+  );
+  // A step that ended with no reply draws no empty output.
+  expect(stop("Round 1 /pressure").querySelector(".rail-out, .rail-reply")).toBeNull();
+});
+
+it("renders a reply's markup as markdown text and never as HTML", () => {
+  const reply = 'A **bold** claim <img src=x onerror="alert(1)">';
+  const { container } = mount(
+    railRun([railStep(1, "claude_pressure", "done", { reply }), railStep(1, "codex", "running")]),
+  );
+
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.querySelector(".rail-reply strong")?.textContent).toBe("bold");
+});
+
+it("shows a running Claude step's live tail: the open turn's latest five tool rows", () => {
+  const names = ["one", "two", "three", "four", "five", "six"];
+  const tools = names.map((name, index) =>
+    item("tool", {
+      id: `tool-${name}`,
+      name: "Read",
+      summary: `Read doc/${name}.md`,
+      status: index === names.length - 1 ? "pending" : "done",
+    }),
+  );
+  const run = starting();
+  const session = { ...fixture.session!, id: run.steps[0]!.session_id!, kind: "pressure" as const };
+  mount(run, {
+    session,
+    turns: [turn(tools, { tokens: { input: 1200, cache_write: 0, cache_read: 0, output: 300 } })],
+  });
+
+  const rows = within(stop("Round 1 /pressure")).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual(
+    names.slice(1).map((name) => `Readdoc/${name}.md`),
+  );
+  expect(rows.map((row) => row.dataset.status)).toEqual([
+    "done",
+    "done",
+    "done",
+    "done",
+    "pending",
   ]);
+  expect(stop("Round 1 /pressure").querySelector(".rail-meta")?.textContent).toBe(
+    "opus · 1.5k tokens",
+  );
+  // The run's total counts a step at its end; the rail's first line adds the running step's.
+  expect(document.querySelector(".rail-intro .rail-clock")?.textContent).toBe("3s · 1.5k");
 });
 
-it.each<[PressureStepKind, string]>([
-  ["codex", "Codex"],
-  ["claude_pressure", "/pressure"],
-  ["claude_address", "/address"],
-])("shows the turning arrow for a running %s step", (kind, label) => {
-  mount({ ...run, round: 1, step: kind, steps: [step(1, kind, "running")] });
-
-  const card = screen.getByRole("group", { name: `Round 1 ${label}` });
-  const arrow = card.querySelector(".plan-arrow-spinner");
-  expect(arrow?.getAttribute("data-busy")).toBe("true");
-  expect(arrow?.getAttribute("aria-hidden")).toBe("true");
-  expect(card.querySelector(".activity-glyph")).toBeNull();
-});
-
-it("turns the arrow of a Codex step running beside the /pressure step the run is on", () => {
-  mount({
-    ...run,
-    step: "claude_pressure",
-    steps: [step(1, "claude_pressure", "running"), step(1, "codex", "running")],
+it("links a step's file to its own turn diff while the turn is known, else to HEAD", () => {
+  const run = railRun([railStep(1, "claude_pressure", "done", { edits: [plan] })]);
+  const changed = { ...fixture.turns[0]!.changed_files[0]!, path: plan };
+  const session = { ...fixture.session!, id: run.steps[0]!.session_id!, kind: "pressure" as const };
+  mount(run, {
+    session,
+    turns: [turn([], { id: "turn-7", open: false, changed_files: [changed] })],
   });
-
-  for (const label of ["Codex", "/pressure"]) {
-    const card = screen.getByRole("group", { name: `Round 1 ${label}` });
-    expect(card.querySelector('.plan-arrow-spinner[data-busy="true"]')).not.toBeNull();
-  }
-});
-
-it.each<[StepState, string]>([
-  ["done", ".lucide-circle-check"],
-  ["failed", ".lucide-x"],
-  ["stopped", ".lucide-x"],
-])("shows a static state glyph for a %s step", (state, selector) => {
-  mount({ ...run, steps: [step(1, "claude_pressure", state)] });
-
-  const card = screen.getByRole("group", { name: "Round 1 /pressure" });
-  expect(card.querySelector("[data-kind]")).toBeNull();
-  expect(card.querySelector(selector)?.getAttribute("aria-hidden")).toBe("true");
-});
-
-it.each<StepState>(["running", "done", "failed", "stopped"])(
-  "tells assistive technology that a step is %s",
-  (state) => {
-    mount({ ...run, steps: [step(1, "claude_pressure", state)] });
-
-    const card = screen.getByRole("group", { name: "Round 1 /pressure" });
-    const hidden = within(card).getByText(state);
-    expect(hidden.className).toContain("sr-only");
-  },
-);
-
-it("draws the header flask still while the run works and after a socket update ends it", () => {
-  const { container, socket } = mount();
-  const head = container.querySelector(".chat-run-header");
-  expect(head?.querySelector(".lucide-flask-conical")).not.toBeNull();
-  expect(head?.querySelector(".activity-glyph, .plan-arrow-spinner")).toBeNull();
-
-  act(() =>
-    socket.receive({
-      ...run,
-      ended: { kind: "interrupted", by: null, step: null, reason: null, line: null },
-    }),
+  expect(screen.getByRole("link", { name: "Diff" }).getAttribute("href")).toBe(
+    `/files/plans/PLAN-example.md?diff=turn&turn=${encodeURIComponent(`${session.id}/turn-7`)}`,
   );
+  cleanup();
 
-  expect(head?.querySelector(".activity-glyph, .plan-arrow-spinner")).toBeNull();
-  expect(screen.getByText("Interrupted")).toBeTruthy();
-});
-
-it("mounts PressureDone before the timeline and the end line with the latest run", () => {
-  const { socket } = mount({ ...run, steps: [step(2, "claude_address", "running")] });
-  const done = screen.getByTestId("pressure-done");
-  expect(done.getAttribute("data-plan")).toBe(run.plan);
-  expect(done.getAttribute("data-end")).toBe("running");
-  const timeline = done.nextElementSibling;
-  expect(timeline?.hasAttribute("data-pressure-timeline")).toBe(true);
-  expect(timeline?.nextElementSibling).toBeNull();
-  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
-
-  act(() =>
-    socket.receive({
-      ...run,
-      steps: [step(2, "claude_address")],
-      ended: { kind: "recorded", by: null, step: null, reason: null, line: "rounds complete" },
-    }),
+  mount(run);
+  expect(screen.getByRole("link", { name: "Diff" }).getAttribute("href")).toBe(
+    "/files/plans/PLAN-example.md?diff=head",
   );
-
-  const address = screen.getByRole("group", { name: "Round 2 /address" });
-  const recorded = address.closest("[data-pressure-timeline]");
-  expect(recorded?.previousElementSibling).toBe(done);
-  expect(done.getAttribute("data-end")).toBe("recorded");
-  expect(recorded?.nextElementSibling).toBe(
-    screen.getByText("Pressure test recorded · rounds complete").closest("p"),
+  expect(screen.getByRole("link", { name: "PLAN-example.md" }).getAttribute("href")).toBe(
+    "/files/plans/PLAN-example.md",
   );
 });
 
-it.each<CodexState>(["running", "review_written", "no_review", "failed"])(
-  "draws no dot or arrow in the Codex detail line, whatever its state (%s)",
-  (state) => {
-    const { container } = render(
-      <CodexStatusItem
-        status={{ model: "gpt-6.1-terra", state, report_path: null, log_tail: null }}
-      />,
-    );
+it("shows the plan's name with control characters visible and the run's clock ticking", () => {
+  mount({ ...starting(), plan: "doc/plans/PLAN-‮evil.md", tokens_total: 2500 });
 
-    expect(container.querySelector(".activity-glyph, .plan-arrow-spinner")).toBeNull();
-    if (state === "running") {
-      expect(screen.getByRole("status").textContent).toBe("Codex is reviewing");
-    }
-  },
-);
+  const intro = document.querySelector<HTMLElement>(".rail-intro")!;
+  expect(intro.querySelector(".rail-plan")?.textContent).not.toContain("‮");
+  expect(intro.querySelector(".rail-clock")?.textContent).toBe("3s · 2.5k");
+});

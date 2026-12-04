@@ -106,6 +106,8 @@ pub struct PressureStepView {
     pub tokens: Option<TokenUsage>,
     pub codex: Option<CodexStatus>,
     pub edits: Vec<String>,
+    /// A Claude step's closing reply as markdown, cut to a bounded length; set when it ends.
+    pub reply: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

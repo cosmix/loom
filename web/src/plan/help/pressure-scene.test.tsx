@@ -29,7 +29,7 @@ it("exports the one pressure scene with three pins", () => {
     ["A run in the chat", PressureRunScene],
   ]);
   expect(PRESSURE_SCENES[0]?.notes.map(({ text }) => text)).toEqual([
-    "The plan, the round and the step. Stop ends the whole run.",
+    "The round the run is on, and the plan. Stop ends the whole run.",
     "Codex reviews in the background; its report links here when written.",
     "Claude reviews at the same time, then a second session addresses both reviews.",
   ]);
@@ -39,7 +39,7 @@ it.each(PRESSURE_SCENES)("renders $title with every note anchored", ({ Scene, no
   const { container } = render(<Scene />);
 
   expect(container.querySelector("[data-loom-plan][inert]")).not.toBeNull();
-  expect(container.querySelector(".chat-run-header")).not.toBeNull();
+  expect(container.querySelector("[data-pressure-timeline]")).not.toBeNull();
   expect(notes.length).toBeGreaterThanOrEqual(3);
   expect(notes.length).toBeLessThanOrEqual(6);
   for (const note of notes) {
@@ -58,10 +58,10 @@ it.each(PRESSURE_SCENES)("gives $title nonempty sentence notes", ({ notes }) => 
   }
 });
 
-it("draws the run in the chat: run head with Stop, a Codex row and a Claude step", () => {
+it("draws the run in the chat: the head with Stop, a Codex stop and a Claude step", () => {
   const { container } = render(<PressureRunScene />);
 
-  expect(container.querySelector("[data-session-id] button")?.textContent).toContain("Stop");
+  expect(container.querySelector(".chat-head button")?.textContent).toContain("Stop");
   const codex = container.querySelector('[aria-label="Round 1 Codex"]');
   expect(codex?.textContent).toContain("gpt-6.1-terra");
   expect(codex?.querySelector(".activity-tile")).toBeNull();

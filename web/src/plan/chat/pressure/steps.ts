@@ -5,13 +5,19 @@ import type {
   PressureStepView,
 } from "@/plan/api/schema-pressure";
 
+const STEP_LABELS: Record<PressureStepKind, string> = {
+  claude_pressure: "/pressure",
+  codex: "Codex",
+  claude_address: "/address",
+};
+
 export function stepLabel(kind: PressureStepKind): string {
-  const labels: Record<PressureStepKind, string> = {
-    claude_pressure: "/pressure",
-    codex: "Codex",
-    claude_address: "/address",
-  };
-  return labels[kind];
+  return STEP_LABELS[kind];
+}
+
+/** The step an end names, by its label; the wire sends a free string, shown as sent when unknown. */
+function endStepLabel(step: string): string {
+  return step in STEP_LABELS ? STEP_LABELS[step as PressureStepKind] : step;
 }
 
 export function stepForSession(
@@ -32,16 +38,23 @@ export function runEndMs(run: PressureRunView, arrivedMs: number): number {
   return run.steps.findLast((step) => step.ended_ms !== null)?.ended_ms ?? arrivedMs;
 }
 
-export function endLine(end: PressureEnd): string {
+/** What a stopped run leaves behind, under the words that say who stopped it. */
+const STOPPED_NOTE = "The plan keeps the edits made so far, and no record is written.";
+
+/** How the run ended, in a few words, and the line under them: the record, the reason, the note. */
+export function endWords(end: PressureEnd): { title: string; detail: string | null } {
   switch (end.kind) {
     case "recorded":
-      return `Pressure test recorded${end.line ? ` · ${end.line}` : ""}`;
+      return { title: "Logged in the plan", detail: end.line };
     case "stopped":
-      return `Stopped by ${end.by ?? ""}`;
+      return { title: `Stopped by ${end.by ?? "the server"}`, detail: STOPPED_NOTE };
     case "failed":
-      return `Step ${end.step ?? ""} failed: ${end.reason ?? ""}`;
+      return {
+        title: end.step ? `${endStepLabel(end.step)} failed` : "The run failed",
+        detail: end.reason,
+      };
     case "interrupted":
-      return "Interrupted";
+      return { title: "Interrupted", detail: end.reason ?? STOPPED_NOTE };
   }
 }
 

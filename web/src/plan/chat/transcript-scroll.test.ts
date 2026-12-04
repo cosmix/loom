@@ -45,6 +45,10 @@ it("the column's body takes what is left, and its top and composer cannot push i
   expect(body).toContain("flex: 1 1 0;");
   expect(body).toContain("min-height: min(7rem, 30%);");
   expect(ruleBody(columnCss, ".chat-transcript-frame")).toContain("overflow: hidden;");
+  // A pressure run's feed scrolls inside its frame, from a basis of nothing.
+  const feed = ruleBody(columnCss, ".pressure-feed");
+  expect(feed).toContain("flex: 1 1 0;");
+  expect(feed).toContain("overflow: hidden auto;");
   expect(ruleBody(columnCss, ".chat-panel-top:not(:last-child)")).toContain("max-height: 50%;");
   const composer = ruleBody(columnCss, ".chat-composer");
   expect(composer).toContain("flex: 0 1 auto;");

@@ -1,9 +1,12 @@
 import { useAtomValue } from "jotai/react";
 
 import type { Item, SessionView } from "@/plan/api/schema-chat";
+import type { PressureRunView } from "@/plan/api/schema-pressure";
 import { waitsOnBackground } from "./background-fold";
 import { endedByAgent, userWrote } from "./closing";
 import { pendingPermissionsAtom, turnsAtom } from "./model";
+import { ROW_TEXT } from "./pressure/rail-model";
+import { usePressureRun } from "./pressure/use-pressure";
 import { panelSessionAtom } from "./session-home";
 import { Untrusted } from "./visible-controls";
 
@@ -22,12 +25,39 @@ const VISIBLE_WORDS: Partial<Record<SessionView["state"], string>> = {
   failed: "Stopped",
 };
 
+const RUN_END_WORDS: Record<NonNullable<PressureRunView["ended"]>["kind"], string> = {
+  recorded: "Finished",
+  stopped: "Stopped",
+  failed: "Failed",
+  interrupted: "Interrupted",
+};
+
+/** A pressure run in the head's words: the round it is on, or how it ended. */
+function runWords(run: PressureRunView): string {
+  return run.ended ? RUN_END_WORDS[run.ended.kind] : `Round ${run.round} of ${run.rounds}`;
+}
+
 /**
- * Whether the sub-line draws any words before the place: the state's own, or the background line
- * of an idle chat that waits on `unended` tasks. No session and an idle chat with no task draw none.
+ * The run whose words stand for the session's: a pressure session's, except while a decision
+ * waits, which outranks the round.
  */
-export function hasStateWords(session: SessionView | null, unended: number): boolean {
+function useSessionRun(session: SessionView | null): PressureRunView | null {
+  const run = usePressureRun();
+  return session?.kind === "pressure" && session.state !== "permission" ? run : null;
+}
+
+/**
+ * Whether the sub-line draws any words before the place: the state's own, a pressure run's round
+ * (`run`), or the background line of an idle chat that waits on `unended` tasks. No session and
+ * an idle chat with no task draw none.
+ */
+export function hasStateWords(
+  session: SessionView | null,
+  unended: number,
+  run: PressureRunView | null = null,
+): boolean {
   if (session === null) return false;
+  if (session.kind === "pressure" && run !== null) return true;
   return VISIBLE_WORDS[session.state] !== undefined || waitsOnBackground(session, unended);
 }
 
@@ -80,12 +110,15 @@ function StateWords({
   state,
   hideWords,
   finished,
+  run,
 }: {
   state: SessionView["state"];
   hideWords: boolean;
   finished: boolean;
+  run: PressureRunView | null;
 }) {
-  const words = state === "ended" && finished ? "Finished by the planner" : VISIBLE_WORDS[state];
+  const own = state === "ended" && finished ? "Finished by the planner" : VISIBLE_WORDS[state];
+  const words = run ? runWords(run) : own;
   if (!words) return null;
   return (
     <span className="chat-state-row" aria-hidden={hideWords || undefined}>
@@ -104,7 +137,12 @@ export function StateLine() {
   const pending = useAtomValue(pendingPermissionsAtom);
   const turns = useAtomValue(turnsAtom);
   // No closing write runs for a chat the planner ended itself.
-  const words = stateWords(session, pending, userWrote(turns) && !endedByAgent(turns));
+  const run = useSessionRun(session);
+  // A live run announces its round and the step it is on, once per step.
+  const words =
+    run?.ended === null
+      ? `${runWords(run)} · ${ROW_TEXT[run.step]}`
+      : stateWords(session, pending, userWrote(turns) && !endedByAgent(turns));
   const elsewhere = announcedElsewhere(session);
   return (
     <div
@@ -116,7 +154,12 @@ export function StateLine() {
         <Untrusted text={elsewhere ? "" : words} />
       </div>
       {session && (
-        <StateWords state={session.state} hideWords={!elsewhere} finished={endedByAgent(turns)} />
+        <StateWords
+          state={session.state}
+          hideWords={!elsewhere}
+          finished={endedByAgent(turns)}
+          run={run}
+        />
       )}
     </div>
   );

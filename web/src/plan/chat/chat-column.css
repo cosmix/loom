@@ -3,8 +3,9 @@
  * under a cap, shrinks, or scrolls inside itself; none can paint outside its own box. The rules:
  *
  *   top       rigid, at most half the column; taller, it scrolls inside itself
- *   body      the transcript or the empty state: takes what is left and never less than its
- *             floor, min(7rem, 30% of the column); it is the part that scrolls
+ *   body      the transcript, a pressure run's feed or the empty state: takes what is left and
+ *             never less than its floor, min(7rem, 30% of the column); it is the part that
+ *             scrolls
  *   composer  as tall as its content, shrinking into what the top and the body's floor leave.
  *             The foot's notes give way first; then the extras, the unconfirmed sends and the
  *             box shrink together, each scrolling inside itself, the box down to one attached
@@ -47,16 +48,29 @@
  * composer down. The frame clips: its scroller keeps 24px of padding and would otherwise show a
  * strip of text over the composer when the column is at its shortest. */
 .chat-transcript-frame,
+.pressure-feed-frame,
 .chat-empty {
   flex: 1 1 0;
   min-height: min(7rem, 30%);
 }
 
+.pressure-feed-frame,
 .chat-transcript-frame {
   position: relative;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* A pressure run's feed stands in the transcript's place and scrolls inside itself: its frame
+ * has the body's share and floor, and the feed is the frame's one item, with basis 0 so the
+ * rail's length never sets a height. The rail inside it is at least as tall as the feed and
+ * gives its free height to the stops still ahead (pressure/pressure-feed.css), so the area is
+ * full before it has anything to scroll. */
+.pressure-feed {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
 }
 
 /* ── Composer ───────────────────────────────────────────────────────────── */

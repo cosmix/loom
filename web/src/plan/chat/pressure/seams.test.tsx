@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
@@ -12,7 +12,6 @@ import { composerBlock } from "../composer-gate";
 import { initial, installComposerLifecycle, setup } from "../composer-harness";
 import { snapshotAtom } from "../model";
 import { ResendControl } from "../resend-control";
-import { RunHeader } from "../run-header";
 import { SessionDivider } from "../session-divider";
 import { pressureRunAtom } from "./use-pressure";
 
@@ -60,28 +59,6 @@ function mount(children: ReactNode, store = setup("working").store) {
 installComposerLifecycle();
 beforeEach(() => {
   vi.spyOn(Date, "now").mockReturnValue(4000);
-});
-
-it("RunHeader draws the pressure head for a pressure test and nothing for an authoring chat", () => {
-  const { store } = setup("working");
-  store.set(pressureRunAtom, pressureRunSchema.parse(runFixture));
-  const view = mount(<RunHeader session={initial.session!} />, store);
-  expect(document.querySelector(".chat-run-header")).toBeNull();
-  expect(screen.queryByText("Pressure test")).toBeNull();
-  expect(screen.queryByText("authoring")).toBeNull();
-
-  view.rerender(<RunHeader session={pressureSession} />);
-
-  expect(screen.getByText("Pressure test")).toBeTruthy();
-  expect(screen.getByText("round 2 of 2")).toBeTruthy();
-  expect(
-    within(document.querySelector<HTMLElement>(".chat-run-header")!).getByText("PLAN-example.md"),
-  ).toBeTruthy();
-  expect(screen.queryByText("authoring")).toBeNull();
-
-  view.rerender(<RunHeader session={initial.session!} />);
-  expect(document.querySelector(".chat-run-header")).toBeNull();
-  expect(screen.queryByText("Pressure test")).toBeNull();
 });
 
 it("SessionDivider names the next pressure step and model", () => {

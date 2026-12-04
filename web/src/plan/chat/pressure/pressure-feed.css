@@ -1,0 +1,304 @@
+/* A pressure run in the chat panel's content area: one rail down it in time order. Every step is
+ * a stop on the line, a finished stop carries what it produced, a running one its live tail, and
+ * the stops still ahead share out the height that is left, so the rail ends at the composer at
+ * any window height and round count. The area's place in the column (its share, its floor, what
+ * scrolls) is stated in chat-column.css; this file is the look. Unlayered, as the rest of the
+ * chat's sheets are.
+ */
+
+.pressure-feed {
+  /* The rail's line: the text colour at a quarter, a line that names no status. */
+  --rail-line: color-mix(in oklch, var(--foreground) 24%, transparent);
+  /* The cards a step can hold (a decision, the holder's message) take the transcript's corner. */
+  --chat-card-corner: 14px;
+  --chat-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* The containing block of every sr-only word inside it, as the transcript is. */
+  position: relative;
+  padding: var(--space-2) var(--chat-gutter) var(--space-4);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
+}
+
+.pressure-feed:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* The flow is at least as tall as the area, so the rail inside it has free height to share. */
+.pressure-feed-flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 100%;
+}
+
+.pressure-rail {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A round's blocks are the rail's own items: the round is a name in the tree, not a box. */
+.rail-round {
+  display: contents;
+}
+
+/* ── The line ───────────────────────────────────────────────────────────── */
+
+.rail-blk {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The stops ahead, and the run's last stop, take the free height between them. */
+.rail-blk[data-stretch] {
+  flex: 1 0 auto;
+}
+
+.rail-blk[data-state="queued"] {
+  color: var(--muted-foreground);
+}
+
+.rail-gap {
+  position: relative;
+  flex: 1 0 0;
+}
+
+.rail-body {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 18px 40px;
+}
+
+.rail-gap::before,
+.rail-body::before,
+.rail-fork::before,
+.rail-fork::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 7px;
+  border-inline-start: 1.5px solid var(--rail-line);
+}
+
+/* What has not run yet is a dashed line. It is drawn as a repeating gradient of the line's one
+ * colour and nothing, because a 1.5px dashed border comes out as squares. */
+.rail-blk[data-state="queued"] > .rail-gap::before,
+.rail-blk[data-state="queued"] > .rail-body::before {
+  width: 1.5px;
+  border: 0;
+  background: repeating-linear-gradient(to bottom, var(--rail-line) 0 3px, transparent 3px 7px);
+}
+
+/* The line starts at the first mark and ends at the last. */
+.rail-blk[data-part="intro"] > .rail-body::before {
+  inset-block-start: 12px;
+}
+
+.rail-blk[data-part="end"] > .rail-body::before {
+  inset-block-end: auto;
+  height: 8px;
+}
+
+.rail-blk[data-part="end"]:last-child > .rail-body {
+  padding-block-end: 0;
+}
+
+/* A stop's mark sits on the line, on the panel's own surface so the line stops at it. */
+.rail-node {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 2px;
+  inset-inline-start: 0;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+
+.rail-node svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The two reviews run side by side: the line splits for them and joins before the address step. */
+.rail-fork {
+  position: relative;
+  padding: 14px 0 0;
+}
+
+.rail-fork::after {
+  inset-block: 13px 15px;
+  inset-inline-start: 23px;
+}
+
+.rail-fork > i {
+  position: absolute;
+  inset-inline-start: 7px;
+  width: 17.5px;
+  height: 14px;
+  border: 0 solid var(--rail-line);
+  border-inline-end-width: 1.5px;
+}
+
+.rail-split {
+  inset-block-start: 0;
+  border-block-start-width: 1.5px;
+  border-start-end-radius: 12px;
+}
+
+.rail-join {
+  inset-block-end: 2px;
+  border-block-end-width: 1.5px;
+  border-end-end-radius: 12px;
+}
+
+.rail-fork .rail-body::before {
+  content: none;
+}
+
+.rail-fork .rail-body[data-kind="codex"] .rail-node {
+  inset-inline-start: 16px;
+}
+
+/* ── A stop ─────────────────────────────────────────────────────────────── */
+
+.rail-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--type-title);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.rail-blk[data-state="queued"] .rail-title {
+  font-size: var(--type-body);
+  font-weight: 500;
+}
+
+.rail-clock {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--type-ui);
+  font-weight: 400;
+}
+
+.rail-meta {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+/* A reason is shown as written; the record line is the plan's own text. */
+.rail-reason {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.rail-reason[data-record] {
+  font-family: var(--font-mono);
+}
+
+.rail-out {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+.rail-out:empty {
+  display: none;
+}
+
+/* The plan under test, the run's clock and its tokens: the rail's first line. */
+.rail-intro {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block-end: 10px;
+  font-family: var(--font-mono);
+  font-size: var(--type-ui);
+  line-height: 20px;
+}
+
+.rail-plan {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A round's name on the line, under a small ring. */
+.rail-blk[data-part="round"] > .rail-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 6px;
+}
+
+.rail-blk[data-part="round"] .rail-node {
+  inset-block-start: 12px;
+  inset-inline-start: 4.5px;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--rail-line);
+}
+
+.rail-round-name {
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.rail-round-name > span {
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* A round's fold and its way back: a 20px round quiet button after the round's clock. */
+.rail-toggle {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.rail-toggle svg {
+  width: 15px;
+  height: 15px;
+}
+
+.rail-toggle:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}

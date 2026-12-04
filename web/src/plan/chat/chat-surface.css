@@ -13,10 +13,11 @@
 @import "./chat-chips.css";
 @import "./chat-notices.css";
 
-/* The side gutter every part of the chat keeps. Set on the transcript and composer too: the
- * kickoff route and the help scene mount them outside a .chat-panel. */
+/* The side gutter every part of the chat keeps. Set on the transcript, the pressure feed and the
+ * composer too: the kickoff route and the help scenes mount them outside a .chat-panel. */
 .chat-panel,
 .chat-transcript,
+.pressure-feed,
 .chat-composer {
   --chat-gutter: 1.125rem;
 }
@@ -280,4 +281,10 @@
   .chat-empty {
     animation: none;
   }
+}
+
+/* Stop's filled square, in a pressure run's head: smaller than the button's own glyph size. */
+.chat-head-side .plan-button svg.chat-stop-mark {
+  width: 10px;
+  height: 10px;
 }

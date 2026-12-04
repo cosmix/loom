@@ -5,6 +5,8 @@ import type { SessionView } from "@/plan/api/schema-chat";
 import { BackgroundLine, useBackgroundDisclosure } from "./background-line";
 import { BackgroundList } from "./background-list";
 import { CollapseChatButton } from "./panel-collapse";
+import { StopRunButton } from "./pressure/stop-run";
+import { usePressureRun } from "./pressure/use-pressure";
 import { canStartChatHereAtom, panelSessionAtom, sessionHomeAtom } from "./session-home";
 import { chatSheetOpenAtom } from "./sheet-state";
 import { hasStateWords, StateLine } from "./state-line";
@@ -40,7 +42,8 @@ function usePlace(session: SessionView | null): string {
  * words, or the background tasks an idle chat waits on, then the place the chat concerns), the
  * list of those tasks under it while its disclosure is pressed, and New chat at the side beside
  * Close chat in the sheet or Collapse chat in the side panel. It has no menu: ending a chat is New
- * chat. Both bodies of panel.tsx render this head.
+ * chat. A pressure run's head is this one too: its sub-line names the round, and Stop stands at
+ * the side while the run is live. Both bodies of panel.tsx render this head.
  */
 export function PanelHead({ sheet }: { sheet: boolean }) {
   const session = useAtomValue(panelSessionAtom);
@@ -49,6 +52,8 @@ export function PanelHead({ sheet }: { sheet: boolean }) {
   const title = headTitle(session, useSessionBrief(session?.id ?? null), canStart);
   const place = usePlace(session);
   const background = useBackgroundDisclosure(session);
+  const run = usePressureRun();
+  const pressure = session?.kind === "pressure" ? run : null;
   return (
     <header className="chat-head">
       <div className="chat-head-text">
@@ -68,7 +73,7 @@ export function PanelHead({ sheet }: { sheet: boolean }) {
           <BackgroundLine disclosure={background} />
           {place && (
             <span className="chat-head-place">
-              {hasStateWords(session, background.unended) && " · "}
+              {hasStateWords(session, background.unended, pressure) && " · "}
               <Untrusted text={place} />
             </span>
           )}
@@ -77,6 +82,7 @@ export function PanelHead({ sheet }: { sheet: boolean }) {
         <BackgroundList disclosure={background} />
       </div>
       <div className="chat-head-side">
+        {pressure && <StopRunButton key={pressure.started_ms} run={pressure} />}
         <NewChatButton variant="head" />
         {!sheet && <CollapseChatButton />}
         {sheet && (

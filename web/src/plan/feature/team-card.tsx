@@ -1,15 +1,11 @@
 import { CircleCheck } from "lucide-react";
 import type { CSSProperties } from "react";
 
-import { compactTokens } from "@/lib/tokens";
-import type { TeammateStatus, TokenCounts } from "@/plan/api/schema-kickoff";
+import { compactTokens, sumTokens } from "@/lib/tokens";
+import type { TeammateStatus } from "@/plan/api/schema-kickoff";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { featureColour } from "@/plan/home/feature-mark";
 import { StateMark } from "@/plan/ui/activity-glyphs";
-
-export function totalTokens(tokens: TokenCounts): number {
-  return tokens.input + tokens.cache_write + tokens.cache_read + tokens.output;
-}
 
 /** A stable hue from the name, over the eight document colours. */
 function avatarColour(name: string): CSSProperties {
@@ -59,7 +55,7 @@ export function TeammateCard({ teammate }: { teammate: TeammateStatus }) {
           read
         </span>
       </span>
-      <span className="plan-team-card__tokens">{compactTokens(totalTokens(tokens))}</span>
+      <span className="plan-team-card__tokens">{compactTokens(sumTokens(tokens))}</span>
     </li>
   );
 }

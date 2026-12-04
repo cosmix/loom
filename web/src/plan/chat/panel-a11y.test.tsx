@@ -18,7 +18,6 @@ import { panelWidthAtom } from "./prefs";
 vi.mock("./transcript", () => ({ Transcript: () => <div role="log">Transcript</div> }));
 vi.mock("./composer", () => ({ ComposerArea: () => <div>Composer</div> }));
 vi.mock("./attention", () => ({ useAttention: vi.fn() }));
-vi.mock("./run-header", () => ({ RunHeader: () => <div>Run header</div> }));
 vi.mock("./start-chat", () => ({
   NewChatButton: () => <button>New chat</button>,
   StartingBrief: () => <div>Starting brief</div>,

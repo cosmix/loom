@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serial_test::serial;
 
-use super::fake::{Call, Script};
+use super::fake::{Call, Script, TURN_REPLY};
 use super::{call_on, wait_for, wait_until, Fixture, PLAN, REPORT};
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::wire::pressure::{
@@ -90,6 +90,11 @@ fn assert_steps(view: &PressureRunView) {
         (CodexState::ReviewWritten, Some(REPORT))
     );
     assert_eq!(view.steps[0].edits, [PLAN]);
+    assert_eq!(view.steps[0].reply.as_deref(), Some(TURN_REPLY));
+    assert_eq!(
+        view.steps[1].reply, None,
+        "Codex writes a file, not a reply"
+    );
 }
 
 #[test]

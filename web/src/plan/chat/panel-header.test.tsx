@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { Provider } from "jotai";
+import { MemoryRouter } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import fixture from "@/plan/api/fixtures/chat-snapshot.json";
@@ -7,6 +8,8 @@ import hello from "@/plan/api/fixtures/hello.json";
 import { checklistViewSchema } from "@/plan/api/schema";
 import { chatSnapshotSchema, type SessionView } from "@/plan/api/schema-chat";
 import { checklistAtom } from "@/plan/state/atoms";
+import runFixture from "@/plan/api/fixtures/pressure-run.json";
+import { pressureRunSchema } from "@/plan/api/schema-pressure";
 import { snapshotAtom } from "./model";
 import {
   installPanelLifecycle,
@@ -15,7 +18,8 @@ import {
   permissionSnapshot,
   storeFor,
 } from "./panel-test-kit";
-import { RunHeader } from "./run-header";
+import { ChatPanel } from "./panel";
+import { pressureRunAtom } from "./pressure/use-pressure";
 
 vi.mock("./transcript", () => ({ Transcript: () => <div role="log">Transcript</div> }));
 vi.mock("./composer", () => ({ ComposerArea: () => <div>Composer</div> }));
@@ -59,22 +63,52 @@ it.each([true, false])(
   },
 );
 
-it.each(["starting", "working", "idle", "permission", "ending", "ended", "failed"] as const)(
-  "the run line draws nothing for an authoring chat while %s",
-  (state) => {
-    const store = storeFor();
-    const snapshot = chatSnapshotSchema.parse(fixture);
-    const session = { ...snapshot.session!, kind: "authoring" as const, state };
-    store.set(snapshotAtom, { ...snapshot, session });
-    const { container } = render(
-      <Provider store={store}>
-        <RunHeader session={session} />
-      </Provider>,
-    );
-    expect(container.textContent).toBe("");
-    expect(container.querySelector(".chat-run-header")).toBeNull();
-  },
-);
+it("a pressure run's panel is the chat head, one feed and the composer: no run block at the top", () => {
+  const store = storeFor();
+  const snapshot = chatSnapshotSchema.parse(fixture);
+  const run = pressureRunSchema.parse(runFixture);
+  const session = {
+    ...snapshot.session!,
+    id: "session-1",
+    kind: "pressure" as const,
+    state: "idle" as const,
+  };
+  store.set(snapshotAtom, { ...snapshot, session, turns: [] });
+  store.set(pressureRunAtom, run);
+  // The rail's files are links, so this panel is drawn inside a router.
+  const { container } = render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <ChatPanel />
+      </MemoryRouter>
+    </Provider>,
+  );
+
+  const top = container.querySelector<HTMLElement>(".chat-panel-top")!;
+  expect(within(top).getByRole("heading", { name: "Pressure test" })).toBeTruthy();
+  expect(top.querySelector(".chat-head-sub")?.textContent).toContain("Round 2 of 2");
+  expect(within(top).getByRole("button", { name: "Stop" })).toBeTruthy();
+  expect(top.querySelector("[data-pressure-timeline]")).toBeNull();
+  // The feed stands in the transcript's place, the composer after it.
+  const feed = screen.getByRole("region", { name: "Pressure test run" });
+  expect(screen.queryByRole("log")).toBeNull();
+  expect(top.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    feed.compareDocumentPosition(screen.getByText("Composer")) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it("an authoring chat keeps the transcript while a pressure run goes on elsewhere", () => {
+  const store = storeFor();
+  const snapshot = chatSnapshotSchema.parse(fixture);
+  store.set(snapshotAtom, { ...snapshot, session: { ...snapshot.session!, kind: "authoring" } });
+  store.set(pressureRunAtom, pressureRunSchema.parse(runFixture));
+  mount(store);
+
+  expect(screen.getByRole("log")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Pressure test run" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+});
 
 const subLines: Array<[SessionView["state"], string | null]> = [
   ["starting", "Starting"],

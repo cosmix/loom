@@ -1,80 +1,132 @@
 import { useSetAtom } from "jotai";
-import { Gauge, ScanEye } from "lucide-react";
-import type { JSX } from "react";
+import { CircleDashed, X } from "lucide-react";
+import { useLayoutEffect, useState, type JSX } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { compactTokens } from "@/lib/tokens";
-import type { PressureRunView } from "@/plan/api/schema-pressure";
+import type { PressureEnd, PressureRunView } from "@/plan/api/schema-pressure";
 import { openDiff } from "@/plan/diff/open-diff";
-import { toAddress } from "@/plan/files/address";
-import { plural } from "@/plan/ui/plural";
 import { pressureDialogAtom } from "@/plan/offers/actions-pressure";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-
-import { FileChip } from "./file-chip";
+import { OTHER_GLYPHS } from "@/plan/ui/glyphs";
+import { plural } from "@/plan/ui/plural";
+import { Untrusted } from "../visible-controls";
+import { Elapsed, LiveElapsed } from "./elapsed";
+import { editedPaths, RECORD_TEXT } from "./rail-model";
+import { RailBlock, StopBody } from "./rail-step";
+import { StepFiles } from "./step-output";
+import { endWords, runEndMs } from "./steps";
 import { usePressureOptions } from "./use-pressure";
 
-function EditedFiles({ paths }: { paths: string[] }): JSX.Element {
-  return (
-    <ul aria-label="Edited files" className="flex w-full flex-wrap gap-1.5">
-      {paths.map((path) => (
-        <li key={path} className="grid max-w-full">
-          <FileChip path={path} to={toAddress(path)} diffTo={openDiff("head", path)} />
-        </li>
-      ))}
-    </ul>
-  );
+/** The run's clock: counting while it runs, frozen at its last step's end once it has ended. */
+export function RunElapsed({ run }: { run: PressureRunView }): JSX.Element {
+  // The wire end has no time of its own; a run with no ended step froze when its end arrived, so
+  // the time is taken when `ended` appears (at mount, for a run already over).
+  const over = run.ended !== null;
+  const [arrived, setArrived] = useState<number | null>(null);
+  // The layout effect lands before paint, so the first frame of an ended run is never drawn.
+  useLayoutEffect(() => setArrived((was) => (over ? (was ?? Date.now()) : null)), [over]);
+  if (!over) return <LiveElapsed startMs={run.started_ms} />;
+  return <Elapsed startMs={run.started_ms} untilMs={runEndMs(run, arrived ?? run.started_ms)} />;
 }
 
 function SummaryActions({ plan }: { plan: string }): JSX.Element {
   const options = usePressureOptions();
   const setDialog = useSetAtom(pressureDialogAtom);
   const nextPlan = options?.ok ? options.value.plans.find((path) => path !== plan) : undefined;
-  // The review link and the next-plan control are direct children of the summary box.
   return (
-    <>
-      <Button asChild data-look="secondary" size="sm" className="plan-button">
-        <Link to={openDiff("head", plan)}>
-          <ScanEye aria-hidden="true" />
-          Review the changes
-        </Link>
+    <div className="rail-actions">
+      <Button asChild data-look="secondary" data-shape="pill" className="plan-button">
+        <Link to={openDiff("head", plan)}>Review the changes</Link>
       </Button>
       <DisabledReason
         reason={nextPlan === undefined ? "There is no other plan to pressure-test." : null}
-        size="sm"
+        look="quiet"
+        shape="pill"
         onClick={() => {
           if (nextPlan !== undefined) setDialog({ open: true, plan: nextPlan });
         }}
       >
-        <Gauge aria-hidden="true" />
         Test the next plan
       </DisabledReason>
-    </>
+    </div>
   );
 }
 
-export function PressureDone({ run }: { run: PressureRunView }): JSX.Element | null {
-  return run.ended?.kind === "recorded" ? <RecordedSummary run={run} /> : null;
-}
-
+/** What a recorded run came to, under the rail: the count, the files and what to do next. */
 function RecordedSummary({ run }: { run: PressureRunView }): JSX.Element {
-  const paths = [...new Set(run.steps.flatMap((step) => step.edits))];
+  const paths = editedPaths(run.steps);
   const addressed =
     run.rounds === 2 ? "Both rounds addressed" : `${plural(run.rounds, "round")} addressed`;
   return (
-    <section role="region" aria-label="Pressure test summary" className="text-xs text-foreground">
-      <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[color-mix(in_oklch,var(--tone-completed)_45%,transparent)] bg-[color-mix(in_oklch,var(--tone-completed)_8%,transparent)] p-3.5">
-        <div className="grid w-full gap-0.5">
-          <p className="text-[13px] font-bold">{addressed}</p>
-          <p className="text-muted-foreground">
-            <span>{compactTokens(run.tokens_total)} tokens</span>
-            <span> · {plural(paths.length, "file")} edited</span>
-          </p>
-        </div>
-        <EditedFiles paths={paths} />
-        <SummaryActions plan={run.plan} />
-      </div>
+    <section role="region" aria-label="Pressure test summary" className="rail-close">
+      <h3>{addressed}</h3>
+      <p className="rail-meta">
+        <RunElapsed run={run} /> · {compactTokens(run.tokens_total)} tokens ·{" "}
+        {plural(paths.length, "file")} edited
+      </p>
+      <StepFiles paths={paths} diffOf={(path) => openDiff("head", path)} />
+      <SummaryActions plan={run.plan} />
     </section>
+  );
+}
+
+/** A run that did not record: who or what ended it, the reason as written, the files it left. */
+function EndedStop({ run, end }: { run: PressureRunView; end: PressureEnd }): JSX.Element {
+  const words = endWords(end);
+  const recorded = end.kind === "recorded";
+  return (
+    <RailBlock stretch part="end">
+      <StopBody
+        label="Run end"
+        state={end.kind}
+        glyph={
+          recorded ? (
+            <OTHER_GLYPHS.stepDone aria-hidden="true" className="text-(--tone-completed)" />
+          ) : (
+            <X
+              aria-hidden="true"
+              className={end.kind === "failed" ? "text-(--tone-blocked)" : ""}
+            />
+          )
+        }
+        title={<Untrusted text={words.title} />}
+      >
+        {words.detail !== null && (
+          <p className="rail-meta rail-reason" data-record={recorded ? "" : undefined}>
+            <Untrusted text={words.detail} />
+          </p>
+        )}
+        {!recorded && (
+          <StepFiles paths={editedPaths(run.steps)} diffOf={(path) => openDiff("head", path)} />
+        )}
+      </StopBody>
+    </RailBlock>
+  );
+}
+
+/**
+ * The rail's last stop. While the run is live it is the record line still ahead; once the run has
+ * ended it says how, and a recorded run closes with its summary and the two actions.
+ */
+export function RunEnding({ run }: { run: PressureRunView }): JSX.Element {
+  if (run.ended === null) {
+    return (
+      <RailBlock ahead part="end">
+        <StopBody
+          label="Run end"
+          state="queued"
+          glyph={<CircleDashed aria-hidden="true" />}
+          title={RECORD_TEXT}
+        />
+      </RailBlock>
+    );
+  }
+  return (
+    <>
+      <EndedStop run={run} end={run.ended} />
+      {run.ended.kind === "recorded" && <RecordedSummary run={run} />}
+    </>
   );
 }

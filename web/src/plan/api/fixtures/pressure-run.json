@@ -17,7 +17,8 @@
       "ended_ms": 2000,
       "tokens": { "input": 100, "cache_write": 25, "cache_read": 30, "output": 20 },
       "codex": null,
-      "edits": ["doc/plans/PLAN-example.md"]
+      "edits": ["doc/plans/PLAN-example.md"],
+      "reply": "Two findings held up against the code. Both are in the plan now."
     },
     {
       "round": 2,
@@ -35,7 +36,8 @@
         "report_path": null,
         "log_tail": null
       },
-      "edits": []
+      "edits": [],
+      "reply": null
     }
   ],
   "ended": null

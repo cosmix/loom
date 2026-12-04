@@ -18,7 +18,7 @@ use crate::plan_session::bridge::{
 };
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{
-    ChangedFile, ChatSnapshot, EndedChat, SessionState, SessionView, Turn,
+    ChangedFile, ChatSnapshot, EndedChat, Item, SessionState, SessionView, Turn,
 };
 use crate::process::ProcessIdentity;
 use crate::tokens::TokenUsage;
@@ -57,6 +57,8 @@ pub(in crate::plan_server::pressure) struct Started {
 type Listener = Arc<dyn Fn(&BridgeEvent) + Send + Sync>;
 type Hook = Box<dyn Fn(&str) + Send + Sync>;
 
+/// The closing reply of every fake session's one turn.
+pub(in crate::plan_server::pressure) const TURN_REPLY: &str = "Both reviews are folded in.";
 /// Every token count a fake turn carries; a step of one turn uses 20 tokens.
 pub(in crate::plan_server::pressure) const TURN_TOKENS: TokenUsage = TokenUsage {
     input: 10,
@@ -372,7 +374,10 @@ fn turn() -> Turn {
         duration_ms: Some(1),
         open: false,
         tokens: TURN_TOKENS,
-        items: Vec::new(),
+        items: vec![Item::Text {
+            id: "a1".into(),
+            markdown: TURN_REPLY.into(),
+        }],
         changed_files: vec![ChangedFile {
             path: "doc/plans/PLAN-a.md".into(),
             before_hash: None,

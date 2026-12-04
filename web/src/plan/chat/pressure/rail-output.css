@@ -1,0 +1,211 @@
+/* What a stop on a pressure run's rail holds, and how the rail closes: the reply, the files, the
+ * Codex quotation, the live tail and the recorded summary. The rail and
+ * its line are pressure-feed.css. Unlayered, as the rest of the chat's sheets are.
+ */
+
+/* ── What a stop holds ──────────────────────────────────────────────────── */
+
+/* A reply cut at three lines; Show all, or the round's chevron, gives the rest. */
+.rail-reply[data-clamp] .md {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.rail-blk[data-part="fold"] .rail-out {
+  margin-block-start: 6px;
+}
+
+.rail-blk[data-part="fold"] .rail-reply .md {
+  font-size: var(--type-title);
+  line-height: 1.5;
+}
+
+/* A quiet text control: Show all, Read the review. */
+.rail-link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--type-ui);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.rail-link:hover {
+  color: var(--foreground);
+}
+
+.rail-link:focus-visible,
+.rail-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* A step's files: the turn footer's chips on one wrapping row, each with its Diff after it. */
+.rail-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-files > li {
+  display: contents;
+}
+
+.rail-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rail-file .chat-file-chip {
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.rail-file .chat-file-chip a {
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rail-file .chat-file-chip a:hover {
+  text-decoration: underline;
+}
+
+/* Codex's first lines: a quotation of a document, so the reading face, cut at four lines. */
+.rail-quote {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--border);
+  font-family: var(--font-reading);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+/* A failed Codex run's last lines, as written. */
+.rail-log {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-ui);
+  white-space: pre-wrap;
+}
+
+/* The live tail: the open turn's latest tool rows, the name then the target on two shared
+ * tracks. Older rows recede; the pending row sets its target in the accent text colour and
+ * sweeps the accent at 10%, as a pending tool row does (chat-tools.css). */
+.rail-tail {
+  display: grid;
+  grid-template-columns: minmax(38px, max-content) minmax(0, 1fr);
+  gap: 3px 6px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  list-style: none;
+}
+
+.rail-tail > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-radius: 4px;
+}
+
+.rail-tail > li > :last-child {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-tail > li:nth-last-child(n + 4) {
+  opacity: 0.55;
+}
+
+.rail-tail > li:nth-last-child(n + 6) {
+  opacity: 0.3;
+}
+
+.rail-tail > li[data-status="pending"] {
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in oklch, var(--primary) 10%, transparent) 50%,
+      transparent 70%
+    )
+    0 0 / 220% 100%;
+  animation: chat-shimmer 1.8s linear infinite;
+}
+
+.rail-tail > li[data-status="pending"] > :first-child {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.rail-tail > li[data-status="pending"] > :last-child {
+  color: var(--accent-text);
+}
+
+/* ── The ending ─────────────────────────────────────────────────────────── */
+
+.rail-close {
+  flex: none;
+  padding: 6px 0 0;
+}
+
+.rail-close h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: var(--leading-ui);
+}
+
+.rail-close .rail-files {
+  margin-block: var(--space-3);
+}
+
+.rail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rail-actions .plan-button[data-look="quiet"] {
+  padding-inline: 10px;
+}
+
+/* A line under the rail: the reconnect note. */
+.rail-note {
+  flex: none;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-tail > li[data-status="pending"] {
+    animation: none;
+    background: none;
+  }
+}

@@ -4,8 +4,9 @@ import { useState } from "react";
 import { sessionViewSchema } from "@/plan/api/schema-chat";
 import { pressureRunSchema } from "@/plan/api/schema-pressure";
 import type { CodexStatus, PressureStepKind, PressureStepView } from "@/plan/api/schema-pressure";
-import { pressureRunAtom } from "@/plan/chat/pressure/use-pressure";
-import { RunHeader } from "@/plan/chat/run-header";
+import { PressureFeed } from "@/plan/chat/pressure/pressure-feed";
+import { StopRunButton } from "@/plan/chat/pressure/stop-run";
+import { pressureRunAtom, usePressureRun } from "@/plan/chat/pressure/use-pressure";
 import type { PlannerHelpScene } from "@/plan/help/pinned-scene";
 import { createSampleStore, PANEL_LOOK, SAMPLE_HOLDER } from "@/plan/help/sample";
 import { SceneRouter } from "@/plan/help/scene-router";
@@ -54,6 +55,7 @@ function step(
     tokens: { input: 2400, cache_write: 200, cache_read: 1000, output: 600 },
     codex: null,
     edits: [],
+    reply: null,
     ...fields,
   };
 }
@@ -82,13 +84,38 @@ function runningStore() {
   });
 }
 
+/** The feed as the panel mounts it, from the scene's own store. */
+function RunFeed() {
+  const run = usePressureRun();
+  if (!run) return null;
+  return (
+    <>
+      <header className="chat-head">
+        <div className="chat-head-text">
+          <h2 className="chat-head-title">Pressure test</h2>
+          <div className="chat-head-sub">
+            <span className="text-foreground">
+              Round {run.round} of {run.rounds}
+            </span>
+            {" · Atlas"}
+          </div>
+        </div>
+        <div className="chat-head-side">
+          <StopRunButton run={run} />
+        </div>
+      </header>
+      <PressureFeed run={run} session={SESSION} />
+    </>
+  );
+}
+
 export function PressureRunScene() {
   const [store] = useState(runningStore);
   return (
     <Provider store={store}>
       <SceneRouter>
-        <div data-loom-plan inert className={PANEL_LOOK}>
-          <RunHeader session={SESSION} />
+        <div data-loom-plan inert className={`flex h-[30rem] flex-col ${PANEL_LOOK}`}>
+          <RunFeed />
         </div>
       </SceneRouter>
     </Provider>
@@ -103,8 +130,8 @@ export const PRESSURE_SCENES: readonly PlannerHelpScene[] = [
     panel: true,
     notes: [
       {
-        target: ".chat-run-header",
-        text: "The plan, the round and the step. Stop ends the whole run.",
+        target: ".chat-head",
+        text: "The round the run is on, and the plan. Stop ends the whole run.",
       },
       {
         target: '[aria-label="Round 1 Codex"]',

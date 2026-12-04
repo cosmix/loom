@@ -224,34 +224,45 @@ function UserItem({ item, turn }: { item: ItemOf<"user">; turn: Turn }): JSX.Ele
   );
 }
 
-function TextItem({ item, turn }: { item: ItemOf<"text">; turn: Turn }): JSX.Element | null {
+/**
+ * The assistant's words as prose: markdown in the chat's own link rules, the kickoff block (meant
+ * for the server) left out. Nothing when no words remain.
+ */
+export function AssistantProse({ markdown }: { markdown: string }): JSX.Element | null {
   const navigate = useNavigate();
   const tree = useAtomValue(treeAtom);
   const opened = useAtomValue(openDocAtom);
   const paths = useMemo(() => docPathsOf(tree, CHAT_PATH), [tree]);
+  const source = useMemo(() => chatSource(withoutKickoffFence(markdown)), [markdown]);
+  if (source === "") return null;
+  return (
+    <div style={{ unicodeBidi: "plaintext", direction: "ltr" }}>
+      <Markdown
+        source={source}
+        path="doc/README.md"
+        sections={[]}
+        headingIds={false}
+        onNavigate={(address) => {
+          void navigate(address);
+        }}
+        docPaths={paths}
+        anchorsOf={(path) =>
+          path === opened?.doc.path
+            ? new Set(opened.doc.sections.map((section) => section.anchor))
+            : null
+        }
+      />
+    </div>
+  );
+}
+
+function TextItem({ item, turn }: { item: ItemOf<"text">; turn: Turn }): JSX.Element | null {
   // The kickoff block is for the server; the reader sees the prose around it.
   const shown = useMemo(() => withoutKickoffFence(item.markdown), [item.markdown]);
-  const source = useMemo(() => chatSource(shown), [shown]);
   if (shown === "") return null;
   return (
     <div className="chat-assistant-text group/message w-full min-w-0">
-      <div style={{ unicodeBidi: "plaintext", direction: "ltr" }}>
-        <Markdown
-          source={source}
-          path="doc/README.md"
-          sections={[]}
-          headingIds={false}
-          onNavigate={(address) => {
-            void navigate(address);
-          }}
-          docPaths={paths}
-          anchorsOf={(path) =>
-            path === opened?.doc.path
-              ? new Set(opened.doc.sections.map((section) => section.anchor))
-              : null
-          }
-        />
-      </div>
+      <AssistantProse markdown={shown} />
       <MessageControls source={shown} turn={turn} />
     </div>
   );

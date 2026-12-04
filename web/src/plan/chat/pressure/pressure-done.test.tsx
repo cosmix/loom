@@ -4,34 +4,43 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
 import optionsFixture from "@/plan/api/fixtures/pressure-options.json";
-import runFixture from "@/plan/api/fixtures/pressure-run.json";
 import {
   pressureOptionsSchema,
-  pressureRunSchema,
+  type PressureEnd,
   type PressureRunView,
 } from "@/plan/api/schema-pressure";
 import { pressureDialogAtom } from "@/plan/offers/actions-pressure";
-
-import { DoneHead } from "./done-head";
-import { PressureDone } from "./pressure-done";
+import { RunElapsed, RunEnding } from "./pressure-done";
+import { finishedRound, railRun, railStep } from "./pressure-test-harness";
 import { pressureOptionsAtom } from "./use-pressure";
 
 const plan = "doc/plans/PLAN-example.md";
 const nextPlan = "doc/plans/PLAN-next.md";
 const brief = "doc/plans/briefs/example/ui notes.md";
 const options = pressureOptionsSchema.parse(optionsFixture);
+const end = (kind: PressureEnd["kind"], more: Partial<PressureEnd> = {}): PressureEnd => ({
+  kind,
+  by: null,
+  step: null,
+  reason: null,
+  line: null,
+  ...more,
+});
 
-function recordedRun(): PressureRunView {
-  const run = pressureRunSchema.parse(runFixture);
-  return {
-    ...run,
-    tokens_total: 12345,
-    steps: [
-      { ...run.steps[0]!, ended_ms: 31000, edits: [plan, brief, plan] },
-      { ...run.steps[1]!, state: "done", ended_ms: 66999, edits: [brief, plan] },
+function recordedRun(rounds = 2): PressureRunView {
+  const [review, codex, address] = finishedRound(1, "Done.");
+  return railRun(
+    [
+      { ...review!, started_ms: 1000, ended_ms: 31_000, edits: [plan, brief, plan] },
+      codex!,
+      { ...address!, started_ms: 31_000, ended_ms: 66_999, edits: [brief, plan] },
     ],
-    ended: { kind: "recorded", by: null, step: null, reason: null, line: "Recorded" },
-  };
+    {
+      rounds,
+      tokens_total: 12_345,
+      ended: end("recorded", { line: "2026-12-04 · 2 rounds · opus, gpt-6.1-terra" }),
+    },
+  );
 }
 
 function LocationProbe() {
@@ -39,14 +48,13 @@ function LocationProbe() {
   return <output aria-label="Current address">{location.pathname + location.search}</output>;
 }
 
-function mount(run = recordedRun(), plans = [plan, nextPlan, "doc/plans/PLAN-later.md"]) {
+function mount(run: PressureRunView, plans = [plan, nextPlan, "doc/plans/PLAN-later.md"]) {
   const store = createStore();
   store.set(pressureOptionsAtom, { ok: true, value: { ...options, plans } });
   const view = render(
     <Provider store={store}>
       <MemoryRouter>
-        <DoneHead run={run} />
-        <PressureDone run={run} />
+        <RunEnding run={run} />
         <LocationProbe />
       </MemoryRouter>
     </Provider>,
@@ -54,106 +62,92 @@ function mount(run = recordedRun(), plans = [plan, nextPlan, "doc/plans/PLAN-lat
   return { ...view, store };
 }
 
+const lastStop = () => screen.getByRole("group", { name: "Run end" });
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
-it.each([null, "stopped", "failed", "interrupted"] as const)(
-  "renders no summary when the run end is %s",
-  (kind) => {
-    const run = recordedRun();
-    run.ended = kind === null ? null : { ...run.ended!, kind };
+it("holds the record line as a stop still ahead while the run is live", () => {
+  mount(railRun([railStep(1, "codex", "running")]));
 
-    mount(run);
-
-    expect(screen.queryByRole("region", { name: "Pressure test summary" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Test the next plan" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Review the changes" })).toBeNull();
-  },
-);
-
-it("shows rounds, elapsed whole seconds and compact total tokens", () => {
-  mount();
-
-  const summary = within(screen.getByRole("region", { name: "Pressure test summary" }));
-  expect(screen.getByText("Pressure test finished")).toBeTruthy();
-  expect(screen.getByText("2 rounds")).toBeTruthy();
-  expect(screen.getByText("1m5s")).toBeTruthy();
-  expect(summary.getByText("12.3k tokens")).toBeTruthy();
+  const block = lastStop().closest<HTMLElement>(".rail-blk")!;
+  expect(block.dataset.state).toBe("queued");
+  expect(block.hasAttribute("data-stretch")).toBe(true);
+  expect(within(lastStop()).getByText("Log the run at the end of the plan")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Pressure test summary" })).toBeNull();
 });
 
-it("uses the last ended step when a trailing step has no end timestamp", () => {
-  const run = recordedRun();
-  run.steps[1]!.ended_ms = null;
+it("closes a recorded run with the record line, the count, the files and the two actions", () => {
+  mount(recordedRun());
 
-  mount(run);
+  expect(within(lastStop()).getByText("Logged in the plan")).toBeTruthy();
+  const record = within(lastStop()).getByText("2026-12-04 · 2 rounds · opus, gpt-6.1-terra");
+  expect(record.closest(".rail-reason")?.hasAttribute("data-record")).toBe(true);
+  expect(lastStop().querySelector(".text-\\(--tone-completed\\)")).not.toBeNull();
+  // The recorded stop lists no files: the summary under it does.
+  expect(within(lastStop()).queryByRole("list")).toBeNull();
 
-  expect(screen.getByText("30s")).toBeTruthy();
-});
-
-it.each(["empty", "unfinished"])(
-  "counts to the moment the end arrived with %s steps, as the header does",
-  (kind) => {
-    const run = recordedRun();
-    run.steps = kind === "empty" ? [] : run.steps.map((step) => ({ ...step, ended_ms: null }));
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(run.started_ms + 90_000);
-
-    mount(run);
-
-    expect(screen.getByText("1m30s")).toBeTruthy();
-  },
-);
-
-it("shows a singular round and clamps an end before the start to zero", () => {
-  const run = recordedRun();
-  run.rounds = 1;
-  run.steps = [{ ...run.steps[0]!, ended_ms: 0 }];
-
-  mount(run);
-
-  expect(screen.getByText("1 round")).toBeTruthy();
-  expect(screen.getByText("0s")).toBeTruthy();
-});
-
-it("lists each edited file once with its document and HEAD diff links", () => {
-  mount();
-
-  const list = within(screen.getByRole("list", { name: "Edited files" }));
-  const rows = list.getAllByRole("listitem");
-  expect(rows).toHaveLength(2);
-  expect(within(rows[0]!).getByRole("link", { name: "PLAN-example.md" }).getAttribute("href")).toBe(
-    "/files/plans/PLAN-example.md",
+  const summary = screen.getByRole("region", { name: "Pressure test summary" });
+  expect(within(summary).getByRole("heading", { name: "Both rounds addressed" })).toBeTruthy();
+  expect(summary.querySelector(".rail-meta")?.textContent).toBe(
+    "1m5s · 12.3k tokens · 2 files edited",
   );
-  expect(within(rows[0]!).getByRole("link", { name: "Diff" }).getAttribute("href")).toBe(
+  const files = within(summary).getByRole("list", { name: "Edited files" });
+  expect(within(files).getAllByRole("listitem")).toHaveLength(2);
+  expect(
+    within(files)
+      .getAllByRole("link", { name: "Diff" })
+      .map((link) => link.getAttribute("href")),
+  ).toEqual([
     "/files/plans/PLAN-example.md?diff=head",
-  );
-  expect(within(rows[1]!).getByRole("link", { name: "ui notes.md" }).getAttribute("href")).toBe(
-    "/files/plans/briefs/example/ui%20notes.md",
-  );
-  expect(within(rows[1]!).getByRole("link", { name: "Diff" }).getAttribute("href")).toBe(
     "/files/plans/briefs/example/ui%20notes.md?diff=head",
-  );
+  ]);
 });
 
-it("makes file control characters visible while preserving the encoded link", () => {
+it.each([
+  [1, "1 round addressed"],
+  [3, "3 rounds addressed"],
+])("counts %i rounds as %s", (rounds, heading) => {
+  mount(recordedRun(rounds));
+  expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+});
+
+it("freezes the summary's clock at the last ended step, and at zero for an end before the start", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(999_000);
   const run = recordedRun();
-  run.steps = [{ ...run.steps[0]!, edits: ["doc/plans/PLAN-\u202Ehidden.md"] }];
+  mount({ ...run, started_ms: 90_000, steps: run.steps.slice(0, 1) });
 
-  mount(run);
+  const summary = screen.getByRole("region", { name: "Pressure test summary" });
+  expect(summary.querySelector(".rail-meta")?.textContent).toMatch(/^0s · /);
+});
 
-  const link = screen.getByRole("link", { name: "PLAN-⟨U+202E⟩hidden.md" });
-  expect(link.getAttribute("href")).toBe("/files/plans/PLAN-%E2%80%AEhidden.md");
-  expect(link.textContent).not.toContain("\u202E");
+it("freezes the clock where a run with no ended step ended, not where the feed mounted", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(11_000);
+  const live = railRun([railStep(1, "claude_pressure", "running")]);
+  const draw = (run: PressureRunView) => (
+    <span data-testid="clock">
+      <RunElapsed run={run} />
+    </span>
+  );
+  const view = render(draw(live));
+  expect(screen.getByTestId("clock").textContent).toBe("10s");
+
+  vi.setSystemTime(41_000);
+  view.rerender(draw({ ...live, steps: [], ended: end("failed", { reason: "gone" }) }));
+  vi.setSystemTime(100_000);
+  view.rerender(draw({ ...live, steps: [], ended: end("failed", { reason: "gone" }) }));
+
+  expect(screen.getByTestId("clock").textContent).toBe("40s");
 });
 
 it("opens the plan's HEAD diff from Review the changes", () => {
-  mount();
-  const review = screen.getByRole("link", { name: "Review the changes" });
-  expect(review.getAttribute("href")).toBe("/files/plans/PLAN-example.md?diff=head");
+  mount(recordedRun());
 
-  fireEvent.click(review);
+  fireEvent.click(screen.getByRole("link", { name: "Review the changes" }));
 
   expect(screen.getByLabelText("Current address").textContent).toBe(
     "/files/plans/PLAN-example.md?diff=head",
@@ -161,7 +155,7 @@ it("opens the plan's HEAD diff from Review the changes", () => {
 });
 
 it("opens the pressure dialog with the first other available plan", () => {
-  const { store } = mount();
+  const { store } = mount(recordedRun());
 
   fireEvent.click(screen.getByRole("button", { name: "Test the next plan" }));
 
@@ -169,18 +163,57 @@ it("opens the pressure dialog with the first other available plan", () => {
 });
 
 it.each([{ plans: [plan] }, { plans: [] }])(
-  "blocks testing the next plan, with its reason, when plans are $plans",
+  "blocks Test the next plan with its reason when no other plan is available: $plans",
   ({ plans }) => {
     const { store } = mount(recordedRun(), plans);
-    const button = screen.getByRole("button", { name: "Test the next plan" }) as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: /Test the next plan/ });
 
     fireEvent.click(button);
 
-    expect(button.disabled).toBe(false);
     expect(button.getAttribute("aria-disabled")).toBe("true");
-    const reason = screen.getByText("There is no other plan to pressure-test.");
-    // The text sits in the isolated `Untrusted` span inside the described element.
-    expect(button.getAttribute("aria-describedby")).toBe(reason.parentElement?.id);
-    expect(store.get(pressureDialogAtom)).toEqual({ open: false, plan: null });
+    expect(screen.getByText("There is no other plan to pressure-test.")).toBeTruthy();
+    expect(store.get(pressureDialogAtom).open).toBe(false);
   },
 );
+
+it.each<[PressureEnd, string, string]>([
+  [end("stopped", { by: "Dana" }), "Stopped by Dana", "The plan keeps the edits made so far"],
+  [
+    end("failed", { step: "codex", reason: "Codex exited with 1" }),
+    "Codex failed",
+    "Codex exited with 1",
+  ],
+  [end("interrupted", { reason: "The server restarted" }), "Interrupted", "The server restarted"],
+])("ends a run that did not record as the rail's last stop: %j", (ended, title, detail) => {
+  mount(railRun([railStep(1, "claude_pressure", "stopped", { edits: [plan] })], { ended }));
+
+  const block = lastStop().closest<HTMLElement>(".rail-blk")!;
+  // The last stop takes the free height, so the rail still ends at the composer.
+  expect(block.hasAttribute("data-stretch")).toBe(true);
+  expect(block.dataset.state).toBe("done");
+  expect(within(lastStop()).getByText(title)).toBeTruthy();
+  expect(within(lastStop()).getByText(new RegExp(detail))).toBeTruthy();
+  expect(within(lastStop()).getByRole("link", { name: "Diff" }).getAttribute("href")).toBe(
+    "/files/plans/PLAN-example.md?diff=head",
+  );
+  expect(screen.queryByRole("region", { name: "Pressure test summary" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Test the next plan/ })).toBeNull();
+  expect(lastStop().querySelector(".text-\\(--tone-blocked\\)") !== null).toBe(
+    ended.kind === "failed",
+  );
+});
+
+it("shows a configuration reason as written, line by line, and its markup as text", () => {
+  const reason = "Configuration changed:\n- model: opus -> sonnet\n<img src=x onerror=alert(1)>";
+  const { container } = mount(railRun([], { ended: end("failed", { reason }) }));
+
+  expect(container.querySelector(".rail-reason")?.textContent).toBe(reason);
+  expect(container.querySelector("img")).toBeNull();
+  expect(within(lastStop()).getByText("The run failed")).toBeTruthy();
+});
+
+it("shows control characters in who stopped the run as markers", () => {
+  mount(railRun([], { ended: end("stopped", { by: "Da‮na" }) }));
+
+  expect(within(lastStop()).getByText("Stopped by Da⟨U+202E⟩na")).toBeTruthy();
+});

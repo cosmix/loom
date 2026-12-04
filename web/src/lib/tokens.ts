@@ -40,6 +40,11 @@ export function codexPairs<T extends { agent: AgentFlow }>(rows: readonly T[]): 
   return clusters;
 }
 
+/// Every kind of token in `u` (none for no usage).
+export function sumTokens(u: TokenUsage | null): number {
+  return u ? u.input + u.cache_write + u.cache_read + u.output : 0;
+}
+
 export function fresh(u: TokenUsage): number {
   return u.input + u.cache_write + u.output;
 }

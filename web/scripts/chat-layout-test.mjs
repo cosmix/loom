@@ -2,7 +2,8 @@
 //
 // The chat column in short windows, measured in a real browser: its top, its transcript and its
 // composer never share a pixel, none leaves the column, the transcript keeps its floor and takes
-// the scroll, and the composer's box and Send stay in view (src/plan/chat/chat-column.css).
+// the scroll, and the composer's box and Send stay in view (src/plan/chat/chat-column.css). A
+// pressure run's feed stands in the transcript's place and is held to the same rules.
 // jsdom lays nothing out, so no vitest file can see any of this.
 // `--shots=<dir>` also saves one screenshot per case.
 
@@ -31,7 +32,7 @@ const PANEL_VIEWPORTS = [
   [390, 420],
 ];
 const CASES = [
-  ...["long", "decision", "empty"].flatMap((scenario) =>
+  ...["long", "decision", "empty", "pressure"].flatMap((scenario) =>
     PANEL_VIEWPORTS.map(([width, height]) => ({ scenario, width, height, route: "/files" })),
   ),
   { scenario: "long", width: 1280, height: 500, route: KICKOFF },
@@ -43,7 +44,9 @@ const CASES = [
 // column the composer scrolls to them. Rounding and sub-pixel edges get one pixel.
 const FLOOR_PX = 112;
 const FLOOR_SHARE = 0.3;
-const IN_VIEW_FROM_PX = { long: 240, empty: 240, decision: 304 };
+const IN_VIEW_FROM_PX = { long: 240, empty: 240, decision: 304, pressure: 240 };
+// The feed's own padding under the rail (chat/pressure/pressure-feed.css, --space-4).
+const FEED_FOOT_PX = 16;
 const SLACK = 1;
 
 const shots = process.argv.find((arg) => arg.startsWith("--shots="))?.slice("--shots=".length);
@@ -69,9 +72,17 @@ function rules(m, { scenario, route }) {
   if (panel)
     list.push(["the column fits the window", m.column.bottom <= m.viewport.height + SLACK]);
   if (m.log) {
+    // A transcript is longer than any window here. A pressure run's rail is not: where it has
+    // nothing to scroll, the stops ahead stretch it to the feed's foot, so no part is blank.
+    const scrolls = m.log.scrollHeight > m.log.clientHeight;
     list.push(
       ["the log stays in its frame", within(m.log, m.body)],
-      ["the transcript takes the scroll", m.log.scrollHeight > m.log.clientHeight],
+      m.rail
+        ? [
+            "the rail fills the feed or the feed scrolls",
+            scrolls || m.rail.bottom >= m.log.bottom - FEED_FOOT_PX - SLACK,
+          ]
+        : ["the transcript takes the scroll", scrolls],
       [
         "the transcript follows its end",
         m.log.scrollTop + m.log.clientHeight >= m.log.scrollHeight - 2,

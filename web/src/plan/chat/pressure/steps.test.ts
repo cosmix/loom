@@ -8,7 +8,7 @@ import {
   type PressureStepView,
 } from "@/plan/api/schema-pressure";
 
-import { codexRunsAlone, endLine, runEndMs, stepForSession, stepLabel } from "./steps";
+import { codexRunsAlone, endWords, runEndMs, stepForSession, stepLabel } from "./steps";
 
 const run = pressureRunSchema.parse(fixture);
 const codex = run.steps[1]!;
@@ -89,16 +89,29 @@ it("ends the run at the arrival time when no step has ended", () => {
   expect(runEndMs({ ...run, steps: [] }, 99_000)).toBe(99_000);
 });
 
-it.each<[PressureEnd, string]>([
-  [ended, "Pressure test recorded"],
-  [{ ...ended, line: "" }, "Pressure test recorded"],
-  [{ ...ended, line: "Round 2 completed" }, "Pressure test recorded · Round 2 completed"],
-  [{ ...ended, kind: "stopped", by: "Dana" }, "Stopped by Dana"],
+it.each<[PressureEnd, string, string | null]>([
+  [ended, "Logged in the plan", null],
+  [{ ...ended, line: "2026-12-04 · 2 rounds" }, "Logged in the plan", "2026-12-04 · 2 rounds"],
+  [
+    { ...ended, kind: "stopped", by: "Dana" },
+    "Stopped by Dana",
+    "The plan keeps the edits made so far, and no record is written.",
+  ],
+  [{ ...ended, kind: "stopped" }, "Stopped by the server", expect.any(String)],
   [
     { ...ended, kind: "failed", step: "codex", reason: "Process exited" },
-    "Step codex failed: Process exited",
+    "Codex failed",
+    "Process exited",
   ],
-  [{ ...ended, kind: "interrupted" }, "Interrupted"],
-])("formats the end line for %j", (end, expected) => {
-  expect(endLine(end)).toBe(expected);
+  [{ ...ended, kind: "failed", step: "claude_address" }, "/address failed", null],
+  [{ ...ended, kind: "failed", step: "other" }, "other failed", null],
+  [{ ...ended, kind: "failed" }, "The run failed", null],
+  [
+    { ...ended, kind: "interrupted", reason: "Server restarted" },
+    "Interrupted",
+    "Server restarted",
+  ],
+  [{ ...ended, kind: "interrupted" }, "Interrupted", expect.any(String)],
+])("words the end %j", (end, title, detail) => {
+  expect(endWords(end)).toEqual({ title, detail });
 });

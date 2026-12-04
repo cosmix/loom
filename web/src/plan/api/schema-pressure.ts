@@ -57,6 +57,7 @@ export const pressureStepViewSchema = z.strictObject({
   tokens: tokenTotalsSchema.nullable(),
   codex: codexStatusSchema.nullable(),
   edits: z.array(z.string()),
+  reply: z.string().nullable(),
 });
 export const pressureEndSchema = z.strictObject({
   kind: runEndKindSchema,

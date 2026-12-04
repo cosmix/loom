@@ -18,7 +18,6 @@ import { wroteTurns } from "./start-chat-test-kit";
 vi.mock("./transcript", () => ({ Transcript: () => <div role="log">Transcript</div> }));
 vi.mock("./composer", () => ({ ComposerArea: () => <div>Composer</div> }));
 vi.mock("./attention", () => ({ useAttention: vi.fn() }));
-vi.mock("./run-header", () => ({ RunHeader: () => <div>Run header</div> }));
 vi.mock("./start-chat", () => ({ NewChatButton: () => null, StartingBrief: () => null }));
 vi.mock("./suggestion-cards", () => ({ useSuggestionFeed: vi.fn() }));
 vi.mock("@/plan/review/live", () => ({ useReviewLive: vi.fn() }));

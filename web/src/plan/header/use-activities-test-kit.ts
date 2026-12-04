@@ -41,6 +41,7 @@ export function codexStep(round: number, since: number): PressureStepView {
     tokens: null,
     codex: { model: "codex", state: "running", report_path: null, log_tail: null },
     edits: [],
+    reply: null,
   };
 }
 

@@ -3,14 +3,14 @@ import { Coins } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { compactTokens } from "@/lib/tokens";
+import { compactTokens, sumTokens } from "@/lib/tokens";
 import type { DraftTeamView } from "@/plan/api/schema-kickoff";
 import { endChat } from "@/plan/chat/commands";
 import { sessionAtom } from "@/plan/chat/model";
 import { isActiveSession } from "@/plan/chat/session-home";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { plural } from "@/plan/ui/plural";
-import { TeammateCard, totalTokens } from "@/plan/feature/team-card";
+import { TeammateCard } from "@/plan/feature/team-card";
 import { teamDocument, teamWords, type TeamWords } from "@/plan/feature/team-model";
 import { useActiveTeam } from "@/plan/feature/use-active-team";
 import { docRel, toAddress } from "@/plan/files/address";
@@ -95,7 +95,7 @@ function StopTeam({ sessionId }: { sessionId: string }) {
 }
 
 function TeamCost({ team, finished }: { team: DraftTeamView; finished: boolean }) {
-  const tokens = team.teammates.reduce((sum, teammate) => sum + totalTokens(teammate.tokens), 0);
+  const tokens = team.teammates.reduce((sum, teammate) => sum + sumTokens(teammate.tokens), 0);
   return (
     <div className="plan-team-cost">
       <Coins className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />

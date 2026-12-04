@@ -41,10 +41,11 @@ export const DRAFT = {
   })),
 };
 
-function helloFrame() {
+function helloFrame(more) {
   const hello = fixture("hello");
   return {
     ...hello,
+    ...more,
     server: { ...hello.server, project_key: PROJECT_KEY, read_only: [] },
     presence: { entries: [] },
     authoring: { holder: { ...hello.you, away_since: null, frees_at: null } },
@@ -96,7 +97,8 @@ function pendingPermission() {
 
 /**
  * The chat frames the layout is checked against: a long idle transcript, a session waiting on a
- * permission with a queue, and no session at all (the empty state).
+ * permission with a queue, no session at all (the empty state), and a pressure run (`run`, sent
+ * as its own `pressure_run` frame) whose feed stands in the transcript's place.
  */
 export const SCENARIOS = {
   long() {
@@ -123,6 +125,18 @@ export const SCENARIOS = {
   empty() {
     return { session: null, turns: [], queue: [] };
   },
+  pressure() {
+    const base = fixture("chat-snapshot");
+    const run = fixture("pressure-run");
+    const session = {
+      ...base.session,
+      id: run.steps[0].session_id,
+      kind: "pressure",
+      state: "idle",
+      queued: 0,
+    };
+    return { session, turns: [], queue: [], run };
+  },
 };
 
 /** The chat column, wherever it is mounted: the panel (docked or in the sheet) or the kickoff. */
@@ -146,10 +160,12 @@ export function launchBrowser() {
   });
 }
 
-async function mockServer(page, origin, scenario) {
-  // Vite's fallback page is the dashboard; the planner server answers every route with plan.html.
+async function mockServer(page, origin, frames, { rest, hello }) {
+  const { run = null, ...chat } = frames;
+  // Vite's fallback page is the dashboard; the planner server answers every route with plan.html,
+  // a document's own route (`/files/plans/PLAN-a.md`) included.
   await page.route(
-    (url) => !url.pathname.includes(".") && !url.pathname.startsWith("/api/"),
+    (url) => !url.pathname.startsWith("/api/"),
     (route) =>
       route.request().resourceType() === "document"
         ? route.continue({ url: `${origin}/plan.html` })
@@ -158,26 +174,21 @@ async function mockServer(page, origin, scenario) {
   await page.route(
     (url) => url.pathname.startsWith("/api/"),
     (route) => {
-      const reply = REST[new URL(route.request().url()).pathname];
+      const url = new URL(route.request().url());
+      const reply = rest[url.pathname] ?? REST[url.pathname];
       return route.fulfill({
         status: reply ? 200 : 404,
         contentType: "application/json",
-        body: JSON.stringify(reply ? reply() : {}),
+        body: JSON.stringify(reply ? reply(url) : {}),
       });
     },
   );
   await page.routeWebSocket(
     (url) => url.pathname === "/ws",
     (socket) => {
-      socket.send(JSON.stringify(helloFrame()));
-      socket.send(
-        JSON.stringify({
-          type: "chat",
-          frame: "snapshot",
-          previous: null,
-          ...SCENARIOS[scenario](),
-        }),
-      );
+      socket.send(JSON.stringify(helloFrame(hello)));
+      socket.send(JSON.stringify({ type: "chat", frame: "snapshot", previous: null, ...chat }));
+      if (run) socket.send(JSON.stringify({ type: "pressure_run", ...run }));
     },
   );
 }
@@ -185,28 +196,40 @@ async function mockServer(page, origin, scenario) {
 /** The kickoff conversation of the fixture's session: the chat column on the page, with no panel. */
 export const KICKOFF = `/new?session=${fixture("chat-snapshot").session.id}`;
 
+/** What the column shows once a scenario's frames have arrived. */
+function shownBody(frames) {
+  if (frames.run) return ".pressure-feed .pressure-rail";
+  return frames.session ? ".chat-transcript .chat-turn" : ".chat-empty";
+}
+
 /**
- * Open `route` with the chat showing `scenario` and the saved draft in the composer. On a panel
- * route below 1280px the chat is a sheet, opened here from the header's Chat button.
+ * Open `route` with the chat showing `scenario` (a name in `SCENARIOS`, or frames of the same
+ * shape) and the saved draft in the composer; `draft: null` leaves the composer empty. On a panel
+ * route below 1280px the chat is a sheet, opened here from the header's Chat button. `storage`
+ * seeds more of localStorage (a theme), `rest` answers more routes, each from the request URL,
+ * and `hello` replaces fields of the hello frame (the project's plans).
  */
 export async function openChat(
   browser,
   origin,
-  { viewport, scenario, draft = DRAFT, route = "/files" },
+  { viewport, scenario, draft = DRAFT, route = "/files", storage = {}, rest = {}, hello = {} },
 ) {
+  const frames = typeof scenario === "string" ? SCENARIOS[scenario]() : scenario;
   const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await context.addInitScript(
-    ([key, value]) => localStorage.setItem(key, value),
-    [`loom-plan:${PROJECT_KEY}:draft`, JSON.stringify(draft)],
-  );
-  await mockServer(page, origin, scenario);
+  const seeded = { ...storage };
+  if (draft) seeded[`loom-plan:${PROJECT_KEY}:draft`] = JSON.stringify(draft);
+  await context.addInitScript((entries) => {
+    for (const [key, value] of entries) localStorage.setItem(key, value);
+  }, Object.entries(seeded));
+  await mockServer(page, origin, frames, { rest, hello });
   await page.goto(origin + route, { waitUntil: "load" });
   if (route !== KICKOFF && viewport.width < 1280) await page.click("[data-chat-sheet-trigger]");
-  await page.waitForSelector(`${COLUMN} .chat-composer-field`);
-  await page.waitForSelector(scenario === "empty" ? ".chat-empty" : ".chat-transcript .chat-turn");
+  // An ended run's composer is the ended line, with no field to wait for.
+  if (!frames.run?.ended) await page.waitForSelector(`${COLUMN} .chat-composer-field`);
+  await page.waitForSelector(shownBody(frames));
   await page.evaluate(() => document.fonts.ready);
   await settle(page);
   return { page, errors, close: () => context.close() };
@@ -245,8 +268,9 @@ export function measure() {
     page: { scrollHeight: document.documentElement.scrollHeight },
     column: box(column),
     head: one(".chat-panel-top, .kickoff-head"),
-    body: one(".chat-transcript-frame, .chat-empty"),
-    log: one(".chat-transcript"),
+    body: one(".chat-transcript-frame, .pressure-feed-frame, .chat-empty"),
+    log: one(".chat-transcript, .pressure-feed"),
+    rail: one(".pressure-rail"),
     composer: one(".chat-composer"),
     box: one(".chat-composer-box"),
     field: one(".chat-composer-field"),

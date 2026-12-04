@@ -8,9 +8,8 @@ import runFixture from "@/plan/api/fixtures/pressure-run.json";
 import { chatSnapshotSchema, sessionViewSchema } from "@/plan/api/schema-chat";
 import { pressureRunSchema } from "@/plan/api/schema-pressure";
 import { snapshotAtom } from "./model";
-import { PressureHeader } from "./pressure/pressure-header";
+import { PressureFeed } from "./pressure/pressure-feed";
 import { pressureRunAtom } from "./pressure/use-pressure";
-import { Transcript } from "./transcript";
 import { turn } from "./transcript-test-kit";
 
 beforeEach(() => {
@@ -53,12 +52,7 @@ function drawPane(run: unknown, state: "working" | "idle") {
     [
       {
         path: "*",
-        element: (
-          <>
-            <PressureHeader session={session} />
-            <Transcript />
-          </>
-        ),
+        element: <PressureFeed run={pressureRunSchema.parse(run)} session={session} />,
       },
     ],
     { initialEntries: ["/files/elsewhere.md"] },
@@ -70,10 +64,10 @@ function drawPane(run: unknown, state: "working" | "idle") {
   );
 }
 
-it("a working pressure run's pane shows exactly one turning arrow: the running step's, none in the transcript", () => {
-  // The fixture runs the Codex step: its card and the head rest, the row's arrow turns.
+it("a working pressure run's pane shows exactly one turning arrow: the running step's", () => {
+  // The fixture runs the Codex step: its stop's arrow turns, and the feed holds no transcript.
   const pane = drawPane(runFixture, "working");
-  expect(busy(screen.getByRole("log"))[0] ?? null).toBeNull();
+  expect(screen.queryByRole("log")).toBeNull();
   expect(busy(pane.container)).toHaveLength(1);
 });
 

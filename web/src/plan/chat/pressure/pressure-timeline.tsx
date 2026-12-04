@@ -1,235 +1,252 @@
-import { useAtomValue } from "jotai";
-import { CircleDashed, X } from "lucide-react";
-import type { JSX, ReactNode } from "react";
+import { ChevronDown, ChevronUp, CircleDashed, FlaskConical } from "lucide-react";
+import { useEffect, useRef, useState, type JSX } from "react";
 
-import { compactTokens } from "@/lib/tokens";
-import type { ChatSnapshot } from "@/plan/api/schema-chat";
-import type {
-  PressureRunView,
-  PressureStepKind,
-  PressureStepView,
-} from "@/plan/api/schema-pressure";
+import { compactTokens, sumTokens } from "@/lib/tokens";
+import type { PressureRunView, PressureStepView } from "@/plan/api/schema-pressure";
 import { openDiff } from "@/plan/diff/open-diff";
-import { toAddress } from "@/plan/files/address";
 import { OTHER_GLYPHS } from "@/plan/ui/glyphs";
-import { ArrowSpinner } from "@/plan/ui/spinner";
-import { snapshotAtom } from "../model";
-import { CodexStatusItem } from "./codex-status";
-import { Elapsed, LiveElapsed } from "./elapsed";
-import { FileChip } from "./file-chip";
-import { stepLabel } from "./steps";
+import { Untrusted, visibleControls } from "../visible-controls";
+import { RunElapsed, RunEnding } from "./pressure-done";
+import {
+  editedPaths,
+  isQueued,
+  lastFinishedClaude,
+  railRounds,
+  type RailRound,
+  type RailStop,
+} from "./rail-model";
+import { RailBlock, StepStop, StopBody, took, useLiveTokens } from "./rail-step";
+import { StepFiles, StepReply } from "./step-output";
+import { planFileName } from "./steps";
 
-// The server runs the two reviews side by side, so Codex and /pressure come before /address.
-const STEP_ORDER: readonly PressureStepKind[] = ["codex", "claude_pressure", "claude_address"];
-const ROW_TEXT: Record<PressureStepKind, string> = {
-  codex: "Codex reviews the plan",
-  claude_pressure: "Claude reviews the plan",
-  claude_address: "Claude addresses both reviews",
-};
-const RECORD_TEXT = "Log the run at the end of the plan";
+type DrawnRound = Extract<RailRound, { shape: "folded" | "open" }>;
 
-function editAddress(snapshot: ChatSnapshot, step: PressureStepView, path: string): string {
-  if (!step.session_id) return toAddress(path);
-  const frame =
-    snapshot.session?.id === step.session_id
-      ? snapshot
-      : snapshot.previous?.session.id === step.session_id
-        ? snapshot.previous
-        : null;
-  const turn = frame?.turns.findLast((item) =>
-    item.changed_files.some((file) => file.path === path),
-  );
-  return turn && !turn.open
-    ? openDiff("turn", path, `${step.session_id}/${turn.id}`)
-    : toAddress(path);
-}
-
-// A running step is an operation that will finish: the turning arrow (ui/DESIGN.md, Status, rule
-// 2), however many steps run side by side. A finished step shows its done glyph.
-function StepGlyph({ step }: { step: PressureStepView }): JSX.Element {
-  if (step.state === "running") {
-    return (
-      <ArrowSpinner data-kind={step.kind} className="size-3.5 shrink-0 text-(--tone-executing)" />
-    );
-  }
-  const Glyph = step.state === "done" ? OTHER_GLYPHS.stepDone : X;
-  const tone = step.state === "done" ? "text-(--tone-completed)" : "text-muted-foreground";
-  return <Glyph className={`size-3.5 shrink-0 ${tone}`} aria-hidden="true" />;
-}
-
-function StepTime({ step }: { step: PressureStepView }): JSX.Element | null {
-  if (step.state === "running") return <LiveElapsed startMs={step.started_ms} />;
-  if (step.ended_ms === null) return null;
-  return <Elapsed startMs={step.started_ms} untilMs={step.ended_ms} />;
-}
-
-function Row({
-  glyph,
-  text,
-  state,
-  time,
-  children,
-}: {
-  glyph: ReactNode;
-  text: string;
-  state: string;
-  time?: ReactNode;
-  children?: ReactNode;
-}): JSX.Element {
+/** The rail's first stop: the plan under test, the run's clock and the tokens used so far. */
+function Intro({ run }: { run: PressureRunView }): JSX.Element {
+  const tokens = run.tokens_total + useLiveTokens(run);
   return (
-    <>
-      <span className="flex min-h-6 items-center justify-center">{glyph}</span>
-      <span className="flex min-h-6 min-w-0 items-center">
-        {text}
-        <span className="sr-only">{state}</span>
-      </span>
-      <span className="flex min-h-6 items-center font-mono text-xs text-muted-foreground">
-        {time}
-      </span>
-      {children && <div className="col-start-2 col-end-4 grid min-w-0 gap-1 pb-1">{children}</div>}
-    </>
-  );
-}
-
-const ROW_GRID = "grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-xs";
-// Rows inside a round, and the larger gap that separates one round from the next.
-const ROUND_GAP = "gap-1";
-const TIMELINE_GAP = "gap-3";
-// The server accepts 1 to 10 rounds (the form offers 1 to 3); the cap keeps a malformed count in
-// a snapshot from queuing placeholder rows without end.
-const MAX_QUEUED_ROUNDS = 10;
-
-function StepRow({ step }: { step: PressureStepView }): JSX.Element {
-  const snapshot = useAtomValue(snapshotAtom);
-  const tokens = step.tokens;
-  const hasExtras = step.edits.length > 0 || tokens !== null || step.codex !== null;
-  return (
-    <div
-      role="group"
-      aria-label={`Round ${step.round} ${stepLabel(step.kind)}`}
-      className={ROW_GRID}
-    >
-      <Row
-        glyph={<StepGlyph step={step} />}
-        text={ROW_TEXT[step.kind]}
-        state={step.state}
-        time={<StepTime step={step} />}
-      >
-        {hasExtras && (
-          <>
-            {step.kind === "codex" && step.codex && <CodexStatusItem status={step.codex} />}
-            {step.edits.map((path) => {
-              const address = editAddress(snapshot, step, path);
-              return (
-                <FileChip
-                  key={path}
-                  path={path}
-                  to={toAddress(path)}
-                  diffTo={address !== toAddress(path) ? address : null}
-                />
-              );
-            })}
-            {tokens && (
-              <p
-                className="text-xs text-muted-foreground"
-                title={`Input: ${tokens.input}; cache write: ${tokens.cache_write}; cache read: ${tokens.cache_read}; output: ${tokens.output}`}
-              >
-                {compactTokens(
-                  tokens.input + tokens.cache_write + tokens.cache_read + tokens.output,
-                )}{" "}
-                tokens
-              </p>
-            )}
-          </>
-        )}
-      </Row>
-    </div>
-  );
-}
-
-function QueuedRow({ text }: { text: string }): JSX.Element {
-  return (
-    <div className={`${ROW_GRID} text-muted-foreground`}>
-      <Row
-        glyph={<CircleDashed aria-hidden="true" className="size-3.5 shrink-0" />}
-        text={text}
-        state="queued"
-      />
-    </div>
-  );
-}
-
-function RoundRows({
-  round,
-  steps,
-  queue,
-  footer,
-}: {
-  round: number;
-  steps: PressureStepView[];
-  queue: boolean;
-  footer?: ReactNode;
-}): JSX.Element {
-  return (
-    <section data-pressure-round={round} className={`grid ${ROUND_GAP}`}>
-      <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-        Round {round}
-      </p>
-      {STEP_ORDER.flatMap((kind) => {
-        const present = steps.filter((step) => step.kind === kind);
-        if (present.length > 0) {
-          return present.map((step) => <StepRow key={`${round}/${kind}`} step={step} />);
-        }
-        return queue ? [<QueuedRow key={`${round}/${kind}`} text={ROW_TEXT[kind]} />] : [];
-      })}
-      {footer}
-    </section>
-  );
-}
-
-function RecordRow({ run }: { run: PressureRunView }): JSX.Element | null {
-  if (run.ended !== null && run.ended.kind !== "recorded") return null;
-  if (run.ended === null) return <QueuedRow text={RECORD_TEXT} />;
-  return (
-    <div className={ROW_GRID}>
-      <Row
-        glyph={
-          <OTHER_GLYPHS.stepDone aria-hidden="true" className="size-3.5 text-(--tone-completed)" />
-        }
-        text={RECORD_TEXT}
-        state="done"
-      />
-    </div>
+    <RailBlock part="intro">
+      <div className="rail-body rail-intro">
+        <span className="rail-node">
+          <FlaskConical aria-hidden="true" />
+        </span>
+        <span className="rail-plan" title={visibleControls(run.plan)}>
+          <Untrusted text={planFileName(run.plan)} />
+        </span>
+        <span className="rail-clock">
+          <RunElapsed run={run} />
+          {tokens > 0 && ` · ${compactTokens(tokens)}`}
+        </span>
+      </div>
+    </RailBlock>
   );
 }
 
 /**
- * Rounds in order, each with its steps. While the run is live, the current round's missing steps
- * and every later round show as queued rows, and a last row stands for the record line.
+ * Opening a round swaps its folded stop for the open one, so the toggle is a new element; with
+ * `focusOnMount` it takes the focus the old one held, and the reader keeps their place.
  */
-export function StepTimeline({ run }: { run: PressureRunView }): JSX.Element {
-  const byRound = new Map<number, PressureStepView[]>();
-  for (const step of run.steps) byRound.set(step.round, [...(byRound.get(step.round) ?? []), step]);
-  const live = run.ended === null;
-  if (live) {
-    for (let round = run.round; round <= Math.min(run.rounds, MAX_QUEUED_ROUNDS); round += 1) {
-      if (!byRound.has(round)) byRound.set(round, []);
-    }
-  }
-  const rounds = [...byRound].sort(([left], [right]) => left - right);
-  // The record row closes the last round so it shares the step rhythm; with no rounds it stands alone.
+function RoundToggle({
+  round,
+  open,
+  onToggle,
+  focusOnMount,
+}: {
+  round: number;
+  open: boolean;
+  onToggle: () => void;
+  focusOnMount: boolean;
+}): JSX.Element {
+  const Chevron = open ? ChevronUp : ChevronDown;
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusOnMount) button.current?.focus();
+  }, [focusOnMount]);
   return (
-    <div data-pressure-timeline className={`grid ${TIMELINE_GAP}`}>
-      {rounds.map(([round, steps], index) => (
-        <RoundRows
-          key={round}
-          round={round}
-          steps={steps}
-          queue={live && round >= run.round}
-          footer={index === rounds.length - 1 ? <RecordRow run={run} /> : null}
-        />
+    <button
+      ref={button}
+      type="button"
+      className="rail-toggle"
+      aria-expanded={open}
+      aria-label={`${open ? "Hide" : "Show"} the steps of round ${round}`}
+      onClick={onToggle}
+    >
+      <Chevron aria-hidden="true" />
+    </button>
+  );
+}
+
+/** A round that has not started: one stop, with what the round before it took. */
+function AheadRound({ run, round }: { run: PressureRunView; round: RailRound }): JSX.Element {
+  const estimate = round.shape === "ahead" ? round.estimateMs : null;
+  return (
+    <RailBlock ahead>
+      <StopBody
+        label={`Round ${round.round}`}
+        state="queued"
+        glyph={<CircleDashed aria-hidden="true" />}
+        title={`Round ${round.round} of ${run.rounds}`}
+        clock={estimate !== null && <span className="rail-clock">~{took(estimate)}</span>}
+      >
+        <p className="rail-meta">Both reviews again, then Claude addresses them.</p>
+      </StopBody>
+    </RailBlock>
+  );
+}
+
+/** A round that is over, as one stop: what its address step settled and the files it touched. */
+function FoldedRound({
+  round,
+  onOpen,
+  focusToggle,
+}: {
+  round: DrawnRound;
+  onOpen: () => void;
+  focusToggle: boolean;
+}): JSX.Element {
+  const steps = [round.review, round.address].filter(
+    (stop): stop is PressureStepView => stop !== null && !isQueued(stop),
+  );
+  const tokens = steps.reduce((total, step) => total + sumTokens(step.tokens), 0);
+  const reply = steps.at(-1)?.reply ?? null;
+  return (
+    <RailBlock part="fold">
+      <StopBody
+        label={`Round ${round.round}`}
+        state="done"
+        glyph={<OTHER_GLYPHS.stepDone aria-hidden="true" className="text-(--tone-completed)" />}
+        title={`Round ${round.round}`}
+        clock={
+          <span className="rail-clock">
+            {round.tookMs !== null && took(round.tookMs)}
+            <RoundToggle
+              round={round.round}
+              open={false}
+              onToggle={onOpen}
+              focusOnMount={focusToggle}
+            />
+          </span>
+        }
+      >
+        <p className="rail-meta">Both reviews addressed · {compactTokens(tokens)} tokens</p>
+        <div className="rail-out">
+          {reply !== null && <StepReply markdown={reply} clamp more={false} />}
+          <StepFiles paths={editedPaths(steps)} diffOf={(path) => openDiff("head", path)} />
+        </div>
+      </StopBody>
+    </RailBlock>
+  );
+}
+
+/** The round's name on the line; a past round opened from its fold carries the way back. */
+function RoundName({
+  run,
+  round,
+  onFold,
+  focusToggle,
+}: {
+  run: PressureRunView;
+  round: number;
+  onFold: (() => void) | null;
+  focusToggle: boolean;
+}): JSX.Element {
+  return (
+    <RailBlock part="round">
+      <div className="rail-body">
+        <span className="rail-node" />
+        <span className="rail-round-name">
+          Round {round} <span>of {run.rounds}</span>
+        </span>
+        {onFold && <RoundToggle round={round} open onToggle={onFold} focusOnMount={focusToggle} />}
+      </div>
+    </RailBlock>
+  );
+}
+
+/**
+ * The two reviews run side by side, so the line splits for them and joins before the address
+ * step. A run that ended before one of them started draws the other on the line alone.
+ */
+function Reviews({
+  run,
+  stops,
+  whole,
+}: {
+  run: PressureRunView;
+  stops: RailStop[];
+  whole: PressureStepView | null;
+}): JSX.Element | null {
+  if (stops.length === 0) return null;
+  const drawn = stops.map((stop) => (
+    <StepStop key={stop.kind} run={run} stop={stop} whole={stop === whole} />
+  ));
+  const ahead = stops.every(isQueued);
+  if (stops.length === 1) return <RailBlock ahead={ahead}>{drawn}</RailBlock>;
+  return (
+    <RailBlock ahead={ahead}>
+      <div className="rail-fork">
+        <i className="rail-split" />
+        {drawn}
+        <i className="rail-join" />
+      </div>
+    </RailBlock>
+  );
+}
+
+function Round({
+  run,
+  round,
+  whole,
+}: {
+  run: PressureRunView;
+  round: RailRound;
+  whole: PressureStepView | null;
+}): JSX.Element {
+  const [opened, setOpened] = useState(false);
+  // Set once the reader has used a toggle: the one that replaces it then takes the focus.
+  const [touched, setTouched] = useState(false);
+  if (round.shape === "ahead") return <AheadRound run={run} round={round} />;
+  const flip = (to: boolean) => () => {
+    setTouched(true);
+    setOpened(to);
+  };
+  if (round.shape === "folded" && !opened) {
+    return <FoldedRound round={round} onOpen={flip(true)} focusToggle={touched} />;
+  }
+  const reviews = [round.review, round.second].filter((stop) => stop !== null);
+  return (
+    <>
+      <RoundName
+        run={run}
+        round={round.round}
+        onFold={round.shape === "folded" ? flip(false) : null}
+        focusToggle={touched}
+      />
+      <Reviews run={run} stops={reviews} whole={whole} />
+      {round.address && (
+        <RailBlock ahead={isQueued(round.address)}>
+          <StepStop run={run} stop={round.address} whole={round.address === whole} />
+        </RailBlock>
+      )}
+    </>
+  );
+}
+
+/**
+ * The run as one rail in time order: the plan, each round (a past one folded, the current one
+ * open, one ahead as a single stop), then how the run ends. The stops ahead share the free height.
+ */
+export function StepRail({ run }: { run: PressureRunView }): JSX.Element {
+  const whole = lastFinishedClaude(run);
+  return (
+    <div data-pressure-timeline className="pressure-rail">
+      <Intro run={run} />
+      {railRounds(run).map((round) => (
+        <section key={round.round} data-pressure-round={round.round} className="rail-round">
+          <Round run={run} round={round} whole={whole} />
+        </section>
       ))}
-      {rounds.length === 0 && <RecordRow run={run} />}
+      <RunEnding run={run} />
     </div>
   );
 }

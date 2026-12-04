@@ -183,7 +183,7 @@ const TranscriptTurn = memo(function TranscriptTurn({
 });
 
 /** The first pending request, with its "1 of N"; ChatAnnouncer is the one that says it aloud. */
-function PendingDecision(): JSX.Element | null {
+export function PendingDecision(): JSX.Element | null {
   const first = useAtomValue(pendingPermissionsAtom)[0];
   if (!first) return null;
   return (

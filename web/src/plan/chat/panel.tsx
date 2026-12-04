@@ -21,7 +21,8 @@ import { createOfferStarter, registerAuthoringOffers } from "./offer-flow";
 import { useCollapseFocus } from "./panel-collapse";
 import { PanelHead } from "./panel-head";
 import { panelWidthAtom } from "./prefs";
-import { RunHeader } from "./run-header";
+import { PressureFeed } from "./pressure/pressure-feed";
+import { usePressureRun } from "./pressure/use-pressure";
 import { ScreenSync } from "./screen-sync";
 import { canStartChatHereAtom, elsewhereSessionAtom, sessionHereAtom } from "./session-home";
 import { CHAT_PANEL_ID, chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
@@ -213,6 +214,22 @@ function EmptyChat() {
   );
 }
 
+/**
+ * The one content area between the head and the composer: a pressure run's rail, a chat's
+ * transcript, or the empty state. A pressure session whose run this browser has not been sent
+ * shows its transcript.
+ */
+function ContentArea() {
+  const shown = useAtomValue(shownSessionAtom);
+  const run = usePressureRun();
+  if (!shown) return <EmptyChat />;
+  if (shown.kind === "pressure" && run) {
+    // Keyed by the run's start, so an opened round and a frozen clock reset with a new run.
+    return <PressureFeed key={run.started_ms} run={run} session={shown} />;
+  }
+  return <Transcript />;
+}
+
 function SessionBody({ sheet }: { sheet: boolean }) {
   const shown = useAtomValue(shownSessionAtom);
   const dim = useConnectionDim();
@@ -221,12 +238,11 @@ function SessionBody({ sheet }: { sheet: boolean }) {
       <div className="chat-panel-top">
         <PanelHead sheet={sheet} />
         <OfferError />
-        {shown && <RunHeader session={shown} />}
         {shown && <FetchGrantLine session={shown} />}
         <ConnectionBanner />
       </div>
       {dim && <p className="chat-last-update">{dim}</p>}
-      {shown ? <Transcript /> : <EmptyChat />}
+      <ContentArea />
       <ComposerArea />
     </>
   );
