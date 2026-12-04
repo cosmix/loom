@@ -41,6 +41,7 @@ pub struct Hello {
 pub enum PlanMessage {
     Live(super::live::LiveMessage),
     LiveWriting(super::live_writing::WritingMessage),
+    LivePresence(super::live_presence::LivePresenceMessage),
     /// Initial snapshot for a newly connected client.
     Hello(Box<Hello>),
     /// Connected people and their activity.
@@ -150,6 +151,7 @@ impl PlanMessage {
 pub enum ClientMessage {
     Live(super::live::LiveCommand),
     LiveWriting(super::live_writing::WritingCommand),
+    LivePresence(super::live_presence::PresenceCommand),
     /// Change the browser's display name.
     SetName {
         name: String,

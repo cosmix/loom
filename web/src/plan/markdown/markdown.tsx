@@ -6,6 +6,7 @@ import { type JSX, useMemo } from "react";
 
 import type { SectionView } from "@/plan/api/schema-files";
 import type { WordMarks } from "@/plan/diff/word-diff";
+import { sourceRuns } from "@/plan/live/source-map";
 import {
   collectDefinitions,
   headingAnchorLookup,
@@ -43,8 +44,10 @@ export type MarkdownProps = {
   wordMarks?: WordMarks;
 };
 
-export function parseMarkdown(source: string): Root {
-  return fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+export function parseMarkdown(source: string, runs?: ReturnType<typeof sourceRuns>): Root {
+  const gfmExtensions = gfmFromMarkdown();
+  const mdastExtensions = runs ? [runs.capture, ...gfmExtensions, runs.reconcile] : gfmExtensions;
+  return fromMarkdown(source, { extensions: [gfm()], mdastExtensions });
 }
 
 /**
@@ -66,7 +69,13 @@ export function Markdown({
   covers = null,
   wordMarks,
 }: MarkdownProps): JSX.Element {
-  const root = useMemo(() => parseMarkdown(source), [source]);
+  const { root, sourceRun } = useMemo(() => {
+    const runs = sourceRuns();
+    return {
+      root: parseMarkdown(source, runs),
+      sourceRun: runs.attributes,
+    };
+  }, [source]);
   const definitions = useMemo(() => collectDefinitions(root), [root]);
   const headingAnchor = useMemo(
     () => headingAnchorLookup(sections, lineOffset),
@@ -83,6 +92,7 @@ export function Markdown({
     suppressTitle,
     marks: marked,
     wordMarks,
+    sourceRun,
     definitions,
     covers: covers === null ? null : { lookup: covers, source },
   };

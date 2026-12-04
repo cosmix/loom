@@ -11,7 +11,7 @@ use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::protocol::CloseFrame;
 use tungstenite::{Bytes, Error, Message, Utf8Bytes, WebSocket};
 
-use super::hub::PlanHub;
+use super::hub::{PlanHub, PresenceInbox};
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
 use crate::web_server::ws::{accept_with_headers, send_pending};
@@ -56,6 +56,7 @@ pub(crate) fn serve_socket(
 ) {
     let (rx, signed_out_on_drain) = hub.register_socket(&conn);
     let binary = hub.register_binary(conn.id);
+    let presence = hub.register_presence(conn.id);
     let registration = Registration { hub, conn };
     let conn = &registration.conn;
     let mut last_write = Instant::now();
@@ -76,7 +77,15 @@ pub(crate) fn serve_socket(
         }
         true
     };
-    connection_loop(&mut socket, running, &rx, &binary, &mut last_write, read);
+    connection_loop(
+        &mut socket,
+        running,
+        |socket| send_pending(socket, &rx),
+        &binary,
+        &presence,
+        &mut last_write,
+        read,
+    );
     if signed_out_on_drain.load(Ordering::Acquire) {
         let _ = socket.send(Message::text(PlanMessage::SignedOut.to_frame()));
     }
@@ -84,18 +93,19 @@ pub(crate) fn serve_socket(
     let _ = socket.flush();
 }
 
-fn connection_loop(
-    socket: &mut Socket,
+fn connection_loop<S: io::Read + io::Write>(
+    socket: &mut WebSocket<S>,
     running: &AtomicBool,
-    text: &Receiver<Arc<String>>,
+    mut flush_text: impl FnMut(&mut WebSocket<S>) -> Option<usize>,
     binary: &Receiver<Arc<[u8]>>,
+    presence: &PresenceInbox,
     last_write: &mut Instant,
-    read: impl Fn(&mut Socket) -> bool,
+    read: impl Fn(&mut WebSocket<S>) -> bool,
 ) {
     loop {
         // Drain even on shutdown so the final server_stopping frame is written.
         let stopping = !running.load(Ordering::SeqCst);
-        let Some(sent) = drain_pending(socket, text, binary) else {
+        let Some(sent) = drain_pending(socket, &mut flush_text, binary, presence, stopping) else {
             break;
         };
         if stopping {
@@ -110,19 +120,43 @@ fn connection_loop(
     }
 }
 
-fn drain_pending(
-    socket: &mut Socket,
-    text: &Receiver<Arc<String>>,
+fn drain_pending<S: io::Read + io::Write>(
+    socket: &mut WebSocket<S>,
+    mut flush_text: impl FnMut(&mut WebSocket<S>) -> Option<usize>,
     binary: &Receiver<Arc<[u8]>>,
+    presence: &PresenceInbox,
+    stopping: bool,
 ) -> Option<usize> {
-    let mut sent = send_pending(socket, text)?;
-    for bytes in binary.try_iter() {
-        // An opened reply and sync frame may have arrived after the first drain.
-        sent += send_pending(socket, text)?;
-        socket
-            .send(Message::Binary(Bytes::from_owner(bytes)))
-            .ok()?;
-        sent += 1;
+    let mut sent = flush_text(socket)?;
+    // Leave time for inbound reads while running. Shutdown has no next drain.
+    const BATCH: usize = 32;
+    let docs = binary
+        .try_iter()
+        .take(if stopping { usize::MAX } else { BATCH });
+    let mut reliable = presence.take_view().into_iter().chain(docs);
+    let mut pointers = presence.pointers.try_iter().take(BATCH);
+    loop {
+        let next = reliable.next();
+        let pointer = pointers.next();
+        if next.is_none() && pointer.is_none() {
+            break;
+        }
+        if let Some(bytes) = next {
+            sent += flush_text(socket)?;
+            socket
+                .send(Message::Binary(Bytes::from_owner(bytes)))
+                .ok()?;
+            sent += 1;
+        }
+        if let Some(frame) = pointer {
+            sent += flush_text(socket)?;
+            if frame.current() {
+                socket
+                    .send(Message::Binary(Bytes::from_owner(frame.bytes)))
+                    .ok()?;
+                sent += 1;
+            }
+        }
     }
     Some(sent)
 }
@@ -146,7 +180,7 @@ fn write(socket: &mut Socket, frame: &str, last_write: &mut Instant) -> tungsten
     Ok(())
 }
 
-fn keep_alive(socket: &mut Socket, last_write: &mut Instant) -> bool {
+fn keep_alive(socket: &mut WebSocket<impl io::Read + io::Write>, last_write: &mut Instant) -> bool {
     if last_write.elapsed() < KEEPALIVE {
         return true;
     }
@@ -196,4 +230,101 @@ fn close_oversized(socket: &mut Socket) -> Inbound {
     let _ = socket.close(Some(frame));
     let _ = socket.flush();
     Inbound::Closed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan_server::ids::{BrowserId, ConnId, PublicId};
+    use crate::plan_server::live::frame::{self, Kind};
+    use std::io::Cursor;
+    use tungstenite::protocol::Role;
+
+    fn written_frames(running: bool, enqueue: impl FnOnce(&PlanHub, ConnId)) -> Vec<Message> {
+        let hub = PlanHub::new();
+        let conn = ConnCtx {
+            browser: BrowserId::mint().unwrap(),
+            id: ConnId(1),
+            public_id: PublicId::mint(),
+            person: None,
+            sign_out_url: None,
+        };
+        let text = hub.register(&conn);
+        let docs = hub.register_binary(conn.id);
+        let presence = hub.register_presence(conn.id);
+        enqueue(&hub, conn.id);
+        let mut writer = WebSocket::from_raw_socket(Cursor::new(Vec::new()), Role::Server, None);
+        let flush_text = |socket: &mut WebSocket<_>| {
+            let mut count = 0;
+            for frame in text.try_iter() {
+                socket.send(Message::text(frame.as_str())).unwrap();
+                count += 1;
+            }
+            Some(count)
+        };
+        connection_loop(
+            &mut writer,
+            &AtomicBool::new(running),
+            flush_text,
+            &docs,
+            &presence,
+            &mut Instant::now(),
+            |_| false,
+        );
+        writer.close(None).unwrap();
+        let mut bytes = writer.into_inner();
+        bytes.set_position(0);
+        let mut reader = WebSocket::from_raw_socket(bytes, Role::Client, None);
+        let mut messages = Vec::new();
+        loop {
+            let frame = reader.read().unwrap();
+            if frame.is_close() {
+                return messages;
+            }
+            messages.push(frame);
+        }
+    }
+
+    #[test]
+    fn test_latest_view_survives_pointer_backlog_after_text() {
+        let frames = written_frames(true, |hub, id| {
+            let pointer = Arc::from(frame::encode(Kind::Pointer, 0, &[1]));
+            for _ in 0..64 {
+                hub.send_binary_to_conns(&[id], Arc::clone(&pointer));
+            }
+            for page in [1, 2] {
+                hub.send_binary_to_conns(&[id], frame::encode(Kind::View, 0, &[page]).into());
+            }
+            hub.send_to_conn(id, &PlanMessage::SignedOut);
+        });
+        assert_eq!(
+            frames.first(),
+            Some(&Message::text(PlanMessage::SignedOut.to_frame()))
+        );
+        let views: Vec<_> = frames
+            .iter()
+            .filter_map(|msg| match msg {
+                Message::Binary(bytes) => frame::decode(bytes),
+                _ => None,
+            })
+            .filter(|(kind, _, _)| *kind == Kind::View)
+            .collect();
+        assert_eq!(views, [(Kind::View, 0, &[2][..])]);
+    }
+
+    #[test]
+    fn test_shutdown_writes_documents_beyond_one_batch() {
+        let docs: Vec<_> = (0..64)
+            .map(|i| frame::encode(Kind::Sync, 1, &[i]))
+            .collect();
+        let frames = written_frames(false, |hub, id| {
+            for doc in &docs {
+                hub.send_binary_to_conns(&[id], doc.clone().into());
+            }
+        });
+        assert_eq!(
+            frames,
+            docs.into_iter().map(Message::binary).collect::<Vec<_>>()
+        );
+    }
 }

@@ -9,6 +9,7 @@ pub mod files;
 pub mod hosted;
 pub mod kickoff;
 pub mod live;
+pub mod live_presence;
 pub mod live_writing;
 pub mod message;
 pub mod paths;
@@ -39,6 +40,8 @@ mod tests_concept;
 mod tests_hosted;
 #[cfg(test)]
 mod tests_live;
+#[cfg(test)]
+mod tests_live_presence;
 #[cfg(test)]
 mod tests_live_writing;
 #[cfg(test)]

@@ -7,9 +7,10 @@ use crate::plan_server::chat::{self, SessionAccess};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::hosted::membership::creation;
-use crate::plan_server::ids::ConnCtx;
+use crate::plan_server::ids::{ConnCtx, ConnId};
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_server::wire::live::LiveCommand;
+use crate::plan_server::wire::live_presence::PresenceCommand;
 use crate::plan_server::wire::live_writing::WritingCommand;
 use crate::plan_server::wire::message::ClientMessage;
 use crate::plan_server::wire::paths::to_doc_rel;
@@ -20,7 +21,12 @@ use crate::planning::paths::check_relpath_syntax;
 type Check = Result<(), String>;
 
 pub fn check_command(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage) -> Result<(), String> {
-    let person = conn.person.as_deref().ok_or(NOT_FOUND_MESSAGE)?;
+    let Some(person) = conn.person.as_deref() else {
+        return match msg {
+            ClientMessage::LivePresence(_) => Ok(()),
+            _ => Err(NOT_FOUND_MESSAGE.into()),
+        };
+    };
     match msg {
         ClientMessage::SetName { .. } | ClientMessage::Reading { path: None } => Ok(()),
         ClientMessage::Reading { path: Some(path) } => {
@@ -58,7 +64,36 @@ pub fn check_command(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage) -> 
             ReviewCommand::Suggest { .. } | ReviewCommand::SuggestionAnswer { .. },
         ) => Err("Not available on a hosted planner.".into()),
         ClientMessage::Chat(cmd) => check_chat(ctx, person, cmd),
+        ClientMessage::LivePresence(cmd) => check_presence(ctx, conn.id, person, cmd),
     }
+}
+
+fn check_presence(
+    ctx: &PlanContext,
+    conn: ConnId,
+    person: &Person,
+    cmd: &PresenceCommand,
+) -> Check {
+    let feature = match cmd {
+        PresenceCommand::Here { feature, .. } => Some(feature.clone()),
+        PresenceCommand::Leave
+        | PresenceCommand::Anchor { .. }
+        | PresenceCommand::SharePointer { .. }
+        | PresenceCommand::Follow { .. } => ctx
+            .services()
+            .live()
+            .and_then(|live| live.presence.get()?.feature_of(conn)),
+    };
+    if let Some(feature) = feature {
+        require(
+            ctx,
+            person,
+            &Target::Feature(feature),
+            Action::SeePresence,
+            false,
+        )?;
+    }
+    Ok(())
 }
 
 fn check_chat(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {

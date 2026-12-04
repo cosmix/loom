@@ -2,6 +2,7 @@ import { CopyIcon } from "lucide-react";
 import { type JSX, useRef } from "react";
 
 import { visibleBidi } from "@/lib/visible-bidi";
+import type { SourceRun } from "@/plan/live/source-map";
 import { CopyButton, selectContents } from "@/plan/markdown/copy-button";
 
 /**
@@ -12,10 +13,12 @@ export function PlainCodeBlock({
   value,
   lang,
   note,
+  sourceRun,
 }: {
   value: string;
   lang: string | null;
   note?: string;
+  sourceRun?: SourceRun;
 }): JSX.Element {
   const code = useRef<HTMLElement>(null);
   return (
@@ -32,7 +35,9 @@ export function PlainCodeBlock({
       {/* Focusable so a keyboard can scroll a long line sideways. */}
       <pre tabIndex={0}>
         {/* The copy control keeps the true bytes; only the display neutralises bidi controls. */}
-        <code ref={code}>{visibleBidi(value)}</code>
+        <code ref={code} {...sourceRun}>
+          {visibleBidi(value)}
+        </code>
       </pre>
       {note ? <p className="md-code-note">{note}</p> : null}
     </div>

@@ -1,5 +1,6 @@
 import { type JSX, useEffect, useId, useState } from "react";
 
+import type { SourceRun } from "@/plan/live/source-map";
 import { mermaidThemeVariables, useThemeSignature } from "@/plan/markdown/mermaid-theme";
 import { PlainCodeBlock } from "@/plan/markdown/plain-code-block";
 import { sanitizeDiagram } from "@/plan/markdown/sanitize-diagram";
@@ -35,7 +36,13 @@ async function draw(source: string, reactId: string): Promise<Drawn> {
  * A `mermaid` fence drawn as a diagram. The source shows as a code block while mermaid loads and
  * when the diagram does not parse (with a muted note). Redrawn when the planner theme changes.
  */
-export function MermaidBlock({ source }: { source: string }): JSX.Element {
+export function MermaidBlock({
+  source,
+  sourceRun,
+}: {
+  source: string;
+  sourceRun?: SourceRun;
+}): JSX.Element {
   const reactId = useId();
   const theme = useThemeSignature();
   const [drawn, setDrawn] = useState<(Drawn & { source: string; theme: string }) | null>(null);
@@ -53,10 +60,17 @@ export function MermaidBlock({ source }: { source: string }): JSX.Element {
   // A stale result (different source) is not shown; a theme-only change keeps the old drawing
   // until the new one is ready, so the block does not flash to source.
   if (!drawn || drawn.source !== source) {
-    return <PlainCodeBlock value={source} lang="mermaid" />;
+    return <PlainCodeBlock value={source} lang="mermaid" sourceRun={sourceRun} />;
   }
   if ("error" in drawn) {
-    return <PlainCodeBlock value={source} lang="mermaid" note="This diagram could not be drawn." />;
+    return (
+      <PlainCodeBlock
+        value={source}
+        lang="mermaid"
+        note="This diagram could not be drawn."
+        sourceRun={sourceRun}
+      />
+    );
   }
   return (
     <figure

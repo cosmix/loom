@@ -3,7 +3,37 @@ import { getChunks } from "@codemirror/merge";
 import { searchPanelOpen } from "@codemirror/search";
 import { EditorView } from "@codemirror/view";
 
+import { hasFollowCursor } from "@/plan/live/editor-binding";
+import type { FollowAnchor } from "@/plan/live/follow-wire";
+
 import type { EditorHandle, LineSpan } from "./codemirror";
+
+function editorIn(region: HTMLElement): EditorView | null {
+  const dom = region.querySelector<HTMLElement>("[data-edit-mode] .cm-editor");
+  return dom ? EditorView.findFromDOM(dom) : null;
+}
+
+export function readEditorAnchor(region: HTMLElement): FollowAnchor | null | undefined {
+  const editor = editorIn(region);
+  if (!editor) return undefined;
+  if (region.scrollTop === 0 && editor.scrollDOM.scrollTop === 0) return null;
+  const top = Math.max(
+    region.getBoundingClientRect().top,
+    editor.scrollDOM.getBoundingClientRect().top,
+  );
+  const block = editor.lineBlockAtHeight(top - editor.documentTop);
+  return { scope: null, offset: block.from };
+}
+
+export function applyEditorAnchor(region: HTMLElement, offset: number): boolean {
+  const editor = editorIn(region);
+  if (!editor) return false;
+  if (!hasFollowCursor(editor)) {
+    const position = Math.min(offset, editor.state.doc.length);
+    editor.dispatch({ effects: EditorView.scrollIntoView(position, { y: "start" }) });
+  }
+  return true;
+}
 
 function replaceAll(view: EditorView, text: string): void {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });

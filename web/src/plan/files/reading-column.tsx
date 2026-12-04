@@ -16,6 +16,7 @@ import { planRecordOffset, planSourceTail } from "@/plan/files/plan/source-offse
 import { planSlug, renamedPlan } from "@/plan/files/tree";
 import { treeDocs } from "@/plan/files/tree-docs";
 import { useDocMarkdownProps } from "@/plan/files/use-doc-markdown";
+import { PointerOverlay } from "@/plan/live/pointers";
 import { useLiveText } from "@/plan/live/use-live-text";
 import { Markdown } from "@/plan/markdown";
 import { useCoverLookup } from "@/plan/trace/cover-lookup";
@@ -108,6 +109,7 @@ function RenderedDoc({
       >
         <DocBody doc={rendered} tree={tree} marks={marks} />
       </div>
+      <PointerOverlay root={container} path={doc.path} mode="document" document={rendered} />
       <SelectionAttach
         container={container}
         path={doc.path}

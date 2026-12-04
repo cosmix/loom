@@ -253,6 +253,8 @@ mod tests {
         assert!(ctx.services().set_live(Arc::new(Live {
             docs: Arc::new(LiveDocs::new(&ctx, events.clone())),
             events,
+            presence: Default::default(),
+            presence_delivery: Default::default(),
             drafts: Default::default(),
         })));
         ctx

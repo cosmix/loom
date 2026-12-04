@@ -1,0 +1,260 @@
+import { useAtomValue, useStore } from "jotai/react";
+import { X } from "lucide-react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import { createPortal } from "react-dom";
+import { useLocation, useNavigate, useNavigationType } from "react-router";
+
+import { pageKeyOfPath } from "@/plan/api/page-key";
+import { getPlanSocket } from "@/plan/api/socket";
+import { snapshotAtom } from "@/plan/chat/model";
+import { panelSessionAtom } from "@/plan/chat/session-home";
+import { chatCollapsedAtom, chatSheetOpenAtom, DESKTOP, revealChat } from "@/plan/chat/sheet-state";
+import { clearedChatAtom } from "@/plan/chat/shown-session";
+import { Untrusted } from "@/plan/chat/visible-controls";
+import { planSocketAtom } from "@/plan/state/atoms";
+import type { Store } from "@/state/store";
+
+import { FollowConcept } from "./follow-concept";
+import { watchFollowInput } from "./follow-input";
+import { useFollowPublisher } from "./follow-publish";
+import { applyAnchor, loadEditorLookup } from "./follow-scroll";
+import { readView, viewRoute, type FollowView } from "./follow-wire";
+import {
+  followTargetAtom,
+  personColour,
+  presenceByFeatureAtom,
+  sendPresence,
+} from "./presence-atoms";
+import { presenceName } from "./presence-card";
+
+import "./follow.css";
+
+type Received = { target: string; view: FollowView };
+type Navigation = { id: number; route: string; editor: boolean };
+
+let navigationId = 0;
+
+function stopFollowing(store: Store, hadTarget = false): boolean {
+  if (!store.get(followTargetAtom) && !hadTarget) return false;
+  store.set(followTargetAtom, null);
+  sendPresence(store, { type: "live_presence", command: "follow", target: null });
+  return true;
+}
+
+function applyChat(store: Store, chat: string | null, feature: string) {
+  // The dock can show the current or most recently concluded session supplied by this tab's feed.
+  if (chat && store.get(clearedChatAtom) === chat) {
+    const { session, previous } = store.get(snapshotAtom);
+    if (!session && previous?.session.id === chat && previous.session.feature === feature) {
+      store.set(clearedChatAtom, null);
+    }
+  }
+  if (chat && store.get(panelSessionAtom)?.id === chat) {
+    revealChat(store);
+  } else if (window.matchMedia(DESKTOP).matches) {
+    if (!store.get(chatCollapsedAtom)) store.set(chatCollapsedAtom, true);
+  } else if (store.get(chatSheetOpenAtom)) {
+    store.set(chatSheetOpenAtom, false);
+  }
+}
+
+function useChatMirror(
+  store: Store,
+  target: string | null,
+  view: FollowView | null,
+  feature: string | null,
+) {
+  const sessionId = useAtomValue(panelSessionAtom)?.id;
+  const syncing = useRef(false);
+  useLayoutEffect(() => {
+    if (!target || !view || !feature || store.get(followTargetAtom) !== target) return;
+    syncing.current = true;
+    try {
+      applyChat(store, view.chat, feature);
+    } finally {
+      syncing.current = false;
+    }
+  }, [feature, sessionId, store, target, view]);
+  useLayoutEffect(() => {
+    if (!target) return;
+    const onChange = () => {
+      if (!syncing.current) stopFollowing(store);
+    };
+    return store.sub(chatSheetOpenAtom, onChange);
+  }, [store, target]);
+}
+
+function useAnchorMirror(store: Store, target: string | null, view: FollowView | null) {
+  useLayoutEffect(() => {
+    if (!target || !view) return;
+    const { anchor, editor } = view;
+    let active = true;
+    let frame = 0;
+    let editorReady = !editor;
+    const main = document.querySelector("main");
+    const observer = new MutationObserver(schedule);
+    function schedule() {
+      if (!active || !editorReady || frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (store.get(followTargetAtom) === target && applyAnchor(anchor, editor)) {
+          observer.disconnect();
+        }
+      });
+    }
+    if (main) observer.observe(main, { childList: true, subtree: true, characterData: true });
+    if (editor) {
+      void loadEditorLookup().then(
+        () => {
+          editorReady = true;
+          schedule();
+        },
+        () => undefined,
+      );
+    }
+    schedule();
+    return () => {
+      active = false;
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [store, target, view]);
+}
+
+function useFollowNavigation(store: Store, view: FollowView | null, target: string | null) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const previous = useRef(location.key);
+  const pending = useRef<Navigation | null>(null);
+  const lastApplied = useRef<Navigation | null>(null);
+  const href = viewRoute(location, new URLSearchParams(location.search).get("edit") === "1");
+
+  useLayoutEffect(() => {
+    if (location.key === previous.current) return;
+    previous.current = location.key;
+    if (
+      pending.current &&
+      pending.current.id === location.state?.followView &&
+      pending.current.route === href &&
+      navigationType === "REPLACE"
+    ) {
+      lastApplied.current = pending.current;
+    } else {
+      lastApplied.current = null;
+      // A feature change can clear the atom before this layout effect sees the new route.
+      stopFollowing(store, target !== null);
+    }
+    pending.current = null;
+  }, [href, location.key, location.state, navigationType, store, target]);
+
+  useLayoutEffect(() => {
+    if (store.get(followTargetAtom) === null) {
+      if (lastApplied.current?.editor && lastApplied.current.id === location.state?.followView) {
+        lastApplied.current = null;
+        void navigate(viewRoute(location), { replace: true });
+      }
+      return;
+    }
+    if (!view || store.get(followTargetAtom) !== target) return;
+    const destination = viewRoute(new URL(view.route, window.location.origin), view.editor);
+    if (destination === href || destination === pending.current?.route) return;
+    const next = { id: ++navigationId, route: destination, editor: view.editor };
+    pending.current = next;
+    void navigate(destination, { replace: true, state: { followView: next.id } });
+  }, [href, location, navigate, store, target, view]);
+
+  return view &&
+    view.route === viewRoute(location) &&
+    view.editor === (new URLSearchParams(location.search).get("edit") === "1")
+    ? view
+    : null;
+}
+
+function FollowBanner({ name, colour, stop }: { name: string; colour: string; stop: () => void }) {
+  const sheetOpen = useAtomValue(chatSheetOpenAtom);
+  const [sheet, setSheet] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!sheetOpen) {
+      setSheet(null);
+      return;
+    }
+    const refresh = () => setSheet(document.querySelector(".chat-sheet"));
+    const observer = new MutationObserver(refresh);
+    observer.observe(document.body, { childList: true, subtree: true });
+    refresh();
+    return () => observer.disconnect();
+  }, [sheetOpen]);
+
+  const banner = (
+    <div className="live-follow" style={{ "--follow-colour": colour } as CSSProperties}>
+      <span role="status" aria-live="polite">
+        Following <Untrusted text={name} />
+      </span>
+      <button type="button" className="live-presence-control" onClick={stop}>
+        <X size={14} aria-hidden="true" />
+        Stop
+      </button>
+    </div>
+  );
+  return sheetOpen && sheet ? createPortal(banner, sheet) : banner;
+}
+
+export function FollowController({ feature, ownId }: { feature: string | null; ownId?: string }) {
+  const store = useStore();
+  const fallback = useAtomValue(planSocketAtom);
+  const socket = getPlanSocket(store) ?? fallback;
+  const location = useLocation();
+  const target = useAtomValue(followTargetAtom);
+  const presence = useAtomValue(presenceByFeatureAtom);
+  const [received, setReceived] = useState<Received | null>(null);
+
+  const receive = useEffectEvent((frame: ArrayBuffer) => {
+    const following = store.get(followTargetAtom);
+    if (!following || !feature) return;
+    const decoded = readView(frame, feature);
+    if (!decoded) return;
+    const entries = store.get(presenceByFeatureAtom).get(feature);
+    if (entries?.find((entry) => entry.slot === decoded.slot)?.person === following) {
+      setReceived({ target: following, view: decoded.view });
+    }
+  });
+  useEffect(() => socket?.onBinary(receive), [socket]);
+  useLayoutEffect(() => store.sub(followTargetAtom, () => setReceived(null)), [store]);
+  useLayoutEffect(() => {
+    if (!target) return;
+    return watchFollowInput(() => stopFollowing(store));
+  }, [store, target]);
+
+  const view = useFollowNavigation(
+    store,
+    received?.target === target ? received.view : null,
+    target,
+  );
+  useFollowPublisher(store, feature ? socket : null, location);
+  useChatMirror(store, target, view, feature);
+  useAnchorMirror(store, target, view);
+
+  if (!target || !feature) return null;
+  const entry = presence.get(feature)?.find(({ person }) => person === target);
+  const pageKey = view?.mode === "concept" ? pageKeyOfPath(location.pathname) : null;
+  return (
+    <>
+      {pageKey && view?.open && (
+        <FollowConcept pageKey={pageKey} store={store} target={target} open={view.open} />
+      )}
+      <FollowBanner
+        name={entry ? presenceName(entry) : target}
+        colour={personColour(feature, ownId ?? "")}
+        stop={() => stopFollowing(store)}
+      />
+    </>
+  );
+}

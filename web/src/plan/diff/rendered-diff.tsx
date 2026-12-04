@@ -15,7 +15,15 @@ import { useInRouterContext, useNavigate } from "react-router";
 import type { SectionView } from "@/plan/api/schema-files";
 import { treeAtom } from "@/plan/files/atoms";
 import { docPathsOf } from "@/plan/files/tree-docs";
+import {
+  diffPointerFold,
+  diffPointerRun,
+  diffPositions,
+  type DiffPositions,
+} from "@/plan/live/pointer-diff";
+import { PointerOverlay } from "@/plan/live/pointers";
 import { Markdown } from "@/plan/markdown";
+import { serverInfoAtom } from "@/plan/state/atoms";
 
 import type { DiffBlock } from "./block-diff";
 import {
@@ -32,6 +40,9 @@ export interface RenderedDiffProps {
   blocks: DiffBlock[];
   /** Repo-relative path of the document; relative links resolve from it. */
   path: string;
+  /** Original sides, including whitespace between parsed blocks, for source offsets. */
+  before?: string | null;
+  after?: string | null;
 }
 
 /** Unchanged blocks kept in view on each side of a change. */
@@ -53,6 +64,7 @@ const LinksContext = createContext<Links>({ docPaths: new Set(), onNavigate: sta
 
 /** Each side's link reference definitions: a block is drawn alone, so it needs its document's. */
 const DefinitionsContext = createContext(NO_DEFINITIONS);
+const PointerPositions = createContext<DiffPositions | null>(null);
 
 /** Links go to the planner's router, as in the chat. */
 function RouterLinks(props: { docPaths: ReadonlySet<string>; children: ReactNode }): JSX.Element {
@@ -181,22 +193,34 @@ function BlockText(props: {
 
 /** One side of a change: the removed text in a `del`, the added text in an `ins`. */
 function Side(props: {
+  block: DiffBlock;
   side: DiffSide;
   label: string;
   source: string;
   path: string;
   wordMarks?: WordMarks;
 }) {
+  const positions = useContext(PointerPositions);
+  const definitions = useContext(DefinitionsContext)[props.side];
+  const definition = isDefinitionBlock(props.source);
+  const attributes = diffPointerRun(
+    positions,
+    props.block,
+    props.side,
+    definition ? "" : definitions,
+  );
   const Tag = props.side === "before" ? "del" : "ins";
   return (
-    <Tag className="diff-side" data-diff-side={props.side}>
+    <Tag className="diff-side" data-diff-side={props.side} {...attributes}>
       <span className="diff-side__mark" aria-hidden="true">
         {props.side === "before" ? "−" : "+"}
       </span>
       <span className="sr-only">{props.label}</span>
-      {isDefinitionBlock(props.source) ? (
+      {definition ? (
         // Markdown draws a definition as nothing, which would leave a change with no text.
-        <code className="diff-side__definition">{props.source}</code>
+        <code className="diff-side__definition" data-src={positions ? 0 : undefined}>
+          {props.source}
+        </code>
       ) : (
         <BlockText
           source={props.source}
@@ -229,13 +253,18 @@ function useWordMarks(block: DiffBlock): { before: WordMarks; after: WordMarks }
 function Block({ block, path }: { block: DiffBlock; path: string }): JSX.Element | null {
   const changed = block.kind === "changed";
   const words = useWordMarks(block);
+  const positions = useContext(PointerPositions);
+  const definitions = useContext(DefinitionsContext);
+  const attributes =
+    block.kind === "same" ? diffPointerRun(positions, block, "after", definitions.after) : {};
   // An unchanged definition has nothing to show; it only feeds the links of the blocks around it.
   if (block.kind === "same" && isDefinitionBlock(block.after ?? "")) return null;
   return (
-    <div className="diff-block" data-diff-block={block.kind}>
+    <div className="diff-block" data-diff-block={block.kind} {...attributes}>
       {block.kind === "same" && <BlockText source={block.after ?? ""} path={path} side="after" />}
       {block.kind !== "same" && block.before !== null && (
         <Side
+          block={block}
           side="before"
           label={changed ? "Changed from:" : "Removed:"}
           source={block.before}
@@ -245,6 +274,7 @@ function Block({ block, path }: { block: DiffBlock; path: string }): JSX.Element
       )}
       {block.kind !== "same" && block.after !== null && (
         <Side
+          block={block}
           side="after"
           label={changed ? "Changed to:" : "Added:"}
           source={block.after}
@@ -263,12 +293,14 @@ function Fold(props: {
   onToggle: () => void;
 }): JSX.Element {
   const count = props.blocks.length;
+  const positions = useContext(PointerPositions);
   return (
     <>
       <button
         type="button"
         className="diff-fold"
         aria-expanded={props.open}
+        {...diffPointerFold(positions, props.blocks, props.open)}
         onClick={props.onToggle}
       >
         <ChevronRight size={14} aria-hidden="true" />
@@ -312,11 +344,16 @@ export function RenderedDiff(props: RenderedDiffProps): JSX.Element {
   return <LinksContext.Provider value={unrouted}>{body}</LinksContext.Provider>;
 }
 
-function DiffBody({ blocks, path }: RenderedDiffProps): JSX.Element {
+function DiffBody({ blocks, path, before, after }: RenderedDiffProps): JSX.Element {
   const body = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => rowsOf(blocks), [blocks]);
   const definitions = useMemo(() => definitionsOf(blocks), [blocks]);
   const [open, toggle] = useOpenFolds(blocks);
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const positions = useMemo(
+    () => (hosted ? diffPositions(blocks, { before, after }) : null),
+    [hosted, blocks, before, after],
+  );
 
   // On open only: once the reader is in the text, a change to it must not move them.
   useEffect(() => {
@@ -333,20 +370,23 @@ function DiffBody({ blocks, path }: RenderedDiffProps): JSX.Element {
       aria-label="Rendered changes"
       tabIndex={0}
     >
+      <PointerOverlay root={body} path={path} mode="diff" diffAfter={after} />
       <DefinitionsContext.Provider value={definitions}>
-        {rows.map((row) =>
-          row.type === "block" ? (
-            <Block key={row.index} block={row.block} path={path} />
-          ) : (
-            <Fold
-              key={row.index}
-              blocks={row.blocks}
-              path={path}
-              open={open.has(row.index)}
-              onToggle={() => toggle(row.index)}
-            />
-          ),
-        )}
+        <PointerPositions.Provider value={positions}>
+          {rows.map((row) =>
+            row.type === "block" ? (
+              <Block key={row.index} block={row.block} path={path} />
+            ) : (
+              <Fold
+                key={row.index}
+                blocks={row.blocks}
+                path={path}
+                open={open.has(row.index)}
+                onToggle={() => toggle(row.index)}
+              />
+            ),
+          )}
+        </PointerPositions.Provider>
       </DefinitionsContext.Provider>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { List, ListItem, Paragraph, PhrasingContent, RootContent } from "mdast";
+import type { Code, List, ListItem, Paragraph, PhrasingContent, RootContent } from "mdast";
 import { Fragment, type FragmentInstance, type JSX, type ReactNode } from "react";
 
 import { visibleBidi } from "@/lib/visible-bidi";
@@ -7,7 +7,7 @@ import { rawHtmlText, type RenderContext } from "@/plan/markdown/context";
 import { coversValue } from "@/plan/markdown/covers";
 import { CoversBlock } from "@/plan/markdown/covers-block";
 import { Heading } from "@/plan/markdown/heading";
-import { renderInlines } from "@/plan/markdown/inline";
+import { inlineContent, renderInlines } from "@/plan/markdown/inline";
 import { MarkdownTable } from "@/plan/markdown/table";
 
 type Positioned = Pick<RootContent, "position">;
@@ -121,7 +121,7 @@ function renderParagraph(node: Paragraph, context: RenderContext, tight: boolean
     return renderedRange(node, <CoversBlock value={value} covers={covers} context={context} />);
   }
   if (tight) return renderInlines(node.children, context);
-  return <p {...sourceRange(node)}>{renderInlines(node.children, context)}</p>;
+  return <p {...sourceRange(node)} {...inlineContent(node.children, context)} />;
 }
 
 function renderHeading(node: Extract<RootContent, { type: "heading" }>, context: RenderContext) {
@@ -136,6 +136,13 @@ function renderHeading(node: Extract<RootContent, { type: "heading" }>, context:
     </Heading>,
     `h${node.depth}`,
   );
+}
+
+function renderCode(node: Code, context: RenderContext): ReactNode {
+  const code = (
+    <CodeBlock value={node.value} lang={node.lang ?? null} sourceRun={context.sourceRun?.(node)} />
+  );
+  return renderedRange(node, code, "pre");
 }
 
 function renderBlock(node: RootContent, context: RenderContext, tight: boolean): ReactNode {
@@ -155,7 +162,7 @@ function renderBlock(node: RootContent, context: RenderContext, tight: boolean):
     case "listItem":
       return <ListItemView item={node} tight={tight} context={context} />;
     case "code":
-      return renderedRange(node, <CodeBlock value={node.value} lang={node.lang ?? null} />, "pre");
+      return renderCode(node, context);
     case "html": {
       const text = rawHtmlText(visibleBidi(node.value));
       return text ? (

@@ -1,0 +1,50 @@
+{
+  "commands": [
+    {
+      "command": "here",
+      "feature": "alpha",
+      "location": { "kind": "page", "label": "Product overview" },
+      "hidden": false,
+      "input": true
+    },
+    { "command": "leave" },
+    { "command": "anchor", "id": 5, "key": "doc:product/alpha/index.md" },
+    { "command": "share_pointer", "on": false },
+    { "command": "follow", "target": "p-bo" },
+    { "command": "follow", "target": null }
+  ],
+  "messages": [
+    {
+      "event": "presence_list",
+      "feature": "alpha",
+      "entries": [
+        {
+          "person": "p-ada",
+          "colour": { "index": 1 },
+          "location": { "kind": "document", "path": "product/alpha/index.md", "editing": false },
+          "away": false
+        },
+        {
+          "person": "p-bo",
+          "colour": { "index": 4 },
+          "location": { "kind": "chat", "id": "chat-draft-06", "name": "Draft section 06" },
+          "away": true,
+          "name": "Bo Lee",
+          "avatar": "https://example.test/bo.png",
+          "role": "editor",
+          "slot": 2,
+          "sharing": true,
+          "away_since_ms": 1760000000000,
+          "claude": false
+        }
+      ]
+    },
+    {
+      "event": "anchors",
+      "feature": "alpha",
+      "anchors": [[3, "doc:product/alpha/index.md"]]
+    },
+    { "event": "following", "feature": "alpha", "count": 2, "names": ["Bo Lee", "Cy"] },
+    { "event": "follow", "feature": "alpha", "target": "p-bo" }
+  ]
+}

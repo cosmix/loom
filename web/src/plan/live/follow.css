@@ -1,0 +1,27 @@
+.live-follow {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-self: flex-start;
+  padding: var(--space-1);
+  padding-inline-start: var(--space-2);
+  border: 1px solid var(--follow-colour);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--type-fine);
+}
+
+.live-follow .live-presence-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.chat-sheet > .live-follow {
+  margin: var(--space-2);
+  order: -1;
+}

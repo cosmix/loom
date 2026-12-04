@@ -7,6 +7,7 @@ import {
   type PlanMessage,
 } from "@/plan/api/schema";
 import { sessionAtom } from "@/plan/chat/model";
+import { handlePresenceList } from "@/plan/live/presence-atoms";
 import {
   authoringAtom,
   backgroundAtom,
@@ -221,6 +222,9 @@ class PlanSocketConnection {
         break;
       case "presence":
         this.store.set(presenceAtom, { entries: message.entries });
+        break;
+      case "live_presence":
+        handlePresenceList(this.store, message);
         break;
       case "authoring":
         this.store.set(authoringAtom, { holder: message.holder });

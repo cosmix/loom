@@ -41,6 +41,9 @@ pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
         ClientMessage::LiveWriting(cmd) => {
             crate::plan_server::live::dispatch_writing(ctx, conn, cmd)
         }
+        ClientMessage::LivePresence(cmd) => {
+            crate::plan_server::live::dispatch_presence(ctx, conn, cmd)
+        }
         ClientMessage::Chat(cmd) => crate::plan_server::chat::dispatch(ctx, conn, cmd),
         ClientMessage::Review(cmd) => {
             crate::plan_server::review::commands::dispatch(ctx, conn, cmd)
@@ -71,6 +74,13 @@ fn refuse(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage, reason: String
             }),
         ),
         ClientMessage::Live(LiveCommand::Close { .. }) | ClientMessage::SetName { .. } => {}
+        ClientMessage::LivePresence(_) => ctx.hub().send_to_conn(
+            conn.id,
+            &PlanMessage::Refused(Refused {
+                command: "live_presence".into(),
+                reason,
+            }),
+        ),
     }
 }
 

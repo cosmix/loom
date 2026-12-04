@@ -2,7 +2,7 @@ import type { AlignType, Table, TableRow } from "mdast";
 import type { JSX } from "react";
 
 import type { RenderContext } from "@/plan/markdown/context";
-import { renderInlines } from "@/plan/markdown/inline";
+import { inlineContent } from "@/plan/markdown/inline";
 
 function alignClass(align: AlignType | undefined): string | undefined {
   return align ? `md-align-${align}` : undefined;
@@ -15,9 +15,11 @@ function renderCells(
   context: RenderContext,
 ): JSX.Element[] {
   return row.children.map((cell, index) => (
-    <Cell key={index} className={alignClass(align[index])}>
-      {renderInlines(cell.children, context)}
-    </Cell>
+    <Cell
+      key={index}
+      className={alignClass(align[index])}
+      {...inlineContent(cell.children, context)}
+    />
   ));
 }
 
