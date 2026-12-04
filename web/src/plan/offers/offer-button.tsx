@@ -2,8 +2,13 @@ import { useAtomValue } from "jotai/react";
 
 import type { OfferView } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
+import { canEditRole, roleFeatureAtom, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { offerAction, runOffer } from "@/plan/offers/actions";
-import { authorBlockReasonAtom } from "@/plan/state/atoms";
+import {
+  authorBlockReasonAtom,
+  hostedStoppingReasonAtom,
+  serverInfoAtom,
+} from "@/plan/state/atoms";
 import { type ButtonLook, DisabledReason } from "@/plan/ui/disabled-reason";
 
 /**
@@ -24,7 +29,13 @@ export function OfferButton({
   size?: "sm";
 }) {
   const authorReason = useAtomValue(authorBlockReasonAtom);
-  const reason = offer.blocked_reason ?? authorReason;
+  const server = useAtomValue(serverInfoAtom);
+  const stoppingReason = useAtomValue(hostedStoppingReasonAtom);
+  const routeFeature = useAtomValue(roleFeatureAtom);
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
+  if (!canEditRole(roleForFeature(offer.feature ?? routeFeature))) return null;
+  const blocked = server?.hosted ? (stoppingReason ?? server.read_only[0]?.message) : authorReason;
+  const reason = offer.blocked_reason ?? blocked ?? null;
   if (!offerAction(offer.kind)) return <Untrusted text={offer.label} />;
   return (
     <DisabledReason reason={reason} look={look} size={size} onClick={() => runOffer(offer)}>

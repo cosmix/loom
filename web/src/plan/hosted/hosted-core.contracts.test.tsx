@@ -129,7 +129,11 @@ describe("hosted planner contracts", () => {
   });
 
   it("hosted-read-only-keeps-authoring", () => {
-    const hosted = storeWithServer(hostedInfo());
+    const info = hostedInfo();
+    const hosted = storeWithServer({
+      ...info,
+      hosted: { ...info.hosted!, level: "owner" },
+    });
     hosted.set(authoringAtom, { holder: null });
     const solo = storeWithServer(soloInfo());
     solo.set(authoringAtom, { holder: null });

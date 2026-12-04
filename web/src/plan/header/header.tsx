@@ -1,4 +1,6 @@
-import { Link } from "react-router";
+import { useAtomValue } from "jotai/react";
+import { useRef, useState } from "react";
+import { Link, useMatch } from "react-router";
 
 import { ThemeToggle } from "@/aurora-ui/theme/ThemeToggle";
 import { Logo } from "@/components/logo";
@@ -12,6 +14,10 @@ import { Overflow } from "@/plan/header/overflow";
 import { PersonMenu } from "@/plan/header/person-menu";
 import { Presence } from "@/plan/header/presence";
 import { Tabs } from "@/plan/header/tabs";
+import { RolesButton } from "@/plan/members/roles-button";
+import { RolesDialog } from "@/plan/members/roles-dialog";
+import { useMembershipEvents } from "@/plan/members/use-membership-events";
+import { serverInfoAtom } from "@/plan/state/atoms";
 
 import "./header.css";
 
@@ -20,21 +26,43 @@ const WIDE_QUERY = "(min-width: 1024px)";
 
 type HeaderActions = { onOpenSettings: () => void; onOpenHelp: () => void };
 
+function useHeaderRoles() {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
+  const match = useMatch("/f/:feature/*");
+  const feature = hosted && !hosted.open ? match?.params.feature : undefined;
+  const [openFeature, setOpenFeature] = useState<string>();
+  const trigger = useRef<HTMLButtonElement>(null);
+  if (openFeature !== undefined && openFeature !== feature) setOpenFeature(undefined);
+  return {
+    feature: openFeature === feature ? openFeature : undefined,
+    open: feature === undefined ? undefined : () => setOpenFeature(feature),
+    close: () => setOpenFeature(undefined),
+    trigger,
+  };
+}
+
 function HeaderControls({
   narrow,
   sample,
   onOpenSettings,
   onOpenHelp,
 }: HeaderActions & { narrow: boolean; sample: boolean }) {
+  const roles = useHeaderRoles();
+  const { open } = roles;
   return (
     <div className="plan-header-controls header-controls">
       <ActivityPill compact={narrow} sample={sample} />
       {narrow ? (
-        <Overflow onOpenSettings={onOpenSettings} onOpenHelp={onOpenHelp} />
+        <Overflow
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+          roles={open ? { open, trigger: roles.trigger } : undefined}
+        />
       ) : (
         <>
           <Tabs />
           <Presence />
+          {open && <RolesButton onClick={open} ref={roles.trigger} />}
           <PersonMenu />
           <ThemeToggle />
           <SettingsButton onClick={onOpenSettings} />
@@ -43,6 +71,13 @@ function HeaderControls({
       )}
       {/* Last, at the right edge, where the chat panel opens. It shows only where the dock mounts a sheet or the panel is collapsed. */}
       {!sample && <HeaderExtras />}
+      {roles.feature !== undefined && (
+        <RolesDialog
+          feature={roles.feature}
+          onClose={roles.close}
+          restoreFocus={() => roles.trigger.current?.focus()}
+        />
+      )}
     </div>
   );
 }
@@ -58,6 +93,7 @@ export function PlanHeader({
 }: HeaderActions & { sample?: boolean }) {
   const narrow = !useMediaQuery(WIDE_QUERY);
   useResendStoredName();
+  useMembershipEvents();
 
   return (
     <header className="plan-header">

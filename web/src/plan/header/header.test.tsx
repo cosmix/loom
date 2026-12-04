@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "jotai/react";
 import { createStore } from "jotai/vanilla";
 import { MemoryRouter, useLocation } from "react-router";
@@ -26,6 +26,7 @@ vi.mock("@/plan/header-extras", () => ({
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -114,6 +115,49 @@ it("test_change_nickname_closes_more_in_narrow_header", async () => {
   expect(store.get(nicknameDialogOpenAtom)).toBe(true);
   expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
   expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+});
+
+it("test_roles_opens_from_more_and_returns_focus_on_close", async () => {
+  const info = serverInfoSchema.parse(hostedInfoFixture);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        owners: [],
+        grants: [],
+        groups: [],
+        pending: [],
+        log: [],
+        may_manage: false,
+        groups_known: false,
+      }),
+    ),
+  );
+  show("/f/demo", false, info.project, info);
+  const more = screen.getByRole("button", { name: "More" });
+  fireEvent.click(more);
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "More" })).getByRole("button", {
+      name: "Roles",
+    }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Roles" });
+  expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+  await within(dialog).findByText("Everyone else who signs in can view this feature.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(document.activeElement).toBe(more));
+});
+
+it.each([
+  ["/", false],
+  ["/f/demo", true],
+] as const)("test_roles_hidden_on_%s_with_open_mode_%s", (path, open) => {
+  const info = serverInfoSchema.parse({
+    ...hostedInfoFixture,
+    hosted: { ...hostedInfoFixture.hosted, open },
+  });
+  show(path, true, info.project, info);
+  expect(screen.queryByRole("button", { name: "Roles" })).toBeNull();
 });
 
 it("links the Loom logo to the planner home", () => {

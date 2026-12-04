@@ -19,7 +19,7 @@ function useHostedPerson(id: string) {
   const server = store.get(serverInfoAtom)!;
   store.set(serverInfoAtom, {
     ...server,
-    hosted: { open: false, needs_nickname: false, may_create: true },
+    hosted: { open: false, needs_nickname: false, may_create: true, email_identifies: true },
   });
   store.set(youAtom, { ...server.you, person: { id, display_name: "Ada" } });
 }

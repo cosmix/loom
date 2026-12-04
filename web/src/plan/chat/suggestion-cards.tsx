@@ -16,6 +16,7 @@ import {
   canAuthorAtom,
   isHolderAtom,
   planSocketAtom,
+  serverInfoAtom,
 } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
 import { BusyText } from "@/plan/ui/busy-text";
@@ -224,7 +225,8 @@ export function SuggestionCards() {
   const suggestions = useAtomValue(suggestionsAtom);
   const holder = useAtomValue(isHolderAtom);
   const canAuthor = useAtomValue(canAuthorAtom);
-  if (!holder || !canAuthor || suggestions.length === 0) return null;
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
+  if (hosted || !holder || !canAuthor || suggestions.length === 0) return null;
   return (
     <details open className="min-h-0 shrink-0 text-[13px]">
       <summary className="cursor-pointer font-medium">Suggestions ({suggestions.length})</summary>

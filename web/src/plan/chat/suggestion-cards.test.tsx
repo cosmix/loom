@@ -5,6 +5,8 @@ import { expect, it, vi } from "vitest";
 
 import type { DocView } from "@/plan/api/schema-files";
 import { pendingAttachmentsAtom, type AttachmentDraft } from "@/plan/attachments";
+import { hostedInfo } from "@/plan/hosted/hosted-core-contracts-kit";
+import { featureRolesAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
 import { useChangedSince } from "@/plan/review/changed-since";
 import { checkpointAtom } from "@/plan/review/checkpoint";
 import { hashesAtom } from "@/plan/review/live";
@@ -52,6 +54,20 @@ async function attach() {
 }
 
 installSuggestionLifecycle();
+
+it("test_hosted_owners_cannot_answer_legacy_suggestions", () => {
+  const { store, receive } = setup();
+  mount(store);
+  receive(suggestion);
+  expect(screen.getByRole("button", { name: "Attach" })).toBeTruthy();
+
+  act(() => {
+    store.set(roleFeatureAtom, "demo");
+    store.set(featureRolesAtom, new Map([["demo", "owner"]]));
+    store.set(serverInfoAtom, hostedInfo({ read_only: [] }));
+  });
+  expect(screen.queryByRole("region", { name: "Pending suggestions" })).toBeNull();
+});
 
 it("attach fills chip and composer", async () => {
   fetchDocument();

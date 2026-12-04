@@ -3,6 +3,7 @@ import { SquarePen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { SessionView } from "@/plan/api/schema-chat";
+import { canEditRoleAtom } from "@/plan/members/role-atoms";
 import { authorBlockReasonAtom, canAuthorAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { BusyText } from "@/plan/ui/busy-text";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -14,7 +15,7 @@ import { useCanEndChat } from "./end-chat";
 import { sessionAtom } from "./model";
 import { offerErrorAtom } from "./offer-error";
 import { confirmEndFirst, elsewhereRefusal, endCurrentChat, startError } from "./offer-flow";
-import { elsewhereSessionAtom, isActiveSession } from "./session-home";
+import { elsewhereSessionAtom, isActiveSession, panelSessionAtom } from "./session-home";
 import { revealChat } from "./sheet-state";
 import { clearedChatAtom, shownSessionAtom } from "./shown-session";
 import { useSessionBrief } from "./use-session-brief";
@@ -71,10 +72,19 @@ function useNewChat() {
  * chat; its name is "New chat". `concluded`: the labelled primary button beside an ended chat.
  */
 export function NewChatButton({ variant }: { variant: "head" | "concluded" }) {
+  const canEdit = useAtomValue(canEditRoleAtom);
+  return canEdit ? <NewChatAction variant={variant} /> : null;
+}
+
+function NewChatAction({ variant }: { variant: "head" | "concluded" }) {
   const canAuthor = useAtomValue(canAuthorAtom);
-  const canEnd = useCanEndChat();
+  const holderCanEnd = useCanEndChat();
+  const session = useAtomValue(panelSessionAtom);
   const reason = useAtomValue(authorBlockReasonAtom);
   const server = useAtomValue(serverInfoAtom);
+  const canEnd = server?.hosted
+    ? isActiveSession(session) && session.kind !== "pressure"
+    : holderCanEnd;
   const { start, pending, error } = useNewChat();
   // A rejected end-then-wait may leave no live chat; its error must still show.
   if (variant === "head" && !canEnd && !error) return null;

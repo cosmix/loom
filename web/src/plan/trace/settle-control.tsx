@@ -4,6 +4,7 @@ import { useId, useRef, useState, type JSX, type RefObject } from "react";
 import type { TraceDoc } from "@/plan/api/schema-trace";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { Popover } from "@/plan/header/popover";
+import { roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { authorBlockReasonAtom } from "@/plan/state/atoms";
 
 import { changeTarget, settleWords } from "./doc-model";
@@ -241,9 +242,10 @@ export function SettleControl(props: {
   hash: string | null;
   locked?: boolean;
 }): JSX.Element | null {
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
   const { trace } = useTrace(props.feature);
   const doc = trace ? docOfPath(trace, props.path) : undefined;
-  if (!doc || shownSettle(doc) === null) return null;
+  if (roleForFeature(props.feature) !== "owner" || !doc || shownSettle(doc) === null) return null;
   // Keyed by document: a phase or lookup in flight for one must not show under the next.
   return (
     <SettleBody

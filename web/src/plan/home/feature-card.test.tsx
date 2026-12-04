@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import type { ReactNode } from "react";
@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { ChecklistView } from "@/plan/api/schema";
 import { FeatureCard, FeatureCards } from "@/plan/home/feature-card";
+import { featureRolesAtom } from "@/plan/members/role-atoms";
 import { projectAtom } from "@/plan/state/atoms";
 
 afterEach(cleanup);
@@ -41,9 +42,9 @@ function checklist(feature = "demo"): ChecklistView {
 
 const store = createStore();
 
-function wrap(ui: ReactNode) {
+function wrap(ui: ReactNode, atoms = store) {
   return (
-    <Provider store={store}>
+    <Provider store={atoms}>
       <MemoryRouter>{ui}</MemoryRouter>
     </Provider>
   );
@@ -232,6 +233,42 @@ describe("FeatureCard", () => {
 });
 
 describe("FeatureCards", () => {
+  it("shows each feature's role and updates it with the role map", () => {
+    const atoms = createStore();
+    atoms.set(projectAtom, {
+      checklists: [checklist("alpha"), checklist("beta")],
+      standalone: [],
+      moves: [],
+    });
+    atoms.set(
+      featureRolesAtom,
+      new Map([
+        ["alpha", "editor"],
+        ["beta", "owner"],
+      ]),
+    );
+    render(wrap(<FeatureCards />, atoms));
+
+    const alpha = screen.getByRole("link", { name: "alpha", description: /Editor/ });
+    const beta = screen.getByRole("link", { name: "beta", description: /Owner/ });
+    expect(within(alpha).getByText("Editor")).toBeTruthy();
+    expect(within(beta).getByText("Owner")).toBeTruthy();
+
+    act(() =>
+      atoms.set(
+        featureRolesAtom,
+        new Map([
+          ["alpha", "viewer"],
+          ["beta", "owner"],
+        ]),
+      ),
+    );
+
+    expect(within(alpha).queryByText("Editor")).toBeNull();
+    expect(within(alpha).getByText("Viewer")).toBeTruthy();
+    expect(within(beta).getByText("Owner")).toBeTruthy();
+  });
+
   it("renders a card for every feature from project state", () => {
     renderHome(<FeatureCards />, {
       features: [checklist("alpha"), checklist("beta")],

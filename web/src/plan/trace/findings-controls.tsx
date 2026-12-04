@@ -3,6 +3,7 @@ import { RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { TraceFinding, TraceView } from "@/plan/api/schema-trace";
+import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { authorBlockReasonAtom } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -116,6 +117,7 @@ function useSetStatus(
  */
 export function Reopen(props: Context & { entry: TraceFinding; onReopened: () => void }) {
   const { entry, feature, ledger, addressing, onReopened } = props;
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
   const [failure, setFailure] = useState<string | null>(null);
   const authorBlock = useAtomValue(authorBlockReasonAtom);
   const { busy, set } = useSetStatus(feature, entry.finding.id, ledger, setFailure);
@@ -127,6 +129,7 @@ export function Reopen(props: Context & { entry: TraceFinding; onReopened: () =>
   const reopen = async () => {
     if (reason === null && (await set({ kind: "open", detail: null }))) onReopened();
   };
+  if (!canEditRole(roleForFeature(feature))) return null;
   return (
     <div className="maps-actions">
       <DisabledReason
@@ -149,7 +152,14 @@ export function Reopen(props: Context & { entry: TraceFinding; onReopened: () =>
  * dismissal moves it to the dialog's title (`onDismissed`), since the finding changes lane and
  * the control is gone.
  */
-export function Actions(props: Context & { entry: TraceFinding; onDismissed: () => void }) {
+type DismissProps = Context & { entry: TraceFinding; onDismissed: () => void };
+
+export function Actions(props: DismissProps) {
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
+  return canEditRole(roleForFeature(props.feature)) ? <DismissAction {...props} /> : null;
+}
+
+function DismissAction(props: DismissProps) {
   const { entry, feature, ledger, addressing, onDismissed } = props;
   const [open, setOpen] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);

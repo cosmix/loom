@@ -5,6 +5,7 @@ import type { SettleAllResult } from "@/plan/api/schema-trace";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { BlockedReason, LedgerRow, LedgerStatus } from "@/plan/concept/header-ledger";
 import { refreshDocView } from "@/plan/concept/passages";
+import { roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { authorBlockReasonAtom } from "@/plan/state/atoms";
 import { BusyText } from "@/plan/ui/busy-text";
 import { plural } from "@/plan/ui/plural";
@@ -151,11 +152,12 @@ function BulkControl(props: Props & { count: number }): JSX.Element {
  * documents that need settling. It sits among a `LedgerRows` block.
  */
 export function SettleAllButton(props: Props): JSX.Element | null {
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
   const { trace } = useTrace(props.feature);
   const count =
     trace?.documents.filter(
       (doc) => doc.role === props.role && doc.settleable && doc.settle !== "settled",
     ).length ?? 0;
-  if (count === 0) return null;
+  if (roleForFeature(props.feature) !== "owner" || count === 0) return null;
   return <BulkControl key={`${props.feature}/${props.role}`} {...props} count={count} />;
 }

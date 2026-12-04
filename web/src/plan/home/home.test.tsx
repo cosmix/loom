@@ -5,13 +5,30 @@ import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import treeFixture from "@/plan/api/fixtures/files-tree.json";
-import type { ChecklistView, ProjectChecklistView, StandalonePlanView } from "@/plan/api/schema";
+import type {
+  ChecklistView,
+  ProjectChecklistView,
+  ServerInfo,
+  StandalonePlanView,
+} from "@/plan/api/schema";
+import { FeatureLayout } from "@/plan/feature/feature-layout";
 import { treeAtom } from "@/plan/files/atoms";
 import { HomeRoute, resetHomeAutoOpen } from "@/plan/home/home";
+import { roleFeatureAtom } from "@/plan/members/role-atoms";
 import { authoringAtom, planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 const emptyProject: ProjectChecklistView = { checklists: [], standalone: [], moves: [] };
+const server: ServerInfo = {
+  project: "loom",
+  project_key: "home-test",
+  port: 8080,
+  remote: false,
+  stopping: false,
+  you: { public_id: "reader", name: "Reader" },
+  read_only: [],
+};
+const hosted = { open: false, may_create: false, needs_nickname: false, email_identifies: true };
 const standalone: StandalonePlanView = {
   slug: "fix-search",
   title: "Fix search",
@@ -67,12 +84,7 @@ function mount(
   store.set(projectAtom, project);
   store.set(authoringAtom, { holder: null });
   store.set(serverInfoAtom, {
-    project: "loom",
-    project_key: "home-test",
-    port: 8080,
-    remote: false,
-    stopping: false,
-    you: { public_id: "reader", name: "Reader" },
+    ...server,
     read_only: readOnly
       ? [{ what: "tmux", message: "tmux is unavailable", fix: "Install tmux" }]
       : [],
@@ -297,6 +309,56 @@ it("shows the empty lead and accessible doodle as the whole empty screen", () =>
   expect(screen.queryByRole("heading", { name: "Features" })).toBeNull();
   expect(screen.queryByRole("list", { name: "Features" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Standalone plans" })).toBeNull();
+});
+
+it("keeps the empty line as creation permission changes", () => {
+  const { store } = mount();
+  act(() => store.set(serverInfoAtom, { ...server, hosted }));
+
+  expect(screen.getByText("No features yet.")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Start something new" })).toBeNull();
+
+  act(() =>
+    store.set(serverInfoAtom, {
+      ...server,
+      hosted: { ...hosted, may_create: true, level: "owner" },
+    }),
+  );
+
+  expect(screen.getByRole("link", { name: "Start a conversation" })).toBeTruthy();
+});
+
+it("hides a missing hosted feature's name and clears its role scope on return to Home", async () => {
+  const store = createStore();
+  store.set(serverInfoAtom, { ...server, hosted });
+  store.set(projectAtom, { ...emptyProject, checklists: [feature("search")] });
+  const router = createMemoryRouter(
+    [
+      { path: "/", element: <HomeRoute /> },
+      { path: "/f/:feature", element: <FeatureLayout /> },
+    ],
+    { initialEntries: ["/f/search"] },
+  );
+  render(
+    <Provider store={store}>
+      <RouterProvider router={router} />
+    </Provider>,
+  );
+
+  expect(store.get(roleFeatureAtom)).toBe("search");
+  act(() => store.set(projectAtom, emptyProject));
+  expect(screen.getByText("No feature here.")).toBeTruthy();
+  expect(screen.queryByText("search")).toBeNull();
+
+  await act(async () => router.navigate("/f/unknown"));
+  expect(screen.getByText("No feature here.")).toBeTruthy();
+  expect(screen.queryByText("unknown")).toBeNull();
+  expect(store.get(roleFeatureAtom)).toBe("unknown");
+
+  fireEvent.click(screen.getByRole("link", { name: "Back to home" }));
+
+  expect(await screen.findByText("No features yet.")).toBeTruthy();
+  expect(store.get(roleFeatureAtom)).toBeNull();
 });
 
 it("starts a conversation through the kickoff link", async () => {

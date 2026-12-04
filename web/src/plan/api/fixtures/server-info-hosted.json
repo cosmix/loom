@@ -16,7 +16,8 @@
     "open": false,
     "sign_out_url": "https://login.example.test/sign-out",
     "may_create": true,
-    "needs_nickname": false
+    "needs_nickname": false,
+    "email_identifies": true
   },
   "you": {
     "public_id": "0123456789abcdef",

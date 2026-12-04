@@ -37,6 +37,9 @@ export const PLAN_MESSAGE_TYPES = [
   "checklist",
   "server_stopping",
   "signed_out",
+  "membership_changed",
+  "members_changed",
+  "level_changed",
   "refused",
   "tree_changed",
   "doc_changed",
@@ -64,11 +67,52 @@ export const CLIENT_MESSAGE_TYPES = ["set_name", "reading"] as const;
 export const prereqKindSchema = z.enum(PREREQ_KINDS);
 export const markViewSchema = z.enum(STEP_MARKS);
 export const offerKindSchema = z.enum(OFFER_KINDS);
+export const roleSchema = z.enum(["viewer", "commenter", "editor", "owner"]);
+export const levelSchema = z.enum(["owner", "superowner"]);
 export const personViewSchema = z.strictObject({
   id: z.string(),
   display_name: z.string(),
   email: z.string().nullish(),
   avatar: z.string().nullish(),
+});
+export const rolesViewSchema = z.strictObject({
+  owners: z.array(z.strictObject({ person: personViewSchema })),
+  grants: z.array(z.strictObject({ person: personViewSchema, role: roleSchema })),
+  groups: z.array(z.strictObject({ group: z.string(), role: roleSchema })),
+  pending: z.array(z.strictObject({ invitee: z.string(), role: roleSchema })),
+  log: z.array(
+    z.strictObject({
+      actor: personViewSchema.nullish(),
+      subject_kind: z.enum(["person", "group"]),
+      subject: z.string(),
+      subject_person: personViewSchema.nullish(),
+      kind: z.enum(["granted", "role_changed"]),
+      role: roleSchema,
+      at: z.string(),
+    }),
+  ),
+  may_manage: z.boolean(),
+  groups_known: z.boolean(),
+});
+export const peopleViewSchema = z.strictObject({ people: z.array(personViewSchema) });
+export const levelsViewSchema = z.strictObject({
+  people: z.array(
+    z.strictObject({
+      person: personViewSchema,
+      level: levelSchema.nullish(),
+      configured: z.boolean(),
+    }),
+  ),
+  log: z.array(
+    z.strictObject({
+      actor: personViewSchema.nullish(),
+      subject_person: personViewSchema.nullish(),
+      subject: z.string(),
+      level: levelSchema.nullish(),
+      at: z.string(),
+    }),
+  ),
+  may_manage: z.boolean(),
 });
 export const youSchema = z.strictObject({
   public_id: z.string(),
@@ -80,6 +124,8 @@ export const hostedViewSchema = z.strictObject({
   sign_out_url: z.string().nullish(),
   may_create: z.boolean(),
   needs_nickname: z.boolean(),
+  level: levelSchema.nullish(),
+  email_identifies: z.boolean(),
 });
 export const missingPrereqSchema = z.strictObject({
   what: prereqKindSchema,
@@ -207,12 +253,38 @@ export const projectChecklistViewSchema = z.strictObject({
   standalone: z.array(standalonePlanViewSchema),
   moves: z.array(offerViewSchema),
 });
+export const featuresViewSchema = z.strictObject({
+  features: z.array(
+    z.strictObject({
+      name: z.string(),
+      has_vision: z.boolean(),
+      has_metaplan: z.boolean(),
+      checklist: checklistViewSchema,
+      role: roleSchema.nullish(),
+    }),
+  ),
+  standalone: z.array(standalonePlanViewSchema),
+  moves: z.array(offerViewSchema),
+});
 export const helloSchema = z.strictObject({
   you: youSchema,
   server: serverInfoSchema,
   ...projectChecklistViewSchema.shape,
   presence: presenceListSchema,
   authoring: authoringViewSchema,
+});
+export const membershipChangedSchema = z.strictObject({
+  type: z.literal("membership_changed"),
+  feature: z.string(),
+  role: roleSchema,
+});
+export const membersChangedSchema = z.strictObject({
+  type: z.literal("members_changed"),
+  feature: z.string(),
+});
+export const levelChangedSchema = z.strictObject({
+  type: z.literal("level_changed"),
+  level: levelSchema.nullish(),
 });
 export const planMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("hello"), ...helloSchema.shape }),
@@ -221,6 +293,9 @@ export const planMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("checklist"), ...projectChecklistViewSchema.shape }),
   z.strictObject({ type: z.literal("server_stopping") }),
   z.strictObject({ type: z.literal("signed_out") }),
+  membershipChangedSchema,
+  membersChangedSchema,
+  levelChangedSchema,
   z.strictObject({ type: z.literal("refused"), ...refusedSchema.shape }),
   ...filesMessageSchemas,
   ...conceptMessageSchemas,

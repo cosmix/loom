@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiGet, initClient } from "@/plan/api/client";
 import helloJson from "@/plan/api/fixtures/hello.json";
-import hostedServerJson from "@/plan/api/fixtures/server-info-hosted.json";
+import hostedServer from "@/plan/api/fixtures/server-info-hosted.json";
 import signedOutJson from "@/plan/api/fixtures/signed-out.json";
 import {
   planMessageSchema,
@@ -12,6 +12,7 @@ import {
   type ProjectChecklistView,
 } from "@/plan/api/schema";
 import { connectPlanSocket } from "@/plan/api/socket";
+import { featureRolesAtom, roleAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
 import {
   activeFeatureAtom,
   authorBlockReasonAtom,
@@ -72,7 +73,7 @@ describe("sign-out state", () => {
     FakeWebSocket.reset();
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify(hostedServerJson))),
+      vi.fn(async () => new Response(JSON.stringify(hostedServer))),
     );
   });
 
@@ -259,8 +260,10 @@ describe("authoring atoms", () => {
 
   it("allows hosted authoring with Claude unavailable until the planner stops", () => {
     const store = createStore();
-    const server = serverInfoSchema.parse(hostedServerJson);
+    const server = serverInfoSchema.parse(hostedServer);
     store.set(serverInfoAtom, server);
+    store.set(roleFeatureAtom, "demo");
+    store.set(featureRolesAtom, new Map([["demo", "editor"]]));
     expect(store.get(canAuthorAtom)).toBe(true);
     expect(store.get(authorBlockReasonAtom)).toBeNull();
 
@@ -272,6 +275,64 @@ describe("authoring atoms", () => {
     store.set(serverInfoAtom, { ...server, stopping: true });
     expect(store.get(canAuthorAtom)).toBe(false);
     expect(store.get(authorBlockReasonAtom)).toBe("The planner is restarting");
+  });
+
+  it("test_blocks_hosted_authoring_for_missing_and_downgraded_roles", () => {
+    const store = createStore();
+    store.set(serverInfoAtom, serverInfoSchema.parse(hostedServer));
+    store.set(roleFeatureAtom, "demo");
+    store.set(featureRolesAtom, new Map([["other", "editor"]]));
+    expect(store.get(roleAtom)).toBeNull();
+    expect(store.get(canAuthorAtom)).toBe(false);
+
+    store.set(featureRolesAtom, new Map([["demo", "editor"]]));
+    expect(store.get(canAuthorAtom)).toBe(true);
+
+    store.set(featureRolesAtom, new Map([["demo", "viewer"]]));
+    expect(store.get(canAuthorAtom)).toBe(false);
+    store.set(stoppingAtom, true);
+    expect(store.get(authorBlockReasonAtom)).toBe("Your role in this feature does not allow this.");
+  });
+
+  it("test_uses_planner_level_off_feature_route", () => {
+    const store = createStore();
+    store.set(serverInfoAtom, serverInfoSchema.parse(hostedServer));
+    store.set(activeFeatureAtom, "demo");
+    store.set(featureRolesAtom, new Map([["demo", "owner"]]));
+    expect(store.get(roleAtom)).toBe("viewer");
+    expect(store.get(canAuthorAtom)).toBe(false);
+
+    store.set(
+      serverInfoAtom,
+      serverInfoSchema.parse({
+        ...hostedServer,
+        hosted: { ...hostedServer.hosted, level: "owner" },
+      }),
+    );
+    expect(store.get(roleAtom)).toBe("editor");
+    expect(store.get(canAuthorAtom)).toBe(true);
+  });
+
+  it("test_allows_open_planner_authoring_before_roles_load", () => {
+    const store = createStore();
+    store.set(
+      serverInfoAtom,
+      serverInfoSchema.parse({ ...hostedServer, hosted: { ...hostedServer.hosted, open: true } }),
+    );
+    store.set(roleFeatureAtom, "demo");
+    expect(store.get(roleAtom)).toBe("owner");
+    expect(store.get(canAuthorAtom)).toBe(true);
+  });
+
+  it("test_keeps_solo_holder_rules_without_server_info", () => {
+    const store = readyStore();
+    store.set(serverInfoAtom, null);
+    expect(store.get(roleAtom)).toBe("owner");
+    expect(store.get(canAuthorAtom)).toBe(false);
+
+    store.set(authoringAtom, hello.authoring);
+    expect(store.get(canAuthorAtom)).toBe(true);
+    expect(store.get(authorBlockReasonAtom)).toBeNull();
   });
 
   it("waits for initial server and authoring state", () => {
