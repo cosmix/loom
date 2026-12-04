@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -15,10 +16,10 @@ const FIRST: &str = "11111111-1111-4111-8111-111111111111";
 const SECOND: &str = "22222222-2222-4222-8222-222222222222";
 
 /// A stored draft as the draft store writes it, flagged live as it was before the restart.
-fn draft(session: &str, updated_at: &str, name: &str) -> Value {
+fn draft(session: &str, updated_at: DateTime<Utc>, name: &str) -> Value {
     json!({
         "session": session,
-        "started_at": "2026-11-04T10:47:11Z",
+        "started_at": updated_at - TimeDelta::minutes(3),
         "updated_at": updated_at,
         "size": "feature",
         "messages": ["i would like to add support for microvm test environment"],
@@ -47,9 +48,10 @@ fn store_drafts(project: &TempDir) -> PathBuf {
     create_runtime_dir(&runtime).expect("create the runtime directory");
     let kickoffs = runtime.dir.join("kickoffs");
     fs::create_dir_all(&kickoffs).expect("create the kickoffs directory");
-    let newer = draft(FIRST, "2026-11-04T10:50:00Z", "microvm-test-env");
+    let now = Utc::now();
+    let newer = draft(FIRST, now, "microvm-test-env");
     write_draft(&kickoffs, &newer);
-    let older = draft(SECOND, "2026-11-04T09:00:00Z", "x-name");
+    let older = draft(SECOND, now - TimeDelta::hours(2), "x-name");
     write_draft(&kickoffs, &older);
     runtime.dir
 }
