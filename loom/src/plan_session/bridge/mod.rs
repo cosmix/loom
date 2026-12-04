@@ -45,6 +45,8 @@ mod agent_end_contract_tests;
 #[cfg(test)]
 mod background_contract_tests;
 #[cfg(test)]
+mod before_turn_contract_tests;
+#[cfg(test)]
 mod closing_contract_tests;
 #[cfg(test)]
 mod end_within_contracts;
@@ -70,6 +72,8 @@ mod tests_background;
 mod tests_background_more;
 #[cfg(test)]
 mod tests_background_prompt;
+#[cfg(test)]
+mod tests_before_turn;
 #[cfg(test)]
 mod tests_end;
 #[cfg(test)]
@@ -237,6 +241,9 @@ pub enum SendOutcome {
 }
 /// Turn boundaries recorded against the text store (plan 3); keys are `<session id>/<turn id>`.
 pub trait TurnPins: Send + Sync {
+    /// Flush live edits before pasting an opening or queued message, outside the bridge lock.
+    fn before_turn(&self, _session_id: &str, _feature: Option<&str>) {}
+
     fn begin_turn(&self, turn: &str);
     /// The paths the turn changed, with their hash at the turn's start.
     fn end_turn(&self, turn: &str) -> Vec<(String, Option<String>)>;

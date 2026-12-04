@@ -40,6 +40,7 @@ pub struct Hello {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlanMessage {
     Live(super::live::LiveMessage),
+    LiveWriting(super::live_writing::WritingMessage),
     /// Initial snapshot for a newly connected client.
     Hello(Box<Hello>),
     /// Connected people and their activity.
@@ -148,6 +149,7 @@ impl PlanMessage {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ClientMessage {
     Live(super::live::LiveCommand),
+    LiveWriting(super::live_writing::WritingCommand),
     /// Change the browser's display name.
     SetName {
         name: String,

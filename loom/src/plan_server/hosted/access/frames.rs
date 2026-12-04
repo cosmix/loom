@@ -53,7 +53,7 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
         | RunState(_)
         | RunOutput(_)
         | RunStrip(_) => FrameScope::All,
-        Live(_) => FrameScope::Direct,
+        Live(_) | LiveWriting(_) => FrameScope::Direct,
         Refused(_) | SignedOut | MembershipChanged(_) | LevelChanged(_) => FrameScope::Direct,
         TraceChanged { feature } | MembersChanged { feature } => {
             FrameScope::Feature(feature.clone())

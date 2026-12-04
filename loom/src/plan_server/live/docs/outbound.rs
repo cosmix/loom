@@ -4,9 +4,10 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::ConnId;
 use crate::plan_server::live::frame::{self, Kind};
+use crate::plan_server::wire::live_writing::WritingMessage;
 use crate::plan_server::wire::{live::LiveMessage, message::PlanMessage};
 
-use super::LiveEvent;
+use super::{LiveDocs, LiveEvent};
 
 #[derive(Clone, Debug)]
 #[allow(
@@ -64,16 +65,31 @@ pub(super) enum Outbound {
     Tapped(Arc<Taps>),
 }
 
+impl LiveDocs {
+    pub fn send_writing(&self, to: &[ConnId], message: WritingMessage) {
+        self.outbound.json(to, PlanMessage::LiveWriting(message));
+    }
+}
+
 impl Outbound {
     pub(super) fn control(&self, conn: ConnId, message: LiveMessage) {
-        let message = PlanMessage::Live(message);
+        self.json(&[conn], PlanMessage::Live(message));
+    }
+
+    fn json(&self, to: &[ConnId], message: PlanMessage) {
         match self {
             Self::Hub(ctx) => {
                 if let Some(ctx) = ctx.upgrade() {
-                    ctx.hub().send_to_conn(conn, &message);
+                    for &conn in to {
+                        ctx.hub().send_to_conn(conn, &message);
+                    }
                 }
             }
-            Self::Tapped(taps) => taps.send(conn, Sent::Json(message)),
+            Self::Tapped(taps) => {
+                for &conn in to {
+                    taps.send(conn, Sent::Json(message.clone()));
+                }
+            }
         }
     }
 

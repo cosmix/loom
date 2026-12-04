@@ -10,7 +10,12 @@ pub use super::{FeatureTable, SchemaPart};
 
 pub fn all_parts() -> Vec<SchemaPart> {
     use crate::plan_server::hosted::membership::{level_store, store};
-    vec![super::people::SCHEMA, store::SCHEMA, level_store::SCHEMA]
+    vec![
+        super::people::SCHEMA,
+        store::SCHEMA,
+        level_store::SCHEMA,
+        crate::plan_server::live::disk::receipts::SCHEMA,
+    ]
 }
 
 fn hash(part: &SchemaPart) -> String {

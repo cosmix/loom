@@ -17,7 +17,7 @@ fn test_frame_refuses_hidden_surrogate_split() -> Result<()> {
 
 #[test]
 fn test_frame_panic_retires_subscribers_and_receipts() -> Result<()> {
-    let (_dir, docs, taps, peer) = fixture("text")?;
+    let (dir, docs, taps, peer) = fixture("text")?;
     let other = Peer {
         conn: ConnId(2),
         person: peer.person.clone(),
@@ -36,6 +36,10 @@ fn test_frame_panic_retires_subscribers_and_receipts() -> Result<()> {
         docs.frame(&peer, &invalid),
         FrameOutcome::Refused(_)
     ));
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("doc").join(PATH))?,
+        "edittext"
+    );
     std::thread::sleep(Duration::from_millis(1200));
     for (peer, channel) in [(&peer, opened.channel), (&other, second.channel)] {
         let sent = taps.sent(peer.conn);

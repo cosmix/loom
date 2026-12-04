@@ -5,6 +5,7 @@ mod delivery;
 pub mod disk_io;
 mod disk_merge;
 pub mod events;
+mod offline;
 mod outbound;
 mod registry;
 mod seams;
@@ -42,6 +43,7 @@ pub trait DocWriter: Send + Sync {
     fn edited(&self, path: &Path);
     fn write_now(&self, path: &Path, reason: WriteReason) -> WriteOutcome;
     fn last_close(&self, path: &Path) -> bool;
+    fn forget(&self, _path: &Path) {}
 }
 
 pub type Roles = Arc<dyn Fn(&PersonId, &Path) -> Option<FeatureRole> + Send + Sync>;
@@ -91,7 +93,7 @@ impl Entry {
             replica: None,
             incarnation: uuid::Uuid::new_v4().to_string(),
             base_gen: 0,
-            synced_hash: normalized_hash(text),
+            synced_hash: disk_io::revision(text),
             line_break,
             spans: vec![AuthorSpan {
                 len: text.len(),
@@ -255,6 +257,24 @@ impl LiveDocs {
         lock(&self.written_hashes)
             .get(path)
             .is_some_and(|saved| saved == hash)
+    }
+
+    pub(in crate::plan_server::live) fn subscriptions(
+        &self,
+    ) -> Vec<(Target, Peer, Arc<AtomicBool>)> {
+        let registry = self.registry();
+        let mut subscriptions = Vec::new();
+        for (path, entry) in registry.entries.iter() {
+            let target = Target::of_doc(&Path::new("doc").join(path));
+            for sub in &lock(entry).subscribers {
+                subscriptions.push((
+                    target.clone(),
+                    sub.peer.clone(),
+                    sub.editing_permitted.clone(),
+                ));
+            }
+        }
+        subscriptions
     }
 }
 

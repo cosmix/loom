@@ -167,7 +167,8 @@ impl LiveDocs {
         let Some(p) = change.prepare(&before)? else {
             return Ok(Err(before));
         };
-        let hash = self.write_file(path, &p.after, Some(&normalized_hash(&before)))?;
+        self.write_file(path, &p.after, Some(&disk_io::revision(&before)))?;
+        let hash = normalized_hash(&p.after);
         let mut spans = vec![AuthorSpan {
             len: before.len(),
             author: Author::Repository,

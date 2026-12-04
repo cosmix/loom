@@ -87,6 +87,9 @@ impl LiveDocs {
                 let colour = self.colour(&path, peer);
                 let mut state = lock(&entry);
                 subscribed(&state, peer, channel)?;
+                if state.removed {
+                    return Err(Failure::Drop);
+                }
                 let payload = self
                     .apply_awareness(&path, &mut state, peer, channel, payload, colour)
                     .ok_or(Failure::Drop)?;
@@ -110,15 +113,29 @@ impl LiveDocs {
 
     fn drop_panicked_entry(&self, path: &Path, entry: &Arc<Mutex<Entry>>) -> Vec<(ConnId, u16)> {
         let mut registry = self.registry_mut();
-        if registry
+        if !registry
             .entries
             .get(path)
             .is_some_and(|e| Arc::ptr_eq(e, entry))
         {
-            self.retire(&mut registry, path, &mut lock(entry))
-        } else {
-            Vec::new()
+            return Vec::new();
         }
+        let mut state = lock(entry);
+        if !state.dirty {
+            return self.retire(&mut registry, path, &mut state);
+        }
+        let recipients = self.detach(&mut registry, path, &mut state);
+        drop(state);
+        drop(registry);
+        // Keep the dirty incarnation available to the scheduler if the write fails.
+        if catch_unwind(AssertUnwindSafe(|| {
+            self.write_now(path, WriteReason::LastClose)
+        }))
+        .is_err()
+        {
+            tracing::warn!(path = %path.display(), "writing panicked live document failed");
+        }
+        recipients
     }
 
     pub(super) fn refuse_retired(&self, recipients: &[(ConnId, u16)]) {

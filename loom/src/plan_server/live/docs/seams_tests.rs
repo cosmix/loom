@@ -13,7 +13,7 @@ fn test_write_completion_retains_newer_edits_until_their_write() -> Result<()> {
     docs.close(&peer, first.channel);
     let file = dir.path().join("doc").join(path);
     fs::write(&file, &*take.text)?;
-    docs.finish_write(path, &take, Some(normalized_hash(&take.text)));
+    docs.finish_write(path, &take, Some(disk_io::revision(&take.text)));
     let reopened = docs.open(&peer, PATH).expect("reopen");
     assert_eq!(first.incarnation, reopened.incarnation);
     assert_eq!(docs.text(path).as_deref(), Some("second"));
@@ -22,7 +22,7 @@ fn test_write_completion_retains_newer_edits_until_their_write() -> Result<()> {
     docs.finish_write(path, &second, None);
     assert!(docs.text(path).is_some());
     fs::write(file, &*second.text)?;
-    let hash = normalized_hash(&second.text);
+    let hash = disk_io::revision(&second.text);
     docs.finish_write(path, &second, Some(hash.clone()));
     assert!(docs.text(path).is_none());
     assert!(docs.is_written_hash(path, &hash));
@@ -153,5 +153,74 @@ fn test_merge_keeps_listener_sequence_across_last_close() -> Result<()> {
     docs.open(&peer, PATH).expect("reopen");
     docs.apply_as(path, Author::Repository, "open")?;
     assert_eq!(*lock(&batches), [1, 2, 3]);
+    Ok(())
+}
+
+#[test]
+fn test_open_returned_file_before_watcher_keeps_old_channel_read_only() -> Result<()> {
+    let (dir, docs, _, peer) = fixture("original")?;
+    let path = Path::new(PATH);
+    let file = dir.path().join("doc").join(path);
+    let old = docs.open(&peer, PATH).unwrap();
+    docs.apply_as(path, Author::Person(peer.person.clone()), "last typing")?;
+    fs::remove_file(&file)?;
+    assert!(docs.mark_removed(path).is_some());
+    fs::write(file, "returned")?;
+    let new = docs.open(&peer, PATH).unwrap();
+    assert_ne!(old.incarnation, new.incarnation);
+    assert!(new.editable);
+    assert_eq!(docs.text(path).as_deref(), Some("returned"));
+    let (_, old_entry) = docs.channel_entry(&peer, old.channel).expect("old reader");
+    let update = encoded_state(&merge::new_doc("stale edit"));
+    assert!(matches!(
+        docs.frame(&peer, &update_frame(old.channel, update)),
+        FrameOutcome::Refused(_)
+    ));
+    assert_eq!(lock(&old_entry).text(), "last typing");
+    docs.close(&peer, old.channel);
+    assert!(docs.channel_entry(&peer, old.channel).is_none());
+    assert_eq!(docs.subscribers(path).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn test_write_completion_after_merge_uses_the_written_base() -> Result<()> {
+    let (dir, docs, _, peer) = fixture("middle\n")?;
+    let path = Path::new(PATH);
+    let file = dir.path().join("doc").join(path);
+    docs.open(&peer, PATH).unwrap();
+    docs.apply_as(path, Author::Person(peer.person.clone()), "typed\nmiddle\n")?;
+    let take = docs.take_for_write(path).expect("dirty");
+    fs::write(&file, "middle\ntail\n")?;
+    docs.merge_from_disk(path, &fs::read_to_string(&file)?, Author::Repository)?;
+    fs::write(&file, &*take.text)?;
+    docs.finish_write(path, &take, Some(disk_io::revision(&take.text)));
+    fs::write(&file, "changed\nmiddle\n")?;
+    docs.merge_from_disk(path, &fs::read_to_string(file)?, Author::Repository)?;
+    assert_eq!(docs.text(path).as_deref(), Some("changed\nmiddle\ntail\n"));
+    Ok(())
+}
+
+#[test]
+fn test_closed_save_returns_http_hash_and_tracks_exact_disk_revision() -> Result<()> {
+    let (_dir, docs, _, _) = fixture("body  \r\n")?;
+    let path = Path::new(PATH);
+    let text = "next\t\n";
+    let saved = docs.save_as(path, Author::Repository, &normalized_hash("body\n"), text)?;
+    assert_eq!(
+        saved,
+        SaveAs::Saved {
+            hash: normalized_hash(text)
+        }
+    );
+    assert!(docs.is_written_hash(path, &disk_io::revision(text)));
+    assert!(!docs.is_written_hash(path, &normalized_hash(text)));
+    assert_eq!(
+        docs.save_as(path, Author::Repository, "stale", "")?,
+        SaveAs::Conflict {
+            current_text: text.into(),
+            current_hash: normalized_hash(text),
+        }
+    );
     Ok(())
 }

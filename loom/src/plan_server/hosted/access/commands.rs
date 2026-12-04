@@ -10,6 +10,7 @@ use crate::plan_server::hosted::membership::creation;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_server::wire::live::LiveCommand;
+use crate::plan_server::wire::live_writing::WritingCommand;
 use crate::plan_server::wire::message::ClientMessage;
 use crate::plan_server::wire::paths::to_doc_rel;
 use crate::plan_server::wire::review::ReviewCommand;
@@ -43,6 +44,16 @@ pub fn check_command(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage) -> 
             )
         }
         ClientMessage::Live(LiveCommand::Close { .. }) => Ok(()),
+        ClientMessage::LiveWriting(WritingCommand::WriteNow { path }) => {
+            let rel = check_relpath_syntax(path).map_err(|_| missing())?;
+            require(
+                ctx,
+                person,
+                &Target::of_doc(&rel),
+                Action::EditDocuments,
+                false,
+            )
+        }
         ClientMessage::Review(
             ReviewCommand::Suggest { .. } | ReviewCommand::SuggestionAnswer { .. },
         ) => Err("Not available on a hosted planner.".into()),
