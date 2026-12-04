@@ -382,3 +382,13 @@ knowledge-distill the rewrite, or the stage changes it. Raise a cap to the measu
 **Prevention:** integration-verify never uses Codex. It lists `implementers: ["claude"]` (or omits the field, per `skills/loom-plan-writer/references/codex-implementers.md`), and its fix chain is Claude agents only: sonnet engineer, opus, opus at effort high, loom-advisor. A plan verify warning on implementers is a defect to fix.
 
 **Fix:** PLAN-hosted-live-collaboration (D9) and PLAN-hosted-rooms-and-reviews (D21) now list claude only on integration-verify, with a Claude-only LANES line.
+
+## A parallel wave changed signatures whose callers other workers owned
+
+**What happened:** The docs-root plan ran five workers in one shared tree after a foundation worker. Three of them were told to change function signatures (a deleted rootless helper with 7 callers in 6 files, a sandbox merge function with 10+ callers, planning path helpers) whose callers sat in other workers' territories. A frozen lib contract also named a function only the last worker would write. The pressure test caught both before the run.
+
+**Why:** Every worker compiles the whole lib test binary. A signature change lands its callers' breakage in files the worker may not edit, and a lib contract naming an unwritten symbol keeps `cargo test --lib` red for every worker until its author returns.
+
+**Prevention:** Before a parallel wave, list every signature the wave changes and every symbol the frozen lib contracts name. Each one whose callers or definition cross territories is landed, with all call sites, by a sequential step before the wave. Contracts for a command that a wave worker builds drive the built binary from an integration target (`env!("CARGO_BIN_EXE_<bin>")`), so they compile without the symbol.
+
+**Fix:** The plan gained a sequential seams worker between the foundation and the wave, and its move contracts moved to an integration test file driving the binary.
