@@ -7,9 +7,11 @@ pub mod dispatch;
 pub mod hub;
 
 #[cfg(test)]
+mod contract_tests;
+#[cfg(test)]
 mod tests;
 
 pub use hub::PlanHub;
 
-/// Largest inbound WebSocket message or frame, in bytes (section 12).
+/// Maximum inbound text size in bytes. Solo sockets apply it to binary messages too.
 pub const MAX_INBOUND_BYTES: usize = 256 * 1024;

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::check_command;
 use crate::plan_server::ids::ConnCtx;
+use crate::plan_server::wire::live::{LiveCommand, LiveMessage};
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
 use crate::plan_server::wire::review::ReviewMessage;
 
@@ -26,7 +27,14 @@ pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
                     conn.id,
                     &PlanMessage::Review(ReviewMessage::Refused { reason }),
                 ),
-                ClientMessage::SetName { .. } => {}
+                ClientMessage::Live(LiveCommand::Open { path }) => ctx.hub().send_to_conn(
+                    conn.id,
+                    &PlanMessage::Live(LiveMessage::Refused {
+                        path: path.clone(),
+                        reason,
+                    }),
+                ),
+                ClientMessage::Live(LiveCommand::Close { .. }) | ClientMessage::SetName { .. } => {}
             }
             return;
         }
@@ -44,6 +52,7 @@ pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
             ctx.presence().set_reading(conn.id, path);
             ctx.broadcast_presence();
         }
+        ClientMessage::Live(cmd) => crate::plan_server::live::dispatch(ctx, conn, cmd),
         ClientMessage::Chat(cmd) => crate::plan_server::chat::dispatch(ctx, conn, cmd),
         ClientMessage::Review(cmd) => {
             crate::plan_server::review::commands::dispatch(ctx, conn, cmd)

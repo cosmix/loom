@@ -123,6 +123,7 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
     if ctx.is_hosted() {
         super::hosted::membership::after_install(ctx);
     }
+    super::live::install(ctx);
 }
 
 /// The outcome of looking a request up in the route table.

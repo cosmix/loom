@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use crate::plan_server::hosted::access::{FrameFilter, FrameScope};
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -10,8 +10,12 @@ use crate::plan_server::hosted::oplog::{emit, OpEvent};
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId};
 use crate::plan_server::wire::message::PlanMessage;
 
+#[path = "binary.rs"]
+mod binary;
+
 /// Frames a connection may fall behind before the hub drops it.
-const QUEUE_DEPTH: usize = 64;
+pub(crate) const QUEUE_DEPTH: usize = 64;
+pub(crate) const BINARY_QUEUE_DEPTH: usize = 256;
 
 /// A boxed callback registered with [`PlanHub::on_open`].
 pub type OpenHookFn = Box<dyn Fn(&ConnCtx) -> Vec<PlanMessage> + Send + Sync>;
@@ -23,6 +27,7 @@ struct Entry {
     browser: BrowserId,
     person: Option<Arc<Person>>,
     signed_out_on_drain: Arc<AtomicBool>,
+    binary: OnceLock<mpsc::SyncSender<Arc<[u8]>>>,
     tx: Mutex<Option<mpsc::SyncSender<Arc<String>>>>,
 }
 
@@ -96,6 +101,7 @@ impl PlanHub {
             browser: conn.browser.clone(),
             person: conn.person.clone(),
             signed_out_on_drain: Arc::clone(&signed_out_on_drain),
+            binary: OnceLock::new(),
             tx: Mutex::new(Some(tx)),
         };
         lock(&self.conns).insert(conn.id, Arc::new(entry));

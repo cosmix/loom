@@ -3,6 +3,7 @@
 use std::ops::Range;
 
 use super::diff::{hunks, Hunk};
+pub use super::position_batch::map_range_batch;
 
 /// Which side of an insertion or a split character a position follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

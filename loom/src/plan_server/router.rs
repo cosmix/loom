@@ -86,8 +86,13 @@ impl PlanRouter {
         if let Err(response) = self.hold_until_loaded(conn) {
             return response.write(&mut stream, peeked, &[]);
         }
+        let max_message_bytes = if self.ctx.is_hosted() {
+            2 * super::files::doc::MAX_EDIT_BYTES
+        } else {
+            MAX_INBOUND_BYTES
+        };
         let socket =
-            match ws::conn::accept_admitted(stream, MAX_INBOUND_BYTES, &admitted.set_cookies) {
+            match ws::conn::accept_admitted(stream, max_message_bytes, &admitted.set_cookies) {
                 Ok(socket) => socket,
                 Err(error) => {
                     tracing::debug!("planning WebSocket ended: {error}");
@@ -120,8 +125,16 @@ impl PlanRouter {
             socket,
             connection,
             ctx.hub(),
+            MAX_INBOUND_BYTES,
             running,
             &on_message,
+            &|conn, bytes| {
+                if ctx.is_hosted() {
+                    crate::plan_server::live::on_binary(ctx, conn, bytes);
+                } else {
+                    on_bad_frame(conn, "binary frames are not accepted");
+                }
+            },
             &on_bad_frame,
         );
     }

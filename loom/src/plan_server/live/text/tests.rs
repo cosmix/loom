@@ -1,9 +1,13 @@
 use std::ops::Range;
 
+use crate::plan_server::live::author::Author;
+use crate::plan_server::live::docs::{EditBatch, HunkText};
+
 use super::diff::{hunks, Hunk};
 use super::merge3::merge3;
 use super::position::{
-    map_offset, map_range, map_range_hunks, rematch_quote, Bias, Mapped, MappedRange,
+    map_offset, map_range, map_range_batch, map_range_hunks, rematch_quote, Bias, Mapped,
+    MappedRange,
 };
 
 fn apply(old: &str, hunks: &[Hunk], new: &str) -> String {
@@ -299,5 +303,70 @@ fn test_rematch_quote_with_exact_and_word_run_ambiguity() {
                 "{text:?}, {quote:?}"
             );
         }
+    }
+}
+
+fn batch_hunk(start: usize, new_start: usize, removed: &str, inserted: &str) -> HunkText {
+    HunkText {
+        old: start..start + removed.len(),
+        new: new_start..new_start + inserted.len(),
+        removed: removed.to_owned(),
+        inserted: inserted.to_owned(),
+    }
+}
+
+#[test]
+fn test_map_range_batch_consecutive_equal_length_replacements() {
+    use MappedRange::{Kept, Moved, Removed};
+
+    // Both sentences occupy the same number of bytes before and after each edit.
+    for (seq, old, new, expected_left, expected_right) in [
+        (1, "red cat", "tan cat", Removed, Moved(6..9)),
+        (2, "tan cat", "tan fox", Moved(2..5), Removed),
+    ] {
+        let batch = EditBatch {
+            path: "product/f/a.md".into(),
+            seq,
+            author: Author::Repository,
+            hunks: vec![batch_hunk(2, 2, old, new)],
+            before_len: 10,
+            after_len: 10,
+        };
+        for (range, expected) in [
+            (2..5, expected_left),
+            (6..9, expected_right),
+            (9..10, Kept(9..10)),
+        ] {
+            assert_eq!(map_range_batch(&batch, range), expected, "{old} -> {new}");
+        }
+    }
+}
+
+#[test]
+fn test_map_range_batch_maps_across_multiple_hunks() {
+    use MappedRange::{Kept, Moved, Removed};
+
+    // Before: "red cat | wet dog". After: "éred fox | dry dog".
+    let batch = EditBatch {
+        path: "product/f/a.md".into(),
+        seq: 1,
+        author: Author::Repository,
+        hunks: vec![
+            batch_hunk(0, 0, "", "é"),
+            batch_hunk(0, 2, "red cat", "red fox"),
+            batch_hunk(10, 12, "wet dog", "dry dog"),
+        ],
+        before_len: 17,
+        after_len: 19,
+    };
+    for (range, expected) in [
+        (0..3, Moved(2..5)),
+        (4..7, Removed),
+        (7..10, Kept(9..12)),
+        (4..13, Moved(9..12)),
+        (14..17, Moved(16..19)),
+        (17..17, Kept(19..19)),
+    ] {
+        assert_eq!(map_range_batch(&batch, range), expected);
     }
 }

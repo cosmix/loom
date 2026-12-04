@@ -15,7 +15,7 @@ use super::{
 use crate::commands::status::web::terminal::tests_upgrade::terminal_options;
 use crate::commands::status::web::MAX_INBOUND_BYTES;
 use crate::web_server::http::MAX_HEAD_BYTES;
-use crate::web_server::limits::{Lane, Limits, Slot, MAX_CONNECTIONS, MAX_WEBSOCKETS};
+use crate::web_server::limits::{Capacities, Lane, Limits, Slot, MAX_CONNECTIONS, MAX_WEBSOCKETS};
 
 /// Read the `Content-Length` a response advertises.
 fn content_length(response: &str) -> usize {
@@ -136,6 +136,26 @@ fn connection_slots_are_admitted_to_the_cap_and_refused_past_it() {
     assert!(Slot::acquire(&limits, Lane::Connection).is_none());
     drop(held);
     assert!(Slot::acquire(&limits, Lane::Connection).is_some());
+}
+
+#[test]
+fn test_admit_hosted_planner_lanes_to_capacity() {
+    let limits = Limits::with_capacities(MAX_INBOUND_BYTES, Capacities::HOSTED_PLANNER);
+    for (lane, cap) in [
+        (Lane::Connection, 256),
+        (Lane::Held, 48),
+        (Lane::Terminal, 8),
+    ] {
+        let held: Vec<_> = (0..cap)
+            .map(|_| Slot::acquire(&limits, lane).expect("slot below capacity"))
+            .collect();
+        assert!(
+            Slot::acquire(&limits, lane).is_none(),
+            "{lane:?} exceeded {cap}"
+        );
+        drop(held);
+        assert!(Slot::acquire(&limits, lane).is_some());
+    }
 }
 
 #[test]

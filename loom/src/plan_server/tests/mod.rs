@@ -25,6 +25,8 @@ mod hosted_reads;
 mod loading;
 mod shutdown_pending;
 mod socket;
+#[path = "solo_binary.rs"]
+mod solo_binary;
 pub(crate) mod support;
 #[cfg(test)]
 mod uploads_authoring;

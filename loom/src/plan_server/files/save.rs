@@ -1,8 +1,4 @@
-//! `POST /api/save?path=&hash=[&with_errors=1]`: write one document (section 06, "What the
-//! server does on save"). The checks run in order: authoring, path syntax, discovery, the
-//! editable rules, symlinks, size, the opened hash, then plan validation. After the write the
-//! text store re-reads the document, so a turn that begins next pins the saved text; nothing
-//! else happens, and the watcher sees the write like any outside change.
+//! File-mode saves use optimistic hashes and share validation with review restores.
 
 use std::path::Path;
 
@@ -12,6 +8,7 @@ use crate::fs::safe_replace::replace_no_follow;
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
+use crate::plan_server::live::{author::Author, docs::SaveAs};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::files::{LockView, SaveResult, ValidationView};
 use crate::planning::discover::read_doc;
@@ -65,6 +62,16 @@ pub fn save_document(
     browser: &BrowserId,
     req: SaveRequest<'_>,
 ) -> Result<SaveOutcome, SaveRefusal> {
+    // Review and trace supply generated text and only a browser id.
+    save_with_author(ctx, browser, req, Author::Repository)
+}
+
+pub(crate) fn save_with_author(
+    ctx: &PlanContext,
+    browser: &BrowserId,
+    req: SaveRequest<'_>,
+    author: Author,
+) -> Result<SaveOutcome, SaveRefusal> {
     check_authoring(ctx, browser)?;
     let rel =
         check_relpath_syntax(req.path).map_err(|error| SaveRefusal::Path(error.to_string()))?;
@@ -82,12 +89,14 @@ pub fn save_document(
     if current.len() > MAX_EDIT_BYTES {
         return Err(SaveRefusal::TooLarge);
     }
-    let current_hash = normalized_hash(&current);
-    if current_hash != req.opened_hash {
-        return Ok(SaveOutcome::Conflict {
-            current_text: current,
-            current_hash,
-        });
+    if !ctx.is_hosted() {
+        let current_hash = normalized_hash(&current);
+        if current_hash != req.opened_hash {
+            return Ok(SaveOutcome::Conflict {
+                current_text: current,
+                current_hash,
+            });
+        }
     }
     let validation = is_plan_file(&rel).then(|| validate_plan(root, &rel, req.text));
     if let Some(validation) = validation.as_ref().filter(|v| !v.valid && !req.force) {
@@ -96,14 +105,52 @@ pub fn save_document(
     }
     ctx.require_authoring(browser, Take::TakeIfFree)
         .map_err(SaveRefusal::Authoring)?;
-    replace_no_follow(root, &rel, req.text.as_bytes())
+    if ctx.is_hosted() {
+        return save_live(ctx, req, author, validation);
+    }
+    write_solo(ctx, &rel, req.text, validation)
+}
+
+fn write_solo(
+    ctx: &PlanContext,
+    rel: &Path,
+    text: &str,
+    validation: Option<ValidationView>,
+) -> Result<SaveOutcome, SaveRefusal> {
+    replace_no_follow(ctx.root(), rel, text.as_bytes())
         .map_err(|error| SaveRefusal::Io(format!("{error:#}")))?;
     if let Some(texts) = ctx.services().text_store() {
-        texts.refresh_path(root, &rel);
+        texts.refresh_path(ctx.root(), rel);
     }
     Ok(SaveOutcome::Saved {
-        hash: normalized_hash(req.text),
+        hash: normalized_hash(text),
         validation,
+    })
+}
+
+fn save_live(
+    ctx: &PlanContext,
+    req: SaveRequest<'_>,
+    author: Author,
+    validation: Option<ValidationView>,
+) -> Result<SaveOutcome, SaveRefusal> {
+    let live = ctx
+        .services()
+        .live()
+        .ok_or_else(|| SaveRefusal::Io("live documents unavailable".into()))?;
+    let result = live
+        .docs
+        .save_as(Path::new(req.path), author, req.opened_hash, req.text)
+        .map_err(|error| SaveRefusal::Io(format!("{error:#}")))?;
+    Ok(match result {
+        SaveAs::Saved { hash } => SaveOutcome::Saved { hash, validation },
+        SaveAs::Conflict {
+            current_text,
+            current_hash,
+        } => SaveOutcome::Conflict {
+            current_text,
+            current_hash,
+        },
     })
 }
 
@@ -166,7 +213,19 @@ pub fn save_route(req: &ApiRequest<'_>) -> ApiResponse {
         opened_hash,
         force: req.query.get("with_errors") == Some("1"),
     };
-    match save_document(req.ctx, req.browser, save) {
+    let outcome = match req.person.as_deref() {
+        Some(person) => save_with_author(
+            req.ctx,
+            req.browser,
+            save,
+            Author::Person(person.id.clone()),
+        ),
+        None if req.ctx.is_hosted() => {
+            return ApiResponse::error(401, "not_signed_in", "You are not signed in.");
+        }
+        None => save_document(req.ctx, req.browser, save),
+    };
+    match outcome {
         Ok(outcome) => outcome_response(outcome),
         Err(refusal) => refusal_response(req.ctx, &refusal),
     }

@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-/// Connection threads allowed in flight at once.
+/// Connection threads allowed in flight on the dashboard or solo planner.
 ///
 /// Each one costs a 16 KiB request-head buffer plus its stack, and nothing
 /// bounds how many clients a local process may open, so the accept loop turns
@@ -27,13 +27,36 @@ pub(crate) const MAX_WEBSOCKETS: usize = 48;
 ///
 /// A held request keeps its connection slot for as long as the hold lasts (up
 /// to a minute for the planning server), so it is not one of the slots that
-/// turn over in milliseconds. Capping the hold at the same figure as
-/// [`MAX_WEBSOCKETS`] leaves the same reserve for requests that need nothing
-/// loaded: the page shell and its assets.
+/// turn over in milliseconds. The cap reserves connections for requests that
+/// need nothing loaded, such as the page shell and its assets.
 pub(crate) const MAX_HELD: usize = 48;
 
 /// Browser terminals allowed in flight at once.
 pub(crate) const MAX_TERMINALS: usize = 8;
+
+/// Maximum concurrent occupants of each admission lane on one server.
+#[derive(Clone, Copy, Debug)]
+pub struct Capacities {
+    pub connections: usize,
+    pub websockets: usize,
+    pub held: usize,
+    pub terminals: usize,
+}
+
+impl Capacities {
+    pub const DASHBOARD: Self = Self {
+        connections: MAX_CONNECTIONS,
+        websockets: MAX_WEBSOCKETS,
+        held: MAX_HELD,
+        terminals: MAX_TERMINALS,
+    };
+
+    pub const HOSTED_PLANNER: Self = Self {
+        connections: 256,
+        websockets: 200,
+        ..Self::DASHBOARD
+    };
+}
 
 /// The lanes a connection can occupy a slot in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,12 +72,12 @@ pub(crate) enum Lane {
 }
 
 impl Lane {
-    fn capacity(self) -> usize {
+    fn capacity(self, limits: &Limits) -> usize {
         match self {
-            Self::Connection => MAX_CONNECTIONS,
-            Self::WebSocket => MAX_WEBSOCKETS,
-            Self::Terminal => MAX_TERMINALS,
-            Self::Held => MAX_HELD,
+            Self::Connection => limits.capacities.connections,
+            Self::WebSocket => limits.capacities.websockets,
+            Self::Terminal => limits.capacities.terminals,
+            Self::Held => limits.capacities.held,
         }
     }
 
@@ -72,6 +95,7 @@ impl Lane {
 /// the largest inbound WebSocket message it accepts.
 #[derive(Debug)]
 pub struct Limits {
+    capacities: Capacities,
     connections: AtomicUsize,
     websockets: AtomicUsize,
     terminals: AtomicUsize,
@@ -86,7 +110,12 @@ impl Limits {
     /// 64 MiB / 16 MiB defaults cannot let a client make a connection thread
     /// hold that much for nothing.
     pub fn new(max_inbound_bytes: usize) -> Arc<Self> {
+        Self::with_capacities(max_inbound_bytes, Capacities::DASHBOARD)
+    }
+
+    pub fn with_capacities(max_inbound_bytes: usize, capacities: Capacities) -> Arc<Self> {
         Arc::new(Self {
+            capacities,
             connections: AtomicUsize::new(0),
             websockets: AtomicUsize::new(0),
             terminals: AtomicUsize::new(0),
@@ -133,7 +162,7 @@ impl Slot {
     pub(crate) fn acquire(limits: &Arc<Limits>, lane: Lane) -> Option<Self> {
         let counter = lane.counter(limits);
         let taken = counter.fetch_add(1, Ordering::SeqCst);
-        if taken >= lane.capacity() {
+        if taken >= lane.capacity(limits) {
             counter.fetch_sub(1, Ordering::SeqCst);
             return None;
         }

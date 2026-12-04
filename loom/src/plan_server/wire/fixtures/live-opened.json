@@ -1,0 +1,8 @@
+{
+  "type": "live",
+  "event": "opened",
+  "path": "product/f/a.md",
+  "channel": 3,
+  "incarnation": "abc",
+  "editable": true
+}

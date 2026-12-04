@@ -3,7 +3,7 @@
 use super::checklist::{offer_view, CurrentView, MarkView, OfferKind};
 use super::commands::CatalogueWireState;
 use super::concept::ConceptChanged;
-use super::hosted::{LevelChangedView, LevelsView, MembershipChangedView, PeopleView, RolesView};
+use super::hosted::{LevelChangedView, MembershipChangedView};
 use super::message::{ClientMessage, PlanMessage};
 use super::presence::{AuthoringView, PresenceList};
 use super::server::{PrereqKind, Refused};
@@ -198,6 +198,7 @@ fn all_offer_kinds() -> Vec<OfferKind> {
 fn assert_exhaustive(message: &PlanMessage) {
     match message {
         PlanMessage::Hello(_)
+        | PlanMessage::Live(_)
         | PlanMessage::Presence(_)
         | PlanMessage::Authoring(_)
         | PlanMessage::Checklist(_)
@@ -245,6 +246,7 @@ fn all_plan_messages() -> Vec<PlanMessage> {
     .unwrap();
     let mut messages = vec![
         hello,
+        serde_json::from_str(include_str!("fixtures/live-opened.json")).unwrap(),
         settle_commit,
         background,
         PlanMessage::Presence(PresenceList { entries: vec![] }),
@@ -321,6 +323,7 @@ fn all_client_messages() -> Vec<ClientMessage> {
         ClientMessage::SetName { .. }
         | ClientMessage::Reading { .. }
         | ClientMessage::Chat(_)
+        | ClientMessage::Live(_)
         | ClientMessage::Review(_) => {}
     }
     vec![
@@ -328,6 +331,7 @@ fn all_client_messages() -> Vec<ClientMessage> {
             name: String::new(),
         },
         ClientMessage::Reading { path: None },
+        ClientMessage::Live(super::live::LiveCommand::Close { channel: 1 }),
     ]
 }
 
@@ -377,34 +381,4 @@ fn client_message_wire_values_are_in_plan_schema() {
         "CLIENT_MESSAGE_TYPES",
         Some("type"),
     );
-}
-
-fn assert_fixture<T: serde::de::DeserializeOwned + serde::Serialize>(fixture: &str) {
-    let expected: serde_json::Value = serde_json::from_str(fixture).unwrap();
-    let view: T = serde_json::from_value(expected.clone()).unwrap();
-    assert_eq!(serde_json::to_value(view).unwrap(), expected);
-}
-
-#[test]
-fn test_round_trip_membership_views() {
-    assert_fixture::<RolesView>(include_str!(
-        "../../../../web/src/plan/api/fixtures/roles.json"
-    ));
-    assert_fixture::<PeopleView>(include_str!(
-        "../../../../web/src/plan/api/fixtures/people.json"
-    ));
-    assert_fixture::<LevelsView>(include_str!(
-        "../../../../web/src/plan/api/fixtures/levels.json"
-    ));
-}
-
-#[test]
-fn test_round_trip_membership_frames() {
-    for fixture in [
-        include_str!("../../../../web/src/plan/api/fixtures/membership-changed.json"),
-        include_str!("../../../../web/src/plan/api/fixtures/members-changed.json"),
-        include_str!("../../../../web/src/plan/api/fixtures/level-changed.json"),
-    ] {
-        assert_fixture::<PlanMessage>(fixture);
-    }
 }

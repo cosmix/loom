@@ -14,17 +14,24 @@ use tungstenite::{Error, Message, WebSocket};
 
 use super::limits::Limits;
 
-/// How long a blocked send or an idle read may hold the connection thread.
+/// Write timeout for all peers and read timeout for the dashboard.
 const SOCKET_TIMEOUT: Duration = Duration::from_millis(250);
+/// How long the planner waits on an idle read before delivering queued frames.
+pub(crate) const PLAN_POLL: Duration = Duration::from_millis(20);
 
 /// Complete the handshake with bounded inbound frames and socket I/O.
-pub(crate) fn accept(stream: TcpStream, max_inbound: usize) -> io::Result<WebSocket<TcpStream>> {
-    accept_with_headers(stream, max_inbound, [])
+pub(crate) fn accept(
+    stream: TcpStream,
+    max_inbound: usize,
+    read_timeout: Duration,
+) -> io::Result<WebSocket<TcpStream>> {
+    accept_with_headers(stream, max_inbound, read_timeout, [])
 }
 
 pub(crate) fn accept_with_headers(
     stream: TcpStream,
     max_inbound: usize,
+    read_timeout: Duration,
     headers: impl IntoIterator<Item = (HeaderName, HeaderValue)>,
 ) -> io::Result<WebSocket<TcpStream>> {
     // tungstenite fixes the callback's error type.
@@ -42,7 +49,7 @@ pub(crate) fn accept_with_headers(
         .map_err(|error| io::Error::other(format!("WebSocket handshake failed: {error}")))?;
     // A write timeout keeps a peer that stops reading from parking the worker.
     let peer = socket.get_mut();
-    peer.set_read_timeout(Some(SOCKET_TIMEOUT))?;
+    peer.set_read_timeout(Some(read_timeout))?;
     peer.set_write_timeout(Some(SOCKET_TIMEOUT))?;
     Ok(socket)
 }
@@ -62,7 +69,7 @@ pub(crate) fn handle(
     running: &AtomicBool,
     limits: &Limits,
 ) {
-    let mut socket = match accept(stream, limits.max_inbound_bytes()) {
+    let mut socket = match accept(stream, limits.max_inbound_bytes(), SOCKET_TIMEOUT) {
         Ok(socket) => socket,
         Err(error) => {
             tracing::warn!("{error}");
