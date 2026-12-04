@@ -2,6 +2,7 @@ import type { JSX } from "react";
 
 import type { TreeEntry } from "@/plan/api/schema-files";
 import { repoRel } from "@/plan/files/address";
+import { TreeAvatars } from "@/plan/live/tree-avatars";
 import { useChangedSince } from "@/plan/review/changed-since";
 import { OpenQuestionCount } from "@/plan/review/open-questions";
 
@@ -22,6 +23,7 @@ export function TreeEntryExtras({ entry }: { entry: TreeEntry }): JSX.Element | 
           className="plan-tree__changed"
         />
       )}
+      <TreeAvatars path={entryPath} />
     </>
   );
 }

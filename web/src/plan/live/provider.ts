@@ -21,6 +21,8 @@ export { setIncarnationChangeHandler } from "./incarnation";
 
 export type LiveStatus = "saved" | "saving" | "offline" | "cant_write";
 export interface LiveDocHandle {
+  /** The planner store for handles opened by the live provider. */
+  readonly store?: Store;
   readonly path: string;
   readonly ydoc: Y.Doc;
   readonly ytext: Y.Text;
@@ -243,14 +245,13 @@ class LiveSession {
 }
 
 class LiveDocument implements LiveDocHandle {
+  readonly store: Store;
   readonly path: string;
   readonly ydoc = new Y.Doc();
   readonly ytext = this.ydoc.getText("text");
   readonly awareness = new Awareness(this.ydoc);
   readonly writing: ReturnType<typeof createLiveWriting>;
-  get status(): Atom<LiveStatus> {
-    return this.writing.status;
-  }
+  readonly status: Atom<LiveStatus>;
   readonly offline?: OfflineRecovery;
   private readonly drafts: ReturnType<typeof hostedDrafts>;
   readonly edits: ReturnType<typeof trackOfflineEdits>;
@@ -275,16 +276,17 @@ class LiveDocument implements LiveDocHandle {
   constructor(session: LiveSession, path: string, previous?: LiveDocument) {
     this.session = session;
     this.path = path;
-    const drafts = hostedDrafts(session.store);
-    this.drafts = drafts;
-    if (drafts) {
+    this.store = session.store;
+    this.drafts = hostedDrafts(this.store);
+    if (this.drafts) {
       this.offline =
-        previous?.drafts === drafts
+        previous?.drafts === this.drafts
           ? previous.offline
-          : offlineRecovery(session.store, path, drafts);
+          : offlineRecovery(this.store, path, this.drafts);
     }
-    this.writing = createLiveWriting(session.store, this.ytext, this.offline);
-    this.edits = trackOfflineEdits(this, session.store, drafts);
+    this.writing = createLiveWriting(this.store, this.ytext, this.offline);
+    this.status = this.writing.status;
+    this.edits = trackOfflineEdits(this, this.store, this.drafts);
     // A holder can close without awaiting initial sync.
     void this.synced.catch(() => {});
     this.ydoc.on("beforeTransaction", (transaction) => {

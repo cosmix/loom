@@ -342,3 +342,11 @@ it("lists no operation as in progress when idle", () => {
   expect(screen.queryByRole("button", { name: /in progress/i })).toBeNull();
   expect(screen.queryByText(/in progress/i)).toBeNull();
 });
+
+it.each([true, false])("test_header_chooses_hosted_presence_at_wide_%s", (wide) => {
+  const info = serverInfoSchema.parse(hostedInfoFixture);
+  show("/f/demo", wide, info.project, info);
+  expect(screen.getByRole("button", { name: "Pointer settings" })).toBeTruthy();
+  if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
+  expect(screen.queryByRole("button", { name: /^People here:/ })).toBeNull();
+});

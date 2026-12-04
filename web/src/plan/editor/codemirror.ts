@@ -22,6 +22,7 @@ import { themeSpec } from "./theme";
 import { viewHandle } from "./view-handle";
 
 export type { EditorMode, FormatCommand };
+export { applyEditorAnchor, readEditorAnchor } from "./view-handle";
 
 type Change = (text: string) => void;
 

@@ -7,9 +7,10 @@ import { AddToChat } from "@/plan/attachments";
 import { getPlanSocket } from "@/plan/api/socket";
 import { docRel, resolveLink, toAddress } from "@/plan/files/address";
 import { validationAtom } from "@/plan/files/atoms";
-import { RoleDrop } from "@/plan/live/role-drop";
 import { LiveNotices, useLiveRemoved } from "@/plan/live/notices";
+import { followTargetAtom } from "@/plan/live/presence-atoms";
 import type { LiveDocHandle } from "@/plan/live/provider";
+import { RoleDrop } from "@/plan/live/role-drop";
 import { LiveWriteStatus } from "@/plan/live/status";
 import { useLiveHandle } from "@/plan/live/use-live-text";
 import {
@@ -275,7 +276,8 @@ function EditControls({ doc, session, onDone }: EditBodyProps): JSX.Element {
   const [liveEditable, setLiveEditable] = useState(false);
   const live = useLiveHandle(session ? null : doc.path);
   const removed = useLiveRemoved(live);
-  const readOnly = !canAuthor || removed;
+  const following = useAtomValue(followTargetAtom) !== null;
+  const readOnly = !canAuthor || removed || (!session && following);
   const save = useHostedSave(doc.path, !readOnly && liveEditable, !session);
   const wrapper = useRef<HTMLDivElement>(null);
   const handle = useRef<EditorHandle | null>(null);

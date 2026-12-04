@@ -1,0 +1,195 @@
+import type { Target, TextPoint } from "./pointer-anchors";
+
+export type Direction = "up" | "down" | "left" | "right";
+type Bounds = Pick<DOMRect, "top" | "right" | "bottom" | "left">;
+export type PointerLayout = {
+  x: number;
+  y: number;
+  direction?: Direction;
+  alignRight?: boolean;
+  maxWidth?: number;
+  scroll: () => void;
+  selection: Bounds[];
+};
+
+const CLIPS = /^(auto|scroll|overlay|hidden|clip)$/;
+
+export function visibleBounds(root: HTMLElement): Bounds {
+  const box = root.getBoundingClientRect();
+  const bounds = {
+    left: Math.max(0, box.left),
+    top: Math.max(0, box.top),
+    right: Math.min(window.innerWidth, box.right),
+    bottom: Math.min(window.innerHeight, box.bottom),
+  };
+  for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    const { overflowX, overflowY, overflow } = getComputedStyle(ancestor);
+    if (!CLIPS.test(overflowX || overflow) && !CLIPS.test(overflowY || overflow)) continue;
+    const rect = ancestor.getBoundingClientRect();
+    if (CLIPS.test(overflowX || overflow)) {
+      bounds.left = Math.max(bounds.left, rect.left + ancestor.clientLeft);
+      bounds.right = Math.min(bounds.right, rect.left + ancestor.clientLeft + ancestor.clientWidth);
+    }
+    if (CLIPS.test(overflowY || overflow)) {
+      bounds.top = Math.max(bounds.top, rect.top + ancestor.clientTop);
+      bounds.bottom = Math.min(
+        bounds.bottom,
+        rect.top + ancestor.clientTop + ancestor.clientHeight,
+      );
+    }
+  }
+  return bounds;
+}
+
+export function edgeDirection(bounds: Bounds, x: number, y: number): Direction | undefined {
+  if (y < bounds.top) return "up";
+  if (y >= bounds.bottom) return "down";
+  if (x < bounds.left) return "left";
+  if (x >= bounds.right) return "right";
+}
+
+function caretRect(doc: Document, { node, offset }: TextPoint): DOMRect | undefined {
+  const range = doc.createRange();
+  range.setStart(node, offset);
+  range.collapse(true);
+  return range.getClientRects?.()[0];
+}
+
+function elementScrollTarget(target: Element, point?: TextPoint): () => void {
+  return () => {
+    target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    if (!point) return;
+    // The target element can be a whole paragraph or code block taller than its scroller.
+    const doc = target.ownerDocument;
+    for (let ancestor = target.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      const viewport = ancestor === doc.scrollingElement;
+      const { overflowX, overflowY, overflow } = getComputedStyle(ancestor);
+      const vertical = viewport || /^(auto|scroll|overlay)$/.test(overflowY || overflow);
+      const horizontal = viewport || /^(auto|scroll|overlay)$/.test(overflowX || overflow);
+      if (!vertical && !horizontal) continue;
+      const caret = caretRect(doc, point);
+      if (!caret) return;
+      const box = ancestor.getBoundingClientRect();
+      const top = viewport ? 0 : box.top + ancestor.clientTop;
+      const left = viewport ? 0 : box.left + ancestor.clientLeft;
+      const height = viewport ? window.innerHeight : ancestor.clientHeight;
+      const width = viewport ? window.innerWidth : ancestor.clientWidth;
+      if (vertical && (caret.top < top || caret.bottom > top + height)) {
+        ancestor.scrollTop += caret.top - top - height / 2;
+      }
+      if (horizontal && (caret.left < left || caret.right > left + width)) {
+        ancestor.scrollLeft += caret.left - left - width / 2;
+      }
+    }
+  };
+}
+
+function selectionRange(doc: Document, point: TextPoint, end: TextPoint): Range {
+  const range = doc.createRange();
+  range.setStart(point.node, point.offset);
+  range.setEnd(end.node, end.offset);
+  if (range.collapsed) {
+    range.setStart(end.node, end.offset);
+    range.setEnd(point.node, point.offset);
+  }
+  return range;
+}
+
+function selectedRects(doc: Document, target: Extract<Target, { point: TextPoint }>): DOMRect[] {
+  if (!target.end) return [];
+  const selection = selectionRange(doc, target.point, target.end);
+  if (!target.parts) return Array.from(selection.getClientRects?.() ?? []);
+  return target.parts.flatMap((part) => {
+    const content = part.querySelector(":scope > .md") ?? part;
+    if (!selection.intersectsNode(content)) return [];
+    const range = doc.createRange();
+    range.selectNodeContents(content);
+    if (content.contains(selection.startContainer)) {
+      range.setStart(selection.startContainer, selection.startOffset);
+    }
+    if (content.contains(selection.endContainer)) {
+      range.setEnd(selection.endContainer, selection.endOffset);
+    }
+    return Array.from(range.getClientRects?.() ?? []);
+  });
+}
+
+function clipped(rect: Bounds, bounds: Bounds): Bounds[] {
+  const left = Math.max(rect.left, bounds.left);
+  const top = Math.max(rect.top, bounds.top);
+  const right = Math.min(rect.right, bounds.right);
+  const bottom = Math.min(rect.bottom, bounds.bottom);
+  return left < right && top < bottom ? [{ left, top, right, bottom }] : [];
+}
+
+function inset(value: number, start: number, end: number): number {
+  const margin = Math.min(12, (end - start) / 2);
+  return Math.min(Math.max(value, start + margin), end - margin);
+}
+
+export function layoutPointer(
+  root: HTMLElement,
+  bounds: Bounds,
+  target: Target,
+): PointerLayout | null {
+  if (bounds.left >= bounds.right || bounds.top >= bounds.bottom) return null;
+  const folded = "folded" in target ? target.folded : undefined;
+  const rect =
+    "point" in target
+      ? caretRect(root.ownerDocument, target.point)
+      : folded!.getBoundingClientRect();
+  const scrollTarget = "point" in target ? target.point.node.parentElement : folded;
+  if (!rect || !scrollTarget || rect.height <= 0) return null;
+  const x = rect.left;
+  const y = rect.top + rect.height / 2;
+  const direction = edgeDirection(bounds, x, y) ?? (folded ? "down" : undefined);
+  const scroll = elementScrollTarget(scrollTarget, "point" in target ? target.point : undefined);
+  const edgeX = inset(x, bounds.left, bounds.right);
+  const alignRight = edgeX > (bounds.left + bounds.right) / 2;
+  const selection =
+    "point" in target
+      ? selectedRects(root.ownerDocument, target).flatMap((mark) => clipped(mark, bounds))
+      : [];
+  return direction
+    ? {
+        x: edgeX,
+        y: inset(y, bounds.top, bounds.bottom),
+        direction,
+        alignRight,
+        maxWidth: alignRight ? edgeX - bounds.left : bounds.right - edgeX,
+        scroll,
+        selection,
+      }
+    : { x, y, scroll, selection };
+}
+
+export function watchPointerLayout(root: HTMLElement, refresh: () => void): () => void {
+  let frame: number | undefined;
+  const schedule = () => {
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      refresh();
+    });
+  };
+  const doc = root.ownerDocument;
+  doc.addEventListener("scroll", schedule, { capture: true, passive: true });
+  window.addEventListener("resize", schedule);
+  const content = new MutationObserver(schedule);
+  content.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
+  const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+  for (
+    let ancestor: HTMLElement | null = root;
+    resize && ancestor;
+    ancestor = ancestor.parentElement
+  ) {
+    resize.observe(ancestor);
+  }
+  return () => {
+    doc.removeEventListener("scroll", schedule, true);
+    window.removeEventListener("resize", schedule);
+    content.disconnect();
+    resize?.disconnect();
+    if (frame !== undefined) cancelAnimationFrame(frame);
+  };
+}

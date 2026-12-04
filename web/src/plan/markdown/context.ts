@@ -2,6 +2,7 @@ import type { Definition, Root, RootContent } from "mdast";
 
 import type { SectionView } from "@/plan/api/schema-files";
 import type { WordMarks } from "@/plan/diff/word-diff";
+import type { sourceRuns } from "@/plan/live/source-map";
 import type { CoversSource } from "@/plan/markdown/covers";
 
 /** Everything a node renderer needs besides the node itself. */
@@ -21,6 +22,7 @@ export type RenderContext = {
   marks: RegExp | null;
   /** Diff words to wash, by text node start offset; set only where a rendered diff draws one side. */
   wordMarks?: WordMarks;
+  sourceRun?: ReturnType<typeof sourceRuns>["attributes"];
   /** Link reference definitions by normalised identifier. */
   definitions: ReadonlyMap<string, Definition>;
   /** Set where `Covers:` lines are drawn as the spec headings they name (a metaplan). */

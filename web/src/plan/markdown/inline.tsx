@@ -1,4 +1,4 @@
-import type { PhrasingContent, Text } from "mdast";
+import type { InlineCode, PhrasingContent, Text } from "mdast";
 import { Fragment, type JSX, type MouseEvent, type ReactNode } from "react";
 
 import { visibleBidi } from "@/lib/visible-bidi";
@@ -155,12 +155,14 @@ function wordText(node: Text, context: RenderContext): ReactNode {
 }
 
 /** Inline code that is exactly a document's path links to that document. */
-function CodeSpan({ value, context }: { value: string; context: RenderContext }): JSX.Element {
+function CodeSpan({ node, context }: { node: InlineCode; context: RenderContext }): JSX.Element {
+  const { value } = node;
   const target = repoRel(value);
-  if (!context.docPaths.has(target)) return <code>{visibleBidi(value)}</code>;
+  const code = <code {...context.sourceRun?.(node)}>{visibleBidi(value)}</code>;
+  if (!context.docPaths.has(target)) return code;
   return (
     <DocLink path={target} anchor={null} context={context}>
-      <code>{visibleBidi(value)}</code>
+      {code}
     </DocLink>
   );
 }
@@ -176,16 +178,25 @@ function renderInline(
   insideLink: boolean,
 ): ReactNode {
   switch (node.type) {
-    case "text":
-      return wordText(node, context);
+    case "text": {
+      const source = context.sourceRun?.(node);
+      const text = wordText(node, context);
+      return source ? (
+        <span data-src={source["data-src"]} data-src-map={source["data-src-map"]}>
+          {text}
+        </span>
+      ) : (
+        text
+      );
+    }
     case "emphasis":
-      return <em>{renderInlines(node.children, context, insideLink)}</em>;
     case "strong":
-      return <strong>{renderInlines(node.children, context, insideLink)}</strong>;
-    case "delete":
-      return <del>{renderInlines(node.children, context, insideLink)}</del>;
+    case "delete": {
+      const Tag = node.type === "emphasis" ? "em" : node.type === "strong" ? "strong" : "del";
+      return <Tag {...inlineContent(node.children, context, insideLink)} />;
+    }
     case "inlineCode":
-      return <CodeSpan value={node.value} context={context} />;
+      return <CodeSpan node={node} context={context} />;
     case "break":
       return <br />;
     case "html":
@@ -210,6 +221,19 @@ function renderInline(
     case "imageReference":
       return renderReference(node, context, insideLink);
   }
+}
+
+/** A sole text run can use the enclosing element and keep its existing text children. */
+export function inlineContent(
+  nodes: readonly PhrasingContent[],
+  context: RenderContext,
+  insideLink = false,
+) {
+  const first = nodes[0];
+  if (nodes.length === 1 && first?.type === "text") {
+    return { ...context.sourceRun?.(first), children: wordText(first, context) };
+  }
+  return { children: renderInlines(nodes, context, insideLink) };
 }
 
 function renderReference(

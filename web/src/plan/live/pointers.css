@@ -1,0 +1,82 @@
+.live-pointer-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  user-select: none;
+}
+
+.live-pointer-selection,
+.live-pointer-marker {
+  position: absolute;
+}
+
+.live-pointer-selection {
+  border-radius: 2px;
+  background: color-mix(in oklch, var(--pointer-colour) 24%, transparent);
+}
+
+.live-pointer-marker {
+  top: 0;
+  left: 0;
+  color: var(--pointer-colour);
+}
+
+.live-pointer-marker > svg {
+  display: block;
+  filter: drop-shadow(0 0 1px var(--background));
+}
+
+.live-pointer-name,
+.live-pointer-edge {
+  border: 1px solid var(--pointer-colour);
+  border-radius: 4px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.live-pointer-name {
+  display: block;
+  margin-left: 12px;
+  padding: 2px 5px;
+  transition: opacity 180ms ease-out;
+}
+
+.live-pointer-name[data-faded] {
+  opacity: 0;
+}
+
+.live-pointer-edge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(12rem, var(--pointer-edge-width));
+  padding: 3px 6px;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateY(-50%);
+}
+
+.live-pointer-edge[data-align-right] {
+  transform: translate(-100%, -50%);
+}
+
+.live-pointer-edge > svg {
+  flex: none;
+  color: var(--pointer-colour);
+}
+
+.live-pointer-edge > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-pointer-name {
+    transition: none;
+  }
+}

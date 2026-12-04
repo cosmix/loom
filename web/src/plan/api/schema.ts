@@ -5,6 +5,7 @@ import { chatMessageSchema, chatWireCommandSchema } from "./schema-chat";
 import { conceptMessageSchemas } from "./schema-concept";
 import { filesMessageSchemas, planStateViewSchema } from "./schema-files";
 import { kickoffMessageSchemas } from "./schema-kickoff";
+import * as presence from "./schema-live-presence";
 import { liveWritingMessageSchema, writingCommandSchema } from "./schema-live-writing";
 import { pressureMessageSchemas } from "./schema-pressure";
 import { runMessageSchemas } from "./schema-run";
@@ -12,6 +13,12 @@ import { reviewWireCommandSchema, reviewWireMessageSchema } from "./schema-revie
 import { summaryMessageSchemas } from "./schema-summaries";
 import { traceMessageSchemas } from "./schema-trace";
 
+export {
+  authoringViewSchema,
+  holderViewSchema,
+  presenceEntrySchema,
+  presenceListSchema,
+} from "./schema-live-presence";
 export const PREREQ_KINDS = ["tmux", "claude", "claude_login", "sandbox"] as const;
 export const STEP_MARKS = ["done", "gap", "active", "optional"] as const;
 export const CURRENT_KINDS = ["step", "ready", "ready_all_done"] as const;
@@ -64,8 +71,15 @@ export const PLAN_MESSAGE_TYPES = [
   "commands",
   "live",
   "live_writing",
+  "live_presence",
 ] as const;
-export const CLIENT_MESSAGE_TYPES = ["set_name", "reading", "live", "live_writing"] as const;
+export const CLIENT_MESSAGE_TYPES = [
+  "set_name",
+  "reading",
+  "live",
+  "live_writing",
+  "live_presence",
+] as const;
 export const LIVE_EVENTS = ["opened", "edit_refused", "role_changed", "refused", "ack"] as const;
 export const LIVE_COMMANDS = ["open", "close"] as const;
 export const prereqKindSchema = z.enum(PREREQ_KINDS);
@@ -148,22 +162,6 @@ export const serverInfoSchema = z.strictObject({
   you: youSchema,
 });
 export const refusedSchema = z.strictObject({ command: z.string(), reason: z.string() });
-export const presenceEntrySchema = z.strictObject({
-  public_id: z.string(),
-  name: z.string(),
-  holder: z.boolean(),
-  away: z.boolean(),
-  reading: z.string().nullable(),
-  tabs: z.number().int().min(0).max(4294967295),
-});
-export const presenceListSchema = z.strictObject({ entries: z.array(presenceEntrySchema) });
-export const holderViewSchema = z.strictObject({
-  public_id: z.string(),
-  name: z.string(),
-  away_since: z.string().nullable(),
-  frees_at: z.string().nullable(),
-});
-export const authoringViewSchema = z.strictObject({ holder: holderViewSchema.nullable() });
 const u8 = z.number().int().min(0).max(255);
 export const stepViewSchema = z.strictObject({
   number: u8,
@@ -274,8 +272,8 @@ export const helloSchema = z.strictObject({
   you: youSchema,
   server: serverInfoSchema,
   ...projectChecklistViewSchema.shape,
-  presence: presenceListSchema,
-  authoring: authoringViewSchema,
+  presence: presence.presenceListSchema,
+  authoring: presence.authoringViewSchema,
 });
 export const membershipChangedSchema = z.strictObject({
   type: z.literal("membership_changed"),
@@ -329,8 +327,8 @@ export type LiveMessage = z.infer<typeof liveMessageSchema>;
 export type LiveCommand = z.infer<typeof liveCommandSchema>;
 export const planMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("hello"), ...helloSchema.shape }),
-  z.strictObject({ type: z.literal("presence"), ...presenceListSchema.shape }),
-  z.strictObject({ type: z.literal("authoring"), ...authoringViewSchema.shape }),
+  z.strictObject({ type: z.literal("presence"), ...presence.presenceListSchema.shape }),
+  z.strictObject({ type: z.literal("authoring"), ...presence.authoringViewSchema.shape }),
   z.strictObject({ type: z.literal("checklist"), ...projectChecklistViewSchema.shape }),
   z.strictObject({ type: z.literal("server_stopping") }),
   z.strictObject({ type: z.literal("signed_out") }),
@@ -348,6 +346,7 @@ export const planMessageSchema = z.discriminatedUnion("type", [
   ...backgroundMessageSchemas,
   ...commandsMessageSchemas,
   liveWritingMessageSchema,
+  presence.livePresenceMessageOption,
   z
     .looseObject(live)
     .refine((frame): frame is LiveMessage => liveMessageSchema.safeParse(frame).success),
@@ -356,6 +355,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("set_name"), name: z.string() }),
   z.strictObject({ type: z.literal("reading"), path: z.string().nullable() }),
   writingCommandSchema,
+  presence.livePresenceCommandOption,
   z
     .looseObject(live)
     .refine((frame): frame is LiveCommand => liveCommandSchema.safeParse(frame).success),
@@ -369,10 +369,10 @@ export type HostedView = z.infer<typeof hostedViewSchema>;
 export type MissingPrereq = z.infer<typeof missingPrereqSchema>;
 export type ServerInfo = z.infer<typeof serverInfoSchema>;
 export type Refused = z.infer<typeof refusedSchema>;
-export type PresenceEntry = z.infer<typeof presenceEntrySchema>;
-export type PresenceList = z.infer<typeof presenceListSchema>;
-export type HolderView = z.infer<typeof holderViewSchema>;
-export type AuthoringView = z.infer<typeof authoringViewSchema>;
+export type PresenceEntry = z.infer<typeof presence.presenceEntrySchema>;
+export type PresenceList = z.infer<typeof presence.presenceListSchema>;
+export type HolderView = z.infer<typeof presence.holderViewSchema>;
+export type AuthoringView = z.infer<typeof presence.authoringViewSchema>;
 export type StepView = z.infer<typeof stepViewSchema>;
 export type CurrentView = z.infer<typeof currentViewSchema>;
 export type OfferView = z.infer<typeof offerViewSchema>;

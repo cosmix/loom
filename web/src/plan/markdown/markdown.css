@@ -25,7 +25,7 @@
 }
 
 .md > * + *,
-.md li > * + *,
+.md li > :where(:not(span[data-src])) ~ *,
 .md blockquote > * + *,
 .md .md-footnote > * + * {
   margin-top: 0.75em;

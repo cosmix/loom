@@ -1,0 +1,313 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createStore, Provider } from "jotai";
+import { Link, MemoryRouter, useLocation } from "react-router";
+import { afterEach, expect, it, vi } from "vitest";
+
+import chatFixture from "@/plan/api/fixtures/chat-snapshot.json";
+import overviewFixture from "@/plan/api/fixtures/concept-overview.json";
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
+import { chatSnapshotSchema } from "@/plan/api/schema-chat";
+import { conceptPageSchema } from "@/plan/api/schema-concept";
+import { snapshotAtom } from "@/plan/chat/model";
+import { chatSheetOpenAtom } from "@/plan/chat/sheet-state";
+import { conceptPageAtom } from "@/plan/concept/page-state";
+import { openRunsAtom } from "@/plan/concept/view-state";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
+
+import { FollowController } from "./follow";
+import { decodeFrame, encodeFrame, FrameKind } from "./frames";
+import type { FollowView } from "./follow-wire";
+import { followTargetAtom, handlePresenceList, presenceRouteFeatureAtom } from "./presence-atoms";
+
+const FEATURE = "alpha";
+const START = "/f/alpha/product";
+const FILE = "/f/alpha/source/product/alpha/index.md";
+
+function Page() {
+  const { pathname, search } = useLocation();
+  return (
+    <main>
+      <Link to="/f/beta">Open another place</Link>
+      <div data-doc-container>
+        <p className="md" data-src="4">
+          Document text
+        </p>
+      </div>
+      <div role="region" aria-label="Route">
+        {pathname}
+        {search}
+      </div>
+    </main>
+  );
+}
+
+function setup() {
+  const store = createStore();
+  const fake = fakePlanSocket();
+  store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
+  store.set(planSocketAtom, fake.socket);
+  store.set(presenceRouteFeatureAtom, FEATURE);
+  handlePresenceList(store, {
+    type: "live_presence",
+    event: "presence_list",
+    feature: FEATURE,
+    entries: ["Bo", "Cy"].map((name, index) => ({
+      person: name.toLowerCase(),
+      name,
+      slot: index + 10,
+      colour: { index: index + 1 },
+      away: false,
+      location: { kind: "page", label: "Product overview" },
+    })),
+  });
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={[START]}>
+        <FollowController feature={FEATURE} ownId="ada" />
+        <Page />
+      </MemoryRouter>
+    </Provider>,
+  );
+  function follow(target: string | null = "bo") {
+    act(() =>
+      handlePresenceList(store, {
+        type: "live_presence",
+        event: "follow",
+        feature: FEATURE,
+        target,
+      }),
+    );
+  }
+  function viewers(count: number) {
+    act(() =>
+      handlePresenceList(store, {
+        type: "live_presence",
+        event: "following",
+        feature: FEATURE,
+        count,
+        names: [],
+      }),
+    );
+  }
+  return { ...fake, store, follow, viewers };
+}
+
+function relay(route = FILE, slot = 10, patch: Partial<FollowView> = {}) {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({
+      route,
+      mode: "file",
+      chat: null,
+      editor: false,
+      anchor: null,
+      ...patch,
+    }),
+  );
+  const payload = new Uint8Array(2 + bytes.length);
+  new DataView(payload.buffer).setUint16(0, slot, true);
+  payload.set(bytes, 2);
+  return new Uint8Array(encodeFrame(FrameKind.View, 0, payload)).buffer;
+}
+
+function dragScrollbar() {
+  const main = document.querySelector("main")!;
+  Object.defineProperties(main, {
+    offsetWidth: { value: 100 },
+    clientWidth: { value: 84 },
+    scrollHeight: { value: 400 },
+    clientHeight: { value: 100 },
+  });
+  vi.spyOn(main, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+  fireEvent(main, new MouseEvent("pointerdown", { bubbles: true, clientX: 95, clientY: 40 }));
+}
+
+function route() {
+  return screen.getByLabelText("Route").textContent;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+it.each([
+  ["Stop", () => fireEvent.click(screen.getByRole("button", { name: "Stop" }))],
+  ["Escape", () => fireEvent.keyDown(document.body, { key: "Escape" })],
+  ["wheel", () => fireEvent.wheel(screen.getByText("Document text"))],
+  ["touch scroll", () => fireEvent.touchMove(screen.getByText("Document text"))],
+  ["scroll key", () => fireEvent.keyDown(document.body, { key: "PageDown" })],
+  ["scrollbar drag", dragScrollbar],
+  ["text click", () => fireEvent.click(screen.getByText("Document text"))],
+  ["typing", () => fireEvent.keyDown(document.body, { key: "a" })],
+  [
+    "opening another place",
+    () => fireEvent.click(screen.getByRole("link", { name: "Open another place" })),
+  ],
+] as const)("test_stops_following_on_%s", async (_reason, trigger) => {
+  const { store, follow, sent } = setup();
+  follow();
+  expect(screen.getByRole("status", { name: "" }).textContent).toBe("Following Bo");
+  expect(screen.getByRole("button", { name: "Stop" }).tabIndex).toBe(0);
+  trigger();
+  await waitFor(() => expect(store.get(followTargetAtom)).toBeNull());
+  expect(sent).toEqual([{ type: "live_presence", command: "follow", target: null }]);
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+});
+
+it("test_applies_target_route_and_programmatic_scroll_keeps_following", async () => {
+  const { store, follow, receiveBinary, sent } = setup();
+  const main = document.querySelector("main")!;
+  const scrollTo = vi.fn(() => fireEvent.scroll(main));
+  Object.defineProperty(main, "scrollTo", { value: scrollTo });
+  follow();
+  receiveBinary(relay());
+  await waitFor(() => expect(route()).toBe(FILE));
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "instant" }));
+  expect(store.get(followTargetAtom)).toBe("bo");
+  expect(sent).toEqual([]);
+});
+
+it("test_stops_on_server_clear_and_closes_the_mirrored_editor", async () => {
+  const { store, follow, receiveBinary, sent } = setup();
+  follow();
+  receiveBinary(relay(FILE, 10, { editor: true }));
+  await waitFor(() => expect(route()).toBe(FILE + "?edit=1"));
+  follow(null);
+  await waitFor(() => expect(route()).toBe(FILE));
+  expect(store.get(followTargetAtom)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+  expect(sent).toEqual([]);
+});
+
+it("test_ignores_records_from_people_other_than_the_target", () => {
+  const { follow, receiveBinary } = setup();
+  follow();
+  receiveBinary(relay(FILE, 11));
+  receiveBinary(relay(FILE, 999));
+  expect(route()).toBe(START);
+});
+
+it.each([
+  "https://evil.example/f/alpha",
+  "javascript:alert(1)",
+  "//evil.example/f/alpha",
+  "/\\evil.example/f/alpha",
+  "/f/alpha/%2e%2e/beta",
+  "/f/alpha/source/%2f%2fevil.example",
+  "/f/alpha/source/a%00.md",
+  "/f/alpha/source/a%7f.md",
+  FILE + "?tab=a\u0009b",
+  "/f/beta/product",
+  FILE + "?edit=1",
+])("test_rejects_bad_route_%s", (bad) => {
+  const { follow, receiveBinary } = setup();
+  follow();
+  receiveBinary(relay(bad));
+  expect(route()).toBe(START);
+});
+
+it("test_publishes_changes_only_while_visible_and_followed_at_eight_hz", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const { viewers, sendBinary } = setup();
+  expect(sendBinary).not.toHaveBeenCalled();
+
+  viewers(1);
+  expect(sendBinary).toHaveBeenCalledTimes(1);
+  const [first] = sendBinary.mock.calls[0]!;
+  const frame = decodeFrame(first);
+  expect(frame).toMatchObject({ kind: FrameKind.View, channel: 0 });
+  expect(JSON.parse(new TextDecoder().decode(frame?.payload))).toMatchObject({
+    route: START,
+    mode: "concept",
+  });
+
+  fireEvent.click(screen.getByRole("link", { name: "Open another place" }));
+  await act(async () => {});
+  expect(sendBinary).toHaveBeenCalledTimes(1);
+  act(() => vi.advanceTimersByTime(125));
+  expect(sendBinary).toHaveBeenCalledTimes(2);
+  fireEvent.scroll(document.querySelector("main")!);
+  act(() => vi.advanceTimersByTime(125));
+  expect(sendBinary).toHaveBeenCalledTimes(2);
+
+  visibility.mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange"));
+  viewers(2);
+  act(() => vi.advanceTimersByTime(250));
+  expect(sendBinary).toHaveBeenCalledTimes(2);
+  visibility.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(sendBinary).toHaveBeenCalledTimes(3);
+  viewers(0);
+  fireEvent.scroll(document.querySelector("main")!);
+  act(() => vi.advanceTimersByTime(250));
+  expect(sendBinary).toHaveBeenCalledTimes(3);
+});
+
+it("test_applies_scroll_from_a_document_source_offset", async () => {
+  const { follow, receiveBinary } = setup();
+  const main = document.querySelector("main")!;
+  const scrollTo = vi.fn();
+  Object.defineProperty(main, "scrollTo", { value: scrollTo });
+  const createRange = document.createRange.bind(document);
+  const measure = vi.fn((range: Range) => new DOMRect(0, range.startOffset * 20, 1, 16));
+  vi.spyOn(document, "createRange").mockImplementation(() => {
+    const range = createRange();
+    range.getBoundingClientRect = () => measure(range);
+    return range;
+  });
+  follow();
+  receiveBinary(relay(FILE, 10, { anchor: { scope: null, offset: 6 } }));
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 40, behavior: "instant" }));
+  expect(measure.mock.calls[0]?.[0].startContainer.textContent).toBe("Document text");
+});
+
+it("test_opens_and_folds_the_target_concept_sites", () => {
+  const { store, follow, receiveBinary } = setup();
+  const key = "overview/alpha/product";
+  const page = conceptPageSchema.parse({
+    ...overviewFixture,
+    feature: FEATURE,
+    key,
+    key_chips: [],
+    blocks: [
+      {
+        kind: "paragraph",
+        sentences: [
+          {
+            id: "s1",
+            text: "First sentence.",
+            marks: [],
+            plans: [],
+            citations: [{ kind: "source", path: "doc/product/alpha/index.md", anchor: "first" }],
+            rests_on: [{ path: "doc/product/alpha/index.md", anchor: "first" }],
+          },
+        ],
+      },
+    ],
+  });
+  act(() => store.set(conceptPageAtom(key), { page, previous: null, error: null }));
+  follow();
+  receiveBinary(relay(START, 10, { mode: "concept", open: [["s1", null]] }));
+  expect(store.get(openRunsAtom(key))).toMatchObject([{ sentenceId: "s1", parent: null }]);
+  receiveBinary(relay(START, 10, { mode: "concept", open: [] }));
+  expect(store.get(openRunsAtom(key))).toEqual([]);
+});
+
+it("test_mirrors_the_available_chat_without_stopping_follow", () => {
+  const { store, follow, receiveBinary } = setup();
+  const chat = chatSnapshotSchema.parse(chatFixture);
+  act(() => store.set(snapshotAtom, chat));
+  follow();
+  receiveBinary(relay(START, 10, { mode: "concept", chat: chat.session!.id }));
+  expect(store.get(chatSheetOpenAtom)).toBe(true);
+  receiveBinary(relay(START, 10, { mode: "concept", chat: null }));
+  expect(store.get(chatSheetOpenAtom)).toBe(false);
+  expect(store.get(followTargetAtom)).toBe("bo");
+});

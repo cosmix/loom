@@ -19,6 +19,7 @@ import type { AttachmentDraft } from "@/plan/attachments/types";
 import { visibleControls } from "@/plan/chat/visible-controls";
 import { treeAtom } from "@/plan/files/atoms";
 import { docPathsOf } from "@/plan/files/tree-docs";
+import { PointerOverlay } from "@/plan/live/pointers";
 import { normalizeTitle } from "@/plan/markdown/render";
 import { sourceMarksAtom } from "@/plan/settings/preferences";
 import type { Store } from "@/state/store";
@@ -266,6 +267,12 @@ export function ReadingColumn({ pageKey, page, dropTitle = false, onAttach }: Pr
               blocks={
                 dropTitle ? withoutTitleBlock(model.view.blocks, page.title) : model.view.blocks
               }
+            />
+            <PointerOverlay
+              root={columnRef}
+              path={page.path}
+              feature={page.feature}
+              mode="concept"
             />
             <Announcer title={visibleControls(page.title)} arrival={model.arrival} />
           </div>

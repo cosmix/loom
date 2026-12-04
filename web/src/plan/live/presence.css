@@ -1,0 +1,228 @@
+:root {
+  --live-colour-0: oklch(0.6 0.132 41);
+  --live-colour-1: oklch(0.38 0.145 10);
+  --live-colour-2: oklch(0.27 0.085 30);
+  --live-colour-3: oklch(0.34 0.105 40);
+  --live-colour-4: oklch(0.48 0.105 60);
+  --live-colour-5: oklch(0.59 0.045 100);
+  --live-colour-6: oklch(0.55 0.165 140);
+  --live-colour-7: oklch(0.52 0.025 150);
+  --live-colour-8: oklch(0.45 0.065 160);
+  --live-colour-9: oklch(0.34 0.065 170);
+  --live-colour-10: oklch(0.48 0.125 250);
+  --live-colour-11: oklch(0.38 0.185 270);
+  --live-colour-12: oklch(0.31 0.185 280);
+  --live-colour-13: oklch(0.59 0.085 280);
+  --live-colour-14: oklch(0.27 0.105 290);
+  --live-colour-15: oklch(0.38 0.105 290);
+  --live-colour-16: oklch(0.45 0.085 290);
+  --live-colour-17: oklch(0.34 0.085 320);
+  --live-colour-18: oklch(0.48 0.045 320);
+  --live-colour-19: oklch(0.27 0.065 330);
+  --live-colour-20: oklch(0.41 0.065 330);
+  --live-colour-21: oklch(0.52 0.205 330);
+  --live-colour-22: oklch(0.55 0.085 330);
+  --live-colour-23: oklch(0.62 0.065 350);
+}
+
+.dark {
+  --live-colour-0: oklch(0.68 0.132 41);
+  --live-colour-1: oklch(0.62 0.145 10);
+  --live-colour-2: oklch(0.51 0.085 30);
+  --live-colour-3: oklch(0.58 0.105 40);
+  --live-colour-4: oklch(0.76 0.105 60);
+  --live-colour-5: oklch(0.83 0.045 100);
+  --live-colour-6: oklch(0.83 0.165 140);
+  --live-colour-7: oklch(0.76 0.025 150);
+  --live-colour-8: oklch(0.69 0.065 160);
+  --live-colour-9: oklch(0.58 0.065 170);
+  --live-colour-10: oklch(0.72 0.125 250);
+  --live-colour-11: oklch(0.62 0.185 270);
+  --live-colour-12: oklch(0.55 0.185 280);
+  --live-colour-13: oklch(0.83 0.085 280);
+  --live-colour-14: oklch(0.51 0.105 290);
+  --live-colour-15: oklch(0.62 0.105 290);
+  --live-colour-16: oklch(0.69 0.085 290);
+  --live-colour-17: oklch(0.58 0.085 320);
+  --live-colour-18: oklch(0.72 0.045 320);
+  --live-colour-19: oklch(0.51 0.065 330);
+  --live-colour-20: oklch(0.65 0.065 330);
+  --live-colour-21: oklch(0.76 0.205 330);
+  --live-colour-22: oklch(0.79 0.085 330);
+  --live-colour-23: oklch(0.86 0.065 350);
+}
+
+.live-presence-bar,
+.live-presence-list,
+.live-presence-entry,
+.live-tree-avatars {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.live-presence-bar,
+.live-presence-list {
+  flex-wrap: wrap;
+}
+
+.live-presence-compact {
+  padding: 0 var(--page-gutter) var(--space-2);
+}
+
+.live-presence-compact:empty {
+  display: none;
+}
+
+.live-presence-avatar {
+  display: inline-grid;
+  flex: none;
+  width: var(--presence-avatar-size);
+  height: var(--presence-avatar-size);
+  border: 1px solid var(--presence-avatar-colour);
+  border-radius: 50%;
+  padding: 1px;
+  place-items: center;
+}
+
+.live-presence-avatar > .plan-avatar {
+  width: 100%;
+  height: 100%;
+  font-size: calc(var(--presence-avatar-size) * 0.42);
+  letter-spacing: 0;
+  background: var(--presence-avatar-colour);
+  color: var(--background);
+  color: contrast-color(var(--presence-avatar-colour));
+}
+
+.live-presence-claude {
+  width: 68%;
+  color: var(--live-colour-0);
+}
+
+.live-presence-portrait {
+  display: inline-flex;
+}
+
+.live-presence-portrait[data-away] {
+  opacity: 0.5;
+}
+
+.live-presence-control,
+.live-presence-person {
+  display: inline-flex;
+  min-height: 28px;
+  min-width: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.live-presence-control,
+.live-presence-followers,
+.live-tree-avatars {
+  color: var(--muted-foreground);
+  font-size: var(--type-fine);
+}
+
+.live-presence-control {
+  padding-inline: var(--space-1);
+  white-space: nowrap;
+}
+
+.live-presence-followers {
+  white-space: nowrap;
+}
+
+.live-presence-control:hover,
+button.live-presence-person:hover,
+.live-presence-actions button:hover {
+  background: var(--muted);
+}
+
+.live-presence-control:focus-visible,
+.live-presence-person:focus-visible,
+.live-presence-followers:focus-visible,
+.live-presence-popover button:focus-visible,
+.live-presence-popover input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.live-presence-details {
+  display: grid;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+
+.live-presence-details strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.live-presence-tooltip {
+  z-index: 51;
+  max-width: min(18rem, calc(100vw - 2rem));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--popover-border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: var(--plan-shadow), var(--popover-lift);
+  font-size: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+
+.live-presence-popover {
+  width: max-content;
+  min-width: min(10rem, calc(100vw - 2rem));
+  max-width: min(20rem, calc(100vw - 2rem));
+}
+
+.live-presence-actions {
+  gap: var(--space-1);
+}
+
+.live-presence-actions button {
+  min-height: 28px;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-md);
+  text-align: start;
+}
+
+.live-presence-preference {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.live-presence-roster {
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+}
+
+.live-presence-full .live-presence-person {
+  width: 100%;
+  justify-content: flex-start;
+  padding: var(--space-1) var(--space-2);
+  text-align: start;
+}
+
+@media (pointer: coarse) {
+  .live-presence-bar .live-presence-person,
+  .live-presence-bar .live-presence-control {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-presence-popover,
+  .live-presence-tooltip {
+    animation: none;
+    transition: none;
+  }
+}
