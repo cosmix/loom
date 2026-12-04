@@ -1,14 +1,17 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "jotai/react";
 import { createStore } from "jotai/vanilla";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { nicknameDialogOpenAtom, PersonMenu } from "@/plan/header/person-menu";
 import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function show({
   open = false,
@@ -60,12 +63,36 @@ it("test_account_menu_opens_nickname_dialog_when_open_planner", async () => {
   fireEvent.click(trigger);
   const account = await screen.findByRole("dialog", { name: "Account" });
   expect(within(account).queryByRole("link", { name: "Sign out" })).toBeNull();
+  expect(within(account).queryByRole("button", { name: "People" })).toBeNull();
   expect(store.get(nicknameDialogOpenAtom)).toBe(false);
 
   fireEvent.click(within(account).getByRole("button", { name: "Change nickname" }));
 
   expect(store.get(nicknameDialogOpenAtom)).toBe(true);
   expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
+});
+
+it("test_provider_account_opens_people_and_restores_focus_on_close", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        people: [],
+        log: [],
+        may_manage: false,
+      }),
+    ),
+  );
+  const { trigger } = show();
+  fireEvent.click(trigger);
+  const account = await screen.findByRole("dialog", { name: "Account" });
+  fireEvent.click(within(account).getByRole("button", { name: "People" }));
+
+  const people = await screen.findByRole("dialog", { name: "People" });
+  await waitFor(() => expect(account.isConnected).toBe(false));
+  fireEvent.click(within(people).getByRole("button", { name: "Close" }));
+
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
 it("test_account_trigger_updates_after_nickname_changes", () => {

@@ -1,0 +1,25 @@
+{
+  "people": [
+    {
+      "person": { "id": "ada", "display_name": "Ada" },
+      "level": "superowner",
+      "configured": false
+    },
+    { "person": { "id": "bo", "display_name": "Bo" }, "configured": false }
+  ],
+  "log": [
+    {
+      "actor": { "id": "ada", "display_name": "Ada" },
+      "subject_person": { "id": "bo", "display_name": "Bo" },
+      "subject": "bo",
+      "at": "2026-12-04T08:00:00Z"
+    },
+    {
+      "subject_person": { "id": "ada", "display_name": "Ada" },
+      "subject": "ada",
+      "level": "superowner",
+      "at": "2026-12-04T07:00:00Z"
+    }
+  ],
+  "may_manage": true
+}

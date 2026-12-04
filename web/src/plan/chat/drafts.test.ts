@@ -104,7 +104,7 @@ it("isolates hosted composer text and attachments by person", () => {
   const store = mountedStore();
   store.set(serverInfoAtom, {
     ...server,
-    hosted: { open: false, needs_nickname: false, may_create: true },
+    hosted: { open: false, needs_nickname: false, may_create: true, email_identifies: true },
   });
   const signIn = (id: string) =>
     store.set(youAtom, { ...server.you, person: { id, display_name: id } });
@@ -124,7 +124,7 @@ it("keeps an unidentified hosted composer's draft in memory", () => {
   const store = mountedStore();
   store.set(serverInfoAtom, {
     ...server,
-    hosted: { open: true, needs_nickname: true, may_create: true },
+    hosted: { open: true, needs_nickname: true, may_create: true, email_identifies: true },
   });
   store.set(draftAtom, savedDraft);
   expect(store.get(draftAtom)).toEqual(savedDraft);

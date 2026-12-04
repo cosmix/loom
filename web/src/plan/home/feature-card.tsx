@@ -11,6 +11,8 @@ import { attentionOf, byAttention } from "@/plan/home/attention";
 import { FeatureMark } from "@/plan/home/feature-mark";
 import { FeatureStatus } from "@/plan/home/feature-status";
 import { ProgressStrip } from "@/plan/home/progress-strip";
+import { featureRolesAtom } from "@/plan/members/role-atoms";
+import { ROLE_LABEL } from "@/plan/members/role-row";
 import { featuresAtom } from "@/plan/state/atoms";
 import { plural } from "@/plan/ui/plural";
 
@@ -56,16 +58,17 @@ export function FeatureCard({ checklist }: { checklist: ChecklistView }) {
   const headingId = useId();
   const summaryId = useId();
   const statusId = useId();
+  const roleId = useId();
+  const role = useAtomValue(featureRolesAtom).get(checklist.feature);
   const attention = attentionOf(checklist);
   const { running, questions, findings, untested } = attention;
   // The status list renders only with something in it; the link is described by it only then.
   const status = running + questions + findings + untested > 0 ? ` ${statusId}` : "";
-
   return (
     <Link
       to={`/f/${encodeURIComponent(checklist.feature)}`}
       aria-labelledby={headingId}
-      aria-describedby={`${summaryId}${status}`}
+      aria-describedby={`${summaryId}${status}${role ? ` ${roleId}` : ""}`}
       data-quiet={attention.quiet || undefined}
       className="feature-card"
     >
@@ -78,6 +81,11 @@ export function FeatureCard({ checklist }: { checklist: ChecklistView }) {
           <span className="feature-card__path">
             <Untrusted text={pathLine(checklist)} />
           </span>
+          {role && (
+            <span id={roleId} className="plan-fine">
+              {ROLE_LABEL[role]}
+            </span>
+          )}
         </div>
       </div>
       {checklist.pitch && (

@@ -6,8 +6,9 @@ pub(super) mod owner;
 use std::sync::Arc;
 
 use crate::context::untrusted::inline_safe;
+use crate::plan_server::chat::session_access;
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::hosted::access::RouteAccess;
+use crate::plan_server::hosted::access::{denied_response, AccessDenied, Action, RouteAccess};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::wire::commands::{CatalogueWireState, CommandsView};
@@ -35,15 +36,34 @@ pub fn routes() -> Vec<RouteSpec> {
     }]
 }
 
-/// The session's list: its latest table, else the native rows alone as `loading` (no session
-/// parameter, an unknown session, a session whose list has not arrived). Never a 404: the menu
-/// always has the native rows to show.
+/// The session's latest table, or the native rows while it loads or no session is selected.
 fn commands(req: &ApiRequest<'_>) -> ApiResponse {
-    let catalogue = req.ctx.services().catalogue();
     let session = req.query.get("session");
+    if session.is_some() {
+        if let Err(response) = check_session_read(req, session) {
+            return response;
+        }
+    }
+    let catalogue = req.ctx.services().catalogue();
     let table = session.and_then(|id| catalogue.table(id));
     let table = table.unwrap_or_else(|| Arc::new(CommandTable::loading()));
     ApiResponse::json(200, &view(&table))
+}
+
+pub(super) fn check_session_read(
+    req: &ApiRequest<'_>,
+    id: Option<&str>,
+) -> Result<(), ApiResponse> {
+    if !req.ctx.is_hosted() {
+        return Ok(());
+    }
+    let missing = || denied_response(&AccessDenied::NotFound);
+    let person = req.person.as_deref().ok_or_else(missing)?;
+    let id = id.ok_or_else(missing)?;
+    let session = session_access(req.ctx, Some(id)).ok_or_else(missing)?;
+    session
+        .require(req.ctx, person, Action::JoinChat, false)
+        .map_err(|why| denied_response(&why))
 }
 
 /// `table` as the browser reads it. Every string came from a session's `initialize` row, so

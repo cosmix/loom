@@ -12,6 +12,7 @@ import {
   canAuthorAtom,
   featuresAtom,
   projectAtom,
+  serverInfoAtom,
   standaloneAtom,
 } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -83,11 +84,11 @@ export function InvitationCard({ empty }: { empty: boolean }) {
 }
 
 function LoadedHome() {
-  const store = useStore();
-  useFileSocket(store);
+  useFileSocket(useStore());
   const location = useLocation();
   const features = useAtomValue(featuresAtom);
   const standalone = useAtomValue(standaloneAtom);
+  const mayCreate = useAtomValue(serverInfoAtom)?.hosted?.may_create ?? true;
   const empty = features.length === 0 && standalone.length === 0;
   const [destination] = useState(() => {
     const [feature] = features;
@@ -106,8 +107,7 @@ function LoadedHome() {
   }, []);
 
   if (destination) return <Navigate to={destination} replace />;
-
-  const invitation = <InvitationCard empty={empty} />;
+  const lead = mayCreate ? <InvitationCard empty={empty} /> : null;
 
   return (
     <div className="home" data-empty={empty || undefined}>
@@ -119,10 +119,12 @@ function LoadedHome() {
       )}
       <DraftsShelf />
       {features.length > 0 ? (
-        <FeatureCards lead={invitation} />
+        <FeatureCards lead={lead} />
       ) : (
         <div className="card-grid">
-          <div className="card-grid__lead">{invitation}</div>
+          <div className="card-grid__lead">
+            {lead ?? <p className="plan-empty">No features yet.</p>}
+          </div>
         </div>
       )}
       {!empty && <StandaloneShelf />}

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::checklist::{ChecklistView, OfferView, ProjectChecklistView, StandalonePlanView};
 use super::concept::ConceptChanged;
 use super::files::{DocChanged, FileTree, ValidationChanged};
+use super::hosted::{LevelChangedView, MembershipChangedView};
 use super::kickoff::{KickoffDraftView, KickoffView};
 use super::presence::{AuthoringView, PresenceList};
 use super::pressure::PressureRunView;
@@ -51,6 +52,14 @@ pub enum PlanMessage {
     /// The caller's sign-in has expired.
     #[serde(deserialize_with = "deserialize_signed_out")]
     SignedOut,
+    /// The recipient's effective feature role after their own grant changed.
+    MembershipChanged(MembershipChangedView),
+    /// A feature's grants changed. Recipients refetch their roles and feature list.
+    MembersChanged {
+        feature: String,
+    },
+    /// The recipient's planner level after a change.
+    LevelChanged(LevelChangedView),
     /// A command was refused.
     Refused(Refused),
     /// The document tree changed.

@@ -8,7 +8,7 @@ use crate::git::revision::head_commit;
 use crate::git::worktree::WorktreeGit;
 use crate::plan_server::concept::links::implemented_by as section_plans;
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::hosted::access::{Action, RouteAccess, TargetFrom};
+use crate::plan_server::hosted::access::{Action, RouteAccess, TargetFrom, Visible};
 use crate::plan_server::request::{ApiRequest, ApiResponse, QueryParams};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_server::wire::paths::to_doc_rel;
@@ -20,8 +20,8 @@ use crate::planning::paths::{check_relpath_syntax, symlink_component};
 
 use super::built::{built_from, built_inputs, BuiltNote};
 use super::compare::{
-    changed_since, commit_exists, discoverable, is_commit_id, resolve_ref, text_at, BlobTooLarge,
-    ChangedDoc, ChangedDocChange, RefError,
+    changed_since, changed_since_where, commit_exists, discoverable, is_commit_id, resolve_ref,
+    text_at, BlobTooLarge, ChangedDoc, ChangedDocChange, RefError,
 };
 use super::questions::open_question_counts;
 
@@ -79,12 +79,14 @@ pub fn install(ctx: &Arc<PlanContext>) {
 }
 
 fn hashes(req: &ApiRequest<'_>) -> ApiResponse {
+    let visible = visible(req);
     // Copy the hashes out and drop the guard before git runs: the watcher waits on it.
     let docs = {
         let project = req.ctx.project();
         project
             .docs
             .keys()
+            .filter(|path| visible.as_ref().is_none_or(|visible| visible.doc(path)))
             .filter_map(|path| {
                 project
                     .content_hash(path)
@@ -123,7 +125,11 @@ fn compare(req: &ApiRequest<'_>) -> ApiResponse {
     let root = req.ctx.root();
     let available = commit_exists(root, commit);
     let docs = if available {
-        match changed_since(root, commit) {
+        let changed = match visible(req) {
+            Some(visible) => changed_since_where(root, commit, |path| visible.doc(path)),
+            None => changed_since(root, commit),
+        };
+        match changed {
             Ok(docs) => docs.into_iter().map(changed_doc_wire).collect(),
             Err(_) => {
                 return ApiResponse::error(500, "internal", "documents could not be compared");
@@ -252,24 +258,36 @@ fn built_note_wire(note: BuiltNote) -> BuiltNoteWire {
 }
 
 fn open_questions(req: &ApiRequest<'_>) -> ApiResponse {
-    ApiResponse::json(
-        200,
-        &OpenQuestionsMessage {
-            counts: open_question_counts(&req.ctx.project()),
-        },
-    )
+    let mut counts = open_question_counts(&req.ctx.project());
+    if let Some(visible) = visible(req) {
+        counts.retain(|path, _| visible.doc(Path::new(path)));
+    }
+    ApiResponse::json(200, &OpenQuestionsMessage { counts })
 }
 
 fn implemented_by(req: &ApiRequest<'_>) -> ApiResponse {
+    let visible = visible(req);
     let project = req.ctx.project();
     let mut sections = BTreeMap::new();
     for feature in &project.features {
+        if visible
+            .as_ref()
+            .is_some_and(|visible| !visible.feature(&feature.name))
+        {
+            continue;
+        }
         for &number in feature.implemented_by.keys() {
             let id = format!("product/{}/section_{number:02}", feature.name);
             sections.insert(id, section_plans(&project, &feature.name, number));
         }
     }
     ApiResponse::json(200, &ImplementedByResponse { sections })
+}
+
+fn visible(req: &ApiRequest<'_>) -> Option<Visible> {
+    req.person
+        .as_deref()
+        .map(|person| req.ctx.access().visible(person))
 }
 
 fn parameter<'a>(query: &'a QueryParams, name: &str) -> Result<&'a str, ApiResponse> {

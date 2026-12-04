@@ -1,0 +1,5 @@
+{
+  "type": "membership_changed",
+  "feature": "alpha",
+  "role": "editor"
+}

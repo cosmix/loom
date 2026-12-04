@@ -24,29 +24,19 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 
 pub(super) use self::delete::{remove_written, target_size, written};
-use self::store::Files;
+pub use self::handlers::routes;
+use self::store::{Files, DIR};
 use super::{lock, ChatState};
 use crate::fs::safe_fs::{safe_create_dir_all, safe_replace_outside_workdir};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::hosted::access::RouteAccess;
-use crate::plan_server::request::{ApiRequest, ApiResponse};
-use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
+use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::uploads;
 use crate::plan_server::wire::kickoff::{KickoffDraftView, KickoffShape};
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_session::attachments::{AttachmentInput, MAX_ATTACHMENTS};
 use crate::plan_session::scope::KickoffSize;
 use crate::planning::paths::check_relpath_syntax;
-
-/// The directory of the draft files, inside the runtime directory.
-const DIR: &str = "kickoffs";
-
-/// The listing route.
-const PATH: &str = "/api/kickoffs";
-
-/// The prefix of one draft's route, which ends in the session id.
-const DETAIL_PREFIX: &str = "/api/kickoffs/";
 
 /// A draft keeps this many messages, the first and the newest.
 pub(super) const MAX_MESSAGES: usize = 40;
@@ -63,6 +53,8 @@ const CUT: &str = " […]";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Draft {
     pub(super) session: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) starter: Option<PersonId>,
     pub(super) started_at: String,
     pub(super) updated_at: String,
     /// The size the kickoff was started with, from its offer; the agent's block never changes it.
@@ -106,10 +98,11 @@ fn now() -> String {
 }
 
 impl Draft {
-    fn started(session: &str, seed: Seed) -> Draft {
+    fn started(session: &str, seed: Seed, starter: Option<PersonId>) -> Draft {
         let at = now();
         let mut draft = Draft {
             session: session.to_owned(),
+            starter,
             started_at: at.clone(),
             updated_at: at,
             size: seed.size,
@@ -232,7 +225,12 @@ pub(super) fn create(
     if !canonical(session) {
         return Err(format!("not a session id: {session}"));
     }
-    let mut draft = Draft::started(session, seed);
+    let starter = if ctx.is_hosted() {
+        state.starter_person(session)
+    } else {
+        None
+    };
+    let mut draft = Draft::started(session, seed, starter);
     let saved = {
         let _held = drafts_lock(state);
         draft.live = running(ctx).as_deref() == Some(session);
@@ -277,10 +275,19 @@ pub(super) fn update(
 
 /// The stored draft of `session`, unless it has landed (then it is deleted).
 pub(super) fn get(ctx: &PlanContext, state: &ChatState, session: &str) -> Option<Draft> {
+    get_matching(ctx, state, session, |_| true)
+}
+
+fn get_matching(
+    ctx: &PlanContext,
+    state: &ChatState,
+    session: &str,
+    matches: impl FnOnce(&Draft) -> bool,
+) -> Option<Draft> {
     let files = Files::new(ctx);
     {
         let _held = drafts_lock(state);
-        let draft = files.load(session)?;
+        let draft = files.load(session).filter(matches)?;
         if !files.landed(&draft) {
             return Some(draft);
         }
@@ -377,19 +384,12 @@ pub(super) fn sweep(ctx: &PlanContext) {
     }
 }
 
-/// The listing and one draft's detail.
-pub fn routes() -> Vec<RouteSpec> {
-    let route = |path: &'static str, handler: fn(&ApiRequest<'_>) -> ApiResponse| RouteSpec {
-        method: Method::Get,
-        path,
-        body: BodyKind::None,
-        role: Role::Viewer,
-        access: RouteAccess::Handler,
-        handler,
-    };
-    // A path ending in `/` is a prefix, which makes the second route the one-draft lookup.
-    vec![
-        route(PATH, handlers::listing),
-        route(DETAIL_PREFIX, handlers::detail),
-    ]
+/// Read a persisted starter for access checks without publishing a draft update.
+pub(in crate::plan_server) fn starter_of(ctx: &PlanContext, session: &str) -> Option<PersonId> {
+    let files = Files::new(ctx);
+    let draft = files.load(session)?;
+    if files.landed(&draft) {
+        return None;
+    }
+    draft.starter
 }

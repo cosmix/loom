@@ -1,4 +1,4 @@
-import { useAtomValue, useStore } from "jotai/react";
+import { useAtomValue, useSetAtom, useStore } from "jotai/react";
 import {
   Lock,
   MessageSquarePlus,
@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type JSX } from "react";
+import { useLayoutEffect, useState, type JSX } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { useNow } from "@/components/hooks/use-now";
@@ -24,6 +24,7 @@ import { revealChat } from "@/plan/chat/sheet-state";
 import { IsolatedSentence } from "@/plan/concept/sentence-text";
 import { openDiff } from "@/plan/diff/open-diff";
 import { sourceHref } from "@/plan/feature/source-href";
+import { canEditRoleAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
 import { canAuthorAtom } from "@/plan/state/atoms";
 import {
   DocHeading,
@@ -209,8 +210,10 @@ export function HeadingActions({
   doc: DocView | null;
   pressureActive: boolean;
 }): JSX.Element | null {
+  const canEdit = useAtomValue(canEditRoleAtom);
   const canAuthor = useAtomValue(canAuthorAtom);
   const store = useStore();
+  if (!canEdit) return null;
   if (doc === null) {
     return canAuthor ? (
       <>
@@ -233,6 +236,18 @@ export function HeadingActions({
 }
 
 export function FileDocHeading({ doc }: { doc: DocView }): JSX.Element {
+  const setRoleFeature = useSetAtom(roleFeatureAtom);
+  const feature = doc.feature;
+  // The Files route has no FeatureLayout. Use the document's feature for the editor and chat.
+  useLayoutEffect(() => {
+    setRoleFeature(feature);
+    return () => setRoleFeature(null);
+  }, [feature, setRoleFeature]);
+
+  return <FileDocHeadingBody doc={doc} />;
+}
+
+function FileDocHeadingBody({ doc }: { doc: DocView }): JSX.Element {
   const now = useNow(60_000);
   const facts = useFeatureFacts(doc.feature);
   const summaryPage = useSummaryPage(summaryPageKey(doc));

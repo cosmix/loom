@@ -12,6 +12,7 @@ use super::concept::ConceptState;
 use super::files::texts::TextStore;
 use super::files::validate::ValidationCache;
 use super::guidance::PlanGuidance;
+use super::hosted::membership::MembershipHooks;
 use super::pressure::install::PressureRuns;
 use super::pressure::options::PressureRunning;
 use super::review::state::ReviewState;
@@ -104,6 +105,7 @@ pub struct Services {
     guidance: Slot<PlanGuidance>,
     web_fetch: Slot<WebFetchSettings>,
     text_store: Slot<TextStore>,
+    membership_hooks: Slot<MembershipHooks>,
     run_jobs: Arc<RunJobs>,
     dashboard: Arc<Dashboard>,
     pressure_running: Arc<PressureRunning>,
@@ -133,6 +135,7 @@ impl Services {
             guidance: Slot::new(),
             web_fetch: Slot::new(),
             text_store: Slot::new(),
+            membership_hooks: Slot::new(),
             run_jobs: Arc::default(),
             dashboard: Arc::default(),
             pressure_running: Arc::default(),
@@ -265,6 +268,11 @@ impl Services {
 
     pub(crate) fn set_guidance(&self, value: Arc<PlanGuidance>) -> bool {
         set_once(&self.guidance, value, "guidance")
+    }
+
+    /// The role and level hooks; the first caller creates the empty lists.
+    pub(crate) fn membership_hooks(&self) -> Arc<MembershipHooks> {
+        self.membership_hooks.get_or_init(Arc::default)
     }
 
     /// The web fetch settings, built from `init` when none are set yet.

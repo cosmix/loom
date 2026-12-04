@@ -13,6 +13,7 @@ import type {
 import type { BackgroundFrame } from "@/plan/api/schema-background";
 import type { DraftTeamView, KickoffDraftView, KickoffView } from "@/plan/api/schema-kickoff";
 import type { connectPlanSocket } from "@/plan/api/socket";
+import { canEditRoleAtom } from "@/plan/members/role-atoms";
 
 export type ConnectionPhase =
   | "connecting"
@@ -85,13 +86,19 @@ export const isHolderAtom = atom((get) => {
   return holder != null && you != null && holder.public_id === you.public_id;
 });
 
-function hostedAuthorBlockReason(server: ServerInfo, stopping: boolean): string | null {
-  return server.stopping || stopping ? "The planner is restarting" : null;
-}
+export const hostedStoppingReasonAtom = atom((get) =>
+  get(serverInfoAtom)?.stopping || get(stoppingAtom) ? "The planner is restarting" : null,
+);
+
+const hostedAuthorBlockReasonAtom = atom((get) =>
+  get(canEditRoleAtom)
+    ? get(hostedStoppingReasonAtom)
+    : "Your role in this feature does not allow this.",
+);
 
 export const canAuthorAtom = atom((get) => {
   const server = get(serverInfoAtom);
-  if (server?.hosted != null) return hostedAuthorBlockReason(server, get(stoppingAtom)) === null;
+  if (server?.hosted != null) return get(hostedAuthorBlockReasonAtom) === null;
   if (get(isHolderAtom)) return true;
   const authoring = get(authoringAtom);
   return (
@@ -105,7 +112,7 @@ export const canAuthorAtom = atom((get) => {
 
 export const authorBlockReasonAtom = atom<string | null>((get) => {
   const server = get(serverInfoAtom);
-  if (server?.hosted != null) return hostedAuthorBlockReason(server, get(stoppingAtom));
+  if (server?.hosted != null) return get(hostedAuthorBlockReasonAtom);
   if (get(canAuthorAtom)) return null;
   // The banner carries the message and the fix; a blocked control carries this one word.
   if (server?.read_only.length) return "Read-only";

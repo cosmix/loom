@@ -6,11 +6,13 @@ use super::message::checked;
 use super::{draft_cmd, lock};
 use crate::plan_server::authoring::Take;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::identity::Person;
+use crate::plan_server::hosted::membership::creation::{self, CANNOT_CREATE, NAME_TAKEN};
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_session::bridge::Bridge;
 use crate::plan_session::kind::SessionDir;
-use crate::plan_session::scope::{self, ArmRefusal, ArmedTarget, KickoffSize};
+use crate::plan_session::scope::{self, ArmRefusal, ArmedTarget, KickoffSize, SessionScope};
 
 pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name: &str) -> Outcome {
     draft_cmd::writable(ctx)?;
@@ -22,6 +24,13 @@ pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name
         .map_err(|refusal| ctx.refusal_message(&refusal))?;
     remember_holder(ctx, conn);
     let id = bridge.chat_session_id().ok_or_else(|| NO_CHAT.to_owned())?;
+    let creator = if ctx.is_hosted() && size == KickoffSize::Feature {
+        let person = conn.person.as_deref().ok_or(CANNOT_CREATE)?;
+        check_creation(ctx, person, Some(name))?;
+        Some(person)
+    } else {
+        None
+    };
     let held = scope::kickoff_target(size, name).document;
     if drafts::holder_of(ctx, state, &held.to_string_lossy(), &id).is_some() {
         return Err(format!(
@@ -30,7 +39,7 @@ pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name
         ));
     }
     let dir = SessionDir::new(ctx.runtime().sessions.join(&id));
-    let target = arm_and_send(ctx, &bridge, &dir, &id, size, name)?;
+    let target = arm_and_send(ctx, &bridge, &dir, &id, size, name, creator)?;
     record_owner(&bridge, &id, size, name);
     let document = target.document.to_string_lossy();
     let view = lock(&state.kickoff).confirm(&id, &document);
@@ -41,6 +50,39 @@ pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name
     Ok(Vec::new())
 }
 
+pub(super) fn check_creation(
+    ctx: &PlanContext,
+    person: &Person,
+    name: Option<&str>,
+) -> Result<(), String> {
+    if !creation::may_create(ctx, person) {
+        return Err(CANNOT_CREATE.to_owned());
+    }
+    if let Some(name) = name {
+        creation::check_name(ctx, name).map_err(|error| error.to_string())?;
+        if creation::pending_of(ctx, name).is_some_and(|owner| owner != person.id) {
+            return Err(NAME_TAKEN.to_owned());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn reserve_creation(
+    ctx: &PlanContext,
+    person: &Person,
+    name: &str,
+    id: &str,
+) -> Result<(), String> {
+    creation::reserve_for_kickoff(ctx, person, name, id).map_err(|error| {
+        let reason = error.root_cause().to_string();
+        if reason == NAME_TAKEN || reason == CANNOT_CREATE {
+            return reason;
+        }
+        tracing::warn!(session = %id, "reserve a feature name: {error:#}");
+        "The feature name could not be reserved. Try again.".to_owned()
+    })
+}
+
 fn arm_and_send(
     ctx: &PlanContext,
     bridge: &Bridge,
@@ -48,19 +90,47 @@ fn arm_and_send(
     id: &str,
     size: KickoffSize,
     name: &str,
+    creator: Option<&Person>,
 ) -> Result<ArmedTarget, String> {
     let message = checked(ctx, &confirmation(size, name), Vec::new())?;
     let previous = scope::load(dir)
         .map_err(|error| ArmRefusal::Unreadable(format!("{error:#}")).to_string())?;
-    let target =
-        scope::arm_kickoff(dir, ctx.root(), size, name).map_err(|refusal| refusal.to_string())?;
-    if let Err(error) = bridge.send(id, message.formatted, message.attachments) {
-        if let Err(rollback) = scope::write(dir, &previous) {
-            tracing::error!(session = %id, %rollback, "cannot roll back kickoff confirmation");
+    if let Some(person) = creator {
+        // A second confirmation must leave the session's original reservation alone.
+        if matches!(&previous, SessionScope::Kickoff(kickoff) if kickoff.grant.is_some()) {
+            return Err(ArmRefusal::AlreadyConfirmed.to_string());
         }
+        reserve_creation(ctx, person, name, id)?;
+    }
+    let target = scope::arm_kickoff(dir, ctx.root(), size, name).map_err(|refusal| {
+        if creator.is_some() {
+            drop_reservation(ctx, id);
+            if matches!(refusal, ArmRefusal::Exists(_)) {
+                return NAME_TAKEN.to_owned();
+            }
+        }
+        refusal.to_string()
+    })?;
+    if let Err(error) = bridge.send(id, message.formatted, message.attachments) {
+        if creator.is_some() {
+            drop_reservation(ctx, id);
+        }
+        rollback_scope(dir, id, &previous);
         return Err(error.to_string());
     }
     Ok(target)
+}
+
+fn rollback_scope(dir: &SessionDir, id: &str, previous: &SessionScope) {
+    if let Err(rollback) = scope::write(dir, previous) {
+        tracing::error!(session = %id, %rollback, "cannot roll back kickoff confirmation");
+    }
+}
+
+pub(super) fn drop_reservation(ctx: &PlanContext, id: &str) {
+    if let Err(error) = creation::drop_kickoff(ctx, id) {
+        tracing::warn!(session = %id, "drop a rolled-back feature reservation: {error:#}");
+    }
 }
 
 /// The confirmed name owns the session from here on, so it shows on that feature's or plan's
@@ -77,7 +147,7 @@ pub(super) fn record_owner(bridge: &Bridge, id: &str, size: KickoffSize, name: &
     }
 }
 
-fn confirmation(size: KickoffSize, name: &str) -> String {
+pub(super) fn confirmation(size: KickoffSize, name: &str) -> String {
     let target = scope::kickoff_target(size, name);
     let size = match size {
         KickoffSize::Feature => "feature",

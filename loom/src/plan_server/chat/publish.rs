@@ -33,6 +33,11 @@ pub(super) fn delta(ctx: &PlanContext, state: &ChatState, bridge: &Bridge, delta
             hub.send_to_holder(state.holder(ctx).as_ref(), &delta_message(delta.clone()));
         }
         ChatDelta::Session { session } => {
+            // The bridge publishes deltas in order. Concurrent chats in plan 3 must
+            // scope each delta by its own session id.
+            if ctx.is_hosted() {
+                state.chat_published(session);
+            }
             let session = with_holder(ctx, session.clone());
             hub.broadcast(&delta_message(ChatDelta::Session { session }));
         }

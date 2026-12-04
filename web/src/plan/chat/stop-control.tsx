@@ -2,7 +2,12 @@ import { useAtomValue, useStore } from "jotai";
 import { Square } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { authorBlockReasonAtom, isHolderAtom } from "@/plan/state/atoms";
+import {
+  authorBlockReasonAtom,
+  hostedStoppingReasonAtom,
+  isHolderAtom,
+  serverInfoAtom,
+} from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { interruptChat } from "./commands";
 import { forgetGiven } from "./context-attach";
@@ -35,19 +40,22 @@ export function useQueueRefill(): void {
 
 /**
  * Stop, among the composer box's tools immediately before Send and at Send's size: a round
- * secondary button with a filled square, while a turn runs or waits on a decision. Its reason
- * (only "Stopping the current turn", since a holder is never otherwise blocked) follows it on the
- * tools line for the moment the request takes; a failed request's error sits under it.
+ * secondary button with a filled square, while a turn runs or waits on a decision.
+ * Any hosted participant can stop the turn. A pending stop or restart blocks another request.
  */
 export function StopControl() {
   const store = useStore();
   const session = useAtomValue(sessionAtom);
   const isHolder = useAtomValue(isHolderAtom);
-  const reason = useAtomValue(authorBlockReasonAtom);
+  const authorReason = useAtomValue(authorBlockReasonAtom);
+  const stoppingReason = useAtomValue(hostedStoppingReasonAtom);
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  if (!isHolder || (session?.state !== "working" && session?.state !== "permission")) return null;
+  if (!(hosted || isHolder)) return null;
+  if (session?.state !== "working" && session?.state !== "permission") return null;
+  const reason = hosted ? stoppingReason : authorReason;
   const stop = () => {
     setError(null);
     setPending(true);

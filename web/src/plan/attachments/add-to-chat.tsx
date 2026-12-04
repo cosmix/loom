@@ -5,6 +5,7 @@ import type { ReactNode, RefObject } from "react";
 import type { SectionView } from "@/plan/api/schema-files";
 import { elsewhereSessionAtom } from "@/plan/chat/session-home";
 import { revealChat } from "@/plan/chat/sheet-state";
+import { canEditRoleAtom } from "@/plan/members/role-atoms";
 import { canAuthorAtom } from "@/plan/state/atoms";
 
 import { addAttachmentAtom } from "./atoms";
@@ -107,7 +108,12 @@ type SelectionAttachProps = {
 };
 
 /** Floating "Add to chat" control for a selection inside the rendered Markdown view. */
-export function SelectionAttach({ container, path, sections, hash = null }: SelectionAttachProps) {
+export function SelectionAttach(props: SelectionAttachProps) {
+  const canEdit = useAtomValue(canEditRoleAtom);
+  return canEdit ? <SelectionActions {...props} /> : null;
+}
+
+function SelectionActions({ container, path, sections, hash = null }: SelectionAttachProps) {
   const base = renderedViewProvenance(path, sections);
   const { draft, rect, clear } = useSelectionAttachment(container, (sel) => {
     const found = base(sel);

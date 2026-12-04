@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::plan_server::hosted::access::RouteAccess;
+use crate::plan_server::commands::check_session_read;
+use crate::plan_server::hosted::access::{denied_response, AccessDenied, RouteAccess};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
 
@@ -29,7 +30,11 @@ pub fn route() -> RouteSpec {
 }
 
 fn brief(req: &ApiRequest<'_>) -> ApiResponse {
-    let Some(session_id) = req.query.get("session") else {
+    let session = req.query.get("session");
+    if let Err(response) = check_session_read(req, session) {
+        return response;
+    }
+    let Some(session_id) = session else {
         return ApiResponse::error(404, "unknown_session", "unknown session");
     };
     let Some(guidance) = req.ctx.services().guidance() else {
@@ -38,6 +43,7 @@ fn brief(req: &ApiRequest<'_>) -> ApiResponse {
     // Session ids are exact map keys, never filesystem paths.
     match guidance.view(session_id) {
         Some(view) => ApiResponse::json(200, &view),
+        None if req.ctx.is_hosted() => denied_response(&AccessDenied::NotFound),
         None => ApiResponse::error(404, "unknown_session", "unknown session"),
     }
 }

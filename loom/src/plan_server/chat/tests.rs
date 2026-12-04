@@ -1,6 +1,7 @@
 //! Chat wiring over a fake session host; `tests_dispatch` shares this harness.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -12,8 +13,13 @@ use super::guidance::{FixedGuidance, GuidanceProvider};
 use super::install_with;
 use crate::plan_server::authoring::{Take, GRACE};
 use crate::plan_server::context::{BindInfo, PlanContext};
+use crate::plan_server::context_hosted::Hosted;
+use crate::plan_server::hosted::config::HostedConfig;
+use crate::plan_server::hosted::identity::{IdentityGate, Person, PersonId};
+use crate::plan_server::hosted::membership::creation;
 use crate::plan_server::ids::{BrowserId, ConnCtx};
 use crate::plan_server::prereq::ReadOnly;
+use crate::plan_server::records::{schema, Records};
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_server::wire::server::{MissingPrereq, PrereqKind};
 use crate::plan_session::bridge::host::{LaunchSpec, SessionHost, Spawned};
@@ -21,7 +27,8 @@ use crate::plan_session::bridge::{
     Bridge, BridgeEvent, EndCause, EndMode, EndOutcome, StartRequest,
 };
 use crate::plan_session::kind::{SessionDir, SessionKind};
-use crate::plan_session::model::SessionState;
+use crate::plan_session::model::{ChatDelta, SessionState};
+use crate::plan_session::scope::{self, KickoffSize, SessionScope};
 use crate::plan_session::spool::append_event;
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under};
 use crate::planning::watch::OwnWrites;
@@ -98,11 +105,12 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) fn new(read_only: bool) -> Fixture {
+        Self::with_mode(read_only, false)
+    }
+
+    fn with_mode(read_only: bool, hosted: bool) -> Fixture {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join("project");
-        std::fs::create_dir_all(root.join("doc/product")).unwrap();
-        std::fs::write(root.join("doc/product/index.md"), "# Demo\n").unwrap();
-        std::fs::create_dir_all(tmp.path().join("transcripts")).unwrap();
+        let root = fixture_root(tmp.path(), hosted);
         let (message, fix) = ("tmux is missing".into(), "install tmux".into());
         let problem = MissingPrereq {
             what: PrereqKind::Tmux,
@@ -117,6 +125,9 @@ impl Fixture {
         let ctx = PlanContext::new(root.clone(), read_only, bind, OwnWrites::default());
         let ctx = ctx.unwrap().with_runtime(runtime.clone());
         let (ctx, host) = (Arc::new(ctx), Arc::new(FakeHost::default()));
+        if hosted {
+            attach_hosted(&ctx);
+        }
         install_with(&ctx, host.clone(), Arc::new(FixedGuidance), move |config| {
             config.runtime = runtime;
             config.home = root.join("home");
@@ -145,7 +156,12 @@ impl Fixture {
 
     /// Open a tab of `browser`, counted by authoring as an open connection.
     pub(super) fn connect(&self, browser: &BrowserId) -> Tab {
-        let conn = self.ctx.conn_ctx(browser.clone());
+        self.connect_as(browser, None)
+    }
+
+    fn connect_as(&self, browser: &BrowserId, person: Option<Person>) -> Tab {
+        let mut conn = self.ctx.conn_ctx(browser.clone());
+        conn.person = person.map(Arc::new);
         let rx = self.ctx.hub().register(&conn);
         self.ctx.authoring().connection_opened(browser);
         let parse = |frame: &str| serde_json::from_str::<Value>(frame).unwrap();
@@ -246,6 +262,306 @@ impl Fixture {
         let later = now + GRACE + Duration::from_secs(1);
         self.ctx.authoring().tick(later);
     }
+}
+
+fn fixture_root(tmp: &std::path::Path, hosted: bool) -> PathBuf {
+    let root = tmp.join("project");
+    std::fs::create_dir_all(root.join("doc/product")).unwrap();
+    std::fs::write(root.join("doc/product/index.md"), "# Demo\n").unwrap();
+    if hosted {
+        std::fs::create_dir_all(root.join("doc/product/alpha")).unwrap();
+        std::fs::write(root.join("doc/product/alpha/index.md"), "# Alpha\n").unwrap();
+    }
+    std::fs::create_dir_all(tmp.join("transcripts")).unwrap();
+    root
+}
+
+fn attach_hosted(ctx: &PlanContext) {
+    let mut config = HostedConfig::for_tests(ctx.root().to_path_buf());
+    config.superowners.push("ada".into());
+    let gate = IdentityGate::new(&config, None);
+    let records = Records::open(&ctx.runtime().dir, &schema::all_parts()).unwrap();
+    assert!(ctx
+        .hosted
+        .set(Hosted {
+            config: Arc::new(config),
+            records: Arc::new(records),
+            gate,
+            leases: Default::default(),
+        })
+        .is_ok());
+}
+
+fn hosted_kickoff(person: &str) -> (Fixture, Tab, LaunchSpec) {
+    let f = Fixture::with_mode(false, true);
+    let tab = f.connect_as(
+        &browser(),
+        Some(Person {
+            id: PersonId(person.into()),
+            display_name: person.into(),
+            email: None,
+            avatar: None,
+            groups: Vec::new(),
+        }),
+    );
+    let cmd = ChatCommand::Start {
+        client_id: Some("c1".into()),
+        offer: Some("kickoff".into()),
+        feature: None,
+        plan: None,
+        text: None,
+        attachments: Vec::new(),
+    };
+    assert_eq!(f.command(&tab, cmd), ok_result());
+    let s = f.launched(&f.bridge.chat_session_id().unwrap());
+    (f, tab, s)
+}
+
+fn named_tab(f: &Fixture, name: &str) -> Tab {
+    let person =
+        crate::plan_server::hosted::identity::open::nickname_person(&PersonId(name.into()), name)
+            .unwrap();
+    f.connect_as(&browser(), Some(person))
+}
+
+fn check_chat(f: &Fixture, tab: &Tab, cmd: ChatCommand) -> Result<(), String> {
+    use crate::plan_server::hosted::access::check_command;
+    use crate::plan_server::wire::message::ClientMessage;
+    check_command(&f.ctx, &tab.conn, &ClientMessage::Chat(cmd))
+}
+
+#[test]
+fn test_running_commands_require_access_before_session_publication() {
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let ada = named_tab(&f, "ada");
+    let bo = named_tab(&f, "bo");
+    let end = || ChatCommand::End { client_id: None };
+    assert!(check_chat(&f, &bo, end()).is_ok());
+    let launch = f.start(&ada);
+    let state = f.ctx.services().chat_state();
+    *super::lock(&state.published_chat) = None;
+    assert!(check_chat(&f, &ada, end()).is_ok());
+    assert!(check_chat(&f, &bo, end()).is_err());
+    super::lock(&state.session_access).remove(&launch.id);
+    assert!(check_chat(&f, &ada, end()).is_err());
+}
+
+#[test]
+fn test_confirm_small_plan_requires_creation_level() {
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let bo = named_tab(&f, "bo");
+    let mut small = start();
+    if let ChatCommand::Start { offer, .. } = &mut small {
+        *offer = Some("kickoff-small".into());
+    }
+    assert!(check_chat(&f, &bo, small.clone()).is_ok());
+    assert_eq!(f.command(&bo, small), ok_result());
+    let confirm = ChatCommand::ConfirmKickoff {
+        client_id: None,
+        size: KickoffSize::Plan,
+        name: "fresh".into(),
+    };
+    assert!(check_chat(&f, &bo, confirm).is_err());
+}
+
+#[test]
+fn test_unwritten_plan_stays_private_until_discovery() {
+    use crate::plan_server::hosted::access::{scope_of, FrameScope};
+    use crate::plan_server::wire::{chat::ChatFrame, message::PlanMessage};
+
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let ada = named_tab(&f, "ada");
+    let bo = named_tab(&f, "bo");
+    let launch = f.start(&ada);
+    f.bridge
+        .set_owner(&launch.id, None, Some("fresh".into()))
+        .unwrap();
+    let frame = PlanMessage::Chat(Box::new(ChatFrame::Snapshot(f.bridge.chat_snapshot(false))));
+    let interrupt = || ChatCommand::Interrupt { client_id: None };
+    assert_eq!(
+        scope_of(&f.ctx, &frame),
+        FrameScope::Person(PersonId("ada".into()))
+    );
+    assert!(check_chat(&f, &ada, interrupt()).is_ok());
+    assert!(check_chat(&f, &bo, interrupt()).is_err());
+
+    let path = PathBuf::from("doc/plans/PLAN-fresh.md");
+    std::fs::create_dir_all(f.ctx.root().join("doc/plans")).unwrap();
+    std::fs::write(f.ctx.root().join(&path), "# Plan\n").unwrap();
+    *f.ctx.project_mut() = crate::planning::project::Project::load(f.ctx.root()).unwrap();
+    assert_eq!(scope_of(&f.ctx, &frame), FrameScope::Doc(path));
+    assert!(check_chat(&f, &bo, interrupt()).is_ok());
+}
+
+#[test]
+fn test_hosted_recovery_keeps_input_without_a_holder() {
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let state = f.ctx.services().chat_state();
+    let reused = browser();
+    super::lock(&state.returned)
+        .entries
+        .push(super::returned::Entry {
+            holder: Some(super::returned::tag(&reused)),
+            texts: vec!["another account's input".into()],
+        });
+    super::returned::on_returned(&f.ctx, state, vec!["private".into()]);
+    let person =
+        crate::plan_server::hosted::identity::open::nickname_person(&PersonId("bo".into()), "Bo")
+            .unwrap();
+    let bo = f.connect_as(&reused, Some(person));
+    assert!(!bo
+        .opened
+        .iter()
+        .any(|frame| frame["frame"] == "queue_returned"));
+    assert_eq!(super::lock(&state.returned).entries.len(), 2);
+    assert_eq!(super::returned::load(&f.ctx).entries.len(), 2);
+}
+
+fn confirm_feature(f: &Fixture, tab: &Tab, name: &str) -> Value {
+    f.command(
+        tab,
+        ChatCommand::ConfirmKickoff {
+            client_id: Some("c1".into()),
+            size: KickoffSize::Feature,
+            name: name.into(),
+        },
+    )
+}
+
+#[test]
+fn test_confirm_refuses_person_without_level() {
+    let (f, tab, _) = hosted_kickoff("bo");
+    let result = confirm_feature(&f, &tab, "fresh");
+    assert_eq!(
+        result["error"],
+        "You cannot create features on this planner."
+    );
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
+}
+
+#[test]
+fn test_confirm_refuses_existing_or_reserved_feature_name() {
+    let (f, tab, _) = hosted_kickoff("ada");
+    let other = PersonId("bo".into());
+    creation::record_pending(&f.ctx, &other, "fresh", "other-kickoff").unwrap();
+    for name in ["alpha", "fresh"] {
+        assert_eq!(
+            confirm_feature(&f, &tab, name)["error"],
+            "Pick another name."
+        );
+    }
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), Some(other));
+    assert_eq!(creation::pending_of(&f.ctx, "alpha"), None);
+}
+
+#[test]
+fn test_confirm_reserves_before_bridge_accepts_message() {
+    let (f, tab, s) = hosted_kickoff("ada");
+    let ctx = Arc::downgrade(&f.ctx);
+    let (seen, received) = mpsc::channel();
+    f.bridge.subscribe_chat(Box::new(move |delta| {
+        if let ChatDelta::Queue { queue } = delta {
+            if queue
+                .iter()
+                .any(|message| message.first_line.contains("confirmed the feature"))
+            {
+                let person = ctx
+                    .upgrade()
+                    .and_then(|ctx| creation::pending_of(&ctx, "fresh"));
+                let _ = seen.send(person);
+            }
+        }
+    }));
+    assert_eq!(confirm_feature(&f, &tab, "fresh"), ok_result());
+    assert_eq!(
+        received.recv_timeout(Duration::from_secs(5)).unwrap(),
+        Some(PersonId("ada".into())),
+    );
+    creation::drop_kickoff(&f.ctx, &s.id).unwrap();
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
+}
+
+#[test]
+fn test_confirm_rolls_back_after_bridge_send_fails() {
+    let (f, tab, s) = hosted_kickoff("ada");
+    let path = s.dir.path().join("pending.json");
+    std::fs::create_dir(&path).unwrap();
+    let result = confirm_feature(&f, &tab, "fresh");
+    assert!(
+        result["error"]
+            .as_str()
+            .unwrap()
+            .contains("message could not be saved"),
+        "{result}"
+    );
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
+    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+        panic!("missing kickoff scope");
+    };
+    assert_eq!(kickoff.grant, None);
+}
+
+#[test]
+fn test_discard_releases_confirmed_kickoff_without_document() {
+    let (f, tab, s) = hosted_kickoff("ada");
+    assert_eq!(confirm_feature(&f, &tab, "fresh"), ok_result());
+    f.bridge
+        .end(&s.id, EndMode::Teardown, EndCause::Caller)
+        .unwrap();
+    wait_until("the kickoff to end", || !f.ended(&s.id).is_empty());
+    assert_eq!(
+        creation::pending_of(&f.ctx, "fresh"),
+        Some(PersonId("ada".into()))
+    );
+    let discard = ChatCommand::DiscardKickoff {
+        client_id: Some("c1".into()),
+        session: s.id,
+        delete_files: false,
+    };
+    assert_eq!(f.command(&tab, discard), ok_result());
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
+}
+
+#[test]
+fn test_continue_reserves_again_after_set_aside() {
+    let (f, tab, s) = hosted_kickoff("ada");
+    assert_eq!(confirm_feature(&f, &tab, "fresh"), ok_result());
+    let set_aside = ChatCommand::SetAsideKickoff {
+        client_id: Some("c1".into()),
+        session: s.id.clone(),
+        now: true,
+    };
+    assert_eq!(f.command(&tab, set_aside), ok_result());
+    wait_until("the kickoff to end", || !f.ended(&s.id).is_empty());
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
+
+    let resume = ChatCommand::ContinueKickoff {
+        client_id: Some("c1".into()),
+        session: s.id.clone(),
+    };
+    assert_eq!(f.command(&tab, resume), ok_result());
+    let id = f.bridge.chat_session_id().unwrap();
+    assert_ne!(id, s.id);
+    let resumed = f.launched(&id);
+    let SessionScope::Kickoff(kickoff) = scope::load(&resumed.dir).unwrap() else {
+        panic!("missing kickoff scope");
+    };
+    assert_eq!(kickoff.grant.unwrap().name, "fresh");
+    creation::drop_kickoff(&f.ctx, &s.id).unwrap();
+    assert_eq!(
+        creation::pending_of(&f.ctx, "fresh"),
+        Some(PersonId("ada".into()))
+    );
+    creation::drop_kickoff(&f.ctx, &id).unwrap();
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
 }
 
 impl Drop for Fixture {

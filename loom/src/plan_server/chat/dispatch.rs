@@ -12,7 +12,8 @@ use super::release::give_back;
 use super::{draft_cmd, draft_continue, fetch_cmd, kickoff_cmd, ChatState};
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::ids::ConnCtx;
+use crate::plan_server::hosted::identity::Person;
+use crate::plan_server::ids::{ConnCtx, PublicId};
 use crate::plan_server::wire::chat::{ChatCommand, ChatFrame, CommandResult};
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_session::attachments::AttachmentInput;
@@ -41,6 +42,8 @@ pub(super) struct ChatOwner {
     plan: Option<String>,
     /// The grant a continued kickoff holds from its first turn, for a draft whose document exists.
     pub(super) resume: Option<KickoffGrant>,
+    /// Reserve this resumed feature in guidance, once the new session id is known.
+    pub(super) reserve_feature: bool,
 }
 
 impl ChatOwner {
@@ -55,7 +58,17 @@ impl ChatOwner {
 
 /// Handle one chat command from `conn`.
 pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) {
-    let client_id = match &cmd {
+    let id = client_id(&cmd);
+    let outcome = run(ctx, conn, cmd);
+    answer(ctx, conn, id, outcome);
+}
+
+pub(crate) fn refuse(ctx: &PlanContext, conn: &ConnCtx, cmd: &ChatCommand, error: String) {
+    answer(ctx, conn, client_id(cmd), Err(error));
+}
+
+fn client_id(cmd: &ChatCommand) -> Option<String> {
+    match cmd {
         ChatCommand::Start { client_id, .. }
         | ChatCommand::Send { client_id, .. }
         | ChatCommand::ConfirmKickoff { client_id, .. }
@@ -69,9 +82,7 @@ pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) {
         | ChatCommand::AskFetchesAgain { client_id }
         | ChatCommand::Interrupt { client_id }
         | ChatCommand::End { client_id } => client_id.clone(),
-    };
-    let outcome = run(ctx, conn, cmd);
-    answer(ctx, conn, client_id, outcome);
+    }
 }
 
 fn run(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) -> Outcome {
@@ -250,7 +261,7 @@ fn retained_owner(ctx: &PlanContext, bridge: &Bridge) -> ChatOwner {
     ChatOwner {
         feature: feature.filter(|name| validate_feature(&project, Some(name)).is_ok()),
         plan: plan.filter(|name| validate_plan(&project, None, Some(name)).is_ok()),
-        resume: None,
+        ..ChatOwner::default()
     }
 }
 
@@ -267,6 +278,7 @@ pub(super) fn launch(
         feature,
         plan,
         resume,
+        reserve_feature,
     }: ChatOwner,
 ) -> Result<String, String> {
     let Some(provider) = state.guidance.get() else {
@@ -277,32 +289,58 @@ pub(super) fn launch(
     let extra_env = super::team::extra_env(offer.as_deref(), feature.as_deref())?;
     let first_message = message.map(|message| message.formatted);
     let (guide_ctx, guide_offer) = (Arc::clone(ctx), offer.clone());
-    let (starter, state) = (conn.public_id.clone(), Arc::clone(state));
+    let (state, browser) = (Arc::clone(state), conn.public_id.clone());
+    let person = conn.person.clone();
     let (session_feature, session_plan) = (feature.clone(), plan.clone());
     let guidance = Box::new(move |dir: &SessionDir| -> anyhow::Result<LaunchGuidance> {
         let (offer, first) = (guide_offer.as_deref(), first_message.as_deref());
         validate_plan(&guide_ctx.project(), feature.as_deref(), plan.as_deref())?;
         let guidance = provider.authoring(&guide_ctx, dir, offer, first, feature.as_deref())?;
         super::team::prepare_scope(&guide_ctx, dir, offer, feature.as_deref(), resume.as_ref())?;
-        // Recorded before the bridge can launch (and fail) the session, so its `Ended`
-        // always finds the starter; the directory is named after the session id.
-        if let Some(id) = dir.path().file_name() {
-            state.started(id.to_string_lossy().into_owned(), starter);
+        if let Some(grant) = resume.as_ref().filter(|_| reserve_feature) {
+            reserve_continued_feature(&guide_ctx, dir, person.as_deref(), grant)?;
         }
+        record_start(&state, dir, browser, person.as_deref());
         Ok(guidance)
     });
-    let request = StartRequest {
-        kind: SessionKind::Authoring,
-        guidance,
-        opening_origin,
-        offer,
-        feature: session_feature,
-        plan: session_plan,
-        extra_env,
-    };
     bridge
-        .start_session(request)
+        .start_session(StartRequest {
+            kind: SessionKind::Authoring,
+            guidance,
+            opening_origin,
+            offer,
+            feature: session_feature,
+            plan: session_plan,
+            extra_env,
+        })
         .map_err(|error| error.to_string())
+}
+
+fn reserve_continued_feature(
+    ctx: &PlanContext,
+    dir: &SessionDir,
+    person: Option<&Person>,
+    grant: &KickoffGrant,
+) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let id = dir
+        .path()
+        .file_name()
+        .and_then(|id| id.to_str())
+        .context("missing kickoff id")?;
+    let person = person.context("missing kickoff creator")?;
+    kickoff_cmd::reserve_creation(ctx, person, &grant.name, id).map_err(anyhow::Error::msg)
+}
+
+/// Record both identities before launch so even a failed session has a known starter.
+fn record_start(state: &ChatState, dir: &SessionDir, browser: PublicId, person: Option<&Person>) {
+    if let Some(id) = dir.path().file_name() {
+        let id = id.to_string_lossy();
+        if let Some(person) = person {
+            state.started_by(&id, person.id.clone());
+        }
+        state.started(id.into_owned(), browser);
+    }
 }
 
 /// A holder-only command on the running chat; `not_running` replaces the bridge's

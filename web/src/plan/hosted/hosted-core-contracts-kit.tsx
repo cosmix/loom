@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -14,7 +14,13 @@ import { authoringViewSchema, serverInfoSchema, type ServerInfo } from "@/plan/a
 import { connectPlanSocket } from "@/plan/api/socket";
 import { demoChecklist } from "@/plan/header/shell-contracts-kit";
 import { PlanShell } from "@/plan/shell";
-import { authoringAtom, checklistAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import {
+  authoringAtom,
+  checklistAtom,
+  planSocketAtom,
+  serverInfoAtom,
+  youAtom,
+} from "@/plan/state/atoms";
 import { FakeWebSocket } from "@/test/fake-web-socket";
 
 export { desktopMedia, renderAt } from "@/plan/header/shell-contracts-kit";
@@ -51,6 +57,15 @@ export function soloInfo(patch: Record<string, unknown> = {}): ServerInfo {
 
 /** A hosted planner behind a sign-in provider; its read-only list is the Claude entry. */
 export function hostedInfo(patch: Record<string, unknown> = {}): ServerInfo {
+  const {
+    hosted = {
+      open: false,
+      sign_out_url: "https://login.example.test/sign-out",
+      may_create: true,
+      needs_nickname: false,
+    },
+    ...server
+  } = patch;
   return {
     project: "example",
     project_key: "example-1234",
@@ -59,14 +74,12 @@ export function hostedInfo(patch: Record<string, unknown> = {}): ServerInfo {
     read_only: [CLAUDE_UNAVAILABLE],
     stopping: false,
     summaries_auto: true,
-    hosted: {
-      open: false,
-      sign_out_url: "https://login.example.test/sign-out",
-      may_create: true,
-      needs_nickname: false,
-    },
+    hosted:
+      typeof hosted === "object" && hosted !== null
+        ? { email_identifies: true, ...hosted }
+        : hosted,
     you: HOSTED_YOU,
-    ...patch,
+    ...server,
   } as unknown as ServerInfo;
 }
 
@@ -170,6 +183,7 @@ export async function connectFakeSocket(store: Store): Promise<FakeWebSocket> {
   const handle = connectPlanSocket(store, {
     WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
   });
+  act(() => store.set(planSocketAtom, handle));
   handles.push(handle);
   await vi.waitFor(() => {
     if (FakeWebSocket.last === undefined) {

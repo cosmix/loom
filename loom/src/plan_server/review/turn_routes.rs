@@ -4,9 +4,11 @@ use std::path::Path;
 
 use super::restore::{restore_file, save_path_of, PinnedFile, RestoreResult, SaveResult};
 use super::sections;
+use crate::plan_server::files::diff::{check_turn_visibility, unknown_turn};
 use crate::plan_server::files::doc::{respond, text_store};
 use crate::plan_server::files::save::{save_document, SaveOutcome, SaveRefusal, SaveRequest};
 use crate::plan_server::files::texts::{TextStore, TurnId};
+use crate::plan_server::hosted::access::{denied_response, Action, Target};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::review::{
     RestoreFile, RestoreFileResult, RestoreRequest, RestoreResponse, TurnSectionsFile,
@@ -28,6 +30,11 @@ fn restore_files(
     if !known_turn(&store, &key, &body, bridge.as_deref()) {
         return Err(unknown_turn());
     }
+    if let Some(person) = req.person.as_deref() {
+        let changed = store.ended_changes(&key).unwrap_or_default();
+        check_turn_visibility(req.ctx, person, &body.session, &changed)?;
+        check_restore_paths(req, &body.paths)?;
+    }
     let files = body
         .paths
         .iter()
@@ -41,6 +48,24 @@ fn restore_files(
         })
         .collect();
     Ok(RestoreResponse { files })
+}
+
+fn check_restore_paths(req: &ApiRequest<'_>, paths: &[String]) -> Result<(), ApiResponse> {
+    let Some(person) = req.person.as_deref() else {
+        return Ok(());
+    };
+    let access = req.ctx.access();
+    for path in paths.iter().filter(|path| save_path_of(path).is_some()) {
+        access
+            .require(
+                person,
+                &Target::of_doc(Path::new(path)),
+                Action::RestoreVersion,
+                false,
+            )
+            .map_err(|denied| denied_response(&denied))?;
+    }
+    Ok(())
 }
 
 fn restore_path(
@@ -178,11 +203,10 @@ fn turn_sections_response(req: &ApiRequest<'_>) -> Result<TurnSectionsResponse, 
     let key = turn_key(session, turn)?;
     let store = text_store(req.ctx)?;
     // An unfinished turn has no end texts; it must never be ended by this GET.
-    if !store.turn_ended(&key) {
-        return Err(unknown_turn());
+    let changed = store.ended_changes(&key).ok_or_else(unknown_turn)?;
+    if let Some(person) = req.person.as_deref() {
+        check_turn_visibility(req.ctx, person, session, &changed)?;
     }
-    // For an ended turn end_turn returns its retained changes without reading disk.
-    let changed = store.end_turn(&key, req.ctx.root(), &req.ctx.project());
     let files = changed
         .into_iter()
         .filter_map(|change| {
@@ -222,6 +246,72 @@ fn turn_key(session: &str, turn: &str) -> Result<TurnId, ApiResponse> {
     Ok(TurnId(format!("{session}/{turn}")))
 }
 
-fn unknown_turn() -> ApiResponse {
-    ApiResponse::error(404, "not_found", "the turn is unknown or has not ended")
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use serde_json::json;
+
+    use crate::plan_server::hosted::config::HostedConfig;
+    use crate::plan_server::tests::support::{
+        json_body, post_as, project, serve_hosted, skip, status,
+    };
+
+    use super::super::git_tests::put;
+    use super::TurnId;
+
+    #[test]
+    fn test_hosted_restore_requires_permission_on_every_path() {
+        if skip("test_hosted_restore_requires_permission_on_every_path") {
+            return;
+        }
+        let project = project();
+        let root = project.path();
+        let feature = "doc/product/alpha/index.md";
+        let project_wide = "doc/product/index.md";
+        put(root, feature, "# Alpha before\n");
+        let runtime = tempfile::tempdir().unwrap();
+        let mut config = HostedConfig::for_tests(root.to_path_buf());
+        config.runtime_dir = Some(runtime.path().to_path_buf());
+        config.superowners = vec!["ada".to_owned()];
+        let server = serve_hosted(config);
+
+        let store = server.ctx.services().text_store().unwrap();
+        let key = TurnId("session/turn".to_owned());
+        store.begin_turn(&key);
+        put(root, feature, "# Alpha after\n");
+        put(root, project_wide, "# Project after\n");
+        let changed = store.end_turn(&key, root, &server.ctx.project());
+        assert_eq!(changed.len(), 2);
+
+        let restore = |person: &str, paths: &[&str]| {
+            let body = json!({
+                "session": "session", "turn": "turn", "paths": paths, "force": true,
+            });
+            post_as(
+                &server,
+                person,
+                "/api/restore",
+                "application/json",
+                &body.to_string(),
+            )
+        };
+        let viewer = restore("carol", &[feature]);
+        assert_eq!(status(&viewer), 403, "{viewer}");
+        assert_eq!(json_body(&viewer)["error"], "forbidden_role");
+        let mixed = restore("ada", &[feature, project_wide]);
+        assert_eq!(status(&mixed), 403, "{mixed}");
+        assert_eq!(json_body(&mixed)["error"], "read_only_document");
+        assert_eq!(read(root, feature), "# Alpha after\n");
+
+        let allowed = restore("ada", &[feature]);
+        assert_eq!(status(&allowed), 200, "{allowed}");
+        assert_eq!(json_body(&allowed)["files"][0]["result"], "restored");
+        assert_eq!(read(root, feature), "# Alpha before\n");
+        server.stop().unwrap();
+    }
+
+    fn read(root: &std::path::Path, path: &str) -> String {
+        fs::read_to_string(root.join(path)).unwrap()
+    }
 }

@@ -5,9 +5,12 @@
 use std::path::Path;
 
 use super::doc::{checked_path, discovered, respond, text_store, MAX_EDIT_BYTES};
-use super::texts::{PinnedText, TurnId};
+use super::texts::{PinnedText, TurnChange, TurnId};
 use crate::git::runner::run_git;
+use crate::plan_server::chat::session_access;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::access::Action;
+use crate::plan_server::hosted::identity::Person;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::files::DiffTexts;
 
@@ -18,11 +21,14 @@ pub fn head_diff(req: &ApiRequest<'_>) -> ApiResponse {
 
 /// What a turn changed in one file: its text when the turn began against its text at the end.
 pub fn turn_diff(req: &ApiRequest<'_>) -> ApiResponse {
-    respond(turn_texts(
-        req.ctx,
-        req.query.get("turn"),
-        req.query.get("path"),
-    ))
+    let turn = req.query.get("turn");
+    let path = req.query.get("path");
+    let diff = if req.ctx.is_hosted() {
+        turn_texts_for(req.ctx, turn, path, req.person.as_deref())
+    } else {
+        turn_texts(req.ctx, turn, path)
+    };
+    respond(diff)
 }
 
 /// The texts of the uncommitted diff of `raw` (relative to `doc/`). The path passes the syntax
@@ -146,6 +152,18 @@ pub(crate) fn turn_texts(
     turn: Option<&str>,
     raw: Option<&str>,
 ) -> Result<DiffTexts, ApiResponse> {
+    turn_texts_for(ctx, turn, raw, None)
+}
+
+pub(crate) fn turn_texts_for(
+    ctx: &PlanContext,
+    turn: Option<&str>,
+    raw: Option<&str>,
+    person: Option<&Person>,
+) -> Result<DiffTexts, ApiResponse> {
+    if ctx.is_hosted() && person.is_none() {
+        return Err(unknown_turn());
+    }
     let turn = match turn {
         Some(turn) if !turn.is_empty() => TurnId(turn.to_owned()),
         _ => {
@@ -158,8 +176,12 @@ pub(crate) fn turn_texts(
     };
     let rel = checked_path(raw)?;
     let store = text_store(ctx)?;
-    // Without an end every pinned file would read as deleted.
-    if !store.turn_ended(&turn) {
+    if let Some(person) = person {
+        let changed = store.ended_changes(&turn).ok_or_else(unknown_turn)?;
+        let (session, _) = turn.0.split_once('/').ok_or_else(unknown_turn)?;
+        check_turn_visibility(ctx, person, session, &changed)?;
+    } else if !store.turn_ended(&turn) {
+        // Without an end every pinned file would read as deleted.
         let message = format!("turn {} is unknown or has not ended", turn.0);
         return Err(ApiResponse::error(404, "not_found", &message));
     }
@@ -174,6 +196,29 @@ pub(crate) fn turn_texts(
         before: bounded(before, "the version before the turn", &rel)?,
         after: bounded(after, "the version after the turn", &rel)?,
     })
+}
+
+pub(in crate::plan_server) fn check_turn_visibility(
+    ctx: &PlanContext,
+    person: &Person,
+    session: &str,
+    changed: &[TurnChange],
+) -> Result<(), ApiResponse> {
+    let visible = ctx.access().visible(person);
+    if changed.iter().any(|change| !visible.doc(&change.path)) {
+        return Err(unknown_turn());
+    }
+    let Some(session) = session_access(ctx, Some(session)) else {
+        // Use the retained paths when there is no session metadata.
+        return Ok(());
+    };
+    session
+        .require(ctx, person, Action::JoinChat, false)
+        .map_err(|_| unknown_turn())
+}
+
+pub(in crate::plan_server) fn unknown_turn() -> ApiResponse {
+    ApiResponse::error(404, "not_found", "the turn is unknown or has not ended")
 }
 
 fn hash_of(text: &Option<PinnedText>) -> Option<&str> {

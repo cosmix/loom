@@ -8,7 +8,7 @@ import type { HolderView } from "@/plan/api/schema";
 import { registerSelectionSecondary, type AttachmentDraft } from "@/plan/attachments";
 import { suggest, toAttachmentInput } from "@/plan/chat/commands";
 import { Untrusted } from "@/plan/chat/visible-controls";
-import { authoringAtom, canAuthorAtom, planSocketAtom } from "@/plan/state/atoms";
+import { authoringAtom, canAuthorAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { BusyText } from "@/plan/ui/busy-text";
 import type { Store } from "@/state/store";
 
@@ -166,9 +166,11 @@ function SendDialog({
 }) {
   const holder = useAtomValue(authoringAtom)?.holder;
   const canAuthor = useAtomValue(canAuthorAtom);
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
   const [passage] = useState(() => passageOf(draft));
   const sender = useSender(passage);
   const changed = holder?.public_id !== target.public_id || canAuthor;
+  if (hosted) return null;
   return (
     <Dialog
       open
@@ -219,7 +221,8 @@ function useSendButton(
   const store = useStore();
   const canAuthor = useAtomValue(canAuthorAtom);
   const holder = useAtomValue(authoringAtom)?.holder;
-  if (canAuthor || !holder) return null;
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
+  if (hosted || canAuthor || !holder) return null;
   return (
     <Button type="button" size="sm" variant="ghost" onClick={() => open(store, draft, holder)}>
       Send to author

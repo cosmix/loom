@@ -7,12 +7,13 @@ use std::sync::Arc;
 use super::dispatch::{bridge, launch, take_authoring, ChatOwner, Outcome};
 use super::draft_cmd::{known_draft, writable, SIZE_MISMATCH};
 use super::drafts::{self, Draft, Seed};
-use super::kickoff_cmd::record_owner;
+use super::kickoff_cmd::{check_creation, confirmation, drop_reservation, record_owner};
 use super::lock;
 use super::message::checked;
 use super::release::give_back;
 use super::ChatState;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::membership::creation::CANNOT_CREATE;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::kickoff::KickoffView;
 use crate::plan_server::wire::message::PlanMessage;
@@ -51,16 +52,20 @@ fn continue_draft(
         KickoffSize::Feature => "kickoff",
         KickoffSize::Plan => "kickoff-small",
     };
-    let resumed = resumed(ctx.root(), draft)?;
-    let grant = resumed.as_ref().map(|resumed| resumed.grant.clone());
-    let target = grant.as_ref().and(draft.target.as_deref());
-    // The opening says the document exists only when it does: a bundle alone resumes the grant
-    // (so the bundle can be written) without that claim.
-    let said = target.filter(|_| resumed.as_ref().is_some_and(|resumed| resumed.document));
-    let text = continuation(draft, said, &unavailable, reserved);
+    let (resumed, needs_creation) = check_resume(ctx, conn, draft)?;
+    let grant = resumed.as_ref().map(|r| &r.grant);
+    let target = grant.and(draft.target.as_deref());
+    let text = opening(
+        draft,
+        resumed.as_ref(),
+        needs_creation,
+        &unavailable,
+        reserved,
+    );
     let message = checked(ctx, &text, inputs.clone())?;
     let mut owner = ChatOwner::default();
-    owner.resume.clone_from(&grant);
+    owner.resume = grant.cloned();
+    owner.reserve_feature = needs_creation;
     let offer = Some(offer.into());
     let id = launch(ctx, conn, bridge, state, offer, Some(message), owner)?;
     let seed = Seed {
@@ -70,19 +75,57 @@ fn continue_draft(
         size: draft.size,
         target: target.map(str::to_owned),
     };
-    if let Err(error) = drafts::create(ctx, state, &id, seed) {
-        // A running session with no draft is lost at the next restart: end it and refuse.
-        if let Err(end) = bridge.end(&id, EndMode::Teardown, EndCause::Caller) {
-            tracing::warn!(session = %id, %end, "the continuation could not be ended");
-        }
-        return Err(error);
-    }
-    if let (Some(grant), Some(_)) = (&grant, target) {
+    save_or_end(
+        ctx,
+        bridge,
+        state,
+        &id,
+        seed,
+        needs_creation && grant.is_some(),
+    )?;
+    if let Some(grant) = grant {
         record_owner(bridge, &id, grant.size, &grant.name);
     }
     announce_seeded(ctx, state, &id, draft, target);
     drafts::remove(ctx, state, &draft.session);
     Ok(id)
+}
+
+fn check_resume(
+    ctx: &PlanContext,
+    conn: &ConnCtx,
+    draft: &Draft,
+) -> Result<(Option<Resumed>, bool), String> {
+    let hosted_feature = ctx.is_hosted() && draft.size == KickoffSize::Feature;
+    let resumed = resumed(ctx.root(), draft, hosted_feature)?;
+    let needs_creation = hosted_feature && !resumed.as_ref().is_some_and(|r| r.document);
+    if needs_creation {
+        let person = conn.person.as_deref().ok_or(CANNOT_CREATE)?;
+        let name = resumed.as_ref().map(|r| r.grant.name.as_str());
+        check_creation(ctx, person, name)?;
+    }
+    Ok((resumed, needs_creation))
+}
+
+fn save_or_end(
+    ctx: &PlanContext,
+    bridge: &Bridge,
+    state: &ChatState,
+    id: &str,
+    seed: Seed,
+    reserved: bool,
+) -> Result<(), String> {
+    if let Err(error) = drafts::create(ctx, state, id, seed) {
+        if reserved {
+            drop_reservation(ctx, id);
+        }
+        // A running session with no draft is lost at the next restart.
+        if let Err(end) = bridge.end(id, EndMode::Teardown, EndCause::Caller) {
+            tracing::warn!(session = %id, %end, "the continuation could not be ended");
+        }
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// What a continuation takes over from a draft that wrote something.
@@ -92,21 +135,21 @@ struct Resumed {
     document: bool,
 }
 
-/// The grant the continuation holds from its first turn: only for a draft whose confirmed
-/// document (or its bundle) exists, so the agent can finish it. A draft with nothing written
-/// continues as a fresh kickoff of the same size. A target of another size than the draft's
-/// (a hand-edited draft file) is refused: the grant would not be the size the draft started with.
-fn resumed(root: &Path, draft: &Draft) -> Result<Option<Resumed>, String> {
+/// Resume a grant when it has files to finish, or when a hosted feature still needs its vision.
+/// A target of another size than the draft's cannot carry a grant.
+fn resumed(root: &Path, draft: &Draft, hosted_feature: bool) -> Result<Option<Resumed>, String> {
     let Some(target) = draft.target.as_deref() else {
         return Ok(None);
     };
-    let Ok(written) = drafts::written(root, target) else {
-        return Ok(None);
+    let written = match drafts::written(root, target) {
+        Ok(written) => written,
+        Err(error) if hosted_feature => return Err(error),
+        Err(_) => return Ok(None),
     };
     if written.grant.size != draft.size {
         return Err(SIZE_MISMATCH.to_owned());
     }
-    if written.paths.is_empty() {
+    if written.paths.is_empty() && !hosted_feature {
         return Ok(None);
     }
     let document = written.paths.iter().any(|path| path == target);
@@ -114,6 +157,25 @@ fn resumed(root: &Path, draft: &Draft) -> Result<Option<Resumed>, String> {
         grant: written.grant,
         document,
     }))
+}
+
+fn opening(
+    draft: &Draft,
+    resumed: Option<&Resumed>,
+    needs_creation: bool,
+    unavailable: &[String],
+    reserved: usize,
+) -> String {
+    let existing = draft
+        .target
+        .as_deref()
+        .filter(|_| resumed.is_some_and(|r| r.document));
+    if let Some(resumed) = resumed.filter(|_| needs_creation) {
+        let confirm = confirmation(resumed.grant.size, &resumed.grant.name);
+        let context = continuation(draft, None, unavailable, reserved + confirm.len() + 2);
+        return format!("{confirm}\n\n{context}");
+    }
+    continuation(draft, existing, unavailable, reserved)
 }
 
 /// Seed the tracker with the draft's shape so Taking shape starts filled, and tell the browsers.

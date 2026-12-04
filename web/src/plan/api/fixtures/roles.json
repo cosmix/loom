@@ -1,0 +1,27 @@
+{
+  "owners": [{ "person": { "id": "ada", "display_name": "Ada" } }],
+  "grants": [{ "person": { "id": "bo", "display_name": "Bo" }, "role": "editor" }],
+  "groups": [{ "group": "design", "role": "commenter" }],
+  "pending": [{ "invitee": "cy@example.test", "role": "editor" }],
+  "log": [
+    {
+      "actor": { "id": "ada", "display_name": "Ada" },
+      "subject_kind": "person",
+      "subject": "bo",
+      "subject_person": { "id": "bo", "display_name": "Bo" },
+      "kind": "granted",
+      "role": "editor",
+      "at": "2026-12-04T08:00:00Z"
+    },
+    {
+      "actor": { "id": "ada", "display_name": "Ada" },
+      "subject_kind": "group",
+      "subject": "design",
+      "kind": "role_changed",
+      "role": "commenter",
+      "at": "2026-12-04T07:00:00Z"
+    }
+  ],
+  "may_manage": true,
+  "groups_known": true
+}

@@ -1,18 +1,24 @@
-import { useSetAtom } from "jotai/react";
-import { useEffect } from "react";
+import { useAtomValue, useSetAtom } from "jotai/react";
+import { useLayoutEffect } from "react";
 import { Link, Navigate, Outlet } from "react-router";
 
 import { landingPath } from "@/plan/feature/landing";
 import { Spine } from "@/plan/feature/spine";
 import { useFeature } from "@/plan/feature/use-feature";
-import { activeFeatureAtom } from "@/plan/state/atoms";
+import { roleFeatureAtom } from "@/plan/members/role-atoms";
+import { activeFeatureAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { LoadState } from "@/plan/ui/load-state";
 
 import "./feature.css";
 
 function UnknownFeature({ name }: { name: string }) {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
   return (
-    <LoadState state="not_found" title="No such feature" message={name}>
+    <LoadState
+      state="not_found"
+      title={hosted ? "No feature here." : "No such feature"}
+      message={hosted ? undefined : name}
+    >
       <Link to="/" className="underline">
         Back to home
       </Link>
@@ -35,11 +41,14 @@ export function FeatureLanding() {
 export function FeatureLayout() {
   const { name, checklist, loaded } = useFeature();
   const setActiveFeature = useSetAtom(activeFeatureAtom);
+  const setRoleFeature = useSetAtom(roleFeatureAtom);
   const slug = checklist?.feature;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setRoleFeature(slug ?? name);
     if (slug !== undefined) setActiveFeature(slug);
-  }, [slug, setActiveFeature]);
+    return () => setRoleFeature(null);
+  }, [name, slug, setActiveFeature, setRoleFeature]);
 
   if (loaded && !checklist) return <UnknownFeature name={name} />;
   return (

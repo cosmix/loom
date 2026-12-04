@@ -9,7 +9,8 @@ use sha2::{Digest, Sha256};
 pub use super::{FeatureTable, SchemaPart};
 
 pub fn all_parts() -> Vec<SchemaPart> {
-    vec![super::people::SCHEMA]
+    use crate::plan_server::hosted::membership::{level_store, store};
+    vec![super::people::SCHEMA, store::SCHEMA, level_store::SCHEMA]
 }
 
 fn hash(part: &SchemaPart) -> String {

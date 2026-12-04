@@ -2,7 +2,8 @@
 
 use serde::Serialize;
 
-use super::hosted::access::RouteAccess;
+use super::hosted::access::{FeatureRole, RouteAccess};
+use super::hosted::membership::feature_flags;
 use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use super::wire::checklist::{ChecklistView, OfferView, ProjectChecklistView, StandalonePlanView};
@@ -22,6 +23,7 @@ pub fn routes() -> Vec<RouteSpec> {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize), serde(deny_unknown_fields))]
 struct FeaturesView {
     features: Vec<FeatureView>,
     standalone: Vec<StandalonePlanView>,
@@ -29,11 +31,14 @@ struct FeaturesView {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize), serde(deny_unknown_fields))]
 struct FeatureView {
     name: String,
     has_vision: bool,
     has_metaplan: bool,
     checklist: ChecklistView,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    role: Option<FeatureRole>,
 }
 
 impl FeaturesView {
@@ -48,6 +53,7 @@ impl FeaturesView {
                     .is_some_and(|feature| !feature.metaplans.is_empty()),
                 name: checklist.feature.clone(),
                 checklist,
+                role: None,
             })
             .collect();
         Self {
@@ -59,19 +65,26 @@ impl FeaturesView {
 }
 
 fn features(req: &ApiRequest<'_>) -> ApiResponse {
-    let project = req.ctx.project();
-    ApiResponse::json(
-        200,
-        &FeaturesView::new(&project, req.ctx.checklist_of(&project)),
-    )
+    let mut view = {
+        let project = req.ctx.project();
+        FeaturesView::new(&project, req.ctx.checklist_of(&project))
+    };
+    if let Some(person) = req.person.as_deref() {
+        for feature in &mut view.features {
+            feature.role = Some(feature_flags(req.ctx, person, &feature.name).role);
+        }
+    }
+    ApiResponse::json(200, &view)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan_server::hosted::config::HostedConfig;
     use crate::plan_server::start_with_routes;
     use crate::plan_server::tests::support::{
-        body, bootstrap, get, json_body, options, project, request, send, skip, status,
+        body, bootstrap, get, get_as, json_body, options, project, request, send, serve_hosted,
+        skip, status,
     };
     use crate::plan_server::wire::checklist::CurrentView;
     use serde_json::json;
@@ -122,6 +135,7 @@ mod tests {
         assert_eq!(features[0]["has_vision"], true);
         assert_eq!(features[0]["has_metaplan"], false);
         assert_eq!(features[0]["checklist"]["feature"], "alpha");
+        assert!(features[0].get("role").is_none());
         assert_eq!(
             features[0]["checklist"]["steps"].as_array().unwrap().len(),
             6
@@ -131,6 +145,33 @@ mod tests {
         assert_eq!(features[1]["has_metaplan"], true);
         assert_eq!(features[1]["checklist"]["feature"], "zeta");
         assert_standalone_and_moves(&value);
+        server.stop().unwrap();
+    }
+
+    #[test]
+    fn test_features_match_hosted_fixture_shape_for_viewer() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../web/src/plan/api/fixtures/features-hosted.json"
+        ))
+        .unwrap();
+        let fixture_view: FeaturesView = serde_json::from_value(fixture.clone()).unwrap();
+        assert!(fixture_view.features.first().unwrap().role.is_some());
+        assert_eq!(serde_json::to_value(fixture_view).unwrap(), fixture);
+        if skip("test_features_match_hosted_fixture_shape_for_viewer") {
+            return;
+        }
+        let project = project();
+        put(project.path(), "doc/product/alpha/index.md", "# Alpha\n");
+        let runtime = tempfile::tempdir().unwrap();
+        let mut config = HostedConfig::for_tests(project.path().to_path_buf());
+        config.runtime_dir = Some(runtime.path().to_path_buf());
+        config.superowners = vec!["ada".to_owned()];
+        let server = serve_hosted(config);
+        let response = get_as(&server, "carol", "/api/features");
+        assert_eq!(status(&response), 200);
+        let view: FeaturesView = serde_json::from_value(json_body(&response)).unwrap();
+        assert_eq!(view.features.len(), 1);
+        assert_eq!(view.features[0].role, Some(FeatureRole::Viewer));
         server.stop().unwrap();
     }
 

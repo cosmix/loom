@@ -230,6 +230,23 @@ function createHarness(planner, proxy, repo, configPath, settings) {
     sentinel,
     cookieFor,
     fetchAs: (personId, path, init) => fetchAs(h.origin, personId, path, init),
+    async grant(feature, personId, role) {
+      const superowner = settings.superowners
+        ?.split(",")
+        .map((entry) => entry.trim())
+        .find(Boolean);
+      if (!superowner) throw new Error("grant requires config.superowners");
+      const response = await h.fetchAs(superowner, "/api/roles/set", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ feature, who: personId, role }),
+      });
+      if (response.status !== 200) {
+        throw new Error(
+          `Grant ${role} on ${feature} to ${personId} failed (${response.status}): ${await response.text()}`,
+        );
+      }
+    },
     async as(personId, profile) {
       if (stopping) throw new Error("Hosted run is stopped");
       browser ??= launchBrowser(planner.env);

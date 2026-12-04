@@ -1,0 +1,28 @@
+{
+  "features": [
+    {
+      "name": "alpha",
+      "has_vision": true,
+      "has_metaplan": false,
+      "checklist": {
+        "feature": "alpha",
+        "pitch": null,
+        "has_product": true,
+        "sections": [],
+        "metaplans": [],
+        "plan_rows": [],
+        "plans": { "listed": 0, "total": 0, "written": 0, "running": 0, "done": 0 },
+        "untested": 0,
+        "current": { "kind": "step", "number": 2 },
+        "steps": [],
+        "primary": null,
+        "secondary": [],
+        "items": [],
+        "candidates": []
+      },
+      "role": "viewer"
+    }
+  ],
+  "standalone": [],
+  "moves": []
+}

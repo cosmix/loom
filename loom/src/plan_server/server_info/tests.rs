@@ -132,6 +132,8 @@ fn test_server_and_me_report_provider_identity() {
             "sign_out_url": sign_out_url,
             "may_create": true,
             "needs_nickname": false,
+            "level": "superowner",
+            "email_identifies": true,
         })
     );
     assert_eq!(info["you"]["person"]["id"], "ada");
