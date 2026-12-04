@@ -44,7 +44,7 @@
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
 | [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 182 |
-| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 151 |
+| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 152 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
 | [planning-session-bridge](architecture/planning-session-bridge.md) |  | 366 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 182 |
@@ -230,7 +230,7 @@
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 234 |
 | [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 232 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Open review suggestions and findings left out of the remediation plan | 111 |
-| [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 229 |
+| [runtime-and-session-safety](concerns/runtime-and-session-safety.md) |  | 228 |
 | [sandbox-and-confinement-gaps](concerns/sandbox-and-confinement-gaps.md) |  | 399 |
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 94 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 287 |
