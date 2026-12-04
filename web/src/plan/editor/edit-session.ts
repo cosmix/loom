@@ -9,6 +9,11 @@ import { canAuthorAtom } from "@/plan/state/atoms";
 import { useEditFlow, type EditFlow } from "./edit-flow";
 import { useLeaveGuard } from "./leave-guard";
 
+export function useHostedDone(path: string): () => void {
+  const navigate = useNavigate();
+  return () => void navigate(toAddress(path));
+}
+
 function useLeaving(doc: DocView, flow: EditFlow, dirty: boolean) {
   const navigate = useNavigate();
   const { state } = flow;

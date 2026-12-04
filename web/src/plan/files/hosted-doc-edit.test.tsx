@@ -1,21 +1,34 @@
+import { EditorView } from "@codemirror/view";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai/react";
+import * as decoding from "lib0/decoding";
+import * as encoding from "lib0/encoding";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, onTestFinished, vi } from "vitest";
+import * as sync from "y-protocols/sync";
+import * as Y from "yjs";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import tree from "@/plan/api/fixtures/files-tree.json";
-import { doc as section, fake, source } from "@/plan/editor/edit-mode-kit";
+import { doc as section } from "@/plan/editor/edit-mode-kit";
 import { FeatureLayout } from "@/plan/feature/feature-layout";
 import { FileMode } from "@/plan/files/file-mode";
 import { desktopMedia, hostedInfo, storeWithServer } from "@/plan/hosted/hosted-core-contracts-kit";
+import { decodeFrame, encodeFrame, FrameKind } from "@/plan/live/frames";
 import { featureRolesAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
+import { connectionAtom, planSocketAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
+import { docRel } from "./address";
 import { HeadingActions } from "./doc-heading-view";
 
-vi.mock("@/plan/editor/load", () => ({ loadCodeMirror: () => Promise.resolve(fake) }));
-
 const doc = { ...section, path: "doc/product/demo/index.md", kind: "vision" as const };
+const path = docRel(doc.path);
+
+beforeAll(() => {
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+});
 
 afterEach(() => {
   cleanup();
@@ -25,26 +38,24 @@ afterEach(() => {
 });
 
 function stubFiles() {
-  let current = doc;
-  const save = vi.fn((path: string | null, text: string) => {
-    if (path !== "product/demo/index.md") return new Response(null, { status: 404 });
-    current = { ...current, hash: "sha256:saved", text };
-    return Response.json({ result: "saved", hash: current.hash, validation: null });
-  });
+  const save = vi.fn(() => new Response(null, { status: 500 }));
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
-    const { pathname, searchParams } = new URL(input, "http://localhost");
-    if (pathname === "/api/doc") return Response.json(current);
+    const { pathname } = new URL(input, "http://localhost");
+    if (pathname === "/api/doc") return Response.json(doc);
     if (pathname === "/api/tree") return Response.json(tree);
-    if (pathname === "/api/save") return save(searchParams.get("path"), String(init?.body));
+    if (pathname === "/api/save" && init?.method === "POST") return save();
     return Response.json({ error: "not_found" }, { status: 404 });
   });
   return save;
 }
 
-it("test_save_feature_document_from_files_without_claude_or_planner_level", async () => {
+function renderHostedFiles() {
   desktopMedia();
   const save = stubFiles();
   const store = storeWithServer(hostedInfo());
+  const socket = fakePlanSocket();
+  store.set(planSocketAtom, socket.socket);
+  store.set(connectionAtom, (current) => ({ ...current, phase: "open" }));
   store.set(featureRolesAtom, new Map([["demo", "editor"]]));
   const router = createMemoryRouter(
     [
@@ -65,20 +76,85 @@ it("test_save_feature_document_from_files_without_claude_or_planner_level", asyn
       </TooltipProvider>
     </Provider>,
   );
+  return { router, store, socket, save };
+}
+
+async function syncDocument(
+  socket: ReturnType<typeof fakePlanSocket>,
+  server: Y.Doc,
+  channel: number,
+) {
+  await waitFor(() =>
+    expect(socket.send).toHaveBeenCalledWith({ type: "live", command: "open", path }),
+  );
+  socket.receive({
+    type: "live",
+    event: "opened",
+    path,
+    channel,
+    incarnation: "test",
+    editable: true,
+  });
+  const encoder = encoding.createEncoder();
+  sync.writeSyncStep2(encoder, server);
+  socket.receiveBinary(
+    encodeFrame(FrameKind.Sync, channel, encoding.toUint8Array(encoder)).slice().buffer,
+  );
+}
+
+function applyClientEdits(
+  socket: ReturnType<typeof fakePlanSocket>,
+  server: Y.Doc,
+  channel: number,
+) {
+  for (const [bytes] of socket.sendBinary.mock.calls) {
+    const frame = decodeFrame(bytes);
+    if (frame?.kind !== FrameKind.Sync || frame.channel !== channel) continue;
+    const decoder = decoding.createDecoder(frame.payload);
+    if (decoding.readVarUint(decoder) === sync.messageYjsUpdate)
+      sync.readUpdate(decoder, server, null);
+  }
+}
+
+function sourceView(editor: HTMLElement) {
+  const root = editor.closest<HTMLElement>(".cm-editor");
+  const view = root && EditorView.findFromDOM(root);
+  if (!view) throw new Error("Missing editor");
+  return view;
+}
+
+it("test_sync_feature_document_from_files_without_claude_or_planner_level", async () => {
+  const { router, store, socket, save } = renderHostedFiles();
+  const server = new Y.Doc();
+  onTestFinished(() => server.destroy());
+  const ytext = server.getText("text");
+  ytext.insert(0, "# Product\n\nLive text.\n");
   fireEvent.click(screen.getByRole("link", { name: "Edit" }));
-  expect((await source()).readOnly).toBe(false);
+  await syncDocument(socket, server, 1);
+  const editor = await screen.findByLabelText("Document source");
+  const view = sourceView(editor);
+  expect(editor.getAttribute("contenteditable")).toBe("true");
+  expect(view.state.doc.toString()).toBe(ytext.toString());
+
+  socket.sendBinary.mockClear();
   const text = "# Product\n\nEdited without Claude.\n";
-  fireEvent.input(await source(), { target: { value: text } });
+  act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }));
+  applyClientEdits(socket, server, 1);
+  expect(ytext.toString()).toBe(text);
+
   act(() => store.set(featureRolesAtom, new Map([["demo", "viewer"]])));
-  await waitFor(async () => expect((await source()).readOnly).toBe(true));
+  const source = () => screen.getByLabelText("Document source");
+  await waitFor(() => expect(source().getAttribute("contenteditable")).toBe("false"));
   act(() => store.set(featureRolesAtom, new Map([["demo", "editor"]])));
-  await waitFor(async () => expect((await source()).readOnly).toBe(false));
-  expect((await source()).value).toBe(text);
+  await waitFor(() => expect(source().getAttribute("contenteditable")).toBe("true"));
+  expect(sourceView(source()).state.doc.toString()).toBe(text);
+  expect(screen.queryByRole("button", { name: /^save$/i })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Save and close" }));
-  await waitFor(() => expect(save).toHaveBeenCalledWith("product/demo/index.md", text));
-  await screen.findByText("Edited without Claude.");
+  expect(screen.queryByRole("button", { name: /^save and close$/i })).toBeNull();
+  // The reader takes over the editor's live channel when Done is clicked.
+  expect(await screen.findByText("Edited without Claude.", { selector: "p" })).toBeTruthy();
   expect(store.get(roleFeatureAtom)).toBe("demo");
   await act(() => router.navigate("/"));
   expect(store.get(roleFeatureAtom)).toBeNull();
+  expect(save).not.toHaveBeenCalled();
 });

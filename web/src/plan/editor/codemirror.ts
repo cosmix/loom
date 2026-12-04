@@ -11,6 +11,9 @@ import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
+import { liveBinding } from "@/plan/live/editor-binding";
+import type { LiveDocHandle } from "@/plan/live/provider";
+
 import { detectLineBreak, withLineBreak } from "./line-break";
 import { livePreview, type EditorMode } from "./live-preview";
 import { marksField, marksGutter, setMarks } from "./marks-gutter";
@@ -57,15 +60,19 @@ export interface SourceEditorHandle extends EditorHandle {
   mode(): EditorMode;
   /** Reconfigures one compartment; text, selection and history are kept. */
   setMode(mode: EditorMode): void;
+  setReadOnly(readOnly: boolean): void;
+  /** Locks and detaches on null. A replacement handle must have synced before it is attached. */
+  rebindLive(live: LiveDocHandle | null): void;
   /** Applies a toolbar command to the selection as one undoable transaction; no-op read-only. */
   format(command: FormatCommand): void;
 }
 
 export interface SourceEditorOptions {
   doc: string;
+  live?: LiveDocHandle;
   readOnly?: boolean;
-  onChange: Change;
-  onSave: () => void;
+  onChange?: Change;
+  onSave?: () => void;
   /** Defaults to "preview". */
   mode?: EditorMode;
   /** Mod-click on a link in live preview; the raw href from the Markdown source. */
@@ -159,14 +166,14 @@ const highlightStyle = HighlightStyle.define([
 
 // Tab and Shift-Tab are left to the browser so keyboard users can leave the editor (WCAG
 // 2.1.2); Mod-] and Mod-[ in the default keymap still indent. `label` names the textbox.
-const baseExtensions = (label: string): Extension[] => [
-  history(),
+const baseExtensions = (label: string, withHistory = true): Extension[] => [
+  ...(withHistory ? [history()] : []),
   search({ top: true }),
   syntaxHighlighting(highlightStyle),
   markdown({ base: markdownLanguage, codeLanguages }),
   EditorView.lineWrapping,
   EditorView.contentAttributes.of({ "aria-label": label }),
-  keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+  keymap.of([...defaultKeymap, ...(withHistory ? historyKeymap : []), ...searchKeymap]),
   theme,
   colourScheme.of(schemeExtension(pageIsDark())),
 ];
@@ -191,11 +198,36 @@ const editableSide = new Compartment();
 
 // Switching modes is one reconfigure: text, selection and history are never rebuilt.
 const modeCompartment = new Compartment();
+const liveCompartment = new Compartment();
 
-function modeExtension(mode: EditorMode, options: SourceEditorOptions): Extension {
+function rebindSource(view: EditorView, live: LiveDocHandle | null, readOnly: boolean): void {
+  const text = live?.ytext.toString();
+  // yCollab reuses plugin identities. Remove the old plugins before attaching the new ones,
+  // and replace the text while neither binding can publish the replacement as an edit.
+  view.dispatch({
+    effects: [liveCompartment.reconfigure([]), editableSide.reconfigure(readOnlyExtensions(true))],
+    changes:
+      text === undefined || text === view.state.sliceDoc()
+        ? undefined
+        : { from: 0, to: view.state.doc.length, insert: text },
+  });
+  if (live) {
+    view.dispatch({
+      effects: [
+        liveCompartment.reconfigure(liveBinding(live)),
+        editableSide.reconfigure(readOnlyExtensions(readOnly)),
+      ],
+    });
+  }
+}
+
+function modeExtension(
+  mode: EditorMode,
+  onFollowLink: SourceEditorOptions["onFollowLink"],
+): Extension {
   if (mode === "source") return lineNumbers();
   return [
-    livePreview({ onFollowLink: options.onFollowLink }),
+    livePreview({ onFollowLink }),
     EditorView.editorAttributes.of({ class: "cm-live-preview" }),
   ];
 }
@@ -207,41 +239,59 @@ const lineBreakExtensions = (separator: string): Extension[] => [
   EditorView.clipboardInputFilter.of((text, state) => withLineBreak(text, state.lineBreak)),
 ];
 
+function sourceState(options: SourceEditorOptions, mode: EditorMode): EditorState {
+  // A CRLF or CR file keeps its breaks: CodeMirror otherwise splits on every kind and joins
+  // with LF, which would rewrite each line on an untouched save.
+  const { live, onSave, onFollowLink } = options;
+  const separator = live ? null : detectLineBreak(options.doc);
+  return EditorState.create({
+    doc: live ? live.ytext.toString() : options.doc,
+    extensions: [
+      ...(separator === null ? [] : lineBreakExtensions(separator)),
+      saveKeymap(() => onSave?.()),
+      formatKeymap(),
+      ...baseExtensions("Document source", !live),
+      modeCompartment.of(modeExtension(mode, onFollowLink)),
+      liveCompartment.of(live ? liveBinding(live) : []),
+      marksField,
+      marksGutter,
+      editableSide.of(readOnlyExtensions(options.readOnly === true || live?.editable === false)),
+      changeListener(options.onChange),
+    ],
+  });
+}
+
 export function createSourceEditor(
   parent: HTMLElement,
   options: SourceEditorOptions,
 ): SourceEditorHandle {
   let mode = options.mode ?? "preview";
-  // A CRLF or CR file keeps its breaks: CodeMirror otherwise splits on every kind and joins
-  // with LF, which would rewrite each line on an untouched save.
-  const separator = detectLineBreak(options.doc);
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc: options.doc,
-      extensions: [
-        ...(separator === null ? [] : lineBreakExtensions(separator)),
-        saveKeymap(options.onSave),
-        formatKeymap(),
-        ...baseExtensions("Document source"),
-        modeCompartment.of(modeExtension(mode, options)),
-        marksField,
-        marksGutter,
-        ...readOnlyExtensions(options.readOnly ?? false),
-        changeListener(options.onChange),
-      ],
-    }),
-  });
+  let live = options.live ?? null;
+  let readOnly = options.readOnly ?? false;
+  const isLive = live !== null;
+  const locked = () => readOnly || (isLive && !live?.editable);
+  const view = new EditorView({ parent, state: sourceState(options, mode) });
   return {
     ...viewHandle(
       view,
       destroyWith([view], () => view.destroy()),
     ),
     setGutterMarks: (lines) => view.dispatch({ effects: setMarks.of(lines) }),
+    setReadOnly: (next) => {
+      readOnly = next;
+      view.dispatch({ effects: editableSide.reconfigure(readOnlyExtensions(locked())) });
+    },
+    rebindLive: (next) => {
+      if (!isLive) return;
+      live = next;
+      rebindSource(view, live, locked());
+    },
     mode: () => mode,
     setMode(next) {
       mode = next;
-      view.dispatch({ effects: modeCompartment.reconfigure(modeExtension(next, options)) });
+      view.dispatch({
+        effects: modeCompartment.reconfigure(modeExtension(next, options.onFollowLink)),
+      });
     },
     format(command) {
       if (formatCommand(command)(view)) view.focus();

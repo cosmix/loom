@@ -5,8 +5,9 @@ import { useNavigate } from "react-router";
 import type { DocView } from "@/plan/api/schema-files";
 import { AddToChat } from "@/plan/attachments";
 import { resolveLink, toAddress } from "@/plan/files/address";
-import { docChangedAtom, validationAtom } from "@/plan/files/atoms";
-import { authorBlockReasonAtom, authoringAtom } from "@/plan/state/atoms";
+import { validationAtom } from "@/plan/files/atoms";
+import { RoleDrop } from "@/plan/live/role-drop";
+import { authorBlockReasonAtom, authoringAtom, canAuthorAtom } from "@/plan/state/atoms";
 
 import type { EditorHandle, EditorMode, FormatCommand, SourceEditorHandle } from "./codemirror";
 import { draftNote, stageSpans } from "./edit-flow";
@@ -99,12 +100,6 @@ function useEditorControls(path: string, handle: Handle) {
   return { mode, onMode, onFormat, onFollowLink: useFollowLink(path) };
 }
 
-/** True when the file changed on disk after the opened hash and no merge is open. */
-function useStaleSource(path: string, openedHash: string, merging: boolean): boolean {
-  const changedHash = useAtomValue(docChangedAtom)[path];
-  return typeof changedHash === "string" && changedHash !== openedHash && !merging;
-}
-
 /** The validation the panel shows: this save's result, else the watched one. */
 function useEditValidation(path: string, own: EditSession["flow"]["state"]["validation"]) {
   const watched = useAtomValue(validationAtom)[path] ?? null;
@@ -114,24 +109,32 @@ function useEditValidation(path: string, own: EditSession["flow"]["state"]["vali
 }
 
 /** Escape leaves edit mode unless a handler already took it or the search panel is open. */
-function editKeyHandler(wrapper: { current: HTMLDivElement | null }, session: EditSession) {
+function editKeyHandler(wrapper: { current: HTMLDivElement | null }, done: () => void) {
   return (event: KeyboardEvent) => {
     const searching = wrapper.current?.querySelector(".cm-search") != null;
-    if (event.key === "Escape" && !event.defaultPrevented && !searching) session.done();
+    if (event.key === "Escape" && !event.defaultPrevented && !searching) done();
   };
 }
 
-function EditNotices(props: { session: EditSession; stale: boolean }): JSX.Element {
-  const { flow, canAuthor } = props.session;
+function EditNotices(props: { session: EditSession }): JSX.Element {
+  const { session } = props;
+  const { flow, canAuthor } = session;
   const holder = useAtomValue(authoringAtom)?.holder;
   return (
     <>
+      {session.asking && (
+        <LeaveChoice
+          onSave={session.saveAndClose}
+          onDiscard={session.discardAndLeave}
+          onKeep={session.keepEditing}
+        />
+      )}
       {flow.state.status === "error" && (
         <p role="alert" className="px-4 py-1 text-[13px] text-destructive">
           {flow.state.error}
         </p>
       )}
-      {props.stale && <StaleNote onCompare={() => void flow.compare()} />}
+      {flow.stale && <StaleNote onCompare={() => void flow.compare()} />}
       <Notes
         lines={[
           flow.compareError,
@@ -148,24 +151,25 @@ function EditNotices(props: { session: EditSession; stale: boolean }): JSX.Eleme
 
 function EditSurface(props: {
   doc: DocView;
-  session: EditSession;
+  session?: EditSession;
+  readOnly: boolean;
   marks: number[];
   handle: Handle;
   mode: EditorMode;
   onFollowLink(href: string): void;
+  onLiveEditable(editable: boolean): void;
 }): JSX.Element {
-  const { session, handle } = props;
-  const { state } = session.flow;
-  const save = () => session.flow.save(false);
-  if (state.currentText !== null) {
+  const { session, handle, readOnly } = props;
+  const flow = session?.flow;
+  if (flow && flow.state.currentText !== null) {
     return (
       <MergePanel
-        key={state.openedHash}
-        left={state.currentText}
-        right={state.text}
-        onChange={session.flow.change}
-        onSave={save}
-        readOnly={!session.canAuthor}
+        key={flow.state.openedHash}
+        left={flow.state.currentText}
+        right={flow.state.text}
+        onChange={flow.change}
+        onSave={() => flow.save(false)}
+        readOnly={readOnly}
         handleRef={handle}
       />
     );
@@ -173,13 +177,14 @@ function EditSurface(props: {
   return (
     <SourceEditor
       path={props.doc.path}
-      text={state.text}
-      readOnly={!session.canAuthor}
-      onChange={session.flow.change}
-      onSave={save}
+      text={flow?.state.text ?? props.doc.text}
+      readOnly={readOnly}
+      onChange={flow?.change}
+      onSave={flow && (() => flow.save(false))}
       gutterMarks={props.marks}
       mode={props.mode}
       onFollowLink={props.onFollowLink}
+      onLiveEditable={session ? undefined : props.onLiveEditable}
       handleRef={handle}
     />
   );
@@ -187,71 +192,83 @@ function EditSurface(props: {
 
 /** Save, Done, the mode toggle and the formatting buttons, wired to the session and editor. */
 function EditBodyToolbar(props: {
-  session: EditSession;
+  session?: EditSession;
   controls: ReturnType<typeof useEditorControls>;
+  onDone(): void;
+  formatDisabled: boolean;
 }): JSX.Element {
   const { session, controls } = props;
-  const { state } = session.flow;
+  const flow = session?.flow;
   const blockReason = useAtomValue(authorBlockReasonAtom);
   return (
     <EditToolbar
       blockReason={blockReason}
-      saving={state.status === "saving"}
-      onSave={() => session.flow.save(false)}
-      onDone={session.done}
+      saving={flow?.state.status === "saving"}
+      onSave={flow && (() => flow.save(false))}
+      onDone={props.onDone}
       mode={controls.mode}
       onMode={controls.onMode}
       onFormat={controls.onFormat}
-      // Read-only, or the merge view (a different surface) is showing.
-      formatDisabled={!session.canAuthor || state.currentText !== null}
+      formatDisabled={props.formatDisabled}
     />
   );
 }
 
-/** The toolbar, notices, validation panel and the source or merge surface. */
-export function EditBody({ doc, session }: { doc: DocView; session: EditSession }): JSX.Element {
-  const { flow } = session;
-  const { state } = flow;
+type EditBodyProps = { doc: DocView; session?: EditSession; onDone(): void };
+
+function EditControls({ doc, session, onDone }: EditBodyProps): JSX.Element {
+  const flow = session?.flow;
+  const state = flow?.state;
+  const canAuthor = useAtomValue(canAuthorAtom);
+  const [liveEditable, setLiveEditable] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const handle = useRef<EditorHandle | null>(null);
-  const { validation, marks } = useEditValidation(doc.path, state.validation);
-  const stale = useStaleSource(doc.path, state.openedHash, state.currentText !== null);
-  const onKeyDown = editKeyHandler(wrapper, session);
+  const { validation, marks } = useEditValidation(doc.path, state?.validation ?? null);
   const controls = useEditorControls(doc.path, handle);
-
   return (
     // The key handler only watches Escape from inside the editor; it is not a control.
     <div
       ref={wrapper}
-      onKeyDown={onKeyDown}
+      onKeyDown={editKeyHandler(wrapper, onDone)}
       className="flex min-h-0 flex-1 flex-col"
       data-edit-mode
     >
-      <EditBodyToolbar session={session} controls={controls} />
-      {session.asking && (
-        <LeaveChoice
-          onSave={session.saveAndClose}
-          onDiscard={session.discardAndLeave}
-          onKeep={session.keepEditing}
-        />
-      )}
-      <EditNotices session={session} stale={stale} />
+      <EditBodyToolbar
+        session={session}
+        controls={controls}
+        onDone={onDone}
+        formatDisabled={!canAuthor || (session ? state?.currentText != null : !liveEditable)}
+      />
+      {session && <EditNotices session={session} />}
       {hasFindings(validation) && (
         <ValidationPanel
           validation={validation}
           onJump={(line) => handle.current?.scrollToLine?.(line)}
-          onSaveWithErrors={state.status === "invalid" ? () => flow.save(true) : undefined}
+          onSaveWithErrors={flow && state?.status === "invalid" ? () => flow.save(true) : undefined}
         />
       )}
       <EditSurface
         doc={doc}
         session={session}
+        readOnly={!canAuthor}
         marks={marks}
         handle={handle}
         mode={controls.mode}
         onFollowLink={controls.onFollowLink}
+        onLiveEditable={setLiveEditable}
       />
-      <SourceAddToChat doc={doc} hash={state.openedHash} wrapper={wrapper} handle={handle} />
+      <SourceAddToChat
+        doc={doc}
+        hash={state?.openedHash ?? doc.hash}
+        wrapper={wrapper}
+        handle={handle}
+      />
     </div>
   );
+}
+
+/** The toolbar, notices, validation panel and the source or merge surface. */
+export function EditBody(props: EditBodyProps): JSX.Element {
+  const controls = <EditControls {...props} />;
+  return props.session ? controls : <RoleDrop doc={props.doc}>{controls}</RoleDrop>;
 }

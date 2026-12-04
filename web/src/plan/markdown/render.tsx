@@ -1,5 +1,5 @@
 import type { List, ListItem, Paragraph, PhrasingContent, RootContent } from "mdast";
-import { Fragment, type JSX, type ReactNode } from "react";
+import { Fragment, type FragmentInstance, type JSX, type ReactNode } from "react";
 
 import { visibleBidi } from "@/lib/visible-bidi";
 import { CodeBlock } from "@/plan/markdown/code-block";
@@ -9,6 +9,59 @@ import { CoversBlock } from "@/plan/markdown/covers-block";
 import { Heading } from "@/plan/markdown/heading";
 import { renderInlines } from "@/plan/markdown/inline";
 import { MarkdownTable } from "@/plan/markdown/table";
+
+type Positioned = Pick<RootContent, "position">;
+
+function sourceRange(node: Positioned) {
+  return {
+    "data-src-start": node.position?.start.offset,
+    "data-src-end": node.position?.end.offset,
+  };
+}
+
+type ElementObserver = {
+  observe(element: Element): void;
+  unobserve(element: Element): void;
+};
+
+// The installed React runtime exposes fragment observation before its TypeScript declarations.
+interface BlockFragment extends FragmentInstance {
+  observeUsing(observer: ElementObserver): void;
+  unobserveUsing(observer: ElementObserver): void;
+}
+
+/** Some block components own their DOM elements. A fragment ref reaches those without a wrapper. */
+function renderedRange(node: Positioned, children: ReactNode, selector?: string): ReactNode {
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  if (start === undefined || end === undefined) return children;
+  const target = (element: Element) =>
+    selector ? (element.querySelector(selector) ?? element) : element;
+  return (
+    <Fragment
+      ref={(instance) => {
+        if (!instance) return;
+        const fragment = instance as BlockFragment;
+        const observer: ElementObserver = {
+          observe(element) {
+            const block = target(element);
+            block.setAttribute("data-src-start", String(start));
+            block.setAttribute("data-src-end", String(end));
+          },
+          unobserve(element) {
+            const block = target(element);
+            block.removeAttribute("data-src-start");
+            block.removeAttribute("data-src-end");
+          },
+        };
+        fragment.observeUsing(observer);
+        return () => fragment.unobserveUsing(observer);
+      }}
+    >
+      {children}
+    </Fragment>
+  );
+}
 
 function headingAnchor(line: number | undefined, context: RenderContext): string | null {
   if (!context.headingIds || line === undefined) return null;
@@ -31,7 +84,7 @@ function ListItemView(props: {
   const { item, tight, context } = props;
   const task = item.checked === true || item.checked === false;
   return (
-    <li className={task ? "md-task" : undefined}>
+    <li className={task ? "md-task" : undefined} {...sourceRange(item)}>
       {task && <input type="checkbox" checked={item.checked === true} disabled readOnly />}
       {renderBlockNodes(item.children, context, tight)}
     </li>
@@ -44,9 +97,18 @@ function ListView({ node, context }: { node: List; context: RenderContext }): JS
   const items = node.children.map((item, index) => (
     <ListItemView key={index} item={item} tight={tight} context={context} />
   ));
-  if (node.ordered) return <ol start={node.start ?? undefined}>{items}</ol>;
+  if (node.ordered) {
+    return (
+      <ol start={node.start ?? undefined} {...sourceRange(node)}>
+        {items}
+      </ol>
+    );
+  }
   return (
-    <ul className={node.children.some((item) => item.checked != null) ? "md-tasks" : undefined}>
+    <ul
+      className={node.children.some((item) => item.checked != null) ? "md-tasks" : undefined}
+      {...sourceRange(node)}
+    >
       {items}
     </ul>
   );
@@ -56,10 +118,24 @@ function renderParagraph(node: Paragraph, context: RenderContext, tight: boolean
   const covers = context.covers ?? null;
   const value = covers === null ? null : coversValue(node, covers.source);
   if (covers !== null && value !== null) {
-    return <CoversBlock value={value} covers={covers} context={context} />;
+    return renderedRange(node, <CoversBlock value={value} covers={covers} context={context} />);
   }
   if (tight) return renderInlines(node.children, context);
-  return <p>{renderInlines(node.children, context)}</p>;
+  return <p {...sourceRange(node)}>{renderInlines(node.children, context)}</p>;
+}
+
+function renderHeading(node: Extract<RootContent, { type: "heading" }>, context: RenderContext) {
+  return renderedRange(
+    node,
+    <Heading
+      depth={node.depth}
+      anchor={headingAnchor(node.position?.start.line, context)}
+      path={context.path}
+    >
+      {renderInlines(node.children, context)}
+    </Heading>,
+    `h${node.depth}`,
+  );
 }
 
 function renderBlock(node: RootContent, context: RenderContext, tight: boolean): ReactNode {
@@ -67,34 +143,32 @@ function renderBlock(node: RootContent, context: RenderContext, tight: boolean):
     case "paragraph":
       return renderParagraph(node, context, tight);
     case "heading":
-      return (
-        <Heading
-          depth={node.depth}
-          anchor={headingAnchor(node.position?.start.line, context)}
-          path={context.path}
-        >
-          {renderInlines(node.children, context)}
-        </Heading>
-      );
+      return renderHeading(node, context);
     case "thematicBreak":
-      return <hr />;
+      return <hr {...sourceRange(node)} />;
     case "blockquote":
-      return <blockquote>{renderBlockNodes(node.children, context)}</blockquote>;
+      return (
+        <blockquote {...sourceRange(node)}>{renderBlockNodes(node.children, context)}</blockquote>
+      );
     case "list":
       return <ListView node={node} context={context} />;
     case "listItem":
       return <ListItemView item={node} tight={tight} context={context} />;
     case "code":
-      return <CodeBlock value={node.value} lang={node.lang ?? null} />;
+      return renderedRange(node, <CodeBlock value={node.value} lang={node.lang ?? null} />, "pre");
     case "html": {
       const text = rawHtmlText(visibleBidi(node.value));
-      return text ? <p className="md-raw">{text}</p> : null;
+      return text ? (
+        <p className="md-raw" {...sourceRange(node)}>
+          {text}
+        </p>
+      ) : null;
     }
     case "table":
-      return <MarkdownTable node={node} context={context} />;
+      return renderedRange(node, <MarkdownTable node={node} context={context} />, "table");
     case "footnoteDefinition":
       return (
-        <div className="md-footnote">
+        <div className="md-footnote" {...sourceRange(node)}>
           <span className="md-footnote-label">[{visibleBidi(node.label ?? node.identifier)}]</span>
           {renderBlockNodes(node.children, context)}
         </div>

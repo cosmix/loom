@@ -12,9 +12,11 @@ import { openDocAtom, previousOpenTextAtom } from "@/plan/files/atoms";
 import { FileDocHeading } from "@/plan/files/doc-heading-view";
 import { useOpenDoc, type Load, type SlugRef, type StaleRefresh } from "@/plan/files/open-doc";
 import { PlanView } from "@/plan/files/plan/plan-view";
+import { planRecordOffset, planSourceTail } from "@/plan/files/plan/source-offset";
 import { planSlug, renamedPlan } from "@/plan/files/tree";
 import { treeDocs } from "@/plan/files/tree-docs";
 import { useDocMarkdownProps } from "@/plan/files/use-doc-markdown";
+import { useLiveText } from "@/plan/live/use-live-text";
 import { Markdown } from "@/plan/markdown";
 import { useCoverLookup } from "@/plan/trace/cover-lookup";
 import { formatBytes } from "@/plan/ui/format-bytes";
@@ -81,6 +83,39 @@ function DocBody({ doc, tree, marks }: { doc: DocView; tree: FileTree | null; ma
   }
   if (doc.plan) return <PlanView doc={doc} />;
   return <DocMarkdown doc={doc} tree={tree} marks={marks} />;
+}
+
+function RenderedDoc({
+  doc,
+  tree,
+  marks,
+  container,
+}: {
+  doc: DocView;
+  tree: FileTree | null;
+  marks: string[];
+  container: RefObject<HTMLDivElement | null>;
+}) {
+  const live = useLiveText(doc.truncated ? null : doc, container, planRecordOffset);
+  const rendered = live ?? doc;
+  return (
+    <>
+      <div
+        ref={container}
+        data-doc-container
+        data-src-tail={planSourceTail(live)}
+        className="min-w-0 px-6 pb-4"
+      >
+        <DocBody doc={rendered} tree={tree} marks={marks} />
+      </div>
+      <SelectionAttach
+        container={container}
+        path={doc.path}
+        sections={rendered.sections}
+        hash={rendered.text === doc.text ? doc.hash : null}
+      />
+    </>
+  );
 }
 
 function Missing({
@@ -277,17 +312,7 @@ function DocPane({
       {editing ? (
         <LazyEditMode doc={doc} />
       ) : (
-        <>
-          <div ref={container} data-doc-container className="min-w-0 px-6 pb-4">
-            <DocBody doc={doc} tree={tree} marks={marks} />
-          </div>
-          <SelectionAttach
-            container={container}
-            path={doc.path}
-            sections={doc.sections}
-            hash={doc.hash}
-          />
-        </>
+        <RenderedDoc key={doc.path} doc={doc} tree={tree} marks={marks} container={container} />
       )}
     </>
   );

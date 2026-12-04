@@ -45,6 +45,7 @@ class PlanSocketConnection {
   private readonly cancel: typeof clearTimeout;
   private readonly url: string;
   private readonly handlers = new Set<(message: PlanMessage) => void>();
+  private readonly binaryHandlers = new Set<(frame: ArrayBuffer) => void>();
   private readonly resyncHandlers = new Set<() => void>();
   private socket: WebSocket | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,12 +87,29 @@ class PlanSocketConnection {
   }
 
   send(message: ClientMessage): boolean {
-    const socket = this.socket;
-    if (this.store.get(connectionAtom).phase !== "open" || !socket || socket.readyState !== OPEN) {
-      return false;
-    }
+    const socket = this.writableSocket();
+    if (!socket) return false;
     socket.send(JSON.stringify(message));
     return true;
+  }
+
+  sendBinary(bytes: Uint8Array): boolean {
+    const socket = this.writableSocket();
+    if (!socket) return false;
+    const { buffer, byteOffset, byteLength } = bytes;
+    socket.send(
+      buffer instanceof ArrayBuffer
+        ? new Uint8Array(buffer, byteOffset, byteLength)
+        : bytes.slice(),
+    );
+    return true;
+  }
+
+  private writableSocket(): WebSocket | undefined {
+    const socket = this.socket;
+    if (this.store.get(connectionAtom).phase === "open" && socket?.readyState === OPEN) {
+      return socket;
+    }
   }
 
   subscribe<K extends PlanMessageType>(
@@ -104,6 +122,13 @@ class PlanSocketConnection {
     this.handlers.add(dispatch);
     return () => {
       this.handlers.delete(dispatch);
+    };
+  }
+
+  onBinary(handler: (frame: ArrayBuffer) => void): () => void {
+    this.binaryHandlers.add(handler);
+    return () => {
+      this.binaryHandlers.delete(handler);
     };
   }
 
@@ -121,6 +146,7 @@ class PlanSocketConnection {
     this.socket?.close();
     this.socket = undefined;
     this.handlers.clear();
+    this.binaryHandlers.clear();
     this.resyncHandlers.clear();
   }
 
@@ -242,6 +268,10 @@ class PlanSocketConnection {
   }
 
   private receive(data: unknown): void {
+    if (data instanceof ArrayBuffer) {
+      this.binaryHandlers.forEach((handler) => handler(data));
+      return;
+    }
     const json = parseJson(data);
     if (json.ok === false) {
       console.warn("plan socket: invalid frame", json.error);
@@ -267,6 +297,7 @@ class PlanSocketConnection {
       this.retry();
       return;
     }
+    current.binaryType = "arraybuffer";
     this.socket = current;
     current.onopen = () => {
       if (!this.stopped && this.socket === current) this.setPhase("open");
@@ -303,17 +334,30 @@ class PlanSocketConnection {
   }
 }
 
+const socketsByStore = new WeakMap<Store, ReturnType<typeof connectPlanSocket>>();
+
+export function getPlanSocket(store: Store) {
+  return socketsByStore.get(store);
+}
+
 export function connectPlanSocket(store: Store, deps: SocketDeps = {}) {
   const connection = new PlanSocketConnection(store, deps);
-  connection.start();
   // Arrow members, not the class instance: callers may destructure the handle.
-  return {
+  const handle = {
     send: (message: ClientMessage): boolean => connection.send(message),
+    sendBinary: (bytes: Uint8Array): boolean => connection.sendBinary(bytes),
     subscribe: <K extends PlanMessageType>(
       type: K,
       handler: (message: Extract<PlanMessage, { type: K }>) => void,
     ): (() => void) => connection.subscribe(type, handler),
+    onBinary: (handler: (frame: ArrayBuffer) => void): (() => void) => connection.onBinary(handler),
     onResync: (handler: () => void): (() => void) => connection.onResync(handler),
-    dispose: (): void => connection.dispose(),
+    dispose: (): void => {
+      if (socketsByStore.get(store) === handle) socketsByStore.delete(store);
+      connection.dispose();
+    },
   };
+  socketsByStore.set(store, handle);
+  connection.start();
+  return handle;
 }

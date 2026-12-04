@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   killSockets,
   newSockets,
@@ -160,24 +162,24 @@ async function inviteBo(h, shot) {
   }
 }
 
-async function editAsBo(page, shot) {
+async function editAsBo(h, page, shot) {
   const sentence = "Bo edited alpha after claiming the email grant.";
+  const file = join(h.repo, "doc", DOCUMENT_PATH);
   await edit(page).click();
   const editor = page.locator(".cm-content[contenteditable=true]");
   await editor.press("Control+End");
   await page.keyboard.insertText(`\n${sentence}\n`);
   await button(page, "Done").click();
-  const [saved] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/save" && response.request().method() === "POST",
-    ),
-    button(page.getByRole("alertdialog", { name: "Unsaved changes" }), "Save and close").click(),
-  ]);
-  assert.equal(saved.status(), 200, `Bo's save answered ${saved.status()}: ${await saved.text()}`);
   await editor.waitFor({ state: "detached" });
+  await until(
+    "Bo's edit to reach the fixture file",
+    () => readFileSync(file, "utf8").includes(sentence),
+    5_000,
+  );
   await mainText(page, sentence).waitFor();
   await shot(page, "bo-edited-alpha");
+  await visit(page, h.origin, ALPHA);
+  await mainText(page, sentence).waitFor();
 }
 
 async function lowerBo(h, bo, shot) {
@@ -274,8 +276,7 @@ export default async function (h) {
   await inviteBo(h, shot);
   const bo = await openPerson(h, "bo");
   try {
-    await editAsBo(bo, shot);
-    await visit(bo, h.origin, ALPHA);
+    await editAsBo(h, bo, shot);
     await lowerBo(h, bo, shot);
   } finally {
     await bo.context().close();

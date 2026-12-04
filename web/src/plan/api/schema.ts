@@ -61,8 +61,11 @@ export const PLAN_MESSAGE_TYPES = [
   "settle_commit",
   "background",
   "commands",
+  "live",
 ] as const;
-export const CLIENT_MESSAGE_TYPES = ["set_name", "reading"] as const;
+export const CLIENT_MESSAGE_TYPES = ["set_name", "reading", "live"] as const;
+export const LIVE_EVENTS = ["opened", "edit_refused", "role_changed", "refused", "ack"] as const;
+export const LIVE_COMMANDS = ["open", "close"] as const;
 
 export const prereqKindSchema = z.enum(PREREQ_KINDS);
 export const markViewSchema = z.enum(STEP_MARKS);
@@ -286,6 +289,44 @@ export const levelChangedSchema = z.strictObject({
   type: z.literal("level_changed"),
   level: levelSchema.nullish(),
 });
+const live = { type: z.literal("live") };
+const liveChannel = z.number().int().min(0).max(65535);
+export const liveMessageSchema = z.discriminatedUnion("event", [
+  z.strictObject({
+    ...live,
+    event: z.literal("opened"),
+    path: z.string(),
+    channel: liveChannel,
+    incarnation: z.string(),
+    editable: z.boolean(),
+  }),
+  z.strictObject({
+    ...live,
+    event: z.literal("edit_refused"),
+    channel: liveChannel,
+    reason: z.enum(["role", "locked", "too_large", "invalid"]),
+  }),
+  z.strictObject({
+    ...live,
+    event: z.literal("role_changed"),
+    feature: z.string(),
+    role: roleSchema,
+  }),
+  z.strictObject({ ...live, event: z.literal("refused"), path: z.string(), reason: z.string() }),
+  z.strictObject({
+    ...live,
+    event: z.literal("ack"),
+    channel: liveChannel,
+    state_vector: z.base64(),
+  }),
+]);
+export const liveCommandSchema = z.discriminatedUnion("command", [
+  z.strictObject({ ...live, command: z.literal("open"), path: z.string() }),
+  z.strictObject({ ...live, command: z.literal("close"), channel: liveChannel }),
+]);
+export type LiveMessage = z.infer<typeof liveMessageSchema>;
+export type LiveCommand = z.infer<typeof liveCommandSchema>;
+
 export const planMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("hello"), ...helloSchema.shape }),
   z.strictObject({ type: z.literal("presence"), ...presenceListSchema.shape }),
@@ -306,10 +347,17 @@ export const planMessageSchema = z.discriminatedUnion("type", [
   ...traceMessageSchemas,
   ...backgroundMessageSchemas,
   ...commandsMessageSchemas,
+  // The live event schema validates the fields beside the outer type tag.
+  z
+    .looseObject(live)
+    .refine((frame): frame is LiveMessage => liveMessageSchema.safeParse(frame).success),
 ]);
 export const clientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("set_name"), name: z.string() }),
   z.strictObject({ type: z.literal("reading"), path: z.string().nullable() }),
+  z
+    .looseObject(live)
+    .refine((frame): frame is LiveCommand => liveCommandSchema.safeParse(frame).success),
 ]);
 
 export type PrereqKind = z.infer<typeof prereqKindSchema>;
