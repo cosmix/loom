@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: 318ddd7893a5 stub c82c00632c35
+Settled: dcea77222407 stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
