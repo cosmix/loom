@@ -175,7 +175,7 @@ fn save_as(server: &RunningServer, person: &str, rel: &str, text: &str) -> Strin
     assert_eq!(status(&doc), 200, "{person} reads {rel}: {doc}");
     let hash = json_body(&doc)["hash"].as_str().expect("a hash").to_owned();
     let path = format!("/api/save?path={rel}&hash={hash}");
-    post_as(server, person, &path, "text/plain", text)
+    post_as(server, person, &path, "text/plain; charset=utf-8", text)
 }
 
 // ---- records ----------------------------------------------------------------------------

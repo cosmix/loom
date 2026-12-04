@@ -187,7 +187,8 @@ async function mountSection(role: string): Promise<Mounted> {
 const named = (name: string | RegExp) =>
   ["link", "button"].flatMap((role) => screen.queryAllByRole(role, { name }));
 const editControls = () => named("Edit");
-const settleControls = () => named(/settle/i);
+// Settle controls are buttons; spine links name settle states ("Changed since you settled it").
+const settleControls = () => screen.queryAllByRole("button", { name: /settle/i });
 
 async function deliver(page: Mounted, frame: Record<string, unknown>) {
   await act(async () => page.socket.receiveJson(frame));
