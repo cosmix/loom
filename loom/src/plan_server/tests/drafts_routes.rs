@@ -3,6 +3,7 @@
 
 use std::fs;
 
+use chrono::{TimeDelta, Utc};
 use serde_json::json;
 
 use super::support::{bootstrap, get, json_body, options, project, serve, skip, status};
@@ -12,10 +13,11 @@ const SESSION: &str = "11111111-1111-4111-8111-111111111111";
 
 /// The stored file of [`SESSION`]: with a shape, and flagged live as a crash leaves it.
 fn draft_json() -> serde_json::Value {
+    let now = Utc::now();
     json!({
         "session": SESSION,
-        "started_at": "2026-11-04T10:47:11Z",
-        "updated_at": "2026-11-04T10:50:00Z",
+        "started_at": now - TimeDelta::minutes(3),
+        "updated_at": now,
         "size": "plan",
         "messages": ["first idea", "second idea"],
         "shape": {"size": "plan", "name": "my-plan", "proposal": false,

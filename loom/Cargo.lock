@@ -1597,6 +1597,7 @@ name = "loom"
 version = "0.0.0-dev"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "colored",

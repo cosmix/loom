@@ -57,6 +57,7 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
 yrs = { version = "0.28.2", features = ["sync"] }
 similar = "3.2.1"
+base64 = "0.22"
 
 [dev-dependencies]
 serial_test = "4.0.1"

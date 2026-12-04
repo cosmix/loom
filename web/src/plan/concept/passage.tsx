@@ -1,12 +1,13 @@
 import { cn } from "cn";
 import { FileText } from "lucide-react";
-import { useMemo, type JSX, type ReactNode } from "react";
+import { useMemo, useRef, type JSX, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import type { SourceAnchor } from "@/plan/api/schema-concept";
 import type { DocView } from "@/plan/api/schema-files";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { featureOfDocPath, featureSourceHref } from "@/plan/feature/source-href";
+import { lineStart, useLiveText } from "@/plan/live/use-live-text";
 import { Markdown } from "@/plan/markdown";
 import { PassageCoverage } from "@/plan/trace/passage-coverage";
 import { BusyText } from "@/plan/ui/busy-text";
@@ -73,6 +74,33 @@ function SamePassageLine({ goFirst }: { goFirst: () => void }): JSX.Element {
   );
 }
 
+function passageOffset(block: HTMLElement): number {
+  return Number(block.closest<HTMLElement>("[data-passage]")?.dataset.srcBase ?? 0);
+}
+
+function PassageChip({ anchor, passage }: { anchor: SourceAnchor; passage: Passage | null }) {
+  const lines = passage ? { start: passage.startLine, end: passage.endLine } : null;
+  return (
+    <Link tabIndex={-1} className="concept-passage-chip" to={passageHref(anchor, lines)}>
+      <FileText aria-hidden="true" size={12} />
+      <span className="concept-passage-path">
+        <Untrusted text={fileName(anchor.path)} />
+      </span>
+      {" › "}
+      <Untrusted text={passage?.title ?? anchor.anchor} />
+    </Link>
+  );
+}
+
+type PassageBlockProps = {
+  /** The parent of the run showing the passage: `sentenceId` may be open under two citers. */
+  parent: string | null;
+  sentenceId: string;
+  anchor: SourceAnchor;
+  leading?: ReactNode;
+  trailing?: ReactNode;
+};
+
 /**
  * One source passage: a heading section of a file under `doc/`, flowing inline in the opened
  * run after a chip naming its file and heading, with no card or border. Its body goes through
@@ -87,45 +115,38 @@ export function PassageBlock({
   anchor,
   leading,
   trailing,
-}: {
-  /** The parent of the run showing the passage: `sentenceId` may be open under two citers. */
-  parent: string | null;
-  sentenceId: string;
-  anchor: SourceAnchor;
-  leading?: ReactNode;
-  trailing?: ReactNode;
-}): JSX.Element {
+}: PassageBlockProps): JSX.Element {
   const { doc, failed } = useKeptDoc(anchor.path);
-  const passage = useMemo(() => (doc ? passageOf(doc, anchor.anchor) : null), [doc, anchor.anchor]);
-  const flashing = useFlashOnChange(passage?.hash ?? null);
+  const root = useRef<HTMLDivElement>(null);
   const key = anchorKey(anchor);
-  const lines = passage ? { start: passage.startLine, end: passage.endLine } : null;
   const focusKey = passageKey(parent, sentenceId, key);
   const goFirst = useSamePassage(key, focusKey);
+  const live = useLiveText(doc && !goFirst && !doc.truncated ? doc : null, root, passageOffset);
+  const rendered = live ?? doc;
+  const passage = useMemo(
+    () => (rendered ? passageOf(rendered, anchor.anchor) : null),
+    [rendered, anchor.anchor],
+  );
+  const flashing = useFlashOnChange(passage?.hash ?? null);
   return (
     <div
+      ref={root}
       className={cn("concept-passage", flashing && FLASH_CLASS)}
       data-focus={focusKey}
       data-passage={key}
       data-hash={doc?.hash}
-      data-start-line={lines?.start}
-      data-end-line={lines?.end}
+      data-start-line={passage?.startLine}
+      data-end-line={passage?.endLine}
+      data-src-base={live && passage ? lineStart(live.text, passage.startLine) : undefined}
       tabIndex={-1}
     >
       {leading}
-      <Link tabIndex={-1} className="concept-passage-chip" to={passageHref(anchor, lines)}>
-        <FileText aria-hidden="true" size={12} />
-        <span className="concept-passage-path">
-          <Untrusted text={fileName(anchor.path)} />
-        </span>
-        {" › "}
-        <Untrusted text={passage?.title ?? anchor.anchor} />
-      </Link>
+      <PassageChip anchor={anchor} passage={passage} />
       {goFirst ? (
         <SamePassageLine goFirst={goFirst} />
-      ) : passage && doc ? (
+      ) : passage && rendered ? (
         <>
-          <PassageBody anchor={anchor} passage={passage} doc={doc} />
+          <PassageBody anchor={anchor} passage={passage} doc={rendered} />
           <PassageCoverage path={anchor.path} anchor={anchor.anchor} />
         </>
       ) : (

@@ -3,12 +3,13 @@
 use std::io;
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc::Receiver, Arc};
 use std::time::{Duration, Instant};
 
 use tungstenite::http::header::{HeaderValue, SET_COOKIE};
 use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::protocol::CloseFrame;
-use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
+use tungstenite::{Bytes, Error, Message, Utf8Bytes, WebSocket};
 
 use super::hub::PlanHub;
 use crate::plan_server::ids::ConnCtx;
@@ -32,20 +33,29 @@ pub(crate) fn accept_admitted(
         .map(|cookie| HeaderValue::from_str(cookie).map(|value| (SET_COOKIE, value)))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| io::Error::other("invalid planning cookie header"))?;
-    accept_with_headers(stream, max_inbound, headers)
+    accept_with_headers(
+        stream,
+        max_inbound,
+        crate::web_server::ws::PLAN_POLL,
+        headers,
+    )
 }
 
 /// Serve an admitted socket until the client leaves or the server closes it.
 /// Registration runs the close hooks on every exit path.
+#[allow(clippy::too_many_arguments)] // The router supplies each protocol callback.
 pub(crate) fn serve_socket(
     mut socket: Socket,
     conn: ConnCtx,
     hub: &PlanHub,
+    max_inbound_text: usize,
     running: &AtomicBool,
     on_message: &dyn Fn(&ConnCtx, ClientMessage),
+    on_binary: &dyn Fn(&ConnCtx, &[u8]),
     on_bad_frame: &dyn Fn(&ConnCtx, &str),
 ) {
     let (rx, signed_out_on_drain) = hub.register_socket(&conn);
+    let binary = hub.register_binary(conn.id);
     let registration = Registration { hub, conn };
     let conn = &registration.conn;
     let mut last_write = Instant::now();
@@ -54,36 +64,67 @@ pub(crate) fn serve_socket(
             return;
         }
     }
+    let read = |socket: &mut Socket| {
+        match read_one(socket, max_inbound_text) {
+            Inbound::Idle => {}
+            Inbound::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
+                Ok(msg) => on_message(conn, msg),
+                Err(error) => on_bad_frame(conn, &error.to_string()),
+            },
+            Inbound::Binary(bytes) => on_binary(conn, &bytes),
+            Inbound::Closed => return false,
+        }
+        true
+    };
+    connection_loop(&mut socket, running, &rx, &binary, &mut last_write, read);
+    if signed_out_on_drain.load(Ordering::Acquire) {
+        let _ = socket.send(Message::text(PlanMessage::SignedOut.to_frame()));
+    }
+    let _ = socket.close(None);
+    let _ = socket.flush();
+}
+
+fn connection_loop(
+    socket: &mut Socket,
+    running: &AtomicBool,
+    text: &Receiver<Arc<String>>,
+    binary: &Receiver<Arc<[u8]>>,
+    last_write: &mut Instant,
+    read: impl Fn(&mut Socket) -> bool,
+) {
     loop {
         // Drain even on shutdown so the final server_stopping frame is written.
         let stopping = !running.load(Ordering::SeqCst);
-        let Some(sent) = send_pending(&mut socket, &rx) else {
+        let Some(sent) = drain_pending(socket, text, binary) else {
             break;
         };
         if stopping {
             break;
         }
         if sent > 0 {
-            last_write = Instant::now();
+            *last_write = Instant::now();
         }
-        if !keep_alive(&mut socket, &mut last_write) {
-            return;
-        }
-        match read_one(&mut socket) {
-            Inbound::Idle => {}
-            Inbound::Text(text) => match serde_json::from_str::<ClientMessage>(text.as_str()) {
-                Ok(msg) => on_message(conn, msg),
-                Err(error) => on_bad_frame(conn, &error.to_string()),
-            },
-            Inbound::Binary => on_bad_frame(conn, "binary frames are not accepted"),
-            Inbound::Closed => return,
+        if !keep_alive(socket, last_write) || !read(socket) {
+            break;
         }
     }
-    if signed_out_on_drain.load(Ordering::Acquire) {
-        let _ = socket.send(Message::text(PlanMessage::SignedOut.to_frame()));
+}
+
+fn drain_pending(
+    socket: &mut Socket,
+    text: &Receiver<Arc<String>>,
+    binary: &Receiver<Arc<[u8]>>,
+) -> Option<usize> {
+    let mut sent = send_pending(socket, text)?;
+    for bytes in binary.try_iter() {
+        // An opened reply and sync frame may have arrived after the first drain.
+        sent += send_pending(socket, text)?;
+        socket
+            .send(Message::Binary(Bytes::from_owner(bytes)))
+            .ok()?;
+        sent += 1;
     }
-    let _ = socket.close(None);
-    let _ = socket.flush();
+    Some(sent)
 }
 
 /// Unregisters the connection and runs the `on_close` hooks when dropped.
@@ -116,14 +157,15 @@ fn keep_alive(socket: &mut Socket, last_write: &mut Instant) -> bool {
 enum Inbound {
     Idle,
     Text(Utf8Bytes),
-    Binary,
+    Binary(Bytes),
     Closed,
 }
 
-fn read_one(socket: &mut Socket) -> Inbound {
+fn read_one(socket: &mut Socket, max_inbound_text: usize) -> Inbound {
     match socket.read() {
+        Ok(Message::Text(text)) if text.len() > max_inbound_text => close_oversized(socket),
         Ok(Message::Text(text)) => Inbound::Text(text),
-        Ok(Message::Binary(_)) => Inbound::Binary,
+        Ok(Message::Binary(bytes)) => Inbound::Binary(bytes),
         Ok(Message::Close(_)) => Inbound::Closed,
         Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => Inbound::Idle,
         Err(Error::Io(error))
@@ -136,13 +178,7 @@ fn read_one(socket: &mut Socket) -> Inbound {
         }
         Err(Error::Capacity(error)) => {
             tracing::debug!("planning WebSocket message over the inbound limit: {error}");
-            let frame = CloseFrame {
-                code: CloseCode::Size,
-                reason: "message too large".into(),
-            };
-            let _ = socket.close(Some(frame));
-            let _ = socket.flush();
-            Inbound::Closed
+            close_oversized(socket)
         }
         Err(Error::ConnectionClosed | Error::AlreadyClosed) => Inbound::Closed,
         Err(error) => {
@@ -150,4 +186,14 @@ fn read_one(socket: &mut Socket) -> Inbound {
             Inbound::Closed
         }
     }
+}
+
+fn close_oversized(socket: &mut Socket) -> Inbound {
+    let frame = CloseFrame {
+        code: CloseCode::Size,
+        reason: "message too large".into(),
+    };
+    let _ = socket.close(Some(frame));
+    let _ = socket.flush();
+    Inbound::Closed
 }

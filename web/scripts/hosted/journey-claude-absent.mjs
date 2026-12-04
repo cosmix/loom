@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { shooter, visit } from "../plan-journeys-kit.mjs";
+import { shooter, until, visit } from "../plan-journeys-kit.mjs";
 
 export const options = { identity: "headers", claude: "none", config: { superowners: "ada" } };
 
@@ -19,16 +19,12 @@ async function editAndSave(page, file, original, shot) {
   await shot(page, "vision-edited");
 
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  const unsaved = page.getByRole("alertdialog", { name: "Unsaved changes" });
-  const [saved] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/save" && response.request().method() === "POST",
-    ),
-    unsaved.getByRole("button", { name: "Save and close", exact: true }).click(),
-  ]);
-  assert.equal(saved.status(), 200, `Save answered ${saved.status()}: ${await saved.text()}`);
   await editor.waitFor({ state: "detached" });
+  await until(
+    "Bo's edit to reach the fixture file",
+    () => readFileSync(file, "utf8").includes(SAVED_SENTENCE),
+    5_000,
+  );
   await page.getByRole("main").getByText(SAVED_SENTENCE, { exact: true }).waitFor();
   await shot(page, "vision-saved");
   await page.reload();

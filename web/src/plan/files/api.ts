@@ -15,7 +15,8 @@ import {
 import type { connectPlanSocket } from "@/plan/api/socket";
 import { docRel } from "@/plan/files/address";
 import { docChangedAtom, openDocAtom, treeAtom, validationAtom } from "@/plan/files/atoms";
-import { planSocketAtom } from "@/plan/state/atoms";
+import { isLiveDocOpen } from "@/plan/live/provider";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 /**
@@ -68,6 +69,7 @@ function subscribeChanges(socket: PlanSocket, store: Store, versions: Versions):
       store.set(treeAtom, tree);
     }),
     socket.subscribe("doc_changed", ({ path, hash }) => {
+      if (store.get(serverInfoAtom)?.hosted != null && isLiveDocOpen(store, docRel(path))) return;
       versions.doc += 1;
       markChanged(store, path, hash);
     }),

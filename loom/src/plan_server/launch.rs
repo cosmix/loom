@@ -24,7 +24,7 @@ use crate::planning::runtime::RuntimePaths;
 use crate::planning::watch::{OwnWrites, Watcher};
 use crate::web_server::access::AccessPolicy;
 use crate::web_server::auth::Auth;
-use crate::web_server::limits::Limits;
+use crate::web_server::limits::{Capacities, Limits};
 use crate::web_server::listener::bind_listener;
 use crate::web_server::{self, token, ServeConfig};
 
@@ -170,18 +170,23 @@ fn spawn_accept_loop(
     ownership: &Arc<Ownership>,
 ) -> Result<JoinHandle<Result<()>>> {
     let local = listener.local_addr()?;
-    let (policy, max_head_bytes) = if ctx.is_hosted() {
-        (AccessPolicy::hosted(), 64 * 1024)
+    let (policy, max_head_bytes, limits) = if ctx.is_hosted() {
+        (
+            AccessPolicy::hosted(),
+            64 * 1024,
+            Limits::with_capacities(ws::MAX_INBOUND_BYTES, Capacities::HOSTED_PLANNER),
+        )
     } else {
         let auth = Auth::new(token.to_owned(), gate::access_cookie_name(local.port()));
         (
             AccessPolicy::new(local, Some(auth)),
             web_server::http::MAX_HEAD_BYTES,
+            Limits::new(ws::MAX_INBOUND_BYTES),
         )
     };
     let config = ServeConfig {
         policy,
-        limits: Limits::new(ws::MAX_INBOUND_BYTES),
+        limits,
         max_head_bytes,
         thread_name: "loom-plan-conn",
     };

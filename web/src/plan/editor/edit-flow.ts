@@ -131,6 +131,21 @@ function useFlowActions(
   return { compareError, save, compare, discard };
 }
 
+function useStaleSource(path: string, state: SaveFlowState): boolean {
+  const hash = useAtomValue(docChangedAtom)[path];
+  return typeof hash === "string" && hash !== state.openedHash && state.currentText === null;
+}
+
+function useAdoptedDraft(path: string, editorId: string | null) {
+  // Drop the id after removing the adopted copy. A tab still open may write a newer copy.
+  const adopted = useRef(editorId);
+  return useCallback(() => {
+    if (adopted.current) clearDrafts(path, adopted.current);
+    adopted.current = null;
+  }, [path]);
+}
+
+/** Disk saves, change notices and drafts belong to the solo editor. */
 export function useEditFlow(doc: DocView, canAuthor: boolean) {
   const store = useStore();
   const [start] = useState(() => startState(doc, store));
@@ -140,15 +155,8 @@ export function useEditFlow(doc: DocView, canAuthor: boolean) {
   const latest = useRef(state);
   latest.current = state;
   const { path } = doc;
-  // The adopted copy is removed ahead of this load's first draft write, so a later reload
-  // cannot find it and bring back text discarded from a newer copy. Once removed (or cleared
-  // by a discard or clean save) it is dropped: that editor id may now belong to a tab still
-  // open, whose newer copy must not be deleted.
-  const adopted = useRef(start.adopted);
-  const clearAdopted = useCallback(() => {
-    if (adopted.current) clearDrafts(path, adopted.current);
-    adopted.current = null;
-  }, [path]);
+  const stale = useStaleSource(path, state);
+  const clearAdopted = useAdoptedDraft(path, start.adopted);
   const { schedule: scheduleDraft, cancel: cancelDraft } = useDraftWriter(
     setDraftResult,
     clearAdopted,
@@ -180,7 +188,7 @@ export function useEditFlow(doc: DocView, canAuthor: boolean) {
     [path, scheduleDraft],
   );
 
-  return { state, restored, draftResult, change, ...actions };
+  return { state, restored, draftResult, stale, change, ...actions };
 }
 
 export type EditFlow = ReturnType<typeof useEditFlow>;

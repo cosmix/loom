@@ -70,16 +70,8 @@ fn serve(hub: &Arc<PlanHub>, conn: ConnCtx) -> Served {
     let hub = Arc::clone(hub);
     thread::spawn(move || {
         let (stream, _) = listener.accept().expect("accept the client");
-        let running = AtomicBool::new(true);
-        let message_tx = event_tx.clone();
-        let on_message = move |_: &ConnCtx, msg: ClientMessage| {
-            let _ = message_tx.send(Event::Message(msg));
-        };
-        let on_bad_frame = move |_: &ConnCtx, reason: &str| {
-            let _ = event_tx.send(Event::Bad(reason.to_owned()));
-        };
-        let result = accept_admitted(stream, MAX_INBOUND_BYTES, &[]).map(|socket| {
-            serve_socket(socket, conn, &hub, &running, &on_message, &on_bad_frame);
+        let result = accept_admitted(stream, 2 * MAX_INBOUND_BYTES, &[]).map(|socket| {
+            serve_test_socket(socket, conn, &hub, event_tx);
         });
         let _ = done_tx.send(result);
     });
@@ -99,6 +91,31 @@ fn serve(hub: &Arc<PlanHub>, conn: ConnCtx) -> Served {
         events,
         done,
     }
+}
+
+fn serve_test_socket(
+    socket: WebSocket<TcpStream>,
+    conn: ConnCtx,
+    hub: &PlanHub,
+    events: mpsc::Sender<Event>,
+) {
+    serve_socket(
+        socket,
+        conn,
+        hub,
+        MAX_INBOUND_BYTES,
+        &AtomicBool::new(true),
+        &|_, msg| {
+            let _ = events.send(Event::Message(msg));
+        },
+        &|conn, bytes| {
+            hub.send_to_conn(conn.id, &refused("before echo"));
+            hub.send_binary_to_conns(&[conn.id], Arc::from(bytes));
+        },
+        &|_, reason| {
+            let _ = events.send(Event::Bad(reason.to_owned()));
+        },
+    );
 }
 
 fn next_message(client: &mut WebSocket<TcpStream>) -> PlanMessage {
@@ -205,12 +222,22 @@ fn an_oversized_frame_closes_the_connection() {
     }));
     let owner = browser();
     let mut served = serve(&hub, conn(1, &owner));
-    let _ = served.client.send(Message::text("x".repeat(300 * 1024)));
+    served
+        .client
+        .send(Message::text("x".repeat(MAX_INBOUND_BYTES + 1)))
+        .expect("send oversized text within the socket limit");
     let result = served.done.recv_timeout(WAIT).expect("the loop ended");
     assert!(result.is_ok(), "{result:?}");
     loop {
         match served.client.read() {
-            Ok(Message::Close(_)) | Err(_) => break,
+            Ok(Message::Close(Some(frame))) => {
+                assert_eq!(
+                    frame.code,
+                    tungstenite::protocol::frame::coding::CloseCode::Size
+                );
+                break;
+            }
+            Ok(Message::Close(None)) | Err(_) => panic!("expected a size close frame"),
             Ok(_) => {}
         }
     }
@@ -234,8 +261,8 @@ fn a_bad_frame_is_reported_and_the_connection_stays_open() {
     assert!(matches!(next_event(&served), Event::Bad(reason) if !reason.is_empty()));
     served
         .client
-        .send(Message::binary(vec![1, 2, 3]))
-        .expect("send binary");
+        .send(Message::text(r#"{"type":"unknown"}"#))
+        .expect("send unknown message");
     assert!(matches!(next_event(&served), Event::Bad(_)));
     let reading = r#"{"type":"reading","path":null}"#;
     served
@@ -270,4 +297,39 @@ fn a_full_queue_drops_only_the_slow_connection() {
             .as_str(),
         refused("after").to_frame()
     );
+}
+
+#[test]
+fn test_binary_round_trip_above_text_cap() {
+    if skip("test_binary_round_trip_above_text_cap") {
+        return;
+    }
+    let hub = Arc::new(PlanHub::new());
+    let mut served = serve(&hub, conn(1, &browser()));
+    let payload = vec![0xab; MAX_INBOUND_BYTES + 1];
+    let frame = Message::binary(payload);
+    served.client.send(frame.clone()).expect("send binary");
+    assert_eq!(next_message(&mut served.client), refused("before echo"));
+    assert_eq!(served.client.read().expect("binary echo"), frame);
+}
+
+#[test]
+fn test_binary_overflow_drops_only_slow_recipient() {
+    let hub = PlanHub::new();
+    let (slow, fast) = (conn(1, &browser()), conn(2, &browser()));
+    let slow_text = hub.register(&slow);
+    let fast_text = hub.register(&fast);
+    let slow_rx = hub.register_binary(slow.id);
+    let fast_rx = hub.register_binary(fast.id);
+    for n in 0..=256u16 {
+        let frame: Arc<[u8]> = Arc::from(n.to_le_bytes());
+        hub.send_binary_to_conns(&[slow.id, fast.id], frame.clone());
+        assert_eq!(fast_rx.try_recv().unwrap(), frame);
+    }
+    assert_eq!(hub.connections_of(&slow.browser), 0);
+    assert_eq!(hub.connections_of(&fast.browser), 1);
+    assert_eq!(slow_rx.try_iter().count(), 256);
+    assert_eq!(slow_rx.try_recv(), Err(TryRecvError::Disconnected));
+    assert_eq!(slow_text.try_recv(), Err(TryRecvError::Disconnected));
+    assert_eq!(fast_text.try_recv(), Err(TryRecvError::Empty));
 }

@@ -39,6 +39,7 @@ pub struct Hello {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlanMessage {
+    Live(super::live::LiveMessage),
     /// Initial snapshot for a newly connected client.
     Hello(Box<Hello>),
     /// Connected people and their activity.
@@ -146,10 +147,15 @@ impl PlanMessage {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ClientMessage {
+    Live(super::live::LiveCommand),
     /// Change the browser's display name.
-    SetName { name: String },
+    SetName {
+        name: String,
+    },
     /// Report the document currently being read.
-    Reading { path: Option<String> },
+    Reading {
+        path: Option<String>,
+    },
     /// A chat command.
     Chat(crate::plan_server::wire::chat::ChatCommand),
     /// A review suggestion or answer.
@@ -179,21 +185,6 @@ mod tests {
             serde_json::from_str::<Value>(&message.to_frame()).unwrap(),
             expected
         );
-    }
-
-    #[test]
-    fn test_round_trip_signed_out_frame() {
-        assert_fixture::<PlanMessage>(include_str!(
-            "../../../../web/src/plan/api/fixtures/signed-out.json"
-        ));
-    }
-
-    #[test]
-    fn test_reject_unknown_fields_in_signed_out_frame() {
-        assert!(serde_json::from_value::<PlanMessage>(json!({
-            "type": "signed_out", "unexpected": true
-        }))
-        .is_err());
     }
 
     #[test]

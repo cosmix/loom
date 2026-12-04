@@ -8,6 +8,7 @@ pub mod concept;
 pub mod files;
 pub mod hosted;
 pub mod kickoff;
+pub mod live;
 pub mod message;
 pub mod paths;
 pub mod presence;
@@ -33,6 +34,10 @@ mod tests_background;
 mod tests_chat;
 #[cfg(test)]
 mod tests_concept;
+#[cfg(test)]
+mod tests_hosted;
+#[cfg(test)]
+mod tests_live;
 #[cfg(test)]
 mod tests_pressure;
 #[cfg(test)]

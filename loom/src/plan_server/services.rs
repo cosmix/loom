@@ -13,6 +13,7 @@ use super::files::texts::TextStore;
 use super::files::validate::ValidationCache;
 use super::guidance::PlanGuidance;
 use super::hosted::membership::MembershipHooks;
+use super::live::Live;
 use super::pressure::install::PressureRuns;
 use super::pressure::options::PressureRunning;
 use super::review::state::ReviewState;
@@ -104,6 +105,7 @@ pub struct Services {
     review: Slot<ReviewState>,
     guidance: Slot<PlanGuidance>,
     web_fetch: Slot<WebFetchSettings>,
+    live: Slot<Live>,
     text_store: Slot<TextStore>,
     membership_hooks: Slot<MembershipHooks>,
     run_jobs: Arc<RunJobs>,
@@ -134,6 +136,7 @@ impl Services {
             review: Slot::new(),
             guidance: Slot::new(),
             web_fetch: Slot::new(),
+            live: Slot::new(),
             text_store: Slot::new(),
             membership_hooks: Slot::new(),
             run_jobs: Arc::default(),
@@ -188,6 +191,10 @@ impl Services {
         &self.validation
     }
 
+    pub fn live(&self) -> Option<Arc<Live>> {
+        self.live.get()
+    }
+
     pub fn text_store(&self) -> Option<Arc<TextStore>> {
         self.text_store.get()
     }
@@ -232,6 +239,10 @@ impl Services {
 
     pub(crate) fn set_poller_stop(&self, stop: Arc<AtomicBool>) -> bool {
         set_once(&self.poller_stop, Arc::new(StopOnDrop(stop)), "poller_stop")
+    }
+
+    pub(crate) fn set_live(&self, value: Arc<Live>) -> bool {
+        set_once(&self.live, value, "live")
     }
 
     pub(crate) fn set_text_store(&self, value: Arc<TextStore>) -> bool {

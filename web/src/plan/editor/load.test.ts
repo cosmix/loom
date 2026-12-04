@@ -8,14 +8,15 @@ vi.mock("./codemirror", () => ({ createSourceEditor: vi.fn() }));
 const PLAN_PREFIX = "/src/plan/";
 
 // The lazy chunk: the only modules that may import @codemirror/* or @lezer/* statically.
-// codemirror.ts imports the other four; line-break.ts is pure and imports no CodeMirror.
+// codemirror.ts imports the chunk helpers; line-break.ts is pure and imports no CodeMirror.
 const CHUNK_MODULES = [
-  "codemirror",
-  "live-preview",
-  "md-commands",
-  "marks-gutter",
-  "view-handle",
-].map((name) => `/src/plan/editor/${name}.ts`);
+  "/src/plan/editor/codemirror.ts",
+  "/src/plan/editor/live-preview.ts",
+  "/src/plan/editor/md-commands.ts",
+  "/src/plan/editor/marks-gutter.ts",
+  "/src/plan/editor/view-handle.ts",
+  "/src/plan/live/editor-binding.ts",
+];
 
 // Every plan source except the chunk modules and tests, keyed relative to src/plan.
 const allPlanSources = import.meta.glob(
@@ -25,6 +26,15 @@ const allPlanSources = import.meta.glob(
 const planSources = Object.entries(allPlanSources)
   .filter(([key]) => !CHUNK_MODULES.includes(key))
   .map(([key, source]) => [key.slice(PLAN_PREFIX.length), source] as const);
+
+// Scan the whole app for imports of the chunk helpers and @lezer/* packages.
+const appSources = Object.entries(
+  import.meta.glob(["/src/**/*.{ts,tsx}", "!**/*.test.ts", "!**/*.test.tsx"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }) as Record<string, string>,
+).filter(([key]) => !CHUNK_MODULES.includes(key));
 
 // Every static import or export-from specifier (type-only ones included) with its line, plus
 // dynamic import("...") calls when asked.
@@ -120,8 +130,9 @@ describe("CodeMirror lazy boundary", () => {
   });
 
   it("keeps the chunk helpers behind codemirror.ts", () => {
-    const helper = /(?:^|\/)(?:live-preview|md-commands|marks-gutter|view-handle)$/;
-    const violations = planSources.flatMap(([path, source]) =>
+    const helper =
+      /(?:^|\/)(?:live-preview|md-commands|marks-gutter|view-handle|editor-binding)(?:\.ts|\.js)?$/;
+    const violations = appSources.flatMap(([path, source]) =>
       moduleSpecifiers(path, source)
         .filter((specifier) => helper.test(specifier.text))
         .map((specifier) => `${path}:${specifier.line}: ${specifier.text}`),
@@ -129,16 +140,6 @@ describe("CodeMirror lazy boundary", () => {
     expect(violations).toEqual([]);
   });
 });
-
-// @lezer/* belongs to the lazy chunk as much as @codemirror/*: the rule covers every source
-// under src, not only src/plan.
-const appSources = Object.entries(
-  import.meta.glob(["/src/**/*.{ts,tsx}", "!**/*.test.ts", "!**/*.test.tsx"], {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }) as Record<string, string>,
-).filter(([key]) => !CHUNK_MODULES.includes(key));
 
 describe("Lezer lazy boundary", () => {
   it("recognizes static @lezer/ imports and re-exports without matching dynamic imports", () => {
