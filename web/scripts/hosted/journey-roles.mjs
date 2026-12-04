@@ -1,0 +1,285 @@
+import assert from "node:assert/strict";
+import {
+  killSockets,
+  newSockets,
+  planSockets,
+  shooter,
+  until,
+  visit,
+} from "../plan-journeys-kit.mjs";
+
+export const options = { identity: "headers", claude: "fake", config: { superowners: "ada" } };
+
+const DOCUMENT_PATH = "product/alpha/index.md";
+const ALPHA = `/f/alpha/source/${DOCUMENT_PATH}`;
+const MATRIX = [
+  ["dee", "viewer"],
+  ["eli", "commenter"],
+  ["fin", "editor"],
+  ["gia", "owner"],
+];
+const button = (root, name) => root.getByRole("button", { name, exact: true });
+const chat = (page) => page.getByRole("complementary", { name: "Chat", exact: true });
+const newChat = (page) => button(chat(page), /^(New chat|Start a new chat)$/);
+const edit = (page) =>
+  page.getByRole("link", { name: "Edit", exact: true }).or(button(page, "Edit"));
+const mainText = (page, text) => page.getByRole("main").getByText(text, { exact: true });
+
+async function openRoles(page) {
+  await button(page, "Roles").click();
+  const dialog = page.getByRole("dialog", { name: /Roles/i });
+  await dialog
+    .getByText("Everyone else who signs in can view this feature.", { exact: true })
+    .waitFor();
+  return dialog;
+}
+
+async function openPerson(h, id, feature = "alpha") {
+  const page = await (await h.as(id)).newPage();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const [features, trace] = await Promise.all([
+    page.waitForResponse("**/api/features"),
+    page.waitForResponse(`**/api/trace/${feature}`),
+    visit(page, h.origin, `/f/${feature}/source/product/${feature}/index.md`),
+  ]);
+  assert.equal(features.status(), 200, `GET /api/features as ${id}`);
+  assert.equal(trace.status(), 200, `GET /api/trace/${feature} as ${id}`);
+  await mainText(page, h.sentinel(feature)).waitFor();
+  return page;
+}
+
+async function concludeFixtureChat(page) {
+  // A fresh chat shows a composer. Conclude a real fixture session to expose New chat.
+  assert.ok(process.env.TMUX_TMPDIR, "the roles journey requires the isolated tmux directory");
+  const before = planSockets();
+  const composer = chat(page).locator("textarea");
+  await composer.fill("Read the fixture vision.");
+  await button(chat(page), "Send").click();
+  const sockets = await until(
+    "the fake Claude chat socket",
+    () => {
+      const started = newSockets(before);
+      return started.length ? started : null;
+    },
+    20_000,
+  );
+  killSockets(sockets);
+  await newChat(page).waitFor();
+}
+
+async function assertControl(control, shown, description) {
+  if (shown) await control.waitFor();
+  else assert.equal(await control.count(), 0, description);
+}
+
+async function checkRoleControls(page, role, shot) {
+  const owner = role === "owner";
+  const canEdit = role === "editor" || owner;
+
+  await chat(page)
+    .getByText(/^(Ended|Stopped|Finished by the planner)$/)
+    .first()
+    .waitFor();
+  await assertControl(edit(page), canEdit, `${role} Edit`);
+  await assertControl(button(page, "Mark settled"), owner, `${role} Mark settled`);
+  await assertControl(newChat(page), canEdit, `${role} New chat`);
+  assert.equal(await button(page, "Stop").count(), 0, `${role} Stop without a running turn`);
+  await shot(page, `${role}-document-controls`);
+
+  const roles = await openRoles(page);
+  await assertControl(button(roles, "Grant"), owner, `${role} grant control`);
+  if (owner) await roles.locator("input[role=combobox]").waitFor();
+  else assert.equal(await roles.locator("input[role=combobox]").count(), 0, `${role} grant field`);
+  await shot(page, `${role}-roles-dialog`);
+  await page.keyboard.press("Escape");
+  await roles.waitFor({ state: "hidden" });
+}
+
+async function checkRefusedSave(page, role, shot) {
+  const refusal = await page.evaluate(async (path) => {
+    const response = await fetch(`/api/save?path=${path}`, {
+      method: "POST",
+      headers: { "content-type": "text/plain; charset=utf-8" },
+      body: "# Refused journey save\n",
+    });
+    return { status: response.status, text: await response.text() };
+  }, DOCUMENT_PATH);
+  assert.equal(refusal.status, 403, `${role} save answered ${refusal.status}: ${refusal.text}`);
+  await shot(page, `${role}-save-refused`);
+}
+
+async function checkRoleMatrix(h, shot) {
+  for (const [id, role] of MATRIX) {
+    if (role === "viewer") continue;
+    const signedIn = await h.fetchAs(id, "/api/server");
+    assert.equal(signedIn.status, 200, `GET /api/server as ${id}`);
+    await h.grant("alpha", id, role);
+  }
+  const editor = await openPerson(h, "fin");
+  await concludeFixtureChat(editor);
+
+  for (const [id, role] of MATRIX) {
+    const page = role === "editor" ? editor : await openPerson(h, id);
+    try {
+      await checkRoleControls(page, role, shot);
+      if (role === "viewer" || role === "commenter") await checkRefusedSave(page, role, shot);
+    } finally {
+      await page.context().close();
+    }
+  }
+}
+
+async function inviteBo(h, shot) {
+  const ada = await openPerson(h, "ada");
+  try {
+    const roles = await openRoles(ada);
+    const invitee = roles.locator("input[role=combobox]");
+    await invitee.fill("bo@example.com");
+    await roles
+      .locator("select")
+      .filter({ has: ada.locator('option[value="owner"]') })
+      .selectOption("editor");
+    const [granted] = await Promise.all([
+      ada.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/roles/set" &&
+          response.request().method() === "POST",
+      ),
+      button(roles, "Grant").click(),
+    ]);
+    assert.equal(
+      granted.status(),
+      200,
+      `Pending grant answered ${granted.status()}: ${await granted.text()}`,
+    );
+    await roles.getByText("Not signed in yet", { exact: true }).waitFor();
+    await roles.getByText("bo@example.com", { exact: true }).first().waitFor();
+    await shot(ada, "bo-invited-by-email");
+  } finally {
+    await ada.context().close();
+  }
+}
+
+async function editAsBo(page, shot) {
+  const sentence = "Bo edited alpha after claiming the email grant.";
+  await edit(page).click();
+  const editor = page.locator(".cm-content[contenteditable=true]");
+  await editor.press("Control+End");
+  await page.keyboard.insertText(`\n${sentence}\n`);
+  await button(page, "Done").click();
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/save" && response.request().method() === "POST",
+    ),
+    button(page.getByRole("alertdialog", { name: "Unsaved changes" }), "Save and close").click(),
+  ]);
+  assert.equal(saved.status(), 200, `Bo's save answered ${saved.status()}: ${await saved.text()}`);
+  await editor.waitFor({ state: "detached" });
+  await mainText(page, sentence).waitFor();
+  await shot(page, "bo-edited-alpha");
+}
+
+async function lowerBo(h, bo, shot) {
+  await edit(bo).waitFor();
+  const url = bo.url();
+  const timeOrigin = await bo.evaluate(() => performance.timeOrigin);
+  await Promise.all([
+    edit(bo).waitFor({ state: "detached", timeout: 5_000 }),
+    h.grant("alpha", "bo", "viewer"),
+  ]);
+  assert.equal(bo.url(), url, "Bo stayed on alpha's open document");
+  assert.equal(
+    await bo.evaluate(() => performance.timeOrigin),
+    timeOrigin,
+    "Bo's document reloaded",
+  );
+  assert.equal(await mainText(bo, h.sentinel("alpha")).isVisible(), true, "Bo still reads alpha");
+  await shot(bo, "edit-disappears-on-open-document");
+}
+
+async function checkOwnerProtection(h, shot) {
+  const signedIn = await h.fetchAs("cy", "/api/server");
+  assert.equal(signedIn.status, 200, "GET /api/server as Cy");
+  await h.grant("beta", "bo", "owner");
+  await h.grant("beta", "cy", "owner");
+
+  const bo = await openPerson(h, "bo", "beta");
+  const dialog = await openRoles(bo);
+  const cy = dialog.getByText("cy@example.com", { exact: true }).first();
+  await cy.waitFor();
+  const row = cy.locator(
+    'xpath=ancestor::*[ancestor::*[@role="dialog"] and not(.//*[normalize-space(.)="bo@example.com"])][last()]',
+  );
+  await row.getByText("Owner", { exact: true }).waitFor();
+  assert.equal(
+    await row.locator("select, button, [role=button], [role=combobox], [role=menuitem]").count(),
+    0,
+    "Bo has no role menu on Cy's owner row",
+  );
+  await shot(bo, "other-owner-has-no-role-menu");
+
+  const refusal = await bo.evaluate(async () => {
+    const response = await fetch("/api/roles/set", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ feature: "beta", who: "cy", role: "viewer" }),
+    });
+    return { status: response.status, body: await response.json() };
+  });
+  assert.equal(refusal.status, 403, `Lowering another owner: ${JSON.stringify(refusal)}`);
+  assert.equal(refusal.body.error, "owner_protected");
+  await shot(bo, "other-owner-protected-by-server");
+}
+
+async function checkLogs(h) {
+  const expected = {
+    alpha: [
+      ["eli", "granted", "commenter"],
+      ["fin", "granted", "editor"],
+      ["gia", "granted", "owner"],
+      ["bo", "granted", "editor"],
+      ["bo", "role_changed", "viewer"],
+    ],
+    beta: [
+      ["bo", "granted", "owner"],
+      ["cy", "granted", "owner"],
+    ],
+  };
+  for (const [feature, changes] of Object.entries(expected)) {
+    const response = await h.fetchAs("ada", `/api/roles?feature=${feature}`);
+    assert.equal(response.status, 200, `GET /api/roles for ${feature}`);
+    const { log } = await response.json();
+    assert.deepEqual(
+      log.map(({ subject, kind, role }) => [subject, kind, role]).sort(),
+      changes.sort(),
+      `${feature} role log`,
+    );
+    for (const { actor, subject_kind: subjectKind, at } of log) {
+      assert.equal(actor?.id, "ada", "role change actor");
+      assert.equal(subjectKind, "person", "role change subject kind");
+      assert.ok(Number.isFinite(Date.parse(at)), "role change has a timestamp");
+    }
+  }
+}
+
+export default async function (h) {
+  const response = await h.fetchAs("ada", "/api/server");
+  assert.equal(response.status, 200, "GET /api/server as Ada");
+  const { read_only: readOnly } = await response.json();
+  assert.equal(readOnly.length, 0, `Missing prerequisite: ${JSON.stringify(readOnly)}`);
+
+  const shot = shooter(process.env.HOSTED_OUT, "roles");
+  await checkRoleMatrix(h, shot);
+  await inviteBo(h, shot);
+  const bo = await openPerson(h, "bo");
+  try {
+    await editAsBo(bo, shot);
+    await visit(bo, h.origin, ALPHA);
+    await lowerBo(h, bo, shot);
+  } finally {
+    await bo.context().close();
+  }
+  await checkOwnerProtection(h, shot);
+  await checkLogs(h);
+}
