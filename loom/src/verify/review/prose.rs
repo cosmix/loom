@@ -14,7 +14,10 @@ pub fn behaviour_digest(path: &str, content: Option<&[u8]>) -> Option<String> {
     Some(format!("v2:{}", sha256_hex(content)))
 }
 
-fn is_prose(path: &str) -> bool {
+/// Whether `path` is unprotected markdown: prose the review gate does not
+/// judge by content. Protected markdown (skills, agents, commands, hooks,
+/// tests, fixtures, `CLAUDE*`, `AGENTS*`) is behaviour.
+pub(super) fn is_prose(path: &str) -> bool {
     let path = Path::new(path);
     let name = path
         .file_name()

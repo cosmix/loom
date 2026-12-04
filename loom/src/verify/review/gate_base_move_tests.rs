@@ -209,6 +209,90 @@ fn reviewed_bytes_kept_over_a_target_change_are_stale() {
     assert!(!message.contains("changed since:"), "{message}");
 }
 
+/// A documentation-only change on the target branch, to a path the stage
+/// does not touch, never stales the round.
+#[test]
+fn a_prose_only_target_change_stays_covered() {
+    let fx = reviewed(&[("src/stage.rs", "fn stage() {}\n")]);
+    merge_target(&fx, &[("README.md", "# docs moved on\n")], &[]);
+    gate(&fx).unwrap();
+}
+
+/// The target branch edits prose the stage reviewed as its own change: the
+/// merge keeps the stage's bytes (`ours`) or the target's (`theirs`), and
+/// neither differs in behaviour from what was reviewed.
+#[test]
+fn a_prose_path_both_sides_changed_stays_covered() {
+    for strategy in ["ours", "theirs"] {
+        let fx = reviewed(&[
+            ("src/stage.rs", "fn stage() {}\n"),
+            ("doc/notes.md", "reviewed notes\n"),
+        ]);
+        merge_target(
+            &fx,
+            &[("doc/notes.md", "target notes\n")],
+            &["-X", strategy],
+        );
+        gate(&fx).unwrap_or_else(|error| panic!("-X {strategy}: {error:#}"));
+    }
+}
+
+/// Prose the stage added after the review, brought in beside a base move,
+/// does not stale it either: the same-base exemption's definition of prose.
+#[test]
+fn a_prose_edit_beside_a_base_move_stays_covered() {
+    let fx = reviewed(&[
+        ("src/stage.rs", "fn stage() {}\n"),
+        ("doc/notes.md", "reviewed notes\n"),
+    ]);
+    merge_target(&fx, &[("src/other.rs", "fn other() {}\n")], &[]);
+    std::fs::write(fx.worktree.join("doc/notes.md"), "edited notes\n").unwrap();
+    gate(&fx).unwrap();
+}
+
+/// Only prose is exempt: code the stage changes and the target changed too
+/// stays stale, even with a prose change beside it.
+#[test]
+fn a_code_change_on_the_target_beside_prose_stays_stale() {
+    let fx = reviewed(&[
+        ("src/shared.rs", "fn reviewed() {}\n"),
+        ("doc/notes.md", "reviewed notes\n"),
+    ]);
+    merge_target(
+        &fx,
+        &[
+            ("src/shared.rs", "fn target() {}\n"),
+            ("doc/notes.md", "target notes\n"),
+        ],
+        &["-X", "ours"],
+    );
+    let message = stale(&fx);
+    assert!(
+        message.contains("also changed on the target branch: src/shared.rs"),
+        "{message}"
+    );
+    assert!(!message.contains("doc/notes.md"), "{message}");
+}
+
+/// Markdown under `skills/` steers agents, so it is behaviour, not prose.
+#[test]
+fn a_protected_markdown_change_on_the_target_stays_stale() {
+    let fx = reviewed(&[
+        ("src/stage.rs", "fn stage() {}\n"),
+        ("skills/guide.md", "reviewed guide\n"),
+    ]);
+    merge_target(
+        &fx,
+        &[("skills/guide.md", "target guide\n")],
+        &["-X", "ours"],
+    );
+    let message = stale(&fx);
+    assert!(
+        message.contains("also changed on the target branch: skills/guide.md"),
+        "{message}"
+    );
+}
+
 /// The base-move rules read the round's per-path digests, so a round whose
 /// digests are not the ones its fingerprint hashed proves nothing.
 #[test]

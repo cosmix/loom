@@ -19,6 +19,12 @@
 //! the target's work. A generated file is no exception: nothing the gate reads
 //! proves that a differing bundle equals a build of reviewed sources.
 //!
+//! Unprotected prose ([`is_prose`], the definition the same-base exemption
+//! uses) is outside all of these rules: a prose path is never judged, whether
+//! the stage or the target branch changed it, so a documentation-only change
+//! on the target branch cannot stale a round. Protected markdown is behaviour
+//! and follows the rules above.
+//!
 //! Only committed objects are read, through git pinned to the stage's
 //! registered git directory: both bases are commits, so the result does not
 //! depend on the reader's view of the worktree.
@@ -28,6 +34,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::fingerprint::{fingerprint_value, ChangeFingerprint, MAX_REVIEW_FILE_BYTES};
+use super::prose::is_prose;
 use super::store::ReviewRound;
 use crate::git::changes::{changed_names, read_only, DiffNames};
 use crate::git::worktree::WorktreeGit;
@@ -113,7 +120,7 @@ pub(super) fn unproven(
     };
     let between = changed_names(repo, &range)?;
     let mut unproven = Unproven::default();
-    for (path, now) in &current.files {
+    for (path, now) in current.files.iter().filter(|(path, _)| !is_prose(path)) {
         match latest.files.get(path) {
             Some(seen) if seen == now && between.contains(path) => {
                 unproven.target_changed.push(path.clone());
@@ -122,7 +129,7 @@ pub(super) fn unproven(
             _ => unproven.changed.push(path.clone()),
         }
     }
-    for (path, seen) in &latest.files {
+    for (path, seen) in latest.files.iter().filter(|(path, _)| !is_prose(path)) {
         if current.files.contains_key(path) {
             continue;
         }
