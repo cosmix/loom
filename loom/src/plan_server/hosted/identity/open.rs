@@ -14,10 +14,13 @@ pub(super) fn read_cookie(header: Option<&str>, port: u16) -> Option<String> {
     lower_hex(value, &[32]).then(|| value.to_owned())
 }
 
-pub fn mint_cookie(port: u16) -> io::Result<(String, String)> {
+pub fn mint_cookie(port: u16, secure: bool) -> io::Result<(String, String)> {
     let id = BrowserId::mint()?.as_str().to_owned();
     let name = cookie_name(port);
-    let cookie = format!("{name}={id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000");
+    let mut cookie = format!("{name}={id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000");
+    if secure {
+        cookie.push_str("; Secure");
+    }
     Ok((id, cookie))
 }
 
@@ -44,9 +47,9 @@ mod tests {
 
     #[test]
     fn test_cookie_round_trip_and_scope() {
-        let (id, value) = mint_cookie(77).unwrap();
+        let (id, value) = mint_cookie(77, false).unwrap();
         assert!(lower_hex(&id, &[32]));
-        assert_ne!(id, mint_cookie(77).unwrap().0);
+        assert_ne!(id, mint_cookie(77, false).unwrap().0);
         let (pair, attrs) = value.split_once(';').unwrap();
         assert_eq!(attrs, " Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000");
         assert_eq!(read_cookie(Some(pair), 77), Some(id));
@@ -57,6 +60,15 @@ mod tests {
                 None
             );
         }
+    }
+
+    #[test]
+    fn test_secure_cookie_keeps_the_other_attributes() {
+        let (id, value) = mint_cookie(77, true).unwrap();
+        assert_eq!(
+            value,
+            format!("loom_plan_person_77={id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000; Secure")
+        );
     }
 
     #[test]

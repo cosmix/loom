@@ -5,7 +5,7 @@ import type { SessionView } from "@/plan/api/schema-chat";
 import { BackgroundLine, useBackgroundDisclosure } from "./background-line";
 import { BackgroundList } from "./background-list";
 import { CollapseChatButton } from "./panel-collapse";
-import { panelSessionAtom, sessionHomeAtom } from "./session-home";
+import { canStartChatHereAtom, panelSessionAtom, sessionHomeAtom } from "./session-home";
 import { chatSheetOpenAtom } from "./sheet-state";
 import { hasStateWords, StateLine } from "./state-line";
 import { NewChatButton } from "./start-chat";
@@ -19,8 +19,8 @@ import { Untrusted, visibleControls } from "./visible-controls";
  * label (`loom plan: chat`, `recovered authoring session`), so it is a title only when it starts
  * like one.
  */
-function headTitle(session: SessionView | null, brief: BriefState): string {
-  if (!session) return "New chat";
+function headTitle(session: SessionView | null, brief: BriefState, canStart: boolean): string {
+  if (!session) return canStart ? "New chat" : "Chat";
   if (brief.status === "ready") return brief.brief.label;
   if (session.kind === "pressure") return "Pressure test";
   if (brief.status === "loading") return "Chat";
@@ -45,7 +45,8 @@ function usePlace(session: SessionView | null): string {
 export function PanelHead({ sheet }: { sheet: boolean }) {
   const session = useAtomValue(panelSessionAtom);
   const setOpen = useSetAtom(chatSheetOpenAtom);
-  const title = headTitle(session, useSessionBrief(session?.id ?? null));
+  const canStart = useAtomValue(canStartChatHereAtom);
+  const title = headTitle(session, useSessionBrief(session?.id ?? null), canStart);
   const place = usePlace(session);
   const background = useBackgroundDisclosure(session);
   return (
@@ -57,7 +58,7 @@ export function PanelHead({ sheet }: { sheet: boolean }) {
           className="chat-head-title"
           tabIndex={-1}
           data-chat-heading
-          data-new={session ? undefined : ""}
+          data-new={!session && canStart ? "" : undefined}
           title={visibleControls(title)}
         >
           <Untrusted text={title} />

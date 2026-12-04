@@ -21,6 +21,8 @@ mod tests_reads;
 mod tests_reads_fixture;
 #[cfg(test)]
 mod tests_scope;
+#[cfg(test)]
+mod tests_writes;
 
 use std::io::Read;
 use std::os::unix::fs::MetadataExt;
@@ -35,7 +37,7 @@ use crate::fs::safe_read::read_to_string_bounded;
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::sandbox::filesystem::OMISSIONS;
 use crate::plan_session::sandbox::PRE_TOOL_USE;
-use crate::plan_session::scope;
+use crate::plan_session::scope::{self, writes};
 use crate::plan_session::spool::try_read_payload;
 use crate::planning::paths::{classify_write, symlink_component, DocArea, LockReason, LockedSet};
 use crate::planning::runtime::DRAFTS_DIR;
@@ -252,11 +254,7 @@ fn check_doc_write(policy: &GuardPolicy, rel: &Path) -> Result<(), String> {
         }
         DocArea::OutsideDoc => Err(outside(rel)),
         DocArea::Doc => match &policy.kind {
-            SessionKind::Authoring => {
-                let scope = scope::load(&SessionDir::new(policy.session_dir.clone()))
-                    .map_err(|error| format!("cannot read the session scope: {error:#}"))?;
-                scope.allows_write(rel)
-            }
+            SessionKind::Authoring => check_authoring_write(policy, rel),
             SessionKind::Summary => Err("a summary session writes only runtime drafts".into()),
             SessionKind::Pressure { plan } => {
                 let bundle = policy.kind.pressure_bundle().ok_or_else(|| {
@@ -272,6 +270,23 @@ fn check_doc_write(policy: &GuardPolicy, rel: &Path) -> Result<(), String> {
                 ))
             }
         },
+    }
+}
+
+/// The live authoring scope, then on a hosted planner the starter's current write grant. A
+/// confirmed kickoff's target is its starter's own draft, authorized when it was confirmed.
+fn check_authoring_write(policy: &GuardPolicy, rel: &Path) -> Result<(), String> {
+    let dir = SessionDir::new(policy.session_dir.clone());
+    let scope =
+        scope::load(&dir).map_err(|error| format!("cannot read the session scope: {error:#}"))?;
+    scope.allows_write(rel)?;
+    if matches!(scope, scope::SessionScope::Kickoff(_)) {
+        return Ok(());
+    }
+    match writes::load(&dir) {
+        Ok(Some(grant)) => grant.allows(rel),
+        Ok(None) => Ok(()),
+        Err(error) => Err(format!("cannot read the session's write grant: {error:#}")),
     }
 }
 

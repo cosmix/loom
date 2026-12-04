@@ -5,7 +5,7 @@ import { z } from "@/api/zod";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { apiGet, apiPost } from "@/plan/api/client";
 import { levelsViewSchema } from "@/plan/api/schema";
-import { Untrusted } from "@/plan/chat/visible-controls";
+import { ChangeLog } from "@/plan/members/change-menu";
 import { LevelRow, type SaveLevel } from "@/plan/members/level-row";
 import { planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { LoadState } from "@/plan/ui/load-state";
@@ -57,28 +57,6 @@ function describeChange({ actor, subject, subject_person, level }: LogEntry): st
   return actor ? `${actor.display_name} made ${name} ${title}` : `${name} became ${title}`;
 }
 
-function LevelLog({ entries }: { entries: LogEntry[] }) {
-  if (entries.length === 0) return null;
-  const newestFirst = [...entries].sort(
-    (left, right) => Date.parse(right.at) - Date.parse(left.at),
-  );
-  return (
-    <section className="roles-log">
-      <h3>Level changes</h3>
-      <ol>
-        {newestFirst.map((entry, index) => (
-          <li key={index}>
-            <Untrusted text={describeChange(entry)} />
-            <time className="roles-note" dateTime={entry.at}>
-              {new Date(entry.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
-            </time>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 function PeopleBody({ view, save }: { view: LevelsView; save: SaveLevel }) {
   const server = useAtomValue(serverInfoAtom);
   const viewer = useAtomValue(youAtom) ?? server?.you;
@@ -95,7 +73,7 @@ function PeopleBody({ view, save }: { view: LevelsView; save: SaveLevel }) {
           />
         ))}
       </ul>
-      <LevelLog entries={view.log} />
+      <ChangeLog title="Level changes" entries={view.log} describe={describeChange} />
     </>
   );
 }

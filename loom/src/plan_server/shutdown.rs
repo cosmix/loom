@@ -4,10 +4,10 @@ mod steps;
 
 use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 type Task = Box<dyn FnOnce() + Send>;
 type Report = Arc<dyn Fn(&str) + Send + Sync>;
@@ -74,6 +74,8 @@ struct State {
     /// Set by the first `begin` and shared by every drain.
     report: Option<Report>,
     aborted: bool,
+    stopping: bool,
+    deadlines: [Option<Instant>; 4],
     started_steps: usize,
     sequencing: bool,
 }
@@ -82,7 +84,6 @@ struct State {
 struct Inner {
     state: Mutex<State>,
     changed: Condvar,
-    stopping: AtomicBool,
 }
 
 impl Inner {
@@ -92,11 +93,20 @@ impl Inner {
 
     fn wait_idle(&self) {
         let mut state = self.lock();
-        while state.sequencing || state.hooks.iter().any(|slot| slot.outstanding) {
+        while state.sequencing {
             state = self
                 .changed
                 .wait(state)
                 .unwrap_or_else(PoisonError::into_inner);
+        }
+        let Some(report) = state.report.clone() else {
+            return;
+        };
+        while let Some(slot) = state.hooks.iter().find(|slot| slot.outstanding) {
+            let step = slot.step;
+            drop(state);
+            steps::finish_step(self, step, &report);
+            state = self.lock();
         }
     }
 }
@@ -139,11 +149,18 @@ impl Shutdown {
     }
 
     pub fn is_stopping(&self) -> bool {
-        self.inner.stopping.load(Ordering::SeqCst)
+        self.inner.lock().stopping
     }
 
     pub(crate) fn mark_stopping(&self) {
-        self.inner.stopping.store(true, Ordering::SeqCst);
+        self.inner.lock().stopping = true;
+    }
+
+    pub(super) fn while_running(&self, action: impl FnOnce()) {
+        let state = self.inner.lock();
+        if !state.stopping {
+            action();
+        }
     }
 
     /// Mark stopping and start the ordered drains. Later calls join the same stop.
@@ -153,11 +170,19 @@ impl Shutdown {
         thread::Builder::new()
             .name("plan-shutdown".into())
             .spawn(move || waiting.wait())
-            .expect("spawn the shutdown join thread")
+            .unwrap_or_else(|error| self.spawn_failed("shutdown join", error))
     }
 
     pub(crate) fn start_drains(&self, report: impl Fn(&str) + Send + Sync + 'static) -> DrainWait {
         self.start_sequence(Arc::new(report), spawn_thread)
+    }
+
+    fn spawn_failed(&self, thread: &str, error: io::Error) -> ! {
+        tracing::error!("could not start the {thread} thread: {error}");
+        self.inner.lock().sequencing = false;
+        self.inner.changed.notify_all();
+        self.abort_all();
+        std::process::exit(130);
     }
 
     #[cfg(test)]
@@ -171,9 +196,9 @@ impl Shutdown {
     /// returned (running or never started), in registration order. Drains
     /// not yet started never start.
     pub fn abort_all(&self) {
-        self.inner.stopping.store(true, Ordering::SeqCst);
         let aborts: Vec<Task> = {
             let mut state = self.inner.lock();
+            state.stopping = true;
             state.aborted = true;
             state
                 .hooks
@@ -188,8 +213,14 @@ impl Shutdown {
         };
         self.inner.changed.notify_all();
         for abort in aborts {
-            abort();
+            run_abort(abort);
         }
+    }
+}
+
+fn run_abort(abort: Task) {
+    if catch_unwind(AssertUnwindSafe(abort)).is_err() {
+        tracing::warn!("a shutdown abort panicked");
     }
 }
 

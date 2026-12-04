@@ -1,6 +1,6 @@
 import type { z } from "@/api/zod";
 import type { rolesViewSchema } from "@/plan/api/schema";
-import { Untrusted } from "@/plan/chat/visible-controls";
+import { ChangeLog } from "@/plan/members/change-menu";
 
 type LogEntry = z.infer<typeof rolesViewSchema>["log"][number];
 
@@ -23,23 +23,5 @@ function describeChange({ actor, subject, subject_kind, subject_person, kind, ro
 }
 
 export function RoleLog({ entries }: { entries: readonly LogEntry[] }) {
-  if (entries.length === 0) return null;
-  const newestFirst = [...entries].sort(
-    (left, right) => Date.parse(right.at) - Date.parse(left.at),
-  );
-  return (
-    <section className="roles-log">
-      <h3>Role changes</h3>
-      <ol>
-        {newestFirst.map((entry, index) => (
-          <li key={index}>
-            <Untrusted text={describeChange(entry)} />
-            <time className="roles-note" dateTime={entry.at}>
-              {new Date(entry.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
-            </time>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
+  return <ChangeLog title="Role changes" entries={entries} describe={describeChange} />;
 }

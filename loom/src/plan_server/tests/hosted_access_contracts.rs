@@ -188,6 +188,20 @@ fn grant_all(server: &RunningServer, superowner: &str, grants: &[(&str, FeatureR
     }
 }
 
+/// Sign `person` in and give them the owner level, which an untargeted chat needs.
+fn raise_to_owner(server: &RunningServer, superowner: &str, person: &str) {
+    assert_eq!(status(&get_as(server, person, "/api/server")), 200);
+    let body = json!({ "person": person, "level": "owner" });
+    let raised = post_as(
+        server,
+        superowner,
+        "/api/levels/set",
+        JSON,
+        &body.to_string(),
+    );
+    assert_eq!(status(&raised), 200, "raise {person} to owner: {raised}");
+}
+
 fn serve_roles(superowner: &str, grants: &[(&str, FeatureRole)]) -> (RunningServer, TempDir) {
     let dir = fixture();
     let server = launch_hosted(
@@ -690,6 +704,7 @@ fn claude_absent_keeps_saves() {
     let config = hosted_config(&dir, "ada");
     let server = launch_hosted(config, vec![problem], Box::new(install_all));
     grant_all(&server, "ada", &[("cy", FeatureRole::Editor)]);
+    raise_to_owner(&server, "ada", "cy");
 
     let mut cy = connect_ws_as(&server, "cy");
     let send_text = json!({ "type": "chat", "command": "send", "client_id": "cy-send",
@@ -773,6 +788,10 @@ fn doc_change_reaches_viewers() {
         connect_ws_as(&server, "ada"),
         connect_ws_as(&server, "carol"),
     ];
+    // The hub registers each socket before sending `hello`.
+    for socket in &mut sockets {
+        frames_until(socket, "hello", |frame| frame["type"] == "hello");
+    }
     // A note, not the vision: an edit to it changes no trace, so no `trace_changed` for alpha
     // follows it while alpha still exists.
     let note = format!("doc/{ALPHA_NOTE}");
@@ -871,6 +890,7 @@ fn kickoff_chat_reaches_starter_only() {
     let install = chat_install(host, Arc::new(FixedGuidance), dir.path().join("home"));
     let server = launch_hosted(hosted_config(&dir, "ada"), Vec::new(), install);
     grant_all(&server, "ada", &[]);
+    raise_to_owner(&server, "ada", "bo");
     wait_recovered(&server);
     let session = bo_starts_a_kickoff(&server);
 
@@ -903,6 +923,7 @@ fn server_stopping_reaches_everyone() {
     }
     let (server, _dir) = serve_roles("ada", &[]);
     let mut carol = connect_ws_as(&server, "carol");
+    frames_until(&mut carol, "hello", |frame| frame["type"] == "hello");
     let drains = begin_shutdown(&server.ctx);
     let seen = frames_until(&mut carol, "server_stopping", |frame| {
         frame["type"] == "server_stopping"

@@ -2,7 +2,7 @@ import { useAtomValue } from "jotai";
 
 import type { ChecklistView } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
-import { allOffers } from "@/plan/feature/checklist-offers";
+import { allOffers, hideExecutionOffers } from "@/plan/feature/checklist-offers";
 import { OfferButton } from "@/plan/offers/offer-button";
 import { canAuthorAtom, serverInfoAtom } from "@/plan/state/atoms";
 
@@ -12,7 +12,8 @@ import { canAuthorAtom, serverInfoAtom } from "@/plan/state/atoms";
  * runs the registered handler, which asks before replacing a running chat.
  * `checklist` is the one the screen belongs to (the route feature's, else the active one on a
  * standalone page), so the offer comes from the feature the reader is looking at. Only an offer
- * that is that checklist's primary takes the primary look.
+ * that is that checklist's primary takes the primary look. A hosted planner draws no run or
+ * pressure-test offer, whichever route handed the checklist over.
  */
 export function EmptyOffer({
   offer,
@@ -23,7 +24,8 @@ export function EmptyOffer({
 }) {
   const canAuthor = useAtomValue(canAuthorAtom);
   const server = useAtomValue(serverInfoAtom);
-  const entry = checklist ? allOffers(checklist).find((candidate) => candidate.id === offer) : null;
+  const shown = checklist && server?.hosted != null ? hideExecutionOffers(checklist) : checklist;
+  const entry = shown ? allOffers(shown).find((candidate) => candidate.id === offer) : null;
   if (!entry) return null;
   if (!canAuthor || (server?.read_only.length ?? 0) > 0) {
     return (
@@ -33,9 +35,6 @@ export function EmptyOffer({
     );
   }
   return (
-    <OfferButton
-      offer={entry}
-      look={entry.id === checklist?.primary?.id ? "primary" : "secondary"}
-    />
+    <OfferButton offer={entry} look={entry.id === shown?.primary?.id ? "primary" : "secondary"} />
   );
 }

@@ -3,7 +3,9 @@ import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { connectionAtom } from "@/plan/state/atoms";
+import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
+import { connectionAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { Unauthorized } from "@/plan/unauthorized";
 
 afterEach(cleanup);
@@ -40,5 +42,24 @@ describe("Unauthorized", () => {
     expect(shown).toContain("loom plan restarted. Open the URL it printed in the terminal.");
     expect(shown.indexOf("restarted")).toBeLessThan(shown.indexOf("Open the link"));
     expect(shown).toContain("Running loom plan again in this project prints it.");
+  });
+
+  it("uses the hosted sign-in screen for a generic 401 after connecting", () => {
+    const store = createStore();
+    store.set(serverInfoAtom, serverInfoSchema.parse(hostedInfoFixture));
+    store.set(connectionAtom, { phase: "unauthorized", lastMessageAt: null, everOpen: true });
+    const { container } = render(
+      <Provider store={store}>
+        <Unauthorized />
+      </Provider>,
+    );
+
+    const heading = screen.getByRole("heading", { name: "You are not signed in." });
+    expect(document.activeElement).toBe(heading);
+    const origin = window.location.origin;
+    expect(
+      screen.getByRole("link", { name: `Open ${origin} to sign in.` }).getAttribute("href"),
+    ).toBe(origin);
+    expect(container.textContent).not.toContain("loom plan");
   });
 });

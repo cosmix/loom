@@ -369,3 +369,41 @@ fn test_abort_removes_queued_drains_and_aborts_later_registrations() {
     );
     assert!(drains.try_iter().next().is_none());
 }
+
+#[test]
+fn panicking_abort_allows_later_abort_and_exit() {
+    let shutdown = Arc::new(Shutdown::new());
+    let (record, observed) = mpsc::channel();
+    shutdown.register(ShutdownHook {
+        abort: Box::new(|| panic!("failed abort")),
+        ..hook("first", || {})
+    });
+    shutdown.register(ShutdownHook {
+        abort: Box::new(move || record.send(()).unwrap()),
+        ..hook("second", || {})
+    });
+    let handler = SignalHandler::new(shutdown, Box::new(|| {}), |code| panic::panic_any(code));
+    handler.on_signal();
+    let exit = panic::catch_unwind(AssertUnwindSafe(|| handler.on_signal())).unwrap_err();
+    assert_eq!(exit.downcast_ref::<i32>(), Some(&130));
+    observed.try_recv().unwrap();
+}
+
+#[test]
+fn late_blocked_hook_shares_original_deadline() {
+    let budget = Duration::from_millis(500);
+    let shutdown = Shutdown::with_budgets([Some(budget), None, None, None]);
+    let (finish, running, release) = blocking_hook("finish");
+    shutdown.register(finish);
+    let joined = joined_at(shutdown.begin(|_| {}));
+    running.recv_timeout(WAIT).unwrap();
+    // Announce has already ended. Spend part of its original budget in FinishTurns.
+    thread::sleep(budget / 2);
+    let (late, started, _hold) = blocking_hook("late");
+    shutdown.register_step(ShutdownStep::Announce, late);
+    started.recv_timeout(WAIT).unwrap();
+    release.send(()).unwrap();
+    joined
+        .recv_timeout(budget * 3 / 4)
+        .expect("late hook extended its step deadline");
+}

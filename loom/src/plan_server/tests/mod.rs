@@ -17,7 +17,6 @@ mod drafts_routes;
 mod embedded;
 #[cfg(test)]
 mod hosted_access_contracts;
-#[path = "hosted_gate.rs"]
 mod hosted_gate;
 #[cfg(test)]
 mod hosted_gate_contracts;

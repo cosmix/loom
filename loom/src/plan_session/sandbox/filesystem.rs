@@ -121,12 +121,17 @@ pub(super) fn write_lists(build: &Build<'_>) -> Result<(Vec<String>, Vec<String>
     Ok((sorted(deny), sorted(text_all(allow)?)))
 }
 
-/// Every top-level entry but `doc`, then the existing locked set collapsed to directories.
+/// Every top-level entry but `doc`, then the existing locked set collapsed to directories. A
+/// hosted session denies `doc` too, listed even before it exists so Bash cannot create it; the
+/// file tools are outside the OS sandbox, so the guard alone decides their document writes.
 fn authoring(build: &Build<'_>) -> Result<Vec<PathBuf>> {
     let mut deny = Vec::new();
     build
         .tree
         .confine(Path::new(""), &[(DOC, EntryKind::Directory)], &mut deny)?;
+    if build.hosted {
+        deny.push(PathBuf::from(DOC));
+    }
     deny.extend(build.locked.locked_paths());
     deny.extend(locked_bundles(build)?.into_iter().map(|(dir, _)| dir));
     Ok(deny)

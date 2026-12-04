@@ -18,6 +18,7 @@ mod publish;
 mod release;
 mod returned;
 mod team;
+mod write_grant;
 
 #[cfg(test)]
 mod draft_seed_contract_tests;
@@ -41,6 +42,7 @@ pub use dispatch::dispatch;
 pub(crate) use dispatch::refuse;
 pub use drafts::routes;
 pub(in crate::plan_server) use drafts::starter_of;
+pub(crate) use write_grant::refresh as refresh_write_grant;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -100,6 +102,8 @@ pub(super) struct ChatState {
     drafts: Mutex<()>,
     /// Input a restart returned, and the browser it waits for (`returned`).
     returned: Mutex<returned::Returned>,
+    /// Held across each computation and write of a hosted write grant (`write_grant`).
+    write_grants: Mutex<()>,
 }
 
 impl ChatState {

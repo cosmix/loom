@@ -105,3 +105,20 @@ it("test_account_trigger_updates_after_nickname_changes", () => {
   });
   expect(within(trigger).getByText("Augusta")).toBeTruthy();
 });
+
+it("shows People without an actions list if the provider has no sign-out URL", async () => {
+  const { info, store, trigger } = show();
+  act(() => {
+    store.set(
+      serverInfoAtom,
+      serverInfoSchema.parse({
+        ...info,
+        hosted: { ...info.hosted, sign_out_url: null },
+      }),
+    );
+  });
+  fireEvent.click(trigger);
+  const account = within(await screen.findByRole("dialog", { name: "Account" }));
+  expect(account.getByRole("button", { name: "People" })).toBeTruthy();
+  expect(account.queryByRole("list")).toBeNull();
+});

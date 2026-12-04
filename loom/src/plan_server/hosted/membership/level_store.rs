@@ -12,9 +12,9 @@ use crate::plan_server::wire::hosted::{PersonLevelView, PersonView};
 pub(crate) const SCHEMA: SchemaPart = SchemaPart {
     name: "levels",
     sql: "CREATE TABLE levels (person_id TEXT PRIMARY KEY, level TEXT NOT NULL,
-            set_by TEXT NOT NULL, set_at TEXT NOT NULL);
+            set_by TEXT, set_at TEXT NOT NULL);
         CREATE TABLE level_log (id INTEGER PRIMARY KEY, subject TEXT NOT NULL, level TEXT,
-            actor_id TEXT NOT NULL, at TEXT NOT NULL);
+            actor_id TEXT, at TEXT NOT NULL);
         CREATE TABLE level_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         INSERT INTO level_meta (key, value) VALUES ('first_raise', 'open');",
     feature_tables: &[],
@@ -86,7 +86,7 @@ pub(super) fn write_level(
     actor: Option<&PersonId>,
 ) -> Result<()> {
     let at = Utc::now().to_rfc3339_opts(SecondsFormat::Nanos, true);
-    let actor = actor.map_or("system", |id| id.0.as_str());
+    let actor = actor.map(|id| id.0.as_str());
     let level = match level {
         Some(PlannerLevel::Superowner) => Some("superowner"),
         Some(PlannerLevel::Owner) => Some("owner"),
@@ -146,11 +146,10 @@ pub(super) fn recent_log(conn: &Connection) -> Result<Vec<LogEntry>> {
         .prepare("SELECT subject, level, actor_id, at FROM level_log ORDER BY id DESC LIMIT 200")?;
     let rows = stmt.query_map([], |row| {
         let level: Option<String> = row.get(1)?;
-        let actor: String = row.get(2)?;
         Ok(LogEntry {
             subject: row.get(0)?,
             level: parse_level(level.as_deref()),
-            actor: (actor != "system").then_some(actor),
+            actor: row.get(2)?,
             at: row.get(3)?,
         })
     })?;

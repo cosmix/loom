@@ -59,10 +59,10 @@ fn list(req: &ApiRequest<'_>) -> ApiResponse {
 fn levels_view(conn: &Connection, config: &HostedConfig, viewer: &Person) -> Result<LevelsView> {
     let mut people = level_store::people_levels(conn)?;
     let log = log_view(conn, &people)?;
-    let mut unseen: BTreeSet<_> = config.superowners.iter().collect();
+    let mut unseen: BTreeSet<_> = levels::matchable_superowners(config).collect();
     for row in &mut people {
         let person = &row.person;
-        for entry in &config.superowners {
+        for entry in levels::matchable_superowners(config) {
             if levels::matches_entry(config, entry, &person.id, person.email.as_deref()) {
                 row.configured = true;
                 row.level = Some(PlannerLevel::Superowner);
@@ -116,7 +116,7 @@ fn log_view(conn: &Connection, levels: &[PersonLevelView]) -> Result<Vec<LevelLo
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetLevel {
-    person: PersonId,
+    person: String,
     level: RequestedLevel,
 }
 
@@ -137,6 +137,10 @@ fn set(req: &ApiRequest<'_>) -> ApiResponse {
         Ok(body) => body,
         Err(response) => return response,
     };
+    let person = PersonId(change.person.trim().to_owned());
+    if person.0.is_empty() {
+        return ApiResponse::error(400, "bad_subject", "Choose a person.");
+    }
     let level = match change.level {
         RequestedLevel::Superowner => Some(PlannerLevel::Superowner),
         RequestedLevel::Owner => Some(PlannerLevel::Owner),
@@ -145,14 +149,14 @@ fn set(req: &ApiRequest<'_>) -> ApiResponse {
     levels::level_of(req.ctx, actor);
     let result = hosted
         .records
-        .write(|tx| change_level(tx, &hosted.config, actor, &change.person, level));
+        .write(|tx| change_level(tx, &hosted.config, actor, &person, level));
     match result {
         Ok(Ok(changed)) => {
             if changed {
                 levels::publish_change(
                     req.ctx,
                     LevelChange {
-                        person: change.person,
+                        person,
                         level,
                         actor: Some(actor.id.clone()),
                     },
@@ -229,7 +233,8 @@ fn step_down_refusal(
             "Your operator named you a superowner. Only the operator can change that.",
         )));
     }
-    if config.superowners.is_empty() && !level_store::has_other_superowner(conn, &actor.id)? {
+    let none_configured = levels::matchable_superowners(config).next().is_none();
+    if none_configured && !level_store::has_other_superowner(conn, &actor.id)? {
         return Ok(Some(ApiResponse::error(
             409,
             "last_superowner",

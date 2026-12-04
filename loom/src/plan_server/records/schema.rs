@@ -21,8 +21,10 @@ fn hash(part: &SchemaPart) -> String {
     hex::encode(hasher.finalize())
 }
 
+type SchemaObject = (String, String);
+
 pub(super) struct Changes<'a> {
-    reset: BTreeMap<String, String>,
+    reset: BTreeMap<String, Vec<SchemaObject>>,
     create: Vec<(&'a SchemaPart, String)>,
 }
 
@@ -42,14 +44,14 @@ impl<'a> Changes<'a> {
                 if previous == hash {
                     continue;
                 }
-                reset.insert(part.name.to_owned(), recorded_tables(&stored, part.name)?);
+                reset.insert(part.name.to_owned(), recorded_objects(&stored, part.name)?);
             }
             create.push((part, hash));
         }
 
         for key in stored.keys() {
             if let Some(name) = key.strip_prefix("part:") {
-                reset.insert(name.to_owned(), recorded_tables(&stored, name)?);
+                reset.insert(name.to_owned(), recorded_objects(&stored, name)?);
             }
         }
         Ok(Self { reset, create })
@@ -70,8 +72,8 @@ impl<'a> Changes<'a> {
         let tx = conn.transaction().context("begin records schema update")?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
             .context("create records metadata table")?;
-        for (name, tables) in &self.reset {
-            drop_part(&tx, name, tables).with_context(|| format!("reset records part {name}"))?;
+        for (name, objects) in &self.reset {
+            drop_part(&tx, name, objects).with_context(|| format!("reset records part {name}"))?;
         }
         for (part, hash) in self.create {
             create_part(&tx, part, &hash)
@@ -100,35 +102,59 @@ fn stored_metadata(conn: &Connection) -> Result<BTreeMap<String, String>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn recorded_tables(stored: &BTreeMap<String, String>, name: &str) -> Result<String> {
-    stored
+fn recorded_objects(stored: &BTreeMap<String, String>, name: &str) -> Result<Vec<SchemaObject>> {
+    let tables = stored
         .get(&format!("tables:{name}"))
-        .cloned()
-        .with_context(|| format!("missing table list for records part {name}"))
+        .with_context(|| format!("missing table list for records part {name}"))?;
+    let mut objects: Vec<SchemaObject> = match stored.get(&format!("objects:{name}")) {
+        Some(value) => serde_json::from_str(value)
+            .with_context(|| format!("read object list for records part {name}"))?,
+        None => Vec::new(),
+    };
+    objects.extend(
+        tables
+            .split(',')
+            .filter(|table| !table.is_empty())
+            .map(|table| ("table".to_owned(), table.to_owned())),
+    );
+    Ok(objects)
 }
 
-fn drop_part(tx: &Transaction<'_>, name: &str, tables: &str) -> Result<()> {
-    for table in tables.split(',').filter(|name| !name.is_empty()) {
-        let lower = table.to_ascii_lowercase();
-        if lower == "meta" || lower.starts_with("sqlite_") {
-            bail!("invalid recorded table {table} for records part {name}");
+fn drop_part(tx: &Transaction<'_>, name: &str, objects: &[SchemaObject]) -> Result<()> {
+    for (kind, object) in objects {
+        if !matches!(kind.as_str(), "index" | "trigger" | "view" | "table") {
+            bail!("invalid recorded object type {kind} for records part {name}");
         }
-        let identifier = table.replace('"', "\"\"");
-        tx.execute_batch(&format!("DROP TABLE IF EXISTS \"{identifier}\""))
-            .with_context(|| format!("drop records table {table}"))?;
+        let lower = object.to_ascii_lowercase();
+        if (kind == "table" && lower == "meta") || lower.starts_with("sqlite_") {
+            bail!("invalid recorded {kind} {object} for records part {name}");
+        }
+        let identifier = object.replace('"', "\"\"");
+        tx.execute_batch(&format!("DROP {kind} IF EXISTS \"{identifier}\""))
+            .with_context(|| format!("drop records {kind} {object}"))?;
     }
     tx.execute(
-        "DELETE FROM meta WHERE key IN (?1, ?2)",
-        [format!("part:{name}"), format!("tables:{name}")],
+        "DELETE FROM meta WHERE key IN (?1, ?2, ?3)",
+        [
+            format!("part:{name}"),
+            format!("tables:{name}"),
+            format!("objects:{name}"),
+        ],
     )?;
     Ok(())
 }
 
 fn create_part(tx: &Transaction<'_>, part: &SchemaPart, hash: &str) -> Result<()> {
-    let before = table_names(tx)?;
+    let before = schema_objects(tx)?;
     tx.execute_batch(part.sql)?;
-    let after = table_names(tx)?;
-    let tables: Vec<_> = after.difference(&before).map(String::as_str).collect();
+    let after = schema_objects(tx)?;
+    let (tables, objects): (Vec<_>, Vec<_>) = after
+        .difference(&before)
+        .partition(|(kind, _)| kind == "table");
+    let tables: Vec<_> = tables
+        .into_iter()
+        .map(|(_, table)| table.as_str())
+        .collect();
     for table in &tables {
         if table.contains(',') {
             bail!("records table {table} contains a comma");
@@ -145,15 +171,25 @@ fn create_part(tx: &Transaction<'_>, part: &SchemaPart, hash: &str) -> Result<()
             tables
         ],
     )?;
+    if !objects.is_empty() {
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)",
+            [
+                format!("objects:{}", part.name),
+                serde_json::to_string(&objects)?,
+            ],
+        )?;
+    }
     Ok(())
 }
 
-fn table_names(conn: &Connection) -> Result<BTreeSet<String>> {
+fn schema_objects(conn: &Connection) -> Result<BTreeSet<SchemaObject>> {
     let mut sql = conn.prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*'",
+        "SELECT type, name FROM sqlite_master
+         WHERE type IN ('table', 'index', 'view', 'trigger') AND name NOT GLOB 'sqlite_*'",
     )?;
-    let names = sql.query_map([], |row| row.get(0))?;
-    Ok(names.collect::<rusqlite::Result<_>>()?)
+    let objects = sql.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(objects.collect::<rusqlite::Result<_>>()?)
 }
 
 fn check_foreign_keys(conn: &Connection, table: &str, tables: &[&str]) -> Result<()> {

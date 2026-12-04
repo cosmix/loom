@@ -9,6 +9,7 @@ import checklistFixture from "@/plan/api/fixtures/checklist.json";
 import hello from "@/plan/api/fixtures/hello.json";
 import optionsFixture from "@/plan/api/fixtures/pressure-options.json";
 import runStateFixture from "@/plan/api/fixtures/run-state.json";
+import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import serverInfoFixture from "@/plan/api/fixtures/server-info.json";
 import { checklistViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import { runStateSchema } from "@/plan/api/schema-run";
@@ -43,7 +44,7 @@ vi.mock("@/plan/concept/concept-route", () => ({
 }));
 
 const PLAN = "doc/plans/atlas/PLAN-one.md";
-const hostedView = { open: false, sign_out_url: null, may_create: true, needs_nickname: false };
+const hostedView = { ...hostedInfoFixture.hosted, sign_out_url: null };
 
 const offer = (kind: "start_run" | "pressure_test", label: string) => ({
   id: kind,
@@ -157,13 +158,18 @@ describe("hosted operation contracts", () => {
     const router = createMemoryRouter([{ path: "/f/:feature/*", element: page }], {
       initialEntries: ["/f/atlas/metaplan"],
     });
-    render(
+    const { container } = render(
       <Provider store={store}>
         <RouterProvider router={router} />
       </Provider>,
     );
     await settle();
 
+    // The metaplan page drew its concept route (ledger and gaps), so the absences below are
+    // the hosted page's and not an empty or loading render.
+    expect(container.querySelector("dl")).not.toBeNull();
+    expect(container.querySelector(".plan-gaps")).not.toBeNull();
+    expect(screen.queryByText("Loading the feature")).toBeNull();
     expect(screen.queryAllByRole("button", { name: CONTROL })).toEqual([]);
     expect(screen.queryAllByRole("link", { name: CONTROL })).toEqual([]);
     expect(screen.queryAllByRole("checkbox", { name: CONTROL })).toEqual([]);

@@ -46,11 +46,34 @@ fn test_unscoped_start_checks_offer_and_planner_level() {
     let viewer = connection(&server.ctx, "bo");
     let owner = connection(&server.ctx, "ada");
     let check = |conn, offer| check_command(&server.ctx, conn, &start(offer));
-    assert!(check(&viewer, None).is_ok());
+    assert!(check(&viewer, None).is_err());
+    assert!(check(&owner, None).is_ok());
     assert!(check(&viewer, Some("kickoff-small")).is_ok());
     assert!(check(&viewer, Some("kickoff")).is_err());
     assert!(check(&owner, Some("kickoff")).is_ok());
     assert!(check(&owner, Some("other")).is_err());
+    server.stop().unwrap();
+}
+
+#[test]
+fn test_send_without_any_session_requires_a_planner_level() {
+    if skip("test_send_without_any_session_requires_a_planner_level") {
+        return;
+    }
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let server = serve_hosted_with("ada", &[]);
+    let send = ClientMessage::Chat(ChatCommand::Send {
+        client_id: None,
+        text: "hello".into(),
+        attachments: vec![],
+    });
+    let check = |id| check_command(&server.ctx, &connection(&server.ctx, id), &send);
+    assert_eq!(
+        check("bo").unwrap_err(),
+        "Your role in this feature does not allow this."
+    );
+    assert!(check("ada").is_ok());
     server.stop().unwrap();
 }
 

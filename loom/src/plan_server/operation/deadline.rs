@@ -11,16 +11,20 @@ pub fn arm(
     after: Duration,
     finished: Arc<AtomicBool>,
     exit: Box<dyn FnOnce(i32) + Send>,
-) -> JoinHandle<()> {
+) -> std::io::Result<JoinHandle<()>> {
     let start = Instant::now();
-    thread::spawn(move || {
-        while !finished.load(Ordering::Acquire) {
-            let remaining = after.saturating_sub(start.elapsed());
-            if remaining.is_zero() {
-                exit(0);
-                return;
+    thread::Builder::new()
+        .name("plan-shutdown-deadline".into())
+        .spawn(move || {
+            // At 25 s the timer may read false just before main stores true. Section 09
+            // accepts the timer exiting with 0 while main waits in join in that case.
+            while !finished.load(Ordering::Acquire) {
+                let remaining = after.saturating_sub(start.elapsed());
+                if remaining.is_zero() {
+                    exit(0);
+                    return;
+                }
+                thread::park_timeout(remaining);
             }
-            thread::park_timeout(remaining);
-        }
-    })
+        })
 }

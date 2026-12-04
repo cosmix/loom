@@ -7,6 +7,7 @@ use super::access::{denied_response, Action, FeatureRole, Target};
 use super::identity::{Person, PersonId};
 use super::oplog::{self, OpEvent};
 use super::push;
+use crate::plan_server::chat;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::context_hosted::Hosted;
 use crate::plan_server::records::people;
@@ -36,12 +37,13 @@ pub fn routes() -> Vec<RouteSpec> {
 }
 
 pub fn install(ctx: &PlanContext) {
-    if ctx.is_hosted() {
-        creation::install(ctx);
-    }
+    creation::install(ctx);
     let Some(hosted) = ctx.hosted().filter(|h| h.config.provider.is_some()) else {
         return;
     };
+    for warning in levels::superowner_warnings(&hosted.config) {
+        oplog::emit(&warning);
+    }
     people::on_new_person(
         ctx,
         Box::new(|ctx, person| {
@@ -102,7 +104,10 @@ fn claim_for_person(ctx: &PlanContext, hosted: &Hosted, id: &PersonId) {
 }
 
 fn prepare_first_raise(hosted: &Hosted) -> anyhow::Result<Option<OpEvent>> {
-    if !hosted.config.superowners.is_empty() {
+    if levels::matchable_superowners(&hosted.config)
+        .next()
+        .is_some()
+    {
         hosted.records.write(level_store::close_first_raise)?;
         return Ok(None);
     }
@@ -240,12 +245,14 @@ fn run<T>(list: &HookList<T>, ctx: &PlanContext, value: &T, label: &str) {
 
 /// Call after the transaction that made `change` has committed.
 pub(crate) fn notify_change(ctx: &PlanContext, change: &MembershipChange) {
+    chat::refresh_write_grant(ctx);
     let hooks = ctx.services().membership_hooks();
     run(&hooks.change, ctx, change, "membership");
 }
 
 /// Call after the transaction that made `change` has committed.
 pub(crate) fn notify_level(ctx: &PlanContext, change: &levels::LevelChange) {
+    chat::refresh_write_grant(ctx);
     let hooks = ctx.services().membership_hooks();
     run(&hooks.level, ctx, change, "level");
 }

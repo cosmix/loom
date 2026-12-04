@@ -202,3 +202,38 @@ fn test_member_push_reaches_each_signed_in_tab_only_for_existing_features() {
         assert_eq!(tab.try_recv().unwrap().as_str(), msg.to_frame());
     }
 }
+
+#[test]
+fn test_signed_in_standalone_permissions_by_level() {
+    let f = fixture(false);
+    Records::of(&f.ctx)
+        .unwrap()
+        .write(|tx| tx.execute_batch("INSERT INTO levels VALUES ('bo', 'owner', 'ada', 'today')"))
+        .unwrap();
+    let access = f.ctx.access();
+    for (id, has_level) in [("ada", true), ("bo", true), ("cy", false)] {
+        let person = person(id, &[]);
+        for (action, needed) in [
+            (Action::MarkSettled, FeatureRole::Owner),
+            (Action::RequestReview, FeatureRole::Owner),
+            (Action::EditDocuments, FeatureRole::Editor),
+        ] {
+            let expected = if has_level {
+                Ok(())
+            } else {
+                Err(AccessDenied::RoleTooLow { needed })
+            };
+            assert_eq!(
+                access.require(&person, &Target::Standalone, action, false),
+                expected,
+                "{id} {action:?}"
+            );
+        }
+        assert_eq!(
+            access.require(&person, &Target::Standalone, Action::GrantRoles, false),
+            Err(AccessDenied::RoleTooLow {
+                needed: FeatureRole::Owner
+            })
+        );
+    }
+}

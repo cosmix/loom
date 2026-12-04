@@ -87,6 +87,18 @@ describe("Banners", () => {
     expect(screen.queryByText(/This server is plain HTTP/)).toBeNull();
   });
 
+  it("uses the fixed hosted copy even when the server sends a different message", () => {
+    renderBanners((store) =>
+      store.set(serverInfoAtom, {
+        ...serverInfoSchema.parse(hostedInfoFixture),
+        read_only: [{ what: "claude_login", message: "Server diagnostic", fix: "Server fix" }],
+      }),
+    );
+    expect(screen.getByRole("status").textContent?.trim()).toBe(
+      "Claude is not available on this planner. Contact your administrator.",
+    );
+  });
+
   it("test_warns_about_the_open_planner_without_a_dismiss_control", () => {
     renderBanners((store) =>
       store.set(

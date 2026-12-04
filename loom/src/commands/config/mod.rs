@@ -8,7 +8,7 @@ use crate::cli::types_config::ConfigArgs;
 use crate::fs::work_dir::insert_key;
 use crate::git::revision::toplevel;
 use crate::user_config::keys::{self, KeySpec};
-use crate::user_config::workspace::Workspace;
+use crate::user_config::workspace::{self, Workspace};
 use crate::user_config::{set_scoped, ConfigScope, ConfigValue, Origin, UserConfig};
 
 /// The interactive editor used only when a person invokes bare `loom config`.
@@ -62,9 +62,20 @@ fn should_open_tui(args: &ConfigArgs, stdout_is_tty: bool) -> bool {
 
 /// `loom config -k <key>` — the bare resolved value, nothing else.
 fn print_key(key: &str) -> Result<String> {
+    print_key_with_workspace(key, current_workspace)
+}
+
+fn print_key_with_workspace(
+    key: &str,
+    load_workspace: impl FnOnce() -> Result<Option<Workspace>>,
+) -> Result<String> {
     let spec = keys::spec(key)?;
     let config = UserConfig::load_strict()?;
-    let workspace = current_workspace()?;
+    let workspace = if workspace::backs(spec) {
+        load_workspace()?
+    } else {
+        None
+    };
     let (value, _) = effective_value(&config, workspace.as_ref(), spec)?;
     Ok(format!("{value}\n"))
 }
@@ -102,6 +113,18 @@ fn current_workspace() -> Result<Option<Workspace>> {
     }
 }
 
+fn workspace_for_report() -> Option<Workspace> {
+    match current_workspace() {
+        Ok(workspace) => workspace,
+        Err(error) => {
+            tracing::warn!(
+                "could not load project configuration, showing user and default values: {error:#}"
+            );
+            None
+        }
+    }
+}
+
 fn effective_value(
     config: &UserConfig,
     workspace: Option<&Workspace>,
@@ -118,7 +141,7 @@ fn effective_value(
 /// column-aligned.
 fn list() -> Result<String> {
     let config = UserConfig::load_strict()?;
-    let workspace = current_workspace()?;
+    let workspace = workspace_for_report();
     let rows = keys::KEYS
         .iter()
         .map(|spec| {
@@ -146,7 +169,7 @@ fn list() -> Result<String> {
 /// TOML.
 fn print_resolved() -> Result<String> {
     let config = UserConfig::load_strict()?;
-    let workspace = current_workspace()?;
+    let workspace = workspace_for_report();
     resolved_toml(&config, workspace.as_ref())
 }
 

@@ -1,10 +1,16 @@
 import { useAtomValue } from "jotai/react";
 import { useEffect, useRef } from "react";
 
-import { connectionAtom } from "@/plan/state/atoms";
+import { SignedOut } from "@/plan/hosted/signed-out";
+import { connectionAtom, serverInfoAtom } from "@/plan/state/atoms";
 
-/** The one 401 screen of section 12; the only place its wording appears. */
 export function Unauthorized() {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
+  return hosted ? <SignedOut /> : <SoloUnauthorized />;
+}
+
+/** The solo 401 screen of section 12. */
+function SoloUnauthorized() {
   const { everOpen } = useAtomValue(connectionAtom);
   const heading = useRef<HTMLHeadingElement>(null);
   // A 401 replaces the app mid-session and focus falls to <body>; focus the notice so it is announced.

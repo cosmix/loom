@@ -119,7 +119,12 @@ fn open_person(
         Some(id) => id,
         None => {
             // IdentityGate reads the person cookie at the configured port.
-            let (id, value) = open::mint_cookie(hosted.config.listen.port())?;
+            let secure = hosted
+                .config
+                .public_url
+                .as_ref()
+                .is_some_and(|url| url.scheme() == "https");
+            let (id, value) = open::mint_cookie(hosted.config.listen.port(), secure)?;
             admitted.set_cookies.push(value);
             id
         }
@@ -194,6 +199,8 @@ fn not_signed_in(head: &RequestHead, origin: &str) -> ApiResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan_server::hosted::config::HostedConfig;
+    use crate::plan_server::tests::support::{self, serve_hosted, set_cookies, status};
 
     fn profile() -> Person {
         Person {
@@ -233,5 +240,39 @@ mod tests {
         assert!(cache.write_if_due(&person, now, || Ok(true)).unwrap());
         person.groups.push("editors".into());
         assert!(cache.write_if_due(&person, now, || Ok(true)).unwrap());
+    }
+
+    /// The person cookie an open planner mints for a first `GET /api/server` from `host`.
+    fn minted_person_cookie(public_url: Option<&str>, host: Option<&str>) -> String {
+        let project = support::project();
+        let mut config = HostedConfig::for_tests(project.path().to_path_buf());
+        config.runtime_dir = Some(project.path().join("runtime"));
+        config.provider = None;
+        config.public_url = public_url.map(|url| url.parse().unwrap());
+        let server = serve_hosted(config);
+        let host = host.map_or_else(|| support::host(&server), str::to_owned);
+        let raw = format!("GET /api/server HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        let response = support::send(server.local, raw.as_bytes());
+        server.stop().unwrap();
+        assert_eq!(status(&response), 200, "{response}");
+        let person = set_cookies(&response)
+            .into_iter()
+            .find(|cookie| cookie.starts_with("loom_plan_person_"));
+        person.expect("a minted person cookie")
+    }
+
+    #[test]
+    fn test_open_planner_person_cookie_is_secure_only_behind_https() {
+        if support::skip("test_open_planner_person_cookie_is_secure_only_behind_https") {
+            return;
+        }
+        let config = tempfile::tempdir().unwrap();
+        let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+        let https = minted_person_cookie(Some("https://planner.example"), Some("planner.example"));
+        assert!(https.ends_with("; Secure"), "{https}");
+        let http = minted_person_cookie(Some("http://planner.example"), Some("planner.example"));
+        assert!(!http.contains("Secure"), "{http}");
+        let local = minted_person_cookie(None, None);
+        assert!(!local.contains("Secure"), "{local}");
     }
 }

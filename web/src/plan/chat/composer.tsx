@@ -38,7 +38,7 @@ import { codexRunsAlone } from "./pressure/steps";
 import { pressureRunAtom } from "./pressure/use-pressure";
 import { QueueStrip } from "./queue-strip";
 import { shownSessionAtom } from "./shown-session";
-import { isActiveSession, screenAtom } from "./session-home";
+import { canStartChatHereAtom, isActiveSession, screenAtom } from "./session-home";
 import { StopControl } from "./stop-control";
 import { SuggestionCards } from "./suggestion-cards";
 import { contextDocumentAtom } from "./viewed-document";
@@ -331,6 +331,7 @@ export function ComposerArea() {
   const authoring = useAtomValue(authoringAtom);
   const server = useAtomValue(serverInfoAtom);
   const shown = useAtomValue(shownSessionAtom);
+  const canStart = useAtomValue(canStartChatHereAtom);
   const composeAfter = useAtomValue(composeAfterAtom);
   const viewer = !!server?.read_only.length || (!canAuthor && !!authoring?.holder);
   const concluded = shown !== null && (shown.state === "ended" || shown.state === "failed");
@@ -348,7 +349,7 @@ export function ComposerArea() {
   return (
     <div className="chat-composer font-sans">
       <ConfigBlockNotice context="chat" />
-      {view !== "read-only" && view !== "ending" && <ContextPrompts />}
+      {canStart && view !== "read-only" && view !== "ending" && <ContextPrompts />}
       <div className="chat-composer-extras">
         <QueueStrip />
         <SuggestionCards />
@@ -364,8 +365,10 @@ export function ComposerArea() {
           <ConcludedChat onLeave={onLeave} />
           <DraftKept />
         </>
-      ) : (
+      ) : canStart || isActiveSession(shown) ? (
         <ComposerInput afterConcluded={concluded} />
+      ) : (
+        <DraftKept />
       )}
     </div>
   );

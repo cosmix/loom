@@ -54,27 +54,28 @@ function AccountIdentity({ person }: { person: PersonView }) {
 }
 
 function AccountActions({ hosted, onAction }: { hosted: HostedView; onAction: () => void }) {
+  const action = (
+    <Button
+      type="button"
+      variant="ghost"
+      data-look="quiet"
+      className="plan-button self-start"
+      aria-haspopup={hosted.open ? undefined : "dialog"}
+      onClick={onAction}
+    >
+      {hosted.open ? "Change nickname" : "People"}
+    </Button>
+  );
+  if (hosted.open || !hosted.sign_out_url) return action;
+
   return (
     <ul className="flex flex-col gap-1">
+      <li>{action}</li>
       <li>
-        <Button
-          type="button"
-          variant="ghost"
-          data-look="quiet"
-          className="plan-button"
-          aria-haspopup={hosted.open ? undefined : "dialog"}
-          onClick={onAction}
-        >
-          {hosted.open ? "Change nickname" : "People"}
+        <Button asChild variant="ghost" data-look="quiet" className="plan-button">
+          <a href={hosted.sign_out_url}>Sign out</a>
         </Button>
       </li>
-      {!hosted.open && hosted.sign_out_url && (
-        <li>
-          <Button asChild variant="ghost" data-look="quiet" className="plan-button">
-            <a href={hosted.sign_out_url}>Sign out</a>
-          </Button>
-        </li>
-      )}
     </ul>
   );
 }

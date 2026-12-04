@@ -3,18 +3,19 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::{
-    report_line, spawn_drain, spawn_thread, DrainWait, Inner, Report, Shutdown, ShutdownHook,
-    ShutdownStep, Slot, Spawn,
+    report_line, run_abort, spawn_drain, spawn_thread, DrainWait, Inner, Report, Shutdown,
+    ShutdownHook, ShutdownStep, Slot, Spawn,
 };
 
 impl Shutdown {
     /// Queue the hook until its step opens. Registrations for an open or finished
-    /// step drain immediately. After an abort, only the abort callback runs.
+    /// step drain immediately. The join waits only until the original step deadline,
+    /// even if the hook registers after that deadline. After an abort, only its abort runs.
     pub fn register_step(&self, step: ShutdownStep, hook: ShutdownHook) {
         let mut state = self.inner.lock();
         if state.aborted {
             drop(state);
-            (hook.abort)();
+            run_abort(hook.abort);
             return;
         }
         let index = state.hooks.len();
@@ -42,8 +43,8 @@ impl Shutdown {
     }
 
     pub(super) fn start_sequence(&self, report: Report, spawn: Spawn) -> DrainWait {
-        self.mark_stopping();
         let mut state = self.inner.lock();
+        state.stopping = true;
         let inner = Arc::clone(&self.inner);
         if state.report.is_some() || state.aborted {
             return DrainWait(inner);
@@ -56,13 +57,16 @@ impl Shutdown {
             report_line(&report, &format!("waiting on: {}", names.join(", ")));
         }
         let budgets = self.budgets;
-        thread::spawn(move || {
-            for step in ShutdownStep::ORDER {
-                run_step(&inner, step, budgets[step as usize], &report, spawn);
-            }
-            inner.lock().sequencing = false;
-            inner.changed.notify_all();
-        });
+        thread::Builder::new()
+            .name("plan-shutdown-sequence".into())
+            .spawn(move || {
+                for step in ShutdownStep::ORDER {
+                    run_step(&inner, step, budgets[step as usize], &report, spawn);
+                }
+                inner.lock().sequencing = false;
+                inner.changed.notify_all();
+            })
+            .unwrap_or_else(|error| self.spawn_failed("shutdown sequence", error));
         DrainWait(Arc::clone(&self.inner))
     }
 }
@@ -78,7 +82,7 @@ fn run_step(
     if state.aborted {
         return;
     }
-    let deadline = budget.map(|budget| Instant::now() + budget);
+    state.deadlines[step as usize] = budget.map(|budget| Instant::now() + budget);
     state.started_steps += 1;
     let tasks: Vec<_> = state
         .hooks
@@ -91,23 +95,23 @@ fn run_step(
     for (index, name, task) in tasks {
         spawn_drain(inner, index, name, task, Arc::clone(report), spawn);
     }
-    for name in wait_for_step(inner, step, deadline) {
+    finish_step(inner, step, report);
+}
+
+pub(super) fn finish_step(inner: &Inner, step: ShutdownStep, report: &Report) {
+    for name in wait_for_step(inner, step) {
         report_line(report, &format!("abandoned: {name} ({step:?})"));
     }
 }
 
-fn wait_for_step(
-    inner: &Inner,
-    step: ShutdownStep,
-    deadline: Option<Instant>,
-) -> Vec<&'static str> {
+fn wait_for_step(inner: &Inner, step: ShutdownStep) -> Vec<&'static str> {
     let mut state = inner.lock();
     while state
         .hooks
         .iter()
         .any(|slot| slot.step == step && slot.outstanding)
     {
-        state = if let Some(deadline) = deadline {
+        state = if let Some(deadline) = state.deadlines[step as usize] {
             let time_left = deadline.saturating_duration_since(Instant::now());
             if time_left.is_zero() {
                 return state

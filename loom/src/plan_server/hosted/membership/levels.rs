@@ -8,6 +8,7 @@ use super::level_store;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::config::HostedConfig;
 use crate::plan_server::hosted::identity::{Person, PersonId};
+use crate::plan_server::hosted::oplog::OpEvent;
 use crate::plan_server::hosted::push;
 use crate::plan_server::wire::hosted::LevelChangedView;
 use crate::plan_server::wire::message::PlanMessage;
@@ -32,7 +33,7 @@ pub fn level_of(ctx: &PlanContext, person: &Person) -> Option<PlannerLevel> {
     let hosted = ctx.hosted().filter(|h| h.config.provider.is_some())?;
     let config = &hosted.config;
     let records = &hosted.records;
-    if config.superowners.is_empty() {
+    if matchable_superowners(config).next().is_none() {
         let raised = records
             .read(level_store::first_raise_available)
             .and_then(|available| {
@@ -92,6 +93,29 @@ fn read_level(result: Result<Option<PlannerLevel>>) -> Option<PlannerLevel> {
             None
         }
     }
+}
+
+/// Whether a `plan.superowners` entry can name anyone under the configured provider: an email
+/// entry cannot where email does not identify a person.
+pub(super) fn entry_can_match(config: &HostedConfig, entry: &str) -> bool {
+    config.email_identifies() || !entry.contains('@')
+}
+
+/// The configured superowners that can match someone; only these count and are listed.
+pub(super) fn matchable_superowners(config: &HostedConfig) -> impl Iterator<Item = &String> + '_ {
+    let entries = config.superowners.iter();
+    entries.filter(|entry| entry_can_match(config, entry))
+}
+
+pub(super) fn superowner_warnings(config: &HostedConfig) -> impl Iterator<Item = OpEvent> + '_ {
+    config
+        .superowners
+        .iter()
+        .filter(|entry| !entry_can_match(config, entry))
+        .map(|entry| OpEvent::Warning {
+            // Entra App Proxy is the only provider that disables email matching.
+            message: format!("plan.superowners: {entry} cannot match anyone under entra-app-proxy"),
+        })
 }
 
 pub(super) fn matches_entry(

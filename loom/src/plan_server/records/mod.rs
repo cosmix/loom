@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, Transaction};
+use rusqlite::{Connection, OpenFlags, Transaction};
 
 use super::context::PlanContext;
 use super::hosted::identity::Person;
@@ -148,8 +148,11 @@ fn open_connection(dir: &Path) -> Result<Connection> {
     for sidecar in sidecars(dir) {
         existing_file(&sidecar)?;
     }
-    let conn = Connection::open(&path)
-        .with_context(|| format!("open records database {}", path.display()))?;
+    let conn = Connection::open_with_flags(
+        &path,
+        OpenFlags::SQLITE_OPEN_NOFOLLOW | OpenFlags::default(),
+    )
+    .with_context(|| format!("open records database {}", path.display()))?;
     make_private(&path)?;
     conn.busy_timeout(Duration::from_secs(5))
         .context("set records busy timeout")?;

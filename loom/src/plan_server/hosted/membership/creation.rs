@@ -14,7 +14,7 @@ use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::FeatureRole;
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::hosted::oplog::{self, OpEvent};
-use crate::plan_server::records::{schema, Records};
+use crate::plan_server::records::{deletion, Records};
 use crate::plan_session::scope::{kickoff_target, KickoffSize};
 use crate::planning::kinds::is_feature_name;
 
@@ -194,7 +194,7 @@ pub(super) fn install(ctx: &PlanContext) {
         let Some(records) = Records::of(ctx) else {
             return;
         };
-        let pending = match records.write(prune_expired) {
+        let pending = match prune_expired(&records, !added.is_empty(), Utc::now()) {
             Ok(pending) => pending,
             Err(error) => {
                 tracing::warn!("prune pending creations: {error:#}");
@@ -221,23 +221,42 @@ fn document_paths(ctx: &PlanContext) -> BTreeSet<PathBuf> {
         .collect()
 }
 
-fn prune_expired(tx: &Transaction<'_>) -> Result<Vec<Pending>> {
-    let mut statement = tx
-        .prepare("SELECT feature, person_id, kickoff, at FROM pending_creations")
-        .context("prepare pending creations scan")?;
-    let pending = statement
-        .query_map([], Pending::read)
-        .context("scan pending creations")?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .context("read pending creations")?;
-    let now = Utc::now();
-    let mut live = Vec::new();
-    for row in pending {
-        if row.live_at(now)? {
-            live.push(row);
-        } else {
-            delete_pending(tx, &row.feature)?;
+fn prune_expired(records: &Records, needs_live: bool, now: DateTime<Utc>) -> Result<Vec<Pending>> {
+    let cutoff = (now - PENDING_LIFETIME).to_rfc3339();
+    let (live, expired) = records.read(|conn| {
+        // SQLite rounds fractional seconds. Use it as a probe, then check exact expiry.
+        let maybe_expired: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pending_creations
+             WHERE julianday(at) <= julianday(?1) OR julianday(at) IS NULL)",
+            [&cutoff],
+            |row| row.get(0),
+        )?;
+        let mut live = Vec::new();
+        let mut expired = Vec::new();
+        if maybe_expired || needs_live {
+            let mut statement =
+                conn.prepare("SELECT feature, person_id, kickoff, at FROM pending_creations")?;
+            for row in statement.query_map([], Pending::read)? {
+                let row = row?;
+                if !row.live_at(now)? {
+                    expired.push(row);
+                } else if needs_live {
+                    live.push(row);
+                }
+            }
         }
+        Ok::<_, anyhow::Error>((live, expired))
+    })?;
+    if !expired.is_empty() {
+        records.write(|tx| {
+            for row in expired {
+                // A concurrent kickoff may have replaced this reservation.
+                if pending_row(tx, &row.feature)?.as_ref() == Some(&row) {
+                    delete_pending(tx, &row.feature)?;
+                }
+            }
+            Ok::<_, anyhow::Error>(())
+        })?;
     }
     Ok(live)
 }
@@ -286,7 +305,7 @@ fn settle(tx: &Transaction<'_>, pending: &Pending, restored: bool) -> Result<Opt
     if restored || !pending.live_at(Utc::now())? {
         return Ok(None);
     }
-    let cleared = clear_rows_in(tx, &pending.feature)?;
+    let cleared = deletion::clear_feature(tx, &pending.feature)?;
     store::write_grant(
         tx,
         &pending.feature,
@@ -296,24 +315,6 @@ fn settle(tx: &Transaction<'_>, pending: &Pending, restored: bool) -> Result<Opt
         &pending.person,
     )?;
     Ok(Some(cleared))
-}
-
-// Share the grant's transaction with the cleanup of rows from the previous feature.
-fn clear_rows_in(tx: &Transaction<'_>, feature: &str) -> Result<usize> {
-    let mut cleared = 0;
-    for table in schema::all_parts()
-        .iter()
-        .flat_map(|part| part.feature_tables)
-    {
-        let name = table.table.replace('"', "\"\"");
-        let column = table.column.replace('"', "\"\"");
-        let sql =
-            format!(r#"DELETE FROM "{name}" AS feature_row WHERE feature_row."{column}" = ?1"#);
-        cleared += tx
-            .execute(&sql, [feature])
-            .with_context(|| format!("clear feature rows from {}", table.table))?;
-    }
-    Ok(cleared)
 }
 
 #[cfg(test)]
@@ -343,5 +344,30 @@ mod tests {
             None
         );
         assert_eq!(pending_at(&conn, "beta", before_expiry).unwrap(), None);
+    }
+
+    #[test]
+    fn test_pruning_respects_offsets_and_exact_expiry() {
+        let dir = tempfile::tempdir().unwrap();
+        let records = Records::open(dir.path(), &[store::SCHEMA]).unwrap();
+        records
+            .write(|tx| {
+                tx.execute_batch(
+                    "INSERT INTO pending_creations VALUES
+                     ('alpha', 'ada', 'kickoff-1', '2026-12-04T10:00:00.123456+02:00'),
+                     ('beta', 'bo', 'kickoff-2', '2026-12-04T08:00:00.123457Z');",
+                )
+            })
+            .unwrap();
+        let now = "2026-12-04T09:00:00.123456Z".parse().unwrap();
+
+        assert!(prune_expired(&records, false, now).unwrap().is_empty());
+        assert!(records
+            .read(|conn| pending_row(conn, "alpha"))
+            .unwrap()
+            .is_none());
+        let live = prune_expired(&records, true, now).unwrap();
+        assert_eq!(live.len(), 1);
+        assert_eq!(live[0].feature, "beta");
     }
 }

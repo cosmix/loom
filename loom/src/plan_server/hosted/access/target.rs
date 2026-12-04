@@ -1,24 +1,18 @@
 use std::path::Path;
 
 use crate::plan_server::{request::QueryParams, wire::paths::to_doc_rel};
-use crate::planning::{
-    kinds::{self, DocKind},
-    paths::check_relpath_syntax,
-};
+use crate::plan_session::scope::writes::{doc_owner, DocOwner};
+use crate::planning::{kinds, paths::check_relpath_syntax};
 
 use super::{Target, TargetFrom};
 
 impl Target {
     /// Classify a repository-relative document path under `doc/`.
     pub fn of_doc(repo_rel: &Path) -> Target {
-        if let Some(feature) = kinds::feature_dir_name(repo_rel) {
-            return Target::Feature(feature.to_owned());
-        }
-        match kinds::classify(repo_rel) {
-            DocKind::Plan { feature: None, .. }
-            | DocKind::Brief { .. }
-            | DocKind::RunReview { .. } => Target::Standalone,
-            _ => Target::ProjectWide,
+        match doc_owner(repo_rel) {
+            DocOwner::Feature(feature) => Target::Feature(feature.to_owned()),
+            DocOwner::Standalone => Target::Standalone,
+            DocOwner::ProjectWide => Target::ProjectWide,
         }
     }
 }

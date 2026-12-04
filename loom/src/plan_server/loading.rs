@@ -24,6 +24,7 @@ use super::context::PlanContext;
 use super::hosted::oplog::{self, OpEvent};
 use super::launch::spawn_workers;
 use super::prereq::ReadOnly;
+use super::shutdown::Shutdown;
 use super::watch;
 use super::worker_owner::Registration;
 use crate::planning::watch::Watcher;
@@ -153,10 +154,14 @@ fn load_and_install(ctx: &Arc<PlanContext>, load: Load, registration: &Registrat
     (load.install)(ctx);
     spawn_workers(ctx, watcher, &load.stop, registration)?;
     ctx.loading().finish(LoadState::Ready);
-    if ctx.is_hosted() && !ctx.is_stopping() {
-        oplog::emit(&OpEvent::Ready);
+    if ctx.is_hosted() {
+        report_ready(ctx.shutdown(), oplog::emit);
     }
     Ok(())
+}
+
+pub(super) fn report_ready(shutdown: &Shutdown, emit: impl FnOnce(&OpEvent)) {
+    shutdown.while_running(|| emit(&OpEvent::Ready));
 }
 
 /// Run the prerequisite checks on a thread of their own and wait for their verdict, or `None` once
