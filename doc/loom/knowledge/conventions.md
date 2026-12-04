@@ -228,3 +228,8 @@ A defect that blocks a stage or opens a security hole is fixed in the session th
 ## The Maintainability Ledger: The Commit Hook Lowers Rows, Nothing Raises Them
 
 The pre-commit hook runs `LOOM_LEDGER_TIGHTEN=1 cargo test --test maintainability`, which removes stale rows and lowers shrunk ones; growth still fails. No stage owns the ledger, and a plan criterion is the plain `cargo test --test maintainability`. See [Git and Build Workflow](conventions/git-and-build-workflow.md#the-maintainability-ledger-the-commit-hook-lowers-rows-nothing-raises-them).
+
+## Reviews Stay on Claude
+
+Code review, logic probes and verification run on Claude agent types. Never route review work, or
+judgment derived from a review, to codex; codex takes implementation units only.

@@ -213,3 +213,9 @@ A vitest test that fakes only `setTimeout` and `clearTimeout` (`vi.useFakeTimers
 - Accessible names of adjacent spans carry no spaces ("Title of F-4Two"), so a regex must not put `\b` after an id.
 - `.plan-button` on a router `Link` needs its own `display: inline-flex`, or the glyph stacks above the label.
 - The overview ledger's `LedgerRow` puts a `{" "}` between label and content, because `textContent` assertions with `\b` read "Findings1 open" otherwise.
+
+## Web Commands Run From `web/`
+
+Run web scripts as `bun run --cwd web <script>` or `cd web && bun run <script>`, never
+`bun --cwd <dir> run ...` (prints usage, exits 0) and never `vitest` or `npx vitest` from the
+repository root. A web contract in a plan sets `cwd: web`.
