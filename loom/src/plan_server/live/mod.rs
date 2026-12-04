@@ -7,6 +7,7 @@ pub mod frame;
 #[cfg(test)]
 mod frame_tests;
 pub mod merge;
+mod presence;
 pub mod text;
 mod write;
 
@@ -19,7 +20,7 @@ mod server_contract_tests;
 mod tests;
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use super::context::PlanContext;
 use super::hosted::membership::{self, levels};
@@ -28,10 +29,15 @@ use super::shutdown::ShutdownStep;
 use super::wire::live::LiveCommand;
 use super::wire::live_writing::WritingCommand;
 use docs::{LiveDocs, LiveEvents, Peer, WriteReason};
+pub(super) use presence::dispatch_presence;
+use presence::{install_presence, PresenceRegistry};
 
 pub struct Live {
     pub docs: Arc<LiveDocs>,
     pub events: Arc<LiveEvents>,
+    pub presence: OnceLock<Arc<PresenceRegistry>>,
+    // Serialize presence sends with feature changes and anchor announcements.
+    presence_delivery: Mutex<()>,
     drafts: disk::receipts::DraftLocks,
 }
 
@@ -48,10 +54,18 @@ fn install_live_docs(ctx: &Arc<PlanContext>) {
     let live = Arc::new(Live {
         docs: docs.clone(),
         events,
+        presence: OnceLock::new(),
+        presence_delivery: Mutex::new(()),
         drafts: Default::default(),
     });
     if !ctx.services().set_live(live.clone()) {
         return;
+    }
+    if let Some(registry) = install_presence(ctx, &live) {
+        live.docs
+            .set_colour_source(Arc::new(move |feature, person| {
+                registry.colour_of(feature, person).index
+            }));
     }
     disk::receipts::prune(ctx);
     let merger = disk::install_disk_merger(ctx, &live);
@@ -117,6 +131,16 @@ pub(super) fn dispatch_writing(ctx: &PlanContext, conn: &ConnCtx, cmd: WritingCo
 }
 
 pub fn on_binary(ctx: &Arc<PlanContext>, conn: &ConnCtx, bytes: &[u8]) {
+    use frame::Kind;
+    let Some((kind, channel, payload)) = frame::decode(bytes) else {
+        return;
+    };
+    if matches!(kind, Kind::Pointer | Kind::View) {
+        if channel == 0 {
+            presence::on_binary(ctx, conn, kind, payload);
+        }
+        return;
+    }
     let (Some(live), Some(peer)) = (ctx.services().live(), peer(conn)) else {
         return;
     };

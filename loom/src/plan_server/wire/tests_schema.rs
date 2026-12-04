@@ -200,6 +200,7 @@ fn assert_exhaustive(message: &PlanMessage) {
         PlanMessage::Hello(_)
         | PlanMessage::Live(_)
         | PlanMessage::LiveWriting(_)
+        | PlanMessage::LivePresence(_)
         | PlanMessage::Presence(_)
         | PlanMessage::Authoring(_)
         | PlanMessage::Checklist(_)
@@ -327,6 +328,7 @@ fn all_client_messages() -> Vec<ClientMessage> {
         | ClientMessage::Chat(_)
         | ClientMessage::Live(_)
         | ClientMessage::LiveWriting(_)
+        | ClientMessage::LivePresence(_)
         | ClientMessage::Review(_) => {}
     }
     vec![

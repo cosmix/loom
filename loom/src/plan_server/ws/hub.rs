@@ -12,6 +12,7 @@ use crate::plan_server::wire::message::PlanMessage;
 
 #[path = "binary.rs"]
 mod binary;
+pub(super) use binary::PresenceInbox;
 
 /// Frames a connection may fall behind before the hub drops it.
 pub(crate) const QUEUE_DEPTH: usize = 64;
@@ -28,6 +29,9 @@ struct Entry {
     person: Option<Arc<Person>>,
     signed_out_on_drain: Arc<AtomicBool>,
     binary: OnceLock<mpsc::SyncSender<Arc<[u8]>>>,
+    pointers: OnceLock<mpsc::SyncSender<binary::PointerFrame>>,
+    view: binary::ViewSlot,
+    anchors: Mutex<Arc<()>>,
     tx: Mutex<Option<mpsc::SyncSender<Arc<String>>>>,
 }
 
@@ -102,6 +106,9 @@ impl PlanHub {
             person: conn.person.clone(),
             signed_out_on_drain: Arc::clone(&signed_out_on_drain),
             binary: OnceLock::new(),
+            pointers: OnceLock::new(),
+            view: Default::default(),
+            anchors: Mutex::default(),
             tx: Mutex::new(Some(tx)),
         };
         lock(&self.conns).insert(conn.id, Arc::new(entry));

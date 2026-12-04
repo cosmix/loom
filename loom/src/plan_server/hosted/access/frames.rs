@@ -13,6 +13,7 @@ use crate::plan_server::wire::chat::ChatFrame;
 use crate::plan_server::wire::checklist::{ChecklistView, OfferView};
 use crate::plan_server::wire::concept::ConceptChanged;
 use crate::plan_server::wire::files::{FileTree, TreeEntry};
+use crate::plan_server::wire::live_presence::LivePresenceMessage;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::presence::PresenceList;
 use crate::plan_server::wire::review::ReviewMessage;
@@ -54,6 +55,12 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
         | RunOutput(_)
         | RunStrip(_) => FrameScope::All,
         Live(_) | LiveWriting(_) => FrameScope::Direct,
+        LivePresence(
+            LivePresenceMessage::PresenceList { feature, .. }
+            | LivePresenceMessage::Anchors { feature, .. }
+            | LivePresenceMessage::Following { feature, .. }
+            | LivePresenceMessage::Follow { feature, .. },
+        ) => FrameScope::Feature(feature.clone()),
         Refused(_) | SignedOut | MembershipChanged(_) | LevelChanged(_) => FrameScope::Direct,
         TraceChanged { feature } | MembersChanged { feature } => {
             FrameScope::Feature(feature.clone())
