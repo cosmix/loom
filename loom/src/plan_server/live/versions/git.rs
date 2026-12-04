@@ -19,6 +19,9 @@ pub(super) use branch::{branch_commits, owns_branch_commit};
 
 pub(super) use refs::{keep_scope_tip, ref_for, scope_from_ref};
 
+/// Root of the hidden `features/`, `plans/`, and `keep/` ref namespaces.
+pub(super) const REF_ROOT: &str = "refs/loom/versions/";
+
 const ZERO: &str = "0000000000000000000000000000000000000000";
 const MESSAGE_PREFIX: &str = "loom document version 1\n\n";
 

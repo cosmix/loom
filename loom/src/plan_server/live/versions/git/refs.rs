@@ -47,15 +47,18 @@ pub(in super::super) fn ref_for(root: &Path, scope: &Scope) -> Result<String> {
         component.len() <= 250,
         "version ref component exceeds 250 bytes"
     );
-    let name = format!("refs/loom/versions/{namespace}/{component}");
+    let name = format!("{REF_ROOT}{namespace}/{component}");
     read(root, &["check-ref-format", &name])?;
     Ok(name)
 }
 
 pub(in super::super) fn scope_from_ref(name: &str) -> Result<Option<Scope>> {
-    if let Some(feature) = name.strip_prefix("refs/loom/versions/features/") {
+    let Some(name) = name.strip_prefix(REF_ROOT) else {
+        return Ok(None);
+    };
+    if let Some(feature) = name.strip_prefix("features/") {
         Ok(Some(Scope::Feature(feature.into())))
-    } else if let Some(plan) = name.strip_prefix("refs/loom/versions/plans/") {
+    } else if let Some(plan) = name.strip_prefix("plans/") {
         Ok(Some(Scope::Plan(decode_plan(plan)?)))
     } else {
         Ok(None)
@@ -67,7 +70,7 @@ pub(in super::super) fn keep_scope_tip(root: &Path, scope: &Scope) -> Result<()>
         // A document can move again before its intermediate scope has a ref.
         return Ok(());
     };
-    let name = format!("refs/loom/versions/keep/{}", id.0);
+    let name = format!("{REF_ROOT}keep/{}", id.0);
     if let Err(error) = read(root, &["update-ref", "--no-deref", &name, &id.0, ZERO]) {
         if tip(root, &name)?.as_ref() != Some(&id) {
             return Err(error);

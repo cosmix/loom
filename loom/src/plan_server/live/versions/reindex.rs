@@ -1,4 +1,4 @@
-use super::git::VersionMeta;
+use super::git::{VersionMeta, REF_ROOT};
 use super::*;
 use crate::git::runner::run_git_checked_bytes;
 use crate::plan_server::live::text::diff::hunks;
@@ -8,7 +8,7 @@ impl Versions {
     pub fn reindex_refs(&self) -> Result<()> {
         let _guard = self.lock_publication();
         let refs = run_git_checked_bytes(
-            &["for-each-ref", "--format=%(refname)", "refs/loom/versions/"],
+            &["for-each-ref", "--format=%(refname)", REF_ROOT],
             &self.root,
         )?;
         for name in refs.split(|&b| b == b'\n').filter(|name| !name.is_empty()) {
