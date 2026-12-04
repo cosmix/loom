@@ -15,6 +15,7 @@ pub fn all_parts() -> Vec<SchemaPart> {
         store::SCHEMA,
         level_store::SCHEMA,
         crate::plan_server::live::disk::receipts::SCHEMA,
+        crate::plan_server::live::versions::store::SCHEMA,
     ]
 }
 

@@ -9,6 +9,7 @@ mod frame_tests;
 pub mod merge;
 mod presence;
 pub mod text;
+pub(crate) mod versions;
 mod write;
 
 mod role_drop;
@@ -31,11 +32,13 @@ use super::wire::live_writing::WritingCommand;
 use docs::{LiveDocs, LiveEvents, Peer, WriteReason};
 pub(super) use presence::dispatch_presence;
 use presence::{install_presence, PresenceRegistry};
+use versions::Versions;
 
 pub struct Live {
     pub docs: Arc<LiveDocs>,
     pub events: Arc<LiveEvents>,
     pub presence: OnceLock<Arc<PresenceRegistry>>,
+    pub versions: OnceLock<Arc<Versions>>,
     // Serialize presence sends with feature changes and anchor announcements.
     presence_delivery: Mutex<()>,
     drafts: disk::receipts::DraftLocks,
@@ -55,6 +58,7 @@ fn install_live_docs(ctx: &Arc<PlanContext>) {
         docs: docs.clone(),
         events,
         presence: OnceLock::new(),
+        versions: OnceLock::new(),
         presence_delivery: Mutex::new(()),
         drafts: Default::default(),
     });
@@ -77,6 +81,7 @@ fn install_live_docs(ctx: &Arc<PlanContext>) {
         );
         let _ = start.send(());
     }
+    versions::spawn_version_triggers(ctx, &live); // The worker runs reindex_refs() first.
     ctx.hub()
         .on_close(Box::new(move |conn| docs.connection_gone(conn.id)));
     let changes = role_drop::worker(ctx);
