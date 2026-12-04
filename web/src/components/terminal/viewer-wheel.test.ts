@@ -1,6 +1,6 @@
 import { Terminal } from "@xterm/xterm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installViewerWheel } from "./viewer-wheel";
+import { installViewerWheel, isSmoothWheel } from "./viewer-wheel";
 
 const disposers: (() => void)[] = [];
 afterEach(() =>
@@ -94,8 +94,9 @@ describe("viewer wheel", () => {
     const { terminal, scroll, write, wheel } = viewer();
     terminal.resize(80, 24);
     await write("\x1b[?1049h");
+    // Trackpads report pixels with wheelDeltaY = -3 x deltaY; rows are 18 px here.
     const touch = (lines: number, at?: number) =>
-      wheel(lines, WheelEvent.DOM_DELTA_LINE, at, -lines * 3);
+      wheel(lines * 18, WheelEvent.DOM_DELTA_PIXEL, at, -lines * 54);
     // Lead is 6 lines per page. Opposite jitter nets out instead of dropping the lead.
     touch(2);
     touch(-1);
@@ -107,7 +108,8 @@ describe("viewer wheel", () => {
     touch(8, 20_000);
     expect(scroll).toHaveBeenLastCalledWith({ pages: 4 });
     // A huge delta is bounded to one frame and leaves no late scroll behind.
-    touch(500);
+    // 499, since 500 x 54 is a whole 120-unit tick and reads as a wheel.
+    touch(499);
     expect(scroll).toHaveBeenLastCalledWith({ pages: 5 });
     const calls = scroll.mock.calls.length;
     touch(1);
@@ -132,6 +134,34 @@ describe("viewer wheel", () => {
     tick(-20, 20_000 + 1_400);
     tick(30, 20_000 + 1_500);
     expect(scroll).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps high-resolution mouse notches off the trackpad path", async () => {
+    const { terminal, scroll, write, wheel } = viewer();
+    terminal.resize(80, 24);
+    await write("\x1b[?1049h");
+    // A 100 px notch (5.6 lines) with a fractional tick is below the 6-line lead.
+    // As a trackpad it accelerated to 13 lines and sent two pages.
+    wheel(100, WheelEvent.DOM_DELTA_PIXEL, 20_000, -100);
+    expect(scroll).not.toHaveBeenCalled();
+    // Eighth-tick events of one notch stay on the classic rules too.
+    for (let i = 1; i <= 8; i += 1) wheel(12.5, WheelEvent.DOM_DELTA_PIXEL, 21_000 + i, -15);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("classifies only the trackpad pixel ratio as smooth", () => {
+    const event = (deltaY: number, deltaMode: number, wheelDeltaY?: number) => {
+      const e = new WheelEvent("wheel", { deltaY, deltaMode });
+      if (wheelDeltaY !== undefined)
+        Object.defineProperty(e, "wheelDeltaY", { value: wheelDeltaY });
+      return e;
+    };
+    expect(isSmoothWheel(event(2.5, WheelEvent.DOM_DELTA_PIXEL, -7))).toBe(true);
+    expect(isSmoothWheel(event(-40, WheelEvent.DOM_DELTA_PIXEL, 120))).toBe(false);
+    expect(isSmoothWheel(event(100, WheelEvent.DOM_DELTA_PIXEL, -120))).toBe(false);
+    expect(isSmoothWheel(event(53, WheelEvent.DOM_DELTA_PIXEL, -60))).toBe(false);
+    expect(isSmoothWheel(event(3, WheelEvent.DOM_DELTA_LINE, -9))).toBe(false);
+    expect(isSmoothWheel(event(100, WheelEvent.DOM_DELTA_PIXEL))).toBe(false);
   });
 
   it("prevents a zero-delta wheel in View mode without paging", async () => {

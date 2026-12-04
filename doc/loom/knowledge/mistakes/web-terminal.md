@@ -164,3 +164,10 @@ in the shared setup file, not per-test.
 **Prevention:** Distinguish the configured rendering mode, the terminal buffer observed by Loom, and the window geometry. Verify product behavior with Claude Code before treating a timing scenario from a stand-in as a reproduced defect.
 
 **Fix:** Describe the implemented last-screen labeling for observed alternate-screen captures and report the proposed timing case as unverified in Claude Code.
+
+## High-Resolution Mouse Wheels Classified as Trackpads
+
+**What happened:** In View mode on the alternate screen, one mouse-wheel notch scrolled 1.5 to 2 pages, skipping output before it could be read.
+**Why:** The trackpad change (`isSmoothWheel` in `web/src/components/terminal/viewer-wheel.ts`) treated any `wheelDeltaY` that is not a multiple of 120 as a trackpad. High-resolution and accelerated mice report fractional ticks (for example -15 or -100), so they took the trackpad path, which sends a page per lead distance (rows/4) with up to 4x acceleration. The tests modelled a mouse only as whole 120-unit ticks.
+**Prevention:** Classify input by the device's positive signature (trackpad: pixel deltas with `wheelDeltaY` = -3 x `deltaY`), never by the absence of another device's signature. Test wheel classifiers with fractional-tick mice, line-mode deltas and missing `wheelDeltaY`.
+**Fix:** `isSmoothWheel` requires `DOM_DELTA_PIXEL` and `|wheelDeltaY + 3 x deltaY| <= 1`; covered by `viewer-wheel.test.ts` ("keeps high-resolution mouse notches off the trackpad path", "classifies only the trackpad pixel ratio as smooth").

@@ -106,12 +106,21 @@ export function createViewerPager(
 }
 
 /**
- * Trackpads report `wheelDeltaY` as a multiple of the pixel delta; a classic wheel
- * reports whole 120-unit ticks. Absent (non-Chromium) means a classic wheel.
+ * A trackpad reports pixel deltas with `wheelDeltaY` equal to -3 x `deltaY` (Chromium
+ * rounds it to an integer). Anything else is a wheel: whole 120-unit ticks, line or page
+ * deltas, absent `wheelDeltaY`, and high-resolution or accelerated mice, whose fractional
+ * ticks are not multiples of 120 but do not follow the -3x ratio either. Calling those
+ * mice trackpads sent one page per lead distance per notch, skipping unread output.
  */
-function isSmoothWheel(event: WheelEvent): boolean {
+export function isSmoothWheel(event: WheelEvent): boolean {
   const ticks = (event as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
-  return typeof ticks === "number" && ticks !== 0 && ticks % 120 !== 0;
+  return (
+    event.deltaMode === WheelEvent.DOM_DELTA_PIXEL &&
+    typeof ticks === "number" &&
+    ticks !== 0 &&
+    ticks % 120 !== 0 &&
+    Math.abs(ticks + 3 * event.deltaY) <= 1
+  );
 }
 
 /** Forward only wheel gestures while stdin remains disabled. */

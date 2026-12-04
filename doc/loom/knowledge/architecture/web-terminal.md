@@ -190,7 +190,7 @@ the agent, and there the control hint reads "leave with ‚Üê Back to details or ‚
 
 ## Viewer wheel sensitivity
 
-View-mode scrolling of the alternate screen goes through one pager (`createViewerPager` in `web/src/components/terminal/viewer-wheel.ts`) and sends `{scroll:{pages}}` requests in pages. Two input classes feed it, told apart by `isSmoothWheel` (`wheelDeltaY` not a multiple of 120 means trackpad; absent or whole 120-unit ticks means a classic wheel).
+View-mode scrolling of the alternate screen goes through one pager (`createViewerPager` in `web/src/components/terminal/viewer-wheel.ts`) and sends `{scroll:{pages}}` requests in pages. Two input classes feed it, told apart by `isSmoothWheel`: a trackpad reports pixel deltas (`DOM_DELTA_PIXEL`) with `wheelDeltaY` within 1 of -3 x `deltaY` and not a multiple of 120. Everything else is a classic wheel, including high-resolution and accelerated mice whose fractional ticks are not multiples of 120 (see mistakes/web-terminal.md, "High-Resolution Mouse Wheels Classified as Trackpads"). Mice that report the -3x ratio exactly cannot be told apart and take the trackpad path.
 
 **Classic wheel (gesture mode).** Movement accumulates in lines and resets on reversal. The first page of a gesture needs a lead of `max(3, ceil(rows / 4))` lines, later pages a full terminal height (`rows`), at most `MAX_PAGES_PER_GESTURE` (3) pages per gesture, and a gap over `GESTURE_GAP_MS` (250 ms, by event `timeStamp`) between events starts a new gesture. Tests pin this path so trackpad changes cannot alter it.
 
