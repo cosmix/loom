@@ -10,7 +10,7 @@ use std::path::Path;
 use super::{feedback_path, open_feedback};
 use crate::fs::safe_read::{read_to_string_bounded, OverLimit};
 
-const MAX_FEEDBACK_BYTES: usize = 64 * 1024;
+pub(super) const MAX_FEEDBACK_BYTES: usize = 64 * 1024;
 pub(super) const SECTION_SEPARATOR: &str = "\n---\n\n";
 const DROPPED_NOTICES: &str =
     "Earlier notices of this round were dropped: the file passed 64 KiB.\n";

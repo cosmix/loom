@@ -18,7 +18,6 @@ use chrono::{DateTime, Utc};
 
 use super::apply::{Applied, APPLIED_MARKER};
 use super::apply_binding::{binding_failed, binding_reason, verify_bound_run, with_gates_held};
-use super::apply_rejection::first_summary_line;
 use super::submit::{submit, Submission, SubmitRequest};
 use super::verdict_reuse::{self, counted_result, latest_of};
 use super::{digest, gates, store, JobKind, JobRecord, JobResult, JobState};
@@ -27,6 +26,7 @@ use crate::fs::stage_store::{load_stage, update_stage};
 use crate::git::worktree::{stage_worktree_path, WorktreeGit};
 use crate::handoff::completion::content::committed_content;
 use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::adjudication::feedback::bound_failure;
 use crate::orchestrator::adjudication::{
     hand_back_held_stage, is_held_for_completion, is_verdict_held,
 };
@@ -304,15 +304,17 @@ fn hand_back(work_dir: &Path, record: &JobRecord, failures: Vec<String>) -> Resu
     if !hand_back_held_stage(work_dir, &record.stage_id, &failures)? {
         return Ok(Applied::Ignored(NOT_HELD.to_string()));
     }
-    let reason = failures
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| format!("the run was {:?}", record.state).to_lowercase());
+    let reason = failures.first().map_or_else(
+        || format!("the run was {:?}", record.state).to_lowercase(),
+        |failure| bound_failure(failure),
+    );
     Ok(Applied::HandedBack(reason))
 }
 
-/// One line per failed check of the run (the result's, else the progress it
-/// recorded), then its pipeline error, else the record's detail.
+/// One entry per failed check of the run (the result's, else the progress it
+/// recorded): its label and its whole summary, the printed block with the
+/// exit code and the tails of its output; then the pipeline error, else the
+/// record's detail. The consumers bound each entry (`bound_failure`).
 fn failure_lines(work_dir: &Path, record: &JobRecord) -> Result<Vec<String>> {
     let (outcomes, error) = match store::load_result(work_dir, &record.stage_id, &record.id)? {
         Some(result) => (result.criteria, result.error),
@@ -324,10 +326,7 @@ fn failure_lines(work_dir: &Path, record: &JobRecord) -> Result<Vec<String>> {
     let mut lines: Vec<String> = outcomes
         .iter()
         .filter(|outcome| !outcome.passed)
-        .map(|outcome| {
-            let line = first_summary_line(&outcome.summary);
-            format!("{}: {line}", outcome.label)
-        })
+        .map(|outcome| format!("{}: {}", outcome.label, outcome.summary.trim()))
         .collect();
     lines.extend(error.or_else(|| record.detail.clone()));
     if lines.is_empty() {

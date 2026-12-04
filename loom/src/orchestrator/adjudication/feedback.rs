@@ -7,22 +7,17 @@
 
 use anyhow::{Context, Result};
 use std::fs::{self, File};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::fs::safe_fs::safe_open_append;
-use crate::models::dispute::{feedback_file, truncate_to_byte_limit, Citation, DisputeKind};
-use crate::utils::text::single_line;
+use crate::models::dispute::{feedback_file, Citation, DisputeKind};
 
+mod completion;
+pub use completion::{append_completion_failures, bound_failure};
 mod section;
 use section::append_section;
 #[cfg(test)]
 use section::SECTION_SEPARATOR;
-
-/// Failure lines the completion section lists before it summarises the rest.
-const MAX_COMPLETION_FAILURES: usize = 20;
-/// Byte cap of one failure line; job summaries can carry whole command output.
-const MAX_FAILURE_LINE_BYTES: usize = 300;
 
 fn feedback_path(work_dir: &Path, stage_id: &str) -> PathBuf {
     feedback_file(&work_dir.join("disputes"), stage_id)
@@ -117,47 +112,6 @@ pub fn append_questions(
 /// Append the verdict notice composed by the caller.
 pub fn write_notice(work_dir: &Path, stage_id: &str, body: &str) -> Result<()> {
     append_section(work_dir, stage_id, body)
-}
-
-/// Append what stopped the daemon's completion after a verdict (a failed run
-/// or an eligibility error) below the verdict notices, creating the file when
-/// missing. Appends nothing for an empty `failures`.
-///
-/// Each failure is flattened to one line and bulleted, so command output such
-/// as `## heading` or an escape sequence never forms a heading or reaches a
-/// terminal raw.
-pub fn append_completion_failures(
-    work_dir: &Path,
-    stage_id: &str,
-    failures: &[String],
-) -> Result<()> {
-    if failures.is_empty() {
-        return Ok(());
-    }
-    let path = feedback_path(work_dir, stage_id);
-    open_feedback(&path)?
-        .write_all(completion_failures_section(failures).as_bytes())
-        .with_context(|| format!("Failed to append to {}", path.display()))
-}
-
-fn completion_failures_section(failures: &[String]) -> String {
-    let mut body = String::from(
-        "\n### Completion after the verdict\n\nThe verdict changed nothing in the plan, so loom \
-         tried to complete the stage on the committed tree without a session. It did not \
-         complete:\n\n",
-    );
-    for failure in failures.iter().take(MAX_COMPLETION_FAILURES) {
-        let line = truncate_to_byte_limit(&single_line(failure), MAX_FAILURE_LINE_BYTES);
-        body.push_str(&format!("- {line}\n"));
-    }
-    if failures.len() > MAX_COMPLETION_FAILURES {
-        body.push_str(&format!(
-            "- and {} more; `loom stage complete` lists every failure\n",
-            failures.len() - MAX_COMPLETION_FAILURES
-        ));
-    }
-    body.push_str("\nAction: address these, commit, then run `loom stage complete`.\n");
-    body
 }
 
 /// Read the stage's current round feedback. Returns `Ok(None)`
@@ -330,7 +284,8 @@ mod tests {
         assert!(!content.chars().any(|c| c.is_control() && c != '\n'));
         assert!(!content.lines().any(|line| line.starts_with("## ")));
         let bullets: Vec<&str> = content.lines().filter(|l| l.starts_with("- ")).collect();
-        assert_eq!(bullets, vec!["- ## x [2J next"]);
+        assert_eq!(bullets, vec!["- ## x[2J"]);
+        assert!(content.contains("\n    next\n"), "{content}");
     }
 
     #[test]

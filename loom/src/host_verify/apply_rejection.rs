@@ -235,7 +235,7 @@ fn first_failure(outcomes: &[CriterionOutcome]) -> Option<String> {
 
 /// The first non-empty line of an outcome's summary, trimmed; empty when it
 /// has none.
-pub(super) fn first_summary_line(summary: &str) -> &str {
+fn first_summary_line(summary: &str) -> &str {
     summary
         .lines()
         .map(str::trim)

@@ -17,6 +17,7 @@ use crate::models::stage::{StageStatus, StageType};
 use crate::orchestrator::adjudication::feedback;
 use crate::orchestrator::core::{Orchestrator, OrchestratorConfig};
 use crate::plan::ExecutionGraph;
+use crate::verify::criteria::{format_criterion_result, CriterionResult};
 
 /// A fixture whose stage a verdict held: `NeedsAdjudication`, no session.
 fn held(stage_type: StageType, plan_version: u32) -> Fixture {
@@ -388,4 +389,97 @@ fn the_sweep_hands_back_a_stage_the_gates_refuse_without_a_job() {
     assert!(feedback_of(&fx).contains("completion gates"));
     let current = store::load_current(&fx.work_dir, STAGE).expect("load the current record");
     assert_eq!(current.map(|record| record.id), Some(passed.id));
+}
+
+/// A failed `cargo test` criterion as the child renders it: the real
+/// renderer over libtest output that names two failed tests.
+fn libtest_failure_summary() -> String {
+    let stdout = "running 3 tests\n\
+        test a::passes ... ok\n\
+        test a::first_broken ... FAILED\n\
+        test b::second_broken ... FAILED\n\n\
+        failures:\n\n    a::first_broken\n    b::second_broken\n\n\
+        test result: FAILED. 1 passed; 2 failed; 0 ignored\n";
+    let result = CriterionResult::new(
+        "cargo test".to_string(),
+        false,
+        stdout.to_string(),
+        "error: test failed\u{1b}[2J".to_string(),
+        Some(101),
+        std::time::Duration::from_millis(5),
+        false,
+    );
+    format_criterion_result(0, &result, &[])
+}
+
+/// A failed run of `summary` as the daemon's verdict completion left it.
+fn failed_run(fx: &Fixture, summary: String) -> JobRecord {
+    let mut record = fx.record(JobKind::VerdictComplete, JobState::Failed);
+    record.session_id = STAGE_BOUND_SESSION.to_string();
+    store::save_current(&fx.work_dir, &record).expect("save the stage-bound record");
+    let result = JobResult {
+        job_id: record.id.clone(),
+        head: record.head.clone(),
+        passed: false,
+        criteria: vec![CriterionOutcome {
+            label: "acceptance-0".to_string(),
+            passed: false,
+            summary,
+            log: None,
+        }],
+        error: None,
+        policy_hash: Some(fx.policy()),
+    };
+    store::save_result(&fx.work_dir, STAGE, &result).expect("save the result");
+    record
+}
+
+#[test]
+#[serial_test::serial]
+fn a_failed_run_hands_back_the_names_of_its_failed_tests() {
+    let fx = held(StageType::Standard, 1);
+    let record = failed_run(&fx, libtest_failure_summary());
+
+    let applied = apply::apply_finished(&fx.work_dir, &record).expect("apply the job");
+
+    let Applied::HandedBack(reason) = applied else {
+        panic!("expected HandedBack, got {applied:?}");
+    };
+    let notes = feedback_of(&fx);
+    for text in [&reason, &notes] {
+        assert!(text.contains("acceptance-0"), "{text}");
+        assert!(text.contains("exit code: 101"), "{text}");
+        assert!(text.contains("a::first_broken"), "{text}");
+        assert!(text.contains("b::second_broken"), "{text}");
+        assert!(text.contains("2 failed"), "{text}");
+        assert!(!text.contains('\u{1b}'), "{text}");
+    }
+    assert!(
+        !notes.lines().any(|line| line.starts_with("failures:")),
+        "{notes}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn a_failed_runs_output_is_bounded_to_its_tail() {
+    let fx = held(StageType::Standard, 1);
+    let noise = "n".repeat(100);
+    let lines: Vec<String> = (0..400).map(|n| format!("{noise} {n}")).collect();
+    let summary = format!(
+        "✗ FAILED [criterion 0]: cargo test\n{}\nlast_failed_test",
+        lines.join("\n")
+    );
+    let record = failed_run(&fx, summary);
+
+    let applied = apply::apply_finished(&fx.work_dir, &record).expect("apply the job");
+
+    let Applied::HandedBack(reason) = applied else {
+        panic!("expected HandedBack, got {applied:?}");
+    };
+    let notes = feedback_of(&fx);
+    assert!(reason.len() <= 5000, "{}", reason.len());
+    assert!(notes.len() <= 6000, "{}", notes.len());
+    assert!(notes.contains("last_failed_test"), "{notes}");
+    assert!(!notes.contains(&format!("{noise} 0\n")), "{notes}");
 }
