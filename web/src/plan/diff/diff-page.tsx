@@ -1,7 +1,8 @@
-import { useAtomValue } from "jotai/react";
-import { useCallback, useEffect, useState, type JSX } from "react";
-import { Link } from "react-router";
+import { useAtomValue, useSetAtom } from "jotai/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
+import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/plan/api/client";
 import type { DiffTexts } from "@/plan/api/schema-files";
 import { useDiffViewCollapse } from "@/plan/chat/sheet-state";
@@ -9,10 +10,16 @@ import { Untrusted } from "@/plan/chat/visible-controls";
 import { toAddress } from "@/plan/files/address";
 import { fetchHeadDiff, fetchTurnDiff } from "@/plan/files/api";
 import { openDocAtom, previousOpenTextAtom } from "@/plan/files/atoms";
+import { fetchComparison, type ComparisonView, type Passage } from "@/plan/history/api";
+import { passageText } from "@/plan/history/passage-blocks";
+import { RestoreDialog, type RestoreTarget } from "@/plan/history/restore-dialog";
+import { canEditRole, roleFeatureAtom, roleForFeatureAtom } from "@/plan/members/role-atoms";
+import { serverInfoAtom } from "@/plan/state/atoms";
+import { fetchSettledComparison } from "@/plan/trace/settled-changes";
 import { LoadState } from "@/plan/ui/load-state";
 
 import { DiffView } from "./diff-view";
-import { openDiff } from "./open-diff";
+import { openDiff, openHistoryDiff } from "./open-diff";
 
 export interface DiffPageProps {
   path: string;
@@ -56,10 +63,10 @@ function useServerDiff(kind: "turn" | "head", path: string, turn: string | null 
   return { load, retry: useCallback(() => setAttempt((n) => n + 1), []) };
 }
 
-function Header({ kind, path }: { kind: DiffPageProps["kind"]; path: string }): JSX.Element {
+function Header({ label, path }: { label: string; path: string }): JSX.Element {
   return (
     <header className="flex flex-wrap items-baseline gap-x-3 border-b border-hairline px-4 py-2 text-[13px]">
-      <span className="font-medium">{KIND_LABEL[kind]}</span>
+      <span className="font-medium">{label}</span>
       <span className="font-mono text-muted-foreground">
         <Untrusted text={path} />
       </span>
@@ -123,13 +130,186 @@ function DiffBody({ path, kind, turn }: DiffPageProps): JSX.Element {
   return <ServerDiff kind={kind} path={path} turn={turn} />;
 }
 
+function useComparison(path: string, from: string, to: string) {
+  const [result, setResult] = useState<ApiResult<ComparisonView>>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const request =
+      from === "settled" && to === "current"
+        ? fetchSettledComparison(path, controller.signal)
+        : fetchComparison(path, { from, to }, controller.signal);
+    void request.then((answer) => {
+      if (!controller.signal.aborted) setResult(answer);
+    });
+    return () => controller.abort();
+  }, [path, from, to, attempt]);
+  function retry() {
+    setResult(undefined);
+    setAttempt((n) => n + 1);
+  }
+  return { result, retry };
+}
+
+type VersionSides = {
+  path: string;
+  from: string;
+  to: string;
+  opened: boolean;
+};
+
+function VersionDiff({ path, from, to, opened, turn }: VersionSides & { turn?: string | null }) {
+  const { result, retry } = useComparison(path, from, to);
+  if (!result) return <LoadState state="loading" title="Loading the comparison" />;
+  if (turn && !result.ok && result.status === 404 && result.message === "No such version.") {
+    return <ServerDiff kind="turn" path={path} turn={turn} />;
+  }
+  if (!result.ok)
+    return (
+      <LoadState
+        state={result.status === 404 ? "not_found" : "error"}
+        title="The comparison did not load"
+        message={result.message}
+        action={{ label: "Retry", onClick: retry }}
+      />
+    );
+  return (
+    <ComparedDocument
+      path={path}
+      from={from}
+      to={to}
+      opened={opened}
+      comparison={result.value}
+      retry={retry}
+    />
+  );
+}
+
+function useComparisonRole(feature: string) {
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
+  const setRoleFeature = useSetAtom(roleFeatureAtom);
+  useLayoutEffect(() => {
+    setRoleFeature(feature || null);
+    return () => setRoleFeature(null);
+  }, [feature, setRoleFeature]);
+  return canEditRole(roleForFeature(feature || null));
+}
+
+type ComparedDocumentProps = VersionSides & {
+  comparison: ComparisonView;
+  retry: () => void;
+};
+
+function useComparisonRestore({
+  path,
+  from,
+  to,
+  opened,
+  comparison,
+  retry,
+}: ComparedDocumentProps) {
+  const navigate = useNavigate();
+  const opener = useRef<HTMLElement | null>(null);
+  const [target, setTarget] = useState<RestoreTarget>();
+  const close = () => setTarget(undefined);
+  const version = comparison.from;
+
+  function revert({ before, after }: Passage, trigger: HTMLElement | null) {
+    if (!version) return;
+    const expected = passageText(comparison.after, after);
+    if (expected === undefined) return;
+    opener.current = trigger;
+    setTarget({ path, version, block: { to: comparison.to, before, after, expected } });
+  }
+  function restore(trigger: HTMLElement) {
+    opener.current = trigger;
+    if (version) setTarget({ path, version });
+  }
+  function compareAgain() {
+    close();
+    if (from === version && to === "current") retry();
+    else if (version)
+      void navigate(openHistoryDiff(path, version, "current", opened ? "open" : "head"), {
+        replace: true,
+      });
+  }
+  return { target, opener, close, revert, restore, compareAgain };
+}
+
+function ComparedDocument(props: ComparedDocumentProps) {
+  const { path, opened, comparison, retry } = props;
+  const editable = useComparisonRole(comparison.feature);
+  const canRestore = editable && !!comparison.from;
+  const open = useAtomValue(openDocAtom);
+  const { target, opener, close, revert, restore, compareAgain } = useComparisonRestore(props);
+  return (
+    <>
+      <DiffView
+        path={path}
+        {...comparison}
+        allowSourceAttachment={editable}
+        sections={opened && open?.doc.path === path ? open.doc.sections : undefined}
+        onRevert={canRestore ? revert : undefined}
+        actions={
+          canRestore && (
+            <Button
+              type="button"
+              className="plan-button"
+              data-look="quiet"
+              onClick={(event) => restore(event.currentTarget)}
+            >
+              Restore version
+            </Button>
+          )
+        }
+      />
+      {target && (
+        <RestoreDialog
+          target={target}
+          opener={opener.current}
+          onClose={close}
+          onRestored={() => {
+            close();
+            retry();
+          }}
+          onCompareAgain={compareAgain}
+        />
+      )}
+    </>
+  );
+}
+
 /** The diff address of file mode: the header and the diff of one kind, with the chat collapsed. */
 export function DiffPage(props: DiffPageProps): JSX.Element {
   useDiffViewCollapse();
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const [query] = useSearchParams();
+  const { path, kind, turn } = props;
+  const from = hosted ? (kind === "turn" && turn ? `turn:${turn}` : query.get("from")) : null;
+  const to = query.get("to") ?? "current";
+  const label =
+    from === "settled"
+      ? "Changes since settled"
+      : from && kind === "head"
+        ? "Compare versions"
+        : KIND_LABEL[kind];
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <Header kind={props.kind} path={props.path} />
-      <DiffBody {...props} />
+      <Header label={label} path={path} />
+      {from ? (
+        <VersionDiff
+          key={JSON.stringify([path, from, to])}
+          path={path}
+          from={from}
+          to={to}
+          opened={kind === "open"}
+          turn={kind === "turn" ? turn : undefined}
+        />
+      ) : hosted && kind === "turn" ? (
+        <LoadState state="not_found" title="No turn was selected" />
+      ) : (
+        <DiffBody {...props} />
+      )}
     </div>
   );
 }

@@ -1,17 +1,22 @@
+import { useAtomValue } from "jotai/react";
 import { FileDiff } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type JSX, type RefObject } from "react";
+import { Link } from "react-router";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiGet, type ApiResult } from "@/plan/api/client";
 import { settledVersionSchema, type SettledVersion } from "@/plan/api/schema-trace";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
 import { DiffView } from "@/plan/diff/diff-view";
+import { openHistoryDiff } from "@/plan/diff/open-diff";
 import { docRel } from "@/plan/files/address";
 import { featureOfDocPath, sourceHref } from "@/plan/feature/source-href";
+import { comparisonViewSchema } from "@/plan/history/api";
 import { HEADING_BUTTON } from "@/plan/ui/doc-heading";
 import { useSelectedDiff } from "@/plan/review/changed-since-data";
 import { shortSha } from "@/plan/review/changed-since-parts";
 import { returnFocusTo } from "@/plan/review/focus-return";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { LoadState } from "@/plan/ui/load-state";
 
 import { docOfPath } from "./model";
@@ -164,11 +169,34 @@ function pressOf(lookup: Lookup, open: () => void, retry: () => void): () => voi
  * so it stays disabled and says why beside it; a lookup that failed says so and asks again on a
  * press. `look` is a heading button beside the settle button, or a plain link inside a sentence.
  */
-export function ChangesSinceSettled(props: {
+type ChangesProps = {
   settled: string;
   compare?: string;
   look: "button" | "inline";
-}): JSX.Element {
+};
+
+export function fetchSettledComparison(path: string, signal?: AbortSignal) {
+  const query = `from=settled&to=current&path=${encodeURIComponent(docRel(path))}`;
+  return apiGet(`/api/history/compare?${query}`, comparisonViewSchema, signal);
+}
+
+export function ChangesSinceSettled(props: ChangesProps): JSX.Element {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const { settled, compare = settled, look } = props;
+  if (!hosted || settled !== compare) return <CommitChangesSinceSettled {...props} />;
+  return (
+    <Link
+      {...(look === "button" ? HEADING_BUTTON : {})}
+      className={look === "button" ? `${HEADING_BUTTON.className} trace-changes` : "trace-changes"}
+      to={openHistoryDiff(compare, "settled")}
+    >
+      {look === "button" && <FileDiff aria-hidden="true" />}
+      Changes since settled
+    </Link>
+  );
+}
+
+function CommitChangesSinceSettled(props: ChangesProps): JSX.Element {
   const { settled, compare = settled, look } = props;
   const { lookup, retry } = useSettledVersion(settled);
   const [open, setOpen] = useState(false);

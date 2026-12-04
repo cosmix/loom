@@ -1,4 +1,13 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type JSX } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { SectionView } from "@/plan/api/schema-files";
@@ -6,6 +15,8 @@ import { AddToChat } from "@/plan/attachments";
 import type { EditorHandle } from "@/plan/editor/codemirror";
 import { loadCodeMirror } from "@/plan/editor/load";
 import { useEditorSelectionAttachment } from "@/plan/editor/selection-attachment";
+import type { AuthorView, Passage } from "@/plan/history/api";
+import { PassageMarks } from "@/plan/history/passage-marks";
 import { LoadState } from "@/plan/ui/load-state";
 import { SegmentedToggle } from "@/plan/ui/segmented-toggle";
 
@@ -23,9 +34,16 @@ export interface DiffViewProps {
   path: string;
   /** The document's sections, for the Add to chat anchor; none means no anchor. */
   sections?: SectionView[];
+  passages?: Passage[];
+  contributors?: AuthorView[];
+  feature?: string;
+  onRevert?: (passage: Passage, opener: HTMLElement | null) => void;
+  actions?: ReactNode;
+  allowSourceAttachment?: boolean;
 }
 
 const NO_SECTIONS: SectionView[] = [];
+const NO_CONTRIBUTORS: AuthorView[] = [];
 
 /** Side by side from this width up; unified below. Keep equal to `UNIFIED_BELOW_PX`. */
 const SIDE_BY_SIDE = "(min-width: 900px)";
@@ -82,8 +100,12 @@ function useDiffEditor(before: string | null, after: string | null, wide: boolea
 }
 
 /** The CodeMirror diff of the two source texts. A selection on either side can be added to the chat. */
-function SourceDiff(props: Required<DiffViewProps> & { wide: boolean }): JSX.Element {
-  const { before, after, path, sections, wide } = props;
+type SourceProps = Required<
+  Pick<DiffViewProps, "before" | "after" | "path" | "sections" | "allowSourceAttachment">
+>;
+
+function SourceDiff(props: SourceProps & { wide: boolean }): JSX.Element {
+  const { before, after, path, sections, wide, allowSourceAttachment } = props;
   const wrapper = useRef<HTMLDivElement>(null);
   const { host, handle, phase } = useDiffEditor(before, after, wide);
   const provenance = useMemo(() => diffProvenance(path, sections), [path, sections]);
@@ -103,7 +125,7 @@ function SourceDiff(props: Required<DiffViewProps> & { wide: boolean }): JSX.Ele
       {/* The host stays mounted for the editor to build into; it takes the spare height only once
           the diff is drawn, so the state above centres in the whole view until then. */}
       <div ref={host} className="diff-source__host" data-ready={phase === "ready" || undefined} />
-      {attachment.draft && attachment.rect && (
+      {allowSourceAttachment && attachment.draft && attachment.rect && (
         <AddToChat draft={attachment.draft} rect={attachment.rect} onAdded={attachment.clear} />
       )}
     </div>
@@ -159,22 +181,61 @@ function Summary(props: { blocks: DiffBlock[]; created: boolean; deleted: boolea
   );
 }
 
-/**
- * A read-only diff of one document. It opens on the rendered document with its changes marked;
- * Source shows the CodeMirror diff of the text, which is loaded only when chosen.
- */
-export function DiffView({
-  before,
-  after,
-  path,
-  sections = NO_SECTIONS,
-}: DiffViewProps): JSX.Element {
+function RenderedComparison({
+  props,
+  blocks,
+  root,
+}: {
+  props: DiffViewProps;
+  blocks: DiffBlock[];
+  root: RefObject<HTMLDivElement | null>;
+}) {
+  const {
+    before,
+    after,
+    path,
+    passages,
+    contributors = NO_CONTRIBUTORS,
+    feature = "",
+    onRevert,
+  } = props;
+  return (
+    <>
+      <RenderedDiff blocks={blocks} path={path} before={before} after={after} />
+      {passages && passages.length > 0 && (
+        <PassageMarks
+          root={root}
+          blocks={blocks}
+          before={before ?? ""}
+          after={after ?? ""}
+          passages={passages}
+          contributors={contributors}
+          feature={feature}
+          onRevert={onRevert}
+        />
+      )}
+    </>
+  );
+}
+
+/** Source is loaded only when the reader switches from the rendered comparison. */
+export function DiffView(props: DiffViewProps): JSX.Element {
+  const {
+    before,
+    after,
+    path,
+    sections = NO_SECTIONS,
+    actions,
+    allowSourceAttachment = true,
+  } = props;
   const wide = useMediaQuery(SIDE_BY_SIDE);
+  const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("rendered");
   const blocks = useMemo(() => diffBlocks(before ?? "", after ?? ""), [before, after]);
 
   return (
     <div
+      ref={root}
       className="diff-view"
       data-diff-layout={wide ? "split" : "unified"}
       role="group"
@@ -182,12 +243,20 @@ export function DiffView({
     >
       <div className="diff-head">
         <Summary blocks={blocks} created={before === null} deleted={after === null} />
+        {actions}
         <SegmentedToggle<View> label="Diff view" options={VIEWS} value={view} onChange={setView} />
       </div>
       {view === "rendered" ? (
-        <RenderedDiff blocks={blocks} path={path} />
+        <RenderedComparison props={props} blocks={blocks} root={root} />
       ) : (
-        <SourceDiff before={before} after={after} path={path} sections={sections} wide={wide} />
+        <SourceDiff
+          before={before}
+          after={after}
+          path={path}
+          sections={sections}
+          wide={wide}
+          allowSourceAttachment={allowSourceAttachment}
+        />
       )}
     </div>
   );
