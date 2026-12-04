@@ -1,5 +1,5 @@
 import { useAtomValue, useStore } from "jotai/react";
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import * as Y from "yjs";
 
 import type { DocView } from "@/plan/api/schema-files";
@@ -14,6 +14,21 @@ import { keepPlace } from "./keep-place";
 import { openLiveDoc, type LiveDocHandle } from "./provider";
 
 type Snapshot = { handle: LiveDocHandle; view: DocView };
+
+/** Follow the editor's handle from acquisition, including while offline recovery is pending. */
+export function useLiveHandle(path: string | null): LiveDocHandle | undefined {
+  const store = useStore();
+  const socket = useAtomValue(planSocketAtom) ?? getPlanSocket(store);
+  const [current, setCurrent] = useState<{ store: Store; handle: LiveDocHandle }>();
+  const relative = path === null ? null : docRel(path);
+  useEffect(() => {
+    if (!socket || relative === null) return;
+    return followLiveDoc(openLiveDoc(store, relative), (handle) => setCurrent({ store, handle }));
+  }, [store, socket, relative]);
+  return socket && current?.store === store && current.handle.path === relative
+    ? current.handle
+    : undefined;
+}
 
 function observeSyncedText(handle: LiveDocHandle, publish: () => void) {
   let active = true;

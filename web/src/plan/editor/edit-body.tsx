@@ -1,13 +1,23 @@
-import { useAtomValue } from "jotai/react";
+import { useAtomValue, useStore } from "jotai/react";
 import { useCallback, useMemo, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
 
 import type { DocView } from "@/plan/api/schema-files";
 import { AddToChat } from "@/plan/attachments";
-import { resolveLink, toAddress } from "@/plan/files/address";
+import { getPlanSocket } from "@/plan/api/socket";
+import { docRel, resolveLink, toAddress } from "@/plan/files/address";
 import { validationAtom } from "@/plan/files/atoms";
 import { RoleDrop } from "@/plan/live/role-drop";
-import { authorBlockReasonAtom, authoringAtom, canAuthorAtom } from "@/plan/state/atoms";
+import { LiveNotices, useLiveRemoved } from "@/plan/live/notices";
+import type { LiveDocHandle } from "@/plan/live/provider";
+import { LiveWriteStatus } from "@/plan/live/status";
+import { useLiveHandle } from "@/plan/live/use-live-text";
+import {
+  authorBlockReasonAtom,
+  authoringAtom,
+  canAuthorAtom,
+  planSocketAtom,
+} from "@/plan/state/atoms";
 
 import type { EditorHandle, EditorMode, FormatCommand, SourceEditorHandle } from "./codemirror";
 import { draftNote, stageSpans } from "./edit-flow";
@@ -116,6 +126,25 @@ function editKeyHandler(wrapper: { current: HTMLDivElement | null }, done: () =>
   };
 }
 
+function useHostedSave(path: string, editable: boolean, hosted: boolean) {
+  const store = useStore();
+  function onSave() {
+    if (!editable) return;
+    const socket = getPlanSocket(store) ?? store.get(planSocketAtom);
+    socket?.send({ type: "live_writing", command: "write_now", path: docRel(path) });
+  }
+  if (!hosted) return;
+  // The hosted source already consumes Mod-S inside CodeMirror. Catch both modifiers first.
+  return (event: KeyboardEvent) => {
+    if (event.key.toLowerCase() !== "s" || !(event.ctrlKey || event.metaKey)) return;
+    if (event.altKey || event.shiftKey || !(event.target instanceof Element)) return;
+    if (!event.target.closest(".cm-editor")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) onSave();
+  };
+}
+
 function EditNotices(props: { session: EditSession }): JSX.Element {
   const { session } = props;
   const { flow, canAuthor } = session;
@@ -193,6 +222,7 @@ function EditSurface(props: {
 /** Save, Done, the mode toggle and the formatting buttons, wired to the session and editor. */
 function EditBodyToolbar(props: {
   session?: EditSession;
+  live?: LiveDocHandle;
   controls: ReturnType<typeof useEditorControls>;
   onDone(): void;
   formatDisabled: boolean;
@@ -204,6 +234,7 @@ function EditBodyToolbar(props: {
     <EditToolbar
       blockReason={blockReason}
       saving={flow?.state.status === "saving"}
+      liveStatus={session ? undefined : <LiveWriteStatus handle={props.live} />}
       onSave={flow && (() => flow.save(false))}
       onDone={props.onDone}
       mode={controls.mode}
@@ -216,41 +247,66 @@ function EditBodyToolbar(props: {
 
 type EditBodyProps = { doc: DocView; session?: EditSession; onDone(): void };
 
+function EditValidation({
+  validation,
+  session,
+  jump,
+}: {
+  validation: ReturnType<typeof useEditValidation>["validation"];
+  session?: EditSession;
+  jump(line: number): void;
+}) {
+  if (!hasFindings(validation)) return null;
+  const flow = session?.flow;
+  return (
+    <ValidationPanel
+      validation={validation}
+      hosted={!session}
+      onJump={jump}
+      onSaveWithErrors={flow?.state.status === "invalid" ? () => flow.save(true) : undefined}
+    />
+  );
+}
+
 function EditControls({ doc, session, onDone }: EditBodyProps): JSX.Element {
   const flow = session?.flow;
   const state = flow?.state;
   const canAuthor = useAtomValue(canAuthorAtom);
   const [liveEditable, setLiveEditable] = useState(false);
+  const live = useLiveHandle(session ? null : doc.path);
+  const removed = useLiveRemoved(live);
+  const readOnly = !canAuthor || removed;
+  const save = useHostedSave(doc.path, !readOnly && liveEditable, !session);
   const wrapper = useRef<HTMLDivElement>(null);
   const handle = useRef<EditorHandle | null>(null);
   const { validation, marks } = useEditValidation(doc.path, state?.validation ?? null);
   const controls = useEditorControls(doc.path, handle);
+  const jump = (line: number) => handle.current?.scrollToLine?.(line);
   return (
-    // The key handler only watches Escape from inside the editor; it is not a control.
     <div
       ref={wrapper}
       onKeyDown={editKeyHandler(wrapper, onDone)}
+      onKeyDownCapture={save}
       className="flex min-h-0 flex-1 flex-col"
       data-edit-mode
     >
       <EditBodyToolbar
         session={session}
+        live={live}
         controls={controls}
         onDone={onDone}
-        formatDisabled={!canAuthor || (session ? state?.currentText != null : !liveEditable)}
+        formatDisabled={readOnly || (session ? state?.currentText != null : !liveEditable)}
       />
-      {session && <EditNotices session={session} />}
-      {hasFindings(validation) && (
-        <ValidationPanel
-          validation={validation}
-          onJump={(line) => handle.current?.scrollToLine?.(line)}
-          onSaveWithErrors={flow && state?.status === "invalid" ? () => flow.save(true) : undefined}
-        />
+      {session ? (
+        <EditNotices session={session} />
+      ) : (
+        <LiveNotices doc={doc} handle={live} onJump={jump} />
       )}
+      <EditValidation validation={validation} session={session} jump={jump} />
       <EditSurface
         doc={doc}
         session={session}
-        readOnly={!canAuthor}
+        readOnly={readOnly}
         marks={marks}
         handle={handle}
         mode={controls.mode}

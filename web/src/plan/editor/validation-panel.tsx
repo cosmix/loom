@@ -31,6 +31,7 @@ export function hasFindings(validation: ValidationView | null): validation is Va
 
 type Props = {
   validation: ValidationView;
+  hosted?: boolean;
   /** Scrolls the source to a 1-based line. */
   onJump(line: number): void;
   /** Offered only after a save was refused for errors. */
@@ -73,11 +74,16 @@ function Group({ title, items }: { title: string; items: string[] }): JSX.Elemen
   );
 }
 
-function ValidationErrors({ validation, onJump }: Pick<Props, "validation" | "onJump">) {
+function ValidationErrors({
+  validation,
+  onJump,
+  hosted,
+}: Pick<Props, "validation" | "onJump" | "hosted">) {
   if (validation.errors.length === 0) return null;
+  const title = hosted ? "This plan has validation errors" : "Errors";
   return (
     <section aria-label="Errors">
-      <HazardPanel tone="error" title={`Errors (${validation.errors.length})`}>
+      <HazardPanel tone="error" title={`${title} (${validation.errors.length})`}>
         <ul className="list-disc space-y-0.5 pl-5">
           {validation.errors.map((item, index) => (
             <ErrorItem key={index} item={item} onJump={onJump} />
@@ -100,17 +106,22 @@ function ValidationWarnings({ validation }: Pick<Props, "validation">) {
 }
 
 /** Errors, warnings by bucket and notes, as `loom plan verify` groups them. */
-export function ValidationPanel({ validation, onJump, onSaveWithErrors }: Props): JSX.Element {
+export function ValidationPanel({
+  validation,
+  onJump,
+  onSaveWithErrors,
+  hosted,
+}: Props): JSX.Element {
   return (
     <div
       role="region"
       aria-label="Plan validation"
       className="space-y-3 border-b border-hairline px-4 py-3 text-[13px]"
     >
-      <ValidationErrors validation={validation} onJump={onJump} />
+      <ValidationErrors validation={validation} onJump={onJump} hosted={hosted} />
       <ValidationWarnings validation={validation} />
       <Group title="Notes" items={validation.notes} />
-      {onSaveWithErrors && (
+      {!hosted && onSaveWithErrors && (
         <Button type="button" variant="destructive" size="sm" onClick={onSaveWithErrors}>
           Save with errors
         </Button>

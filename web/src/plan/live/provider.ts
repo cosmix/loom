@@ -1,4 +1,4 @@
-import { atom, type Atom } from "jotai/vanilla";
+import type { Atom } from "jotai/vanilla";
 import { fromBase64 } from "lib0/buffer";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
@@ -12,16 +12,14 @@ import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 import { decodeFrame, encodeFrame, FrameKind } from "./frames";
+import { onIncarnationChange, type IncarnationChange } from "./incarnation";
+import { offlineRecovery, type OfflineRecovery } from "./offline-return";
+import { hostedDrafts, trackOfflineEdits } from "./offline-store";
+import { createLiveWriting } from "./status";
 
-type LiveStatus = "saved" | "saving" | "offline" | "cant-write";
-type IncarnationChange = {
-  path: string;
-  previousIncarnation: string;
-  incarnation: string;
-  base: string;
-  mine: string;
-};
+export { setIncarnationChangeHandler } from "./incarnation";
 
+export type LiveStatus = "saved" | "saving" | "offline" | "cant_write";
 export interface LiveDocHandle {
   readonly path: string;
   readonly ydoc: Y.Doc;
@@ -31,8 +29,10 @@ export interface LiveDocHandle {
   readonly editable: boolean;
   readonly synced: Promise<void>;
   readonly status: Atom<LiveStatus>;
+  readonly writing?: ReturnType<typeof createLiveWriting>;
+  readonly offline?: OfflineRecovery;
   onAck(fn: (stateVector: Uint8Array) => void): () => void;
-  /** Fires once, after the provider closed this handle and opened the path again. */
+  /** Fires once on replacement. The new handle has its own synced promise. */
   onReplaced(fn: (next: LiveDocHandle) => void): () => void;
   close(): void;
 }
@@ -40,11 +40,6 @@ export interface LiveDocHandle {
 export const ORIGIN_LOCAL: unique symbol = Symbol("live local");
 const ORIGIN_REMOTE = Symbol("live remote");
 const sessions = new WeakMap<Store, LiveSession>();
-let onIncarnationChange: ((change: IncarnationChange) => void) | undefined;
-
-export function setIncarnationChangeHandler(fn: (change: IncarnationChange) => void): void {
-  onIncarnationChange = fn;
-}
 
 type PlanSocket = NonNullable<ReturnType<typeof getPlanSocket>>;
 type Opened = Extract<LiveMessage, { event: "opened" }>;
@@ -69,17 +64,26 @@ class LiveSession {
   readonly socket: PlanSocket;
   private readonly docs = new Map<string, LiveDocument>();
   private readonly pending = new Set<string>();
+  private reconnects = 0;
   private readonly unsubscribe: (() => void)[];
-  private readonly store: Store;
+  readonly store: Store;
 
   constructor(store: Store, socket: PlanSocket) {
     this.store = store;
     this.socket = socket;
     this.unsubscribe = [
       socket.subscribe("live", (message) => this.receive(message)),
+      socket.subscribe("live_writing", (message) =>
+        this.docs.get(message.path)?.writing.receive(message),
+      ),
       socket.onBinary((bytes) => this.receiveBinary(bytes)),
       socket.onResync(() => {
-        for (const doc of this.docs.values()) doc.channel = undefined;
+        this.reconnects++;
+        for (const doc of this.docs.values()) {
+          doc.channel = undefined;
+          if (doc.offline && this.store.get(doc.offline.result)?.ok === false)
+            doc.returnChecked = false;
+        }
         this.openUnbound();
       }),
       // Initial opens issued before the socket is ready need the first hello.
@@ -131,41 +135,61 @@ class LiveSession {
   }
 
   private requestOpen(doc: LiveDocument): void {
-    if (this.pending.has(doc.path)) return;
+    if (this.pending.has(doc.path) || doc.writing.isRemoved()) return;
+    if (!doc.returnChecked && doc.offline && (doc.change || doc.offline.mayHaveDraft())) {
+      this.prepareReturn(doc);
+      return;
+    }
+    doc.returnChecked = true;
     this.pending.add(doc.path);
     if (!this.socket.send({ type: "live", command: "open", path: doc.path })) {
       this.pending.delete(doc.path);
     }
   }
 
-  private closeChannel(channel: number): void {
-    this.socket.send({ type: "live", command: "close", channel });
+  private prepareReturn(doc: LiveDocument): void {
+    if (doc.returning || this.store.get(connectionPhaseAtom) !== "open") return;
+    doc.returning = true;
+    const reconnects = this.reconnects;
+    const recovery = doc.offline!;
+    const check = doc.change && onIncarnationChange(doc.change, recovery);
+    void (check || recovery.recover(!doc.incarnation)).then((ready) => {
+      doc.returning = false;
+      if (this.docs.get(doc.path) !== doc) return;
+      doc.change = undefined;
+      doc.returnChecked = ready;
+      if (ready || reconnects !== this.reconnects) this.requestOpen(doc);
+    });
   }
 
   private destroy(doc: LiveDocument): void {
     const { channel } = doc;
     doc.destroy();
-    if (channel !== undefined) this.closeChannel(channel);
+    if (channel !== undefined) this.socket.send({ type: "live", command: "close", channel });
   }
 
-  private replace(doc: LiveDocument, interimChannel?: number): void {
-    const next = new LiveDocument(this, doc.path);
+  private replace(doc: LiveDocument, interimChannel?: number, change?: IncarnationChange): void {
+    const next = new LiveDocument(this, doc.path, doc);
+    next.change = change;
     next.holders = doc.holders;
     this.docs.set(doc.path, next);
     this.destroy(doc);
     this.requestOpen(next);
-    // Keep the new incarnation alive until the replacement subscribes to it.
-    if (interimChannel !== undefined) this.closeChannel(interimChannel);
+    // Queue any immediate reopen before dropping the interim channel.
+    if (interimChannel !== undefined) {
+      this.socket.send({ type: "live", command: "close", channel: interimChannel });
+    }
     const listeners = [...doc.replacementListeners];
     doc.replacementListeners.clear();
     for (const fn of listeners) fn(next);
+    if (change && !next.offline) onIncarnationChange(change);
   }
 
   private opened(message: Opened): void {
     if (!this.pending.delete(message.path)) return;
     const doc = this.docs.get(message.path);
     if (!doc) {
-      this.closeChannel(message.channel);
+      this.socket.send({ type: "live", command: "close", channel: message.channel });
       this.stopIfIdle();
       return;
     }
@@ -174,11 +198,10 @@ class LiveSession {
         path: doc.path,
         previousIncarnation: doc.incarnation,
         incarnation: message.incarnation,
-        base: doc.lastSyncedText,
+        base: doc.edits.base,
         mine: doc.ytext.toString(),
       };
-      this.replace(doc, message.channel);
-      onIncarnationChange?.(change);
+      this.replace(doc, message.channel, change);
       return;
     }
     doc.channel = message.channel;
@@ -224,7 +247,13 @@ class LiveDocument implements LiveDocHandle {
   readonly ydoc = new Y.Doc();
   readonly ytext = this.ydoc.getText("text");
   readonly awareness = new Awareness(this.ydoc);
-  readonly status = atom<LiveStatus>("saved");
+  readonly writing: ReturnType<typeof createLiveWriting>;
+  get status(): Atom<LiveStatus> {
+    return this.writing.status;
+  }
+  readonly offline?: OfflineRecovery;
+  private readonly drafts: ReturnType<typeof hostedDrafts>;
+  readonly edits: ReturnType<typeof trackOfflineEdits>;
   private resolveSync!: () => void;
   private rejectSync!: (error: Error) => void;
   readonly synced = new Promise<void>((resolve, reject) => {
@@ -235,28 +264,40 @@ class LiveDocument implements LiveDocHandle {
   editable = false;
   channel: number | undefined;
   holders = 1;
-  lastSyncedText = "";
-  private dirty = false;
-  private pendingClock: number | undefined;
+  change?: IncarnationChange;
+  returning = false;
+  returnChecked = false;
   private receivedStep2 = false;
   private readonly session: LiveSession;
   private readonly ackListeners = new Set<(stateVector: Uint8Array) => void>();
   readonly replacementListeners = new Set<(next: LiveDocHandle) => void>();
 
-  constructor(session: LiveSession, path: string) {
+  constructor(session: LiveSession, path: string, previous?: LiveDocument) {
     this.session = session;
     this.path = path;
+    const drafts = hostedDrafts(session.store);
+    this.drafts = drafts;
+    if (drafts) {
+      this.offline =
+        previous?.drafts === drafts
+          ? previous.offline
+          : offlineRecovery(session.store, path, drafts);
+    }
+    this.writing = createLiveWriting(session.store, this.ytext, this.offline);
+    this.edits = trackOfflineEdits(this, session.store, drafts);
     // A holder can close without awaiting initial sync.
     void this.synced.catch(() => {});
+    this.ydoc.on("beforeTransaction", (transaction) => {
+      if (transaction.local && this.receivedStep2) this.edits.remoteEdit();
+    });
     this.ydoc.on("update", (update, origin, doc, transaction) => {
       if (origin === ORIGIN_REMOTE) return;
-      this.dirty = true;
       const clock = transaction.afterState.get(doc.clientID);
-      // A vector alone cannot confirm a delete-only transaction.
-      this.pendingClock = clock === transaction.beforeState.get(doc.clientID) ? undefined : clock;
+      this.edits.localEdit(clock === transaction.beforeState.get(doc.clientID) ? undefined : clock);
+      this.writing.localEdit();
       const encoder = encoding.createEncoder();
       sync.writeUpdate(encoder, update);
-      this.send(FrameKind.Sync, encoding.toUint8Array(encoder));
+      if (this.send(FrameKind.Sync, encoding.toUint8Array(encoder))) this.edits.sent();
     });
     this.awareness.on("update", ({ added, updated, removed }: AwarenessUpdate, origin: unknown) => {
       if (origin === ORIGIN_REMOTE) return;
@@ -281,6 +322,8 @@ class LiveDocument implements LiveDocHandle {
 
   destroy(): void {
     this.failSync("Live document closed");
+    this.writing.close();
+    this.edits.close();
     this.ackListeners.clear();
     // Awareness registers its destroy callback on the doc's destroy event.
     this.ydoc.destroy();
@@ -301,22 +344,8 @@ class LiveDocument implements LiveDocHandle {
   }
 
   ack(stateVector: Uint8Array): void {
-    this.confirmEdits(stateVector);
     // Callbacks can change subscriptions while handling this acknowledgement.
     for (const fn of Array.from(this.ackListeners)) fn(stateVector);
-  }
-
-  private confirmEdits(stateVector: Uint8Array): void {
-    if (this.pendingClock === undefined) return;
-    try {
-      const clock = Y.decodeStateVector(stateVector).get(this.ydoc.clientID) ?? 0;
-      if (clock < this.pendingClock) return;
-      this.pendingClock = undefined;
-      this.dirty = false;
-      this.lastSyncedText = this.ytext.toString();
-    } catch {
-      // Invalid state vectors cannot confirm local changes.
-    }
   }
 
   receive(kind: FrameKind, payload: Uint8Array): void {
@@ -337,25 +366,27 @@ class LiveDocument implements LiveDocHandle {
     if (type === sync.messageYjsSyncStep1) {
       // A clean read-only replica has nothing to upload. A dirty replica still
       // needs the server to accept its changes or refuse them explicitly.
-      if (this.editable || this.dirty) {
+      if (this.editable || this.edits.dirty()) {
         const encoder = encoding.createEncoder();
         sync.readSyncStep1(decoder, encoder, this.ydoc);
-        this.send(FrameKind.Sync, encoding.toUint8Array(encoder));
+        if (this.send(FrameKind.Sync, encoding.toUint8Array(encoder))) this.edits.sent();
       }
     } else if (type === sync.messageYjsSyncStep2 || type === sync.messageYjsUpdate) {
       Y.applyUpdate(this.ydoc, decoding.readVarUint8Array(decoder), ORIGIN_REMOTE);
       if (type === sync.messageYjsSyncStep2) {
         this.receivedStep2 = true;
+        this.writing.synced();
         this.resolveSync();
       }
-      if (this.receivedStep2 && !this.dirty) this.lastSyncedText = this.ytext.toString();
+      if (this.receivedStep2) this.edits.remoteEdit();
     }
   }
 
-  private send(kind: FrameKind, payload: Uint8Array): void {
-    if (this.channel !== undefined) {
-      this.session.socket.sendBinary(encodeFrame(kind, this.channel, payload));
-    }
+  private send(kind: FrameKind, payload: Uint8Array): boolean {
+    return (
+      this.channel !== undefined &&
+      this.session.socket.sendBinary(encodeFrame(kind, this.channel, payload))
+    );
   }
 
   private sendAwareness(): void {

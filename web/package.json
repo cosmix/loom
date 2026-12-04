@@ -65,6 +65,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "fake-indexeddb": "^6.2.8",
     "jsdom": "31.0.0",
     "markdownlint-cli2": "0.24.1",
     "oxfmt": "0.78.0",

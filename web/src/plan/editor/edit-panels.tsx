@@ -99,6 +99,7 @@ export function LeaveChoice(props: {
 export function EditToolbar(props: {
   blockReason: string | null;
   saving: boolean;
+  liveStatus?: JSX.Element;
   onSave?(): void;
   onDone(): void;
   mode: EditorMode;
@@ -109,11 +110,12 @@ export function EditToolbar(props: {
 }): JSX.Element {
   return (
     <div className="flex flex-wrap items-start gap-x-2 gap-y-1.5 border-b border-hairline px-4 py-2">
-      {props.onSave && (
-        <DisabledReason reason={props.blockReason} onClick={props.onSave} size="sm">
-          Save
-        </DisabledReason>
-      )}
+      {props.liveStatus ??
+        (props.onSave && (
+          <DisabledReason reason={props.blockReason} onClick={props.onSave} size="sm">
+            Save
+          </DisabledReason>
+        ))}
       <Button
         type="button"
         size="sm"
