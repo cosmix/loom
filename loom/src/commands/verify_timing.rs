@@ -4,8 +4,9 @@
 //! passes on an unchanged tree. Two refusals enforce that before a new request
 //! ticket is written, and `--force` overrides both:
 //!
-//! - a worker of the session has not returned (a check on a tree a worker is
-//!   still editing is void when the worker returns);
+//! - a worker of the session other than a reviewer has not returned (a check
+//!   on a tree a worker is still editing is void when the worker returns; a
+//!   reviewer may be out, since the one full check runs beside the review);
 //! - a full check once a well-formed unscoped review round is recorded.
 //!
 //! `--static` never relays, so neither refusal applies to it.

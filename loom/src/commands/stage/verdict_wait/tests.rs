@@ -287,24 +287,69 @@ fn refuses_when_no_dispute_is_open() {
     assert!(text.contains("loom request status"), "{text}");
 }
 
-/// The daemon writes `request.md` before it commits the filing's stage write,
-/// so a request no filing has published yet still has to hold the wait.
+fn publish(work: &Path, id: u32) {
+    update_stage("s1", work, |stage| {
+        let receipts = &mut stage.tally.request_receipts;
+        receipts.insert(format!("dispute-published:{id}"), id);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A filing writes `request.md` before its stage write, holding the dispute
+/// lock across both, so a request no filing has published yet while the lock
+/// is held still has to hold the wait.
 #[test]
 fn a_filing_in_flight_is_not_reported_as_resumed() {
     let fixture = Fixture::new(StageStatus::Executing, &[1, 2]);
     apply(&fixture.work, 1, question("why?"));
-    update_stage("s1", &fixture.work, |stage| {
-        let receipts = &mut stage.tally.request_receipts;
-        receipts.insert("dispute-published:1".to_string(), 1);
-        Ok(())
-    })
-    .unwrap();
+    publish(&fixture.work, 1);
+    let _filing = lock_stage_dispute_dir_for_daemon(&fixture.work.join("disputes/s1")).unwrap();
     let start = Instant::now();
     let request = fixture.request(Duration::ZERO);
+    let handshake = Duration::from_millis(100);
 
-    let outcome = run_wait(&request, &mut || start, &mut |_| panic!("no time to sleep")).unwrap();
+    let outcome = run_wait_within(&request, handshake, &mut || start, &mut |_| {
+        panic!("no time to sleep")
+    })
+    .unwrap();
 
-    assert!(matches!(outcome, WaitOutcome::Pending(_)), "{outcome:?}");
+    assert!(matches!(outcome, WaitOutcome::Busy(_)), "{outcome:?}");
+}
+
+/// A filing that crashed between `request.md` and its stage write leaves a
+/// request the stage does not name; the daemon settles it only under
+/// adjudication, so the wait refuses at once instead of printing pending.
+#[test]
+fn a_crashed_first_filing_is_refused_naming_its_dispute() {
+    let fixture = Fixture::new(StageStatus::Executing, &[1]);
+    drop(lock_stage_dispute_dir_for_daemon(&fixture.work.join("disputes/s1")).unwrap());
+
+    let outcome = fixture.wait(&mut || panic!("a refused wait must not wait"));
+
+    let WaitOutcome::Refused(text) = outcome else {
+        panic!("expected a refused wait, got {outcome:?}");
+    };
+    for needle in ["dispute 1 ", "loom request status"] {
+        assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
+    }
+}
+
+/// A crashed filing beside a published dispute is left out of the round, so the
+/// wait resumes once the published one is applied.
+#[test]
+fn a_crashed_filing_beside_an_open_dispute_does_not_hold_the_resume() {
+    let fixture = Fixture::new(StageStatus::Executing, &[1, 2]);
+    publish(&fixture.work, 1);
+    drop(lock_stage_dispute_dir_for_daemon(&fixture.work.join("disputes/s1")).unwrap());
+
+    let outcome = fixture.wait(&mut || apply(&fixture.work, 1, question("why?")));
+
+    let WaitOutcome::Resumed(text) = outcome else {
+        panic!("expected a resumed wait, got {outcome:?}");
+    };
+    assert!(text.contains("dispute 1 (criterion)"), "{text}");
+    assert!(!text.contains("dispute 2"), "{text}");
 }
 
 #[test]
@@ -356,7 +401,9 @@ fn a_sibling_keeps_waiting_then_pending() {
     assert!(text.starts_with("pending: 1 of 2"), "{text}");
     assert!(text.contains("question: first-question"), "{text}");
     assert!(
-        text.ends_with("run `loom stage verdict s1 --wait 30` again"),
+        text.ends_with(
+            "A rerun is required: run `loom stage verdict s1 --wait 30` again now, in this turn."
+        ),
         "{text}"
     );
     let round = std::fs::read_to_string(fixture.scratch.join(ROUND_FILE)).unwrap();
@@ -470,6 +517,67 @@ fn a_deadline_during_apply_reports_the_resume() {
 
     assert!(matches!(outcome, WaitOutcome::Resumed(_)), "{outcome:?}");
     assert_eq!(daemon.join().unwrap(), LeaseProbe::Held);
+}
+
+/// Runs a wait that reaches its deadline at once while the daemon holds the
+/// dispute lock past the handshake; `apply_during` runs while the wait is
+/// trying for the lock.
+fn deadline_under_a_held_lock(fixture: &Fixture, apply_during: bool) -> WaitOutcome {
+    let claim = lock_stage_dispute_dir_for_daemon(&fixture.work.join("disputes/s1")).unwrap();
+    let (deadline_reached, at_deadline) = mpsc::channel();
+    let work = fixture.work.clone();
+    let daemon = std::thread::spawn(move || {
+        at_deadline.recv().unwrap();
+        if apply_during {
+            apply(&work, 1, question("why?"));
+            set_status(&work, StageStatus::Executing);
+        }
+    });
+    let start = Instant::now();
+    let mut readings = 0;
+    let mut now = || {
+        readings += 1;
+        if readings == 2 {
+            deadline_reached.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        start
+    };
+    let request = fixture.request(Duration::ZERO);
+    let handshake = Duration::from_millis(200);
+    let outcome = run_wait_within(&request, handshake, &mut now, &mut |_| {
+        panic!("no time to sleep")
+    })
+    .unwrap();
+    daemon.join().unwrap();
+    drop(claim);
+    outcome
+}
+
+#[test]
+fn a_deadline_without_the_lock_asks_for_an_immediate_rerun() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+
+    let outcome = deadline_under_a_held_lock(&fixture, false);
+
+    let WaitOutcome::Busy(text) = outcome else {
+        panic!("expected a busy wait, got {outcome:?}");
+    };
+    assert!(text.starts_with("applying:"), "{text}");
+    assert!(
+        text.contains("run `loom stage verdict s1 --wait 0` again now, in this turn"),
+        "{text}"
+    );
+    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+}
+
+#[test]
+fn a_deadline_without_the_lock_reports_a_resume_seen_after_the_timeout() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+
+    let outcome = deadline_under_a_held_lock(&fixture, true);
+
+    assert!(matches!(outcome, WaitOutcome::Resumed(_)), "{outcome:?}");
 }
 
 fn write_freeze(work: &Path) {

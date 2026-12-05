@@ -16,6 +16,7 @@ pub mod dependency_simple;
 pub mod helpers;
 pub mod home_isolation;
 pub mod hooks_commit_filter;
+pub mod hooks_commit_guard;
 pub mod hooks_git_add_guard;
 pub mod hooks_no_preexisting_failures;
 pub mod hooks_poll_guard;

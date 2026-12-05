@@ -7,6 +7,11 @@
 //! ended otherwise. Units are visited oldest first, so admission order holds.
 //! A cancelled unit that is itself a predecessor is seen by its successor on
 //! the next pass: a cascade settles one hop per tick.
+//!
+//! A unit starts at most once. One dequeued but not started before a daemon
+//! death has no claim: a restarted daemon may still start it within the claim
+//! grace, and recovery settles it Unknown once it has been startable for longer,
+//! so its successors are cancelled, never left queued.
 
 use std::path::{Path, PathBuf};
 

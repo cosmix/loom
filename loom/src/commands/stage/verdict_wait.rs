@@ -12,6 +12,7 @@ mod round;
 mod tests;
 
 use std::ffi::OsString;
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -52,6 +53,9 @@ pub(crate) enum WaitOutcome {
     Resumed(String),
     /// The deadline passed; the caller runs the command again.
     Pending(String),
+    /// The deadline passed while the dispute lock stayed held; the caller runs
+    /// the command again at once.
+    Busy(String),
     /// The daemon is retiring, or has retired, this session.
     Retired(String),
     /// Nothing was waited for.
@@ -63,6 +67,7 @@ impl WaitOutcome {
         match self {
             Self::Resumed(text)
             | Self::Pending(text)
+            | Self::Busy(text)
             | Self::Retired(text)
             | Self::Refused(text) => text,
         }
@@ -154,16 +159,26 @@ pub(crate) fn run_wait(
     now: &mut dyn FnMut() -> Instant,
     sleep: &mut dyn FnMut(Duration),
 ) -> Result<WaitOutcome> {
+    run_wait_within(request, HANDSHAKE_LIMIT, now, sleep)
+}
+
+/// [`run_wait`] trying for the stage dispute lock for at most `handshake`.
+fn run_wait_within(
+    request: &WaitRequest<'_>,
+    handshake: Duration,
+    now: &mut dyn FnMut() -> Instant,
+    sleep: &mut dyn FnMut(Duration),
+) -> Result<WaitOutcome> {
     if let Some(refusal) = refusal(request)? {
         return Ok(WaitOutcome::Refused(refusal));
     }
     let mut round = Round::load_or_new(request.scratch_dir, request.stage_id, request.session_id)?;
-    round.add(open_dispute_ids(request));
+    let crashed = crashed_filings(request, handshake)?;
+    round.add(open_dispute_ids(request, &crashed));
     if round.is_empty() && load(request)?.status == StageStatus::Executing {
-        return Ok(WaitOutcome::Refused(format!(
-            "refused: no open dispute: confirm the filing with `loom request status <id> \
-             --wait 90`, then run `loom stage verdict {} --wait <secs>` again",
-            request.stage_id
+        return Ok(WaitOutcome::Refused(report::no_open_dispute(
+            request.stage_id,
+            &crashed,
         )));
     }
     let lease = match VerdictWaitLease::acquire(
@@ -181,7 +196,7 @@ pub(crate) fn run_wait(
     round.save()?;
     let deadline = now() + request.timeout;
     loop {
-        if let Some(outcome) = settled(request, &mut round)? {
+        if let Some(outcome) = settled(request, &mut round, &crashed)? {
             return Ok(outcome);
         }
         let current = now();
@@ -190,7 +205,7 @@ pub(crate) fn run_wait(
         }
         sleep(POLL_INTERVAL.min(deadline - current));
     }
-    at_deadline(request, &mut round, lease)
+    at_deadline(request, &mut round, lease, handshake, &crashed)
 }
 
 /// Why this session may not wait, checked before any lease is taken.
@@ -244,21 +259,59 @@ fn load(request: &WaitRequest<'_>) -> Result<Stage> {
         .with_context(|| format!("failed to read stage {}", request.stage_id))
 }
 
-/// Disputes of the stage that are filed, not closed and not applied.
-fn open_dispute_ids(request: &WaitRequest<'_>) -> Vec<u32> {
+/// Disputes of the stage that are filed, not closed, not applied and not left
+/// by a `crashed` filing.
+fn open_dispute_ids(request: &WaitRequest<'_>, crashed: &[u32]) -> Vec<u32> {
     let root = request.work_dir.join("disputes");
     let stage_id = request.stage_id;
     dispute_ids(&root.join(stage_id))
         .into_iter()
         .filter(|id| {
-            request_file(&root, stage_id, *id).exists()
+            !crashed.contains(id)
+                && request_file(&root, stage_id, *id).exists()
                 && !is_closed(&dispute_dir(&root, stage_id, *id))
                 && !applied_marker(&root, stage_id, *id).exists()
         })
         .collect()
 }
 
-fn observe(request: &WaitRequest<'_>) -> Result<Observation> {
+/// The open requests of an `Executing` stage that a crashed filing left. A
+/// filing holds the stage dispute lock across its request write and the stage
+/// write that names the request, so under that lock a request the stage does
+/// not name is no filing in flight. The daemon settles such a request only
+/// under adjudication. Empty when the lock stays held for `handshake`: a
+/// filing in flight then cannot be told from a crash.
+fn crashed_filings(request: &WaitRequest<'_>, handshake: Duration) -> Result<Vec<u32>> {
+    let unnamed = |stage: &Stage| -> Vec<u32> {
+        if stage.status != StageStatus::Executing {
+            return Vec::new();
+        }
+        let receipts = &stage.tally.request_receipts;
+        open_dispute_ids(request, &[])
+            .into_iter()
+            .filter(|id| !receipts.values().any(|named| named == id))
+            .collect()
+    };
+    if unnamed(&load(request)?).is_empty() {
+        return Ok(Vec::new());
+    }
+    let Ok(Some(_lock)) = dispute_lock(request, handshake) else {
+        return Ok(Vec::new());
+    };
+    Ok(unnamed(&load(request)?))
+}
+
+/// The stage dispute lock within `handshake`; `None` when no filing ever
+/// created its file, so nothing can hold it.
+fn dispute_lock(request: &WaitRequest<'_>, handshake: Duration) -> Result<Option<OwnedFd>> {
+    let stage_dir = request.work_dir.join("disputes").join(request.stage_id);
+    if std::fs::symlink_metadata(stage_dir.join(".lock")).is_err() {
+        return Ok(None);
+    }
+    lock_stage_dispute_dir_for_session(&stage_dir, handshake).map(Some)
+}
+
+fn observe(request: &WaitRequest<'_>, crashed: &[u32]) -> Result<Observation> {
     let unapplied = unapplied_dispute_count(request.work_dir, &load(request)?);
     // Read again after counting: the status judged must be no older than the
     // count, or an apply between the two would read as a held completion.
@@ -270,10 +323,11 @@ fn observe(request: &WaitRequest<'_>) -> Result<Observation> {
     }
     Ok(match stage.status {
         // A filing in flight has written its request and not yet published it,
-        // so the count skips it as orphaned. Listed after the stage load. A
-        // request a crash left that way holds the wait until the daemon's scan
-        // closes it, which it does only on a stage under adjudication.
-        StageStatus::Executing if unapplied == 0 && open_dispute_ids(request).is_empty() => {
+        // so the count skips it as orphaned. Listed after the stage load; a
+        // request a crashed filing left is in `crashed` and does not count.
+        StageStatus::Executing
+            if unapplied == 0 && open_dispute_ids(request, crashed).is_empty() =>
+        {
             Observation::Resumed(Box::new(stage))
         }
         StageStatus::NeedsAdjudication if unapplied == 0 => Observation::Retired(
@@ -287,8 +341,12 @@ fn observe(request: &WaitRequest<'_>) -> Result<Observation> {
 
 /// The final outcome when the wait is over, with the round file removed;
 /// `None` while a verdict is still outstanding.
-fn settled(request: &WaitRequest<'_>, round: &mut Round) -> Result<Option<WaitOutcome>> {
-    let outcome = match observe(request)? {
+fn settled(
+    request: &WaitRequest<'_>,
+    round: &mut Round,
+    crashed: &[u32],
+) -> Result<Option<WaitOutcome>> {
+    let outcome = match observe(request, crashed)? {
         Observation::Resumed(stage) => {
             WaitOutcome::Resumed(report::resumed(request.work_dir, &stage, &round.ids()))
         }
@@ -299,7 +357,7 @@ fn settled(request: &WaitRequest<'_>, round: &mut Round) -> Result<Option<WaitOu
             &reason,
         )),
         Observation::Waiting => {
-            if round.add(open_dispute_ids(request)) {
+            if round.add(open_dispute_ids(request, crashed)) {
                 round.save()?;
             }
             return Ok(None);
@@ -309,28 +367,31 @@ fn settled(request: &WaitRequest<'_>, round: &mut Round) -> Result<Option<WaitOu
     Ok(Some(outcome))
 }
 
-/// Give the lease up only while holding the stage dispute lock, so the daemon
-/// either sees the lease and resumes (reported here) or sees none and retires.
+/// Gives the lease up. Under the stage dispute lock the daemon either saw the
+/// lease and resumes (reported here) or sees none and retires, and an
+/// undecided stage reports pending. When the lock stays held past `handshake`,
+/// the daemon may be applying a verdict after it saw the lease: the stage is
+/// read once more after the timeout, and an undecided one reports busy, which
+/// tells the session to run the command again at once.
 fn at_deadline(
     request: &WaitRequest<'_>,
     round: &mut Round,
     lease: VerdictWaitLease,
+    handshake: Duration,
+    crashed: &[u32],
 ) -> Result<WaitOutcome> {
-    let stage_dir = request.work_dir.join("disputes").join(request.stage_id);
-    let lock = lock_stage_dispute_dir_for_session(&stage_dir, HANDSHAKE_LIMIT)
-        .inspect_err(|error| {
-            tracing::warn!("verdict wait ends without the dispute lock: {error:#}")
-        })
-        .ok();
-    if let Some(outcome) = settled(request, round)? {
+    let lock = dispute_lock(request, handshake).inspect_err(|error| {
+        tracing::warn!("verdict wait ends without the dispute lock: {error:#}")
+    });
+    if let Some(outcome) = settled(request, round, crashed)? {
         return Ok(outcome);
     }
     drop(lease);
-    drop(lock);
-    Ok(WaitOutcome::Pending(report::pending(
-        request.work_dir,
-        request.stage_id,
-        &round.ids(),
-        request.timeout.as_secs(),
-    )))
+    let (stage_id, secs) = (request.stage_id, request.timeout.as_secs());
+    if lock.is_err() {
+        return Ok(WaitOutcome::Busy(report::busy(stage_id, secs)));
+    }
+    let ids = round.ids();
+    let text = report::pending(request.work_dir, stage_id, &ids, secs);
+    Ok(WaitOutcome::Pending(text))
 }

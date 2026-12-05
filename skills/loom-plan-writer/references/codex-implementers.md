@@ -61,7 +61,7 @@ usually pass, and they make up a large share of implementation work.
   exploratory piece inside the files a unit owns, using the navigation kit, stays with codex);
 - the piece converges only by running fixture-backed tests, which a codex unit cannot run;
 - visual or UI design (fable, per orchestration Rule 7);
-- unknown-cause debugging, or a fix that already failed on sol (a terra unit that failed once goes to sol first);
+- unknown-cause debugging, or a job that returned no usable work on terra and then on sol;
 - architecture, new algorithms, concurrency or security-sensitive code (opus, whatever the list says).
 
 Then write the stage's list. The order carries no routing meaning:
