@@ -24,6 +24,7 @@ pub(crate) mod guidance;
 pub(crate) mod knowledge;
 pub(crate) mod knowledge_baseline;
 pub(crate) mod resolved;
+pub(crate) mod static_gates;
 
 #[cfg(test)]
 mod cache_policy_tests;
@@ -65,6 +66,10 @@ pub(crate) const IMPACT_TESTS_LABEL: &str = "impact-tests";
 /// The label of the frozen-contract check: one outcome for every contract and
 /// frozen-file drift, so a record of a failed completion names no single contract.
 pub(crate) const CONTRACTS_LABEL: &str = "contracts";
+
+/// The label of frozen-file drift found without running a contract: by the
+/// static gates, and beside the per-contract outcomes of a contracts check.
+pub(crate) const FROZEN_FILES_LABEL: &str = "frozen-files";
 
 impl VerificationChecks<'_> {
     /// Confinement level for the plan-authored commands these checks run:

@@ -12,7 +12,10 @@
 //!    exactly where the freeze ran it, whatever runner config appears since;
 //! 3. the nearest ancestor of the contract file, from its parent up to the
 //!    worktree root, holding one of the adapter's `run_root_markers`;
-//! 4. the stage's working directory.
+//! 4. for a JavaScript runner, whose root marker is not its package manifest,
+//!    the nearest such ancestor whose `package.json` project detection reads
+//!    as a package this adapter runs;
+//! 5. the stage's working directory.
 //!
 //! The freeze CLI, the freeze handler, the completion check, the dispute
 //! re-freeze, the contract signal and the adjudication prompt all resolve it
@@ -28,6 +31,7 @@ use super::failed_builds::BuildKey;
 use super::{normalize, store};
 use crate::fs::safe_read::read_to_string_bounded;
 use crate::plan::schema::ContractSpec;
+use crate::skills::project::package_runner_in;
 use crate::testrun::{TargetScope, TestRunnerAdapter};
 
 /// Where and how one contract runs.
@@ -86,9 +90,7 @@ pub fn resolve_run(
     let file = working.join(file_path);
     let run_dir = match contract.cwd.as_deref().or(recorded) {
         Some(cwd) => root.join(plain_cwd(cwd).with_context(|| format!("contract '{id}' cwd"))?),
-        None => adapter
-            .and_then(|adapter| marker_dir(&file, &root, adapter.run_root_markers()))
-            .unwrap_or(working),
+        None => default_run_dir(&file, &root, working, adapter),
     };
     let relative_file = beneath(&file, &run_dir)
         .with_context(|| format!("contract '{id}': its file is not beneath its run directory"))?;
@@ -162,6 +164,41 @@ fn plain_cwd(cwd: &str) -> Result<String> {
         store::validate_relative(&plain)?;
     }
     Ok(plain)
+}
+
+/// Where `file` runs when neither the contract nor the freeze names a
+/// directory: its nearest runner config, else its nearest package of this
+/// runner, else `working`, the stage's canonical working directory.
+fn default_run_dir(
+    file: &Path,
+    root: &Path,
+    working: PathBuf,
+    adapter: Option<&dyn TestRunnerAdapter>,
+) -> PathBuf {
+    adapter
+        .and_then(|adapter| {
+            marker_dir(file, root, adapter.run_root_markers())
+                .or_else(|| package_dir(file, root, adapter))
+        })
+        .unwrap_or(working)
+}
+
+/// The nearest ancestor of `file`, from its parent up to `root` inclusive,
+/// whose `package.json` is a regular file and which runs `adapter`; a package
+/// of another runner is passed over. `None` for an adapter that is not a
+/// JavaScript runner.
+fn package_dir(file: &Path, root: &Path, adapter: &dyn TestRunnerAdapter) -> Option<PathBuf> {
+    if adapter.language() != "javascript" {
+        return None;
+    }
+    file.ancestors()
+        .skip(1)
+        .take_while(|dir| dir.starts_with(root))
+        .find(|dir| {
+            is_regular_no_follow(&dir.join("package.json"))
+                && package_runner_in(dir, root, adapter.name()).is_some()
+        })
+        .map(Path::to_path_buf)
 }
 
 /// The nearest ancestor of `file`, from its parent up to `root` inclusive,

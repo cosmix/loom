@@ -7,6 +7,7 @@
 //! A full run of a `standard` stage whose contracts are frozen also runs the
 //! contracts; `--contracts` runs only them (`verify_selection.rs`). A session's
 //! `--criterion <n> --at-base` runs criteria at the stage's base as a host job.
+//! `--static` runs only the tree-reading gates, locally (`verify_static.rs`).
 
 use anyhow::{bail, Context, Result};
 use colored::Colorize;
@@ -28,11 +29,16 @@ use crate::verify::goal_backward::GoalBackwardResult;
 mod selection;
 #[path = "verify_relay.rs"]
 mod session_relay;
+#[path = "verify_static.rs"]
+mod static_check;
 #[path = "verify_timing.rs"]
 mod timing;
 
 pub use selection::{check_selection, CheckArgs, CheckSelection};
 use selection::{run_contracts_section, AT_BASE_NEEDS_SESSION, TRIAL_NEEDS_SESSION};
+// The frozen contract of `loom check --static` reads the report through this path.
+#[cfg(test)]
+pub(crate) use static_check::report as static_report;
 pub(crate) use timing::unreturned_workers;
 
 /// Execute the verify command for the selection `args` names. The state
@@ -55,6 +61,9 @@ pub fn execute(stage_id: &str, suggest: bool, args: &CheckArgs) -> Result<()> {
             );
             let check = run_contracts_section(&stage, &execution_paths, &work_dir, cache)?;
             return check.into_result(stage_id);
+        }
+        CheckSelection::Static => {
+            return static_check::run(&stage, &execution_paths, &work_dir);
         }
         CheckSelection::Trial(_) => bail!(TRIAL_NEEDS_SESSION),
         CheckSelection::AtBase(_) => bail!(AT_BASE_NEEDS_SESSION),

@@ -27,7 +27,8 @@ const NO_SCRATCH_REFUSAL: &str =
      loom check <stage> from the operator shell.";
 
 /// Route `loom check <stage_id>` by where it runs. Returns for the operator's
-/// shell, which then runs locally; a session's outcome ends the process here.
+/// shell and for `--static`, which then run locally; any other outcome of a
+/// session ends the process here.
 /// `selection` is what the call runs; the daemon's job runs only it. `args.force`
 /// overrides the timing refusals of a standard stage (`verify_timing.rs`).
 pub(super) fn run(
@@ -37,6 +38,10 @@ pub(super) fn run(
     selection: &CheckSelection,
     args: &CheckArgs,
 ) -> Result<()> {
+    // A static check reads the worktree and needs no host job.
+    if matches!(selection, CheckSelection::Static) {
+        return Ok(());
+    }
     let mut out = std::io::stdout();
     match mode(&EnvSnapshot::from_process_env()) {
         RelayMode::Operator => Ok(()),

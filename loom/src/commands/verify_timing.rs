@@ -6,7 +6,9 @@
 //!
 //! - a worker of the session has not returned (a check on a tree a worker is
 //!   still editing is void when the worker returns);
-//! - a full check once a review round is recorded.
+//! - a full check once a well-formed unscoped review round is recorded.
+//!
+//! `--static` never relays, so neither refusal applies to it.
 //!
 //! The worker evidence is `starts.jsonl` against `lifecycle.jsonl` of the
 //! stage's subagent ledgers, plus the native Codex workers `native_worker::gate`
@@ -85,8 +87,10 @@ pub(super) fn refusal(
     None
 }
 
+/// Whether a well-formed round covering the whole change is recorded: a
+/// scoped or malformed round leaves the full gate open.
 fn round_recorded(work_dir: &Path, stage_id: &str) -> bool {
-    store::next_round(work_dir, stage_id).is_ok_and(|next| next > 1)
+    store::has_unscoped_round(work_dir, stage_id).unwrap_or(false)
 }
 
 fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<String> {

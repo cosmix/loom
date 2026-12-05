@@ -56,10 +56,19 @@ pub fn detect_runner(
     checkout_root: &Path,
     kinds: &[String],
 ) -> Option<&'static str> {
+    detected_runners(package_dir, checkout_root, kinds).next()
+}
+
+/// The adapter of every rule matching `kinds` that names one, in table order.
+pub fn detected_runners<'a>(
+    package_dir: &'a Path,
+    checkout_root: &'a Path,
+    kinds: &'a [String],
+) -> impl Iterator<Item = &'static str> + 'a {
     RULES
         .iter()
         .filter(|(rule_kinds, _)| kinds.iter().any(|kind| rule_kinds.contains(&kind.as_str())))
-        .find_map(|(_, rule)| rule(package_dir, checkout_root))
+        .filter_map(move |(_, rule)| rule(package_dir, checkout_root))
 }
 
 fn rust(package_dir: &Path, checkout_root: &Path) -> Option<&'static str> {

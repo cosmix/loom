@@ -27,6 +27,8 @@ pub mod worker_brief;
 #[cfg(test)]
 mod idle_stop_contract_tests;
 #[cfg(test)]
+mod review_harvest_scoped_contract_tests;
+#[cfg(test)]
 mod tests_blocks;
 #[cfg(test)]
 mod tests_blocks_files;

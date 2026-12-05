@@ -4,13 +4,15 @@
 //!
 //! A knowledge stage runs the snapshot and its acceptance in the repository
 //! root. Any other stage captures the snapshot (the tree committed and clean,
-//! HEAD at the stage branch tip, which must be the request's head), runs
-//! acceptance, then every completion check (`verify::completion`) with the
-//! daemon's gates and fail-closed detection: test integrity and the review
-//! gate are checked when the daemon applies the result. The checks run only
-//! once acceptance passes, as on the operator's path; each one then runs even
-//! after an earlier one failed, so one run names every failing check. The
-//! result carries the snapshot's policy hash, which the application binds.
+//! HEAD at the stage branch tip, which must be the request's head), runs the
+//! static gates (`verify::completion::static_gates`; a gap ends the run before
+//! acceptance), then acceptance, then every completion check
+//! (`verify::completion`) with the daemon's gates and fail-closed detection:
+//! test integrity and the review gate are checked when the daemon applies the
+//! result. Those checks run only once acceptance passes, as on the operator's
+//! path; each one then runs even after an earlier one failed, so one run names
+//! every failing check. The result carries the snapshot's policy hash, which
+//! the application binds.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -24,6 +26,7 @@ use crate::fs::stage_store::load_stage;
 use crate::handoff::completion::content::VerificationSnapshot;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
+use crate::verify::completion::static_gates::{ensure_clean, run_static};
 use crate::verify::completion::{run_checks, OutputStream, VerificationChecks, IMPACT_TESTS_LABEL};
 use crate::verify::criteria::CachePolicy;
 use crate::verify::goal_backward::gap_labels::goal_gap_ids;
@@ -111,6 +114,7 @@ fn verify(
         record.head
     );
     learned.policy = Some(snapshot.policy.clone());
+    run_static_phase(&stage, &tree, work_dir, record.cache, progress)?;
     run_acceptance(&stage, &tree, work_dir, record.cache, progress)?;
     progress.take_failure()?;
     if tree.knowledge && !progress.any_failed() {
@@ -134,6 +138,60 @@ fn verify(
     Ok(changed)
 }
 
+/// The daemon's view of the stage's completion checks.
+fn completion_checks<'a>(
+    stage: &'a Stage,
+    tree: &'a JobTree,
+    work_dir: &'a Path,
+    cache: Option<CachePolicy>,
+    policy: Option<&'a str>,
+) -> VerificationChecks<'a> {
+    VerificationChecks {
+        stage,
+        stage_id: &stage.id,
+        acceptance_dir: tree.paths.acceptance_dir.as_deref(),
+        worktree_root: tree.paths.worktree_root.as_deref(),
+        daemon_gates: true,
+        fail_closed: true,
+        cache,
+        expected_policy: policy,
+        emit: log_event,
+        work_dir,
+    }
+}
+
+/// The tree-reading gates, ahead of acceptance: every gap is recorded as an
+/// outcome, then a gap ends the run before any criterion command starts. A
+/// passing gate records nothing: [`run_completion_checks`] records the same
+/// labels on the final tree, and the completion checkpoint keeps the first
+/// outcome of a label. A knowledge stage has no worktree and runs none.
+fn run_static_phase(
+    stage: &Stage,
+    tree: &JobTree,
+    work_dir: &Path,
+    cache: CachePolicy,
+    progress: &Progress,
+) -> Result<()> {
+    if tree.knowledge {
+        return Ok(());
+    }
+    let policy = std::env::var(super::BUDGET_POLICY_ENV).ok();
+    let cache = explicit_policy(cache);
+    let checks = completion_checks(stage, tree, work_dir, cache, policy.as_deref());
+    let outcome = run_static(&checks, &mut |label, checked| {
+        if checked.is_err() {
+            progress.record(check_outcome(label, &checked), None);
+            record_goal_gaps(progress, label, &checked);
+        }
+        Ok(())
+    })?;
+    progress.take_failure()?;
+    for note in &outcome.notes {
+        log_event(OutputStream::Stdout, note);
+    }
+    ensure_clean(&outcome)
+}
+
 /// Every completion check, each recorded as an outcome under its label.
 fn run_completion_checks(
     stage: &Stage,
@@ -144,18 +202,7 @@ fn run_completion_checks(
     learned: &mut Learned,
 ) -> Result<()> {
     let policy = std::env::var(super::BUDGET_POLICY_ENV).ok();
-    let checks = VerificationChecks {
-        stage,
-        stage_id: &stage.id,
-        acceptance_dir: tree.paths.acceptance_dir.as_deref(),
-        worktree_root: tree.paths.worktree_root.as_deref(),
-        daemon_gates: true,
-        fail_closed: true,
-        cache,
-        expected_policy: policy.as_deref(),
-        emit: log_event,
-        work_dir,
-    };
+    let checks = completion_checks(stage, tree, work_dir, cache, policy.as_deref());
     run_checks(&checks, &mut |label, checked| {
         observe_impact(&mut learned.impact, label, &checked);
         progress.record(check_outcome(label, &checked), None);

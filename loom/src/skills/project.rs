@@ -83,5 +83,18 @@ impl ProjectProfile {
     }
 }
 
+/// The runner among every rule matching `dir` that equals `adapter`, or `None`
+/// when no such rule exists. A directory holding several languages' manifests
+/// runs one per language. One directory, no scan.
+pub(crate) fn package_runner_in(
+    dir: &Path,
+    checkout_root: &Path,
+    adapter: &str,
+) -> Option<&'static str> {
+    let kinds: Vec<String> = markers::detect(dir).into_iter().collect();
+    let mut detected = runners::detected_runners(dir, checkout_root, &kinds);
+    detected.find(|runner| *runner == adapter)
+}
+
 #[cfg(test)]
 mod tests;

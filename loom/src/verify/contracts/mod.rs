@@ -27,11 +27,17 @@ pub mod format_gate;
 pub(crate) mod freeze;
 #[cfg(test)]
 mod freeze_red_contract_tests;
+#[cfg(test)]
+mod freeze_unresolved_contract_tests;
+#[cfg(test)]
+mod freeze_unresolved_guard_tests;
 pub(crate) mod frozen_restore;
 pub mod frozen_set;
 mod record_view;
 pub mod refusal;
 pub mod run_dir;
+#[cfg(test)]
+mod run_dir_package_contract_tests;
 pub mod site;
 mod special_walk;
 pub mod store;

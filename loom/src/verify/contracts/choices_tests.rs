@@ -373,6 +373,44 @@ fn a_writer_cwd_needs_an_adapter_with_markers() {
     assert!(format!("{:#}", verdict.unwrap_err()).contains("pytest has none"));
 }
 
+const VITEST_PACKAGE: &str = r#"{"devDependencies":{"vitest":"^3"}}"#;
+
+/// `validate_choices` of the writer `--cwd web` for a vitest contract at
+/// `web/src/a.test.ts`, with the stage's working directory at the root.
+fn web_cwd_check(repo: &Repo, base: &str) -> Result<()> {
+    let plan = [ContractSpec {
+        test: Some("t".to_string()),
+        runner: Some("vitest".to_string()),
+        ..spec("c1", "web/src/a.test.ts")
+    }];
+    let choices = one("c1", choice(None, None, Some("web")));
+    validate_choices(&plan, &choices, &repo.root, &repo.root, base)
+}
+
+#[test]
+fn a_writer_cwd_may_name_a_committed_package_root() {
+    let repo = Repo::init();
+    repo.write("web/package.json", VITEST_PACKAGE);
+    repo.write("web/src/a.test.ts", "");
+    let base = repo.commit("base");
+
+    web_cwd_check(&repo, &base).expect("a package root of the runner");
+}
+
+#[test]
+fn a_writer_cwd_without_a_committed_package_json_is_refused() {
+    let repo = Repo::init();
+    repo.write("web/src/a.test.ts", "");
+    let base = repo.commit("base");
+    repo.write("web/package.json", VITEST_PACKAGE);
+
+    let refused = web_cwd_check(&repo, &base).expect_err("written after the base");
+
+    let message = format!("{refused:#}");
+    assert!(message.contains("--cwd c1='web'"), "{message}");
+    assert!(message.contains("committed at the stage base"), "{message}");
+}
+
 #[test]
 fn an_extension_marker_matches_by_extension() {
     assert!(validate::matches_marker(

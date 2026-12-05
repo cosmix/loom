@@ -26,8 +26,12 @@ mod tests;
 mod unfinished;
 #[cfg(test)]
 mod unfinished_tests;
+mod unresolved;
+#[cfg(test)]
+mod vitest_title_contract_tests;
 
 pub use outcome::classify;
+pub(crate) use unresolved::unresolved_package;
 
 /// The captured output of one test command.
 #[derive(Debug, Clone, Copy)]

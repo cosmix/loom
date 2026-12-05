@@ -29,6 +29,10 @@ pub(in crate::verify) const RULINGS_FILE: &str = "rulings.json";
 pub(in crate::verify) const CARRIED_FILE: &str = "carried.json";
 const MAX_RECORD_BYTES: usize = 4 * 1024 * 1024;
 
+#[path = "store_scope.rs"]
+mod scope;
+pub use scope::has_unscoped_round;
+
 /// `round-<n>.json`: one harvested review.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,6 +49,10 @@ pub struct ReviewRound {
     pub behaviour: BTreeMap<String, String>,
     /// Path to sha256 hex, or `deleted`, as the fingerprint hashed them.
     pub files: BTreeMap<String, String>,
+    /// The worktree-relative files this round reviewed, sorted and unique; `None` when it reviewed the whole
+    /// change. A scoped round never satisfies the review gate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Vec<String>>,
     /// Why the reviewer's `loom-review` block could not be read; such a round
     /// records no findings.
     pub malformed: Option<String>,
@@ -224,19 +232,19 @@ pub fn open_findings(work_dir: &Path, stage_id: &str) -> Result<Vec<OpenFinding>
 }
 
 /// Every finding of every well-formed round and every carried finding, minus
-/// those a LATER well-formed round lists as `resolved` and those ruled
-/// `dismiss` or `defer`. Every round of this stage is later than a carried
-/// finding, which another stage's review raised.
+/// those a LATER well-formed round resolves (`ReviewRound::resolves`) and
+/// those ruled `dismiss` or `defer`. Every round of this stage is later than a
+/// carried finding, which another stage's review raised.
 pub fn open_among(
     rounds: &[ReviewRound],
     rulings: &Rulings,
     carried: &Carried,
 ) -> Vec<OpenFinding> {
     let well_formed: Vec<&ReviewRound> = rounds.iter().filter(|r| r.is_well_formed()).collect();
-    let resolved_after = |round: u32, id: &str| {
+    let resolved_after = |round: u32, id: &str, file: &str| {
         well_formed
             .iter()
-            .any(|later| later.round > round && later.resolved.iter().any(|done| done == id))
+            .any(|later| later.round > round && later.resolves(id, file))
     };
     let ruled_closed: HashSet<&str> = rulings
         .rulings
@@ -247,7 +255,7 @@ pub fn open_among(
     let mut open = Vec::new();
     for round in &well_formed {
         for recorded in &round.findings {
-            if !resolved_after(round.round, &recorded.id) {
+            if !resolved_after(round.round, &recorded.id, &recorded.finding.file) {
                 open.push(OpenFinding {
                     id: recorded.id.clone(),
                     origin_stage: None,
@@ -257,7 +265,7 @@ pub fn open_among(
         }
     }
     for item in &carried.carried {
-        if !resolved_after(0, &item.id) {
+        if !resolved_after(0, &item.id, &item.finding.file) {
             open.push(OpenFinding {
                 id: item.id.clone(),
                 origin_stage: Some(item.origin_stage.clone()),

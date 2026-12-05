@@ -87,13 +87,35 @@ fn print_rounds(stage_id: &str, rounds: &[ReviewRound]) {
             .as_deref()
             .map(|reason| format!("  malformed: {}", single_line(reason)))
             .unwrap_or_default();
+        let scope = scope_label(round).unwrap_or_default();
         println!(
-            "  round {}  {}  findings={}{malformed}",
+            "  round {}  {}  findings={}{scope}{malformed}",
             round.round,
             round.fingerprint,
             round.findings.len()
         );
     }
+}
+
+/// Scope paths a round's line names before eliding the rest.
+const MAX_SCOPE_PATHS: usize = 5;
+
+/// The suffix of a scoped round's line; none for a round of the whole change.
+fn scope_label(round: &ReviewRound) -> Option<String> {
+    let scope = round.scope.as_ref()?;
+    let mut paths: Vec<String> = scope
+        .iter()
+        .take(MAX_SCOPE_PATHS)
+        .map(|path| single_line(path))
+        .collect();
+    if scope.len() > MAX_SCOPE_PATHS {
+        paths.push("...".to_string());
+    }
+    Some(format!(
+        "  scoped to {} file(s): {}",
+        scope.len(),
+        paths.join(", ")
+    ))
 }
 
 fn print_open_findings(open: &[OpenFinding]) {
@@ -126,7 +148,7 @@ fn print_open_findings(open: &[OpenFinding]) {
 }
 
 /// Whether the latest round saw the current changes, and which files differ
-/// from the latest well-formed round.
+/// from the latest well-formed unscoped round.
 fn print_freshness(
     stage: &Stage,
     work_dir: &Path,
@@ -138,16 +160,16 @@ fn print_freshness(
     }
 }
 
-/// A note when the latest well-formed round matches no fingerprint but still
-/// covers the worktree because only the merge base moved under the reviewed
-/// changes, so the gate accepts it (`gate::round_covers`).
+/// A note when the latest well-formed unscoped round matches no fingerprint but
+/// still covers the worktree because only the merge base moved under the
+/// reviewed changes, so the gate accepts it (`gate::round_covers`).
 fn print_base_move_cover(
     stage: &Stage,
     work_dir: &Path,
     rounds: &[ReviewRound],
     current: &ChangeFingerprint,
 ) {
-    let Some(round) = rounds.iter().rev().find(|round| round.is_well_formed()) else {
+    let Some(round) = rounds.iter().rev().find(|round| round.counts_for_gate()) else {
         return;
     };
     if round.base != current.base
@@ -164,10 +186,10 @@ fn print_base_move_cover(
 
 /// The lines [`print_freshness`] prints, as data: the current fingerprint,
 /// the true latest round's match/malformed state, and the files changed
-/// since the latest **well-formed** round — the same baseline the review
-/// gate anchors on (`verify::review::gate::check`'s
-/// `rounds.iter().rev().find(is_well_formed)` selector), so a malformed
-/// round never hides a diff the gate would still require a review of.
+/// since the latest **well-formed unscoped** round — the same baseline the
+/// review gate anchors on (`verify::review::gate::check`'s
+/// `rounds.iter().rev().find(counts_for_gate)` selector), so a malformed or
+/// scoped round never hides a diff the gate would still require a review of.
 fn freshness_report(
     stage: &Stage,
     work_dir: &Path,
@@ -194,6 +216,12 @@ fn freshness_report(
                 lines.push(
                     "The latest round is malformed; the gate needs a well-formed round at the \
                      current fingerprint."
+                        .to_string(),
+                );
+            } else if round.is_scoped() {
+                lines.push(
+                    "The latest round is scoped; the gate judges only a round of the whole \
+                     change."
                         .to_string(),
                 );
             }
@@ -228,7 +256,7 @@ fn append_exempt_changes(
     }
 }
 
-/// Picks the diff baseline: the latest **well-formed** round's recorded
+/// Picks the diff baseline: the latest **well-formed unscoped** round's recorded
 /// files, appending a note to `lines` about which round that is (or that
 /// none is recorded, in which case every current file counts as changed).
 fn diff_baseline(
@@ -236,13 +264,18 @@ fn diff_baseline(
     latest: Option<&ReviewRound>,
     lines: &mut Vec<String>,
 ) -> BTreeMap<String, String> {
-    let baseline = rounds.iter().rev().find(|round| round.is_well_formed());
+    let baseline = rounds.iter().rev().find(|round| round.counts_for_gate());
     match baseline {
         Some(round) => {
             if let Some(latest_round) = latest {
                 if latest_round.round != round.round {
+                    let kind = if latest_round.is_well_formed() {
+                        "scoped"
+                    } else {
+                        "malformed"
+                    };
                     lines.push(format!(
-                        "  (round {} is malformed; measured from round {}, the last \
+                        "  (round {} is {kind}; measured from round {}, the last unscoped \
                          well-formed round)",
                         latest_round.round, round.round
                     ));
@@ -252,7 +285,8 @@ fn diff_baseline(
         }
         None => {
             lines.push(
-                "  (no well-formed round is recorded; every current file counts as changed)"
+                "  (no unscoped well-formed round is recorded; every current file counts as \
+                 changed)"
                     .to_string(),
             );
             BTreeMap::new()
