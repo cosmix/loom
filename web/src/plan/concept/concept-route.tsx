@@ -46,6 +46,8 @@ import {
   overLimit,
   type SentenceResolver,
 } from "./selection";
+import { SummaryCommentScope } from "./summary-comment-state";
+import { SummaryCommentGroups } from "./summary-thread-list";
 import { openRunsAtom } from "./view-state";
 
 /** The second key of `g p` / `g e` must follow the first within this long. */
@@ -275,7 +277,12 @@ function LoadedPage({
       )}
       {above}
       {page.empty ? (
-        <EmptyStates page={page} empty={page.empty} />
+        <>
+          <SummaryCommentScope key={pageKey} pageKey={pageKey} page={page}>
+            <SummaryCommentGroups pageKey={pageKey} path={page.path} />
+          </SummaryCommentScope>
+          <EmptyStates page={page} empty={page.empty} />
+        </>
       ) : (
         <>
           <Column page={page} pageKey={pageKey} dropTitle={summary} />

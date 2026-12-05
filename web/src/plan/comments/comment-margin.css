@@ -1,0 +1,5 @@
+::highlight(comment-passages) {
+  text-decoration: underline;
+  text-decoration-color: var(--color-muted-foreground);
+  text-decoration-thickness: 2px;
+}

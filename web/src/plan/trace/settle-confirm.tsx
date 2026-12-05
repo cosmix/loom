@@ -1,8 +1,10 @@
 import { Flag } from "lucide-react";
-import type { JSX } from "react";
+import { useEffect, useState, type JSX } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { apiGet, type ApiResult } from "@/plan/api/client";
+import { settlePreviewSchema, type SettlePreview } from "@/plan/api/schema-reviews";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { useKeptDoc } from "@/plan/concept/passage-doc";
 import { featureSourceHref } from "@/plan/feature/source-href";
@@ -105,7 +107,12 @@ function ConfirmPoints(props: {
   );
 }
 
-function ConfirmActions(props: { onConfirm: () => void; onCancel: () => void }): JSX.Element {
+function ConfirmActions(props: {
+  onConfirm: () => void;
+  onCancel: () => void;
+  hosted?: boolean;
+  disabled?: boolean;
+}): JSX.Element {
   return (
     <div className="trace-confirm__actions">
       <Button
@@ -114,8 +121,9 @@ function ConfirmActions(props: { onConfirm: () => void; onCancel: () => void }):
         data-look="primary"
         className="plan-button"
         onClick={props.onConfirm}
+        disabled={props.disabled}
       >
-        Settle anyway
+        {props.hosted ? "Mark settled" : "Settle anyway"}
       </Button>
       <Button
         type="button"
@@ -130,31 +138,134 @@ function ConfirmActions(props: { onConfirm: () => void; onCancel: () => void }):
   );
 }
 
-/**
- * The answer to an `unresolved` settle: the counts from the server in words, and each My call and
- * open question quoted from the document text the page already holds (counts alone while the text
- * is not loaded). Settling anyway resends with `confirm=1`.
- */
-export function SettleConfirm(props: {
+type ConfirmProps = {
   feature: string;
   path: string;
   myCalls: number;
   openQuestions: number;
   onConfirm: () => void;
   onCancel: () => void;
-}): JSX.Element {
-  const { feature, path, myCalls, openQuestions, onConfirm, onCancel } = props;
+  hosted?: boolean;
+  blocked?: boolean;
+};
+
+function OpenItems({ feature, path, myCalls, openQuestions, onCancel }: ConfirmProps) {
   const { doc } = useKeptDoc(path);
   const points = doc ? settlePoints(doc) : [];
   return (
-    <div className="trace-confirm">
+    <>
       <p className="trace-confirm__counts">{pointsText(myCalls, openQuestions)} still open.</p>
       <p className="trace-confirm__lede">
         Settling says you agree with the document as it stands. These stay in the text; settle again
         once they are resolved.
       </p>
       <ConfirmPoints points={points} feature={feature} path={path} onNavigate={onCancel} />
-      <ConfirmActions onConfirm={onConfirm} onCancel={onCancel} />
+    </>
+  );
+}
+
+const reviewState = {
+  approved: "Approved",
+  stale: "Stale approval",
+  changes_requested: "Changes requested",
+  requested: "Requested",
+  withdrawn: "Withdrawn",
+} as const;
+
+/** The same counts and reviewer states are shown before settling and in the recorded history. */
+export function SettlementReviews({
+  reviewers,
+  open_threads: openThreads,
+}: Pick<SettlePreview, "reviewers" | "open_threads">) {
+  return (
+    <>
+      <p>{plural(openThreads, "open thread")}</p>
+      {reviewers.length === 0 ? (
+        <p>No reviewers</p>
+      ) : (
+        <ul className="list-disc space-y-1 pl-5">
+          {reviewers.map(({ person, state, unrequested, withdrawn_reason }) => (
+            <li key={person.id}>
+              <Untrusted text={person.display_name} /> · {reviewState[state]}
+              {withdrawn_reason === "cannot_comment" && " · can no longer comment"}
+              {unrequested && " · unrequested"}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function useSettlePreview(feature: string, path: string) {
+  const [preview, setPreview] = useState<ApiResult<SettlePreview>>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ feature, doc: path });
+    void apiGet(
+      `/api/reviews/settle-preview?${query}`,
+      settlePreviewSchema,
+      controller.signal,
+    ).then((result) => {
+      if (!controller.signal.aborted) setPreview(result);
+    });
+    return () => controller.abort();
+  }, [feature, path, attempt]);
+  return {
+    preview,
+    retry: () => {
+      setPreview(undefined);
+      setAttempt((previous) => previous + 1);
+    },
+  };
+}
+
+function HostedConfirmation(props: ConfirmProps): JSX.Element {
+  const { preview, retry } = useSettlePreview(props.feature, props.path);
+  return (
+    <div className="trace-confirm">
+      <p role="status" className={preview ? "sr-only" : undefined}>
+        {!preview ? "Loading settle preview…" : preview.ok && "Settle preview loaded."}
+      </p>
+      {preview?.ok && (
+        <div className="space-y-2">
+          <SettlementReviews {...preview.value} />
+          {preview.value.warnings.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5">
+              {preview.value.warnings.map((warning) => (
+                <li key={warning}>
+                  <Untrusted text={warning} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {preview?.ok === false && (
+        <div>
+          <p role="alert">
+            Could not load settle preview. <Untrusted text={preview.message} />
+          </p>
+          <Button type="button" className="plan-button" data-look="secondary" onClick={retry}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {(props.myCalls > 0 || props.openQuestions > 0) && <OpenItems {...props} />}
+      <ConfirmActions {...props} disabled={!preview?.ok || props.blocked} />
+    </div>
+  );
+}
+
+export function SettleConfirm(props: ConfirmProps): JSX.Element {
+  if (props.hosted) {
+    return <HostedConfirmation key={JSON.stringify([props.feature, props.path])} {...props} />;
+  }
+  return (
+    <div className="trace-confirm">
+      <OpenItems {...props} />
+      <ConfirmActions onConfirm={props.onConfirm} onCancel={props.onCancel} />
     </div>
   );
 }

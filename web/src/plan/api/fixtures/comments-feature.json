@@ -1,0 +1,70 @@
+{
+  "threads": [
+    {
+      "id": "thread-1",
+      "feature": "alpha",
+      "doc_key": "path:doc/product/alpha/section_01.md",
+      "doc_path": "doc/product/alpha/section_01.md",
+      "kind": "passage",
+      "anchors": [
+        {
+          "doc_key": "path:doc/product/alpha/section_01.md",
+          "doc_path": "doc/product/alpha/section_01.md",
+          "quote": "🥁",
+          "start": 2,
+          "end": 4,
+          "placement": "anchored"
+        },
+        {
+          "doc_key": "path:doc/product/alpha/section_02.md",
+          "doc_path": "doc/product/alpha/section_02.md",
+          "quote": "A second passage",
+          "start": 0,
+          "end": 16,
+          "placement": "anchored"
+        },
+        {
+          "doc_key": "path:doc/product/alpha/section_02.md",
+          "doc_path": "doc/product/alpha/section_02.md",
+          "quote": "A third passage",
+          "start": 18,
+          "end": 33,
+          "placement": "anchored"
+        }
+      ],
+      "placement": "anchored",
+      "summary_id": "alpha:overview",
+      "summary_quote": "Both sections describe the change.",
+      "state": "open",
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_by": { "id": "p-ada", "display_name": "Ada", "email": null, "avatar": null },
+      "created_at": "2026-11-25T10:00:00Z",
+      "last_activity_at": "2026-11-25T10:00:00Z",
+      "comments": [
+        {
+          "id": "comment-1",
+          "author": { "id": "p-ada", "display_name": "Ada", "email": null, "avatar": null },
+          "body": "Can you clarify this, @Bo?",
+          "mentions": ["p-bo"],
+          "created_at": "2026-11-25T10:00:00Z",
+          "edited_at": null,
+          "deleted": false,
+          "suggestion": null
+        }
+      ]
+    }
+  ],
+  "counts": [
+    {
+      "doc_key": "path:doc/product/alpha/section_01.md",
+      "doc_path": "doc/product/alpha/section_01.md",
+      "open": 1
+    },
+    {
+      "doc_key": "path:doc/product/alpha/section_02.md",
+      "doc_path": "doc/product/alpha/section_02.md",
+      "open": 1
+    }
+  ]
+}

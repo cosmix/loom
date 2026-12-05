@@ -1,0 +1,89 @@
+{
+  "type": "reviews",
+  "event": "panel",
+  "feature": "alpha",
+  "doc_path": "doc/product/alpha/section_01.md",
+  "panel": {
+    "doc_key": "path:doc/product/alpha/section_01.md",
+    "doc_path": "doc/product/alpha/section_01.md",
+    "reviewers": [
+      {
+        "person": {
+          "id": "p-ada",
+          "display_name": "Ada Lovelace"
+        },
+        "state": "stale",
+        "version": "2222222222222222222222222222222222222222",
+        "unrequested": false,
+        "requested_by": {
+          "id": "p-owner",
+          "display_name": "Olu Owner"
+        },
+        "note": "The scope is clear.",
+        "thread": null,
+        "at": "2026-12-05T07:30:00Z",
+        "withdrawn_reason": null,
+        "history": [
+          {
+            "verdict": "approve",
+            "version": "2222222222222222222222222222222222222222",
+            "note": "The scope is clear.",
+            "thread": null,
+            "at": "2026-12-05T07:30:00Z"
+          },
+          {
+            "verdict": "changes",
+            "version": "1111111111111111111111111111111111111111",
+            "note": null,
+            "thread": "thread-1",
+            "at": "2026-12-04T11:00:00Z"
+          }
+        ]
+      },
+      {
+        "person": {
+          "id": "p-bo",
+          "display_name": "Bo Lee"
+        },
+        "state": "changes_requested",
+        "version": "1111111111111111111111111111111111111111",
+        "unrequested": true,
+        "requested_by": null,
+        "note": null,
+        "thread": "thread-2",
+        "at": "2026-12-05T07:30:00Z",
+        "withdrawn_reason": null,
+        "changed_since": true,
+        "history": [
+          {
+            "verdict": "changes",
+            "version": "1111111111111111111111111111111111111111",
+            "note": null,
+            "thread": "thread-2",
+            "at": "2026-12-05T07:30:00Z"
+          }
+        ]
+      },
+      {
+        "person": {
+          "id": "p-cy",
+          "display_name": "Cy Moore"
+        },
+        "state": "withdrawn",
+        "version": null,
+        "unrequested": false,
+        "requested_by": {
+          "id": "p-owner",
+          "display_name": "Olu Owner"
+        },
+        "note": null,
+        "thread": null,
+        "at": null,
+        "withdrawn_reason": "cannot_comment"
+      }
+    ],
+    "open_threads": 2,
+    "settled": null,
+    "current_version": "3333333333333333333333333333333333333333"
+  }
+}

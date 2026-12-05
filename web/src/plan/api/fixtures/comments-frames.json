@@ -1,0 +1,4 @@
+[
+  { "type": "comments", "event": "thread_gone", "feature": "alpha", "id": "thread-1" },
+  { "type": "comments", "event": "counts", "feature": "alpha", "docs": [] }
+]

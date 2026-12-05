@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { pageHref } from "@/plan/api/page-key";
 import type { Sentence } from "@/plan/api/schema-concept";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { BusyText } from "@/plan/ui/busy-text";
 
 import {
@@ -17,6 +18,7 @@ import {
   useColumn,
   type SentenceSite,
 } from "./column-context";
+import type { CitedLookup } from "./cited-lookup";
 import { FoldCap } from "./fold-handle";
 import { runAt, runSentences, type RunEntry } from "./fragments";
 import { citedMarks, docColour, pageMark } from "./marks";
@@ -28,27 +30,40 @@ import {
   type ConceptPageState,
 } from "./page-state";
 import { PassageBlock } from "./passage";
+import { SentenceThreads } from "./sentence-threads";
 import { ClosedSentence } from "./sentence";
 import type { OpenRun } from "./types";
 
-type NodeProps = { site: SentenceSite; glyph: boolean; flashPage: string; leading?: JSX.Element };
+type NodeProps = {
+  site: SentenceSite;
+  glyph: boolean;
+  flashPage: string;
+  leading?: JSX.Element;
+  summaries?: ReadonlyMap<Sentence, string>;
+};
 
 /** A sentence in its current state: closed, or replaced in place by the run it opened to. */
-export function SentenceNode({ site, glyph, flashPage, leading }: NodeProps): JSX.Element {
+export function SentenceNode({
+  site,
+  glyph,
+  flashPage,
+  leading,
+  summaries,
+}: NodeProps): JSX.Element {
   const column = useColumn();
   const run = runAt(column.open, site);
   if (!run) {
     return (
       <>
         {leading}
-        <ClosedSentence site={site} glyph={glyph} flashPage={flashPage} />
+        <ClosedSentence site={site} glyph={glyph} flashPage={flashPage} summaries={summaries} />
       </>
     );
   }
   return sentenceCitations(site.sentence).length > 0 ? (
-    <InlineRun site={site} run={run} leading={leading} />
+    <InlineRun site={site} run={run} leading={leading} summaries={summaries} />
   ) : (
-    <PassageRun site={site} run={run} leading={leading} />
+    <PassageRun site={site} run={run} leading={leading} summaries={summaries} />
   );
 }
 
@@ -61,7 +76,21 @@ export function runColour(site: SentenceSite, summary: string): string {
   return docColour(mark?.colour ?? 0);
 }
 
-type RunProps = { site: SentenceSite; run: OpenRun; leading?: JSX.Element };
+type RunProps = {
+  site: SentenceSite;
+  run: OpenRun;
+  leading?: JSX.Element;
+  summaries?: ReadonlyMap<Sentence, string>;
+};
+
+function citedSummaryIds(sentence: Sentence, lookup: CitedLookup) {
+  return new Map(
+    sentenceCitations(sentence).flatMap(({ summary, id }) => {
+      const member = lookup(summary, id);
+      return member ? [[member, summary] as const] : [];
+    }),
+  );
+}
 
 /**
  * An opened level 0 sentence: the cited level 1 sentences, in citation order, in the same
@@ -69,10 +98,12 @@ type RunProps = { site: SentenceSite; run: OpenRun; leading?: JSX.Element };
  * A fold cap sits in the text at each end. A cited sentence opened to passages breaks the
  * paragraph inside the run.
  */
-function InlineRun({ site, run, leading }: RunProps): JSX.Element {
+function InlineRun({ site, run, leading, summaries }: RunProps): JSX.Element {
   const column = useColumn();
   const { sentence, parent } = site;
   const entries = runSentences(sentence, column.lookup);
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const citedSummaries = hosted ? citedSummaryIds(sentence, column.lookup) : undefined;
   const colour = runColour(site, entries[0]?.citation.summary ?? site.summary);
   const id = runDomId(parent, sentence.id);
   const onFold = () => column.foldRun(run);
@@ -99,12 +130,14 @@ function InlineRun({ site, run, leading }: RunProps): JSX.Element {
           <CitedSentence
             citing={sentence}
             entry={entry}
+            summaries={citedSummaries}
             first={index === 0 || entries[index - 1]!.citation.summary !== entry.citation.summary}
             leading={index === 0 ? start : undefined}
           />
         </Fragment>
       ))}
       <FoldCap runId={id} side="end" onFold={onFold} />
+      <SentenceThreads site={site} summaries={summaries} />
     </span>
   );
 }
@@ -135,6 +168,7 @@ function failedNotice(state: ConceptPageState, title: string, to: string): JSX.E
 type CitedProps = {
   citing: Sentence;
   entry: RunEntry;
+  summaries?: ReadonlyMap<Sentence, string>;
   first: boolean;
   leading?: JSX.Element;
 };
@@ -145,7 +179,7 @@ type CitedProps = {
  * rebuilt before the overview), it says so and links to that summary page, so the run stays
  * readable.
  */
-function CitedSentence({ citing, entry, first, leading }: CitedProps): JSX.Element {
+function CitedSentence({ citing, entry, first, leading, summaries }: CitedProps): JSX.Element {
   const column = useColumn();
   const { citation, sentence: cited } = entry;
   const key = pageKeyOfSummary(column.page, citation.summary);
@@ -197,6 +231,7 @@ function CitedSentence({ citing, entry, first, leading }: CitedProps): JSX.Eleme
       // The plan page's own header already names what the plan implements.
       glyph={first && citation.summary !== summaryIdOfKey(column.pageKey)}
       flashPage={key}
+      summaries={summaries}
       leading={leading}
     />
   );
@@ -209,7 +244,7 @@ function CitedSentence({ citing, entry, first, leading }: CitedProps): JSX.Eleme
  * and the end cap follows the last passage's body. The group stands for the sentence in the
  * roving focus.
  */
-function PassageRun({ site, run, leading }: RunProps): JSX.Element {
+function PassageRun({ site, run, leading, summaries }: RunProps): JSX.Element {
   const column = useColumn();
   const { sentence, parent } = site;
   const anchors = passageAnchors(sentence);
@@ -220,6 +255,7 @@ function PassageRun({ site, run, leading }: RunProps): JSX.Element {
       {/* The wrapper tells the enclosing run's cap from this run's own (concept.css). */}
       {leading && <span className="concept-run-leading">{leading}</span>}
       <FoldCap runId={id} side="start" onFold={onFold} />
+      <SentenceThreads site={site} summaries={summaries} />
     </>
   );
   const end = <FoldCap runId={id} side="end" onFold={onFold} />;

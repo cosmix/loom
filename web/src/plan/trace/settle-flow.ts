@@ -10,10 +10,13 @@ import {
   type SettleAllResult,
   type SettleCommitStart,
   type SettleState,
+  type TraceDoc,
 } from "@/plan/api/schema-trace";
 import { refreshDocView } from "@/plan/concept/passages";
 import { docRel } from "@/plan/files/address";
 import { docChangedAtom } from "@/plan/files/atoms";
+import { fetchReviewPanel } from "@/plan/reviews/api";
+import { keepReviewPanel, reviewPanelIn } from "@/plan/reviews/state";
 import type { Store } from "@/state/store";
 
 import { useCommitNote } from "./settle-note";
@@ -121,6 +124,18 @@ function reload(store: Store, feature: string, path: string, hash: string): void
   void loadTrace(store, feature);
 }
 
+/** Refresh the header's panel once the trace reflects the written settle state. */
+function useReloadReviews(feature: string, path: string, written: boolean) {
+  const store = useStore();
+  useEffect(() => {
+    if (!written) return;
+    const before = reviewPanelIn(store, feature, path);
+    void fetchReviewPanel(feature, path).then((result) => {
+      if (result.ok) keepReviewPanel(store, feature, path, before, result.value);
+    });
+  }, [store, feature, path, written]);
+}
+
 /**
  * Ends the button's wait: once the trace shows the document's state moved off the press's and the
  * opened hash moved on (`rest`), or as `late` after `SETTLE_WAIT_MS`; a late release ends when the
@@ -154,7 +169,8 @@ function useWorkingEnds(
  * before any re-render could disable the button. The commit runs after the answer; its `note`
  * outlives the wait.
  */
-export function useSettle(feature: string, path: string, hash: string | null, state: SettleState) {
+export function useSettle(feature: string, doc: TraceDoc, hash: string, hosted: boolean) {
+  const { path, settle: state } = doc;
   const store = useStore();
   const [phase, setPhase] = useState<SettlePhase>({ kind: "idle" });
   const busy = useRef(false);
@@ -164,16 +180,18 @@ export function useSettle(feature: string, path: string, hash: string | null, st
     setPhase(next);
   }, []);
   useWorkingEnds(phase, state, hash, setPhase, rest);
-
-  /** Resolves true when the line was written, so the caller can move focus off the button. */
+  const written =
+    (phase.kind === "late" || (phase.kind === "working" && phase.saved !== null)) &&
+    state !== phase.from;
+  useReloadReviews(feature, path, hosted && written);
   const send = async (flags: { clear: boolean; confirm: boolean }): Promise<boolean> => {
-    if (hash === null || busy.current) return false;
+    if (busy.current) return false;
     busy.current = true;
     const working = { kind: "working", clear: flags.clear, from: state, pressHash: hash } as const;
     setPhase({ ...working, saved: null });
     commit.expect(flags.clear);
     const next = answered(await postSettle(path, hash, flags));
-    if (!next.saved) {
+    if (next.saved === false) {
       if (next.moved !== null) reload(store, feature, path, next.moved);
       commit.cancel();
       rest(next.phase);
@@ -184,11 +202,16 @@ export function useSettle(feature: string, path: string, hash: string | null, st
     commit.started(next.commit);
     return true;
   };
-
   return {
     phase,
     note: commit.note,
-    settle: () => send({ clear: false, confirm: false }),
+    settle: async () => {
+      if (!hosted) return send({ clear: false, confirm: false });
+      if (!busy.current) {
+        setPhase({ kind: "confirm", myCalls: doc.my_calls, openQuestions: doc.open_questions });
+      }
+      return false;
+    },
     confirm: () => send({ clear: false, confirm: true }),
     unsettle: () => send({ clear: true, confirm: false }),
     endCommitted: commit.endCommitted,

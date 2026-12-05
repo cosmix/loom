@@ -3,11 +3,14 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { apiGet, type ApiResult } from "@/plan/api/client";
+import { settleSnapshotViewSchema, type SettleSnapshotView } from "@/plan/api/schema-reviews";
 import { visibleControls } from "@/plan/chat/visible-controls";
 import { featureHref } from "@/plan/feature/use-feature";
 import { docRel } from "@/plan/files/address";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { serverInfoAtom } from "@/plan/state/atoms";
+import { SettlementReviews } from "@/plan/trace/settle-confirm";
 
 import { fetchHistory, versionKindSchema, type HistoryQuery, type VersionView } from "./api";
 import { HistoryLoadState, HistoryPaging, useHistoryPages } from "./paging";
@@ -54,6 +57,40 @@ function SelectVersion({
   );
 }
 
+function VersionSnapshot({ version }: { version: string }) {
+  const [snapshot, setSnapshot] = useState<ApiResult<SettleSnapshotView>>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ version });
+    void apiGet(`/api/reviews/snapshot?${query}`, settleSnapshotViewSchema, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) setSnapshot(result);
+      },
+    );
+    return () => controller.abort();
+  }, [version]);
+  // Older settle versions may have no recorded reviews.
+  return (
+    <div aria-live="polite">
+      {snapshot?.ok && (
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <p className="font-medium">Reviews at settlement</p>
+          <SettlementReviews {...snapshot.value} />
+        </div>
+      )}
+      {snapshot?.ok === false && snapshot.status !== 404 && (
+        <p>Could not load reviews at settlement.</p>
+      )}
+    </div>
+  );
+}
+
+function SettleSnapshot({ version }: { version: VersionView }) {
+  return version.kind === "settle" && version.settled !== false ? (
+    <VersionSnapshot key={version.id} version={version.id} />
+  ) : null;
+}
+
 function Checkpoints({
   path,
   parent,
@@ -80,6 +117,7 @@ function Checkpoints({
         .map((version) => (
           <li key={version.id}>
             <SelectVersion feature={page.feature} version={version} {...selection} />
+            <SettleSnapshot version={version} />
           </li>
         ))}
     </ol>
@@ -102,6 +140,7 @@ function TimelineEntry({
   return (
     <li className="history-entry">
       <SelectVersion feature={feature} version={version} {...selection} />
+      <SettleSnapshot version={version} />
       {version.checkpoints > 1 && (
         <Button
           type="button"

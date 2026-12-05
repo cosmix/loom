@@ -13,6 +13,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import type { DocView, FileTree } from "@/plan/api/schema-files";
 import { SelectionAttach } from "@/plan/attachments";
+import { CommentMargin } from "@/plan/comments/comment-margin";
 import { toAddress } from "@/plan/files/address";
 import { openDocAtom, previousOpenTextAtom } from "@/plan/files/atoms";
 import { FileDocHeading } from "@/plan/files/doc-heading-view";
@@ -111,14 +112,16 @@ function RenderedDoc({
   const rendered = live ?? doc;
   return (
     <>
-      <div
-        ref={container}
-        data-doc-container
-        data-src-tail={planSourceTail(live)}
-        className="min-w-0 px-6 pb-4"
-      >
-        <DocBody doc={rendered} tree={tree} marks={marks} />
-      </div>
+      <CommentMargin doc={rendered} container={container}>
+        <div
+          ref={container}
+          data-doc-container
+          data-src-tail={planSourceTail(rendered)}
+          className="min-w-0 px-6 pb-4"
+        >
+          <DocBody doc={rendered} tree={tree} marks={marks} />
+        </div>
+      </CommentMargin>
       <PointerOverlay root={container} path={doc.path} mode="document" document={rendered} />
       <SelectionAttach
         container={container}

@@ -5,7 +5,11 @@ import type { TraceDoc } from "@/plan/api/schema-trace";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { Popover } from "@/plan/header/popover";
 import { roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { authorBlockReasonAtom } from "@/plan/state/atoms";
+import {
+  authorBlockReasonAtom,
+  hostedStoppingReasonAtom,
+  serverInfoAtom,
+} from "@/plan/state/atoms";
 
 import { changeTarget, settleWords } from "./doc-model";
 import { docOfPath, shownSettle } from "./model";
@@ -36,28 +40,30 @@ function SettlePanel(props: {
   feature: string;
   doc: TraceDoc;
   flow: Flow;
-  menuOpen: boolean;
-  run: (go: () => Promise<boolean>) => void;
-  closeMenu: () => void;
+  hosted: boolean;
+  blocked: boolean;
+  menu: ReturnType<typeof useSettleMenu>;
 }): JSX.Element | null {
-  const { feature, doc, flow, menuOpen, run, closeMenu } = props;
+  const { feature, doc, flow, hosted, blocked, menu } = props;
   const { phase } = flow;
   if (phase.kind === "confirm") {
     return (
       <SettleConfirm
         feature={feature}
         path={doc.path}
-        myCalls={phase.myCalls}
-        openQuestions={phase.openQuestions}
-        onConfirm={() => run(flow.confirm)}
+        myCalls={hosted ? doc.my_calls : phase.myCalls}
+        openQuestions={hosted ? doc.open_questions : phase.openQuestions}
+        hosted={hosted}
+        blocked={blocked}
+        onConfirm={() => menu.run(flow.confirm)}
         onCancel={flow.dismiss}
       />
     );
   }
-  if (!menuOpen) return null;
+  if (!menu.menuOpen) return null;
   const choose = (go: () => Promise<boolean>) => {
-    closeMenu();
-    run(go);
+    menu.closeMenu();
+    menu.run(go);
   };
   return (
     <SettleMenu
@@ -144,20 +150,18 @@ function SettleAside(props: {
   );
 }
 
-function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string }): JSX.Element {
-  const { feature, doc, hash } = props;
-  const flow = useSettle(feature, doc.path, hash, doc.settle);
-  const blocked = useAtomValue(authorBlockReasonAtom);
-  const narrow = useNarrow();
-  const reasonId = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useSettleMenu(flow, button);
-  const confirming = flow.phase.kind === "confirm";
+function SettleTrigger(props: {
+  doc: TraceDoc;
+  flow: Flow;
+  reason: string | null;
+  reasonId: string;
+  button: RefObject<HTMLButtonElement | null>;
+  menu: ReturnType<typeof useSettleMenu>;
+}): JSX.Element {
+  const { doc, flow, reason, reasonId, button, menu } = props;
   const show = settleShow(flow.phase, flow.note);
   const busy = settleBusy(flow.phase, show);
   const presses = useQuietPresses(show, busy);
-  // The reason line beside the button is for a block; the button's own words say it is working.
-  const reason = blocked;
   const press = () => {
     if (reason !== null || busy || presses.quiet()) return;
     flow.endCommitted();
@@ -166,22 +170,41 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
     menu.toggleMenu();
   };
   return (
+    <SettleButton
+      doc={doc}
+      buttonRef={button}
+      reason={reason}
+      reasonId={reasonId}
+      open={menu.open}
+      show={show}
+      busy={busy}
+      onPress={press}
+    />
+  );
+}
+
+function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string }): JSX.Element {
+  const { feature, doc, hash } = props;
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const reason = useAtomValue(hosted ? hostedStoppingReasonAtom : authorBlockReasonAtom);
+  const flow = useSettle(feature, doc, hash, hosted);
+  const narrow = useNarrow();
+  const reasonId = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useSettleMenu(flow, button);
+  const confirming = flow.phase.kind === "confirm";
+  return (
     <div className="trace-settle-control">
-      <Popover open={menu.open && !narrow} onOpenChange={(next) => !next && menu.close()}>
-        <SettleButton
-          doc={doc}
-          buttonRef={button}
-          reason={reason}
-          reasonId={reasonId}
-          open={menu.open}
-          show={show}
-          busy={busy}
-          onPress={press}
-        />
+      <Popover
+        open={menu.open && !narrow}
+        modal={hosted}
+        onOpenChange={(next) => !next && menu.close()}
+      >
+        <SettleTrigger {...{ doc, flow, reason, reasonId, button, menu }} />
         <SettleSurface
           open={menu.open}
           narrow={narrow}
-          label={confirming ? CONFIRM_TITLE : settleWords(doc.settle, doc.role).button}
+          label={settleSurfaceLabel(doc, confirming, hosted)}
           showTitle={confirming}
           onClose={menu.close}
           returnFocus={menu.focusButton}
@@ -191,15 +214,20 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
             feature={feature}
             doc={doc}
             flow={flow}
-            menuOpen={menu.menuOpen}
-            run={menu.run}
-            closeMenu={menu.closeMenu}
+            hosted={hosted}
+            blocked={reason !== null}
+            menu={menu}
           />
         </SettleSurface>
       </Popover>
       <SettleAside feature={feature} doc={doc} flow={flow} reason={reason} reasonId={reasonId} />
     </div>
   );
+}
+
+function settleSurfaceLabel(doc: TraceDoc, confirming: boolean, hosted: boolean): string {
+  if (!confirming) return settleWords(doc.settle, doc.role).button;
+  return hosted ? "Settle document?" : CONFIRM_TITLE;
 }
 
 function SettleBody(props: {
