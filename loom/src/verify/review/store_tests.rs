@@ -165,3 +165,44 @@ fn a_scoped_round_finding_stays_open() {
     let ids: Vec<&str> = open.iter().map(|finding| finding.id.as_str()).collect();
     assert_eq!(ids, ["F-1-1"]);
 }
+
+#[test]
+fn a_scoped_resolved_closes_only_a_finding_on_a_scope_file() {
+    let mut first = round(1);
+    first.findings = vec![RecordedFinding {
+        id: finding_id(1, 1),
+        finding: Finding {
+            severity: "major".to_string(),
+            file: "b.rs".to_string(),
+            line: 1,
+            claim: "breaks".to_string(),
+            scenario: Some("input -> failure".to_string()),
+            rule: None,
+        },
+    }];
+    let carried = Carried {
+        version: RECORD_VERSION,
+        carried: vec![CarriedFinding {
+            id: "other/F-1-1".to_string(),
+            origin_stage: "other".to_string(),
+            finding: first.findings[0].finding.clone(),
+            dispute: 1,
+        }],
+    };
+    let cases: [(&[&str], &[&str]); 2] = [
+        (&["a.rs"], &["F-1-1", "other/F-1-1"]),
+        (&["a.rs", "b.rs"], &[]),
+    ];
+    for (scope, expected) in cases {
+        let later = ReviewRound {
+            scope: Some(scope.iter().map(|path| path.to_string()).collect()),
+            resolved: vec![finding_id(1, 1), "other/F-1-1".to_string()],
+            ..round(2)
+        };
+
+        let open = open_among(&[first.clone(), later], &Rulings::default(), &carried);
+
+        let ids: Vec<&str> = open.iter().map(|finding| finding.id.as_str()).collect();
+        assert_eq!(ids, expected, "{scope:?}");
+    }
+}

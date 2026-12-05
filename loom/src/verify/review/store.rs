@@ -232,19 +232,19 @@ pub fn open_findings(work_dir: &Path, stage_id: &str) -> Result<Vec<OpenFinding>
 }
 
 /// Every finding of every well-formed round and every carried finding, minus
-/// those a LATER well-formed round lists as `resolved` and those ruled
-/// `dismiss` or `defer`. Every round of this stage is later than a carried
-/// finding, which another stage's review raised.
+/// those a LATER well-formed round resolves (`ReviewRound::resolves`) and
+/// those ruled `dismiss` or `defer`. Every round of this stage is later than a
+/// carried finding, which another stage's review raised.
 pub fn open_among(
     rounds: &[ReviewRound],
     rulings: &Rulings,
     carried: &Carried,
 ) -> Vec<OpenFinding> {
     let well_formed: Vec<&ReviewRound> = rounds.iter().filter(|r| r.is_well_formed()).collect();
-    let resolved_after = |round: u32, id: &str| {
+    let resolved_after = |round: u32, id: &str, file: &str| {
         well_formed
             .iter()
-            .any(|later| later.round > round && later.resolved.iter().any(|done| done == id))
+            .any(|later| later.round > round && later.resolves(id, file))
     };
     let ruled_closed: HashSet<&str> = rulings
         .rulings
@@ -255,7 +255,7 @@ pub fn open_among(
     let mut open = Vec::new();
     for round in &well_formed {
         for recorded in &round.findings {
-            if !resolved_after(round.round, &recorded.id) {
+            if !resolved_after(round.round, &recorded.id, &recorded.finding.file) {
                 open.push(OpenFinding {
                     id: recorded.id.clone(),
                     origin_stage: None,
@@ -265,7 +265,7 @@ pub fn open_among(
         }
     }
     for item in &carried.carried {
-        if !resolved_after(0, &item.id) {
+        if !resolved_after(0, &item.id, &item.finding.file) {
             open.push(OpenFinding {
                 id: item.id.clone(),
                 origin_stage: Some(item.origin_stage.clone()),

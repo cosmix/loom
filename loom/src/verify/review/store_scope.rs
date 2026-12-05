@@ -16,6 +16,16 @@ impl ReviewRound {
     pub fn counts_for_gate(&self) -> bool {
         self.is_well_formed() && !self.is_scoped()
     }
+
+    /// Whether this round's `resolved` closes the finding `id` raised on
+    /// `file`: a scoped round speaks only for the files in its scope.
+    pub(super) fn resolves(&self, id: &str, file: &str) -> bool {
+        self.resolved.iter().any(|done| done == id)
+            && self
+                .scope
+                .as_ref()
+                .is_none_or(|scope| scope.iter().any(|path| path == file))
+    }
 }
 
 /// True when a recorded round of `stage_id` is well-formed and has no `scope`.

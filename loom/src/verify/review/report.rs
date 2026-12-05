@@ -128,10 +128,12 @@ fn parse_scope(object: &Map<String, Value>) -> Result<Option<Vec<String>>, Strin
 }
 
 /// A plain worktree-relative file path: nothing that could name a file outside
-/// the worktree or more than one file.
+/// the worktree or more than one file. Brackets and braces are ordinary
+/// characters (route files such as `app/[id]/page.tsx`): an entry is an exact
+/// key that the harvest requires to be a changed file.
 fn scope_entry(value: &Value) -> Result<String, String> {
     let plain = value.as_str().filter(|entry| {
-        !entry.contains(['\\', '*', '?', '[', '{', '\0'])
+        !entry.contains(['\\', '*', '?', '\0'])
             && !entry.split('/').any(|part| matches!(part, "" | "." | ".."))
     });
     plain.map(str::to_owned).ok_or_else(|| {
@@ -295,10 +297,21 @@ mod tests {
 
     #[test]
     fn a_glob_scope_entry_is_malformed() {
-        for entry in ["src/*.rs", "src/a?.rs", "src/[ab].rs", "src/{a,b}.rs"] {
+        for entry in ["src/*.rs", "src/a?.rs", "app/[id]/*.tsx"] {
             let reason = scoped(&format!("[\"{entry}\"]")).unwrap_err();
             assert!(reason.contains(entry), "{reason}");
         }
+    }
+
+    #[test]
+    fn brackets_and_braces_are_part_of_a_scope_path() {
+        assert_eq!(
+            scoped("[\"app/[id]/page.tsx\",\"tpl/{name}.rs\"]"),
+            Ok(Some(vec![
+                "app/[id]/page.tsx".to_owned(),
+                "tpl/{name}.rs".to_owned()
+            ]))
+        );
     }
 
     #[test]
