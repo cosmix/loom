@@ -32,7 +32,7 @@ pub(crate) fn fail_close_once(dispute_id: u32) {
 
 /// Whether the dispute whose directory is `dispute_dir` was closed. Any entry
 /// under the marker's name counts, so a dangling link cannot reopen it.
-pub(super) fn is_closed(dispute_dir: &Path) -> bool {
+pub(crate) fn is_closed(dispute_dir: &Path) -> bool {
     std::fs::symlink_metadata(dispute_dir.join(CLOSED_MARKER)).is_ok()
 }
 

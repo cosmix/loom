@@ -1,6 +1,6 @@
 //! Stage status transitions and their lifecycle side effects.
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use chrono::Utc;
 
 use super::{Stage, StageStatus};
@@ -101,6 +101,12 @@ impl Stage {
     /// # Returns
     /// `Ok(())` if the transition succeeded, `Err` if invalid
     pub fn try_mark_executing(&mut self) -> Result<()> {
+        if self.status == StageStatus::NeedsAdjudication {
+            bail!(
+                "stage '{}' is awaiting adjudication; only resume_from_verdict moves it back to executing",
+                self.id
+            );
+        }
         self.try_transition(StageStatus::Executing)?;
         // Only set started_at on first execution (preserve across retries)
         if self.started_at.is_none() {

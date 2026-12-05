@@ -3,6 +3,7 @@
 use anyhow::Result;
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::os::fd::OwnedFd;
 use std::path::Path;
 
 use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
@@ -57,16 +58,31 @@ fn run_after_pending_scan_hook() {
 #[path = "verdict_apply_tests.rs"]
 mod verdict_apply_tests;
 
+#[path = "verdict_resume.rs"]
+mod resume;
+
+#[cfg(test)]
+#[path = "verdict_resume_tests.rs"]
+mod resume_tests;
+
 impl Orchestrator {
     /// Apply verdict files written by adjudication sessions to the
     /// stage state. See [`AdjudicatorRegistry::apply_pending_verdicts`].
     ///
     /// Retires every non-adjudication agent on the stage BEFORE the verdict
-    /// applies: the agent that filed the dispute is idle and has never read
-    /// the amended criteria, and left alive it would be adopted by the
-    /// executor instead of a successor being spawned. A retirement that
-    /// leaves survivors, or that fails outright, defers the verdict rather
-    /// than re-queueing the stage onto a live writer.
+    /// applies: the agent that filed the dispute has never read the amended
+    /// criteria, and left alive it would be adopted by the executor instead
+    /// of a successor being spawned. A retirement that leaves survivors, or
+    /// that fails outright, defers the verdict rather than re-queueing the
+    /// stage onto a live writer.
+    ///
+    /// The exception is a stage session blocked in `loom stage verdict
+    /// --wait`, the stage's only agent, alive and holding the verdict-wait
+    /// lease: it is kept, unless the operator holds the stage. A verdict that
+    /// re-queues the stage resumes it in place (`Executing`, same session,
+    /// signal rewritten); a verdict that holds the stage for completion or
+    /// escalates it, or an operator hold written meanwhile, retires it
+    /// afterwards under the same claim.
     ///
     /// Ends by starting the completion of every stage a verdict left held
     /// (`start_verdict_completions`), once every verdict's claim has dropped.
@@ -91,29 +107,23 @@ impl Orchestrator {
 
     /// One stage's lock or verdict failing is reported and left for the next
     /// tick: it must not stop any other stage, or the daemon.
+    ///
+    /// A session that waits for this verdict (`waiting_session_to_keep`) is
+    /// not retired first: the apply resumes it on a re-queue, and
+    /// `settle_kept_session` retires it, still under the claim, when the
+    /// verdict settles the stage any other way.
     fn apply_one_verdict(&mut self, work_dir: &Path, stage_id: &str, dispute_id: u32) {
-        let stage_disputes = work_dir.join("disputes").join(stage_id);
-        let claim = match lock_stage_dispute_dir_for_daemon(&stage_disputes) {
-            Ok(claim) => claim,
-            Err(error) => {
-                report_unclaimable_verdict(stage_id, dispute_id, &error);
-                return;
-            }
+        let Some((claim, retire)) = self.claim_verdict(work_dir, stage_id, dispute_id) else {
+            return;
         };
-        let retire = match self
-            .adjudicators
-            .verdict_needs_retirement(work_dir, stage_id, dispute_id, &claim)
-        {
-            Ok(retire) => retire,
-            Err(error) => {
-                report_unclaimable_verdict(stage_id, dispute_id, &error);
-                return;
-            }
+        let keep = if retire {
+            self.waiting_session_to_keep(stage_id)
+        } else {
+            None
         };
-        UNCLAIMABLE_VERDICTS.with(|set| set.borrow_mut().remove(stage_id));
         // Keep the claim across retirement and application. Reset cannot
         // close an old verdict and expose a fresh session between them.
-        if retire && !self.retire_agents_for_verdict(stage_id, dispute_id) {
+        if retire && keep.is_none() && !self.retire_agents_for_verdict(stage_id, dispute_id) {
             return;
         }
         // Read who wrote the verdict before applying it — the record is
@@ -122,10 +132,13 @@ impl Orchestrator {
         let judge = self
             .adjudicators
             .verdict_session_id(work_dir, stage_id, dispute_id);
-        match self
+        let kept_id = keep.as_ref().map(|session| session.id.as_str());
+        let applied = self
             .adjudicators
-            .apply_verdict_claimed(work_dir, stage_id, dispute_id, claim)
-        {
+            .apply_verdict_claimed(work_dir, stage_id, dispute_id, &claim, kept_id);
+        let resumed = keep.and_then(|kept| self.settle_kept_session(stage_id, dispute_id, &kept));
+        drop(claim);
+        match applied {
             Ok(()) => self.retire_adjudicator(stage_id, dispute_id, judge.as_deref()),
             Err(error) => {
                 tracing::warn!(
@@ -137,6 +150,39 @@ impl Orchestrator {
                 );
             }
         }
+        if let Some(session) = resumed {
+            self.refresh_resumed_session(stage_id, &session);
+        }
+    }
+
+    /// Take the stage's dispute claim and ask whether this verdict still
+    /// needs its writer retired. `None`, reported once, when either fails.
+    fn claim_verdict(
+        &self,
+        work_dir: &Path,
+        stage_id: &str,
+        dispute_id: u32,
+    ) -> Option<(OwnedFd, bool)> {
+        let stage_disputes = work_dir.join("disputes").join(stage_id);
+        let claim = match lock_stage_dispute_dir_for_daemon(&stage_disputes) {
+            Ok(claim) => claim,
+            Err(error) => {
+                report_unclaimable_verdict(stage_id, dispute_id, &error);
+                return None;
+            }
+        };
+        let retire = match self
+            .adjudicators
+            .verdict_needs_retirement(work_dir, stage_id, dispute_id, &claim)
+        {
+            Ok(retire) => retire,
+            Err(error) => {
+                report_unclaimable_verdict(stage_id, dispute_id, &error);
+                return None;
+            }
+        };
+        UNCLAIMABLE_VERDICTS.with(|set| set.borrow_mut().remove(stage_id));
+        Some((claim, retire))
     }
 
     fn retire_agents_for_verdict(&mut self, stage_id: &str, dispute_id: u32) -> bool {

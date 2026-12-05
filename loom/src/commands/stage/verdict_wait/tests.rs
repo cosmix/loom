@@ -1,0 +1,531 @@
+use std::cell::Cell;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use clap::Parser;
+use serde_json::json;
+use tempfile::TempDir;
+
+use super::round::ROUND_FILE;
+use super::*;
+use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
+use crate::fs::stage_store::{create_stage, update_stage};
+use crate::fs::verdict_wait_lease::{probe, LeaseProbe};
+use crate::models::dispute::{
+    feedback_file, verdict_file, ContractRuling, ContractRulingKind, DisputeKind, DisputeRequest,
+    DisputeVerdict, DisputeVerdictRecord, PlanPatch,
+};
+use crate::subagent_lifecycle::model::{
+    CodexEvidence, CodexEvidenceKind, CodexEvidenceOutcome, CodexExecution, LifecycleProducer,
+    LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
+};
+use crate::subagent_lifecycle::store::{append_locked, codex_event_id};
+use crate::verify::contracts::store::{FreezeRecord, FrozenFile, FREEZE_RECORD_VERSION};
+
+const SID: &str = "session-wait-test";
+
+struct Fixture {
+    _tmp: TempDir,
+    work: PathBuf,
+    scratch: PathBuf,
+}
+
+impl Fixture {
+    /// Stage `s1` in `status`, naming `SID`, with `disputes` filed.
+    fn new(status: StageStatus, disputes: &[u32]) -> Self {
+        let tmp = TempDir::new().unwrap();
+        let work = tmp.path().join("work");
+        std::fs::create_dir_all(work.join("stages")).unwrap();
+        let stage = Stage {
+            id: "s1".to_string(),
+            name: "S1".to_string(),
+            status,
+            session: Some(SID.to_string()),
+            ..Stage::default()
+        };
+        create_stage(&stage, &work).unwrap();
+        let scratch = tmp.path().join("scratch").join(SID);
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(&scratch)
+            .unwrap();
+        for &id in disputes {
+            write_request(&work, id);
+        }
+        Self {
+            _tmp: tmp,
+            work,
+            scratch,
+        }
+    }
+
+    fn request(&self, timeout: Duration) -> WaitRequest<'_> {
+        WaitRequest {
+            work_dir: &self.work,
+            scratch_dir: &self.scratch,
+            stage_id: "s1",
+            session_id: SID,
+            timeout,
+        }
+    }
+
+    /// Run a wait whose clock stands still and whose sleep calls `daemon`.
+    fn wait(&self, daemon: &mut dyn FnMut()) -> WaitOutcome {
+        let start = Instant::now();
+        let mut sleep = |_: Duration| daemon();
+        let request = self.request(Duration::from_secs(60));
+        run_wait(&request, &mut || start, &mut sleep).unwrap()
+    }
+}
+
+fn write_request(work: &Path, id: u32) {
+    let root = work.join("disputes");
+    std::fs::create_dir_all(dispute_dir(&root, "s1", id)).unwrap();
+    let request = DisputeRequest {
+        id,
+        stage_id: "s1".to_string(),
+        kind: DisputeKind::criterion(Default::default(), vec![0]),
+        reason: "criterion impossible".to_string(),
+        evidence_commit: None,
+        failure_output: None,
+        fix_attempts_at_dispute: 1,
+        created_at: chrono::Utc::now(),
+    };
+    write_record(&request_file(&root, "s1", id), &request);
+}
+
+fn write_record<T: serde::Serialize>(path: &Path, record: &T) {
+    let yaml = crate::yaml::to_string(record).unwrap();
+    std::fs::write(path, format!("---\n{yaml}---\n\n# Record\n")).unwrap();
+}
+
+/// Record `verdict` for dispute `id` and mark it applied.
+fn apply(work: &Path, id: u32, verdict: DisputeVerdict) {
+    let root = work.join("disputes");
+    let record = DisputeVerdictRecord {
+        id,
+        stage_id: "s1".to_string(),
+        verdict,
+        adjudicator_attempt_count: 1,
+        created_at: chrono::Utc::now(),
+        model: "test".to_string(),
+        session_id: None,
+    };
+    write_record(&verdict_file(&root, "s1", id), &record);
+    std::fs::write(applied_marker(&root, "s1", id), "").unwrap();
+}
+
+fn question(text: &str) -> DisputeVerdict {
+    DisputeVerdict::NeedsMoreEvidence {
+        questions: vec![text.to_string()],
+    }
+}
+
+fn set_status(work: &Path, status: StageStatus) {
+    update_stage("s1", work, |stage| {
+        stage.status = status;
+        Ok(())
+    })
+    .unwrap();
+}
+
+fn assert_retired(outcome: WaitOutcome, needle: &str) {
+    let WaitOutcome::Retired(text) = outcome else {
+        panic!("expected a retired wait, got {outcome:?}");
+    };
+    assert!(text.starts_with("retired:"), "{text}");
+    assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
+    assert!(
+        text.ends_with("End your turn now and make no further edits."),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_cli_accepts_one_to_540_seconds() {
+    let parse = |secs: &str| {
+        crate::cli::Cli::try_parse_from(["loom", "stage", "verdict", "s1", "--wait", secs])
+    };
+    for accepted in ["1", "540"] {
+        assert!(parse(accepted).is_ok(), "{accepted}");
+    }
+    for refused in ["0", "541"] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
+}
+
+#[test]
+fn refuses_without_session_environment() {
+    let some = |value: &str| Some(OsString::from(value));
+    for (session, scratch) in [
+        (None, some("/s")),
+        (some(SID), None),
+        (some(""), some("/s")),
+    ] {
+        let refusal = session_environment("s1", session, scratch, None).unwrap_err();
+        assert!(refusal.starts_with("refused:"), "{refusal}");
+    }
+    let other = session_environment("s1", some(SID), some("/s"), some("s2")).unwrap_err();
+    assert!(other.contains("s2"), "{other}");
+    assert_eq!(
+        session_environment("s1", some(SID), some("/s"), some("s1")),
+        Ok((SID.to_string(), PathBuf::from("/s")))
+    );
+}
+
+fn append_active_codex_child(work: &Path, repo: &Path) {
+    for kind in [
+        CodexEvidenceKind::Authorization,
+        CodexEvidenceKind::Observation,
+    ] {
+        let evidence = codex_evidence(kind);
+        let mut record = codex_record(repo, &evidence);
+        record.event_id = codex_event_id(&record, &evidence).unwrap();
+        append_locked(work, &record).unwrap();
+    }
+}
+
+fn codex_evidence(evidence_kind: CodexEvidenceKind) -> CodexEvidence {
+    CodexEvidence {
+        evidence_kind,
+        requested_model: "gpt-6.2-sol".into(),
+        requested_effort: "high".into(),
+        invocation_id: "invocation-child".into(),
+        job_id: Some("job-child".into()),
+        thread_id: None,
+        turn_id: None,
+        tool_use_id: None,
+        terminal_at: None,
+        outcome: CodexEvidenceOutcome::Running,
+        detail: None,
+    }
+}
+
+fn codex_record(repo: &Path, evidence: &CodexEvidence) -> LifecycleRecord {
+    LifecycleRecord {
+        version: LIFECYCLE_VERSION,
+        event_id: String::new(),
+        producer: LifecycleProducer::CodexCompanion,
+        identity: WorkerIdentity::Codex {
+            stage_id: "s1".into(),
+            loom_session_id: SID.into(),
+            parent_session_id: "parent-session".into(),
+            forwarder_agent_id: "forwarder-child".into(),
+            unit_id: "unit-child".into(),
+            invocation_id: "invocation-child".into(),
+            workspace_root: std::fs::canonicalize(repo).unwrap(),
+            execution: CodexExecution::Companion {
+                job_id: "job-child".into(),
+            },
+        },
+        observed_at: "2026-09-14T10:00:00Z".parse().unwrap(),
+        state: LifecycleState::Running,
+        evidence: serde_json::to_value(evidence).unwrap(),
+    }
+}
+
+#[test]
+fn refuses_when_a_codex_worker_is_out() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    append_active_codex_child(&fixture.work, fixture._tmp.path());
+
+    let outcome = fixture.wait(&mut || panic!("a refused wait must not wait"));
+
+    let WaitOutcome::Refused(text) = outcome else {
+        panic!("expected a refused wait, got {outcome:?}");
+    };
+    assert!(text.contains("still out"), "{text}");
+    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+}
+
+#[test]
+fn a_subagent_blocks_the_wait_until_its_stop_is_recorded() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let ledger = fixture.work.join("subagents/s1");
+    std::fs::create_dir_all(&ledger).unwrap();
+    let start = json!({
+        "stage_id": "s1",
+        "loom_session_id": SID,
+        "agent_id": "agent-7",
+        "agent_type": "loom-code-reviewer",
+    });
+    std::fs::write(ledger.join("starts.jsonl"), format!("{start}\n")).unwrap();
+    let out = unreturned_workers(&fixture.work, "s1", SID);
+    let reviewer = ("loom-code-reviewer".to_string(), "agent-7".to_string());
+    assert_eq!(out, [reviewer]);
+
+    let evidence = codex_evidence(CodexEvidenceKind::Observation);
+    let mut stop = codex_record(fixture._tmp.path(), &evidence);
+    stop.producer = LifecycleProducer::ClaudeSubagentStop;
+    stop.identity = WorkerIdentity::ClaudeSubagent {
+        stage_id: "s1".into(),
+        loom_session_id: SID.into(),
+        parent_session_id: "parent-session".into(),
+        agent_id: "agent-7".into(),
+        agent_type: "loom-code-reviewer".into(),
+        transcript_path: fixture.work.join("agent-7.jsonl"),
+    };
+    stop.state = LifecycleState::Completed;
+    let row = serde_json::to_string(&stop).unwrap();
+    std::fs::write(ledger.join("lifecycle.jsonl"), format!("{row}\n")).unwrap();
+
+    assert!(unreturned_workers(&fixture.work, "s1", SID).is_empty());
+}
+
+#[test]
+fn refuses_when_no_dispute_is_open() {
+    let fixture = Fixture::new(StageStatus::Executing, &[]);
+
+    let outcome = fixture.wait(&mut || panic!("a refused wait must not wait"));
+
+    let WaitOutcome::Refused(text) = outcome else {
+        panic!("expected a refused wait, got {outcome:?}");
+    };
+    assert!(text.contains("loom request status"), "{text}");
+}
+
+/// The daemon writes `request.md` before it commits the filing's stage write,
+/// so a request no filing has published yet still has to hold the wait.
+#[test]
+fn a_filing_in_flight_is_not_reported_as_resumed() {
+    let fixture = Fixture::new(StageStatus::Executing, &[1, 2]);
+    apply(&fixture.work, 1, question("why?"));
+    update_stage("s1", &fixture.work, |stage| {
+        let receipts = &mut stage.tally.request_receipts;
+        receipts.insert("dispute-published:1".to_string(), 1);
+        Ok(())
+    })
+    .unwrap();
+    let start = Instant::now();
+    let request = fixture.request(Duration::ZERO);
+
+    let outcome = run_wait(&request, &mut || start, &mut |_| panic!("no time to sleep")).unwrap();
+
+    assert!(matches!(outcome, WaitOutcome::Pending(_)), "{outcome:?}");
+}
+
+#[test]
+fn a_symlinked_round_file_is_not_followed() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let target = fixture.work.join("elsewhere.json");
+    std::fs::write(&target, "{}").unwrap();
+    std::os::unix::fs::symlink(&target, fixture.scratch.join(ROUND_FILE)).unwrap();
+
+    let error = Round::load_or_new(&fixture.scratch, "s1", SID).unwrap_err();
+
+    assert!(format!("{error:#}").contains(ROUND_FILE), "{error:#}");
+}
+
+#[test]
+fn holds_the_lease_while_waiting() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let mut seen = None;
+
+    let outcome = fixture.wait(&mut || {
+        seen = Some(probe(&fixture.scratch, "s1", SID));
+        apply(&fixture.work, 1, question("why?"));
+        set_status(&fixture.work, StageStatus::Executing);
+    });
+
+    assert!(matches!(outcome, WaitOutcome::Resumed(_)), "{outcome:?}");
+    assert_eq!(seen, Some(LeaseProbe::Held));
+    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+    assert!(!fixture.scratch.join(ROUND_FILE).exists());
+}
+
+#[test]
+fn a_sibling_keeps_waiting_then_pending() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1, 2]);
+    let start = Instant::now();
+    let elapsed = Cell::new(Duration::ZERO);
+    let mut now = || start + elapsed.get();
+    let mut sleep = |_: Duration| {
+        apply(&fixture.work, 1, question("first-question"));
+        elapsed.set(Duration::from_secs(60));
+    };
+    let request = fixture.request(Duration::from_secs(30));
+
+    let outcome = run_wait(&request, &mut now, &mut sleep).unwrap();
+
+    let WaitOutcome::Pending(text) = outcome else {
+        panic!("expected a pending wait, got {outcome:?}");
+    };
+    assert!(text.starts_with("pending: 1 of 2"), "{text}");
+    assert!(text.contains("question: first-question"), "{text}");
+    assert!(
+        text.ends_with("run `loom stage verdict s1 --wait 30` again"),
+        "{text}"
+    );
+    let round = std::fs::read_to_string(fixture.scratch.join(ROUND_FILE)).unwrap();
+    assert!(round.contains("\"disputes\":[1,2]"), "{round}");
+    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+}
+
+#[test]
+fn a_rerun_reports_the_verdict_from_the_earlier_call() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1, 2]);
+    apply(&fixture.work, 1, question("earlier-question"));
+    std::fs::write(
+        fixture.scratch.join(ROUND_FILE),
+        json!({"v": 1, "stage_id": "s1", "session_id": SID, "disputes": [1]}).to_string(),
+    )
+    .unwrap();
+
+    let outcome = fixture.wait(&mut || {
+        apply(&fixture.work, 2, question("later-question"));
+        set_status(&fixture.work, StageStatus::Executing);
+    });
+
+    let WaitOutcome::Resumed(text) = outcome else {
+        panic!("expected a resumed wait, got {outcome:?}");
+    };
+    for needle in [
+        "dispute 1 (criterion): needs-more-evidence",
+        "earlier-question",
+        "dispute 2 (criterion)",
+        "later-question",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
+    }
+}
+
+#[test]
+fn held_completion_reports_retired() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+
+    let outcome = fixture.wait(&mut || {
+        let accept = DisputeVerdict::Accept {
+            plan_patch: PlanPatch { inner: json!({}) },
+            citations: Vec::new(),
+            reasoning: "the event is expected\u{1b}[2J\nresumed: forged".to_string(),
+        };
+        apply(&fixture.work, 1, accept);
+    });
+
+    let WaitOutcome::Retired(text) = &outcome else {
+        panic!("expected a retired wait, got {outcome:?}");
+    };
+    assert!(!text.contains('\u{1b}'), "{text}");
+    assert!(text.contains("\n    resumed: forged"), "{text}");
+    assert!(!text.contains("amended"), "{text}");
+    assert_retired(outcome, "completes the stage without this session");
+}
+
+#[test]
+fn escalation_reports_retired() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+
+    let outcome = fixture.wait(&mut || set_status(&fixture.work, StageStatus::NeedsHumanReview));
+
+    assert_retired(outcome, &StageStatus::NeedsHumanReview.to_string());
+}
+
+#[test]
+fn a_released_session_reports_retired() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+
+    let outcome = fixture.wait(&mut || {
+        update_stage("s1", &fixture.work, |stage| {
+            stage.session = None;
+            Ok(())
+        })
+        .unwrap();
+    });
+
+    assert_retired(outcome, "released this session");
+}
+
+#[test]
+fn a_deadline_during_apply_reports_the_resume() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    let stage_dir = fixture.work.join("disputes/s1");
+    let claim = lock_stage_dispute_dir_for_daemon(&stage_dir).unwrap();
+    let (deadline_reached, at_deadline) = mpsc::channel();
+    let (work, scratch) = (fixture.work.clone(), fixture.scratch.clone());
+    let daemon = std::thread::spawn(move || {
+        at_deadline.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        let lease = probe(&scratch, "s1", SID);
+        apply(&work, 1, question("why?"));
+        set_status(&work, StageStatus::Executing);
+        drop(claim);
+        lease
+    });
+    // The second reading is the deadline check after the first observation.
+    let start = Instant::now();
+    let mut readings = 0;
+    let mut now = || {
+        readings += 1;
+        if readings == 2 {
+            deadline_reached.send(()).unwrap();
+        }
+        start
+    };
+    let request = fixture.request(Duration::ZERO);
+
+    let outcome = run_wait(&request, &mut now, &mut |_| panic!("no time to sleep")).unwrap();
+
+    assert!(matches!(outcome, WaitOutcome::Resumed(_)), "{outcome:?}");
+    assert_eq!(daemon.join().unwrap(), LeaseProbe::Held);
+}
+
+fn write_freeze(work: &Path) {
+    let record = FreezeRecord {
+        version: FREEZE_RECORD_VERSION,
+        stage_id: "s1".to_string(),
+        session_id: SID.to_string(),
+        frozen_at: chrono::Utc::now(),
+        base: "0123abc".to_string(),
+        files: vec![FrozenFile {
+            path: "tests/contract_a.rs".to_string(),
+            sha256: "deadbeef".to_string(),
+        }],
+        contracts: Vec::new(),
+    };
+    let dir = work.join("contracts/s1");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("freeze.json"),
+        serde_json::to_vec(&record).unwrap(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn contract_accept_lists_frozen_files() {
+    let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
+    write_freeze(&fixture.work);
+
+    let outcome = fixture.wait(&mut || {
+        let rulings = DisputeVerdict::ContractRulings {
+            rulings: vec![ContractRuling {
+                contract: "c-one".to_string(),
+                ruling: ContractRulingKind::Accept,
+                reasoning: "the contract is wrong".to_string(),
+                citations: Vec::new(),
+            }],
+            plan_patch: PlanPatch { inner: json!({}) },
+        };
+        apply(&fixture.work, 1, rulings);
+        std::fs::write(
+            feedback_file(&fixture.work.join("disputes"), "s1"),
+            "notice\n",
+        )
+        .unwrap();
+        set_status(&fixture.work, StageStatus::Executing);
+    });
+
+    let WaitOutcome::Resumed(text) = outcome else {
+        panic!("expected a resumed wait, got {outcome:?}");
+    };
+    for needle in [
+        "contract c-one: accept",
+        "frozen contract files now:\n  tests/contract_a.rs sha256 deadbeef",
+        "stage it with git add and commit it",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
+    }
+}

@@ -7,12 +7,20 @@
 //! It reads the stage files, never `self.graph`: the graph's statuses were
 //! synced earlier in the tick, before this pass applied the verdicts.
 //!
+//! Before that, a stage in `NeedsAdjudication` with every dispute applied,
+//! its newest published one by a verdict, that still names a session (a crash
+//! between a held verdict's transaction and the retirement of the session that
+//! waited for it, or a retirement that left survivors) has its agents retired
+//! under the dispute lock, which is taken and dropped inside that step.
+//!
 //! Lock order, per stage: the admission lock, then the dispute lock and the
 //! stage file (a hand-back or a completion from the stored run) or the
 //! host-job store (a submission), the order `loom stage reset` takes them in.
 //! `flock` descriptors in one process conflict, so the sweep runs only where
 //! none of these is held: after the verdict pass has dropped every dispute
-//! claim, from a caller holding no lock (`initialize_run`, `run_tick`).
+//! claim, from a caller holding no lock (`initialize_run`, `run_tick`). The
+//! retirement step's dispute lock is dropped before `start_verdict_completion`
+//! takes the admission lock.
 
 use std::os::fd::OwnedFd;
 use std::path::Path;
@@ -20,11 +28,16 @@ use std::path::Path;
 use anyhow::Result;
 use chrono::Utc;
 
+use crate::fs::dispute_lock::lock_stage_dispute_dir_for_daemon;
 use crate::fs::stage_admission;
 use crate::fs::stage_store::{list_all_stages, load_stage};
 use crate::host_verify::verdict_complete::{submit_verdict_completion, VerdictStart};
-use crate::models::stage::Stage;
-use crate::orchestrator::adjudication::{hand_back_held_stage, is_verdict_held};
+use crate::models::dispute::applied_marker;
+use crate::models::stage::{Stage, StageStatus};
+use crate::orchestrator::adjudication::{
+    dispute_ids, hand_back_held_stage, is_verdict_held, unapplied_dispute_count,
+};
+use crate::stage_service::dispute_is_orphaned;
 use crate::verify::contracts::refusal::run_output_line;
 
 use super::{clear_status_line, Orchestrator};
@@ -44,6 +57,15 @@ impl Orchestrator {
             }
         };
         for stage in stages {
+            let stage = if is_settled_with_session(&work_dir, &stage) {
+                self.retire_left_session(&work_dir, &stage.id);
+                match load_stage(&stage.id, &work_dir) {
+                    Ok(reloaded) => reloaded,
+                    Err(_) => continue,
+                }
+            } else {
+                stage
+            };
             // Checked again under the lock; a stage with an open dispute, a
             // session or another status takes no lock at all.
             if is_verdict_held(&work_dir, &stage) {
@@ -51,6 +73,48 @@ impl Orchestrator {
             }
         }
     }
+
+    /// Retire the session left on a settled stage, re-checked under the
+    /// stage's dispute lock, which drops before this returns.
+    fn retire_left_session(&mut self, work_dir: &Path, stage_id: &str) {
+        let disputes = work_dir.join("disputes").join(stage_id);
+        let Ok(_claim) = lock_stage_dispute_dir_for_daemon(&disputes) else {
+            return;
+        };
+        match load_stage(stage_id, work_dir) {
+            Ok(stage) if is_settled_with_session(work_dir, &stage) => {}
+            _ => return,
+        }
+        let survivors = match self.retire_disputing_agents(stage_id) {
+            Ok(survivors) => survivors,
+            Err(error) => {
+                tracing::warn!(target: "loom::adjudication", stage = %stage_id,
+                    error = %format!("{error:#}"),
+                    "could not retire the session left on a settled stage; retrying next tick");
+                return;
+            }
+        };
+        if !survivors.is_empty() {
+            tracing::warn!(target: "loom::adjudication", stage = %stage_id,
+                survivors = %survivors.join(", "),
+                "sessions survived retirement on a settled stage; retrying next tick");
+        }
+    }
+}
+
+/// `NeedsAdjudication` with every dispute applied, the newest published one by
+/// a verdict (not closed unjudged by a reset), still naming a session. A newer
+/// request no filing published is never judged, so it does not count.
+fn is_settled_with_session(work_dir: &Path, stage: &Stage) -> bool {
+    let disputes = work_dir.join("disputes");
+    stage.status == StageStatus::NeedsAdjudication
+        && stage.session.is_some()
+        && unapplied_dispute_count(work_dir, stage) == 0
+        && dispute_ids(&disputes.join(&stage.id))
+            .into_iter()
+            .filter(|id| !dispute_is_orphaned(stage, *id))
+            .max()
+            .is_some_and(|newest| applied_marker(&disputes, &stage.id, newest).exists())
 }
 
 /// Submit the held stage's completion run or complete it from the run that

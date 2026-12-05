@@ -27,6 +27,7 @@ mod review_status;
 pub(crate) mod session;
 mod skip_retry;
 mod state;
+mod verdict_wait;
 pub(crate) mod verify_host;
 
 #[cfg(test)]
@@ -39,6 +40,8 @@ mod landing_note_contract_tests;
 mod native_gate_contract_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod verdict_wait_contract_tests;
 
 // Re-export public API
 pub use adjudicate::{adjudicate, record_verdict, AdjudicateOutcome};
@@ -59,3 +62,5 @@ pub use review_status::review_status;
 pub(crate) use review_status::stage_worktree_and_target;
 pub use skip_retry::{retry, skip};
 pub use state::{block, hold, release, reset, resume_from_waiting, waiting};
+pub use verdict_wait::verdict_wait;
+pub(crate) use verdict_wait::MAX_VERDICT_WAIT_SECS;

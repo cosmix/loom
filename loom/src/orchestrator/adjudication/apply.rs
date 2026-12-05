@@ -7,15 +7,14 @@ use anyhow::{Context, Result};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use crate::fs::stage_store::{load_stage, update_stage};
+use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{applied_marker, dispute_dir, CriterionField, DisputeKind};
 use crate::models::stage::{Stage, StageStatus};
 use crate::plan::amendment::{apply_amendment, AmendmentRequest};
 
 use super::apply_kinds::apply_by_kind;
 use super::apply_receipt::{
-    apply_reason_change, cap_receipt, finish_apply_cap, publish_applied_marker, verdict_receipt,
-    write_marker,
+    cap_receipt, finish_apply_cap, publish_applied_marker, verdict_receipt,
 };
 use super::closed_disputes::close_dispute_locked;
 use super::requeue::requeue_or_hold_for_remaining_disputes;
@@ -24,6 +23,10 @@ use super::{
     close_open_disputes_except_locked, feedback, is_closed, lock_stage_dispute_dir,
     resolve_plan_path, AdjudicatorRegistry, MAX_EVIDENCE_ROUNDS,
 };
+
+#[path = "apply_persist.rs"]
+mod persist;
+use persist::persist_verdict_result;
 
 impl AdjudicatorRegistry {
     /// A caller holding `claim` may retire the disputing writer only while
@@ -78,16 +81,19 @@ impl AdjudicatorRegistry {
     /// verdict is a wedge, not a transient, and gets escalated instead.
     pub fn apply_verdict(&self, work_dir: &Path, stage_id: &str, dispute_id: u32) -> Result<()> {
         let lifecycle = lock_stage_dispute_dir(&work_dir.join("disputes").join(stage_id))?;
-        self.apply_verdict_claimed(work_dir, stage_id, dispute_id, lifecycle)
+        self.apply_verdict_claimed(work_dir, stage_id, dispute_id, &lifecycle, None)
     }
 
     /// Apply while the caller retains the dispute claim across retirement.
+    /// `keep` names a live session the caller kept because it waits for this
+    /// verdict; a re-queue then resumes it (`persist_verdict_result`).
     pub(crate) fn apply_verdict_claimed(
         &self,
         work_dir: &Path,
         stage_id: &str,
         dispute_id: u32,
-        lifecycle: OwnedFd,
+        lifecycle: &OwnedFd,
+        keep: Option<&str>,
     ) -> Result<()> {
         let dir = dispute_dir(&work_dir.join("disputes"), stage_id, dispute_id);
         if applied_marker(&work_dir.join("disputes"), stage_id, dispute_id).exists()
@@ -116,12 +122,17 @@ impl AdjudicatorRegistry {
         let spent = super::apply_failure_count(work_dir, stage_id, dispute_id)?;
         if spent >= super::MAX_APPLY_ATTEMPTS {
             let error = anyhow::anyhow!("apply attempt budget was exhausted before recovery");
-            return finish_apply_cap(work_dir, stage_id, dispute_id, spent, &error, &lifecycle);
+            return finish_apply_cap(work_dir, stage_id, dispute_id, spent, &error, lifecycle);
         }
         // Reserve durably before any verdict effect. A failed counter write
         // leaves the stage untouched and cannot grant a free retry next tick.
         let attempts = super::reserve_apply_attempt(work_dir, stage_id, dispute_id)?;
-        self.apply_reserved_verdict(work_dir, stage_id, dispute_id, attempts, receipt, lifecycle)
+        let reserved = Reserved {
+            attempts,
+            receipt,
+            keep,
+        };
+        self.apply_reserved_verdict(work_dir, stage_id, dispute_id, reserved, lifecycle)
     }
 
     fn apply_reserved_verdict(
@@ -129,15 +140,19 @@ impl AdjudicatorRegistry {
         work_dir: &Path,
         stage_id: &str,
         dispute_id: u32,
-        attempts: u32,
-        receipt: String,
-        lifecycle: OwnedFd,
+        reserved: Reserved<'_>,
+        lifecycle: &OwnedFd,
     ) -> Result<()> {
+        let Reserved {
+            attempts,
+            receipt,
+            keep,
+        } = reserved;
         if attempts > super::MAX_APPLY_ATTEMPTS {
             let error = anyhow::anyhow!("apply attempt budget was exhausted concurrently");
-            return finish_apply_cap(work_dir, stage_id, dispute_id, attempts, &error, &lifecycle);
+            return finish_apply_cap(work_dir, stage_id, dispute_id, attempts, &error, lifecycle);
         }
-        match self.apply_verdict_once(work_dir, stage_id, dispute_id) {
+        match self.apply_verdict_once(work_dir, stage_id, dispute_id, keep) {
             Ok(()) => Ok(()),
             Err(e) => {
                 // The stage transaction can commit successfully even when
@@ -151,7 +166,7 @@ impl AdjudicatorRegistry {
                     return Err(e);
                 }
                 if attempts >= super::MAX_APPLY_ATTEMPTS {
-                    finish_apply_cap(work_dir, stage_id, dispute_id, attempts, &e, &lifecycle)
+                    finish_apply_cap(work_dir, stage_id, dispute_id, attempts, &e, lifecycle)
                 } else {
                     Err(e)
                 }
@@ -160,7 +175,13 @@ impl AdjudicatorRegistry {
     }
 
     /// One apply attempt, serialized with recording and closing by the dispute lock.
-    fn apply_verdict_once(&self, work_dir: &Path, stage_id: &str, dispute_id: u32) -> Result<()> {
+    fn apply_verdict_once(
+        &self,
+        work_dir: &Path,
+        stage_id: &str,
+        dispute_id: u32,
+        keep: Option<&str>,
+    ) -> Result<()> {
         let disputes_root = work_dir.join("disputes");
         let verdict_path =
             crate::models::dispute::verdict_file(&disputes_root, stage_id, dispute_id);
@@ -189,63 +210,17 @@ impl AdjudicatorRegistry {
             loaded_reason.as_deref(),
             loaded_dispute_count,
             &applied,
+            keep,
         )
     }
 }
 
-/// Persist the verdict's stage delta and its receipt in one locked stage write.
-///
-/// Re-applies ONLY the verdict-owned fields onto the FRESH on-disk stage so a
-/// concurrent dispute-thread write (e.g. a hold, release or outputs update)
-/// or CLI write is not reverted (A-5). The verdict owns: status, the change
-/// it made to review_reason (from `loaded_reason`, the reason `stage` was
-/// loaded with; see [`apply_reason_change`]), evidence_rounds,
-/// and amendments_applied. Amendment policy stays on disk: the amendment
-/// transaction already persisted it, and a cached copy could overwrite a
-/// newer amendment. The amendment tally is monotonic for the same reason.
-///
-/// A new round (`dispute_count`, bumped by every filing) or a status change
-/// refuses the commit; other writes (hold, release, outputs) are kept.
-fn persist_verdict_result(
-    work_dir: &Path,
-    stage_id: &str,
-    dispute_id: u32,
-    stage: &Stage,
-    loaded_reason: Option<&str>,
-    loaded_dispute_count: u32,
-    applied: &Path,
-) -> Result<()> {
-    let receipt = verdict_receipt(dispute_id);
-    let verdict_status = stage.status.clone();
-    let verdict_evidence_rounds = stage.tally.evidence_rounds;
-    let verdict_amendments_applied = stage.tally.amendments_applied;
-    update_stage(stage_id, work_dir, |s| {
-        if s.tally.request_receipts.contains_key(&receipt) {
-            return Ok(());
-        }
-        anyhow::ensure!(
-            s.status == StageStatus::NeedsAdjudication && s.dispute_count == loaded_dispute_count,
-            "stage lifecycle changed while applying dispute {dispute_id}; refusing stale verdict"
-        );
-        anyhow::ensure!(
-            s.tally.request_receipts.len() < 1024,
-            "stage receipt capacity exhausted; refusing to lose verdict replay protection"
-        );
-        if s.status != verdict_status {
-            s.try_transition(verdict_status.clone())?;
-        }
-        apply_reason_change(s, loaded_reason, stage.review_reason.as_deref());
-        s.tally.evidence_rounds = verdict_evidence_rounds;
-        s.tally.amendments_applied = s.tally.amendments_applied.max(verdict_amendments_applied);
-        s.tally.request_receipts.insert(receipt.clone(), dispute_id);
-        Ok(())
-    })
-    .context("save amended stage after verdict apply")?;
-    if stage.status == StageStatus::NeedsHumanReview {
-        close_open_disputes_except_locked(work_dir, stage_id, Some(dispute_id))?;
-    }
-    write_marker(applied)?;
-    Ok(())
+/// An apply attempt whose budget slot is reserved: its count, the receipt it
+/// writes, and the kept session it may resume.
+struct Reserved<'a> {
+    attempts: u32,
+    receipt: String,
+    keep: Option<&'a str>,
 }
 
 /// Apply an accepted verdict's amendment and resync the stage from it.

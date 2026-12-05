@@ -24,7 +24,7 @@ use crate::stage_cache::session::apply_session_grant;
 
 use command::{claude_command, session_capsule_for};
 use host::LaunchHost;
-pub(crate) use host::{record_daemon_binary, run_host_facts};
+pub(crate) use host::{record_daemon_binary, run_host_facts, session_scratch_dir};
 
 /// Derive the Remote Control session name for a spawn, prefixed by kind.
 ///

@@ -104,6 +104,7 @@ pub(super) fn dispatch_stage(command: StageCommands) -> Result<()> {
             reject,
         } => stage::human_review(stage_id, approve, force_complete, reject),
         StageCommands::DisputeCriteria(args) => dispatch_dispute_criteria(args),
+        StageCommands::Verdict { stage_id, wait } => stage::verdict_wait(stage_id, wait),
         StageCommands::Adjudicate {
             stage,
             dispute,
