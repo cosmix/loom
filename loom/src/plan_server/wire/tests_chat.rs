@@ -223,6 +223,9 @@ fn chat_frame_variants_in_fixtures() {
         match frame {
             ChatFrame::Snapshot(_)
             | ChatFrame::Delta(_)
+            | ChatFrame::Room(_)
+            | ChatFrame::Session { .. }
+            | ChatFrame::SessionSnapshot { .. }
             | ChatFrame::Result(_)
             | ChatFrame::QueueReturned { .. } => {}
         }
@@ -230,15 +233,44 @@ fn chat_frame_variants_in_fixtures() {
     assert_tags(
         FRAMES,
         "frame",
-        &["snapshot", "delta", "result", "queue_returned"],
+        &[
+            "snapshot",
+            "delta",
+            "session",
+            "session_snapshot",
+            "room",
+            "result",
+            "queue_returned",
+        ],
     );
 }
 
 #[test]
 fn chat_command_variants_in_fixtures() {
-    for command in serde_json::from_str::<Vec<ChatCommand>>(COMMANDS).unwrap() {
+    let room_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("web/src/plan/api/fixtures/chat-room-commands.json");
+    let room_fixtures = std::fs::read_to_string(room_path).unwrap();
+    let mut fixtures: Vec<Value> = serde_json::from_str(COMMANDS).unwrap();
+    for room in serde_json::from_str::<Vec<Value>>(&room_fixtures).unwrap() {
+        if room["command"] == "send" {
+            assert!(serde_json::from_value::<ChatCommand>(room).is_err());
+        } else {
+            fixtures.push(room);
+        }
+    }
+    for value in &fixtures {
+        let command = serde_json::from_value::<ChatCommand>(value.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(&command).unwrap(), value);
         match command {
             ChatCommand::Start { .. }
+            | ChatCommand::Open { .. }
+            | ChatCommand::Close { .. }
+            | ChatCommand::Typing { .. }
+            | ChatCommand::List { .. }
+            | ChatCommand::Post { .. }
+            | ChatCommand::Reclaim { .. }
             | ChatCommand::Send { .. }
             | ChatCommand::ConfirmKickoff { .. }
             | ChatCommand::SetAsideKickoff { .. }
@@ -254,24 +286,33 @@ fn chat_command_variants_in_fixtures() {
         }
     }
     assert_tags(
-        COMMANDS,
+        &serde_json::to_string(&fixtures).unwrap(),
         "command",
-        &[
-            "start",
-            "send",
-            "set_aside_kickoff",
-            "continue_kickoff",
-            "discard_kickoff",
-            "withdraw",
-            "permission",
-            "allow_session_fetches",
-            "allow_fetch_host",
-            "ask_fetches_again",
-            "interrupt",
-            "end",
-        ],
+        CHAT_COMMAND_TAGS,
     );
 }
+
+const CHAT_COMMAND_TAGS: &[&str] = &[
+    "open",
+    "close",
+    "typing",
+    "list",
+    "post",
+    "reclaim",
+    "start",
+    "send",
+    "confirm_kickoff",
+    "set_aside_kickoff",
+    "continue_kickoff",
+    "discard_kickoff",
+    "withdraw",
+    "permission",
+    "allow_session_fetches",
+    "allow_fetch_host",
+    "ask_fetches_again",
+    "interrupt",
+    "end",
+];
 
 #[test]
 fn chat_delta_variants_in_fixtures() {
@@ -337,6 +378,7 @@ fn a_chat_command_with_a_misspelt_field_is_refused() {
     assert_eq!(
         parsed,
         ClientMessage::Chat(ChatCommand::Permission {
+            chat: None,
             client_id: None,
             request_id: "r1".into(),
             allow: false,
@@ -394,4 +436,39 @@ fn chat_start_round_trips_with_or_without_a_feature() {
         assert_eq!(selected.as_deref(), feature);
         assert_eq!(serde_json::to_value(parsed).unwrap(), value);
     }
+}
+
+#[test]
+fn test_room_frames_cover_every_wire_tag() {
+    assert_tags(
+        FRAMES,
+        "room",
+        &[
+            "list",
+            "snapshot",
+            "message",
+            "message_state",
+            "accepted",
+            "not_sent",
+            "queue",
+            "people",
+            "typing",
+            "turn",
+            "prompt",
+            "stopped",
+            "ended",
+            "returned",
+        ],
+    );
+}
+
+#[test]
+fn test_post_without_mentions_defaults_to_empty() {
+    let post = serde_json::json!({"type": "chat", "command": "post", "feature": "alpha",
+        "client_id": "p1", "text": "Hi", "attachments": [], "to_claude": false});
+    let cmd: ClientMessage = serde_json::from_value(post).unwrap();
+    assert!(
+        matches!(cmd, ClientMessage::Chat(ChatCommand::Post { mentions, chat: None, .. })
+        if mentions.is_empty())
+    );
 }

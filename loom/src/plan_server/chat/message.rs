@@ -19,9 +19,9 @@ pub(super) struct Message {
 
 /// The chat session's command table now; a send with no chat session yet starts one, whose
 /// list is still loading.
-fn chat_table(ctx: &PlanContext) -> Arc<CommandTable> {
+fn chat_table(ctx: &PlanContext, session: Option<&str>) -> Arc<CommandTable> {
     let bridge = ctx.services().bridge();
-    let cell = bridge.and_then(|bridge| bridge.command_cell(&bridge.chat_session_id()?));
+    let cell = bridge.and_then(|bridge| bridge.command_cell(session?));
     let table = cell.map(|cell| Arc::clone(&cell.read().unwrap_or_else(PoisonError::into_inner)));
     table.unwrap_or_else(|| Arc::new(CommandTable::loading()))
 }
@@ -29,10 +29,11 @@ fn chat_table(ctx: &PlanContext) -> Arc<CommandTable> {
 /// [`checked_against`] the chat session's command table now.
 pub(super) fn checked(
     ctx: &PlanContext,
+    session: Option<&str>,
     text: &str,
     inputs: Vec<AttachmentInput>,
 ) -> Result<Message, String> {
-    checked_against(ctx, text, inputs, &chat_table(ctx))
+    checked_against(ctx, text, inputs, &chat_table(ctx, session))
 }
 
 /// Resolve the attachments server-side, then the send checks on what the session receives,

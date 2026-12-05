@@ -242,16 +242,23 @@ impl Owner {
     }
 
     /// Start the chat session's side process, once, when its launch spec exists; any other
-    /// session (a summary, a pressure run) starts nothing. No retry: a failure is `Unavailable`
+    /// session starts nothing. No retry: a failure is `Unavailable`
     /// until the session ends.
     fn begin(&self, id: &str) {
         let Some(live) = self.live() else {
             return;
         };
-        let is_chat = live.bridge.chat_session_id().as_deref() == Some(id);
-        let Some(spec) = live.bridge.launch_spec(id).filter(|_| is_chat) else {
+        let Some(spec) = live.bridge.launch_spec(id) else {
             return;
         };
+        let is_chat = if live.ctx.is_hosted() {
+            spec.kind != crate::plan_session::kind::SessionKind::Summary
+        } else {
+            live.bridge.chat_session_id().as_deref() == Some(id)
+        };
+        if !is_chat {
+            return;
+        }
         if !live.catalogue.claim(id) {
             return;
         }

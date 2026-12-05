@@ -94,5 +94,41 @@
     "client_id": "6e4c9d3b-85f7-4a0d-9b4e-2d7f0a5c9b43",
     "session": "11111111-1111-4111-8111-111111111111",
     "delete_files": true
+  },
+  {
+    "command": "withdraw",
+    "client_id": "f15597d6-06b5-4a5e-a8f8-cb8b9090c4c1",
+    "queue_id": "5d879c71-ec7a-43a0-9905-2e12f28c4ecf",
+    "chat": "c1"
+  },
+  {
+    "command": "permission",
+    "client_id": "c47aa3e6-2a03-4879-b3eb-7edbf22b3a39",
+    "request_id": "a5df3215-a909-4f6e-b5e0-973bbd1cb1e3",
+    "allow": false,
+    "note": "Please inspect the plan before editing it.",
+    "chat": "c1"
+  },
+  {
+    "command": "allow_session_fetches",
+    "client_id": "0b6f4b8e-5d0e-4f43-9a51-6f1f8f1d2a07",
+    "request_id": "a5df3215-a909-4f6e-b5e0-973bbd1cb1e3",
+    "chat": "c1"
+  },
+  {
+    "command": "interrupt",
+    "client_id": "5e00db85-c4b1-4e37-b859-491aa8bf2c93",
+    "chat": "c1"
+  },
+  {
+    "command": "end",
+    "client_id": "985785a6-c6b3-4901-870e-fd9ed044d799",
+    "chat": "c1"
+  },
+  {
+    "command": "confirm_kickoff",
+    "client_id": "confirm-1",
+    "size": "feature",
+    "name": "alpha"
   }
 ]

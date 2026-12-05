@@ -1,5 +1,6 @@
-//! What the background frame is built from, and the last frame broadcast.
+//! Background tasks and token figures, retained for replay by session id.
 
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use super::frame;
@@ -7,10 +8,7 @@ use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_session::bridge::background::BackgroundTask;
 use crate::tokens::AgentFlow;
 
-/// Where a frame goes: the hub's broadcast. It never blocks (a full queue drops the tab), so
-/// the board holds its lock across it and frames leave in the order they were built.
 pub(super) type Emit<'a> = &'a dyn Fn(&PlanMessage);
-
 type Passes = Vec<(String, Vec<AgentFlow>)>;
 
 #[derive(Default)]
@@ -19,79 +17,115 @@ pub(in crate::plan_server) struct Board {
 }
 
 #[derive(Default)]
-struct Inner {
-    /// The chat session whose tasks `tasks` holds.
-    session: Option<String>,
+struct Table {
     tasks: Vec<BackgroundTask>,
-    /// The rows of the last token pass, per group.
-    passes: Passes,
-    /// The last frame broadcast: what a new tab gets.
     last: Option<PlanMessage>,
 }
 
+#[derive(Default)]
+struct Inner {
+    sessions: BTreeMap<String, Table>,
+    passes: Passes,
+    pending: VecDeque<PlanMessage>,
+    publishing: bool,
+}
+
 impl Board {
-    /// The bridge's table of `session`, the chat session now. A previous session's frame is
-    /// emptied first.
+    /// Solo replaces the previous chat as soon as the next one publishes.
     pub(super) fn tasks(&self, session: &str, tasks: Vec<BackgroundTask>, emit: Emit<'_>) {
-        let mut inner = self.lock();
-        let replaced = inner.session.take_if(|stored| stored != session);
-        if let Some(old) = replaced {
-            inner.last = None;
-            emit(&frame(&old, &[], &[]));
-        }
-        inner.session = Some(session.to_owned());
-        inner.tasks = tasks;
-        inner.publish(emit);
+        self.update(emit, |inner| {
+            let replaced = inner
+                .sessions
+                .keys()
+                .find(|id| id.as_str() != session)
+                .cloned();
+            if let Some(old) = replaced {
+                inner.end(&old);
+            }
+            inner.set_tasks(session, tasks);
+        });
     }
 
-    /// `session` ended: if it is the stored one, its frame is emptied and forgotten.
+    pub(super) fn session_tasks(&self, session: &str, tasks: Vec<BackgroundTask>, emit: Emit<'_>) {
+        self.update(emit, |inner| inner.set_tasks(session, tasks));
+    }
+
     pub(super) fn ended(&self, session: &str, emit: Emit<'_>) {
-        let mut inner = self.lock();
-        if inner.session.take_if(|stored| stored == session).is_some() {
-            inner.tasks.clear();
-            inner.last = None;
-            emit(&frame(session, &[], &[]));
-        }
+        self.update(emit, |inner| inner.end(session));
     }
 
-    /// The rows of a token pass. A frame leaves only when joining them changed it: an active
-    /// agent's figures move every pass, a settled table does not.
     pub(super) fn flows(&self, passes: Passes, emit: Emit<'_>) {
-        let mut inner = self.lock();
-        inner.passes = passes;
-        inner.publish(emit);
+        self.update(emit, |inner| {
+            inner.passes = passes;
+            for (id, table) in &mut inner.sessions {
+                table.changed(id, &inner.passes, &mut inner.pending);
+            }
+        });
     }
 
+    pub(super) fn snapshots(&self) -> Vec<PlanMessage> {
+        self.lock()
+            .sessions
+            .values()
+            .filter_map(|table| table.last.clone())
+            .collect()
+    }
+
+    #[cfg(test)]
     pub(super) fn replay(&self) -> Option<PlanMessage> {
-        self.lock().last.clone()
+        self.snapshots().into_iter().next()
+    }
+
+    /// Keep token and bridge updates ordered while the hub resolves access outside the lock.
+    fn update(&self, emit: Emit<'_>, change: impl FnOnce(&mut Inner)) {
+        let mut inner = self.lock();
+        change(&mut inner);
+        if inner.publishing {
+            return;
+        }
+        inner.publishing = true;
+        while let Some(frame) = inner.pending.pop_front() {
+            drop(inner);
+            emit(&frame);
+            inner = self.lock();
+        }
+        inner.publishing = false;
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        // Every mutation completes before `emit` can panic, so a poisoned lock is usable.
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 impl Inner {
-    /// Broadcast the joined frame unless it equals the last one (or there is nothing to say yet).
-    fn publish(&mut self, emit: Emit<'_>) {
-        let Some(session) = &self.session else {
-            return;
-        };
-        let flows = self
-            .passes
+    fn set_tasks(&mut self, id: &str, tasks: Vec<BackgroundTask>) {
+        let table = self.sessions.entry(id.to_owned()).or_default();
+        table.tasks = tasks;
+        table.changed(id, &self.passes, &mut self.pending);
+    }
+
+    fn end(&mut self, id: &str) {
+        if self.sessions.remove(id).is_some() {
+            self.pending.push_back(frame(id, &[], &[]));
+        }
+    }
+}
+
+impl Table {
+    fn changed(&mut self, id: &str, passes: &Passes, pending: &mut VecDeque<PlanMessage>) {
+        let flows = passes
             .iter()
-            .find(|(group, _)| group == session)
+            .find(|(group, _)| group == id)
             .map_or(&[][..], |(_, flows)| flows.as_slice());
-        let next = frame(session, &self.tasks, flows);
-        let unchanged = match &self.last {
-            Some(last) => *last == next,
-            None => self.tasks.is_empty(),
-        };
-        if unchanged {
+        let next = frame(id, &self.tasks, flows);
+        if self
+            .last
+            .as_ref()
+            .map_or(self.tasks.is_empty(), |last| *last == next)
+        {
             return;
         }
-        emit(&next);
-        self.last = Some(next);
+        self.last = Some(next.clone());
+        pending.push_back(next);
     }
 }

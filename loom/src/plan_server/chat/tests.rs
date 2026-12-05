@@ -94,12 +94,63 @@ impl Tab {
     }
 }
 
+/// Single-chat observations for shared scenarios that run against either bridge mode.
+pub(super) struct FixtureBridge {
+    bridge: Arc<Bridge>,
+    hosted: bool,
+}
+
+impl std::ops::Deref for FixtureBridge {
+    type Target = Arc<Bridge>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.bridge
+    }
+}
+
+impl FixtureBridge {
+    pub(super) fn chat_session_id(&self) -> Option<String> {
+        if !self.hosted {
+            return self.bridge.chat_session_id();
+        }
+        let mut chats = self
+            .bridge
+            .sessions()
+            .into_iter()
+            .filter(|(_, kind, _)| *kind != SessionKind::Summary);
+        let (id, _, _) = chats.next()?;
+        assert!(
+            chats.next().is_none(),
+            "multiple sessions require an explicit id"
+        );
+        Some(id)
+    }
+
+    pub(super) fn chat_snapshot(&self, holder: bool) -> crate::plan_session::model::ChatSnapshot {
+        if self.hosted {
+            if let Some(id) = self.chat_session_id() {
+                return self.bridge.chat_snapshot_of(&id).unwrap();
+            }
+        }
+        self.bridge.chat_snapshot(holder)
+    }
+
+    pub(super) fn subscribe_chat(&self, listener: Box<dyn Fn(&ChatDelta) + Send + Sync>) {
+        if self.hosted {
+            self.bridge
+                .subscribe_chat_sessions(Box::new(move |_, delta| listener(delta)));
+        } else {
+            self.bridge.subscribe_chat(listener);
+        }
+    }
+}
+
 /// A planning context with the chat installed over the fake host, recovery done.
 pub(super) struct Fixture {
     tmp: tempfile::TempDir,
     pub(super) ctx: Arc<PlanContext>,
     pub(super) host: Arc<FakeHost>,
-    pub(super) bridge: Arc<Bridge>,
+    pub(super) bridge: FixtureBridge,
     pub(super) events: Arc<Mutex<Vec<BridgeEvent>>>,
 }
 
@@ -149,7 +200,7 @@ impl Fixture {
             tmp,
             ctx,
             host,
-            bridge,
+            bridge: FixtureBridge { bridge, hosted },
             events,
         }
     }
@@ -337,7 +388,10 @@ fn test_running_commands_require_access_before_session_publication() {
     let f = Fixture::with_mode(false, true);
     let ada = named_tab(&f, "ada");
     let bo = named_tab(&f, "bo");
-    let end = || ChatCommand::End { client_id: None };
+    let end = || ChatCommand::End {
+        chat: None,
+        client_id: None,
+    };
     assert!(check_chat(&f, &bo, end()).is_ok());
     let launch = f.start(&ada);
     let state = f.ctx.services().chat_state();
@@ -346,6 +400,121 @@ fn test_running_commands_require_access_before_session_publication() {
     assert!(check_chat(&f, &bo, end()).is_err());
     super::lock(&state.session_access).remove(&launch.id);
     assert!(check_chat(&f, &ada, end()).is_err());
+}
+
+fn small_kickoff(f: &Fixture, tab: &Tab) -> String {
+    let ids = f.bridge.sessions();
+    let mut cmd = start();
+    if let ChatCommand::Start { offer, .. } = &mut cmd {
+        *offer = Some("kickoff-small".into());
+    }
+    assert!(check_chat(f, tab, cmd.clone()).is_ok());
+    assert_eq!(f.command(tab, cmd), ok_result());
+    f.bridge
+        .sessions()
+        .into_iter()
+        .find(|(id, ..)| !ids.iter().any(|(before, ..)| before == id))
+        .unwrap()
+        .0
+}
+
+#[test]
+fn test_withdraw_selects_callers_kickoff_with_two_running() {
+    use crate::plan_session::bridge::SendOutcome;
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let bo = named_tab(&f, "bo");
+    let cy = named_tab(&f, "cy");
+    let first = small_kickoff(&f, &bo);
+    let second = small_kickoff(&f, &cy);
+    for (tab, id) in [(&bo, first), (&cy, second)] {
+        let outcome = f.bridge.send(&id, "queued".into(), Vec::new()).unwrap();
+        let SendOutcome::Queued { queue_id } = outcome else {
+            panic!("opening still pending")
+        };
+        let cmd = ChatCommand::Withdraw {
+            chat: None,
+            queue_id,
+            client_id: Some("c1".into()),
+        };
+        assert!(check_chat(&f, tab, cmd.clone()).is_ok());
+        assert_eq!(f.command(tab, cmd), ok_result());
+        assert!(f.bridge.chat_snapshot_of(&id).unwrap().queue.is_empty());
+    }
+}
+
+#[test]
+fn test_catalogue_replays_both_hosted_kickoffs() {
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let tab = named_tab(&f, "bo");
+    let ids = [small_kickoff(&f, &tab), small_kickoff(&f, &tab)];
+    // The fake host writes no settings. Each catalogue reports its failed build.
+    wait_until("both catalogue frames", || {
+        ids.iter().all(|id| {
+            tab.frames().iter().any(|frame| {
+                frame["type"] == "commands"
+                    && frame["session"] == *id
+                    && frame["state"] == "unavailable"
+            })
+        })
+    });
+    let replay = named_tab(&f, "bo").opened;
+    for id in ids {
+        assert_eq!(
+            replay
+                .iter()
+                .filter(|frame| frame["type"] == "commands"
+                    && frame["session"] == id
+                    && frame["state"] == "unavailable")
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn test_disk_attributes_write_tool_in_solo_and_rooms() {
+    use crate::plan_server::live::{
+        author::Author,
+        disk::{subscribe_chat, TurnFiles},
+    };
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    for hosted in [false, true] {
+        let f = Fixture::with_mode(false, hosted);
+        let turns = Arc::new(TurnFiles::default());
+        subscribe_chat(&f.ctx, turns.clone());
+        let tab = named_tab(&f, "ada");
+        let s = f.start(&tab);
+        f.spool(&s, "SessionStart", json!({"source": "startup"}));
+        wait_until("the opening", || !f.host.delivered_to(&s.socket).is_empty());
+        f.spool(&s, "UserPromptSubmit", json!({"prompt": "opening"}));
+        f.wait_state(&s, SessionState::Working);
+        let snapshot = f.bridge.chat_snapshot_of(&s.id).unwrap();
+        let key = format!("{}/{}", s.id, snapshot.turns.last().unwrap().id);
+        turns.begin(&key, &s.id, None);
+        let record = json!({
+            "type": "assistant", "uuid": "write-record", "sessionId": s.id,
+            "timestamp": chrono::Utc::now().to_rfc3339(),
+            "message": {"id": "message", "role": "assistant", "content": [
+                {"type": "tool_use", "id": "write", "name": "Write",
+                 "input": {"file_path": f.ctx.root().join("doc/product/index.md")}}
+            ], "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 1}}
+        });
+        let path = f.bridge.transcripts(&s.id).unwrap().main.unwrap();
+        std::fs::write(path, format!("{record}\n")).unwrap();
+        let expected = Author::Claude {
+            chat: s.id,
+            turn: key,
+            asker: None,
+        };
+        wait_until("Claude's Write attribution", || {
+            turns.author_for(std::path::Path::new("product/index.md")) == expected
+        });
+    }
 }
 
 #[test]
@@ -383,7 +552,10 @@ fn test_unwritten_plan_stays_private_until_discovery() {
         .set_owner(&launch.id, None, Some("fresh".into()))
         .unwrap();
     let frame = PlanMessage::Chat(Box::new(ChatFrame::Snapshot(f.bridge.chat_snapshot(false))));
-    let interrupt = || ChatCommand::Interrupt { client_id: None };
+    let interrupt = || ChatCommand::Interrupt {
+        chat: None,
+        client_id: None,
+    };
     assert_eq!(
         scope_of(&f.ctx, &frame),
         FrameScope::Person(PersonId("ada".into()))
@@ -746,6 +918,95 @@ fn a_pressure_session_neither_ends_at_grace_expiry_nor_releases_authoring() {
     assert!(held, "a pressure end freed authoring");
 }
 
+fn start_test_room(f: &Fixture, tab: &Tab) -> String {
+    super::dispatch(
+        &f.ctx,
+        &tab.conn,
+        ChatCommand::Post {
+            chat: None,
+            feature: "alpha".into(),
+            plan: None,
+            offer: None,
+            client_id: "post".into(),
+            text: "Hello".into(),
+            attachments: Vec::new(),
+            to_claude: true,
+            mentions: Vec::new(),
+        },
+    );
+    wait_for("the room session", || {
+        f.bridge
+            .sessions()
+            .into_iter()
+            .map(|(id, _, _)| id)
+            .find(|id| crate::plan_server::collab::rooms::room_for_session(&f.ctx, id).is_some())
+    })
+}
+
+#[test]
+#[serial_test::serial]
+fn test_session_frame_keeps_kickoff_scope_after_room_publishes() {
+    use crate::plan_server::{hosted::access::FrameScope, wire::chat::ChatFrame};
+
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let (f, _, kickoff) = hosted_kickoff("bo");
+    let ada = named_tab(&f, "ada");
+    let room = start_test_room(&f, &ada);
+    wait_until("the room to publish after the kickoff", || {
+        super::lock(&f.ctx.services().chat_state().published_chat).as_ref() == Some(&room)
+    });
+
+    let frame = ChatFrame::Session {
+        session_id: kickoff.id,
+        delta: ChatDelta::Queue { queue: Vec::new() },
+    };
+    assert_eq!(
+        super::scope::chat_scope(&f.ctx, &frame),
+        FrameScope::Person(PersonId("bo".into()))
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_kickoff_delta_flushes_while_records_write_is_held() {
+    use crate::plan_server::hosted::access::FrameFilter;
+
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let (f, tab, kickoff) = hosted_kickoff("ada");
+    creation::record_pending(&f.ctx, &PersonId("ada".into()), "fresh", &kickoff.id).unwrap();
+    FrameFilter::install_if_hosted(&f.ctx);
+    let (flushed, observed) = mpsc::channel();
+    f.bridge.subscribe_chat_sessions(Box::new(move |_, delta| {
+        if matches!(delta, ChatDelta::Session { session } if session.feature.as_deref() == Some("fresh")) {
+            let _ = flushed.send(());
+        }
+    }));
+    let store = Records::of(&f.ctx).unwrap();
+    let (start, ready) = mpsc::channel();
+    let bridge = f.bridge.bridge.clone();
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            ready.recv().unwrap();
+            bridge
+                .set_owner(&kickoff.id, Some("fresh".into()), None)
+                .unwrap();
+        });
+        store.write(|_| -> anyhow::Result<()> {
+            start.send(())?;
+            observed.recv_timeout(Duration::from_secs(3))?;
+            Ok(())
+        })
+    })
+    .expect("the next bridge listener must hear the feature delta while records are locked");
+    wait_until("the starter to receive the queued delta", || {
+        tab.frames().iter().any(|frame| {
+            frame["frame"] == "session" && frame["delta"]["session"]["feature"] == "fresh"
+        })
+    });
+}
+
 mod returned_queue {
     use super::{browser, json, named_tab, Fixture};
     use crate::plan_server::chat::lock;
@@ -831,4 +1092,43 @@ mod returned_queue {
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].texts, ["saved"]);
     }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_chatless_controls_refuse_running_room() {
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let f = Fixture::with_mode(false, true);
+    let ada = named_tab(&f, "ada");
+    let id = start_test_room(&f, &ada);
+    let controls = [
+        ChatCommand::Permission {
+            chat: None,
+            client_id: None,
+            request_id: "card".into(),
+            allow: true,
+            note: None,
+        },
+        ChatCommand::Interrupt {
+            chat: None,
+            client_id: None,
+        },
+        ChatCommand::End {
+            chat: None,
+            client_id: None,
+        },
+    ];
+    for cmd in controls {
+        assert_eq!(
+            check_chat(&f, &ada, cmd.clone()).unwrap_err(),
+            "No feature here."
+        );
+        assert_eq!(f.command(&ada, cmd)["error"], "No feature here.");
+    }
+    assert!(f
+        .bridge
+        .sessions()
+        .iter()
+        .any(|(running, _, _)| running == &id));
 }

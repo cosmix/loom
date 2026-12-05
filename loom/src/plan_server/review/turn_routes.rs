@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::restore::{restore_file, save_path_of, PinnedFile, RestoreResult, SaveResult};
 use super::sections;
+use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::diff::{check_turn_visibility, unknown_turn};
 use crate::plan_server::files::doc::{respond, text_store};
 use crate::plan_server::files::save::{save_document, SaveOutcome, SaveRefusal, SaveRequest};
@@ -40,7 +41,9 @@ fn restore_files(
         .iter()
         .map(|path| {
             // Sampled per file: a turn starting mid-request must not be written under.
-            let running = bridge.as_ref().is_some_and(|bridge| bridge.turn_running());
+            let running = bridge
+                .as_ref()
+                .is_some_and(|bridge| turn_running(req.ctx, bridge));
             RestoreFile {
                 path: path.clone(),
                 result: restore_path(req, &store, &key, path, running, body.force),
@@ -48,6 +51,20 @@ fn restore_files(
         })
         .collect();
     Ok(RestoreResponse { files })
+}
+
+fn turn_running(ctx: &PlanContext, bridge: &Bridge) -> bool {
+    use crate::plan_session::{kind::SessionKind, model::SessionState};
+    if !ctx.is_hosted() {
+        return bridge.turn_running();
+    }
+    bridge.sessions().into_iter().any(|(_, kind, state)| {
+        kind != SessionKind::Summary
+            && matches!(
+                state,
+                SessionState::Starting | SessionState::Working | SessionState::Permission
+            )
+    })
 }
 
 fn check_restore_paths(req: &ApiRequest<'_>, paths: &[String]) -> Result<(), ApiResponse> {
@@ -182,15 +199,14 @@ fn known_turn(
     let Some(bridge) = bridge else {
         return false;
     };
-    let snapshot = bridge.chat_snapshot(false);
-    snapshot
-        .session
-        .as_ref()
-        .is_some_and(|session| session.id == body.session)
-        && snapshot
-            .turns
-            .iter()
-            .any(|turn| turn.id == body.turn && turn.open)
+    bridge
+        .chat_snapshot_of(&body.session)
+        .is_some_and(|snapshot| {
+            snapshot
+                .turns
+                .iter()
+                .any(|turn| turn.id == body.turn && turn.open)
+        })
 }
 
 pub(super) fn turn_sections(req: &ApiRequest<'_>) -> ApiResponse {

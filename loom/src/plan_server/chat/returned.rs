@@ -210,6 +210,12 @@ fn frame(texts: Vec<String>) -> PlanMessage {
     }))
 }
 
+pub(super) fn input_returned(ctx: &PlanContext, state: &ChatState, texts: &[String]) {
+    if !ctx.is_hosted() {
+        on_returned(ctx, state, texts.to_vec());
+    }
+}
+
 /// Recovery returned `texts`: keep them for the prior holder and hand them over now when one of
 /// its tabs is open. Recovery removes the session's own copy once this returns, so a failed
 /// first write reports it (`input_unsaved`) and recovery keeps that copy.

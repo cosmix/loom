@@ -1,19 +1,49 @@
 //! The one-line terminal notices for chat sessions starting and ending, and the name and socket they print.
 
+use std::{collections::HashMap, sync::Mutex};
+
 use crate::plan_server::lifecycle;
 use crate::plan_session::bridge::registry::read_record;
-use crate::plan_session::bridge::{Bridge, EndOutcome, TEARDOWN_FAILED};
+use crate::plan_session::bridge::{Bridge, BridgeEvent, EndOutcome, TEARDOWN_FAILED};
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::planning::runtime::RuntimePaths;
 
+pub(super) fn log_session(
+    bridge: &Bridge,
+    runtime: &RuntimePaths,
+    event: &BridgeEvent,
+    hosted: bool,
+    descriptions: &Mutex<HashMap<String, (String, String)>>,
+) {
+    match event {
+        BridgeEvent::Started { id, kind } => {
+            let (name, socket) = describe(bridge, runtime, id, kind);
+            lifecycle::line(&started_line(kind, &name, &socket));
+            if hosted {
+                super::lock(descriptions).insert(id.clone(), (name, socket));
+            }
+        }
+        BridgeEvent::Ended {
+            id, kind, outcome, ..
+        } => {
+            let saved = super::lock(descriptions).remove(id);
+            let (name, socket) = saved.unwrap_or_else(|| describe(bridge, runtime, id, kind));
+            lifecycle::line(&ended_line(id, kind, &name, &socket, outcome));
+        }
+        _ => {}
+    }
+}
+
 /// The session's display name and tmux socket: the chat's view, else its record.
-pub(super) fn describe(
+fn describe(
     bridge: &Bridge,
     runtime: &RuntimePaths,
     id: &str,
     kind: &SessionKind,
 ) -> (String, String) {
-    let snapshot = bridge.chat_snapshot(false);
+    let snapshot = bridge
+        .chat_snapshot_of(id)
+        .unwrap_or_else(|| bridge.chat_snapshot(false));
     let previous = snapshot.previous.map(|ended| ended.session);
     if let Some(view) = snapshot
         .session

@@ -93,8 +93,8 @@ fn upload(req: &ApiRequest<'_>) -> ApiResponse {
 
 fn check_upload_access(req: &ApiRequest<'_>) -> Result<(), AccessDenied> {
     let person = req.person.as_deref().ok_or(AccessDenied::NotFound)?;
-    if let Some(session) = SessionAccess::running(req.ctx)? {
-        return session.require(req.ctx, person, Action::AddressClaude, false);
+    if SessionAccess::running(req.ctx, person, Some((Action::AddressClaude, false)))?.is_some() {
+        return Ok(());
     }
     if creation::may_create(req.ctx, person) {
         return Ok(());

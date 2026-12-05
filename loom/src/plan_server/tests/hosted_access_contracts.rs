@@ -592,6 +592,14 @@ fn chat_start(client_id: &str, feature: Option<&str>) -> Value {
             "feature": feature, "text": "hello", "attachments": [] })
 }
 
+fn room_opening(client_id: &str, feature: &str) -> Value {
+    json!({
+        "type": "chat", "command": "post", "chat": null, "feature": feature,
+        "plan": null, "offer": null, "client_id": client_id, "text": "hello",
+        "attachments": [], "to_claude": true
+    })
+}
+
 /// Every text frame (parsed) read until `done` accepts one or `window` passes, and whether one
 /// was accepted. A socket close ends the read.
 fn read_frames(
@@ -671,10 +679,11 @@ fn chat_commands_checked() {
     );
 
     let mut cy = connect_ws_as(&server, "cy");
-    send_json(&mut cy, &chat_start("cy-start", Some("alpha")));
+    send_json(&mut cy, &room_opening("cy-start", "alpha"));
     let failed = chat_result(&mut cy, "cy-start");
     assert_eq!(failed["ok"], false, "{failed}");
     let reason = failed["error"].as_str().expect("an error text");
+    assert!(reason.contains("scripted guidance failure"), "{failed}");
     assert_ne!(reason, ROLE_TOO_LOW, "the editor was refused for her role");
     assert_ne!(reason, CLAUDE_GONE, "the editor was refused for Claude");
     assert_eq!(
@@ -833,12 +842,17 @@ fn bo_starts_a_kickoff(server: &RunningServer) -> String {
     let started = chat_result(&mut bo, "bo-kickoff");
     assert_eq!(started["ok"], true, "bo's chat did not start: {started}");
     let bridge = server.ctx.services().bridge().expect("the chat bridge");
-    bridge.chat_session_id().expect("bo's chat session")
+    let sessions = bridge.sessions();
+    assert_eq!(sessions.len(), 1, "bo's chat session");
+    sessions[0].0.clone()
 }
 
 fn holds_snapshot_of(frames: &[Value], session: &str) -> bool {
     frames.iter().any(|frame| {
-        frame["type"] == "chat" && frame["frame"] == "snapshot" && frame["session"]["id"] == session
+        frame["type"] == "chat"
+            && frame["frame"] == "session_snapshot"
+            && frame["session_id"] == session
+            && frame["snapshot"]["session"]["id"] == session
     })
 }
 
@@ -864,7 +878,7 @@ fn open_sockets(server: &RunningServer) -> (Vec<Socket>, Vec<Vec<Value>>) {
 /// An item delta of the running chat, then a frame every person receives to end each read.
 /// The hub sends the delta as `chat::publish::delta` does for an item: to the recipients the
 /// running chat's scope names.
-fn publish_item_then_barrier(server: &RunningServer) {
+fn publish_item_then_barrier(server: &RunningServer, session: &str) {
     let item = Item::Text {
         id: "item-1".into(),
         markdown: KICKOFF_LINE.into(),
@@ -874,7 +888,10 @@ fn publish_item_then_barrier(server: &RunningServer) {
         item,
     };
     let hub = server.ctx.hub();
-    hub.broadcast(&PlanMessage::Chat(Box::new(ChatFrame::Delta(delta))));
+    hub.broadcast(&PlanMessage::Chat(Box::new(ChatFrame::Session {
+        session_id: session.into(),
+        delta,
+    })));
     hub.broadcast(&PlanMessage::TraceChanged {
         feature: "beta".into(),
     });
@@ -905,7 +922,7 @@ fn kickoff_chat_reaches_starter_only() {
         let held = mentions(&opened[index], &session);
         assert!(!held, "{who}'s opening frames hold the chat");
     }
-    publish_item_then_barrier(&server);
+    publish_item_then_barrier(&server, &session);
     for (socket, who) in sockets.iter_mut().zip(PEOPLE) {
         let what = format!("the barrier frame for {who}");
         let ends = |frame: &Value| is_frame(frame, "trace_changed", "feature", "beta");

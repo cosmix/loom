@@ -127,20 +127,18 @@ pub(crate) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) {
     let catalogue = Arc::clone(ctx.services().catalogue());
     let requests = owner::listen(bridge);
     owner::spawn(ctx, bridge, &catalogue, requests);
-    replay_to_new_tabs(ctx, bridge, &catalogue);
+    replay_to_new_tabs(ctx, &catalogue);
 }
 
-fn replay_to_new_tabs(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, catalogue: &Arc<Catalogue>) {
-    let (bridge, catalogue) = (Arc::downgrade(bridge), Arc::downgrade(catalogue));
+fn replay_to_new_tabs(ctx: &Arc<PlanContext>, catalogue: &Arc<Catalogue>) {
+    let (weak, catalogue) = (Arc::downgrade(ctx), Arc::downgrade(catalogue));
     ctx.hub().on_open(Box::new(move |_conn| {
-        let (Some(bridge), Some(catalogue)) = (bridge.upgrade(), catalogue.upgrade()) else {
+        let (Some(ctx), Some(catalogue)) = (weak.upgrade(), catalogue.upgrade()) else {
             return Vec::new();
         };
-        let id = bridge.chat_session_id();
-        let latest = id.and_then(|id| Some((catalogue.table(&id)?, id)));
-        latest
-            .map(|(table, id)| frame(&id, &table))
+        super::chat::running_ids(&ctx)
             .into_iter()
+            .filter_map(|id| catalogue.table(&id).map(|table| frame(&id, &table)))
             .collect()
     }));
 }

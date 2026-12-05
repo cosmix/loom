@@ -8,15 +8,25 @@ use crate::tokens::PlannerGroup;
 /// subagent transcript counts, a teammate's too (the table lists teammates); an agent's type
 /// comes from its meta file. Takes the bridge's lock only through the two calls below.
 pub(super) fn chat_groups(bridge: &Bridge) -> Vec<PlannerGroup> {
-    let Some(id) = bridge.chat_session_id() else {
-        return Vec::new();
-    };
-    let Some(transcripts) = bridge.transcripts(&id) else {
-        return Vec::new();
-    };
-    let Some(main) = transcripts.main else {
-        return Vec::new();
-    };
+    bridge
+        .chat_session_id()
+        .and_then(|id| group(bridge, id))
+        .into_iter()
+        .collect()
+}
+
+pub(super) fn session_groups(bridge: &Bridge) -> Vec<PlannerGroup> {
+    bridge
+        .sessions()
+        .into_iter()
+        .filter(|(_, kind, _)| *kind != crate::plan_session::kind::SessionKind::Summary)
+        .filter_map(|(id, _, _)| group(bridge, id))
+        .collect()
+}
+
+fn group(bridge: &Bridge, id: String) -> Option<PlannerGroup> {
+    let transcripts = bridge.transcripts(&id)?;
+    let main = transcripts.main?;
     let subagents = transcripts
         .subagents
         .into_iter()
@@ -28,9 +38,9 @@ pub(super) fn chat_groups(bridge: &Bridge) -> Vec<PlannerGroup> {
             (agent, path, meta.agent_type)
         })
         .collect();
-    vec![PlannerGroup {
+    Some(PlannerGroup {
         id,
         main,
         subagents,
-    }]
+    })
 }

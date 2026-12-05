@@ -58,7 +58,9 @@ fn view(task: &BackgroundTask, flow: Option<&AgentFlow>) -> BackgroundTaskView {
 /// Publish the chat's background frames and run the planner token pass behind them.
 pub(super) fn install(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>) {
     let board = Arc::clone(ctx.services().board());
-    follow_bridge(ctx, bridge, &board);
+    if !ctx.is_hosted() {
+        follow_bridge(ctx, bridge, &board);
+    }
     replay_to_new_tabs(ctx, &board);
     spawn_tokens(ctx, bridge, &board);
 }
@@ -90,11 +92,25 @@ fn follow_bridge(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, board: &Arc<Board
     }));
 }
 
+pub(super) fn hosted_event(ctx: &PlanContext, event: &BridgeEvent) {
+    let board = ctx.services().board();
+    let emit = |message: &PlanMessage| ctx.hub().broadcast(message);
+    match event {
+        BridgeEvent::Background { id, tasks } if super::session_access(ctx, Some(id)).is_some() => {
+            board.session_tasks(id, tasks.clone(), &emit);
+        }
+        BridgeEvent::Ended { id, .. } => board.ended(id, &emit),
+        _ => {}
+    }
+}
+
 fn replay_to_new_tabs(ctx: &Arc<PlanContext>, board: &Arc<Board>) {
     let board = Arc::downgrade(board);
     ctx.hub().on_open(Box::new(move |_conn| {
-        let last = board.upgrade().and_then(|board| board.replay());
-        last.into_iter().collect()
+        board
+            .upgrade()
+            .map(|board| board.snapshots())
+            .unwrap_or_default()
     }));
 }
 
@@ -109,7 +125,9 @@ fn spawn_tokens(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, board: &Arc<Board>
         Arc::downgrade(ctx),
         Arc::downgrade(board),
     );
+    let hosted = ctx.is_hosted();
     let groups = Box::new(move || match bridge_weak.upgrade() {
+        Some(bridge) if hosted => groups::session_groups(&bridge),
         Some(bridge) => groups::chat_groups(&bridge),
         None => Vec::new(),
     });

@@ -71,6 +71,7 @@ fn an_observer_cannot_grant_list_or_revoke() {
     });
     let commands = [
         ChatCommand::AllowSessionFetches {
+            chat: None,
             client_id: client(),
             request_id: fetch.clone(),
         },
@@ -102,6 +103,7 @@ fn refuse_fetch_commands_on(f: &Fixture, holder: &Tab, request_id: &str) {
     };
     assert_eq!(f.command(holder, host)["ok"], false);
     let session = ChatCommand::AllowSessionFetches {
+        chat: None,
         client_id: client(),
         request_id: request_id.to_owned(),
     };
