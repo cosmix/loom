@@ -43,11 +43,12 @@
 | [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 302 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
-| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 185 |
+| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 187 |
 | [planner-live-collaboration](architecture/planner-live-collaboration.md) | Hosted live co-editing, disk merge, writer, versions, presence | 97 |
-| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 155 |
+| [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 193 |
+| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 160 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
-| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 368 |
+| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 372 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 182 |
 | [planning-trace](architecture/planning-trace.md) |  | 145 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
@@ -169,6 +170,7 @@
 | [planner-polish](mistakes/planner-polish.md) | Polish | 165 |
 | [planner-redesign](mistakes/planner-redesign.md) |  | 101 |
 | [planner-review-fixes](mistakes/planner-review-fixes.md) |  | 149 |
+| [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Two-mode streams, plan moves, fix lanes, lost timeouts, lazy-boundary tests | 93 |
 | [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 225 |
 | [planning-sandbox-delivery](mistakes/planning-sandbox-delivery.md) |  | 98 |
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
@@ -228,6 +230,7 @@
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 139 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 221 |
 | [planner-live-collaboration-followups](concerns/planner-live-collaboration-followups.md) | Open items of hosted live co-editing, versions and presence | 69 |
+| [planner-rooms-and-reviews-followups](concerns/planner-rooms-and-reviews-followups.md) | Rooms, reviews, inbox: unrun checks and open review suggestions | 114 |
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 216 |
 | [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 169 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 234 |

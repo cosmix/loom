@@ -66,7 +66,7 @@ Edges are plain lines in the documents, so a reader without `loom plan` follows 
 
 ## Settle Commits
 
-Settling writes the line at once and commits it afterwards, off the request path. Loom writes the line once; the commit either holds what was written or the reader is told to settle again.
+Settling writes the line at once and commits it afterwards, off the request path. Loom writes the line once; the commit either holds what was written or the reader is told to settle again. A hosted Mark settled goes through `trace/settle_hosted.rs` (live edit, version, review snapshot) before the same queue, with the signed-in person as commit author ([the hosted sequence](planner-rooms-and-reviews.md#settle-and-commit)).
 
 ### Request and queue
 
