@@ -5,6 +5,10 @@ mod marker;
 mod stdout;
 
 #[cfg(test)]
+mod help_exempt_contract_tests;
+#[cfg(test)]
+mod help_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::hooks::guard::context::Context;
