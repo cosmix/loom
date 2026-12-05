@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import docFixture from "@/plan/api/fixtures/files-doc.json";
 import { docViewSchema } from "@/plan/api/schema-files";
-import { docRel } from "@/plan/files/address";
+import { docRel, toAddress } from "@/plan/files/address";
 import { planSocketAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
@@ -59,12 +59,8 @@ it("anchors UTF-16 passages through later edits and dismisses them", () => {
     screen.getByRole("link", { name: "Compare" }).getAttribute("href")!,
     location.href,
   );
-  expect(comparison.pathname).toBe("/history/compare");
-  expect(Object.fromEntries(comparison.searchParams)).toEqual({
-    feature: doc.feature,
-    path,
-    from: "turn:turn 1",
-  });
+  expect(comparison.pathname).toBe(toAddress(doc.path));
+  expect(Object.fromEntries(comparison.searchParams)).toEqual({ diff: "turn", turn: "turn 1" });
   act(() => handle.ytext.insert(0, "New line\n"));
   const range = resolveRange(handle.ydoc, writing.ranges()[0].anchor);
   expect(range).toEqual({ start: 19, end: 26 });
@@ -72,6 +68,31 @@ it("anchors UTF-16 passages through later edits and dismisses them", () => {
   expect(onJump).toHaveBeenCalledWith(3);
   fireEvent.click(screen.getByRole("button", { name: /dismiss notice/i }));
   expect(writing.ranges()).toEqual([]);
+});
+
+function compareTarget() {
+  const href = screen.getByRole("link", { name: "Compare" }).getAttribute("href")!;
+  const url = new URL(href, location.href);
+  return { pathname: url.pathname, query: Object.fromEntries(url.searchParams) };
+}
+
+it("labels a repository change and compares against the version before the merge", () => {
+  const { socket } = setup();
+  socket.receive({
+    type: "live_writing",
+    event: "notice",
+    path,
+    notice: { kind: "repository_changed", merged_at_ms: 1_760_000_000_456 },
+    range: { start: 10, end: 17 },
+  });
+  expect(
+    screen.getByText("The repository changed this passage while you were editing"),
+  ).toBeTruthy();
+  expect(screen.queryByText(/while you were offline/)).toBeNull();
+  expect(compareTarget()).toEqual({
+    pathname: toAddress(doc.path),
+    query: { diff: "head", from: "before_merge:1760000000456", to: "current" },
+  });
 });
 
 it("keeps a removed document on the old path and links to the moved file", () => {
@@ -104,7 +125,7 @@ it("expires only the flash after three seconds", () => {
     event: "notice",
     path,
     range,
-    notice: { kind: "others_changed" },
+    notice: { kind: "others_changed", merged_at_ms: 1_760_000_000_123 },
   });
   socket.receive({ type: "live_writing", event: "flash", path, range, ms: 3000 });
   expect(writing.ranges().map((entry) => entry.flash)).toEqual([false, true]);
@@ -121,7 +142,7 @@ it("shows recovery errors before sync and anchors successful overlaps after sync
     persistent: atom(true),
     takeOverlaps: vi
       .fn()
-      .mockReturnValueOnce([{ start: 10, end: 17 }])
+      .mockReturnValueOnce([{ start: 10, end: 17, merged_at_ms: 1_760_000_000_123 }])
       .mockReturnValue([]),
     mayHaveDraft: () => true,
     async recover() {
@@ -152,10 +173,19 @@ it("shows recovery errors before sync and anchors successful overlaps after sync
   const retained = screen.getByRole("textbox", { name: "Retained draft" }) as HTMLTextAreaElement;
   expect(retained.readOnly).toBe(true);
   expect(retained.value).toBe("my retained edit");
-  act(() => store.set(offline.result, { ok: true, value: { overlaps: [{ start: 10, end: 17 }] } }));
+  act(() =>
+    store.set(offline.result, {
+      ok: true,
+      value: { overlaps: [{ start: 10, end: 17, merged_at_ms: 1_760_000_000_123 }] },
+    }),
+  );
   expect(writing.ranges()).toEqual([]);
   act(() => writing.synced());
   expect(screen.getByText("Others changed this passage while you were offline")).toBeTruthy();
+  expect(compareTarget()).toEqual({
+    pathname: toAddress(doc.path),
+    query: { diff: "head", from: "before_merge:1760000000123", to: "current" },
+  });
   expect(writing.ranges()).toHaveLength(1);
   writing.synced();
   expect(writing.ranges()).toHaveLength(1);

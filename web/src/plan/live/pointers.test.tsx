@@ -40,8 +40,10 @@ const ENTRY = {
   colour: { index: 4 },
   location: { kind: "document", path: PATH, editing: false },
   away: false,
+  role: "editor",
   slot: 2,
   sharing: true,
+  claude: false,
 } as const;
 
 function ReadingView({ live }: { live: boolean }) {

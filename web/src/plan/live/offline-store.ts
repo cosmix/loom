@@ -1,10 +1,10 @@
 import { atom } from "jotai/vanilla";
-import { digest } from "lib0/hash/sha256";
 import * as Y from "yjs";
 
 import { newId } from "@/plan/id";
+import { normalizedHash } from "@/plan/normalized-hash";
 import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
-import { store as appStore, type Store } from "@/state/store";
+import type { Store } from "@/state/store";
 
 import { openDatabase, transact } from "./offline-db";
 import type { LiveDocHandle } from "./provider";
@@ -19,17 +19,6 @@ export type OfflineDraft = {
 };
 
 type DraftPointers = { active?: string; kept: string[] };
-
-function normalizedHash(text: string): string {
-  // Match planning::sections::normalized_hash, including the final newline state.
-  const normalized = text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line) => line.replace(/[ \t]+$/g, ""))
-    .join("\n");
-  const bytes = digest(new TextEncoder().encode(normalized));
-  return "sha256:" + Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 // sessionStorage survives reload but can be copied by a tab with an opener.
 // Keep a browser lock for the page lifetime wherever Web Locks is available.
@@ -241,14 +230,6 @@ export function hostedDrafts(store: Store): OfflineStore | undefined {
     stores.set(store, scopes);
   }
   return drafts;
-}
-
-export async function save(path: string, edit: Edit): Promise<void> {
-  await hostedDrafts(appStore)?.save(path, edit);
-}
-
-export async function take(path: string): Promise<OfflineDraft | undefined> {
-  return hostedDrafts(appStore)?.take(path);
 }
 
 type Checkpoint = { clock: number; revision: number; text: string };

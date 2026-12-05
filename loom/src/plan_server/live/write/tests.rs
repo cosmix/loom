@@ -204,3 +204,53 @@ fn test_tick_retries_due_write_after_merge_panics() {
         "typed\n# Draft\noutside\n"
     );
 }
+
+#[test]
+fn test_tick_rebuilds_large_idle_document_under_new_incarnation() {
+    let relative = "product/rebuild/notes.md";
+    let path = Path::new(relative);
+    let (dir, docs) = fixture(relative);
+    let peer = Peer {
+        conn: ConnId(2),
+        person: PersonId("author".into()),
+    };
+    let first = docs.open(&peer, relative).expect("open");
+    let writer = Writer::for_tests(docs.clone(), Arc::new(Instant::now));
+    docs.set_writer(writer.clone());
+    docs.apply_as(path, Author::Repository, "typed\n# Draft\n")
+        .unwrap();
+    writer.set_rebuild_limits(0, Duration::ZERO);
+    writer.tick();
+    let reopened = docs.open(&peer, relative).expect("reopen");
+    assert_ne!(reopened.incarnation, first.incarnation);
+    assert_eq!(docs.text(path).as_deref(), Some("typed\n# Draft\n"));
+    assert_eq!(
+        fs::read_to_string(dir.path().join("doc").join(path)).unwrap(),
+        "typed\n# Draft\n"
+    );
+    docs.clear_writer();
+}
+
+#[test]
+fn test_failed_write_reason_names_no_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let relative = "product/denied/notes.md";
+    let path = Path::new(relative);
+    let (dir, docs) = fixture(relative);
+    docs.set_writer(Writer::for_tests(docs.clone(), Arc::new(Instant::now)));
+    docs.apply_as(path, Author::Repository, "typed\n").unwrap();
+    let parent = dir.path().join("doc/product/denied");
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).unwrap();
+    let outcome = docs.write_now(path, WriteReason::CtrlS);
+    fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).unwrap();
+    docs.clear_writer();
+    let Ok(WriteOutcome::Failed { reason }) = outcome else {
+        panic!("expected a failed write, got {outcome:?}");
+    };
+    assert!(
+        !reason.contains('/'),
+        "client reason names a path: {reason}"
+    );
+    let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied).to_string();
+    assert_eq!(reason, denied);
+}

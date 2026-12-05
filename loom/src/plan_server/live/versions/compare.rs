@@ -22,9 +22,16 @@ impl Versions {
         Ok(self.latest(path)?.as_ref() != Some(id))
     }
 
+    /// The start and end versions `turn` made of `path`; `None` while the turn runs or when it
+    /// never touched the document.
+    pub fn turn_versions(&self, turn: &str, path: &Path) -> Result<Option<(VersionId, VersionId)>> {
+        let ids = store::turn_ids(&self.records, turn, path)?;
+        Ok(ids.and_then(|(start, end)| Some((start, end?))))
+    }
+
+    #[cfg(test)]
     pub fn turn_range(&self, turn: &str, path: &Path) -> Option<(VersionId, VersionId)> {
-        let (start, end) = store::turn_ids(&self.records, turn, path).ok()??;
-        Some((start, end?))
+        self.turn_versions(turn, path).expect("turn range query")
     }
 
     pub fn delete_feature(&self, feature: &str) -> Result<()> {

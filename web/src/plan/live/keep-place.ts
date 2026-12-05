@@ -54,8 +54,13 @@ export function keepPlace(
   const scope = view ?? { root: scroller };
   let anchor: { position: Y.RelativePosition; pixels: number } | undefined;
   let sawTextChange = false;
+  // Reading geometry forces a layout, so remote keystrokes inside one frame share one read.
+  let frame: number | undefined;
   const capture = () => {
-    if (anchor) return;
+    if (anchor || frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+    });
     const { top, bottom } = scroller.getBoundingClientRect();
     const block = visibleBlock(scroller, top, bottom);
     if (!block || !scope.root.contains(block)) return;
@@ -90,6 +95,7 @@ export function keepPlace(
   ydoc.on("afterTransaction", after);
   const dispose = () => {
     observer?.disconnect();
+    if (frame !== undefined) cancelAnimationFrame(frame);
     ydoc.off("beforeTransaction", capture);
     ytext.unobserve(mark);
     ydoc.off("afterTransaction", after);

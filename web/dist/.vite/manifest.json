@@ -20,7 +20,7 @@
       "_chunk-BG4553SI.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist.js",
+      "_dist2.js",
       "_flow.js"
     ]
   },
@@ -85,7 +85,7 @@
     "imports": [
       "_chunk-BG4553SI.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist.js",
+      "_dist2.js",
       "_flow.js"
     ]
   },
@@ -258,6 +258,17 @@
     "file": "assets/cm-view.js",
     "name": "cm-view"
   },
+  "_commands.js": {
+    "file": "assets/commands.js",
+    "name": "commands",
+    "imports": [
+      "_react.js",
+      "_store.js",
+      "_quota-meters.js",
+      "_zod.js",
+      "_provider.js"
+    ]
+  },
   "_coverage-marks.js": {
     "file": "assets/coverage-marks.js",
     "name": "coverage-marks",
@@ -265,8 +276,13 @@
       "_use-media-query.js",
       "_heading-parts.js",
       "_coverage-model.js",
+      "_settled-changes.js",
       "_react.js"
     ]
+  },
+  "_coverage-model.css": {
+    "file": "assets/coverage-model.css",
+    "src": "_coverage-model.css"
   },
   "_coverage-model.js": {
     "file": "assets/coverage-model.js",
@@ -274,8 +290,29 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
+      "_store.js",
       "_use-media-query.js",
-      "_heading-parts.js"
+      "_router.js",
+      "_quota-meters.js",
+      "_zod.js",
+      "_provider.js",
+      "_heading-parts.js",
+      "_markdown.js",
+      "_cursor-awareness.js"
+    ],
+    "dynamicImports": [
+      "src/plan/editor/codemirror.ts",
+      "node_modules/mermaid/dist/mermaid.core.mjs"
+    ],
+    "css": [
+      "assets/coverage-model.css"
+    ]
+  },
+  "_cursor-awareness.js": {
+    "file": "assets/cursor-awareness.js",
+    "name": "cursor-awareness",
+    "imports": [
+      "_provider.js"
     ]
   },
   "_cytoscape.esm.js": {
@@ -286,22 +323,16 @@
     "file": "assets/dist.js",
     "name": "dist",
     "imports": [
-      "_rolldown-runtime.js"
+      "_rolldown-runtime.js",
+      "_react.js",
+      "_use-media-query.js"
     ]
   },
-  "_feature-mark.css": {
-    "file": "assets/feature-mark.css",
-    "src": "_feature-mark.css"
-  },
-  "_feature-mark.js": {
-    "file": "assets/feature-mark.js",
-    "name": "feature-mark",
+  "_dist2.js": {
+    "file": "assets/dist2.js",
+    "name": "dist",
     "imports": [
-      "_react.js",
-      "_heading-parts.js"
-    ],
-    "css": [
-      "assets/feature-mark.css"
+      "_rolldown-runtime.js"
     ]
   },
   "_findings-cards.css": {
@@ -315,6 +346,7 @@
       "_rolldown-runtime.js",
       "_use-media-query.js",
       "_react.js",
+      "_provider.js",
       "_heading-parts.js"
     ],
     "css": [
@@ -343,9 +375,11 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
+      "_store.js",
       "_use-media-query.js",
       "_router.js",
-      "_zod.js"
+      "_zod.js",
+      "_provider.js"
     ],
     "css": [
       "assets/heading-parts.css"
@@ -404,16 +438,33 @@
       "node_modules/@mermaid-js/parser/dist/chunks/mermaid-parser.core/cynefin-EF2NZ3EQ.mjs"
     ]
   },
+  "_page-offer.css": {
+    "file": "assets/page-offer.css",
+    "src": "_page-offer.css"
+  },
   "_page-offer.js": {
     "file": "assets/page-offer.js",
     "name": "page-offer",
     "imports": [
       "_react.js",
+      "_store.js",
       "_use-media-query.js",
-      "_quota-meters.js",
-      "_zod.js",
-      "_heading-parts.js",
-      "_feature-mark.js"
+      "_provider.js",
+      "_heading-parts.js"
+    ],
+    "css": [
+      "assets/page-offer.css"
+    ]
+  },
+  "_provider.js": {
+    "file": "assets/provider.js",
+    "name": "provider",
+    "imports": [
+      "_rolldown-runtime.js",
+      "_store.js",
+      "_react.js",
+      "_router.js",
+      "_zod.js"
     ]
   },
   "_quota-meters.css": {
@@ -426,9 +477,11 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
+      "_store.js",
       "_use-media-query.js",
+      "_triangle-exclamation-point.js",
       "_router.js",
-      "_zod.js",
+      "_dist.js",
       "_flow.js"
     ],
     "css": [
@@ -488,29 +541,20 @@
       "_react.js"
     ]
   },
-  "_sentence-text.css": {
-    "file": "assets/sentence-text.css",
-    "src": "_sentence-text.css"
-  },
-  "_sentence-text.js": {
-    "file": "assets/sentence-text.js",
-    "name": "sentence-text",
+  "_settled-changes.js": {
+    "file": "assets/settled-changes.js",
+    "name": "settled-changes",
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
+      "_store.js",
       "_use-media-query.js",
-      "_quota-meters.js",
       "_router.js",
-      "_zod.js",
+      "_quota-meters.js",
+      "_provider.js",
       "_heading-parts.js",
-      "_markdown.js"
-    ],
-    "dynamicImports": [
-      "src/plan/editor/codemirror.ts",
-      "node_modules/mermaid/dist/mermaid.core.mjs"
-    ],
-    "css": [
-      "assets/sentence-text.css"
+      "_coverage-model.js",
+      "_state.js"
     ]
   },
   "_state.js": {
@@ -519,16 +563,17 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_use-media-query.js",
-      "_zod.js",
-      "_heading-parts.js"
+      "_store.js",
+      "_provider.js"
     ]
   },
   "_store.js": {
     "file": "assets/store.js",
     "name": "store",
     "imports": [
-      "_use-media-query.js"
+      "_rolldown-runtime.js",
+      "_react.js",
+      "_zod.js"
     ]
   },
   "_trace-gate.css": {
@@ -540,12 +585,21 @@
     "name": "trace-gate",
     "imports": [
       "_react.js",
-      "_use-media-query.js",
+      "_store.js",
+      "_provider.js",
       "_heading-parts.js",
       "_state.js"
     ],
     "css": [
       "assets/trace-gate.css"
+    ]
+  },
+  "_triangle-exclamation-point.js": {
+    "file": "assets/triangle-exclamation-point.js",
+    "name": "triangle-exclamation-point",
+    "imports": [
+      "_store.js",
+      "_use-media-query.js"
     ]
   },
   "_use-media-query.js": {
@@ -554,7 +608,7 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_zod.js"
+      "_store.js"
     ]
   },
   "_zod.js": {
@@ -569,14 +623,15 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_use-media-query.js",
+      "_store.js",
       "_router.js",
       "_quota-meters.js",
+      "_use-media-query.js",
+      "_triangle-exclamation-point.js",
       "_zod.js",
       "_help-shortcuts.js",
       "_rotate-ccw.js",
-      "_flow.js",
-      "_store.js"
+      "_flow.js"
     ],
     "dynamicImports": [
       "node_modules/@xterm/xterm/lib/xterm.mjs",
@@ -1291,7 +1346,7 @@
       "_chunk-BG4553SI.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist.js",
+      "_dist2.js",
       "_flow.js"
     ]
   },
@@ -1501,7 +1556,7 @@
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
       "_flow.js",
-      "_dist.js"
+      "_dist2.js"
     ]
   },
   "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-INFHLROL.mjs": {
@@ -1738,18 +1793,22 @@
     "isEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_use-media-query.js",
+      "_store.js",
       "_react.js",
       "_router.js",
       "_quota-meters.js",
+      "_provider.js",
+      "_use-media-query.js",
       "_zod.js",
-      "_heading-parts.js",
-      "_state.js",
       "_coverage-model.js",
-      "_sentence-text.js",
+      "_heading-parts.js",
       "_page-offer.js",
-      "_feature-mark.js",
+      "_commands.js",
+      "_triangle-exclamation-point.js",
+      "_state.js",
+      "_settled-changes.js",
       "_markdown.js",
+      "_dist.js",
       "_flow.js"
     ],
     "dynamicImports": [
@@ -1792,7 +1851,9 @@
     "isDynamicEntry": true,
     "imports": [
       "_cm-lang.js",
-      "_cm-view.js"
+      "_cm-view.js",
+      "_provider.js",
+      "_cursor-awareness.js"
     ]
   },
   "src/plan/editor/edit-mode.tsx": {
@@ -1802,14 +1863,14 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_use-media-query.js",
+      "_store.js",
+      "_provider.js",
       "_react.js",
       "_router.js",
-      "_sentence-text.js",
+      "_coverage-model.js",
       "_heading-parts.js",
       "plan.html",
-      "_feature-mark.js",
-      "_store.js",
+      "_use-media-query.js",
       "_quota-meters.js"
     ]
   },
@@ -1820,18 +1881,19 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_use-media-query.js",
+      "_store.js",
       "_help-shortcuts.js",
       "_react.js",
       "_quota-meters.js",
+      "_use-media-query.js",
       "_heading-parts.js",
       "plan.html",
+      "_provider.js",
       "_router.js",
-      "_state.js",
-      "_page-offer.js",
+      "_commands.js",
       "_findings-cards.js",
       "_coverage-marks.js",
-      "_coverage-model.js"
+      "_settled-changes.js"
     ],
     "css": [
       "assets/help-dialog.css",
@@ -1845,11 +1907,14 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_use-media-query.js",
+      "_store.js",
       "_react.js",
       "_heading-parts.js",
+      "_use-media-query.js",
       "_quota-meters.js",
-      "plan.html"
+      "_provider.js",
+      "plan.html",
+      "_triangle-exclamation-point.js"
     ]
   },
   "src/plan/trace/coverage-page.tsx": {
@@ -1861,11 +1926,12 @@
       "_rolldown-runtime.js",
       "_react.js",
       "_router.js",
-      "_heading-parts.js",
+      "_provider.js",
       "_coverage-marks.js",
       "_coverage-model.js",
       "_use-media-query.js",
-      "_sentence-text.js",
+      "_settled-changes.js",
+      "_heading-parts.js",
       "plan.html",
       "_trace-gate.js"
     ],
@@ -1880,14 +1946,17 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_use-media-query.js",
+      "_store.js",
       "_react.js",
       "_router.js",
-      "_heading-parts.js",
+      "_provider.js",
       "plan.html",
       "_page-offer.js",
+      "_heading-parts.js",
       "_findings-cards.js",
+      "_use-media-query.js",
       "_quota-meters.js",
+      "_commands.js",
       "_rotate-ccw.js",
       "_state.js",
       "_trace-gate.js"

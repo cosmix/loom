@@ -5,7 +5,7 @@ import { livePresenceMessageSchema, presenceCommandSchema } from "./schema-live-
 describe("live presence wire schemas", () => {
   it("test_parse_presence_command_fixtures", () => {
     for (const command of presence.commands) {
-      const frame = { type: "live_presence", ...command };
+      const frame = command;
       expect(presenceCommandSchema.parse(frame)).toEqual(frame);
       expect(presenceCommandSchema.safeParse({ ...frame, extra: true }).success).toBe(false);
     }
@@ -13,9 +13,19 @@ describe("live presence wire schemas", () => {
 
   it("test_parse_presence_message_fixtures", () => {
     for (const message of presence.messages) {
-      const frame = { type: "live_presence", ...message };
+      const frame = message;
       expect(livePresenceMessageSchema.parse(frame)).toEqual(frame);
       expect(livePresenceMessageSchema.safeParse({ ...frame, extra: true }).success).toBe(false);
+    }
+  });
+
+  it("test_reject_presence_entry_missing_required_fields", () => {
+    const frame = presence.messages[0]!;
+    const entry = (frame as { entries: Record<string, unknown>[] }).entries[0]!;
+    for (const field of ["name", "role", "slot", "sharing", "claude"]) {
+      const { [field]: _removed, ...rest } = entry;
+      const entries = [rest];
+      expect(livePresenceMessageSchema.safeParse({ ...frame, entries }).success).toBe(false);
     }
   });
 

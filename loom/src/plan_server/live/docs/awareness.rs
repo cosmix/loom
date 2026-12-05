@@ -107,6 +107,16 @@ impl LiveDocs {
     }
 }
 
+// A sticky index deserializes its IDs through yrs's 53-bit ClientID.
+fn narrow_numbers(value: &Value) -> bool {
+    match value {
+        Value::Number(n) => n.as_u64().is_none_or(|n| n < 1 << 53),
+        Value::Array(items) => items.iter().all(narrow_numbers),
+        Value::Object(fields) => fields.values().all(narrow_numbers),
+        _ => true,
+    }
+}
+
 fn sanitize(raw: &str, user: Value) -> Option<Arc<str>> {
     if raw.len() > 2048 {
         return None;
@@ -117,6 +127,9 @@ fn sanitize(raw: &str, user: Value) -> Option<Arc<str>> {
     }
     let mut state = json!({ "user": user });
     if let Some(cursor) = input.as_object()?.get("cursor").filter(|c| !c.is_null()) {
+        if !narrow_numbers(cursor) {
+            return None;
+        }
         let cursor: Selection = serde_json::from_value(cursor.clone()).ok()?;
         state["cursor"] = serde_json::to_value(cursor).ok()?;
     }
@@ -131,7 +144,15 @@ fn announcement(bytes: &[u8], sub: &mut Subscriber) -> Option<(u64, AwarenessUpd
     if count == 0 || count > bytes.len() / 3 {
         return None;
     }
-    let first = reader.read_var::<u64>().ok()?;
+    // Refuse every wide client ID before yrs decodes the entries.
+    let mut first = None;
+    for _ in 0..count {
+        let id = sync_update::client_id(&mut reader).ok()?.get();
+        first.get_or_insert(id);
+        reader.read_var::<u32>().ok()?;
+        reader.read_string().ok()?;
+    }
+    let first = first?;
     let mut update = AwarenessUpdate::decode_v1(bytes).ok()?;
     let id = *sub.client.get_or_insert(first);
     Some((id, update.clients.remove(&ClientID::new(id))?))

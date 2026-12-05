@@ -11,7 +11,7 @@ import { close, hostedClient, OPEN, PATH, serverDoc } from "./provider-test-clie
 it("returns this tab's stored draft before opening a reloaded replica", async () => {
   const previous = hostedClient();
   await hostedDrafts(previous.store)!.save(PATH, { base: "base", mine: "offline" });
-  const fetch = vi.fn().mockResolvedValue(Response.json({ overlaps: [] }));
+  const fetch = vi.fn().mockResolvedValue(Response.json({ overlaps: [], merged_at_ms: 1 }));
   vi.stubGlobal("fetch", fetch);
   const client = hostedClient();
   client.acquire();
@@ -35,7 +35,7 @@ it("opens after a failed return and retries the kept draft on reconnect", async 
     .mockResolvedValueOnce(
       Response.json({ error: "locked", message: "File locked" }, { status: 409 }),
     )
-    .mockResolvedValueOnce(Response.json({ overlaps: [] }));
+    .mockResolvedValueOnce(Response.json({ overlaps: [], merged_at_ms: 1 }));
   vi.stubGlobal("fetch", fetch);
   const replaced = vi.fn<(next: LiveDocHandle) => void>();
   handle.onReplaced(replaced);
@@ -76,7 +76,7 @@ it("returns unacknowledged edits when a retired channel refuses an update", asyn
   client.inbound(1, (encoder) => sync.writeSyncStep2(encoder, server));
   await old.synced;
   old.ytext.insert(4, " typed");
-  const fetch = vi.fn().mockResolvedValue(Response.json({ overlaps: [] }));
+  const fetch = vi.fn().mockResolvedValue(Response.json({ overlaps: [], merged_at_ms: 1 }));
   vi.stubGlobal("fetch", fetch);
   client.receive({ type: "live", event: "edit_refused", channel: 1, reason: "invalid" });
 
@@ -160,7 +160,7 @@ it("reopens on a 403 after reload and later returns both draft ids", async () =>
     .fn()
     .mockResolvedValueOnce(denied())
     .mockResolvedValueOnce(denied())
-    .mockImplementation(() => Promise.resolve(Response.json({ overlaps: [] })));
+    .mockImplementation(() => Promise.resolve(Response.json({ overlaps: [], merged_at_ms: 1 })));
   vi.stubGlobal("fetch", fetch);
   const firstReload = hostedClient();
   const doc = firstReload.acquire();
@@ -198,7 +198,7 @@ it.each(["first", "rebuilt"])("test_anchor_retry_overlaps_after_sync_%s", async 
   const fetch = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ error: "locked", message: "Locked" }, { status: 409 }))
-    .mockResolvedValueOnce(Response.json({ overlaps: [range] }));
+    .mockResolvedValueOnce(Response.json({ overlaps: [range], merged_at_ms: 1 }));
   vi.stubGlobal("fetch", fetch);
   const old = client.acquire();
   await vi.waitFor(() => expect(client.sent).toEqual([OPEN]));

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import * as Y from "yjs";
 import { decodeFrame, encodeFrame, FrameKind } from "../../src/plan/live/frames.ts";
 import {
   AnchorKind,
@@ -20,7 +21,7 @@ const DRAIN_MS = 3000;
 const DISK_MS = 10_000;
 
 function options(args) {
-  const parsed = { people: 20, editors: 10, seconds: 60 };
+  const parsed = { people: 20, editors: 10, seconds: 120 };
   const seen = new Set();
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index];
@@ -199,6 +200,17 @@ async function drain(traffic, signal) {
   }
 }
 
+/**
+ * The largest encoded document state a protocol client holds, in bytes. It is the client
+ * replica's encoding (Y.encodeStateAsUpdate), which tracks but need not equal the server's.
+ */
+function largestState(participants) {
+  return Math.max(
+    0,
+    ...participants.map(({ doc }) => (doc ? Y.encodeStateAsUpdate(doc.ydoc).byteLength : 0)),
+  );
+}
+
 async function verifyText(h, participants, signal) {
   const text = participants[0].doc.ytext.toString();
   const file = join(h.repo, "doc", DOC);
@@ -211,7 +223,7 @@ async function verifyText(h, participants, signal) {
   }
 }
 
-async function exercise(h, participants, traffic, seconds, signal) {
+async function exercise(h, participants, traffic, { seconds, details }, signal) {
   for (const participant of participants) joinPresence(participant, traffic.pointers);
   await Promise.all(participants.map((participant) => openDoc(participant, traffic.edits)));
   const present = () =>
@@ -224,14 +236,19 @@ async function exercise(h, participants, traffic, seconds, signal) {
   }
   const start = performance.now();
   const end = start + seconds * 1000;
-  await Promise.all(
-    participants.map((participant, index) => {
-      const phase = (index * POINTER_MS) / participants.length;
-      return drive(participant, traffic, { start, end, phase }, signal);
-    }),
-  );
-  await drain(traffic, signal);
-  await verifyText(h, participants, signal);
+  try {
+    await Promise.all(
+      participants.map((participant, index) => {
+        const phase = (index * POINTER_MS) / participants.length;
+        return drive(participant, traffic, { start, end, phase }, signal);
+      }),
+    );
+    await drain(traffic, signal);
+    await verifyText(h, participants, signal);
+  } finally {
+    // Every edit appends, so the state only grows and the last sample is the largest.
+    details.largest_encoded_state_bytes = largestState(participants);
+  }
 }
 
 async function connectParticipants(h, participants) {
@@ -278,7 +295,10 @@ export async function runLoad({ h, args, signal, measurements, details }) {
         throw new Error(`${id}: ${error.message}`, { cause: error });
       }),
     );
-    await Promise.race([exercise(h, participants, traffic, seconds, active), ...failures]);
+    await Promise.race([
+      exercise(h, participants, traffic, { seconds, details }, active),
+      ...failures,
+    ]);
   } finally {
     done.abort();
     for (const { client } of participants) client?.close();

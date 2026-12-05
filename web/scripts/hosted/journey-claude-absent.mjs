@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { shooter, until, visit } from "../plan-journeys-kit.mjs";
+import { shooter, visit } from "../plan-journeys-kit.mjs";
+import { writeStatus } from "./live-kit.mjs";
 
 export const options = { identity: "headers", claude: "none", config: { superowners: "ada" } };
 
@@ -18,13 +19,14 @@ async function editAndSave(page, file, original, shot) {
   await page.keyboard.insertText(before.replace(original, SAVED_SENTENCE));
   await shot(page, "vision-edited");
 
+  // Hosted editing has no Save button: the status line reports when the file holds the edit.
+  await writeStatus(page, "Saved").waitFor();
+  assert.ok(
+    readFileSync(file, "utf8").includes(SAVED_SENTENCE),
+    "Bo's edit reached the fixture file once the status read Saved",
+  );
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await editor.waitFor({ state: "detached" });
-  await until(
-    "Bo's edit to reach the fixture file",
-    () => readFileSync(file, "utf8").includes(SAVED_SENTENCE),
-    5_000,
-  );
   await page.getByRole("main").getByText(SAVED_SENTENCE, { exact: true }).waitFor();
   await shot(page, "vision-saved");
   await page.reload();

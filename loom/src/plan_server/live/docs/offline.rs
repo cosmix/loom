@@ -6,6 +6,7 @@ use yrs::Text;
 use super::*;
 use crate::plan_server::live::frame::Kind;
 use crate::plan_server::live::text::merge3::{merge3, Merge3};
+use crate::plan_server::wire::live_writing::unix_ms_now;
 
 struct OfflineEdit {
     merged: Merge3,
@@ -20,13 +21,15 @@ enum Output {
 }
 
 impl LiveDocs {
+    /// Returns the merge and the Unix milliseconds taken right after `BeforeMerge` was emitted,
+    /// so the version before this merge is the newest `before_merge` one made at or before it.
     pub fn merge_offline(
         &self,
         path: &Path,
         author: Author,
         base_text: &str,
         mine: &str,
-    ) -> Result<Merge3> {
+    ) -> Result<(Merge3, u64)> {
         let rel = disk_io::checked_path(&self.root, path)?;
         ensure!(
             doc::is_markdown(&rel) && (self.discovered)(&rel),
@@ -48,6 +51,7 @@ impl LiveDocs {
             self.offline_closed(path, author, &base, &mine)
         })?;
         self.events.emit(edit.before);
+        let merged_at_ms = unix_ms_now();
         if let Output::Open(recipients, payload) = &edit.output {
             self.outbound.fanout(recipients, Kind::Sync, payload);
         }
@@ -56,7 +60,7 @@ impl LiveDocs {
             Output::Open(..) => self.edited(path),
             Output::Closed(event) => self.events.emit(event),
         }
-        Ok(edit.merged)
+        Ok((edit.merged, merged_at_ms))
     }
 
     fn offline_open(

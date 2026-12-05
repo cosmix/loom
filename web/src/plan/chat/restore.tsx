@@ -15,6 +15,7 @@ import { requestEdit } from "@/plan/editor/request-edit";
 import { docRel } from "@/plan/files/address";
 import { fetchTurnDiff } from "@/plan/files/api";
 import { docChangedAtom } from "@/plan/files/atoms";
+import { normalizedHash } from "@/plan/normalized-hash";
 import { postRestore, type RestoreResponse } from "@/plan/review/api";
 import { authorBlockReasonAtom, connectionEpochAtom, isHolderAtom } from "@/plan/state/atoms";
 import { BusyText } from "@/plan/ui/busy-text";
@@ -105,17 +106,6 @@ function useModifiedFiles(props: Props, available: boolean) {
   return (texts ? shared : fetched).filter((file) => changes[file.path] !== null);
 }
 
-/** Matches planning::sections::normalized_hash, including the final newline state. */
-async function endHash(text: string): Promise<string> {
-  const normalized = text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line) => line.replace(/[ \t]+$/g, ""))
-    .join("\n");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized));
-  return `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-}
-
 async function pinnedAfter(sessionId: string, turn: Turn, file: ModifiedFile): Promise<string> {
   if (file.after !== undefined) return file.after;
   const diff = await fetchTurnDiff(`${sessionId}/${turn.id}`, docRel(file.path));
@@ -132,7 +122,7 @@ function useMerge(props: Props, files: ModifiedFile[], setError: (error: string)
     const pinned = files.find((candidate) => candidate.path === file.path);
     if (!pinned) return;
     const after = await pinnedAfter(props.sessionId, props.turn, pinned);
-    const openedHash = await endHash(after);
+    const openedHash = normalizedHash(after);
     void navigate(
       requestEdit(store, { path: docRel(file.path), text: file.turn_start_text, openedHash }),
     );

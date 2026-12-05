@@ -27,6 +27,17 @@ import { usePresenceSender } from "./presence-sender";
 const TYPE = "live_presence";
 const PATH = "product/alpha/section_04.md";
 const overview = { kind: "page", label: "Product overview" } as const;
+const entry = (away: boolean) => ({
+  person: "ada",
+  name: "Ada",
+  role: "editor" as const,
+  slot: 1,
+  sharing: false,
+  claude: false,
+  colour: { index: 4 },
+  location: overview,
+  away,
+});
 
 function Page() {
   const { pathname } = useLocation();
@@ -114,7 +125,7 @@ it("test_sender_tracks_location_editing_chat_and_departure", async () => {
       type: TYPE,
       event: "presence_list",
       feature: "alpha",
-      entries: [{ person: "ada", colour: { index: 4 }, location: overview, away: false }],
+      entries: [entry(false)],
     }),
   );
   expect(store.get(presentPeopleAtom)).toEqual(new Set(["ada"]));
@@ -138,7 +149,7 @@ it("test_sender_throttles_input_until_away_and_reports_visibility", () => {
       type: TYPE,
       event: "presence_list",
       feature: "alpha",
-      entries: [{ person: "ada", colour: { index: 4 }, location: overview, away: true }],
+      entries: [entry(true)],
     }),
   );
   fireEvent.keyDown(window, { key: "c" });

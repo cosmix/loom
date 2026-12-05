@@ -1,19 +1,17 @@
 use std::borrow::Cow;
-use std::fmt::Write;
 
 use super::*;
 
+/// Every byte outside `[a-z0-9_-]` becomes `=xx`, so the component is plain ASCII: names
+/// that differ only by case or Unicode normalisation never share a loose ref file on a
+/// case- or normalisation-insensitive filesystem.
 fn encode_plan(slug: &str) -> String {
-    let mut name = String::new();
-    for ch in slug.chars() {
-        if !ch.is_ascii()
-            || ch.is_ascii_lowercase()
-            || ch.is_ascii_digit()
-            || matches!(ch, '_' | '-')
-        {
-            name.push(ch);
+    let mut name = String::with_capacity(slug.len());
+    for byte in slug.bytes() {
+        if byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-') {
+            name.push(char::from(byte));
         } else {
-            write!(&mut name, "={:02x}", ch as u8).unwrap();
+            name.push_str(&format!("={byte:02x}"));
         }
     }
     name
@@ -71,7 +69,7 @@ pub(in super::super) fn keep_scope_tip(root: &Path, scope: &Scope) -> Result<()>
         return Ok(());
     };
     let name = format!("{REF_ROOT}keep/{}", id.0);
-    if let Err(error) = read(root, &["update-ref", "--no-deref", &name, &id.0, ZERO]) {
+    if let Err(error) = read(root, &["update-ref", "--no-deref", &name, &id.0, ABSENT]) {
         if tip(root, &name)?.as_ref() != Some(&id) {
             return Err(error);
         }

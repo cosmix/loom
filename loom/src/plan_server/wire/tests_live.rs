@@ -4,6 +4,14 @@ use super::live::LiveCommand;
 use super::message::PlanMessage;
 
 #[test]
+fn test_live_opened_fixture_matches_both_wire_copies() {
+    assert_eq!(
+        include_str!("fixtures/live-opened.json"),
+        include_str!("../../../../web/src/plan/api/fixtures/live-opened.json")
+    );
+}
+
+#[test]
 fn test_round_trip_live_server_events() {
     for expected in [
         serde_json::from_str(include_str!("fixtures/live-opened.json")).unwrap(),

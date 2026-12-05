@@ -65,6 +65,27 @@ function reader(source: string) {
   return { scroller, root, handle: { ydoc, ytext }, edit, dispose };
 }
 
+it("test_keep_place_reads_the_scroller_layout_once_per_frame", async () => {
+  vi.useFakeTimers();
+  const { scroller, handle, edit, dispose } = reader("Intro\n\nRead here");
+  const stop = keepPlace(scroller, handle);
+  try {
+    // No block is in view, so no anchor is kept and only the frame gate limits the reads.
+    const read = vi.spyOn(scroller, "getBoundingClientRect");
+    edit(0, "a");
+    edit(0, "b");
+    edit(0, "c");
+    expect(read).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(100);
+    read.mockClear();
+    edit(0, "d");
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    dispose();
+  }
+});
+
 it("test_keep_place_after_batched_insertions_above_viewport", async () => {
   const { scroller, root, handle, edit, dispose } = reader("😀 intro\n\nRead here");
   const stop = keepPlace(scroller, handle);

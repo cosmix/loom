@@ -7,8 +7,14 @@ use crate::plan_server::live::Live;
 use crate::plan_server::records;
 use crate::plan_server::shutdown::{ShutdownHook, ShutdownStep};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::SystemTime;
+
+/// How long the worker waits for a request before it checks its stop flag.
+const STOP_POLL: Duration = Duration::from_millis(100);
+/// The longest a feature deletion waits for its versions to be deleted.
+const DELETION_WAIT: Duration = Duration::from_secs(30);
 
 pub(super) type Request = Box<dyn FnOnce(&Versions) -> Result<()> + Send>;
 type Sender = mpsc::Sender<Request>;
@@ -41,18 +47,20 @@ pub(crate) fn spawn_version_triggers(ctx: &Arc<PlanContext>, live: &Live) {
     let versions = Arc::new(versions);
     let (tx, rx) = mpsc::channel();
     enqueue(&tx, Versions::reindex_refs);
+    let stop = Arc::new(AtomicBool::new(false));
     let worker = Arc::downgrade(&versions);
-    if let Err(error) = std::thread::Builder::new()
+    let stopping = stop.clone();
+    match std::thread::Builder::new()
         .name("loom-plan-versions".into())
-        .spawn(move || {
-            for request in rx {
-                let Some(v) = worker.upgrade() else { break };
-                run(&v, request);
-            }
-        })
+        .spawn(move || work(&worker, &rx, &stopping))
     {
-        tracing::error!("could not start live version worker: {error}");
-        return;
+        // Stopped after every other worker, the live writer's last loop included, so the
+        // versions those workers emit while stopping are made before the process exits.
+        Ok(handle) => ctx.own_last_worker("loom-plan-versions", handle, stop),
+        Err(error) => {
+            tracing::error!("could not start live version worker: {error}");
+            return;
+        }
     }
     if live.versions.set(versions.clone()).is_err() {
         return;
@@ -70,13 +78,34 @@ pub(crate) fn spawn_version_triggers(ctx: &Arc<PlanContext>, live: &Live) {
                 let _ = done.send(());
                 Ok(())
             });
-            if wait.recv().is_err() {
+            if wait.recv_timeout(DELETION_WAIT).is_err() {
                 tracing::warn!("live feature version cleanup did not complete");
             }
         }),
     );
     ctx.shutdown()
         .register_step(ShutdownStep::FinishTurns, drain_hook(tx));
+}
+
+/// Run requests until `stop` is set, then every request already queued.
+fn work(versions: &Weak<Versions>, rx: &mpsc::Receiver<Request>, stop: &AtomicBool) {
+    loop {
+        match rx.recv_timeout(STOP_POLL) {
+            Ok(request) => {
+                let Some(v) = versions.upgrade() else { return };
+                run(&v, request);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => (),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+        }
+        if stop.load(Ordering::Acquire) {
+            for request in rx.try_iter() {
+                let Some(v) = versions.upgrade() else { return };
+                run(&v, request);
+            }
+            return;
+        }
+    }
 }
 
 fn drain_hook(tx: Sender) -> ShutdownHook {
@@ -105,9 +134,12 @@ fn edit(cause: EditCause) -> VersionKind {
     VersionKind::Edit { cause }
 }
 
+/// The writer's two-second pause write is a checkpoint inside the burst: a burst ends when
+/// the version pause passes with no edit (`publish::burst_group`), at last close, or at
+/// shutdown.
 fn write_kind(reason: &WriteReason) -> VersionKind {
     edit(match reason {
-        WriteReason::Pause | WriteReason::Shutdown => EditCause::Pause,
+        WriteReason::Shutdown => EditCause::Pause,
         WriteReason::LastClose => EditCause::LastClose,
         _ => EditCause::Interval,
     })
@@ -167,7 +199,9 @@ impl Versions {
     fn capture(&self, event: &LiveEvent, tx: &Sender) {
         use LiveEvent::*;
         let at = SystemTime::now();
-        let docs = self.docs.as_ref().expect("version trigger has documents");
+        let Some(docs) = self.docs.as_ref() else {
+            return tracing::warn!("live version trigger has no documents");
+        };
         let (path, content, kind) = match event {
             Written {
                 path,
@@ -223,7 +257,9 @@ impl Versions {
         at: SystemTime,
     ) {
         use LiveEvent::*;
-        let docs = self.docs.as_ref().expect("version trigger has documents");
+        let Some(docs) = self.docs.as_ref() else {
+            return tracing::warn!("live version trigger has no documents");
+        };
         // LastClose may already have retired the entry, but its Written runs
         // were captured by the open document's writer.
         let mode = if matches!(event, Written { .. }) {

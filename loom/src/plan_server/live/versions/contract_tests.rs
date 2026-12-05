@@ -454,7 +454,7 @@ const MOMENTS_NEWEST_FIRST: [fn(&VersionKind) -> bool; 7] = [
         matches!(
             k,
             VersionKind::Edit {
-                cause: EditCause::Pause
+                cause: EditCause::Interval
             }
         )
     },
@@ -578,10 +578,10 @@ fn every_write_is_recoverable() {
         matches!(
             rows[0].kind,
             VersionKind::Edit {
-                cause: EditCause::Pause
+                cause: EditCause::Interval
             }
         ),
-        "the newest of the burst is the Pause version: {:?}",
+        "the writer's pause write is a checkpoint in the burst: {:?}",
         rows[0].kind
     );
     for row in &rows {

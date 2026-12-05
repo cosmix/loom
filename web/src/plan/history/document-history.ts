@@ -34,8 +34,15 @@ function hasScope(doc: DocView, tree: FileTree | null): boolean {
 type Snapshot = { path: string; text: string };
 type Saved = Snapshot & { version: string };
 
+// Each read is a full comparison on the server (text read, diff, contributors), so a reader
+// makes at most one per document in this window however fast the text changes. A text that
+// goes unread has no saved version, and the "changed just now" link falls back to the two texts
+// seen while open. Revisit when the server offers a light route for the newest version.
+const READ_GAP_MS = 10_000;
+
 function useReadVersion(doc: DocView | null, previous: Snapshot | null, enabled: boolean) {
   const [saved, setSaved] = useState<Saved[]>([]);
+  const lastRead = useRef<{ path: string; at: number }>({ path: "", at: 0 });
   const path = doc?.path;
   const text = doc?.text;
   useEffect(() => {
@@ -45,6 +52,9 @@ function useReadVersion(doc: DocView | null, previous: Snapshot | null, enabled:
     const visible = text.replace(/\r\n?/g, "\n");
     let timer: ReturnType<typeof setTimeout>;
     async function read(retries: number) {
+      // Nobody is reading a hidden tab, and its next visible text starts a new read.
+      if (document.visibilityState === "hidden") return;
+      lastRead.current = { path: snapshot.path, at: Date.now() };
       const result = await fetchComparison(snapshot.path, {}, controller.signal);
       if (controller.signal.aborted || !result.ok) return;
       const { from, before, after } = result.value;
@@ -59,7 +69,9 @@ function useReadVersion(doc: DocView | null, previous: Snapshot | null, enabled:
         timer = setTimeout(() => void read(retries - 1), 800);
       }
     }
-    void read(2);
+    const last = lastRead.current;
+    const wait = last.path === path ? Math.max(0, last.at + READ_GAP_MS - Date.now()) : 0;
+    timer = setTimeout(() => void read(2), wait);
     return () => {
       controller.abort();
       clearTimeout(timer);

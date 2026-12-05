@@ -15,7 +15,7 @@ use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::records::Records;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
-use crate::plan_server::wire::live_writing::NoticeRange;
+use crate::plan_server::wire::live_writing::{unix_ms_now, NoticeRange};
 use crate::planning::sections::normalized_hash;
 
 pub(in crate::plan_server) fn routes() -> Vec<RouteSpec> {
@@ -46,6 +46,10 @@ struct Draft {
 #[derive(Serialize)]
 struct Returned {
     overlaps: Vec<NoticeRange>,
+    /// Unix milliseconds taken right after the merge emitted `BeforeMerge`; the version before
+    /// the merge is `/api/history/compare?from=before_merge:<merged_at_ms>`. Without a merge
+    /// (an unchanged draft) it is when the draft returned and `overlaps` is empty.
+    merged_at_ms: u64,
 }
 
 fn return_draft(req: &ApiRequest<'_>) -> Result<Returned, ApiResponse> {
@@ -64,14 +68,25 @@ fn return_draft(req: &ApiRequest<'_>) -> Result<Returned, ApiResponse> {
     let draft: Draft = req.json()?;
     // A reload can return an already acknowledged draft after the document stops being editable.
     if draft.text == draft.base_text {
-        return Ok(Returned { overlaps: vec![] });
+        return Ok(Returned {
+            overlaps: vec![],
+            merged_at_ms: unix_ms_now(),
+        });
     }
     let rel = doc::checked_path(Some(&draft.path))?;
     let db =
         Records::of(req.ctx).ok_or_else(|| internal(anyhow::anyhow!("missing records store")))?;
     live.drafts.with(&draft.draft_id, || {
         match receipts::lookup(&db, &draft.draft_id, &person.id).map_err(internal)? {
-            Receipt::Applied(overlaps) => return Ok(Returned { overlaps }),
+            Receipt::Applied {
+                overlaps,
+                merged_at_ms,
+            } => {
+                return Ok(Returned {
+                    overlaps,
+                    merged_at_ms,
+                })
+            }
             Receipt::AnotherPerson => {
                 return Err(conflict("This draft belongs to another person."))
             }
@@ -116,7 +131,7 @@ fn apply(
 ) -> Result<Returned, ApiResponse> {
     let id = &draft.draft_id;
     receipts::reserve(db, id, person, &draft.path).map_err(internal)?;
-    let merged = docs
+    let (merged, merged_at_ms) = docs
         .merge_offline(
             Path::new(&draft.path),
             Author::Person(person.clone()),
@@ -130,8 +145,11 @@ fn apply(
             conflict(&error.to_string())
         })?;
     let overlaps = notice_ranges(merged);
-    receipts::record(db, id, &overlaps).map_err(internal)?;
-    Ok(Returned { overlaps })
+    receipts::record(db, id, &overlaps, merged_at_ms).map_err(internal)?;
+    Ok(Returned {
+        overlaps,
+        merged_at_ms,
+    })
 }
 
 // The browser anchors these ranges directly in a UTF-16 Y.Text after the next sync.
@@ -192,13 +210,7 @@ mod tests {
         let current = "# Locked plan\n";
         fs::write(&file, current).unwrap();
         let ctx = return_context(root);
-        let person = Arc::new(Person {
-            id: PersonId("ada".into()),
-            display_name: "Ada".into(),
-            email: None,
-            avatar: None,
-            groups: vec![],
-        });
+        let person = ada();
         let head = parse_head(b"POST /api/live/return HTTP/1.1\r\nHost: localhost\r\n\r\n")
             .unwrap()
             .unwrap();
@@ -221,9 +233,11 @@ mod tests {
         assert!(!doc::editable(&ctx.project(), &rel));
         let response = (routes()[0].handler)(&req);
         assert_eq!(response.status, 200, "{response:?}");
+        let answer = serde_json::from_slice::<Value>(&response.body).unwrap();
+        assert!(answer["merged_at_ms"].is_u64(), "{answer}");
         assert_eq!(
-            serde_json::from_slice::<Value>(&response.body).unwrap(),
-            json!({ "overlaps": [] })
+            answer,
+            json!({ "overlaps": [], "merged_at_ms": answer["merged_at_ms"] })
         );
         assert_eq!(fs::read_to_string(&file).unwrap(), current);
         let db = Records::of(&ctx).unwrap();
@@ -231,6 +245,16 @@ mod tests {
             receipts::lookup(&db, "acknowledged", &person.id).unwrap(),
             Receipt::New
         ));
+    }
+
+    fn ada() -> Arc<Person> {
+        Arc::new(Person {
+            id: PersonId("ada".into()),
+            display_name: "Ada".into(),
+            email: None,
+            avatar: None,
+            groups: vec![],
+        })
     }
 
     fn return_context(root: &Path) -> Arc<PlanContext> {
@@ -278,12 +302,16 @@ mod tests {
             "base_hash": normalized_hash("😀 base\n"), "text": "😀 mine\n",
         })
         .to_string();
+        let started = unix_ms_now();
         let (first, retry) = simultaneous(&server, &draft);
+        let finished = unix_ms_now();
         assert_eq!(status(&first), 200, "{first}");
         assert_eq!(status(&retry), 200, "{retry}");
         assert_eq!(body(&first), body(&retry));
         let answer: Value = serde_json::from_str(body(&first)).expect("return JSON");
         assert_eq!(answer["overlaps"], json!([{ "start": 3, "end": 13 }]));
+        let merged_at = answer["merged_at_ms"].as_u64().expect("merge time");
+        assert!((started..=finished).contains(&merged_at), "{answer}");
         assert_eq!(
             fs::read_to_string(&file).expect("merged file"),
             "😀 theirsmine\r\n"

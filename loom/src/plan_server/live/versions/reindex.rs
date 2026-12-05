@@ -2,7 +2,7 @@ use super::git::{VersionMeta, REF_ROOT};
 use super::*;
 use crate::git::runner::run_git_checked_bytes;
 use crate::plan_server::live::text::diff::hunks;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 impl Versions {
     pub fn reindex_refs(&self) -> Result<()> {
@@ -26,25 +26,27 @@ impl Versions {
         Ok(())
     }
 
+    /// Publication moves the ref before it inserts the row, so only commits at the tip of
+    /// a chain can lack rows: the walk stops at the first indexed commit.
     fn reindex_scope(&self, scope: &Scope) -> Result<()> {
         let mut commits = Vec::new();
-        let mut newer_indexed = HashSet::new();
-        git::walk_versions(&self.root, scope, |id, meta| {
-            let row = store::by_id(&self.records, id)?;
-            let update_last = !newer_indexed.contains(&meta.path);
-            if row.is_some() {
-                newer_indexed.insert(meta.path.clone());
-            }
-            commits.push((id.clone(), meta, row, update_last));
-            Ok(())
-        })?;
-        let mut previous = HashMap::new();
-        for (id, meta, existing, update_last) in commits.into_iter().rev() {
+        git::walk_versions_until(
+            &self.root,
+            scope,
+            |id| Ok(store::by_id(&self.records, id)?.is_some()),
+            |id, meta| {
+                commits.push((id.clone(), meta));
+                Ok(())
+            },
+        )?;
+        let mut previous: HashMap<PathBuf, VersionRow> = HashMap::new();
+        for (id, meta) in commits.into_iter().rev() {
             let path = meta.path.clone();
-            let row = match existing {
-                Some(row) => row,
-                None => self.recover_row(scope, id, meta, previous.get(&path), update_last)?,
+            let before = match previous.remove(&path) {
+                Some(row) => Some(row),
+                None => store::by_path(&self.records, &path, 0, 1)?.pop(),
             };
+            let row = self.recover_row(scope, id, meta, before.as_ref())?;
             previous.insert(path, row);
         }
         Ok(())
@@ -56,7 +58,6 @@ impl Versions {
         id: VersionId,
         meta: VersionMeta,
         previous: Option<&VersionRow>,
-        update_last: bool,
     ) -> Result<VersionRow> {
         let text = self.recovery_text(&id, &meta)?;
         let old = match previous {
@@ -86,7 +87,7 @@ impl Versions {
             removed,
             commit: None,
         };
-        self.insert_recovered(scope, &row, &runs, &text, previous, update_last)?;
+        self.insert_recovered(scope, &row, &runs, &text, previous)?;
         Ok(row)
     }
 
@@ -110,7 +111,6 @@ impl Versions {
         runs: &[AuthorSpan],
         text: &str,
         previous: Option<&VersionRow>,
-        update_last: bool,
     ) -> Result<()> {
         let start;
         let endpoint = match &row.kind {
@@ -130,7 +130,7 @@ impl Versions {
             runs,
             &disk_io::revision(text),
             endpoint,
-            update_last,
+            true,
         )
     }
 

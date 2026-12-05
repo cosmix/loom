@@ -4,7 +4,11 @@ import { parseArgs } from "node:util";
 import * as Y from "yjs";
 
 const { values } = parseArgs({ options: { out: { type: "string" } } });
-const outDir = resolve(values.out ?? "loom/src/plan_server/live/merge/fixtures");
+if (!values.out) {
+  console.error("Usage: bun web/scripts/yjs-interop-fixtures.mjs --out <dir>");
+  process.exit(2);
+}
+const outDir = resolve(values.out);
 
 function emojiInsert() {
   const doc = new Y.Doc();

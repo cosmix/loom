@@ -66,6 +66,10 @@ fn decode_sync(bytes: &[u8]) -> Option<SyncMessage> {
         if count > (payload.len() - vector.next) / 2 {
             return None;
         }
+        for _ in 0..count {
+            sync_update::client_id(&mut vector).ok()?;
+            vector.read_var::<u32>().ok()?;
+        }
     }
     if reader.has_content() {
         return None;

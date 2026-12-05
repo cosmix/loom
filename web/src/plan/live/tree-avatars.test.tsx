@@ -20,6 +20,10 @@ function setup(hosted: boolean) {
   const entries = ["Ada", "Bo", "Cy", "Dee", "Eve", "Fay"].map((name, i): LivePresenceEntry => ({
     person: name.toLowerCase(),
     name,
+    role: "editor",
+    slot: i + 1,
+    sharing: false,
+    claude: false,
     colour: { index: i + 1 },
     away: name === "Bo",
     location: {

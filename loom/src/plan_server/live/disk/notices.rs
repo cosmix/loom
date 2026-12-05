@@ -4,7 +4,9 @@ use std::path::Path;
 use super::super::author::Author;
 use super::super::docs::{LiveDocs, Merged};
 use super::super::text::diff;
-use crate::plan_server::wire::live_writing::{NoticeKind, NoticeRange, WritingMessage};
+use crate::plan_server::wire::live_writing::{
+    unix_ms_now, NoticeKind, NoticeRange, WritingMessage,
+};
 
 // Both collisions and diff hunks arrive in document order. Walk each byte once.
 fn ranges(text: &str) -> impl FnMut(Range<usize>) -> NoticeRange + '_ {
@@ -23,6 +25,8 @@ pub(super) fn changed(docs: &LiveDocs, path: &Path, merged: Merged, author: &Aut
     subscribers.dedup_by_key(|(id, _)| id.0);
     let path = path.to_string_lossy();
     let mut range = ranges(&merged.after);
+    // `changed` runs after `merge_from_disk` emitted `BeforeMerge`, so this is after that emit.
+    let merged_at_ms = unix_ms_now();
     for (bytes, people) in merged.collisions {
         let to: Vec<_> = subscribers
             .iter()
@@ -31,7 +35,7 @@ pub(super) fn changed(docs: &LiveDocs, path: &Path, merged: Merged, author: &Aut
             .collect();
         let notice = match author {
             Author::Claude { turn, .. } => NoticeKind::ClaudeChanged { turn: turn.clone() },
-            _ => NoticeKind::OthersChanged,
+            _ => NoticeKind::RepositoryChanged { merged_at_ms },
         };
         docs.send_writing(
             &to,
@@ -77,3 +81,7 @@ pub(super) fn removed(docs: &LiveDocs, path: &Path, destination: Option<&Path>) 
         );
     }
 }
+
+#[cfg(test)]
+#[path = "notices_tests.rs"]
+mod tests;
