@@ -24,6 +24,8 @@ mod v2_contract_cwd_tests;
 mod v2_contract_lint_tests;
 mod v2_lint_environment_tests;
 mod v2_lint_tests;
+#[cfg(test)]
+mod v2_oversized_stage_contract_tests;
 mod v2_provision_install_tests;
 mod v2_tests;
 mod validation_suite_tests;

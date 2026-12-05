@@ -21,6 +21,7 @@ mod js_provision;
 mod knowledge_check;
 pub(crate) mod loom_subcommands;
 mod network_probe;
+mod oversized_stage;
 mod regex_patterns;
 mod registry_domains;
 mod repo_hooks;
@@ -72,6 +73,7 @@ pub(crate) fn run(ctx: &LintContext<'_>, notes: &mut Vec<String>) -> Vec<LintFin
     knowledge_check::check(ctx, &mut out);
     contracts::check(ctx, &mut out);
     bookends::check(ctx, &mut out);
+    oversized_stage::check(ctx, &mut out);
     notes.extend(rust_filters::check(ctx, &mut out));
     registry_domains::check(ctx, &mut out);
     repo_hooks::check(ctx, &mut out);
