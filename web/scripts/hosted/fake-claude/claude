@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+fixture_dir=$(dirname "$0")
+# The planner pins Claude's environment, so restore the harness's script here.
+if [ "${LOOM_FAKE_CLAUDE_SCRIPT+x}" != x ] && [ -f "$fixture_dir/script.json" ]; then
+  LOOM_FAKE_CLAUDE_SCRIPT=$(cat "$fixture_dir/script.json")
+  LOOM_FAKE_CLAUDE_TURNS="$fixture_dir/turns"
+  export LOOM_FAKE_CLAUDE_SCRIPT LOOM_FAKE_CLAUDE_TURNS
+fi
+exec node "$fixture_dir/claude.mjs" "$@"

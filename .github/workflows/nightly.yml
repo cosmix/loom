@@ -265,8 +265,8 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
-      - name: Install tmux
-        run: sudo apt-get update && sudo apt-get install -y tmux
+      - name: Install tmux and planner sandbox prerequisites
+        run: sudo apt-get update && sudo apt-get install -y tmux bubblewrap socat
 
       - name: Install web dependencies
         working-directory: web
@@ -299,6 +299,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node web/scripts/live-restart.mjs loom/target/debug/loom "$RUNNER_TEMP/live-restart"
 
+      - name: Measure room message delivery
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bun web/scripts/live-load/room-run.mjs loom/target/debug/loom "$RUNNER_TEMP/room-run" --people 20 --seconds 120
+
       - name: Upload live quality reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -308,6 +312,7 @@ jobs:
             ${{ runner.temp }}/live-load/report.json
             ${{ runner.temp }}/live-history/report.json
             ${{ runner.temp }}/live-restart/report.json
+            ${{ runner.temp }}/room-run/results.json
 
   # The Linux jobs never see Darwin's sockets, sandbox, BSD userland or path
   # layout (/var/folders temp dirs that resolve under /private), and most
