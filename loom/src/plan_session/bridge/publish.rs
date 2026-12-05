@@ -4,10 +4,12 @@ use chrono::Utc;
 
 use super::commands::{Out, Step};
 use super::session::{stamp, Queued, Session};
-use super::BridgeEvent;
+use super::{guard, Bridge, BridgeEvent, SessionListener};
 use crate::plan_session::model::{
     ChatDelta, EndedChat, QueuedMessage, SessionState, SessionView, Turn,
 };
+use crate::plan_session::{kind::SessionKind, model::ChatSnapshot};
+use std::sync::Arc;
 
 /// A queued message's first line in the queue list.
 const FIRST_LINE_CHARS: usize = 120;
@@ -58,8 +60,7 @@ impl Session {
             let view = self.view();
             if self.shown.view.as_ref() != Some(&view) {
                 let session = view.clone();
-                step.out
-                    .push(Out::Delta(Box::new(ChatDelta::Session { session })));
+                step.delta(&self.id, ChatDelta::Session { session });
                 self.shown.view = Some(view);
             }
         }
@@ -81,15 +82,14 @@ impl Session {
                     changed_files.clone_from(changed);
                 }
             }
-            step.out.push(Out::Delta(Box::new(delta)));
+            step.delta(&self.id, delta);
         }
     }
 
     pub(super) fn publish_queue(&self, step: &mut Step) {
         if step.chat {
             let queue = self.queue_view(true);
-            step.out
-                .push(Out::Delta(Box::new(ChatDelta::Queue { queue })));
+            step.delta(&self.id, ChatDelta::Queue { queue });
         }
     }
 
@@ -124,4 +124,32 @@ impl Session {
 fn first_line(text: &str) -> String {
     let line = text.lines().next().unwrap_or("");
     line.chars().take(FIRST_LINE_CHARS).collect()
+}
+
+impl Step {
+    fn delta(&mut self, id: &str, delta: ChatDelta) {
+        let delta = Box::new(delta);
+        self.out.push(if self.rooms {
+            Out::SessionDelta(id.to_owned(), delta)
+        } else {
+            Out::Delta(delta)
+        });
+    }
+}
+
+impl Bridge {
+    pub fn subscribe_chat_sessions(&self, f: Box<SessionListener>) {
+        guard(&self.session_listeners).push(Arc::from(f));
+    }
+
+    pub fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot> {
+        let inner = self.lock();
+        let session = inner.sessions.get(session)?;
+        (session.kind != SessionKind::Summary).then(|| ChatSnapshot {
+            session: Some(session.view()),
+            turns: session.turns(),
+            queue: session.queue_view(true),
+            previous: None,
+        })
+    }
 }

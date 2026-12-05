@@ -89,7 +89,7 @@ impl Session {
             return;
         };
         if confirm {
-            self.delivered(&done.item_ids, done.closing, step);
+            self.confirm_turn_delivery(&done, step);
         }
         if let Some(slash) = &done.slash {
             let chip = CommandRef {
@@ -130,7 +130,7 @@ impl Session {
         else {
             return;
         };
-        self.delivered(&late.item_ids, late.closing, step);
+        self.delivered(&late, step);
         if self.flow.delivery.delivering.is_none() {
             let compact = late.is_compact();
             let local = late
@@ -159,6 +159,12 @@ impl Session {
             return false;
         };
         if move_clock(local, compact, clock, now) {
+            if step.rooms {
+                self.flow
+                    .delivery
+                    .stopped_prompts
+                    .retain(|key| key != &d.match_text);
+            }
             let item_ids = d.item_ids.clone();
             self.set_delivery(&item_ids, Delivery::Delivered, step);
         }

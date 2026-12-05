@@ -1,8 +1,8 @@
 //! Recovery: what a server finds in the sessions directory when it starts. A record whose
 //! process cannot be verified, or that names another session's socket, is left alone; a dead
-//! or provisional one is cleaned; a live pressure session is torn down at once; any other live
-//! session gets a final write. The final writes run concurrently on the driver. The driver
-//! keeps each live session's record current for a later recovery.
+//! or provisional one is cleaned. Verified live sessions are torn down in rooms mode or for
+//! pressure. Other live sessions get a final write. The driver runs final writes concurrently
+//! and keeps each live session's record current for a later recovery.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -171,12 +171,13 @@ impl Bridge {
             .identity()
             .map(|identity| self.host.identity(identity));
         let pressure = matches!(record.kind, SessionKind::Pressure { .. });
+        let final_write = !pressure && self.lock().rooms.is_none();
         match status {
             Some(IdentityStatus::Unverifiable) => {
                 let why = "process identity cannot be verified".to_owned();
                 left(&record.socket, why)
             }
-            Some(IdentityStatus::VerifiedAlive) if !pressure => self.resume(record, dir),
+            Some(IdentityStatus::VerifiedAlive) if final_write => self.resume(record, dir),
             Some(IdentityStatus::VerifiedAlive) => self.clean(record, &dir, true),
             Some(IdentityStatus::Dead) | None => self.clean(record, &dir, socket_exists),
         }
@@ -253,10 +254,11 @@ impl Bridge {
         session.plan_end(EndMode::FinalWrite, EndCause::Draining, restarted);
         let mut inner = self.lock();
         let chat = inner.chat.is_none() && !matches!(session.kind, SessionKind::Summary);
-        if chat {
+        let rooms = inner.rooms.is_some();
+        if chat && !rooms {
             inner.chat = Some(session.id.clone());
         }
-        let mut step = Step::new(chat);
+        let mut step = Step::new(chat, rooms);
         if !texts.is_empty() {
             let id = session.id.clone();
             step.event(BridgeEvent::InputReturned { id, texts });

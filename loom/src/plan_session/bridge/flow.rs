@@ -2,10 +2,12 @@
 //! closing message), the Enter that submits a paste, and the Escape press. How a paste is
 //! confirmed or times out is `confirm.rs`; an opening pasted but not submitted is `opening.rs`.
 
+use std::sync::{atomic::Ordering, Arc};
 use std::time::{Duration, Instant};
 
 use super::commands::Step;
-use super::session::{Closing, Delivering, Phase, Queued, Session, Slash};
+use super::gate::TurnGate;
+use super::session::{Closing, Delivering, PasteControl, Phase, Queued, Session, Slash};
 use super::{Bridge, EndMode};
 use crate::plan_session::attachments::{parse_unwrapped, Attachment};
 use crate::plan_session::input::{check_delivered, match_key, sanitize};
@@ -23,6 +25,7 @@ pub(super) const ENTER_AFTER_PASTE: Duration = Duration::from_millis(150);
 
 /// A paste the driver claimed.
 struct Paste {
+    control: Arc<PasteControl>,
     closing: bool,
     feature: Option<String>,
     socket: String,
@@ -37,8 +40,10 @@ impl Bridge {
         let due = self.with_session(id, |session, _| session.closing_due());
         // The closing text is read outside the lock: the closure belongs to the server.
         let closing = (due == Some(true)).then(|| (self.config.closing_message)());
-        let taken = self.with_session(id, |session, step| session.take_paste(closing, step));
-        let Some(Some(paste)) = taken else {
+        let taken = self.with_gate(id, |session, step, gate| {
+            session.take_paste(closing, step, gate)
+        });
+        let Some((Some(paste), _)) = taken else {
             return;
         };
         if !paste.closing {
@@ -46,9 +51,25 @@ impl Bridge {
                 pins.before_turn(id, paste.feature.as_deref());
             }
         }
-        let pasted = self.host.deliver(&paste.socket, &paste.target, &paste.text);
+        let pasted = {
+            let _guard = super::guard(&paste.control.in_progress);
+            if paste.control.cancelled.load(Ordering::Acquire) {
+                return;
+            }
+            self.host.deliver(&paste.socket, &paste.target, &paste.text)
+        };
         let pasted = pasted.map_err(|error| format!("{error:#}"));
-        let failed = self.with_session(id, |session, step| session.pasted(pasted, step));
+        let failed = self.with_session(id, |session, step| {
+            // Stop took the delivery while the host was pasting. This driver
+            // records the outcome before reading any hook or transcript record.
+            if paste.control.cancelled.load(Ordering::Acquire) {
+                if pasted.is_ok() {
+                    session.remember_stopped_prompt(match_key(&parse_unwrapped(&paste.text).0));
+                }
+                return None;
+            }
+            session.pasted(pasted, step)
+        });
         if let Some(Some(message)) = failed {
             self.fail_live(id, Input::SpawnFailed, FailureKind::Spawn, message);
         }
@@ -102,7 +123,12 @@ impl Session {
             && self.machine.activity() == Activity::Idle
     }
 
-    fn take_paste(&mut self, closing: Option<String>, step: &mut Step) -> Option<Paste> {
+    fn take_paste(
+        &mut self,
+        closing: Option<String>,
+        step: &mut Step,
+        gate: Option<&mut TurnGate>,
+    ) -> Option<Paste> {
         // The next paste must not reach the pane before the last one's Enter.
         if !matches!(self.phase, Phase::Live) || self.flow.delivery.enter_due.is_some() {
             return None;
@@ -110,7 +136,7 @@ impl Session {
         if self.flow.delivery.delivering.is_none() {
             self.flow.delivery.delivering = match closing.filter(|_| self.closing_due()) {
                 Some(text) => self.closing_delivery(text, step),
-                None => self.next_delivery(step),
+                None => self.next_delivery(step, gate),
             };
         }
         let ending = self.flow.ending.plan.is_some();
@@ -124,8 +150,12 @@ impl Session {
         if delivering.sent_at.is_some() || !ready || (ending && !delivering.closing) {
             return None;
         }
+        if step.rooms && self.flow.turn.id.is_none() {
+            self.flow.turn.pressed = false;
+        }
         delivering.sent_at = Some(Instant::now());
         Some(Paste {
+            control: delivering.control.clone(),
             closing: delivering.closing,
             feature: self.record.feature.clone(),
             socket: self.record.socket.clone(),
@@ -135,11 +165,22 @@ impl Session {
     }
 
     /// The opening first, then the queue head unless the queue waits (px-state-04, -08).
-    fn next_delivery(&mut self, step: &mut Step) -> Option<Delivering> {
-        if self.flow.ending.plan.is_some() || self.state() != SessionState::Idle {
+    fn next_delivery(
+        &mut self,
+        step: &mut Step,
+        gate: Option<&mut TurnGate>,
+    ) -> Option<Delivering> {
+        if self.flow.ending.plan.is_some()
+            || self.state() != SessionState::Idle
+            || (step.rooms && self.flow.turn.slot_required)
+        {
             return None;
         }
-        if let Some(opening) = self.flow.delivery.opening.take() {
+        if self.flow.delivery.opening.is_some() {
+            if !self.claim_slot(gate, step) {
+                return None;
+            }
+            let opening = self.flow.delivery.opening.take()?;
             let mut delivering = self.opening_delivery(opening, step);
             delivering.opening = Some(0);
             return Some(delivering);
@@ -149,10 +190,14 @@ impl Session {
         if skip || waits || self.flow.delivery.queue.is_empty() {
             return None;
         }
+        if !self.claim_slot(gate, step) {
+            return None;
+        }
         let taken = self.next_queued(step);
         self.publish_queue(step);
         let (queued, slash) = taken?;
-        let delivering = self.delivery(queued.text, queued.attachments, None, step);
+        let mut delivering = self.delivery(queued.text, queued.attachments, None, step);
+        delivering.send_id = Some(queued.id);
         Some(delivering.with_slash(slash))
     }
 
@@ -235,6 +280,9 @@ impl Session {
     pub(super) fn delivering(&self, item_ids: Vec<String>, text: String) -> Delivering {
         let match_text = match_key(&parse_unwrapped(&text).0);
         Delivering {
+            control: Default::default(),
+            reached_pane: false,
+            send_id: None,
             item_ids,
             text,
             match_text,
@@ -249,16 +297,12 @@ impl Session {
     /// A failed paste turns the delivery undelivered and pauses the queue; a failed opening
     /// returns the failure the session ends with, since no turn ever ran to close it.
     fn pasted(&mut self, pasted: Result<(), String>, step: &mut Step) -> Option<String> {
+        let delivery = self.flow.delivery.delivering.as_mut()?;
         match pasted {
             Ok(()) => {
+                delivery.reached_pane = true;
                 self.flow.delivery.enter_due = Some(Instant::now() + ENTER_AFTER_PASTE);
-                if self
-                    .flow
-                    .delivery
-                    .delivering
-                    .as_ref()
-                    .is_some_and(Delivering::is_compact)
-                {
+                if delivery.is_compact() {
                     self.machine.apply(Input::CompactDelivered);
                 }
                 None

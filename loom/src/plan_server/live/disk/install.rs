@@ -18,8 +18,8 @@ pub(in crate::plan_server::live) fn install_disk_merger(
     let turns = Arc::new(TurnFiles::default());
     let previous = baseline(ctx);
     let merger = DiskMerger::new(live.docs.clone(), turns.clone(), previous);
+    subscribe_chat(ctx, turns);
     if ctx.is_hosted() {
-        subscribe_chat(ctx, turns);
         spawn(ctx, merger.clone());
     }
     merger
@@ -48,31 +48,42 @@ fn baseline(ctx: &PlanContext) -> Texts {
     previous
 }
 
-fn subscribe_chat(ctx: &PlanContext, turns: Arc<TurnFiles>) {
+pub(crate) fn subscribe_chat(ctx: &PlanContext, turns: Arc<TurnFiles>) {
     let Some(bridge) = ctx.services().bridge() else {
         return;
     };
-    let weak = Arc::downgrade(&bridge);
     let root = ctx.root().to_path_buf();
-    bridge.subscribe_chat(Box::new(move |delta| {
-        let session = || weak.upgrade()?.chat_session_id();
-        match delta {
-            ChatDelta::ItemAdded { turn_id, item } | ChatDelta::ItemReplaced { turn_id, item } => {
-                if let Some(id) = session() {
-                    name_tool(&turns, &format!("{id}/{turn_id}"), item, &root);
-                }
+    let observe = move |session: &str, delta: &ChatDelta| match delta {
+        ChatDelta::ItemAdded { turn_id, item } | ChatDelta::ItemReplaced { turn_id, item } => {
+            name_tool(&turns, &format!("{session}/{turn_id}"), item, &root);
+        }
+        ChatDelta::TurnAdded { turn } => {
+            let key = format!("{session}/{}", turn.id);
+            for item in &turn.items {
+                name_tool(&turns, &key, item, &root);
             }
-            ChatDelta::TurnAdded { turn } => {
-                if let Some(id) = session() {
-                    let key = format!("{id}/{}", turn.id);
-                    for item in &turn.items {
-                        name_tool(&turns, &key, item, &root);
+        }
+        _ => {}
+    };
+    if bridge.turn_slots().cap.is_some() {
+        bridge.subscribe_chat_sessions(Box::new(observe));
+    } else {
+        let current = Mutex::new(bridge.chat_session_id());
+        bridge.subscribe_chat(Box::new(move |delta| {
+            let mut session = current.lock().unwrap_or_else(PoisonError::into_inner);
+            match delta {
+                ChatDelta::Session { session: view } => *session = Some(view.id.clone()),
+                ChatDelta::Cleared => *session = None,
+                _ => {
+                    let id = session.clone();
+                    drop(session);
+                    if let Some(id) = id {
+                        observe(&id, delta);
                     }
                 }
             }
-            _ => {}
-        }
-    }));
+        }));
+    }
 }
 
 fn name_tool(turns: &TurnFiles, turn: &str, item: &Item, root: &Path) {

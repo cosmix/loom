@@ -5,22 +5,19 @@
 //! A command changes the session under the lock and returns; host calls happen on the driver.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::registry::ChildRecord;
 use super::session::{Phase, Queued, Session};
 use super::{Bridge, BridgeConfig, BridgeError, BridgeEvent, EndCause, EndMode, SendOutcome};
 use crate::plan_session::attachments::{parse_unwrapped, Attachment};
 use crate::plan_session::kind::SessionKind;
-use crate::plan_session::model::{ChatDelta, DenyReason, NoticeKind, SessionState};
+use crate::plan_session::model::{ChatDelta, DenyReason, SessionState};
 use crate::plan_session::permission::{write_answer, Answer, Behavior};
 use crate::process::ProcessIdentity;
 
 /// Messages that may wait in the queue.
 const MAX_QUEUED: usize = 20;
-/// How long the queue waits for the idle an Escape causes (px-state-04).
-const QUIET: Duration = Duration::from_secs(5);
-const INTERRUPTED: &str = "the user stopped this turn";
 const HOLDER_GONE: &str = "the chat is closing: its holder is away";
 const STOPPING: &str = "the server is stopping";
 
@@ -28,6 +25,7 @@ const STOPPING: &str = "the server is stopping";
 pub(super) enum Out {
     Event(BridgeEvent),
     Delta(Box<ChatDelta>),
+    SessionDelta(String, Box<ChatDelta>),
 }
 
 /// Work a step leaves for after the lock: answer files and turn pins.
@@ -51,14 +49,16 @@ pub(super) struct Step {
     pub(super) effects: Vec<Effect>,
     /// The session is the chat session: its deltas are published.
     pub(super) chat: bool,
+    pub(super) rooms: bool,
 }
 
 impl Step {
-    pub(super) fn new(chat: bool) -> Self {
+    pub(super) fn new(chat: bool, rooms: bool) -> Self {
         Step {
             out: Vec::new(),
             effects: Vec::new(),
             chat,
+            rooms,
         }
     }
 
@@ -75,18 +75,7 @@ impl Bridge {
         id: &str,
         f: impl FnOnce(&mut Session, &mut Step) -> R,
     ) -> Option<(R, Option<String>)> {
-        let (result, effects) = {
-            let mut inner = self.lock();
-            let chat = inner.chat.as_deref() == Some(id);
-            let session = inner.sessions.get_mut(id)?;
-            let mut step = Step::new(chat);
-            let result = f(session, &mut step);
-            session.settle(&mut step);
-            inner.outbox.append(&mut step.out);
-            (result, step.effects)
-        };
-        let failed = self.run_effects(id, effects);
-        Some((result, failed))
+        self.with_gate(id, |session, step, _| f(session, step))
     }
 
     pub(super) fn with_session<R>(
@@ -103,7 +92,7 @@ impl Bridge {
     }
 
     /// Answer files and turn pins in step order; a turn's end runs `finish_turn` at once.
-    fn run_effects(&self, id: &str, effects: Vec<Effect>) -> Option<String> {
+    pub(super) fn run_effects(&self, id: &str, effects: Vec<Effect>) -> Option<String> {
         let mut failed = None;
         for effect in effects {
             match effect {
@@ -137,19 +126,24 @@ impl Bridge {
 
     /// Remove a queued message; the one being delivered is no longer queued.
     pub fn withdraw(&self, id: &str, queue_id: &str) -> Result<(), BridgeError> {
-        let withdrawn = self.with_session(id, |session, step| {
+        let withdrawn = self.with_gate(id, |session, step, gate| {
             if !session.accepts_input() {
                 return Err(BridgeError::NotRunning);
             }
             let queue = &mut session.flow.delivery.queue;
             let at = queue.iter().position(|queued| queued.id == queue_id);
             let gone = || BridgeError::Refused("the message is no longer queued".to_owned());
-            queue.remove(at.ok_or_else(gone)?);
+            let at = at.ok_or_else(gone)?;
+            queue.remove(at);
+            if let Some(gate) = gate.filter(|_| at == 0 && session.flow.delivery.opening.is_none())
+            {
+                gate.cancel_wait(id);
+            }
             session.publish_queue(step);
             Ok(())
         });
         self.flush();
-        withdrawn.unwrap_or(Err(BridgeError::NoSession))
+        withdrawn.map_or(Err(BridgeError::NoSession), |(result, _)| result)
     }
 
     /// Allow, or deny with the holder's note; a closed card is refused (px-state-R03).
@@ -186,14 +180,6 @@ impl Bridge {
         });
         self.flush();
         super::fetches::io_outcome(answered)
-    }
-
-    /// Stop the running turn: deny what is pending, return the queue and a message not yet
-    /// pasted, press Escape once.
-    pub fn interrupt(&self, id: &str) -> Result<Vec<String>, BridgeError> {
-        let stopped = self.with_session(id, |session, step| session.interrupt(step));
-        self.flush();
-        stopped.unwrap_or(Err(BridgeError::NoSession))
     }
 
     /// Start ending a session; returns the queued texts it will not deliver.
@@ -302,13 +288,26 @@ impl Session {
                 Some(Err(reason)) => return Err(BridgeError::Refused(reason)),
                 slash => slash.and_then(Result::ok),
             };
-            let delivering = self
+            if step.rooms {
+                return self.enqueue(text, attachments, step);
+            }
+            let mut delivering = self
                 .delivery(text, attachments, None, step)
                 .with_slash(slash);
             let item_id = delivering.item_ids.first().cloned().unwrap_or_default();
+            delivering.send_id = Some(item_id.clone());
             self.flow.delivery.delivering = Some(delivering);
             return Ok(SendOutcome::Delivering { item_id });
         }
+        self.enqueue(text, attachments, step)
+    }
+
+    fn enqueue(
+        &mut self,
+        text: String,
+        attachments: Vec<Attachment>,
+        step: &mut Step,
+    ) -> Result<SendOutcome, BridgeError> {
         if self.flow.delivery.queue.len() >= MAX_QUEUED {
             let why = format!("at most {MAX_QUEUED} messages can wait");
             return Err(BridgeError::Refused(why));
@@ -322,36 +321,13 @@ impl Session {
             user_text,
             attachments,
         };
+        // A room worker returns the timed-out head and explicitly hands off its successor.
+        if step.rooms {
+            self.flow.delivery.paused = false;
+        }
         self.flow.delivery.queue.push_back(queued);
         self.publish_queue(step);
         Ok(SendOutcome::Queued { queue_id })
-    }
-
-    /// Only while a turn runs; one Escape per turn (px-state-04). A message accepted at an
-    /// idle and held since (a task notification started a turn first) comes back too: nothing
-    /// is pasted at the idle the interrupt causes.
-    pub(super) fn interrupt(&mut self, step: &mut Step) -> Result<Vec<String>, BridgeError> {
-        let running = matches!(
-            self.state(),
-            SessionState::Working | SessionState::Permission
-        );
-        if !running || !matches!(self.phase, Phase::Live) {
-            return Err(BridgeError::NotRunning);
-        }
-        self.deny_open(DenyReason::Interrupt, INTERRUPTED, step);
-        let texts = self.return_unsent(step);
-        if !self.flow.turn.pressed {
-            self.flow.turn.pressed = true;
-            self.flow.turn.press_pending = true;
-            self.flow.delivery.quiet_until = Some(Instant::now() + QUIET);
-            let text = if texts.is_empty() {
-                "Stopped"
-            } else {
-                "Stopped; the queued messages went back to the tab that stopped"
-            };
-            self.notice(NoticeKind::Stopped, text, step);
-        }
-        Ok(texts)
     }
 
     fn request_end(

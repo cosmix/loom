@@ -142,6 +142,9 @@ impl Session {
         if self.flow.requests.by_id.contains_key(&request_id) {
             return;
         }
+        if step.rooms {
+            self.begin_unprompted(true, event.received_at, step);
+        }
         let tool = event.payload.get("tool_name").and_then(Value::as_str);
         let input = event
             .payload
@@ -160,7 +163,8 @@ impl Session {
             self.answer_by_rule_on_arrival(request_id, request, rule, step);
             return;
         }
-        let card = card(&request_id, &request, PermissionStatus::Pending, None, None);
+        let status = PermissionStatus::Pending;
+        let card = card(&request_id, &request, status, None, None, step.rooms);
         let deltas = self.mapper.add_server_item(card);
         self.emit(deltas, step);
         self.flow.requests.by_id.insert(request_id.clone(), request);
@@ -279,7 +283,7 @@ impl Session {
         request.open = false;
         let (status, reason) = shown_status(answer);
         let note = answer.message.clone();
-        let card = card(request_id, request, status, reason, note);
+        let card = card(request_id, request, status, reason, note, step.rooms);
         let deltas = self.mapper.replace_server_item(card);
         self.emit(deltas, step);
     }
@@ -307,7 +311,12 @@ pub(super) fn card(
     status: PermissionStatus,
     deny_reason: Option<DenyReason>,
     note: Option<String>,
+    rooms: bool,
 ) -> Item {
+    let mut fetch = request.fetch.clone();
+    if let Some(view) = &mut fetch {
+        view.listable &= !rooms;
+    }
     Item::Permission {
         id: format!("p-{request_id}"),
         request_id: request_id.to_owned(),
@@ -317,7 +326,7 @@ pub(super) fn card(
         deny_reason,
         note,
         expires_at: stamp(request.expires_at),
-        fetch: request.fetch.clone(),
+        fetch,
     }
 }
 
