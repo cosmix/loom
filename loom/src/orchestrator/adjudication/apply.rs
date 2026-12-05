@@ -26,7 +26,7 @@ use super::{
 
 #[path = "apply_persist.rs"]
 mod persist;
-use persist::persist_verdict_result;
+use persist::{persist_verdict_result, LoadedState};
 
 impl AdjudicatorRegistry {
     /// A caller holding `claim` may retire the disputing writer only while
@@ -207,8 +207,10 @@ impl AdjudicatorRegistry {
             stage_id,
             dispute_id,
             &stage,
-            loaded_reason.as_deref(),
-            loaded_dispute_count,
+            LoadedState {
+                reason: loaded_reason.as_deref(),
+                dispute_count: loaded_dispute_count,
+            },
             &applied,
             keep,
         )
