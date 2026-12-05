@@ -105,6 +105,28 @@ fn backlog_lands_in_its_own_buckets() {
 }
 
 #[test]
+fn plan_working_is_aligned_with_the_series_and_counts_the_active_agents() {
+    let fx = Fx::new();
+    let now = unix_now();
+    let lines = [claude_line("msg_1", now - 30, &usage(0, 100, 0, 0))];
+    fx.add_stage("alpha", &uuid(1), &body(&lines));
+    let flow = fx.scan(now);
+
+    let published = fx.status_tokens().expect("flow published");
+
+    assert!(main_agent(stage(&flow, "alpha")).active);
+    for plan in [&flow.plan, &published.plan] {
+        let working = &plan.working;
+        assert_eq!(working.main.len(), plan.series.len());
+        assert_eq!(working.subagent.len(), plan.series.len());
+        assert_eq!(working.codex.len(), plan.series.len());
+        assert_eq!(working.main.last(), Some(&1));
+        assert_eq!(working.subagent.last(), Some(&0));
+        assert_eq!(working.codex.last(), Some(&0));
+    }
+}
+
+#[test]
 fn codex_job_totals_are_deltas_attributed_to_stage() {
     let fx = Fx::new();
     let now = unix_now();
@@ -235,7 +257,8 @@ fn collector_flattens_flow_strings() {
     let agent = json!({"id": evil("main"), "kind": "main", "agent_type": evil("type"),
         "model": evil("model"), "active": true, "total": zero, "rate": zero, "series": [0]});
     let flow = json!({"observed_at": unix_now(), "bucket_secs": 30,
-        "plan": {"total": zero, "rate": zero, "series": [0]},
+        "plan": {"total": zero, "rate": zero, "series": [0],
+            "working": {"main": [0], "subagent": [0], "codex": [0]}},
         "stages": [{"stage_id": evil("alpha"), "total": zero, "rate": zero, "series": [0],
             "hit_series": [null], "agents": [agent]}],
         "models": [], "quota_left": [], "unreadable_lines": 0});

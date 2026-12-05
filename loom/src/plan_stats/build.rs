@@ -8,12 +8,15 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 
 use super::identity::{self, RunIdentity};
-use super::record::{ModelStats, PlanStatsRecord, StageStats, MAX_RECORD_BYTES, SCHEMA_VERSION};
+use super::record::{
+    ModelStats, PlanStatsRecord, StageStats, WorkingStats, MAX_RECORD_BYTES, SCHEMA_VERSION,
+};
 use super::sanitize::sanitize;
 use crate::fs::stage_store::list_all_stages;
 use crate::fs::work_dir::load_config;
 use crate::models::stage::{Stage, StageStatus};
 use crate::tokens::plan_totals::{plan_tokens, PlanTokens};
+use crate::tokens::BUCKET_SECS;
 
 /// Name shown when the config holds none.
 const FALLBACK_PLAN_NAME: &str = "Plan";
@@ -62,6 +65,7 @@ pub(super) fn assemble(
             .map(|stage| stage_stats(stage, tokens))
             .collect(),
         models: model_stats(tokens),
+        working: working_stats(tokens),
     };
     sanitize(&mut record);
     fit_to_limit(&mut record)?;
@@ -140,6 +144,18 @@ fn model_stats(tokens: &PlanTokens) -> Vec<ModelStats> {
         .collect()
 }
 
+/// The run's working-agent series in epoch seconds, from the token history.
+fn working_stats(tokens: &PlanTokens) -> Option<WorkingStats> {
+    let history = tokens.working.as_ref()?;
+    Some(WorkingStats {
+        start: history.start.saturating_mul(BUCKET_SECS),
+        bucket_secs: history.unit.saturating_mul(BUCKET_SECS),
+        main: history.counts.main.clone(),
+        subagent: history.counts.subagent.clone(),
+        codex: history.counts.codex.clone(),
+    })
+}
+
 /// The serialized name of a unit enum value, e.g. `needs-adjudication`.
 pub(super) fn serde_name<T: Serialize>(value: &T) -> String {
     serde_json::to_value(value)
@@ -148,10 +164,29 @@ pub(super) fn serde_name<T: Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
-/// Keep the encoded record within [`MAX_RECORD_BYTES`] by dropping the phase spans of the
-/// stage with the most of them, one stage at a time. Totals, durations and the stage rows
-/// stay; only a timeline's detail is lost, and only for a plan of extraordinary size.
+/// Keep the encoded record within [`MAX_RECORD_BYTES`]. The record without its working
+/// series is fitted first by dropping the phase spans of the stage with the most of them,
+/// one stage at a time: totals, durations and the stage rows stay, and only a timeline's
+/// detail is lost, only for a plan of extraordinary size. The working series then merges
+/// adjacent buckets by maximum until it fits, and goes only when one bucket does not.
 fn fit_to_limit(record: &mut PlanStatsRecord) -> Result<()> {
+    let working = record.working.take();
+    drop_phases_to_fit(record)?;
+    record.working = working;
+    while record.to_json()?.len() > MAX_RECORD_BYTES {
+        let Some(working) = record.working.as_mut() else {
+            bail!("the plan stats record exceeds {MAX_RECORD_BYTES} bytes without working agents");
+        };
+        if working.len() > 1 {
+            working.coarsen();
+        } else {
+            record.working = None;
+        }
+    }
+    Ok(())
+}
+
+fn drop_phases_to_fit(record: &mut PlanStatsRecord) -> Result<()> {
     while record.to_json()?.len() > MAX_RECORD_BYTES {
         let Some(stage) = record
             .stages

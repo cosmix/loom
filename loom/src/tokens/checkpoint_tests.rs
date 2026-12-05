@@ -1,9 +1,10 @@
 use super::{Checkpoint, Saved, CHECKPOINT_VERSION, MAX_CHECKPOINT_BYTES};
 use crate::tokens::accumulate::{AgentState, MESSAGE_TABLE_CAP};
 use crate::tokens::discover::{Source, ThreadLookup};
-use crate::tokens::model::{AgentKind, BUCKET_SECS};
+use crate::tokens::model::{AgentKind, WorkingCounts, BUCKET_SECS};
 use crate::tokens::tests_fixture::{claude_line, codex_count, usage, Fixture, THREAD_ID};
 use crate::tokens::tracker::CHECKPOINT_FILE;
+use crate::tokens::working::WorkingHistory;
 use std::collections::HashSet;
 use std::fs;
 
@@ -41,6 +42,15 @@ fn populated() -> Checkpoint {
         checked_at: NOW,
     };
     checkpoint.threads.insert(THREAD_ID.into(), lookup);
+    checkpoint.working = WorkingHistory {
+        start: NOW / BUCKET_SECS,
+        unit: 2,
+        counts: WorkingCounts {
+            main: vec![1, 1, 0, 2],
+            subagent: vec![0, 1, 1, 1],
+            codex: vec![0, 0, 0, 1],
+        },
+    };
     checkpoint
 }
 
@@ -315,6 +325,12 @@ fn load_reporting_names_why_it_fell_back() {
     other.version = CHECKPOINT_VERSION + 1;
     other.save(&dir).expect("save");
     assert!(reason(&dir).expect("reason").contains("version"));
+
+    let mut unsound = populated();
+    unsound.working.counts.codex.pop();
+    unsound.save(&dir).expect("save");
+    let reason = reason(&dir).expect("reason");
+    assert!(reason.contains("working history"), "{reason}");
 
     populated().save(&dir).expect("save");
     assert_eq!(Checkpoint::load_reporting(&dir).1, None);

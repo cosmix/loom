@@ -27,6 +27,9 @@ pub(crate) mod tail;
 mod tests_fixture;
 pub mod tracker;
 mod tracker_handle;
+pub mod working;
+#[cfg(test)]
+mod working_pass_tests;
 
 pub use model::*;
 pub use planner::{planner_pass, spawn_planner_tokens, PlannerGroup};

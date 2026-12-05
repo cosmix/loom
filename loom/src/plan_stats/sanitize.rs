@@ -9,11 +9,13 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use super::build::serde_name;
-use super::record::{ModelStats, PlanStatsRecord, StageStats};
+use super::record::{ModelStats, PlanStatsRecord, StageStats, WorkingStats};
 use crate::context::untrusted::inline_safe;
 use crate::models::stage::{StageStatus, StageType};
 use crate::tokens::plan_totals::{CLAUDE_LANE, CODEX_LANE};
+use crate::tokens::working::MAX_HISTORY_LEN;
 use crate::tokens::TokenUsage;
+use crate::tokens::BUCKET_SECS;
 
 /// The largest integer a JavaScript number holds exactly (2^53 - 1), the limit the status
 /// feed already applies to its other counts (`status/data/sanitize_token_flow.rs`).
@@ -47,6 +49,21 @@ pub(super) fn sanitize(record: &mut PlanStatsRecord) {
     clamp_usage(&mut record.totals);
     record.stages.iter_mut().for_each(sanitize_stage);
     record.models.iter_mut().for_each(sanitize_model);
+    record.working.iter_mut().for_each(sanitize_working);
+}
+
+/// Bound the series to what a build writes (`MAX_HISTORY_LEN` buckets of at least one
+/// bucket's length) and pad the three arrays with zeros to the longest, so the web client
+/// reads equal lengths and a planted record cannot swell the status frame.
+fn sanitize_working(working: &mut WorkingStats) {
+    working.start = clamp_secs(working.start);
+    working.bucket_secs = clamp_secs(working.bucket_secs).max(BUCKET_SECS);
+    let columns = [&mut working.main, &mut working.subagent, &mut working.codex];
+    let len = columns.iter().map(|column| column.len()).max().unwrap_or(0);
+    for column in columns {
+        column.truncate(MAX_HISTORY_LEN);
+        column.resize(len.min(MAX_HISTORY_LEN), 0);
+    }
 }
 
 fn sanitize_stage(stage: &mut StageStats) {

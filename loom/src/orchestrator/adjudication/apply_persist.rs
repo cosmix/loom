@@ -10,12 +10,12 @@ use crate::models::stage::{Stage, StageStatus};
 use super::super::apply_receipt::{apply_reason_change, verdict_receipt, write_marker};
 use super::super::close_open_disputes_except_locked;
 
-/// The stage a verdict was applied to, and what that copy held when it was
-/// loaded: the fresh on-disk copy is checked against both.
-pub(super) struct VerdictStage<'a> {
-    pub(super) stage: &'a Stage,
-    pub(super) loaded_reason: Option<&'a str>,
-    pub(super) loaded_dispute_count: u32,
+/// What the verdict's `stage` was loaded with, to tell the verdict's own
+/// changes from a concurrent write's: the `review_reason` and the
+/// `dispute_count` at load.
+pub(super) struct LoadedState<'a> {
+    pub(super) reason: Option<&'a str>,
+    pub(super) dispute_count: u32,
 }
 
 /// Persist the verdict's stage delta and its receipt in one locked stage write.
@@ -23,7 +23,7 @@ pub(super) struct VerdictStage<'a> {
 /// Re-applies ONLY the verdict-owned fields onto the FRESH on-disk stage so a
 /// concurrent dispute-thread write (e.g. a hold, release or outputs update)
 /// or CLI write is not reverted (A-5). The verdict owns: status, the change
-/// it made to review_reason (from `loaded_reason`, the reason `stage` was
+/// it made to review_reason (from `loaded.reason`, the reason `stage` was
 /// loaded with; see [`apply_reason_change`]), evidence_rounds,
 /// and amendments_applied. Amendment policy stays on disk: the amendment
 /// transaction already persisted it, and a cached copy could overwrite a
@@ -41,15 +41,11 @@ pub(super) fn persist_verdict_result(
     work_dir: &Path,
     stage_id: &str,
     dispute_id: u32,
-    verdict: &VerdictStage<'_>,
+    stage: &Stage,
+    loaded: LoadedState<'_>,
     applied: &Path,
     keep: Option<&str>,
 ) -> Result<()> {
-    let VerdictStage {
-        stage,
-        loaded_reason,
-        loaded_dispute_count,
-    } = *verdict;
     let receipt = verdict_receipt(dispute_id);
     let verdict_status = stage.status.clone();
     let verdict_evidence_rounds = stage.tally.evidence_rounds;
@@ -59,7 +55,7 @@ pub(super) fn persist_verdict_result(
             return Ok(());
         }
         anyhow::ensure!(
-            s.status == StageStatus::NeedsAdjudication && s.dispute_count == loaded_dispute_count,
+            s.status == StageStatus::NeedsAdjudication && s.dispute_count == loaded.dispute_count,
             "stage lifecycle changed while applying dispute {dispute_id}; refusing stale verdict"
         );
         anyhow::ensure!(
@@ -73,7 +69,7 @@ pub(super) fn persist_verdict_result(
             _ if s.status != verdict_status => s.try_transition(verdict_status.clone())?,
             _ => {}
         }
-        apply_reason_change(s, loaded_reason, stage.review_reason.as_deref());
+        apply_reason_change(s, loaded.reason, stage.review_reason.as_deref());
         s.tally.evidence_rounds = verdict_evidence_rounds;
         s.tally.amendments_applied = s.tally.amendments_applied.max(verdict_amendments_applied);
         s.tally.request_receipts.insert(receipt.clone(), dispute_id);

@@ -1,9 +1,11 @@
 //! Tracker state between passes, kept in `.loom/work/tokens/checkpoint.json`:
-//! every agent's totals, buckets and file cursor, and the Codex rollout lookups.
+//! every agent's totals, buckets and file cursor, the Codex rollout lookups and
+//! the whole-run history of working agents.
 
 use super::accumulate::{AgentState, MessageTable, StageAgents};
 use super::discover::{Source, ThreadLookup};
 use super::tracker::CHECKPOINT_FILE;
+use super::working::WorkingHistory;
 use crate::fs::cache_io::atomic_write;
 use crate::fs::safe_read::{is_not_found, read_bounded, OverLimit};
 use anyhow::{Context, Result};
@@ -11,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
-pub(super) const CHECKPOINT_VERSION: u32 = 5;
+pub(super) const CHECKPOINT_VERSION: u32 = 6;
 pub(super) const MAX_CHECKPOINT_BYTES: usize = 8 * 1024 * 1024;
 
 /// What [`Checkpoint::save`] did.
@@ -31,6 +33,9 @@ pub(super) struct Checkpoint {
     pub(super) stages: BTreeMap<String, StageAgents>,
     /// Codex rollout lookups by thread id.
     pub(super) threads: BTreeMap<String, ThreadLookup>,
+    /// Agents working per bucket over the whole run, which `stages` cannot give
+    /// once their buckets are pruned.
+    pub(super) working: WorkingHistory,
 }
 
 /// The checkpoint's `version` alone.
@@ -50,12 +55,14 @@ impl Checkpoint {
             version: CHECKPOINT_VERSION,
             stages: BTreeMap::new(),
             threads: BTreeMap::new(),
+            working: WorkingHistory::default(),
         }
     }
 
     /// The checkpoint in `tokens_dir`, or [`Self::empty`] when it is missing,
     /// a symlink, not a regular file, over [`MAX_CHECKPOINT_BYTES`],
-    /// unparseable, or of another version. `read_bounded` opens no-follow and
+    /// unparseable, of another version, or holding a working history that is not
+    /// sound. `read_bounded` opens no-follow and
     /// non-blocking and checks the size before reading, so neither a link nor
     /// a FIFO is ever read through. An empty checkpoint that is not just a
     /// first run comes with the reason, for the pass's warning.
@@ -87,9 +94,17 @@ impl Checkpoint {
         if probe.version != CHECKPOINT_VERSION {
             return Err(format!("checkpoint is version {}", probe.version));
         }
-        serde_json::from_slice::<Self>(&bytes)
-            .map(Some)
-            .map_err(unparseable)
+        let checkpoint = serde_json::from_slice::<Self>(&bytes).map_err(unparseable)?;
+        // A history that cannot be trusted is not replaced by an empty one: the
+        // next pass would rebuild only the last hour. Refusing the checkpoint
+        // sends it to read every transcript from the start instead, and the
+        // history is rebuilt at unit 1, so it covers at most the last
+        // `MAX_HISTORY_LEN` buckets (about 7 days) of the run. Revisit when a
+        // run longer than that meets a refused checkpoint.
+        if !checkpoint.working.is_sound() {
+            return Err("checkpoint has an unusable working history".to_owned());
+        }
+        Ok(Some(checkpoint))
     }
 
     /// [`Self::load_reporting`] without the reason.

@@ -156,8 +156,8 @@ fn scan_until(
 }
 
 /// [`scan_until`]'s pass with `memo`, which it reads and updates. A final
-/// pass ([`LastLine::Count`]) registers the agent totals it read before
-/// anything is written, so a write that fails or is over its cap loses none.
+/// pass ([`LastLine::Count`]) registers the agent totals and the closed
+/// history of working agents it read before anything is written, so a write that fails or is over its cap loses none.
 fn run_pass(
     memo: &mut PassMemo,
     work_root: &Path,
@@ -182,10 +182,16 @@ fn run_pass(
     let (advanced, read_failure) = read_sources(&mut checkpoint, &sources, stop, last_line);
     let incomplete = read_failure.clone();
     problems.extend(read_failure);
+    // Record and close before pruning: an agent read for the first time still
+    // holds all its buckets here, and its late usage reaches the history only
+    // while they exist.
+    let now_bucket = now.div_euclid(BUCKET_SECS);
+    checkpoint.working.record(&checkpoint.stages, now_bucket);
     if last_line == LastLine::Count {
-        super::plan_totals::register(work_root, &checkpoint.stages);
+        let closed = checkpoint.working.closed(&checkpoint.stages, now_bucket);
+        super::plan_totals::register(work_root, &checkpoint.stages, closed);
     }
-    checkpoint.prune(now.div_euclid(BUCKET_SECS) - (STAGE_SERIES_LEN as i64 - 1));
+    checkpoint.prune(now_bucket - (STAGE_SERIES_LEN as i64 - 1));
     let mut flow = build_flow(&checkpoint.stages, now);
     flow.quota_left = memo.quota_left(work_root, now);
     let saved = memo.save_checkpoint(checkpoint, &dir, &advanced);

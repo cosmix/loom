@@ -113,6 +113,7 @@ pub(super) fn flow_data() -> StatusData {
             total: plan_total(),
             rate: plan_rate(),
             series: vec![21_600; 60],
+            ..PlanFlow::default()
         },
         stages: vec![stage_flow("s-executing"), stage_flow("s-completed")],
         models: Vec::new(),

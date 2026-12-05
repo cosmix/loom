@@ -5,7 +5,7 @@
 use super::{fixture_snapshot, WebSnapshot};
 use crate::commands::status::web::feed::Feed;
 use crate::models::stage::phases::{Phase, PhaseSpan};
-use crate::plan_stats::{ModelStats, PlanStatsRecord, StageStats};
+use crate::plan_stats::{ModelStats, PlanStatsRecord, StageStats, WorkingStats};
 use crate::status::data::StageSummary;
 use crate::tokens::TokenUsage;
 use chrono::{DateTime, Utc};
@@ -77,33 +77,7 @@ fn fixture_record() -> PlanStatsRecord {
         wall_secs: 3_600,
         execution_secs: 2_400,
         totals: server,
-        stages: vec![
-            StageStats {
-                id: "server".to_owned(),
-                name: "Rust server".to_owned(),
-                stage_type: "standard".to_owned(),
-                status: "completed".to_owned(),
-                started_at: Some(at("2026-09-04T11:00:00Z")),
-                completed_at: Some(at("2026-09-04T11:40:00Z")),
-                execution_secs: 2_400,
-                model: Some("opus".to_owned()),
-                effort: Some("high".to_owned()),
-                phases: vec![
-                    span(
-                        Phase::Contract,
-                        "2026-09-04T11:00:00Z",
-                        "2026-09-04T11:10:00Z",
-                    ),
-                    span(
-                        Phase::Executing,
-                        "2026-09-04T11:10:00Z",
-                        "2026-09-04T11:40:00Z",
-                    ),
-                ],
-                tokens: server,
-            },
-            skipped_stage(),
-        ],
+        stages: fixture_stages(server),
         models: vec![ModelStats {
             model: "opus".to_owned(),
             effort: Some("high".to_owned()),
@@ -111,7 +85,44 @@ fn fixture_record() -> PlanStatsRecord {
             agents: 2,
             tokens: server,
         }],
+        working: Some(WorkingStats {
+            start: 1_788_519_600,
+            bucket_secs: 30,
+            main: vec![1; 12],
+            subagent: vec![0, 0, 1, 1, 2, 2, 2, 1, 1, 0, 0, 1],
+            codex: vec![0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1],
+        }),
     }
+}
+
+fn fixture_stages(server: TokenUsage) -> Vec<StageStats> {
+    vec![
+        StageStats {
+            id: "server".to_owned(),
+            name: "Rust server".to_owned(),
+            stage_type: "standard".to_owned(),
+            status: "completed".to_owned(),
+            started_at: Some(at("2026-09-04T11:00:00Z")),
+            completed_at: Some(at("2026-09-04T11:40:00Z")),
+            execution_secs: 2_400,
+            model: Some("opus".to_owned()),
+            effort: Some("high".to_owned()),
+            phases: vec![
+                span(
+                    Phase::Contract,
+                    "2026-09-04T11:00:00Z",
+                    "2026-09-04T11:10:00Z",
+                ),
+                span(
+                    Phase::Executing,
+                    "2026-09-04T11:10:00Z",
+                    "2026-09-04T11:40:00Z",
+                ),
+            ],
+            tokens: server,
+        },
+        skipped_stage(),
+    ]
 }
 
 fn with_report() -> WebSnapshot {

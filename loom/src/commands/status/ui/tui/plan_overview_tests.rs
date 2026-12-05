@@ -64,6 +64,38 @@ fn skipped(id: &str) -> StageStats {
 
 /// Seven named stages, one skipped, one with every phase, plus `extra` filler.
 fn record(extra: usize) -> PlanStatsRecord {
+    PlanStatsRecord {
+        schema_version: 1,
+        plan_id: "20261121T090000Z-demo-0b8f5d2e".to_string(),
+        plan_name: "Open GitHub Issues".to_string(),
+        started_at: at(0),
+        ended_at: at(PLAN_MINUTES),
+        wall_secs: PLAN_MINUTES * 60,
+        execution_secs: 9_000,
+        totals: usage(1_210_000, 6_470_000, 182_600_000, 2_160_000),
+        stages: record_stages(extra),
+        models: vec![
+            ModelStats {
+                model: "sonnet".to_string(),
+                effort: None,
+                lane: "claude".to_string(),
+                agents: 2,
+                tokens: usage(100_000, 200_000, 9_000_000, 300_000),
+            },
+            ModelStats {
+                model: "opus".to_string(),
+                effort: Some("high".to_string()),
+                lane: "claude".to_string(),
+                agents: 5,
+                tokens: usage(1_000_000, 6_000_000, 170_000_000, 1_800_000),
+            },
+        ],
+        working: None,
+    }
+}
+
+/// Seven named stages, one skipped, one with every phase, plus `extra` filler.
+fn record_stages(extra: usize) -> Vec<StageStats> {
     let mut stages = vec![
         stage("alpha", 0, 10, vec![span(Phase::Contract, 0, 10)]),
         stage(
@@ -85,33 +117,7 @@ fn record(extra: usize) -> PlanStatsRecord {
         let id = format!("filler-{index:02}");
         stages.push(stage(&id, 20, 30, vec![span(Phase::Executing, 20, 30)]));
     }
-    PlanStatsRecord {
-        schema_version: 1,
-        plan_id: "20261121T090000Z-demo-0b8f5d2e".to_string(),
-        plan_name: "Open GitHub Issues".to_string(),
-        started_at: at(0),
-        ended_at: at(PLAN_MINUTES),
-        wall_secs: PLAN_MINUTES * 60,
-        execution_secs: 9_000,
-        totals: usage(1_210_000, 6_470_000, 182_600_000, 2_160_000),
-        stages,
-        models: vec![
-            ModelStats {
-                model: "sonnet".to_string(),
-                effort: None,
-                lane: "claude".to_string(),
-                agents: 2,
-                tokens: usage(100_000, 200_000, 9_000_000, 300_000),
-            },
-            ModelStats {
-                model: "opus".to_string(),
-                effort: Some("high".to_string()),
-                lane: "claude".to_string(),
-                agents: 5,
-                tokens: usage(1_000_000, 6_000_000, 170_000_000, 1_800_000),
-            },
-        ],
-    }
+    stages
 }
 
 fn draw(

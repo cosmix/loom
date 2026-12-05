@@ -49,6 +49,7 @@ fn record(plan_name: &str, execution_secs: i64) -> PlanStatsRecord {
         },
         stages: Vec::new(),
         models: Vec::new(),
+        working: None,
     }
 }
 

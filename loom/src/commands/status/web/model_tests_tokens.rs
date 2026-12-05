@@ -1,7 +1,7 @@
 //! Fixture token-flow builders for [`super::fixture_snapshot`].
 use crate::tokens::model::{
     AgentFlow, AgentKind, ModelUsage, PlanFlow, QuotaLeft, QuotaProvider, StageFlow, TokenFlow,
-    TokenUsage, PLAN_SERIES_LEN, STAGE_SERIES_LEN,
+    TokenUsage, WorkingCounts, PLAN_SERIES_LEN, STAGE_SERIES_LEN,
 };
 
 fn usage(input: u64, cache_write: u64, cache_read: u64, output: u64) -> TokenUsage {
@@ -112,6 +112,20 @@ fn fixture_models() -> Vec<ModelUsage> {
     ]
 }
 
+/// Agents working per plan bucket: runs of `(count, buckets)`, newest last. The
+/// newest values equal the three agents of [`fixture_agents`], all active.
+fn fixture_working() -> WorkingCounts {
+    let runs = |runs: &[(u32, usize)]| -> Vec<u32> {
+        let each = |(count, buckets): &(u32, usize)| std::iter::repeat_n(*count, *buckets);
+        runs.iter().flat_map(each).collect()
+    };
+    WorkingCounts {
+        main: runs(&[(1, 60)]),
+        subagent: runs(&[(0, 20), (1, 20), (2, 19), (1, 1)]),
+        codex: runs(&[(0, 40), (1, 20)]),
+    }
+}
+
 /// The pinned token-flow block behind [`fixture_snapshot`].
 pub(super) fn fixture_tokens() -> TokenFlow {
     let total = usage(120_000, 1_800_000, 26_000_000, 310_000);
@@ -123,6 +137,7 @@ pub(super) fn fixture_tokens() -> TokenFlow {
             total,
             rate,
             series: vec![21_600; PLAN_SERIES_LEN],
+            working: fixture_working(),
         },
         stages: vec![StageFlow {
             stage_id: "server".to_owned(),

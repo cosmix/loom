@@ -1,5 +1,10 @@
 import { busySchema } from "@/api/busy-schema";
-import { codexJobSchema, tokenFlowSchema, tokenUsageSchema } from "@/api/token-schema";
+import {
+  codexJobSchema,
+  tokenFlowSchema,
+  tokenUsageSchema,
+  workingArchiveSchema,
+} from "@/api/token-schema";
 import { z } from "@/api/zod";
 
 export { busySchema, type Busy } from "@/api/busy-schema";
@@ -277,6 +282,7 @@ export const planStatsSchema = z
     totals: tokenUsageSchema,
     stages: z.array(planStageStatsSchema),
     models: z.array(planModelStatsSchema),
+    working: workingArchiveSchema.optional(),
   })
   .strict();
 export const statusDataSchema = z.object({
