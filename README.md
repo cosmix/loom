@@ -183,7 +183,8 @@ At start the planner checks flags and files together and exits with one line per
 | `plan.id_field`, `plan.name_field`, `plan.email_field`, `plan.avatar_field`, `plan.groups_field` | Claim or header names for the person's id, name, email, avatar and groups |
 | `plan.web_fetch_mode`, `plan.web_fetch_hosts` | `ask` (default), `listed`, `always` or `never`, and the hosts fetched without asking |
 | `plan.summaries_auto` | Rebuild summaries automatically (default `true`) |
-| `plan.claude_turns`, `plan.version_pause_secs`, `plan.inbox_read_days` | Read and checked at start; the features that use them are not built yet |
+| `plan.version_pause_secs` | Seconds without an edit that close a burst of edits into one version in a document's history (default `45`) |
+| `plan.claude_turns`, `plan.inbox_read_days` | Read and checked at start; the features that use them are not built yet |
 
 The Claude account or API key is not a loom setting: supply it through the process environment.
 
@@ -244,6 +245,18 @@ Superowners act as owner of every feature and raise others in the **People** dia
 
 With no provider, **anyone who can reach the planner can join under any name and edit every feature.** People pick a nickname, there are no roles, the log carries a warning and every page shows a banner. Use it only for a small trusted team or a trial, and set `--public-url` so that only that host name is accepted.
 
+### Live editing
+
+In a hosted planner several people, and Claude, edit one document at once. There is no Save button: edits reach the file within about 2 seconds, and the status line shows "Saving…", "Saved" or "Can't write to disk". A change that Claude or git makes to the file on disk is merged into the open document. A browser that was offline sends its unsaved text back, which is merged with what changed meanwhile; overlaps are marked. A restart loses at most the last 2 seconds of typing. The file remains the only copy of the text. A document over 1 MiB cannot be edited.
+
+People see who else is present, each other's pointers and cursors in their own colours, and can follow one another. Solo mode keeps its own editor and Save button.
+
+### History
+
+Each document's **History** button opens a timeline of its versions: edits, Claude turns, changes from the repository, restores and branch commits. Two versions can be compared, with each changed passage attributed to its last author. Editors and owners can restore a whole version or revert one block.
+
+Versions are git commits on hidden refs under `refs/loom/versions/` in the project repository, so they never appear on your branch. A plain `git push` or clone does not carry them. **`git push --mirror` does publish `refs/loom/versions/`**, including text that was never committed to a branch.
+
 ### Operating it
 
 - **Health checks.** `GET /healthz` answers once the process is up; `GET /readyz` answers 200 once the project is loaded and 503 while loading or stopping. Neither needs an identity.
@@ -254,7 +267,7 @@ With no provider, **anyone who can reach the planner can join under any name and
 - **Backups.** Back up the runtime directory and the repository together.
 - **Temporary files.** /tmp must be writable: the planner keeps its save lock there.
 - **Nested codebases.** Prefer git submodules of the top repository for them: only submodules record which version of each codebase the project holds. Independent clones that the top repository ignores also work; the planner only reads them.
-- **Mirror pushes.** `git push --mirror` publishes `refs/loom/`; a plain push or clone does not.
+- **Mirror pushes.** `git push --mirror` publishes `refs/loom/`, which holds the document history under `refs/loom/versions/`; a plain `git push` or clone does not.
 
 ### Left to the hosting environment
 
