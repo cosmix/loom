@@ -1,5 +1,6 @@
 import type { SectionView } from "@/plan/api/schema-files";
 
+import { sourceAttachment } from "./source-attachment";
 import type { AttachmentDraft } from "./types";
 
 function sectionAnchor(range: Range, sections: SectionView[]): string | null {
@@ -31,14 +32,9 @@ export function renderedViewProvenance(path: string, sections: SectionView[]) {
     const text = selection.toString();
     if (!text) return null;
     const range = selection.getRangeAt(0);
-    return {
-      kind: "source",
-      path,
+    return sourceAttachment(path, text, {
       anchor: sectionAnchor(range, sections),
-      text,
-      lines: null,
       stageId: stageId(range.startContainer),
-      hash: null,
-    };
+    });
   };
 }

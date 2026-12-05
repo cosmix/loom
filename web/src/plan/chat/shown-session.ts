@@ -3,7 +3,7 @@ import { atom } from "jotai";
 import type { SessionView } from "@/plan/api/schema-chat";
 import { snapshotAtom } from "./model";
 // A module cycle with session-home: both sides read the other's atoms only inside getters.
-import { screenAtom, type Screen } from "./session-home";
+import { screenAtom, type Screen } from "./screen";
 
 /**
  * The session the state line and the composer present. When the bridge concludes a chat it moves

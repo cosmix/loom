@@ -8,7 +8,7 @@ import { authoringViewSchema } from "@/plan/api/schema";
 import { sessionViewSchema } from "@/plan/api/schema-chat";
 import { pendingAttachmentsAtom } from "@/plan/attachments";
 import { snapshotAtom } from "@/plan/chat/model";
-import { screenAtom } from "@/plan/chat/session-home";
+import { screenAtom } from "@/plan/chat/screen";
 import { authoringAtom } from "@/plan/state/atoms";
 
 import { canAuthor, clone, makeStubFetch, readingColumn, renderAt } from "./concept-route-support";

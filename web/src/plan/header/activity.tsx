@@ -3,7 +3,9 @@ import { ChevronDown, ChevronUp, CircleCheck } from "lucide-react";
 import { useState, type JSX, type ReactNode, type Ref } from "react";
 
 import { BusyRoundel } from "@/aurora-ui/feedback/BusyRoundel";
+import { inboxSummaryAtom } from "@/plan/inbox/state";
 import { ChangedSinceControl } from "@/plan/review/changed-since";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { panelLoadAtom, summaryQuestionAtom, summaryReloadAtom } from "@/plan/summaries/state";
 import {
   QuestionAnnouncement,
@@ -65,17 +67,24 @@ function PillBody({
   activities,
   compact,
   open,
+  yourTurn,
 }: {
   activities: Activity[];
   compact: boolean;
   open: boolean;
+  yourTurn: boolean;
 }): JSX.Element {
   const counted = inProgress(activities);
   const urgent = pillLead(activities);
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
     <>
-      {urgent ? (
+      {yourTurn ? (
+        <>
+          <PillGlyph kind="permission" />
+          <span>your turn</span>
+        </>
+      ) : urgent ? (
         <>
           <PillGlyph kind={urgent.kind} />
           {counted.length > 0 ? (
@@ -107,20 +116,23 @@ function Pill({
   activities,
   live,
   footer,
+  yourTurn = false,
 }: {
   compact: boolean;
   control: PopoverControl;
   activities: Activity[];
   live?: LiveRows;
   footer: ReactNode;
+  yourTurn?: boolean;
 }): JSX.Element {
   const urgent = pillLead(activities);
   const counted = inProgress(activities).length;
-  const label = urgent
+  const activityLabel = urgent
     ? counted > 0
       ? `${counted} in progress: ${ACTIVITY_LABELS[urgent.kind]}`
       : urgent.title
     : "Activity: idle";
+  const tone = yourTurn ? ACTIVITY_TONES.permission : urgent && ACTIVITY_TONES[urgent.kind];
 
   return (
     <Popover open={control.open} onOpenChange={control.onOpenChange}>
@@ -128,10 +140,15 @@ function Pill({
         <button
           type="button"
           className="activity-pill"
-          data-tone={urgent ? ACTIVITY_TONES[urgent.kind] : undefined}
-          aria-label={label}
+          data-tone={tone}
+          aria-label={yourTurn ? "your turn" : activityLabel}
         >
-          <PillBody activities={activities} compact={compact} open={control.open} />
+          <PillBody
+            activities={activities}
+            compact={compact}
+            open={control.open}
+            yourTurn={yourTurn}
+          />
         </button>
       </PopoverTrigger>
       <PillContent control={control} activities={activities} live={live} footer={footer} />
@@ -207,6 +224,10 @@ function LivePill({ compact }: { compact: boolean }): JSX.Element {
   const popover = useQuestionPopover(question);
   const expansion = useSummaryExpansion();
   const activities = useActivities();
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const { waiting } = useAtomValue(inboxSummaryAtom);
+  const yourTurn =
+    hosted && waiting.some((item) => item.kind === "prompt" && item.waiting?.kind === "waiting");
   const live: LiveRows = { load, reload, expansion };
   return (
     <>
@@ -215,6 +236,7 @@ function LivePill({ compact }: { compact: boolean }): JSX.Element {
         control={popover}
         activities={activities}
         live={live}
+        yourTurn={yourTurn}
         footer={<Footer activities={activities} live={live} />}
       />
       <QuestionAnnouncement question={question} />

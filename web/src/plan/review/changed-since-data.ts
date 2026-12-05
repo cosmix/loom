@@ -7,6 +7,7 @@ import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 import { getAtCommit, getCompare, type CompareResponse } from "./api";
+import { hostedChangesAtom } from "./changed-since-hosted";
 import type { Change, Comparison } from "./changed-since-parts";
 import { changedSince, checkpointAtom, checkpointGenerationAtom, markSeen } from "./checkpoint";
 import { hashesAtom, loadHashes } from "./live";
@@ -31,6 +32,7 @@ type CompareLoad = { value?: CompareResponse; error?: string; loading: boolean }
 
 // One computation shared by every tree row, key chip and the activity popover's row.
 const changesAtom = atom((get) => {
+  if (get(serverInfoAtom)?.hosted != null) return get(hostedChangesAtom);
   const checkpoint = get(checkpointAtom);
   const current = get(hashesAtom);
   return checkpoint && current ? changedSince(checkpoint, current.docs) : [];
@@ -39,12 +41,17 @@ const changesAtom = atom((get) => {
 export function useChangedSince(): Change[] {
   const store = useStore();
   const current = useAtomValue(hashesAtom);
-  const projectKey = useAtomValue(serverInfoAtom)?.project_key;
+  const info = useAtomValue(serverInfoAtom);
   useEffect(() => {
-    if (projectKey && current && store.get(checkpointAtom) === null) {
+    if (
+      info?.hosted == null &&
+      info?.project_key &&
+      current &&
+      store.get(checkpointAtom) === null
+    ) {
       store.set(checkpointAtom, { commit: current.head, hashes: { ...current.docs } });
     }
-  }, [store, current, projectKey]);
+  }, [store, current, info]);
   return useAtomValue(changesAtom);
 }
 

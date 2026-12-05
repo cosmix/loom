@@ -12,10 +12,12 @@ import { PlanHeader } from "@/plan/header/header";
 import { NicknameDialog } from "@/plan/hosted/nickname-dialog";
 import { SignedOut } from "@/plan/hosted/signed-out";
 import { useIdentityRefresh } from "@/plan/hosted/use-identity-refresh";
+import { InboxPlace } from "@/plan/inbox/inbox-place";
+import { useInboxFeed } from "@/plan/inbox/state";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
 import { SettingsDialog } from "@/plan/settings/settings-dialog";
 import { PlanFooter } from "@/plan/shell-footer";
-import { signedOutAtom, unauthorizedAtom } from "@/plan/state/atoms";
+import { serverInfoAtom, signedOutAtom, unauthorizedAtom } from "@/plan/state/atoms";
 import { SummaryFeedHost } from "@/plan/summaries/state";
 import { OptionalChunk } from "@/plan/ui/optional-chunk";
 import { Unauthorized } from "@/plan/unauthorized";
@@ -64,6 +66,7 @@ export function PlanShell() {
 
 function PlannerContent() {
   useIdentityRefresh();
+  useInboxFeed(useAtomValue(serverInfoAtom)?.hosted != null);
   const [helpOpen, setHelpOpen] = useHelpKey();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { pathname } = useLocation();
@@ -73,7 +76,7 @@ function PlannerContent() {
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
       />
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {/* Positioned: the page's sr-only text and other absolute content takes <main> as
             its containing block and is clipped by its scroll, never the page's. */}
         <main className="relative min-w-0 flex-1 overflow-y-auto">
@@ -82,6 +85,7 @@ function PlannerContent() {
           </ErrorBoundary>
         </main>
         <Dock />
+        <InboxPlace />
       </div>
       <Banners />
       <PlanFooter />

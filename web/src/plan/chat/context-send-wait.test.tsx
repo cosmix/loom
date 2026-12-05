@@ -13,7 +13,7 @@ import {
 } from "./composer-context-kit";
 import { NAMING_LIMIT_MS } from "./context-attach";
 import { draftAtom } from "./drafts";
-import { screenAtom } from "./session-home";
+import { screenAtom } from "./screen";
 import { contextDismissedAtom, viewedDocumentAtom } from "./viewed-document";
 
 installComposerLifecycle();

@@ -15,6 +15,7 @@ import { deleteComment, editComment, reopenThread, replyToThread, resolveThread 
 import { CommentComposer } from "./composer";
 import { CommentSuggestion } from "./suggestion";
 import { useThreadAction } from "./thread-action";
+import { ThreadToChat } from "./thread-to-chat";
 
 export function useCommentAccess(feature: string) {
   const info = useAtomValue(serverInfoAtom);
@@ -173,41 +174,57 @@ export function ThreadQuote({ quote }: { quote: string }) {
   );
 }
 
-function ThreadControls({
-  thread,
-  action,
-  canReply,
-  canResolve,
-}: {
+type ThreadControlsProps = {
   thread: ThreadView;
+  docPath?: string;
   action: ReturnType<typeof useThreadAction>;
   canReply: boolean;
   canResolve: boolean;
-}) {
+};
+
+function ResolveButton({ thread, action }: Pick<ThreadControlsProps, "thread" | "action">) {
+  const open = thread.state === "open";
+  const toggle = () =>
+    void action.run(
+      () => (open ? resolveThread : reopenThread)(thread.id),
+      open ? "Thread resolved" : "Thread reopened",
+    );
+  return (
+    <Button type="button" size="sm" variant="outline" disabled={action.busy} onClick={toggle}>
+      {open ? "Resolve" : "Reopen"}
+    </Button>
+  );
+}
+
+function submitReply(
+  thread: string,
+  action: ThreadControlsProps["action"],
+  close: () => void,
+  body: string,
+  replacement?: string,
+) {
+  return action.run(
+    () =>
+      replyToThread({
+        thread,
+        body,
+        suggestion: replacement === undefined ? undefined : { replacement },
+      }),
+    "Reply posted",
+    close,
+  );
+}
+
+function ThreadControls({ thread, docPath, action, canReply, canResolve }: ThreadControlsProps) {
   const [replying, setReplying] = useState(false);
   const reply = useRef<HTMLButtonElement>(null);
   const close = () => {
     setReplying(false);
     requestAnimationFrame(() => reply.current?.focus());
   };
-  const open = thread.state === "open";
   const suggest = thread.placement === "anchored" && thread.anchors.length === 1;
-  const toggle = () =>
-    void action.run(
-      () => (open ? resolveThread : reopenThread)(thread.id),
-      open ? "Thread resolved" : "Thread reopened",
-    );
   const postReply = (body: string, replacement?: string) =>
-    void action.run(
-      () =>
-        replyToThread({
-          thread: thread.id,
-          body,
-          suggestion: replacement === undefined ? undefined : { replacement },
-        }),
-      "Reply posted",
-      close,
-    );
+    void submitReply(thread.id, action, close, body, replacement);
   return (
     <>
       <div className="flex flex-wrap gap-1">
@@ -224,11 +241,8 @@ function ThreadControls({
             Reply
           </Button>
         )}
-        {canResolve && (
-          <Button type="button" size="sm" variant="outline" disabled={action.busy} onClick={toggle}>
-            {open ? "Resolve" : "Reopen"}
-          </Button>
-        )}
+        {canResolve && <ResolveButton thread={thread} action={action} />}
+        <ThreadToChat thread={thread} docPath={docPath} />
       </div>
       {replying && canReply && (
         <CommentComposer
@@ -244,15 +258,34 @@ function ThreadControls({
   );
 }
 
-export function CommentThread({
-  thread,
-  docPath,
-  passageText,
-}: {
+function ResolvedStatus({ thread }: { thread: ThreadView }) {
+  if (thread.state !== "resolved") return null;
+  return (
+    <p className="text-muted-foreground">
+      Resolved
+      {thread.resolved_by && (
+        <>
+          {" "}
+          by <Untrusted text={thread.resolved_by.display_name} />
+        </>
+      )}
+      {thread.resolved_at && (
+        <>
+          {" "}
+          · <CommentTime at={thread.resolved_at} />
+        </>
+      )}
+    </p>
+  );
+}
+
+type CommentThreadProps = {
   thread: ThreadView;
   docPath?: string;
   passageText?: string;
-}) {
+};
+
+export function CommentThread({ thread, docPath, passageText }: CommentThreadProps) {
   const access = useCommentAccess(thread.feature);
   const action = useThreadAction(thread.feature, thread.id);
   if (!access.hosted) return null;
@@ -264,23 +297,7 @@ export function CommentThread({
       className="grid min-w-0 gap-2 text-sm [overflow-wrap:anywhere]"
     >
       <ThreadQuotes thread={thread} docPath={docPath} />
-      {thread.state === "resolved" && (
-        <p className="text-muted-foreground">
-          Resolved
-          {thread.resolved_by && (
-            <>
-              {" "}
-              by <Untrusted text={thread.resolved_by.display_name} />
-            </>
-          )}
-          {thread.resolved_at && (
-            <>
-              {" "}
-              · <CommentTime at={thread.resolved_at} />
-            </>
-          )}
-        </p>
-      )}
+      <ResolvedStatus thread={thread} />
       <ol className="grid gap-2">
         {thread.comments.map((comment) => (
           <CommentEntry
@@ -296,6 +313,7 @@ export function CommentThread({
       </ol>
       <ThreadControls
         thread={thread}
+        docPath={docPath}
         action={action}
         canReply={access.canComment}
         canResolve={canResolve}

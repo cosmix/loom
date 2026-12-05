@@ -6,6 +6,7 @@ import type {
   CommandResult,
   FileAttachmentInput,
 } from "@/plan/api/schema-chat";
+import type { RoomCommand } from "@/plan/api/schema-rooms";
 import type { connectPlanSocket } from "@/plan/api/socket";
 import type { AttachmentDraft, ChatAttachment, FileDraft } from "@/plan/attachments/types";
 import { repoRel } from "@/plan/files/address";
@@ -66,6 +67,23 @@ export function toAttachmentInput(draft: ChatAttachment): AnyAttachmentInput {
     rests_on: draft.restsOn.map((ref) => `${repoRel(ref.path)}#${ref.anchor}`),
     quote: draft.text,
     selected_hash: draft.hash,
+  };
+}
+
+type RoomAttachmentFields = Pick<
+  Extract<RoomCommand, { command: "post" }>,
+  "attachments" | "threads"
+>;
+
+export function roomAttachmentFields(drafts: AttachmentDraft[]): RoomAttachmentFields {
+  const threads = drafts.flatMap((draft, attachment) =>
+    draft.kind === "source" && draft.thread !== undefined
+      ? [{ attachment, thread: draft.thread }]
+      : [],
+  );
+  return {
+    attachments: drafts.map((draft) => toAttachmentInput(draft)),
+    ...(threads.length ? { threads } : {}),
   };
 }
 

@@ -4,19 +4,11 @@ import type { SessionView } from "@/plan/api/schema-chat";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { featuresAtom, serverInfoAtom, standaloneAtom } from "@/plan/state/atoms";
 import { sessionAtom } from "./model";
+import { screenAtom, type Screen } from "./screen";
 import { shownSessionAtom } from "./shown-session";
-
-/** What the routed screen is about. Both null: a screen no feature or plan owns. */
-export type Screen = { feature: string | null; plan: string | null };
 
 const NO_OWNER: Screen = { feature: null, plan: null };
 const PLAN_FILE = /^(?:(?:IN_PROGRESS|DONE|RETIRED)-)?PLAN-(.+)\.md$/;
-
-/**
- * The routed screen, written by `ScreenSync`. Null outside a router (help samples, a bare
- * composer): such a mount has no screen to disagree with, so it shows the session it is given.
- */
-export const screenAtom = atom<Screen | null>(null);
 
 /** The feature whose `/f/:feature/*` route is showing, for the tab title; null on any other route. */
 export const tabFeatureAtom = atom<string | null>(null);

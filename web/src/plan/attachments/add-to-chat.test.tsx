@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import { sessionViewSchema } from "@/plan/api/schema-chat";
 import { snapshotAtom } from "@/plan/chat/model";
-import { screenAtom } from "@/plan/chat/session-home";
+import { screenAtom } from "@/plan/chat/screen";
 import { chatSheetOpenAtom } from "@/plan/chat/sheet-state";
 import { authoringAtom, canAuthorAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 

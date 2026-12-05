@@ -8,6 +8,7 @@ import {
 } from "@/plan/api/schema";
 import { sessionAtom } from "@/plan/chat/model";
 import { applyCommentsMessageAtom } from "@/plan/comments/state";
+import { applyInboxMessageAtom } from "@/plan/inbox/state";
 import { handlePresenceList } from "@/plan/live/presence-atoms";
 import { applyReviewsMessageAtom } from "@/plan/reviews/state";
 import {
@@ -230,6 +231,9 @@ class PlanSocketConnection {
         break;
       case "comments":
         this.store.set(applyCommentsMessageAtom, message);
+        break;
+      case "inbox":
+        this.store.set(applyInboxMessageAtom, message);
         break;
       case "reviews":
         this.store.set(applyReviewsMessageAtom, message);

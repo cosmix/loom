@@ -12,7 +12,7 @@ import {
 } from "@/plan/state/atoms";
 import { commandsAtom } from "@/plan/state/commands-atom";
 import type { Store } from "@/state/store";
-import { toAttachmentInput } from "./commands";
+import { roomAttachmentFields, toAttachmentInput } from "./commands";
 import { asDelivered, commandsForSend, fetchContext, quoteFits } from "./composer-hooks";
 import { contextWish } from "./context-attach";
 import { draftAtom } from "./drafts";
@@ -57,7 +57,8 @@ function postBlock(
 function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
   const draft = roomDraft(store.get(roomDraftsAtom), target);
   const documents = store.get(draftAtom).attachments.filter((item) => item.kind !== "file");
-  const docs = documents.map((item) => toAttachmentInput(item));
+  const attachmentFields = roomAttachmentFields(documents);
+  const docs = attachmentFields.attachments;
   const canAddress = canEditRole(store.get(roleForFeatureAtom)(target.feature));
   const toClaude = canAddress && (chat === null || draft.toClaude);
   const { addressed, clean } = address(draft.text, toClaude, canAddress);
@@ -71,7 +72,7 @@ function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
     (!draft.text.trim() && !docs.length
       ? "Write a message or attach a passage"
       : withDocuments(docs));
-  return { draft, documents, docs, toClaude, addressed, reason, withDocuments, clean };
+  return { draft, documents, attachmentFields, toClaude, addressed, reason, withDocuments, clean };
 }
 
 async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget): Promise<void> {
@@ -87,7 +88,9 @@ async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget)
       current.addressed && !current.clean.trimStart().startsWith("/") ? contextWish(store) : null;
     const viewed = wish && !wish.held ? await fetchContext(wish.path) : null;
     const attachment = viewed && quoteFits(viewed) ? toAttachmentInput(viewed) : null;
-    const withViewed = attachment ? [...current.docs, attachment] : current.docs;
+    const { attachments } = current.attachmentFields;
+    // Appending context preserves the indexes of the drafted attachments.
+    const withViewed = attachment ? [...attachments, attachment] : attachments;
     const post: RoomPost = {
       ...target,
       command: "post",
@@ -96,7 +99,8 @@ async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget)
       client_id: newId(),
       text: current.draft.text,
       to_claude: current.toClaude,
-      attachments: current.withDocuments(withViewed) ? current.docs : withViewed,
+      ...current.attachmentFields,
+      attachments: current.withDocuments(withViewed) ? attachments : withViewed,
       mentions: pickedMentionIds(current.draft.text, current.draft.mentions),
     };
     store.set(roomDraftsAtom, target, (draft) =>

@@ -15,6 +15,7 @@ function identical(a: ChatAttachment, b: ChatAttachment): boolean {
       a.path === b.path &&
       a.anchor === b.anchor &&
       a.stageId === b.stageId &&
+      a.thread === b.thread &&
       (a.lines === null
         ? b.lines === null
         : b.lines !== null && a.lines.start === b.lines.start && a.lines.end === b.lines.end)

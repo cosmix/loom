@@ -13,7 +13,7 @@ import { sessionViewSchema } from "@/plan/api/schema-chat";
 import { conceptPageSchema } from "@/plan/api/schema-concept";
 import { pendingAttachmentsAtom } from "@/plan/attachments";
 import { snapshotAtom } from "@/plan/chat/model";
-import { screenAtom } from "@/plan/chat/session-home";
+import { screenAtom } from "@/plan/chat/screen";
 import { PLANNER_SHORTCUT_GROUPS } from "@/plan/help/shortcuts";
 import { activeFeatureAtom } from "@/plan/state/atoms";
 

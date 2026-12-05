@@ -6,7 +6,8 @@ import { checklistAtom, standaloneAtom } from "@/plan/state/atoms";
 import { bindAttachedSession } from "./context-attach";
 import { offerErrorAtom } from "./offer-error";
 import { selectRoomAtom } from "./room-model";
-import { screenAtom, screenOfPath, tabFeatureAtom } from "./session-home";
+import { screenAtom } from "./screen";
+import { screenOfPath, tabFeatureAtom } from "./session-home";
 import { contextDismissedAtom, viewedDocumentAtom, viewedOfPath } from "./viewed-document";
 
 function RoutedScreen(): null {

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 
 import { snapshotAtom } from "@/plan/chat/model";
-import { screenAtom } from "@/plan/chat/session-home";
+import { screenAtom } from "@/plan/chat/screen";
 import { chatSheetOpenAtom } from "@/plan/chat/sheet-state";
 import { harness, installStartChatLifecycle, session } from "@/plan/chat/start-chat-test-kit";
 import type { StarterDocument } from "@/plan/new/document-starter";

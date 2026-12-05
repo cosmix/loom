@@ -1,5 +1,5 @@
 import { useAtomValue, useStore } from "jotai/react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import type { Item, Turn } from "@/plan/api/schema-chat";
@@ -9,9 +9,7 @@ import { pendingAttachmentsAtom, type ChatAttachment } from "@/plan/attachments"
 import { openDiff } from "@/plan/diff/open-diff";
 import { toAddress } from "@/plan/files/address";
 import { treeAtom } from "@/plan/files/atoms";
-import { getTurnSections, type TurnSectionsResponse } from "@/plan/review/api";
 import { hashesAtom } from "@/plan/review/live";
-import { connectionEpochAtom } from "@/plan/state/atoms";
 import { OTHER_GLYPHS } from "@/plan/ui/glyphs";
 import { chipLabel, chipSource, summaryIdOf, type LabelInput } from "./chip-label";
 import { ChipMark } from "./chip-mark";
@@ -19,10 +17,10 @@ import { ChipRemove } from "./chip-remove";
 import { toAttachmentInput } from "./commands";
 import { ErrorLine } from "./error-line";
 import { FileChip } from "./file-chip";
-import { snapshotAtom } from "./model";
 import { usePendingDraft } from "./pending-draft";
 import { usePlanFeature } from "./turn-footer-plans";
 import { summaryLink } from "./turn-footer-rebuilt";
+import { useTurnSections } from "./use-turn-sections";
 import { Untrusted, visibleControls } from "./visible-controls";
 
 export { chipLabel, chipSource, summaryIdOf };
@@ -235,7 +233,11 @@ function PendingDocumentChip({
       changed={draft.hash !== null && hash !== undefined && draft.hash !== hash}
       onOpen={open(a)}
       onRemove={onRemove}
-    />
+    >
+      {draft.kind === "source" && draft.thread !== undefined && (
+        <span className="chat-chip-note">Comment thread</span>
+      )}
+    </Chip>
   );
 }
 
@@ -324,42 +326,6 @@ export function PendingChips({ documentsOnly = false }: { documentsOnly?: boolea
       <UploadNotes />
     </div>
   );
-}
-
-function useTurnSections(turn: Turn) {
-  const snapshot = useAtomValue(snapshotAtom);
-  const epoch = useAtomValue(connectionEpochAtom);
-  const matches = (entry: Turn) => entry.id === turn.id && entry.started_at === turn.started_at;
-  // Turn ids and start times can repeat across sessions, so object identity decides first.
-  const session = snapshot.turns.includes(turn)
-    ? snapshot.session?.id
-    : snapshot.previous?.turns.includes(turn)
-      ? snapshot.previous.session.id
-      : snapshot.turns.some(matches)
-        ? snapshot.session?.id
-        : snapshot.previous?.turns.some(matches)
-          ? snapshot.previous.session.id
-          : snapshot.session?.id;
-  const [result, setResult] = useState<{
-    key: string;
-    files?: TurnSectionsResponse["files"];
-    error?: string;
-  } | null>(null);
-  const key = `${session}/${turn.id}/${epoch}/${turn.open}`;
-  useEffect(() => {
-    if (turn.open || !session) return;
-    let live = true;
-    void getTurnSections(session, turn.id).then((response) => {
-      if (live)
-        setResult(
-          response.ok ? { key, files: response.value.files } : { key, error: response.message },
-        );
-    });
-    return () => {
-      live = false;
-    };
-  }, [session, turn.id, turn.open, key]);
-  return { result: result?.key === key ? result : null, session };
 }
 
 export function SentChips({ item, turn }: { item: Extract<Item, { type: "user" }>; turn: Turn }) {
