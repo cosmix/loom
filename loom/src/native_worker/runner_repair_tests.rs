@@ -3,12 +3,17 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 
+use super::super::super::chain::advance_queues;
 use super::super::tests::record;
 use super::super::{run_pass, Pass, Step};
 use super::*;
 use crate::native_worker::ids::mint_invocation_id;
-use crate::native_worker::model::NativeManifest;
-use crate::native_worker::store::{create_invocation, read_events};
+use crate::native_worker::model::{
+    NativeEvent, NativeManifest, NativeUnitState, Outcome, Phase, Predecessor,
+};
+use crate::native_worker::store::{
+    create_invocation, create_queued_invocation, read_events, EventLog,
+};
 
 const OLD_STAGE: &str = "recover-unit";
 const TORN: &[u8] = br#"{"seq":2"#;
@@ -87,14 +92,12 @@ fn a_corrupt_middle_line_is_refused_not_truncated() {
     assert!(!has_sidecar(&dir));
 }
 
-/// A record old enough for `supervisor_is_gone` to tombstone it.
-fn old_record(work: &Path) -> (String, PathBuf) {
-    let invocation_id = mint_invocation_id().expect("id");
-    let manifest = NativeManifest {
+fn old_manifest(work: &Path, unit: &str) -> NativeManifest {
+    NativeManifest {
         v: 1,
         stage_id: OLD_STAGE.to_string(),
-        unit_id: "unit-a".to_string(),
-        invocation_id: invocation_id.clone(),
+        unit_id: unit.to_string(),
+        invocation_id: mint_invocation_id().expect("id"),
         owner_session_id: "session-lead".to_string(),
         workspace_root: work.to_path_buf(),
         brief_path: work.join("brief.md"),
@@ -103,9 +106,82 @@ fn old_record(work: &Path) -> (String, PathBuf) {
         effort: "xhigh".to_string(),
         deadline_secs: 1500,
         created_at: Utc::now() - chrono::Duration::hours(1),
-    };
+    }
+}
+
+/// A record old enough for `no_writer_remains` to tombstone it.
+fn old_record(work: &Path) -> (String, PathBuf) {
+    let manifest = old_manifest(work, "unit-a");
     let dir = create_invocation(work, &manifest, b"brief").expect("record");
-    (invocation_id, dir)
+    (manifest.invocation_id, dir)
+}
+
+/// An hour-old unit queued behind a predecessor that succeeded and released.
+fn old_queued_behind_success(work: &Path) -> PathBuf {
+    let (pred_id, pred_dir) = old_record(work);
+    let mut log = EventLog::open(&pred_dir).expect("log");
+    let (outcome, reason) = (Outcome::Succeeded, "done".to_string());
+    log.append(NativeEvent::Terminal { outcome, reason })
+        .expect("terminal");
+    let by = "supervisor".to_string();
+    log.append(NativeEvent::OwnershipReleased { by })
+        .expect("release");
+    let after = [Predecessor {
+        unit_id: "unit-a".to_string(),
+        invocation_id: pred_id,
+    }];
+    let manifest = old_manifest(work, "unit-b");
+    create_queued_invocation(work, &manifest, b"brief", &after).expect("queued")
+}
+
+fn dequeues(dir: &Path) -> usize {
+    read_events(dir)
+        .expect("events")
+        .iter()
+        .filter(|record| record.event == NativeEvent::Dequeued)
+        .count()
+}
+
+fn folded(dir: &Path) -> NativeUnitState {
+    let manifest = crate::native_worker::store::read_manifest(dir).expect("manifest");
+    crate::native_worker::index::fold(manifest, &read_events(dir).expect("events"))
+}
+
+#[test]
+fn a_torn_dequeue_of_an_old_queued_unit_is_dropped_and_the_unit_starts_once() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let dir = old_queued_behind_success(tmp.path());
+    append_torn(&dir);
+    pass_steps(tmp.path());
+    assert!(has_sidecar(&dir), "torn tail kept");
+    assert!(
+        !dir.join("supervisor.json").exists(),
+        "queued unit tombstoned"
+    );
+    assert_eq!(folded(&dir).phase, Phase::Queued);
+    let started = advance_queues(tmp.path());
+    assert_eq!(started.len(), 1, "the unit did not start");
+    assert_eq!(started[0].dir, dir);
+    assert!(advance_queues(tmp.path()).is_empty());
+    assert_eq!(dequeues(&dir), 1);
+    assert_eq!(folded(&dir).outcome, None);
+}
+
+#[test]
+fn a_just_dequeued_old_record_with_a_torn_tail_is_not_tombstoned() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let dir = old_queued_behind_success(tmp.path());
+    let mut log = EventLog::open(&dir).expect("log");
+    log.append(NativeEvent::Dequeued).expect("dequeue");
+    append_torn(&dir);
+    let before = fs::read(dir.join("events.jsonl")).unwrap();
+    let (repaired, _) = repair(tmp.path(), &HashSet::new());
+    assert!(!repaired);
+    assert!(
+        !dir.join("supervisor.json").exists(),
+        "young record tombstoned"
+    );
+    assert_eq!(fs::read(dir.join("events.jsonl")).unwrap(), before);
 }
 
 fn repair(work: &Path, held: &HashSet<String>) -> (bool, Vec<Warning>) {

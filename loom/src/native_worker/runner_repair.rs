@@ -5,12 +5,15 @@ use std::path::Path;
 
 use chrono::Utc;
 
+use crate::native_worker::model::{NativeUnitState, Phase, MAX_RECORD_BYTES};
+use crate::native_worker::store::StoreError;
+use crate::native_worker::store_io::read_regular;
 use crate::native_worker::{index, store};
 
 use super::{read_claim, supervisor_gone, tombstone, Notes, WarnKind, Warning, CLAIM_GRACE};
 
-/// Reclaims the unterminated last line of every record in the stage whose
-/// supervisor is proven gone, by the same proof `decide` uses. True when any
+/// Reclaims the unterminated last line of every record in the stage that no
+/// process can append to any more, by the same proof `decide` uses. True when any
 /// record was repaired, so the caller reloads the stage. A held record, one whose
 /// journal has no torn tail, and one whose supervisor may still run are not touched:
 /// the proof can write a tombstone, and a live supervisor could append while the
@@ -30,7 +33,7 @@ pub(super) fn repair_lost_tails(
             continue;
         }
         let mut notes = Notes::new();
-        let gone = supervisor_is_gone(&dir, &mut notes);
+        let gone = no_writer_remains(&dir, &mut notes);
         found.extend(
             notes
                 .into_iter()
@@ -57,21 +60,47 @@ pub(super) fn repair_lost_tails(
     repaired
 }
 
-/// Mirrors `decide`: a tombstone, a dead claimed process, or an old record with
-/// no claim that the daemon can tombstone.
-fn supervisor_is_gone(dir: &Path, notes: &mut Notes) -> bool {
+/// Whether no process can append to the record any more, by the proof `decide`
+/// uses, judged on the folded state of the journal's terminated lines. A queued
+/// record has no supervisor and only the daemon running this pass writes it, so
+/// its torn tail is dropped without a tombstone. A record with no claim is gone
+/// once it has been startable for `CLAIM_GRACE` (counted from the folded
+/// `startable_since`, which a `Dequeued` resets) and the daemon tombstones it.
+fn no_writer_remains(dir: &Path, notes: &mut Notes) -> bool {
+    let state = match terminated_lines_state(dir) {
+        Ok(state) => state,
+        Err(error) => {
+            notes.push((WarnKind::CannotSettle, error.to_string()));
+            return false;
+        }
+    };
+    if state.phase == Phase::Queued {
+        return true;
+    }
     match read_claim(dir) {
         Ok(Some(claim)) if claim.pid <= 0 => true,
         Ok(Some(claim)) => supervisor_gone(dir, &claim, notes),
         Ok(None) => {
-            let Ok(manifest) = store::read_manifest(dir) else {
-                return false;
-            };
-            let age = Utc::now().signed_duration_since(manifest.created_at);
+            let age = Utc::now().signed_duration_since(state.startable_since);
             age.to_std().is_ok_and(|age| age >= CLAIM_GRACE) && tombstone(dir)
         }
         Err(_) => false,
     }
+}
+
+/// The record folded from every terminated line of its journal, ignoring an
+/// unterminated last one.
+fn terminated_lines_state(dir: &Path) -> Result<NativeUnitState, StoreError> {
+    let manifest = store::read_manifest(dir)?;
+    let bytes = read_regular(dir, "events.jsonl", MAX_RECORD_BYTES)?
+        .ok_or_else(|| StoreError::Corrupt("events.jsonl is missing".into()))?;
+    let cut = bytes
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |i| i + 1);
+    let kept = std::str::from_utf8(&bytes[..cut])
+        .map_err(|error| StoreError::Corrupt(format!("events.jsonl: {error}")))?;
+    Ok(index::fold(manifest, &store::parse_events(kept)?))
 }
 
 #[cfg(test)]
