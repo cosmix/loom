@@ -64,6 +64,19 @@ pub fn exact_regex_literal(value: &str) -> String {
     format!("^{}$", regex_literal(value))
 }
 
+/// A JavaScript regex matching the whole test title whether the runner joins
+/// suite and test names with ` > ` or with a space: ` > ` in `value` becomes a
+/// space, the value is split on single spaces, each word is escaped with
+/// [`regex_literal`], and the words join with `(?: > | )`, anchored at both ends.
+pub fn exact_title_regex(value: &str) -> String {
+    let words: Vec<String> = value
+        .replace(" > ", " ")
+        .split(' ')
+        .map(regex_literal)
+        .collect();
+    format!("^{}$", words.join("(?: > | )"))
+}
+
 /// A Ruby regex matching the entire RSpec full description, including names
 /// that contain newlines (where `^` and `$` would match a single line).
 pub fn exact_ruby_regex(value: &str) -> String {
@@ -216,6 +229,24 @@ mod tests {
         assert!(regex.is_match("suite adds (values)+"));
         assert!(!regex.is_match("prefix suite adds (values)+"));
         assert!(!regex.is_match("suite adds (values)+ suffix"));
+    }
+
+    #[test]
+    fn title_regex_joins_words_with_either_separator() {
+        assert_eq!(
+            exact_title_regex("math adds values"),
+            "^math(?: > | )adds(?: > | )values$"
+        );
+    }
+
+    #[test]
+    fn title_regex_replaces_the_arrow_before_splitting() {
+        assert_eq!(exact_title_regex("a > b"), exact_title_regex("a b"));
+    }
+
+    #[test]
+    fn title_regex_escapes_each_word() {
+        assert_eq!(exact_title_regex("a.b c(d)"), r"^a\.b(?: > | )c\(d\)$");
     }
 
     #[test]

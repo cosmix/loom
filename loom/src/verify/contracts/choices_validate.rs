@@ -4,9 +4,10 @@
 //! command, so each is checked against the plan first. Not every check reads
 //! the same tree:
 //!
-//! - The stage's base commit, through git: the run-root marker a `--cwd`
-//!   must hold (`ls-tree` at the base). A marker the writer planted since the
-//!   base never counts.
+//! - The stage's base commit, through git: the run-root marker or JavaScript
+//!   `package.json` a `--cwd` must hold (`ls-tree` at the base). One the
+//!   writer planted since the base never counts. Which runner that package
+//!   runs is read from the live worktree.
 //! - The live worktree: adapter detection for a `--test` (`resolve_adapter`),
 //!   the canonical working directory (`Place::new`), and the live `--cwd`
 //!   directory, which must be a real directory and no symlink. A file the
@@ -22,6 +23,7 @@ use std::path::{Component, Path, PathBuf};
 use super::{check_value, quoted, MAX_CWD_BYTES, MAX_RUNNER_BYTES, MAX_TEST_BYTES};
 use crate::git::worktree::WorktreeGit;
 use crate::plan::schema::{ContractChoice, ContractChoices, ContractSpec};
+use crate::skills::project::package_runner_in;
 use crate::testrun::{registry, TestRunnerAdapter};
 use crate::verify::contracts::run_dir::canonical;
 use crate::verify::contracts::{normalize, resolve_adapter, store};
@@ -207,8 +209,8 @@ fn check_test(id: &str, test: &str, adapter: Option<&dyn TestRunnerAdapter>) -> 
 
 /// A writer's `--cwd`: a plain path relative to the worktree root, at or
 /// beneath the stage's working directory, above the contract's file, and
-/// holding one of the adapter's run-root markers as a regular file committed
-/// at `base`.
+/// holding as a regular file committed at `base` a run-root marker or, for a
+/// JavaScript runner, a package.json.
 fn check_cwd(
     place: &Place<'_>,
     spec: &ContractSpec,
@@ -269,8 +271,10 @@ fn live_directory(place: &Place<'_>, id: &str, dir: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Refused unless `adapter` has run-root markers and one of them is a
-/// regular file tracked at `base` directly inside `dir`.
+/// Refused unless a regular file tracked at `base` directly inside `dir` is
+/// one of `adapter`'s run-root markers or, for a JavaScript runner, the
+/// `package.json` of a package that runner runs. An adapter with neither
+/// marker nor package takes no `--cwd`.
 fn committed_marker(
     place: &Place<'_>,
     id: &str,
@@ -278,7 +282,8 @@ fn committed_marker(
     adapter: Option<&dyn TestRunnerAdapter>,
 ) -> Result<()> {
     let markers = adapter.map_or(&[][..], |adapter| adapter.run_root_markers());
-    if markers.is_empty() {
+    let javascript = adapter.filter(|adapter| adapter.language() == "javascript");
+    if markers.is_empty() && javascript.is_none() {
         bail!(
             "contract '{id}': --cwd needs a runner whose run directory has a marker file; \
              {} has none, so the run directory is decided without --cwd",
@@ -291,19 +296,37 @@ fn committed_marker(
         args.extend(["--", path.as_str()]);
     }
     let listing = place.git.run_checked(&args)?;
-    let found = listing
-        .split('\0')
-        .filter_map(regular_entry_name)
-        .any(|name| matches_marker(name, markers));
+    let names: Vec<&str> = listing.split('\0').filter_map(regular_entry_name).collect();
+    let found = names.iter().any(|name| matches_marker(name, markers))
+        || javascript.is_some_and(|adapter| is_package_root(place, dir, adapter, &names));
     if !found {
+        let named = match markers {
+            [] => "none for this runner".to_string(),
+            _ => markers.join(", "),
+        };
         bail!(
-            "contract '{id}': --cwd {id}='{}' holds none of {} committed at the stage base; \
-             a marker added since the base, untracked or a symlink does not count",
-            shown(dir),
-            markers.join(", ")
+            "contract '{id}': --cwd {id}='{}' is no run root: it must hold a run-root marker or, \
+             for a JavaScript runner, a package.json of that runner, committed at the stage base \
+             (markers: {named}); a file added since the base, untracked or a symlink does not count",
+            shown(dir)
         );
     }
     Ok(())
+}
+
+/// Whether `dir`, whose regular files at `base` are `names`, held a
+/// `package.json` then and is now a package `adapter` runs.
+fn is_package_root(
+    place: &Place<'_>,
+    dir: &[String],
+    adapter: &dyn TestRunnerAdapter,
+    names: &[&str],
+) -> bool {
+    if !names.contains(&"package.json") {
+        return false;
+    }
+    let live = place.root.join(dir.iter().collect::<PathBuf>());
+    package_runner_in(&live, &place.root) == Some(adapter.name())
 }
 
 /// The file name of an `ls-tree -z` entry (`<mode> <type> <oid>\t<path>`)

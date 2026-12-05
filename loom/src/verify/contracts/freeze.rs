@@ -362,6 +362,8 @@ pub(crate) fn refuse(stage_id: &str, problems: Vec<String>, fix: &str) -> Result
 mod prepared;
 #[cfg(test)]
 pub(crate) use prepared::judge_prepared_result;
+#[cfg(test)]
+pub(crate) use prepared::judge_prepared_result_at;
 pub(crate) use prepared::{prepare_contract, run_prepared, JudgedRun, PreparedContract};
 
 #[cfg(test)]

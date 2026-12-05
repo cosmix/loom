@@ -9,7 +9,7 @@ use crate::daemon::ContractRunReport;
 use crate::models::stage::CommandConfinement;
 use crate::plan::schema::ContractSpec;
 use crate::stage_cache::StageCache;
-use crate::testrun::{RunOutput, RunSummary, TestRunnerAdapter};
+use crate::testrun::{unresolved_package, RunOutput, RunSummary, TestRunnerAdapter};
 use crate::verify::contracts::failed_builds::BuildKey;
 use crate::verify::contracts::resolve_adapter;
 use crate::verify::contracts::run_dir::{resolve_run, ContractRun};
@@ -85,33 +85,39 @@ pub(crate) fn run_prepared(
         network,
         cache,
     )?;
-    Ok(judge_prepared_result(contract, adapter, &run, emit))
+    Ok(judge_prepared_result_at(
+        contract,
+        adapter,
+        &run,
+        Some(&resolved.cwd),
+        emit,
+    ))
 }
 
-/// Judges one prepared contract run: the report or a refusal, and whether the
-/// compiler rejected the code.
+/// [`judge_prepared_result_at`] for a run whose directory is not known.
+#[cfg(test)]
 pub(crate) fn judge_prepared_result(
     contract: &ContractSpec,
     adapter: Option<&dyn TestRunnerAdapter>,
     run: &CriterionResult,
     emit: fn(&str),
 ) -> JudgedRun {
-    if run.timed_out {
+    judge_prepared_result_at(contract, adapter, run, None, emit)
+}
+
+/// Judges one prepared contract run: the report or a refusal, and whether the
+/// compiler rejected the code. `run_dir` is the worktree-relative directory the
+/// contract ran from, which a refusal of an unresolved package names.
+pub(crate) fn judge_prepared_result_at(
+    contract: &ContractSpec,
+    adapter: Option<&dyn TestRunnerAdapter>,
+    run: &CriterionResult,
+    run_dir: Option<&str>,
+    emit: fn(&str),
+) -> JudgedRun {
+    if let Some(refusal) = unfinished_run(contract, run) {
         return JudgedRun {
-            judged: Err(format!(
-                "contract `{}` did not finish within {} s",
-                contract.id,
-                CONTRACT_TIMEOUT.as_secs()
-            )),
-            compile_failed: false,
-        };
-    }
-    if !run.output_complete {
-        return JudgedRun {
-            judged: Err(format!(
-                "contract `{}` output capture was incomplete",
-                contract.id
-            )),
+            judged: Err(refusal),
             compile_failed: false,
         };
     }
@@ -122,7 +128,8 @@ pub(crate) fn judge_prepared_result(
     };
     let summary = adapter.map_or_else(RunSummary::default, |adapter| adapter.parse(&output));
     let compile_failed = adapter.is_some_and(|adapter| adapter.compile_rejected(&output));
-    let judged = judge_run(
+    let no_test_ran = matches!(summary.executed, None | Some(0));
+    let mut judged = judge_run(
         contract,
         adapter,
         summary,
@@ -130,11 +137,42 @@ pub(crate) fn judge_prepared_result(
         Some((output.stdout, output.stderr)),
         compile_failed,
     );
+    let javascript = adapter.is_some_and(|adapter| adapter.language() == "javascript");
+    if judged.is_ok() && javascript && no_test_ran && !compile_failed {
+        judged = refuse_unresolved(&contract.id, &output, run_dir).map_or(judged, Err);
+    }
     warn_if_unverified(contract, adapter, &judged, emit);
     JudgedRun {
         judged,
         compile_failed,
     }
+}
+
+/// The refusal for a run that cannot be judged at all: it timed out, or its
+/// output was not captured whole.
+fn unfinished_run(contract: &ContractSpec, run: &CriterionResult) -> Option<String> {
+    if run.timed_out {
+        return Some(format!(
+            "contract `{}` did not finish within {} s",
+            contract.id,
+            CONTRACT_TIMEOUT.as_secs()
+        ));
+    }
+    (!run.output_complete)
+        .then(|| format!("contract `{}` output capture was incomplete", contract.id))
+}
+
+/// The refusal for a JavaScript red in which no test ran and a bare package did
+/// not resolve: the run directory or the install is wrong, so the red says
+/// nothing about the behaviour. `None` when the output reports no such package.
+fn refuse_unresolved(id: &str, output: &RunOutput<'_>, run_dir: Option<&str>) -> Option<String> {
+    let name = unresolved_package(output.stdout, output.stderr)?;
+    let place = run_dir.map_or_else(String::new, |dir| format!(" in `{dir}`"));
+    Some(format!(
+        "contract `{id}`: the run could not resolve the package `{name}`{place}, so its red \
+         proves the run directory or the install is wrong, not that the behaviour is missing: \
+         run it from the package root (name it with --cwd) or install the dependencies"
+    ))
 }
 
 /// Warn when the runner could not read the output and the contract was accepted

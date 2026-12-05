@@ -1,6 +1,6 @@
 //! Tests for the contract run directory: the contract's `cwd`, then the
-//! recorded directory, then the nearest runner config, then the working
-//! directory.
+//! recorded directory, then the nearest runner config, then (for a JavaScript
+//! runner) the nearest package of that runner, then the working directory.
 
 use super::*;
 use crate::testrun::{RunOutput, RunSummary, TestTarget};
@@ -245,4 +245,63 @@ fn a_cargo_contract_runs_only_the_target_holding_its_file() {
         run.build.as_deref(),
         Some("cargo test --test x_contract loom_build_probe -- --exact")
     );
+}
+
+const VITEST_PACKAGE: &str = r#"{"devDependencies":{"vitest":"^3"}}"#;
+const JEST_PACKAGE: &str = r#"{"devDependencies":{"jest":"^29"}}"#;
+
+fn adapter_named(name: &str) -> Option<&'static dyn TestRunnerAdapter> {
+    let adapter = crate::testrun::registry::by_name(name);
+    assert!(adapter.is_some(), "the {name} adapter is registered");
+    adapter
+}
+
+/// The run directory of `web/src/a.test.ts` under `adapter`, with `files`
+/// (path, body) written into the worktree.
+fn package_run(adapter: &str, files: &[(&str, &str)]) -> ContractRun {
+    let tmp = worktree(&["web/src"], &[]);
+    for (path, body) in files {
+        std::fs::write(tmp.path().join(path), body).unwrap();
+    }
+    let contract = spec("web/src/a.test.ts", None);
+    resolve(&tmp, ".", &contract, adapter_named(adapter), None).unwrap()
+}
+
+#[test]
+fn a_package_json_below_the_working_dir_is_the_run_dir_for_a_javascript_adapter() {
+    let run = package_run("vitest", &[("web/package.json", VITEST_PACKAGE)]);
+
+    assert_eq!(run.cwd, "web");
+    assert!(
+        run.command.starts_with("npx vitest run src/a.test.ts"),
+        "{}",
+        run.command
+    );
+}
+
+#[test]
+fn a_package_json_of_another_runner_is_skipped() {
+    let run = package_run("vitest", &[("web/package.json", JEST_PACKAGE)]);
+
+    assert_eq!(run.cwd, ".");
+}
+
+#[test]
+fn a_marker_still_beats_the_package_json() {
+    let run = package_run(
+        "vitest",
+        &[
+            ("web/vitest.config.ts", ""),
+            ("web/src/package.json", VITEST_PACKAGE),
+        ],
+    );
+
+    assert_eq!(run.cwd, "web");
+}
+
+#[test]
+fn a_non_javascript_adapter_never_uses_step_4() {
+    let run = package_run("pytest", &[("web/package.json", VITEST_PACKAGE)]);
+
+    assert_eq!(run.cwd, ".");
 }

@@ -83,5 +83,13 @@ impl ProjectProfile {
     }
 }
 
+/// The test-runner adapter name `dir` itself runs (its `package.json` and
+/// lockfile decide), or `None` when `dir` holds no package manifest or no
+/// adapter applies. One directory, no scan.
+pub(crate) fn package_runner_in(dir: &Path, checkout_root: &Path) -> Option<&'static str> {
+    let kinds: Vec<String> = markers::detect(dir).into_iter().collect();
+    runners::detect_runner(dir, checkout_root, &kinds)
+}
+
 #[cfg(test)]
 mod tests;
