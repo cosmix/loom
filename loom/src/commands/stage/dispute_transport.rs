@@ -21,6 +21,8 @@ use crate::relay::emit::{RelayContext, RelayMode, RelaySink};
 use crate::relay::RequestKind;
 use crate::stage_service::StageRequest;
 
+use super::dispute_next_step::{next_step, queued_report, relayed_next_step};
+
 /// One dispute on its way to the daemon. A criterion dispute travels as
 /// `DisputeCriteria`, every other kind as `FileDispute`: an impact-test
 /// dispute too, though `dispute-criteria --field impact-tests` files it.
@@ -311,11 +313,12 @@ fn send_via_socket(dispute: &Dispute) -> Result<()> {
              cannot be filed. {} until a daemon is running.",
             wording.stands
         ),
-        DaemonReach::Unreachable => queue_dispute(&dispute.stage_id, &dispute.queued()),
+        DaemonReach::Unreachable => queue_dispute(dispute, wording.successor),
     }
 }
 
-/// Relay a dispute instead of filing it over the daemon socket.
+/// Relay a dispute instead of filing it over the daemon socket. The turn does not end here: the
+/// session waits for the verdict once the relay has confirmed the filing.
 fn send_via_relay(
     dispute: &Dispute,
     context: &RelayContext,
@@ -332,8 +335,9 @@ fn send_via_relay(
     if let Some(note) = dispute.replacement_note() {
         writeln!(sink.stderr(), "{note}").context("failed to write the replacement note")?;
     }
-    context.emit(wording.relay_kind, payload, wording.command, true, sink)?;
-    Ok(())
+    let line = context.emit(wording.relay_kind, payload, wording.command, false, sink)?;
+    let step = relayed_next_step(&dispute.stage_id, wording.successor, &line.id);
+    writeln!(sink.stderr(), "{step}").context("failed to write the next step")
 }
 
 /// Queue a dispute for the daemon to file, for the caller that cannot reach it.
@@ -342,20 +346,11 @@ fn send_via_relay(
 /// daemon still runs the same handler, still enforces the id and
 /// dispute-budget checks, and still attributes the dispute to the worktree it
 /// drained it from rather than to anything the request claims about itself.
-fn queue_dispute(stage_id: &str, request: &StageRequest) -> Result<()> {
+fn queue_dispute(dispute: &Dispute, successor: &str) -> Result<()> {
     let worktree_root = spool_target_from_cwd()?;
-    append_to_spool(&worktree_root, request)?;
-
-    println!("Queued a dispute for stage '{stage_id}' for the loom daemon to file.");
-    println!("Queued at: {}", spool_path(&worktree_root).display());
-    println!();
-    // No id to print, and inventing one would be worse than saying so: ids are
-    // allocated by the daemon at filing time, under the per-stage lock that
-    // makes them sequential.
-    println!(
-        "There is no dispute id yet — the daemon allocates one when it files the dispute \
-         on its next poll. Run `loom status` to watch the stage reach NeedsAdjudication."
-    );
+    append_to_spool(&worktree_root, &dispute.queued())?;
+    let spool = spool_path(&worktree_root);
+    println!("{}", queued_report(&dispute.stage_id, successor, &spool));
     Ok(())
 }
 
@@ -375,14 +370,7 @@ fn handle_response(dispute: &Dispute, wording: &Wording, response: Response) -> 
                 println!("{note}");
             }
             println!();
-            println!(
-                "The stage is now in NeedsAdjudication and this session's turn is over. When \
-                 the verdict is applied, or when the dispute escalates to human review, the \
-                 daemon writes this session's handoff and retires it; a verdict then starts a \
-                 fresh session {}. Do not continue working the stage and do not \
-                 run `loom stage complete` — this session may end now.",
-                wording.successor
-            );
+            println!("{}", next_step(stage_id, wording.successor));
             Ok(())
         }
         Response::Error { message } => {

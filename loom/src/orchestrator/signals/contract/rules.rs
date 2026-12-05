@@ -19,7 +19,9 @@ const WRITING_RULES: &str =
      Rust, `cargo fmt --all`), and keep every test function under 50 lines and every \
      production file under 400 (CLAUDE.md Rule 17; a test file has no file-length cap): \
      the freeze runs the stage's formatter, lint and search checks over what you wrote \
-     (run them first), and a frozen file cannot change afterwards.\n\
+     (run them first), and a frozen file cannot change afterwards. The stage's commit also \
+     passes every frozen file through the repository's commit hook: read the hook first \
+     and keep the files inside its formatter, size limits and lints that need no build.\n\
      7. Every contract runs inside loom's confinement at freeze and at completion: no \
      network, writes only inside the worktree and TMPDIR, and no nested OS sandbox, so a \
      test that starts sandbox-exec, bwrap or a confined loom command cannot start there. \

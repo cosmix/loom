@@ -9,6 +9,7 @@ pub mod complete;
 pub(crate) mod contracts;
 mod dispute_criteria;
 mod dispute_kinds;
+mod dispute_next_step;
 mod dispute_transport;
 mod human_review;
 mod integrity_status;

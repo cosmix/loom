@@ -192,7 +192,7 @@ loom_native_lane_refusal() {
         printf '%s\n' "⛔ BLOCKED: ${1} is the legacy Codex lane; this stage runs the native lane (codex.backend = native)." '' \
             'Plan or brief text naming loom-codex-forwarder, codex:codex-rescue or a forwarder means codex; the backend picks the mechanism.' \
             'Start each codex unit from the main agent, alone in its own Bash call:' \
-            '  loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort xhigh' \
+            '  loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort high' \
             'When the signal reports the Codex lane UNAVAILABLE, give the unit to a Claude worker instead.'
     } >&2 || true
     return 0

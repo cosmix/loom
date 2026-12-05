@@ -77,7 +77,7 @@ This session was classified as a loom stage by: $LOOM_STAGE_EVIDENCE" ;;
 		printf '%s\n' '⛔ BLOCKED: codex forwarding policy could not authorize this tool call.' '' \
 			"Reason: $reason$evidence_note" '' \
 			'The forwarding shim may make one direct Bash call of this form, the ~ unquoted:' \
-			"  ~/.claude/hooks/loom/codex-forward.sh task '<prompt>' --model gpt-6.1-terra --effort xhigh --write [--unit-id <unit>]"
+			"  ~/.claude/hooks/loom/codex-forward.sh task '<prompt>' --model gpt-6.1-terra --effort high --write [--unit-id <unit>]"
 		if [[ -n "${HOME:-}" ]]; then
 			printf '%s\n' 'The wrapper path may instead be written out in full as' \
 				"  $HOME/.claude/hooks/loom/codex-forward.sh" \

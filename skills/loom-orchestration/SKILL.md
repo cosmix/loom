@@ -31,8 +31,18 @@ The rules a session needs when it spawns subagents or runs a loom stage as its m
 
 ## Session start
 
-Read your Knowledge Brief, find your session ID in `.loom/work/signals/`, scan for `EXECUTION PLAN`
-blocks, and spawn per Rule 6; with no signal, ask the user.
+Take context in this order: your Knowledge Brief; the project's knowledge `INDEX.md` when it has one
+(`doc/loom/knowledge/INDEX.md` unless the project configures another docs root), then only the
+sections it points to; `loom knowledge context --query "<question>"` for a specific question;
+`loom map --outline|--find-all|--impact` to locate code before opening a file. Then find your
+session ID in `.loom/work/signals/`, scan for `EXECUTION PLAN` blocks, and spawn per Rule 6; with
+no signal, ask the user.
+
+Exploration beyond one graph lookup or one ranged read always goes to an `Explore` subagent with a
+concrete question and a bounded report: `model: haiku` to locate, the default sonnet when the
+answer needs reading behavior, both at `effort: high`. A main session on opus or fable never
+sweeps the codebase itself: high-volume reading belongs to the cheaper, faster tiers, and the
+expensive tier reads their conclusions with `file:line` evidence.
 
 ## Rule 4 — Commit and complete
 
@@ -42,12 +52,12 @@ why); (2) the gate ran on the complete tree (in a standard stage, your single
 `loom check <stage-id>`, beside the final review); (3) the mini
 adversarial code review returned, every finding and failed criterion is fixed, the failed criteria
 are re-checked with `loom check <stage-id> --criterion <n>`, the re-review is clean. `loom stage complete` runs every criterion itself and reuses passes on an
-unchanged tree, so no `loom check` runs between the last review round and it. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until a recorded review round matches the worktree and no finding is open. A handoff never
+unchanged tree, so no `loom check` runs between the last review round and it, except `loom check <stage-id> --static` after each fix round and before `loom stage commit`. In a plan version 2 stage `loom stage complete` enforces condition (3): it fails until a recorded review round matches the worktree and no finding is open. A handoff never
 justifies committing unverified work; record uncommitted files in it.
 
 Never run `loom check` while a worker is out (the reviewer is the exception, for the single full
 check): a check on a tree still being edited is void. Never run a second full one. A standard
-stage's `loom check` refuses both (exit 3); `--force` overrides it when the named worker has in
+stage's `loom check` refuses both (exit 3; `--static` is exempt); `--force` overrides it when the named worker has in
 fact returned or the rounds are left from an earlier attempt.
 
 Commit with `git add <specific-files>` then `loom stage commit <stage-id> -m "type(scope):
@@ -101,7 +111,7 @@ Coordinators delegate too (hard stop 6), going opus only when territory integrat
 judgment. Mix lanes under ONE ownership table. On a stage listing codex in `implementers`, the
 signal's Codex Implementers section names the launch: on the forwarder lane a coordinator spawns
 `loom-codex-forwarder` BY AGENT TYPE (never the plugin's `codex:codex-rescue` directly), foreground
-only; on the native lane only the main agent runs `loom subagents start`. Codex tiers: Rule 7 point 3. The lane is
+only; on the native lane only the main agent runs `loom subagents start`, and a unit's later jobs add `--after codex:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Codex tiers: Rule 7 point 3. The lane is
 chosen per piece, never per stage; the coordinator still does not verify.
 
 With an `EXECUTION PLAN` block, parse ALL assignments and spawn ALL in ONE message; hierarchical
@@ -165,13 +175,15 @@ After each wave of workers returns, the main agent compiles the tree once before
    that is extremely simple, or whose brief is highly detailed — files,
    exact change and acceptance stated. Never haiku: an open decision, a bug
    of unknown cause, concurrency, security-sensitive code, a data-loss path.
-   Spawn `Explore` with `model: haiku` for locate-only sweeps (paths, symbols,
-   call sites, where a string occurs); the default sonnet when the answer
-   requires reading behavior. CODEX (effort xhigh) takes
-   straightforward, well-specified implementation (one concern, pinned
+   Exploration beyond one graph lookup or one ranged read goes to `Explore` at
+   `effort: high`, never to a main session on opus or fable: `model: haiku` for
+   locate-only sweeps (paths, symbols, call sites, where a string occurs), the
+   default sonnet when the answer requires reading behavior. CODEX (effort high)
+   takes straightforward, well-specified implementation (one concern, pinned
    interfaces, mechanical acceptance, no git, no `.loom/`) when the stage lists
    codex in implementers, the lane is available and quota has
-   room. No lane is first or default; list order means nothing. Codex may take a
+   room; a unit the plan marks algorithmically hard runs at xhigh. No lane is
+   first or default; list order means nothing. Codex may take a
    bounded exploratory piece: one that explores an unfamiliar path inside the
    files it owns, using the navigation kit, with pinned interfaces, an equivalent
    sandbox and mechanical acceptance. Open-ended exploration across modules,
@@ -189,8 +201,10 @@ After each wave of workers returns, the main agent compiles the tree once before
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
    takes no visual or CSS fixes, no fixes for review findings in code sonnet,
-   haiku or codex wrote (those return to the tier that wrote the piece and
-   escalate only on a failed fix), and no mainstream feature code. The
+   haiku or codex wrote (those return to sonnet or haiku, whichever wrote the
+   piece, and escalate only on a failed fix; code codex wrote goes to
+   `loom-software-engineer` and never back to codex), and no mainstream feature
+   code. The
    orchestrator passes no `effort` on a first attempt. FABLE implements only
    visual/UI design and extremely challenging algorithmic design. In a standard
    stage the GATE is the orchestrator's single `loom check` (a fix round
@@ -204,9 +218,11 @@ After each wave of workers returns, the main agent compiles the tree once before
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`; codex terra, sol,
-   then Claude at the tier the piece needs. Never skip a tier or rerun one on
-   the same failure.
+   sonnet, opus at effort medium, opus at `effort: high`. Codex writes first
+   implementations only: a failing test, failed criterion or finding in code
+   codex wrote starts at sonnet and never returns to codex. Codex terra, sol,
+   then Claude at the tier the piece needs applies only to a job that returned
+   no usable work. Never skip a tier or rerun one on the same failure.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at
@@ -239,14 +255,14 @@ HEAD). An accept writes it to the worktree.
 
 **The review loop** (standard and integration-verify stages):
 
-0. Logic probe (first round only): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE after the workers return, before the first review and the one `loom check`. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the first reviewer brief.
+0. Logic probe (first round only): when the change touches a logic-risk area or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT TYPE once every worker that writes a logic-risk file has returned (others may still be out), before the first review and the one `loom check`. Snapshot, brief, restore and failure: `references/logic-probe.md`. Paste its `## Probe Report` into the first reviewer brief that covers those files.
 1. Spawn `loom-code-reviewer` BY AGENT TYPE, without `name` or model override.
    The guard uses `models.code_reviewer_model` (opus by default) for the first round,
    `models.code_reviewer_followup_model` (sonnet by default) for later rounds.
    Only this type records rounds. Its hook reads the `loom-review` block from its
    `SubagentHandback` report, else its final message. Invalid/missing blocks do not count. Reviewers lack the signal:
    paste the stage's acceptance criteria (with `exit_code` and `stdout_contains` where set)
-   and its description into every reviewer brief.
+   and its description into every reviewer brief. While other units are still being written, a finished unit may get a scoped review: list its files in the brief and the reviewer echoes them as `scope:` in its `loom-review` block. A scoped round never satisfies the review gate or ends the one-check window; the final round is unscoped.
 2. Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model.
    Brief with `loom stage review status <stage-id>`: rounds, all open finding ids
    (own and carried), tree match and changed files. Review changed files and findings; list each open id under `resolved` or `unresolved`.
@@ -254,11 +270,11 @@ HEAD). An accept writes it to the worktree.
 3. Findings block completion at every severity; suggestions do not. Fix and re-review
    or dispute each finding. A later `resolved`, or a judge's `dismiss` or `defer`,
    closes it; `uphold` leaves it open.
-4. Dispute a round in one command:
+4. File every dispute you have, each kind with its own command; a round's findings in one:
    `loom stage dispute-findings <stage-id> --finding <id> ... --reason "..."`.
-   Filing ends the session; a verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of a kind means `NeedsHumanReview`.
+   Then run `loom stage verdict <stage-id> --wait 540` in the foreground, with a shell-call timeout longer than the wait, again while it prints `pending`, and continue with what it prints. A session that ends its turn instead is replaced; a verdict that upholds no finding lets the daemon complete a passing tree. A fourth dispute of a kind means `NeedsHumanReview`.
 
-**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>`, then one re-review on the follow-up model, then complete. Run no `loom check` after the re-review; `loom stage complete` runs every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
+**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` runs every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.
 
 **Test integrity** (standard, integration-verify). Completion compares test files to base.
 Fewer declarations or assertions in a language, assertion statements lost or changed in a test file

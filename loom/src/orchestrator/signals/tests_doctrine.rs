@@ -170,7 +170,10 @@ fn block_b_agrees_across_every_surface() {
         crate::codex::CODEX_IMPLEMENTER_MODEL_LUNA
     );
     assert!(
-        BLOCK_B.contains(crate::codex::CODEX_IMPLEMENTER_EFFORT),
+        BLOCK_B.contains(&format!(
+            "CODEX (effort {})",
+            crate::codex::CODEX_IMPLEMENTER_EFFORT
+        )),
         "BLOCK-B must name CODEX_IMPLEMENTER_EFFORT ({}); update every surface \
          when the constant changes",
         crate::codex::CODEX_IMPLEMENTER_EFFORT

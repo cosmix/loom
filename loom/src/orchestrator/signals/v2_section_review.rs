@@ -17,7 +17,7 @@ use crate::verify::review::store::load_carried;
 
 /// DESIGN D16 BLOCK-E, byte for byte. doctrine-v2 pins it against the
 /// orchestration skill's copy.
-const REVIEW_ORDER: &str = "**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>`, then one re-review on the follow-up model, then complete. Run no `loom check` after the re-review; `loom stage complete` runs every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
+const REVIEW_ORDER: &str = "**Review order (plan v2):** run `loom check` once beside the final review. One fix worker handles all findings and failed criteria; after it returns, re-check failures with `loom check <stage-id> --criterion <n>` and run `loom check <stage-id> --static`, then one re-review on the follow-up model, then complete. Run no other `loom check` after the re-review, except `--static` before the commit; `loom stage complete` runs every criterion. After the final round, code edits including formatting need re-review. Prose markdown outside skills/, agents/, commands/, loom-hooks/, tests and fixtures needs none; comment-only and blank lines need none on an unchanged base. Block comments and every other edit need re-review. Commits do not change it.";
 
 /// The review gate's instruction to run the logic prober once, before the
 /// first review round.
@@ -25,12 +25,13 @@ const LOGIC_PROBE_BULLET: &str = "- Logic probe: when the change touches a logic
     (parsing or formats, state machines, trust or permission decisions, check-then-use of one \
     resource, numeric width or boundary rules, concurrency or retries, a rule applied to a sibling \
     case) or the description carries an `INVARIANTS:` line, spawn ONE `loom-logic-prober` BY AGENT \
-    TYPE, without `name`, after the workers return and before the first review round and the one \
-    `loom check`; never on a re-review. Brief it with the changed files, the `INVARIANTS:` line, \
-    the acceptance criteria and the build command. Snapshot the worktree before it and restore any \
-    change it made per the orchestration skill's `references/logic-probe.md`, then paste its \
-    `## Probe Report` into the first reviewer brief. Integration-verify runs one over the plan's \
-    changed files in those areas before its `loom check`.\n";
+    TYPE, without `name`, once every worker that writes a logic-risk file has returned (other \
+    workers may still be out) and before the first review round and the one `loom check`; never on \
+    a re-review. Brief it with the changed files, the `INVARIANTS:` line, the acceptance criteria \
+    and the build command. Snapshot the files in its scope before it and restore any change it made \
+    to them per the orchestration skill's `references/logic-probe.md`, then paste its \
+    `## Probe Report` into the first reviewer brief that covers those files. Integration-verify \
+    runs one over the plan's changed files in those areas before its `loom check`.\n";
 
 /// The review gate of a v2 standard or integration-verify stage: what
 /// `loom stage complete` checks, how reviews are run and briefed, the review
@@ -65,6 +66,10 @@ pub(super) fn append_review_gate(content: &mut String, stage: &Stage, work_dir: 
          - Send all findings of a round to ONE fix worker before ONE re-review on the follow-up model. \
          A re-review covers the files changed since the previous round plus the open \
          findings. A finding closes when a later round lists its id under `resolved`.\n\
+         - While other units are still being written, a finished unit may get a scoped review: \
+         list its files in the reviewer brief and the reviewer echoes them as `scope:` in its \
+         `loom-review` block. A scoped round never satisfies the gate and never ends the window \
+         for the one `loom check`; the final round is unscoped and covers the whole change.\n\
          - The spawn guard appends a `loom-reviewer-brief` section to every reviewer brief: this stage's \
          current test-integrity events with their lost assertion statements and, in integration-verify, \
          the files the plan changed, the plan's briefs directory and every `consumer_deferred`. Do not \
@@ -88,9 +93,11 @@ fn append_dispute_commands(content: &mut String, stage: &Stage) {
         "- A finding you judge wrong can be disputed instead of fixed: \
          `loom stage dispute-findings {stage_id} --finding <id> ... --reason ...`, repeating \
          `--finding` for each finding. File every dispute from one review round in one \
-         command: each filing ends this session by design. A verdict that upholds no finding \
-         lets loom rerun the completion of the tree your latest `loom stage complete` ran on \
-         and complete the stage if it passes; any other verdict starts a fresh session.\n\
+         command and every other dispute you have with its own command, then run \
+         `loom stage verdict {stage_id} --wait 540` in the foreground, with a shell-call timeout \
+         longer than the wait, again while it prints `pending`, and continue with what it prints. A session that ends its turn instead is replaced. A \
+         verdict that upholds no finding lets loom rerun the completion of the tree your \
+         latest `loom stage complete` ran on and complete the stage if it passes.\n\
          - `loom stage complete` also fails on a test-integrity event (tests or assertions \
          removed, an assertion changed, a ratchet file loosened; lowering or removing a ratchet \
          entry raises nothing in a `<key> <integer>` ledger, while any change to a ratchet file \

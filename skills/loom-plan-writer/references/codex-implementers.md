@@ -13,7 +13,7 @@ spawn time.
 - **Codex lane:** one codex unit per job, running gpt-6.1-terra (implementation, integration
   tests, boilerplate, scaffolding, simple unit tests), gpt-6.2-sol (a substantial well-specified unit
   (about 4 to 6 file-sized changes) or a terra unit that failed once), or gpt-6-luna only when the
-  user or the plan explicitly asks for it, always at effort xhigh. A plan names the implementer,
+  user or the plan explicitly asks for it, at effort high (`xhigh` only for a unit the plan marks as algorithmically hard). A plan names the implementer,
   `codex`, never the launch mechanism: the `codex.backend` setting picks it (see Backends) and the
   stage signal carries its commands.
 - **Claude lane:** `loom-software-engineer` (sonnet), `loom-software-developer` (haiku, routine work),
@@ -56,6 +56,7 @@ usually pass, and they make up a large share of implementation work.
 
 **Claude** when any of these holds:
 
+- the work is a fix: a failing test, failed criterion or review finding in code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never back to codex; the ladder's codex step applies only to a job that returned no usable work;
 - the change needs open-ended exploration across modules, or the design is unsettled (a bounded
   exploratory piece inside the files a unit owns, using the navigation kit, stays with codex);
 - the piece converges only by running fixture-backed tests, which a codex unit cannot run;
@@ -116,7 +117,7 @@ the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate an
    codex units, each with the tier-appropriate model — `gpt-6.1-terra` (implementation, integration
    tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified
    unit or a terra unit that failed once) or, only when the user or plan asks for luna,
-   `gpt-6-luna` — always effort xhigh, and a DISJOINT file set; run `loom check` for the gate, then
+   `gpt-6-luna` — at effort high, and a DISJOINT file set; run `loom check` for the gate, then
    commit yourself." In a wave or ownership table the implementer column says `codex`. Never name a
    launch mechanism (an agent type, a plugin command, a wrapper script or a Bash timeout): the stage
    signal carries the launch commands for the configured backend, and a mechanism written into the
@@ -128,11 +129,10 @@ the stage signal reroutes terra- and sol-tier work to sonnet, and boilerplate an
    **Size each job as one concern.** Keep code, consumers and tests together in dependency order
    in one brief, across several files where cohesive. Two jobs never write one file. At high effort,
    each file-sized change takes about 3 minutes and 50,000 tokens of context on gpt-6.2-sol, or
-   1 minute and 20,000 tokens on gpt-6.1-terra. Each job starts near 23,000 tokens. At xhigh,
-   budget twice the time. Keep peak context at most about 250,000 tokens and finish well inside
+   1 minute and 20,000 tokens on gpt-6.1-terra. Each job starts near 23,000 tokens. Use xhigh only for a unit the plan marks as algorithmically hard, and
+   budget twice the time for it. Keep peak context at most about 250,000 tokens and finish well inside
    the wrapper's 1500000 ms deadline: about 4 to 6 file-sized changes on sol, about 12 on terra.
-   Loom cancels a unit at the deadline. Re-split a timed-out job against its partial tree; never
-   restart it as is.
+   Loom cancels a unit at the deadline after one hand-off turn; the unit's `report.md` (first line `TIMED OUT: partial work`) says what is finished, what remains in order and what a successor must know. Re-split a timed-out job against its partial tree and that report; never restart it as is. Each later job of a unit takes `--after codex:<earlier unit>` and is started once `loom request status` shows the earlier one admitted: loom starts it when every predecessor succeeded and cancels it, naming the predecessor, when one failed, timed out or was cancelled. One watch covers the chain.
 
    Fill a job only as far as this pays. Every turn re-reads the whole context, so cost grows
    with the square of its length: 4 jobs of 6 changes cost about 1.8 times the Codex tokens of
@@ -202,8 +202,8 @@ The `codex.backend` setting (`loom config -k codex.backend`, or the project's `.
 ```text
 □ Codex availability checked; if available, ONE AskUserQuestion confirmed a per-stage lane recommendation with a one-line reason each, and every `implementers:` list matches the answer; if unavailable, the user was told and no stage lists codex
 □ Lanes follow the per-stage rule: straightforward, well-specified concerns (code, consumers and tests together, pinned interfaces, mechanical acceptance) license codex; a bounded exploratory piece inside the owned files, using the navigation kit, licenses codex; open-ended exploration across modules, fixture-backed test convergence, UI design, and debugging license Claude; codex never on bookend stages; every list is a non-empty YAML sequence with no repeated lane
-□ Every codex job is one concern, possibly several files, sized by measured model rates for at most about 250,000 tokens of peak context and well inside 1500000 ms; xhigh budgets twice the high-effort time. Its brief names files owned/read, entry symbols, done condition, proof command and traps; two jobs never write one file
-□ Every codex unit names an absolute brief path inside the stage worktree, with no apostrophe, complete substring or loom stage phrase; declared skill rules are quoted in the brief; each unit states its tier — `gpt-6.1-terra` (implementation, integration tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified unit or a terra unit that failed once) or, only on explicit request, `gpt-6-luna` — always effort xhigh; an overrun of the 1500000 ms deadline is re-split against its partial tree
+□ Every codex job is one concern, possibly several files, sized by measured model rates for at most about 250,000 tokens of peak context and well inside 1500000 ms; an xhigh unit (only one the plan marks as algorithmically hard) budgets twice the high-effort time. Its brief names files owned/read, entry symbols, done condition, proof command and traps; two jobs never write one file
+□ Every codex unit names an absolute brief path inside the stage worktree, with no apostrophe, complete substring or loom stage phrase; declared skill rules are quoted in the brief; each unit states its tier — `gpt-6.1-terra` (implementation, integration tests, boilerplate, scaffolding, simple unit tests), `gpt-6.2-sol` (a substantial well-specified unit or a terra unit that failed once) or, only on explicit request, `gpt-6-luna` — effort high, xhigh only for a unit the plan marks as algorithmically hard; an overrun of the 1500000 ms deadline is re-split against its partial tree
 □ The plan names `codex` as the implementer and no launch mechanism: no `loom-codex-forwarder`, `codex:codex-rescue`, `codex-forward.sh` or Bash timeout in any description, wave table or ownership table
 □ No wave exists only to respect the cap of 6; order work inside a job first, then use waves only for dependencies on another job's result on disk
 □ Every unit id matches `[A-Za-z0-9][A-Za-z0-9_-]{0,63}` (no dot); no codex unit sits under a coordinator, because only the stage's main agent can start one; at most 6 units run at once

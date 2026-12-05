@@ -305,7 +305,9 @@ main() {
 	message+="\nrun it again. failed, rejected and refused: fix, commit, run it again."
 	message+="\ncompleted: end the session."
 
-	message+="\n\nDo NOT end this session until all steps are complete, or a dispute or block is filed."
+	message+="\n\nDo NOT end this session until all steps are complete or a block is filed."
+	message+="\nFiling a dispute does not end it: run loom stage verdict $STAGE_ID --wait 540 in the"
+	message+="\nforeground (again while it prints pending) and continue with what it prints."
 
 	# Add debug info section
 	message+="\n\n--- Debug Info ---"

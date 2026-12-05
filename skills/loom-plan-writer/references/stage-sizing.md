@@ -38,7 +38,7 @@ Consequences for how you write a plan:
 - **A stage OMITS `model`/`reasoning_effort` in its YAML by default, so the stage type's configured default applies** (sonnet for `standard`/`knowledge-distill`, opus for `knowledge`/`integration-verify` — `SKILL.md` Section 4); knowledge-distill also runs single-agent with no subagents. There is no per-stage subagent-model choice separate from this — the orchestrator's own model is this default/override chain; subagent model choice happens at spawn time, below.
 - **Worker tier is chosen at spawn**, following `../../loom-orchestration/SKILL.md#rule-7--model-allocation`; quote applicable rules in the worker brief.
 - **"Keep sonnet stages small" becomes "keep each subagent's assignment small."** A stage can be as large as the work genuinely requires; what must stay small is each individual subagent's task — that is what earns it a cheap model and keeps it inside its own context budget.
-- **ESCALATION RULE: a failure against clear acceptance moves the task up one tier, haiku, sonnet, opus at effort medium, opus at effort high, with every attempt and its evidence in the new brief.** Only after an opus implementer fails at effort high does a `loom-advisor` (fable) subagent diagnose (narrow scope, full detail, advice returned); its diagnosis goes back to an opus implementer. That is rare.
+- **ESCALATION RULE: a failure against clear acceptance moves the task up one tier, haiku, sonnet, opus at effort medium, opus at effort high, with every attempt and its evidence in the new brief. A failing test or finding in code codex wrote starts at sonnet and never returns to codex.** Only after an opus implementer fails at effort high does a `loom-advisor` (fable) subagent diagnose (narrow scope, full detail, advice returned); its diagnosis goes back to an opus implementer. That is rare.
 
 **The plan author still writes to sonnet-level detail — it now feeds the orchestrator's decomposition, not a sonnet worker's own literal execution.** Subagents follow what THEY are told literally; they don't infer intent, resolve ambiguity, or discover integration points. A vague stage description makes the orchestrator guess at decomposition, pick the wrong pattern for a subagent, or hand a subagent an underspecified task that produces stubs. Every stage description MUST include enough detail for the orchestrator to turn it into precise subagent assignments:
 
@@ -78,6 +78,8 @@ and orientation (about 55,000 tokens). Bundle short tasks and keep long ones apa
 findings of one review round to ONE fix worker before one re-review. Beyond about six Claude
 assignments, consider a hierarchy (`SKILL.md` Section 5) to keep coordinators thin. Codex job
 sizing uses the measured model rates, context and deadline in `codex-implementers.md`.
+
+**Estimate the critical path in minutes.** The slowest worker chain, plus the logic probe, plus one review round and its fixes; past 90 minutes the stage is split at a seam or its description says why not (`SKILL.md` Section 4).
 
 **Bookend defaults:** knowledge-bootstrap defaults to opus at medium effort, integration-verify to opus at xhigh effort — both omit `model`/`reasoning_effort` unless deliberately overridden (`SKILL.md` Section 4). knowledge-distill is the one exception whose default model is not opus: sonnet at high effort, single-agent with NO subagents.
 

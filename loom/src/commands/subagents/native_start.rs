@@ -57,6 +57,9 @@ pub(super) fn start_in(
         Ok(context) => context,
         Err(reason) => return Ok(refuse(err, "start", &reason)),
     };
+    if let Some(reason) = super::fix_lane::refusal(context)? {
+        return Ok(refuse(err, "start", &reason));
+    }
     let payload = match start_payload(args, native_backend) {
         Ok(payload) => payload,
         Err(error) => return Ok(refuse(err, "start", &format!("{error:#}"))),

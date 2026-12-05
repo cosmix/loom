@@ -11,6 +11,7 @@ fn failure_guidance_names_every_route() {
         "([artifact n])",
         "--criterion-index <n> flag",
         "never blocked",
+        "loom stage verdict s1 --wait 540",
     ] {
         assert!(text.contains(route), "missing `{route}` in:\n{text}");
     }

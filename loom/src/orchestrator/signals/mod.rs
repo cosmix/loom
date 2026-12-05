@@ -43,7 +43,13 @@ mod handoffs_contract_tests;
 mod native_doctrine_contract_tests;
 
 #[cfg(test)]
+mod effort_doctrine_contract_tests;
+#[cfg(test)]
 mod logic_review_contract_tests;
+#[cfg(test)]
+mod session_start_doctrine_contract_tests;
+#[cfg(test)]
+mod verdict_doctrine_contract_tests;
 
 #[cfg(test)]
 mod test_prose;

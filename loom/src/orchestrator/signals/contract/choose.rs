@@ -42,8 +42,8 @@ pub(super) fn append_choices(content: &mut String, plan: &[ContractSpec]) {
          `--test <id>=<identifier>` to replace it. The plan fixes `runner` for {} and `cwd` \
          for {}. For every other contract you may pass `--runner <id>=<adapter>` (a known \
          adapter) and `--cwd <id>=<dir>` (an ancestor of the file, inside the working \
-         directory, holding the runner's root marker as committed at the stage base); the \
-         daemon refuses a directory whose marker you added yourself.\n\n",
+         directory, holding the runner's root marker, or for a JavaScript runner a `package.json` of that runner, as committed at the stage base); the \
+         daemon refuses a directory whose marker you added yourself, or whose `package.json` you added.\n\n",
         fixed(|spec| spec.runner.is_some()),
         fixed(|spec| spec.cwd.is_some()),
     ));

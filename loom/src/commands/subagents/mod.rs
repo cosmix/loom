@@ -14,12 +14,15 @@
 //! never the Loom state directory or a transcript.
 
 mod classify;
+mod fix_lane;
 mod forward_jobs;
 mod forward_jobs_transcript;
 #[path = "forward_jobs_wait.rs"]
 mod forward_jobs_wait;
 mod metrics;
 mod native_args;
+#[cfg(test)]
+mod native_cli_fix_lane_contract_tests;
 #[cfg(test)]
 mod native_cli_tests;
 mod native_control;

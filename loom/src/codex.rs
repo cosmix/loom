@@ -13,7 +13,7 @@ pub const CODEX_IMPLEMENTER_MODEL_SOL: &str = "gpt-6.2-sol";
 pub const CODEX_IMPLEMENTER_MODEL_LUNA: &str = "gpt-6-luna";
 
 /// Reasoning effort used for Codex implementation runs.
-pub const CODEX_IMPLEMENTER_EFFORT: &str = "xhigh";
+pub const CODEX_IMPLEMENTER_EFFORT: &str = "high";
 
 /// Codex models `loom pressure` accepts. Kept in step with the forwarding
 /// hooks' allowlists in `loom-hooks/codex-forward.sh`,

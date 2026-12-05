@@ -142,7 +142,7 @@ fn codex_job_doctrine_pins_sizing_and_brief_handoff() {
         "20,000",
         unit_deadline.as_str(),
         wrapper_wait.as_str(),
-        "twice the time at xhigh",
+        "only for a unit the plan marks as algorithmically hard",
         "absolute path",
         "never retypes the brief",
         "LOOM_CODEX_FORWARD=1",
