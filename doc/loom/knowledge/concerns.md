@@ -248,3 +248,7 @@ The stage-exits plan's out-of-scope decisions with their revisit conditions, two
 Dry-run checks: an exit-1 check passes when bubblewrap fails to start; an after_stage test flakes on Linux CI, cause unconfirmed. → [Dry-Run Verification Gaps](concerns/dry-run-verification-gaps.md)
 
 Logic probe: snapshot blind spots, unverified `before.sha`, proposed recurrence checks. → [Logic Probe Follow-ups](concerns/logic-probe-followups.md)
+
+## Verification Gate Bugs
+
+Three open bugs that park a finished stage: `human-review --approve` keeps the spent dispute budget; aggregated wiring at integration-verify fails on patterns a later reviewed fix renamed, one dispute each; the leftover-file scan flags gitignored build temporaries. Details: [verification-gate-bugs](concerns/verification-gate-bugs.md).

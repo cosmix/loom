@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 235 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 248 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 250 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 254 |
 
 ## Tier 2 — Topics
 
@@ -55,7 +55,7 @@
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
 | [security-and-isolation](architecture/security-and-isolation.md) | Deny | 203 |
 | [signal-generation](architecture/signal-generation.md) |  | 261 |
-| [skill-catalog](architecture/skill-catalog.md) |  | 155 |
+| [skill-catalog](architecture/skill-catalog.md) |  | 163 |
 | [source-graph](architecture/source-graph.md) |  | 373 |
 | [source-graph-build](architecture/source-graph-build.md) |  | 142 |
 | [source-graph-resolution](architecture/source-graph-resolution.md) |  | 269 |
@@ -110,7 +110,7 @@
 | [git-and-build-workflow](conventions/git-and-build-workflow.md) |  | 222 |
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 134 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 80 |
-| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 147 |
+| [model-and-effort-config](conventions/model-and-effort-config.md) |  | 153 |
 | [plan-web](conventions/plan-web.md) |  | 225 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 205 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 68 |
@@ -240,6 +240,7 @@
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open reviewer suggestions, proposed checks after exits plan | 82 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 77 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 323 |
+| [verification-gate-bugs](concerns/verification-gate-bugs.md) | Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan | 19 |
 | [verification-v2-followups](concerns/verification-v2-followups.md) |  | 244 |
 | [web-dashboard-latent-issues](concerns/web-dashboard-latent-issues.md) | UI | 100 |
 | [worktree-build-cold-start](concerns/worktree-build-cold-start.md) | Cold | 121 |
