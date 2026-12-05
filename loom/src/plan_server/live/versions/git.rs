@@ -22,7 +22,8 @@ pub(super) use refs::{keep_scope_tip, ref_for, scope_from_ref};
 /// Root of the hidden `features/`, `plans/`, and `keep/` ref namespaces.
 pub(super) const REF_ROOT: &str = "refs/loom/versions/";
 
-const ZERO: &str = "0000000000000000000000000000000000000000";
+/// `update-ref`'s old value that requires the ref to be absent, in either object format.
+const ABSENT: &str = "";
 const MESSAGE_PREFIX: &str = "loom document version 1\n\n";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,14 +70,16 @@ fn parse_message(text: &str) -> Result<VersionMeta> {
     Ok(meta)
 }
 
+/// A full lowercase object id: 40 hex digits for SHA-1, 64 for SHA-256 repositories.
+pub(super) fn is_object_id(value: &str) -> bool {
+    matches!(value.len(), 40 | 64)
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 fn oid(value: &str) -> Result<&str> {
-    ensure!(
-        value.len() == 40
-            && value
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
-        "invalid Git object id"
-    );
+    ensure!(is_object_id(value), "invalid Git object id");
     Ok(value)
 }
 
@@ -174,14 +177,12 @@ impl Publisher<'_> {
     pub(super) fn publish(&self, mut parent: Option<VersionId>) -> Result<VersionId> {
         for attempt in 0..2 {
             let commit = self.build(parent.as_ref())?;
-            let old = parent.as_ref().map_or(ZERO, |id| id.0.as_str());
-            let update = self.run(&[
-                "update-ref",
-                "--no-deref",
-                &self.name,
-                oid(&commit.0)?,
-                oid(old)?,
-            ])?;
+            let old = match &parent {
+                Some(id) => oid(&id.0)?,
+                None => ABSENT,
+            };
+            let update =
+                self.run(&["update-ref", "--no-deref", &self.name, oid(&commit.0)?, old])?;
             if update.status.success() {
                 return Ok(commit);
             }
@@ -277,33 +278,56 @@ pub(super) fn removed_text(root: &Path, commit: &VersionId, rel: &Path) -> Resul
     read_blob(root, commit, &format!("removed/{}", path_in_tree(rel)?))
 }
 
+#[cfg(test)]
 pub(super) fn walk_versions(
     root: &Path,
     scope: &Scope,
+    visit: impl FnMut(&VersionId, VersionMeta) -> Result<()>,
+) -> Result<()> {
+    walk_versions_until(root, scope, |_| Ok(false), visit)
+}
+
+/// Commits one `git log` reads while walking a version chain.
+const LOG_BATCH: usize = 256;
+
+/// Visit the scope's versions newest first until `stop` accepts one, which is not visited.
+/// Each `git log` process reads up to `LOG_BATCH` commits of the first-parent chain.
+pub(super) fn walk_versions_until(
+    root: &Path,
+    scope: &Scope,
+    mut stop: impl FnMut(&VersionId) -> Result<bool>,
     mut visit: impl FnMut(&VersionId, VersionMeta) -> Result<()>,
 ) -> Result<()> {
     let mut next = tip(root, &ref_for(root, scope)?)?;
-    while let Some(commit) = next {
-        let raw = read(
-            root,
-            &[
-                "log",
-                "--no-notes",
-                "--no-show-signature",
-                "--no-patch",
-                "-1",
-                "--format=%P%x00%B",
-                oid(&commit.0)?,
-                "--",
-            ],
-        )?;
-        let (parents, msg) = raw.split_once('\0').context("incomplete version commit")?;
-        next = parents
-            .split_whitespace()
-            .next()
-            .map(|p| oid(p).map(|p| VersionId(p.to_owned())))
-            .transpose()?;
-        visit(&commit, parse_message(msg)?)?;
+    let batch = format!("--max-count={LOG_BATCH}");
+    while let Some(start) = next.take() {
+        let args = [
+            "log",
+            "--no-notes",
+            "--no-show-signature",
+            "--first-parent",
+            "-z",
+        ];
+        let format = ["--format=%H%x00%P%x00%B", &batch, oid(&start.0)?, "--"];
+        let raw = read(root, &[&args[..], &format[..]].concat())?;
+        let mut fields = raw.split('\0');
+        while let Some(id) = fields.next().map(|id| id.trim_start_matches('\n')) {
+            if id.is_empty() {
+                break;
+            }
+            let commit = VersionId(oid(id)?.to_owned());
+            let parents = fields.next().context("incomplete version commit")?;
+            let msg = fields.next().context("incomplete version commit")?;
+            if stop(&commit)? {
+                return Ok(());
+            }
+            next = parents
+                .split_whitespace()
+                .next()
+                .map(|p| oid(p).map(|p| VersionId(p.to_owned())))
+                .transpose()?;
+            visit(&commit, parse_message(msg)?)?;
+        }
     }
     Ok(())
 }

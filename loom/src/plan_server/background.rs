@@ -15,11 +15,26 @@ struct Worker {
 #[derive(Default)]
 struct State {
     workers: Vec<Worker>,
+    /// Consumers of what the other workers emit; stopped once every other worker has ended.
+    last: Vec<Worker>,
     failed: Vec<&'static str>,
 }
 
 #[derive(Default)]
 pub(super) struct Background(Mutex<State>);
+
+impl super::context::PlanContext {
+    /// Own a worker that consumes what other workers emit while they stop: its `stop` is set
+    /// only after every worker owned through `own_worker` has been joined.
+    pub(crate) fn own_last_worker(
+        &self,
+        name: &'static str,
+        handle: JoinHandle<()>,
+        stop: Arc<AtomicBool>,
+    ) {
+        self.background.own_last(name, handle, stop);
+    }
+}
 
 impl Background {
     pub(super) fn own(
@@ -29,18 +44,21 @@ impl Background {
         stop: Option<Arc<AtomicBool>>,
     ) {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut index = 0;
-        while index < state.workers.len() {
-            if state.workers[index].handle.is_finished() {
-                let worker = state.workers.swap_remove(index);
-                if worker.handle.join().is_err() {
-                    state.failed.push(worker.name);
-                }
-            } else {
-                index += 1;
-            }
-        }
+        state.reap_finished();
         state.workers.push(Worker { name, handle, stop });
+    }
+
+    /// Own a worker that is stopped only after every worker owned by `own` has been joined.
+    pub(super) fn own_last(
+        &self,
+        name: &'static str,
+        handle: JoinHandle<()>,
+        stop: Arc<AtomicBool>,
+    ) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.reap_finished();
+        let stop = Some(stop);
+        state.last.push(Worker { name, handle, stop });
     }
 
     /// Called after request and shutdown-hook admission has ended. A running
@@ -50,25 +68,52 @@ impl Background {
             let workers = {
                 let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
                 if state.workers.is_empty() {
-                    if !state.failed.is_empty() {
-                        bail!("planning workers panicked: {}", state.failed.join(", "));
-                    }
-                    return Ok(());
+                    std::mem::take(&mut state.last)
+                } else {
+                    std::mem::take(&mut state.workers)
                 }
-                std::mem::take(&mut state.workers)
             };
-            for worker in &workers {
-                if let Some(stop) = &worker.stop {
-                    stop.store(true, Ordering::SeqCst);
+            if workers.is_empty() {
+                let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+                if !state.failed.is_empty() {
+                    bail!("planning workers panicked: {}", state.failed.join(", "));
                 }
+                return Ok(());
             }
-            for worker in workers {
-                if worker.handle.join().is_err() {
-                    self.0
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .failed
-                        .push(worker.name);
+            self.stop_join(workers);
+        }
+    }
+
+    fn stop_join(&self, workers: Vec<Worker>) {
+        for worker in &workers {
+            if let Some(stop) = &worker.stop {
+                stop.store(true, Ordering::SeqCst);
+            }
+        }
+        for worker in workers {
+            if worker.handle.join().is_err() {
+                self.0
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .failed
+                    .push(worker.name);
+            }
+        }
+    }
+}
+
+impl State {
+    fn reap_finished(&mut self) {
+        for list in [&mut self.workers, &mut self.last] {
+            let mut index = 0;
+            while index < list.len() {
+                if list[index].handle.is_finished() {
+                    let worker = list.swap_remove(index);
+                    if worker.handle.join().is_err() {
+                        self.failed.push(worker.name);
+                    }
+                } else {
+                    index += 1;
                 }
             }
         }

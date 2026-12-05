@@ -282,8 +282,10 @@ impl Versions {
     pub fn latest(&self, path: &Path) -> Result<Option<VersionId>> {
         let hidden = store::last(&self.records, path)?;
         let branch = git::branch_commits(&self.root, path, 0, 1)?.pop();
+        // Commit times have whole seconds; made_at has milliseconds. A commit in the same
+        // second as the hidden version may follow it, so the commit wins that tie.
         Ok(match (hidden, branch) {
-            (Some(last), Some((id, time, _))) if time > last.made_at => Some(id),
+            (Some(last), Some((id, time, _))) if time / 1000 >= last.made_at / 1000 => Some(id),
             (Some(last), _) => Some(last.id),
             (None, branch) => branch.map(|(id, _, _)| id),
         })

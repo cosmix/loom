@@ -30,7 +30,7 @@ fn meta(path: &str) -> VersionMeta {
 }
 
 #[test]
-fn hidden_chain_round_trips_metadata_and_leaves_checkout_untouched() -> Result<()> {
+fn test_hidden_chain_round_trips_metadata_and_leaves_checkout_untouched() -> Result<()> {
     let repo = TestRepo::new();
     let root = repo.path();
     repo.git(&["config", "commit.gpgsign", "true"]);
@@ -69,7 +69,7 @@ fn hidden_chain_round_trips_metadata_and_leaves_checkout_untouched() -> Result<(
 }
 
 #[test]
-fn stale_parent_retries_with_the_winners_tree() -> Result<()> {
+fn test_stale_parent_retries_with_the_winners_tree() -> Result<()> {
     let repo = TestRepo::new();
     let root = repo.path();
     let tmp = TempDir::new()?;
@@ -88,7 +88,7 @@ fn stale_parent_retries_with_the_winners_tree() -> Result<()> {
 }
 
 #[test]
-fn removed_marker_preserves_the_final_event_text() -> Result<()> {
+fn test_removed_marker_preserves_the_final_event_text() -> Result<()> {
     let repo = TestRepo::new();
     let root = repo.path();
     let mut a = meta("a.md");
@@ -106,7 +106,7 @@ fn removed_marker_preserves_the_final_event_text() -> Result<()> {
 }
 
 #[test]
-fn invalid_scopes_are_rejected_without_aliasing() -> Result<()> {
+fn test_invalid_scopes_are_rejected_without_aliasing() -> Result<()> {
     let repo = TestRepo::new();
     let root = repo.path();
     for slug in ["bad..slug", "a/b", "", "alpha.lock", "x space"] {
@@ -120,7 +120,7 @@ fn invalid_scopes_are_rejected_without_aliasing() -> Result<()> {
 }
 
 #[test]
-fn plan_ref_component_leaves_room_for_the_lock_suffix() -> Result<()> {
+fn test_plan_ref_component_leaves_room_for_the_lock_suffix() -> Result<()> {
     let repo = TestRepo::new();
     let root = repo.path();
     let slug = "A".repeat(83);
@@ -132,7 +132,7 @@ fn plan_ref_component_leaves_room_for_the_lock_suffix() -> Result<()> {
 }
 
 #[test]
-fn oversized_branch_blob_is_refused() {
+fn test_oversized_branch_blob_is_refused() {
     let repo = TestRepo::new();
     let id = repo.commit_file("doc/big.md", &"x".repeat(1024 * 1024 + 1), "large");
     let err = blob_text(repo.path(), &VersionId(id), Path::new("big.md")).unwrap_err();
@@ -140,7 +140,7 @@ fn oversized_branch_blob_is_refused() {
 }
 
 #[test]
-fn branch_ownership_requires_ancestry_and_the_exact_literal_path() -> Result<()> {
+fn test_branch_ownership_requires_ancestry_and_the_exact_literal_path() -> Result<()> {
     let repo = TestRepo::builder()
         .seed("doc/a.md", "first", "root commit")
         .create();
@@ -169,7 +169,7 @@ fn branch_ownership_requires_ancestry_and_the_exact_literal_path() -> Result<()>
 }
 
 #[test]
-fn discovery_groups_briefs_with_their_plan_and_ignores_orphans() -> Result<()> {
+fn test_discovery_groups_briefs_with_their_plan_and_ignores_orphans() -> Result<()> {
     let dir = TempDir::new()?;
     let paths = [
         (
@@ -196,7 +196,7 @@ fn discovery_groups_briefs_with_their_plan_and_ignores_orphans() -> Result<()> {
 }
 
 #[test]
-fn plan_ref_components_round_trip_without_case_or_escape_collisions() -> Result<()> {
+fn test_plan_ref_components_round_trip_without_case_or_escape_collisions() -> Result<()> {
     let repo = TestRepo::new();
     for (slug, encoded) in [
         ("my plan", "my=20plan"),
@@ -208,7 +208,7 @@ fn plan_ref_components_round_trip_without_case_or_escape_collisions() -> Result<
         ("a=3ab", "a=3d3ab"),
         ("A", "=41"),
         ("a", "a"),
-        ("π_2-β", "π_2-β"),
+        ("π_2-β", "=cf=80_2-=ce=b2"),
     ] {
         let scope = Scope::Plan(slug.into());
         let name = ref_for(repo.path(), &scope)?;
@@ -216,5 +216,83 @@ fn plan_ref_components_round_trip_without_case_or_escape_collisions() -> Result<
         repo.git(&["check-ref-format", &name]);
         assert_eq!(scope_from_ref(&name)?, Some(scope));
     }
+    Ok(())
+}
+
+#[test]
+fn test_plan_refs_escape_non_ascii_so_case_variants_never_share_a_file() -> Result<()> {
+    let repo = TestRepo::new();
+    let upper = ref_for(repo.path(), &Scope::Plan("Überblick".into()))?;
+    let lower = ref_for(repo.path(), &Scope::Plan("überblick".into()))?;
+    assert_eq!(upper, "refs/loom/versions/plans/=c3=9cberblick");
+    assert_eq!(lower, "refs/loom/versions/plans/=c3=bcberblick");
+    assert!(upper.is_ascii() && lower.is_ascii());
+    assert_ne!(upper.to_lowercase(), lower.to_lowercase());
+    // NFD spells the same word with a combining mark; it gets its own ASCII name too.
+    let decomposed = ref_for(repo.path(), &Scope::Plan("u\u{308}berblick".into()))?;
+    assert_eq!(decomposed, "refs/loom/versions/plans/u=cc=88berblick");
+    for name in [&upper, &lower, &decomposed] {
+        let scope = scope_from_ref(name)?.unwrap();
+        assert_eq!(&ref_for(repo.path(), &scope)?, name);
+    }
+    assert!(scope_from_ref("refs/loom/versions/plans/überblick").is_err());
+    Ok(())
+}
+
+#[test]
+fn test_plan_ref_refuses_a_slug_whose_escapes_exceed_the_filename_limit() -> Result<()> {
+    let repo = TestRepo::new();
+    // 41 two-byte characters escape to 246 bytes; one more is 252, past the 250-byte limit.
+    let fits = "é".repeat(41);
+    let name = ref_for(repo.path(), &Scope::Plan(fits))?;
+    assert_eq!(name.rsplit('/').next().map(str::len), Some(246));
+    let error = ref_for(repo.path(), &Scope::Plan("é".repeat(42))).unwrap_err();
+    assert_eq!(error.to_string(), "version ref component exceeds 250 bytes");
+    Ok(())
+}
+
+#[test]
+fn test_walk_versions_reads_chains_longer_than_one_log_batch() -> Result<()> {
+    let repo = TestRepo::new();
+    let root = repo.path();
+    let mut made = Vec::new();
+    for n in 0..260 {
+        made.push(commit_version(
+            root,
+            &scope(),
+            &meta(&format!("d{n}.md")),
+            "x",
+        )?);
+    }
+    let mut walked = Vec::new();
+    walk_versions(root, &scope(), |id, meta| {
+        walked.push((id.clone(), meta.path));
+        Ok(())
+    })?;
+    made.reverse();
+    let ids: Vec<_> = walked.iter().map(|(id, _)| id.clone()).collect();
+    assert_eq!(ids, made);
+    assert_eq!(walked[0].1, Path::new("d259.md"));
+    Ok(())
+}
+
+#[test]
+fn test_sha256_repository_keeps_and_walks_version_history() -> Result<()> {
+    let dir = TempDir::new()?;
+    let root = dir.path();
+    crate::test_git::git(root, &["init", "-q", "--object-format=sha256"]);
+    let first = commit_version(root, &scope(), &meta("a.md"), "one")?;
+    let second = commit_version(root, &scope(), &meta("a.md"), "two")?;
+    assert_eq!(second.0.len(), 64);
+    assert!(is_object_id(&second.0));
+    assert_eq!(blob_text(root, &first, Path::new("a.md"))?, "one");
+    let mut walk = Vec::new();
+    walk_versions(root, &scope(), |id, _| {
+        walk.push(id.clone());
+        Ok(())
+    })?;
+    assert_eq!(walk, [second, first]);
+    assert!(!is_object_id(&"a".repeat(63)));
+    assert!(!is_object_id(&"A".repeat(40)));
     Ok(())
 }

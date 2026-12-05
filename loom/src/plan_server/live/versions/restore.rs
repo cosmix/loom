@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+mod source;
+
 use super::{BlockRef, Side, VersionId, VersionKind, Versions};
 use crate::fs::safe_fs::safe_create_dir_all;
 use crate::fs::safe_read::{is_not_found, read_to_string_bounded, OverLimit};
@@ -14,10 +16,10 @@ use crate::plan_server::files::doc::{self, MAX_EDIT_BYTES};
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::live::author::Author;
 use crate::plan_server::live::docs::{disk_io, AuthorSpan, LiveDocs};
-use crate::plan_server::live::text::position::{map_range, MappedRange};
 use crate::planning::paths::{check_relpath_syntax, symlink_component};
 use crate::planning::project::Project;
 use crate::planning::trace::settle;
+use source::{passage_range, Source};
 
 #[derive(Debug)]
 pub(super) enum RestoreRefusal {
@@ -90,35 +92,46 @@ impl Versions {
             block: block.as_ref().map(|(block, _)| block.before.clone()),
         };
         let author = Author::Person(by.clone());
-        docs.with_disk_lock(path, || {
-            let project = Project::load(root)?;
-            check_unlocked(&project, &rel)?;
-            let scope = if project.tree.get(&rel).is_some() {
-                super::scope_of(&project, path)
-            } else {
-                self.resolve_scope(path, &rel, true)?
-            }
-            .ok_or(RestoreRefusal::NoVersion)?;
-            super::git::ref_for(root, &scope)?;
-            let current = Current::read(docs, path, &rel)?;
-            let edit = self.restore_edit(path, &from, block, &current.text)?;
-            let mut restored = current.text.clone();
-            restored.replace_range(edit.range.clone(), &edit.text);
-            check_size(&restored)?;
-            validate(&restored)?;
-            if current.disk_exists && restored == current.text {
-                return self
-                    .latest(path)?
-                    .context("no latest version for unchanged restore");
-            }
-            apply_restore(docs, path, &rel, &current, edit, &restored, &author)?;
-            let spans = restored_spans(docs, path, &restored, author);
+        // Git and project work stay outside the disk lock: the writer's tick waits on that
+        // lock for every other document's scheduled write.
+        self.check_restore_scope(root, path, &rel)?;
+        let source = self.restore_source(path, &from, block)?;
+        let applied =
+            docs.with_disk_lock(path, || -> Result<Option<(String, Vec<AuthorSpan>)>> {
+                let current = Current::read(docs, path, &rel)?;
+                let edit = source.replacement(&current.text)?;
+                let mut restored = current.text.clone();
+                restored.replace_range(edit.range.clone(), &edit.text);
+                check_size(&restored)?;
+                validate(&restored)?;
+                if current.disk_exists && restored == current.text {
+                    return Ok(None);
+                }
+                apply_restore(docs, path, &rel, &current, edit, &restored, &author)?;
+                let spans = restored_spans(docs, path, &restored, author);
+                Ok(Some((restored, spans)))
+            })?;
+        if let Some((restored, spans)) = applied {
             if let Some(id) = self.make_from(path, kind, restored.into(), spans)? {
                 return Ok(id);
             }
-            self.latest(path)?
-                .context("restore did not produce a version")
-        })
+        }
+        self.latest(path)?
+            .context("restore did not produce a version")
+    }
+
+    /// Refuse a locked document, or one without a version scope or a valid scope ref, before
+    /// anything is written.
+    fn check_restore_scope(&self, root: &Path, path: &Path, rel: &Path) -> Result<()> {
+        let project = Project::load(root)?;
+        check_unlocked(&project, rel)?;
+        let scope = match project.tree.get(rel) {
+            Some(_) => super::scope_of(&project, path),
+            None => self.resolve_scope(path, rel, true)?,
+        }
+        .ok_or(RestoreRefusal::NoVersion)?;
+        drop(project);
+        super::git::ref_for(root, &scope).map(drop)
     }
 
     fn check_restore_ids(
@@ -138,20 +151,18 @@ impl Versions {
         Ok(())
     }
 
-    fn restore_edit(
+    /// Read the restored side before the disk lock; `Source::replacement` maps it onto the
+    /// text current under the lock.
+    fn restore_source(
         &self,
         path: &Path,
         from: &VersionId,
         block: Option<(BlockRef, Option<String>)>,
-        current: &str,
-    ) -> Result<Replacement> {
+    ) -> Result<Source> {
         let Some((block, expected)) = block else {
             let old = disk_io::normalize(&self.text_at(path, from)?);
             check_size(&old)?;
-            return Ok(Replacement {
-                range: 0..current.len(),
-                text: keep_settled(&old, current),
-            });
+            return Ok(Source::Whole(old));
         };
         let expected = expected.filter(|_| block.to == Side::Current);
         let compared = self.compare(path, from, block.to)?;
@@ -161,47 +172,15 @@ impl Versions {
         let text = compared
             .before
             .get(block.before)
-            .ok_or(RestoreRefusal::NoBlock)?;
-        let range = match map_range(&compared.after, current, after) {
-            MappedRange::Kept(range) | MappedRange::Moved(range) => range,
-            MappedRange::Removed => return Err(RestoreRefusal::PassageChanged.into()),
-        };
-        if expected
-            .as_ref()
-            .is_some_and(|s| current.get(range.clone()) != Some(s.as_str()))
-        {
-            return Err(RestoreRefusal::PassageChanged.into());
-        }
-        Ok(Replacement {
-            range,
-            text: text.to_owned(),
+            .ok_or(RestoreRefusal::NoBlock)?
+            .to_owned();
+        Ok(Source::Block {
+            compared_after: compared.after,
+            after,
+            text,
+            expected,
         })
     }
-}
-
-fn passage_range(
-    compared: &super::Comparison,
-    before: &Range<usize>,
-    after: &Range<usize>,
-    expected: Option<&str>,
-) -> Result<Range<usize>> {
-    Ok(compared
-        .passages
-        .iter()
-        .find(|passage| {
-            passage.before == *before
-                && match expected {
-                    Some(text) => compared.after.get(passage.after.clone()) == Some(text),
-                    None => passage.after == *after,
-                }
-        })
-        .ok_or(if expected.is_some() {
-            RestoreRefusal::PassageChanged
-        } else {
-            RestoreRefusal::NoBlock
-        })?
-        .after
-        .clone())
 }
 
 pub(super) fn check_unlocked(project: &Project, rel: &Path) -> Result<()> {

@@ -714,3 +714,56 @@ fn test_branch_pages_seek_past_more_than_one_log_batch() {
         assert_eq!(tail.last().unwrap().commit.as_ref().unwrap().message, "0");
     }
 }
+
+fn emit_before_merge(server: &RunningServer, text: &str) {
+    let live = server.ctx.services().live().unwrap();
+    live.events
+        .emit(crate::plan_server::live::docs::LiveEvent::BeforeMerge {
+            path: ALPHA.into(),
+            text: text.into(),
+            spans: vec![AuthorSpan {
+                len: text.len(),
+                author: Author::Person(PersonId("ed".into())),
+            }],
+        });
+}
+
+fn unix_ms() -> u64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    u64::try_from(now.unwrap().as_millis()).unwrap()
+}
+
+#[test]
+fn test_compare_from_before_merge_resolves_the_capture_time() {
+    if skip("test_compare_from_before_merge_resolves_the_capture_time") {
+        return;
+    }
+    let server = server(&[]);
+    let before_any = unix_ms() - 1;
+    emit_before_merge(&server, "# alpha\n\nfirst merge base\n");
+    let first_at = unix_ms();
+    thread::sleep(Duration::from_millis(5));
+    emit_before_merge(&server, "# alpha\n\nsecond merge base\n");
+    let second_at = unix_ms();
+    let route = |at: u64| format!("/api/history/compare?path={ALPHA}&from=before_merge:{at}");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while status(&get_as(&server, "vic", &route(second_at))) != 200 {
+        assert!(
+            Instant::now() < deadline,
+            "the BeforeMerge version was not made"
+        );
+        thread::sleep(Duration::from_millis(25));
+    }
+    let second = expect_status(&get_as(&server, "vic", &route(second_at)), 200);
+    assert_eq!(second["before"], "# alpha\n\nsecond merge base\n");
+    let first = expect_status(&get_as(&server, "vic", &route(first_at)), 200);
+    assert_eq!(first["before"], "# alpha\n\nfirst merge base\n");
+    assert_ne!(first["from"], second["from"]);
+    let none = expect_status(&get_as(&server, "vic", &route(before_any)), 404);
+    assert_eq!(none["message"], "No version before that merge.");
+    let bad = format!("/api/history/compare?path={ALPHA}&from=before_merge:soon");
+    expect_status(&get_as(&server, "vic", &bad), 400);
+    let hidden = "/api/history/compare?path=product/nope/index.md&from=before_merge:0";
+    expect_status(&get_as(&server, "vic", hidden), 404);
+    server.stop().unwrap();
+}

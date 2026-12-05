@@ -246,11 +246,7 @@ fn owned_param(
 }
 
 fn version_id(raw: &str) -> Result<VersionId, ApiResponse> {
-    if raw.len() == 40
-        && raw
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
+    if super::git::is_object_id(raw) {
         Ok(VersionId(raw.to_owned()))
     } else {
         Err(no_version())

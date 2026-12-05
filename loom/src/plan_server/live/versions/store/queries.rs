@@ -194,6 +194,21 @@ impl Versions {
         .pop())
     }
 
+    /// The newest BeforeMerge version of `path` captured at or before `time` (ms).
+    pub(in super::super) fn before_merge_at(
+        &self,
+        path: &Path,
+        time: u64,
+    ) -> Result<Option<VersionId>> {
+        Ok(rows(
+            &self.records,
+            "path=? AND cause='before_merge' AND made_at<=?",
+            params![path_str(path)?, i64::try_from(time)?, 1, 0],
+        )?
+        .pop()
+        .map(|r| r.id))
+    }
+
     pub(in super::super) fn last_settle(&self, path: &Path) -> Result<Option<VersionId>> {
         Ok(rows(
             &self.records,

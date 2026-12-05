@@ -86,7 +86,10 @@ fn sides(
 ) -> Result<(Option<VersionId>, Side), ApiResponse> {
     let from = optional(req, "from");
     if let Some(turn) = from.and_then(|value| value.strip_prefix("turn:")) {
-        let (start, end) = store.turn_range(turn, path).ok_or_else(no_version)?;
+        let (start, end) = store
+            .turn_versions(turn, path)
+            .map_err(internal)?
+            .ok_or_else(no_version)?;
         check_owned(store, path, &start)?;
         check_owned(store, path, &end)?;
         return Ok((Some(start), Side::Version(end)));
@@ -103,12 +106,26 @@ fn sides(
     let from = match from {
         None => store.latest(path).map_err(internal)?,
         Some("settled") => Some(settled_version(req, store, path)?),
-        Some(raw) => Some(version_id(raw)?),
+        Some(raw) => match raw.strip_prefix("before_merge:") {
+            Some(time) => Some(before_merge(store, path, time)?),
+            None => Some(version_id(raw)?),
+        },
     };
     if let Some(id) = &from {
         check_owned(store, path, id)?;
     }
     Ok((from, to))
+}
+
+/// `from=before_merge:<unix ms>`: the newest BeforeMerge version captured at or before then.
+fn before_merge(store: &Versions, path: &Path, time: &str) -> Result<VersionId, ApiResponse> {
+    let time = time
+        .parse::<u64>()
+        .map_err(|_| ApiResponse::error(400, "bad_request", "Invalid merge time."))?;
+    store
+        .before_merge_at(path, time)
+        .map_err(internal)?
+        .ok_or_else(|| ApiResponse::error(404, "not_found", "No version before that merge."))
 }
 
 fn settled_version(

@@ -29,7 +29,7 @@ fn save(v: &Versions, text: &str, kind: VersionKind) -> Result<VersionId> {
 }
 
 #[test]
-fn restores_after_a_writer_checkpoint_and_deduplicates_retries() -> Result<()> {
+fn test_restores_after_a_writer_checkpoint_and_deduplicates_retries() -> Result<()> {
     let repo = repo();
     let dir = TempDir::new()?;
     let v = Versions::for_tests(repo.path(), db(&dir)?);
@@ -87,7 +87,7 @@ fn checkpoint(v: &Versions, group: &VersionId, id: VersionId, time: u64) -> Resu
 }
 
 #[test]
-fn page_cursors_skip_whole_groups_across_the_branch_boundary() -> Result<()> {
+fn test_page_cursors_skip_whole_groups_across_the_branch_boundary() -> Result<()> {
     let repo = repo();
     let dir = TempDir::new()?;
     let v = Versions::for_tests(repo.path(), db(&dir)?);
@@ -144,7 +144,7 @@ fn save_turn(v: &Versions, turn: &str) -> Result<(VersionId, VersionId)> {
 }
 
 #[test]
-fn reindex_rebuilds_groups_hashes_and_durable_endpoints_once() -> Result<()> {
+fn test_reindex_rebuilds_groups_hashes_and_durable_endpoints_once() -> Result<()> {
     let repo = repo();
     let dir = TempDir::new()?;
     let v = Versions::for_tests(repo.path(), db(&dir)?);
@@ -183,7 +183,7 @@ fn reindex_rebuilds_groups_hashes_and_durable_endpoints_once() -> Result<()> {
 }
 
 #[test]
-fn cross_scope_move_keeps_blobs_and_turn_range_after_deletion_and_gc() -> Result<()> {
+fn test_cross_scope_move_keeps_blobs_and_turn_range_after_deletion_and_gc() -> Result<()> {
     use crate::plan_server::live::docs::{LiveEvent, LiveEvents};
     let repo = repo();
     let dir = TempDir::new()?;
@@ -215,7 +215,7 @@ fn cross_scope_move_keeps_blobs_and_turn_range_after_deletion_and_gc() -> Result
 }
 
 #[test]
-fn running_turn_tracks_overlapping_turns_before_the_queue_drains() -> Result<()> {
+fn test_running_turn_tracks_overlapping_turns_before_the_queue_drains() -> Result<()> {
     use crate::plan_server::live::docs::{LiveEvent, LiveEvents};
     let repo = repo();
     let dir = TempDir::new()?;
@@ -247,7 +247,7 @@ fn running_turn_tracks_overlapping_turns_before_the_queue_drains() -> Result<()>
 }
 
 #[test]
-fn shutdown_write_closes_an_unchanged_burst_after_a_bad_request() -> Result<()> {
+fn test_shutdown_write_closes_an_unchanged_burst_after_a_bad_request() -> Result<()> {
     use crate::plan_server::live::docs::{LiveEvent, LiveEvents, WriteReason};
     let repo = repo();
     let dir = TempDir::new()?;
@@ -280,7 +280,7 @@ fn shutdown_write_closes_an_unchanged_burst_after_a_bad_request() -> Result<()> 
 }
 
 #[test]
-fn interval_then_restore_then_identical_writer_pause_keeps_restore_visible() -> Result<()> {
+fn test_interval_then_restore_then_identical_writer_pause_keeps_restore_visible() -> Result<()> {
     use crate::plan_server::live::docs::{LiveEvent, LiveEvents, WriteReason};
     let repo = repo();
     let dir = TempDir::new()?;
@@ -330,7 +330,7 @@ fn interval_then_restore_then_identical_writer_pause_keeps_restore_visible() -> 
 }
 
 #[test]
-fn reindex_repairs_later_scopes_after_invalid_history() -> Result<()> {
+fn test_reindex_repairs_later_scopes_after_invalid_history() -> Result<()> {
     let repo = repo();
     let dir = TempDir::new()?;
     let versions = Versions::for_tests(repo.path(), db(&dir)?);
@@ -341,4 +341,117 @@ fn reindex_repairs_later_scopes_after_invalid_history() -> Result<()> {
     rebuilt.reindex_refs()?;
     assert_eq!(rebuilt.text_at(Path::new(DOC), &id)?, "good");
     Ok(())
+}
+
+#[test]
+fn test_reindex_stops_at_the_first_indexed_commit() -> Result<()> {
+    let repo = repo();
+    let dir = TempDir::new()?;
+    let v = Versions::for_tests(repo.path(), db(&dir)?);
+    let path = Path::new(DOC);
+    let old = save(&v, "one\n", pause())?;
+    let indexed = save(&v, "two\n", pause())?;
+    let meta = git::VersionMeta {
+        path: DOC.into(),
+        kind: pause(),
+        author: Author::Repository,
+        made_at: store::last(&v.records, path)?.unwrap().made_at + 1,
+    };
+    let unindexed =
+        git::commit_version(repo.path(), &Scope::Feature("f".into()), &meta, "three\n")?;
+    v.records.write(|tx| -> Result<()> {
+        tx.execute("DELETE FROM live_versions WHERE id=?", [&old.0])?;
+        Ok(())
+    })?;
+    v.reindex_refs()?;
+    assert!(
+        store::by_id(&v.records, &unindexed)?.is_some(),
+        "the tip is repaired"
+    );
+    assert!(store::by_id(&v.records, &indexed)?.is_some());
+    assert!(
+        store::by_id(&v.records, &old)?.is_none(),
+        "the walk ends at the first indexed commit"
+    );
+    assert_eq!(store::last(&v.records, path)?.unwrap().id, unindexed);
+    Ok(())
+}
+
+#[test]
+fn test_latest_prefers_a_commit_in_the_same_second_as_a_version() -> Result<()> {
+    let repo = repo();
+    let dir = TempDir::new()?;
+    let v = Versions::for_tests(repo.path(), db(&dir)?);
+    let path = Path::new(DOC);
+    let hidden = save(&v, "hidden\n", pause())?;
+    let made_at = store::last(&v.records, path)?.unwrap().made_at;
+    // The commit is stamped with the version's own second, so its time is at or below made_at.
+    let date = format!("@{} +0000", made_at / 1000);
+    std::fs::write(repo.path().join(FILE), "committed\n")?;
+    repo.git(&["add", "--", FILE]);
+    let env = [
+        ("GIT_COMMITTER_DATE", date.as_str()),
+        ("GIT_AUTHOR_DATE", date.as_str()),
+    ];
+    crate::test_git::git_with_env(repo.path(), &["commit", "-q", "-m", "same second"], &env);
+    let commit = VersionId(repo.git(&["rev-parse", "HEAD"]));
+    assert_ne!(v.latest(path)?, Some(hidden));
+    assert_eq!(v.latest(path)?, Some(commit));
+    Ok(())
+}
+
+/// A hosted server whose project is a repository, as the history route tests build it.
+fn hosted_server() -> crate::plan_server::RunningServer {
+    use crate::test_git::{git, RepoBuilder};
+    let server = crate::plan_server::tests::support::serve_hosted_with("ada", &[]);
+    let root = server.ctx.root();
+    RepoBuilder::default().no_seed().init_in(root);
+    std::fs::write(root.join(".git/info/exclude"), "runtime/\n").unwrap();
+    git(root, &["add", "--", "doc"]);
+    git(root, &["commit", "-q", "-m", "versions fixture"]);
+    server
+}
+
+#[test]
+fn test_shutdown_write_after_the_drain_marker_is_versioned_before_stop_returns() {
+    use crate::plan_server::live::docs::{LiveEvent, WriteReason};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let name = "test_shutdown_write_after_the_drain_marker_is_versioned_before_stop_returns";
+    if crate::plan_server::tests::support::skip(name) {
+        return;
+    }
+    const ALPHA: &str = "product/alpha/index.md";
+    let server = hosted_server();
+    let ctx = server.ctx.clone();
+    let events = ctx.services().live().unwrap().events.clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stopping = stop.clone();
+    // Stands in for the live writer's last loop: it emits only after stop_workers begins,
+    // well after the FinishTurns drain marker.
+    let writer = std::thread::spawn(move || {
+        while !stopping.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let text: Arc<str> = Arc::from("# alpha\n\nwritten at shutdown\n");
+        let spans = vec![AuthorSpan {
+            len: text.len(),
+            author: Author::Person(PersonId("ada".into())),
+        }];
+        events.emit(LiveEvent::Written {
+            path: ALPHA.into(),
+            text,
+            spans,
+            reason: WriteReason::Shutdown,
+        });
+    });
+    ctx.own_worker("test shutdown writer", writer, Some(stop));
+    server.stop().unwrap();
+    let records = Records::of(&ctx).unwrap();
+    let rows = store::by_path(&records, Path::new(ALPHA), 0, 10).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0].kind, pause());
+    let v = Versions::for_tests(ctx.root(), records);
+    let text = v.text_at(Path::new(ALPHA), &rows[0].id).unwrap();
+    assert_eq!(text, "# alpha\n\nwritten at shutdown\n");
 }

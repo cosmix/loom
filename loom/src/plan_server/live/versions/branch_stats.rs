@@ -10,10 +10,7 @@ use std::collections::BTreeSet;
 pub(super) const SCAN_LIMIT: usize = 2000;
 
 pub(super) fn commit_time(root: &Path, id: &VersionId) -> Result<u64> {
-    ensure!(
-        id.0.len() == 40 && id.0.bytes().all(|b| b.is_ascii_hexdigit()),
-        "invalid commit id"
-    );
+    ensure!(git::is_object_id(&id.0), "invalid commit id");
     let seconds = run_git_checked(
         &["show", "-s", "--no-show-signature", "--format=%ct", &id.0],
         root,

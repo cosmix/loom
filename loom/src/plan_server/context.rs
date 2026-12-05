@@ -78,7 +78,7 @@ struct Loaded {
 
 /// Everything one planning server shares. Built once by `start_owned`; `Send + Sync`.
 pub struct PlanContext {
-    background: super::background::Background,
+    pub(super) background: super::background::Background,
     root: PathBuf,
     project_key: String,
     runtime: RuntimePaths,
