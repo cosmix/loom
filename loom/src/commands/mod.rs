@@ -32,4 +32,6 @@ pub mod usage;
 pub mod verify;
 #[cfg(test)]
 mod verify_contract_tests;
+#[cfg(test)]
+mod verify_static_contract_tests;
 pub mod worktree_cmd;

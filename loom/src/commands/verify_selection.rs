@@ -61,6 +61,13 @@ pub struct CheckArgs {
     /// belong to an earlier attempt of the stage.
     #[arg(long = "force")]
     pub force: bool,
+
+    /// Run only the gates that read the tree (wiring, reachable, knowledge,
+    /// unwired files, duplicate symbols, frozen-file hashes, test integrity)
+    /// and no acceptance criterion; report the review gate's state; exit
+    /// non-zero on any gap. Not refused by the timing rules.
+    #[arg(long = "static")]
+    pub static_only: bool,
 }
 
 /// What one `loom check` runs.
@@ -79,13 +86,19 @@ pub enum CheckSelection {
     /// These 0-based acceptance criteria, sorted and deduplicated, run at
     /// the stage's base commit.
     AtBase(Vec<usize>),
+    /// Only the gates that read the tree and run no criterion command.
+    Static,
 }
 
 /// The selection `args` names. `--contracts` with `--criterion`,
 /// `--replacement` without `--contracts`, `--at-base` without `--criterion`
-/// or with `--contracts`, and a malformed or repeated replacement are
-/// refused, so no flag is silently dropped.
+/// or with `--contracts`, `--static` with any of those, and a malformed or
+/// repeated replacement are refused, so no flag is silently dropped.
+/// `--no-cache` and `--force` change nothing under `--static`.
 pub fn check_selection(args: &CheckArgs) -> Result<CheckSelection> {
+    if args.static_only {
+        return static_selection(args);
+    }
     if args.at_base {
         if args.contracts || !args.replacement.is_empty() {
             bail!("--at-base runs acceptance criteria at the stage's base: drop --contracts");
@@ -116,6 +129,21 @@ pub fn check_selection(args: &CheckArgs) -> Result<CheckSelection> {
     Ok(CheckSelection::Trial(parse_replacements(
         &args.replacement,
     )?))
+}
+
+/// `--static` runs the tree-reading gates alone.
+fn static_selection(args: &CheckArgs) -> Result<CheckSelection> {
+    let mixed = args.contracts
+        || args.at_base
+        || !args.criterion.is_empty()
+        || !args.replacement.is_empty();
+    if mixed {
+        bail!(
+            "--static runs the tree-reading gates alone: drop --criterion, --contracts, \
+             --replacement and --at-base"
+        );
+    }
+    Ok(CheckSelection::Static)
 }
 
 /// Run and print the frozen contracts, as the completion check runs them.

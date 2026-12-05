@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use super::static_gaps::{static_goal_gaps, StaticGoal};
 use super::{run_goal_backward_verification, GoalBackwardResult};
 use crate::fs::stage_store::load_stage;
 use crate::models::stage::{CommandConfinement, TruthCheck};
@@ -25,6 +26,15 @@ impl LoadedGoal {
 
     pub(crate) fn after_stage(&self) -> &[TruthCheck] {
         &self.definition.after_stage
+    }
+
+    /// The gaps of the checks that only read the tree.
+    pub(crate) fn static_gaps(
+        &self,
+        verification_dir: &Path,
+        plan_version: u32,
+    ) -> Result<StaticGoal> {
+        static_goal_gaps(&self.definition, verification_dir, plan_version)
     }
 
     pub(crate) fn run(

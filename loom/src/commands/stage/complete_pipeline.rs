@@ -2,6 +2,7 @@ use super::super::progressive_complete::{branch_work, warn_unconfirmed, BranchWo
 use super::complete_force::landing_note;
 use super::*;
 use crate::handoff::completion::content::VerificationSnapshot;
+use crate::verify::completion::static_gates::{ensure_clean, run_static};
 use std::io::Write;
 
 /// Run verification phase (goal-backward verification)
@@ -190,6 +191,9 @@ fn complete_normal_stage(
     } else {
         Some(crate::handoff::completion::content::VerificationSnapshot::capture(&stage, work_dir)?)
     };
+    if !no_verify {
+        run_static_phase(&stage, &execution_paths, cache, work_dir)?;
+    }
     verify_acceptance(&stage, no_verify, &execution_paths, work_dir, cache)?;
     run_verification_phase(VerificationPhase {
         snapshot: snapshot.as_ref(),
@@ -203,6 +207,41 @@ fn complete_normal_stage(
         work_dir,
     })?;
     Ok(())
+}
+
+/// The tree-reading gates, ahead of acceptance: a gap ends the completion
+/// before any criterion command starts, with every gap listed.
+fn run_static_phase(
+    stage: &Stage,
+    paths: &StageExecutionPaths,
+    cache: Option<CachePolicy>,
+    work_dir: &Path,
+) -> Result<()> {
+    let checks = VerificationChecks {
+        stage,
+        stage_id: &stage.id,
+        acceptance_dir: paths.acceptance_dir.as_deref(),
+        worktree_root: paths.worktree_root.as_deref(),
+        daemon_gates: false,
+        fail_closed: false,
+        cache,
+        expected_policy: None,
+        emit: print_event,
+        work_dir,
+    };
+    let outcome = run_static(&checks, &mut |label, checked| {
+        if let Err(error) = checked {
+            eprintln!("✗ {label}: {error:#}");
+            if label == "goal-backward" {
+                super::super::acceptance_runner::print_acceptance_failure_guidance(&stage.id);
+            }
+        }
+        Ok(())
+    })?;
+    for note in &outcome.notes {
+        println!("{note}");
+    }
+    ensure_clean(&outcome)
 }
 
 fn verify_acceptance(

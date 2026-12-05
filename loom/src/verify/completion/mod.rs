@@ -24,6 +24,7 @@ pub(crate) mod guidance;
 pub(crate) mod knowledge;
 pub(crate) mod knowledge_baseline;
 pub(crate) mod resolved;
+pub(crate) mod static_gates;
 
 #[cfg(test)]
 mod cache_policy_tests;

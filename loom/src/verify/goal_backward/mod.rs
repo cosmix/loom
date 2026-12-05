@@ -16,6 +16,7 @@ mod gap_labels_contract_tests;
 pub(crate) mod plan;
 pub mod reachable;
 pub mod result;
+pub(crate) mod static_gaps;
 pub mod truths;
 pub mod wiring;
 pub mod wiring_tests;

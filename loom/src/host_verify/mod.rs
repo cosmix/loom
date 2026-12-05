@@ -66,6 +66,10 @@ mod tests_child_base;
 #[cfg(test)]
 mod tests_child_complete;
 #[cfg(test)]
+mod tests_child_complete_static;
+#[cfg(test)]
+mod tests_child_complete_static_clean;
+#[cfg(test)]
 mod tests_child_contracts;
 #[cfg(test)]
 mod tests_child_impact;
