@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import checklistFixture from "@/plan/api/fixtures/checklist.json";
 import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
@@ -15,6 +15,11 @@ import {
 import { FeatureLanding, FeatureLayout } from "@/plan/feature/feature-layout";
 import { featureRolesAtom } from "@/plan/members/role-atoms";
 import { activeFeatureAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("@/plan/reviews/commit-changes-dialog");
+});
 
 afterEach(cleanup);
 

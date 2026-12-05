@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { Provider } from "jotai";
 import { MemoryRouter } from "react-router";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import fixture from "@/plan/api/fixtures/chat-snapshot.json";
 import hello from "@/plan/api/fixtures/hello.json";
@@ -20,6 +20,11 @@ import {
 } from "./panel-test-kit";
 import { ChatPanel } from "./panel";
 import { pressureRunAtom } from "./pressure/use-pressure";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./room-content");
+});
 
 vi.mock("./transcript", () => ({ Transcript: () => <div role="log">Transcript</div> }));
 vi.mock("./composer", () => ({ ComposerArea: () => <div>Composer</div> }));

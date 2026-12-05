@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 import fixture from "@/plan/api/fixtures/comments-feature.json";
 import hosted from "@/plan/api/fixtures/server-info-hosted.json";
@@ -14,6 +14,11 @@ import { serverInfoAtom } from "@/plan/state/atoms";
 import { CommentMargin } from "./comment-margin";
 import { FeatureComments } from "./feature-comments";
 import { applyCommentsMessageAtom } from "./state";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./hosted-margin");
+});
 
 const {
   threads: [original],

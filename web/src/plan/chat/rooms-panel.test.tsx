@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "jotai";
 import { MemoryRouter } from "react-router";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import fixture from "@/plan/api/fixtures/chat-snapshot.json";
 import { chatMessageSchema, chatSnapshotSchema } from "@/plan/api/schema-chat";
@@ -15,6 +15,11 @@ import { ChatPanel, ChatRegistrations } from "./panel";
 import { installPanelLifecycle, storeFor } from "./panel-test-kit";
 import { roomListsAtom, roomSnapshotAtom } from "./room-model";
 import { path, respond, turn } from "./turn-footer-kit";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./room-content");
+});
 
 const dana = { id: "dana", display_name: "Dana" };
 const at = "2026-12-03T09:00:00Z";
