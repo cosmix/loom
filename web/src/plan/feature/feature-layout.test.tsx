@@ -188,6 +188,6 @@ describe("FeatureLayout", () => {
     await act(async () => {
       await router.navigate("/f/other/vision");
     });
-    expect(screen.getByRole("button", { name: "Commit changes" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Commit changes" })).toBeTruthy();
   });
 });

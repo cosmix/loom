@@ -8,7 +8,7 @@ import {
   liveMessageSchema,
   socketCommandSchema,
   socketMessageSchema,
-} from "./schema";
+} from "@/plan/api/schema";
 
 describe("live wire schemas", () => {
   const messages = [

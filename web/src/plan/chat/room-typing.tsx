@@ -20,12 +20,13 @@ export function reportRoomTyping(store: Store, chat: string): void {
 
 export function RoomTypingLine() {
   const typing = useAtomValue(roomTypingAtom);
-  const names = typing?.names.slice(0, 3) ?? [];
-  if (typing?.several || (typing?.names.length ?? 0) > 3) names.push("others");
+  const names = typing?.names ?? [];
   const label =
-    names.length > 0
-      ? `${formatNames.format(names)} ${names.length === 1 ? "is" : "are"} typing`
-      : "";
+    typing?.several || names.length > 3
+      ? "Several people are typing"
+      : names.length > 0
+        ? `${formatNames.format(names)} ${names.length === 1 ? "is" : "are"} typing`
+        : "";
   return (
     <p className="chat-room-typing plan-fine" aria-live="polite">
       {label && <Untrusted text={label} />}

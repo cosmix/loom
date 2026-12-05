@@ -37,7 +37,8 @@ it("test_parse_inbox_frames_with_flat_items", () => {
 
 it("test_parse_inbox_http_with_nullable_fields", () => {
   const answered = { ...item, waiting: { kind: "answered_by", person: "ada" } };
-  const view = { items: [answered], unread: 1, read_period_days: 30 };
+  const summary = { unread: 1, waiting: [], per_feature: [{ feature: "demo", unread: 1 }] };
+  const view = { items: [answered], total: 3, summary, read_period_days: 30 };
   expect(inboxViewSchema.parse(view)).toEqual(view);
   expect(
     inboxViewSchema.safeParse({
@@ -49,6 +50,8 @@ it("test_parse_inbox_http_with_nullable_fields", () => {
     inboxViewSchema.safeParse({ ...view, items: [{ ...answered, waiting_name: undefined }] })
       .success,
   ).toBe(false);
+  expect(inboxViewSchema.safeParse({ ...view, summary: undefined }).success).toBe(false);
+  expect(inboxViewSchema.safeParse({ ...view, total: undefined }).success).toBe(false);
 
   const seen = {
     changed: [

@@ -2,9 +2,9 @@ import { useAtomValue, useStore } from "jotai/react";
 import { useEffect, useReducer, useRef, useState } from "react";
 
 import { apiPost } from "@/plan/api/client";
-import { inboxOkSchema, type InboxItemView } from "@/plan/api/schema-inbox";
+import { inboxOkSchema, type InboxItemView, type InboxSummary } from "@/plan/api/schema-inbox";
 
-import { fetchInbox, inboxRefreshAtom, inboxSummaryAtom, summarizeInbox } from "./state";
+import { fetchInbox, inboxRefreshAtom, inboxSummaryAtom } from "./state";
 
 export function useInboxList() {
   const store = useStore();
@@ -23,7 +23,7 @@ export function useInboxList() {
       if (result.ok) {
         setState({ items: result.value.items, revision });
         if (store.get(inboxSummaryAtom) === before)
-          store.set(inboxSummaryAtom, summarizeInbox(result.value));
+          store.set(inboxSummaryAtom, result.value.summary);
       } else {
         setState((current) => ({ ...current, error: result.message }));
       }
@@ -36,15 +36,32 @@ export function useInboxList() {
 type ReadAction = { keys: string[]; read: boolean } | null;
 type Failure = { message: string; retry: () => void };
 
-function readSummary(items: InboxItemView[], action: ReadAction) {
+/**
+ * The summary as the server will push it once this mark commits. Items past the listed newest
+ * ones are unknown here, so only listed items move the counts; the pushed summary settles the rest.
+ */
+export function readSummary(
+  summary: InboxSummary,
+  items: InboxItemView[],
+  action: ReadAction,
+): InboxSummary {
   const keys = new Set(action?.keys);
-  const updated = items.map((item) =>
-    action === null || keys.has(item.key) ? { ...item, unread: action?.read === false } : item,
-  );
-  return summarizeInbox({
-    items: updated,
-    unread: updated.filter((item) => item.unread).length,
-  });
+  const changes = (item: InboxItemView) => action === null || keys.has(item.key);
+  const unread = action !== null && !action.read;
+  const waiting = summary.waiting.map((item) => (changes(item) ? { ...item, unread } : item));
+  if (action === null) return { unread: 0, waiting, per_feature: [] };
+  const counts = new Map(summary.per_feature.map(({ feature, unread }) => [feature, unread]));
+  let total = summary.unread;
+  for (const item of items.filter((item) => changes(item) && item.unread !== unread)) {
+    const step = unread ? 1 : -1;
+    total += step;
+    // The server counts no feature for standalone documents (empty name).
+    if (item.feature) counts.set(item.feature, (counts.get(item.feature) ?? 0) + step);
+  }
+  const per_feature = Array.from(counts, ([feature, count]) => ({ feature, unread: count }))
+    .filter((entry) => entry.unread > 0)
+    .sort((a, b) => a.feature.localeCompare(b.feature));
+  return { unread: Math.max(total, 0), waiting, per_feature };
 }
 
 export function useInboxRead(items: InboxItemView[] | undefined, revision: number | undefined) {
@@ -67,7 +84,7 @@ export function useInboxRead(items: InboxItemView[] | undefined, revision: numbe
       return;
     }
     if (items && store.get(inboxSummaryAtom) === before && store.get(inboxRefreshAtom) === revision)
-      store.set(inboxSummaryAtom, readSummary(items, action));
+      store.set(inboxSummaryAtom, readSummary(before, items, action));
     store.set(inboxRefreshAtom, (revision) => revision + 1);
     onSuccess?.();
   }

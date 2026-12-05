@@ -36,7 +36,7 @@ const room: RoomSnapshot = {
 
 installPanelLifecycle();
 
-function mount(snapshot = room) {
+async function mount(snapshot = room) {
   const store = storeFor();
   const server = store.get(serverInfoAtom);
   if (!server) throw new Error("Missing test server info");
@@ -58,12 +58,9 @@ function mount(snapshot = room) {
     </Provider>,
   );
   const panel = within(screen.getByRole("complementary", { name: "Chat" }));
-  return {
-    store,
-    fake,
-    panel,
-    box: panel.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" }),
-  };
+  // The room's composer is a lazy chunk, so it arrives after the first render.
+  const box = await panel.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+  return { store, fake, panel, box };
 }
 
 it("posts the picked person's id without addressing Claude", async () => {
@@ -71,7 +68,7 @@ it("posts the picked person's id without addressing Claude", async () => {
     "fetch",
     vi.fn(async () => Response.json({ people: [dana, priya] })),
   );
-  const { fake, box } = mount();
+  const { fake, box } = await mount();
   fireEvent.change(box, { target: { value: "Hello @" } });
   fireEvent.click(await screen.findByRole("option", { name: /Priya.*priya@example.test/ }));
   fireEvent.keyDown(box, { key: "Enter" });
@@ -89,8 +86,8 @@ it("posts the picked person's id without addressing Claude", async () => {
   });
 });
 
-it("throttles typing and shows up to three names in the polite live region", () => {
-  const { fake, box } = mount();
+it("throttles typing and shows up to three names, then Several people, in the polite live region", async () => {
+  const { fake, box } = await mount();
   const now = vi.spyOn(Date, "now").mockReturnValue(0);
   fireEvent.change(box, { target: { value: "H" } });
   now.mockReturnValue(1999);
@@ -105,7 +102,8 @@ it("throttles typing and shows up to three names in the polite live region", () 
     [["Dana"], false, "Dana is typing"],
     [["Dana", "Priya"], false, "Dana and Priya are typing"],
     [["Dana", "Priya", "Cass"], false, "Dana, Priya, and Cass are typing"],
-    [["Dana", "Priya", "Cass"], true, "Dana, Priya, Cass, and others are typing"],
+    [["Dana", "Priya", "Cass"], true, "Several people are typing"],
+    [["Dana", "Priya", "Cass", "Vic"], false, "Several people are typing"],
   ] as const) {
     fake.receive({
       type: "chat",
@@ -119,8 +117,8 @@ it("throttles typing and shows up to three names in the polite live region", () 
   }
 });
 
-it("offers Withdraw only on the editor's own queued message", () => {
-  const { fake, panel } = mount({
+it("offers Withdraw only on the editor's own queued message", async () => {
+  const { fake, panel } = await mount({
     ...room,
     queue: [
       { id: "mine", author: dana, first_line: "My request", waiting_for_claude: true },
@@ -141,8 +139,8 @@ it("offers Withdraw only on the editor's own queued message", () => {
   );
 });
 
-it("hides Withdraw on a commenter's own queued message after a role change", () => {
-  const { store, panel } = mount({
+it("hides Withdraw on a commenter's own queued message after a role change", async () => {
+  const { store, panel } = await mount({
     ...room,
     queue: [{ id: "mine", author: dana, first_line: "My request", waiting_for_claude: false }],
   });
@@ -153,8 +151,8 @@ it("hides Withdraw on a commenter's own queued message after a role change", () 
   expect(queue.queryByRole("button", { name: "Withdraw" })).toBeNull();
 });
 
-it("refills each returned message once and only for its author", () => {
-  const { store, fake, box, panel } = mount();
+it("refills each returned message once and only for its author", async () => {
+  const { store, fake, box, panel } = await mount();
   fireEvent.change(box, { target: { value: "draft" } });
   fireEvent.click(panel.getByRole("button", { name: "Stop for everyone" }));
   expect(fake.sent).toContainEqual(expect.objectContaining({ command: "interrupt", chat: "room" }));
@@ -168,11 +166,27 @@ it("refills each returned message once and only for its author", () => {
   expect(panel.getByRole("log").textContent).not.toContain("My queued text");
 });
 
-it("keeps the draft and refuses posts while the room wraps up", () => {
-  const { fake, box, panel } = mount({ ...room, chat: { ...room.chat, state: "wrapping_up" } });
-  fireEvent.change(box, { target: { value: "Keep these words" } });
+it("refuses only messages addressed to Claude while the room wraps up", async () => {
+  const { fake, box, panel } = await mount({
+    ...room,
+    chat: { ...room.chat, state: "wrapping_up" },
+  });
+  const posts = () =>
+    fake.sent.filter((message) => message.type === "chat" && message.command === "post");
+  fireEvent.change(box, { target: { value: "Keep these @claude words" } });
   fireEvent.keyDown(box, { key: "Enter" });
   expect(panel.getByText("This chat is ending")).toBeTruthy();
-  expect(box.value).toBe("Keep these words");
-  expect(fake.sent).not.toContainEqual(expect.objectContaining({ command: "post" }));
+  expect(box.value).toBe("Keep these @claude words");
+  expect(posts()).toHaveLength(0);
+  expect(
+    fake.sent.filter((message) => message.type === "chat" && message.command === "typing"),
+  ).toHaveLength(1);
+  expect(panel.getByRole<HTMLInputElement>("checkbox", { name: "to Claude" }).disabled).toBe(true);
+
+  fireEvent.change(box, { target: { value: "Thanks everyone" } });
+  expect(panel.queryByText("This chat is ending")).toBeNull();
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(posts()).toEqual([
+    expect.objectContaining({ text: "Thanks everyone", to_claude: false, mentions: [] }),
+  ]);
 });

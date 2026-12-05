@@ -129,7 +129,7 @@ function pathOf(input: RequestInfo | URL): string {
 
 type Seat = { you: Person; role: FeatureRole; room: RoomSnapshot };
 // Mounts today's chat panel for a signed-in person on a hosted planner with `seat.room` open.
-function sitIn({ you, role, room }: Seat) {
+async function sitIn({ you, role, room }: Seat) {
   cleanup();
   const store = createStore();
   const server = { ...hello.server, project_key: `rooms-${you.id}-${role}`, read_only: [] };
@@ -151,17 +151,19 @@ function sitIn({ you, role, room }: Seat) {
     </Provider>,
   );
   const chat = within(screen.getByRole("complementary", { name: "Chat" }));
+  // The room's transcript and composer are a lazy chunk, so they arrive after the first render.
+  await chat.findByRole("log");
   return { store, fake, chat };
 }
 
 const text = (element: Element): string => (element.textContent ?? "").replace(/\s+/g, " ").trim();
-const composerOf = (chat: ReturnType<typeof sitIn>["chat"]) =>
+const composerOf = (chat: Awaited<ReturnType<typeof sitIn>>["chat"]) =>
   chat.queryByRole("textbox", { name: "Message" });
-const toClaudeControls = (chat: ReturnType<typeof sitIn>["chat"], roles: string[]) =>
+const toClaudeControls = (chat: Awaited<ReturnType<typeof sitIn>>["chat"], roles: string[]) =>
   roles.flatMap((role) => chat.queryAllByRole(role as "button", { name: /to Claude/i }));
-const answerButtons = (chat: ReturnType<typeof sitIn>["chat"]) =>
+const answerButtons = (chat: Awaited<ReturnType<typeof sitIn>>["chat"]) =>
   chat.queryAllByRole("button", { name: /allow|deny/i }).map((button) => text(button));
-const postsSent = (fake: ReturnType<typeof sitIn>["fake"]): Obj[] =>
+const postsSent = (fake: Awaited<ReturnType<typeof sitIn>>["fake"]): Obj[] =>
   fake.send.mock.calls
     .map(([message]) => message as unknown as Obj)
     .filter((message) => message.type === "chat" && message.command === "post");
@@ -209,7 +211,7 @@ it("chat rooms a commenter's composer offers no way to address Claude", async ()
   };
   const room = roomOf([DANA, PRIYA, CASS], { queue: [queued] });
 
-  const commenter = sitIn({ you: CASS, role: "commenter", room });
+  const commenter = await sitIn({ you: CASS, role: "commenter", room });
   const box = composerOf(commenter.chat);
   expect(box).toBeTruthy();
   expect(toClaudeControls(commenter.chat, ["checkbox", "switch", "button"])).toEqual([]);
@@ -220,7 +222,7 @@ it("chat rooms a commenter's composer offers no way to address Claude", async ()
     expect(names.some((name) => name.includes(someone.display_name))).toBe(true);
   expect(names.some((name) => /claude/i.test(name))).toBe(false);
 
-  const editor = sitIn({ you: PRIYA, role: "editor", room });
+  const editor = await sitIn({ you: PRIYA, role: "editor", room });
   const toggles = toClaudeControls(editor.chat, ["checkbox", "switch"]);
   expect(toggles).toHaveLength(1);
   const on =
@@ -230,14 +232,14 @@ it("chat rooms a commenter's composer offers no way to address Claude", async ()
   expect(text(ancestorWith(line, "Dana"))).toContain("Dana");
   expect(editor.chat.queryAllByRole("button", { name: /withdraw/i })).toEqual([]);
 
-  const author = sitIn({ you: DANA, role: "editor", room });
+  const author = await sitIn({ you: DANA, role: "editor", room });
   expect(author.chat.getAllByRole("button", { name: /withdraw/i })).toHaveLength(1);
 });
 
-it("chat rooms a prompt shows Allow and Deny only to its asker while they are in the room", () => {
+it("chat rooms a prompt shows Allow and Deny only to its asker while they are in the room", async () => {
   for (const seat of PROMPT_SEATS) {
     const room = roomOf(seat.people, { prompts: [promptBy(DANA)] });
-    const { chat } = sitIn({ you: seat.you, role: seat.role, room });
+    const { chat } = await sitIn({ you: seat.you, role: seat.role, room });
     const label = `${seat.you.display_name} (${seat.role}) with Dana ${seat.dana}`;
     expect(answerButtons(chat), label).toEqual(seat.buttons);
     for (const note of [WAITING, LEFT]) {
@@ -247,9 +249,9 @@ it("chat rooms a prompt shows Allow and Deny only to its asker while they are in
   }
 });
 
-it("chat rooms a message with no acknowledgement within 5 seconds shows Not sent and Resend reuses its client id", () => {
+it("chat rooms a message with no acknowledgement within 5 seconds shows Not sent and Resend reuses its client id", async () => {
   const idle = roomOf([PRIYA], { turns: [], messages: [], prompts: [] });
-  const { fake, chat } = sitIn({ you: PRIYA, role: "editor", room: idle });
+  const { fake, chat } = await sitIn({ you: PRIYA, role: "editor", room: idle });
   vi.useFakeTimers();
 
   fireEvent.change(composerOf(chat) as HTMLTextAreaElement, { target: { value: "hello" } });
@@ -275,6 +277,6 @@ it("chat rooms a message with no acknowledgement within 5 seconds shows Not sent
   expect(chat.getAllByText("hello")).toHaveLength(1);
 
   vi.useRealTimers();
-  const viewer = sitIn({ you: VIC, role: "viewer", room: idle });
+  const viewer = await sitIn({ you: VIC, role: "viewer", room: idle });
   expect(composerOf(viewer.chat)).toBeNull();
 });

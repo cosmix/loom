@@ -98,3 +98,29 @@ it("test_hide_review_summary_in_solo_mode", () => {
   expect(screen.queryByRole("button")).toBeNull();
   expect(fetchPanel).not.toHaveBeenCalled();
 });
+
+it("test_show_who_settled_and_how_long_ago", () => {
+  vi.useFakeTimers({ now: Date.parse("2026-12-08T09:00:00Z"), toFake: ["Date"] });
+  try {
+    const settled = {
+      by: { id: "p-dana", display_name: "Dana Reyes" },
+      at: "2026-12-05T09:00:00Z",
+      version: "3333333333333333333333333333333333333333",
+    };
+    const store = createStore();
+    store.set(serverInfoAtom, serverInfoSchema.parse(hosted));
+    store.set(featureRolesAtom, new Map([[feature, "viewer"]]));
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <ReviewSummary feature={feature} panel={{ ...panel, settled }} />
+        </MemoryRouter>
+      </Provider>,
+    );
+    const line = screen.getByRole("status");
+    expect(line.textContent).toBe("Settled by Dana Reyes · 3 d ago");
+    expect(line.querySelector("time")?.getAttribute("datetime")).toBe(settled.at);
+  } finally {
+    vi.useRealTimers();
+  }
+});

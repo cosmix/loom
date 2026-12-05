@@ -15,7 +15,7 @@ import type {
   RoomState,
   ReturnedText,
 } from "@/plan/api/schema-rooms";
-import { connectionPhaseAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { connectionPhaseAtom, planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import { clearRecordedPosts, settleRoomPost } from "./room-posts";
 import { projectRoom, upsert } from "./room-projection";
@@ -142,7 +142,7 @@ export const hostedChatSnapshotAtom = atom((get) => {
   if (!get(serverInfoAtom)?.hosted) return undefined;
   if (get(roomSelectionAtom) !== null) {
     const room = get(selectedRoomAtom);
-    return room ? projectRoom(room.snapshot, room.live) : emptySnapshot();
+    return room ? projectRoom(room.snapshot, room.live, get(youAtom)?.person?.id) : emptySnapshot();
   }
   const screen = get(screenAtom);
   let latest: ChatSnapshot | undefined;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import options from "@/plan/api/fixtures/pressure-options.json";
 import run from "@/plan/api/fixtures/pressure-run.json";
-import { planMessageSchema } from "./schema";
+import { planMessageSchema } from "@/plan/api/schema";
 import { pressureOptionsSchema, pressureRunSchema } from "./schema-pressure";
 
 describe("pressure wire schemas", () => {

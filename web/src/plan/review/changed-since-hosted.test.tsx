@@ -28,11 +28,7 @@ function Feed() {
 }
 
 function mount(handle: (url: string, init?: RequestInit) => Response | Promise<Response>) {
-  const request = vi.fn((url: string, init?: RequestInit) =>
-    url === "/api/inbox"
-      ? Response.json({ items: [], unread: 0, read_period_days: 30 })
-      : handle(url, init),
-  );
+  const request = vi.fn(handle);
   vi.stubGlobal("fetch", request);
   const store = createStore();
   const fake = fakePlanSocket();

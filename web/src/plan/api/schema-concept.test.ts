@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import overview from "@/plan/api/fixtures/concept-overview.json";
 import summary from "@/plan/api/fixtures/concept-summary.json";
 import { isConceptPageKey } from "@/plan/api/page-key";
-import { socketMessageSchema } from "./schema";
+import { socketMessageSchema } from "@/plan/api/schema";
 import {
   conceptChangedSchema,
   conceptMessageSchemas,

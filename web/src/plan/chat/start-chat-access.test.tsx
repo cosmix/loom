@@ -106,7 +106,7 @@ it.each(["editor", "owner"] as const)(
     const chat = h.mount("/f/demo");
     conclude(h);
     await act(async () => fireEvent.click(chat.getByRole("button", { name: "Start a new chat" })));
-    fireEvent.change(chat.getByRole("textbox", { name: "Message" }), {
+    fireEvent.change(await chat.findByRole("textbox", { name: "Message" }), {
       target: { value: "Review this feature" },
     });
     await act(async () => {

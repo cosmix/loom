@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
-import { useLayoutEffect, useState, type JSX } from "react";
+import { lazy, useLayoutEffect, useState, type JSX } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { useNow } from "@/components/hooks/use-now";
@@ -28,7 +28,6 @@ import { openDiff } from "@/plan/diff/open-diff";
 import { sourceHref } from "@/plan/feature/source-href";
 import type { DocumentHistory } from "@/plan/history/document-history";
 import { canEditRoleAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
-import { ReviewSummary } from "@/plan/reviews/review-summary";
 import { canAuthorAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { docOfPath } from "@/plan/trace/model";
 import { useTrace } from "@/plan/trace/state";
@@ -41,6 +40,7 @@ import {
 } from "@/plan/ui/doc-heading";
 import type { DocKind } from "@/plan/ui/glyphs";
 import { plural } from "@/plan/ui/plural";
+import { OptionalChunk } from "@/plan/ui/optional-chunk";
 import type { Store } from "@/state/store";
 
 import { repoRel, toAddress } from "./address";
@@ -56,6 +56,12 @@ import {
 import { LockNotice } from "./lock-notice";
 import { ValidationList, warningCount } from "./plan/validation-list";
 import { hasSummary, stemOf, summaryPageKey, useDocChips, useSummaryPage } from "./section-chips";
+
+// The review summary and its panel are a separate chunk, mounted only for a hosted settleable
+// document: they kept plan.js over vite's 500 kB chunk warning. Revisit if solo gains reviews.
+const ReviewSummary = lazy(() =>
+  import("@/plan/reviews/review-summary").then((module) => ({ default: module.ReviewSummary })),
+);
 
 function docKind(kind: EntryKind): DocKind | null {
   switch (kind) {
@@ -219,7 +225,11 @@ function CollaborationActions({ doc }: { doc: DocView | null }) {
   return (
     <>
       <CommentCount feature={feature} docPath={path} />
-      {settleable && <ReviewSummary feature={feature} docPath={path} />}
+      {settleable && (
+        <OptionalChunk>
+          <ReviewSummary feature={feature} docPath={path} />
+        </OptionalChunk>
+      )}
     </>
   );
 }

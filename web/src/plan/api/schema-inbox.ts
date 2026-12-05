@@ -65,9 +65,11 @@ export const inboxMessageOption = z
   .looseObject(inbox)
   .refine((frame): frame is InboxMessage => inboxMessageSchema.safeParse(frame).success);
 
+// The newest items, how many there are in all, and the server's summary of the whole list.
 export const inboxViewSchema = z.strictObject({
   items: z.array(inboxItemViewSchema),
-  unread: countSchema,
+  total: countSchema,
+  summary: inboxSummarySchema,
   read_period_days: countSchema,
 });
 

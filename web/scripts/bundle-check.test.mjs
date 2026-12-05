@@ -63,6 +63,23 @@ const clean = {
     "src/plan/trace/coverage-page.tsx",
     "src/plan/trace/findings-page.tsx",
   ],
+  // The hosted-only chunks: each loads behind its hosted gate, so no entry reaches them statically.
+  "assets/hosted.js": [
+    "src/plan/comments/hosted-margin.tsx",
+    "src/plan/comments/margin-parts.tsx",
+    "src/plan/chat/room-content.tsx",
+    "src/plan/chat/room-composer.tsx",
+    "src/plan/chat/room-transcript.tsx",
+    "src/plan/chat/room-controls.tsx",
+    "src/plan/reviews/review-summary.tsx",
+    "src/plan/reviews/review-panel.tsx",
+    "src/plan/reviews/request-picker.tsx",
+    "src/plan/reviews/answer-dialog.tsx",
+    "src/plan/reviews/commit-changes-dialog.tsx",
+    "src/plan/inbox/inbox-place.tsx",
+    "src/plan/inbox/document-place.tsx",
+    "src/plan/inbox/room-place.tsx",
+  ],
 };
 
 describe("initial closure", () => {

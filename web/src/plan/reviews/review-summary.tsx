@@ -1,9 +1,11 @@
 import { useAtomValue } from "jotai/react";
 import { useState } from "react";
 
+import { useNow } from "@/components/hooks/use-now";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { ReviewPanelView } from "@/plan/api/schema-reviews";
 import { Untrusted } from "@/plan/chat/visible-controls";
+import { relativeTime } from "@/plan/files/heading-parts";
 import { roleForFeatureAtom, type FeatureRole } from "@/plan/members/role-atoms";
 import { serverInfoAtom } from "@/plan/state/atoms";
 import { HEADING_BUTTON } from "@/plan/ui/doc-heading";
@@ -47,6 +49,7 @@ function ReviewEntry({
   initial?: ReviewPanelView;
 }) {
   const [open, setOpen] = useState(false);
+  const now = useNow(60_000);
   const { panel: saved, error, refresh } = useReviewPanel(feature, path, !initial);
   const panel = saved ?? initial;
   if (role === "viewer" && !panel?.reviewers.length && !panel?.settled) return null;
@@ -66,6 +69,8 @@ function ReviewEntry({
       {panel?.settled && (
         <span className="text-muted-foreground" role="status">
           Settled by <Untrusted text={panel.settled.by.display_name} />
+          {" · "}
+          <time dateTime={panel.settled.at}>{relativeTime(panel.settled.at, now)}</time>
         </span>
       )}
       <DialogContent
