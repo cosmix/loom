@@ -43,6 +43,18 @@ fn timed_out() -> WriteOutcome {
 
 type Merge = dyn Fn(&Path) -> Result<()> + Send + Sync;
 
+/// D1: a document whose encoded history passes this size is written, dropped
+/// and rebuilt from its file once no update arrived for `REBUILD_IDLE`.
+const REBUILD_STATE_BYTES: usize = 16 << 20;
+const REBUILD_IDLE: Duration = Duration::from_secs(60);
+/// Encoding every idle document's history costs a full pass; sweep sparingly.
+const REBUILD_SWEEP: Duration = Duration::from_secs(10);
+
+struct Rebuild {
+    limits: Mutex<(usize, Duration)>,
+    last_sweep: Mutex<Option<Instant>>,
+}
+
 pub struct Writer {
     work: Arc<Work>,
     inline: bool,
@@ -55,6 +67,7 @@ struct Work {
     scheduler: WriteScheduler,
     flights: Arc<Flights>,
     statuses: Mutex<HashMap<PathBuf, WriteStatus>>,
+    rebuild: Rebuild,
 }
 
 impl Writer {
@@ -87,6 +100,10 @@ impl Writer {
             clock,
             flights: Arc::default(),
             statuses: Mutex::default(),
+            rebuild: Rebuild {
+                limits: Mutex::new((REBUILD_STATE_BYTES, REBUILD_IDLE)),
+                last_sweep: Mutex::default(),
+            },
         };
         Arc::new(Self {
             work: Arc::new(work),
@@ -107,6 +124,31 @@ impl Writer {
         {
             tracing::error!("live writer tick panicked");
         }
+        if catch_unwind(AssertUnwindSafe(|| self.rebuild_large())).is_err() {
+            tracing::error!("live document rebuild sweep panicked");
+        }
+    }
+
+    #[cfg(test)]
+    pub fn set_rebuild_limits(&self, max_state: usize, idle: Duration) {
+        *lock(&self.work.rebuild.limits) = (max_state, idle);
+    }
+
+    // Holds no lock while a document is written and rebuilt.
+    fn rebuild_large(&self) {
+        let now = (self.work.clock)();
+        {
+            let mut last = lock(&self.work.rebuild.last_sweep);
+            if last.is_some_and(|at| now.saturating_duration_since(at) < REBUILD_SWEEP) {
+                return;
+            }
+            *last = Some(now);
+        }
+        let Some(docs) = self.work.docs.upgrade() else {
+            return;
+        };
+        let (max_state, idle) = *lock(&self.work.rebuild.limits);
+        docs.rebuild_all_large(max_state, idle);
     }
 
     fn run_inline(&self, path: &Path, reason: WriteReason) -> WriteOutcome {
@@ -147,7 +189,9 @@ impl DocWriter for Writer {
                 let _ = send.send(work.write(&target, reason));
             });
         if let Err(error) = spawned {
-            let outcome = self.work.failed(path, error.to_string());
+            let outcome = self
+                .work
+                .failed(path, &error.to_string(), attempt::WRITE_FAILED.into());
             if let Some(docs) = self.work.docs.upgrade() {
                 self.work
                     .complete(&docs, path, &outcome, (self.work.clock)());

@@ -383,5 +383,7 @@ mod seams_tests;
 
 #[path = "awareness_tests.rs"]
 mod awareness_tests;
+#[path = "guard_tests.rs"]
+mod guard_tests;
 #[path = "sync_regression_tests.rs"]
 mod sync_regression_tests;

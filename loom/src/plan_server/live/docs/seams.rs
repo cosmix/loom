@@ -172,6 +172,15 @@ impl LiveDocs {
         removed
     }
 
+    /// Runs `rebuild_if_large` on every open document, one at a time, with no
+    /// registry lock held across a write.
+    pub fn rebuild_all_large(&self, max_state: usize, idle: Duration) {
+        let paths: Vec<PathBuf> = self.registry().entries.keys().cloned().collect();
+        for path in paths {
+            self.rebuild_if_large(&path, max_state, idle);
+        }
+    }
+
     pub fn rebuild_if_large(&self, path: &Path, max_state: usize, idle: Duration) -> bool {
         let Some(entry) = self.entry(path) else {
             return false;

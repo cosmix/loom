@@ -1,4 +1,36 @@
 use super::*;
+use std::io;
+
+pub(super) const WRITE_FAILED: &str = "The file could not be written.";
+
+/// Every subscriber sees the reason, so it names no path: the error chain can
+/// carry the project root (`safe_fs`). The full chain goes to the server log.
+fn write_reason(error: &anyhow::Error) -> String {
+    if too_large(error) {
+        return "The document is over the 1 MiB edit limit.".into();
+    }
+    let kind = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<io::Error>())
+        .map(io::Error::kind)
+        .filter(|kind| *kind != io::ErrorKind::Other);
+    match kind {
+        Some(kind) => io::Error::from(kind).to_string(),
+        None => WRITE_FAILED.into(),
+    }
+}
+
+fn merge_reason(error: &anyhow::Error) -> String {
+    if too_large(error) {
+        "The change on disk and the unsaved edits together exceed the 1 MiB edit limit.".into()
+    } else {
+        "The change on disk could not be merged with the unsaved edits.".into()
+    }
+}
+
+fn too_large(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| cause.to_string() == "too_large")
+}
 
 enum Attempt {
     Clean(WriteOutcome),
@@ -51,12 +83,13 @@ impl Work {
             match attempt {
                 Ok(Attempt::NeedsMerge) if merges < 3 => {
                     if let Err(error) = (self.merge)(path) {
-                        break self.failed(path, format!("{error:#}"));
+                        break self.failed(path, &format!("{error:#}"), merge_reason(&error));
                     }
                     merges += 1;
                 }
                 Ok(Attempt::NeedsMerge) => {
-                    break self.failed(path, "document keeps changing on disk".into())
+                    let reason = "document keeps changing on disk";
+                    break self.failed(path, reason, reason.into());
                 }
                 Ok(Attempt::Clean(outcome)) => break outcome,
                 Ok(Attempt::Written(hash, event)) => {
@@ -65,7 +98,7 @@ impl Work {
                     docs.disk_events().emit(event);
                     return outcome;
                 }
-                Err(error) => break self.failed(path, format!("{error:#}")),
+                Err(error) => break self.failed(path, &format!("{error:#}"), write_reason(&error)),
             }
         };
         self.complete(&docs, path, &outcome, at);
@@ -106,9 +139,11 @@ impl Work {
         Ok(Attempt::Written(hash, event))
     }
 
-    pub(super) fn failed(&self, path: &Path, reason: String) -> WriteOutcome {
+    /// `detail` is the full error for the operator; `reason` is what clients see.
+    pub(super) fn failed(&self, path: &Path, detail: &str, reason: String) -> WriteOutcome {
+        tracing::warn!(path = %path.display(), "live write failed: {detail}");
         oplog::emit(&OpEvent::Warning {
-            message: format!("live write failed: {}: {reason}", path.display()),
+            message: format!("live write failed: {}: {detail}", path.display()),
         });
         WriteOutcome::Failed { reason }
     }

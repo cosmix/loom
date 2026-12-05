@@ -278,3 +278,38 @@ fn test_synced_watcher_batch_forgets_previous_write() {
     f.batch();
     assert_eq!(docs.text(path).as_deref(), Some("W"));
 }
+
+#[test]
+fn test_batch_panic_on_one_path_still_merges_later_paths() {
+    struct PanicOnA;
+    impl super::super::docs::DocWriter for PanicOnA {
+        fn edited(&self, path: &Path) {
+            assert_ne!(path, Path::new(A), "injected panic");
+        }
+        fn last_close(&self, _: &Path) -> bool {
+            false
+        }
+        fn write_now(&self, _: &Path, _: WriteReason) -> WriteOutcome {
+            WriteOutcome::Unchanged
+        }
+    }
+    let f = Fixture::new("base\n");
+    let docs = &f.merger.docs;
+    fs::write(f.file(B), "base\n").unwrap();
+    f.edit("typed\nbase\n");
+    docs.open(&f.peer, B).unwrap();
+    docs.apply_as(Path::new(B), Author::Repository, "typed\nbase\n")
+        .unwrap();
+    docs.set_writer(Arc::new(PanicOnA));
+    f.change("base\none\n");
+    fs::write(f.file(B), "base\ntwo\n").unwrap();
+    f.merger.on_batch(&Batch {
+        changed: vec![A.into(), B.into()],
+        ..Default::default()
+    });
+    docs.clear_writer();
+    assert_eq!(
+        docs.text(Path::new(B)).as_deref(),
+        Some("typed\nbase\ntwo\n")
+    );
+}

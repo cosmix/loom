@@ -87,12 +87,15 @@ impl DiskMerger {
                 self.docs.discovered_disk_path(path),
                 "not a discovered document"
             );
+            // A closed-document write holds only the path reservation, so it can
+            // record a newer hash after this read; forgetting must spare it.
+            let seen = self.docs.written_hash(path);
             let disk = self.docs.read_disk_change(path)?;
             let hash = super::docs::disk_io::revision(&disk);
             self.docs.retire_removed(path);
             let own_write = self.docs.is_written_hash(path, &hash);
             if !own_write {
-                self.docs.forget_written_hash(path);
+                self.docs.forget_written_hash_if(path, seen.as_deref());
             }
             if own_write || self.docs.disk_synced(path, &hash) {
                 self.previous().insert(path.into(), disk.into());

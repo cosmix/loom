@@ -7,7 +7,21 @@ use yrs::block::{
 use yrs::encoding::read::Read;
 use yrs::types::Delta;
 use yrs::updates::decoder::{Decode, Decoder, DecoderV1};
-use yrs::{Any, Observable, Out, StateVector, Text, Update};
+use yrs::{Any, ClientID, Observable, Out, StateVector, Text, Update};
+
+/// yrs keeps client IDs in 53 bits and debug-asserts it while decoding, so a
+/// wider ID must be refused before any yrs decoder reads it.
+pub(super) fn client_id(reader: &mut impl Read) -> Result<ClientID> {
+    let client: u64 = reader.read_var()?;
+    ensure!(client < 1 << 53, "client ID exceeds 53 bits");
+    Ok(ClientID::new(client))
+}
+
+fn origin(reader: &mut DecoderV1) -> Result<()> {
+    client_id(reader)?;
+    reader.read_var::<u32>()?;
+    Ok(())
+}
 
 // Check the item header even for items deleted later in the same update.
 fn block_length(reader: &mut DecoderV1, info: u8) -> Result<u32> {
@@ -16,10 +30,10 @@ fn block_length(reader: &mut DecoderV1, info: u8) -> Result<u32> {
     }
     ensure!(info & HAS_PARENT_SUB == 0, "map key in text");
     if info & HAS_ORIGIN != 0 {
-        reader.read_left_id()?;
+        origin(reader)?;
     }
     if info & HAS_RIGHT_ORIGIN != 0 {
-        reader.read_right_id()?;
+        origin(reader)?;
     }
     if info & (HAS_ORIGIN | HAS_RIGHT_ORIGIN) == 0 {
         ensure!(
@@ -40,7 +54,7 @@ fn validate_blocks(bytes: &[u8], vector: &StateVector) -> Result<()> {
     let mut reader = DecoderV1::from(bytes);
     for _ in 0..reader.read_var::<u32>()? {
         let count = reader.read_var::<u32>()?;
-        let client = reader.read_client()?;
+        let client = client_id(&mut reader)?;
         let mut clock = reader.read_var::<u32>()?;
         let known = vector.get(&client);
         ensure!(clock <= known, "missing predecessor");
@@ -52,6 +66,19 @@ fn validate_blocks(bytes: &[u8], vector: &StateVector) -> Result<()> {
                 info != BLOCK_SKIP_REF_NUMBER || clock <= known,
                 "missing skipped history"
             );
+        }
+    }
+    validate_deletions(&mut reader)
+}
+
+// yrs adds each range's clock and length without an overflow check.
+fn validate_deletions(reader: &mut DecoderV1) -> Result<()> {
+    for _ in 0..reader.read_var::<u32>()? {
+        client_id(reader)?;
+        for _ in 0..reader.read_var::<u32>()? {
+            let clock = reader.read_var::<u32>()?;
+            let len = reader.read_var::<u32>()?;
+            clock.checked_add(len).context("invalid deletion range")?;
         }
     }
     Ok(())
@@ -99,21 +126,20 @@ pub(super) fn apply(entry: &mut Entry, bytes: &[u8]) -> Result<Applied> {
     // contain pending dependencies or split strings and must never be reused.
     let scratch = match entry.replica.take() {
         Some(doc) => doc,
-        None => {
-            let doc = merge::new_doc("");
-            integrate(
-                &doc,
-                &txn.encode_state_as_update_v1(&StateVector::default()),
-            )?;
-            doc
-        }
+        None => replica_of(&txn)?,
     };
     let (after, mut hunks) = preview(&scratch, bytes, &before)?;
+    // Live text is LF-only (D10); a CR would reach the file and the next base.
+    ensure!(
+        !hunks.iter().any(|h| h.inserted.contains('\r')),
+        "carriage return in edit"
+    );
     txn.apply_update(Update::decode_v1(bytes)?)
         .context("apply validated edit")?;
     drop(txn);
     let mut correction = None;
-    if after.len() > doc::MAX_EDIT_BYTES {
+    // A text already over the limit may still shrink toward it.
+    if after.len() > doc::MAX_EDIT_BYTES && after.len() > before.len() {
         let mut txn = entry.doc.try_transact_mut().context("busy")?;
         remove_insertions(&root, &mut txn, &after, &mut hunks);
         correction = Some(txn.encode_update_v1());
@@ -134,7 +160,16 @@ pub(super) fn apply(entry: &mut Entry, bytes: &[u8]) -> Result<Applied> {
     })
 }
 
-fn integrate(doc: &yrs::Doc, bytes: &[u8]) -> Result<()> {
+pub(super) fn replica_of(txn: &impl yrs::ReadTxn) -> Result<yrs::Doc> {
+    let doc = merge::new_doc("");
+    integrate(
+        &doc,
+        &txn.encode_state_as_update_v1(&StateVector::default()),
+    )?;
+    Ok(doc)
+}
+
+pub(super) fn integrate(doc: &yrs::Doc, bytes: &[u8]) -> Result<()> {
     let mut txn = doc.try_transact_mut().context("open preview replica")?;
     txn.apply_update(Update::decode_v1(bytes)?)
         .context("advance preview replica")?;

@@ -3,26 +3,33 @@ use crate::planning::watch::Batch;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
+fn guarded<T>(path: Option<&Path>, step: impl FnOnce() -> T) -> Option<T> {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let result = catch_unwind(AssertUnwindSafe(step));
+    if result.is_err() {
+        let path = path.map(|p| p.display().to_string()).unwrap_or_default();
+        tracing::error!(%path, "live disk batch step panicked");
+    }
+    result.ok()
+}
+
 impl DiskMerger {
     /// Tests feed document-relative paths directly. The worker strips the watcher's doc/ prefix.
+    /// Each path runs under its own unwind guard: a panic on one path skips
+    /// only that path, never the later removals and changes in the batch.
     pub fn on_batch(&self, batch: &Batch) {
-        use std::panic::{catch_unwind, AssertUnwindSafe};
-        if catch_unwind(AssertUnwindSafe(|| self.process_batch(batch))).is_err() {
-            tracing::error!("live disk batch panicked");
-        }
-    }
-
-    fn process_batch(&self, batch: &Batch) {
         let deadline = Instant::now() + Duration::from_secs(1);
-        let ambiguous = self.ambiguous_moves(batch);
+        // Without the pairing, every rename is treated as ambiguous: a removal.
+        let ambiguous = guarded(None, || self.ambiguous_moves(batch))
+            .unwrap_or_else(|| batch.renamed.iter().map(|(from, _)| from.clone()).collect());
         for from in &batch.removed {
-            self.remove(from, None);
+            guarded(Some(from), || self.remove(from, None));
         }
         let mut removed = HashSet::new();
         for (from, to) in &batch.renamed {
             if removed.insert(from) {
                 let destination = (!ambiguous.contains(from)).then_some(to.as_path());
-                self.remove(from, destination);
+                guarded(Some(from), || self.remove(from, destination));
             }
         }
         for path in batch
@@ -30,25 +37,35 @@ impl DiskMerger {
             .iter()
             .chain(batch.renamed.iter().map(|(_, to)| to))
         {
-            if !batch.changed.contains(path) && self.docs.discovered_disk_path(path) {
-                self.docs.with_disk_lock(path, || {
-                    if let Ok(text) = self.docs.read_disk_change(path) {
-                        self.docs.retire_removed(path);
-                        self.previous().insert(path.clone(), text.into());
-                    }
-                });
+            if !batch.changed.contains(path) {
+                guarded(Some(path), || self.added(path));
             }
         }
         for path in &batch.changed {
-            if !self.docs.discovered_disk_path(path) {
-                continue;
-            }
-            let author = self
-                .turns
-                .wait_for(path, deadline.saturating_duration_since(Instant::now()));
-            if let Err(error) = self.merge(path, author) {
-                tracing::warn!(%error, path = %path.display(), "could not merge disk change");
-            }
+            guarded(Some(path), || self.changed(path, deadline));
+        }
+    }
+
+    fn added(&self, path: &Path) {
+        if self.docs.discovered_disk_path(path) {
+            self.docs.with_disk_lock(path, || {
+                if let Ok(text) = self.docs.read_disk_change(path) {
+                    self.docs.retire_removed(path);
+                    self.previous().insert(path.into(), text.into());
+                }
+            });
+        }
+    }
+
+    fn changed(&self, path: &Path, deadline: Instant) {
+        if !self.docs.discovered_disk_path(path) {
+            return;
+        }
+        let author = self
+            .turns
+            .wait_for(path, deadline.saturating_duration_since(Instant::now()));
+        if let Err(error) = self.merge(path, author) {
+            tracing::warn!(%error, path = %path.display(), "could not merge disk change");
         }
     }
 

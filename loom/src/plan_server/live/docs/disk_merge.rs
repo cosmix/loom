@@ -34,15 +34,33 @@ fn people(spans: &[AuthorSpan], range: &Range<usize>, people: &mut Vec<PersonId>
     }
 }
 
+// yrs cannot roll a transaction back, so the merge runs on the preview replica
+// first: a result over the edit limit never reaches the live document, and the
+// caller's error leaves both the live text and the disk change in place.
+fn preview_merge(state: &mut Entry, disk: &str) -> Result<merge::DiskMerge> {
+    let client = uuid::Uuid::new_v4().as_u128() as u64 & ((1 << 53) - 1);
+    let replica = match state.replica.take() {
+        Some(doc) => doc,
+        None => sync_update::replica_of(&state.doc.try_transact().context("busy")?)?,
+    };
+    let merge = merge::merge_disk(&replica, &state.base, disk, client)
+        .context("merge external document change")?;
+    let merged = {
+        let txn = replica.transact();
+        txn.get_text("text")
+            .map_or(0, |text| text.get_string(&txn).len())
+    };
+    ensure!(merged <= doc::MAX_EDIT_BYTES, "too_large");
+    sync_update::integrate(&state.doc, &merge.update).context("apply merged disk change")?;
+    state.replica = Some(replica);
+    Ok(merge)
+}
+
 fn merge_locked(state: &mut Entry, disk_text: &str, author: &Author) -> Result<(Merged, Vec<u8>)> {
     ensure!(!state.removed, "removed");
     let before: Arc<str> = state.text().into();
     let disk = disk_io::normalize(disk_text);
-    let client = uuid::Uuid::new_v4().as_u128() as u64 & ((1 << 53) - 1);
-    let merge = merge::merge_disk(&state.doc, &state.base, &disk, client)
-        .inspect_err(|_| state.replica = None)
-        .context("merge external document change")?;
-    state.mirror(&merge.update);
+    let merge = preview_merge(state, &disk)?;
     let after: Arc<str> = state.text().into();
     // The disk rewrite can join surviving typing to a new word. Read the
     // typist's authorship before the post-merge diff replaces that word.
@@ -159,6 +177,25 @@ impl LiveDocs {
     // planner-written hash is itself an external edit.
     pub(in crate::plan_server::live) fn forget_written_hash(&self, path: &Path) {
         lock(&self.written_hashes).remove(path);
+    }
+
+    pub(in crate::plan_server::live) fn written_hash(&self, path: &Path) -> Option<String> {
+        let slot = lock(&self.slots).get(path).cloned();
+        let _reservation = slot.as_ref().map(|slot| lock(&slot.reservation));
+        lock(&self.written_hashes).get(path).cloned()
+    }
+
+    /// Forgets the planner's last write only while it is still the one `seen`
+    /// before the disk read: a closed-document write recorded since then stays.
+    pub(in crate::plan_server::live) fn forget_written_hash_if(
+        &self,
+        path: &Path,
+        seen: Option<&str>,
+    ) {
+        let mut hashes = lock(&self.written_hashes);
+        if hashes.get(path).map(String::as_str) == seen {
+            hashes.remove(path);
+        }
     }
 
     pub(in crate::plan_server::live) fn retire_removed(&self, path: &Path) {
