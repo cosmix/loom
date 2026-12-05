@@ -1,6 +1,7 @@
 import { useAtomValue } from "jotai/react";
 
 import { ActivityPanel } from "@/components/activity-panel";
+import { AgentsPanel } from "@/components/agents-panel";
 import { AlertsBand } from "@/components/alerts-band";
 import { AttentionPanel } from "@/components/attention-panel";
 import { LedgerTable } from "@/components/ledger-table";
@@ -16,6 +17,7 @@ export function Ledger() {
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-5 sm:px-6">
       <AlertsBand />
       <LedgerTable />
+      <AgentsPanel />
       <TokenFlowPanel />
       <div
         className={

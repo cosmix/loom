@@ -8,6 +8,7 @@ use super::model::{
     BUCKET_SECS, MAX_FLOW_BYTES, MAX_MODEL_ROWS, OTHER_MODEL, PLAN_SERIES_LEN, RATE_BUCKETS,
     STAGE_SERIES_LEN,
 };
+use super::working::working_counts;
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, HashMap};
 
@@ -40,6 +41,11 @@ pub(super) fn build_flow(stages: &BTreeMap<String, StageAgents>, now: i64) -> To
             total,
             rate: rate(&buckets, now, now_bucket),
             series: series(&buckets, now_bucket, PLAN_SERIES_LEN),
+            working: working_counts(
+                stages,
+                now_bucket - (PLAN_SERIES_LEN as i64 - 1),
+                now_bucket + 1,
+            ),
         },
         stages: flows,
         models: model_totals(stages),

@@ -42,11 +42,29 @@ export const stageFlowSchema = z
     agents: z.array(agentFlowSchema),
   })
   .strict();
+const agentCounts = z.array(z.number().int().nonnegative());
+/// Agents working per kind, one value per bucket of the plan `series`: the agent
+/// used tokens in that bucket or the three before it.
+export const workingSchema = z
+  .object({ main: agentCounts, subagent: agentCounts, codex: agentCounts })
+  .strict();
+/// The archived working series of a finished plan (`plan_stats.working`): the same
+/// three arrays from `start` (unix seconds of the first bucket), `bucket_secs` apart.
+export const workingArchiveSchema = z
+  .object({
+    start: z.number().int().nonnegative(),
+    bucket_secs: z.number().int().positive(),
+    main: agentCounts,
+    subagent: agentCounts,
+    codex: agentCounts,
+  })
+  .strict();
 export const planFlowSchema = z
   .object({
     total: tokenUsageSchema,
     rate: tokenUsageSchema,
     series: z.array(z.number().int().nonnegative()),
+    working: workingSchema,
   })
   .strict();
 export const quotaLeftSchema = z
@@ -94,6 +112,7 @@ export type TokenUsage = z.infer<typeof tokenUsageSchema>;
 export type ModelUsage = z.infer<typeof modelUsageSchema>;
 export type AgentFlow = z.infer<typeof agentFlowSchema>;
 export type StageFlow = z.infer<typeof stageFlowSchema>;
+export type Working = z.infer<typeof workingSchema>;
 export type PlanFlow = z.infer<typeof planFlowSchema>;
 export type QuotaLeft = z.infer<typeof quotaLeftSchema>;
 export type TokenFlow = z.infer<typeof tokenFlowSchema>;

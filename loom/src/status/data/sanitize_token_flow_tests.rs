@@ -1,6 +1,6 @@
 use super::*;
 use crate::tokens::model::{
-    AgentFlow, AgentKind, ModelUsage, PlanFlow, QuotaLeft, QuotaProvider, StageFlow,
+    AgentFlow, AgentKind, ModelUsage, PlanFlow, QuotaLeft, QuotaProvider, StageFlow, WorkingCounts,
 };
 
 const SAFE: u64 = 9_007_199_254_740_991;
@@ -11,6 +11,22 @@ fn usage_of(value: u64) -> TokenUsage {
         cache_write: value,
         cache_read: value,
         output: value,
+    }
+}
+
+/// Working counts `len` long: the newest value of each kind is 1, 2 and 3.
+fn working_of(len: usize) -> WorkingCounts {
+    let column = |newest: u32| {
+        let mut counts = vec![0; len];
+        if let Some(last) = counts.last_mut() {
+            *last = newest;
+        }
+        counts
+    };
+    WorkingCounts {
+        main: column(1),
+        subagent: column(2),
+        codex: column(3),
     }
 }
 
@@ -35,6 +51,7 @@ fn flow_of(value: u64, series: Vec<u64>) -> TokenFlow {
             total: usage_of(value),
             rate: usage_of(value),
             series: series.clone(),
+            working: working_of(series.len()),
         },
         stages: vec![StageFlow {
             stage_id: "server".into(),
@@ -58,6 +75,7 @@ fn flow_of(value: u64, series: Vec<u64>) -> TokenFlow {
 fn a_flow_inside_every_bound_is_left_alone() {
     let mut flow = flow_of(SAFE, vec![SAFE; STAGE_SERIES_LEN]);
     flow.plan.series.truncate(PLAN_SERIES_LEN);
+    flow.plan.working = working_of(PLAN_SERIES_LEN);
     let mut sanitized = flow.clone();
 
     sanitize_token_flow(&mut sanitized);
@@ -104,6 +122,27 @@ fn series_keep_only_their_newest_values_in_order() {
     assert_eq!(flow.plan.series, newest(PLAN_SERIES_LEN));
     assert_eq!(flow.stages[0].series, newest(STAGE_SERIES_LEN));
     assert_eq!(flow.stages[0].agents[0].series, newest(STAGE_SERIES_LEN));
+}
+
+#[test]
+fn working_counts_stay_as_long_as_and_aligned_with_the_plan_series() {
+    let mut flow = flow_of(1, (0..1000).collect());
+    flow.plan.working.main = (0..1000).collect();
+    flow.plan.working.subagent = vec![4; 3];
+    flow.plan.working.codex = Vec::new();
+
+    sanitize_token_flow(&mut flow);
+
+    let working = &flow.plan.working;
+    let newest: Vec<u32> = (1000 - PLAN_SERIES_LEN as u32..1000).collect();
+    assert_eq!(working.main, newest, "the oldest are cut, the newest stay");
+    assert_eq!(working.subagent.len(), PLAN_SERIES_LEN);
+    assert_eq!(
+        working.subagent[..PLAN_SERIES_LEN - 3],
+        [0; PLAN_SERIES_LEN - 3]
+    );
+    assert_eq!(working.subagent[PLAN_SERIES_LEN - 3..], [4; 3]);
+    assert_eq!(working.codex, vec![0; PLAN_SERIES_LEN]);
 }
 
 #[test]

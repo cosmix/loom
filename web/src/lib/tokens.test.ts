@@ -77,7 +77,12 @@ const server: StageFlow = {
 const flow: TokenFlow = {
   observed_at: 1788523200,
   bucket_secs: 30,
-  plan: { total: server.total, rate: server.rate, series: Array(60).fill(21600) },
+  plan: {
+    total: server.total,
+    rate: server.rate,
+    series: Array(60).fill(21600),
+    working: { main: Array(60).fill(1), subagent: Array(60).fill(0), codex: Array(60).fill(0) },
+  },
   stages: [server],
   models: [],
   quota_left: [{ provider: "claude", minutes_left: 127, lasts_to_reset: false }],

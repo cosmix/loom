@@ -34,6 +34,14 @@ pub(crate) fn sanitize_token_flow(flow: &mut TokenFlow) {
     clamp_usage(&mut flow.plan.total);
     clamp_usage(&mut flow.plan.rate);
     bound_series(&mut flow.plan.series, PLAN_SERIES_LEN);
+    let len = flow.plan.series.len();
+    for column in [
+        &mut flow.plan.working.main,
+        &mut flow.plan.working.subagent,
+        &mut flow.plan.working.codex,
+    ] {
+        align_counts(column, len);
+    }
     flow.models.truncate(MAX_MODEL_ROWS);
     for entry in &mut flow.models {
         flatten(&mut entry.model);
@@ -86,6 +94,14 @@ fn clamp_usage(usage: &mut TokenUsage) {
 fn bound_series(series: &mut Vec<u64>, len: usize) {
     series.drain(..series.len().saturating_sub(len));
     series.iter_mut().for_each(|value| *value = clamp(*value));
+}
+
+/// Makes `counts` (oldest first) exactly `len` long: the oldest values are cut,
+/// or zeros are put in front, so each stays aligned with the plan series.
+fn align_counts(counts: &mut Vec<u32>, len: usize) {
+    counts.drain(..counts.len().saturating_sub(len));
+    let missing = len - counts.len();
+    counts.splice(..0, std::iter::repeat_n(0, missing));
 }
 
 /// Cuts `series` (oldest first) to its newest `len` values and caps each

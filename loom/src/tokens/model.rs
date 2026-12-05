@@ -139,11 +139,24 @@ pub struct StageFlow {
     pub agents: Vec<AgentFlow>,
 }
 
+/// How many agents of each kind are working in each bucket, oldest bucket
+/// first. An agent works in a bucket when it used tokens in it or in the
+/// `ACTIVE_BUCKETS - 1` buckets before it, the rule behind `AgentFlow::active`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkingCounts {
+    pub main: Vec<u32>,
+    pub subagent: Vec<u32>,
+    pub codex: Vec<u32>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PlanFlow {
     pub total: TokenUsage,
     pub rate: TokenUsage,
     pub series: Vec<u64>,
+    /// Agents working per bucket over every stage, as long as and aligned with
+    /// `series`.
+    pub working: WorkingCounts,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

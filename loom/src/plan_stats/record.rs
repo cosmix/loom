@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::models::stage::phases::PhaseSpan;
+use crate::tokens::working::halve_max;
 use crate::tokens::TokenUsage;
 
 /// The `schema_version` this build writes and reads.
@@ -38,6 +39,42 @@ pub struct PlanStatsRecord {
     pub totals: TokenUsage,
     pub stages: Vec<StageStats>,
     pub models: Vec<ModelStats>,
+    /// Agents working over the run; absent when the run left no token
+    /// evidence, and optional on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working: Option<WorkingStats>,
+}
+
+/// How many agents of each kind worked in each bucket of a run: three arrays
+/// of the same length from the first bucket with a working agent to the last.
+/// A bucket is `bucket_secs` long and the first begins at `start`; an agent
+/// works in a bucket when it used tokens in it or in the two minutes before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkingStats {
+    /// UTC epoch second at which the first bucket begins.
+    pub start: i64,
+    /// 30, or a multiple of it when adjacent buckets were merged to fit
+    /// [`MAX_RECORD_BYTES`]; a merged bucket holds the maximum of its parts.
+    pub bucket_secs: i64,
+    pub main: Vec<u32>,
+    pub subagent: Vec<u32>,
+    pub codex: Vec<u32>,
+}
+
+impl WorkingStats {
+    /// Merges adjacent buckets by maximum: half as many, twice as long.
+    pub(super) fn coarsen(&mut self) {
+        halve_max(&mut self.main);
+        halve_max(&mut self.subagent);
+        halve_max(&mut self.codex);
+        self.bucket_secs = self.bucket_secs.saturating_mul(2);
+    }
+
+    /// Buckets in each array.
+    pub(super) fn len(&self) -> usize {
+        self.main.len()
+    }
 }
 
 /// One stage of the plan, as its persisted state left it.

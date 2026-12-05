@@ -1,4 +1,5 @@
 import { ActivityPanel } from "@/components/activity-panel";
+import { AgentsPanel } from "@/components/agents-panel";
 import { AlertsBand } from "@/components/alerts-band";
 import { AttentionPanel } from "@/components/attention-panel";
 import { StageGraph } from "@/components/graph/stage-graph";
@@ -17,6 +18,7 @@ export function Overview() {
         </section>
         <aside className="flex min-w-0 flex-col gap-5 xl:min-h-0 xl:overflow-y-auto xl:pr-1">
           <AttentionPanel />
+          <AgentsPanel />
           <TokenFlowPanel />
           <ActivityPanel />
         </aside>

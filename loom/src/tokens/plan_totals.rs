@@ -4,7 +4,8 @@
 
 use super::accumulate::StageAgents;
 use super::checkpoint::Checkpoint;
-use super::model::{self, AgentKind, TokenUsage, TOKENS_DIR};
+use super::model::{self, AgentKind, TokenUsage, BUCKET_SECS, TOKENS_DIR};
+use super::working::WorkingHistory;
 use anyhow::{bail, Context, Result};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -37,6 +38,9 @@ pub struct PlanTokens {
     /// Largest `fresh + cache_read` first, then model, effort (`None` last)
     /// and lane.
     pub models: Vec<ModelUsage>,
+    /// Agents working per bucket over the whole run, plan-wide (not narrowed
+    /// to the requested stage ids); `None` when no agent used tokens.
+    pub working: Option<WorkingHistory>,
 }
 
 /// What one agent used: its total and that total split by (model, effort),
@@ -51,11 +55,19 @@ pub(super) struct AgentTotals {
 /// Agent totals by stage id.
 pub(super) type StageTotals = BTreeMap<String, Vec<AgentTotals>>;
 
+/// What a run left for [`plan_tokens`]: its agent totals and its history of
+/// working agents.
+#[derive(Debug, Clone)]
+struct RunTotals {
+    stages: StageTotals,
+    working: WorkingHistory,
+}
+
 /// The aggregates of the last final scan of each work root, by the path the
 /// scan was given. One entry per root a process finishes, so it stays small.
-static FINAL_SCANS: OnceLock<Mutex<HashMap<PathBuf, StageTotals>>> = OnceLock::new();
+static FINAL_SCANS: OnceLock<Mutex<HashMap<PathBuf, RunTotals>>> = OnceLock::new();
 
-fn final_scans() -> &'static Mutex<HashMap<PathBuf, StageTotals>> {
+fn final_scans() -> &'static Mutex<HashMap<PathBuf, RunTotals>> {
     FINAL_SCANS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -84,17 +96,25 @@ fn capture(stages: &BTreeMap<String, StageAgents>) -> StageTotals {
         .collect()
 }
 
-/// Keeps `stages`, as a final scan of `work_root` left them, for
-/// [`plan_tokens`]; replaces what an earlier final scan of that path kept.
-pub(super) fn register(work_root: &Path, stages: &BTreeMap<String, StageAgents>) {
-    let captured = capture(stages);
+/// Keeps `stages` and the closed `working` history, as a final scan of
+/// `work_root` left them, for [`plan_tokens`]; replaces what an earlier final
+/// scan of that path kept.
+pub(super) fn register(
+    work_root: &Path,
+    stages: &BTreeMap<String, StageAgents>,
+    working: WorkingHistory,
+) {
+    let captured = RunTotals {
+        stages: capture(stages),
+        working,
+    };
     let mut scans = final_scans()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     scans.insert(work_root.to_path_buf(), captured);
 }
 
-fn registered(work_root: &Path) -> Option<StageTotals> {
+fn registered(work_root: &Path) -> Option<RunTotals> {
     final_scans()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -108,29 +128,47 @@ fn registered(work_root: &Path) -> Option<StageTotals> {
 /// missing tokens directory or checkpoint is a run that used no tokens, a
 /// symlinked or unusable one is an error.
 pub fn plan_tokens(work_root: &Path, stage_ids: &BTreeSet<String>) -> Result<PlanTokens> {
-    let stages = match registered(work_root) {
-        Some(stages) => stages,
+    let run = match registered(work_root) {
+        Some(run) => run,
         None => load_offline(work_root)?,
     };
-    Ok(aggregate(&stages, stage_ids))
+    let mut tokens = aggregate(&run.stages, stage_ids);
+    tokens.working = Some(run.working).filter(|working| !working.is_empty());
+    Ok(tokens)
 }
 
 /// The agent totals of `<work_root>/tokens/checkpoint.json`, read no-follow
-/// and bounded by the checkpoint's size cap.
-fn load_offline(work_root: &Path) -> Result<StageTotals> {
+/// and bounded by the checkpoint's size cap, with its working history closed
+/// at the last bucket any agent used tokens in, or at the current bucket when
+/// that is earlier.
+fn load_offline(work_root: &Path) -> Result<RunTotals> {
     let dir = work_root.join(TOKENS_DIR);
     let metadata = match std::fs::symlink_metadata(&dir) {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(StageTotals::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(no_run()),
         Err(error) => return Err(error).with_context(|| format!("inspecting {}", dir.display())),
     };
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         bail!("token flow path is not a directory: {}", dir.display());
     }
     match Checkpoint::try_load(&dir) {
-        Ok(Some(checkpoint)) => Ok(capture(&checkpoint.stages)),
-        Ok(None) => Ok(StageTotals::new()),
+        Ok(Some(checkpoint)) => {
+            let now_bucket = chrono::Utc::now().timestamp().div_euclid(BUCKET_SECS);
+            Ok(RunTotals {
+                stages: capture(&checkpoint.stages),
+                working: checkpoint.working.closed(&checkpoint.stages, now_bucket),
+            })
+        }
+        Ok(None) => Ok(no_run()),
         Err(reason) => bail!("cannot read the token {reason}"),
+    }
+}
+
+/// A run that used no tokens.
+fn no_run() -> RunTotals {
+    RunTotals {
+        stages: StageTotals::new(),
+        working: WorkingHistory::default(),
     }
 }
 
@@ -166,6 +204,7 @@ pub(super) fn aggregate(stages: &StageTotals, stage_ids: &BTreeSet<String>) -> P
         totals,
         per_stage,
         models,
+        working: None,
     }
 }
 

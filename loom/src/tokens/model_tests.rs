@@ -15,6 +15,11 @@ fn sample_flow() -> TokenFlow {
             total: usage,
             rate: usage,
             series: vec![70; PLAN_SERIES_LEN],
+            working: WorkingCounts {
+                main: vec![1; PLAN_SERIES_LEN],
+                subagent: vec![0; PLAN_SERIES_LEN],
+                codex: vec![2; PLAN_SERIES_LEN],
+            },
         },
         stages: vec![StageFlow {
             stage_id: "server".into(),

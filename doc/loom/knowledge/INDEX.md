@@ -67,7 +67,7 @@
 | [target-guard](architecture/target-guard.md) | Tip | 180 |
 | [terminal-backends](architecture/terminal-backends.md) |  | 199 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 355 |
-| [usage-evidence](architecture/usage-evidence.md) |  | 256 |
+| [usage-evidence](architecture/usage-evidence.md) |  | 264 |
 | [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 310 |
 | [web-dashboard](architecture/web-dashboard.md) | Web | 137 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |

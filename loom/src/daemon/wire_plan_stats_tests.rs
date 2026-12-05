@@ -50,6 +50,7 @@ fn record() -> PlanStatsRecord {
             agents: 1,
             tokens: usage,
         }],
+        working: None,
     }
 }
 

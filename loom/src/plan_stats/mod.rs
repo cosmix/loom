@@ -28,7 +28,7 @@ pub use current::{write_current, CURRENT_FILE};
 #[cfg(test)]
 pub use publish::{file_name, publish, Published};
 #[cfg(test)]
-pub use record::MAX_RECORD_BYTES;
+pub use record::{WorkingStats, MAX_RECORD_BYTES};
 
 #[cfg(test)]
 mod contract_tests;
@@ -38,3 +38,5 @@ mod tests;
 mod tests_files;
 #[cfg(test)]
 mod tests_fixture;
+#[cfg(test)]
+mod tests_working;

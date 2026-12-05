@@ -68,6 +68,7 @@ fn fixture() -> TokenFlow {
             total,
             rate,
             series: vec![21_600; 60],
+            ..PlanFlow::default()
         },
         stages: vec![StageFlow {
             stage_id: "server".into(),
