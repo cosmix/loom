@@ -322,10 +322,13 @@ mod tests {
             result
         );
         let command = json!({"type": "chat", "command": "interrupt", "client_id": null});
-        assert_eq!(
+        assert!(matches!(
             serde_json::from_value::<ClientMessage>(command).unwrap(),
-            ClientMessage::Chat(ChatCommand::Interrupt { client_id: None })
-        );
+            ClientMessage::Chat(ChatCommand::Interrupt {
+                client_id: None,
+                ..
+            })
+        ));
     }
 
     #[test]

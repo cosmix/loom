@@ -7,6 +7,7 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockWriteGuard};
 use super::chat::background::state::Board;
 use super::chat::lease::AuthoringLeases;
 use super::chat::ChatState;
+use super::collab::events::CollabEvents;
 use super::commands::owner::Catalogue;
 use super::concept::ConceptState;
 use super::files::texts::TextStore;
@@ -108,6 +109,7 @@ pub struct Services {
     live: Slot<Live>,
     text_store: Slot<TextStore>,
     membership_hooks: Slot<MembershipHooks>,
+    collab_events: Slot<CollabEvents>,
     run_jobs: Arc<RunJobs>,
     dashboard: Arc<Dashboard>,
     pressure_running: Arc<PressureRunning>,
@@ -139,6 +141,7 @@ impl Services {
             live: Slot::new(),
             text_store: Slot::new(),
             membership_hooks: Slot::new(),
+            collab_events: Slot::new(),
             run_jobs: Arc::default(),
             dashboard: Arc::default(),
             pressure_running: Arc::default(),
@@ -284,6 +287,10 @@ impl Services {
     /// The role and level hooks; the first caller creates the empty lists.
     pub(crate) fn membership_hooks(&self) -> Arc<MembershipHooks> {
         self.membership_hooks.get_or_init(Arc::default)
+    }
+
+    pub(crate) fn collab_events(&self) -> Arc<CollabEvents> {
+        self.collab_events.get_or_init(Arc::default)
     }
 
     /// The web fetch settings, built from `init` when none are set yet.

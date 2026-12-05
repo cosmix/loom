@@ -10,6 +10,7 @@ pub mod authoring;
 mod background;
 pub mod browser;
 pub mod chat;
+pub mod collab;
 mod commands;
 pub mod concept;
 pub mod context;
