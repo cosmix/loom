@@ -137,7 +137,10 @@ fn run(weak: Weak<PlanContext>, stop: Arc<AtomicBool>, started: String) {
             return;
         }
         let Some(ctx) = weak.upgrade() else { return };
-        if let Some(live) = ctx.services().live() {
+        // Live is published before its version store. A batch handled before resume would
+        // apply offsets of the anchor version's text to a document that changed while the
+        // server was down, and resume would then skip that path.
+        if let Some(live) = ctx.services().live().filter(|l| l.versions.get().is_some()) {
             break live;
         }
         drop(ctx);

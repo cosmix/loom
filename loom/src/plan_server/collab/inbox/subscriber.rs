@@ -9,11 +9,13 @@ mod tests;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use super::super::events::{CollabEvent, CollabEvents, CollabKind};
+use anyhow::{Context, Result};
+
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::Target;
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -25,12 +27,23 @@ use recipients::Source;
 use state::Online;
 
 const NAME: &str = "loom-plan-inbox";
-const POLL: Duration = Duration::from_millis(25);
+// The idle wait only serves the stop flag and the late live-document subscription: every enqueue
+// sends on the work channel and wakes the worker at once, a prompt's push included.
+const POLL: Duration = Duration::from_millis(250);
 
 // Routes have function-pointer handlers. Keep their channel keyed by the context until its
-// worker exits. The channel owns no context, and event hooks carry their own senders.
-static ROUTES: LazyLock<Mutex<HashMap<usize, mpsc::Sender<Work>>>> =
+// worker exits. The channel owns no context, and event hooks carry their own senders. A context
+// freed and another allocated at its address reuse the key, so each install takes a generation
+// and an exiting worker removes only the entry it installed. Revisit when the context has a slot
+// for per-feature state, which would carry the sender and drop this map.
+static ROUTES: LazyLock<Mutex<HashMap<usize, Route>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+struct Route {
+    generation: u64,
+    send: mpsc::Sender<Work>,
+}
 
 struct RouteUpdate {
     person: Arc<Person>,
@@ -62,9 +75,19 @@ pub fn install(ctx: &Arc<PlanContext>) {
     let stopping = Arc::clone(&stop);
     let weak = Arc::downgrade(ctx);
     let versions = send.clone();
+    let generation = GENERATION.fetch_add(1, Ordering::Relaxed);
     let handle = std::thread::Builder::new()
         .name(NAME.into())
-        .spawn(move || run(weak, Some(versions), receive, priority, stopping));
+        .spawn(move || {
+            run(
+                weak,
+                generation,
+                Some(versions),
+                receive,
+                priority,
+                stopping,
+            );
+        });
     match handle {
         Ok(handle) => ctx.own_worker(NAME, handle, Some(stop)),
         Err(error) => {
@@ -76,7 +99,13 @@ pub fn install(ctx: &Arc<PlanContext>) {
     ROUTES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(Arc::as_ptr(ctx) as usize, send.clone());
+        .insert(
+            Arc::as_ptr(ctx) as usize,
+            Route {
+                generation,
+                send: send.clone(),
+            },
+        );
     subscribe(ctx, send, urgent);
 }
 
@@ -137,7 +166,7 @@ pub(super) fn after_commit(ctx: &PlanContext, person: Arc<Person>, seen: Option<
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&(ctx as *const PlanContext as usize))
-        .cloned();
+        .map(|route| route.send.clone());
     if let Some(sender) = sender {
         let seen = seen.map(|feature| InboxMessage::Changed { feature });
         let _ = sender.send(Work::Route(RouteUpdate { person, seen }));
@@ -186,9 +215,8 @@ impl Pending {
         match work {
             Priority::Open(person) => {
                 let id = person.id.clone();
-                if online.open(person) {
-                    self.people.insert(id);
-                }
+                online.open(person);
+                self.people.insert(id);
             }
             Priority::Close(person) => {
                 if online.close(&person) {
@@ -202,7 +230,7 @@ impl Pending {
         }
     }
 
-    fn step(&mut self, ctx: &PlanContext, online: &mut Online) -> anyhow::Result<()> {
+    fn step(&mut self, ctx: &PlanContext, online: &mut Online) -> Result<()> {
         if let Some(asker) = take_one(&mut self.prompts) {
             self.people.remove(&asker);
             online.refresh(ctx, &asker)?;
@@ -214,7 +242,10 @@ impl Pending {
         } else if (self.resolved < 8 || self.people.is_empty()) && !self.sources.is_empty() {
             if let Some(source) = take_one(&mut self.sources) {
                 self.resolved = self.resolved.saturating_add(1);
-                self.people.extend(online.recipients(ctx, &source)?);
+                let recipients = online
+                    .recipients(ctx, &source)
+                    .with_context(|| format!("resolve inbox recipients of {source:?}"))?;
+                self.people.extend(recipients);
             }
         } else if let Some(person) = take_one(&mut self.people) {
             self.resolved = 0;
@@ -246,6 +277,7 @@ fn subscribe_versions(ctx: &PlanContext, versions: &mut Option<mpsc::Sender<Work
 
 fn run(
     weak: Weak<PlanContext>,
+    generation: u64,
     mut versions: Option<mpsc::Sender<Work>>,
     receive: mpsc::Receiver<Work>,
     priority: mpsc::Receiver<Priority>,
@@ -278,12 +310,18 @@ fn run(
         }));
         match batch {
             Ok(Ok(())) => {}
-            Ok(Err(_)) => tracing::warn!("could not refresh inbox"),
+            Ok(Err(error)) => {
+                tracing::warn!(error = %format!("{error:#}"), "could not refresh inbox")
+            }
             Err(_) => tracing::error!("inbox worker batch panicked"),
         }
     }
-    ROUTES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&(weak.as_ptr() as usize));
+    let mut routes = ROUTES.lock().unwrap_or_else(PoisonError::into_inner);
+    let key = weak.as_ptr() as usize;
+    if routes
+        .get(&key)
+        .is_some_and(|route| route.generation == generation)
+    {
+        routes.remove(&key);
+    }
 }

@@ -12,12 +12,16 @@ use crate::plan_server::hosted::access::{
 use crate::plan_server::hosted::identity::Person;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::routes::{BodyKind, Method, Role, RouteSpec};
+use crate::plan_server::wire::inbox::InboxView;
 
 #[path = "routes_seen.rs"]
 mod last_seen;
 #[cfg(test)]
 #[path = "routes_tests.rs"]
 mod tests;
+
+/// Most items one `/api/inbox` answer lists. Raise it with a "more" control in the popover.
+const LIST_LIMIT: usize = 200;
 
 type Answer<T = ApiResponse> = Result<T, ApiResponse>;
 type Handler = fn(&ApiRequest<'_>) -> ApiResponse;
@@ -92,16 +96,20 @@ fn ok() -> ApiResponse {
 
 fn list(req: &ApiRequest<'_>) -> Answer {
     let (hosted, person) = signed_in(req)?;
-    let items = derive::items_for_person(req.ctx, person, Utc::now()).map_err(internal)?;
-    let unread = items.iter().filter(|item| item.unread).count();
+    let mut items = derive::items_for_person(req.ctx, person, Utc::now()).map_err(internal)?;
+    let summary = view::summary(req.ctx, &items).map_err(internal)?;
+    let total = u32::try_from(items.len()).unwrap_or(u32::MAX);
+    // The list is newest first; the popover shows the newest items and the summary counts all.
+    items.truncate(LIST_LIMIT);
     let items = view::views(req.ctx, items).map_err(internal)?;
     Ok(ApiResponse::json(
         200,
-        &json!({
-            "items": items,
-            "unread": unread,
-            "read_period_days": hosted.config.inbox_read_period.as_secs() / 86_400,
-        }),
+        &InboxView {
+            items,
+            total,
+            summary,
+            read_period_days: hosted.config.inbox_read_period.as_secs() / 86_400,
+        },
     ))
 }
 

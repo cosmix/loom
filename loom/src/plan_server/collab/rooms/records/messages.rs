@@ -80,7 +80,7 @@ pub fn insert_message(tx: &Transaction<'_>, message: &NewMessage) -> Result<Mess
                 attachments_json, to_claude, mentions_json, note, state, at)
              SELECT ?1, ?2, ?3, (SELECT COALESCE(MAX(seq), 0) + 1 FROM chat_messages WHERE chat = ?2),
                 ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
-             FROM chats WHERE id = ?2
+             FROM chats WHERE id = ?2 AND feature = ?3
              ON CONFLICT (chat, author, client_id) DO NOTHING RETURNING *",
             params![
                 Uuid::new_v4().to_string(),
@@ -108,14 +108,31 @@ pub fn insert_message(tx: &Transaction<'_>, message: &NewMessage) -> Result<Mess
         .context("update chat's last message time")?;
         return Ok(row);
     }
+    existing_message(tx, message)
+}
+
+/// The row an earlier post with the same client id stored, refused when the
+/// chat is not in the message's feature.
+fn existing_message(tx: &Transaction<'_>, message: &NewMessage) -> Result<MessageRow> {
     tx.query_row(
-        "SELECT * FROM chat_messages WHERE chat = ?1 AND author = ?2 AND client_id = ?3",
-        params![message.chat, message.author.0, message.client_id],
+        "SELECT * FROM chat_messages
+         WHERE chat = ?1 AND author = ?2 AND client_id = ?3 AND feature = ?4",
+        params![
+            message.chat,
+            message.author.0,
+            message.client_id,
+            message.feature
+        ],
         MessageRow::read,
     )
     .optional()
     .context("read existing chat message")?
-    .with_context(|| format!("chat {} not found", message.chat))
+    .with_context(|| {
+        format!(
+            "chat {} not found in feature {}",
+            message.chat, message.feature
+        )
+    })
 }
 
 pub fn set_message_state(

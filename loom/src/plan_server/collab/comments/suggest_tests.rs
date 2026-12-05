@@ -258,6 +258,38 @@ fn test_accept_newer_edit_between_confirmations() -> Result<()> {
     Ok(())
 }
 
+/// Another person's edit between the read and the replacement moves the anchored passage and
+/// leaves the same bytes at its stale range; the accept must edit the anchored passage only.
+#[test]
+fn test_accept_refuses_when_text_shifts_between_read_and_replace() -> Result<()> {
+    if skip("test_accept_refuses_when_text_shifts_between_read_and_replace") {
+        return Ok(());
+    }
+    let (server, db, person, id) = fixture(&[])?;
+    let ctx = &server.ctx;
+    let live = ctx.services().live().context("live documents")?;
+    let row = db
+        .read(|c| records::suggestion(c, &id))?
+        .context("suggestion")?;
+    let edit = passage::read_edit(ctx, &db, &row)?.context("anchored passage")?;
+    assert_eq!(&edit.text[edit.range.clone()], "alpha");
+    let shifted = format!("# alpha beta\n{}", edit.text);
+    live.docs.apply_as(
+        Path::new("product/alpha/index.md"),
+        Author::Person(PersonId("bea".into())),
+        &shifted,
+    )?;
+    let replaced = replace(ctx, &live, &row, &edit, &person.id)?;
+    let text = current_text(ctx, DOC)?.context("document text")?;
+    if replaced.is_some() {
+        assert_eq!(text, "# alpha beta\n# replacement\n");
+    } else {
+        assert_eq!(text, shifted);
+    }
+    server.stop()?;
+    Ok(())
+}
+
 #[test]
 fn test_invalid_confirmation_keeps_changed_consent_scoped_to_person_and_text() -> Result<()> {
     let mut conn = rusqlite::Connection::open_in_memory()?;

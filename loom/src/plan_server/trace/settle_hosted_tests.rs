@@ -523,6 +523,44 @@ fn test_snapshot_failure_reverses_only_an_intact_settle_mark() {
     }
 }
 
+/// A line inserted above the mark before the undo shifts it; the undo follows the shift and
+/// never edits the bytes left at the mark's old offsets.
+#[test]
+fn test_undo_after_shift_never_edits_other_span() {
+    use super::route_tests::{demo, SECTION_01};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let dir = demo(&[]);
+    let ctx = local_settle_context(dir.path());
+    let file = dir.path().join(SECTION_01);
+    let before = fs::read_to_string(&file).unwrap();
+    refuse_snapshot_inserts(&ctx);
+    let observed = Arc::new(AtomicBool::new(false));
+    let applied = observed.clone();
+    let edited = file.clone();
+    ctx.services()
+        .live()
+        .unwrap()
+        .docs
+        .subscribe_edits(Box::new(move |_| {
+            if applied.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let marked = fs::read_to_string(&edited).unwrap();
+            fs::write(&edited, format!("A concurrent line.\n{marked}")).unwrap();
+        }));
+    assert_eq!(
+        settle_locally(&ctx, super::route_tests::SECTION_REL, &before),
+        500
+    );
+    assert!(observed.load(Ordering::SeqCst));
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        format!("A concurrent line.\n{before}")
+    );
+    ctx.stop_workers().unwrap();
+}
+
 #[test]
 fn test_failed_brief_flush_restores_the_plan_on_disk() {
     use super::route_tests::demo;

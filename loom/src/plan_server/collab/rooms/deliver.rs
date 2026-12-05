@@ -1,6 +1,6 @@
 //! Claim one durable message, then call the bridge with the database unlocked.
 use anyhow::{Context, Result};
-use rusqlite::{params, OptionalExtension, Transaction};
+use rusqlite::{params, OptionalExtension};
 use std::sync::{mpsc, Arc, PoisonError};
 
 use super::{
@@ -13,12 +13,12 @@ use super::{
 };
 use crate::plan_server::context::PlanContext;
 use crate::plan_session::{
-    bridge::{EndCause, SendOutcome},
-    model::{ChatSnapshot, Item, NoticeKind, SessionState},
+    bridge::SendOutcome,
+    model::{Item, NoticeKind, SessionState},
 };
 use crate::planning::guidance::StartError;
 
-fn turn_outcome(row: &TurnRow, failed: bool) -> TurnOutcome {
+pub(super) fn turn_outcome(row: &TurnRow, failed: bool) -> TurnOutcome {
     if row.stopped_by.is_some() {
         TurnOutcome::Stopped
     } else if failed {
@@ -86,10 +86,21 @@ impl Worker {
                 if let Some(session) = &head.chat.session {
                     self.attribute(session, id, None);
                 }
-                self.store.write(|tx| {
-                    set_message_state(tx, id, &head.message.id, MessageState::Queued)
+                // A room whose first launch failed has no session; it waits for the next
+                // addressed message as Idle instead of showing Starting forever.
+                let launch_failed =
+                    head.chat.session.is_none() && head.chat.state == ChatState::Starting;
+                self.store.write(|tx| -> Result<_> {
+                    set_message_state(tx, id, &head.message.id, MessageState::Queued)?;
+                    if launch_failed {
+                        set_chat_state(tx, id, ChatState::Idle)?;
+                    }
+                    Ok(())
                 })?;
                 room::publish_queue(ctx, id);
+                if launch_failed {
+                    let _ = room::changed(ctx, id);
+                }
                 return Err(error);
             }
         };
@@ -295,103 +306,4 @@ impl Worker {
         }
         Ok(())
     }
-}
-
-impl Worker {
-    pub(super) fn finish_session(
-        &self,
-        ctx: &PlanContext,
-        chat: &str,
-        session: &str,
-        cause: Option<EndCause>,
-    ) -> Result<()> {
-        let drain = cause == Some(EndCause::Draining) || (cause.is_none() && ctx.is_stopping());
-        let at = now();
-        let snapshot = self.bridge.chat_snapshot_of(session);
-        let (finished, prompts, returned) = self.store.write(|tx| -> Result<_> {
-            let (finished, closed) =
-                finish_session_turns(tx, chat, session, snapshot.as_ref(), drain, &at)?;
-            let returned = if drain {
-                Vec::new()
-            } else {
-                super::queue::return_on_stop(tx, chat, &at)?
-            };
-            super::restart::on_session_end(tx, chat, cause, ctx.is_stopping(), &at)?;
-            Ok((finished, closed, returned))
-        })?;
-        if !finished.is_empty() {
-            room::refresh_snapshot(ctx, chat)?;
-        }
-        for (row, outcome) in finished {
-            oplog::ended(&row, &at, outcome);
-        }
-        for row in prompts {
-            presence::publish(ctx, &self.store, &row, false)?;
-        }
-        if !returned.is_empty() {
-            super::queue::returned(ctx, chat, returned);
-            let _ = room::changed(ctx, chat);
-        }
-        Ok(())
-    }
-}
-
-type FinishedTurns = (Vec<(TurnRow, TurnOutcome)>, Vec<PromptRow>);
-
-/// Ends every running turn of the chat; the prompts these turns closed come back for presence.
-fn finish_session_turns(
-    tx: &Transaction<'_>,
-    chat: &str,
-    session: &str,
-    snapshot: Option<&ChatSnapshot>,
-    drain: bool,
-    at: &str,
-) -> Result<FinishedTurns> {
-    let mut finished = Vec::new();
-    let mut closed = Vec::new();
-    for turn in turns(tx, chat)? {
-        if turn.outcome == TurnOutcome::Running {
-            let outcome =
-                finish_session_turn(tx, &turn, session, snapshot, drain, at, &mut closed)?;
-            finished.push((turn, outcome));
-        }
-    }
-    Ok((finished, closed))
-}
-
-fn finish_session_turn(
-    tx: &Transaction<'_>,
-    turn: &TurnRow,
-    session: &str,
-    snapshot: Option<&ChatSnapshot>,
-    drain: bool,
-    at: &str,
-    closed: &mut Vec<PromptRow>,
-) -> Result<TurnOutcome> {
-    let items = snapshot.and_then(|s| {
-        s.turns
-            .iter()
-            .find(|t| turn.turn_key.as_deref() == Some(&format!("{session}/{}", t.id)))
-    });
-    let json = items.map(|t| serde_json::to_string(&t.items)).transpose()?;
-    if drain {
-        if let Some(json) = &json {
-            tx.execute(
-                "UPDATE chat_turns SET items_json=?2 WHERE id=?1",
-                [&turn.id, json],
-            )?;
-        }
-        return Ok(TurnOutcome::InterruptedByRestart);
-    }
-    let outcome = turn_outcome(turn, true);
-    closed.extend(presence::close_turn(tx, turn, at)?);
-    update_turn(
-        tx,
-        &turn.id,
-        outcome,
-        Some(at),
-        turn.stopped_by.as_ref(),
-        json.as_ref().unwrap_or(&turn.items_json),
-    )?;
-    Ok(outcome)
 }

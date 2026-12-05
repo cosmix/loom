@@ -12,12 +12,14 @@ mod contract_tests;
 mod turn_tests;
 
 mod deliver;
+mod finish;
 mod list;
 mod local_delivery;
 pub mod post;
 mod presence;
 pub mod queue;
 mod queue_head;
+mod refusal;
 pub(crate) mod room;
 mod room_commands;
 mod thread_lines;
@@ -77,7 +79,7 @@ pub fn handle(
         ChatCommand::List { feature } => list::list(ctx, conn.id, person, &feature).map(|()| None),
         command => worker::command(ctx, conn, command).map(|()| None),
     };
-    result.map_err(|error| error.root_cause().to_string())
+    result.map_err(|error| refusal::client_text(&error))
 }
 
 fn post_and_hand_off(

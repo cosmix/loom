@@ -90,3 +90,54 @@ pub fn write_then_emit<T>(
     }
     Ok(value)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    fn event(kind: CollabKind) -> CollabEvent {
+        CollabEvent {
+            feature: "alpha".into(),
+            actor: None,
+            kind,
+        }
+    }
+
+    /// The subscriber list is snapshotted and released before any subscriber runs, so a
+    /// subscriber may register another and emit a nested event without deadlocking.
+    #[test]
+    fn test_emit_allows_subscribe_and_emit_inside_a_subscriber() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = PlanContext::for_test(dir.path());
+        let events = Arc::new(CollabEvents::default());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (bus, log) = (Arc::clone(&events), Arc::clone(&seen));
+        events.subscribe(Box::new(move |ctx, event| {
+            let room = matches!(event.kind, CollabKind::RoomChanged { .. });
+            log.lock()
+                .unwrap()
+                .push(if room { "room" } else { "comment" });
+            if room {
+                let late = Arc::clone(&log);
+                bus.subscribe(Box::new(move |_, _| late.lock().unwrap().push("late")));
+                bus.emit(ctx, event_of_comment());
+            }
+        }));
+        let (done, finished) = mpsc::channel();
+        std::thread::spawn(move || {
+            events.emit(&ctx, event(CollabKind::RoomChanged { chat: "c".into() }));
+            let _ = done.send(());
+        });
+        finished
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a nested subscribe and emit must not deadlock");
+        // The late subscriber sees only the nested event: the outer emit used its snapshot.
+        assert_eq!(*seen.lock().unwrap(), ["room", "comment", "late"]);
+    }
+
+    fn event_of_comment() -> CollabEvent {
+        event(CollabKind::Comment { thread: "t".into() })
+    }
+}

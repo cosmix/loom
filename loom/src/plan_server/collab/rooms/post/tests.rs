@@ -87,3 +87,35 @@ fn test_store_post_stamps_message_at_commit() -> Result<()> {
     assert!(DateTime::parse_from_rfc3339(&stored.at)? >= before_commit);
     Ok(())
 }
+
+/// Section 05: while a chat wraps up, messages to people still reach the room; addressed
+/// messages are refused. An ended chat refuses both.
+#[test]
+fn test_wrapping_up_chat_refuses_only_addressed_posts() -> Result<()> {
+    let dir = tempfile::TempDir::new()?;
+    let store = Records::open(dir.path(), &[records::SCHEMA])?;
+    let (mut post, person) = hello();
+    let (start, mut message) = opening(&post, &person);
+    let chat = store.write(|tx| records::insert_chat(tx, &start))?;
+    store.write(|tx| records::set_chat_state(tx, &chat, ChatState::WrappingUp))?;
+    post.chat = Some(chat.clone());
+    message.chat = chat.clone();
+    let addressed = store.write(|tx| store_post(tx, &post, None, message.clone(), person.clone()));
+    let refusal = addressed.err().map(|e| e.root_cause().to_string());
+    assert_eq!(refusal.as_deref(), Some("This chat is ending"));
+    message.to_claude = false;
+    message.state = MessageState::Posted;
+    let Stored::New(posted) =
+        store.write(|tx| store_post(tx, &post, None, message.clone(), person.clone()))?
+    else {
+        bail!("a people-only post was taken for a repeat")
+    };
+    assert!(!posted.to_claude);
+    store.write(|tx| records::end_chat(tx, &chat, None, "later", "holder"))?;
+    post.client_id = "two".into();
+    message.client_id = "two".into();
+    let ended = store.write(|tx| store_post(tx, &post, None, message, person));
+    let refusal = ended.err().map(|e| e.root_cause().to_string());
+    assert_eq!(refusal.as_deref(), Some("This chat has ended"));
+    Ok(())
+}

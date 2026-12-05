@@ -14,7 +14,6 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Row};
 
 use super::records;
-use crate::plan_server::collab::doc_key::live_path;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::Visible;
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -50,7 +49,7 @@ fn can_read(visible: &Visible, item: &InboxItem) -> bool {
     match (item.feature.as_deref(), &item.place) {
         // Standalone threads and reviews use the records store's empty feature name.
         (Some(""), Place::Thread { doc_path, .. } | Place::ReviewPanel { doc_path }) => {
-            live_path(Path::new(doc_path)).is_some_and(|path| visible.doc(path))
+            visible.doc(Path::new(doc_path))
         }
         (Some(feature), _) => visible.feature(feature),
         (None, _) => true,

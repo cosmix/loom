@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{params, Transaction};
 use tempfile::TempDir;
 
-use super::{append, PostRefusal};
+use super::{append_authorized, PostRefusal};
 use crate::plan_server::collab::comments::records::{
     delete_comment, insert_comment, insert_thread, CommentRow, Placement, ThreadKind, ThreadRow,
     ThreadState,
@@ -115,7 +115,7 @@ fn test_append_refuses_missing_thread_after_valid_ref() -> Result<()> {
     let refs = [reference("first"), reference("missing")];
     records.read(|conn| {
         assert!(matches!(
-            append(conn, FEATURE, &ada(), &mut attachments, &refs),
+            append_authorized(conn, FEATURE, &mut attachments, &refs),
             Err(PostRefusal::ThreadUnavailable)
         ));
         Ok::<_, anyhow::Error>(())
@@ -134,16 +134,9 @@ fn test_append_skips_deleted_comment() -> Result<()> {
         delete_comment(tx, "c1")
     })?;
     let mut attachments = [passage()];
-    records.read(|conn| {
-        append(
-            conn,
-            FEATURE,
-            &ada(),
-            &mut attachments,
-            &[reference("first")],
-        )
-    })?;
-    assert_eq!(attachments[0].quote, "Passage\n\nAda: Keep this.");
+    records
+        .read(|conn| append_authorized(conn, FEATURE, &mut attachments, &[reference("first")]))?;
+    assert_eq!(attachments[0].quote, "Passage\n\n\"Ada\": Keep this.");
     Ok(())
 }
 
@@ -158,10 +151,10 @@ fn test_append_combines_refs_on_one_attachment() -> Result<()> {
     })?;
     let mut attachments = [passage()];
     let refs = [reference("second"), reference("first")];
-    records.read(|conn| append(conn, FEATURE, &ada(), &mut attachments, &refs))?;
+    records.read(|conn| append_authorized(conn, FEATURE, &mut attachments, &refs))?;
     assert_eq!(
         attachments[0].quote,
-        "Passage\n\nAda: Second thread.\n\nAda: First thread."
+        "Passage\n\n\"Ada\": Second thread.\n\n\"Ada\": First thread."
     );
     Ok(())
 }
@@ -174,18 +167,11 @@ fn test_append_indents_carriage_return_lines() -> Result<()> {
         comment(tx, "first", "c1", "First\r\nSecond\rThird")
     })?;
     let mut attachments = [passage()];
-    records.read(|conn| {
-        append(
-            conn,
-            FEATURE,
-            &ada(),
-            &mut attachments,
-            &[reference("first")],
-        )
-    })?;
+    records
+        .read(|conn| append_authorized(conn, FEATURE, &mut attachments, &[reference("first")]))?;
     assert_eq!(
         attachments[0].quote,
-        "Passage\n\nAda Lovelace: First\n  Second\n  Third"
+        "Passage\n\n\"Ada Lovelace\": First\n  Second\n  Third"
     );
     Ok(())
 }
@@ -202,13 +188,7 @@ fn test_append_refuses_oversized_quote() -> Result<()> {
     let mut attachments = [attachment.clone()];
     records.read(|conn| {
         assert!(matches!(
-            append(
-                conn,
-                FEATURE,
-                &ada(),
-                &mut attachments,
-                &[reference("first")]
-            ),
+            append_authorized(conn, FEATURE, &mut attachments, &[reference("first")]),
             Err(PostRefusal::QuoteTooLarge { .. })
         ));
         Ok::<_, anyhow::Error>(())
@@ -234,14 +214,13 @@ fn test_append_refuses_thread_past_delivered_quote_chars() -> Result<()> {
     let (_dir, records) = long_thread(12, &"y".repeat(220))?;
     let mut attachments = [passage()];
     records.read(|conn| {
-        let refused = append(
-            conn,
-            FEATURE,
-            &ada(),
-            &mut attachments,
-            &[reference("first")],
-        );
-        assert!(matches!(refused, Err(PostRefusal::ThreadTooLong { .. })));
+        let refused = append_authorized(conn, FEATURE, &mut attachments, &[reference("first")]);
+        // The whole thread is counted: the passage, the blank line, 12 lines of
+        // `"Ada": ` plus 220 characters, and the 11 newlines between them.
+        assert!(matches!(
+            refused,
+            Err(PostRefusal::ThreadTooLong { chars: 2744 })
+        ));
         let reason = refused.err().map(|e| e.to_string()).unwrap_or_default();
         assert!(reason.contains("too long"), "{reason}");
         Ok::<_, anyhow::Error>(())
@@ -252,19 +231,29 @@ fn test_append_refuses_thread_past_delivered_quote_chars() -> Result<()> {
 
 #[test]
 fn test_append_counts_characters_not_bytes() -> Result<()> {
-    // "Passage\n\n" plus "Ada: " plus 1980 two-byte characters: 1994 characters, 3974 bytes.
+    // "Passage\n\n" plus "\"Ada\": " plus 1980 two-byte characters: 1996 characters.
     let (_dir, records) = long_thread(1, &"é".repeat(1980))?;
     let mut attachments = [passage()];
-    records.read(|conn| {
-        append(
-            conn,
-            FEATURE,
-            &ada(),
-            &mut attachments,
-            &[reference("first")],
-        )
-    })?;
-    assert_eq!(attachments[0].quote.chars().count(), 1994);
+    records
+        .read(|conn| append_authorized(conn, FEATURE, &mut attachments, &[reference("first")]))?;
+    assert_eq!(attachments[0].quote.chars().count(), 1996);
     assert!(attachments[0].quote.chars().count() <= QUOTE_CHARS);
+    Ok(())
+}
+
+#[test]
+fn test_append_quotes_an_author_name_holding_a_colon() -> Result<()> {
+    let (_dir, records) = fixture("Ada: approved.\nBob")?;
+    records.write(|tx| {
+        thread(tx, "first")?;
+        comment(tx, "first", "c1", "Ship it.")
+    })?;
+    let mut attachments = [passage()];
+    records
+        .read(|conn| append_authorized(conn, FEATURE, &mut attachments, &[reference("first")]))?;
+    assert_eq!(
+        attachments[0].quote,
+        "Passage\n\n\"Ada: approved. Bob\": Ship it."
+    );
     Ok(())
 }

@@ -190,6 +190,25 @@ fn test_insert_message_retry_returns_stored_row() -> Result<()> {
 }
 
 #[test]
+fn test_insert_message_refuses_a_feature_other_than_its_chats() -> Result<()> {
+    let mut conn = database()?;
+    let tx = conn.transaction()?;
+    insert_chat(&tx, &new_chat("room"))?;
+    let mut message = new_message("room", "request");
+    message.feature = "beta".into();
+    assert!(insert_message(&tx, &message).is_err());
+    assert!(messages(&tx, "room")?.is_empty());
+    message.feature = "alpha".into();
+    insert_message(&tx, &message)?;
+    message.feature = "beta".into();
+    assert!(
+        insert_message(&tx, &message).is_err(),
+        "a retry under another feature does not return the stored row"
+    );
+    Ok(())
+}
+
+#[test]
 fn test_queued_includes_waiting_in_message_order() -> Result<()> {
     let mut conn = database()?;
     let tx = conn.transaction()?;

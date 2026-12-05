@@ -181,9 +181,11 @@ fn replace(
         thread: row.thread.clone(),
     };
     passage::require_unlocked(ctx, &edit.anchor)?;
-    live.docs.replace_as(
+    // The range was read outside the entry lock; replace_from follows edits made since.
+    live.docs.replace_from(
         path(&edit.anchor)?,
         author,
+        &edit.text,
         edit.range.clone(),
         &edit.text[edit.range.clone()],
         &row.replacement,

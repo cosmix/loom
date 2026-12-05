@@ -29,16 +29,39 @@ struct Member {
 #[derive(Default)]
 pub(crate) struct Membership {
     members: Mutex<HashMap<ConnId, Member>>,
+    /// Chat id to feature. A chat never changes feature, so an entry stays valid until the
+    /// feature's records are cleared (see [`install_feature_hook`]).
+    features: Mutex<HashMap<String, String>>,
     pub(super) worker: std::sync::OnceLock<super::worker::Client>,
 }
 
+impl Membership {
+    pub(crate) fn known_feature(&self, chat: &str) -> Option<String> {
+        lock(&self.features).get(chat).cloned()
+    }
+
+    pub(crate) fn remember_feature(&self, chat: &str, feature: &str) {
+        lock(&self.features).insert(chat.into(), feature.into());
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A cleared feature's chats are gone; a new feature of that name must not inherit them.
+pub(super) fn install_feature_hook(ctx: &PlanContext) {
+    crate::plan_server::records::on_feature_deleted(
+        ctx,
+        "room chat features",
+        Box::new(|ctx, feature| {
+            lock(&ctx.services().chat_state().rooms.features).retain(|_, f| f != feature);
+        }),
+    );
+}
+
 fn members(ctx: &PlanContext) -> MutexGuard<'_, HashMap<ConnId, Member>> {
-    ctx.services()
-        .chat_state()
-        .rooms
-        .members
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
+    lock(&ctx.services().chat_state().rooms.members)
 }
 
 pub(super) fn frame(frame: RoomFrame) -> PlanMessage {
@@ -50,14 +73,8 @@ pub(super) fn direct(ctx: &PlanContext, id: ConnId, value: RoomFrame) {
 }
 
 pub(super) fn broadcast(ctx: &PlanContext, chat: &str, value: RoomFrame) {
-    let ids: Vec<_> = members(ctx)
-        .iter()
-        .filter_map(|(id, member)| (member.chat == chat).then_some(*id))
-        .collect();
-    let message = frame(value);
-    for id in ids {
-        ctx.hub().send_to_conn(id, &message);
-    }
+    let ids = conns(ctx, |member| member.chat == chat);
+    ctx.hub().send_to_conns(&ids, &frame(value));
 }
 
 /// Live conversation frames reach the tabs following any room of the same feature.
@@ -65,15 +82,15 @@ pub(super) fn conversation(ctx: &PlanContext, chat: &str, value: RoomFrame) {
     let Some(feature) = crate::plan_server::chat::scope::room_feature(ctx, chat) else {
         return;
     };
-    let ids: Vec<_> = members(ctx)
+    let ids = conns(ctx, |member| member.feature == feature);
+    ctx.hub().send_to_conns(&ids, &frame(value));
+}
+
+fn conns(ctx: &PlanContext, keep: impl Fn(&Member) -> bool) -> HashSet<ConnId> {
+    members(ctx)
         .iter()
-        .filter(|(_, m)| m.feature == feature)
-        .map(|(id, _)| *id)
-        .collect();
-    let message = frame(value);
-    for id in ids {
-        ctx.hub().send_to_conn(id, &message);
-    }
+        .filter_map(|(id, member)| keep(member).then_some(*id))
+        .collect()
 }
 
 pub(super) fn people(ctx: &PlanContext, chat: &str) -> Vec<PersonView> {

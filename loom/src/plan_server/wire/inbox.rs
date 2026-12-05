@@ -129,6 +129,34 @@ pub enum InboxMessage {
     },
 }
 
+/// What the badge and the "your turn" pill show. Features without a name (standalone documents)
+/// have no count.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct InboxSummary {
+    pub unread: u32,
+    pub waiting: Vec<InboxItemView>,
+    pub per_feature: Vec<FeatureCount>,
+}
+
+impl From<InboxSummary> for InboxMessage {
+    fn from(summary: InboxSummary) -> Self {
+        Self::Summary {
+            unread: summary.unread,
+            waiting: summary.waiting,
+            per_feature: summary.per_feature,
+        }
+    }
+}
+
+/// The `GET /api/inbox` answer: the newest items, how many there are, and the server's summary.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct InboxView {
+    pub items: Vec<InboxItemView>,
+    pub total: u32,
+    pub summary: InboxSummary,
+    pub read_period_days: u64,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct FeatureCount {
     pub feature: String,

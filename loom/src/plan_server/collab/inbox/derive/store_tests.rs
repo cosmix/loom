@@ -100,6 +100,17 @@ fn test_standalone_review_items_stay_readable() {
     assert!(!can_read(&visible, &standalone(Place::Feature)));
 }
 
+/// A standalone item whose document sits in a feature's folder follows that feature's access.
+#[test]
+fn test_standalone_item_in_a_feature_folder_needs_that_feature() {
+    let item = standalone(Place::Thread {
+        doc_path: "doc/product/beta/section.md".into(),
+        thread: "t".into(),
+    });
+    assert!(!can_read(&Visible::of_features(&["alpha"]), &item));
+    assert!(can_read(&Visible::of_features(&["beta"]), &item));
+}
+
 /// Excerpts keep 200 characters, cut on character boundaries.
 #[test]
 fn test_multibyte_excerpt_keeps_exactly_200_characters() {
@@ -116,4 +127,41 @@ fn test_multibyte_excerpt_keeps_exactly_200_characters() {
         .expect("read item");
     assert_eq!(item.excerpt.chars().count(), 200);
     assert_eq!(item.excerpt, "é".repeat(150) + &"ß".repeat(50));
+}
+
+/// The scans that ran per recipient per event over every comment and chat message must reach
+/// their rows through an index on the person.
+#[test]
+fn test_person_queries_search_by_index_instead_of_scanning_history() {
+    use super::{discussion, rooms};
+    let (_dir, records) = store(|_| Ok(()));
+    let queries = [
+        ("comment mentions", discussion::COMMENT_MENTIONS),
+        ("replies", discussion::REPLIES),
+        ("decisions", discussion::DECISIONS),
+        ("chat mentions", rooms::MENTIONS),
+    ];
+    for (name, sql) in queries {
+        let plan: Vec<String> = records
+            .read(|conn| {
+                let mut statement = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+                let rows = statement.query_map(["ada"], |row| row.get::<_, String>("detail"))?;
+                Ok::<_, anyhow::Error>(rows.collect::<rusqlite::Result<_>>()?)
+            })
+            .expect("explain query");
+        let scans: Vec<_> = plan
+            .iter()
+            .filter(|step| {
+                [
+                    "comments",
+                    "chat_messages",
+                    "comment_threads",
+                    "suggestions",
+                ]
+                .iter()
+                .any(|table| step.starts_with(&format!("SCAN {table}")))
+            })
+            .collect();
+        assert!(scans.is_empty(), "{name} scans {scans:?} in {plan:?}");
+    }
 }

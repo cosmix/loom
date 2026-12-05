@@ -1,15 +1,16 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
 
-use crate::plan_server::collab::{comments, rooms};
+use super::labels::Labels;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::records::{people, Records};
 use crate::plan_server::wire::hosted::PersonView;
-use crate::plan_server::wire::inbox::{InboxItem, InboxItemView, Place, WaitState};
+use crate::plan_server::wire::inbox::{
+    FeatureCount, InboxItem, InboxItemView, InboxSummary, Place, WaitState,
+};
 use crate::planning::{kinds::vision_path, project::Project};
 
 /// Add labels and person profiles to items already filtered for the recipient.
@@ -24,18 +25,49 @@ pub fn views(ctx: &PlanContext, items: Vec<InboxItem>) -> Result<Vec<InboxItemVi
         .iter()
         .map(|person| (person.id.clone(), PersonView::from(person)))
         .collect();
-    let labels = db.read(|conn| {
-        items
-            .iter()
-            .map(|item| record_label(conn, &item.place))
-            .collect::<Result<Vec<_>>>()
-    })?;
+    let labels = db.read(|conn| Labels::load(conn, &items))?;
     let project = ctx.project();
     Ok(items
         .into_iter()
-        .zip(labels)
-        .map(|(item, label)| item_view(&project, &people, item, label))
+        .map(|item| {
+            let label = labels.of(&item.place);
+            item_view(&project, &people, item, label)
+        })
         .collect())
+}
+
+/// Count unread items per feature and view the items waiting on the person. The server owns
+/// this rule: items of standalone documents (empty feature) count in the total only.
+pub fn summary(ctx: &PlanContext, items: &[InboxItem]) -> Result<InboxSummary> {
+    let mut unread = 0u32;
+    let mut counts = BTreeMap::new();
+    for item in items.iter().filter(|item| item.unread) {
+        unread = unread.saturating_add(1);
+        if let Some(feature) = item.feature.as_ref().filter(|feature| !feature.is_empty()) {
+            let count = counts.entry(feature).or_insert(0u32);
+            *count = count.saturating_add(1);
+        }
+    }
+    let waiting = views(
+        ctx,
+        items
+            .iter()
+            .filter(|item| item.waiting == Some(WaitState::Waiting))
+            .cloned()
+            .collect(),
+    )?;
+    let per_feature = counts
+        .into_iter()
+        .map(|(feature, unread)| FeatureCount {
+            feature: feature.clone(),
+            unread,
+        })
+        .collect();
+    Ok(InboxSummary {
+        unread,
+        waiting,
+        per_feature,
+    })
 }
 
 fn item_view(
@@ -74,27 +106,6 @@ fn waiting_person(item: &InboxItem) -> Option<&PersonId> {
     match item.waiting.as_ref()? {
         WaitState::AnsweredBy(id) | WaitState::TurnStopped(id) => Some(id),
         _ => None,
-    }
-}
-
-fn record_label(conn: &Connection, place: &Place) -> Result<Option<String>> {
-    match place {
-        Place::Chat { chat, .. } | Place::Room { chat, .. } => {
-            Ok(rooms::records::chat(conn, chat)?.map(|chat| chat.name))
-        }
-        Place::Thread { thread, doc_path } => Ok(comments::records::anchors_of(conn, thread)?
-            .into_iter()
-            .find(|anchor| anchor.doc_path == *doc_path)
-            .map(|anchor| {
-                anchor
-                    .quote
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .filter(|quote| !quote.is_empty())
-            .map(|quote| quote.chars().take(80).collect())),
-        _ => Ok(None),
     }
 }
 

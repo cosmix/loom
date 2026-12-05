@@ -154,23 +154,3 @@ pub fn touch(tx: &Transaction<'_>, id: &str, at: &str) -> Result<()> {
     ensure!(changed == 1, "comment thread {id} not found");
     Ok(())
 }
-
-pub fn rekey_doc(
-    tx: &Transaction<'_>,
-    feature: &str,
-    old_key: &str,
-    new_key: &str,
-    new_path: &str,
-) -> Result<()> {
-    tx.execute(
-        "UPDATE comment_threads SET doc_key = ?3, doc_path = ?4 WHERE feature = ?1 AND doc_key = ?2",
-        params![feature, old_key, new_key, new_path],
-    )
-    .context("rekey comment thread documents")?;
-    tx.execute(
-        "UPDATE thread_anchors SET doc_key = ?3, doc_path = ?4 WHERE feature = ?1 AND doc_key = ?2",
-        params![feature, old_key, new_key, new_path],
-    )
-    .context("rekey thread anchor documents")?;
-    Ok(())
-}

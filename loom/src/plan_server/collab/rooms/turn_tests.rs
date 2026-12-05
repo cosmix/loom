@@ -320,6 +320,47 @@ fn test_on_session_end_scopes_drain_and_records_other_causes() -> anyhow::Result
     })
 }
 
+/// A drain withdraws the room's open prompts; the rows come back so the worker can close
+/// them (PromptClosed) after the write commits.
+#[test]
+fn test_on_session_end_drain_returns_withdrawn_prompts() -> anyhow::Result<()> {
+    let dir = TempDir::new()?;
+    let records = Records::open(dir.path(), &[SCHEMA])?;
+    let message = seed_waiting_room(&records, "draining")?;
+    let turn = NewTurn {
+        id: "turn".into(),
+        chat: message.chat.clone(),
+        feature: message.feature.clone(),
+        asker: message.author.clone(),
+        message: message.id,
+        started_at: STARTED.into(),
+        outcome: TurnOutcome::Running,
+        items_json: "[]".into(),
+        turn_key: Some("draining-session/turn".into()),
+    };
+    let prompt = NewPrompt {
+        id: "prompt".into(),
+        chat: message.chat,
+        feature: message.feature,
+        turn: "turn".into(),
+        asker: message.author,
+        tool: "WebFetch".into(),
+        card_json: "{}".into(),
+        opened_at: STARTED.into(),
+    };
+    records.write(|tx| {
+        insert_turn(tx, &turn)?;
+        insert_prompt(tx, &prompt)?;
+        let withdrawn = on_session_end(tx, "draining", Some(EndCause::Draining), false, ENDED)?;
+        assert_eq!(withdrawn.len(), 1);
+        assert_eq!(withdrawn[0].id, "prompt");
+        assert_eq!(withdrawn[0].answer, Some(PromptAnswer::Withdrawn));
+        let ended = on_session_end(tx, "draining", Some(EndCause::Agent), false, ENDED)?;
+        assert!(ended.is_empty(), "an ending room withdraws nothing");
+        anyhow::Ok(())
+    })
+}
+
 #[test]
 fn test_turn_log_omits_private_message_and_items() -> anyhow::Result<()> {
     let dir = TempDir::new()?;

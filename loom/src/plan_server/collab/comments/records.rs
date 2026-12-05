@@ -8,15 +8,17 @@ mod replies;
 mod suggestions;
 mod threads;
 
-pub use anchors::{anchors_of, insert_anchor, set_anchor, AnchorPlacement, AnchorRow};
+pub use anchors::{
+    anchors_of, anchors_of_threads, insert_anchor, set_anchor, AnchorPlacement, AnchorRow,
+};
 pub use replies::{comments_of, delete_comment, edit_comment, insert_comment, CommentRow};
 pub use suggestions::{
     accepting_ids, answer_suggestion, changed_consent, insert_suggestion, suggestion,
     SuggestionRow, SuggestionState,
 };
 pub use threads::{
-    insert_thread, rekey_doc, set_state, thread, threads_of, touch, Placement, ThreadKind,
-    ThreadRow, ThreadState,
+    insert_thread, set_state, thread, threads_of, touch, Placement, ThreadKind, ThreadRow,
+    ThreadState,
 };
 
 pub const SCHEMA: SchemaPart = SchemaPart {
@@ -39,7 +41,23 @@ pub const SCHEMA: SchemaPart = SchemaPart {
         CREATE INDEX comment_threads_feature_doc_key ON comment_threads (feature, doc_key);
         CREATE INDEX thread_anchors_thread ON thread_anchors (thread);
         CREATE INDEX thread_anchors_feature_doc_key ON thread_anchors (feature, doc_key);
-        CREATE INDEX comments_thread ON comments (thread);",
+        CREATE INDEX comments_thread ON comments (thread);
+        CREATE INDEX comments_author ON comments (author);
+        CREATE INDEX comment_threads_created_by ON comment_threads (created_by);
+        CREATE INDEX suggestions_comment ON suggestions (comment);
+        CREATE INDEX suggestions_thread ON suggestions (thread);
+        CREATE TABLE comment_mentions (person TEXT NOT NULL, comment TEXT NOT NULL,
+            feature TEXT NOT NULL, PRIMARY KEY (person, comment)) WITHOUT ROWID;
+        CREATE INDEX comment_mentions_comment ON comment_mentions (comment);
+        CREATE TRIGGER comments_mention_rows AFTER INSERT ON comments BEGIN
+            INSERT OR IGNORE INTO comment_mentions (person, comment, feature)
+            SELECT value, NEW.id, NEW.feature FROM json_each(NEW.mentions_json);
+        END;
+        CREATE TRIGGER comments_mention_rows_edit AFTER UPDATE OF mentions_json ON comments BEGIN
+            DELETE FROM comment_mentions WHERE comment = OLD.id;
+            INSERT OR IGNORE INTO comment_mentions (person, comment, feature)
+            SELECT value, NEW.id, NEW.feature FROM json_each(NEW.mentions_json);
+        END;",
     feature_tables: &[
         FeatureTable {
             table: "comment_threads",
@@ -55,6 +73,10 @@ pub const SCHEMA: SchemaPart = SchemaPart {
         },
         FeatureTable {
             table: "suggestions",
+            column: "feature",
+        },
+        FeatureTable {
+            table: "comment_mentions",
             column: "feature",
         },
     ],

@@ -10,8 +10,6 @@ const AT: &str = "2026-12-05T10:00:00Z";
 const LATER: &str = "2026-12-05T10:01:00Z";
 const KEY: &str = "path:doc/part.md";
 const PATH: &str = "doc/part.md";
-const NEW_KEY: &str = "path:doc/moved.md";
-const NEW_PATH: &str = "doc/moved.md";
 
 fn passage(id: &str, feature: &str) -> ThreadRow {
     ThreadRow {
@@ -143,53 +141,6 @@ fn test_set_anchor_updates_only_the_selected_passage() -> Result<()> {
 }
 
 #[test]
-fn test_rekey_doc_moves_matching_threads_and_anchors() -> Result<()> {
-    let dir = TempDir::new()?;
-    let store = Records::open(dir.path(), &[SCHEMA])?;
-    let mut row = passage("thread", "alpha");
-    let other_feature = passage("other", "beta");
-    let mut first = anchor("a", &row, 0);
-    let mut second = anchor("b", &row, 1);
-    second.doc_key = "path:doc/second.md".into();
-    second.doc_path = "doc/second.md".into();
-    let other_anchor = anchor("c", &other_feature, 0);
-
-    store.write(|tx| -> Result<()> {
-        insert_thread(tx, &row)?;
-        insert_thread(tx, &other_feature)?;
-        insert_anchor(tx, &first)?;
-        insert_anchor(tx, &second)?;
-        insert_anchor(tx, &other_anchor)?;
-        rekey_doc(tx, "alpha", KEY, NEW_KEY, NEW_PATH)
-    })?;
-
-    row.doc_key = NEW_KEY.into();
-    row.doc_path = NEW_PATH.into();
-    first.doc_key = NEW_KEY.into();
-    first.doc_path = NEW_PATH.into();
-    assert!(store
-        .read(|conn| threads_of(conn, "alpha", Some(KEY)))?
-        .is_empty());
-    assert_eq!(
-        store.read(|conn| threads_of(conn, "alpha", Some(NEW_KEY)))?,
-        [row.clone()]
-    );
-    assert_eq!(
-        store.read(|conn| anchors_of(conn, &row.id))?,
-        [first, second]
-    );
-    assert_eq!(
-        store.read(|conn| threads_of(conn, "beta", Some(KEY)))?,
-        [other_feature]
-    );
-    assert_eq!(
-        store.read(|conn| anchors_of(conn, "other"))?,
-        [other_anchor]
-    );
-    Ok(())
-}
-
-#[test]
 fn test_delete_comment_preserves_edited_row() -> Result<()> {
     let dir = TempDir::new()?;
     let store = Records::open(dir.path(), &[SCHEMA])?;
@@ -226,6 +177,40 @@ fn test_delete_comment_preserves_edited_row() -> Result<()> {
     store.write(|tx| delete_comment(tx, &row.id))?;
     row.deleted = true;
     assert_eq!(store.read(|conn| comments_of(conn, &parent.id))?, [row]);
+    Ok(())
+}
+
+fn mentioned(conn: &Connection, comment: &str) -> Result<Vec<String>> {
+    let mut statement =
+        conn.prepare("SELECT person FROM comment_mentions WHERE comment = ?1 ORDER BY person")?;
+    let rows = statement.query_map([comment], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+#[test]
+fn test_mention_rows_follow_comment_inserts_and_edits() -> Result<()> {
+    let dir = TempDir::new()?;
+    let store = Records::open(dir.path(), &[SCHEMA])?;
+    let parent = passage("thread", "alpha");
+    let row = CommentRow {
+        id: "comment".into(),
+        thread: parent.id.clone(),
+        feature: parent.feature.clone(),
+        author: parent.created_by.clone(),
+        body: "Hello".into(),
+        mentions_json: r#"["bea","cy","bea"]"#.into(),
+        created_at: AT.into(),
+        edited_at: None,
+        deleted: false,
+    };
+    store.write(|tx| -> Result<()> {
+        insert_thread(tx, &parent)?;
+        insert_comment(tx, &row)
+    })?;
+    assert_eq!(store.read(|c| mentioned(c, "comment"))?, ["bea", "cy"]);
+
+    store.write(|tx| edit_comment(tx, "comment", "Edited", r#"["dee"]"#, LATER))?;
+    assert_eq!(store.read(|c| mentioned(c, "comment"))?, ["dee"]);
     Ok(())
 }
 

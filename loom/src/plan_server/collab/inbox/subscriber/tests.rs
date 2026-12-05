@@ -5,6 +5,7 @@ use chrono::Utc;
 use serde_json::{json, Value};
 use tungstenite::{Error, Message};
 
+use super::recipients::{request_sources, Source};
 use super::{CollabEvent, CollabEvents, CollabKind, PersonId, ROUTES};
 use crate::plan_server::collab::rooms::records::{insert_prompt, NewPrompt};
 use crate::plan_server::live::docs::LiveEvent;
@@ -125,6 +126,68 @@ fn test_push_edited_excerpt_with_same_unread_count_on_home() {
 
 #[test]
 #[serial_test::serial]
+fn test_second_tab_gets_the_summary_when_it_opens() {
+    if skip("test_second_tab_gets_the_summary_when_it_opens") {
+        return;
+    }
+    let server = serve_hosted_with("ada", &[]);
+    let mut first = home(&server, "bea");
+    mention(&server);
+    summary(&mut first, 1);
+    let mut second = connect_ws_as(&server, "bea");
+    summary(&mut second, 1);
+    drop((first, second));
+    server.stop().unwrap();
+}
+
+/// A rename moves a review's `doc_path` and keeps the key its rows and events carry.
+#[test]
+fn test_review_request_source_keeps_the_stored_document_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let records = Records::open(
+        dir.path(),
+        &crate::plan_server::records::schema::all_parts(),
+    )
+    .unwrap();
+    records
+        .write(|tx| {
+            tx.execute(
+                "INSERT INTO review_requests (id, feature, doc_key, doc_path, reviewer,
+                    requested_by, requested_at)
+                 VALUES ('r1', 'alpha', 'path:doc/product/alpha/old.md',
+                    'doc/product/alpha/new.md', 'bea', 'ada', '2026-12-05T10:00:00Z')",
+                [],
+            )
+        })
+        .unwrap();
+    let item = crate::plan_server::wire::inbox::InboxItem {
+        key: "review_request:r1".into(),
+        feature: Some("alpha".into()),
+        kind: crate::plan_server::wire::inbox::ItemKind::ReviewRequest,
+        actor: None,
+        place: crate::plan_server::wire::inbox::Place::ReviewPanel {
+            doc_path: "doc/product/alpha/new.md".into(),
+        },
+        count: 1,
+        excerpt: String::new(),
+        at: "2026-12-05T10:00:00Z".into(),
+        unread: true,
+        waiting: None,
+    };
+    let sources = records
+        .read(|conn| request_sources(conn, &[&item]))
+        .unwrap();
+    assert_eq!(
+        sources,
+        [Source::Review {
+            feature: "alpha".into(),
+            key: "path:doc/product/alpha/old.md".into()
+        }]
+    );
+}
+
+#[test]
+#[serial_test::serial]
 fn test_push_role_change_to_subject_alone() {
     if skip("test_push_role_change_to_subject_alone") {
         return;
@@ -183,6 +246,9 @@ fn test_push_read_to_other_browser() {
     let mut first = home(&server, "bea");
     let mut other = connect_ws_as(&server, "bea");
     read_until(&mut other, "hello");
+    // Opening a tab sends the person's summary to every tab they have.
+    summary(&mut other, 0);
+    summary(&mut first, 0);
     mention(&server);
     summary(&mut first, 1);
     summary(&mut other, 1);
@@ -295,7 +361,7 @@ fn test_stop_inbox_worker_on_shutdown() {
     }
     let server = serve_hosted_with("ada", &[]);
     let address = std::sync::Arc::as_ptr(&server.ctx) as usize;
-    let sender = ROUTES.lock().unwrap().get(&address).unwrap().clone();
+    let sender = ROUTES.lock().unwrap().get(&address).unwrap().send.clone();
     server.stop().unwrap();
     assert!(sender.send(super::Work::Wake).is_err());
     assert!(!ROUTES.lock().unwrap().contains_key(&address));

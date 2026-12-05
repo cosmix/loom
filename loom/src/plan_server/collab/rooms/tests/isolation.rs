@@ -144,3 +144,49 @@ fn test_room_delivery_stop_after_late_opening_grant() {
         records::MessageState::Returned
     );
 }
+
+/// Every room frame's scope resolves its chat's feature; streaming deltas must not read the
+/// records store per frame. A chat never changes feature, so the first read is kept.
+#[test]
+#[serial_test::serial]
+fn test_room_feature_reads_the_records_once_per_chat() {
+    use crate::plan_server::chat::scope::room_feature;
+    let f = Fixture::new();
+    room(&f.ctx, "alpha", "room");
+    assert_eq!(room_feature(&f.ctx, "room").as_deref(), Some("alpha"));
+    f.store
+        .write(|tx| tx.execute("DELETE FROM chats WHERE id = 'room'", []))
+        .unwrap();
+    assert_eq!(
+        room_feature(&f.ctx, "room").as_deref(),
+        Some("alpha"),
+        "the second lookup is served from memory"
+    );
+    assert_eq!(room_feature(&f.ctx, "missing"), None);
+}
+
+/// A room frame reaches every tab in the room and no tab of another room.
+#[test]
+#[serial_test::serial]
+fn test_room_frames_reach_exactly_the_room_members() {
+    let f = Fixture::new();
+    for id in ["room", "other"] {
+        room(&f.ctx, "alpha", id);
+    }
+    let [ada, bea, cy] = ["ada", "bea", "cy"].map(|who| Tab::new(&f.ctx, who));
+    cy.open(&f.ctx, "other");
+    ada.open(&f.ctx, "room");
+    // bea's own copy of the People frame precedes her snapshot, which `open` waits for.
+    let snapshot = bea.open(&f.ctx, "room");
+    assert_eq!(snapshot["chat"]["people"].as_array().map(Vec::len), Some(2));
+    let both = |f: &serde_json::Value| {
+        f["room"] == "people" && f["chat"] == "room" && f["people"].as_array().unwrap().len() == 2
+    };
+    assert_eq!(ada.frame(both)["people"][1]["id"], "bea");
+    // Frames reach a tab in order: cy's own typing echo comes after anything sent to "room".
+    cy.send(&f.ctx, json!({"command":"typing","chat":"other"}));
+    cy.frame(|f| {
+        assert!(f["chat"] != "room" || f["room"] == "list", "cy saw {f}");
+        f["room"] == "typing"
+    });
+}

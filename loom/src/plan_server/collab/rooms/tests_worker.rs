@@ -21,6 +21,7 @@ fn paused_worker(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, store: Arc<Record
         attribution: Default::default(),
         start: |_, _, _| anyhow::bail!("unexpected second session"),
         dirty: HashMap::new(),
+        lists: Default::default(),
         sent_items: HashMap::new(),
         before_send: Some(Box::new(move || {
             committed.send(()).unwrap();

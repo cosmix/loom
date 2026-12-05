@@ -1,15 +1,14 @@
-use std::path::Path;
+use std::collections::HashSet;
 
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 
 use super::super::derive;
-use crate::plan_server::collab::doc_key::doc_key;
 use crate::plan_server::collab::events::{CollabEvent, CollabKind};
 use crate::plan_server::collab::sql::select_rows;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::PersonId;
-use crate::plan_server::wire::inbox::{InboxItem, Place};
+use crate::plan_server::wire::inbox::{InboxItem, ItemKind, Place};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Source {
@@ -36,16 +35,45 @@ impl Source {
         })
     }
 
-    pub(super) fn of_item(item: &InboxItem) -> Option<Self> {
-        match &item.place {
-            Place::Chat { chat, .. } => Some(Self::Room(chat.clone())),
-            Place::Thread { thread, .. } => Some(Self::Thread(thread.clone())),
-            Place::ReviewPanel { doc_path } => Some(Self::Review {
-                feature: item.feature.clone()?,
-                key: doc_key(Path::new(doc_path)),
-            }),
-            _ => None,
+    /// The places behind a person's items. A review panel is keyed by the document key stored
+    /// with its rows: a rename moves `doc_path` and keeps the key (plan 3 D10).
+    pub(super) fn of_items(ctx: &PlanContext, items: &[InboxItem]) -> Result<HashSet<Self>> {
+        let mut sources = HashSet::new();
+        let mut requests = Vec::new();
+        for item in items {
+            match (&item.place, item.kind) {
+                (Place::Chat { chat, .. }, _) => {
+                    sources.insert(Self::Room(chat.clone()));
+                }
+                (Place::Thread { thread, .. }, _) => {
+                    sources.insert(Self::Thread(thread.clone()));
+                }
+                (Place::ReviewPanel { .. }, ItemKind::ReviewRequest) => requests.push(item),
+                (Place::ReviewPanel { .. }, kind) => {
+                    // Answers are grouped by `<kind>:<document key>`.
+                    let key = item
+                        .key
+                        .strip_prefix(kind.as_str())
+                        .and_then(|k| k.strip_prefix(':'));
+                    if let (Some(feature), Some(key)) = (&item.feature, key) {
+                        sources.insert(Self::Review {
+                            feature: feature.clone(),
+                            key: key.to_owned(),
+                        });
+                    }
+                }
+                _ => {}
+            }
         }
+        if !requests.is_empty() {
+            let hosted = ctx.hosted().context("Inbox requires hosted mode.")?;
+            sources.extend(
+                hosted
+                    .records
+                    .read(|conn| request_sources(conn, &requests))?,
+            );
+        }
+        Ok(sources)
     }
 
     pub(super) fn recipients(&self, ctx: &PlanContext) -> Result<Vec<PersonId>> {
@@ -156,4 +184,25 @@ fn unowned_reviewers(conn: &Connection, feature: &str, key: &str) -> Result<(i64
         |row| Ok((row.get(0)?, row.get(1)?)),
     )
     .context("resolve unrequested reviews without feature owners")
+}
+
+/// Review requests are grouped by request id, so their document key comes from the request row.
+pub(super) fn request_sources(conn: &Connection, items: &[&InboxItem]) -> Result<Vec<Source>> {
+    let ids: Vec<&str> = items
+        .iter()
+        .filter_map(|item| item.key.strip_prefix("review_request:"))
+        .collect();
+    select_rows(
+        conn,
+        "SELECT feature, doc_key FROM review_requests
+         WHERE id IN (SELECT value FROM json_each(?1))",
+        [serde_json::to_string(&ids).context("encode review request ids")?],
+        |row| {
+            Ok(Source::Review {
+                feature: row.get("feature")?,
+                key: row.get("doc_key")?,
+            })
+        },
+    )
+    .context("resolve review request documents")
 }
