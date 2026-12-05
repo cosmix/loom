@@ -17,6 +17,9 @@ use anyhow::{ensure, Context, Result};
 use crate::git::runner::run_git;
 use crate::git::user_git::{literal, run_literal, untracked, user_git, IndexBefore};
 use crate::models::dispute::truncate_to_byte_limit;
+use crate::plan_server::collab::commits::CommitAuthor;
+use crate::plan_server::hosted::oplog::{self, OpEvent};
+use crate::plan_server::run::commit::{require_committer, MissingCommitter};
 use crate::process::{run_bounded_terminating_output, ProcessTimeoutError};
 
 use super::settle_head::{after_commit, unstage, Made};
@@ -103,8 +106,25 @@ impl SettleCommit<'_> {
 
 /// Commit `commit`'s paths in the repository holding `root`. Never fails: an error is reported as
 /// [`Recorded::NotCommitted`], because the line is written whatever git does.
+#[cfg(test)]
 pub(super) fn record(root: &Path, commit: &SettleCommit<'_>, limits: Limits) -> Recorded {
-    try_record(root, commit, limits).unwrap_or_else(|error| {
+    record_as(root, commit, limits, None)
+}
+
+pub(super) fn record_as(
+    root: &Path,
+    commit: &SettleCommit<'_>,
+    limits: Limits,
+    author: Option<&CommitAuthor>,
+) -> Recorded {
+    try_record(root, commit, limits, author).unwrap_or_else(|error| {
+        if error.is::<MissingCommitter>() {
+            let message = MissingCommitter.to_string();
+            oplog::emit(&OpEvent::Warning {
+                message: message.clone(),
+            });
+            return Recorded::NotCommitted(message);
+        }
         tracing::warn!("loom plan could not commit a settle: {error:#}");
         Recorded::NotCommitted(format!("git could not run: {}", error.root_cause()))
     })
@@ -135,7 +155,12 @@ pub(super) fn committed_bytes(root: &Path, sha: &str, path: &Path) -> Result<Opt
 /// Up to `git add` nothing has changed, so an error ends the settle there; from it on, every
 /// outcome, a failed `git add` included, unstages what was added and no commit holds
 /// ([`after_commit`]).
-fn try_record(root: &Path, commit: &SettleCommit<'_>, limits: Limits) -> Result<Recorded> {
+fn try_record(
+    root: &Path,
+    commit: &SettleCommit<'_>,
+    limits: Limits,
+    author: Option<&CommitAuthor>,
+) -> Result<Recorded> {
     let git_dir = match committable(root)? {
         Ok(git_dir) => git_dir,
         Err(reason) => return Ok(Recorded::NotCommitted(reason)),
@@ -144,9 +169,16 @@ fn try_record(root: &Path, commit: &SettleCommit<'_>, limits: Limits) -> Result<
     if !differs_from_head(root, &paths)? {
         return Ok(Recorded::Unchanged);
     }
+    let author = author
+        .map(|author| hosted_author(root, &paths, author))
+        .transpose()?;
     let index = IndexBefore::read(root)?;
     // `commit --only` takes only paths git knows: a new brief is added first.
     let added = untracked(root, &paths)?;
+    ensure!(
+        author.is_none() || added.iter().all(|path| paths.contains(&path.as_str())),
+        "a selected document is now a directory"
+    );
     if !added.is_empty() {
         let refused = match run_literal(root, &["add", "--"], &added) {
             Ok(output) if output.status.success() => None,
@@ -158,7 +190,7 @@ fn try_record(root: &Path, commit: &SettleCommit<'_>, limits: Limits) -> Result<
         }
     }
     let message = commit.message();
-    let ran = run_commit(root, &git_dir, &message, &paths, limits);
+    let ran = run_commit(root, &git_dir, &message, &paths, limits, author.as_deref());
     let made = Made {
         index: &index,
         message: &message,
@@ -166,6 +198,22 @@ fn try_record(root: &Path, commit: &SettleCommit<'_>, limits: Limits) -> Result<
         added: &added,
     };
     Ok(after_commit(root, &made, ran))
+}
+
+fn hosted_author(root: &Path, paths: &[&str], author: &CommitAuthor) -> Result<String> {
+    for path in paths {
+        match std::fs::symlink_metadata(root.join(path)) {
+            Ok(meta) => ensure!(
+                meta.is_file(),
+                "a selected path is no longer a regular document"
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(error) => return Err(error).context("check a selected document before committing"),
+        }
+    }
+    let author = author.as_arg()?;
+    require_committer(root)?;
+    Ok(author)
 }
 
 /// Run the user's `git commit` of `paths` under `limits`. `Err` says why it did not end in
@@ -177,10 +225,14 @@ fn run_commit(
     message: &str,
     paths: &[&str],
     limits: Limits,
+    author: Option<&str>,
 ) -> Result<(), String> {
     let mut git = user_git(root);
-    git.args(["commit", "--only", "--quiet", "-m", message, "--"])
-        .args(literal(paths));
+    git.args(["commit", "--only", "--quiet", "-m", message]);
+    if let Some(author) = author {
+        git.args(["--author", author]);
+    }
+    git.arg("--").args(literal(paths));
     let step = "git commit";
     match run_bounded_terminating_output(&mut git, limits.timeout, limits.grace, step) {
         Ok(output) if output.status.success() => Ok(()),

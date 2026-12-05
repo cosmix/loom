@@ -2,6 +2,7 @@ mod summary;
 
 use super::git::VersionMeta;
 use super::*;
+use crate::plan_server::live::docs::LiveEvent;
 use crate::plan_server::live::text::diff::{hunks, Hunk};
 
 pub(super) use summary::{burst_group, credits, kind_author, line_counts};
@@ -39,7 +40,7 @@ impl Versions {
         let Some(last) = last.filter(|last| last.hash == hash) else {
             return Ok(false);
         };
-        if matches!(mode, Publication::Pin) {
+        if matches!(mode, Publication::Pin) || matches!(kind, VersionKind::Settle { .. }) {
             return Ok(false);
         }
         if matches!(mode, Publication::Write(_)) {
@@ -274,7 +275,16 @@ impl Versions {
         } else {
             store::insert(&self.records, scope, &row, &runs, hash)?;
         }
+        self.notify_published(row.path);
         Ok(id)
+    }
+
+    fn notify_published(&self, path: PathBuf) {
+        // Live document listeners can enqueue before publication finishes. This event
+        // is sent after the version row is visible to readers.
+        if let Some(live) = self.context.upgrade().and_then(|ctx| ctx.services().live()) {
+            live.events.emit(LiveEvent::VersionPublished { path });
+        }
     }
 }
 

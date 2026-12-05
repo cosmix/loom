@@ -29,6 +29,28 @@ fn save(v: &Versions, text: &str, kind: VersionKind) -> Result<VersionId> {
 }
 
 #[test]
+fn test_settle_publishes_after_an_identical_write_checkpoint() -> Result<()> {
+    let repo = repo();
+    let dir = TempDir::new()?;
+    let v = Versions::for_tests(repo.path(), db(&dir)?);
+    let path = Path::new(DOC);
+    let checkpoint = save(&v, "settled text\n", pause())?;
+    let kind = VersionKind::Settle {
+        by: PersonId("ada".into()),
+        settled: true,
+    };
+    let settled = v
+        .make(path, kind.clone())?
+        .context("expected a settle version")?;
+    assert_ne!(settled, checkpoint);
+    assert_eq!(v.text_at(path, &settled)?, v.text_at(path, &checkpoint)?);
+    let row = &v.group(path, &settled)?[0];
+    assert_eq!(row.kind, kind);
+    assert_eq!(row.id, settled);
+    Ok(())
+}
+
+#[test]
 fn test_restores_after_a_writer_checkpoint_and_deduplicates_retries() -> Result<()> {
     let repo = repo();
     let dir = TempDir::new()?;

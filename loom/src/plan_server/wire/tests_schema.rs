@@ -223,6 +223,8 @@ fn assert_exhaustive(message: &PlanMessage) {
         | PlanMessage::DraftTeam(_)
         | PlanMessage::KickoffDrafts { .. }
         | PlanMessage::Review(_)
+        | PlanMessage::Comments(_)
+        | PlanMessage::Reviews(_)
         | PlanMessage::PressureRun(_)
         | PlanMessage::PressureOptionsChanged
         | PlanMessage::RunState(_)

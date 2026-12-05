@@ -1,6 +1,8 @@
 //! Commit exactly the selected documentation changes, with the user's hooks and signing.
 
+use std::fmt;
 use std::path::Path;
+use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 
@@ -18,17 +20,20 @@ use super::child;
 fn valid_paths(paths: &[String], current: &[ChangedPath]) -> bool {
     // An empty pathspec would give commit access to unrelated staged changes.
     !paths.is_empty()
-        && paths.iter().all(|path| {
-            path.starts_with("doc/")
-                && !Path::new(path).is_absolute()
-                && !path.contains('\0')
-                && !path.contains("..")
-                && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
-                && current.iter().any(|changed| changed.path == *path)
-        })
+        && paths
+            .iter()
+            .all(|path| valid_path(path) && current.iter().any(|changed| changed.path == *path))
 }
 
-fn valid_message(message: &str) -> bool {
+pub(crate) fn valid_path(path: &str) -> bool {
+    path.starts_with("doc/")
+        && !Path::new(path).is_absolute()
+        && !path.contains('\0')
+        && !path.contains("..")
+        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
+pub(crate) fn valid_message(message: &str) -> bool {
     // A NUL cannot pass through argv: git commit would fail to spawn after git add staged.
     !message.is_empty() && message.len() <= 2_000 && !message.contains('\0')
 }
@@ -50,13 +55,43 @@ fn run_sequence(
     root: &Path,
     paths: &[String],
     message: &str,
-    mut on_line: impl FnMut(&str, OutputStream, &str),
+    on_line: impl FnMut(&str, OutputStream, &str),
 ) -> Result<i32> {
+    Ok(run_sequence_as(root, paths, message, None, on_line)?.code)
+}
+
+pub(crate) fn commit_doc_changes_as(
+    root: &Path,
+    paths: &[String],
+    message: &str,
+    current: &[ChangedPath],
+    author: &str,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<CommitRun> {
+    ensure!(valid_paths(paths, current), "invalid documentation paths");
+    ensure!(valid_message(message), "invalid commit message");
+    run_sequence_as(root, paths, message, Some(author), |_, _, line| {
+        on_line(line)
+    })
+}
+
+pub(crate) struct CommitRun {
+    code: i32,
+    pub commit: Option<String>,
+}
+
+pub(crate) fn run_sequence_as(
+    root: &Path,
+    paths: &[String],
+    message: &str,
+    author: Option<&str>,
+    mut on_line: impl FnMut(&str, OutputStream, &str),
+) -> Result<CommitRun> {
     let index = IndexBefore::read(root).context("reading the index before the commit")?;
-    // Only untracked files need adding. A staged deletion or a rename's source is absent
-    // from both the index and the worktree, so it stays on the commit pathspec only.
-    let path_strs: Vec<&str> = paths.iter().map(String::as_str).collect();
-    let added = untracked(root, &path_strs)?;
+    if author.is_some() {
+        require_committer(root)?;
+    }
+    let added = untracked_files(root, paths, author.is_some())?;
     if !added.is_empty() {
         let mut add = user_git(root);
         add.args(["-c", "core.quotepath=off", "add", "--"])
@@ -64,28 +99,83 @@ fn run_sequence(
         let ran = run_step(add, "git add", &mut on_line);
         if !matches!(ran, Ok(0)) {
             unstage_added(root, &added, &mut on_line);
-            return ran;
+            return ran.map(|code| CommitRun { code, commit: None });
         }
     }
-    let mut commit = user_git(root);
-    // Explicit pathspecs give --only semantics, preserving everything else staged.
-    commit
-        .args(["commit", "-m", message, "--"])
-        .args(literal(paths));
+    let commit = commit_command(root, paths, message, author);
     let ran = run_step(commit, "git commit", &mut on_line);
     // HEAD, not the exit status, says whether git made the commit (a `post-commit` hook runs
     // after it exists); HEAD that cannot be read counts as moved. The commit stands whatever the
     // reset does, so what it leaves to know is more lines of output.
-    if head_commit(&WorktreeGit::discovered(root))
-        .map_or(true, |after| after.as_deref() != index.head())
-    {
+    let after = head_commit(&WorktreeGit::discovered(root));
+    let moved = after
+        .as_ref()
+        .map_or(true, |head| head.as_deref() != index.head());
+    if moved {
         for note in index.reset(root, paths, "HEAD").notes() {
             on_line("git reset", OutputStream::Stderr, &note);
         }
     } else {
         unstage_added(root, &added, &mut on_line);
     }
-    ran
+    let code = ran?;
+    let commit = if author.is_some() && moved && code == 0 {
+        after?
+    } else {
+        None
+    };
+    Ok(CommitRun { code, commit })
+}
+
+fn commit_command(root: &Path, paths: &[String], message: &str, author: Option<&str>) -> Command {
+    let mut commit = user_git(root);
+    commit.args(["commit", "-m", message]);
+    if let Some(author) = author {
+        commit.args(["--author", author]);
+    }
+    // Explicit pathspecs give --only semantics, preserving everything else staged.
+    commit.arg("--").args(literal(paths));
+    commit
+}
+
+fn untracked_files(root: &Path, paths: &[String], authored: bool) -> Result<Vec<String>> {
+    // A literal directory pathspec can match its descendants. Hosted commits select files.
+    if authored {
+        ensure!(
+            paths.iter().all(|path| !root.join(path).is_dir()),
+            "a selected document is now a directory"
+        );
+    }
+    // A staged deletion or rename source stays on the commit pathspec only.
+    let path_strs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let added = untracked(root, &path_strs)?;
+    if authored {
+        ensure!(
+            added.iter().all(|path| paths.contains(path)),
+            "a selected document is now a directory"
+        );
+    }
+    Ok(added)
+}
+
+#[derive(Debug)]
+pub(crate) struct MissingCommitter;
+
+impl fmt::Display for MissingCommitter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("not committed: the planner's git has no committer identity")
+    }
+}
+
+impl std::error::Error for MissingCommitter {}
+
+pub(crate) fn require_committer(root: &Path) -> Result<()> {
+    let output = user_git(root)
+        .args(["var", "GIT_COMMITTER_IDENT"])
+        .output()
+        .context("checking the planner's git committer identity")?;
+    ensure!(output.status.success(), MissingCommitter);
+    Ok(())
 }
 
 fn unstage_added(

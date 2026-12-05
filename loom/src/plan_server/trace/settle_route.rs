@@ -19,7 +19,7 @@ use crate::planning::paths::check_relpath_syntax;
 use crate::planning::project::Project;
 use crate::planning::sections::normalized_hash;
 use crate::planning::trace::settle;
-use crate::planning::trace::{Progress, SettledLine};
+use crate::planning::trace::{DocRole, Progress, SettledLine};
 
 use super::settle_job::{BriefSeen, SettleJob};
 use super::settle_queue;
@@ -28,6 +28,7 @@ use super::settle_queue;
 pub(super) struct Target {
     /// The feature whose trace holds it.
     feature: String,
+    role: DocRole,
     /// A plan's brief files, which its settled hash covers.
     bundle: Vec<PathBuf>,
     /// The hash of the project's text of each brief, which the line's body hash covers; `None`
@@ -60,6 +61,7 @@ fn target(project: &Project, rel: &Path) -> Option<Target> {
         .collect();
     Some(Target {
         feature: feature.name.clone(),
+        role: doc.role,
         bundle: doc.bundle.clone(),
         brief_texts,
         current: doc.current.clone(),
@@ -112,6 +114,9 @@ pub fn settle_route(req: &ApiRequest<'_>) -> ApiResponse {
             "the path and hash parameters are required",
         );
     };
+    if req.ctx.is_hosted() && !valid_options(req, hash) {
+        return ApiResponse::error(400, "bad_request", "invalid settle hash or option");
+    }
     let (rel, target, text) = match opened(req, path, hash) {
         Ok(opened) => opened,
         Err(response) => return response,
@@ -133,10 +138,22 @@ pub fn settle_route(req: &ApiRequest<'_>) -> ApiResponse {
     }
 }
 
+fn valid_options(req: &ApiRequest<'_>, hash: &str) -> bool {
+    hash.strip_prefix("sha256:")
+        .is_some_and(|hex| crate::validation::lower_hex(hex, &[64]))
+        && ["clear", "confirm"]
+            .into_iter()
+            .all(|key| valid_flag(req, key))
+}
+
+pub(super) fn valid_flag(req: &ApiRequest<'_>, key: &str) -> bool {
+    matches!(req.query.get(key), None | Some("0" | "1"))
+}
+
 pub(super) struct Saved {
-    hash: String,
-    validation: Option<ValidationView>,
-    commit: SettleCommitStart,
+    pub(super) hash: String,
+    pub(super) validation: Option<ValidationView>,
+    pub(super) commit: SettleCommitStart,
 }
 
 impl Saved {
@@ -158,7 +175,7 @@ pub(super) struct Refusal {
 }
 
 impl Refusal {
-    fn stale(response: ApiResponse) -> Self {
+    pub(super) fn stale(response: ApiResponse) -> Self {
         // Other save failures also leave this snapshot unsafe to settle. Keep their exact
         // response for the single-document route; bulk callers must reload before retrying.
         Self {
@@ -192,21 +209,26 @@ fn save_one(
     text: &str,
     clear: bool,
 ) -> Result<Saved, Refusal> {
+    if req.ctx.is_hosted() {
+        return super::settle_hosted::save(req, rel, target, text, clear);
+    }
     let path = rel.to_string_lossy();
-    let new_text = if clear {
-        settle::clear(text)
-    } else {
-        settle::mark(text, &target.current)
-    };
+    let new_text = target.marked(text, clear);
     let save = SaveRequest {
-        path: to_doc_rel(&path).expect("opened document is under doc/"),
+        path: to_doc_rel(&path).ok_or_else(|| {
+            Refusal::stale(ApiResponse::error(
+                400,
+                "bad_request",
+                "expected a path under doc/",
+            ))
+        })?,
         text: &new_text,
         opened_hash: &normalized_hash(text),
         force: false,
     };
     match save_document(req.ctx, req.browser, save) {
         Ok(SaveOutcome::Saved { hash, validation }) => {
-            let job = settle_job(req, rel, target, clear, &hash);
+            let job = settle_job(req, rel, &target, clear, &hash);
             Ok(Saved {
                 hash,
                 validation,
@@ -218,12 +240,26 @@ fn save_one(
     }
 }
 
+impl Target {
+    pub(super) fn role(&self) -> DocRole {
+        self.role
+    }
+
+    pub(super) fn marked(&self, text: &str, clear: bool) -> String {
+        if clear {
+            settle::clear(text)
+        } else {
+            settle::mark(text, &self.current)
+        }
+    }
+}
+
 /// The commit of the line `req` wrote (`written`, its text's hash) over the document at `rel`.
 /// The briefs are taken now, as the line's body hash covered them.
-fn settle_job(
+pub(super) fn settle_job(
     req: &ApiRequest<'_>,
     rel: PathBuf,
-    target: Target,
+    target: &Target,
     clear: bool,
     written: &str,
 ) -> SettleJob {
@@ -231,14 +267,14 @@ fn settle_job(
     let seen = target
         .bundle
         .iter()
-        .zip(target.brief_texts)
+        .zip(target.brief_texts.iter().cloned())
         .map(|(brief, text)| BriefSeen::of(root, brief, text))
         .collect();
     SettleJob {
         browser: req.browser.clone(),
-        feature: target.feature,
+        feature: target.feature.clone(),
         doc: rel,
-        briefs: target.bundle,
+        briefs: target.bundle.clone(),
         seen,
         clear,
         written: written.to_owned(),

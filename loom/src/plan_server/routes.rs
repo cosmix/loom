@@ -25,6 +25,8 @@ pub enum BodyKind {
     None,
     /// `application/json`, at most `web_server::http::MAX_BODY_BYTES` (8 KiB).
     Json,
+    /// JSON with a route-specific byte limit.
+    JsonUpTo { max: usize },
     /// `text/plain; charset=utf-8`, at most `max` bytes.
     Text { max: usize },
     /// A raw body of one of `types` (compared without parameters, case-insensitively), at most
@@ -81,6 +83,8 @@ pub fn all_routes() -> Vec<RouteSpec> {
     routes.extend(super::guidance::routes());
     routes.extend(super::commands::routes());
     routes.extend(super::review::routes());
+    routes.extend(super::collab::comments::routes());
+    routes.extend(super::collab::reviews::routes());
     routes.extend(super::summaries::routes());
     routes.extend(super::pressure::routes());
     routes.extend(super::run::routes());
@@ -124,6 +128,8 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
     if ctx.is_hosted() {
         super::hosted::membership::after_install(ctx);
     }
+    super::collab::comments::install(ctx);
+    super::collab::reviews::install(ctx);
     super::live::install(ctx);
 }
 

@@ -11,7 +11,8 @@ mod threads;
 pub use anchors::{anchors_of, insert_anchor, set_anchor, AnchorPlacement, AnchorRow};
 pub use replies::{comments_of, delete_comment, edit_comment, insert_comment, CommentRow};
 pub use suggestions::{
-    answer_suggestion, insert_suggestion, suggestion, SuggestionRow, SuggestionState,
+    accepting_ids, answer_suggestion, changed_consent, insert_suggestion, suggestion,
+    SuggestionRow, SuggestionState,
 };
 pub use threads::{
     insert_thread, rekey_doc, set_state, thread, threads_of, touch, Placement, ThreadKind,

@@ -269,6 +269,10 @@ fn query_of(path: &str, head: &str) -> String {
         "/api/doc" | "/api/diff/head" | "/api/settled-version" => format!("{path}{doc}"),
         "/api/search" => format!("{path}?q={ALPHA_SENTINEL}"),
         "/api/concept/" => format!("{path}overview/alpha/product"),
+        "/api/comments/summary" => format!("{path}?feature=alpha&summary=overview/alpha/product"),
+        "/api/reviews" | "/api/reviews/settle-preview" => {
+            format!("{path}?feature=alpha&doc=doc/product/alpha/section_01.md")
+        }
         "/api/trace/" => format!("{path}alpha"),
         "/api/ref" => format!("{path}?name=HEAD"),
         "/api/compare" => format!("{path}?commit={head}"),
@@ -289,6 +293,12 @@ fn readable_routes() -> Vec<&'static str> {
         "/api/turn-sections",
         "/api/session/brief",
         "/api/kickoffs/",
+        // These require a feature role above viewer.
+        "/api/reviews/settle-preview",
+        "/api/reviews/candidates",
+        "/api/feature/changes",
+        // A snapshot requires the version ID of a recorded settle.
+        "/api/reviews/snapshot",
     ];
     all_routes()
         .iter()
@@ -315,6 +325,8 @@ fn assert_routes_readable(server: &RunningServer, head: &str) {
         "/api/features",
         "/api/trace/",
         "/api/at-commit",
+        "/api/comments/summary",
+        "/api/reviews",
     ] {
         assert!(
             routes.contains(&expected),
@@ -332,6 +344,15 @@ fn viewer_reads_every_feature() {
     let head = git(dir.path(), &["rev-parse", "HEAD"]);
     assert_eq!(status(&get_as(&server, "carol", "/api/server")), 200);
     assert_routes_readable(&server, &head);
+    for path in [
+        "/api/reviews/settle-preview",
+        "/api/reviews/candidates",
+        "/api/feature/changes",
+    ] {
+        let target = query_of(path, &head);
+        let response = get_as(&server, "carol", &target);
+        assert_eq!(status(&response), 403, "carol GET {target}: {response}");
+    }
     let doc = get_as(&server, "carol", &format!("/api/doc?path={ALPHA_DOC}"));
     assert!(
         doc.contains(ALPHA_SENTINEL),

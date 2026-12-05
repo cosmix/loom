@@ -151,3 +151,50 @@ fn test_read_records_rejects_unknown_stored_states() -> Result<()> {
     assert!(answers_of(&tx, "alpha", KEY).is_err());
     Ok(())
 }
+
+#[test]
+fn test_rename_doc_updates_only_matching_review_rows() -> Result<()> {
+    let dir = TempDir::new()?;
+    let store = Records::open(dir.path(), &[SCHEMA])?;
+    let mut request = request();
+    let mut answer = answer("answer", None);
+    let mut snapshot_row = SnapshotRow {
+        version: "settled-version".into(),
+        feature: "alpha".into(),
+        doc_key: KEY.into(),
+        doc_path: PATH.into(),
+        settled_by: PersonId("bea".into()),
+        settled_at: LATER.into(),
+        reviewers_json: "[]".into(),
+        open_threads: 0,
+    };
+    let mut other_request = request.clone();
+    other_request.id = "other-request".into();
+    other_request.feature = "beta".into();
+    let mut other_answer = answer.clone();
+    other_answer.id = "other-answer".into();
+    other_answer.doc_key = "another-key".into();
+    let new_path = "doc/plans/gamma/PLAN-work.md";
+    store.write(|tx| {
+        insert_request(tx, &request)?;
+        insert_request(tx, &other_request)?;
+        insert_answer(tx, &answer)?;
+        insert_answer(tx, &other_answer)?;
+        insert_snapshot(tx, &snapshot_row)?;
+        rename_doc(tx, "alpha", KEY, new_path)
+    })?;
+    request.feature = "gamma".into();
+    answer.feature = "gamma".into();
+    snapshot_row.feature = "gamma".into();
+    request.doc_path = new_path.into();
+    answer.doc_path = new_path.into();
+    snapshot_row.doc_path = new_path.into();
+    store.read(|conn| -> Result<()> {
+        assert_eq!(requests_of(conn, "gamma", KEY)?, [request]);
+        assert_eq!(answers_of(conn, "gamma", KEY)?, [answer]);
+        assert_eq!(snapshot(conn, &snapshot_row.version)?, Some(snapshot_row));
+        assert_eq!(requests_of(conn, "beta", KEY)?, [other_request]);
+        assert_eq!(answers_of(conn, "alpha", "another-key")?, [other_answer]);
+        Ok(())
+    })
+}
