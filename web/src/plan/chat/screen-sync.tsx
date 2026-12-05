@@ -5,6 +5,7 @@ import { useInRouterContext, useLocation } from "react-router";
 import { checklistAtom, standaloneAtom } from "@/plan/state/atoms";
 import { bindAttachedSession } from "./context-attach";
 import { offerErrorAtom } from "./offer-error";
+import { selectRoomAtom } from "./room-model";
 import { screenAtom, screenOfPath, tabFeatureAtom } from "./session-home";
 import { contextDismissedAtom, viewedDocumentAtom, viewedOfPath } from "./viewed-document";
 
@@ -21,6 +22,8 @@ function RoutedScreen(): null {
   );
   // Before paint, so a navigation never shows one frame of the previous screen's session.
   useLayoutEffect(() => {
+    const previous = store.get(screenAtom);
+    if (previous && previous.feature !== feature) store.set(selectRoomAtom, null);
     store.set(screenAtom, { feature, plan });
     store.set(tabFeatureAtom, routeFeature);
     // A refusal is about the screen it was raised on.

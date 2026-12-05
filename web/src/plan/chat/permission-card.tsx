@@ -112,7 +112,7 @@ function FileEditBody({ edit }: { edit: FileEdit }): JSX.Element {
   );
 }
 
-function PermissionBody({ item }: { item: Permission }): JSX.Element {
+export function PermissionBody({ item }: { item: Permission }): JSX.Element {
   const input = parsedInput(item.input);
   const fields = asFields(input);
   const edit = fileEdit(item.tool, fields);
@@ -141,7 +141,7 @@ function outcome(item: Permission): string {
   }
 }
 
-function TimeLeft({ expiresAt }: { expiresAt: string }): JSX.Element {
+export function TimeLeft({ expiresAt }: { expiresAt: string }): JSX.Element {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -259,6 +259,7 @@ function DenyNoteForm({ answer, busy }: { answer: Answer; busy: boolean }): JSX.
 
 type Controls = {
   item: Permission;
+  chat?: string;
   denyOpen: boolean;
   setDenyOpen: (open: boolean) => void;
   answer: Answer;
@@ -266,12 +267,22 @@ type Controls = {
   busy: boolean;
 };
 
-function DecisionControls({ item, denyOpen, setDenyOpen, answer, send, busy }: Controls) {
+export function DecisionControls({
+  item,
+  chat,
+  denyOpen,
+  setDenyOpen,
+  answer,
+  send,
+  busy,
+}: Controls) {
   if (denyOpen) return <DenyNoteForm answer={answer} busy={busy} />;
   return (
     <>
       <InitialButtons answer={answer} busy={busy} onDeny={() => setDenyOpen(true)} />
-      {item.fetch && <FetchChoices item={item} fetch={item.fetch} busy={busy} send={send} />}
+      {item.fetch && (
+        <FetchChoices item={item} chat={chat} fetch={item.fetch} busy={busy} send={send} />
+      )}
     </>
   );
 }

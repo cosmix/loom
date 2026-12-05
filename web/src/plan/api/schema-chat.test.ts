@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import commands from "@/plan/api/fixtures/chat-commands.json";
 import deltas from "@/plan/api/fixtures/chat-deltas.json";
@@ -10,7 +11,9 @@ import {
   chatCommandSchema,
   chatDeltaSchema,
   chatFrameSchema,
+  chatMessageSchema,
   chatSnapshotSchema,
+  chatWireCommandSchema,
   deliverySchema,
   denyReasonSchema,
   failureKindSchema,
@@ -25,6 +28,7 @@ import {
   toolStatusSchema,
   turnSchema,
 } from "./schema-chat";
+import { roomCommandSchema } from "./schema-rooms";
 
 describe("chat wire fixtures", () => {
   it("parses the complete snapshot without losing fields", () => {
@@ -41,6 +45,8 @@ describe("chat wire fixtures", () => {
 
   it.each(frames)("parses frame $frame without losing fields", (frame) => {
     expect(chatFrameSchema.parse(frame)).toEqual(frame);
+    const message = { type: "chat", ...frame };
+    expect(chatMessageSchema.parse(message)).toEqual(message);
   });
 
   it.each(deltas)("parses flattened delta frame $op", (delta) => {
@@ -240,4 +246,93 @@ describe("chat attachment wire boundaries", () => {
       expect(attachmentInputSchema.safeParse({ ...input, lines }).success).toBe(false);
     },
   );
+});
+
+describe("hosted chat wire", () => {
+  const roomCommandsPath = new URL("./fixtures/chat-room-commands.json", import.meta.url);
+  if (existsSync(roomCommandsPath)) {
+    const roomCommands: unknown[] = JSON.parse(readFileSync(roomCommandsPath, "utf8"));
+    it.each(roomCommands)("parses room command %j without losing fields", (command) => {
+      const wrapped = command && typeof command === "object" && "type" in command;
+      const wire = wrapped ? command : { type: "chat", ...(command as object) };
+      expect(chatWireCommandSchema.parse(wire)).toEqual(wire);
+    });
+  }
+
+  const post = {
+    command: "post",
+    client_id: "post-1",
+    chat: null,
+    feature: "demo",
+    plan: null,
+    offer: null,
+    text: "@Dana please take a look",
+    attachments: [],
+    to_claude: true,
+    mentions: ["dana"],
+  };
+
+  it.each([
+    { command: "open", chat: "room-1" },
+    { command: "close", chat: "room-1" },
+    { command: "typing", chat: "room-1" },
+    { command: "list", feature: "demo" },
+    { command: "reclaim", chat: "room-1", message: "msg-1" },
+    post,
+  ])("test_parse_hosted_command_$command", (command) => {
+    expect(roomCommandSchema.parse(command)).toEqual(command);
+    const wire = { type: "chat", ...command };
+    expect(chatWireCommandSchema.parse(wire)).toEqual(wire);
+  });
+
+  it("rejects a room target on Send", () => {
+    const send = commands.find((command) => command.command === "send");
+    expect(chatCommandSchema.safeParse({ ...send, chat: "room-1" }).success).toBe(false);
+  });
+
+  it("preserves document attachments on Post", () => {
+    const document = commands[0].attachments?.[0];
+    const withDocument = { ...post, attachments: [document] };
+    expect(roomCommandSchema.parse(withDocument)).toEqual(withDocument);
+  });
+
+  it("rejects uploads on Post", () => {
+    expect(
+      roomCommandSchema.safeParse({
+        ...post,
+        attachments: [{ kind: "file", id: "upload", name: "notes.txt" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("test_reject_extra_correlation_id_on_open", () => {
+    const open = { command: "open", chat: "room-1", client_id: "unexpected" };
+    expect(roomCommandSchema.safeParse(open).success).toBe(false);
+  });
+
+  it("test_allow_room_target_on_existing_commands", () => {
+    const targeted = commands.filter(({ command }) =>
+      ["withdraw", "permission", "allow_session_fetches", "interrupt", "end"].includes(command),
+    );
+    expect(targeted.length).toBeGreaterThan(0);
+    for (const command of targeted) {
+      const roomCommand = { ...command, chat: "room-1" };
+      expect(chatCommandSchema.parse(roomCommand)).toEqual(roomCommand);
+    }
+  });
+
+  it.each([
+    {
+      frame: "session",
+      session_id: snapshot.session.id,
+      delta: { op: "session", session: snapshot.session },
+    },
+    { frame: "session_snapshot", session_id: snapshot.session.id, snapshot },
+  ])("test_parse_scoped_$frame", (frame) => {
+    expect(chatFrameSchema.parse(frame)).toEqual(frame);
+    const message = { type: "chat", ...frame };
+    expect(chatMessageSchema.parse(message)).toEqual(message);
+    const { session_id: _sessionId, ...missing } = frame;
+    expect(chatFrameSchema.safeParse(missing).success).toBe(false);
+  });
 });

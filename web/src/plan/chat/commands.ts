@@ -155,9 +155,8 @@ function dispatch(store: Store, request: Request): Promise<CommandResult> {
   // kickoff aside.
   if (
     request.type === "chat" &&
-    (request.command === "interrupt" ||
-      request.command === "end" ||
-      request.command === "set_aside_kickoff")
+    (request.command === "set_aside_kickoff" ||
+      ((request.command === "interrupt" || request.command === "end") && request.chat == null))
   ) {
     markInterruptPending(store, entry.clientId);
   }

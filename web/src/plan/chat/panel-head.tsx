@@ -4,9 +4,13 @@ import { X } from "lucide-react";
 import type { SessionView } from "@/plan/api/schema-chat";
 import { BackgroundLine, useBackgroundDisclosure } from "./background-line";
 import { BackgroundList } from "./background-list";
+import { ChatList } from "./chat-list";
 import { CollapseChatButton } from "./panel-collapse";
 import { StopRunButton } from "./pressure/stop-run";
 import { usePressureRun } from "./pressure/use-pressure";
+import { EndRoomButton, RoomHead } from "./room-head";
+import { roomSnapshotAtom } from "./room-model";
+import { roomFeatureAtom } from "./room-panel-state";
 import { canStartChatHereAtom, panelSessionAtom, sessionHomeAtom } from "./session-home";
 import { chatSheetOpenAtom } from "./sheet-state";
 import { hasStateWords, StateLine } from "./state-line";
@@ -46,9 +50,45 @@ function usePlace(session: SessionView | null): string {
  * the side while the run is live. Both bodies of panel.tsx render this head.
  */
 export function PanelHead({ sheet }: { sheet: boolean }) {
-  const session = useAtomValue(panelSessionAtom);
+  const feature = useAtomValue(roomFeatureAtom);
+  const room = useAtomValue(roomSnapshotAtom);
+  const chat = feature !== null && room?.chat.feature === feature ? room.chat : null;
+  return (
+    <>
+      {feature !== null && <ChatList feature={feature} />}
+      {chat ? (
+        <header className="chat-head">
+          <RoomHead chat={chat} />
+          <div className="chat-head-side">
+            <EndRoomButton chat={chat} />
+            <CloseControl sheet={sheet} />
+          </div>
+        </header>
+      ) : (
+        <SessionHead sheet={sheet} featureRoom={feature !== null} />
+      )}
+    </>
+  );
+}
+
+function CloseControl({ sheet }: { sheet: boolean }) {
   const setOpen = useSetAtom(chatSheetOpenAtom);
-  const canStart = useAtomValue(canStartChatHereAtom);
+  if (!sheet) return <CollapseChatButton />;
+  return (
+    <button
+      type="button"
+      className="chat-head-button"
+      aria-label="Close chat"
+      onClick={() => setOpen(false)}
+    >
+      <X size={15} aria-hidden="true" />
+    </button>
+  );
+}
+
+function SessionHead({ sheet, featureRoom }: { sheet: boolean; featureRoom: boolean }) {
+  const session = useAtomValue(panelSessionAtom);
+  const canStart = useAtomValue(canStartChatHereAtom) && !featureRoom;
   const title = headTitle(session, useSessionBrief(session?.id ?? null), canStart);
   const place = usePlace(session);
   const background = useBackgroundDisclosure(session);
@@ -83,18 +123,8 @@ export function PanelHead({ sheet }: { sheet: boolean }) {
       </div>
       <div className="chat-head-side">
         {pressure && <StopRunButton key={pressure.started_ms} run={pressure} />}
-        <NewChatButton variant="head" />
-        {!sheet && <CollapseChatButton />}
-        {sheet && (
-          <button
-            type="button"
-            className="chat-head-button"
-            aria-label="Close chat"
-            onClick={() => setOpen(false)}
-          >
-            <X size={15} aria-hidden="true" />
-          </button>
-        )}
+        {!featureRoom && <NewChatButton variant="head" />}
+        <CloseControl sheet={sheet} />
       </div>
     </header>
   );

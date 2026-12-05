@@ -112,7 +112,12 @@ it.each(["editor", "owner"] as const)(
     await act(async () => {
       fireEvent.click(chat.getByRole("button", { name: "Send" }));
       expect(h.send).toHaveBeenCalledWith(
-        expect.objectContaining({ command: "start", feature: "demo", text: "Review this feature" }),
+        expect.objectContaining({
+          command: "post",
+          chat: null,
+          feature: "demo",
+          text: "Review this feature",
+        }),
       );
       h.result();
     });

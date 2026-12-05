@@ -68,10 +68,13 @@ export const startOwnerAtom = atom<StartOwner>((get) => {
 
 /** Without creation access, a new chat needs a target the person can edit. */
 export const canStartChatHereAtom = atom((get) => {
-  if (get(serverInfoAtom)?.hosted?.may_create !== false) return true;
+  const hosted = get(serverInfoAtom)?.hosted;
+  if (!hosted) return true;
   const { feature, plan } = get(startOwnerAtom);
-  if (feature === undefined && plan === undefined) return false;
-  return canEditRole(get(roleForFeatureAtom)(feature ?? null));
+  if (get(screenAtom)?.feature != null) {
+    return feature !== undefined && canEditRole(get(roleForFeatureAtom)(feature));
+  }
+  return hosted.may_create || (plan !== undefined && canEditRole(get(roleForFeatureAtom)(null)));
 });
 
 /** Where a session belongs: the place its notice links to and its title in the window title. */

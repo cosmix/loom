@@ -45,13 +45,20 @@ function changeLabel(file: File, texts?: DiffTexts): string {
   return `+${added} −${removed}`;
 }
 
-type RowProps = { file: File; row?: TurnRow; rows: TurnRow[]; turn: Turn; sessionId: string };
+type RowProps = {
+  file: File;
+  row?: TurnRow;
+  rows: TurnRow[];
+  turn: Turn;
+  sessionId?: string;
+  turnKey: string | null;
+};
 
-function RowActions({ file, row, rows, turn, sessionId }: RowProps) {
-  if (turn.open)
+function RowActions({ file, row, rows, turn, sessionId, turnKey }: RowProps) {
+  if (turn.open || turnKey === null)
     return (
       <DisabledReason
-        reason="Available when the turn ends"
+        reason={turn.open ? "Available when the turn ends" : "Turn history is unavailable"}
         onClick={() => {}}
         size="sm"
         look="quiet"
@@ -66,11 +73,11 @@ function RowActions({ file, row, rows, turn, sessionId }: RowProps) {
         className="plan-button chat-footer-action"
         data-look="quiet"
         data-size="sm"
-        to={openDiff("turn", docRel(file.path), `${sessionId}/${turn.id}`)}
+        to={openDiff("turn", docRel(file.path), turnKey)}
       >
         Diff
       </Link>
-      {file.before_hash !== null && row?.texts?.after !== null && (
+      {sessionId !== undefined && file.before_hash !== null && row?.texts?.after !== null && (
         <RestoreButton sessionId={sessionId} turn={turn} path={file.path} texts={rows} />
       )}
     </>
@@ -123,10 +130,12 @@ function shownSlugs(path: string, implemented: ImplementedBy): ReadonlySet<strin
 function ChangedFiles({
   turn,
   sessionId,
+  turnKey,
   rows,
 }: {
   turn: Turn;
-  sessionId: string;
+  sessionId?: string;
+  turnKey: string | null;
   rows: TurnRow[];
 }) {
   const byPath = useMemo(() => new Map(rows.map((row) => [row.path, row])), [rows]);
@@ -150,6 +159,7 @@ function ChangedFiles({
               rows={rows}
               turn={turn}
               sessionId={sessionId}
+              turnKey={turnKey}
             />
             {sectionFile.test(file.path) && (
               <ImplementingPlans path={file.path} loaded={implemented} />
@@ -177,8 +187,14 @@ function modifiedPaths(turn: Turn, rows: TurnRow[]): string[] {
     .map((file) => file.path);
 }
 
-function TurnFooterView({ turn, sessionId }: { turn: Turn; sessionId: string }): JSX.Element {
-  const rows = useTurnTexts(turn, sessionId);
+type FooterProps = { turn: Turn } & (
+  | { sessionId: string; turnKey?: never }
+  | { sessionId?: never; turnKey: string | null }
+);
+
+function TurnFooterView({ turn, sessionId, turnKey }: FooterProps): JSX.Element {
+  const key = sessionId === undefined ? (turnKey ?? null) : [sessionId, turn.id].join("/");
+  const rows = useTurnTexts(turn, key);
   const modified = useMemo(() => modifiedPaths(turn, rows), [turn, rows]);
   const number = turn.id.replace(/^t/, "");
   return (
@@ -188,8 +204,8 @@ function TurnFooterView({ turn, sessionId }: { turn: Turn; sessionId: string }):
       className="chat-turn-footer"
       style={displayStyle}
     >
-      <ChangedFiles turn={turn} sessionId={sessionId} rows={rows} />
-      {modified.length >= 2 && (
+      <ChangedFiles turn={turn} sessionId={sessionId} turnKey={key} rows={rows} />
+      {sessionId !== undefined && modified.length >= 2 && (
         <RestoreAll sessionId={sessionId} turn={turn} paths={modified} texts={rows} />
       )}
       <RebuiltSummaries turn={turn} />

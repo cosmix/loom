@@ -14,19 +14,19 @@ export type TurnRow = { path: string; texts?: DiffTexts; error?: string };
  * result to Restore so each document is requested a single time per turn. Empty while the turn
  * is open or the fetch is in flight.
  */
-export function useTurnTexts(turn: Turn, sessionId: string): TurnRow[] {
+export function useTurnTexts(turn: Turn, turnKey: string | null): TurnRow[] {
   const [rows, setRows] = useState<TurnRow[]>([]);
   const epoch = useAtomValue(connectionEpochAtom);
   const paths = JSON.stringify(turn.changed_files.map((file) => file.path));
   useEffect(() => {
     let active = true;
     setRows([]);
-    if (!turn.open)
+    if (!turn.open && turnKey !== null)
       void Promise.all(
         (JSON.parse(paths) as string[])
           .filter((path) => path.startsWith("doc/"))
           .map(async (path): Promise<TurnRow> => {
-            const result = await fetchTurnDiff(`${sessionId}/${turn.id}`, path);
+            const result = await fetchTurnDiff(turnKey, path);
             return result.ok ? { path, texts: result.value } : { path, error: result.message };
           }),
       ).then((value) => {
@@ -35,6 +35,6 @@ export function useTurnTexts(turn: Turn, sessionId: string): TurnRow[] {
     return () => {
       active = false;
     };
-  }, [paths, sessionId, turn.id, turn.open, epoch]);
+  }, [paths, turnKey, turn.open, epoch]);
   return rows;
 }

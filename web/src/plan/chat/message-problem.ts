@@ -107,8 +107,9 @@ export function messageProblem(
   text: string,
   attachments: Attachment[],
   commands: CommandsView,
+  checkSlash = true,
 ): string | null {
-  const slash = slashText(text)?.replace(TRAIL, "");
+  const slash = checkSlash ? slashText(text)?.replace(TRAIL, "") : undefined;
   if (slash !== undefined) {
     const problem = slashProblem(slash, attachments.length, commands);
     if (problem !== null) return problem;

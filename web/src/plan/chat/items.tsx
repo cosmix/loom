@@ -198,17 +198,21 @@ export function CommandChip({ command }: { command: CommandRef }): JSX.Element {
   );
 }
 
+export function MessagePassages({ attachments }: { attachments: Attachment[] }) {
+  return attachments.filter(isPassage).map((attachment, index) => (
+    <blockquote key={index} className="chat-user-quote">
+      <Untrusted text={attachment.quote} />
+    </blockquote>
+  ));
+}
+
 /** The user's words: a bubble on the right, a quoted passage above the words inside it. */
 function UserItem({ item, turn }: { item: ItemOf<"user">; turn: Turn }): JSX.Element {
   if (item.origin === "offer") return <OpeningItem item={item} turn={turn} />;
   return (
     <div className="chat-user group/message">
       <div className="chat-user-body">
-        {item.attachments.filter(isPassage).map((attachment, index) => (
-          <blockquote key={index} className="chat-user-quote">
-            <Untrusted text={attachment.quote} />
-          </blockquote>
-        ))}
+        <MessagePassages attachments={item.attachments} />
         {item.command !== null ? (
           <CommandChip command={item.command} />
         ) : (

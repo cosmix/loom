@@ -11,6 +11,7 @@ import type {
   Turn,
 } from "@/plan/api/schema-chat";
 import { connectionPhaseAtom, planSocketAtom } from "@/plan/state/atoms";
+import type { Store } from "@/state/store";
 import {
   isQueued,
   messageIdentity,
@@ -18,10 +19,20 @@ import {
   sameMessage,
   type MessageContent,
 } from "./model-identity";
-import type { Store } from "@/state/store";
-
-const emptySnapshot = (): ChatSnapshot => ({ session: null, turns: [], queue: [], previous: null });
-export const snapshotAtom = atom<ChatSnapshot>(emptySnapshot());
+import {
+  applyRoomFrame,
+  applySessionFrame,
+  emptySnapshot,
+  hostedChatSnapshotAtom,
+  installRoomPresence,
+} from "./room-model";
+import { receiveRoomPostFailure } from "./room-posts";
+const soloSnapshotAtom = atom<ChatSnapshot>(emptySnapshot());
+export const snapshotAtom = atom(
+  (get) => get(hostedChatSnapshotAtom) ?? get(soloSnapshotAtom),
+  (_get, set, update: ChatSnapshot | ((state: ChatSnapshot) => ChatSnapshot)) =>
+    set(soloSnapshotAtom, update),
+);
 export const sessionAtom = atom((get) => get(snapshotAtom).session);
 export const turnsAtom = atom((get) => get(snapshotAtom).turns);
 export const queueAtom = atom((get) => get(snapshotAtom).queue);
@@ -187,6 +198,7 @@ export function rejectAllPending(store: Store, reason: string | Error, unconfirm
 }
 
 export function resolvePending(store: Store, result: CommandResult): void {
+  receiveRoomPostFailure(store, result);
   if (result.client_id === null) return;
   if (!result.ok) {
     rejectPending(store, result.client_id, result.error ?? "Command refused");
@@ -195,7 +207,6 @@ export function resolvePending(store: Store, result: CommandResult): void {
   const commands = commandsFor(store);
   const pending = commands.get(result.client_id);
   commands.delete(result.client_id);
-  // dispatch.rs sends result before queue_returned. Keep the interrupt intent until refill.
   pending?.resolve(result);
 }
 
@@ -320,18 +331,22 @@ export function applyChatFrame(store: Store, frame: ChatFrame): void {
   switch (frame.frame) {
     case "snapshot": {
       const { session, turns, queue, previous } = frame;
-      const snapshot = { session, turns, queue, previous };
-      store.set(snapshotAtom, snapshot);
-      confirmSends(store);
-      break;
+      store.set(snapshotAtom, { session, turns, queue, previous });
+      return confirmSends(store);
     }
     case "delta":
       store.set(snapshotAtom, (state) => applyDelta(state, frame));
-      confirmSends(store);
-      break;
+      return confirmSends(store);
+    case "room": {
+      const { frame: _frame, ...room } = frame;
+      return applyRoomFrame(store, room, applyDelta);
+    }
+    case "session":
+    case "session_snapshot":
+      applySessionFrame(store, frame, applyDelta);
+      return confirmSends(store);
     case "result":
-      resolvePending(store, frame);
-      break;
+      return resolvePending(store, frame);
     case "queue_returned": {
       // A caused frame (pressure, recovery) answers no interrupt of this tab: it needs no intent.
       const interrupts = pendingInterrupts.get(store);
@@ -356,10 +371,7 @@ export function installChatSubscription(store: Store): () => void {
     const unsubscribe = socket.subscribe("chat", ({ type: _type, ...frame }) => {
       applyChatFrame(store, frame);
     });
-    const stopResync = socket.onResync(() => {
-      // Plan 7 on_open supplies the authoritative snapshot. Keep the visible transcript meanwhile.
-      pendingInterrupts.delete(store);
-    });
+    const stopResync = socket.onResync(() => pendingInterrupts.delete(store));
     detach = () => {
       unsubscribe();
       stopResync();
@@ -367,6 +379,7 @@ export function installChatSubscription(store: Store): () => void {
   };
   attach();
   const stopSocket = store.sub(planSocketAtom, attach);
+  const stopRoom = installRoomPresence(store);
   const stopConnection = store.sub(connectionPhaseAtom, () => {
     const phase = store.get(connectionPhaseAtom);
     if (phase === "reconnecting" || phase === "unauthorized") {
@@ -374,6 +387,7 @@ export function installChatSubscription(store: Store): () => void {
     }
   });
   return () => {
+    stopRoom();
     detach();
     stopSocket();
     stopConnection();

@@ -23,6 +23,12 @@ import { PanelHead } from "./panel-head";
 import { panelWidthAtom } from "./prefs";
 import { PressureFeed } from "./pressure/pressure-feed";
 import { usePressureRun } from "./pressure/use-pressure";
+import { RoomComposer } from "./room-composer";
+import { RoomControls } from "./room-controls";
+import { roomSnapshotAtom, selectRoomAtom } from "./room-model";
+import { chooseRoomOffer, RoomOfferHost, RoomOfferStatus } from "./room-offer";
+import { roomFeatureAtom, useRoomPanel } from "./room-panel-state";
+import { RoomTranscript } from "./room-transcript";
 import { ScreenSync } from "./screen-sync";
 import { canStartChatHereAtom, elsewhereSessionAtom, sessionHereAtom } from "./session-home";
 import { CHAT_PANEL_ID, chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
@@ -65,9 +71,10 @@ export function ChatRegistrations({
   useComposerShortcut(panel);
   useEffect(() => {
     const starter = createOfferStarter(store);
-    const unregisterOffers = registerAuthoringOffers(({ offer, feature, text }) =>
-      starter.start(offer, feature, text),
-    );
+    const unregisterOffers = registerAuthoringOffers((start) => {
+      if (!chooseRoomOffer(store, start))
+        return starter.start(start.offer, start.feature, start.text);
+    });
     const unregisterSelection = registerSendToAuthor();
     return () => {
       unregisterSelection();
@@ -80,6 +87,7 @@ export function ChatRegistrations({
       <ScreenSync />
       <ChatAnnouncer inSheet={!desktop && sheetOpen} />
       <BriefDialogHost />
+      <RoomOfferHost />
       {connect && <ChatConnection />}
     </>
   );
@@ -248,8 +256,41 @@ function SessionBody({ sheet }: { sheet: boolean }) {
   );
 }
 
+function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean }) {
+  const canStart = useAtomValue(canStartChatHereAtom);
+  const room = useAtomValue(roomSnapshotAtom);
+  const selected = useAtomValue(selectRoomAtom);
+  const dim = useConnectionDim();
+  const open = room?.chat.feature === feature ? room : null;
+  return (
+    <>
+      <div className="chat-panel-top">
+        <PanelHead sheet={sheet} />
+        <OfferError />
+        <RoomOfferStatus feature={feature} />
+        <ConnectionBanner />
+      </div>
+      {dim && <p className="chat-last-update">{dim}</p>}
+      {open && <RoomTranscript key={`transcript:${open.chat.id}`} room={open} />}
+      {!open && selected && <p role="status">Opening chat…</p>}
+      {(open || (selected === null && canStart)) && (
+        <div className="chat-composer font-sans" key={`composer:${open?.chat.id ?? feature}`}>
+          {open && <RoomControls room={open} />}
+          <RoomComposer chat={open?.chat ?? null} feature={feature} />
+        </div>
+      )}
+    </>
+  );
+}
+
 function PanelBody({ sheet }: { sheet: boolean }) {
   const here = useAtomValue(sessionHereAtom);
+  const feature = useAtomValue(roomFeatureAtom);
+  const selection = useAtomValue(selectRoomAtom);
+  const shown = useAtomValue(shownSessionAtom);
+  if (feature !== null && (selection !== null || !here || shown === null)) {
+    return <HostedRoomBody sheet={sheet} feature={feature} />;
+  }
   return here ? <SessionBody sheet={sheet} /> : <ElsewhereBody sheet={sheet} />;
 }
 
@@ -319,6 +360,7 @@ export function ChatPanel() {
   useChatSocket(store);
   useAttention();
   const desktop = useMediaQuery(DESKTOP);
+  useRoomPanel(desktop);
   return (
     <>
       <ScreenSync />
