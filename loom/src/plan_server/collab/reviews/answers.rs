@@ -53,7 +53,8 @@ pub fn answer(
         note: input.note.map(str::to_owned),
         thread: None,
         version,
-        answered_at: Utc::now().to_rfc3339(),
+        // insert stamps it under the records lock.
+        answered_at: String::new(),
         versions_json,
         client_id: Some(input.client_id.to_owned()),
     };
@@ -162,6 +163,8 @@ fn insert(
     if already_answered(tx, doc, &row.reviewer, input.client_id)? {
         return Ok(None);
     }
+    // Stamped under the records lock, so stamp order equals commit order for inbox read marks.
+    row.answered_at = Utc::now().to_rfc3339();
     let requests = records::requests_of(tx, &row.feature, &row.doc_key)?;
     row.request = requests
         .into_iter()
@@ -292,5 +295,28 @@ mod tests {
         let latest = VersionId("latest".into());
         assert!(ensure_current("earlier", Some(&latest)).is_err());
         assert!(ensure_current("latest", Some(&latest)).is_ok());
+    }
+
+    /// Stamped under the records lock, so an inbox read mark cannot cover a later commit.
+    #[test]
+    fn test_answer_and_change_request_are_stamped_at_commit() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let store = Records::open(dir.path(), &schema::all_parts())?;
+        let doc = document();
+        let input = changes(Some("Please explain the roll-out."));
+        let stale = AnswerRow {
+            answered_at: "2000-01-01T00:00:00Z".into(),
+            ..row(&doc)
+        };
+        let before_commit = Utc::now();
+        let stored = store
+            .write(|tx| insert(tx, &doc, stale, &input))?
+            .context("answer")?;
+        assert!(chrono::DateTime::parse_from_rfc3339(&stored.answered_at)? >= before_commit);
+        let comments = store.read(|conn| {
+            comments::records::comments_of(conn, stored.thread.as_deref().unwrap_or_default())
+        })?;
+        assert_eq!(comments[0].created_at, stored.answered_at);
+        Ok(())
     }
 }

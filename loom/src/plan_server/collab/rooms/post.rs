@@ -1,30 +1,27 @@
 //! Validate an addressed message before committing it and acknowledge only committed rows.
 
 use std::collections::HashSet;
-use std::sync::PoisonError;
 
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use super::address::{classify, Addressing};
-use super::compose::{self, Delivery, RoomLine};
-use super::opening::OpeningBudget;
+use super::compose::RoomLine;
 use super::records::{self, ChatRecord, ChatState, MessageState, NewChat, NewMessage};
-use super::{room, views};
+use super::{room, thread_lines, views};
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::hosted::access::Action;
+use crate::plan_server::hosted::access::{Action, FeatureRole};
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::records::{people, Records};
-use crate::plan_server::wire::chat::{MessageView, RoomFrame};
+use crate::plan_server::wire::chat::{MessageView, RoomFrame, ThreadRef};
 use crate::plan_server::wire::hosted::PersonView;
 use crate::plan_session::attachments::{
     format_message, resolve, Attachment, DocumentAttachmentInput, MAX_ATTACHMENTS,
 };
-use crate::plan_session::commands::CommandTable;
-use crate::plan_session::input::{
-    check_alone, check_delivered, check_send, sanitize, InputRefusal,
-};
+use crate::plan_session::input::{check_delivered, sanitize, InputRefusal};
+
+mod budget;
 
 pub(super) struct Post {
     pub chat: Option<String>,
@@ -34,6 +31,7 @@ pub(super) struct Post {
     pub client_id: String,
     pub text: String,
     pub attachments: Vec<DocumentAttachmentInput>,
+    pub threads: Vec<ThreadRef>,
     pub to_claude: bool,
     pub mentions: Vec<PersonId>,
 }
@@ -82,63 +80,44 @@ fn mentioned(store: &Records, text: &str, picked: &[PersonId]) -> Result<Vec<Per
 }
 
 impl Post {
-    fn attachments(&mut self, ctx: &PlanContext) -> Result<Vec<Attachment>> {
+    fn attachments(
+        &mut self,
+        ctx: &PlanContext,
+        store: &Records,
+        person: &Person,
+        role: FeatureRole,
+    ) -> Result<Vec<Attachment>> {
         ensure!(
             self.attachments.len() <= MAX_ATTACHMENTS,
             InputRefusal::TooManyAttachments
         );
         let project = ctx.project();
-        self.attachments
+        let mut attachments = self
+            .attachments
             .drain(..)
-            .map(|input| Ok(resolve(&project, input)?))
-            .collect()
-    }
-
-    fn check_budget(
-        &self,
-        ctx: &PlanContext,
-        chat: Option<&ChatRecord>,
-        line: &RoomLine,
-        attachments: &[Attachment],
-    ) -> Result<()> {
-        let opening = match chat {
-            Some(chat) => OpeningBudget::for_chat(ctx, chat)?,
-            None => OpeningBudget::new(
-                ctx,
-                &self.feature,
-                self.offer.as_deref(),
-                ChatState::Starting,
-            )?,
-        };
-        let block = format_message("", attachments);
-        let block = block.strip_prefix("\n\n").unwrap_or(&block);
-        match opening.delivery(&[], line, block) {
-            Delivery::Slash(command) => {
-                check_alone(&command, attachments.len())?;
-                let table = ctx
-                    .services()
-                    .bridge()
-                    .and_then(|b| b.command_cell(chat?.session.as_deref()?));
-                if let Some(table) = table {
-                    check_send(
-                        &command,
-                        &table.read().unwrap_or_else(PoisonError::into_inner),
-                    )?;
+            .map(|input| resolve(&project, input))
+            .collect::<Result<Vec<_>, _>>()?;
+        if !self.threads.is_empty() {
+            store.read(|db| {
+                if role == FeatureRole::Owner {
+                    thread_lines::append_authorized(
+                        db,
+                        &self.feature,
+                        &mut attachments,
+                        &self.threads,
+                    )
                 } else {
-                    check_send(&command, &CommandTable::loading())?;
+                    thread_lines::append(
+                        db,
+                        &self.feature,
+                        &person.id,
+                        &mut attachments,
+                        &self.threads,
+                    )
                 }
-            }
-            Delivery::TooLong => {
-                if !attachments.is_empty() {
-                    if let Delivery::Slash(command) = compose::delivery(&[], line, "") {
-                        check_alone(&command, attachments.len())?;
-                    }
-                }
-                bail!("This message is too long for Claude.");
-            }
-            Delivery::Block(_) => {}
+            })?;
         }
-        Ok(())
+        Ok(attachments)
     }
 
     fn prepare(
@@ -146,15 +125,14 @@ impl Post {
         ctx: &PlanContext,
         store: &Records,
         person: &Person,
-        addressing: Addressing,
+        grant: &Authorized,
         chat: Option<&ChatRecord>,
-        now: &str,
     ) -> Result<NewMessage> {
-        let attachments = self.attachments(ctx)?;
+        let attachments = self.attachments(ctx, store, person, grant.role)?;
         let text = sanitize(&self.text);
-        let (to_claude, note) = match addressing {
+        let (to_claude, note) = match &grant.addressing {
             Addressing::ToClaude => (true, None),
-            Addressing::ToPeople { note } => (false, note),
+            Addressing::ToPeople { note } => (false, note.clone()),
         };
         let offer_only = self.chat.is_none() && self.offer.is_some() && text.is_empty();
         if text.trim().is_empty() && attachments.is_empty() && !offer_only {
@@ -187,7 +165,8 @@ impl Post {
             } else {
                 MessageState::Posted
             },
-            at: now.into(),
+            // store_post stamps it under the records lock.
+            at: String::new(),
         })
     }
 }
@@ -229,6 +208,9 @@ fn store_post(
     ensure!(chat.state != ChatState::WrappingUp, "This chat is ending");
     ensure!(chat.state != ChatState::Ended, "This chat has ended");
     message.feature = chat.feature;
+    // Stamped under the records lock, so stamp order equals commit order and an inbox read
+    // mark taken while this post was validated cannot cover it.
+    message.at = chrono::Utc::now().to_rfc3339();
     let row = records::insert_message(tx, &message)?;
     Ok(Stored::New(Box::new(views::message(row, author)?)))
 }
@@ -251,16 +233,22 @@ pub(super) fn acknowledge(
     );
 }
 
-fn authorize(
-    ctx: &PlanContext,
-    person: &Person,
-    post: &Post,
-    now: &str,
-) -> Result<(Addressing, Option<NewChat>)> {
+/// What the sender may do with this post, decided before it is validated and stored.
+struct Authorized {
+    addressing: Addressing,
+    role: FeatureRole,
+    start: Option<NewChat>,
+}
+
+fn authorize(ctx: &PlanContext, person: &Person, post: &Post, now: &str) -> Result<Authorized> {
     let role = ctx
         .access()
         .role_of(person, &post.feature)
         .context("No feature here.")?;
+    ensure!(
+        post.threads.is_empty() || role >= FeatureRole::Editor,
+        thread_lines::PostRefusal::RoleTooLow
+    );
     let addressing = classify(&post.text, post.to_claude || post.chat.is_none(), role);
     let start = if post.chat.is_none() {
         room::require(ctx, person, &post.feature, Action::StartChat)?;
@@ -273,7 +261,11 @@ fn authorize(
         room::require(ctx, person, &post.feature, Action::AddressClaude)?;
         ctx.refuse_claude().map_err(anyhow::Error::msg)?;
     }
-    Ok((addressing, start))
+    Ok(Authorized {
+        addressing,
+        role,
+        start,
+    })
 }
 
 pub(super) fn post(
@@ -299,10 +291,11 @@ pub(super) fn post(
         return Ok(None);
     }
     let now = chrono::Utc::now().to_rfc3339();
-    let (addressing, start) = authorize(ctx, person, &post, &now)?;
-    let message = post.prepare(ctx, &store, person, addressing, existing.as_ref(), &now)?;
+    let grant = authorize(ctx, person, &post, &now)?;
+    let message = post.prepare(ctx, &store, person, &grant, existing.as_ref())?;
     ctx.refuse_if_stopping().map_err(anyhow::Error::msg)?;
-    let stored = store.write(|tx| store_post(tx, &post, start.as_ref(), message, person.into()))?;
+    let start = grant.start.as_ref();
+    let stored = store.write(|tx| store_post(tx, &post, start, message, person.into()))?;
     match stored {
         Stored::New(message) => Ok(room::publish(ctx, conn, post, *message, person)),
         Stored::Repeat(chat, id) => {
@@ -313,69 +306,4 @@ pub(super) fn post(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn opening(post: &Post, person: &PersonView) -> (NewChat, NewMessage) {
-        let start = NewChat {
-            id: "chat".into(),
-            feature: post.feature.clone(),
-            plan: None,
-            name: "Chat".into(),
-            offer: None,
-            started_by: PersonId(person.id.clone()),
-            started_at: "now".into(),
-            start_client_id: Some(post.client_id.clone()),
-        };
-        let message = NewMessage {
-            chat: String::new(),
-            feature: post.feature.clone(),
-            author: start.started_by.clone(),
-            client_id: post.client_id.clone(),
-            text: post.text.clone(),
-            attachments_json: "[]".into(),
-            to_claude: true,
-            mentions_json: "[]".into(),
-            note: None,
-            state: MessageState::Queued,
-            at: "now".into(),
-        };
-        (start, message)
-    }
-
-    #[test]
-    fn test_repeated_start_acknowledges_original_after_chat_ends() -> Result<()> {
-        let dir = tempfile::TempDir::new()?;
-        let store = Records::open(dir.path(), &[records::SCHEMA])?;
-        let post = Post {
-            chat: None,
-            feature: "alpha".into(),
-            plan: None,
-            offer: None,
-            client_id: "one".into(),
-            text: "hello".into(),
-            attachments: vec![],
-            to_claude: true,
-            mentions: vec![],
-        };
-        let person = PersonView {
-            id: "ada".into(),
-            display_name: "Ada".into(),
-            email: None,
-            avatar: None,
-        };
-        let (start, message) = opening(&post, &person);
-        let send = || {
-            store.write(|tx| store_post(tx, &post, Some(&start), message.clone(), person.clone()))
-        };
-        let Stored::New(first) = send()? else {
-            bail!("first post already existed")
-        };
-        store.write(|tx| records::end_chat(tx, &first.chat, None, "later", "holder"))?;
-        let Stored::Repeat(chat, id) = send()? else {
-            bail!("replayed a committed post")
-        };
-        assert_eq!((chat, id), (first.chat, first.id));
-        Ok(())
-    }
-}
+mod tests;

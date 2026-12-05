@@ -174,9 +174,10 @@ pub(super) fn start(req: &ApiRequest<'_>, s: &Session<'_>) -> Answer {
         summary_id: input.summary_id,
         summary_quote: input.summary_quote,
     };
-    let now = Utc::now().to_rfc3339();
     let thread =
         s.db.write(|tx| {
+            // Stamped under the records lock, so stamp order equals commit order for inbox marks.
+            let now = Utc::now().to_rfc3339();
             let (thread, comment) = threads::start(tx, new, &s.person.id, role, &input.body, &now)?;
             if let Some(suggestion) = input.suggestion {
                 let passage = passages.first().context("Missing suggestion passage.")?;
@@ -209,8 +210,9 @@ pub(super) fn reply(req: &ApiRequest<'_>, s: &Session<'_>) -> Answer {
     } else {
         None
     };
-    let now = Utc::now().to_rfc3339();
     s.db.write(|tx| {
+        // Stamped under the records lock, so stamp order equals commit order for inbox marks.
+        let now = Utc::now().to_rfc3339();
         let (_, comment) =
             threads::reply_with_id(tx, &row.id, &s.person.id, role, &input.body, &now)?;
         if let Some((against, suggestion)) = suggestion {

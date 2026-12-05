@@ -64,6 +64,7 @@ impl Worker {
         let (head, returned) = self.store.write(|tx| reserve(tx, id, &opening))?;
         if !returned.is_empty() {
             super::queue::returned(ctx, id, returned);
+            let _ = room::changed(ctx, id);
         }
         let Some(mut head) = head else {
             return Ok(());
@@ -308,23 +309,8 @@ impl Worker {
         let at = now();
         let snapshot = self.bridge.chat_snapshot_of(session);
         let (finished, prompts, returned) = self.store.write(|tx| -> Result<_> {
-            let mut finished = Vec::new();
-            let mut closed = Vec::new();
-            for turn in turns(tx, chat)?
-                .into_iter()
-                .filter(|t| t.outcome == TurnOutcome::Running)
-            {
-                let outcome = finish_session_turn(
-                    tx,
-                    &turn,
-                    session,
-                    snapshot.as_ref(),
-                    drain,
-                    &at,
-                    &mut closed,
-                )?;
-                finished.push((turn, outcome));
-            }
+            let (finished, closed) =
+                finish_session_turns(tx, chat, session, snapshot.as_ref(), drain, &at)?;
             let returned = if drain {
                 Vec::new()
             } else {
@@ -344,9 +330,33 @@ impl Worker {
         }
         if !returned.is_empty() {
             super::queue::returned(ctx, chat, returned);
+            let _ = room::changed(ctx, chat);
         }
         Ok(())
     }
+}
+
+type FinishedTurns = (Vec<(TurnRow, TurnOutcome)>, Vec<PromptRow>);
+
+/// Ends every running turn of the chat; the prompts these turns closed come back for presence.
+fn finish_session_turns(
+    tx: &Transaction<'_>,
+    chat: &str,
+    session: &str,
+    snapshot: Option<&ChatSnapshot>,
+    drain: bool,
+    at: &str,
+) -> Result<FinishedTurns> {
+    let mut finished = Vec::new();
+    let mut closed = Vec::new();
+    for turn in turns(tx, chat)? {
+        if turn.outcome == TurnOutcome::Running {
+            let outcome =
+                finish_session_turn(tx, &turn, session, snapshot, drain, at, &mut closed)?;
+            finished.push((turn, outcome));
+        }
+    }
+    Ok((finished, closed))
 }
 
 fn finish_session_turn(

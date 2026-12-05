@@ -398,6 +398,7 @@ fn test_solo_post_is_refused_with_its_client_id() {
         client_id: "c1".into(),
         text: "hello".into(),
         attachments: Vec::new(),
+        threads: Vec::new(),
         to_claude: false,
         mentions: Vec::new(),
     };

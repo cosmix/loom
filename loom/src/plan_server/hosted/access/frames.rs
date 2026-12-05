@@ -55,6 +55,7 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
         | RunOutput(_)
         | RunStrip(_) => FrameScope::All,
         Live(_) | LiveWriting(_) => FrameScope::Direct,
+        Inbox(_) => FrameScope::Direct,
         LivePresence(
             LivePresenceMessage::PresenceList { feature, .. }
             | LivePresenceMessage::Anchors { feature, .. }

@@ -41,6 +41,7 @@ pub struct Hello {
 pub enum PlanMessage {
     Comments(super::comments::CommentsMessage),
     Reviews(super::reviews::ReviewsMessage),
+    Inbox(super::inbox::InboxMessage),
     Live(super::live::LiveMessage),
     LiveWriting(super::live_writing::WritingMessage),
     LivePresence(super::live_presence::LivePresenceMessage),

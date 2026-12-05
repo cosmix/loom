@@ -82,6 +82,7 @@ impl Worker {
                 return Ok(());
             };
             queue::returned(ctx, chat, vec![text]);
+            let _ = room::changed(ctx, chat);
         } else {
             let changed = self.store.write(|tx| {
                 tx.execute(

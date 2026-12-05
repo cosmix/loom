@@ -71,6 +71,14 @@ pub struct Visible {
 }
 
 impl Visible {
+    #[cfg(test)]
+    pub(crate) fn of_features(names: &[&str]) -> Self {
+        let names = names.iter().map(|name| (*name).to_owned()).collect();
+        Self {
+            features: Some(Arc::new(names)),
+        }
+    }
+
     pub fn feature(&self, name: &str) -> bool {
         self.features
             .as_ref()

@@ -133,3 +133,71 @@ pub fn seen(conn: &Connection, person: &PersonId, feature: &str) -> Result<Vec<S
 
 #[cfg(test)]
 mod tests;
+
+pub(super) fn has_opened(conn: &Connection, person: &PersonId, feature: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM seen_features WHERE person = ?1 AND feature = ?2)",
+        params![person.0, feature],
+        |row| row.get(0),
+    )
+    .context("check first feature open")
+}
+
+pub(super) fn insert_open(
+    tx: &Transaction<'_>,
+    person: &PersonId,
+    feature: &str,
+    at: &str,
+) -> Result<bool> {
+    let inserted = tx
+        .execute(
+            "INSERT OR IGNORE INTO seen_features (person, feature, opened_at) VALUES (?1, ?2, ?3)",
+            params![person.0, feature, at],
+        )
+        .context("record first feature open")?;
+    Ok(inserted != 0)
+}
+
+pub(super) fn insert_seen(
+    tx: &Transaction<'_>,
+    person: &PersonId,
+    feature: &str,
+    key: &str,
+    path: &str,
+    version: &str,
+    at: &str,
+) -> Result<()> {
+    tx.execute(
+        "INSERT OR IGNORE INTO last_seen (person, feature, doc_key, doc_path, version, at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![person.0, feature, key, path, version, at],
+    )
+    .context("record first-seen document version")?;
+    Ok(())
+}
+
+pub(super) fn drop_seen(
+    tx: &Transaction<'_>,
+    person: &PersonId,
+    feature: &str,
+    key: &str,
+    path: &str,
+) -> Result<bool> {
+    let deleted = tx
+        .execute(
+            "DELETE FROM last_seen
+             WHERE person = ?1 AND feature = ?2 AND doc_key = ?3 AND doc_path = ?4",
+            params![person.0, feature, key, path],
+        )
+        .context("drop removed document baseline")?;
+    Ok(deleted != 0)
+}
+
+pub(super) fn clear_seen(tx: &Transaction<'_>, person: &PersonId, feature: &str) -> Result<()> {
+    tx.execute(
+        "DELETE FROM last_seen WHERE person = ?1 AND feature = ?2",
+        params![person.0, feature],
+    )
+    .context("clear feature baselines")?;
+    Ok(())
+}
