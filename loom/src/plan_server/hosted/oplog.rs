@@ -31,6 +31,20 @@ pub enum OpEvent {
     Note {
         message: String,
     },
+    TurnStarted {
+        person: String,
+        feature: String,
+        chat: String,
+        started_at: String,
+    },
+    TurnEnded {
+        person: String,
+        feature: String,
+        chat: String,
+        started_at: String,
+        ended_at: String,
+        outcome: String,
+    },
 }
 
 #[derive(Serialize)]
@@ -40,12 +54,16 @@ struct Entry<'a> {
     event: &'a OpEvent,
 }
 
-pub fn emit(event: &OpEvent) {
+pub(crate) fn render_line(event: &OpEvent) -> serde_json::Result<String> {
     let entry = Entry {
         ts: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
         event,
     };
-    if let Ok(line) = serde_json::to_string(&entry) {
+    serde_json::to_string(&entry)
+}
+
+pub fn emit(event: &OpEvent) {
+    if let Ok(line) = render_line(event) {
         let mut stdout = io::stdout().lock();
         let _ = writeln!(stdout, "{line}");
         let _ = stdout.flush();

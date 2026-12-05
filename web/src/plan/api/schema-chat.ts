@@ -1,5 +1,6 @@
 import { z } from "@/api/zod";
 import { kickoffSizeSchema } from "./schema-kickoff";
+import { hostedChatFrameSchema, hostedChatMessageSchema, roomCommandSchemas } from "./schema-rooms";
 
 const u32 = z.number().int().min(0).max(4294967295);
 const u64 = z.number().int().min(0);
@@ -129,6 +130,19 @@ export const fetchViewSchema = z.strictObject({
 
 export const commandRefSchema = z.strictObject({ name: z.string(), args: z.string() });
 
+export const permissionItemSchema = z.strictObject({
+  type: z.literal("permission"),
+  id: z.string(),
+  request_id: z.string(),
+  tool: z.string(),
+  input: z.string(),
+  status: permissionStatusSchema,
+  deny_reason: denyReasonSchema.nullable(),
+  note: z.string().nullable(),
+  expires_at: z.string(),
+  fetch: fetchViewSchema.nullable(),
+});
+
 export const itemSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("user"),
@@ -168,18 +182,7 @@ export const itemSchema = z.discriminatedUnion("type", [
     patch: z.string().nullable(),
     nested_tools: u32,
   }),
-  z.strictObject({
-    type: z.literal("permission"),
-    id: z.string(),
-    request_id: z.string(),
-    tool: z.string(),
-    input: z.string(),
-    status: permissionStatusSchema,
-    deny_reason: denyReasonSchema.nullable(),
-    note: z.string().nullable(),
-    expires_at: z.string(),
-    fetch: fetchViewSchema.nullable(),
-  }),
+  permissionItemSchema,
   z.strictObject({
     type: z.literal("notice"),
     id: z.string(),
@@ -256,11 +259,12 @@ export const chatFrameSchema = z.discriminatedUnion("frame", [
   deltaFrameSchema,
   resultFrameSchema,
   queueReturnedFrameSchema,
+  z.lazy(() => hostedChatFrameSchema),
 ]);
 
 /**
  * The frame as it arrives on the socket: PlanMessage::Chat flattens the frame beside `type`. A
- * discriminated union on `type` cannot hold four members that share one tag value, so the shared
+ * discriminated union on `type` cannot hold members that share one tag value, so the shared
  * planMessageSchema takes this as a plain union beside it.
  */
 const chatWire = { type: z.literal("chat") };
@@ -269,10 +273,12 @@ export const chatMessageSchema = z.union([
   resultFrameSchema.extend(chatWire),
   queueReturnedFrameSchema.extend(chatWire),
   ...deltaFrameSchema.options.map((delta) => delta.extend(chatWire)),
+  z.lazy(() => hostedChatMessageSchema),
 ]);
 
 const clientId = { client_id: z.string().nullable() };
-export const chatCommandSchema = z.discriminatedUnion("command", [
+const chatTarget = { chat: z.string().nullish() };
+const soloChatCommands = [
   z.strictObject({
     command: z.literal("start"),
     ...clientId,
@@ -307,10 +313,16 @@ export const chatCommandSchema = z.discriminatedUnion("command", [
     session: z.string(),
     delete_files: z.boolean(),
   }),
-  z.strictObject({ command: z.literal("withdraw"), ...clientId, queue_id: z.string() }),
+  z.strictObject({
+    command: z.literal("withdraw"),
+    ...clientId,
+    ...chatTarget,
+    queue_id: z.string(),
+  }),
   z.strictObject({
     command: z.literal("permission"),
     ...clientId,
+    ...chatTarget,
     request_id: z.string(),
     allow: z.boolean(),
     note: z.string().nullable(),
@@ -318,15 +330,17 @@ export const chatCommandSchema = z.discriminatedUnion("command", [
   z.strictObject({
     command: z.literal("allow_session_fetches"),
     ...clientId,
+    ...chatTarget,
     request_id: z.string(),
   }),
   z.strictObject({ command: z.literal("allow_fetch_host"), ...clientId, request_id: z.string() }),
   z.strictObject({ command: z.literal("ask_fetches_again"), ...clientId }),
-  z.strictObject({ command: z.literal("interrupt"), ...clientId }),
-  z.strictObject({ command: z.literal("end"), ...clientId }),
-]);
-export const chatWireCommandSchema = z.union(
-  chatCommandSchema.options.map((command) => command.extend(chatWire)),
+  z.strictObject({ command: z.literal("interrupt"), ...clientId, ...chatTarget }),
+  z.strictObject({ command: z.literal("end"), ...clientId, ...chatTarget }),
+] as const;
+export const chatCommandSchema = z.discriminatedUnion("command", soloChatCommands);
+export const chatWireCommandSchema = z.lazy(() =>
+  z.union([...soloChatCommands, ...roomCommandSchemas].map((command) => command.extend(chatWire))),
 );
 
 export type SessionState = z.infer<typeof sessionStateSchema>;
@@ -358,4 +372,6 @@ export type ChatSnapshot = z.infer<typeof chatSnapshotSchema>;
 export type ChatDelta = z.infer<typeof chatDeltaSchema>;
 export type CommandResult = z.infer<typeof commandResultSchema>;
 export type ChatFrame = z.infer<typeof chatFrameSchema>;
-export type ChatCommand = z.infer<typeof chatCommandSchema>;
+// Commands that use the legacy request/result dispatcher. Room posts use Accepted instead.
+export type ChatCommand = z.infer<(typeof soloChatCommands)[number]>;
+export type ChatWireCommand = z.infer<typeof chatWireCommandSchema>;

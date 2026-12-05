@@ -1,0 +1,153 @@
+import { atom, useAtomValue, useStore } from "jotai";
+import { useMemo } from "react";
+
+import type { ChatRow } from "@/plan/api/schema-rooms";
+import { newId } from "@/plan/id";
+import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
+import {
+  connectionPhaseAtom,
+  hostedStoppingReasonAtom,
+  serverInfoAtom,
+  youAtom,
+} from "@/plan/state/atoms";
+import { commandsAtom } from "@/plan/state/commands-atom";
+import type { Store } from "@/state/store";
+import { toAttachmentInput } from "./commands";
+import { asDelivered, commandsForSend, fetchContext, quoteFits } from "./composer-hooks";
+import { contextWish } from "./context-attach";
+import { draftAtom } from "./drafts";
+import { messageProblem } from "./message-problem";
+import { sessionAtom } from "./model";
+import { CONTROLS } from "./model-identity";
+import { roomDraft, roomDraftsAtom, roomTargetKey, type RoomTarget } from "./room-drafts";
+import { pickedMentionIds } from "./room-mentions";
+import { roomPostAttemptsAtom, sendRoomPost, type RoomPost } from "./room-posts";
+
+type Reader = Pick<Store, "get">;
+
+const preparingAtom = atom<ReadonlySet<string>>(new Set<string>());
+
+function address(text: string, toClaude: boolean, canAddress: boolean) {
+  const clean = text.replace(CONTROLS, "");
+  const mention = /(?<![\p{L}\p{N}_@])@claude(?![\p{L}\p{N}_@])/giu;
+  const addressed =
+    canAddress && (toClaude || mention.test(text) || clean.trimStart().startsWith("/"));
+  return { addressed, clean: addressed ? clean.replace(mention, "") : clean };
+}
+
+function postBlock(
+  store: Reader,
+  chat: ChatRow | null,
+  feature: string,
+  addressed: boolean,
+): string | null {
+  const role = store.get(roleForFeatureAtom)(feature);
+  if (!store.get(serverInfoAtom)?.hosted || !(role === "commenter" || canEditRole(role)))
+    return "Posting is unavailable";
+  if ((addressed || chat === null) && !canEditRole(role))
+    return "Only editors and owners can address Claude.";
+  if (chat?.state === "wrapping_up") return "This chat is ending";
+  if (chat?.state === "ended") return "This chat has ended";
+  const restarting = store.get(hostedStoppingReasonAtom);
+  if (restarting) return restarting;
+  if (store.get(connectionPhaseAtom) !== "open") return "Not connected; the message is kept";
+  return addressed ? (store.get(serverInfoAtom)?.read_only[0]?.message ?? null) : null;
+}
+
+function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
+  const draft = roomDraft(store.get(roomDraftsAtom), target);
+  const documents = store.get(draftAtom).attachments.filter((item) => item.kind !== "file");
+  const docs = documents.map((item) => toAttachmentInput(item));
+  const canAddress = canEditRole(store.get(roleForFeatureAtom)(target.feature));
+  const toClaude = canAddress && (chat === null || draft.toClaude);
+  const { addressed, clean } = address(draft.text, toClaude, canAddress);
+  const commands = commandsForSend(store.get(sessionAtom), store.get(commandsAtom));
+  // Slash commands from a commenter are ordinary people messages.
+  const slash = addressed && clean.trimStart().startsWith("/");
+  const withDocuments = (attachments: typeof docs) =>
+    messageProblem(slash ? clean : draft.text, attachments.map(asDelivered), commands, slash);
+  const reason =
+    postBlock(store, chat, target.feature, addressed) ??
+    (!draft.text.trim() && !docs.length
+      ? "Write a message or attach a passage"
+      : withDocuments(docs));
+  return { draft, documents, docs, toClaude, addressed, reason, withDocuments, clean };
+}
+
+async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget): Promise<void> {
+  const key = roomTargetKey(target);
+  const you = store.get(youAtom);
+  const current = prepare(store, chat, target);
+  if (!you || current.reason || store.get(preparingAtom).has(key)) return;
+  const author = you.person ?? { id: you.public_id, display_name: you.name };
+  if (chat === null && pendingOpening(store, target.feature)) return;
+  store.set(preparingAtom, (all) => new Set(all).add(key));
+  try {
+    const wish =
+      current.addressed && !current.clean.trimStart().startsWith("/") ? contextWish(store) : null;
+    const viewed = wish && !wish.held ? await fetchContext(wish.path) : null;
+    const attachment = viewed && quoteFits(viewed) ? toAttachmentInput(viewed) : null;
+    const withViewed = attachment ? [...current.docs, attachment] : current.docs;
+    const post: RoomPost = {
+      ...target,
+      command: "post",
+      plan: null,
+      offer: null,
+      client_id: newId(),
+      text: current.draft.text,
+      to_claude: current.toClaude,
+      attachments: current.withDocuments(withViewed) ? current.docs : withViewed,
+      mentions: pickedMentionIds(current.draft.text, current.draft.mentions),
+    };
+    store.set(roomDraftsAtom, target, (draft) =>
+      draft === current.draft ? { ...draft, text: "", mentions: [] } : draft,
+    );
+    store.set(draftAtom, (draft) => ({
+      ...draft,
+      attachments: draft.attachments.filter(
+        (item) => !current.documents.some((sent) => sent === item),
+      ),
+    }));
+    sendRoomPost(store, post, author, current.addressed);
+  } finally {
+    store.set(preparingAtom, (all) => {
+      const remaining = new Set(all);
+      remaining.delete(key);
+      return remaining;
+    });
+  }
+}
+
+function pendingOpening(store: Store, feature: string): boolean {
+  return [...store.get(roomPostAttemptsAtom).values()].some(
+    ({ post, state }) => post.feature === feature && post.chat == null && state.kind === "pending",
+  );
+}
+
+export function useRoomSend(chat: ChatRow | null, target: RoomTarget) {
+  const store = useStore();
+  const preparing = useAtomValue(preparingAtom);
+  const attempts = useAtomValue(roomPostAttemptsAtom);
+  const { feature, chat: chatId } = target;
+  const reasonAtom = useMemo(
+    () => atom((get) => prepare({ get }, chat, { feature, chat: chatId }).reason),
+    [chat, feature, chatId],
+  );
+  const reason = useAtomValue(reasonAtom);
+  const blocked =
+    preparing.has(roomTargetKey(target)) ||
+    (chat === null && pendingOpening(store, target.feature));
+  const failed = [...attempts.values()].filter(
+    ({ post, state }) =>
+      post.feature === target.feature && post.chat === target.chat && state.kind === "failed",
+  );
+  return {
+    reason: blocked ? "Sending" : reason,
+    send: () => void postDraft(store, chat, target),
+    failed,
+    resendReason: (addressed: boolean) =>
+      blocked ? "Sending" : postBlock(store, chat, feature, addressed),
+    resend: (attempt: (typeof failed)[number]) =>
+      sendRoomPost(store, attempt.post, attempt.author, attempt.addressed),
+  };
+}

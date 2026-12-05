@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::{atomic::AtomicBool, Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -41,6 +41,7 @@ pub(super) enum Recovery {
 
 /// Everything behind the bridge's lock.
 pub(super) struct Inner {
+    pub(super) rooms: Option<super::gate::RoomsMode>,
     pub(super) sessions: BTreeMap<String, Session>,
     pub(super) chat: Option<String>,
     pub(super) previous: Option<EndedChat>,
@@ -56,6 +57,7 @@ pub(super) struct Inner {
 impl Inner {
     pub(super) fn new() -> Self {
         Inner {
+            rooms: None,
             sessions: BTreeMap::new(),
             chat: None,
             previous: None,
@@ -112,13 +114,23 @@ pub(super) struct Queued {
     pub(super) attachments: Vec<Attachment>,
 }
 
+#[derive(Default)]
+pub(super) struct PasteControl {
+    pub(super) cancelled: AtomicBool,
+    pub(super) in_progress: Mutex<()>,
+}
+
 pub(super) struct Delivering {
+    pub(super) control: Arc<PasteControl>,
+    pub(super) reached_pane: bool,
+    /// The id returned by send (a queued item keeps its queue id).
+    pub(super) send_id: Option<String>,
     /// Every sent item of the delivery: one, or the guidance and the typed text of an opening.
     pub(super) item_ids: Vec<String>,
     pub(super) text: String,
     /// The match key ([`match_key`](crate::plan_session::input::match_key)) of the user text a transcript record of this delivery carries.
     pub(super) match_text: String,
-    /// `None` until the driver pasted it.
+    /// Set when the driver claims the paste, before pre-turn pins and pane I/O.
     pub(super) sent_at: Option<Instant>,
     pub(super) closing: bool,
     /// `Some(n)`: the opening, Enter pressed again `n` times. Its failed paste fails the session.

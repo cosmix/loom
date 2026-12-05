@@ -33,6 +33,8 @@ pub(super) struct Delivery {
     pub(super) delivering: Option<Delivering>,
     /// Deliveries that timed out, latest last.
     pub(super) undelivered: Vec<Delivering>,
+    /// Stopped pastes whose submit hook or user record may arrive after the initial Escape.
+    pub(super) stopped_prompts: VecDeque<String>,
     /// Slash deliveries their `UserPromptSubmit` confirmed, waiting for their command record
     /// (the chip, or a fork skill's launch), oldest first.
     pub(super) awaiting_record: Vec<Delivering>,
@@ -54,6 +56,11 @@ pub(super) struct TurnState {
     pub(super) id: Option<String>,
     /// That turn's `UserPromptSubmit` arrived (a turn opened by its records has not seen it).
     pub(super) prompted: bool,
+    /// Confirmed by the prompt or a preceding user record, consumed when its turn starts.
+    pub(super) confirmed: Option<String>,
+    /// The open turn counts against the hosted cap (closing turns are exempt).
+    pub(super) slot_required: bool,
+    pub(super) confirmed_closing: bool,
     pub(super) press_pending: bool,
     /// Escape was pressed in this turn: no second press until it ends.
     pub(super) pressed: bool,

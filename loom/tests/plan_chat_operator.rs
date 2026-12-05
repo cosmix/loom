@@ -192,6 +192,7 @@ fn approve_permissions(
                 send(
                     socket,
                     ChatCommand::Permission {
+                        chat: None,
                         client_id: Some(format!("operator-permit-{request_id}")),
                         request_id: request_id.clone(),
                         allow: true,

@@ -6,7 +6,7 @@ use std::thread;
 
 use super::commands::Out;
 use super::recovery::input_unsaved;
-use super::{guard, Bridge, BridgeEvent, Listener};
+use super::{guard, Bridge, BridgeEvent};
 
 impl Bridge {
     /// Hand the outbox to the listeners; returns at once while another call is doing it.
@@ -68,20 +68,26 @@ impl Bridge {
     fn publish(&self, batch: Vec<Out>) {
         let events = guard(&self.listeners).clone();
         let deltas = guard(&self.chat_listeners).clone();
+        let sessions = guard(&self.session_listeners).clone();
         for out in batch {
             match out {
                 Out::Event(event) => {
                     let returned = matches!(event, BridgeEvent::InputReturned { .. });
                     for listener in &events {
                         // A listener that died may not have saved the texts it was given.
-                        if hear(listener, &event) && returned {
+                        if hear(|| listener(&event)) && returned {
                             input_unsaved();
                         }
                     }
                 }
+                Out::SessionDelta(id, delta) => {
+                    for listener in &sessions {
+                        hear(|| listener(&id, &delta));
+                    }
+                }
                 Out::Delta(delta) => {
                     deltas.iter().for_each(|listener| {
-                        hear(listener, &*delta);
+                        hear(|| listener(&delta));
                     });
                 }
             }
@@ -92,8 +98,8 @@ impl Bridge {
 /// Call one listener; whether it panicked. A panic stays here: unwinding into the flush
 /// would drop the rest of the batch for every listener and stop the flushing thread
 /// (recovery would never finish).
-fn hear<T>(listener: &Listener<T>, value: &T) -> bool {
-    let panicked = catch_unwind(AssertUnwindSafe(|| listener(value))).is_err();
+fn hear(call: impl FnOnce()) -> bool {
+    let panicked = catch_unwind(AssertUnwindSafe(call)).is_err();
     if panicked {
         tracing::error!("a session bridge listener panicked");
     }

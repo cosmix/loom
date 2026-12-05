@@ -56,8 +56,8 @@ fn test_unscoped_start_checks_offer_and_planner_level() {
 }
 
 #[test]
-fn test_send_without_any_session_requires_a_planner_level() {
-    if skip("test_send_without_any_session_requires_a_planner_level") {
+fn test_send_on_hosted_planner_refers_to_room_composer() {
+    if skip("test_send_on_hosted_planner_refers_to_room_composer") {
         return;
     }
     let config = tempfile::tempdir().unwrap();
@@ -69,11 +69,9 @@ fn test_send_without_any_session_requires_a_planner_level() {
         attachments: vec![],
     });
     let check = |id| check_command(&server.ctx, &connection(&server.ctx, id), &send);
-    assert_eq!(
-        check("bo").unwrap_err(),
-        "Your role in this feature does not allow this."
-    );
-    assert!(check("ada").is_ok());
+    for id in ["bo", "ada"] {
+        assert_eq!(check(id).unwrap_err(), "Use the room's composer.");
+    }
     server.stop().unwrap();
 }
 
@@ -248,5 +246,79 @@ fn test_reading_checks_repository_paths_for_visible_features() {
     assert!(reading(Some("doc/product/missing/index.md")).is_err());
     assert!(reading(Some("doc/product/../missing/index.md")).is_err());
     assert!(reading(None).is_ok());
+    server.stop().unwrap();
+}
+
+fn post(chat: Option<String>) -> ChatCommand {
+    ChatCommand::Post {
+        chat,
+        feature: "alpha".into(),
+        plan: None,
+        offer: None,
+        client_id: "p1".into(),
+        text: "hello".into(),
+        attachments: vec![],
+        to_claude: false,
+        mentions: vec![],
+    }
+}
+
+fn store_beta_room(ctx: &PlanContext) {
+    use crate::plan_server::collab::rooms::records::{insert_chat, NewChat};
+
+    let chat = NewChat {
+        id: "c1".into(),
+        feature: "beta".into(),
+        plan: None,
+        name: "Beta".into(),
+        offer: None,
+        started_by: PersonId("ada".into()),
+        started_at: "2026-12-05T10:00:00Z".into(),
+        start_client_id: None,
+    };
+    Records::of(ctx)
+        .unwrap()
+        .write(|tx| insert_chat(tx, &chat))
+        .unwrap();
+}
+
+#[test]
+#[serial_test::serial]
+fn test_room_commands_use_stored_feature_and_reject_unknown_chat() {
+    if skip("test_room_commands_use_stored_feature_and_reject_unknown_chat") {
+        return;
+    }
+    let config = tempfile::tempdir().unwrap();
+    let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+    let server = serve_hosted_with("ada", &[("bo", FeatureRole::Editor)]);
+    let ctx = &server.ctx;
+    let role = r#"{"feature":"beta","who":"bo","role":"viewer"}"#;
+    assert_eq!(
+        status(&post_as(
+            &server,
+            "ada",
+            "/api/roles/set",
+            "application/json",
+            role
+        )),
+        200
+    );
+    store_beta_room(ctx);
+    let bo = connection(ctx, "bo");
+    let check = |cmd| check_command(ctx, &bo, &ClientMessage::Chat(cmd));
+    assert!(check(ChatCommand::Open { chat: "c1".into() }).is_ok());
+    assert_eq!(
+        check(ChatCommand::Open {
+            chat: "missing".into()
+        })
+        .unwrap_err(),
+        "No feature here."
+    );
+    assert!(check(post(None)).is_ok());
+    assert!(check(post(Some("c1".into()))).is_err());
+    assert_eq!(
+        check(post(Some("missing".into()))).unwrap_err(),
+        "No feature here."
+    );
     server.stop().unwrap();
 }

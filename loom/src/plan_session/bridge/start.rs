@@ -92,14 +92,7 @@ impl Bridge {
         if inner.stopping {
             return Err(BridgeError::Busy("the server is stopping"));
         }
-        let chat = |kind: &SessionKind| !matches!(kind, SessionKind::Summary);
-        let mut running = inner.sessions.values().filter(|session| session.active());
-        if running.any(|session| chat(&session.kind) == chat(kind)) {
-            return Err(BridgeError::Busy(match chat(kind) {
-                true => "a chat is running",
-                false => "a summary session is running",
-            }));
-        }
+        inner.check_capacity(kind)?;
         let failed = inner
             .sessions
             .values()
@@ -148,8 +141,8 @@ impl Bridge {
         let mut inner = self.lock();
         let kind = inner.sessions.get(id).map(|session| session.kind.clone());
         let chat = kind.is_some_and(|kind| !matches!(kind, SessionKind::Summary));
-        let mut step = Step::new(chat);
-        if chat {
+        let mut step = Step::new(chat, inner.rooms.is_some());
+        if chat && !step.rooms {
             inner.previous = None;
             inner.chat = Some(id.to_owned());
             step.out.push(Out::Delta(Box::new(ChatDelta::Cleared)));

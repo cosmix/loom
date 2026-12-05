@@ -147,7 +147,8 @@ pub fn messages(conn: &Connection, chat: &str) -> Result<Vec<MessageRow>> {
 pub fn queued(conn: &Connection, chat: &str) -> Result<Vec<MessageRow>> {
     select_rows(
         conn,
-        "SELECT * FROM chat_messages WHERE chat = ?1 AND state IN (?2, ?3) ORDER BY seq",
+        "SELECT * FROM chat_messages WHERE chat = ?1 AND (state IN (?2, ?3)
+         OR (state='delivered' AND turn IS NULL AND bridge_session IS NOT NULL)) ORDER BY seq",
         params![
             chat,
             MessageState::Queued.as_str(),

@@ -98,60 +98,80 @@ fn check_presence(
 
 fn check_chat(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {
     use ChatCommand::*;
-    let running = |action, own| match running_session(ctx)? {
-        Some(session) => check_session(ctx, person, &session, action, own),
-        None => Ok(()),
+    let room = |id: &str, action, own| require_room(ctx, person, id, action, own);
+    let control = |chat: &Option<String>, action, own| match chat {
+        Some(chat) => room(chat, action, own),
+        None => check_running(ctx, person, action, own),
     };
+    let claude = |check: Check| check.and_then(|()| ctx.refuse_claude().map_err(str::to_owned));
+    if matches!(cmd, Start { .. } | Send { .. }) {
+        ctx.refuse_claude().map_err(str::to_owned)?;
+    }
     match cmd {
+        Open { chat } | Close { chat } | Typing { chat } => room(chat, Action::JoinChat, false),
+        List { feature } => require_feature(ctx, person, feature, Action::JoinChat),
+        ChatCommand::Post { chat, feature, .. } => match chat {
+            Some(chat) => room(chat, Action::PostToPeople, false),
+            None => require_feature(ctx, person, feature, Action::PostToPeople),
+        },
+        Reclaim { chat, .. } => room(chat, Action::AddressClaude, true),
+        Withdraw { chat, .. } => control(chat, Action::AddressClaude, true),
+        End { chat, .. } => control(chat, Action::EndChat, false),
+        Interrupt { chat, .. } => match chat {
+            Some(chat) => room(chat, Action::JoinChat, false),
+            None => check_running(ctx, person, Action::StopTurn, false),
+        },
+        Permission { chat, .. } | AllowSessionFetches { chat, .. } => {
+            check_prompt_control(ctx, person, chat.as_deref())
+        }
+        AllowFetchHost { .. } | AskFetchesAgain { .. } => check_prompt_control(ctx, person, None),
+        Send { .. } => Err("Use the room's composer.".into()),
         Start {
             feature,
             plan,
             offer,
             ..
-        } => {
-            check_start(
-                ctx,
-                person,
-                feature.as_deref(),
-                plan.as_deref(),
-                offer.as_deref(),
-            )?;
-        }
-        Send { .. } => check_send(ctx, person)?,
-        ConfirmKickoff { .. } => {
-            check_confirm(ctx, person)?;
-        }
-        ContinueKickoff { session, .. } => check_continue(ctx, person, session)?,
-        SetAsideKickoff { session, .. } => {
-            return starter(person, chat::starter_of(ctx, session).as_ref())
-        }
+        } => check_start(ctx, person, feature, plan, offer),
+        ConfirmKickoff { .. } => claude(check_confirm(ctx, person)),
+        ContinueKickoff { session, .. } => claude(check_continue(ctx, person, session)),
+        SetAsideKickoff { session, .. } => starter(person, chat::starter_of(ctx, session).as_ref()),
         DiscardKickoff {
             session,
             delete_files,
             ..
-        } => {
-            return check_discard(ctx, person, session, *delete_files);
-        }
-        Withdraw { .. } => return running(Action::AddressClaude, true),
-        Permission { .. }
-        | AllowSessionFetches { .. }
-        | AllowFetchHost { .. }
-        | AskFetchesAgain { .. } => {
-            return running(Action::AnswerOwnPrompt, true);
-        }
-        Interrupt { .. } => return running(Action::StopTurn, false),
-        End { .. } => return running(Action::EndChat, false),
+        } => check_discard(ctx, person, session, *delete_files),
     }
-    ctx.refuse_claude().map_err(str::to_owned)
 }
 
-fn running_session(ctx: &PlanContext) -> Result<Option<SessionAccess>, String> {
-    SessionAccess::running(ctx).map_err(|why| denied_text(&why).into())
+fn check_prompt_control(ctx: &PlanContext, person: &Person, chat: Option<&str>) -> Check {
+    match chat {
+        Some(chat) => require_room(ctx, person, chat, Action::AddressClaude, false),
+        None => check_running(ctx, person, Action::AnswerOwnPrompt, true),
+    }
+}
+
+fn require_room(ctx: &PlanContext, person: &Person, id: &str, action: Action, own: bool) -> Check {
+    let feature = chat::scope::room_feature(ctx, id);
+    ctx.access()
+        .require_for_id(person, feature.as_deref(), action, own)
+        .map_err(|why| denied_text(&why).into())
+}
+
+fn require_feature(ctx: &PlanContext, person: &Person, feature: &str, action: Action) -> Check {
+    require(ctx, person, &Target::Feature(feature.into()), action, false)
+}
+
+fn check_running(ctx: &PlanContext, person: &Person, action: Action, own: bool) -> Check {
+    SessionAccess::running(ctx, person, Some((action, own)))
+        .map(|_| ())
+        .map_err(|why| denied_text(&why).into())
 }
 
 fn check_confirm(ctx: &PlanContext, person: &Person) -> Check {
-    if let Some(session) = running_session(ctx)? {
-        starter(person, session.starter.as_ref())?;
+    if SessionAccess::running(ctx, person, None)
+        .map_err(|why| denied_text(&why))?
+        .is_some()
+    {
         require_creation(ctx, person)?;
     }
     Ok(())
@@ -160,52 +180,24 @@ fn check_confirm(ctx: &PlanContext, person: &Person) -> Check {
 fn check_start(
     ctx: &PlanContext,
     person: &Person,
-    feature: Option<&str>,
-    plan: Option<&str>,
-    offer: Option<&str>,
+    feature: &Option<String>,
+    plan: &Option<String>,
+    offer: &Option<String>,
 ) -> Check {
-    if let Some(target) = target(ctx, feature, plan)? {
-        return require(ctx, person, &target, Action::StartChat, false);
+    if let Some(target) = target(ctx, feature.as_deref(), plan.as_deref())? {
+        require(ctx, person, &target, Action::StartChat, false)?;
+        return if matches!(target, Target::Feature(_)) {
+            Err("Use the room's composer.".into())
+        } else {
+            Ok(())
+        };
     }
     // `kickoff-small` grants nothing until `ConfirmKickoff`, which checks the level then.
-    match offer {
+    match offer.as_deref() {
         Some("kickoff") | None => require_creation(ctx, person),
         Some("kickoff-small") => Ok(()),
         Some(_) => Err(role_too_low()),
     }
-}
-
-fn check_send(ctx: &PlanContext, person: &Person) -> Check {
-    if let Some(session) = running_session(ctx)? {
-        return check_session(ctx, person, &session, Action::AddressClaude, false);
-    }
-    // With no session to resume, a send starts a new untargeted chat, as `Start` does.
-    let previous = ctx
-        .services()
-        .bridge()
-        .and_then(|bridge| bridge.chat_snapshot(false).previous);
-    let Some(ended) = previous else {
-        return require_creation(ctx, person);
-    };
-    let view = ended.session;
-    let session = SessionAccess {
-        starter: chat::session_access(ctx, Some(&view.id)).and_then(|s| s.starter),
-        feature: view.feature,
-        plan: view.plan,
-    };
-    check_session(ctx, person, &session, Action::StartChat, false)
-}
-
-fn check_session(
-    ctx: &PlanContext,
-    person: &Person,
-    session: &SessionAccess,
-    action: Action,
-    own: bool,
-) -> Check {
-    session
-        .require(ctx, person, action, own)
-        .map_err(|why| denied_text(&why).into())
 }
 
 fn check_continue(ctx: &PlanContext, person: &Person, session: &str) -> Check {

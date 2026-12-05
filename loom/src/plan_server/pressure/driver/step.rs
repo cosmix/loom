@@ -10,10 +10,9 @@ use std::time::{Duration, Instant};
 use super::super::codex::CodexHalf;
 use super::super::teammates::Teammates;
 use super::super::view::step_usage;
-use super::{teardown, RunEnv};
+use super::RunEnv;
 use crate::claude::AGENT_TEAMS_ENV;
 use crate::orchestrator::terminal::tmux::tmux_control_command_at;
-use crate::plan_server::lifecycle;
 use crate::plan_server::wire::pressure::{PressureStepKind, StepState};
 use crate::plan_session::bridge::registry::read_record;
 use crate::plan_session::bridge::{
@@ -292,12 +291,17 @@ impl RunEnv {
     /// Show the step's end with its tokens and edits; a step that did not finish is torn
     /// down, Codex with it.
     fn end_claude(&self, step: &ClaudeStep<'_>, id: &str, state: StepState) {
+        let sessions = &self.runs.sessions;
+        let hosted = self.ctx.is_hosted().then(|| {
+            sessions
+                .chat_snapshot_of(id)
+                .map(|s| step_usage(&s, id))
+                .unwrap_or_default()
+        });
         if state != StepState::Done {
-            for line in teardown(&*self.runs.sessions, &self.run) {
-                lifecycle::line(&line);
-            }
+            self.teardown();
         }
-        let usage = step_usage(&self.runs.sessions.chat_snapshot(false), id);
+        let usage = hosted.unwrap_or_else(|| step_usage(&sessions.chat_snapshot(false), id));
         let (round, kind) = (step.round, &step.kind);
         self.publish(|view| view.finish_claude(round, kind, state, usage));
     }

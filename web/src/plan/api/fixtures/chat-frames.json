@@ -89,5 +89,301 @@
     "frame": "queue_returned",
     "texts": ["Not delivered before the server restarted."],
     "cause": "recovery"
+  },
+  {
+    "frame": "session",
+    "session_id": "s1",
+    "delta": {
+      "op": "item_removed",
+      "turn_id": "t1",
+      "id": "i1"
+    }
+  },
+  {
+    "frame": "session_snapshot",
+    "session_id": "s1",
+    "snapshot": {
+      "session": null,
+      "turns": [],
+      "queue": [],
+      "previous": null
+    }
+  },
+  {
+    "frame": "room",
+    "room": "list",
+    "feature": "alpha",
+    "chats": [
+      {
+        "id": "c1",
+        "feature": "alpha",
+        "name": "Planning",
+        "offer": null,
+        "state": "idle",
+        "people": [
+          {
+            "id": "dana",
+            "display_name": "Dana"
+          }
+        ],
+        "started_by": {
+          "id": "dana",
+          "display_name": "Dana"
+        },
+        "started_at": "2026-12-05T10:00:00Z",
+        "last_message_at": "2026-12-05T10:00:00Z"
+      }
+    ]
+  },
+  {
+    "frame": "room",
+    "room": "snapshot",
+    "chat": {
+      "id": "c1",
+      "feature": "alpha",
+      "name": "Planning",
+      "offer": null,
+      "state": "idle",
+      "people": [
+        {
+          "id": "dana",
+          "display_name": "Dana"
+        }
+      ],
+      "started_by": {
+        "id": "dana",
+        "display_name": "Dana"
+      },
+      "started_at": "2026-12-05T10:00:00Z",
+      "last_message_at": "2026-12-05T10:00:00Z"
+    },
+    "messages": [
+      {
+        "id": "m1",
+        "chat": "c1",
+        "seq": 1,
+        "author": {
+          "id": "dana",
+          "display_name": "Dana"
+        },
+        "text": "Hello",
+        "attachments": [],
+        "to_claude": false,
+        "note": null,
+        "state": "posted",
+        "turn": null,
+        "at": "2026-12-05T10:00:00Z"
+      }
+    ],
+    "turns": [
+      {
+        "id": "t1",
+        "turn_key": "earlier/t1",
+        "asker": {
+          "id": "dana",
+          "display_name": "Dana"
+        },
+        "message": "m2",
+        "outcome": "finished",
+        "stopped_by": null,
+        "turn": {
+          "id": "t1",
+          "started_at": "2026-10-17T08:01:00Z",
+          "duration_ms": 42000,
+          "open": false,
+          "tokens": {
+            "input": 1200,
+            "cache_write": 100,
+            "cache_read": 300,
+            "output": 450
+          },
+          "items": [],
+          "changed_files": [
+            {
+              "path": "doc/plans/bridge.md",
+              "before_hash": "a1b2c3d4",
+              "by_tool": true
+            }
+          ],
+          "summaries_rebuilding": []
+        }
+      }
+    ],
+    "queue": [],
+    "prompts": [
+      {
+        "chat": "c1",
+        "request_id": "00000000-0000-4000-8000-000000000040",
+        "turn": "t1",
+        "asker": {
+          "id": "dana",
+          "display_name": "Dana"
+        },
+        "card": {
+          "type": "permission",
+          "id": "p-00000000-0000-4000-8000-000000000040",
+          "request_id": "00000000-0000-4000-8000-000000000040",
+          "tool": "Edit",
+          "input": "{\n  \"file_path\": \"doc/plans/bridge.md\"\n}",
+          "status": "pending",
+          "deny_reason": null,
+          "note": null,
+          "expires_at": "2026-10-17T09:00:00Z",
+          "fetch": null
+        },
+        "answer": "allowed",
+        "answered_by": {
+          "id": "dana",
+          "display_name": "Dana"
+        },
+        "note": "Read only"
+      }
+    ],
+    "returned": [],
+    "to_claude": false
+  },
+  {
+    "frame": "room",
+    "room": "message",
+    "id": "m1",
+    "chat": "c1",
+    "seq": 1,
+    "author": {
+      "id": "dana",
+      "display_name": "Dana"
+    },
+    "text": "Hello",
+    "attachments": [],
+    "to_claude": false,
+    "note": null,
+    "state": "posted",
+    "turn": null,
+    "at": "2026-12-05T10:00:00Z"
+  },
+  {
+    "frame": "room",
+    "room": "message_state",
+    "chat": "c1",
+    "id": "m2",
+    "state": "queued"
+  },
+  {
+    "frame": "room",
+    "room": "accepted",
+    "chat": "c1",
+    "client_id": "p1",
+    "id": "m1"
+  },
+  {
+    "frame": "room",
+    "room": "not_sent",
+    "chat": "c1",
+    "client_id": "p2",
+    "reason": "This chat is ending"
+  },
+  {
+    "frame": "room",
+    "room": "queue",
+    "chat": "c1",
+    "queue": [
+      {
+        "id": "m2",
+        "author": {
+          "id": "dana",
+          "display_name": "Dana"
+        },
+        "first_line": "Hello",
+        "waiting_for_claude": true
+      }
+    ]
+  },
+  {
+    "frame": "room",
+    "room": "people",
+    "chat": "c1",
+    "people": [
+      {
+        "id": "dana",
+        "display_name": "Dana"
+      }
+    ]
+  },
+  {
+    "frame": "room",
+    "room": "typing",
+    "chat": "c1",
+    "names": ["Dana"],
+    "several": false
+  },
+  {
+    "frame": "room",
+    "room": "turn",
+    "chat": "c1",
+    "delta": {
+      "op": "item_removed",
+      "turn_id": "t1",
+      "id": "i1"
+    }
+  },
+  {
+    "frame": "room",
+    "room": "prompt",
+    "chat": "c1",
+    "request_id": "00000000-0000-4000-8000-000000000040",
+    "turn": "t1",
+    "asker": {
+      "id": "dana",
+      "display_name": "Dana"
+    },
+    "card": {
+      "type": "permission",
+      "id": "p-00000000-0000-4000-8000-000000000040",
+      "request_id": "00000000-0000-4000-8000-000000000040",
+      "tool": "Edit",
+      "input": "{\n  \"file_path\": \"doc/plans/bridge.md\"\n}",
+      "status": "pending",
+      "deny_reason": null,
+      "note": null,
+      "expires_at": "2026-10-17T09:00:00Z",
+      "fetch": null
+    },
+    "answer": "allowed",
+    "answered_by": {
+      "id": "dana",
+      "display_name": "Dana"
+    },
+    "note": "Read only"
+  },
+  {
+    "frame": "room",
+    "room": "stopped",
+    "chat": "c1",
+    "by": {
+      "id": "dana",
+      "display_name": "Dana"
+    },
+    "returned": 1
+  },
+  {
+    "frame": "room",
+    "room": "ended",
+    "chat": "c1",
+    "by": {
+      "id": "dana",
+      "display_name": "Dana"
+    },
+    "cause": "holder"
+  },
+  {
+    "frame": "room",
+    "room": "returned",
+    "chat": "c1",
+    "texts": [
+      {
+        "person": "dana",
+        "message": "m2",
+        "text": "Hello"
+      }
+    ]
   }
 ]

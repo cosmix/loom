@@ -23,8 +23,7 @@ pub(super) fn write_initial(
         return Ok(());
     }
     let starter = starter.context("a hosted chat needs a starter")?;
-    let _held = lock(&ctx.services().chat_state().write_grants);
-    writes::write(dir, &grant_for(ctx, starter))
+    write_current(ctx, dir, || grant_for(ctx, starter))
 }
 
 /// Rewrite the running chat's grant from the roles and levels committed now. A chat whose
@@ -33,16 +32,45 @@ pub(crate) fn refresh(ctx: &PlanContext) {
     if !ctx.is_hosted() {
         return;
     }
-    let Some(id) = ctx.services().bridge().and_then(|b| b.chat_session_id()) else {
+    let Some(bridge) = ctx.services().bridge() else {
         return;
     };
-    // Held across the read of the roles and the write, so the last writer read the newest.
-    let _held = lock(&ctx.services().chat_state().write_grants);
-    let starter = super::session_access(ctx, Some(&id)).and_then(|access| access.starter);
-    let grant = starter.map_or_else(WriteGrant::default, |starter| grant_for(ctx, &starter));
-    let dir = SessionDir::new(ctx.runtime().sessions.join(&id));
-    if let Err(error) = writes::write(&dir, &grant) {
+    for (id, kind, _) in bridge.sessions() {
+        if kind == crate::plan_session::kind::SessionKind::Authoring {
+            refresh_session(ctx, &id);
+        }
+    }
+}
+
+fn refresh_session(ctx: &PlanContext, id: &str) {
+    let dir = SessionDir::new(ctx.runtime().sessions.join(id));
+    let grant = || {
+        super::session_access(ctx, Some(id))
+            .and_then(|access| access.starter)
+            .map_or_else(WriteGrant::default, |starter| grant_for(ctx, &starter))
+    };
+    if let Err(error) = write_current(ctx, &dir, grant) {
         tracing::error!(session = %id, "cannot update the chat's write grant: {error:#}");
+    }
+}
+
+// Read roles with no chat lock. If another refresh wrote meanwhile, recompute so an
+// older read cannot overwrite its newer grant.
+fn write_current(
+    ctx: &PlanContext,
+    dir: &SessionDir,
+    grant: impl Fn() -> WriteGrant,
+) -> anyhow::Result<()> {
+    let generation = &ctx.services().chat_state().write_grants;
+    loop {
+        let before = *lock(generation);
+        let current = grant();
+        let mut held = lock(generation);
+        if *held == before {
+            writes::write(dir, &current)?;
+            *held = held.wrapping_add(1);
+            return Ok(());
+        }
     }
 }
 

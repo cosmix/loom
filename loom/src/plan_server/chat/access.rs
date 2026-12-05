@@ -2,6 +2,9 @@
 
 use std::path::PathBuf;
 
+use crate::plan_server::ids::PublicId;
+use crate::plan_session::kind::SessionDir;
+
 use super::{lock, starter_of, ChatState};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{AccessDenied, Action, FrameScope, Target};
@@ -14,6 +17,7 @@ pub(crate) struct SessionAccess {
     pub feature: Option<String>,
     pub plan: Option<String>,
     pub starter: Option<PersonId>,
+    pub(super) room: Option<String>,
 }
 
 enum SessionTarget {
@@ -22,11 +26,62 @@ enum SessionTarget {
     Plan(PathBuf),
 }
 
+/// Live chats with their own catalogues, drafts and controls.
+pub(in crate::plan_server) fn running_ids(ctx: &PlanContext) -> Vec<String> {
+    use crate::plan_session::{kind::SessionKind, model::SessionState};
+    let Some(bridge) = ctx.services().bridge() else {
+        return Vec::new();
+    };
+    if !ctx.is_hosted() {
+        return bridge.chat_session_id().into_iter().collect();
+    }
+    bridge
+        .sessions()
+        .into_iter()
+        .filter(|(_, kind, state)| {
+            *kind != SessionKind::Summary
+                && !matches!(state, SessionState::Ended | SessionState::Failed)
+        })
+        .map(|(id, _, _)| id)
+        .collect()
+}
+
 impl SessionAccess {
-    pub(crate) fn running(ctx: &PlanContext) -> Result<Option<Self>, AccessDenied> {
-        let id = ctx.services().bridge().and_then(|b| b.chat_session_id());
-        id.map(|id| session_access(ctx, Some(&id)).ok_or(AccessDenied::NotFound))
-            .transpose()
+    /// Resolve a hosted control against the sessions this caller may operate.
+    /// A starter-only command passes no role. Rooms always require an explicit chat id.
+    pub(crate) fn running(
+        ctx: &PlanContext,
+        person: &Person,
+        role: Option<(Action, bool)>,
+    ) -> Result<Option<String>, AccessDenied> {
+        let mut selected = None;
+        let mut denied = None;
+        for id in running_ids(ctx) {
+            let access = session_access(ctx, Some(&id));
+            let check = access.ok_or(AccessDenied::NotFound).and_then(|access| {
+                if access.room.is_some()
+                    || crate::plan_server::collab::rooms::room_for_session(ctx, &id).is_some()
+                {
+                    return Err(AccessDenied::NotFound);
+                }
+                match role {
+                    Some((action, own)) => access.require(ctx, person, action, own),
+                    None if access.starter.as_ref() == Some(&person.id) => Ok(()),
+                    None => Err(AccessDenied::NotFound),
+                }
+            });
+            match check {
+                Err(why) => {
+                    denied = Some(why);
+                }
+                Ok(()) if selected.is_some() => return Err(AccessDenied::NotFound),
+                Ok(()) => selected = Some(id),
+            }
+        }
+        match (selected, denied) {
+            (None, Some(why)) => Err(why),
+            (id, _) => Ok(id),
+        }
     }
 
     fn target(&self, ctx: &PlanContext) -> SessionTarget {
@@ -75,12 +130,22 @@ impl SessionAccess {
                 .clone()
                 .map_or_else(|| FrameScope::Paths(Vec::new()), FrameScope::Person),
             SessionTarget::Feature(name) => FrameScope::Feature(name),
-            SessionTarget::Plan(path) => FrameScope::Doc(path),
+            SessionTarget::Plan(path) => match Target::of_doc(&path) {
+                Target::Feature(feature) => FrameScope::Feature(feature),
+                _ => FrameScope::Doc(path),
+            },
         }
     }
 }
 
-/// An omitted id selects the last published chat for delta filtering. A stored draft can outlive the server.
+pub(crate) fn retained_room(ctx: &PlanContext, id: &str) -> Option<String> {
+    lock(&ctx.services().chat_state().session_access)
+        .get(id)?
+        .room
+        .clone()
+}
+
+/// Look up retained ownership, including a kickoff draft that outlived the server.
 pub(crate) fn session_access(ctx: &PlanContext, session: Option<&str>) -> Option<SessionAccess> {
     let state = ctx.services().chat_state();
     let id = session
@@ -102,6 +167,32 @@ pub(crate) fn session_access(ctx: &PlanContext, session: Option<&str>) -> Option
 }
 
 impl ChatState {
+    /// Store the owner before launch. Late frames keep this scope after the session ends.
+    pub(super) fn record_start(
+        &self,
+        dir: &SessionDir,
+        browser: PublicId,
+        person: Option<&Person>,
+        feature: Option<String>,
+        plan: Option<String>,
+    ) {
+        let Some(id) = dir.path().file_name() else {
+            return;
+        };
+        let id = id.to_string_lossy();
+        if let Some(person) = person {
+            let access = SessionAccess {
+                feature,
+                plan,
+                starter: Some(person.id.clone()),
+                room: None,
+            };
+            lock(&self.session_access).insert(id.to_string(), access);
+        }
+        self.started(id.into_owned(), browser);
+    }
+
+    #[cfg(test)]
     pub(super) fn started_by(&self, session: &str, person: PersonId) {
         lock(&self.session_access).insert(
             session.to_owned(),

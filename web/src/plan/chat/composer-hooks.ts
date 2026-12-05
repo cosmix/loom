@@ -122,13 +122,13 @@ export function useFirstHoldNote(): boolean {
 }
 
 /** The viewed document as an attachment; null when it cannot be fetched, and the send goes without. */
-async function fetchContext(path: string): Promise<AttachmentDraft | null> {
+export async function fetchContext(path: string): Promise<AttachmentDraft | null> {
   const result = await withinLimit(fetchDoc(path));
   return result?.ok ? docAttachment(result.value) : null;
 }
 
 /** The gate's view of an input: the server computes the lock and the change flag, not the browser. */
-function asDelivered(input: AnyAttachmentInput): Attachment {
+export function asDelivered(input: AnyAttachmentInput): Attachment {
   const none = { anchor: null, lines: null, stage: null, summary_sentence: null, rests_on: [] };
   const flags = { locked: null, changed_since_selected: false };
   // A file travels by id and carries no quote, so only its header line counts toward the limit.
@@ -160,7 +160,7 @@ type Outgoing = { text: string; attachments: AnyAttachmentInput[]; withViewed: b
  * document uncut when its last line already looks like the cut marker, so a viewed document can
  * still arrive over the limit here.
  */
-function quoteFits(viewed: AttachmentDraft): boolean {
+export function quoteFits(viewed: AttachmentDraft): boolean {
   return new TextEncoder().encode(viewed.text).length <= MAX_ATTACHMENT_BYTES;
 }
 

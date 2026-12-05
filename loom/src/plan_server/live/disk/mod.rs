@@ -23,6 +23,8 @@ use crate::planning::{discover::discover, sections::normalized_hash};
 
 pub use attribution::TurnFiles;
 pub(super) use install::install_disk_merger;
+#[cfg(test)]
+pub(crate) use install::subscribe_chat;
 
 type Texts = HashMap<PathBuf, Arc<str>>;
 

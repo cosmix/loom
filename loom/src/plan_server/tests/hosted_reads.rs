@@ -244,7 +244,7 @@ fn start_alpha_chat(server: &RunningServer) -> String {
     bridge.on_recovered(Box::new(move |_| done.send(()).unwrap_or_default()));
     recovered.recv_timeout(WAIT).unwrap();
     let (published, session_view) = mpsc::channel();
-    bridge.subscribe_chat(Box::new(move |delta| {
+    bridge.subscribe_chat_sessions(Box::new(move |_, delta| {
         if let ChatDelta::Session { session } = delta {
             let _ = published.send(session.id.clone());
         }

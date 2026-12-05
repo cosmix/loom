@@ -7,17 +7,34 @@ use super::commands::{Effect, Step};
 use super::session::Session;
 use super::BridgeEvent;
 use crate::plan_session::model::{ChangedFile, ChatDelta};
+use crate::plan_session::state::Input;
 
 impl Session {
     pub(super) fn on_prompt(&mut self, at: DateTime<Utc>, prompt: Option<&str>, step: &mut Step) {
         self.confirm_prompt(prompt, step);
-        if self.flow.turn.id.is_some() && !self.flow.turn.prompted {
-            // The records of this prompt arrived first and already opened its turn.
-            self.flow.turn.prompted = true;
-        } else {
+        let adopt = !step.rooms || self.flow.turn.confirmed.is_none();
+        // An unprompted turn may already be open from this prompt's transcript.
+        if self.flow.turn.id.is_none() || self.flow.turn.prompted || !adopt {
             self.begin_turn(at, step);
-            self.flow.turn.prompted = true;
         }
+        self.flow.turn.prompted = true;
+    }
+
+    /// A transcript can confirm the paste before its hook or first assistant record.
+    pub(super) fn open_confirmed_record(&mut self, line: &str, step: &mut Step) {
+        if !step.rooms || self.flow.turn.confirmed.is_none() {
+            return;
+        }
+        let stamp = super::registry::stamp_of(line);
+        if let Some(at) = stamp {
+            if !self.after_idle(at) {
+                self.flow.turn.confirmed = None;
+                return;
+            }
+            self.machine.apply(Input::Record { at, main: true });
+        }
+        self.begin_turn(stamp.unwrap_or_else(Utc::now), step);
+        self.flow.turn.prompted = false;
     }
 
     pub(super) fn after_idle(&self, at: DateTime<Utc>) -> bool {
@@ -43,13 +60,20 @@ impl Session {
         self.flow.ending.closing_stopped = false;
         step.effects.push(Effect::BeginPins { turn: turn.clone() });
         let (id, turn_id) = (self.id.clone(), turn.clone());
-        step.event(BridgeEvent::TurnStarted { id, turn_id });
+        let delivery = self.flow.turn.confirmed.take();
+        self.flow.turn.slot_required = !std::mem::take(&mut self.flow.turn.confirmed_closing);
+        step.event(BridgeEvent::TurnStarted {
+            id,
+            turn_id,
+            delivery,
+        });
         self.flow.turn.id = Some(turn);
     }
 
     /// Close the mapper's open turn; a started turn also gets its pins ended and, after them,
     /// `finish_turn`. A turn already ended is not ended again (px-state-03).
     pub(super) fn end_turn(&mut self, step: &mut Step) {
+        self.flow.turn.slot_required = false;
         let deltas = self.mapper.end_turn();
         self.emit(deltas, step);
         if let Some(turn) = self.flow.turn.id.take() {

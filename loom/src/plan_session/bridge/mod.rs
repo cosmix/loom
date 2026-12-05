@@ -23,7 +23,9 @@ mod fetches;
 mod flow;
 mod flow_state;
 mod flush;
+mod gate;
 pub mod host;
+mod interrupt;
 mod launch;
 mod local;
 mod opening;
@@ -60,6 +62,8 @@ mod harness;
 mod pending_contract_tests;
 #[cfg(test)]
 mod record_contract_tests;
+#[cfg(test)]
+mod rooms_contract_tests;
 #[cfg(test)]
 mod slash_contract_tests;
 #[cfg(test)]
@@ -101,6 +105,8 @@ mod tests_recovery;
 #[cfg(test)]
 mod tests_rewake;
 #[cfg(test)]
+mod tests_rooms;
+#[cfg(test)]
 mod tests_slash;
 #[cfg(test)]
 mod tests_slash_more;
@@ -118,6 +124,7 @@ use std::time::Duration;
 
 pub use self::ending::TEARDOWN_FAILED;
 pub use self::error::BridgeError;
+pub use self::gate::TurnSlots;
 use self::host::SessionHost;
 pub use self::launch::{GuidanceFn, LaunchGuidance, StartRequest};
 pub use self::opening::OPENING_NOT_SUBMITTED;
@@ -165,9 +172,14 @@ pub enum BridgeEvent {
         id: String,
         state: SessionState,
     },
+    Waiting {
+        session: String,
+        waiting: bool,
+    },
     TurnStarted {
         id: String,
         turn_id: String,
+        delivery: Option<String>,
     },
     TurnEnded {
         id: String,
@@ -256,6 +268,8 @@ pub struct Transcripts {
 }
 type Listener<T> = Arc<dyn Fn(&T) + Send + Sync>;
 
+type SessionListener = dyn Fn(&str, &ChatDelta) + Send + Sync;
+
 /// The session bridge.
 pub struct Bridge {
     config: BridgeConfig,
@@ -264,6 +278,7 @@ pub struct Bridge {
     inner: Mutex<Inner>,
     listeners: Mutex<Vec<Listener<BridgeEvent>>>,
     chat_listeners: Mutex<Vec<Listener<ChatDelta>>>,
+    session_listeners: Mutex<Vec<Arc<SessionListener>>>,
     flushing: AtomicBool,
     /// Orders `pending.json` writes; taken before the bridge lock, never inside it.
     pending_io: Mutex<()>,
@@ -281,6 +296,7 @@ impl Bridge {
             inner: Mutex::new(Inner::new()),
             listeners: Mutex::default(),
             chat_listeners: Mutex::default(),
+            session_listeners: Mutex::default(),
             flushing: AtomicBool::new(false),
             pending_io: Mutex::new(()),
         })

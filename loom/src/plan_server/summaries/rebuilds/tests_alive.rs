@@ -166,6 +166,7 @@ fn a_turn_suspends_rebuilds_only_in_a_session_the_bridge_knows_as_authoring() {
         let live = Live::new();
         let id = live.start(kind.clone());
         let turn_started = BridgeEvent::TurnStarted {
+            delivery: None,
             id: id.clone(),
             turn_id: "t1".into(),
         };

@@ -233,7 +233,9 @@ pub(super) fn create(
     let mut draft = Draft::started(session, seed, starter);
     let saved = {
         let _held = drafts_lock(state);
-        draft.live = running(ctx).as_deref() == Some(session);
+        draft.live = super::access::running_ids(ctx)
+            .iter()
+            .any(|id| id == session);
         save(ctx, &Files::new(ctx), &draft)
     };
     saved.map_err(|error| format!("cannot store the draft: {error:#}"))?;
@@ -324,11 +326,6 @@ pub(super) fn holder_of(
         .map(|draft| draft.session)
 }
 
-/// The session that is the running chat, if any.
-pub(super) fn running(ctx: &PlanContext) -> Option<String> {
-    ctx.services().bridge()?.chat_session_id()
-}
-
 /// Every draft that has not landed, newest first.
 fn stored(ctx: &PlanContext, state: &ChatState) -> Vec<Draft> {
     let files = Files::new(ctx);
@@ -351,8 +348,8 @@ fn stored(ctx: &PlanContext, state: &ChatState) -> Vec<Draft> {
 
 /// The views of `drafts`: live only when the file says so and that session is the running chat.
 fn views(ctx: &PlanContext, drafts: &[Draft]) -> Vec<KickoffDraftView> {
-    let running = running(ctx);
-    let live = |draft: &Draft| draft.live && running.as_deref() == Some(draft.session.as_str());
+    let running = super::access::running_ids(ctx);
+    let live = |draft: &Draft| draft.live && running.contains(&draft.session);
     drafts.iter().map(|draft| draft.view(live(draft))).collect()
 }
 
@@ -373,7 +370,7 @@ pub(super) fn publish(ctx: &PlanContext, state: &ChatState) {
 
 /// Whether `draft` is the running chat.
 pub(super) fn is_live(ctx: &PlanContext, draft: &Draft) -> bool {
-    draft.live && running(ctx).as_deref() == Some(draft.session.as_str())
+    draft.live && super::access::running_ids(ctx).contains(&draft.session)
 }
 
 /// Remove the drafts untouched for 30 days, once per server start.

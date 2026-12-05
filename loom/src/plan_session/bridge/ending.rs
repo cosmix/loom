@@ -211,10 +211,14 @@ impl Bridge {
     pub(super) fn conclude(&self, id: &str, outcome: EndOutcome, keep: Option<Phase>) {
         let mut inner = self.lock();
         let chat = inner.chat.as_deref() == Some(id);
+        let rooms = inner.rooms.is_some();
+        if let Some(mode) = &mut inner.rooms {
+            mode.turn_gate.remove(id);
+        }
         let Some(session) = inner.sessions.get_mut(id) else {
             return;
         };
-        let mut step = Step::new(chat);
+        let mut step = Step::new(chat || rooms && session.kind != SessionKind::Summary, rooms);
         if !matches!(
             session.machine.state(),
             SessionState::Ended | SessionState::Failed
@@ -223,7 +227,8 @@ impl Bridge {
             session.machine.apply(Input::ProcessGone);
         }
         session.sync(&mut step);
-        let (ended, transcript) = (session.ended_chat(), session.transcript.clone());
+        let ended = chat.then(|| session.ended_chat());
+        let transcript = session.transcript.clone();
         let kind = session.kind.clone();
         let cause = session.flow.ending.plan.as_ref().map(|plan| plan.cause);
         step.event(BridgeEvent::Ended {
@@ -239,7 +244,7 @@ impl Bridge {
             }
         }
         if chat {
-            inner.previous = Some(ended);
+            inner.previous = ended;
             inner.chat = None;
         }
         inner.ended.push_back((id.to_owned(), transcript));

@@ -27,7 +27,7 @@ fn alive(child: &mut StandIn) -> bool {
 }
 
 /// `session.json` and `answers/` as a crashed server left them.
-fn recorded(h: &Harness, kind: SessionKind, pid: Option<u32>) -> Sess {
+pub(super) fn recorded(h: &Harness, kind: SessionKind, pid: Option<u32>) -> Sess {
     let id = uuid::Uuid::new_v4().to_string();
     let dir = SessionDir::new(h.runtime.sessions.join(&id));
     fs::DirBuilder::new()

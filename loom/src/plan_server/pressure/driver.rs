@@ -60,6 +60,14 @@ pub trait PressureSessions: Send + Sync {
     ) -> Result<(), BridgeError>;
     fn sessions(&self) -> Vec<(String, SessionKind, SessionState)>;
     fn chat_snapshot(&self, for_holder: bool) -> ChatSnapshot;
+    fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot> {
+        let snapshot = self.chat_snapshot(false);
+        snapshot
+            .session
+            .as_ref()
+            .is_some_and(|view| view.id == session)
+            .then_some(snapshot)
+    }
     fn release_session(&self, id: &str) -> Result<(), BridgeError>;
     fn add_token_transcript(&self, id: &str, path: PathBuf) -> Result<(), BridgeError>;
     fn transcripts(&self, id: &str) -> Option<Transcripts>;
@@ -92,6 +100,9 @@ impl PressureSessions for Bridge {
     }
     fn chat_snapshot(&self, for_holder: bool) -> ChatSnapshot {
         Bridge::chat_snapshot(self, for_holder)
+    }
+    fn chat_snapshot_of(&self, session: &str) -> Option<ChatSnapshot> {
+        Bridge::chat_snapshot_of(self, session)
     }
     fn release_session(&self, id: &str) -> Result<(), BridgeError> {
         Bridge::release_session(self, id)
@@ -147,6 +158,12 @@ pub(super) struct RunEnv {
 }
 
 impl RunEnv {
+    fn teardown(&self) {
+        for line in teardown(&*self.runs.sessions, &self.run) {
+            lifecycle::line(&line);
+        }
+    }
+
     /// Change the view and broadcast it.
     pub(super) fn publish(&self, change: impl FnOnce(&mut RunView)) {
         let view = self.run.update(change);
@@ -261,9 +278,7 @@ fn execute(env: &RunEnv) -> PressureEnd {
 /// the lease go (plan 10 then queues the plan's summary), and the starter's authoring is
 /// released unless another browser took it meanwhile.
 fn finish(env: &RunEnv, end: PressureEnd, holds: Holds) {
-    for line in teardown(&*env.runs.sessions, &env.run) {
-        lifecycle::line(&line);
-    }
+    env.teardown();
     env.publish(|view| view.end(end));
     let Holds { suspend, lease } = holds;
     drop(suspend);

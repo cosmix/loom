@@ -192,6 +192,8 @@ impl Session {
     /// A Stop or StopFailure, an idle prompt or an interrupt record that won: the turn is over.
     pub(super) fn on_idle(&mut self, stop: bool, step: &mut Step) {
         self.settle_now();
+        self.flow.turn.confirmed = None;
+        self.flow.turn.confirmed_closing = false;
         self.end_turn(step);
         self.flow.delivery.paused = false;
         if self.flow.delivery.quiet_until.take().is_some() {
@@ -261,6 +263,7 @@ impl Session {
         for mark in ingest.marks {
             self.apply_mark(mark, step);
         }
+        self.open_confirmed_record(line, step);
     }
 
     fn apply_mark(&mut self, mark: RecordMark, step: &mut Step) {
@@ -293,7 +296,7 @@ impl Session {
             RecordMark::CompactBoundary { .. } => {
                 self.local_record("compact", None, Clock::Boundary, step);
             }
-            RecordMark::HumanUser { text, .. } => self.confirm_text(&text, step),
+            RecordMark::HumanUser { at, text } => self.confirm_text(at, &text, step),
             RecordMark::Command(mark) => self.on_command(mark, step),
         }
     }

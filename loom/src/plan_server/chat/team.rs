@@ -5,7 +5,6 @@ use crate::plan_server::context::PlanContext;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::team::DraftTeamView;
 use crate::plan_session::bridge::team::TeammateStatus;
-use crate::plan_session::bridge::Bridge;
 use crate::plan_session::kind::SessionDir;
 use crate::plan_session::model::{ChatDelta, Item};
 use crate::plan_session::scope::{self, KickoffGrant, KickoffSize, SessionScope, TeamRun};
@@ -82,7 +81,7 @@ pub(super) fn prepare_scope(
 pub(super) fn observe_kickoff(
     ctx: &PlanContext,
     state: &ChatState,
-    bridge: &Bridge,
+    session: Option<&str>,
     delta: &ChatDelta,
 ) {
     if let ChatDelta::ItemAdded {
@@ -94,14 +93,12 @@ pub(super) fn observe_kickoff(
         ..
     } = delta
     {
-        let kickoff = bridge
-            .chat_session_id()
-            .and_then(|id| kickoff_size(ctx, state, &id).map(|size| (id, size)));
+        let kickoff = session.and_then(|id| kickoff_size(ctx, state, id).map(|size| (id, size)));
         if let Some((id, size)) = kickoff {
-            let view = lock(&state.kickoff).observe(&id, size, markdown);
+            let view = lock(&state.kickoff).observe(id, size, markdown);
             if let Some(view) = view {
                 // The draft first: a browser that hears the shape finds it stored.
-                draft_cmd::on_shape(ctx, state, &id, view.shape.clone());
+                draft_cmd::on_shape(ctx, state, id, view.shape.clone());
                 ctx.hub().broadcast(&PlanMessage::Kickoff(Box::new(view)));
             }
         }

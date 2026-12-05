@@ -47,7 +47,7 @@ fn continue_draft(
     state: &Arc<ChatState>,
     draft: &Draft,
 ) -> Result<String, String> {
-    let (inputs, unavailable, reserved) = available(ctx, &draft.attachments);
+    let (inputs, unavailable, attachment_bytes) = available(ctx, &draft.attachments);
     let offer = match draft.size {
         KickoffSize::Feature => "kickoff",
         KickoffSize::Plan => "kickoff-small",
@@ -60,9 +60,14 @@ fn continue_draft(
         resumed.as_ref(),
         needs_creation,
         &unavailable,
-        reserved,
+        attachment_bytes,
     );
-    let message = checked(ctx, &text, inputs.clone())?;
+    let current = if ctx.is_hosted() {
+        None
+    } else {
+        bridge.chat_session_id()
+    };
+    let message = checked(ctx, current.as_deref(), &text, inputs.clone())?;
     let mut owner = ChatOwner::default();
     owner.resume = grant.cloned();
     owner.reserve_feature = needs_creation;
@@ -75,20 +80,25 @@ fn continue_draft(
         size: draft.size,
         target: target.map(str::to_owned),
     };
-    save_or_end(
-        ctx,
-        bridge,
-        state,
-        &id,
-        seed,
-        needs_creation && grant.is_some(),
-    )?;
-    if let Some(grant) = grant {
-        record_owner(bridge, &id, grant.size, &grant.name);
-    }
-    announce_seeded(ctx, state, &id, draft, target);
-    drafts::remove(ctx, state, &draft.session);
+    let reserved = needs_creation && grant.is_some();
+    save_or_end(ctx, bridge, state, &id, seed, reserved)?;
+    retire_draft(ctx, bridge, state, &id, draft, grant);
     Ok(id)
+}
+
+fn retire_draft(
+    ctx: &PlanContext,
+    bridge: &Bridge,
+    state: &ChatState,
+    id: &str,
+    draft: &Draft,
+    grant: Option<&KickoffGrant>,
+) {
+    if let Some(grant) = grant {
+        record_owner(bridge, id, grant.size, &grant.name);
+    }
+    announce_seeded(ctx, state, id, draft, grant.and(draft.target.as_deref()));
+    drafts::remove(ctx, state, &draft.session);
 }
 
 fn check_resume(

@@ -253,3 +253,16 @@ fn shutdown_joins_the_planner_tokens_thread() {
     f.ctx.stop_workers().expect("workers stop and join");
     assert!(started.elapsed() < Duration::from_secs(10));
 }
+
+#[test]
+fn test_background_snapshots_retain_each_hosted_session() {
+    let (board, sent) = (Board::default(), Sent::default());
+    board.session_tasks("s1", vec![agent("a1")], &sent.emit());
+    board.session_tasks("s2", vec![agent("a2")], &sent.emit());
+    assert_eq!(sent.all().len(), 2);
+    assert_eq!(board.snapshots().len(), 2);
+    board.ended("s2", &sent.emit());
+    let remaining = serde_json::to_value(board.snapshots()).unwrap();
+    assert_eq!(remaining[0]["session"], "s1");
+    assert_eq!(remaining[0]["tasks"][0]["id"], "a1");
+}

@@ -120,15 +120,18 @@ fn observer_commands_are_refused_while_another_browser_holds_authoring() {
     let commands = [
         send("observer message", Vec::new()),
         ChatCommand::Permission {
+            chat: None,
             client_id: Some("c1".into()),
             request_id: "unknown".into(),
             allow: true,
             note: None,
         },
         ChatCommand::Interrupt {
+            chat: None,
             client_id: Some("c1".into()),
         },
         ChatCommand::End {
+            chat: None,
             client_id: Some("c1".into()),
         },
     ];
@@ -355,6 +358,7 @@ fn queue_returned_reaches_only_the_interrupting_connection() {
     );
 
     let stop = ChatCommand::Interrupt {
+        chat: None,
         client_id: Some("c1".into()),
     };
     assert_eq!(f.command(&second, stop), ok_result());
@@ -380,4 +384,23 @@ fn queue_returned_reaches_only_the_interrupting_connection() {
         );
     }
     assert!(f.bridge.chat_snapshot(true).queue.is_empty());
+}
+
+#[test]
+fn test_solo_post_is_refused_with_its_client_id() {
+    let f = Fixture::new(false);
+    let tab = f.connect(&browser());
+    let post = ChatCommand::Post {
+        chat: None,
+        feature: "alpha".into(),
+        plan: None,
+        offer: None,
+        client_id: "c1".into(),
+        text: "hello".into(),
+        attachments: Vec::new(),
+        to_claude: false,
+        mentions: Vec::new(),
+    };
+    assert_eq!(f.command(&tab, post), refused("the chat is not available"));
+    assert!(f.bridge.sessions().is_empty());
 }

@@ -147,6 +147,17 @@ impl Update {
 }
 
 fn chat_name(ctx: &PlanContext, chat: &str) -> String {
+    if let Some(hosted) = ctx.hosted() {
+        use crate::plan_server::collab::rooms::records;
+        if let Ok(Some(row)) = hosted.records.read(|db| records::chat(db, chat)) {
+            return row.name;
+        }
+        return ctx
+            .services()
+            .bridge()
+            .and_then(|bridge| bridge.chat_snapshot_of(chat)?.session)
+            .map_or_else(|| chat.to_owned(), |session| session.name);
+    }
     let Some(bridge) = ctx.services().bridge() else {
         return chat.to_owned();
     };
@@ -164,6 +175,37 @@ mod tests {
     use super::super::tests::{page, person, FEATURE};
     use super::*;
     use crate::plan_server::{ids::ConnId, live};
+
+    #[test]
+    fn test_chat_name_reads_hosted_room_without_session() {
+        use crate::plan_server::collab::rooms::records::{insert_chat, NewChat};
+        use crate::plan_server::tests::support::{serve_hosted_with, skip};
+        if skip("test_chat_name_reads_hosted_room_without_session") {
+            return;
+        }
+        let config = tempfile::tempdir().unwrap();
+        let _redirect = crate::user_config::redirect_user_config(config.path().join("config.toml"));
+        let server = serve_hosted_with("ada", &[]);
+        let room = NewChat {
+            id: "room-id".into(),
+            feature: "alpha".into(),
+            plan: None,
+            name: "Release planning".into(),
+            offer: None,
+            started_by: person("ada"),
+            started_at: chrono::Utc::now().to_rfc3339(),
+            start_client_id: None,
+        };
+        server
+            .ctx
+            .hosted()
+            .unwrap()
+            .records
+            .write(|tx| insert_chat(tx, &room))
+            .unwrap();
+        assert_eq!(chat_name(&server.ctx, &room.id), room.name);
+        server.stop().unwrap();
+    }
 
     #[test]
     fn test_level_change_invalidates_features_with_current_or_grace_visits() {

@@ -1,0 +1,87 @@
+use super::super::{
+    records::*,
+    test_host::{fixture, idle, seed, until, Driver},
+};
+use super::*;
+use crate::plan_server::ids::BrowserId;
+
+type Paused = (
+    mpsc::Sender<Work>,
+    mpsc::Receiver<()>,
+    mpsc::Sender<()>,
+    std::thread::JoinHandle<()>,
+);
+
+fn paused_worker(ctx: &Arc<PlanContext>, bridge: &Arc<Bridge>, store: Arc<Records>) -> Paused {
+    let (committed, reserved) = mpsc::channel();
+    let (release, proceed) = mpsc::channel();
+    let worker = Worker {
+        bridge: bridge.clone(),
+        store,
+        attribution: Default::default(),
+        start: |_, _, _| anyhow::bail!("unexpected second session"),
+        dirty: HashMap::new(),
+        sent_items: HashMap::new(),
+        before_send: Some(Box::new(move || {
+            committed.send(()).unwrap();
+            proceed.recv_timeout(Duration::from_secs(5)).unwrap();
+        })),
+    };
+    let (requests, rx) = mpsc::channel();
+    let weak = Arc::downgrade(ctx);
+    let thread = std::thread::spawn(move || worker.run(weak, rx, Default::default()));
+    (requests, reserved, release, thread)
+}
+
+#[test]
+#[serial_test::serial]
+fn test_stop_after_commit_before_send_withdraws_without_paste() -> Result<()> {
+    let (tmp, ctx, bridge, host) = fixture()?;
+    let _config = crate::user_config::redirect_user_config(tmp.path().join("config.toml"));
+    let session = idle(&ctx, &bridge)?;
+    let store = Records::of(&ctx).unwrap();
+    let by = Arc::new(Person {
+        id: PersonId("ada".into()),
+        display_name: "Ada".into(),
+        email: None,
+        avatar: None,
+        groups: Vec::new(),
+    });
+    let mut conn = ctx.conn_ctx(BrowserId::mint()?);
+    conn.person = Some(by.clone());
+    let _frames = ctx.hub().register(&conn);
+    let row = seed(&store, &session, &by.id)?;
+    room::join(&ctx, conn.id, &row.chat, &by);
+    let (requests, reserved, release, thread) = paused_worker(&ctx, &bridge, store.clone());
+    let (sent, delivery) = mpsc::channel();
+    requests
+        .send(Work::Deliver(row.chat.clone(), sent))
+        .unwrap();
+    reserved.recv_timeout(Duration::from_secs(5))?;
+    let head = store.read(|db| queued(db, &row.chat))?.remove(0);
+    assert_eq!(
+        (head.state, head.bridge_item),
+        (MessageState::WaitingForClaude, None)
+    );
+    let (stopped, result) = mpsc::channel();
+    let stop = ChatCommand::Interrupt {
+        chat: Some(row.chat.clone()),
+        client_id: None,
+    };
+    requests
+        .send(Work::Command(conn.id, by, stop, stopped))
+        .unwrap();
+    release.send(())?;
+    delivery.recv_timeout(Duration::from_secs(5))??;
+    result.recv_timeout(Duration::from_secs(5))??;
+    drop(requests);
+    thread.join().unwrap();
+    let saved = store.read(|db| messages(db, &row.chat))?.remove(0);
+    assert_eq!(saved.state, MessageState::Returned);
+    assert!(saved.bridge_item.is_some());
+    bridge.send(&session, "next".into(), vec![])?;
+    let _driver = Driver::run(&bridge);
+    until(|| !host.0.lock().unwrap().is_empty());
+    assert_eq!(*host.0.lock().unwrap(), ["next"]);
+    Ok(())
+}

@@ -9,26 +9,22 @@ use std::sync::Arc;
 use super::guidance::{validate_feature, validate_plan};
 use super::message::{checked, checked_against, Message};
 use super::release::give_back;
-use super::{draft_cmd, draft_continue, fetch_cmd, kickoff_cmd, ChatState};
+use super::{controls, draft_cmd, draft_continue, kickoff_cmd, ChatState};
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::Person;
-use crate::plan_server::ids::{ConnCtx, PublicId};
+use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::chat::{ChatCommand, ChatFrame, CommandResult};
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_session::attachments::AttachmentInput;
-use crate::plan_session::bridge::{
-    Bridge, BridgeError, EndCause, EndMode, LaunchGuidance, StartRequest,
-};
+use crate::plan_session::bridge::{Bridge, LaunchGuidance, StartRequest};
 use crate::plan_session::commands::CommandTable;
-use crate::plan_session::input::sanitize;
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::Origin;
 use crate::plan_session::scope::KickoffGrant;
 
-const UNAVAILABLE: &str = "the chat is not available";
+pub(super) const UNAVAILABLE: &str = "the chat is not available";
 pub(super) const NO_CHAT: &str = "no chat is running";
-const NO_TURN: &str = "no turn is running";
 const NO_MESSAGE: &str = "a chat starts with your first message";
 pub(super) const CLOSING: &str = "the chat is closing";
 
@@ -58,31 +54,39 @@ impl ChatOwner {
 
 /// Handle one chat command from `conn`.
 pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) {
-    let id = client_id(&cmd);
+    let id = cmd.client_id();
+    if ctx.is_hosted() && room_command(&cmd) {
+        let needs_result = id.is_some() && !matches!(cmd, ChatCommand::Post { .. });
+        let result = crate::plan_server::collab::rooms::handle(ctx, conn, cmd);
+        if needs_result || result.is_err() {
+            answer(ctx, conn, id, result.map(|_| Vec::new()));
+        }
+        return;
+    }
     let outcome = run(ctx, conn, cmd);
     answer(ctx, conn, id, outcome);
 }
 
-pub(crate) fn refuse(ctx: &PlanContext, conn: &ConnCtx, cmd: &ChatCommand, error: String) {
-    answer(ctx, conn, client_id(cmd), Err(error));
+fn room_command(cmd: &ChatCommand) -> bool {
+    use ChatCommand::*;
+    matches!(
+        cmd,
+        Open { .. }
+            | Close { .. }
+            | Typing { .. }
+            | List { .. }
+            | Post { .. }
+            | Reclaim { .. }
+            | Withdraw { chat: Some(_), .. }
+            | Interrupt { chat: Some(_), .. }
+            | End { chat: Some(_), .. }
+            | Permission { chat: Some(_), .. }
+            | AllowSessionFetches { chat: Some(_), .. }
+    )
 }
 
-fn client_id(cmd: &ChatCommand) -> Option<String> {
-    match cmd {
-        ChatCommand::Start { client_id, .. }
-        | ChatCommand::Send { client_id, .. }
-        | ChatCommand::ConfirmKickoff { client_id, .. }
-        | ChatCommand::SetAsideKickoff { client_id, .. }
-        | ChatCommand::ContinueKickoff { client_id, .. }
-        | ChatCommand::DiscardKickoff { client_id, .. }
-        | ChatCommand::Withdraw { client_id, .. }
-        | ChatCommand::Permission { client_id, .. }
-        | ChatCommand::AllowSessionFetches { client_id, .. }
-        | ChatCommand::AllowFetchHost { client_id, .. }
-        | ChatCommand::AskFetchesAgain { client_id }
-        | ChatCommand::Interrupt { client_id }
-        | ChatCommand::End { client_id } => client_id.clone(),
-    }
+pub(crate) fn refuse(ctx: &PlanContext, conn: &ConnCtx, cmd: &ChatCommand, error: String) {
+    answer(ctx, conn, cmd.client_id(), Err(error));
 }
 
 fn run(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) -> Outcome {
@@ -97,6 +101,10 @@ fn run(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) -> Outcome {
         } => {
             let owner = ChatOwner::of(feature, plan);
             start(ctx, conn, offer, text, attachments, owner)
+        }
+        ChatCommand::Send { .. } if ctx.is_hosted() => {
+            ctx.refuse_claude().map_err(str::to_owned)?;
+            Err("Use the room's composer.".into())
         }
         ChatCommand::Send {
             text, attachments, ..
@@ -113,49 +121,8 @@ fn run(ctx: &Arc<PlanContext>, conn: &ConnCtx, cmd: ChatCommand) -> Outcome {
             delete_files,
             ..
         } => draft_cmd::discard(ctx, conn, &session, delete_files),
-        ChatCommand::Withdraw { queue_id, .. } => on_chat(ctx, conn, CLOSING, |bridge, id| {
-            bridge.withdraw(id, &queue_id).map(|()| Vec::new())
-        }),
-        ChatCommand::Permission {
-            request_id,
-            allow,
-            note,
-            ..
-        } => permission(ctx, conn, &request_id, allow, note),
-        ChatCommand::AllowSessionFetches { request_id, .. } => {
-            fetch_cmd::allow_session(ctx, conn, &request_id)
-        }
-        ChatCommand::AllowFetchHost { request_id, .. } => {
-            fetch_cmd::allow_host(ctx, conn, &request_id)
-        }
-        ChatCommand::AskFetchesAgain { .. } => fetch_cmd::ask_again(ctx, conn),
-        ChatCommand::Interrupt { .. } => interrupt(ctx, conn),
-        ChatCommand::End { .. } => end(ctx, conn),
+        other => controls::session_control(ctx, conn, other),
     }
-}
-
-fn interrupt(ctx: &Arc<PlanContext>, conn: &ConnCtx) -> Outcome {
-    on_chat(ctx, conn, NO_TURN, |bridge, id| bridge.interrupt(id))
-}
-
-fn end(ctx: &Arc<PlanContext>, conn: &ConnCtx) -> Outcome {
-    on_chat(ctx, conn, CLOSING, |bridge, id| {
-        bridge.end(id, EndMode::FinalWrite, EndCause::Holder)
-    })
-}
-
-fn permission(
-    ctx: &Arc<PlanContext>,
-    conn: &ConnCtx,
-    request_id: &str,
-    allow: bool,
-    note: Option<String>,
-) -> Outcome {
-    on_chat(ctx, conn, CLOSING, |bridge, id| {
-        let note = note.map(|note| sanitize(&note));
-        bridge.answer_permission(id, request_id, allow, note)?;
-        Ok(Vec::new())
-    })
 }
 
 fn answer(ctx: &PlanContext, conn: &ConnCtx, client_id: Option<String>, outcome: Outcome) {
@@ -191,7 +158,22 @@ fn start(
     owner: ChatOwner,
 ) -> Outcome {
     // A restarting hosted planner says so whatever the frame holds.
-    ctx.refuse_if_stopping().map_err(str::to_owned)?;
+    ctx.refuse_claude().map_err(str::to_owned)?;
+    if ctx.is_hosted()
+        && (owner.feature.is_some()
+            || owner
+                .plan
+                .as_deref()
+                .and_then(|slug| {
+                    ctx.project()
+                        .tree
+                        .plan(slug)
+                        .and_then(|p| p.feature.clone())
+                })
+                .is_some())
+    {
+        return Err("Use the room's composer.".into());
+    }
     let typed = text.as_deref().is_some_and(|text| !text.trim().is_empty()) || !inputs.is_empty();
     if offer.is_none() && !typed {
         return Err(NO_MESSAGE.to_owned());
@@ -224,8 +206,8 @@ fn send(
     inputs: Vec<AttachmentInput>,
 ) -> Outcome {
     refuse_new_work(ctx)?;
-    let message = checked(ctx, text, inputs)?;
     let bridge = bridge(ctx)?;
+    let message = checked(ctx, bridge.chat_session_id().as_deref(), text, inputs)?;
     let state = ctx.services().chat_state();
     // Only a send that may start the chat waits behind a start; under the lock the second
     // look sees the chat that start opened. A chat that ends after the first look refuses
@@ -300,7 +282,7 @@ pub(super) fn launch(
         if let Some(grant) = resume.as_ref().filter(|_| reserve_feature) {
             reserve_continued_feature(&guide_ctx, dir, person.as_deref(), grant)?;
         }
-        record_start(&state, dir, browser, person.as_deref());
+        state.record_start(dir, browser, person.as_deref(), feature, plan);
         Ok(guidance)
     });
     let id = bridge
@@ -333,36 +315,6 @@ fn reserve_continued_feature(
         .context("missing kickoff id")?;
     let person = person.context("missing kickoff creator")?;
     kickoff_cmd::reserve_creation(ctx, person, &grant.name, id).map_err(anyhow::Error::msg)
-}
-
-/// Record both identities before launch so even a failed session has a known starter.
-fn record_start(state: &ChatState, dir: &SessionDir, browser: PublicId, person: Option<&Person>) {
-    if let Some(id) = dir.path().file_name() {
-        let id = id.to_string_lossy();
-        if let Some(person) = person {
-            state.started_by(&id, person.id.clone());
-        }
-        state.started(id.into_owned(), browser);
-    }
-}
-
-/// A holder-only command on the running chat; `not_running` replaces the bridge's
-/// `NotRunning` text, which only fits a closing chat.
-pub(super) fn on_chat(
-    ctx: &PlanContext,
-    conn: &ConnCtx,
-    not_running: &str,
-    command: impl FnOnce(&Bridge, &str) -> Result<Vec<String>, BridgeError>,
-) -> Outcome {
-    ctx.require_authoring(&conn.browser, Take::HolderOnly)
-        .map_err(|refusal| ctx.refusal_message(&refusal))?;
-    remember_holder(ctx, conn);
-    let bridge = bridge(ctx)?;
-    let id = bridge.chat_session_id().ok_or_else(|| NO_CHAT.to_owned())?;
-    command(&bridge, &id).map_err(|error| match error {
-        BridgeError::NotRunning => not_running.to_owned(),
-        other => other.to_string(),
-    })
 }
 
 pub(super) fn refuse_new_work(ctx: &PlanContext) -> Result<(), String> {

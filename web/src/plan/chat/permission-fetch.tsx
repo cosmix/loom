@@ -3,7 +3,7 @@ import { useId, type JSX } from "react";
 
 import type { CommandResult, FetchView, Item } from "@/plan/api/schema-chat";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { allowFetchHost, allowSessionFetches } from "./commands";
+import { allowFetchHost, allowSessionFetches, sendChatCommand } from "./commands";
 import { Untrusted } from "./visible-controls";
 
 type Permission = Extract<Item, { type: "permission" }>;
@@ -35,18 +35,28 @@ export function fetchOutcome(fetch: FetchView): string | null {
  */
 export function FetchChoices({
   item,
+  chat,
   fetch,
   busy,
   send,
 }: {
   item: Permission;
+  chat?: string;
   fetch: FetchView;
   busy: boolean;
   send: Send;
 }): JSX.Element {
   const store = useStore();
   const explained = useId();
-  const host = fetch.listable ? fetch.host : null;
+  const host = chat === undefined && fetch.listable ? fetch.host : null;
+  const allow = () =>
+    chat === undefined
+      ? allowSessionFetches(store, item.request_id)
+      : sendChatCommand(store, {
+          command: "allow_session_fetches",
+          chat,
+          request_id: item.request_id,
+        });
   return (
     <div className="space-y-1">
       <div className="chat-decision-actions">
@@ -55,7 +65,7 @@ export function FetchChoices({
           busy={busy}
           shape="pill"
           describedBy={explained}
-          onClick={() => void send(() => allowSessionFetches(store, item.request_id))}
+          onClick={() => void send(allow)}
         >
           Allow this session
         </DisabledReason>

@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use super::dispatch::{on_chat, refuse_new_work, Outcome, CLOSING};
+use super::controls::on_chat;
+use super::dispatch::{refuse_new_work, Outcome, CLOSING};
 use super::drafts::{self, Draft, Seed};
 use super::team::offer_size;
 use super::ChatState;
@@ -114,7 +115,7 @@ pub(super) fn set_aside(ctx: &PlanContext, conn: &ConnCtx, session: &str, now: b
     let state = ctx.services().chat_state();
     let _starting = ctx.is_hosted().then(|| state.starting());
     let draft = known_draft(ctx, state, session)?;
-    on_chat(ctx, conn, CLOSING, |bridge, id| {
+    on_chat(ctx, conn, CLOSING, None, |bridge, id| {
         if id != draft.session {
             return Err(BridgeError::Refused("That kickoff is not open".to_owned()));
         }

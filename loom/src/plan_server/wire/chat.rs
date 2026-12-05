@@ -1,8 +1,17 @@
 //! Chat frames and commands on the planning WebSocket.
 
+mod room;
+mod views;
+
+pub use room::RoomFrame;
+pub use views::{
+    ChatRow, MessageView, PromptView, QueuedView, ReturnedText, RoomSnapshot, TurnView,
+};
+
+use crate::plan_server::hosted::identity::PersonId;
 use serde::{Deserialize, Serialize};
 
-use crate::plan_session::attachments::AttachmentInput;
+use crate::plan_session::attachments::{AttachmentInput, DocumentAttachmentInput};
 use crate::plan_session::model::{ChatDelta, ChatSnapshot};
 use crate::plan_session::scope::KickoffSize;
 
@@ -15,6 +24,15 @@ use crate::plan_session::scope::KickoffSize;
 pub enum ChatFrame {
     Snapshot(ChatSnapshot),
     Delta(ChatDelta),
+    Session {
+        session_id: String,
+        delta: ChatDelta,
+    },
+    SessionSnapshot {
+        session_id: String,
+        snapshot: Box<ChatSnapshot>,
+    },
+    Room(RoomFrame),
     Result(CommandResult),
     QueueReturned {
         texts: Vec<String>,
@@ -47,6 +65,34 @@ pub struct CommandResult {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChatCommand {
+    Open {
+        chat: String,
+    },
+    Close {
+        chat: String,
+    },
+    Typing {
+        chat: String,
+    },
+    Post {
+        chat: Option<String>,
+        feature: String,
+        plan: Option<String>,
+        offer: Option<String>,
+        client_id: String,
+        text: String,
+        attachments: Vec<DocumentAttachmentInput>,
+        to_claude: bool,
+        #[serde(default)]
+        mentions: Vec<PersonId>,
+    },
+    Reclaim {
+        chat: String,
+        message: String,
+    },
+    List {
+        feature: String,
+    },
     Start {
         client_id: Option<String>,
         offer: Option<String>,
@@ -87,10 +133,14 @@ pub enum ChatCommand {
         delete_files: bool,
     },
     Withdraw {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<String>,
         client_id: Option<String>,
         queue_id: String,
     },
     Permission {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<String>,
         client_id: Option<String>,
         request_id: String,
         allow: bool,
@@ -98,6 +148,8 @@ pub enum ChatCommand {
     },
     /// "Allow this session" on a `WebFetch` card: allow it and the session's later fetches.
     AllowSessionFetches {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<String>,
         client_id: Option<String>,
         request_id: String,
     },
@@ -111,11 +163,41 @@ pub enum ChatCommand {
         client_id: Option<String>,
     },
     Interrupt {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<String>,
         client_id: Option<String>,
     },
     End {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<String>,
         client_id: Option<String>,
     },
+}
+
+impl ChatCommand {
+    pub(crate) fn client_id(&self) -> Option<String> {
+        match self {
+            Self::Post { client_id, .. } => Some(client_id.clone()),
+            Self::Open { .. }
+            | Self::Close { .. }
+            | Self::Typing { .. }
+            | Self::List { .. }
+            | Self::Reclaim { .. } => None,
+            Self::Start { client_id, .. }
+            | Self::Send { client_id, .. }
+            | Self::ConfirmKickoff { client_id, .. }
+            | Self::SetAsideKickoff { client_id, .. }
+            | Self::ContinueKickoff { client_id, .. }
+            | Self::DiscardKickoff { client_id, .. }
+            | Self::Withdraw { client_id, .. }
+            | Self::Permission { client_id, .. }
+            | Self::AllowSessionFetches { client_id, .. }
+            | Self::AllowFetchHost { client_id, .. }
+            | Self::AskFetchesAgain { client_id }
+            | Self::Interrupt { client_id, .. }
+            | Self::End { client_id, .. } => client_id.clone(),
+        }
+    }
 }
 
 #[cfg(test)]

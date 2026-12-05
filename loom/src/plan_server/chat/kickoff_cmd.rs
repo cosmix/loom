@@ -1,6 +1,7 @@
 //! Holder confirmation of the kickoff's one creation grant.
 
-use super::dispatch::{bridge, remember_holder, Outcome, NO_CHAT};
+use super::controls::implicit_id;
+use super::dispatch::{bridge, remember_holder, Outcome};
 use super::drafts;
 use super::message::checked;
 use super::{draft_cmd, lock};
@@ -23,7 +24,7 @@ pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name
     ctx.require_authoring(&conn.browser, Take::HolderOnly)
         .map_err(|refusal| ctx.refusal_message(&refusal))?;
     remember_holder(ctx, conn);
-    let id = bridge.chat_session_id().ok_or_else(|| NO_CHAT.to_owned())?;
+    let id = implicit_id(ctx, conn, None)?;
     let creator = if ctx.is_hosted() && size == KickoffSize::Feature {
         let person = conn.person.as_deref().ok_or(CANNOT_CREATE)?;
         check_creation(ctx, person, Some(name))?;
@@ -92,7 +93,7 @@ fn arm_and_send(
     name: &str,
     creator: Option<&Person>,
 ) -> Result<ArmedTarget, String> {
-    let message = checked(ctx, &confirmation(size, name), Vec::new())?;
+    let message = checked(ctx, Some(id), &confirmation(size, name), Vec::new())?;
     let previous = scope::load(dir)
         .map_err(|error| ArmRefusal::Unreadable(format!("{error:#}")).to_string())?;
     if let Some(person) = creator {

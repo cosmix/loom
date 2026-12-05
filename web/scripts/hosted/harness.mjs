@@ -1,5 +1,14 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { basename, delimiter, join, resolve } from "node:path";
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import {
   makeRepository,
   plannerConfig,
@@ -28,7 +37,33 @@ function requiredEnv(name) {
   return value;
 }
 
-function isolatedEnv(scratch, repo, claude) {
+function installScriptedClaude(bin, script) {
+  if (!Array.isArray(script)) throw new Error("The fake Claude script must be an array of turns");
+  const launcher = readFileSync(new URL("./fake-claude/claude", import.meta.url));
+  writeFileSync(join(bin, "claude"), launcher, { mode: 0o755 });
+  copyFileSync(new URL("./fake-claude/claude.mjs", import.meta.url), join(bin, "claude.mjs"));
+  writeFileSync(join(bin, "script.json"), JSON.stringify(script), { mode: 0o600 });
+  mkdirSync(join(bin, "turns"));
+}
+
+function fakeClaudePrompts(planner) {
+  const turns = join(dirname(planner.repo), "bin", "turns");
+  if (!existsSync(turns)) return [];
+  return readdirSync(turns)
+    .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
+    .flatMap((file) => {
+      const line = readFileSync(join(turns, file), "utf8");
+      // Another pane can have claimed the file and still be writing the prompt.
+      try {
+        return [JSON.parse(line)];
+      } catch (error) {
+        if (error instanceof SyntaxError) return [];
+        throw error;
+      }
+    });
+}
+
+function isolatedEnv(scratch, repo, claude, script) {
   const home = join(scratch, "home");
   const bin = join(scratch, "bin");
   for (const dir of [home, bin]) mkdirSync(dir);
@@ -49,7 +84,8 @@ function isolatedEnv(scratch, repo, claude) {
   env.GIT_CONFIG_GLOBAL = "/dev/null";
   env.GIT_CONFIG_NOSYSTEM = "1";
   if (claude === "fake") {
-    writeFileSync(join(bin, "claude"), FAKE_CLAUDE, { mode: 0o755 });
+    if (script === undefined) writeFileSync(join(bin, "claude"), FAKE_CLAUDE, { mode: 0o755 });
+    else installScriptedClaude(bin, script);
     env.PATH = bin + delimiter + env.PATH;
   } else {
     env.PATH = (env.PATH ?? "")
@@ -229,6 +265,7 @@ function createHarness(planner, proxy, repo, configPath, settings) {
     },
     sentinel,
     cookieFor,
+    fakeClaudePrompts: () => fakeClaudePrompts(planner),
     fetchAs: (personId, path, init) => fetchAs(h.origin, personId, path, init),
     async grant(feature, personId, role) {
       const superowner = settings.superowners
@@ -304,18 +341,30 @@ process.on("exit", () => {
   for (const run of activeRuns) run.forceKill();
 });
 
-export async function startHosted({ identity = "headers", claude = "none", config = {} } = {}) {
+/**
+ * Scripted fake turns use { reply?, delayMs?, permission?: { tool, input } } in submission order
+ * across this planner's panes and restarts. An empty script uses the fake's default reply.
+ */
+export async function startHosted({
+  identity = "headers",
+  claude = "none",
+  config = {},
+  script,
+} = {}) {
   if (!["headers", "assertion", "open"].includes(identity)) {
     throw new Error(`Unknown hosted identity mode: ${identity}`);
   }
   if (!["fake", "none"].includes(claude)) throw new Error(`Unknown Claude fixture: ${claude}`);
+  if (script !== undefined && claude !== "fake") throw new Error("script requires claude: fake");
+  // Hosted authoring with write grants requires the sandbox settings, even with a fake CLI.
+  if (script !== undefined) config = { sandbox: true, ...config };
 
   const binary = requiredEnv("HOSTED_BINARY");
   const logDir = requiredEnv("HOSTED_OUT");
   requiredEnv("TMUX_TMPDIR");
   const scratch = mkdtempSync(join(requiredEnv("HOSTED_SCRATCH"), "planner-"));
   const repo = join(scratch, "repo");
-  const env = isolatedEnv(scratch, repo, claude);
+  const env = isolatedEnv(scratch, repo, claude, script);
   makeRepository(repo, env);
   validateConfig(config, binary, repo, env);
 

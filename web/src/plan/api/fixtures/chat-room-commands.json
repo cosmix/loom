@@ -1,0 +1,54 @@
+[
+  {
+    "command": "open",
+    "chat": "c1"
+  },
+  {
+    "command": "close",
+    "chat": "c1"
+  },
+  {
+    "command": "typing",
+    "chat": "c1"
+  },
+  {
+    "command": "list",
+    "feature": "alpha"
+  },
+  {
+    "command": "reclaim",
+    "chat": "c1",
+    "message": "m1"
+  },
+  {
+    "command": "post",
+    "chat": null,
+    "feature": "alpha",
+    "plan": null,
+    "offer": null,
+    "client_id": "p1",
+    "text": "Hello @Dana",
+    "attachments": [],
+    "to_claude": false,
+    "mentions": ["dana"]
+  },
+  {
+    "command": "send",
+    "client_id": null,
+    "chat": "c1",
+    "text": "Hi",
+    "attachments": []
+  },
+  {
+    "command": "post",
+    "chat": "c1",
+    "feature": "alpha",
+    "plan": null,
+    "offer": null,
+    "client_id": "p2",
+    "text": "Review this",
+    "attachments": [],
+    "to_claude": true,
+    "mentions": []
+  }
+]

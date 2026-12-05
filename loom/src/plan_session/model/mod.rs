@@ -223,7 +223,7 @@ pub struct FetchView {
     pub url: String,
     /// The URL's host name for matching the allowlist (never an IP address).
     pub host: Option<String>,
-    /// The host can go on the allowlist (`localhost`, a single label or `_` cannot).
+    /// The card can offer to add this host to the allowlist.
     pub listable: bool,
     /// The allowlist entry that allowed the request, set with `rule` Listed.
     pub matched: Option<String>,

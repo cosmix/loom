@@ -35,7 +35,7 @@ function lockedPath(path: string, entries: TreeEntry[]): boolean {
   );
 }
 
-function useOpenChip() {
+export function useOpenChip() {
   const navigate = useNavigate();
   const location = useLocation();
   const planFeature = usePlanFeature();
@@ -153,7 +153,15 @@ function ChipName({ text, label, source, onOpen, preview, previewId, onPreview }
  * secondary text on the same line, then what the row knows (locked, changed) and the remove at
  * the end. The label logic is chip-label.ts; this is its presentation only.
  */
-function Chip({ attachment, quote, changed, locked, onOpen, onRemove, children }: ChipProps) {
+export function Chip({
+  attachment,
+  quote,
+  changed,
+  locked,
+  onOpen,
+  onRemove,
+  children,
+}: ChipProps) {
   const text = chipLabel(attachment);
   const label = visibleControls(text);
   const source = chipSource(attachment);
@@ -272,19 +280,22 @@ function MoreButton({
   );
 }
 
-export function PendingChips() {
+export function PendingChips({ documentsOnly = false }: { documentsOnly?: boolean }) {
   const note = usePendingDraft();
   const pending = useAtomValue(pendingAttachmentsAtom);
   const upload = useAtomValue(uploadStatusAtom);
   const store = useStore();
   const [expanded, setExpanded] = useState(false);
-  const count = !expanded && pending.length > 4 ? 3 : pending.length;
+  const shown = pending
+    .map((draft, index) => ({ draft, index }))
+    .filter(({ draft }) => !documentsOnly || draft.kind !== "file");
+  const count = !expanded && shown.length > 4 ? 3 : shown.length;
   const keys = chipKeys(pending);
-  if (!pending.length && !note && upload.busy === 0 && upload.problems.length === 0) return null;
+  if (!shown.length && !note && upload.busy === 0 && upload.problems.length === 0) return null;
   return (
     <div role="group" aria-label="Pending attachments">
       <div className="chat-chip-list">
-        {pending.slice(0, count).map((draft, index) => (
+        {shown.slice(0, count).map(({ draft, index }) => (
           <PendingChip
             key={keys[index]}
             draft={draft}
@@ -294,13 +305,13 @@ export function PendingChips() {
             }}
           />
         ))}
-        {count < pending.length && (
+        {count < shown.length && (
           <MoreButton expanded={false} onClick={() => setExpanded(true)}>
-            +{pending.length - count} more
+            +{shown.length - count} more
           </MoreButton>
         )}
       </div>
-      {expanded && pending.length > 4 && (
+      {expanded && shown.length > 4 && (
         <MoreButton expanded onClick={() => setExpanded(false)}>
           Show fewer attachments
         </MoreButton>

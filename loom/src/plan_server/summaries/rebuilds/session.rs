@@ -28,7 +28,7 @@ impl Rebuilds {
                     self.chat_idle(id);
                 }
             }
-            BridgeEvent::TurnStarted { id, turn_id } => {
+            BridgeEvent::TurnStarted { id, turn_id, .. } => {
                 self.turn_started(kind_of(bridge, id), id, turn_id);
             }
             BridgeEvent::TurnEnded { id, turn_id, .. } => self.turn_ended(bridge, id, turn_id),
@@ -39,7 +39,9 @@ impl Rebuilds {
                 id, kind, outcome, ..
             } => self.session_gone(bridge, id, kind, outcome),
             BridgeEvent::Team { id, teammates } => self.team_changed(id, teammates),
-            BridgeEvent::Background { .. } | BridgeEvent::InputReturned { .. } => {}
+            BridgeEvent::Waiting { .. }
+            | BridgeEvent::Background { .. }
+            | BridgeEvent::InputReturned { .. } => {}
         }
     }
 
