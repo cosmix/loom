@@ -16,6 +16,7 @@ mod status_display;
 mod transitions;
 mod types;
 mod verdict_completion;
+mod verdict_resume;
 mod verification_status;
 
 #[cfg(test)]

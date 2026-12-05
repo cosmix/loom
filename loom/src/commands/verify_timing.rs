@@ -110,10 +110,21 @@ fn worker_refusal(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<S
     Some(text)
 }
 
-/// `(agent type, agent id)` of each non-reviewer worker this session started
-/// that has no recorded stop, in start order. A reviewer may be out: the one
+/// The unreturned workers other than reviewers. A reviewer may be out: the one
 /// full check runs beside the review.
 fn outstanding_workers(work_dir: &Path, stage_id: &str, session_id: &str) -> Vec<(String, String)> {
+    let mut workers = unreturned_workers(work_dir, stage_id, session_id);
+    workers.retain(|(agent_type, _)| agent_type != REVIEWER_AGENT_TYPE);
+    workers
+}
+
+/// `(agent type, agent id)` of each worker this session started that has no
+/// recorded stop, in start order.
+pub(crate) fn unreturned_workers(
+    work_dir: &Path,
+    stage_id: &str,
+    session_id: &str,
+) -> Vec<(String, String)> {
     let dir = work_dir.join("subagents").join(stage_id);
     let returned = returned_agents(&dir.join("lifecycle.jsonl"), stage_id, session_id);
     let field = |row: &Value, name: &str| row.get(name).and_then(Value::as_str).map(str::to_owned);
@@ -123,7 +134,6 @@ fn outstanding_workers(work_dir: &Path, stage_id: &str, session_id: &str) -> Vec
         .filter(|row| field(row, "stage_id").as_deref() == Some(stage_id))
         .filter(|row| field(row, "loom_session_id").as_deref() == Some(session_id))
         .filter_map(|row| Some((field(row, "agent_type")?, field(row, "agent_id")?)))
-        .filter(|(agent_type, _)| agent_type != REVIEWER_AGENT_TYPE)
         .filter(|(_, agent_id)| !returned.contains(agent_id) && seen.insert(agent_id.clone()))
         .collect()
 }

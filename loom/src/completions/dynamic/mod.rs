@@ -315,7 +315,7 @@ fn complete_after_stage_subcommand(cwd: &Path, prefix: &str, sub: &str) -> Resul
         ),
         "human-review" | "dispute-criteria" | "admin-proof" | "amend" | "dispute-contract"
         | "dispute-findings" | "dispute-integrity" | "block" | "hold" | "release" | "skip"
-        | "waiting" | "resume" => complete_stage_ids(cwd, prefix),
+        | "waiting" | "resume" | "verdict" => complete_stage_ids(cwd, prefix),
         _ => Ok(Vec::new()),
     }
 }

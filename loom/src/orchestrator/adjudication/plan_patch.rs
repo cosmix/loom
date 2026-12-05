@@ -88,7 +88,7 @@ pub(super) fn wrong_list(disputed: CriterionField, plan_patch_raw: &Value) -> St
 /// Returns a human-readable error STRING rather than `anyhow::Error`:
 /// `verdict.rs` needs the message verbatim inside a re-prompt question, and
 /// `apply.rs` wraps it with `anyhow::anyhow!` for its own error path.
-pub(super) fn normalize(
+pub(crate) fn normalize(
     inner: &Value,
 ) -> Result<(AmendmentField, Vec<AmendmentPatch>, Option<String>), String> {
     let field = match inner.get("field").and_then(|v| v.as_str()) {

@@ -41,7 +41,7 @@ fn transition_to_queued(stage: &mut Stage) -> Result<()> {
 /// not counted: `job_for_dispute` will never judge it, so holding for it
 /// would leave the stage waiting with nothing open. A dispute directory that
 /// cannot be listed counts as none, as `dispute_ids` does.
-fn unapplied_open_disputes(work_dir: &Path, stage: &Stage) -> usize {
+pub(crate) fn unapplied_dispute_count(work_dir: &Path, stage: &Stage) -> usize {
     let root = work_dir.join("disputes");
     dispute_ids(&root.join(&stage.id))
         .into_iter()
@@ -71,7 +71,7 @@ fn siblings_awaiting_verdict(work_dir: &Path, stage: &Stage) -> Result<Option<us
         );
         return Ok(None);
     }
-    let all_unapplied = unapplied_open_disputes(work_dir, stage);
+    let all_unapplied = unapplied_dispute_count(work_dir, stage);
     anyhow::ensure!(
         all_unapplied > 0,
         "no open dispute owns verdict application"
@@ -139,7 +139,7 @@ pub(super) fn hold_for_completion_or_remaining_disputes(
 pub(crate) fn is_verdict_held(work_dir: &Path, stage: &Stage) -> bool {
     stage.status == StageStatus::NeedsAdjudication
         && stage.session.is_none()
-        && unapplied_open_disputes(work_dir, stage) == 0
+        && unapplied_dispute_count(work_dir, stage) == 0
 }
 
 /// Whether the daemon should run the stage's completion: the verdict hold,

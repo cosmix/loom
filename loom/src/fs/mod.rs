@@ -33,6 +33,9 @@ pub mod stage_request;
 pub mod stage_store;
 pub mod state_dir;
 pub mod tmux_tmpdir;
+pub(crate) mod verdict_wait_lease;
+#[cfg(test)]
+mod verdict_wait_lease_contract_tests;
 pub mod verifications;
 pub mod work_dir;
 pub mod work_integrity;
