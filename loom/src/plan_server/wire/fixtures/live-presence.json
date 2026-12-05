@@ -23,7 +23,12 @@
         {
           "person": "p-bo",
           "colour": { "index": 4 },
-          "location": { "kind": "document", "path": "product/alpha/section_04.md", "editing": false, "summary": true },
+          "location": {
+            "kind": "document",
+            "path": "product/alpha/section_04.md",
+            "editing": false,
+            "summary": true
+          },
           "away": true,
           "name": "Bo Lee",
           "avatar": "https://example.test/bo.png",
@@ -63,7 +68,13 @@
       "feature": "alpha",
       "anchors": [[3, "doc:product/alpha/index.md"]]
     },
-    { "type": "live_presence", "event": "following", "feature": "alpha", "count": 2, "names": ["Bo Lee", "Cy"] },
+    {
+      "type": "live_presence",
+      "event": "following",
+      "feature": "alpha",
+      "count": 2,
+      "names": ["Bo Lee", "Cy"]
+    },
     { "type": "live_presence", "event": "follow", "feature": "alpha", "target": "p-bo" },
     { "type": "live_presence", "event": "follow", "feature": "alpha", "target": null }
   ]

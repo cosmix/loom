@@ -109,14 +109,20 @@ export function returnPlan(base: string, mine: string, theirs: string): Merge {
 }
 
 const offset = z.number().int().nonnegative();
-const returnSchema = z.object({ overlaps: z.array(z.object({ start: offset, end: offset })) });
-type ReturnResult = ApiResult<z.infer<typeof returnSchema>>;
+// `merged_at_ms` is when the merge ran, right after its BeforeMerge version; the notice links to
+// that version through `before_merge:<merged_at_ms>`.
+const returnSchema = z.object({
+  overlaps: z.array(z.object({ start: offset, end: offset })),
+  merged_at_ms: offset,
+});
+type Overlap = Range & { merged_at_ms: number };
+type ReturnResult = ApiResult<{ overlaps: Overlap[] }>;
 type DraftFailure = Extract<ReturnResult, { ok: false }> & { draftText?: string; draftId?: string };
 type DraftResult = ReturnResult & {
   draftText?: string;
   draftId?: string;
   otherFailures?: DraftFailure[];
-  returnedOverlaps?: Range[];
+  returnedOverlaps?: Overlap[];
 };
 const inFlight = new WeakMap<OfflineStore, Map<string, Promise<DraftResult>>>();
 
@@ -134,7 +140,7 @@ export async function returnOffline(
     inFlight.set(drafts, paths);
   }
   const failures: DraftFailure[] = [];
-  const overlaps: Range[] = [];
+  const overlaps: Overlap[] = [];
   let result: DraftResult | undefined;
   for (const draft of await drafts.forReturn(path, includeActive)) {
     if (!isCurrent()) return;
@@ -167,12 +173,16 @@ async function postDraft(path: string, drafts: OfflineStore, draft: OfflineDraft
   );
   if (!result.ok) return { ...result, draftText: text, draftId: draft_id };
   await drafts.clear(path, draft_id);
-  return result;
+  const { overlaps, merged_at_ms } = result.value;
+  return {
+    ok: true as const,
+    value: { overlaps: overlaps.map((range) => ({ ...range, merged_at_ms })) },
+  };
 }
 
 export function offlineRecovery(store: Store, path: string, drafts: OfflineStore) {
   const result = atom<DraftResult | null>(null);
-  const pendingOverlaps: Range[] = [];
+  const pendingOverlaps: Overlap[] = [];
   return {
     result,
     persistent: drafts.persistent,

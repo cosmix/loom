@@ -34,13 +34,13 @@ const entrySchema = z.strictObject({
   colour: z.strictObject({ index: z.number().int().min(0).max(0xff) }),
   location: locationSchema,
   away: z.boolean(),
-  name: z.string().optional(),
+  name: z.string(),
   avatar: z.string().optional(),
-  role: z.enum(["viewer", "commenter", "editor", "owner"]).optional(),
-  slot: uint16.optional(),
-  sharing: z.boolean().optional(),
+  role: z.enum(["viewer", "commenter", "editor", "owner"]),
+  slot: uint16,
+  sharing: z.boolean(),
   away_since_ms: z.number().int().min(0).optional(),
-  claude: z.boolean().optional(),
+  claude: z.boolean(),
 });
 
 export const presenceCommandSchema = z.discriminatedUnion("command", [

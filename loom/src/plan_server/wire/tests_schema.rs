@@ -250,6 +250,10 @@ fn all_plan_messages() -> Vec<PlanMessage> {
         hello,
         serde_json::from_str(include_str!("fixtures/live-opened.json")).unwrap(),
         serde_json::from_str(include_str!("fixtures/live-notice.json")).unwrap(),
+        PlanMessage::LivePresence(super::live_presence::LivePresenceMessage::Follow {
+            feature: "alpha".to_owned(),
+            target: None,
+        }),
         settle_commit,
         background,
         PlanMessage::Presence(PresenceList { entries: vec![] }),
@@ -340,6 +344,7 @@ fn all_client_messages() -> Vec<ClientMessage> {
         ClientMessage::LiveWriting(super::live_writing::WritingCommand::WriteNow {
             path: "product/alpha/a.md".into(),
         }),
+        ClientMessage::LivePresence(super::live_presence::PresenceCommand::Leave),
     ]
 }
 

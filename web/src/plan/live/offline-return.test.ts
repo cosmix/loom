@@ -44,12 +44,13 @@ it.each(["hello offline", "hello \t"])(
     await drafts.save(path, { base: "hello \t", mine });
     const saved = await drafts.take(path);
     const overlaps = [{ start: 0, end: 5 }];
+    const merged_at_ms = 1_760_000_000_123;
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(
         Response.json({ error: "forbidden", message: "Viewer" }, { status: 403 }),
       )
-      .mockResolvedValueOnce(Response.json({ overlaps }));
+      .mockResolvedValueOnce(Response.json({ overlaps, merged_at_ms }));
     vi.stubGlobal("fetch", fetch);
 
     expect(await returnOffline(path, drafts)).toMatchObject({
@@ -57,7 +58,10 @@ it.each(["hello offline", "hello \t"])(
       status: 403,
       message: "Viewer",
     });
-    expect(await returnOffline(path, drafts)).toEqual({ ok: true, value: { overlaps } });
+    expect(await returnOffline(path, drafts)).toEqual({
+      ok: true,
+      value: { overlaps: [{ start: 0, end: 5, merged_at_ms }] },
+    });
     for (const [url, options] of fetch.mock.calls) {
       expect(url).toBe("/api/live/return");
       expect(options).toMatchObject({ method: "POST", credentials: "same-origin" });

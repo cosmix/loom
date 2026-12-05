@@ -7,7 +7,8 @@ import * as Y from "yjs";
 import type { DocView } from "@/plan/api/schema-files";
 import type { WritingMessage } from "@/plan/api/schema-live-writing";
 import { Untrusted } from "@/plan/chat/visible-controls";
-import { docRel, toAddress } from "@/plan/files/address";
+import { openDiff, openHistoryDiff } from "@/plan/diff/open-diff";
+import { toAddress } from "@/plan/files/address";
 import type { Store } from "@/state/store";
 
 import type { LiveDocHandle } from "./provider";
@@ -21,6 +22,7 @@ type Mark = { anchor: Anchor; flash: boolean };
 const labels: Record<Notice["kind"], string> = {
   claude_changed: "Claude changed this passage while you were editing",
   others_changed: "Others changed this passage while you were offline",
+  repository_changed: "The repository changed this passage while you were editing",
   removed: "This file was removed outside the editor",
 };
 
@@ -91,11 +93,17 @@ export function useLiveRemoved(handle?: LiveDocHandle): boolean {
   return useAtomValue(handle?.writing?.removed ?? notRemoved);
 }
 
+/** File mode's diff: Claude's turn, or the version made just before a merge. */
 function comparison(doc: DocView, notice: Notice): string | undefined {
-  if (!doc.feature) return;
-  const query = new URLSearchParams({ feature: doc.feature, path: docRel(doc.path) });
-  if (notice.kind === "claude_changed") query.set("from", `turn:${notice.turn}`);
-  return `/history/compare?${query}`;
+  switch (notice.kind) {
+    case "claude_changed":
+      return openDiff("turn", doc.path, notice.turn);
+    case "others_changed":
+    case "repository_changed":
+      return openHistoryDiff(doc.path, `before_merge:${notice.merged_at_ms}`);
+    case "removed":
+      return undefined;
+  }
 }
 
 function PassageNotice({

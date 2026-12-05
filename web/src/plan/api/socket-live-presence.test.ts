@@ -32,6 +32,11 @@ it("test_socket_routes_all_live_presence_events", async () => {
     const entries = [
       {
         person: "ada",
+        name: "Ada",
+        role: "editor",
+        slot: 1,
+        sharing: false,
+        claude: false,
         colour: { index: 4 },
         location: { kind: "page", label: "Plans" },
         away: false,

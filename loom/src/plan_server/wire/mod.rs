@@ -38,6 +38,8 @@ mod tests_chat;
 #[cfg(test)]
 mod tests_concept;
 #[cfg(test)]
+mod tests_history;
+#[cfg(test)]
 mod tests_hosted;
 #[cfg(test)]
 mod tests_live;

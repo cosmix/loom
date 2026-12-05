@@ -1,0 +1,7 @@
+{
+  "type": "live_writing",
+  "event": "notice",
+  "path": "product/alpha/a.md",
+  "range": { "start": 2, "end": 8 },
+  "notice": { "kind": "repository_changed", "merged_at_ms": 1760000000123 }
+}

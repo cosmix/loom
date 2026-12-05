@@ -18,6 +18,8 @@ pub use table::{permits, role_for_open_target};
 pub use target::resolve;
 
 #[cfg(test)]
+mod commands_live_tests;
+#[cfg(test)]
 mod commands_tests;
 #[cfg(test)]
 mod contract_tests;

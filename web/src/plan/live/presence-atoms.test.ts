@@ -17,7 +17,17 @@ import {
 } from "./presence-atoms";
 
 function entry(person: string, index: number, away = false): LivePresenceEntry {
-  return { person, colour: { index }, location: { kind: "page", label: "Product overview" }, away };
+  return {
+    person,
+    name: person,
+    role: "editor",
+    slot: index,
+    sharing: false,
+    claude: false,
+    colour: { index },
+    location: { kind: "page", label: "Product overview" },
+    away,
+  };
 }
 
 it("keeps only the active feature's presence and anchors after navigation", () => {

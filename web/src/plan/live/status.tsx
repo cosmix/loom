@@ -49,8 +49,8 @@ export function createLiveWriting(store: Store, text: Text, offline?: OfflineRec
     },
     synced() {
       synced = true;
-      for (const range of offline?.takeOverlaps() ?? []) {
-        passages.addNotice({ kind: "others_changed" }, range);
+      for (const { merged_at_ms, ...range } of offline?.takeOverlaps() ?? []) {
+        passages.addNotice({ kind: "others_changed", merged_at_ms }, range);
       }
       for (const message of pending.splice(0)) apply(message);
     },

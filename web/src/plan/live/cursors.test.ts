@@ -101,6 +101,11 @@ it("test_presence_away_dims_an_existing_cursor", async () => {
         [
           {
             person: USER.id,
+            name: "Ada",
+            role: "editor",
+            slot: 1,
+            sharing: false,
+            claude: false,
             colour: { index: 4 },
             away: true,
             location: { kind: "document", path: PATH, editing: true },

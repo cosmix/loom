@@ -15,6 +15,14 @@ fn round_trip<T: DeserializeOwned + Serialize>(group: &str) {
 }
 
 #[test]
+fn test_live_presence_fixture_matches_both_wire_copies() {
+    assert_eq!(
+        include_str!("fixtures/live-presence.json"),
+        include_str!("../../../../web/src/plan/api/fixtures/live-presence.json")
+    );
+}
+
+#[test]
 fn test_round_trip_presence_commands() {
     round_trip::<PresenceCommand>("commands");
 }

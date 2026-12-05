@@ -13,7 +13,7 @@ pub const SCHEMA: SchemaPart = SchemaPart {
     name: "live_offline_receipts",
     sql: "CREATE TABLE live_offline_receipts (
         draft_id TEXT PRIMARY KEY, person TEXT NOT NULL, path TEXT NOT NULL,
-        overlaps TEXT NOT NULL, applied_at TEXT NOT NULL
+        overlaps TEXT NOT NULL, applied_at TEXT NOT NULL, merged_at_ms INTEGER NOT NULL DEFAULT 0
     )",
     feature_tables: &[],
 };
@@ -40,20 +40,31 @@ impl DraftLocks {
 
 pub(in crate::plan_server::live) fn prune(ctx: &PlanContext) {
     if let Some(db) = Records::of(ctx) {
-        if let Err(error) = db.write(|tx| tx.execute(
-            "DELETE FROM live_offline_receipts WHERE julianday(applied_at) < julianday('now','-7 days')",
-            [],
-        )) {
+        if let Err(error) = prune_before(&db, "now") {
             tracing::warn!(%error, "could not prune offline draft receipts");
         }
     }
+}
+
+/// Deletes receipts applied more than seven days before `now`, a SQLite time value.
+fn prune_before(db: &Records, now: &str) -> Result<usize> {
+    db.write(|tx| {
+        tx.execute(
+            "DELETE FROM live_offline_receipts
+             WHERE julianday(applied_at) < julianday(?1, '-7 days')",
+            [now],
+        )
+    })
 }
 
 pub(in crate::plan_server::live) enum Receipt {
     New,
     AnotherPerson,
     Pending,
-    Applied(Vec<NoticeRange>),
+    Applied {
+        overlaps: Vec<NoticeRange>,
+        merged_at_ms: u64,
+    },
 }
 
 pub(in crate::plan_server::live) fn lookup(
@@ -63,17 +74,26 @@ pub(in crate::plan_server::live) fn lookup(
 ) -> Result<Receipt> {
     let row = db.read(|conn| {
         conn.query_row(
-            "SELECT person, overlaps FROM live_offline_receipts WHERE draft_id = ?1",
+            "SELECT person, overlaps, merged_at_ms FROM live_offline_receipts WHERE draft_id = ?1",
             [id],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            },
         )
         .optional()
     })?;
     match row {
         None => Ok(Receipt::New),
-        Some((owner, _)) if owner != person.0 => Ok(Receipt::AnotherPerson),
-        Some((_, overlaps)) if overlaps == "null" => Ok(Receipt::Pending),
-        Some((_, overlaps)) => Ok(Receipt::Applied(serde_json::from_str(&overlaps)?)),
+        Some((owner, ..)) if owner != person.0 => Ok(Receipt::AnotherPerson),
+        Some((_, overlaps, _)) if overlaps == "null" => Ok(Receipt::Pending),
+        Some((_, overlaps, merged_at_ms)) => Ok(Receipt::Applied {
+            overlaps: serde_json::from_str(&overlaps)?,
+            merged_at_ms: u64::try_from(merged_at_ms)?,
+        }),
     }
 }
 
@@ -87,7 +107,8 @@ pub(in crate::plan_server::live) fn reserve(
 ) -> Result<()> {
     db.write(|tx| {
         tx.execute(
-            "INSERT INTO live_offline_receipts VALUES (?1, ?2, ?3, 'null', datetime('now'))",
+            "INSERT INTO live_offline_receipts (draft_id, person, path, overlaps, applied_at)
+             VALUES (?1, ?2, ?3, 'null', datetime('now'))",
             params![id, person.0, path],
         )
     })?;
@@ -108,15 +129,22 @@ pub(in crate::plan_server::live) fn record(
     db: &Records,
     id: &str,
     overlaps: &[NoticeRange],
+    merged_at_ms: u64,
 ) -> Result<()> {
     let json = serde_json::to_string(overlaps)?;
+    let merged_at_ms = i64::try_from(merged_at_ms)?;
     let count = db.write(|tx| {
         tx.execute(
-            "UPDATE live_offline_receipts SET overlaps = ?1, applied_at = datetime('now')
-         WHERE draft_id = ?2 AND overlaps = 'null'",
-            params![json, id],
+            "UPDATE live_offline_receipts
+             SET overlaps = ?1, merged_at_ms = ?2, applied_at = datetime('now')
+             WHERE draft_id = ?3 AND overlaps = 'null'",
+            params![json, merged_at_ms, id],
         )
     })?;
     ensure!(count == 1, "missing offline draft reservation");
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "receipts_tests.rs"]
+mod tests;
