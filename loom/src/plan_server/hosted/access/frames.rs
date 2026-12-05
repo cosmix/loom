@@ -18,7 +18,6 @@ use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::presence::PresenceList;
 use crate::plan_server::wire::review::ReviewMessage;
 use crate::plan_server::wire::summaries::{SummaryPanel, SummaryQuestion};
-use crate::plan_session::model::ChatDelta;
 use crate::planning::project::Project;
 use crate::planning::summary::store::validate_id;
 
@@ -69,14 +68,16 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
         Validation(view) => FrameScope::Doc(view.path.as_str().into()),
         SettleCommit(view) => FrameScope::Doc(view.path.as_str().into()),
         Review(review) => review_scope(review),
-        Chat(frame) => chat_scope(ctx, frame),
+        Chat(frame) => chat::scope::chat_scope(ctx, frame),
         Kickoff(view) => {
             let starter = chat::session_access(ctx, Some(&view.session)).and_then(|s| s.starter);
-            person_scope(starter)
+            chat::scope::person_scope(starter)
         }
-        DraftTeam(view) => session_scope(ctx, Some(&view.session)),
-        SummaryTurnCost(view) => session_scope(ctx, Some(&view.session)),
-        Background { session, .. } | Commands { session, .. } => session_scope(ctx, Some(session)),
+        DraftTeam(view) => chat::scope::session_scope(ctx, Some(&view.session)),
+        SummaryTurnCost(view) => chat::scope::session_scope(ctx, Some(&view.session)),
+        Background { session, .. } | Commands { session, .. } => {
+            chat::scope::session_scope(ctx, Some(session))
+        }
     }
 }
 
@@ -88,29 +89,6 @@ fn review_scope(review: &ReviewMessage) -> FrameScope {
             FrameScope::Direct
         }
     }
-}
-
-fn chat_scope(ctx: &PlanContext, frame: &ChatFrame) -> FrameScope {
-    match frame {
-        ChatFrame::Snapshot(view) => view.session.as_ref().map_or(FrameScope::All, |session| {
-            session_scope(ctx, Some(&session.id))
-        }),
-        ChatFrame::Delta(ChatDelta::Cleared) => FrameScope::All,
-        // Session deltas precede their stream. Plan 3's concurrent chats must scope by id.
-        ChatFrame::Delta(_) => session_scope(ctx, None),
-        ChatFrame::Result(_) | ChatFrame::QueueReturned { .. } => FrameScope::Direct,
-    }
-}
-
-fn person_scope(starter: Option<PersonId>) -> FrameScope {
-    starter.map_or_else(|| FrameScope::Paths(Vec::new()), FrameScope::Person)
-}
-
-fn session_scope(ctx: &PlanContext, id: Option<&str>) -> FrameScope {
-    let Some(session) = chat::session_access(ctx, id) else {
-        return person_scope(None);
-    };
-    session.frame_scope(ctx)
 }
 
 pub struct FrameFilter {
@@ -212,7 +190,7 @@ fn apply_scope(
     if let PlanMessage::Chat(frame) = &mut result {
         if let ChatFrame::Snapshot(view) = &mut **frame {
             if let Some(previous) = &view.previous {
-                let previous_scope = session_scope(ctx, Some(&previous.session.id));
+                let previous_scope = chat::scope::session_scope(ctx, Some(&previous.session.id));
                 if !admitted(&previous_scope, visible, person) {
                     view.previous = None;
                 }

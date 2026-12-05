@@ -17,6 +17,7 @@ pub mod pins;
 mod publish;
 mod release;
 mod returned;
+pub(crate) mod scope;
 mod team;
 mod write_grant;
 
