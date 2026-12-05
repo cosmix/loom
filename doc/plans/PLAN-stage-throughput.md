@@ -51,15 +51,17 @@ records. Minutes count from the start of the contract session.
 
 ## Run order and sibling plans
 
-This plan is grounded on `main` at `75885b874`. It runs after the hosted-rooms plan that is in
-flight (that plan writes `loom/src/plan_server/**`, `loom/src/plan_session/**` and `web/**`,
-none of which this plan touches) and before the two pending plans
-`doc/plans/PLAN-live-test-lane.md` and `doc/plans/PLAN-autonomous-recovery.md`. Both of those
-edit files this plan also edits (the dispute models and adjudication modules, the stage-service
-dispute code, the plan-writer skill and `v2-contracts.md`); they were written against a tree
-without this plan and must be re-grounded after it merges. Their briefs already locate seams by
-symbol. If the operator runs either of them first, this plan is re-grounded instead: the
-`verdict-in-place` and `doctrine` briefs are the ones affected.
+This plan is grounded on `main` at `75885b874`. It runs directly after the plans in flight
+(the hosted-rooms plan among them writes `loom/src/plan_server/**`, `loom/src/plan_session/**`
+and `web/**`, none of which this plan touches) and before the two pending plans
+`doc/plans/PLAN-live-test-lane.md` and `doc/plans/PLAN-autonomous-recovery.md`; the operator
+confirmed this order. Both of those edit files this plan also edits (the dispute models and
+adjudication modules, the completion host job, the stage commands, the plan-writer and
+orchestration skills) and were written against a tree without it. Each carries a stop notice
+under its title that lists what this plan changes beneath it, and a `before_stage` check on its
+first stages that fails until the plan is re-grounded and the notice is replaced by the line
+`Re-grounded after stage-throughput: <merge commit>`. The `knowledge-distill` stage of this
+plan leaves those notices in place: re-grounding is a separate task.
 
 The plan runs under the loom it repairs. Its own stages therefore follow the rules the repairs
 will enforce: every contract is a cargo test reached through plain `mod` items, every frozen
