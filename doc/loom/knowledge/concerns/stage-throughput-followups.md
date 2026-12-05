@@ -60,3 +60,7 @@
 - **A doctrine edit misses a byte mirror** (`KNOWLEDGE_CONSUMPTION_CONTRACT`, recitation digests, `loom/tests` copies). Proposal: `loom plan verify` warns when a stage owns `CLAUDE.md.template` or a hook text and none of the tests that pin their bytes.
 - **A heredoc that mentions completion is refused** by the completion guard (two stages here and distillation). Proposal: the guard ignores heredoc bodies of commands that are not `loom`.
 - **A new lint allow is caught only at integration-verify.** Proposal: standard-stage acceptance in this repository runs `--test file_shape_contracts`.
+
+## A Passing Knowledge Check Does Not Prove INDEX.md Is Current
+
+`loom knowledge check --strict` passed on a tree whose `INDEX.md` line counts were one short after the last writes, and the completion `knowledge` gate then refused it as stale. Cause not established. Before the knowledge commit, run `loom check <stage-id> --static`; if it reports the index stale, run `loom knowledge sync` and commit `INDEX.md`. Proposal: `knowledge check --strict` compares the index too.
