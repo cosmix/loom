@@ -41,7 +41,8 @@ pub fn jobs_in(records: &StageRecords) -> Vec<NativeJob> {
                 outcome: unit.outcome,
                 outcome_reason: unit.outcome_reason.clone(),
                 thread_id: unit.thread_id.clone(),
-                started_at: unit.manifest.created_at,
+                // Time spent queued does not count against the deadline.
+                started_at: unit.startable_since,
                 ended_at,
                 deadline_secs: unit.manifest.deadline_secs,
             }

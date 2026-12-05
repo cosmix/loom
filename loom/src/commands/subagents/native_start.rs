@@ -12,7 +12,7 @@ use crate::{
     commands::common::resolve_work_dir,
     native_worker::ids::{
         validate_invocation_id, validate_message_id, validate_unit_id, MAX_BRIEF_BYTES,
-        MAX_MESSAGE_BYTES,
+        MAX_MESSAGE_BYTES, MAX_PREDECESSORS,
     },
     relay::{
         emit::{mode, EnvSnapshot, RelayContext, RelayMode, RelaySink, StdSink},
@@ -73,6 +73,7 @@ pub(super) fn start_in(
 
 fn start_payload(args: StartArgs, native_backend: bool) -> Result<WorkerControlPayload> {
     validate_unit_id(&args.unit).context("invalid --unit-id")?;
+    let after = predecessor_units(&args.after, &args.unit)?;
     if !CODEX_MODELS.contains(&args.model.as_str()) {
         bail!("unknown --model '{}'", args.model);
     }
@@ -103,7 +104,30 @@ fn start_payload(args: StartArgs, native_backend: bool) -> Result<WorkerControlP
         brief_sha256: sha256_hex(text.as_bytes()),
         model: args.model,
         effort: args.effort,
+        after,
     })
+}
+
+/// The bare unit ids named by `--after`, in the order given. Only what the arguments alone
+/// decide is refused here; the daemon judges each predecessor against the stage's records.
+fn predecessor_units(values: &[String], unit: &str) -> Result<Vec<String>> {
+    if values.len() > MAX_PREDECESSORS {
+        bail!("at most {MAX_PREDECESSORS} --after predecessors may be named");
+    }
+    let mut units = Vec::with_capacity(values.len());
+    for value in values {
+        let Ok(predecessor) = parse_worker(value) else {
+            bail!("--after must be codex:<unit-id>, got '{value}'");
+        };
+        if units.contains(&predecessor) {
+            bail!("--after {value} is given twice");
+        }
+        if predecessor == unit {
+            bail!("--after {value} names the unit being started");
+        }
+        units.push(predecessor);
+    }
+    Ok(units)
 }
 
 pub(super) fn relay_context<'a>(

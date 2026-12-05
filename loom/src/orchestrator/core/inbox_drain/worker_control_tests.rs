@@ -29,6 +29,7 @@ fn start_payload() -> WorkerControlPayload {
         brief_sha256: "0".repeat(64),
         model: "gpt-6.1-terra".into(),
         effort: "xhigh".into(),
+        after: Vec::new(),
     }
 }
 
@@ -151,6 +152,7 @@ fn prepared_start(fx: &Fixture) -> WorkerControlPayload {
         brief_sha256: crate::utils::sha256_hex(b"Implement the parser.\n"),
         model: "gpt-6.1-terra".into(),
         effort: "xhigh".into(),
+        after: Vec::new(),
     }
 }
 
@@ -178,6 +180,42 @@ fn start_admits_then_repeats() {
             "native worker unit-a already admitted as {invocation_id}"
         )))
     );
+}
+
+#[test]
+fn queued_start_ledger_note() {
+    let (fx, record) = owned_stage();
+    let first = prepared_start(&fx);
+    let WorkerControlPayload::Start {
+        brief_path,
+        brief_sha256,
+        model,
+        effort,
+        ..
+    } = first.clone()
+    else {
+        unreachable!("prepared_start builds a Start");
+    };
+    let native = |_: &Path| CodexBackend::Native;
+    assert!(matches!(
+        apply(&fx, &record, first, native),
+        Settle::Applied(Some(_))
+    ));
+    let chained = WorkerControlPayload::Start {
+        unit_id: "unit-b".into(),
+        brief_path,
+        brief_sha256,
+        model,
+        effort,
+        after: vec!["unit-a".into()],
+    };
+    let Settle::Applied(Some(note)) = apply(&fx, &record, chained, native) else {
+        panic!("a chained start must be admitted");
+    };
+    let rest = note
+        .strip_prefix("native worker unit-b queued as inv-")
+        .unwrap();
+    assert!(rest.ends_with(" after codex:unit-a"), "{note}");
 }
 
 #[test]

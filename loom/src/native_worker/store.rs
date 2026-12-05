@@ -19,7 +19,8 @@ use super::ids::{
 };
 use super::model::{
     BoundaryIdentity, CancelRequest, ControlMessage, EventRecord, NativeEvent, NativeManifest,
-    ReportInfo, MAX_BRIEF_BYTES, MAX_MESSAGE_BYTES, MAX_RECORD_BYTES, SETTLEMENT_RESERVE_BYTES,
+    Predecessor, ReportInfo, MAX_BRIEF_BYTES, MAX_MESSAGE_BYTES, MAX_RECORD_BYTES,
+    SETTLEMENT_RESERVE_BYTES,
 };
 use super::store_io::{io_err, open_append, publish, read_json, read_regular, write_json};
 
@@ -298,7 +299,37 @@ pub fn create_invocation(
     manifest: &NativeManifest,
     brief: &[u8],
 ) -> Result<PathBuf, StoreError> {
+    create_with(work_dir, manifest, brief, None)
+}
+
+/// Creates a chained invocation: `Admitted` and `Queued { after }` are written
+/// before the record is published, so no reader sees it without its predecessors.
+pub fn create_queued_invocation(
+    work_dir: &Path,
+    manifest: &NativeManifest,
+    brief: &[u8],
+    after: &[Predecessor],
+) -> Result<PathBuf, StoreError> {
+    if after.is_empty() {
+        return Err(StoreError::Corrupt(
+            "a queued invocation names no predecessor".into(),
+        ));
+    }
+    create_with(work_dir, manifest, brief, Some(after))
+}
+
+fn create_with(
+    work_dir: &Path,
+    manifest: &NativeManifest,
+    brief: &[u8],
+    queued: Option<&[Predecessor]>,
+) -> Result<PathBuf, StoreError> {
     validate_creation(manifest, brief)?;
+    for predecessor in queued.unwrap_or_default() {
+        validate_unit_id(&predecessor.unit_id)
+            .and_then(|()| validate_invocation_id(&predecessor.invocation_id))
+            .map_err(|error| StoreError::UnsafePath(error.to_string()))?;
+    }
     let rel = Path::new("native-workers").join(&manifest.stage_id);
     let fd = safe_open_dirfd(work_dir).map_err(io_err)?;
     safe_create_dir_all_in_workdir(fd.as_raw_fd(), &rel, 0o700).map_err(io_err)?;
@@ -318,7 +349,13 @@ pub fn create_invocation(
     let tmpfd = safe_open_dirfd(&tmp).map_err(io_err)?;
     safe_create_new_in_workdir(tmpfd.as_raw_fd(), Path::new("events.jsonl"), b"")
         .map_err(io_err)?;
-    EventLog::open(&tmp)?.append(NativeEvent::Admitted)?;
+    let mut log = EventLog::open(&tmp)?;
+    log.append(NativeEvent::Admitted)?;
+    if let Some(after) = queued {
+        log.append(NativeEvent::Queued {
+            after: after.to_vec(),
+        })?;
+    }
     safe_rename_in_workdir(fd.as_raw_fd(), &tmp_rel, &final_rel).map_err(io_err)?;
     let stagefd = safe_open_dirfd(&stage_dir(work_dir, &manifest.stage_id)).map_err(io_err)?;
     File::from(stagefd).sync_all()?;

@@ -1,12 +1,23 @@
 //! Raw-byte grammar for commands the hook may explicitly allow.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::native_worker::ids::MAX_PREDECESSORS;
+
 const TRAILING_REDIRECT: &str = " 2>&1";
-const START_FLAGS: &[&str] = &["--provider", "--unit-id", "--brief", "--model", "--effort"];
+/// The one flag that may be given more than once; every value is kept in order.
+const REPEATABLE_FLAG: &str = "--after";
+const START_FLAGS: &[&str] = &[
+    "--provider",
+    "--unit-id",
+    "--brief",
+    "--model",
+    "--effort",
+    REPEATABLE_FLAG,
+];
 const MESSAGE_FLAGS: &[&str] = &[
     "--worker",
     "--invocation",
@@ -24,6 +35,9 @@ struct Value<'a> {
 }
 
 type Flags<'a> = HashMap<&'a str, Value<'a>>;
+
+/// The single-valued flags, and the values of [`REPEATABLE_FLAG`] in the order given.
+type Parsed<'a> = (Flags<'a>, Vec<Value<'a>>);
 
 pub(super) fn pin(raw: &str, binary: &str) -> Result<String, String> {
     if raw.contains(['\n', '\r', '\0']) {
@@ -44,9 +58,12 @@ pub(super) fn pin(raw: &str, binary: &str) -> Result<String, String> {
         "cancel" => CANCEL_FLAGS,
         _ => return Err("the verb must be start, message or cancel".into()),
     };
-    let flags = parse_flags(&body[verb.len()..], verb, allowed)?;
+    let (flags, after) = parse_flags(&body[verb.len()..], verb, allowed)?;
     match verb {
-        "start" => validate_start(&flags)?,
+        "start" => {
+            validate_start(&flags)?;
+            validate_after(&after)?;
+        }
         "message" => validate_message(&flags)?,
         _ => {
             need_worker_and_invocation(&flags)?;
@@ -56,7 +73,7 @@ pub(super) fn pin(raw: &str, binary: &str) -> Result<String, String> {
     Ok(format!("{binary} subagents {body}"))
 }
 
-fn parse_flags<'a>(mut rest: &'a str, verb: &str, allowed: &[&str]) -> Result<Flags<'a>, String> {
+fn parse_flags<'a>(mut rest: &'a str, verb: &str, allowed: &[&str]) -> Result<Parsed<'a>, String> {
     static FLAG: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
             r#"^ (--[a-z][a-z-]*) ([A-Za-z0-9._/@%+=:,][A-Za-z0-9._/@%+=:,-]*|'[^']*'|"[^"$\x60\\!]*")( |$)"#,
@@ -64,6 +81,7 @@ fn parse_flags<'a>(mut rest: &'a str, verb: &str, allowed: &[&str]) -> Result<Fl
         .unwrap()
     });
     let mut flags = Flags::new();
+    let mut after = Vec::new();
     while let Some(captures) = FLAG.captures(rest) {
         let flag = captures.get(1).unwrap().as_str();
         let value = captures.get(2).unwrap();
@@ -83,12 +101,15 @@ fn parse_flags<'a>(mut rest: &'a str, verb: &str, allowed: &[&str]) -> Result<Fl
         } else {
             text
         };
-        if flags.insert(flag, Value { text, quoted }).is_some() {
+        let value = Value { text, quoted };
+        if flag == REPEATABLE_FLAG {
+            after.push(value);
+        } else if flags.insert(flag, value).is_some() {
             return Err(format!("flag {flag} given twice"));
         }
     }
     if rest.is_empty() || rest == TRAILING_REDIRECT {
-        Ok(flags)
+        Ok((flags, after))
     } else {
         Err(format!(
             "only --flag value pairs and one trailing 2>&1 may follow loom subagents {verb}: no pipes, separators, redirections, substitutions, unquoted variables or expansion characters in double quotes"
@@ -140,12 +161,14 @@ fn is_identifier(value: &str, punctuation: &[u8]) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || punctuation.contains(&byte))
 }
 
+fn is_codex_worker(value: &str) -> bool {
+    value
+        .strip_prefix("codex:")
+        .is_some_and(|unit| is_identifier(unit, b"_-"))
+}
+
 fn need_worker_and_invocation(flags: &Flags<'_>) -> Result<(), String> {
-    need_word(flags, "--worker", "codex:<unit-id>", |value| {
-        value
-            .strip_prefix("codex:")
-            .is_some_and(|unit| is_identifier(unit, b"_-"))
-    })?;
+    need_word(flags, "--worker", "codex:<unit-id>", is_codex_worker)?;
     need_word(
         flags,
         "--invocation",
@@ -173,6 +196,25 @@ fn validate_start(flags: &Flags<'_>) -> Result<(), String> {
     need_word(flags, "--effort", "low, medium, high or xhigh", |effort| {
         matches!(effort, "low" | "medium" | "high" | "xhigh")
     })
+}
+
+/// Zero to [`MAX_PREDECESSORS`] unquoted `codex:<unit-id>` values, no value twice.
+fn validate_after(after: &[Value<'_>]) -> Result<(), String> {
+    if after.len() > MAX_PREDECESSORS {
+        return Err(format!(
+            "at most {MAX_PREDECESSORS} --after flags may be given"
+        ));
+    }
+    let mut seen = HashSet::new();
+    for value in after {
+        if value.quoted || !is_codex_worker(value.text) {
+            return Err("--after must be codex:<unit-id>".into());
+        }
+        if !seen.insert(value.text) {
+            return Err(format!("flag --after names {} twice", value.text));
+        }
+    }
+    Ok(())
 }
 
 fn validate_message(flags: &Flags<'_>) -> Result<(), String> {

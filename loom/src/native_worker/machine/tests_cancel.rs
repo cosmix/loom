@@ -169,14 +169,18 @@ fn second_cancel_is_ignored() {
 }
 
 #[test]
-fn deadline_with_active_turn_interrupts_arms_grace_and_times_out() {
+fn deadline_with_active_turn_interrupts_and_asks_for_a_hand_off() {
     let mut machine = active();
     let actions = machine.step(Input::Deadline);
     assert_eq!(actions[0], Action::Persist(NativeEvent::DeadlineExpired));
     assert_eq!(methods(&actions), ["turn/interrupt"]);
     assert_eq!(actions[2], Action::ArmGrace);
+    let actions = machine.step(turn_completed("th-1", "t1", "completed"));
+    assert_eq!(methods(&actions), ["turn/start"]);
+    assert!(actions.contains(&Action::ArmHandoff));
+    assert_eq!(teardown(&actions), None);
     assert_eq!(
-        teardown(&machine.step(turn_completed("th-1", "t1", "completed"))),
+        teardown(&machine.step(Input::TransportClosed)),
         Some((Outcome::TimedOut, "deadline expired".into()))
     );
 }
