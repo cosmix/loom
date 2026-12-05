@@ -9,7 +9,7 @@ description: Loads a catalogued loom domain skill on demand; the argument is the
 
 Ten loom mechanics skills stay installed into `~/.codex/skills/`, indexed by
 Codex with their `description:` kept resident in every request. The other
-fifty-three domain skills install instead into
+sixty-six domain skills install instead into
 `~/.codex/loom-skill-catalog/<name>/SKILL.md` — a directory Codex does not scan,
 so they cost nothing resident. This skill is the bridge: it loads one of those
 catalogued skills on demand.
@@ -72,6 +72,7 @@ task.
 | `loom-event-driven` | Event-driven: queues, pub/sub, event sourcing, sagas |
 | `loom-feature-flags` | Feature flags: rollouts, A/B tests, kill switches |
 | `loom-fluxcd` | GitOps CD for Kubernetes with Flux CD |
+| `loom-frontend-design` | Visual/UI design: direction, type, color, states, motion, verification |
 | `loom-git-workflow` | Git branching, commits, merges, conflict resolution |
 | `loom-golang` | Idiomatic Go: goroutines, channels, testing, modules |
 | `loom-grafana` | Grafana dashboards, panels, LogQL/TraceQL queries |
