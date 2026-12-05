@@ -22,9 +22,11 @@ fn cached_verdict_preserves_newer_policy_and_amendment_tally() {
         work,
         "a",
         1,
-        &cached,
-        None,
-        cached.dispute_count,
+        &VerdictStage {
+            stage: &cached,
+            loaded_reason: None,
+            loaded_dispute_count: cached.dispute_count,
+        },
         &marker,
         None,
     )
@@ -59,9 +61,11 @@ fn a_verdict_keeps_a_review_reason_written_after_it_loaded_the_stage() {
         work,
         "a",
         1,
-        &cached,
-        Some("first dispute"),
-        cached.dispute_count,
+        &VerdictStage {
+            stage: &cached,
+            loaded_reason: Some("first dispute"),
+            loaded_dispute_count: cached.dispute_count,
+        },
         &marker,
         None,
     )
@@ -102,9 +106,11 @@ fn a_verdicts_own_reason_replaces_a_newer_one_and_archives_it() {
         work,
         "a",
         1,
-        &cached,
-        Some("first dispute"),
-        cached.dispute_count,
+        &VerdictStage {
+            stage: &cached,
+            loaded_reason: Some("first dispute"),
+            loaded_dispute_count: cached.dispute_count,
+        },
         &marker,
         None,
     )
@@ -150,9 +156,11 @@ fn a_verdict_that_cleared_its_loaded_reason_retires_it_from_disk() {
         work,
         "a",
         1,
-        &cached,
-        Some("first dispute"),
-        cached.dispute_count,
+        &VerdictStage {
+            stage: &cached,
+            loaded_reason: Some("first dispute"),
+            loaded_dispute_count: cached.dispute_count,
+        },
         &marker,
         None,
     )
@@ -187,9 +195,11 @@ fn a_reset_after_prepare_refuses_the_old_verdict_commit() {
         work,
         "a",
         1,
-        &cached,
-        None,
-        cached.dispute_count,
+        &VerdictStage {
+            stage: &cached,
+            loaded_reason: None,
+            loaded_dispute_count: cached.dispute_count,
+        },
         &marker,
         None,
     )
@@ -220,9 +230,11 @@ fn a_concurrent_hold_does_not_refuse_the_verdict() {
         work,
         "a",
         1,
-        &cached,
-        None,
-        cached.dispute_count,
+        &VerdictStage {
+            stage: &cached,
+            loaded_reason: None,
+            loaded_dispute_count: cached.dispute_count,
+        },
         &marker,
         None,
     )
@@ -252,9 +264,11 @@ fn a_new_dispute_round_refuses_the_old_verdict() {
         work,
         "a",
         1,
-        &cached,
-        None,
-        cached.dispute_count,
+        &VerdictStage {
+            stage: &cached,
+            loaded_reason: None,
+            loaded_dispute_count: cached.dispute_count,
+        },
         &marker,
         None,
     )

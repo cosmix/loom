@@ -10,6 +10,14 @@ use crate::models::stage::{Stage, StageStatus};
 use super::super::apply_receipt::{apply_reason_change, verdict_receipt, write_marker};
 use super::super::close_open_disputes_except_locked;
 
+/// The stage a verdict was applied to, and what that copy held when it was
+/// loaded: the fresh on-disk copy is checked against both.
+pub(super) struct VerdictStage<'a> {
+    pub(super) stage: &'a Stage,
+    pub(super) loaded_reason: Option<&'a str>,
+    pub(super) loaded_dispute_count: u32,
+}
+
 /// Persist the verdict's stage delta and its receipt in one locked stage write.
 ///
 /// Re-applies ONLY the verdict-owned fields onto the FRESH on-disk stage so a
@@ -29,17 +37,19 @@ use super::super::close_open_disputes_except_locked;
 /// session instead (`Stage::resume_from_verdict`, decided on the fresh copy,
 /// which must still name it), unless the operator holds the fresh copy; every
 /// other outcome is written as without it.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn persist_verdict_result(
     work_dir: &Path,
     stage_id: &str,
     dispute_id: u32,
-    stage: &Stage,
-    loaded_reason: Option<&str>,
-    loaded_dispute_count: u32,
+    verdict: &VerdictStage<'_>,
     applied: &Path,
     keep: Option<&str>,
 ) -> Result<()> {
+    let VerdictStage {
+        stage,
+        loaded_reason,
+        loaded_dispute_count,
+    } = *verdict;
     let receipt = verdict_receipt(dispute_id);
     let verdict_status = stage.status.clone();
     let verdict_evidence_rounds = stage.tally.evidence_rounds;

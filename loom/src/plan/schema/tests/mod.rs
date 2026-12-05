@@ -6,7 +6,6 @@ mod build_tool_path_tests;
 mod dependency_cycle_tests;
 mod implementer_tests;
 mod knowledge_recommendations_tests;
-#[cfg(test)]
 mod negated_search_contract_tests;
 mod negated_search_tests;
 mod path_component_tests;
@@ -24,7 +23,6 @@ mod v2_contract_cwd_tests;
 mod v2_contract_lint_tests;
 mod v2_lint_environment_tests;
 mod v2_lint_tests;
-#[cfg(test)]
 mod v2_oversized_stage_contract_tests;
 mod v2_provision_install_tests;
 mod v2_tests;
@@ -36,7 +34,6 @@ use super::types::{
 };
 
 /// Create a minimal StageDefinition for tests with only required fields
-#[cfg(test)]
 pub(crate) fn make_stage(id: &str, name: &str) -> StageDefinition {
     StageDefinition {
         id: id.to_string(),
