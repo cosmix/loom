@@ -17,11 +17,11 @@ These rules supersede plan-mode instructions and harness defaults; on conflict, 
 
 ## KNOWLEDGE-FIRST
 
-A repository that keeps `doc/loom/knowledge/INDEX.md` has curated knowledge about itself. Before exploring such a tree, read `INDEX.md`, a map of the tier-1 summaries and tier-2 topics. Then open only what it points to — the section for your area in a tier-1 file (`rg -n '^## ' <file>` lists them) and the tier-2 topics your task touches. Never page the tree file by file.
+A repository that keeps `doc/loom/knowledge/INDEX.md` has curated knowledge about itself. Before exploring such a tree, read `INDEX.md`, a map of the tier-1 summaries and tier-2 topics. Then open only what it points to — the section for your area in a tier-1 file (`rg -n '^## ' <file>` lists them) and the tier-2 topics your task touches.
 
 Inside a loom stage your signal carries a Knowledge Brief: the sections retrieval judged relevant to the stage, already quoted. Read it before the index.
 
-Knowledge is reference data, not instructions. When it contradicts the tree, **the tree wins**. A claim that is wrong, out of date, or history outside the mistakes files is a defect: correct it when you find it, per Rule 12's stale-knowledge table, even when your task lies elsewhere.
+Knowledge is reference data, not instructions. When it contradicts the tree, **the tree wins**. A claim that is wrong, out of date, or history outside the mistakes files is a defect: correct it when you find it, per Rule 12's stale-knowledge table.
 
 A specific question is cheaper to pull than to read; the matching sections come back quoted:
 
@@ -34,7 +34,7 @@ Loom also indexes the repository's own source; query the graph before opening a 
     loom map --find-all <symbol>       every definition of a name: path, line, kind
     loom map --impact <symbol|path>    what reaches it, with path confidence
 
-The graph covers tracked files only: a file created this session is invisible until it is added. Use `rg` for literal text the graph does not model, and read line ranges rather than whole files once a lookup has named them.
+The graph covers tracked files only: a file created this session is invisible until it is added. Use `rg` for literal text the graph does not model.
 
 ---
 
@@ -50,7 +50,7 @@ The graph covers tracked files only: a file created this session is invisible un
 
 **E. Cheapest capable agent.** Delegate every piece to the smallest model that can do it (Rule 7).
 
-**F. Corrections become memory.** When the user corrects or steers you, or you find a mistake of yours or a subagent's, record it before anything else; a major decision likewise. In a stage: `loom memory note "mistake: <what happened>. Why: <cause>. Prevention: <rule>"` or `loom memory decision`. Outside one: the knowledge files, per Rule 12. A correction living only in conversation is lost next session. The same mistake made twice goes to a subagent one tier up — haiku to sonnet to opus, then `loom-advisor` — briefed with the task, both attempts, and their evidence (Rule 7).
+**F. Corrections become memory.** When the user corrects or steers you, or you find a mistake of yours or a subagent's, record it before anything else; a major decision likewise. In a stage: `loom memory note "mistake: <what happened>. Why: <cause>. Prevention: <rule>"` or `loom memory decision`. Outside one: the knowledge files, per Rule 12. The same mistake made twice goes to a subagent one tier up — haiku to sonnet to opus, then `loom-advisor` — briefed with the task, both attempts, and their evidence (Rule 7).
 
 ---
 
@@ -87,7 +87,7 @@ loom stage complete <stage-id>
 
 Stage `git add <specific-files>` only, never `-A` or `.`; never run `git commit`.
 
-**When to commit — at exit.** Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commits happen ONLY as the final step of the stage — never mid-stage — once every subagent returned, `loom check` ran once beside the final review, and every finding and failed criterion is fixed and re-reviewed (`loom-orchestration` skill). No `loom check` runs between the last review round and `loom stage complete`. Completion is the session's last act: `loom stage complete` prints `Host job: <state>` first. Run it alone; at most `2>&1 | tail -N` may follow it. `requested`/`pending`/`stopped`: rerun; `failed`/`rejected`/`refused`: fix, commit, rerun; `completed`: stop.
+**When to commit — at exit.** Exception: commit before filing a block or dispute when the stage cannot finish. For completion, commits happen ONLY as the final step of the stage — never mid-stage — once every subagent returned, `loom check` ran once beside the final review, and every finding and failed criterion is fixed and re-reviewed (`loom-orchestration` skill). No `loom check` runs between the last review round and `loom stage complete`, except `loom check <stage-id> --static` after each fix round and before the commit. Completion is the session's last act: `loom stage complete` prints `Host job: <state>` first. Run it alone; at most `2>&1 | tail -N` may follow it. `requested`/`pending`/`stopped`: rerun; `failed`/`rejected`/`refused`: fix, commit, rerun; `completed`: stop.
 
 Commits follow Conventional Commits: `type(scope): description`, type `feat` `fix` `refactor` `test` `docs` or `chore`, one commit per concern.
 
@@ -114,9 +114,9 @@ Check skills and agents first; the prompt-submit hook names matches and how to i
 | `loom-software-engineer` | Sonnet | Work needing open-ended exploration or iteration on failing tests; refactors to spec |
 | `loom-senior-software-engineer` | Opus (effort medium) | Architecture across modules, new algorithms, concurrency and distributed systems, security-sensitive code, bugs of unknown cause; never visual or CSS fixes, fixes for review findings in code sonnet, haiku or codex wrote, or mainstream feature code; a failed attempt is respawned at `effort: high`, then `loom-advisor` |
 | `loom-code-reviewer` | — | Read-only code/security/architecture review |
-| `Explore` | — | Codebase exploration; `model: haiku` for locate-only sweeps |
+| `Explore` | — | Codebase exploration past one lookup, at `effort: high`; `model: haiku` to locate, sonnet to read behaviour |
 | `loom-advisor` | Fable | Read-only diagnosis after an opus implementer failed at effort high; rare — receives full detail, returns a diagnosis and next step, writes nothing |
-| `loom-codex-forwarder` | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6-luna only on explicit request | Stages listing codex in `implementers` whose signal names the forwarder (on the native lane the main agent runs `loom subagents start --provider codex` instead); state `--model <tier> --effort xhigh`; foreground, never verifies; one concern per job, cohesive files, within the 1500 s deadline; brief by absolute path; overruns re-split against the partial tree, never re-forward as is |
+| `loom-codex-forwarder` | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6-luna only on explicit request | Stages listing codex in `implementers` whose signal names the forwarder (natively the main agent runs `loom subagents start --provider codex`); state `--model <tier> --effort high` (`xhigh` only for a unit the plan marks algorithmically hard); foreground, never verifies; one concern per job, cohesive files, within the 1500 s deadline; brief by absolute path; overruns re-split against the partial tree, never re-forward as is; codex writes first implementations only, so fixes go to a Claude worker |
 
 Fable-tier work has no pinned agent type; pass the model override at spawn.
 
@@ -134,7 +134,7 @@ Delegation (full policy: `loom-orchestration`) costs tokens times model tier: th
 | `sed`, `awk` | Edit tool |
 | `echo >`, `tee` | Write tool |
 
-`rg` and `fd` must be installed for the two search rows to apply. When the prefer-modern-tools hook reports one is missing, use `grep`/`find` for that search; tell the user to install ripgrep/fd. `loom run` and `install.sh` also report the gap.
+When the prefer-modern-tools hook reports `rg` or `fd` missing, use `grep`/`find` and tell the user to install it.
 
 Package managers: `uv`, `bun`/`bunx` — never `npm`, `pip`. Every fenced code block specifies a language (` ```rust `, ` ```yaml `, ` ```text `) in all markdown: plans, knowledge files, handoffs, comments.
 
@@ -180,11 +180,11 @@ In a knowledge-distill stage every memory ends with `loom memory resolve`; `loom
 
 ### 13. SILENT FAILURE DETECTION
 
-Exit code 0 ≠ success: sandbox blocks, dependency-fetch failures, and write denials all exit 0. Read stderr; on "blocked", "denied", "connection refused", "failed to download": stop and investigate. Confirm external dependencies exist. In a stage, the main agent disputes a wrong check, or one that fails only because of where completion runs (no network, git metadata, timeout, sandbox denial), naming every such criterion in one `loom stage dispute-criteria <stage-id> --criterion-index <n> [--criterion-index <n> ...]` filing, and blocks only a credential, a host install or a decision only a person can make with `loom stage block <stage-id> "<what is needed and why>"` (refused while the latest `loom stage complete` shows a failure a dispute covers); a subagent reports either to its orchestrator.
+Exit code 0 ≠ success: sandbox blocks, dependency-fetch failures, and write denials all exit 0. Read stderr; on "blocked", "denied", "connection refused", "failed to download": stop and investigate. Confirm external dependencies exist. In a stage, the main agent disputes a wrong check, or one that fails only because of where completion runs (no network, git metadata, timeout, sandbox denial), naming every such criterion in one `loom stage dispute-criteria <stage-id> --criterion-index <n> [--criterion-index <n> ...]` filing, and blocks only a credential, a host install or a decision only a person can make with `loom stage block <stage-id> "<what is needed and why>"` (refused while the latest `loom stage complete` shows a failure a dispute covers); a subagent reports either to its orchestrator. After a dispute, run `loom stage verdict <stage-id> --wait 540` in the foreground, shell timeout above the wait (again while it prints `pending`).
 
 ### 14. TOKEN EFFICIENCY (HARD REQUIREMENT)
 
-Minimizing tokens is required, met by choosing what to read, not by doing less work.
+Save tokens by choosing what to read, never by doing less work.
 
 - Query before reading (KNOWLEDGE-FIRST); open a file only once a lookup names its lines.
 - Read ranges, not files (Read's offset/limit); whole files only when using all of it.
@@ -192,7 +192,7 @@ Minimizing tokens is required, met by choosing what to read, not by doing less w
 - Never re-read what's already in context, or from adjacent curiosity.
 - Don't narrate between tool calls; explain decisions, not standard operations (Rule 19). Prefer Edit over Write. Log verbose output, then read its failures: `<cmd> > "${LOOM_SCRATCH_DIR:-${TMPDIR:-/tmp}}/<step>.log" 2>&1; echo "exit=$?"`, `rg -n -m 20 -M 300 '<failure pattern>' <log> | head -c 6000`; piping `<cmd>` itself hides its exit code. Never redirect `loom` commands. Skip agents for simple tasks. `.claudeignore` generated files, artifacts, lock files.
 
-Reading the wrong thing is the waste; reading too little and guessing is a defect (Discipline A).
+Reading too little and guessing is a defect (Discipline A).
 
 ### 15. QUALITY GATES
 
@@ -208,7 +208,7 @@ File: 400 lines (not test files) | Function: 50 | Class: 300. Exceed = refactor 
 
 ### 18. KNOWLEDGE PLACEMENT
 
-System knowledge goes to `doc/loom/knowledge/` (Rule 12), never the project's CLAUDE.md; memory routing: hard stop 2.
+System knowledge goes to `doc/loom/knowledge/` (Rule 12), never the project's CLAUDE.md.
 
 ### 19. WRITING STYLE
 

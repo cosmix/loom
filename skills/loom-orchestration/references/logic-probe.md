@@ -16,8 +16,7 @@ change touches a logic-risk area:
 - concurrency, retry and partial failure;
 - a rule written for one case and applied to a sibling case.
 
-It runs once per stage, after the implementation workers return and before the first review round
-and the stage's one `loom check`, never on a re-review round. Integration-verify runs one over the
+It runs once per stage, once every worker that writes a logic-risk file has returned (workers on other files may still be out) and before the first review round and the stage's one `loom check`, never on a re-review round. Its snapshot and restore cover its scope, the files its brief lists, so files other workers are still writing are never touched. Its report goes to the first reviewer that covers those files, scoped or not. Integration-verify runs one over the
 plan's changed files in those areas, before `loom check integration-verify` and its reviewers.
 
 ## The brief
@@ -36,14 +35,17 @@ Spawn it by agent type, without `name`, and wait with `loom subagents watch`. Na
 
 ## Snapshot and restore
 
-The stage's work is still uncommitted, so the snapshot is what protects it. Take it from the
-worktree root after the workers return:
+The stage's work is still uncommitted, so the snapshot is what protects it. It covers the
+prober's scope only: the files its brief lists, never empty, because an empty `xargs` input
+would list the whole tree. Take it from the worktree root once the workers of those files have
+returned:
 
 ```bash
 snap="$LOOM_SCRATCH_DIR/pre-probe"; mkdir -p "$snap"
+printf '%s\0' <scope file> ... > "$snap/scope"
 sum='command -v sha256sum >/dev/null && exec sha256sum -- "$@"; exec shasum -a 256 -- "$@"'
-git ls-files -z -c -o --exclude-standard | xargs -0 sh -c "$sum" sh > "$snap/before.sha" 2>/dev/null
-{ git diff -z --name-only HEAD; git ls-files -z -o --exclude-standard; } > "$snap/dirty"
+xargs -0 git ls-files -z -c -o --exclude-standard -- < "$snap/scope" | xargs -0 sh -c "$sum" sh > "$snap/before.sha" 2>/dev/null
+{ xargs -0 git diff -z --name-only HEAD -- < "$snap/scope"; xargs -0 git ls-files -z -o --exclude-standard -- < "$snap/scope"; } > "$snap/dirty"
 tar --null -T "$snap/dirty" -cf "$snap/dirty.tar" 2>/dev/null
 ```
 
@@ -51,7 +53,7 @@ The snapshot hides errors, so verify it from the same directory:
 
 ```bash
 snap="$LOOM_SCRATCH_DIR/pre-probe"
-{ git diff -z --name-only HEAD; git ls-files -z -o --exclude-standard; } 2>/dev/null | cmp - "$snap/dirty"
+{ xargs -0 git diff -z --name-only HEAD -- < "$snap/scope"; xargs -0 git ls-files -z -o --exclude-standard -- < "$snap/scope"; } 2>/dev/null | cmp - "$snap/dirty"
 if check=$(mktemp -d "$snap/check.XXXXXX") && tar -xf "$snap/dirty.tar" -C "$check"; then
   xargs -0 sh -c 'check=$1; shift
     for p; do
@@ -73,7 +75,7 @@ After the prober returns:
 ```bash
 snap="$LOOM_SCRATCH_DIR/pre-probe"
 sum='command -v sha256sum >/dev/null && exec sha256sum -- "$@"; exec shasum -a 256 -- "$@"'
-git ls-files -z -c -o --exclude-standard | xargs -0 sh -c "$sum" sh > "$snap/after.sha" 2>/dev/null
+xargs -0 git ls-files -z -c -o --exclude-standard -- < "$snap/scope" | xargs -0 sh -c "$sum" sh > "$snap/after.sha" 2>/dev/null
 diff "$snap/before.sha" "$snap/after.sha"
 ```
 
@@ -86,7 +88,7 @@ Restore every path the diff names by the first rule that matches:
 
 Never run `git checkout` on a file the stage had already changed. A path the workers deleted is in
 `dirty` but not in the tar or `before.sha`, so a prober that recreates it gets it removed.
-Gitignored files (build output) are outside the snapshot by design.
+Gitignored files (build output) and files outside the scope are outside the snapshot by design: the prober writes only to its scratch workspace, so a path it creates elsewhere is not detected.
 
 When a path was restored, record
 `loom memory note "mistake: loom-logic-prober changed <paths> in the worktree; restored from the pre-probe snapshot"`

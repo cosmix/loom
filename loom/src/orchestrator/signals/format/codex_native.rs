@@ -61,6 +61,14 @@ fn push_start_bullets(content: &mut String) {
         "  was repeated. `refused: <reason>` means nothing started: fix the cause and start again. Repeating\n",
         "  a start for a unit that still runs with the same brief, model and effort is safe; a different\n",
         "  request for it is refused. The host admits at most 6 running workers per stage.\n",
+        "- CHAIN a unit's ordered jobs up front: give each later job `--after codex:<earlier unit-id>`\n",
+        "  (repeatable), and start it only after `loom request status` shows the earlier one admitted (a `--after`\n",
+        "  naming a unit not yet admitted is refused). The host starts it when every predecessor ended in success\n",
+        "  and cancels it, naming the predecessor, when one failed, timed out or was cancelled. A queued job holds\n",
+        "  none of the 6 slots (a stage holds at most 32 queued) and has no stall clock, so one watch with a\n",
+        "  `--worker codex:<unit-id>` per job covers the chain. Order work in a chain, never in a wave.\n",
+        "- CODEX WRITES FIRST IMPLEMENTATIONS ONLY: once the stage has a full (unscoped) review round,\n",
+        "  `loom subagents start --provider codex` is refused (exit 3). Fixes go to a Claude worker.\n",
     ));
 }
 
@@ -109,11 +117,14 @@ fn push_sizing_bullets(content: &mut String) {
             "- A unit is ONE CONCERN: code, consumers and tests together in dependency order, in one brief. It may\n",
             "  span several files; two units never write one file. Size per file-sized change at high effort:\n",
             "  {SOL} takes about 3 minutes and 50,000 tokens of context; {TERRA} about 1 minute and\n",
-            "  20,000 tokens. Each unit starts near 23,000 tokens. Budget twice the time at xhigh. Keep peak context\n",
+            "  20,000 tokens. Each unit starts near 23,000 tokens. Use `--effort xhigh` only for a unit the plan marks as algorithmically hard, and budget twice the time for it. Keep peak context\n",
             "  at most about 250,000 tokens and finish well inside the {UNIT_DEADLINE_MS} ms deadline: about 4 to 6\n",
-            "  file-sized changes on sol, about 12 on terra. At the deadline the host cancels the worker and it ends\n",
-            "  timed out: the unit was too large. A timed-out unit is NEVER restarted as is: re-split against its\n",
-            "  partial tree, giving each part its own unit id. A retry of the same logical unit keeps the SAME unit id.\n",
+            "  file-sized changes on sol, about 12 on terra. At the deadline the host cancels the worker after one\n",
+            "  hand-off turn and it ends timed out: the unit was too large. Its `report.md` (first line `TIMED OUT:\n",
+            "  partial work`; `loom subagents result --worker codex:<unit-id>` prints it) says what is finished, what\n",
+            "  remains in order and what a successor must know. A timed-out unit is NEVER restarted as is: re-split\n",
+            "  against its partial tree and that report, giving each part its own unit id. A retry of the same logical\n",
+            "  unit keeps the SAME unit id.\n",
         ),
         SOL = CODEX_IMPLEMENTER_MODEL_SOL,
         TERRA = CODEX_IMPLEMENTER_MODEL_TERRA,
@@ -200,6 +211,18 @@ mod tests {
         }
     }
 
+    /// Admission refuses `--after` for a unit never admitted, and a start after a full review
+    /// round is refused, so the text states both.
+    #[test]
+    fn native_text_states_the_start_refusals() {
+        let text = collapse_whitespace(&native_text(&codex_only()));
+        assert!(text
+            .contains("start it only after `loom request status` shows the earlier one admitted"));
+        assert!(!text.contains("starting them together"));
+        assert!(text.contains("full (unscoped) review round"));
+        assert!(text.contains("is refused (exit 3)"));
+    }
+
     #[test]
     fn native_text_has_no_forwarder_spawn() {
         let text = collapse_whitespace(&native_text(&codex_only()));
@@ -227,7 +250,7 @@ mod tests {
         ] {
             assert!(text.contains(&format!("--model {model}")), "{model}");
         }
-        assert!(text.contains("--effort xhigh"));
+        assert!(text.contains("--effort high"));
     }
 
     #[test]

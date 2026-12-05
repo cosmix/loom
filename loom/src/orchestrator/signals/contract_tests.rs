@@ -128,6 +128,7 @@ fn contract_rules_name_the_formatter_and_size_limits() {
     assert!(content
         .contains("8. Finish with `loom stage contracts freeze s1 --test <id>=<identifier> ...`"));
     assert!(content.contains("fix what it names and run it again"));
+    assert!(content.contains("the repository's commit hook"));
 }
 
 #[test]

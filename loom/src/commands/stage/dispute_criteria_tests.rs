@@ -225,8 +225,9 @@ fn relay_mode_dispute_carries_its_field_and_owner_stage() {
     assert_eq!(ticket.payload["owner_stage"], "up");
 }
 
+/// A session that filed keeps running and waits for the verdict.
 #[test]
-fn relay_mode_dispute_ends_the_turn() {
+fn relay_mode_dispute_sends_the_session_to_the_verdict_wait() {
     use crate::models::session::SessionType;
     use crate::relay::emit::test_support::context_for;
 
@@ -248,7 +249,19 @@ fn relay_mode_dispute_ends_the_turn() {
     .unwrap();
 
     let stderr_text = String::from_utf8(sink.stderr).unwrap();
-    assert!(stderr_text.contains("End your turn only after the confirmation."));
+    assert!(!stderr_text.contains("End your turn"), "{stderr_text}");
+    let notice = stderr_text
+        .find("PENDING RELAY")
+        .expect("the relay notice comes first");
+    let wait = stderr_text
+        .find("loom stage verdict stage-a --wait 540")
+        .expect("names the verdict wait");
+    assert!(notice < wait, "{stderr_text}");
+    assert!(stderr_text.contains("loom request status"), "{stderr_text}");
+    assert!(
+        !stderr_text.contains("is now in NeedsAdjudication"),
+        "nothing is filed yet: {stderr_text}"
+    );
 }
 
 fn contract_dispute() -> Dispute {

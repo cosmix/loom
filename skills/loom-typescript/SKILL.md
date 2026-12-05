@@ -319,7 +319,7 @@ bun test {file} -t '{test}'                         # bun-test
 node --test --test-name-pattern='^{test}$' {file}   # node-test
 ```
 
-**The `test` field** is the test's full name: the enclosing `describe` titles and the test title, joined by single spaces (mocha calls it the full title). For this test it is `spool rejects a symlinked spool directory`:
+**The `test` field** is the test's full name: the enclosing `describe` titles and the test title, joined by single spaces (mocha calls it the full title). Write it with single spaces for every runner: loom builds the vitest `-t` pattern from these words and matches the titles joined by ` > ` or by a space, so one value selects the test on either vitest. For this test it is `spool rejects a symlinked spool directory`:
 
 ```typescript
 import * as spool from "./spool";

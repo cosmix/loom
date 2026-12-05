@@ -129,7 +129,7 @@ fn push_codex_spawn_rules(content: &mut String) {
         "- A codex job is ONE CONCERN: code, consumers and tests together in dependency order, in one brief.\n",
         "  It may span several files; two jobs never write one file. Size per file-sized change at high effort:\n",
         "  gpt-6.2-sol takes about 3 minutes and 50,000 tokens of context; gpt-6.1-terra about 1 minute and\n",
-        "  20,000 tokens. Each job starts near 23,000 tokens. Budget twice the time at xhigh.\n",
+        "  20,000 tokens. Each job starts near 23,000 tokens. Use `--effort xhigh` only for a unit the plan marks as algorithmically hard, and budget twice the time for it.\n",
         "  Keep peak context at most about 250,000 tokens and finish well inside the {UNIT_DEADLINE_MS} ms deadline:\n",
         "  about 4 to 6 file-sized changes on sol, about 12 on terra. The wrapper cancels at the deadline\n",
         "  and exits 124 timed_out. A timed-out job is NEVER re-forwarded as is: re-split against its partial\n",
@@ -243,6 +243,9 @@ fn push_codex_scope_bullet(content: &mut String) {
     content.push_str(
         "- WHAT CODEX IS FOR: terra takes implementation, integration tests, boilerplate, scaffolding and\n\
          simple unit tests; sol takes substantial units and failed terra units; luna only on request.\n\
+         Codex writes first implementations only: a failing test, failed criterion or review finding in\n\
+         code codex wrote goes to a Claude fix worker (`loom-software-engineer`, then the ladder), never\n\
+         back to codex.\n\
          Codex takes these pieces when the stage licenses it, it is available and quota has room. Not\n\
          opus work (architecture across modules, new algorithms, concurrency, security-sensitive\n\
          code), fable work (visual/UI design, hard algorithmic design), or loom-advisor's\n\

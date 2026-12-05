@@ -17,7 +17,7 @@ fn codex_bound_types_never_receive_the_preamble() {
     }
 }
 
-const NATIVE_START: &str = "loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort xhigh";
+const NATIVE_START: &str = "loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort high";
 
 /// A `loom` on PATH whose `hook codex-backend` prints `$CODEX_BACKEND`, or
 /// fails when it is `__FAIL__`.

@@ -47,13 +47,15 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    that is extremely simple, or whose brief is highly detailed — files,
    exact change and acceptance stated. Never haiku: an open decision, a bug
    of unknown cause, concurrency, security-sensitive code, a data-loss path.
-   Spawn `Explore` with `model: haiku` for locate-only sweeps (paths, symbols,
-   call sites, where a string occurs); the default sonnet when the answer
-   requires reading behavior. CODEX (effort xhigh) takes
-   straightforward, well-specified implementation (one concern, pinned
+   Exploration beyond one graph lookup or one ranged read goes to `Explore` at
+   `effort: high`, never to a main session on opus or fable: `model: haiku` for
+   locate-only sweeps (paths, symbols, call sites, where a string occurs), the
+   default sonnet when the answer requires reading behavior. CODEX (effort high)
+   takes straightforward, well-specified implementation (one concern, pinned
    interfaces, mechanical acceptance, no git, no `.loom/`) when the stage lists
    codex in implementers, the lane is available and quota has
-   room. No lane is first or default; list order means nothing. Codex may take a
+   room; a unit the plan marks algorithmically hard runs at xhigh. No lane is
+   first or default; list order means nothing. Codex may take a
    bounded exploratory piece: one that explores an unfamiliar path inside the
    files it owns, using the navigation kit, with pinned interfaces, an equivalent
    sandbox and mechanical acceptance. Open-ended exploration across modules,
@@ -71,8 +73,10 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    implements architecture across modules, new algorithms, concurrency,
    distributed systems, security-sensitive code, bugs of unknown cause. It
    takes no visual or CSS fixes, no fixes for review findings in code sonnet,
-   haiku or codex wrote (those return to the tier that wrote the piece and
-   escalate only on a failed fix), and no mainstream feature code. The
+   haiku or codex wrote (those return to sonnet or haiku, whichever wrote the
+   piece, and escalate only on a failed fix; code codex wrote goes to
+   `loom-software-engineer` and never back to codex), and no mainstream feature
+   code. The
    orchestrator passes no `effort` on a first attempt. FABLE implements only
    visual/UI design and extremely challenging algorithmic design. In a standard
    stage the GATE is the orchestrator's single `loom check` (a fix round
@@ -86,9 +90,11 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    Settle every decision one lookup would answer before choosing a tier; one
    left open is no reason to pick sonnet over haiku. A real failure moves up
    one tier with every attempt and its evidence in the new brief: haiku,
-   sonnet, opus at effort medium, opus at `effort: high`; codex terra, sol,
-   then Claude at the tier the piece needs. Never skip a tier or rerun one on
-   the same failure.
+   sonnet, opus at effort medium, opus at `effort: high`. Codex writes first
+   implementations only: a failing test, failed criterion or finding in code
+   codex wrote starts at sonnet and never returns to codex. Codex terra, sol,
+   then Claude at the tier the piece needs applies only to a job that returned
+   no usable work. Never skip a tier or rerun one on the same failure.
 5. THE LADDER ENDS AT `loom-advisor` (fable, read-only), RARELY: spawn it
    only after an opus implementer failed at effort high, typically a stubborn
    bug, with every attempt. Its diagnosis goes to an opus implementer at
@@ -189,4 +195,18 @@ pub(super) const RETIRED_PHRASES: &[&str] = &[
     concat!("gate green ", "again"),
     concat!("gate is green ", "AGAIN"),
     concat!("defect fixed and ", "re-verified"),
+    // Retired with the fix lane: a fix for code codex wrote goes to a Claude fix
+    // worker, never to the author tier.
+    concat!("return to the tier that ", "wrote the piece"),
+    // Retired with effort high: codex implementers run at high; xhigh is for a unit
+    // the plan marks algorithmically hard.
+    concat!("always at effort ", "xhigh"),
+    concat!("always effort ", "xhigh"),
+    concat!("twice the time at ", "xhigh"),
+    concat!("CODEX (effort ", "xhigh)"),
+    // Retired with `loom stage verdict`: filing a dispute no longer ends the session.
+    concat!("Filing ends your ", "session"),
+    concat!("Filing ends the ", "session"),
+    concat!("ends this session ", "by design"),
+    concat!("ends the stage session ", "by design"),
 ];

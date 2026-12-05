@@ -11,9 +11,11 @@ pub(crate) fn failure_guidance(stage_id: &str) -> String {
     let dispute = format!("    loom stage dispute-criteria {stage_id}");
     [
         format!("  Fix the issues and run 'loom stage complete {stage_id}' again\n"),
-        "  A check no correct implementation could pass gets a dispute, never a weakened fix. \
-         Commit first; filing ends this session by design:"
-            .to_string(),
+        format!(
+            "  A check no correct implementation could pass gets a dispute, never a weakened fix. \
+             Commit first, file each dispute, then run `loom stage verdict {stage_id} --wait 540` \
+             in the foreground (shell-call timeout above 540 s) and continue with what it prints:"
+        ),
         format!("{dispute} --criterion-index <n> --reason \"<why>\"  ([criterion n])"),
         format!("{dispute} --field wiring --criterion-index <n> --reason \"<why>\"  ([wiring n])"),
         format!(
