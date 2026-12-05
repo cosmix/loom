@@ -184,7 +184,8 @@ At start the planner checks flags and files together and exits with one line per
 | `plan.web_fetch_mode`, `plan.web_fetch_hosts` | `ask` (default), `listed`, `always` or `never`, and the hosts fetched without asking |
 | `plan.summaries_auto` | Rebuild summaries automatically (default `true`) |
 | `plan.version_pause_secs` | Seconds without an edit that close a burst of edits into one version in a document's history (default `45`) |
-| `plan.claude_turns`, `plan.inbox_read_days` | Read and checked at start; the features that use them are not built yet |
+| `plan.claude_turns` | **Claude turns at once**: how many turns may run across all chats (default `4`; `0` runs as 1 with a warning). Open and idle chats are not counted |
+| `plan.inbox_read_days` | Days a read item stays in a person's [inbox](#inbox) (default `30`). Unread items and items waiting on the person stay |
 
 The Claude account or API key is not a loom setting: supply it through the process environment.
 
@@ -257,10 +258,34 @@ Each document's **History** button opens a timeline of its versions: edits, Clau
 
 Versions are git commits on hidden refs under `refs/loom/versions/` in the project repository, so they never appear on your branch. A plain `git push` or clone does not carry them. **`git push --mirror` does publish `refs/loom/versions/`**, including text that was never committed to a branch.
 
+### Chat rooms
+
+A hosted feature can have several chats at once. Each is a Claude session that works as a room: anyone signed in can open it from the chat list and read it live, and nobody holds it. Commenters, editors and owners can post. Claude answers only a message that mentions `@claude` or is sent with **to Claude** on, which editors and owners can do. It reads the room's messages since its last turn, with each author's name, and answers one addressed message per turn. Further addressed messages queue in the order sent; only the author can withdraw one or take it back. When as many turns as `plan.claude_turns` allows are already running, the message waits.
+
+A permission prompt belongs to the person whose message started the turn. Once they have left the room, another editor or owner in it can answer. Anyone in the room can **Stop** a turn, which returns queued messages to their authors. A chat keeps running when everyone leaves, and ends when Claude finishes it or an editor or owner chooses **End chat**. After a restart the conversation is kept, a turn that was running shows "interrupted by a restart" and is not repeated, and the next addressed message continues the chat.
+
+Solo mode keeps one chat, held by one person at a time.
+
+### Comments and reviews
+
+Commenters, editors and owners start threads on a selected passage, on a whole document or on a summary sentence, and may attach a suggested edit. A thread follows its passage as the text changes and says "Passage removed" when it is gone. Editors and owners accept or reject suggestions; accepting asks first when the passage has changed since the suggestion was written. Editors and owners can take a thread and its comments into a chat with **Add to chat**. Claude does not write in threads.
+
+An owner requests a review of a document that can be settled from named members. Reviewers **Approve** or **Request changes**; commenters and above may also answer without being asked. An approval goes stale as soon as the document, or for a plan its brief, gets a newer version.
+
+**Settling and commits.** **Mark settled** is an owner action. It shows each reviewer's state and the open threads, is not blocked by them, and records them with the settle in the document's history. The settle commit, and the commit made by an owner's **Commit changes** on a feature, name the signed-in person as author. The committer, hooks and signing come from the checkout's git configuration, so that checkout needs a committer identity. A person with no email is written as `<id>@<public URL host>`, or `<id>@loom.invalid` without `plan.public_url`.
+
+Documents that belong to the whole project take no threads.
+
+### Inbox
+
+The header's **Inbox** collects, across features, mentions, replies, review requests and answers, decisions on your suggestions, role and level changes, and Claude prompts that waited while you were away. Review requests and prompts that need your answer are listed first under **Waiting on you**. Read state is kept by the planner, so it is the same in every browser. "What changed since you last looked" is also kept per person: the first visit to a feature marks everything seen, opening a document's changes marks it seen, and **Mark all seen** covers the feature.
+
+On an open planner everyone acts as owner, so an approval nobody requested reaches no inbox.
+
 ### Operating it
 
 - **Health checks.** `GET /healthz` answers once the process is up; `GET /readyz` answers 200 once the project is loaded and 503 while loading or stopping. Neither needs an identity.
-- **Operator log.** Standard output carries one JSON object per line (`start`, `ready`, `warning`, `refused` with its reason, `stopping`, `stopped`, `note`), with no document or chat text. It has no per-turn lines yet.
+- **Operator log.** Standard output carries one JSON object per line (`start`, `ready`, `warning`, `refused` with its reason, `stopping`, `stopped`, `note`, `turn_started` and `turn_ended`), with no document or chat text. The turn lines name the person who asked, the feature, the chat, the times and, at the end, the outcome.
 - **Stopping.** On SIGTERM browsers show "The planner is restarting", new chats and turns are refused, and running turns are asked to finish. Set terminationGracePeriodSeconds: 30 or more, since the planner exits at most 28 seconds after SIGTERM. A second SIGTERM exits at once. Browsers reconnect by themselves after a restart.
 - **Claude and the sandbox.** Without `claude`, its login or the sandbox prerequisites the planner runs without Claude: documents stay editable and the log names what is missing. Chats are also refused when `plan.sandbox` is `false`. Run and pressure-test controls are not offered.
 - **Runtime directory.** It holds identities, levels and roles, and must persist across restarts (a persistent volume in a container). An upgrade that changes how one kind of record is kept starts that kind afresh, after copying the database to `records.sqlite.<timestamp>.old`.

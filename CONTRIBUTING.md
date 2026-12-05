@@ -113,6 +113,8 @@ The nightly workflow (`.github/workflows/nightly.yml`) runs the slow gates: the 
 
 The nightly `live-load` job ("Hosted live quality runs") measures hosted live editing against a built planner: edit and pointer latency under load, history timings on a seeded long history, and what a restart loses. It runs on the schedule and on demand, not on pull requests: dispatch it alone with `gh workflow run nightly.yml -f jobs=live-load`. The same runs start locally from the repository root with `node web/scripts/live-load/run.mjs loom/target/debug/loom <out-dir>`, `web/scripts/live-load/history.mjs` and `web/scripts/live-restart.mjs`; they need `bun`, `tmux`, `git` and a writable `/tmp`, and each writes a `report.json` under its output directory.
 
+The same job measures chat-room message delivery with 20 people and fails above 400 ms at the 95th percentile or on a message that never arrives: `bun web/scripts/live-load/room-run.mjs loom/target/debug/loom <out-dir> --people 20 --seconds 120`, which writes `results.json`. The room restart check, a SIGTERM and a SIGKILL with a turn in progress, is in no workflow; run it by hand after changing chat rooms: `bun web/scripts/rooms-restart.mjs loom/target/debug/loom <out-dir>`.
+
 `loom/deny.toml` ignores one advisory that live editing brought in: RUSTSEC-2026-0215 (`smallstr` is unmaintained with no safe upgrade; it is a dependency of `yrs`). Remove the entry once `yrs` drops it. An ignore always carries its reason.
 
 ### Hosted Planner Journeys
