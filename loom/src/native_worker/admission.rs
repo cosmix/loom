@@ -17,7 +17,7 @@ use super::ids::{
 use super::index::{self, NativeDisposition};
 use super::model::{
     CancelRequest, ControlMessage, Delivery, NativeManifest, NativeUnitState, Ownership, Phase,
-    MAX_ACTIVE_PER_STAGE, MAX_MESSAGE_BYTES, NATIVE_DEADLINE_SECS,
+    Predecessor, MAX_ACTIVE_PER_STAGE, MAX_MESSAGE_BYTES, NATIVE_DEADLINE_SECS,
 };
 use super::store::{self, MessageWrite, StoreError};
 use crate::codex::{CODEX_EFFORTS, CODEX_MODELS};
@@ -26,9 +26,13 @@ use crate::utils::sha256_hex;
 
 #[path = "admission_brief.rs"]
 mod brief;
+#[path = "admission_chain.rs"]
+mod chain;
 #[cfg(test)]
 #[path = "admission_tests.rs"]
 mod tests;
+
+pub use chain::unit_list;
 
 /// Longest cancel reason accepted, in bytes, after trimming.
 const MAX_CANCEL_REASON_BYTES: usize = 1024;
@@ -41,6 +45,9 @@ pub struct StartRequest {
     pub brief_sha256: String,
     pub model: String,
     pub effort: String,
+    /// Units (ids without the `codex:` prefix) that must succeed before this one
+    /// starts; empty for an unchained start.
+    pub after: Vec<String>,
 }
 
 /// A `message` command as the lead sent it.
@@ -78,13 +85,19 @@ pub fn admit_start(
     payload: &StartRequest,
 ) -> Result<AdmissionOutcome, String> {
     check_request(&stage.id, payload)?;
+    chain::check_after_shape(payload)?;
     check_lane(stage)?;
     let (workspace_root, brief_bytes) = brief::read_brief(work_dir, stage, payload)?;
     check_not_unverified(work_dir, &stage.id)?;
     if let Some(invocation_id) = check_running_unit(work_dir, &stage.id, payload)? {
         return Ok(AdmissionOutcome::AlreadyAdmitted { invocation_id });
     }
-    check_capacity(work_dir, &stage.id)?;
+    let after = if payload.after.is_empty() {
+        check_capacity(work_dir, &stage.id)?;
+        Vec::new()
+    } else {
+        chain::resolve_predecessors(work_dir, &stage.id, owner_session_id, payload)?
+    };
     let manifest = NativeManifest {
         v: 1,
         stage_id: stage.id.clone(),
@@ -100,7 +113,7 @@ pub fn admit_start(
         deadline_secs: NATIVE_DEADLINE_SECS,
         created_at: Utc::now(),
     };
-    create_record(work_dir, &manifest, &brief_bytes)?;
+    create_record(work_dir, &manifest, &brief_bytes, &after)?;
     Ok(AdmissionOutcome::Admitted {
         invocation_id: manifest.invocation_id,
     })
@@ -169,6 +182,7 @@ fn check_running_unit(
     if manifest.brief_sha256 == payload.brief_sha256
         && manifest.model == payload.model
         && manifest.effort == payload.effort
+        && chain::same_after(&state, payload)
     {
         return Ok(Some(manifest.invocation_id.clone()));
     }
@@ -178,12 +192,15 @@ fn check_running_unit(
     ))
 }
 
-/// Check 6: the stage has room for one more non-terminal worker. A corrupt
-/// record was already refused by check 4.
+/// Check 6 for an unchained start: the stage has room for one more running
+/// worker. Queued units hold no slot. A corrupt record was already refused by
+/// check 4.
 fn check_capacity(work_dir: &Path, stage_id: &str) -> Result<(), String> {
     let active = index::stage_units(work_dir, stage_id)
         .iter()
-        .filter(|unit| matches!(unit, Ok(state) if state.phase != Phase::Terminal))
+        .filter(|unit| {
+            matches!(unit, Ok(state) if !matches!(state.phase, Phase::Terminal | Phase::Queued))
+        })
         .count();
     if active >= MAX_ACTIVE_PER_STAGE {
         return Err(format!(
@@ -193,9 +210,20 @@ fn check_capacity(work_dir: &Path, stage_id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Step 7: the record directory with its manifest, brief copy and `Admitted`.
-fn create_record(work_dir: &Path, manifest: &NativeManifest, brief: &[u8]) -> Result<(), String> {
-    store::create_invocation(work_dir, manifest, brief)
+/// Step 7: the record directory with its manifest, brief copy and `Admitted`,
+/// followed by `Queued` when the start names predecessors.
+fn create_record(
+    work_dir: &Path,
+    manifest: &NativeManifest,
+    brief: &[u8],
+    after: &[Predecessor],
+) -> Result<(), String> {
+    let created = if after.is_empty() {
+        store::create_invocation(work_dir, manifest, brief)
+    } else {
+        store::create_queued_invocation(work_dir, manifest, brief, after)
+    };
+    created
         .map(|_| ())
         .map_err(|error| unreadable(&manifest.stage_id, &error))
 }
@@ -219,6 +247,9 @@ pub fn accept_message(
         ));
     }
     let state = running_invocation(work_dir, stage_id, &request.unit_id, &request.invocation_id)?;
+    if state.phase == Phase::Queued {
+        return Err(chain::queued_message_refusal(&state));
+    }
     let dir = store::invocation_dir(work_dir, stage_id, &state.manifest.invocation_id);
     let message = ControlMessage {
         message_id: request.message_id.clone(),

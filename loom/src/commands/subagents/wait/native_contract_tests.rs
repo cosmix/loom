@@ -41,6 +41,8 @@ fn state(
         last_progress_at,
         report: None,
         messages: Vec::new(),
+        after: Vec::new(),
+        startable_since: last_progress_at,
     }
 }
 

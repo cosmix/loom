@@ -1,9 +1,10 @@
 //! Turn lifecycle, cancellation, and deadline transitions.
+//! What follows a deadline's interrupt lives in `handoff.rs`.
 
 use serde_json::Value;
 
 use super::{
-    wire, Action, Closed, Machine, NativeEvent, Outcome, Pending, RpcError, State,
+    wire, Action, Closed, Handoff, Machine, NativeEvent, Outcome, Pending, RpcError, State,
     STARTUP_DEADLINE_SECS,
 };
 
@@ -25,6 +26,9 @@ impl Machine {
     pub(super) fn on_turn_start(&mut self, result: Result<Value, RpcError>) -> Vec<Action> {
         let value = match result {
             Ok(value) => value,
+            Err(error) if self.handoff == Handoff::Active => {
+                return self.handoff_refused(&error.message);
+            }
             Err(error) => {
                 return self.end(
                     Outcome::Failed,
@@ -47,7 +51,8 @@ impl Machine {
             turn_id: turn_id.to_owned(),
         })];
         actions.extend(self.messages.delivered_for_turn(turn_id));
-        if self.closed.is_some() {
+        // The hand-off turn runs on a closing worker and must not be interrupted.
+        if self.closed.is_some() && self.handoff != Handoff::Active {
             actions.extend(self.interrupt_action());
         }
         actions
@@ -109,7 +114,7 @@ impl Machine {
         self.done_turns.push(turn_id.to_owned());
         self.turn_id = None;
         if self.closed.is_some() {
-            actions.extend(self.end(Outcome::Cancelled, "worker is closing"));
+            actions.extend(self.on_closing_turn_completed(turn_id, status));
         } else if status == "completed" {
             self.report.mark_completed(turn_id);
             if self.messages.has_queued() {
@@ -179,6 +184,7 @@ impl Machine {
             outcome: Outcome::TimedOut,
             reason: "deadline expired".into(),
         });
+        self.handoff = Handoff::AwaitInterrupted;
         let mut actions = vec![Action::Persist(NativeEvent::DeadlineExpired)];
         actions.extend(self.interrupt_and_grace());
         actions
@@ -202,8 +208,10 @@ impl Machine {
         actions
     }
 
+    /// The grace bounds the interrupt only; a running hand-off turn has its
+    /// own timer.
     pub(super) fn on_grace(&mut self) -> Vec<Action> {
-        if self.closed.is_some() {
+        if self.closed.is_some() && self.handoff != Handoff::Active {
             self.end(Outcome::Cancelled, "interrupt grace elapsed")
         } else {
             Vec::new()

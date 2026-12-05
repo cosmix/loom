@@ -287,6 +287,7 @@ fn any_input_after_teardown_yields_nothing() {
         Input::Deadline,
         Input::StartupDeadline,
         Input::GraceElapsed,
+        Input::HandoffElapsed,
         Input::TransportClosed,
         turn_started("th-1", "t2"),
     ] {

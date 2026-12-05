@@ -70,6 +70,7 @@ fn request(unit: &str, brief_path: &Path, contents: &[u8], model: &str) -> Start
         brief_sha256: sha256_hex(contents),
         model: model.to_string(),
         effort: EFFORT.to_string(),
+        after: Vec::new(),
     }
 }
 

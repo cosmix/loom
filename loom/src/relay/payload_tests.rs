@@ -269,3 +269,24 @@ fn a_bypass_policy_round_trips_and_a_legacy_key_is_refused() {
     payload["no_cache"] = serde_json::json!(true);
     assert!(decode_payload(RequestKind::Check, &payload).is_err());
 }
+
+#[test]
+fn start_without_after_serializes_as_before() {
+    let start = |after: Vec<String>| WorkerControlPayload::Start {
+        unit_id: "unit-b".into(),
+        brief_path: "/w/brief.md".into(),
+        brief_sha256: "0".repeat(64),
+        model: "gpt-6.1-terra".into(),
+        effort: "high".into(),
+        after,
+    };
+    let plain = serde_json::to_value(start(Vec::new())).expect("serialize");
+    assert!(plain.get("after").is_none(), "{plain}");
+    let decoded: WorkerControlPayload = serde_json::from_value(plain).expect("decode");
+    assert_eq!(decoded, start(Vec::new()));
+    let chained = start(vec!["unit-a".into()]);
+    let json = serde_json::to_value(&chained).expect("serialize");
+    assert_eq!(json["after"], serde_json::json!(["unit-a"]));
+    let decoded: WorkerControlPayload = serde_json::from_value(json).expect("decode");
+    assert_eq!(decoded, chained);
+}

@@ -12,8 +12,10 @@ use super::protocol::{
     report::ReportAccumulator,
     wire,
 };
+use handoff::Handoff;
 use messages::MessageBook;
 
+mod handoff;
 mod messages;
 #[cfg(test)]
 mod startup_contract_tests;
@@ -24,10 +26,14 @@ mod tests;
 #[cfg(test)]
 mod tests_cancel;
 #[cfg(test)]
+mod tests_handoff;
+#[cfg(test)]
 mod tests_messages;
 #[cfg(test)]
 mod tests_turns;
 mod turns;
+
+pub use handoff::HANDOFF_TURN_SECS;
 
 /// One monotonic budget, armed at `Input::Start`, for `initialize` plus `thread/start`.
 /// Revisit if a cold Codex start legitimately needs longer.
@@ -57,6 +63,8 @@ pub enum Input {
     /// The startup deadline passed; ignored once the thread has started.
     StartupDeadline,
     GraceElapsed,
+    /// `HANDOFF_TURN_SECS` passed since `Action::ArmHandoff`.
+    HandoffElapsed,
     TransportClosed,
 }
 
@@ -72,6 +80,8 @@ pub enum Action {
     /// Also ends startup: the thread started, so the startup deadline is spent.
     ArmDeadline,
     ArmGrace,
+    /// Emitted with the hand-off `turn/start`: starts its own timer.
+    ArmHandoff,
     Teardown {
         outcome: Outcome,
         reason: String,
@@ -101,6 +111,7 @@ pub struct Machine {
     done_turns: Vec<String>,
     closed: Option<Closed>,
     interrupt_sent: bool,
+    handoff: Handoff,
     messages: MessageBook,
     report: ReportAccumulator,
 }
@@ -116,6 +127,7 @@ impl Machine {
             done_turns: Vec::new(),
             closed: None,
             interrupt_sent: false,
+            handoff: Handoff::Idle,
             messages: MessageBook::default(),
             report: ReportAccumulator::new(),
         }
@@ -133,6 +145,7 @@ impl Machine {
             Input::Deadline => self.on_deadline(),
             Input::StartupDeadline => self.on_startup_deadline(),
             Input::GraceElapsed => self.on_grace(),
+            Input::HandoffElapsed => self.on_handoff_elapsed(),
             Input::TransportClosed => {
                 self.end(Outcome::Failed, "codex app-server closed its output")
             }

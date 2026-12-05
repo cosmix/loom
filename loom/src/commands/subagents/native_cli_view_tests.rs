@@ -79,6 +79,7 @@ fn assert_status_json(value: &Value) {
     assert_eq!(
         keys,
         [
+            "after",
             "cancel_requested",
             "effort",
             "invocation_id",
@@ -91,6 +92,7 @@ fn assert_status_json(value: &Value) {
             "phase",
             "report",
             "stage_id",
+            "startable_since",
             "thread_id",
             "unit_id"
         ]
@@ -141,6 +143,54 @@ fn result_without_a_report_exits_1() {
     h.record();
     assert_eq!(h.run(view(true, false, false)), 1);
     assert!(String::from_utf8_lossy(&h.err).contains("no report is stored for codex:unit"));
+    assert!(h.out.is_empty());
+}
+
+#[test]
+fn status_shows_queued_phase_and_predecessors() {
+    let mut h = Harness::new();
+    h.queued_record("a");
+    assert_eq!(h.run(view(false, false, false)), 0);
+    let text = String::from_utf8(h.out.clone()).unwrap();
+    assert!(text.contains("\nphase: queued\n"), "{text}");
+    let after = format!("\nafter: codex:a ({PREDECESSOR_INV})\n");
+    assert!(text.contains(&after), "{text}");
+    h.out.clear();
+    assert_eq!(h.run(view(false, false, true)), 0);
+    let value: Value = serde_json::from_slice(&h.out).unwrap();
+    assert_eq!(value["phase"], "queued");
+    assert_eq!(
+        value["after"],
+        serde_json::json!([{"unit_id": "a", "invocation_id": PREDECESSOR_INV}])
+    );
+    assert!(value["startable_since"].is_string(), "{value}");
+    assert_eq!(h.run(view(true, false, false)), 1);
+    let err = String::from_utf8_lossy(&h.err);
+    assert!(err.ends_with("phase queued)\n"), "{err}");
+}
+
+#[test]
+fn result_of_cancelled_unit_names_the_predecessor() {
+    let mut h = Harness::new();
+    let dir = h.queued_record("a");
+    let reason =
+        format!("predecessor codex:a ({PREDECESSOR_INV}) ended timed_out: deadline expired");
+    let mut log = store::EventLog::open(&dir).unwrap();
+    for event in [
+        NativeEvent::Terminal {
+            outcome: Outcome::Cancelled,
+            reason: reason.clone(),
+        },
+        NativeEvent::OwnershipReleased {
+            by: "supervisor".into(),
+        },
+    ] {
+        log.append(event).unwrap();
+    }
+    assert_eq!(h.run(view(true, false, false)), 1);
+    let err = String::from_utf8_lossy(&h.err);
+    let ending = format!("; outcome cancelled: {reason}\n");
+    assert!(err.ends_with(&ending), "{err}");
     assert!(h.out.is_empty());
 }
 

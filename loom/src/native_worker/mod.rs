@@ -17,7 +17,11 @@ mod store_io;
 pub mod supervisor;
 
 #[cfg(test)]
+mod chain_contract_tests;
+#[cfg(test)]
 mod core_contract_tests;
+#[cfg(test)]
+mod handoff_contract_tests;
 #[cfg(test)]
 mod ingress_contract_tests;
 #[cfg(test)]

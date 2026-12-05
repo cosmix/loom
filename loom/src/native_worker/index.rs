@@ -8,10 +8,7 @@ use std::path::Path;
 use chrono::{DateTime, Utc};
 
 use super::ids::{validate_invocation_id, validate_stage_id};
-use super::model::{
-    EventRecord, MessageInfo, NativeEvent, NativeManifest, NativeUnitState, Ownership, Phase,
-    ReportInfo,
-};
+use super::model::{EventRecord, NativeEvent, NativeUnitState, Ownership, Phase};
 use super::store::{invocation_dir, read_events, read_manifest, stage_dir, StoreError};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -60,98 +57,9 @@ pub struct NativeThread {
     pub started_at: DateTime<Utc>,
 }
 
-pub fn fold(manifest: NativeManifest, events: &[EventRecord]) -> NativeUnitState {
-    let mut state = NativeUnitState {
-        last_progress_at: manifest.created_at,
-        manifest,
-        phase: Phase::Admitted,
-        outcome: None,
-        outcome_reason: None,
-        ownership: Ownership::Held,
-        thread_id: None,
-        cancel_requested: false,
-        report: None,
-        messages: Vec::new(),
-    };
-    for record in events {
-        state.last_progress_at = record.at;
-        state.phase = state.phase.max(event_phase(&record.event));
-        apply_event(&mut state, &record.event);
-    }
-    state
-}
-
-fn event_phase(event: &NativeEvent) -> Phase {
-    match event {
-        NativeEvent::BoundaryCreated => Phase::Starting,
-        NativeEvent::TurnStarted { .. } => Phase::Running,
-        NativeEvent::CancelRequested { .. }
-        | NativeEvent::DeadlineExpired
-        | NativeEvent::ReportStored { .. } => Phase::Finalizing,
-        NativeEvent::Terminal { .. } => Phase::Terminal,
-        _ => Phase::Admitted,
-    }
-}
-
-fn apply_event(state: &mut NativeUnitState, event: &NativeEvent) {
-    match event {
-        NativeEvent::ThreadStarted { thread_id } => state.thread_id = Some(thread_id.clone()),
-        NativeEvent::CancelRequested { .. } => state.cancel_requested = true,
-        NativeEvent::ReportStored {
-            bytes,
-            sha256,
-            complete,
-        } => {
-            state.report = Some(ReportInfo {
-                bytes: *bytes,
-                sha256: sha256.clone(),
-                complete: *complete,
-            });
-        }
-        NativeEvent::Message {
-            message_id,
-            state: delivery,
-            turn_id,
-            ..
-        } => {
-            fold_message(&mut state.messages, message_id, *delivery, turn_id);
-        }
-        NativeEvent::Terminal { outcome, reason } if state.outcome.is_none() => {
-            state.outcome = Some(*outcome);
-            state.outcome_reason = Some(reason.clone());
-        }
-        NativeEvent::OwnershipReleased { by }
-            if state.ownership == Ownership::Held
-                || (state.ownership == Ownership::Unverified && by == "operator") =>
-        {
-            state.ownership = Ownership::Released;
-        }
-        NativeEvent::OwnershipUnverified { .. } if state.ownership == Ownership::Held => {
-            state.ownership = Ownership::Unverified;
-        }
-        _ => {}
-    }
-}
-
-fn fold_message(
-    messages: &mut Vec<MessageInfo>,
-    id: &str,
-    state: super::model::MessageState,
-    turn_id: &Option<String>,
-) {
-    if let Some(message) = messages.iter_mut().find(|message| message.message_id == id) {
-        message.state = state;
-        if turn_id.is_some() {
-            message.turn_id.clone_from(turn_id);
-        }
-    } else {
-        messages.push(MessageInfo {
-            message_id: id.into(),
-            state,
-            turn_id: turn_id.clone(),
-        });
-    }
-}
+#[path = "index_fold.rs"]
+mod fold_impl;
+pub use fold_impl::fold;
 
 type LoadedUnit = (NativeUnitState, Vec<EventRecord>);
 

@@ -9,12 +9,15 @@ use super::lease::deadline_after;
 use super::model::{
     exit_code, BoundWorker, TerminalOutcome, WaitLease, WorkerKind, WorkerSpec, EXIT_UNKNOWN,
 };
-use super::native::{active_progress, NativeSet};
+use super::native::{active_progress, outcome_for, NativeSet};
 use super::output;
 use super::tests::{acquire_owner, fixture, identity, FakeClock, FakeSleeper};
 use crate::native_worker::ids::NATIVE_DEADLINE_SECS;
-use crate::native_worker::model::{MessageState, NativeEvent, NativeManifest, Outcome};
-use crate::native_worker::store::{create_invocation, EventLog};
+use crate::native_worker::index::unit_state;
+use crate::native_worker::model::{
+    MessageState, NativeEvent, NativeManifest, Outcome, Phase, Predecessor,
+};
+use crate::native_worker::store::{create_invocation, create_queued_invocation, EventLog};
 use crate::subagent_lifecycle::WorkerOutcome;
 
 const STAGE: &str = "stage-a";
@@ -33,7 +36,33 @@ pub(super) fn seed(
     serial: u8,
     events: &[NativeEvent],
 ) -> PathBuf {
-    let manifest = NativeManifest {
+    let dir = create_invocation(work_dir, &manifest(workspace, unit, serial), b"brief").unwrap();
+    append(&dir, events);
+    dir
+}
+
+/// Create the record of one invocation queued behind each of `after`.
+fn seed_queued(work_dir: &Path, unit: &str, serial: u8, after: &[&str]) -> PathBuf {
+    let after: Vec<Predecessor> = after
+        .iter()
+        .map(|predecessor| Predecessor {
+            unit_id: (*predecessor).into(),
+            invocation_id: invocation_id(0),
+        })
+        .collect();
+    let manifest = manifest(work_dir, unit, serial);
+    create_queued_invocation(work_dir, &manifest, b"brief", &after).unwrap()
+}
+
+fn append(dir: &Path, events: &[NativeEvent]) {
+    let mut log = EventLog::open(dir).unwrap();
+    for event in events {
+        log.append(event.clone()).unwrap();
+    }
+}
+
+fn manifest(workspace: &Path, unit: &str, serial: u8) -> NativeManifest {
+    NativeManifest {
         v: 1,
         stage_id: STAGE.into(),
         unit_id: unit.into(),
@@ -48,13 +77,7 @@ pub(super) fn seed(
         created_at: Utc
             .timestamp_opt(1_700_000_000 + i64::from(serial), 0)
             .unwrap(),
-    };
-    let dir = create_invocation(work_dir, &manifest, b"brief").unwrap();
-    let mut log = EventLog::open(&dir).unwrap();
-    for event in events {
-        log.append(event.clone()).unwrap();
     }
-    dir
 }
 
 pub(super) fn terminal(outcome: Outcome) -> NativeEvent {
@@ -327,6 +350,77 @@ fn progress_line_ends_with_the_age_or_no_progress_yet() {
     assert_eq!(
         super::output::progress_line("codex:unit-a", None),
         "codex:unit-a active, no progress yet"
+    );
+}
+
+#[test]
+fn queued_unit_is_active_without_a_stall_clock() {
+    let temp = tempfile::tempdir().unwrap();
+    let work = temp.path();
+    seed_queued(work, "unit-b", 2, &["unit-a"]);
+    let state = unit_state(work, STAGE, "unit-b").unwrap().unwrap();
+    assert_eq!(state.phase, Phase::Queued);
+    let an_hour_on = state.last_progress_at + chrono::Duration::seconds(3_600);
+
+    let outcome = outcome_for(&state, an_hour_on, Duration::from_secs(600));
+
+    assert_eq!(outcome, WorkerOutcome::Active);
+}
+
+#[test]
+fn predecessor_cancel_maps_to_cancelled() {
+    let temp = tempfile::tempdir().unwrap();
+    let work = temp.path();
+    let reason = format!(
+        "predecessor codex:a ({}) ended timed_out: deadline expired",
+        invocation_id(1)
+    );
+    let dir = seed_queued(work, "unit-b", 2, &["a"]);
+    let cancelled = NativeEvent::Terminal {
+        outcome: Outcome::Cancelled,
+        reason: reason.clone(),
+    };
+    append(&dir, &[cancelled, released()]);
+    let worker = native_worker("unit-b", 2);
+    let (outcome, _) = evidence(work).poll(std::slice::from_ref(&worker)).remove(0);
+    assert_eq!(outcome, WorkerOutcome::Cancelled(reason));
+
+    let mut identity = identity();
+    identity.workers = vec![worker];
+    let clock = FakeClock::new();
+    let sleeper = FakeSleeper::new(clock.clone());
+    let deadline = deadline_after(&clock, Duration::from_secs(60)).unwrap();
+    let result = wait_for_workers(
+        &identity,
+        &deadline,
+        &clock,
+        &sleeper,
+        &evidence(work),
+        POLL_INTERVAL,
+    );
+    assert_eq!(exit_code(&output::terminal_outcome(&result.outcome)), 3);
+}
+
+#[test]
+fn queued_progress_line_names_predecessors() {
+    let temp = tempfile::tempdir().unwrap();
+    let work = temp.path();
+    seed_queued(work, "b", 2, &["a", "c"]);
+    let mut last_emit = None;
+    let mut out: Vec<u8> = Vec::new();
+
+    super::emit_active_native_progress(
+        &evidence(work),
+        &[native_worker("b", 2)],
+        chrono::Utc::now() + chrono::Duration::seconds(3_600),
+        &mut last_emit,
+        &mut out,
+    )
+    .unwrap();
+
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "codex:b queued after codex:a, codex:c\n"
     );
 }
 

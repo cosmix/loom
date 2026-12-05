@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::models::stage::{Implementer, Implementers};
-use crate::native_worker::model::{Delivery, NativeEvent, Outcome};
+use crate::native_worker::model::{
+    Delivery, NativeEvent, Outcome, MAX_PREDECESSORS, MAX_QUEUED_PER_STAGE,
+};
 use crate::native_worker::store::{read_cancel, read_messages, EventLog};
 
 const STAGE: &str = "admission-unit";
@@ -50,6 +52,7 @@ fn request(unit: &str, path: &Path, contents: &[u8], model: &str) -> StartReques
         brief_sha256: sha256_hex(contents),
         model: model.to_string(),
         effort: "xhigh".to_string(),
+        after: Vec::new(),
     }
 }
 
@@ -368,4 +371,192 @@ fn admission_accepts_every_loom_stage_id_shape() {
             "{stage_id}"
         );
     }
+}
+
+fn chained(fx: &Fx, unit: &str, after: &[&str]) -> StartRequest {
+    let mut request = fx.start(unit, "gpt-6.1-terra");
+    request.after = after.iter().map(|unit| unit.to_string()).collect();
+    request
+}
+
+fn admitted_queued(fx: &Fx, unit: &str, after: &[&str]) -> String {
+    match fx.admit(&chained(fx, unit, after)) {
+        Ok(AdmissionOutcome::Admitted { invocation_id }) => invocation_id,
+        other => panic!("{unit}: {other:?}"),
+    }
+}
+
+fn phase_of(fx: &Fx, unit: &str) -> Phase {
+    index::unit_state(&fx.work, STAGE, unit)
+        .expect("state")
+        .expect("record")
+        .phase
+}
+
+#[test]
+fn start_after_unknown_unit_is_refused() {
+    let fx = fx();
+    let text = fx.refused(&chained(&fx, "unit-b", &["ghost"]));
+    let expected = format!("--after codex:ghost names a unit never admitted in stage '{STAGE}'");
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn a_predecessor_id_with_a_path_component_is_refused() {
+    let fx = fx();
+    let text = fx.refused(&chained(&fx, "unit-b", &["../unit-a"]));
+    assert!(
+        text.starts_with("--after id '../unit-a' is not a unit id"),
+        "{text}"
+    );
+    assert!(
+        !store::stage_dir(&fx.work, STAGE).exists(),
+        "a directory was created"
+    );
+}
+
+#[test]
+fn start_after_other_session_unit_is_refused() {
+    let fx = fx();
+    let other = admit_start(
+        &fx.work,
+        &fx.stage,
+        "session-other",
+        &fx.start("unit-a", "gpt-6.1-terra"),
+    );
+    assert!(matches!(other, Ok(AdmissionOutcome::Admitted { .. })));
+    let text = fx
+        .admit(&chained(&fx, "unit-b", &["unit-a"]))
+        .expect_err("other owner");
+    assert_eq!(text, "--after codex:unit-a was admitted by another session");
+}
+
+#[test]
+fn start_after_failed_unit_is_refused() {
+    let fx = fx();
+    let a = fx.admitted("unit-a");
+    let dir = store::invocation_dir(&fx.work, STAGE, &a);
+    let mut log = EventLog::open(&dir).expect("log");
+    let (outcome, reason) = (Outcome::Failed, "broke".to_string());
+    log.append(NativeEvent::Terminal { outcome, reason })
+        .expect("terminal");
+    log.append(released()).expect("release");
+    let text = fx
+        .admit(&chained(&fx, "unit-b", &["unit-a"]))
+        .expect_err("failed");
+    let expected = format!(
+        "--after codex:unit-a ({a}) already ended failed; a unit queued after it could never start"
+    );
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn start_after_itself_or_twice_is_refused() {
+    let fx = fx();
+    fx.admitted("unit-a");
+    let text = fx
+        .admit(&chained(&fx, "unit-b", &["unit-b"]))
+        .expect_err("self");
+    assert_eq!(text, "--after codex:unit-b names the unit being started");
+    let text = fx
+        .admit(&chained(&fx, "unit-b", &["unit-a", "unit-a"]))
+        .expect_err("twice");
+    assert_eq!(text, "--after codex:unit-a is given twice");
+}
+
+#[test]
+fn more_than_eight_predecessors_are_refused() {
+    let fx = fx();
+    let names: Vec<String> = (0..=MAX_PREDECESSORS).map(|n| format!("p-{n}")).collect();
+    let after: Vec<&str> = names.iter().map(String::as_str).collect();
+    let text = fx.refused(&chained(&fx, "unit-b", &after));
+    assert_eq!(text, "at most 8 --after predecessors may be named");
+}
+
+#[test]
+fn start_after_succeeded_unit_is_queued() {
+    let fx = fx();
+    let a = fx.admitted("unit-a");
+    fx.end(&a, released());
+    admitted_queued(&fx, "unit-b", &["unit-a"]);
+    assert_eq!(phase_of(&fx, "unit-b"), Phase::Queued);
+}
+
+#[test]
+fn queued_units_do_not_count_against_the_cap() {
+    let fx = fx();
+    for n in 1..=6 {
+        fx.admitted(&format!("unit-{n}"));
+    }
+    admitted_queued(&fx, "unit-7", &["unit-1"]);
+    assert_eq!(phase_of(&fx, "unit-7"), Phase::Queued);
+    let text = fx
+        .admit(&fx.start("unit-8", "gpt-6.1-terra"))
+        .expect_err("eighth");
+    assert!(text.contains("already has 6 running"), "{text}");
+}
+
+#[test]
+fn thirty_third_queued_unit_is_refused() {
+    let fx = fx();
+    fx.admitted("unit-a");
+    for n in 0..MAX_QUEUED_PER_STAGE {
+        admitted_queued(&fx, &format!("q-{n}"), &["unit-a"]);
+    }
+    let text = fx
+        .admit(&chained(&fx, "q-last", &["unit-a"]))
+        .expect_err("full");
+    let expected = format!(
+        "stage '{STAGE}' already has 32 queued native Codex workers; wait for one to start or cancel one"
+    );
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn identical_chained_start_is_already_admitted() {
+    let fx = fx();
+    fx.admitted("unit-a");
+    fx.admitted("unit-c");
+    let b = admitted_queued(&fx, "unit-b", &["unit-a", "unit-c"]);
+    let again = fx.admit(&chained(&fx, "unit-b", &["unit-c", "unit-a"]));
+    assert_eq!(
+        again,
+        Ok(AdmissionOutcome::AlreadyAdmitted {
+            invocation_id: b.clone()
+        })
+    );
+    let text = fx
+        .admit(&chained(&fx, "unit-b", &["unit-a"]))
+        .expect_err("different after");
+    assert!(
+        text.contains(&b) && text.contains("different request"),
+        "{text}"
+    );
+}
+
+#[test]
+fn message_to_queued_unit_is_refused() {
+    let fx = fx();
+    fx.admitted("unit-a");
+    let b = admitted_queued(&fx, "unit-b", &["unit-a"]);
+    let text =
+        accept_message(&fx.work, STAGE, &message("unit-b", &b, "hello")).expect_err("queued");
+    let expected =
+        format!("codex:unit-b ({b}) is queued after codex:unit-a; message it once it starts");
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn cancel_of_queued_unit_writes_cancel_file() {
+    let fx = fx();
+    fx.admitted("unit-a");
+    let b = admitted_queued(&fx, "unit-b", &["unit-a"]);
+    let request = CancelRequestIn {
+        unit_id: "unit-b".to_string(),
+        invocation_id: Some(b.clone()),
+        reason: "not needed".to_string(),
+    };
+    accept_cancel(&fx.work, STAGE, &request, "session-lead").expect("cancel");
+    let dir = store::invocation_dir(&fx.work, STAGE, &b);
+    assert!(read_cancel(&dir).expect("read").is_some());
 }
