@@ -7,8 +7,8 @@ use crate::fs::stage_admission::lock_for_daemon;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
 use crate::native_worker::admission::{
-    accept_cancel, accept_message, admit_start, AdmissionOutcome, CancelRequestIn, MessageRequest,
-    StartRequest,
+    accept_cancel, accept_message, admit_start, unit_list, AdmissionOutcome, CancelRequestIn,
+    MessageRequest, StartRequest,
 };
 use crate::relay::WorkerControlPayload;
 
@@ -61,6 +61,7 @@ pub(super) fn apply_with_backend(
             brief_sha256,
             model,
             effort,
+            after,
         } => apply_start(
             work_dir,
             &stage,
@@ -71,6 +72,7 @@ pub(super) fn apply_with_backend(
                 brief_sha256,
                 model,
                 effort,
+                after,
             },
             backend,
         ),
@@ -119,6 +121,12 @@ fn apply_start(
     }
     let unit = &request.unit_id;
     match admit_start(work_dir, stage, &record.id, request)? {
+        AdmissionOutcome::Admitted { invocation_id } if !request.after.is_empty() => {
+            let after = unit_list(request.after.iter().map(String::as_str));
+            Ok(format!(
+                "native worker {unit} queued as {invocation_id} after {after}"
+            ))
+        }
         AdmissionOutcome::Admitted { invocation_id } => {
             Ok(format!("native worker {unit} admitted as {invocation_id}"))
         }

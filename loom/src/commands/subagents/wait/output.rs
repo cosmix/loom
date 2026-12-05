@@ -69,6 +69,11 @@ pub fn progress_line(worker: &str, age_secs: Option<u64>) -> String {
     }
 }
 
+/// The line a queued native Codex worker gets in place of [`progress_line`].
+pub fn queued_line(worker: &str, after: &[String]) -> String {
+    format!("{worker} queued after {}", after.join(", "))
+}
+
 fn human_line(event: &WaitEvent) -> String {
     let label = outcome_label(&event.outcome);
     let workers = worker_list(&event.workers);

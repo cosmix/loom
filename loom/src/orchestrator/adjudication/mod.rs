@@ -98,15 +98,18 @@ use crate::models::dispute::{dispute_dir, request_file, verdict_file};
 use crate::models::stage::StageStatus;
 use crate::stage_service::dispute_is_orphaned;
 
-use closed_disputes::is_closed;
 use scan::{read_dispute_request, scan_pending_requests};
 
+pub(crate) use closed_disputes::is_closed;
 pub(crate) use closed_disputes::{close_open_disputes_except_locked, lock_stage_dispute_dir};
 #[cfg(test)]
 pub(crate) use closed_disputes::{close_open_disputes_locked, fail_close_once};
 pub use escalation::Escalation;
-pub(crate) use requeue::{hand_back_held_stage, is_held_for_completion, is_verdict_held};
-pub(crate) use scan::dispute_ids;
+pub(crate) use plan_patch::normalize as normalize_plan_patch;
+pub(crate) use requeue::{
+    hand_back_held_stage, is_held_for_completion, is_verdict_held, unapplied_dispute_count,
+};
+pub(crate) use scan::{dispute_ids, read_verdict_record};
 pub use session::{
     attempt_count, persist_verdict, read_request, resolve_model, scratch_verdict_draft,
     scratch_verdict_file_name, AdjudicationJob, DEFAULT_ADJUDICATION_MODEL,

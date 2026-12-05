@@ -31,7 +31,9 @@ use self::control::{ControlEvent, ControlPoller};
 use self::io::{start_pipes, IoThreads};
 use self::teardown::{settle_exit, settle_unspawned};
 use super::boundary::{self, BoundarySpec, Quiescence, SpawnedBoundary};
-use super::machine::{Action, Input, Machine, MachineConfig, STARTUP_DEADLINE_SECS};
+use super::machine::{
+    Action, Input, Machine, MachineConfig, HANDOFF_TURN_SECS, STARTUP_DEADLINE_SECS,
+};
 use super::model::{
     BoundaryIdentity, NativeEvent, Outcome, INTERRUPT_GRACE_SECS, MAX_BRIEF_BYTES,
     PROGRESS_EVENT_INTERVAL_SECS, REAP_GRACE_SECS,
@@ -50,6 +52,7 @@ const CONTROL_POLL: Duration = Duration::from_millis(100);
 const RECV_TIMEOUT: Duration = Duration::from_millis(200);
 const STARTUP: Duration = Duration::from_secs(STARTUP_DEADLINE_SECS);
 const GRACE: Duration = Duration::from_secs(INTERRUPT_GRACE_SECS);
+const HANDOFF: Duration = Duration::from_secs(HANDOFF_TURN_SECS);
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(PROGRESS_EVENT_INTERVAL_SECS);
 
 /// Drives the reducer over `transport` until it tears down; returns the
@@ -76,6 +79,7 @@ struct Session<'a, T: Transport> {
     deadline_at: Option<Instant>,
     startup_at: Option<Instant>,
     grace_at: Option<Instant>,
+    handoff_at: Option<Instant>,
     last_poll: Option<Instant>,
     last_event: Instant,
     teardown: Option<(Outcome, String)>,
@@ -112,6 +116,7 @@ impl<'a, T: Transport> Session<'a, T> {
             deadline_at: None,
             startup_at: None,
             grace_at: None,
+            handoff_at: None,
             last_poll: None,
             last_event: clock.now(),
             teardown: None,
@@ -151,6 +156,10 @@ impl<'a, T: Transport> Session<'a, T> {
         if self.grace_at.is_some_and(|at| now >= at) {
             self.grace_at = None;
             self.feed(Input::GraceElapsed, now)?;
+        }
+        if self.handoff_at.is_some_and(|at| now >= at) {
+            self.handoff_at = None;
+            self.feed(Input::HandoffElapsed, now)?;
         }
         let quiet = now.saturating_duration_since(self.last_event);
         if arrived && !self.machine.is_finished() && quiet >= PROGRESS_INTERVAL {
@@ -228,6 +237,7 @@ impl<'a, T: Transport> Session<'a, T> {
                 self.deadline_at = Some(now + self.deadline);
             }
             Action::ArmGrace => self.grace_at = Some(now + GRACE),
+            Action::ArmHandoff => self.handoff_at = Some(now + HANDOFF),
             Action::Teardown { outcome, reason } => self.teardown = Some((outcome, reason)),
         }
         Ok(())

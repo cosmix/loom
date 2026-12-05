@@ -6,6 +6,10 @@ use std::io::{self, Read};
 
 /// Maximum simultaneously active workers in a stage.
 pub const MAX_ACTIVE_PER_STAGE: usize = 6;
+/// Most queued (chained, not yet started) workers one stage holds.
+pub const MAX_QUEUED_PER_STAGE: usize = 32;
+/// Most `--after` predecessors one start names.
+pub const MAX_PREDECESSORS: usize = 8;
 /// Default worker deadline in seconds.
 pub const NATIVE_DEADLINE_SECS: u64 = 1500;
 /// Maximum brief size in bytes.

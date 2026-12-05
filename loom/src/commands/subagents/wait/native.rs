@@ -36,6 +36,10 @@ pub(super) fn outcome_for(
             "native worker processes could not be proven stopped".into(),
         );
     }
+    // A queued unit has produced nothing since admission, so no stall clock applies to it.
+    if state.phase == Phase::Queued {
+        return WorkerOutcome::Active;
+    }
     if state.phase != Phase::Terminal {
         let budget = chrono::Duration::from_std(stall_budget).unwrap_or(chrono::Duration::MAX);
         let quiet = now - state.last_progress_at;
@@ -111,6 +115,20 @@ pub(super) fn snapshot_of(
 pub(super) struct ActiveProgress {
     /// Seconds since the newest provider event; `None` before the first one.
     pub(super) age_secs: Option<u64>,
+    /// `codex:<unit>` per predecessor of a queued unit; empty in every other phase.
+    pub(super) queued_after: Vec<String>,
+}
+
+/// The predecessors a queued unit still waits behind, as worker names.
+fn queued_after(state: &NativeUnitState) -> Vec<String> {
+    if state.phase != Phase::Queued {
+        return Vec::new();
+    }
+    state
+        .after
+        .iter()
+        .map(|predecessor| format!("codex:{}", predecessor.unit_id))
+        .collect()
 }
 
 /// The newest thread, turn or progress event. Admission, boundary and control
@@ -146,6 +164,7 @@ pub(super) fn active_progress(
     let (state, events) = snapshot_of(work_dir, worker).ok()?;
     (outcome_for(&state, now, stall_budget) == WorkerOutcome::Active).then(|| ActiveProgress {
         age_secs: provider_progress_at(&events).map(|at| age_secs(at, now)),
+        queued_after: queued_after(&state),
     })
 }
 

@@ -289,7 +289,7 @@ impl Orchestrator {
     /// each a `Retired` handoff, kill it, and clear `stage.session` once every
     /// agent is confirmed gone, only if the stage is still in `expected`. A
     /// stage in any other status is left alone. Returns the surviving ids.
-    pub(super) fn retire_stage_agents(
+    pub(in crate::orchestrator::core) fn retire_stage_agents(
         &mut self,
         stage_id: &str,
         expected: StageStatus,
@@ -336,7 +336,11 @@ impl Orchestrator {
     /// record `stage.session` points at. Filters out the adjudication session
     /// judging the stage and the merge resolver working its branch: both share
     /// `stage_id`, and neither is the stage's agent nor killed by this path.
-    pub(super) fn retirable_agents(&self, stage_id: &str, stage: &Stage) -> Result<Vec<Session>> {
+    pub(in crate::orchestrator::core) fn retirable_agents(
+        &self,
+        stage_id: &str,
+        stage: &Stage,
+    ) -> Result<Vec<Session>> {
         let mut agents: Vec<Session> = self
             .active_sessions
             .get(stage_id)

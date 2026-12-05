@@ -194,7 +194,7 @@ pub(super) fn read_dispute_request(path: &Path) -> Result<DisputeRequest> {
         .with_context(|| format!("parse dispute request {}", path.display()))
 }
 
-pub(super) fn read_verdict_record(path: &Path) -> Result<DisputeVerdictRecord> {
+pub(crate) fn read_verdict_record(path: &Path) -> Result<DisputeVerdictRecord> {
     let content =
         std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     split_frontmatter_raw(&content)

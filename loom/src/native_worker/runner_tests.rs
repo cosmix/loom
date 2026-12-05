@@ -320,3 +320,77 @@ fn a_lost_supervisor_with_live_namespace_members_is_left_unverified() {
     let events = store::read_events(&dir).expect("events");
     assert_eq!(events.len(), 3, "settling twice appended twice: {events:?}");
 }
+
+/// `unit-b` queued after `pred`, admitted `age_secs` ago.
+fn queued_after(fx: &Fx, pred: &str, age_secs: i64) -> PathBuf {
+    let manifest = NativeManifest {
+        v: 1,
+        stage_id: STAGE.to_string(),
+        unit_id: "unit-b".to_string(),
+        invocation_id: mint_invocation_id().expect("id"),
+        owner_session_id: "session-lead".to_string(),
+        workspace_root: fx.root.clone(),
+        brief_path: fx.root.join("brief.md"),
+        brief_sha256: crate::utils::sha256_hex(b"brief"),
+        model: "gpt-6.1-terra".to_string(),
+        effort: "high".to_string(),
+        deadline_secs: 1500,
+        created_at: Utc::now() - chrono::Duration::seconds(age_secs),
+    };
+    let after = [crate::native_worker::model::Predecessor {
+        unit_id: "unit-a".to_string(),
+        invocation_id: pred.to_string(),
+    }];
+    crate::native_worker::store::create_queued_invocation(&fx.work, &manifest, b"brief", &after)
+        .expect("queued record")
+}
+
+fn unit_b(fx: &Fx) -> NativeUnitState {
+    unit_state(&fx.work, STAGE, "unit-b")
+        .expect("state")
+        .expect("unit-b admitted")
+}
+
+#[test]
+#[serial_test::serial]
+fn old_queued_record_is_not_settled_as_lost() {
+    let fx = fx();
+    let (pred, pred_dir) = fx.record(Utc::now() - chrono::Duration::seconds(60));
+    let own = std::process::id();
+    let start = crate::process::process_start_time(own).expect("start time");
+    fs::write(
+        pred_dir.join("supervisor.json"),
+        format!("{{\"pid\":{own},\"start\":\"{start}\"}}"),
+    )
+    .expect("claim");
+    let dir = queued_after(&fx, &pred, 60);
+    let mut runner = fx.runner(fx.program("exit 0\n"));
+    runner.tick();
+    assert_eq!(unit_b(&fx).phase, Phase::Queued);
+    assert!(
+        !dir.join("supervisor.json").exists(),
+        "queued record tombstoned"
+    );
+    assert!(fx.calls().is_empty(), "something was spawned");
+}
+
+#[test]
+#[serial_test::serial]
+fn dequeued_record_is_spawned_by_the_same_tick() {
+    let fx = fx();
+    let (pred, pred_dir) = fx.record(Utc::now() - chrono::Duration::seconds(120));
+    let mut log = EventLog::open(&pred_dir).expect("log");
+    let (outcome, reason) = (Outcome::Succeeded, "done".to_string());
+    log.append(NativeEvent::Terminal { outcome, reason })
+        .expect("terminal");
+    let by = "supervisor".to_string();
+    log.append(NativeEvent::OwnershipReleased { by })
+        .expect("release");
+    let dir = queued_after(&fx, &pred, 60);
+    let mut runner = fx.runner(fx.program("exit 0\n"));
+    runner.tick();
+    wait_until("the spawn", || !fx.calls().is_empty());
+    let expected = format!("subagents supervise --dir {}", dir.display());
+    assert_eq!(fx.calls(), vec![expected]);
+    runner.cancel_all();
+}

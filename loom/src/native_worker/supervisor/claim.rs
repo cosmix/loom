@@ -8,7 +8,7 @@ use anyhow::{bail, Context, Result};
 
 use crate::fs::safe_fs::{safe_create_new_in_workdir, safe_open_dirfd};
 use crate::native_worker::ids::validate_invocation_id;
-use crate::native_worker::model::{NativeEvent, NativeManifest};
+use crate::native_worker::model::{EventRecord, NativeEvent, NativeManifest};
 use crate::native_worker::store;
 
 /// The stage's build cache, created before the boundary binds it. `dir` is
@@ -49,7 +49,26 @@ pub(super) fn claim(dir: &Path) -> Result<()> {
         .context("supervisor.json already exists or cannot be created")
 }
 
-/// The manifest of a record that is exactly `[Admitted]` with no boundary;
+/// Whether a journal is one no supervisor has started on: `[Admitted]`, or for
+/// a chained unit `[Admitted, Queued, Dequeued]`. A repeated `Dequeued` (two
+/// runner passes) passes too: the exclusive claim, taken before this check,
+/// already allows only one supervisor.
+fn awaits_supervisor(events: &[EventRecord]) -> bool {
+    match events {
+        [admitted] => admitted.event == NativeEvent::Admitted,
+        [admitted, queued, dequeued @ ..] => {
+            admitted.event == NativeEvent::Admitted
+                && matches!(queued.event, NativeEvent::Queued { .. })
+                && !dequeued.is_empty()
+                && dequeued
+                    .iter()
+                    .all(|record| record.event == NativeEvent::Dequeued)
+        }
+        [] => false,
+    }
+}
+
+/// The manifest of a record that [`awaits_supervisor`] with no boundary;
 /// `None` when it already holds a `Terminal` event.
 pub(super) fn admitted_manifest(dir: &Path) -> Result<Option<NativeManifest>> {
     let manifest = store::read_manifest(dir).context("manifest.json")?;
@@ -60,7 +79,7 @@ pub(super) fn admitted_manifest(dir: &Path) -> Result<Option<NativeManifest>> {
     {
         return Ok(None);
     }
-    if events.len() != 1 || events[0].event != NativeEvent::Admitted {
+    if !awaits_supervisor(&events) {
         bail!("invocation is not in the admitted state");
     }
     if store::read_boundary(dir)
@@ -71,3 +90,7 @@ pub(super) fn admitted_manifest(dir: &Path) -> Result<Option<NativeManifest>> {
     }
     Ok(Some(manifest))
 }
+
+#[cfg(test)]
+#[path = "claim_tests.rs"]
+mod tests;

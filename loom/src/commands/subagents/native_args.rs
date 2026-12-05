@@ -14,6 +14,10 @@ pub struct StartArgs {
     pub model: String,
     #[arg(long)]
     pub effort: String,
+    /// Start only after this worker succeeds, `codex:<unit-id>`; repeat for each predecessor.
+    /// The unit waits queued, holding no slot of the six-worker cap.
+    #[arg(long = "after", value_name = "codex:<unit-id>")]
+    pub after: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]

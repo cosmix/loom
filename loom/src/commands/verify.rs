@@ -39,6 +39,7 @@ use selection::{run_contracts_section, AT_BASE_NEEDS_SESSION, TRIAL_NEEDS_SESSIO
 // The frozen contract of `loom check --static` reads the report through this path.
 #[cfg(test)]
 pub(crate) use static_check::report as static_report;
+pub(crate) use timing::unreturned_workers;
 
 /// Execute the verify command for the selection `args` names. The state
 /// directory resolves in the main repository and in a worktree (where it is

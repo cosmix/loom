@@ -477,3 +477,44 @@ fn entry_pins_main_agent_and_limits_updated_input() {
         })
     );
 }
+
+#[test]
+fn guard_allows_repeated_after() {
+    let eight: String = (0..8).map(|n| format!(" --after codex:u{n}")).collect();
+    for tail in [" --after codex:a --after codex:b", eight.as_str()] {
+        let command = format!("{START}{tail}");
+        let verdict = evaluate(&command).unwrap();
+        let Verdict::Pinned(pinned) = verdict else {
+            panic!("{command}: expected pinned, got {verdict:?}");
+        };
+        assert_eq!(pinned.command, command.replacen("loom", TRUSTED, 1));
+    }
+}
+
+#[test]
+fn guard_refuses_bad_after() {
+    let nine: String = (0..9).map(|n| format!(" --after codex:u{n}")).collect();
+    let shape = "--after must be codex:<unit-id>";
+    for (tail, reason) in [
+        (" --after 'codex:a'", shape),
+        (" --after claude:x", shape),
+        (" --after codex:", shape),
+        (
+            " --after codex:a --after codex:a",
+            "flag --after names codex:a twice",
+        ),
+        (nine.as_str(), "at most 8 --after flags may be given"),
+        (
+            " --after codex:a --model gpt-6.1-terra",
+            "flag --model given twice",
+        ),
+    ] {
+        blocked(&format!("{START}{tail}"), reason);
+    }
+    for command in [
+        format!("{MESSAGE} --text hi --after codex:a"),
+        format!("{CANCEL} --reason x --after codex:a"),
+    ] {
+        blocked(&command, "unknown flag --after");
+    }
+}

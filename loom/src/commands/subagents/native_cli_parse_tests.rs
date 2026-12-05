@@ -32,6 +32,32 @@ fn provider_must_be_codex() {
         );
     }
 }
+#[test]
+fn start_parses_repeated_after() {
+    let cli = Cli::try_parse_from([
+        "loom",
+        "start",
+        "--provider",
+        "codex",
+        "--unit-id",
+        "unit",
+        "--brief",
+        "/brief",
+        "--model",
+        "gpt-6.2-sol",
+        "--effort",
+        "high",
+        "--after",
+        "codex:b",
+        "--after",
+        "codex:a",
+    ])
+    .expect("repeated --after parses");
+    let SubagentsCommand::Start(args) = cli.command else {
+        panic!("expected start");
+    };
+    assert_eq!(args.after, ["codex:b", "codex:a"]);
+}
 fn parses_message(tail: &[&str]) -> bool {
     let mut args = vec![
         "message",

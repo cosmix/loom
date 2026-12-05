@@ -118,6 +118,7 @@ fn status_json(state: &NativeUnitState) -> Value {
         "thread_id": state.thread_id,
         "cancel_requested": state.cancel_requested, "last_progress_at": state.last_progress_at,
         "report": state.report, "messages": state.messages,
+        "after": state.after, "startable_since": state.startable_since,
     })
 }
 
@@ -127,6 +128,7 @@ fn status_text(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
     writeln!(out, "stage: {}", manifest.stage_id)?;
     writeln!(out, "invocation: {}", manifest.invocation_id)?;
     writeln!(out, "phase: {}", enum_text(&state.phase))?;
+    write_after_line(state, out)?;
     writeln!(out, "outcome: {}", enum_text(&state.outcome))?;
     writeln!(
         out,
@@ -153,6 +155,26 @@ fn status_text(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
     )?;
     write_report_line(state, out)?;
     write_messages_line(state, out)
+}
+
+/// The predecessors of a chained unit; an unchained unit gets no line.
+fn write_after_line(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
+    if state.after.is_empty() {
+        return Ok(());
+    }
+    let predecessors = state
+        .after
+        .iter()
+        .map(|predecessor| {
+            format!(
+                "codex:{} ({})",
+                predecessor.unit_id, predecessor.invocation_id
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    writeln!(out, "after: {predecessors}")?;
+    Ok(())
 }
 
 fn write_report_line(state: &NativeUnitState, out: &mut dyn Write) -> Result<()> {
@@ -225,13 +247,7 @@ pub(super) fn result_in(
     let (report, truncated) = match store::read_report(&dir, max) {
         Ok(Some(report)) => report,
         Ok(None) => {
-            writeln!(
-                err,
-                "no report is stored for codex:{} ({}, phase {})",
-                manifest.unit_id,
-                manifest.invocation_id,
-                enum_text(&state.phase)
-            )?;
+            write_missing_report(&state, err)?;
             return Ok(1);
         }
         Err(error) => {
@@ -241,6 +257,27 @@ pub(super) fn result_in(
     };
     write_result(out, &state, &report, truncated, args.json)?;
     Ok(0)
+}
+
+/// Why there is nothing to print. An ended unit also names its outcome and reason, which
+/// for a unit cancelled by a predecessor names that predecessor.
+fn write_missing_report(state: &NativeUnitState, err: &mut dyn Write) -> Result<()> {
+    let manifest = &state.manifest;
+    let ended = state.outcome.map_or_else(String::new, |outcome| {
+        format!(
+            "; outcome {}: {}",
+            enum_text(&outcome),
+            state.outcome_reason.as_deref().unwrap_or("-")
+        )
+    });
+    writeln!(
+        err,
+        "no report is stored for codex:{} ({}, phase {}){ended}",
+        manifest.unit_id,
+        manifest.invocation_id,
+        enum_text(&state.phase)
+    )?;
+    Ok(())
 }
 
 fn write_result(

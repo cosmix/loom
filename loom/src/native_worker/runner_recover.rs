@@ -36,8 +36,8 @@ const CLAIM_FILE: &str = "supervisor.json";
 /// daemon tombstone.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SupervisorClaim {
-    pid: i32,
+pub(super) struct SupervisorClaim {
+    pub(super) pid: i32,
     start: String,
 }
 
@@ -267,6 +267,9 @@ fn pass_stage(
             settled.insert(invocation_id);
             continue;
         }
+        if state.phase == Phase::Queued {
+            continue; // no supervisor yet: `runner_chain` owns a queued record
+        }
         let dir = store::invocation_dir(pass.work_dir, stage_id, &invocation_id);
         let mut notes = Notes::new();
         match decide(pass, &dir, &state, &mut notes) {
@@ -306,7 +309,7 @@ fn decide(pass: &Pass<'_>, dir: &Path, state: &NativeUnitState, notes: &mut Note
         Some(_) => Decision::Wait,
         None => {
             let invocation_id = &state.manifest.invocation_id;
-            let age = Utc::now().signed_duration_since(state.manifest.created_at);
+            let age = Utc::now().signed_duration_since(state.startable_since);
             // A creation time in the future (clock step) counts as young.
             let young = age.to_std().ok().is_none_or(|age| age < CLAIM_GRACE);
             if young && !pass.spawned.contains(invocation_id) {
@@ -348,7 +351,7 @@ fn supervisor_gone(dir: &Path, claim: &SupervisorClaim, notes: &mut Notes) -> bo
     }
 }
 
-fn read_claim(dir: &Path) -> Result<Option<SupervisorClaim>, StoreError> {
+pub(super) fn read_claim(dir: &Path) -> Result<Option<SupervisorClaim>, StoreError> {
     read_json(dir, CLAIM_FILE)
 }
 

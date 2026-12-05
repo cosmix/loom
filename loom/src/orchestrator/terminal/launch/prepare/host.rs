@@ -274,6 +274,11 @@ fn host_scratch_root(work_dir: &Path) -> Result<PathBuf> {
     crate::relay::scratch_root_from_env().context("cannot resolve the session scratch root")
 }
 
+/// The scratch directory a launch gives `session_id` as `LOOM_SCRATCH_DIR`.
+pub(crate) fn session_scratch_dir(work_dir: &Path, session_id: &str) -> Result<PathBuf> {
+    crate::relay::session_dir(&host_scratch_root(work_dir)?, session_id)
+}
+
 /// `find_hooks_dir()`'s answer when it canonicalizes to a directory the
 /// operator owns; `None`, with a warning, otherwise.
 fn verified_hooks_dir(uid: u32) -> Option<PathBuf> {

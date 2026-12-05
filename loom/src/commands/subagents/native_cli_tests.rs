@@ -20,6 +20,7 @@ use crate::{
 };
 
 const INV: &str = "inv-0123456789abcdef0123456789abcdef";
+const PREDECESSOR_INV: &str = "inv-fedcba9876543210fedcba9876543210";
 
 #[derive(Default)]
 struct VecSink {
@@ -73,6 +74,7 @@ impl Harness {
             brief: self.site.cwd.join("brief.md"),
             model: "gpt-6.2-sol".into(),
             effort: "high".into(),
+            after: Vec::new(),
         }
     }
     fn run(&mut self, command: SubagentsCommand) -> i32 {
@@ -126,7 +128,18 @@ impl Harness {
         serde_json::from_value(ticket.payload).unwrap()
     }
     fn record(&self) -> PathBuf {
-        let manifest = NativeManifest {
+        store::create_invocation(&self.root(), &self.manifest(), b"task\n").unwrap()
+    }
+    /// A record of the unit queued behind `predecessor`.
+    fn queued_record(&self, predecessor: &str) -> PathBuf {
+        let after = [Predecessor {
+            unit_id: predecessor.into(),
+            invocation_id: PREDECESSOR_INV.into(),
+        }];
+        store::create_queued_invocation(&self.root(), &self.manifest(), b"task\n", &after).unwrap()
+    }
+    fn manifest(&self) -> NativeManifest {
+        NativeManifest {
             v: 1,
             stage_id: "stage-a".into(),
             unit_id: "unit".into(),
@@ -139,8 +152,7 @@ impl Harness {
             effort: "high".into(),
             deadline_secs: NATIVE_DEADLINE_SECS,
             created_at: chrono::Utc::now(),
-        };
-        store::create_invocation(&self.root(), &manifest, b"task\n").unwrap()
+        }
     }
 }
 
@@ -258,6 +270,44 @@ start_refusal!(no_scratch_mode, "LOOM_SCRATCH_DIR", |h, a| {
     h.site.mode = RelayMode::NoScratch;
     a.unit = "unit".into();
 });
+
+#[test]
+fn start_after_refusals_exit_3() {
+    let nine = (0..9).map(|n| format!("codex:u{n}")).collect::<Vec<_>>();
+    for (after, text) in [
+        (
+            vec!["claude:a".into()],
+            "--after must be codex:<unit-id>, got 'claude:a'",
+        ),
+        (nine, "at most 8 --after predecessors may be named"),
+        (
+            vec!["codex:a".into(), "codex:a".into()],
+            "--after codex:a is given twice",
+        ),
+        (
+            vec!["codex:unit".into()],
+            "--after codex:unit names the unit being started",
+        ),
+    ] {
+        let mut h = Harness::new();
+        let mut args = h.start_args();
+        args.after = after;
+        assert_eq!(h.run(SubagentsCommand::Start(args)), EXIT_REFUSED);
+        h.refused(text);
+    }
+}
+
+#[test]
+fn start_payload_carries_after_unit_ids() {
+    let mut h = Harness::new();
+    let mut args = h.start_args();
+    args.after = vec!["codex:b".into(), "codex:a".into()];
+    assert_eq!(h.run(SubagentsCommand::Start(args)), 0);
+    let WorkerControlPayload::Start { after, .. } = h.payload() else {
+        panic!("expected a start payload");
+    };
+    assert_eq!(after, ["b", "a"]);
+}
 
 #[test]
 fn message_text_and_file_forms() {

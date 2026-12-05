@@ -159,6 +159,15 @@ fn outcome_and_duration_come_from_the_job() {
 }
 
 #[test]
+fn queued_job_reads_queued() {
+    let mut queued = job("u", None, None, None);
+    queued.phase = Phase::Queued;
+    let (text, style) = state_text(&queued, at(3_600));
+    assert_eq!(text, "queued 1h00m / 25m");
+    assert_eq!(style.fg, Some(StatusColors::DIMMED));
+}
+
+#[test]
 fn a_terminal_job_without_an_outcome_is_never_running() {
     let mut finished = job("u", None, None, Some(5));
     finished.phase = Phase::Terminal;

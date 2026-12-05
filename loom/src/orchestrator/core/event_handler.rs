@@ -237,4 +237,6 @@ mod takedown_identity_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod verdict_resume_contract_tests;
+#[cfg(test)]
 mod verdict_retirement_tests;

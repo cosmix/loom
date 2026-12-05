@@ -233,7 +233,8 @@ impl EvidenceSource for ProgressReporter<'_> {
 }
 
 /// Write one line per active native Codex worker saying how long ago its
-/// provider last made progress. Writes on the first call, then at most once
+/// provider last made progress, or, while it is queued, which predecessors it
+/// waits behind. Writes on the first call, then at most once
 /// per [`PROGRESS_EVENT_INTERVAL_SECS`]; a call inside the interval reads and
 /// writes nothing. Claude workers and legacy Codex jobs get no line.
 fn emit_active_native_progress(
@@ -262,7 +263,12 @@ fn emit_active_native_progress(
             native::active_progress(&evidence.work_dir, worker, now, evidence.stall_budget);
         if let Some(progress) = progress {
             let name = engine::worker_name(worker);
-            writeln!(out, "{}", output::progress_line(&name, progress.age_secs))?;
+            let line = if progress.queued_after.is_empty() {
+                output::progress_line(&name, progress.age_secs)
+            } else {
+                output::queued_line(&name, &progress.queued_after)
+            };
+            writeln!(out, "{line}")?;
         }
     }
     out.flush()

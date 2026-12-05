@@ -187,6 +187,20 @@ pub enum StageCommands {
     /// Dispute test-integrity events of a plan v2 stage, in one request.
     DisputeIntegrity(DisputeIntegrityArgs),
 
+    /// Wait for the verdicts on this stage's open disputes and resume this
+    /// session in place (run in the foreground from the stage session; give
+    /// the shell call running it a timeout longer than --wait)
+    Verdict {
+        /// Stage ID (alphanumeric, dash, underscore only; max 128 characters)
+        #[arg(value_parser = clap_id_validator)]
+        stage_id: String,
+
+        /// Seconds to wait before printing `pending`; run again to keep waiting
+        #[arg(long, value_parser = clap::value_parser!(u64)
+            .range(1..=crate::commands::stage::MAX_VERDICT_WAIT_SECS))]
+        wait: u64,
+    },
+
     /// Record an adjudication session's verdict on a dispute.
     ///
     /// Run by the adjudication session the orchestrator spawns for a dispute,

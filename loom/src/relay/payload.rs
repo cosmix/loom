@@ -243,6 +243,10 @@ pub enum WorkerControlPayload {
         brief_sha256: String,
         model: String,
         effort: String,
+        /// Units that must succeed before this one starts (`--after`), without the
+        /// `codex:` prefix; omitted when empty, so an unchained start is unchanged.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        after: Vec<String>,
     },
     Message {
         unit_id: String,

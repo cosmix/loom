@@ -22,14 +22,17 @@ use crate::test_stand_in::{orphan, require_orphan_signals, Orphan};
 use tempfile::TempDir;
 
 /// A scratch `.loom/work` directory.
-fn handoff_work_dir() -> TempDir {
+pub(super) fn handoff_work_dir() -> TempDir {
     let temp = TempDir::new().unwrap();
     let work = temp.path().join(".loom/work");
     std::fs::create_dir_all(&work).unwrap();
     temp
 }
 
-fn orchestrator_for(work_dir: &std::path::Path, repo_root: &std::path::Path) -> Orchestrator {
+pub(super) fn orchestrator_for(
+    work_dir: &std::path::Path,
+    repo_root: &std::path::Path,
+) -> Orchestrator {
     let config = OrchestratorConfig {
         work_dir: work_dir.to_path_buf(),
         repo_root: repo_root.to_path_buf(),
@@ -40,7 +43,7 @@ fn orchestrator_for(work_dir: &std::path::Path, repo_root: &std::path::Path) -> 
 }
 
 /// A stage under adjudication, as `try_request_adjudication` leaves it.
-fn stage_needing_adjudication(work: &std::path::Path) {
+pub(super) fn stage_needing_adjudication(work: &std::path::Path) {
     let stage = Stage {
         id: "test-stage".to_string(),
         name: "Test Stage".to_string(),
@@ -51,7 +54,7 @@ fn stage_needing_adjudication(work: &std::path::Path) {
     update_stage("test-stage", work, |s| s.try_request_adjudication(None)).unwrap();
 }
 
-fn write_dispute_request(work: &std::path::Path, stage_id: &str, id: u32) {
+pub(super) fn write_dispute_request(work: &std::path::Path, stage_id: &str, id: u32) {
     let disputes_root = work.join("disputes");
     std::fs::create_dir_all(disputes_root.join(stage_id).join(id.to_string())).unwrap();
     let req = DisputeRequest {
@@ -74,7 +77,12 @@ fn write_dispute_request(work: &std::path::Path, stage_id: &str, id: u32) {
 
 /// A `NeedsMoreEvidence` verdict record — the one shape whose apply never
 /// touches the plan, which keeps these fixtures focused on retirement.
-fn write_verdict(work: &std::path::Path, stage_id: &str, id: u32, session_id: Option<String>) {
+pub(super) fn write_verdict(
+    work: &std::path::Path,
+    stage_id: &str,
+    id: u32,
+    session_id: Option<String>,
+) {
     let disputes_root = work.join("disputes");
     std::fs::create_dir_all(disputes_root.join(stage_id).join(id.to_string())).unwrap();
     let record = DisputeVerdictRecord {
@@ -97,7 +105,7 @@ fn write_verdict(work: &std::path::Path, stage_id: &str, id: u32, session_id: Op
 }
 
 /// A running tmux-backed session assigned to `test-stage`, saved under `work`.
-fn running_tmux_session(work: &std::path::Path) -> Session {
+pub(super) fn running_tmux_session(work: &std::path::Path) -> Session {
     let mut session = Session::new();
     session.assign_to_stage("test-stage".into());
     session.status = SessionStatus::Running;
