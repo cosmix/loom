@@ -162,7 +162,9 @@ fn completion_checks<'a>(
 
 /// The tree-reading gates, ahead of acceptance: every gap is recorded as an
 /// outcome, then a gap ends the run before any criterion command starts. A
-/// knowledge stage has no worktree and runs none.
+/// passing gate records nothing: [`run_completion_checks`] records the same
+/// labels on the final tree, and the completion checkpoint keeps the first
+/// outcome of a label. A knowledge stage has no worktree and runs none.
 fn run_static_phase(
     stage: &Stage,
     tree: &JobTree,
@@ -177,8 +179,10 @@ fn run_static_phase(
     let cache = explicit_policy(cache);
     let checks = completion_checks(stage, tree, work_dir, cache, policy.as_deref());
     let outcome = run_static(&checks, &mut |label, checked| {
-        progress.record(check_outcome(label, &checked), None);
-        record_goal_gaps(progress, label, &checked);
+        if checked.is_err() {
+            progress.record(check_outcome(label, &checked), None);
+            record_goal_gaps(progress, label, &checked);
+        }
         Ok(())
     })?;
     progress.take_failure()?;

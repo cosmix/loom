@@ -15,6 +15,7 @@ use super::{store, CriterionOutcome, JobRecord, JobState};
 use crate::fs::stage_store::load_stage;
 use crate::models::dispute::{truncate_to_byte_limit, FileReplacement};
 use crate::models::stage::Stage;
+use crate::verify::completion::FROZEN_FILES_LABEL;
 use crate::verify::contracts::completion::{self, ContractCheck};
 use crate::verify::contracts::drift::{drift_lines, expecting};
 use crate::verify::contracts::frozen_restore::undo_trial_overlay;
@@ -100,10 +101,8 @@ fn worktree_root(tree: &JobTree) -> Result<&Path> {
 /// file is not as the check expects.
 fn record_check(progress: &Progress, check: &ContractCheck) {
     if !check.drift.is_empty() {
-        progress.record(
-            outcome("frozen-files", false, &check.drift.join("\n")),
-            None,
-        );
+        let drift = check.drift.join("\n");
+        progress.record(outcome(FROZEN_FILES_LABEL, false, &drift), None);
     }
     for contract in &check.contracts {
         let mut summary = if contract.failures.is_empty() {

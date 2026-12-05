@@ -67,6 +67,10 @@ pub(crate) const IMPACT_TESTS_LABEL: &str = "impact-tests";
 /// frozen-file drift, so a record of a failed completion names no single contract.
 pub(crate) const CONTRACTS_LABEL: &str = "contracts";
 
+/// The label of frozen-file drift found without running a contract: by the
+/// static gates, and beside the per-contract outcomes of a contracts check.
+pub(crate) const FROZEN_FILES_LABEL: &str = "frozen-files";
+
 impl VerificationChecks<'_> {
     /// Confinement level for the plan-authored commands these checks run:
     /// the stage's own override, else the plan-level default, else `Confined`.

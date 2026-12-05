@@ -9,7 +9,7 @@ use anyhow::{bail, Context, Result};
 
 use super::{
     gap_list, knowledge, run_duplicate_check, run_unwired_check, CheckSink, CompletionFailure,
-    OutputStream, VerificationChecks,
+    OutputStream, VerificationChecks, FROZEN_FILES_LABEL,
 };
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::{Stage, StageType};
@@ -79,7 +79,7 @@ fn run_gates(
     sink("duplicates", run_duplicate_check(checks, root, base))?;
     let acceptance_dir = checks.acceptance_dir.unwrap_or(Path::new("."));
     let frozen = frozen_files_gate(stage, work_dir, acceptance_dir, root);
-    sink("frozen-files", frozen)?;
+    sink(FROZEN_FILES_LABEL, frozen)?;
     // With `daemon_gates` the daemon checks test integrity itself at apply.
     if !checks.daemon_gates && gate::covers(stage) {
         let checked = integrity::check(stage, work_dir, root, base);

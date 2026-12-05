@@ -18,7 +18,7 @@ use crate::fs::stage_store::{load_stage, update_stage};
 use crate::handoff::load_trusted_session_checkpoint;
 use crate::handoff::schema::{CompletionPhase, CriterionResult};
 use crate::models::stage::Stage;
-use crate::verify::completion::{CONTRACTS_LABEL, IMPACT_TESTS_LABEL};
+use crate::verify::completion::{CONTRACTS_LABEL, FROZEN_FILES_LABEL, IMPACT_TESTS_LABEL};
 
 /// A stage agent's `loom stage block`: refused while the stage session's
 /// latest signed `loom stage complete` attempt failed a check a dispute can
@@ -125,7 +125,7 @@ fn disputable_failures(work_dir: &Path, stage_id: &str) -> DisputableFailures {
 fn failures_in(stage: &Stage, results: &[CriterionResult]) -> DisputableFailures {
     let failed = || results.iter().filter(|result| !result.passed);
     let named = |label: &str| failed().any(|result| result.id == label);
-    let contracts = if named(CONTRACTS_LABEL) {
+    let contracts = if named(CONTRACTS_LABEL) || named(FROZEN_FILES_LABEL) {
         stage
             .contracts
             .iter()

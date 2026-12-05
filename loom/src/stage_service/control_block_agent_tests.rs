@@ -270,6 +270,31 @@ fn a_failing_frozen_contract_refuses_the_block_and_names_the_contracts() {
 }
 
 #[test]
+fn frozen_file_drift_found_before_acceptance_refuses_the_block() {
+    let (temp, session, stage) = fixture_with_contracts(&["web-wheel"]);
+    let results = [("knowledge", true), ("frozen-files", false)];
+    record_with(
+        &temp,
+        &session,
+        &stage,
+        CompletionPhase::ToolFailed,
+        &results,
+    );
+
+    let response = handle_agent_block_stage(temp.path(), STAGE, "x").unwrap();
+
+    let Response::Error { message } = response else {
+        panic!("expected a refusal, got {response:?}");
+    };
+    for route in [
+        "loom stage contracts restore stage-blk",
+        "dispute-contract stage-blk --contract web-wheel --reason",
+    ] {
+        assert!(message.contains(route), "missing {route:?}: {message}");
+    }
+}
+
+#[test]
 fn a_failing_impact_test_run_refuses_the_block() {
     let (temp, session, stage) = fixture();
     let results = [("acceptance-1", true), ("impact-tests", false)];
