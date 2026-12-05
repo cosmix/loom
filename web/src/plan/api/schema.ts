@@ -7,6 +7,7 @@ import { filesMessageSchemas, planStateViewSchema } from "./schema-files";
 import { kickoffMessageSchemas } from "./schema-kickoff";
 import * as presence from "./schema-live-presence";
 import { liveWritingMessageSchema, writingCommandSchema } from "./schema-live-writing";
+import { personViewSchema } from "./schema-person";
 import { pressureMessageSchemas } from "./schema-pressure";
 import { runMessageSchemas } from "./schema-run";
 import { reviewWireCommandSchema, reviewWireMessageSchema } from "./schema-review";
@@ -20,6 +21,7 @@ export {
   presenceEntrySchema,
   presenceListSchema,
 } from "./schema-live-presence";
+export { personViewSchema, type PersonView } from "./schema-person";
 export const PREREQ_KINDS = ["tmux", "claude", "claude_login", "sandbox"] as const;
 export const STEP_MARKS = ["done", "gap", "active", "optional"] as const;
 export const CURRENT_KINDS = ["step", "ready", "ready_all_done"] as const;
@@ -88,12 +90,6 @@ export const markViewSchema = z.enum(STEP_MARKS);
 export const offerKindSchema = z.enum(OFFER_KINDS);
 export const roleSchema = z.enum(["viewer", "commenter", "editor", "owner"]);
 export const levelSchema = z.enum(["owner", "superowner"]);
-export const personViewSchema = z.strictObject({
-  id: z.string(),
-  display_name: z.string(),
-  email: z.string().nullish(),
-  avatar: z.string().nullish(),
-});
 export const rolesViewSchema = z.strictObject({
   owners: z.array(z.strictObject({ person: personViewSchema })),
   grants: z.array(z.strictObject({ person: personViewSchema, role: roleSchema })),
@@ -364,7 +360,6 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
 export type PrereqKind = z.infer<typeof prereqKindSchema>;
 export type MarkView = z.infer<typeof markViewSchema>;
 export type OfferKind = z.infer<typeof offerKindSchema>;
-export type PersonView = z.infer<typeof personViewSchema>;
 export type You = z.infer<typeof youSchema>;
 export type HostedView = z.infer<typeof hostedViewSchema>;
 export type MissingPrereq = z.infer<typeof missingPrereqSchema>;
