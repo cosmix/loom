@@ -307,7 +307,8 @@ main() {
 
 	message+="\n\nDo NOT end this session until all steps are complete or a block is filed."
 	message+="\nFiling a dispute does not end it: run loom stage verdict $STAGE_ID --wait 540 in the"
-	message+="\nforeground (again while it prints pending) and continue with what it prints."
+	message+="\nforeground with a shell timeout above 540 s (again while it prints pending) and continue"
+	message+="\nwith what it prints."
 
 	# Add debug info section
 	message+="\n\n--- Debug Info ---"
