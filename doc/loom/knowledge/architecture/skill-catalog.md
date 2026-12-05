@@ -11,7 +11,7 @@ verified: 5546d3c47ddc1f8890b40157134f057393b8b90e
 Skills load from TWO roots, not one: `~/.claude/skills/` (10 CORE skills, named in
 `skills/core-skills.txt`, one bare name per line, no trailing comments — Rust and bash readers
 must agree byte-for-byte on the parsing rule: trim, skip blank/`#` lines) and
-`~/.claude/loom-skill-catalog/` (the other 65 skills). `loom/src/skills/index_catalog.rs` holds
+`~/.claude/loom-skill-catalog/` (the other 66 skills). `loom/src/skills/index_catalog.rs` holds
 the compiled-in core manifest (`include_str!` of `skills/core-skills.txt`), the two-root loader
 `load_with_catalog`, and `skill_invocation()`, which renders the CORRECT form per root: a bare
 `/loom-<name>` slash-form for a core skill (resolves directly), or
@@ -81,6 +81,16 @@ the verbatim text behind the condensed Sections 2, 4, 5, 6, 7, 9 and 10. `SKILL.
 BLOCK-B and the skeleton the canonical plan template renders from; the other files are read on
 demand (`bookend-stages.md`, `codex-implementers.md`, `grounding-protocols.md`,
 `parallelization.md`, `sandbox.md`, `stage-sizing.md`, `verification-rules.md`).
+
+## Frontend Design Skill Routing
+
+UI work routes to the catalogued `loom-frontend-design` skill from three places. Its own
+`triggers:` feed the prompt-submit hook; `CLAUDE.md.template` Rule 7 names it for UI or visual
+work (the template sits at its byte ceiling in `tests_size.rs`, so any addition there
+needs an equal trim); and `loom-plan-writer` Section 4 requires every stage with visual work to
+declare it in `skills:` and carry a `UI WORK:` description line telling every agent, subagent and
+reviewer to load it, with one design brief quoted into all worker and codex briefs. It is
+catalogued, not core, so it costs nothing resident.
 
 ## Component Architecture (loom/src/skills/)
 
