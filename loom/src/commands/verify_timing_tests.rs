@@ -94,6 +94,7 @@ fn record_round(work: &Path) {
         behaviour: Default::default(),
         files: Default::default(),
         malformed: None,
+        scope: None,
         findings: Vec::new(),
         resolved: Vec::new(),
         unresolved: Vec::new(),
@@ -195,6 +196,18 @@ fn a_recorded_round_refuses_a_full_check_only() {
     ] {
         assert_eq!(refused(work.path(), &selection, false), None);
     }
+}
+
+#[test]
+fn a_scoped_round_does_not_refuse_a_full_check() {
+    let work = TempDir::new().unwrap();
+    record_round(work.path());
+    let path = work.path().join("reviews").join(STAGE).join("round-1.json");
+    let mut round: ReviewRound = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    round.scope = Some(vec!["src/a.rs".to_string()]);
+    fs::write(&path, serde_json::to_string(&round).unwrap()).unwrap();
+
+    assert_eq!(refused(work.path(), &CheckSelection::All, false), None);
 }
 
 #[test]

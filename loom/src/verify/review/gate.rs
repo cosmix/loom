@@ -1,8 +1,9 @@
 //! The review gate at stage completion (DESIGN D12).
 //!
 //! A v2 `standard` or `integration-verify` stage completes only when a
-//! well-formed review round is recorded, the latest one covers the
-//! worktree's current changes, and no finding, own or carried, is open.
+//! well-formed review round of the whole change (no `scope`) is recorded, the
+//! latest such round covers the worktree's current changes, and no finding,
+//! own or carried, is open.
 
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
@@ -51,16 +52,16 @@ pub fn check_at_completion(
     check(stage, work_dir, &current)
 }
 
-/// Fail, listing every problem at once, unless the latest well-formed review
-/// round covers the `current` changes and no finding is open. `current`
+/// Fail, listing every problem at once, unless the latest well-formed unscoped
+/// review round covers the `current` changes and no finding is open. `current`
 /// must come from the same observer as the rounds' fingerprints: the daemon.
 pub fn check(stage: &Stage, work_dir: &Path, current: &ChangeFingerprint) -> Result<()> {
     let rounds = store::load_rounds(work_dir, &stage.id)?;
     let rulings = store::load_rulings(work_dir, &stage.id)?;
     let carried = store::load_carried(work_dir, &stage.id)?;
     let mut problems = Vec::new();
-    match rounds.iter().rev().find(|round| round.is_well_formed()) {
-        None => problems.push("no well-formed review round is recorded".to_string()),
+    match rounds.iter().rev().find(|round| round.counts_for_gate()) {
+        None => problems.push(no_gate_round(&rounds)),
         Some(latest) => problems.extend(stale_review(stage, work_dir, latest, current)),
     }
     let open = store::open_among(&rounds, &rulings, &carried);
@@ -74,6 +75,21 @@ pub fn check(stage: &Stage, work_dir: &Path, current: &ChangeFingerprint) -> Res
         message.push_str(&hint);
     }
     bail!("{message}")
+}
+
+/// The problem when no recorded round counts, saying why scoped ones do not.
+fn no_gate_round(rounds: &[ReviewRound]) -> String {
+    let mut problem = "no well-formed review round is recorded".to_string();
+    let scoped = rounds
+        .iter()
+        .filter(|round| round.is_well_formed() && round.is_scoped())
+        .count();
+    if scoped > 0 {
+        problem.push_str(&format!(
+            " ({scoped} scoped round(s) do not count: a scoped round covers part of the change)"
+        ));
+    }
+    problem
 }
 
 /// The agent type whose spawns and skipped stops the hint counts.
@@ -300,6 +316,7 @@ mod test_support {
             behaviour: at.behaviour.clone(),
             files: at.files.clone(),
             malformed: None,
+            scope: None,
             findings: findings.collect(),
             resolved: resolved.iter().map(|id| id.to_string()).collect(),
             unresolved: Vec::new(),

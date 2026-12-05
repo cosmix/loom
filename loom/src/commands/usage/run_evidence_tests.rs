@@ -85,6 +85,7 @@ fn round_with(id: &str, severity: &str) -> ReviewRound {
         behaviour: Default::default(),
         files: Default::default(),
         malformed: None,
+        scope: None,
         findings: vec![RecordedFinding {
             id: id.to_string(),
             finding,

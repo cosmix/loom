@@ -18,3 +18,6 @@ pub mod verdict_records;
 
 #[cfg(test)]
 mod frozen_cover_contract_tests;
+
+#[cfg(test)]
+mod gate_scoped_contract_tests;

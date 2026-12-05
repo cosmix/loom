@@ -362,6 +362,7 @@ pub(crate) fn record_review_round(work_dir: &Path, stale: bool, open_findings: u
         behaviour: seen.behaviour,
         files: seen.files,
         malformed: None,
+        scope: None,
         findings,
         resolved: Vec::new(),
         unresolved: Vec::new(),

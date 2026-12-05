@@ -30,7 +30,8 @@
 //! the write share the store's review lock, so two concurrent harvests of one
 //! report record it once. A different report, or from the same start snapshot,
 //! is a new round. An edit since the start snapshot refuses any new round and
-//! requires a new reviewer invocation.
+//! requires a new reviewer invocation. A report with a `scope` is refused only
+//! when a scope file or the base changed; it is recorded as a scoped round.
 //!
 //! Suggestions are journaled before the round is written, because the round
 //! is immutable and may only name entries that exist. If `write_round` then
@@ -65,6 +66,9 @@ use crate::verify::review::store::{
 #[path = "review_harvest_failure.rs"]
 mod failure;
 use failure::{failure_cause, HarvestFailure, CAUSE_PREFIX};
+
+#[path = "review_harvest_scope.rs"]
+mod scope;
 
 const MAX_INPUT_BYTES: u64 = 64 * 1024;
 /// `validate_content`'s limit on a memory entry.
@@ -167,6 +171,7 @@ pub(crate) fn harvest(work_dir: &Path, input: &HarvestInput) -> Result<Harvest> 
         reviewer_review(input).context(HarvestFailure::TranscriptUnusable)?;
     let reviewed = review_start::load(work_dir, &input.invocation())
         .context(HarvestFailure::NoStartEvidence)?;
+    let parsed = scope::validate(parsed, &reviewed);
     let worktree = stage_worktree(work_dir, &stage)?;
     let target = crate::fs::resolve_target_branch_from_config(work_dir, &worktree)?;
     let current = fingerprint::compute(&worktree, &target)?;
@@ -180,7 +185,7 @@ pub(crate) fn harvest(work_dir: &Path, input: &HarvestInput) -> Result<Harvest> 
         if let Some(existing) = recorded.iter().find(repeats) {
             return Ok(RoundDecision::Duplicate(existing.round));
         }
-        if current != reviewed {
+        if !scope::intact(&parsed, &reviewed, &current) {
             return Err(HarvestFailure::WorktreeChanged.into());
         }
         let (mut round, suggestions) = build_round(number, &input.agent_id, reviewed, parsed)?;
@@ -218,6 +223,7 @@ fn records_same_review(
         Err(_) => round.malformed.is_some(),
         Ok(review) => {
             round.malformed.is_none()
+                && round.scope == review.scope
                 && round.resolved == review.resolved
                 && round.unresolved == review.unresolved
                 && round
@@ -290,6 +296,7 @@ fn build_round(
         behaviour: current.behaviour,
         files: current.files,
         malformed: None,
+        scope: None,
         findings: Vec::new(),
         resolved: Vec::new(),
         unresolved: Vec::new(),
@@ -315,6 +322,7 @@ fn build_round(
         // `review round <n>`. Keep both inside the memory validators or the round goes unwritten.
         entries.extend(suggestion_entry(suggestion, number)?);
     }
+    round.scope = review.scope;
     round.resolved = review.resolved;
     round.unresolved = review.unresolved;
     Ok((round, entries))

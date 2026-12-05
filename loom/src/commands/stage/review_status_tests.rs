@@ -1,6 +1,7 @@
 //! `freshness_report`'s baseline selection: the delta it prints must anchor
-//! on the latest well-formed round, matching the review gate's own selector
-//! (DESIGN D12), even when the true latest round is malformed.
+//! on the latest well-formed unscoped round, matching the review gate's own
+//! selector (DESIGN D12), even when the true latest round is malformed or
+//! scoped.
 
 use super::*;
 
@@ -30,6 +31,7 @@ fn round(number: u32, at: &ChangeFingerprint, malformed: Option<&str>) -> Review
         behaviour: at.behaviour.clone(),
         files: at.files.clone(),
         malformed: malformed.map(str::to_string),
+        scope: None,
         findings: Vec::new(),
         resolved: Vec::new(),
         unresolved: Vec::new(),
@@ -107,7 +109,7 @@ fn delta_covers_every_file_when_no_well_formed_round_is_recorded() {
     let report = freshness_report(&[malformed], &only).join("\n");
 
     assert!(
-        report.contains("no well-formed round is recorded"),
+        report.contains("no unscoped well-formed round is recorded"),
         "report: {report}"
     );
     assert!(report.contains("a.rs"), "report: {report}");
@@ -123,4 +125,29 @@ fn delta_uses_the_latest_round_directly_when_it_is_well_formed() {
 
     assert!(!report.contains("measured from round"), "report: {report}");
     assert!(report.contains("b.rs"), "report: {report}");
+}
+
+#[test]
+fn a_scoped_round_is_labelled_and_is_not_the_baseline() {
+    let f1 = fingerprint("sha256:f1", &[("a.rs", "h1")]);
+    let f2 = fingerprint("sha256:f2", &[("a.rs", "h1"), ("b.rs", "h2")]);
+    let whole = round(1, &f1, None);
+    let mut scoped = round(2, &f2, None);
+    scoped.scope = Some(vec!["b.rs".to_string()]);
+
+    assert_eq!(scope_label(&whole), None);
+    assert_eq!(
+        scope_label(&scoped).as_deref(),
+        Some("  scoped to 1 file(s): b.rs")
+    );
+    let report = freshness_report(&[whole, scoped.clone()], &f2).join("\n");
+    assert!(report.contains("round 2 is scoped"), "report: {report}");
+    assert!(report.contains("measured from round 1"), "report: {report}");
+    assert!(report.contains("  b.rs"), "report: {report}");
+
+    scoped.scope = Some((1..=7).map(|n| format!("{n}.rs")).collect());
+    assert_eq!(
+        scope_label(&scoped).as_deref(),
+        Some("  scoped to 7 file(s): 1.rs, 2.rs, 3.rs, 4.rs, 5.rs, ...")
+    );
 }

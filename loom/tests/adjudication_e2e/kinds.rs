@@ -33,6 +33,7 @@ fn record_review(work: &Path, stage_id: &str) {
         behaviour: Default::default(),
         files: std::collections::BTreeMap::new(),
         malformed: None,
+        scope: None,
         findings: vec![RecordedFinding {
             id: "F-1-1".to_string(),
             finding: finding(),

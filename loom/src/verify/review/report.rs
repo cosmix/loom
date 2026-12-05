@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeSet;
 
 use crate::models::review::Finding;
+
+/// A scope longer than this is a whole-change review written as a list.
+const MAX_SCOPE_FILES: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Suggestion {
@@ -16,6 +20,9 @@ pub struct ParsedReview {
     pub suggestions: Vec<Suggestion>,
     pub resolved: Vec<String>,
     pub unresolved: Vec<String>,
+    /// The files the review covered, sorted and unique; `None` for the whole
+    /// change.
+    pub scope: Option<Vec<String>>,
 }
 
 /// Err(reason) = malformed: no block, or the last block is not the D12 JSON shape.
@@ -28,6 +35,7 @@ pub fn parse_review(final_text: &str) -> Result<ParsedReview, String> {
     let mut review = ParsedReview {
         resolved: parse_ids(object, "resolved")?,
         unresolved: parse_ids(object, "unresolved")?,
+        scope: parse_scope(object)?,
         ..ParsedReview::default()
     };
 
@@ -99,6 +107,40 @@ fn parse_ids(object: &Map<String, Value>, key: &str) -> Result<Vec<String>, Stri
                 .ok_or_else(|| format!("{key} must contain only string ids"))
         })
         .collect()
+}
+
+fn parse_scope(object: &Map<String, Value>) -> Result<Option<Vec<String>>, String> {
+    let entries = match object.get("scope") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(value) => value
+            .as_array()
+            .ok_or("scope must be an array of file paths")?,
+    };
+    if entries.is_empty() {
+        let reason = "scope must name at least one file; leave it out to review the whole change";
+        return Err(reason.to_owned());
+    }
+    if entries.len() > MAX_SCOPE_FILES {
+        return Err(format!("scope names more than {MAX_SCOPE_FILES} files"));
+    }
+    let files: BTreeSet<String> = entries.iter().map(scope_entry).collect::<Result<_, _>>()?;
+    Ok(Some(files.into_iter().collect()))
+}
+
+/// A plain worktree-relative file path: nothing that could name a file outside
+/// the worktree or more than one file.
+fn scope_entry(value: &Value) -> Result<String, String> {
+    let plain = value.as_str().filter(|entry| {
+        !entry.contains(['\\', '*', '?', '[', '{', '\0'])
+            && !entry.split('/').any(|part| matches!(part, "" | "." | ".."))
+    });
+    plain.map(str::to_owned).ok_or_else(|| {
+        let text = value.as_str().map(str::to_owned);
+        let entry = text.unwrap_or_else(|| value.to_string());
+        format!(
+            "scope entry {entry:?} is not a plain worktree-relative file path (no globs, no '..')"
+        )
+    })
 }
 
 fn string_field<'a>(object: &'a Map<String, Value>, key: &str) -> Result<Option<&'a str>, String> {
@@ -236,6 +278,51 @@ mod tests {
         let text = "~~~loom-review\n{\"resolved\":[\"old\"]}\n~~~\n\
                     ````loom-review\n{\"resolved\":[\"new\"]}\n````";
         assert_eq!(parse_review(text).unwrap().resolved, vec!["new".to_owned()]);
+    }
+
+    fn scoped(scope: &str) -> Result<Option<Vec<String>>, String> {
+        let text = format!("```loom-review\n{{\"scope\":{scope}}}\n```");
+        parse_review(&text).map(|review| review.scope)
+    }
+
+    #[test]
+    fn scope_is_parsed_sorted_and_deduplicated() {
+        assert_eq!(
+            scoped("[\"src/b.rs\",\"a.rs\",\"src/b.rs\"]"),
+            Ok(Some(vec!["a.rs".to_owned(), "src/b.rs".to_owned()]))
+        );
+    }
+
+    #[test]
+    fn a_glob_scope_entry_is_malformed() {
+        for entry in ["src/*.rs", "src/a?.rs", "src/[ab].rs", "src/{a,b}.rs"] {
+            let reason = scoped(&format!("[\"{entry}\"]")).unwrap_err();
+            assert!(reason.contains(entry), "{reason}");
+        }
+    }
+
+    #[test]
+    fn a_dotdot_scope_entry_is_malformed() {
+        for entry in ["../a.rs", "src/../a.rs", "/a.rs", "./a.rs", "src//a.rs", ""] {
+            let reason = scoped(&format!("[\"{entry}\"]")).unwrap_err();
+            assert!(reason.contains("not a plain worktree-relative"), "{reason}");
+        }
+        assert!(scoped("[3]").is_err());
+        assert!(scoped("\"a.rs\"").is_err());
+    }
+
+    #[test]
+    fn an_empty_scope_is_malformed() {
+        assert!(scoped("[]").unwrap_err().contains("at least one file"));
+        let many = serde_json::to_string(&vec!["a.rs"; 101]).unwrap();
+        assert!(scoped(&many).unwrap_err().contains("more than 100"));
+    }
+
+    #[test]
+    fn a_block_without_scope_has_none() {
+        assert_eq!(scoped("null"), Ok(None));
+        let review = parse_review("```loom-review\n{}\n```").unwrap();
+        assert_eq!(review.scope, None);
     }
 
     #[test]

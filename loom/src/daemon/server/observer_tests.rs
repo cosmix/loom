@@ -217,6 +217,7 @@ fn round_at(seen: &ChangeFingerprint) -> ReviewRound {
         behaviour: seen.behaviour.clone(),
         files: seen.files.clone(),
         malformed: None,
+        scope: None,
         findings: Vec::new(),
         resolved: Vec::new(),
         unresolved: Vec::new(),

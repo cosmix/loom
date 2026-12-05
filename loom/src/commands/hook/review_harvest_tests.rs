@@ -33,6 +33,9 @@ const PADDING_BYTES: usize = 5 * 1024 * 1024;
 #[path = "review_harvest_dedupe_tests.rs"]
 mod dedupe;
 
+#[path = "review_harvest_scope_tests.rs"]
+mod scope_tests;
+
 struct Fixture {
     _temp: TempDir,
     work_dir: PathBuf,

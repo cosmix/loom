@@ -251,6 +251,7 @@ fn write_review(work_dir: &Path) {
         behaviour: Default::default(),
         files: BTreeMap::new(),
         malformed: None,
+        scope: None,
         findings: vec![RecordedFinding {
             id: "F-1-1".to_string(),
             finding,

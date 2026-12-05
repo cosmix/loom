@@ -31,7 +31,7 @@ fn resolve() -> Result<(String, String)> {
 fn resolve_for(work_dir: Option<&Path>, stage: Option<&str>) -> Result<(String, String)> {
     let followup = work_dir.zip(stage).is_some_and(|(dir, stage)| {
         store::load_rounds(dir, stage)
-            .map(|rounds| rounds.iter().any(|round| round.is_well_formed()))
+            .map(|rounds| rounds.iter().any(|round| round.counts_for_gate()))
             .unwrap_or(false)
     });
     if followup {
@@ -68,6 +68,7 @@ mod tests {
             behaviour: Default::default(),
             files: Default::default(),
             malformed: malformed.map(str::to_string),
+            scope: None,
             findings: vec![],
             resolved: vec![],
             unresolved: vec![],
@@ -86,7 +87,12 @@ mod tests {
         assert_eq!(resolve_for(Some(work), Some("s1")).unwrap().0, "opus");
         record(work, 1, Some("missing block"));
         assert_eq!(resolve_for(Some(work), Some("s1")).unwrap().0, "opus");
-        record(work, 2, None);
+        // A scoped round leaves the rest of the change without a first review.
+        let mut scoped = store::load_rounds(work, "s1").unwrap().remove(0);
+        (scoped.round, scoped.malformed, scoped.scope) = (2, None, Some(vec!["a.rs".into()]));
+        store::write_round(work, "s1", &scoped).unwrap();
+        assert_eq!(resolve_for(Some(work), Some("s1")).unwrap().0, "opus");
+        record(work, 3, None);
         assert_eq!(resolve_for(Some(work), Some("s1")).unwrap().0, "sonnet");
         std::fs::write(
             work.join("config.toml"),

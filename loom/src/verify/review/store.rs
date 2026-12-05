@@ -29,6 +29,10 @@ pub(in crate::verify) const RULINGS_FILE: &str = "rulings.json";
 pub(in crate::verify) const CARRIED_FILE: &str = "carried.json";
 const MAX_RECORD_BYTES: usize = 4 * 1024 * 1024;
 
+#[path = "store_scope.rs"]
+mod scope;
+pub use scope::has_unscoped_round;
+
 /// `round-<n>.json`: one harvested review.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,6 +49,10 @@ pub struct ReviewRound {
     pub behaviour: BTreeMap<String, String>,
     /// Path to sha256 hex, or `deleted`, as the fingerprint hashed them.
     pub files: BTreeMap<String, String>,
+    /// The worktree-relative files this round reviewed, sorted and unique; `None` when it reviewed the whole
+    /// change. A scoped round never satisfies the review gate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<Vec<String>>,
     /// Why the reviewer's `loom-review` block could not be read; such a round
     /// records no findings.
     pub malformed: Option<String>,

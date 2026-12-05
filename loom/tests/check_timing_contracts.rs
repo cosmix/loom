@@ -45,6 +45,7 @@ fn record_round(work_dir: &Path) {
         behaviour: Default::default(),
         files: Default::default(),
         malformed: None,
+        scope: None,
         findings: Vec::new(),
         resolved: Vec::new(),
         unresolved: Vec::new(),
