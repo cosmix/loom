@@ -145,3 +145,9 @@ pinned by `settings-model.test.ts`; the Codex pair is `plan.summary_codex`). The
 ## Planner Execution Worker Allocation
 
 For planner plans 06–11 and their linked briefs, substantial Codex execution units use `gpt-6.2-sol` with `--effort high`; routine types, fixtures, documentation and mechanical wiring may use `gpt-6.1-terra` at high effort. The planner UI redesign plan and its briefs use `gpt-6.2-sol` with `--effort high` for implementation and fix workers in its eight standard stages and integration verification. The integration-verification stage is explicitly pinned to opus; code reviewers use opus. Knowledge distillation remains single-agent. This user-selected allocation applies to execution subagents, not verification judgment. Visual stages run on Claude only (haiku, sonnet, opus; implementers load `frontend-design:frontend-design`); Codex takes only non-visual units such as Rust payloads and configuration keys, in file-sized units through `loom-codex-forwarder`. Contract tests always come from loom's Claude contract session.
+
+## Exploration Is Delegated to Haiku or Sonnet
+
+A main session on opus or fable does not sweep the codebase itself. High-volume reading (searching many files, tracing a flow across modules, grounding a plan's claims) goes to a subagent on haiku (locating) or sonnet (reading behaviour) at effort high, with a concrete question and a bounded report; the expensive tier reads the conclusions and their file:line evidence. A session first takes context from the knowledge index, `loom knowledge context --query` and `loom map`; the knowledge directory sits under the project's docs root, `doc` by default.
+
+**Why:** token-heavy I/O costs the most on the top tiers and needs none of their judgment; the cheaper tiers are also faster at it.
