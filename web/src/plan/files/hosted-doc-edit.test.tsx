@@ -154,7 +154,10 @@ it("test_sync_feature_document_from_files_without_claude_or_planner_level", asyn
   // The reader takes over the editor's live channel when Done is clicked.
   expect(await screen.findByText("Edited without Claude.", { selector: "p" })).toBeTruthy();
   expect(store.get(roleFeatureAtom)).toBe("demo");
+  const closeChannel = { type: "live", command: "close", channel: 1 };
+  expect(socket.send).not.toHaveBeenCalledWith(closeChannel);
   await act(() => router.navigate("/"));
   expect(store.get(roleFeatureAtom)).toBeNull();
+  await waitFor(() => expect(socket.send).toHaveBeenCalledWith(closeChannel));
   expect(save).not.toHaveBeenCalled();
 });

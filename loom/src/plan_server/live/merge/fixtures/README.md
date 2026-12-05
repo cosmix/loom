@@ -3,11 +3,10 @@
 Regenerate both binary fixtures from the repository root.
 
 ```sh
-bun web/scripts/yjs-interop-fixtures.mjs
+bun web/scripts/yjs-interop-fixtures.mjs --out loom/src/plan_server/live/merge/fixtures
 ```
 
-The script also runs under Node and accepts `--out <dir>` to write the files
-elsewhere. Each file contains a full Yjs v1 update for the shared text named
+The script also runs under Node; `--out <dir>` is required. Each file contains a full Yjs v1 update for the shared text named
 `text`. Fixed client IDs make regeneration byte-identical.
 
 | Fixture | Yjs edits | Expected text in yrs |

@@ -37,6 +37,7 @@ const ALICE_TEXT = "Alice added notes on the morning.";
 const BO_TEXT = "Bo recorded the first entry.";
 const REPO_TEXT = "REPOSITORY REWRITE";
 const MID_EDIT = "Alice kept typing";
+const ABSENCE_MS = 1500;
 const ATTRIBUTION_NOTICE = "Claude changed this passage while you were editing";
 
 function checkpoint(viewer) {
@@ -98,6 +99,18 @@ async function exchangeEdits(h, { alice, bo, viewer, shot }) {
   return saved;
 }
 
+// A count taken at once cannot fail: the notice follows the merge by a moment. Wait for it
+// to appear, bounded, and fail if it does.
+async function assertNoNotice(page, text, message) {
+  const notice = liveNotice(page, text);
+  const appeared = await notice.waitFor({ state: "attached", timeout: ABSENCE_MS }).then(
+    () => true,
+    () => false,
+  );
+  assert.equal(appeared, false, message);
+  assert.equal(await notice.count(), 0, message);
+}
+
 async function mergeRepositoryEdit(h, { alice, bo, shot }, saved) {
   await selectLineEnd(alice, OPENING);
   await editor(alice).press("ArrowLeft");
@@ -116,9 +129,9 @@ async function mergeRepositoryEdit(h, { alice, bo, shot }, saved) {
     "The rewrite lost earlier edits",
   );
   for (const page of [alice, bo]) {
-    assert.equal(
-      await liveNotice(page, ATTRIBUTION_NOTICE).count(),
-      0,
+    await assertNoNotice(
+      page,
+      ATTRIBUTION_NOTICE,
       "Unexpected attribution notice after the repository rewrite",
     );
   }

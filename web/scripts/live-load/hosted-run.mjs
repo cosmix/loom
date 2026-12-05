@@ -17,6 +17,7 @@ import {
   childInvocation,
   consumeChildMarker,
   createTmuxDir,
+  failReport,
   SIGNAL_STATUS,
   watchSignals,
   withLaunchSignals,
@@ -134,7 +135,10 @@ async function launch(binaryPath, outPath, signals) {
   try {
     status = await launchChild(binaryPath, outDir, signals);
   } catch (cause) {
-    if (existsSync(reportPath)) throw cause;
+    if (existsSync(reportPath)) {
+      failReport(reportPath, cause);
+      throw cause;
+    }
     error = String(cause);
   }
   if (existsSync(reportPath)) return status;

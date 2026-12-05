@@ -9,6 +9,7 @@ import {
   until,
   visit,
 } from "../plan-journeys-kit.mjs";
+import { writeStatus } from "./live-kit.mjs";
 
 export const options = { identity: "headers", claude: "fake", config: { superowners: "ada" } };
 
@@ -169,13 +170,14 @@ async function editAsBo(h, page, shot) {
   const editor = page.locator(".cm-content[contenteditable=true]");
   await editor.press("Control+End");
   await page.keyboard.insertText(`\n${sentence}\n`);
+  // Hosted editing has no Save button: the status line reports when the file holds the edit.
+  await writeStatus(page, "Saved").waitFor();
+  assert.ok(
+    readFileSync(file, "utf8").includes(sentence),
+    "Bo's edit reached the fixture file once the status read Saved",
+  );
   await button(page, "Done").click();
   await editor.waitFor({ state: "detached" });
-  await until(
-    "Bo's edit to reach the fixture file",
-    () => readFileSync(file, "utf8").includes(sentence),
-    5_000,
-  );
   await mainText(page, sentence).waitFor();
   await shot(page, "bo-edited-alpha");
   await visit(page, h.origin, ALPHA);

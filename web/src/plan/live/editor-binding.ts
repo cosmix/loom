@@ -49,12 +49,12 @@ const passageTheme = EditorView.baseTheme({
     textUnderlineOffset: "0.2em",
   },
   ".cm-live-flash": {
-    backgroundColor: "color-mix(in oklch, var(--series-6) 28%, transparent)",
+    backgroundColor: "color-mix(in oklch, var(--live-colour-0) 28%, transparent)",
     animation: "cm-live-flash-fade 3s ease-out",
   },
   "@keyframes cm-live-flash-fade": {
-    from: { backgroundColor: "color-mix(in oklch, var(--series-6) 55%, transparent)" },
-    to: { backgroundColor: "color-mix(in oklch, var(--series-6) 28%, transparent)" },
+    from: { backgroundColor: "color-mix(in oklch, var(--live-colour-0) 55%, transparent)" },
+    to: { backgroundColor: "color-mix(in oklch, var(--live-colour-0) 28%, transparent)" },
   },
   "@media (prefers-reduced-motion: reduce)": {
     ".cm-live-flash": { animation: "none" },

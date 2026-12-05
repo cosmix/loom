@@ -134,6 +134,17 @@ it("compares changed-while-open against the saved text that was on screen", asyn
   ).toBe("current");
 });
 
+it("reads the newest saved version once per window however fast the text changes", async () => {
+  const { urls, change } = mount(true, { ...DOC, text: BEFORE }, `/files/${PATH}`);
+  await screen.findByText(BEFORE);
+  const reads = () => urls().filter(({ pathname }) => pathname === "/api/history/compare");
+  await waitFor(() => expect(reads()).toHaveLength(1));
+  change();
+  await screen.findByRole("link", { name: "changed just now" });
+  await act(async () => new Promise((done) => setTimeout(done, 1_000)));
+  expect(reads()).toHaveLength(1);
+});
+
 it("compares the two texts seen while open when the earlier text has no saved version", async () => {
   const { urls, change } = mount(
     true,

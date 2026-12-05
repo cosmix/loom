@@ -1,5 +1,13 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { childInvocation, consumeChildMarker, createTmuxDir } from "./hosted-launch.mjs";
+import {
+  childInvocation,
+  consumeChildMarker,
+  createTmuxDir,
+  failReport,
+} from "./hosted-launch.mjs";
 
 it("test_tmux_uses_short_path_then_falls_back_to_tmpdir", () => {
   const makeDir = vi.fn((prefix) => prefix + "unique");
@@ -30,4 +38,19 @@ it("test_marked_child_fails_without_bun_or_matching_arguments", () => {
   expect(() => consumeChildMarker(first.args, second.env, true)).toThrow(
     /Invalid hosted child marker/,
   );
+});
+
+it("test_cleanup_failure_rewrites_a_passing_report_as_failed", () => {
+  const dir = mkdtempSync(join(tmpdir(), "report-"));
+  try {
+    const path = join(dir, "report.json");
+    writeFileSync(path, JSON.stringify({ pass: true, measurements: {}, details: {}, errors: [] }));
+    failReport(path, new Error("tmux kill-server timed out"));
+    const report = JSON.parse(readFileSync(path, "utf8"));
+    expect(report.pass).toBe(false);
+    expect(report.errors).toEqual(["Hosted cleanup failed: Error: tmux kill-server timed out"]);
+    expect(report.details).toEqual({});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

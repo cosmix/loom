@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 
@@ -66,4 +66,16 @@ export function consumeChildMarker(argv, env, bun) {
   }
   if (!bun) throw new Error("Hosted child requires Bun, but bun on PATH did not start Bun");
   return true;
+}
+
+/** A parent cleanup failure after the child wrote a passing report must not leave it passing. */
+export function failReport(reportPath, cause) {
+  try {
+    const report = JSON.parse(readFileSync(reportPath, "utf8"));
+    report.pass = false;
+    report.errors = [...(report.errors ?? []), `Hosted cleanup failed: ${cause}`];
+    writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+  } catch {
+    // An unreadable report already fails any reader that parses it.
+  }
 }
