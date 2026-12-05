@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "jotai";
 import { MemoryRouter } from "react-router";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import fixture from "@/plan/api/fixtures/chat-snapshot.json";
 import { chatMessageSchema, chatSnapshotSchema } from "@/plan/api/schema-chat";
@@ -15,6 +15,11 @@ import { ChatPanel, ChatRegistrations } from "./panel";
 import { installPanelLifecycle, storeFor } from "./panel-test-kit";
 import { roomListsAtom, roomSnapshotAtom } from "./room-model";
 import { path, respond, turn } from "./turn-footer-kit";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./room-content");
+});
 
 const dana = { id: "dana", display_name: "Dana" };
 const at = "2026-12-03T09:00:00Z";
@@ -135,7 +140,9 @@ it("asks before ending a room and names the person who ended it", () => {
   fireEvent.click(end);
   expect(fake.sent).not.toContainEqual(expect.objectContaining({ command: "end" }));
   fireEvent.click(end);
-  expect(confirm).toHaveBeenLastCalledWith("End this chat for everyone?");
+  expect(confirm).toHaveBeenLastCalledWith(
+    "End this chat? Claude will write its open questions into the documents before it stops.",
+  );
   expect(fake.sent).toContainEqual(expect.objectContaining({ command: "end", chat: row.id }));
   fake.receive(
     chatMessageSchema.parse({
@@ -157,7 +164,7 @@ it("keeps room controls out of the solo panel", () => {
   expect(fake.sent).toEqual([]);
 });
 
-it("shows recorded messages by author and omits withdrawn and returned messages", () => {
+it("shows recorded messages by author and omits withdrawn and returned messages", async () => {
   const message = {
     id: "m",
     chat: row.id,
@@ -187,7 +194,7 @@ it("shows recorded messages by author and omits withdrawn and returned messages"
       { ...message, seq: 4, id: "returned", text: "Returned text", state: "returned" },
     ],
   });
-  const log = within(screen.getByRole("log", { name: "Chat transcript" }));
+  const log = within(await screen.findByRole("log", { name: "Chat transcript" }));
   const [people, claude] = log.getAllByRole("article");
   expect(within(people).getByText("Dana")).toBeTruthy();
   expect(within(people).getByText(message.note)).toBeTruthy();
@@ -196,7 +203,7 @@ it("shows recorded messages by author and omits withdrawn and returned messages"
   expect(log.queryByText("Returned text")).toBeNull();
 });
 
-it("keeps an earlier session's Diff key when the current session reuses its turn id", () => {
+it("keeps an earlier session's Diff key when the current session reuses its turn id", async () => {
   vi.stubGlobal("fetch", vi.fn(respond));
   const recorded = turn({ id: "t2" });
   const view = {
@@ -237,14 +244,14 @@ it("keeps an earlier session's Diff key when the current session reuses its turn
   expect(store.get(snapshotAtom).turns).toHaveLength(2);
   expect(store.get(snapshotAtom).turns[0]).toBe(recorded);
   expect(store.get(snapshotAtom).turns[1].items.at(-1)?.id).toBe("new");
-  fireEvent.click(screen.getByText("Changed 1 file"));
+  fireEvent.click(await screen.findByText("Changed 1 file"));
   const href = screen.getByRole("link", { name: "Diff" }).getAttribute("href")!;
   const url = new URL(href, "http://localhost");
   expect(url.pathname).toBe("/files/" + path.replace(/^doc\//, ""));
   expect(url.searchParams.get("turn")).toBe(view.turn_key);
 });
 
-it("renders an unprompted turn without attributing a question", () => {
+it("renders an unprompted turn without attributing a question", async () => {
   seat("editor", true, {
     ...room,
     turns: [
@@ -259,6 +266,6 @@ it("renders an unprompted turn without attributing a question", () => {
       },
     ],
   });
-  const reply = within(screen.getByRole("region", { name: "Claude turn" }));
+  const reply = within(await screen.findByRole("region", { name: "Claude turn" }));
   expect(reply.queryByText("Dana asked")).toBeNull();
 });

@@ -1,6 +1,14 @@
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { Dialog } from "radix-ui";
-import { useEffect, useId, useRef, type JSX, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  lazy,
+  useEffect,
+  useId,
+  useRef,
+  type JSX,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import { Link } from "react-router";
 
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -8,6 +16,7 @@ import { useReviewLive } from "@/plan/review/live";
 import { registerSendToAuthor } from "@/plan/review/send-to-author";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
 import { canAuthorAtom } from "@/plan/state/atoms";
+import { OptionalChunk } from "@/plan/ui/optional-chunk";
 import { AnnouncerRegions, ChatAnnouncer } from "./announcer";
 import { useAttention } from "./attention";
 import { BriefDialogHost } from "./brief-dialog";
@@ -23,12 +32,9 @@ import { PanelHead } from "./panel-head";
 import { panelWidthAtom } from "./prefs";
 import { PressureFeed } from "./pressure/pressure-feed";
 import { usePressureRun } from "./pressure/use-pressure";
-import { RoomComposer } from "./room-composer";
-import { RoomControls } from "./room-controls";
-import { roomSnapshotAtom, selectRoomAtom } from "./room-model";
+import { selectRoomAtom } from "./room-model";
 import { chooseRoomOffer, RoomOfferHost, RoomOfferStatus } from "./room-offer";
 import { roomFeatureAtom, useRoomPanel } from "./room-panel-state";
-import { RoomTranscript } from "./room-transcript";
 import { ScreenSync } from "./screen-sync";
 import { canStartChatHereAtom, elsewhereSessionAtom, sessionHereAtom } from "./session-home";
 import { CHAT_PANEL_ID, chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
@@ -40,6 +46,10 @@ import { Transcript } from "./transcript";
 import { Untrusted } from "./visible-controls";
 import "./chat.css";
 import "./chat-surface.css";
+
+// The room's transcript and composer are a separate chunk: solo never mounts them, and they kept
+// plan.js over vite's 500 kB chunk warning. Revisit if the room panel must paint before it loads.
+const RoomContent = lazy(() => import("./room-content"));
 
 /** The chat socket and attention watcher for routes that mount no ChatPanel, which owns them there. */
 function ChatConnection(): null {
@@ -257,11 +267,7 @@ function SessionBody({ sheet }: { sheet: boolean }) {
 }
 
 function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean }) {
-  const canStart = useAtomValue(canStartChatHereAtom);
-  const room = useAtomValue(roomSnapshotAtom);
-  const selected = useAtomValue(selectRoomAtom);
   const dim = useConnectionDim();
-  const open = room?.chat.feature === feature ? room : null;
   return (
     <>
       <div className="chat-panel-top">
@@ -271,14 +277,9 @@ function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean })
         <ConnectionBanner />
       </div>
       {dim && <p className="chat-last-update">{dim}</p>}
-      {open && <RoomTranscript key={`transcript:${open.chat.id}`} room={open} />}
-      {!open && selected && <p role="status">Opening chat…</p>}
-      {(open || (selected === null && canStart)) && (
-        <div className="chat-composer font-sans" key={`composer:${open?.chat.id ?? feature}`}>
-          {open && <RoomControls room={open} />}
-          <RoomComposer chat={open?.chat ?? null} feature={feature} />
-        </div>
-      )}
+      <OptionalChunk>
+        <RoomContent feature={feature} />
+      </OptionalChunk>
     </>
   );
 }

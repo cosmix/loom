@@ -62,7 +62,9 @@ export default defineConfig(({ mode }) => ({
         entryFileNames: "assets/[name].js",
         chunkFileNames: "assets/[name].js",
         assetFileNames: "assets/[name][extname]",
-        // Vendor groups keep every chunk under the 500 kB size warning. Only the lazy editor chunk
+        // Vendor groups and the lazy hosted, editor and dialog chunks keep both entries under the
+        // 500 kB size warning; only mermaid's lazy elk and shared chunks exceed it, and a vendor
+        // group cannot split a single module. Only the lazy editor chunk
         // imports `cm-view` and `cm-lang`, so no entry's initial closure reaches them
         // (the entry rules are checked against .vite/modules.json). A group loads whole for
         // any importer: gather only packages that every importer of the group needs.

@@ -2,11 +2,9 @@
 
 use std::fmt;
 
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 
 use crate::plan_server::collab::comments::records;
-use crate::plan_server::hosted::identity::PersonId;
-use crate::plan_server::hosted::membership::{level_store::stored_level, levels::PlannerLevel};
 use crate::plan_server::wire::chat::ThreadRef;
 use crate::plan_session::attachments::{Attachment, AttachmentError, MAX_QUOTE_BYTES, QUOTE_CHARS};
 
@@ -41,8 +39,9 @@ impl fmt::Display for PostRefusal {
             }
             Self::ThreadTooLong { chars } => write!(
                 f,
-                "The comment thread is too long to add to chat: {chars} characters with the \
-                 passage (maximum {QUOTE_CHARS}). Remove the thread or attach a shorter passage."
+                "The comment threads are too long to add to chat: the passage with its threads \
+                 is {chars} characters (maximum {QUOTE_CHARS}). Remove a thread or attach a \
+                 shorter passage."
             ),
         }
     }
@@ -50,42 +49,7 @@ impl fmt::Display for PostRefusal {
 
 impl std::error::Error for PostRefusal {}
 
-pub(super) fn append(
-    conn: &Connection,
-    feature: &str,
-    person: &PersonId,
-    attachments: &mut [Attachment],
-    refs: &[ThreadRef],
-) -> Result<(), PostRefusal> {
-    if refs.is_empty() {
-        return Ok(());
-    }
-    if !may_add(conn, feature, person).map_err(|_| PostRefusal::RecordsUnavailable)? {
-        return Err(PostRefusal::RoleTooLow);
-    }
-    append_authorized(conn, feature, attachments, refs)
-}
-
-fn may_add(conn: &Connection, feature: &str, person: &PersonId) -> rusqlite::Result<bool> {
-    if stored_level(conn, person)? == Some(PlannerLevel::Superowner) {
-        return Ok(true);
-    }
-    conn.query_row(
-        "SELECT EXISTS(
-           SELECT 1 FROM role_grants
-           WHERE feature = ?1 AND person_id = ?2 AND role IN ('editor', 'owner')
-           UNION ALL
-           SELECT 1 FROM group_grants
-           WHERE feature = ?1 AND role IN ('editor', 'owner') AND group_name IN
-             (SELECT value FROM json_each(COALESCE(
-               (SELECT groups_json FROM people WHERE id = ?2), '[]')))
-         )",
-        params![feature, person.0],
-        |row| row.get(0),
-    )
-}
-
-/// The caller has already checked the poster's role.
+/// The caller has already checked the poster's role for the session's feature.
 pub(super) fn append_authorized(
     conn: &Connection,
     feature: &str,
@@ -103,29 +67,8 @@ pub(super) fn append_authorized(
             .filter(|thread| thread.feature == feature)
             .ok_or(PostRefusal::ThreadUnavailable)?;
         let suffix = &mut suffixes[reference.attachment];
-        let mut separator = "\n\n";
-        for comment in records::comments_of(conn, &thread.id)
-            .map_err(|_| PostRefusal::RecordsUnavailable)?
-            .into_iter()
-            .filter(|comment| !comment.deleted)
-        {
-            let lines = comment_lines(conn, &comment)?;
-            let bytes = attachment.quote.len() + suffix.len() + separator.len() + lines.len();
-            if bytes > MAX_QUOTE_BYTES {
-                return Err(PostRefusal::QuoteTooLarge { bytes });
-            }
-            // Counted as format's quote_lines counts: characters, newlines included.
-            let chars = [attachment.quote.as_str(), suffix, separator, &lines]
-                .iter()
-                .map(|part| part.chars().count())
-                .sum();
-            if chars > QUOTE_CHARS {
-                return Err(PostRefusal::ThreadTooLong { chars });
-            }
-            suffix.push_str(separator);
-            suffix.push_str(&lines);
-            separator = "\n";
-        }
+        suffix.push_str(&thread_text(conn, &thread.id)?);
+        check_size(&attachment.quote, suffix)?;
     }
     for (attachment, suffix) in attachments.iter_mut().zip(suffixes) {
         attachment.quote.push_str(&suffix);
@@ -133,6 +76,36 @@ pub(super) fn append_authorized(
     Ok(())
 }
 
+/// The thread's live comments, one per line, after a blank line.
+fn thread_text(conn: &Connection, thread: &str) -> Result<String, PostRefusal> {
+    let mut text = String::new();
+    for comment in records::comments_of(conn, thread)
+        .map_err(|_| PostRefusal::RecordsUnavailable)?
+        .into_iter()
+        .filter(|comment| !comment.deleted)
+    {
+        text.push_str(if text.is_empty() { "\n\n" } else { "\n" });
+        text.push_str(&comment_lines(conn, &comment)?);
+    }
+    Ok(text)
+}
+
+/// Sizes of the whole quote with every thread added so far, so a refusal reports them all.
+fn check_size(quote: &str, suffix: &str) -> Result<(), PostRefusal> {
+    let bytes = quote.len() + suffix.len();
+    if bytes > MAX_QUOTE_BYTES {
+        return Err(PostRefusal::QuoteTooLarge { bytes });
+    }
+    // Counted as format's quote_lines counts: characters, newlines included.
+    let chars = quote.chars().count() + suffix.chars().count();
+    if chars > QUOTE_CHARS {
+        return Err(PostRefusal::ThreadTooLong { chars });
+    }
+    Ok(())
+}
+
+/// The author's name is JSON-quoted: a display name holding ": " cannot pass for a second
+/// author. Continuation lines of the body are indented, so they cannot either.
 fn comment_lines(conn: &Connection, comment: &records::CommentRow) -> Result<String, PostRefusal> {
     let name: String = conn
         .query_row(
@@ -142,6 +115,7 @@ fn comment_lines(conn: &Connection, comment: &records::CommentRow) -> Result<Str
         )
         .map_err(|_| PostRefusal::RecordsUnavailable)?;
     let name = name.replace("\r\n", " ").replace(LINE_BREAKS, " ");
+    let name = serde_json::Value::String(name).to_string();
     let body = comment
         .body
         .replace("\r\n", "\n")

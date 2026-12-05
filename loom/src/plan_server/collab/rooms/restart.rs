@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use rusqlite::{params, Transaction};
 
 use super::super::sql::select_rows;
-use super::records::{self, ChatState, MessageState, PromptAnswer, TurnOutcome};
+use super::records::{self, ChatState, MessageState, PromptAnswer, PromptRow, TurnOutcome};
 use crate::plan_session::bridge::EndCause;
 
 // An open room can lose its session before its first turn. Keep the cause of
@@ -20,22 +20,24 @@ pub struct Recovered {
 
 /// Reset all rooms in the caller's startup transaction.
 pub fn recover(tx: &Transaction<'_>, now: &str) -> Result<Recovered> {
-    make_dormant(tx, None, now)
+    let (recovered, _) = make_dormant(tx, None, now)?;
+    Ok(recovered)
 }
 
-/// Apply a bridge session's end to its room.
+/// Apply a bridge session's end to its room. A drain returns the prompts it withdrew, for
+/// the caller to close once the write has committed.
 pub fn on_session_end(
     tx: &Transaction<'_>,
     chat: &str,
     cause: Option<EndCause>,
     stopping: bool,
     now: &str,
-) -> Result<()> {
+) -> Result<Vec<PromptRow>> {
     let Some(room) = records::chat(tx, chat)? else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     if room.state == ChatState::Ended {
-        return Ok(());
+        return Ok(Vec::new());
     }
 
     let reason = match cause {
@@ -53,13 +55,17 @@ pub fn on_session_end(
             _ => None,
         };
         records::end_chat(tx, chat, ended_by, now, reason)?;
-    } else {
-        make_dormant(tx, Some(chat), now)?;
+        return Ok(Vec::new());
     }
-    Ok(())
+    let (_, withdrawn) = make_dormant(tx, Some(chat), now)?;
+    Ok(withdrawn)
 }
 
-fn make_dormant(tx: &Transaction<'_>, chat: Option<&str>, now: &str) -> Result<Recovered> {
+fn make_dormant(
+    tx: &Transaction<'_>,
+    chat: Option<&str>,
+    now: &str,
+) -> Result<(Recovered, Vec<PromptRow>)> {
     // Match the prompts while their turns still have the Running outcome.
     let withdrawn = select_rows(
         tx,
@@ -67,14 +73,14 @@ fn make_dormant(tx: &Transaction<'_>, chat: Option<&str>, now: &str) -> Result<R
          WHERE answer IS NULL AND (?3 IS NULL OR chat = ?3)
            AND turn IN (SELECT id FROM chat_turns WHERE outcome = ?4
                         AND (?3 IS NULL OR chat = ?3))
-         RETURNING id",
+         RETURNING *",
         params![
             PromptAnswer::Withdrawn.as_str(),
             now,
             chat,
             TurnOutcome::Running.as_str()
         ],
-        |row| row.get(0),
+        PromptRow::read,
     )
     .context("withdraw prompts on restart")?;
     let interrupted = select_rows(
@@ -92,11 +98,12 @@ fn make_dormant(tx: &Transaction<'_>, chat: Option<&str>, now: &str) -> Result<R
     .context("interrupt room turns on restart")?;
     let requeued = requeue_waiting(tx, chat)?;
     clear_sessions(tx, chat)?;
-    Ok(Recovered {
+    let recovered = Recovered {
         interrupted,
-        withdrawn,
+        withdrawn: withdrawn.iter().map(|prompt| prompt.id.clone()).collect(),
         requeued,
-    })
+    };
+    Ok((recovered, withdrawn))
 }
 
 fn clear_sessions(tx: &Transaction<'_>, chat: Option<&str>) -> Result<()> {

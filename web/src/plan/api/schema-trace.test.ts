@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "@/plan/api/fixtures/trace.json";
 import settleCommit from "@/plan/api/fixtures/trace-settle-commit.json";
 import settleSaved from "@/plan/api/fixtures/trace-settle-saved.json";
-import { planMessageSchema, socketMessageSchema } from "./schema";
+import { planMessageSchema, socketMessageSchema } from "@/plan/api/schema";
 import {
   findingStatusSchema,
   settleResultSchema,

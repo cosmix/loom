@@ -45,9 +45,7 @@ fn list_frame(ctx: &PlanContext, feature: &str) -> Result<RoomFrame> {
 pub(super) fn install(ctx: &PlanContext) {
     CollabEvents::of(ctx).subscribe(Box::new(|ctx, event| {
         if matches!(event.kind, CollabKind::RoomChanged { .. }) {
-            if let Err(error) = refresh_list(ctx, &event.feature) {
-                tracing::warn!(%error, "could not publish updated room list");
-            }
+            super::worker::refresh_list_later(ctx, &event.feature);
         }
     }));
 }

@@ -113,6 +113,7 @@ pub fn turns(conn: &Connection, chat: &str) -> Result<Vec<TurnRow>> {
     .context("list chat turns")
 }
 
+#[cfg(test)]
 pub fn running_turns(conn: &Connection) -> Result<Vec<TurnRow>> {
     select_rows(
         conn,

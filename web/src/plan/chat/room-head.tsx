@@ -33,12 +33,15 @@ export function RoomHead({ chat }: { chat: ChatRow }) {
   );
 }
 
+const END_CONFIRM =
+  "End this chat? Claude will write its open questions into the documents before it stops.";
+
 export function EndRoomButton({ chat }: { chat: ChatRow }) {
   const store = useStore();
   const canEnd = canEditRole(useAtomValue(roleForFeatureAtom)(chat.feature));
   if (!canEnd || chat.state === "ended" || chat.state === "wrapping_up") return null;
   const end = async () => {
-    if (!window.confirm("End this chat for everyone?")) return;
+    if (!window.confirm(END_CONFIRM)) return;
     try {
       await sendChatCommand(store, { command: "end", chat: chat.id });
     } catch (error) {

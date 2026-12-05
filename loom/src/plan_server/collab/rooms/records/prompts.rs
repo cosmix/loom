@@ -43,7 +43,7 @@ pub struct PromptRow {
 }
 
 impl PromptRow {
-    fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+    pub(in crate::plan_server::collab::rooms) fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get("id")?,
             chat: row.get("chat")?,

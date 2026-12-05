@@ -1,5 +1,5 @@
 //! Bridge listeners enqueue observations. A request completes after its entire worker step.
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -25,6 +25,8 @@ use anyhow::{ensure, Context, Result};
 /// Chat wiring supplies the normal authoring guidance, scope, session owner and write grant.
 pub(crate) type RoomStart = fn(&Arc<PlanContext>, &ChatRecord, String) -> Result<StartRequest>;
 pub(super) type Attribution = Arc<Mutex<HashMap<String, (String, Option<PersonId>)>>>;
+/// Features whose chat list changed since the worker last published them.
+pub(super) type PendingLists = Arc<Mutex<BTreeSet<String>>>;
 type Reply = mpsc::Sender<Result<()>>;
 
 enum Work {
@@ -33,9 +35,11 @@ enum Work {
     Command(ConnId, Arc<Person>, ChatCommand, Reply),
     Event(BridgeEvent),
     Delta(String, ChatDelta),
+    /// Wakes the worker for [`PendingLists`].
+    Lists,
 }
 
-pub(super) struct Client(mpsc::Sender<Work>, Attribution);
+pub(super) struct Client(mpsc::Sender<Work>, Attribution, PendingLists);
 
 /// Also usable by the hosted chat publisher on the bridge listener thread.
 pub(crate) fn room_for_session(ctx: &PlanContext, session: &str) -> Option<String> {
@@ -75,6 +79,23 @@ pub(crate) fn flush(ctx: &PlanContext) -> Result<()> {
     request(ctx, Work::Flush)
 }
 
+/// Event subscribers run on the emitting thread, which may hold no records work (D18):
+/// the list is read and pushed by the worker, once per feature for a burst of changes.
+/// The set is shared so a change emitted on the worker itself is published before the
+/// worker answers the request that caused it.
+pub(super) fn refresh_list_later(ctx: &PlanContext, feature: &str) {
+    if let Some(client) = ctx.services().chat_state().rooms.worker.get() {
+        let fresh = client
+            .2
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(feature.into());
+        if fresh {
+            let _ = client.0.send(Work::Lists);
+        }
+    }
+}
+
 pub(super) fn handoff(ctx: &PlanContext, chat: String) -> Result<()> {
     request(ctx, |reply| Work::Deliver(chat, reply))
 }
@@ -92,12 +113,14 @@ pub(crate) fn install(
     let store = Records::of(ctx).context("Room worker requires a hosted planner.")?;
     let (tx, rx) = mpsc::channel();
     let attribution = Attribution::default();
+    let lists = PendingLists::default();
     let worker = Worker {
         bridge: bridge.clone(),
         store,
         attribution: attribution.clone(),
         start,
         dirty: HashMap::new(),
+        lists: lists.clone(),
         sent_items: HashMap::new(),
         #[cfg(test)]
         before_send: None,
@@ -115,7 +138,7 @@ pub(crate) fn install(
             .chat_state()
             .rooms
             .worker
-            .set(Client(tx.clone(), attribution))
+            .set(Client(tx.clone(), attribution, lists))
             .is_ok(),
         "Room worker already installed."
     );
@@ -127,6 +150,7 @@ pub(crate) fn install(
         let _ = tx.send(Work::Delta(session.into(), delta.clone()));
     }));
     room::install_shutdown(ctx);
+    room::install_feature_hook(ctx);
     list::install(ctx);
     Ok(())
 }
@@ -137,6 +161,7 @@ pub(super) struct Worker {
     pub attribution: Attribution,
     pub start: RoomStart,
     dirty: HashMap<(String, String), Instant>,
+    pub(super) lists: PendingLists,
     pub(super) sent_items: HashMap<String, super::local_delivery::SentItem>,
     #[cfg(test)]
     pub(super) before_send: Option<Box<dyn Fn() + Send>>,
@@ -146,12 +171,21 @@ impl Worker {
     fn run(mut self, weak: Weak<PlanContext>, rx: mpsc::Receiver<Work>, stop: Arc<AtomicBool>) {
         let mut tick = Instant::now() + Duration::from_secs(1);
         while !stop.load(Ordering::Acquire) {
-            let work = rx.recv_timeout(tick.saturating_duration_since(Instant::now()));
+            // Pending lists go out as soon as the queue is momentarily empty.
+            let wait = if self.pending_lists().is_empty() {
+                tick.saturating_duration_since(Instant::now())
+            } else {
+                Duration::ZERO
+            };
+            let work = rx.recv_timeout(wait);
             let Some(ctx) = weak.upgrade() else { break };
             let result = match work {
                 Ok(work) => self.step(&ctx, work),
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => Ok(()),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    self.publish_lists(&ctx);
+                    Ok(())
+                }
             };
             if let Err(error) = result {
                 tracing::warn!(%error, "room update failed");
@@ -169,18 +203,38 @@ impl Worker {
     fn step(&mut self, ctx: &Arc<PlanContext>, work: Work) -> Result<()> {
         match work {
             Work::Flush(reply) => {
+                self.publish_lists(ctx);
                 let _ = reply.send(Ok(()));
             }
             Work::Deliver(chat, reply) => {
-                let _ = reply.send(self.deliver(ctx, &chat));
+                let result = self.deliver(ctx, &chat);
+                self.publish_lists(ctx);
+                let _ = reply.send(result);
             }
             Work::Command(conn, person, cmd, reply) => {
-                let _ = reply.send(self.control(ctx, conn, &person, cmd));
+                let result = self.control(ctx, conn, &person, cmd);
+                self.publish_lists(ctx);
+                let _ = reply.send(result);
             }
             Work::Event(event) => self.event(ctx, event)?,
             Work::Delta(id, delta) => self.delta(ctx, &id, delta)?,
+            Work::Lists => {}
         }
         Ok(())
+    }
+
+    fn pending_lists(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
+        self.lists.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A request's reply waits for the lists its own changes queued.
+    fn publish_lists(&self, ctx: &PlanContext) {
+        let features = std::mem::take(&mut *self.pending_lists());
+        for feature in features {
+            if let Err(error) = list::refresh_list(ctx, &feature) {
+                tracing::warn!(%error, "could not publish updated room list");
+            }
+        }
     }
 
     pub(super) fn attribute(&self, session: &str, chat: &str, asker: Option<PersonId>) {
@@ -247,8 +301,16 @@ impl Worker {
             .map(|(key, _)| key.clone())
             .collect();
         for (session, turn) in due {
-            self.write_items(&session, &turn)?;
-            self.dirty.remove(&(session, turn));
+            // One turn's failed write must not hold back the others or the prompt raise.
+            // The turn stays dirty, so the next tick retries it.
+            match self.write_items(&session, &turn) {
+                Ok(()) => {
+                    self.dirty.remove(&(session, turn));
+                }
+                Err(error) => {
+                    tracing::warn!(%error, %session, %turn, "could not record room turn items");
+                }
+            }
         }
         presence::raise(ctx, &self.store)
     }

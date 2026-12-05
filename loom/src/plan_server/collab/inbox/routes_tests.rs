@@ -255,7 +255,7 @@ fn test_mark_unread_reopens_only_current_persons_item() {
     role_item(&server, "bea");
     let inbox = get(&server, "ada", INBOX);
     assert_eq!(inbox["read_period_days"], 7);
-    assert_eq!(inbox["unread"], 1);
+    assert_eq!(inbox["summary"]["unread"], 1);
     let key = &inbox["items"][0]["key"];
     assert_eq!(inbox["items"][0]["feature_name"], "Alpha");
 
@@ -266,8 +266,8 @@ fn test_mark_unread_reopens_only_current_persons_item() {
         json!({"keys":[key, "mention:chat:made-up"], "read":true}),
         200,
     );
-    assert_eq!(get(&server, "ada", INBOX)["unread"], 0);
-    assert_eq!(get(&server, "bea", INBOX)["unread"], 1);
+    assert_eq!(get(&server, "ada", INBOX)["summary"]["unread"], 0);
+    assert_eq!(get(&server, "bea", INBOX)["summary"]["unread"], 1);
     let db = Records::of(&server.ctx).unwrap();
     assert_eq!(
         db.read(|conn| records::reads(conn, &PersonId("ada".into())))
@@ -282,9 +282,9 @@ fn test_mark_unread_reopens_only_current_persons_item() {
         json!({"keys":[key], "read":false}),
         200,
     );
-    assert_eq!(get(&server, "ada", INBOX)["unread"], 1);
+    assert_eq!(get(&server, "ada", INBOX)["summary"]["unread"], 1);
     post(&server, "ada", "/api/inbox/read-all", json!({}), 200);
-    assert_eq!(get(&server, "ada", INBOX)["unread"], 0);
+    assert_eq!(get(&server, "ada", INBOX)["summary"]["unread"], 0);
     server.stop().unwrap();
 }
 
@@ -297,16 +297,59 @@ fn test_list_hides_items_until_missing_feature_returns() {
     let server = server("# Alpha\n");
     role_item(&server, "ada");
     let before = get(&server, "ada", INBOX);
-    assert_eq!(before["unread"], 1);
+    assert_eq!(before["summary"]["unread"], 1);
     fs::remove_file(server.ctx.root().join(VISION)).unwrap();
     refresh(&server);
     let missing = get(&server, "ada", INBOX);
     assert_eq!(missing["items"], json!([]));
-    assert_eq!(missing["unread"], 0);
+    assert_eq!(missing["summary"]["unread"], 0);
     post(&server, "ada", "/api/inbox/read-all", json!({}), 200);
 
     fs::write(server.ctx.root().join(VISION), "# Alpha\n").unwrap();
     refresh(&server);
     assert_eq!(get(&server, "ada", INBOX), before);
+    server.stop().unwrap();
+}
+
+#[test]
+#[serial_test::serial]
+fn test_list_caps_items_to_the_newest_and_counts_the_whole_list() {
+    if skip("test_list_caps_items_to_the_newest_and_counts_the_whole_list") {
+        return;
+    }
+    let server = server("# Alpha\n");
+    Records::of(&server.ctx)
+        .unwrap()
+        .write(|tx| {
+            for n in 0..205 {
+                let id = format!("t{n}");
+                let at = format!("2026-12-05T10:{:02}:{:02}Z", n / 60, n % 60);
+                tx.execute(
+                    "INSERT INTO comment_threads (id, feature, doc_key, doc_path, kind, placement,
+                        state, created_by, created_at, last_activity_at)
+                     VALUES (?1, 'alpha', 'path:doc/product/alpha/index.md',
+                        'doc/product/alpha/index.md', 'passage', 'anchored', 'open', 'bea', ?2, ?2)",
+                    rusqlite::params![id, at],
+                )?;
+                tx.execute(
+                    "INSERT INTO comments (id, thread, feature, author, body, mentions_json,
+                        created_at) VALUES (?1, ?1, 'alpha', 'bea', ?1, '[\"ada\"]', ?2)",
+                    rusqlite::params![id, at],
+                )?;
+            }
+            Ok::<_, rusqlite::Error>(())
+        })
+        .unwrap();
+    let inbox = get(&server, "ada", INBOX);
+    let items = inbox["items"].as_array().unwrap();
+    assert_eq!(items.len(), 200);
+    assert_eq!(inbox["total"], 205);
+    assert_eq!(items[0]["excerpt"], "t204");
+    assert_eq!(items[199]["excerpt"], "t5");
+    assert_eq!(inbox["summary"]["unread"], 205);
+    assert_eq!(
+        inbox["summary"]["per_feature"],
+        json!([{"feature": "alpha", "unread": 205}])
+    );
     server.stop().unwrap();
 }

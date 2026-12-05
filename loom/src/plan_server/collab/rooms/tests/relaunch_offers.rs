@@ -103,3 +103,44 @@ fn test_relaunch_refuses_plan_with_unsettled_metaplan() {
     let wake = post(Some("room"), "wake", "new request", true);
     assert_eq!(ada.refused(&f.ctx, wake), "Settle the metaplan first");
 }
+
+/// A room whose first launch failed has no session. It leaves Starting for Idle, keeps the
+/// message queued, and a later addressed message may launch it again.
+#[test]
+#[serial_test::serial]
+fn test_failed_first_launch_leaves_the_room_idle() {
+    use crate::plan_server::{chat::guidance::GuidanceProvider, context::PlanContext};
+    use crate::plan_session::{bridge::LaunchGuidance, kind::SessionDir};
+
+    struct Unavailable;
+    impl GuidanceProvider for Unavailable {
+        fn authoring(
+            &self,
+            _: &PlanContext,
+            _: &SessionDir,
+            _: Option<&str>,
+            _: Option<&str>,
+            _: Option<&str>,
+        ) -> anyhow::Result<LaunchGuidance> {
+            anyhow::bail!("launch files unavailable")
+        }
+
+        fn closing_message(&self) -> String {
+            String::new()
+        }
+    }
+
+    let f = Fixture::install_config(project_with_alpha(), None, |_| {
+        std::sync::Arc::new(Unavailable)
+    });
+    let ada = editor(&f, "ada");
+    ada.send(&f.ctx, post(None, "first", "hello", true));
+    let reply = ada.frame(|frame| frame["frame"] == "result");
+    assert_eq!(reply["ok"], false, "{reply}");
+    let rooms = f.store.read(|db| chats_of(db, "alpha")).unwrap();
+    assert_eq!(rooms.len(), 1);
+    assert_eq!(rooms[0].state, ChatState::Idle);
+    assert_eq!(rooms[0].session, None);
+    let rows = f.store.read(|db| messages(db, &rooms[0].id)).unwrap();
+    assert_eq!(rows[0].state, MessageState::Queued);
+}

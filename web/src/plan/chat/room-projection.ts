@@ -40,10 +40,24 @@ function projectTurn(view: TurnView, prompts: PromptView[]): Turn {
   return items === turn.items ? turn : { ...turn, items };
 }
 
-export function projectRoom(snapshot: RoomSnapshot | null, live: ChatSnapshot): ChatSnapshot {
+/**
+ * The legacy chat view of a room for `viewer`. A pending prompt waits on its asker alone, so only
+ * the asker's projection carries the card and the `permission` state that raise the activity
+ * pill, the tab's attention mark and notifications; everyone else sees the room working.
+ */
+export function projectRoom(
+  snapshot: RoomSnapshot | null,
+  live: ChatSnapshot,
+  viewer: string | undefined,
+): ChatSnapshot {
   if (!snapshot) return live;
-  const { chat, queue, messages, prompts } = snapshot;
-  const state = sessionStates[chat.state];
+  const { chat, queue, messages } = snapshot;
+  const prompts = snapshot.prompts.filter(
+    ({ answer, asker }) => answer != null || asker.id === viewer,
+  );
+  const waitingOnViewer = prompts.some(({ answer }) => answer == null);
+  const state =
+    chat.state === "needs_answer" && !waitingOnViewer ? "working" : sessionStates[chat.state];
   const session = live.session;
   const active = state === "working" || state === "permission";
   const known = new Set(snapshot.turns.map((view) => view.turn));

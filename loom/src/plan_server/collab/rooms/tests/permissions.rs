@@ -42,6 +42,13 @@ fn check_viewer_and_commenter_refusals(f: &Fixture, pending_id: &str) {
                 ROLE
             );
         }
+        // The role for threads is checked once, from the session, before the post is stored.
+        let mut threads = post(Some("room"), "threads", "see this", false);
+        threads["threads"] = json!([{"attachment":0,"thread":"t"}]);
+        let refusal = tab.refused(&f.ctx, threads);
+        if who == "commenter" {
+            assert_eq!(refusal, "Only editors and owners can add threads to chat.");
+        }
     }
 }
 

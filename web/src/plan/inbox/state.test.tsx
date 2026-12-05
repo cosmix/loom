@@ -1,4 +1,4 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -16,15 +16,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("test_keep_pushed_summary_during_initial_fetch_and_refetch_on_resync", async () => {
-  let resolveInitial!: (response: Response) => void;
-  const initial = new Promise<Response>((resolve) => {
-    resolveInitial = resolve;
-  });
-  const fetch = vi
-    .fn()
-    .mockReturnValueOnce(initial)
-    .mockResolvedValueOnce(Response.json({ items: [], unread: 0, read_period_days: 30 }));
+it("test_take_the_pushed_summary_on_reconnect_without_fetching", () => {
+  const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const store = createStore();
   render(
@@ -34,15 +27,9 @@ it("test_keep_pushed_summary_during_initial_fetch_and_refetch_on_resync", async 
   );
   const summary = { unread: 1, waiting: [], per_feature: [{ feature: "demo", unread: 1 }] };
   act(() => store.set(applyInboxMessageAtom, { type: "inbox", event: "summary", ...summary }));
-  await act(async () => {
-    resolveInitial(Response.json({ items: [], unread: 0, read_period_days: 30 }));
-    await initial;
-  });
-  expect(store.get(inboxSummaryAtom)).toEqual(summary);
-
   act(() => store.set(connectionEpochAtom, 1));
-  await waitFor(() => expect(store.get(inboxSummaryAtom).unread).toBe(0));
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(store.get(inboxSummaryAtom)).toEqual(summary);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("test_record_change_revisions_per_feature", () => {

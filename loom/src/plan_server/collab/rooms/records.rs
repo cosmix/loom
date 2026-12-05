@@ -18,7 +18,9 @@ pub use messages::{
 };
 pub use prompts::{answer_prompt, insert_prompt, open_prompts, NewPrompt, PromptAnswer, PromptRow};
 pub use returned::{insert_returned, take_returned, ReturnedRow};
-pub use turns::{insert_turn, running_turns, turns, update_turn, NewTurn, TurnOutcome, TurnRow};
+#[cfg(test)]
+pub use turns::running_turns;
+pub use turns::{insert_turn, turns, update_turn, NewTurn, TurnOutcome, TurnRow};
 
 pub const SCHEMA: SchemaPart = SchemaPart {
     name: "rooms",
@@ -42,7 +44,13 @@ pub const SCHEMA: SchemaPart = SchemaPart {
             message TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (chat, message));
         CREATE INDEX chat_messages_chat_seq ON chat_messages (chat, seq);
         CREATE INDEX chat_turns_chat ON chat_turns (chat);
-        CREATE INDEX chat_prompts_asker_answer ON chat_prompts (asker, answer);",
+        CREATE INDEX chat_prompts_asker_answer ON chat_prompts (asker, answer);
+        CREATE TABLE chat_mentions (person TEXT NOT NULL, message TEXT NOT NULL,
+            feature TEXT NOT NULL, PRIMARY KEY (person, message)) WITHOUT ROWID;
+        CREATE TRIGGER chat_messages_mention_rows AFTER INSERT ON chat_messages BEGIN
+            INSERT OR IGNORE INTO chat_mentions (person, message, feature)
+            SELECT value, NEW.id, NEW.feature FROM json_each(NEW.mentions_json);
+        END;",
     feature_tables: &[
         FeatureTable {
             table: "chats",
@@ -62,6 +70,10 @@ pub const SCHEMA: SchemaPart = SchemaPart {
         },
         FeatureTable {
             table: "chat_returned",
+            column: "feature",
+        },
+        FeatureTable {
+            table: "chat_mentions",
             column: "feature",
         },
     ],

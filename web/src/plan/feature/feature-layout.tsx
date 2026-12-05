@@ -1,5 +1,5 @@
 import { useAtomValue, useSetAtom } from "jotai/react";
-import { useLayoutEffect } from "react";
+import { lazy, useLayoutEffect } from "react";
 import { Link, Navigate, Outlet } from "react-router";
 
 import { FeatureComments } from "@/plan/comments/feature-comments";
@@ -7,11 +7,19 @@ import { landingPath } from "@/plan/feature/landing";
 import { Spine } from "@/plan/feature/spine";
 import { useFeature } from "@/plan/feature/use-feature";
 import { roleFeatureAtom, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { CommitChangesDialog } from "@/plan/reviews/commit-changes-dialog";
 import { activeFeatureAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { LoadState } from "@/plan/ui/load-state";
+import { OptionalChunk } from "@/plan/ui/optional-chunk";
 
 import "./feature.css";
+
+// The commit dialog is a separate chunk, mounted only for a hosted owner: it kept plan.js over
+// vite's 500 kB chunk warning. Revisit if solo gains reviews.
+const CommitChangesDialog = lazy(() =>
+  import("@/plan/reviews/commit-changes-dialog").then((module) => ({
+    default: module.CommitChangesDialog,
+  })),
+);
 
 function UnknownFeature({ name }: { name: string }) {
   const hosted = useAtomValue(serverInfoAtom)?.hosted;
@@ -62,7 +70,11 @@ export function FeatureLayout() {
         {hosted && slug !== undefined && (
           <div key={slug} className="flex flex-wrap justify-end gap-2 px-(--page-gutter) py-2">
             <FeatureComments feature={slug} />
-            {roleForFeature(slug) === "owner" && <CommitChangesDialog feature={slug} />}
+            {roleForFeature(slug) === "owner" && (
+              <OptionalChunk>
+                <CommitChangesDialog feature={slug} />
+              </OptionalChunk>
+            )}
           </div>
         )}
         <Outlet />

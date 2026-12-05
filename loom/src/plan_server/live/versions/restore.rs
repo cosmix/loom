@@ -262,7 +262,14 @@ fn apply_restore(
         .get(edit.range.clone())
         .ok_or(RestoreRefusal::PassageChanged)?;
     let changed = docs
-        .replace_as(path, author.clone(), edit.range, expected, &edit.text)
+        .replace_from(
+            path,
+            author.clone(),
+            &current.text,
+            edit.range,
+            expected,
+            &edit.text,
+        )
         .map_err(|error| match error.to_string().as_str() {
             "document changed on disk" | "removed" => RestoreRefusal::DocumentChanged.into(),
             "locked" => RestoreRefusal::Locked(String::new()).into(),

@@ -100,7 +100,7 @@ pub(crate) const MAX_STACKED_MARKS: usize = 4;
 /// kept as written. Revisit with a full general-category table (the
 /// `unicode-width` crate's zero-width test) if an untrusted source carries
 /// those in runs.
-fn is_combining_mark(ch: char) -> bool {
+pub(crate) fn is_combining_mark(ch: char) -> bool {
     matches!(
         ch,
         '\u{0300}'..='\u{036F}'

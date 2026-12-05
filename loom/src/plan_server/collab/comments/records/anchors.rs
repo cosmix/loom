@@ -101,6 +101,18 @@ pub fn anchors_of(conn: &Connection, thread: &str) -> Result<Vec<AnchorRow>> {
     .context("list thread anchors")
 }
 
+/// Anchors of several threads, each thread's in `ord` order, in one query.
+pub fn anchors_of_threads(conn: &Connection, threads: &[&str]) -> Result<Vec<AnchorRow>> {
+    select_rows(
+        conn,
+        "SELECT * FROM thread_anchors WHERE thread IN (SELECT value FROM json_each(?1))
+         ORDER BY thread, ord",
+        [serde_json::to_string(threads).context("encode thread ids")?],
+        AnchorRow::read,
+    )
+    .context("list anchors of threads")
+}
+
 pub fn set_anchor(
     tx: &Transaction<'_>,
     anchor_id: &str,

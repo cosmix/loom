@@ -12,8 +12,8 @@ use super::records::Records;
 use super::wire::hosted::PersonView;
 use super::wire::server::{HostedView, MissingPrereq, PrereqKind, ServerInfo};
 
-const RESTARTING: &str = "The planner is restarting";
-const CLAUDE_UNAVAILABLE: &str =
+pub(crate) const RESTARTING: &str = "The planner is restarting";
+pub(crate) const CLAUDE_UNAVAILABLE: &str =
     "Claude is not available on this planner. Contact your administrator.";
 
 pub struct Hosted {

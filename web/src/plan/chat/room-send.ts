@@ -29,7 +29,7 @@ const preparingAtom = atom<ReadonlySet<string>>(new Set<string>());
 
 function address(text: string, toClaude: boolean, canAddress: boolean) {
   const clean = text.replace(CONTROLS, "");
-  const mention = /(?<![\p{L}\p{N}_@])@claude(?![\p{L}\p{N}_@])/giu;
+  const mention = /(?<![\p{L}\p{N}\p{M}_@])@claude(?![\p{L}\p{N}\p{M}_@]|\.[\p{L}\p{N}_])/giu;
   const addressed =
     canAddress && (toClaude || mention.test(text) || clean.trimStart().startsWith("/"));
   return { addressed, clean: addressed ? clean.replace(mention, "") : clean };
@@ -46,7 +46,8 @@ function postBlock(
     return "Posting is unavailable";
   if ((addressed || chat === null) && !canEditRole(role))
     return "Only editors and owners can address Claude.";
-  if (chat?.state === "wrapping_up") return "This chat is ending";
+  // Messages to people still reach the room while it wraps up; only ones addressed to Claude wait.
+  if (chat?.state === "wrapping_up" && addressed) return "This chat is ending";
   if (chat?.state === "ended") return "This chat has ended";
   const restarting = store.get(hostedStoppingReasonAtom);
   if (restarting) return restarting;

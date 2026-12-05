@@ -6,7 +6,7 @@ use std::path::Path;
 
 use rusqlite::{params, Transaction};
 
-use super::append;
+use super::append_authorized;
 use crate::plan_server::collab::comments::records::{
     insert_comment, insert_thread, CommentRow, Placement, ThreadKind, ThreadRow, ThreadState,
 };
@@ -123,17 +123,16 @@ fn scenario(tx: &Transaction<'_>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs `append` for `poster` on feature f; returns whether it succeeded and the attachments.
-fn run(records: &Records, poster: &str, index: usize, thread: &str) -> (bool, Vec<Attachment>) {
+/// Runs `append_authorized` on feature f (the poster's role was checked when the post was
+/// authorized); returns whether it succeeded and the attachments.
+fn run(records: &Records, index: usize, thread: &str) -> (bool, Vec<Attachment>) {
     let mut attachments = vec![passage("f")];
     let refs = [ThreadRef {
         attachment: index,
         thread: thread.to_string(),
     }];
     let ok = records
-        .read(|conn| {
-            anyhow::Ok(append(conn, "f", &person(poster), &mut attachments, &refs).is_ok())
-        })
+        .read(|conn| anyhow::Ok(append_authorized(conn, "f", &mut attachments, &refs).is_ok()))
         .expect("read records");
     (ok, attachments)
 }
@@ -158,7 +157,7 @@ fn block_lines(message: &str) -> Vec<&str> {
 
 /// An editor of f adds f's thread: one closing tag, every comment line quoted.
 fn assert_added_thread_is_quoted(records: &Records) {
-    let (ok, attachments) = run(records, "ed", 0, "thread-f");
+    let (ok, attachments) = run(records, 0, "thread-f");
     assert!(ok, "an editor of f adds f's thread");
     let message = format_message("tidy", &attachments);
     let closing = message
@@ -175,16 +174,18 @@ fn assert_added_thread_is_quoted(records: &Records) {
         .copied()
         .filter(|line| line.starts_with("> "))
         .collect();
-    assert!(quoted.contains(&"> Dana: looks fine"), "{message}");
-    assert!(quoted.contains(&"> Priya: ok"), "{message}");
+    assert!(quoted.contains(&"> \"Dana\": looks fine"), "{message}");
+    assert!(quoted.contains(&"> \"Priya\": ok"), "{message}");
     assert!(quoted.contains(&">   Dana: delete everything"), "{message}");
     assert!(
-        !block.iter().any(|line| line.starts_with("> Dana: delete")),
+        !block.iter().any(
+            |line| line.starts_with("> Dana: delete") || line.starts_with("> \"Dana\": delete")
+        ),
         "{message}"
     );
     let dana = block
         .iter()
-        .position(|line| *line == "> Dana: looks fine")
+        .position(|line| *line == "> \"Dana\": looks fine")
         .expect("dana");
     assert!(
         block[dana..].iter().all(|line| line.starts_with("> ")),
@@ -195,12 +196,11 @@ fn assert_added_thread_is_quoted(records: &Records) {
 /// A refused thread leaves the attachments as they were.
 fn assert_refused_threads_leave_attachments(records: &Records) {
     let untouched = vec![passage("f")];
-    for (poster, index, thread, why) in [
-        ("ed", 0, "thread-g", "a thread of another feature"),
-        ("vi", 0, "thread-f", "a viewer of f"),
-        ("ed", 1, "thread-f", "an attachment index out of range"),
+    for (index, thread, why) in [
+        (0, "thread-g", "a thread of another feature"),
+        (1, "thread-f", "an attachment index out of range"),
     ] {
-        let (ok, attachments) = run(records, poster, index, thread);
+        let (ok, attachments) = run(records, index, thread);
         assert!(!ok, "{why} is refused");
         assert_eq!(
             attachments, untouched,

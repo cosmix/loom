@@ -67,8 +67,7 @@ function RoomMessageBox({
             };
           });
           mentions.search(value, selectionStart);
-          if (chat && value.trim() && chat.state !== "wrapping_up")
-            reportRoomTyping(store, chat.id);
+          if (chat && value.trim()) reportRoomTyping(store, chat.id);
         }}
         onKeyDown={(event) => {
           if (mentions.onKeyDown(event)) return;

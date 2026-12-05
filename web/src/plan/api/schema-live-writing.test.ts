@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import notice from "./fixtures/live-notice.json";
 import others from "./fixtures/live-notice-others.json";
 import repository from "./fixtures/live-notice-repository.json";
-import { socketCommandSchema, socketMessageSchema } from "./schema";
+import { socketCommandSchema, socketMessageSchema } from "@/plan/api/schema";
 
 describe("live writing wire schemas", () => {
   it("test_parse_live_notice_fixture", () => {

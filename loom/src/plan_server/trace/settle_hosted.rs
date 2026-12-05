@@ -251,9 +251,10 @@ fn replace_mark(
             new_end += ch.len_utf8();
         }
     }
-    docs.replace_as(
+    docs.replace_from(
         path,
         author,
+        before,
         start..old_end,
         &before[start..old_end],
         &after[start..new_end],
@@ -271,6 +272,8 @@ fn matching_bytes(left: impl Iterator<Item = char>, right: impl Iterator<Item = 
 
 struct MarkEdit {
     path: PathBuf,
+    /// The whole marked text, which `start` indexes; later edits are mapped from it.
+    base: String,
     start: usize,
     previous: String,
     marked: String,
@@ -297,6 +300,7 @@ impl MarkEdit {
         }
         Self {
             path: path.into(),
+            base: after.into(),
             start,
             previous: before[start..old_end].into(),
             marked: after[start..new_end].into(),
@@ -308,9 +312,10 @@ impl MarkEdit {
             return;
         }
         let result = docs
-            .replace_as(
+            .replace_from(
                 &self.path,
                 author.clone(),
+                &self.base,
                 self.start..self.start + self.marked.len(),
                 &self.marked,
                 &self.previous,

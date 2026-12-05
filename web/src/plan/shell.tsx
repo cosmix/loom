@@ -12,7 +12,6 @@ import { PlanHeader } from "@/plan/header/header";
 import { NicknameDialog } from "@/plan/hosted/nickname-dialog";
 import { SignedOut } from "@/plan/hosted/signed-out";
 import { useIdentityRefresh } from "@/plan/hosted/use-identity-refresh";
-import { InboxPlace } from "@/plan/inbox/inbox-place";
 import { useInboxFeed } from "@/plan/inbox/state";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
 import { SettingsDialog } from "@/plan/settings/settings-dialog";
@@ -26,6 +25,12 @@ import { Unauthorized } from "@/plan/unauthorized";
 // over vite's 500 kB chunk warning. Revisit if help must be available offline from the start.
 const PlannerHelpDialog = lazy(() =>
   import("@/plan/help/help-dialog").then((module) => ({ default: module.PlannerHelpDialog })),
+);
+
+// The inbox place (a room or document opened from the inbox) is a separate chunk, mounted only on
+// a hosted server: it pulls the review panel into plan.js otherwise. Revisit if solo gains an inbox.
+const InboxPlace = lazy(() =>
+  import("@/plan/inbox/inbox-place").then((module) => ({ default: module.InboxPlace })),
 );
 
 /** The help dialog's open state, toggled by `?` outside typing targets and without modifiers. */
@@ -66,7 +71,8 @@ export function PlanShell() {
 
 function PlannerContent() {
   useIdentityRefresh();
-  useInboxFeed(useAtomValue(serverInfoAtom)?.hosted != null);
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  useInboxFeed(hosted);
   const [helpOpen, setHelpOpen] = useHelpKey();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { pathname } = useLocation();
@@ -85,7 +91,11 @@ function PlannerContent() {
           </ErrorBoundary>
         </main>
         <Dock />
-        <InboxPlace />
+        {hosted && (
+          <OptionalChunk>
+            <InboxPlace />
+          </OptionalChunk>
+        )}
       </div>
       <Banners />
       <PlanFooter />

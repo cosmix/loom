@@ -6,7 +6,9 @@ use yrs::updates::encoder::Encode;
 use yrs::Text;
 
 use super::*;
-use crate::plan_server::live::{frame::Kind, text::diff};
+use crate::plan_server::live::frame::Kind;
+use crate::plan_server::live::text::diff;
+use crate::plan_server::live::text::position::{map_range, MappedRange};
 
 pub(super) fn diff_text(before: &str, after: &str) -> Vec<HunkText> {
     diff::hunks(before, after)
@@ -55,7 +57,33 @@ pub(super) fn trim_edges(hunks: &[HunkText]) -> Vec<HunkText> {
 enum Change<'a> {
     Whole(&'a str),
     Save(&'a str, &'a str),
-    Range(Range<usize>, &'a str, &'a str),
+    Range(Replace<'a>),
+}
+
+struct Replace<'a> {
+    /// The text `range` was computed against; `None` when it is the current text.
+    base: Option<&'a str>,
+    range: Range<usize>,
+    expected: &'a str,
+    replacement: &'a str,
+}
+
+impl Replace<'_> {
+    /// The range in `current` that still reads `expected`, or `None`.
+    ///
+    /// A range from an older text follows the edits made since by the line-and-word diff of the
+    /// two texts. Where the diff is ambiguous (identical repeated lines) it may place the range
+    /// on a twin passage; revisit with an edit log per path if that matters.
+    fn locate(&self, current: &str) -> Option<Range<usize>> {
+        let range = match self.base {
+            Some(base) if base != current => match map_range(base, current, self.range.clone()) {
+                MappedRange::Kept(range) | MappedRange::Moved(range) => range,
+                MappedRange::Removed => return None,
+            },
+            _ => self.range.clone(),
+        };
+        (current.get(range.clone()) == Some(self.expected)).then_some(range)
+    }
 }
 
 struct Prepared {
@@ -69,17 +97,17 @@ impl Change<'_> {
         let (after, range) = match self {
             Self::Save(expected, _) if normalized_hash(before) != *expected => return Ok(None),
             Self::Whole(text) | Self::Save(_, text) => (disk_io::normalize(text), None),
-            Self::Range(range, expected, replacement) => {
-                if before.get(range.clone()) != Some(*expected) {
+            Self::Range(replace) => {
+                let Some(range) = replace.locate(before) else {
                     return Ok(None);
-                }
-                let inserted = disk_io::normalize(replacement);
+                };
+                let inserted = disk_io::normalize(replace.replacement);
                 let mut after = before.to_owned();
                 after.replace_range(range.clone(), &inserted);
                 let hunk = HunkText {
                     old: range.clone(),
                     new: range.start..range.start + inserted.len(),
-                    removed: expected.to_string(),
+                    removed: replace.expected.to_string(),
                     inserted,
                 };
                 (after, Some(hunk))
@@ -241,7 +269,44 @@ impl LiveDocs {
         expected: &str,
         replacement: &str,
     ) -> Result<Option<EditBatch>> {
-        let result = self.change(path, author, Change::Range(range, expected, replacement))?;
+        self.replace(
+            path,
+            author,
+            Replace {
+                base: None,
+                range,
+                expected,
+                replacement,
+            },
+        )
+    }
+
+    /// `replace_as` for a range computed against `base`, an earlier text of `path`. Under the
+    /// entry lock the range follows the edits made since `base`; `None` when the passage is
+    /// gone or no longer reads `expected`.
+    pub fn replace_from(
+        &self,
+        path: &Path,
+        author: Author,
+        base: &str,
+        range: Range<usize>,
+        expected: &str,
+        replacement: &str,
+    ) -> Result<Option<EditBatch>> {
+        self.replace(
+            path,
+            author,
+            Replace {
+                base: Some(base),
+                range,
+                expected,
+                replacement,
+            },
+        )
+    }
+
+    fn replace(&self, path: &Path, author: Author, replace: Replace) -> Result<Option<EditBatch>> {
+        let result = self.change(path, author, Change::Range(replace))?;
         Ok(result.ok().map(|applied| self.publish(applied).0))
     }
 

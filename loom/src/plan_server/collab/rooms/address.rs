@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use crate::context::untrusted::is_combining_mark;
 use crate::plan_server::hosted::access::{permits, Action, FeatureRole};
 use crate::plan_session::input::{sanitize, slash_line};
 
@@ -31,14 +32,64 @@ pub(super) fn claude_mentions(text: &str) -> impl Iterator<Item = Range<usize>> 
         let end = start + CLAUDE.len();
         let candidate = text.get(start..end)?;
         let before = text[..start].chars().next_back();
-        let after = text[end..].chars().next();
         (candidate.eq_ignore_ascii_case(CLAUDE)
-            && !before.is_some_and(mention_char)
-            && !after.is_some_and(mention_char))
+            && !before.is_some_and(|c| mention_char(c) || is_combining_mark(c))
+            && !continues(&text[end..]))
         .then_some(start..end)
     })
 }
 
 fn mention_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '@')
+}
+
+/// Whether the text after `@claude` makes it a longer name: a word character, a combining
+/// mark (`@claude` + U+0301 is another name), or a dot joining another word (`@claude.com`).
+/// A sentence's closing dot (`@claude.`, `@claude. Next`) ends the mention.
+fn continues(rest: &str) -> bool {
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some('.') => chars
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_'),
+        Some(c) => mention_char(c) || is_combining_mark(c),
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn addresses(text: &str) -> bool {
+        claude_mentions(text).next().is_some()
+    }
+
+    #[test]
+    fn test_claude_mentions_end_at_sentence_punctuation() {
+        for text in [
+            "@claude",
+            "hi @claude.",
+            "@claude. Next",
+            "@Claude, look",
+            "(@claude)",
+        ] {
+            assert!(addresses(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn test_claude_mentions_exclude_longer_names() {
+        for text in [
+            "mail @claude.com",
+            "@claude.team ping",
+            "@claude\u{301}",
+            "@claudette",
+            "@claude_bot",
+            "me@claude",
+            "e\u{301}@claude",
+        ] {
+            assert!(!addresses(text), "{text}");
+        }
+    }
 }

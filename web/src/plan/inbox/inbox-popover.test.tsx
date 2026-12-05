@@ -50,7 +50,12 @@ function mount(items: InboxItemView[], route = "/") {
   const reply = (items: InboxItemView[]) =>
     Response.json({
       items,
-      unread: items.filter((item) => item.unread).length,
+      total: items.length,
+      summary: {
+        unread: items.filter((item) => item.unread).length,
+        waiting: [],
+        per_feature: [],
+      },
       read_period_days: 30,
     });
   const fetch = vi

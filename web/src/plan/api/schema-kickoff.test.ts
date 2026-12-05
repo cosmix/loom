@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import draftTeam from "@/plan/api/fixtures/draft-team.json";
 import kickoff from "@/plan/api/fixtures/kickoff.json";
-import { planMessageSchema, socketCommandSchema } from "./schema";
+import { planMessageSchema, socketCommandSchema } from "@/plan/api/schema";
 import { chatWireCommandSchema } from "./schema-chat";
 import {
   draftTeamViewSchema,

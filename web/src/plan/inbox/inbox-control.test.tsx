@@ -30,6 +30,11 @@ const item: InboxItemView = {
   waiting_name: null,
 };
 
+function inboxResponse(items: InboxItemView[], unread: number) {
+  const summary = { unread, waiting: [], per_feature: [] };
+  return Response.json({ items, total: items.length, summary, read_period_days: 30 });
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -77,8 +82,8 @@ it.each([true, false])("test_home_header_shows_inbox_when_hosted_at_wide_%s", (w
 it("test_refresh_open_inbox_when_summary_arrives", async () => {
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ items: [item], unread: 1, read_period_days: 30 }))
-    .mockResolvedValueOnce(Response.json({ items: [], unread: 0, read_period_days: 30 }));
+    .mockResolvedValueOnce(inboxResponse([item], 1))
+    .mockResolvedValueOnce(inboxResponse([], 0));
   vi.stubGlobal("fetch", fetch);
   const store = createStore();
   render(

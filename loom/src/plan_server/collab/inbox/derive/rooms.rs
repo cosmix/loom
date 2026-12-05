@@ -7,25 +7,21 @@ use crate::plan_server::collab::sql::select_rows;
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::wire::inbox::{InboxItem, ItemKind, Place, WaitState};
 
+pub(super) const MENTIONS: &str =
+    "SELECT m.feature, m.chat, m.id, m.author AS actor, m.text AS excerpt, m.at
+         FROM chat_mentions x JOIN chat_messages m ON m.id = x.message
+         WHERE x.person = ?1 AND m.author <> ?1 AND m.state NOT IN ('withdrawn', 'returned')
+         ORDER BY m.rowid DESC";
+
 pub(super) fn mentions(conn: &Connection, person: &PersonId) -> Result<Vec<InboxItem>> {
-    select_rows(
-        conn,
-        "SELECT m.feature, m.chat, m.id, m.author AS actor, m.text AS excerpt, m.at
-         FROM chat_messages m
-         WHERE m.author <> ?1 AND m.state NOT IN ('withdrawn', 'returned') AND EXISTS (
-             SELECT 1 FROM json_each(m.mentions_json) mention WHERE mention.value = ?1
-         )
-         ORDER BY m.rowid DESC",
-        [&person.0],
-        |row| {
-            let chat: String = row.get("chat")?;
-            let place = Place::Chat {
-                chat: chat.clone(),
-                message: row.get("id")?,
-            };
-            read_item(row, ItemKind::Mention, place, &format!("chat:{chat}"))
-        },
-    )
+    select_rows(conn, MENTIONS, [&person.0], |row| {
+        let chat: String = row.get("chat")?;
+        let place = Place::Chat {
+            chat: chat.clone(),
+            message: row.get("id")?,
+        };
+        read_item(row, ItemKind::Mention, place, &format!("chat:{chat}"))
+    })
     .context("derive chat mentions")
 }
 

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { initClient } from "@/plan/api/client";
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
@@ -12,6 +12,11 @@ import { FakeWebSocket } from "@/test/fake-web-socket";
 import { activeFeatureAtom, planSocketAtom } from "@/plan/state/atoms";
 import { CommandChip } from "./items";
 import { ChatPanel } from "./panel";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./room-content");
+});
 
 type Obj = Record<string, unknown>;
 

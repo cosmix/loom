@@ -7,7 +7,7 @@ import {
   restorePreviewSchema,
   restoreReplySchema,
   restoreRequestSchema,
-} from "./schema";
+} from "@/plan/api/schema";
 
 describe("history wire schemas", () => {
   it("test_parse_history_fixture", () => {

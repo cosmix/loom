@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 
 import hello from "@/plan/api/fixtures/hello.json";
 import { planMessageSchema, type HostedView } from "@/plan/api/schema";
@@ -10,6 +10,11 @@ import { snapshotAtom } from "./model";
 import { ChatPanel } from "./panel";
 import { media } from "./panel-test-kit";
 import { harness, installStartChatLifecycle, session } from "./start-chat-test-kit";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./room-content");
+});
 
 installStartChatLifecycle();
 
@@ -106,7 +111,7 @@ it.each(["editor", "owner"] as const)(
     const chat = h.mount("/f/demo");
     conclude(h);
     await act(async () => fireEvent.click(chat.getByRole("button", { name: "Start a new chat" })));
-    fireEvent.change(chat.getByRole("textbox", { name: "Message" }), {
+    fireEvent.change(await chat.findByRole("textbox", { name: "Message" }), {
       target: { value: "Review this feature" },
     });
     await act(async () => {

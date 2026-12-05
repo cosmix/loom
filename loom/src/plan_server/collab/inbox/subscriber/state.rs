@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use chrono::Utc;
 
 use super::super::{derive, view};
@@ -11,13 +11,15 @@ use crate::plan_server::hosted::{
     identity::{Person, PersonId},
     push,
 };
-use crate::plan_server::wire::inbox::{FeatureCount, InboxItem, InboxMessage, WaitState};
+use crate::plan_server::wire::inbox::{InboxItem, InboxMessage};
 use crate::plan_server::wire::message::PlanMessage;
 
 struct Connected {
     person: Arc<Person>,
     tabs: usize,
     last: Option<Vec<InboxItem>>,
+    // The places `last` came from, indexed in `Online::previous`.
+    places: HashSet<Source>,
 }
 
 #[derive(Default)]
@@ -29,7 +31,7 @@ pub(super) struct Online {
 }
 
 impl Online {
-    pub(super) fn open(&mut self, person: Arc<Person>) -> bool {
+    pub(super) fn open(&mut self, person: Arc<Person>) {
         let entry = self
             .people
             .entry(person.id.clone())
@@ -37,10 +39,13 @@ impl Online {
                 person: person.clone(),
                 tabs: 0,
                 last: None,
+                places: HashSet::new(),
             });
         entry.person = person;
         entry.tabs += 1;
-        entry.tabs == 1
+        // Every opened connection needs a summary, including a second tab of a person whose
+        // list did not change: forget what was pushed so the next refresh sends it.
+        entry.last = None;
     }
 
     pub(super) fn close(&mut self, person: &PersonId) -> bool {
@@ -51,8 +56,9 @@ impl Online {
         if entry.tabs > 0 {
             return false;
         }
-        let last = self.people.remove(person).and_then(|entry| entry.last);
-        self.forget_places(person, last.as_deref().unwrap_or_default());
+        if let Some(entry) = self.people.remove(person) {
+            self.forget_places(person, &entry.places);
+        }
         true
     }
 
@@ -111,7 +117,8 @@ impl Online {
     }
 
     fn send_summary(&mut self, ctx: &PlanContext, person: &Person, force: bool) -> Result<()> {
-        let items = derive::items_for_person(ctx, person, Utc::now())?;
+        let items = derive::items_for_person(ctx, person, Utc::now())
+            .with_context(|| format!("derive the inbox of {}", person.id.0))?;
         let last = self
             .people
             .get(&person.id)
@@ -119,24 +126,26 @@ impl Online {
         if !force && last == Some(&items) {
             return Ok(());
         }
-        let frame = PlanMessage::Inbox(summary(ctx, &items)?);
-        push::to_person(ctx, &person.id, &frame);
-        self.remember(&person.id, items);
+        let summary = view::summary(ctx, &items)
+            .with_context(|| format!("summarize the inbox of {}", person.id.0))?;
+        let places = Source::of_items(ctx, &items)
+            .with_context(|| format!("index the inbox places of {}", person.id.0))?;
+        push::to_person(
+            ctx,
+            &person.id,
+            &PlanMessage::Inbox(InboxMessage::from(summary)),
+        );
+        self.remember(&person.id, items, places);
         Ok(())
     }
 
-    fn remember(&mut self, person: &PersonId, items: Vec<InboxItem>) {
+    fn remember(&mut self, person: &PersonId, items: Vec<InboxItem>, places: HashSet<Source>) {
         let Some(entry) = self.people.get_mut(person) else {
             return;
         };
-        let last = entry.last.replace(items);
-        let places: HashSet<_> = entry
-            .last
-            .iter()
-            .flatten()
-            .filter_map(Source::of_item)
-            .collect();
-        self.forget_places(person, last.as_deref().unwrap_or_default());
+        entry.last = Some(items);
+        let old = std::mem::replace(&mut entry.places, places.clone());
+        self.forget_places(person, &old);
         for place in places {
             self.previous
                 .entry(place)
@@ -145,10 +154,10 @@ impl Online {
         }
     }
 
-    fn forget_places(&mut self, person: &PersonId, items: &[InboxItem]) {
-        for place in items.iter().filter_map(Source::of_item) {
+    fn forget_places(&mut self, person: &PersonId, places: &HashSet<Source>) {
+        for place in places {
             if let std::collections::hash_map::Entry::Occupied(mut entry) =
-                self.previous.entry(place)
+                self.previous.entry(place.clone())
             {
                 entry.get_mut().remove(person);
                 if entry.get().is_empty() {
@@ -157,36 +166,4 @@ impl Online {
             }
         }
     }
-}
-
-fn summary(ctx: &PlanContext, items: &[InboxItem]) -> Result<InboxMessage> {
-    let mut unread = 0u32;
-    let mut counts = BTreeMap::new();
-    for item in items.iter().filter(|item| item.unread) {
-        unread = unread.saturating_add(1);
-        if let Some(feature) = item.feature.as_ref().filter(|feature| !feature.is_empty()) {
-            let count = counts.entry(feature).or_insert(0u32);
-            *count = count.saturating_add(1);
-        }
-    }
-    let waiting = view::views(
-        ctx,
-        items
-            .iter()
-            .filter(|item| item.waiting == Some(WaitState::Waiting))
-            .cloned()
-            .collect(),
-    )?;
-    let per_feature = counts
-        .into_iter()
-        .map(|(feature, unread)| FeatureCount {
-            feature: feature.clone(),
-            unread,
-        })
-        .collect();
-    Ok(InboxMessage::Summary {
-        unread,
-        waiting,
-        per_feature,
-    })
 }

@@ -562,6 +562,32 @@ fn replace_as_keeps_a_concurrent_keystroke() {
 }
 
 #[test]
+fn replace_from_follows_a_shift_and_never_edits_the_twin_at_the_stale_range() {
+    let base = "x1 ab\nx2 ab\nx3 ab\n";
+    let dir = tree(&[(A, base)]);
+    let docs = LiveDocs::for_tests(dir.path(), editors(&["p"]));
+    let author = || Author::Person(pid("p"));
+    let middle = 9..11;
+    assert_eq!(&base[middle.clone()], "ab");
+    docs.apply_as(Path::new(A), author(), "x2 ab\nx3 ab\n")
+        .expect("delete the first line");
+
+    let replaced = docs
+        .replace_from(Path::new(A), author(), base, middle.clone(), "ab", "AB")
+        .expect("replace_from on the shifted passage");
+    assert!(replaced.is_some(), "the passage moved, it was not removed");
+    let written = fs::read_to_string(dir.path().join("doc").join(A)).expect("read a.md");
+    assert_eq!(written, "x2 AB\nx3 ab\n");
+
+    docs.apply_as(Path::new(A), author(), "x3 ab\n")
+        .expect("delete the edited line");
+    let gone = docs
+        .replace_from(Path::new(A), author(), "x2 AB\nx3 ab\n", 3..5, "AB", "ab")
+        .expect("replace_from on a removed passage");
+    assert!(gone.is_none(), "a removed passage is never edited");
+}
+
+#[test]
 fn hosted_save_checks_the_live_text() {
     let dir = tree(&[(A, "base\n"), (B, "old b\n")]);
     let (docs, taps) = LiveDocs::tapped_for_tests(dir.path(), editors(&["p", "q"]));

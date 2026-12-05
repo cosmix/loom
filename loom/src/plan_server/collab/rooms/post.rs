@@ -80,13 +80,8 @@ fn mentioned(store: &Records, text: &str, picked: &[PersonId]) -> Result<Vec<Per
 }
 
 impl Post {
-    fn attachments(
-        &mut self,
-        ctx: &PlanContext,
-        store: &Records,
-        person: &Person,
-        role: FeatureRole,
-    ) -> Result<Vec<Attachment>> {
+    /// `authorize` has already refused threads from anyone below Editor, by the session's role.
+    fn attachments(&mut self, ctx: &PlanContext, store: &Records) -> Result<Vec<Attachment>> {
         ensure!(
             self.attachments.len() <= MAX_ATTACHMENTS,
             InputRefusal::TooManyAttachments
@@ -99,22 +94,7 @@ impl Post {
             .collect::<Result<Vec<_>, _>>()?;
         if !self.threads.is_empty() {
             store.read(|db| {
-                if role == FeatureRole::Owner {
-                    thread_lines::append_authorized(
-                        db,
-                        &self.feature,
-                        &mut attachments,
-                        &self.threads,
-                    )
-                } else {
-                    thread_lines::append(
-                        db,
-                        &self.feature,
-                        &person.id,
-                        &mut attachments,
-                        &self.threads,
-                    )
-                }
+                thread_lines::append_authorized(db, &self.feature, &mut attachments, &self.threads)
             })?;
         }
         Ok(attachments)
@@ -128,7 +108,7 @@ impl Post {
         grant: &Authorized,
         chat: Option<&ChatRecord>,
     ) -> Result<NewMessage> {
-        let attachments = self.attachments(ctx, store, person, grant.role)?;
+        let attachments = self.attachments(ctx, store)?;
         let text = sanitize(&self.text);
         let (to_claude, note) = match &grant.addressing {
             Addressing::ToClaude => (true, None),
@@ -205,7 +185,11 @@ fn store_post(
     }
     let chat = records::chat(tx, &message.chat)?.context("No feature here.")?;
     ensure!(chat.feature == message.feature, "No feature here.");
-    ensure!(chat.state != ChatState::WrappingUp, "This chat is ending");
+    // While a chat wraps up, people still talk in the room; only Claude stops taking messages.
+    ensure!(
+        !(message.to_claude && chat.state == ChatState::WrappingUp),
+        "This chat is ending"
+    );
     ensure!(chat.state != ChatState::Ended, "This chat has ended");
     message.feature = chat.feature;
     // Stamped under the records lock, so stamp order equals commit order and an inbox read
@@ -236,7 +220,6 @@ pub(super) fn acknowledge(
 /// What the sender may do with this post, decided before it is validated and stored.
 struct Authorized {
     addressing: Addressing,
-    role: FeatureRole,
     start: Option<NewChat>,
 }
 
@@ -261,11 +244,7 @@ fn authorize(ctx: &PlanContext, person: &Person, post: &Post, now: &str) -> Resu
         room::require(ctx, person, &post.feature, Action::AddressClaude)?;
         ctx.refuse_claude().map_err(anyhow::Error::msg)?;
     }
-    Ok(Authorized {
-        addressing,
-        role,
-        start,
-    })
+    Ok(Authorized { addressing, start })
 }
 
 pub(super) fn post(
