@@ -122,3 +122,7 @@ Limits that stay: adapters report counts, not test names, so a base run that fai
 Each accepted entry becomes a `Handoff` (`stage`, `field`, `index`, `tests`, `runs_at`, `reason`, `dispute`, `verified`) in `reviews/<stage>/handoffs.json`. `verified` is false for a timed-out or unparsed base run and for a deleted contract. They are computed against the stage's list before the amendments and recorded after (`apply_accept::narrowing_handoffs`, `apply_contract_rulings::amend`); `record_handoffs` dedups on replay and `forget_handoffs` undoes them when the amendment does not land. Readers: the integration-verify signal (`orchestrator/signals/handoffs.rs`), the plan completion summary (`commands/status/render/summary.rs`) and the status TUI (`commands/status/ui/tui/handoffs.rs`), which list every hand-off and every amendment of the plan.
 
 A deleted contract is handed off the same way: with no confined formulation of a contract, the adjudicator deletes it and the deletion is recorded.
+
+## Vitest Titles Match Either Separator
+
+A vitest contract's `test` value is titles joined by single spaces, and some vitest versions join them with ` > `. `testrun/command.rs::exact_title_regex` builds an anchored pattern that matches either join, and treats `a > b` and `a b` alike. On vitest 1.3.1 an anchored `-t` pattern selects nothing, because that version prefixes the full name ([open item](../concerns/stage-throughput-followups.md#testing-and-runner-gaps)).

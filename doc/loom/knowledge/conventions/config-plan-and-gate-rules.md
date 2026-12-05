@@ -37,3 +37,10 @@ Loom drives dozens of projects in several languages and frameworks. A fix found 
 ## Leave No Process or Scratch Copy Behind
 
 An agent ends its work with nothing of its own still running and nothing of its own left on disk. Before reporting done, and before starting a long build or test run, it lists processes by command line (`ps -Ao pid,ppid,pgid,etime,pcpu,command`) and kills what it or its subagents started: stand-ins, load generators, containers, a hung test binary (the parent, not its children one at a time). A load average far above the core count is a reason to look at once. Scratch clones, copied build directories, experiment directories, container volumes and throwaway fixtures are deleted as soon as the result they produced is saved, and every one of them is gone when the session ends. A subagent's brief says the same about what that subagent creates.
+
+## Stage Size, Critical Path and Frozen Files
+
+- A stage is planned to finish in under 90 minutes of wall-clock critical path: the slowest worker chain, plus the logic probe when it applies, plus one review round and its fixes. Past that it is split at a seam or its description says why not (`skills/loom-plan-writer/references/stage-sizing.md`).
+- `loom plan verify` warns on a `standard` stage with more than 16 contracts (`plan/schema/validation/v2_lints/oversized_stage.rs`), and the warning fails `--strict`.
+- No plan prescribes a pass that edits and restores the tree across a stage (a mutation run over the contracts): nothing can run beside it.
+- The contract writer's rules tell it to read the repository's commit hook and keep frozen files inside its formatter, size limits and lints that need no build (`orchestrator/signals/contract/rules.rs`), because a frozen file cannot change afterwards. The freeze does not run the hook.

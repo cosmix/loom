@@ -256,7 +256,8 @@ so the children reach the parent's private helpers via `use super::*` without wi
 
 - `codex_backend.rs` - `CodexBackend`, `CodexLane`, `configured_backend`, `codex_lane`; the `codex.backend` key is registered in `user_config/keys.rs`.
 - `native_worker/index.rs` - the only read API for consumers: `stage_disposition`, `unit_state`, `stage_units`, `stage_threads`, `stages`. `store.rs` and `store_io.rs` write the record directory; `model.rs` and `ids.rs` hold the types and constants.
-- `native_worker/admission.rs` (+ `admission_brief.rs`) - daemon-side `admit_start`, `accept_message`, `accept_cancel`; called from `orchestrator/core/inbox_drain/worker_control.rs`. `runner.rs` and `runner_recover.rs` start and settle supervisors.
+- `native_worker/admission.rs` (+ `admission_brief.rs`, `admission_chain.rs` for `--after` predecessors) - daemon-side `admit_start`, `accept_message`, `accept_cancel`; called from `orchestrator/core/inbox_drain/worker_control.rs`.
+- `native_worker/runner.rs`, `runner_recover.rs`, `runner_repair.rs` and `runner_chain.rs` (the queue of chained units) - start and settle supervisors. `index_fold.rs` holds the event fold (`index::fold`); `machine/handoff.rs` holds the deadline hand-off turn.
 - `native_worker/supervisor/`, `machine/`, `protocol/` - the per-worker loop, the pure reducer and the app-server wire. `boundary/`, `proxy/`, `bridge.rs` - the bubblewrap boundary, allowlist proxy and in-boundary forwarder.
 - `commands/subagents/native_start.rs`, `native_control.rs` and `wait/native.rs` - the CLI verbs and the wait binding; `native_worker/gate.rs` - the shared gate; `relay/payload.rs` - the `subagents:control` payload; `loom-control-subagents` - the command pin.
 

@@ -112,13 +112,14 @@ Three moving parts:
    by `d1530e0c`; without it a recovered or retried codex stage loses its whole doctrine block.
    Model/effort are interpolated from `CODEX_IMPLEMENTER_MODEL_TERRA = "gpt-6.1-terra"`,
    `CODEX_IMPLEMENTER_MODEL_SOL = "gpt-6.2-sol"`, `CODEX_IMPLEMENTER_MODEL_LUNA = "gpt-6-luna"`,
-   and `CODEX_IMPLEMENTER_EFFORT = "xhigh"` (`loom/src/codex.rs:7-16`) rather than hardcoded, and
+   and `CODEX_IMPLEMENTER_EFFORT = "high"` (`xhigh` only for a unit the plan marks algorithmically hard) (`loom/src/codex.rs:7-16`) rather than hardcoded, and
    `tests_doctrine.rs` asserts BLOCK-B contains all four — so changing `codex.rs` without
    updating the prose surfaces fails the build. Tiers: terra takes well-specified implementation,
    integration tests, boilerplate, scaffolding and simple unit tests; sol takes a substantial
    well-specified unit (about 4 to 6 file-sized changes) or a terra unit that failed once; luna
-   runs only when the user or plan asks for it. The failure ladder is terra, sol, then Claude at
-   the tier the piece needs.
+   runs only when the user or plan asks for it. A job that returns no usable work
+   moves terra, sol, then Claude at the tier the piece needs. A failing test, failed criterion or
+   review finding in codex-written code goes to a Claude fix worker, never back to codex.
 4. **Settings carry-forward.** `PRESERVED_SETTINGS_KEYS` / `preserve_unowned_keys`
    (`loom/src/sandbox/settings.rs`) — see the scope section below.
 

@@ -278,3 +278,13 @@ crates were locked but not downloaded.
 codex wave.
 
 **Fix:** the crates were fetched and the units relaunched.
+
+## A New Journal Event the Real Supervisor Refused
+
+**What happened:** `supervisor/claim.rs` accepted only an event list of exactly `[Admitted]`, so every dequeued chained unit (`[Admitted, Queued, Dequeued]`) was refused by the real supervisor and settled `Unknown`.
+
+**Why:** the record model gained `Queued` and `Dequeued` and only the writers and the fold were updated. The chain tests spawn a shell stand-in for `supervise`, which skips the real precondition.
+
+**Prevention:** when a journal gains an event type, search every `read_events` caller for length or position assumptions, and test each real precondition against a record built by the real store writer.
+
+**Fix:** the admission check accepts the chained journal, with repeated `Dequeued` records: the exclusive `supervisor.json` claim is taken first, so a duplicate cannot start two supervisors, and refusing would settle a healthy unit `Unknown`.

@@ -348,7 +348,3 @@ Reviewer suggestions with no behaviour at stake.
 - `fs/permissions/state_root.rs` still strips deny rules older loom versions wrote, an exception to the no-compatibility rule to keep or remove.
 - `.gitignore` and `git-add-guard` no longer cover `.work`, so a leftover `.work/admin.token` (stale) can be staged; operators should delete leftover `.work/` directories.
 - Test gaps: `git/worktree/main_identity_tests.rs` asserts only `is_ok()` for the discovered pair; `daemon/server/dispute_kinds_tests.rs` no longer covers the socket serve path; `tests/integration/hooks_skill_trigger_evidence.rs` still names `skill_index.rs` in a message; `signals/tests_doctrine_waiting.rs` lets a pinned phrase and its test constant change together; `verify/criteria/confine_host_tests.rs` copies the whole test binary per run (a hard link would do); `escapees_tests.rs` starts the full debug binary inside a 1 s criterion timeout, so confirm its two timeout tests run without `SKIP`.
-
-## Codex Effort: the Plan and the Signal Disagree
-
-A plan or stage description that pins `--effort high` meets a generic codex launch line in the signal that says `xhigh`, and stages resolved it differently. Proposal: the signal's Codex Implementers section prints the stage's declared effort, so there is one instruction.
