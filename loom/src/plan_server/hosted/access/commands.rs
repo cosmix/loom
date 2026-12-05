@@ -110,7 +110,7 @@ fn check_chat(ctx: &PlanContext, person: &Person, cmd: &ChatCommand) -> Check {
     match cmd {
         Open { chat } | Close { chat } | Typing { chat } => room(chat, Action::JoinChat, false),
         List { feature } => require_feature(ctx, person, feature, Action::JoinChat),
-        Post { chat, feature, .. } => match chat {
+        ChatCommand::Post { chat, feature, .. } => match chat {
             Some(chat) => room(chat, Action::PostToPeople, false),
             None => require_feature(ctx, person, feature, Action::PostToPeople),
         },
