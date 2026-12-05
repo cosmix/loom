@@ -278,3 +278,36 @@ fn a_hook_refusal_reaches_the_settling_browser_alone() {
     assert_eq!(others.state, SettleCommitState::NotCommitted);
     assert_eq!(others.reason.as_deref(), Some("the commit failed"));
 }
+
+#[test]
+fn test_hosted_settle_waits_for_commit_lock() {
+    use crate::plan_server::collab::commits::{lock_commits, CommitAuthor};
+    use crate::plan_server::hosted::identity::{open::nickname_person, PersonId};
+    use std::{sync::mpsc, time::Duration};
+
+    let dir = TempDir::new().unwrap();
+    let job = SettleJob {
+        browser: BrowserId::mint().unwrap(),
+        feature: "alpha".into(),
+        doc: "doc/missing.md".into(),
+        briefs: vec![],
+        seen: vec![],
+        clear: false,
+        written: String::new(),
+    };
+    let person = nickname_person(&PersonId("ada".into()), "Ada").unwrap();
+    let author = CommitAuthor::of(&person, "loom.invalid");
+    let guard = lock_commits();
+    let (started, ready) = mpsc::channel();
+    let (finished, result) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        started.send(()).unwrap();
+        super::settle_job::run_as(dir.path(), "job", &job, Limits::STANDARD, Some(&author));
+        finished.send(()).unwrap();
+    });
+    ready.recv().unwrap();
+    let waiting = result.recv_timeout(Duration::from_millis(150));
+    drop(guard);
+    worker.join().unwrap();
+    assert_eq!(waiting, Err(mpsc::RecvTimeoutError::Timeout));
+}

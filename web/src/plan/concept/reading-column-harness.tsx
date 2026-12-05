@@ -66,6 +66,8 @@ function Harness({
 }
 
 export function mount(pageKey: string, page: ConceptPage, onAttach?: (d: AttachmentDraft) => void) {
+  // jsdom can retain a collapsed document range after removing a focused dialog.
+  document.getSelection()?.removeAllRanges();
   const store = createStore();
   initClient(store);
   store.set(conceptPageAtom(pageKey), { page, previous: null, error: null });

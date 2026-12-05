@@ -5,13 +5,16 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import checklistFixture from "@/plan/api/fixtures/checklist.json";
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import {
   checklistViewSchema,
+  serverInfoSchema,
   type ChecklistView,
   type ProjectChecklistView,
 } from "@/plan/api/schema";
 import { FeatureLanding, FeatureLayout } from "@/plan/feature/feature-layout";
-import { activeFeatureAtom, projectAtom } from "@/plan/state/atoms";
+import { featureRolesAtom } from "@/plan/members/role-atoms";
+import { activeFeatureAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 
 afterEach(cleanup);
 
@@ -157,5 +160,34 @@ describe("FeatureLayout", () => {
     const spine = screen.getByRole("navigation", { name: "Feature documents" });
     expect(layout.querySelector(".plan-layout__spine-slot")).toBeNull();
     expect(spine.nextElementSibling).toBe(page);
+  });
+
+  it("test_feature_actions_in_solo_and_by_hosted_role", async () => {
+    const { store, router } = renderLayout(
+      "/f/demo/vision",
+      projectOf(named("demo"), named("other")),
+    );
+    expect(screen.queryByRole("button", { name: "Commit changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Comments" })).toBeNull();
+
+    act(() => store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture)));
+    for (const role of ["viewer", "commenter", "editor"] as const) {
+      act(() =>
+        store.set(
+          featureRolesAtom,
+          new Map([
+            ["demo", role],
+            ["other", "owner"],
+          ]),
+        ),
+      );
+      expect(screen.queryByRole("button", { name: "Commit changes" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Comments" })).toBeTruthy();
+    }
+
+    await act(async () => {
+      await router.navigate("/f/other/vision");
+    });
+    expect(screen.getByRole("button", { name: "Commit changes" })).toBeTruthy();
   });
 });

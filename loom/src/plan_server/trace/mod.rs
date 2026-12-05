@@ -1,15 +1,14 @@
 //! The planning trace routes: the per-feature trace, settling a document, triaging a finding
 //! and finding the commit that holds a document's Settled line.
 //!
-//! The write routes build the new text and hand it to `files::save::save_document`, so
-//! authoring, the lock, the opened-hash check, locked documents and symlinks follow the save
-//! route; a settle then queues the commit of what it wrote (`settle_queue`). This is not the
-//! source-code graph (`loom map`).
+//! Solo settles use the file save path. Hosted settles make an attributed live edit and store
+//! the review snapshot under its settle version. Both queue their branch commit.
 
 pub mod changed;
 mod settle_all;
 mod settle_commit;
 mod settle_head;
+mod settle_hosted;
 mod settle_job;
 pub(super) mod settle_queue;
 mod settle_route;
@@ -31,6 +30,8 @@ mod settle_all_tests;
 mod settle_commit_tests;
 #[cfg(test)]
 mod settle_head_tests;
+#[cfg(test)]
+mod settle_hosted_tests;
 #[cfg(test)]
 mod settle_job_tests;
 #[cfg(test)]

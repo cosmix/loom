@@ -1,0 +1,44 @@
+{
+  "version": "3333333333333333333333333333333333333333",
+  "settled_by": {
+    "id": "p-owner",
+    "display_name": "Olu Owner"
+  },
+  "settled_at": "2026-12-05T08:00:00Z",
+  "reviewers": [
+    {
+      "person": {
+        "id": "p-ada",
+        "display_name": "Ada Lovelace"
+      },
+      "state": "stale",
+      "version": "2222222222222222222222222222222222222222",
+      "unrequested": false,
+      "requested_by": {
+        "id": "p-owner",
+        "display_name": "Olu Owner"
+      },
+      "note": "The scope is clear.",
+      "thread": null,
+      "at": "2026-12-05T07:30:00Z",
+      "withdrawn_reason": null,
+      "history": [
+        {
+          "verdict": "approve",
+          "version": "2222222222222222222222222222222222222222",
+          "note": "The scope is clear.",
+          "thread": null,
+          "at": "2026-12-05T07:30:00Z"
+        },
+        {
+          "verdict": "changes",
+          "version": "1111111111111111111111111111111111111111",
+          "note": null,
+          "thread": "thread-1",
+          "at": "2026-12-04T11:00:00Z"
+        }
+      ]
+    }
+  ],
+  "open_threads": 2
+}

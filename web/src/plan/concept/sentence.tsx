@@ -8,6 +8,7 @@ import { FLASH_CLASS, flashKey } from "./flash";
 import { fragmentMembers } from "./fragments";
 import { docColour, Marks } from "./marks";
 import { PlanGlyph } from "./plan-glyph";
+import { SentenceThreads } from "./sentence-threads";
 import { SentenceText } from "./sentence-text";
 
 /** A click that ends a text selection selects; it opens nothing (selection is for chat). */
@@ -18,6 +19,7 @@ export function endsSelection(): boolean {
 
 type ClosedSentenceProps = {
   site: SentenceSite;
+  summaries?: ReadonlyMap<Sentence, string>;
   /** Show the plan glyph: this is the first sentence of a drilled-into document. */
   glyph: boolean;
   /** The page key whose arrival flashes this sentence. */
@@ -35,13 +37,25 @@ function SentenceTail({ site, button }: { site: SentenceSite; button: boolean })
  * The text of a fragment of two or more sentences: one span per member, so a selection inside
  * it keeps each sentence's provenance (`selection.ts` reads the closest `data-sentence-id`).
  */
-function FragmentText({ members, summary }: { members: Sentence[]; summary: string }): JSX.Element {
+function FragmentText({
+  members,
+  summary,
+  summaries,
+}: {
+  members: Sentence[];
+  summary: string;
+  summaries?: ReadonlyMap<Sentence, string>;
+}): JSX.Element {
   return (
     <>
       {members.map((member, index) => (
-        <Fragment key={member.id}>
+        <Fragment key={summaries ? `${summaries.get(member)}|${member.id}` : member.id}>
           {index > 0 && " "}
-          <span data-sentence-id={member.id} data-summary={summary}>
+          <span
+            data-sentence-id={member.id}
+            data-summary={summary}
+            data-comment-summary={summaries?.get(member)}
+          >
             <SentenceText text={member.text} />
           </span>
         </Fragment>
@@ -57,7 +71,12 @@ function FragmentText({ members, summary }: { members: Sentence[]; summary: stri
  * A fragment (several sentences that open to the same content) is one button with one tail;
  * its wrap carries `data-fragment` with the member count, which a single sentence's does not.
  */
-export function ClosedSentence({ site, glyph, flashPage }: ClosedSentenceProps): JSX.Element {
+export function ClosedSentence({
+  site,
+  glyph,
+  flashPage,
+  summaries,
+}: ClosedSentenceProps): JSX.Element {
   const column = useColumn();
   const { sentence, summary, parent } = site;
   const members = fragmentMembers(sentence);
@@ -95,12 +114,13 @@ export function ClosedSentence({ site, glyph, flashPage }: ClosedSentenceProps):
         }
       >
         {members.length > 1 ? (
-          <FragmentText members={members} summary={summary} />
+          <FragmentText members={members} summary={summary} summaries={summaries} />
         ) : (
           <SentenceText text={sentence.text} />
         )}
       </span>
       <SentenceTail site={site} button={button} />
+      <SentenceThreads site={site} summaries={summaries} />
       {cited && <PlanGlyph plans={plansOf(cited, sentence)} sections={implementsOf(cited)} />}
     </span>
   );

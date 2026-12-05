@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
+use crate::plan_server::collab::commits::CommitAuthor;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::lifecycle;
@@ -43,11 +44,17 @@ pub(in crate::plan_server) struct SettleQueue {
 
 #[derive(Default)]
 struct State {
-    jobs: VecDeque<(String, SettleJob)>,
+    jobs: VecDeque<Queued>,
     /// Whether a worker thread is draining `jobs`.
     running: bool,
     /// Set by the shutdown abort: the drain no longer waits for the commit in flight.
     released: bool,
+}
+
+struct Queued {
+    id: String,
+    job: SettleJob,
+    author: Option<CommitAuthor>,
 }
 
 /// Install the queue the settle route hands its commits to, and its part in shutdown.
@@ -73,8 +80,23 @@ pub(super) fn install(ctx: &Arc<PlanContext>) {
 
 /// Queue `job` behind every earlier settle; where its commit stands, for the settle's answer.
 pub(super) fn push(ctx: &PlanContext, job: SettleJob) -> SettleCommitStart {
+    with_queue(ctx, |queue| queue.push(job, None))
+}
+
+pub(super) fn push_as(
+    ctx: &PlanContext,
+    job: SettleJob,
+    author: CommitAuthor,
+) -> SettleCommitStart {
+    with_queue(ctx, |queue| queue.push_as(job, author))
+}
+
+fn with_queue(
+    ctx: &PlanContext,
+    enqueue: impl FnOnce(&Arc<SettleQueue>) -> SettleCommitStart,
+) -> SettleCommitStart {
     match ctx.services().settle_queue() {
-        Some(queue) => queue.push(job),
+        Some(queue) => enqueue(&queue),
         None => SettleCommitStart::NotCommitted {
             reason: "the commit worker is not running".to_owned(),
         },
@@ -89,7 +111,11 @@ fn announce(ctx: &PlanContext, browser: &BrowserId, outcome: Outcome) {
 }
 
 impl SettleQueue {
-    fn push(self: &Arc<Self>, job: SettleJob) -> SettleCommitStart {
+    fn push_as(self: &Arc<Self>, job: SettleJob, author: CommitAuthor) -> SettleCommitStart {
+        self.push(job, Some(author))
+    }
+
+    fn push(self: &Arc<Self>, job: SettleJob, author: Option<CommitAuthor>) -> SettleCommitStart {
         let number = self.last_job.fetch_add(1, Ordering::Relaxed) + 1;
         let id = format!("{}-{number}", self.token);
         let mut state = self.lock();
@@ -97,7 +123,11 @@ impl SettleQueue {
             let reason = STOPPING.to_owned();
             return SettleCommitStart::NotCommitted { reason };
         }
-        state.jobs.push_back((id.clone(), job));
+        state.jobs.push_back(Queued {
+            id: id.clone(),
+            job,
+            author,
+        });
         if state.running {
             return SettleCommitStart::Pending { job: id };
         }
@@ -140,9 +170,10 @@ impl SettleQueue {
     /// which clears `running`, so the shutdown drain never waits on a worker that is gone.
     fn work(&self, ctx: &PlanContext) {
         let unwound = |step: &dyn Fn()| panic::catch_unwind(AssertUnwindSafe(step)).is_err();
-        while let Some((id, job)) = self.next() {
+        while let Some(Queued { id, job, author }) = self.next() {
             let ran = || {
-                let outcome = settle_job::run(ctx.root(), &id, &job, Limits::STANDARD);
+                let outcome =
+                    settle_job::run_as(ctx.root(), &id, &job, Limits::STANDARD, author.as_ref());
                 announce(ctx, &job.browser, outcome);
             };
             if unwound(&ran) {
@@ -153,7 +184,7 @@ impl SettleQueue {
     }
 
     /// The next job, or `None` (the worker ends) once the queue is empty or the server stops.
-    fn next(&self) -> Option<(String, SettleJob)> {
+    fn next(&self) -> Option<Queued> {
         let mut state = self.lock();
         let next = if self.stop.load(Ordering::SeqCst) {
             None
@@ -176,7 +207,7 @@ impl SettleQueue {
             std::mem::take(&mut state.jobs)
         };
         if let Some(ctx) = self.ctx.upgrade() {
-            for (id, job) in &dropped {
+            for Queued { id, job, .. } in &dropped {
                 announce(
                     &ctx,
                     &job.browser,

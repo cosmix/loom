@@ -11,6 +11,8 @@ record_enum!(ThreadKind {
 });
 
 record_enum!(Placement {
+    DocumentRemoved => "document_removed",
+    PassageRemoved => "passage_removed",
     Anchored => "anchored",
     Document => "document",
 });

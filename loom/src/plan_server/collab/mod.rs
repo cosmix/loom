@@ -4,6 +4,7 @@
 mod sql;
 
 pub mod comments;
+pub mod commits;
 pub mod doc_key;
 pub mod events;
 pub mod inbox;

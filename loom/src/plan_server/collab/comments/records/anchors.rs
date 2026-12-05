@@ -25,6 +25,24 @@ pub struct AnchorRow {
 }
 
 impl AnchorRow {
+    pub(in crate::plan_server::collab::comments) fn following(
+        conn: &Connection,
+        path: &str,
+    ) -> Result<Vec<Self>> {
+        select_rows(
+            conn,
+            "SELECT a.* FROM thread_anchors a JOIN comment_threads t ON t.id = a.thread
+            WHERE a.doc_path = ?1 AND a.placement = ?2 AND t.state = ?3",
+            [
+                path,
+                AnchorPlacement::Anchored.as_str(),
+                super::ThreadState::Open.as_str(),
+            ],
+            Self::read,
+        )
+        .context("read anchors for live document")
+    }
+
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get("id")?,

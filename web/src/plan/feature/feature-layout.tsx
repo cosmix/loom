@@ -2,10 +2,12 @@ import { useAtomValue, useSetAtom } from "jotai/react";
 import { useLayoutEffect } from "react";
 import { Link, Navigate, Outlet } from "react-router";
 
+import { FeatureComments } from "@/plan/comments/feature-comments";
 import { landingPath } from "@/plan/feature/landing";
 import { Spine } from "@/plan/feature/spine";
 import { useFeature } from "@/plan/feature/use-feature";
-import { roleFeatureAtom } from "@/plan/members/role-atoms";
+import { roleFeatureAtom, roleForFeatureAtom } from "@/plan/members/role-atoms";
+import { CommitChangesDialog } from "@/plan/reviews/commit-changes-dialog";
 import { activeFeatureAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { LoadState } from "@/plan/ui/load-state";
 
@@ -40,6 +42,8 @@ export function FeatureLanding() {
  */
 export function FeatureLayout() {
   const { name, checklist, loaded } = useFeature();
+  const hosted = useAtomValue(serverInfoAtom)?.hosted;
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
   const setActiveFeature = useSetAtom(activeFeatureAtom);
   const setRoleFeature = useSetAtom(roleFeatureAtom);
   const slug = checklist?.feature;
@@ -55,6 +59,12 @@ export function FeatureLayout() {
     <div className="plan-layout" data-spine="">
       {checklist ? <Spine /> : <div className="plan-layout__spine-slot" aria-hidden="true" />}
       <div className="plan-layout__page">
+        {hosted && slug !== undefined && (
+          <div key={slug} className="flex flex-wrap justify-end gap-2 px-(--page-gutter) py-2">
+            <FeatureComments feature={slug} />
+            {roleForFeature(slug) === "owner" && <CommitChangesDialog feature={slug} />}
+          </div>
+        )}
         <Outlet />
       </div>
     </div>

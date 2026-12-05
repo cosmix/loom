@@ -5,7 +5,7 @@ use crate::plan_server::wire::paths::to_doc_rel;
 use crate::plan_server::wire::trace::{SettleAllResult, SettleSkipReason, SettleSkipped};
 use crate::planning::trace::{DocRole, SettleState, TraceDoc};
 
-use super::settle_route::{opened, settle_one};
+use super::settle_route::{opened, settle_one, valid_flag};
 
 pub(super) fn role(value: Option<&str>) -> Option<DocRole> {
     match value? {
@@ -30,6 +30,9 @@ pub fn settle_all_route(req: &ApiRequest<'_>) -> ApiResponse {
             "a feature and role section or plan are required",
         );
     };
+    if req.ctx.is_hosted() && !valid_flag(req, "confirm") {
+        return ApiResponse::error(400, "bad_request", "invalid settle confirmation");
+    }
     // Release the project read guard before saving: the save path reads it again, and the
     // watcher may be waiting to replace it between documents.
     let documents: Vec<_> = {

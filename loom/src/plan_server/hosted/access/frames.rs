@@ -17,6 +17,7 @@ use crate::plan_server::wire::live_presence::LivePresenceMessage;
 use crate::plan_server::wire::message::PlanMessage;
 use crate::plan_server::wire::presence::PresenceList;
 use crate::plan_server::wire::review::ReviewMessage;
+use crate::plan_server::wire::reviews::ReviewsMessage;
 use crate::plan_server::wire::summaries::{SummaryPanel, SummaryQuestion};
 use crate::planning::project::Project;
 use crate::planning::summary::store::validate_id;
@@ -61,13 +62,15 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
             | LivePresenceMessage::Follow { feature, .. },
         ) => FrameScope::Feature(feature.clone()),
         Refused(_) | SignedOut | MembershipChanged(_) | LevelChanged(_) => FrameScope::Direct,
-        TraceChanged { feature } | MembersChanged { feature } => {
-            FrameScope::Feature(feature.clone())
-        }
+        TraceChanged { feature }
+        | MembersChanged { feature }
+        | Reviews(ReviewsMessage::Panel { feature, .. }) => FrameScope::Feature(feature.clone()),
         DocChanged(view) => FrameScope::Doc(view.path.as_str().into()),
         Validation(view) => FrameScope::Doc(view.path.as_str().into()),
         SettleCommit(view) => FrameScope::Doc(view.path.as_str().into()),
         Review(review) => review_scope(review),
+        Comments(message) if message.feature().is_empty() => FrameScope::All,
+        Comments(message) => FrameScope::Feature(message.feature().to_owned()),
         Chat(frame) => chat::scope::chat_scope(ctx, frame),
         Kickoff(view) => {
             let starter = chat::session_access(ctx, Some(&view.session)).and_then(|s| s.starter);

@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::super::sql::select_rows;
 use crate::plan_server::hosted::identity::PersonId;
@@ -48,6 +49,26 @@ record_enum!(WithdrawReason {
     Owner => "owner",
     CannotComment => "cannot_comment",
 });
+
+// Share the database spelling with the wire and stored settle views.
+macro_rules! serde_record_enum {
+    ($name:ident) => {
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                Self::parse(&String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
+
+serde_record_enum!(Verdict);
+serde_record_enum!(WithdrawReason);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RequestRow {
@@ -272,6 +293,40 @@ pub fn snapshot(conn: &Connection, version: &str) -> Result<Option<SnapshotRow>>
     )
     .optional()
     .context("read settle snapshot")
+}
+
+pub(super) fn reviewed_paths(conn: &Connection, feature: &str) -> Result<Vec<String>> {
+    let mut statement = conn.prepare(
+        "SELECT doc_path FROM review_requests WHERE feature = ?1
+         UNION SELECT doc_path FROM review_answers WHERE feature = ?1
+         UNION SELECT doc_path FROM settle_snapshots WHERE feature = ?1",
+    )?;
+    let rows = statement.query_map([feature], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Update the last known path while preserving the document key and version baselines.
+pub fn rename_doc(
+    tx: &Transaction<'_>,
+    feature: &str,
+    doc_key: &str,
+    new_path: &str,
+) -> Result<()> {
+    use crate::plan_session::scope::writes::{doc_owner, DocOwner};
+    let destination = match doc_owner(std::path::Path::new(new_path)) {
+        DocOwner::Feature(name) => name,
+        DocOwner::Standalone => "",
+        DocOwner::ProjectWide => feature,
+    };
+    for table in ["review_requests", "review_answers", "settle_snapshots"] {
+        let sql = format!(
+            "UPDATE {table} SET doc_path = ?3, feature = ?4
+            WHERE feature = ?1 AND doc_key = ?2"
+        );
+        tx.execute(&sql, params![feature, doc_key, new_path, destination])
+            .with_context(|| format!("rename document in {table}"))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

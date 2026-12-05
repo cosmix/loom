@@ -4,6 +4,7 @@ import type { JSX, ReactNode } from "react";
 
 import type { TreeEntry } from "@/plan/api/schema-files";
 import { visibleControls } from "@/plan/chat/visible-controls";
+import { CommentCount } from "@/plan/comments/comment-count";
 import { validationAtom } from "@/plan/files/atoms";
 import { NOT_PRESSURE_TESTED, PRESSURE_TESTED, pressureIcon } from "@/plan/files/heading-parts";
 import { TreeEntryExtras } from "@/plan/files/tree-entry-extras";
@@ -84,7 +85,7 @@ function Errors({ entry }: { entry: TreeEntry }): JSX.Element | null {
 
 /**
  * The row's end: what needs attention in words (errors, a running plan, a missing document), the
- * rest as quiet glyphs, then the review marks (open questions, changed since you looked).
+ * rest as quiet glyphs, then the comment count and review marks.
  */
 export function EntrySignals({ entry }: { entry: TreeEntry }): JSX.Element {
   return (
@@ -93,6 +94,9 @@ export function EntrySignals({ entry }: { entry: TreeEntry }): JSX.Element {
       {entry.locked && <span className="sr-only">Locked</span>}
       <Errors entry={entry} />
       <PlanState entry={entry} />
+      {entry.feature && entry.path && !entry.gap && (
+        <CommentCount feature={entry.feature} docPath={entry.path} />
+      )}
       <TreeEntryExtras entry={entry} />
     </span>
   );

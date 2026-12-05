@@ -97,3 +97,51 @@ pub fn answer_suggestion(
         .context("answer suggestion")?;
     Ok(changed == 1)
 }
+
+pub fn accepting_ids(conn: &Connection, started: &str) -> Result<Vec<String>> {
+    super::select_rows(
+        conn,
+        "SELECT id FROM suggestions WHERE state = 'accepting' AND answered_at <= ?1",
+        [started],
+        |r| r.get(0),
+    )
+    .context("read interrupted suggestion claims")
+}
+
+/// Only the second dialog needs this receipt. The connection owns it, so restarting
+/// the server asks for confirmation again and leaves the durable comments schema intact.
+pub fn changed_consent(
+    tx: &Transaction<'_>,
+    id: &str,
+    by: &PersonId,
+    seen: &str,
+    grant: bool,
+) -> Result<bool> {
+    use sha2::{Digest, Sha256};
+    tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS suggestion_consents (
+        suggestion TEXT NOT NULL, person TEXT NOT NULL, digest BLOB NOT NULL,
+        PRIMARY KEY (suggestion, person));
+        CREATE TEMP TRIGGER IF NOT EXISTS clear_suggestion_consent AFTER DELETE ON main.suggestions
+        BEGIN DELETE FROM suggestion_consents WHERE suggestion = OLD.id; END;
+        CREATE TEMP TRIGGER IF NOT EXISTS answered_suggestion_consent AFTER UPDATE OF state ON main.suggestions
+        WHEN NEW.state IN ('accepted','rejected')
+        BEGIN DELETE FROM suggestion_consents WHERE suggestion = NEW.id; END;")
+        .context("prepare suggestion confirmations")?;
+    let digest = Sha256::digest(seen.as_bytes()).to_vec();
+    if grant {
+        tx.execute(
+            "INSERT OR REPLACE INTO suggestion_consents VALUES (?1, ?2, ?3)",
+            params![id, by.0, digest],
+        )
+        .context("remember changed passage confirmation")?;
+        Ok(true)
+    } else {
+        tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM suggestion_consents
+            WHERE suggestion = ?1 AND person = ?2 AND digest = ?3)",
+            params![id, by.0, digest],
+            |r| r.get(0),
+        )
+        .context("check changed passage confirmation")
+    }
+}

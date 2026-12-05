@@ -16,12 +16,13 @@ import type { LiveDocHandle } from "@/plan/live/provider";
 
 import { detectLineBreak, withLineBreak } from "./line-break";
 import { livePreview, type EditorMode } from "./live-preview";
-import { marksField, marksGutter, setMarks } from "./marks-gutter";
+import { commentSource, marksField, marksGutter, setMarks } from "./marks-gutter";
 import { formatCommand, formatKeymap, saveKeymap, type FormatCommand } from "./md-commands";
 import { themeSpec } from "./theme";
 import { viewHandle } from "./view-handle";
 
 export type { EditorMode, FormatCommand };
+export { watchCommentEditor } from "./marks-gutter";
 export { applyEditorAnchor, readEditorAnchor } from "./view-handle";
 
 type Change = (text: string) => void;
@@ -254,6 +255,7 @@ function sourceState(options: SourceEditorOptions, mode: EditorMode): EditorStat
       ...baseExtensions("Document source", !live),
       modeCompartment.of(modeExtension(mode, onFollowLink)),
       liveCompartment.of(live ? liveBinding(live) : []),
+      ...(live ? commentSource(live.path) : []),
       marksField,
       marksGutter,
       editableSide.of(readOnlyExtensions(options.readOnly === true || live?.editable === false)),

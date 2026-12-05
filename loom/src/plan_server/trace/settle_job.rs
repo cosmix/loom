@@ -12,12 +12,13 @@
 use std::path::{Path, PathBuf};
 
 use crate::context::source_graph::body_hash as sha256;
+use crate::plan_server::collab::commits::CommitAuthor;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::wire::trace::{SettleCommitState, SettleCommitView};
 use crate::planning::discover::read_doc_bytes;
 use crate::planning::sections::normalized_hash;
 
-use super::settle_commit::{committed_bytes, record, Limits, Recorded, SettleCommit};
+use super::settle_commit::{committed_bytes, record_as, Limits, Recorded, SettleCommit};
 
 const EDITED_FIRST: &str = "the document changed before it could be committed; settle again";
 const BRIEFS_EDITED_FIRST: &str =
@@ -93,7 +94,7 @@ fn text_hash(bytes: Option<&[u8]>) -> Option<String> {
 }
 
 impl SettleJob {
-    fn commit(&self) -> SettleCommit<'_> {
+    pub(super) fn commit(&self) -> SettleCommit<'_> {
         SettleCommit {
             feature: &self.feature,
             doc: &self.doc,
@@ -179,8 +180,20 @@ pub(super) struct Outcome {
 }
 
 /// Run job `id` in the repository holding `root`, under `limits`.
+#[cfg(test)]
 pub(super) fn run(root: &Path, id: &str, job: &SettleJob, limits: Limits) -> Outcome {
-    outcome(id, job, commit_job(root, job, limits))
+    run_as(root, id, job, limits, None)
+}
+
+pub(super) fn run_as(
+    root: &Path,
+    id: &str,
+    job: &SettleJob,
+    limits: Limits,
+    author: Option<&CommitAuthor>,
+) -> Outcome {
+    let _guard = author.map(|_| crate::plan_server::collab::commits::lock_commits());
+    outcome(id, job, commit_job(root, job, limits, author))
 }
 
 /// The end of job `id` when it never ran or its run failed, `reason` saying why in loom's own
@@ -219,7 +232,7 @@ fn outcome(id: &str, job: &SettleJob, end: End) -> Outcome {
     }
 }
 
-fn commit_job(root: &Path, job: &SettleJob, limits: Limits) -> End {
+fn commit_job(root: &Path, job: &SettleJob, limits: Limits, author: Option<&CommitAuthor>) -> End {
     // An edit that arrived since the write would be committed under the settle's message, beside
     // a line that describes the text before it.
     if !job.doc_unchanged(root) {
@@ -228,7 +241,7 @@ fn commit_job(root: &Path, job: &SettleJob, limits: Limits) -> End {
     if !job.briefs_unchanged(root) {
         return End::not_committed(Reason::Own(BRIEFS_EDITED_FIRST));
     }
-    match record(root, &job.commit(), limits) {
+    match record_as(root, &job.commit(), limits, author) {
         Recorded::Committed { commit, note } => {
             let reason = match (note, job.changed_since(root, commit.as_deref())) {
                 (None, None) => None,

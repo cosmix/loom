@@ -160,9 +160,11 @@ impl Versions {
     fn subscribe(self: &Arc<Self>, events: &LiveEvents, tx: Sender) {
         let weak = Arc::downgrade(self);
         events.subscribe(Box::new(move |event| {
-            if let Some(v) = weak.upgrade() {
-                v.capture(event, &tx);
-            }
+            let Some(v) = weak.upgrade() else { return };
+            let Some(docs) = v.docs.as_deref() else {
+                return tracing::warn!("live version trigger has no documents");
+            };
+            v.capture(event, &tx, docs);
         }));
     }
 
@@ -196,13 +198,11 @@ impl Versions {
         }
     }
 
-    fn capture(&self, event: &LiveEvent, tx: &Sender) {
+    fn capture(&self, event: &LiveEvent, tx: &Sender, docs: &LiveDocs) {
         use LiveEvent::*;
         let at = SystemTime::now();
-        let Some(docs) = self.docs.as_ref() else {
-            return tracing::warn!("live version trigger has no documents");
-        };
         let (path, content, kind) = match event {
+            VersionPublished { .. } => return,
             Written {
                 path,
                 text,

@@ -2,6 +2,7 @@ import { z } from "@/api/zod";
 import { backgroundMessageSchemas } from "./schema-background";
 import { commandsMessageSchemas } from "./schema-session-commands";
 import { chatMessageSchema, chatWireCommandSchema } from "./schema-chat";
+import { commentsMessageOption } from "./schema-comments";
 import { conceptMessageSchemas } from "./schema-concept";
 import { filesMessageSchemas, planStateViewSchema } from "./schema-files";
 import { kickoffMessageSchemas } from "./schema-kickoff";
@@ -11,6 +12,7 @@ import { personViewSchema } from "./schema-person";
 import { pressureMessageSchemas } from "./schema-pressure";
 import { runMessageSchemas } from "./schema-run";
 import { reviewWireCommandSchema, reviewWireMessageSchema } from "./schema-review";
+import { reviewsMessageSchema } from "./schema-reviews";
 import { summaryMessageSchemas } from "./schema-summaries";
 import { traceMessageSchemas } from "./schema-trace";
 
@@ -75,6 +77,8 @@ export const PLAN_MESSAGE_TYPES = [
   "live",
   "live_writing",
   "live_presence",
+  "comments",
+  "reviews",
 ] as const;
 export const CLIENT_MESSAGE_TYPES = [
   "set_name",
@@ -344,6 +348,8 @@ export const planMessageSchema = z.discriminatedUnion("type", [
   ...commandsMessageSchemas,
   liveWritingMessageSchema,
   presence.livePresenceMessageOption,
+  commentsMessageOption,
+  reviewsMessageSchema,
   z
     .looseObject(live)
     .refine((frame): frame is LiveMessage => liveMessageSchema.safeParse(frame).success),

@@ -1,13 +1,14 @@
 import { useAtomValue, useStore } from "jotai/react";
-import type { JSX } from "react";
+import { useRef, type JSX } from "react";
 import { useLocation } from "react-router";
 
 import { useMediaQuery } from "@/lib/use-media-query";
 import { ISOLATED_LTR, Untrusted } from "@/plan/chat/visible-controls";
+import { CommentMargin } from "@/plan/comments/comment-margin";
 import { useFileSocket } from "@/plan/files/api";
 import { DiffPage } from "@/plan/diff";
 import { parseAddress, type FileAddress } from "@/plan/files/address";
-import { treeAtom } from "@/plan/files/atoms";
+import { openDocAtom, treeAtom } from "@/plan/files/atoms";
 import { featureCrumb } from "@/plan/files/heading-parts";
 import { ReadingColumn } from "@/plan/files/reading-column";
 import { Tree } from "@/plan/files/tree";
@@ -83,6 +84,35 @@ function NoDocument({ search, opener }: { search: URLSearchParams; opener?: JSX.
 }
 
 /** What the reading region holds: a diff, a document, or the no-document state. */
+function FileDocument({
+  address,
+  search,
+  opener,
+}: {
+  address: FileAddress;
+  search: URLSearchParams;
+  opener?: JSX.Element;
+}) {
+  const tree = useAtomValue(treeAtom);
+  const doc = useAtomValue(openDocAtom)?.doc;
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const editor = useRef<HTMLDivElement>(null);
+  const editing =
+    hosted &&
+    search.get("edit") === "1" &&
+    doc?.path === address.path &&
+    doc.editable &&
+    !doc.truncated;
+  return (
+    <div className={editing ? "grid grid-cols-[minmax(0,1fr)_auto] items-start" : "contents"}>
+      <div ref={editor} className={editing ? "col-start-1 row-start-2 min-w-0" : "contents"}>
+        <ReadingColumn path={address.path} anchor={address.anchor} tree={tree} opener={opener} />
+      </div>
+      {editing && <CommentMargin doc={doc} editor={editor} />}
+    </div>
+  );
+}
+
 function DocumentPane({
   address,
   hasPath,
@@ -94,10 +124,9 @@ function DocumentPane({
   search: URLSearchParams;
   opener?: JSX.Element;
 }): JSX.Element {
-  const tree = useAtomValue(treeAtom);
   if (!hasPath) return <NoDocument search={search} opener={opener} />;
   if (address.diff) return <DiffPage path={address.path} kind={address.diff} turn={address.turn} />;
-  return <ReadingColumn path={address.path} anchor={address.anchor} tree={tree} opener={opener} />;
+  return <FileDocument address={address} search={search} opener={opener} />;
 }
 
 /** The Files tab: the tree beside the reading column, a drawer on narrow screens. */

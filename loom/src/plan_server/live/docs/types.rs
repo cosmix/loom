@@ -98,6 +98,9 @@ pub enum WriteOutcome {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LiveEvent {
+    VersionPublished {
+        path: PathBuf,
+    },
     Written {
         path: PathBuf,
         text: Arc<str>,

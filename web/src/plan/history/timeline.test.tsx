@@ -3,6 +3,7 @@ import { Provider } from "jotai/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import snapshot from "@/plan/api/fixtures/reviews-settle-snapshot.json";
 import { hostedInfo, soloInfo, storeWithServer } from "@/plan/hosted/hosted-core-contracts-kit";
 import { featureRolesAtom, type FeatureRole } from "@/plan/members/role-atoms";
 
@@ -29,6 +30,9 @@ function version(id: string, patch: Partial<VersionView> = {}): VersionView {
 function stubHistory(answer: (query: URLSearchParams) => VersionView[], more = false) {
   const request = vi.fn((input: string) => {
     const url = new URL(input, "http://localhost");
+    if (url.pathname === "/api/reviews/snapshot") {
+      return Response.json({ error: "not_found" }, { status: 404 });
+    }
     expect(url.pathname).toBe("/api/history");
     expect(url.searchParams.get("path")).toBe(PATH);
     return Response.json({
@@ -165,6 +169,33 @@ it("names the restored version and marks a single-block restore", async () => {
   expect(timeline.getByText("0123456").parentElement?.parentElement?.textContent).toBe(
     "Restore from 0123456",
   );
+});
+
+it("test_timeline_snapshot_shows_the_reviews_for_the_settle_version", async () => {
+  const history = stubHistory(() => [
+    version(snapshot.version, { kind: "settle", settled: true }),
+    version("unsettle", { kind: "settle", settled: false }),
+    version("edit"),
+  ]);
+  const approved = {
+    ...snapshot.reviewers[0],
+    person: { id: "grace", display_name: "Grace Hopper" },
+    state: "approved",
+  };
+  const requested: string[] = [];
+  vi.stubGlobal("fetch", (input: string) => {
+    const url = new URL(input, "http://localhost");
+    if (url.pathname !== "/api/reviews/snapshot") return history(input);
+    requested.push(url.searchParams.get("version") ?? "");
+    return Response.json({ ...snapshot, reviewers: [...snapshot.reviewers, approved] });
+  });
+  renderPanel("viewer");
+  const heading = await screen.findByText("Reviews at settlement");
+  const row = within(heading.closest("li")!);
+  expect(row.getByText("Ada Lovelace").closest("li")?.textContent).toContain("Stale approval");
+  expect(row.getByText("Grace Hopper").closest("li")?.textContent).toContain("Approved");
+  expect(row.getByText("2 open threads")).toBeTruthy();
+  expect(requested).toEqual([snapshot.version]);
 });
 
 it("expands a burst by group and compares the selected checkpoint with its predecessor", async () => {

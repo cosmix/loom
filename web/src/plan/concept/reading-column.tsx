@@ -39,6 +39,8 @@ import { Blocks } from "./paragraph";
 import { sectionInShownDoc } from "./passage-doc";
 import { columnOrder } from "./reading-order";
 import { firstPassageKeys, SamePassageContext, type SamePassage } from "./same-passage";
+import { SummaryCommentScope } from "./summary-comment-state";
+import { SummaryCommentGroups } from "./summary-thread-list";
 import type { ColumnTarget, OpenRun } from "./types";
 import { notesAtom, openRunsAtom } from "./view-state";
 
@@ -213,6 +215,7 @@ function columnKeyHandler(
   onAttach: Props["onAttach"],
 ) {
   return (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.target as Node)) return;
     handleColumnKey(event, model.roving.current, {
       page: model.view,
       pageKey,
@@ -263,11 +266,20 @@ export function ReadingColumn({ pageKey, page, dropTitle = false, onAttach }: Pr
             onFocus={model.roving.onFocus}
             onBlur={model.roving.onBlur}
           >
-            <Blocks
-              blocks={
-                dropTitle ? withoutTitleBlock(model.view.blocks, page.title) : model.view.blocks
-              }
-            />
+            <SummaryCommentScope
+              key={pageKey}
+              pageKey={pageKey}
+              page={model.view}
+              open={model.open}
+              citedPage={model.cited.citedPage}
+            >
+              <SummaryCommentGroups pageKey={pageKey} path={page.path} />
+              <Blocks
+                blocks={
+                  dropTitle ? withoutTitleBlock(model.view.blocks, page.title) : model.view.blocks
+                }
+              />
+            </SummaryCommentScope>
             <PointerOverlay
               root={columnRef}
               path={page.path}

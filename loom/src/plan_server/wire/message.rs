@@ -39,6 +39,8 @@ pub struct Hello {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PlanMessage {
+    Comments(super::comments::CommentsMessage),
+    Reviews(super::reviews::ReviewsMessage),
     Live(super::live::LiveMessage),
     LiveWriting(super::live_writing::WritingMessage),
     LivePresence(super::live_presence::LivePresenceMessage),

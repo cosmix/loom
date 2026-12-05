@@ -1,0 +1,18 @@
+{
+  "candidates": [
+    {
+      "person": {
+        "id": "p-ada",
+        "display_name": "Ada Lovelace"
+      },
+      "role": "commenter"
+    },
+    {
+      "person": {
+        "id": "p-cy",
+        "display_name": "Cy Moore"
+      },
+      "role": "viewer"
+    }
+  ]
+}

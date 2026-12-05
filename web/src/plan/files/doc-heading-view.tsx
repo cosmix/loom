@@ -22,12 +22,16 @@ import { elsewhereRefusal } from "@/plan/chat/offer-flow";
 import { usePressureRun } from "@/plan/chat/pressure/use-pressure";
 import { elsewhereSessionAtom } from "@/plan/chat/session-home";
 import { revealChat } from "@/plan/chat/sheet-state";
+import { CommentCount } from "@/plan/comments/comment-count";
 import { IsolatedSentence } from "@/plan/concept/sentence-text";
 import { openDiff } from "@/plan/diff/open-diff";
 import { sourceHref } from "@/plan/feature/source-href";
 import type { DocumentHistory } from "@/plan/history/document-history";
 import { canEditRoleAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
-import { canAuthorAtom } from "@/plan/state/atoms";
+import { ReviewSummary } from "@/plan/reviews/review-summary";
+import { canAuthorAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { docOfPath } from "@/plan/trace/model";
+import { useTrace } from "@/plan/trace/state";
 import {
   DocHeading,
   HEADING_BUTTON,
@@ -39,7 +43,7 @@ import type { DocKind } from "@/plan/ui/glyphs";
 import { plural } from "@/plan/ui/plural";
 import type { Store } from "@/state/store";
 
-import { toAddress } from "./address";
+import { repoRel, toAddress } from "./address";
 import {
   changedChip,
   featureCrumb,
@@ -204,8 +208,39 @@ function PendingAction({ icon: Icon, label }: { icon: LucideIcon; label: string 
   );
 }
 
-/** Edit and Discuss, shared by file mode and summary pages; `doc` is null until it loads. */
+function CollaborationActions({ doc }: { doc: DocView | null }) {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const feature = hosted ? doc?.feature : null;
+  const reviewableKind = doc?.kind === "plan" || doc?.kind === "section";
+  const { trace } = useTrace(reviewableKind ? (feature ?? "") : "");
+  if (!doc || !feature) return null;
+  const path = repoRel(doc.path);
+  const settleable = reviewableKind && trace && docOfPath(trace, path)?.settleable;
+  return (
+    <>
+      <CommentCount feature={feature} docPath={path} />
+      {settleable && <ReviewSummary feature={feature} docPath={path} />}
+    </>
+  );
+}
+
+/** Document actions shared by file mode and summary pages. */
 export function HeadingActions({
+  doc,
+  pressureActive,
+}: {
+  doc: DocView | null;
+  pressureActive: boolean;
+}): JSX.Element {
+  return (
+    <>
+      <EditingActions doc={doc} pressureActive={pressureActive} />
+      <CollaborationActions doc={doc} />
+    </>
+  );
+}
+
+function EditingActions({
   doc,
   pressureActive,
 }: {

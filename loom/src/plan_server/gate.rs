@@ -159,9 +159,27 @@ fn check_hosted_route(
             check_body(head, spec)?;
             let bad_target = || denied(400, "bad_target", "Invalid request target.");
             let query = QueryParams::parse(head.query.as_deref()).map_err(|_| bad_target())?;
-            let target = resolve(&from, &head.path, &query).ok_or_else(bad_target)?;
+            let target = resolve(&from, &head.path, &query)
+                .or_else(|| standalone_comments(spec.path, &query))
+                .ok_or_else(bad_target)?;
             gate_require(ctx, person, &target, action)
         }
+    }
+}
+
+// Standalone comment reads carry an empty feature and a document path or page key.
+fn standalone_comments(path: &str, query: &QueryParams) -> Option<super::hosted::access::Target> {
+    use super::hosted::access::{Target, TargetFrom};
+    if query.get("feature") != Some("") {
+        return None;
+    }
+    match path {
+        "/api/comments" => resolve(&TargetFrom::RepoDocQuery("doc"), path, query)
+            .filter(|target| *target == Target::Standalone),
+        "/api/comments/summary" => super::concept::PageKey::parse(query.get("summary")?)
+            .filter(|key| key.feature().is_none())
+            .map(|_| Target::Standalone),
+        _ => None,
     }
 }
 
@@ -206,6 +224,7 @@ fn check_body(head: &RequestHead, spec: &RouteSpec) -> Result<(), Denied> {
     let (accepted, limit) = match spec.body {
         BodyKind::None => (true, 0),
         BodyKind::Json => (is_json(head.content_type.as_deref()), MAX_BODY_BYTES),
+        BodyKind::JsonUpTo { max } => (is_json(head.content_type.as_deref()), max),
         BodyKind::Text { max } => (is_utf8_text(head.content_type.as_deref()), max),
         BodyKind::Bytes { max, types } => {
             let media = media_type(head.content_type.as_deref());
