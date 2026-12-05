@@ -64,7 +64,7 @@ proxy checks a socket only when it opens.
 (`SQLITE_OPEN_NOFOLLOW` plus an `lstat`), one connection behind a mutex. `Records::read`/`write`
 take closures; `write` rolls back on `Err`.
 
-- **Parts.** `records::schema::all_parts()` lists `people`, `roles`, `levels`, `live_offline_receipts` and `live_versions`. No migrations: a part
+- **Parts.** `records::schema::all_parts()` lists `people`, `roles`, `levels`, `live_offline_receipts`, `live_versions` and the four [collaboration parts](planner-rooms-and-reviews.md#module-map-and-records) (rooms, comments, reviews, inbox). No migrations: a part
   whose hash (name and SQL) changed, or that is no longer listed, is dropped and recreated, others
   keep their rows. Before any drop the whole database is copied to `records.sqlite.<UTC>.old`; a
   failed copy stops the start. Parts never reference each other's tables. `OpEvent::Start` names the
@@ -107,7 +107,7 @@ take closures; `write` rolls back on `Err`.
 - **`ctx.access()`** (`access/enforce.rs::AccessCheck`): `require`, `require_id` (stored groups),
   `role_of`, `visible`. In solo everything passes. One `AccessCheck` caches one person's grants.
 - **Commands.** `access/commands.rs::check_command` runs first in `ws/dispatch.rs` when hosted, one
-  match over every client command. `Suggest` and `SuggestionAnswer` are refused. Confirming a
+  match over every client command. `Suggest` and `SuggestionAnswer` are refused. A room command takes its target from the `chats` row of its chat id, never from a running chat; comment, review and inbox write routes are `RouteAccess::Handler`, which loads the row and takes the feature and authorship from it. Confirming a
   kickoff of either size needs `may_create`; an idle upload needs `may_create` or editor on some
   feature.
 - **Chat sessions.** The pending-and-starter rule lives once in `chat/access.rs::SessionAccess`.
@@ -115,8 +115,9 @@ take closures; `write` rolls back on `Err`.
   What it may read is not limited by feature.
 - **Frames.** Every hub send filters per recipient by `access/frames.rs::scope_of`, an exhaustive
   match over `PlanMessage`; a new variant does not compile without a scope. `Direct` frames go only
-  through `send_to_conn`/`push::to_person`. A chat delta carries no session id and takes the running
-  chat's scope, which holds only while one chat runs at a time. The hub never calls `ctx.access()`
+  through `send_to_conn`/`push::to_person`. Chat, session, background and command-list frames delegate to
+  `plan_server/chat/scope.rs`, which scopes a room frame by its chat row and a non-room session
+  frame by that session's record. The hub never calls `ctx.access()`
   under its connection lock.
 - **Push.** `push::to_person` and `to_members` (every signed-in connection, while the feature
   exists). Role changes send `membership_changed` to the person and `members_changed` to open views
@@ -130,8 +131,8 @@ take closures; `write` rolls back on `Err`.
   operator log only.
 - `plan.sandbox` off refuses hosted authoring sessions.
 - Run and pressure-test offers are hidden; web fetch settings and the summary switch are read-only.
-- Returned queued input is kept in `returned-input.json` (trimmed to 8 MiB) and not handed to anyone:
-  the file names browsers, not people.
+- Input a bridge restart returns is ignored: queued room messages are records.
+- Several chats run at once as [rooms](planner-rooms-and-reviews.md); `plan.claude_turns` caps turns in progress.
 - No Save button: documents are edited live and written by the server
   ([live collaboration](planner-live-collaboration.md)); `POST /api/save` remains and goes through
   `LiveDocs::save_as`.
@@ -139,9 +140,10 @@ take closures; `write` rolls back on `Err`.
 ## Operator log
 
 One JSON object per line on stdout (`hosted/oplog.rs::OpEvent`: `start`, `warning`, `ready`,
-`refused`, `stopping`, `stopped`, `note`). `lifecycle` lines keep only the text before the first
+`refused`, `stopping`, `stopped`, `note`, `turn_started`, `turn_ended`). `lifecycle` lines keep only the text before the first
 `": "`, so a call site puts fixed text before its first colon and no document or chat text reaches
-the log. There is no per-turn event.
+the log. The turn events carry person id, feature, chat id,
+times and outcome (`collab/rooms/oplog.rs`).
 
 ## Stop sequence and health
 

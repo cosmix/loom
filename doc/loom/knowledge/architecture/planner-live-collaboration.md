@@ -68,7 +68,7 @@ A tab with the same incarnation resumes by y-sync. After a reload or rebuild it 
 | Edit stream | `LiveDocs::subscribe_edits` / `unsubscribe`; `EditBatch { path, seq, author, hunks, before_len, after_len }`, in `seq` order per path. A disk merge emits `BeforeMerge` then `Merged` events, never an `EditBatch` | `live/docs/delivery.rs`, `types.rs` |
 | Planner writes | `apply_as`, `replace_as(path, author, range, expected, replacement)` (`None` when the text moved), `save_as`; a caller needing the file then calls `write_now` | `live/docs/apply.rs` |
 | Pre-settle, pre-commit writes | `write_now(path, WriteReason::{BeforeSettle, BeforeCommit})` | `live/docs/seams.rs` |
-| Anchor mapping | `map_range_batch(&batch, range)` for open threads (never `map_range` over a later read); `map_range`, `map_range_hunks`, `rematch_quote` (ignores its hint; `None` when ambiguous) | `live/text/position_batch.rs`, `position.rs` |
+| Anchor mapping | Comment threads map open documents with `map_range_hunks` over `batch.hunks` (never `map_range` over a later read); `map_range_batch` has no production caller; `map_range`, `rematch_quote` (ignores its hint; `None` when ambiguous) | `live/text/position_batch.rs`, `position.rs` |
 | Versions | `make`, `pin_current`, `text_at`, `latest` (`versions/mod.rs`); `turn_range`, `changed_since`, `compare` (`versions/compare.rs`) | `live/versions/` |
 | Turn context | `TextPins::set_turn_context` supplies chat and asker for `TurnStarted` | `chat/pins.rs` |
 | Presence colours | `PresenceRegistry::colour_of`; web `personColour` (`live/presence-atoms.ts`), `PresenceAvatar` (`live/presence-bar.tsx`) | `live/presence/registry.rs` |
