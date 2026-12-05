@@ -171,7 +171,9 @@ fn refuse_unresolved(id: &str, output: &RunOutput<'_>, run_dir: Option<&str>) ->
     Some(format!(
         "contract `{id}`: the run could not resolve the package `{name}`{place}, so its red \
          proves the run directory or the install is wrong, not that the behaviour is missing: \
-         run it from the package root (name it with --cwd) or install the dependencies"
+         run it from the package root (name it with --cwd) or install the dependencies. If \
+         `{name}` is a project path alias for code the stage has yet to write, import it by a \
+         relative path: a relative import that does not resolve is an accepted red"
     ))
 }
 

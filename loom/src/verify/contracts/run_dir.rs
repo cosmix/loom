@@ -184,9 +184,9 @@ fn default_run_dir(
 }
 
 /// The nearest ancestor of `file`, from its parent up to `root` inclusive,
-/// whose `package.json` is a regular file and whose detected runner is
-/// `adapter`; a package of another runner is passed over. `None` for an
-/// adapter that is not a JavaScript runner.
+/// whose `package.json` is a regular file and which runs `adapter`; a package
+/// of another runner is passed over. `None` for an adapter that is not a
+/// JavaScript runner.
 fn package_dir(file: &Path, root: &Path, adapter: &dyn TestRunnerAdapter) -> Option<PathBuf> {
     if adapter.language() != "javascript" {
         return None;
@@ -196,7 +196,7 @@ fn package_dir(file: &Path, root: &Path, adapter: &dyn TestRunnerAdapter) -> Opt
         .take_while(|dir| dir.starts_with(root))
         .find(|dir| {
             is_regular_no_follow(&dir.join("package.json"))
-                && package_runner_in(dir, root) == Some(adapter.name())
+                && package_runner_in(dir, root, adapter.name()).is_some()
         })
         .map(Path::to_path_buf)
 }

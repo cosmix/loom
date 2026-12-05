@@ -300,6 +300,19 @@ fn a_marker_still_beats_the_package_json() {
 }
 
 #[test]
+fn a_package_of_two_languages_is_a_run_dir_for_its_javascript_runner() {
+    for manifest in ["pyproject.toml", "Cargo.toml", "go.mod"] {
+        let second = format!("web/{manifest}");
+        let run = package_run(
+            "vitest",
+            &[("web/package.json", VITEST_PACKAGE), (&second, "")],
+        );
+
+        assert_eq!(run.cwd, "web", "{manifest}");
+    }
+}
+
+#[test]
 fn a_non_javascript_adapter_never_uses_step_4() {
     let run = package_run("pytest", &[("web/package.json", VITEST_PACKAGE)]);
 

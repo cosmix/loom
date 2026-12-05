@@ -315,7 +315,7 @@ fn committed_marker(
 }
 
 /// Whether `dir`, whose regular files at `base` are `names`, held a
-/// `package.json` then and is now a package `adapter` runs.
+/// `package.json` then and is now a package that runs `adapter`.
 fn is_package_root(
     place: &Place<'_>,
     dir: &[String],
@@ -326,7 +326,7 @@ fn is_package_root(
         return false;
     }
     let live = place.root.join(dir.iter().collect::<PathBuf>());
-    package_runner_in(&live, &place.root) == Some(adapter.name())
+    package_runner_in(&live, &place.root, adapter.name()).is_some()
 }
 
 /// The file name of an `ls-tree -z` entry (`<mode> <type> <oid>\t<path>`)

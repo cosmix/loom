@@ -44,6 +44,34 @@ fn a_failing_test_that_mentions_a_package_is_not_refused() {
 }
 
 #[test]
+fn the_refusal_tells_a_writer_how_to_import_unwritten_aliased_code() {
+    let adapter = registry::by_name("vitest");
+    assert!(adapter.is_some(), "the vitest adapter is registered");
+    let stderr = "Error: Cannot find package '@app/math.mjs' imported from /w/src/a.test.ts\n";
+
+    let judged = judge_prepared_result_at(
+        &contract(),
+        adapter,
+        &run("", stderr, Some(1)),
+        Some("web"),
+        ignore,
+    );
+
+    let message = match judged.judged {
+        Err(message) => message,
+        Ok(report) => panic!("an unresolved alias was accepted: {report:?}"),
+    };
+    for part in [
+        "`@app/math.mjs` in `web`",
+        "path alias",
+        "has yet to write",
+        "import it by a relative path",
+    ] {
+        assert!(message.contains(part), "missing {part:?}: {message}");
+    }
+}
+
+#[test]
 fn a_rust_adapter_is_never_refused() {
     let adapter = registry::by_name("cargo-test");
     assert!(adapter.is_some(), "the cargo-test adapter is registered");
