@@ -220,3 +220,11 @@ A server command prints its URL and opens the browser as soon as it has bound it
 4. **`ratchet_files` and the ledger.** Lowering or removing a row of a ledger whose lines end in an unsigned integer raises no test-integrity event; any change to a ratchet file in another format (a knowledge check baseline, `coverage 80%`) does. A loosening is reverted or resolved through an accepted integrity dispute.
 
 Before adding lines to any function: `rg '<fn name>' loom/maintainability-baseline.txt`. If it is listed, refactor rather than extend. After any file split: `rg '<path>' loom/maintainability-baseline.txt`. The incident that produced this design: [a plan forbade the ledger edit its commit hook demanded](../mistakes/plan-authoring.md#a-plan-forbade-the-edit-its-commit-hook-demanded).
+
+## Formatting, Test Filters and Scratch Space in Stage Work
+
+- `rustfmt` on a `mod.rs` formats its child modules too and can reach a frozen contract file; format leaf files only (`rustfmt --edition 2024 <file>`).
+- `commands/verify_timing.rs` is the module `commands::verify::timing`: the test filter `commands::verify_timing` selects none of its tests; use `commands::verify::`.
+- Subagents of one stage share `$TMPDIR`: give each worker its own log directory.
+- `$LOOM_SCRATCH_DIR` is RAM-backed; a scratch copy of the crate with its own `CARGO_TARGET_DIR` takes about 9 GB, so delete that target directory right after use.
+- The completion guards read a Bash heredoc's body: source or prose that mentions `loom` together with completing a stage is refused as an unpinned command. Write such text with the file tools.

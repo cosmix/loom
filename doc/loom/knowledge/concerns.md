@@ -242,13 +242,8 @@ Reviewer suggestions the November 2026 remediation plan left open (merge quarant
 
 ## Stage Exits and Guards Follow-Ups
 
-The stage-exits plan's out-of-scope decisions with their revisit conditions, two unreproduced daemon warnings, the unimplemented reviewer suggestions (idle-stop, main-checkout rule, ledger hook, feedback file, frozen-file cover, `NegatedSearch`, doctrine pins) and two proposed checks for recurring mistakes.
-
-→ [Stage Exits and Guards Follow-Ups](concerns/stage-exits-and-guards-followups.md)
-Dry-run checks: an exit-1 check passes when bubblewrap fails to start; an after_stage test flakes on Linux CI, cause unconfirmed. → [Dry-Run Verification Gaps](concerns/dry-run-verification-gaps.md)
-
-Logic probe: snapshot blind spots, unverified `before.sha`, proposed recurrence checks. → [Logic Probe Follow-ups](concerns/logic-probe-followups.md)
+The stage-exits plan's out-of-scope decisions with their revisit conditions, two unreproduced daemon warnings, the unimplemented reviewer suggestions (idle-stop, main-checkout rule, ledger hook, feedback file, frozen-file cover, `NegatedSearch`, doctrine pins) and two proposed checks for recurring mistakes. → [Stage Exits and Guards Follow-Ups](concerns/stage-exits-and-guards-followups.md). Dry-run checks: an exit-1 check passes when bubblewrap fails to start; an after_stage test flakes on Linux CI, cause unconfirmed. → [Dry-Run Verification Gaps](concerns/dry-run-verification-gaps.md). Logic probe: snapshot blind spots, unverified `before.sha`, proposed recurrence checks. → [Logic Probe Follow-ups](concerns/logic-probe-followups.md)
 
 ## Verification Gate Bugs
 
-Three open bugs that park a finished stage: `human-review --approve` keeps the spent dispute budget; aggregated wiring at integration-verify fails on patterns a later reviewed fix renamed, one dispute each; the leftover-file scan flags gitignored build temporaries. Details: [verification-gate-bugs](concerns/verification-gate-bugs.md).
+Three open bugs that park a finished stage: `human-review --approve` keeps the spent dispute budget; aggregated wiring at integration-verify fails on patterns a later reviewed fix renamed, one dispute each; the leftover-file scan flags gitignored build temporaries. Details: [verification-gate-bugs](concerns/verification-gate-bugs.md). Open items in codex chains, the verdict wait, gates and guards: [Stage Throughput Follow-Ups](concerns/stage-throughput-followups.md).

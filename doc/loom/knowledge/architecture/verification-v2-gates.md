@@ -8,7 +8,7 @@ Every v2 gate reads `stage.plan_version == 2` (a `Stage` field, default 1, set t
 `PlanIdentity` in `Stage::from_definition`); none re-reads the plan file for the version. A v1 stage runs
 none of them.
 
-**Completion order** (`verify/completion/mod.rs::run_checks`): goal-backward checks, then `verify/completion/complete_verification_v2.rs::run_v2` for v2 stages, then `after_stage`, unwired and duplicate checks, and the aggregated integration check. The command module `commands/stage/complete.rs` (`run_verification_checks`, `print_event`) prints operator guidance. The host child calls the same service; daemon gates defer integrity and review checks until the daemon applies the result. The preserved test file `commands/stage/complete_verification_v2_tests.rs` is loaded through its command wrapper and tests the shared v2 service.
+**Completion order.** The static gates run first (see "Child Run"), then acceptance, then `verify/completion/mod.rs::run_checks`: goal-backward checks, then `verify/completion/complete_verification_v2.rs::run_v2` for v2 stages, then `after_stage`, unwired and duplicate checks, and the aggregated integration check. The command module `commands/stage/complete.rs` (`run_verification_checks`, `print_event`) prints operator guidance. The host child calls the same service; daemon gates defer integrity and review checks until the daemon applies the result. The preserved test file `commands/stage/complete_verification_v2_tests.rs` is loaded through its command wrapper and tests the shared v2 service.
 
 **No gate has a verifier subagent.** Integration-verify: the orchestrator and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]` (`orchestrator/signals/cache.rs::INTEGRATION_VERIFY_OVERRIDE`). A covered request joins the live host job, an uncovered check from the same session waits behind it in the pending slot, completed passes are reused from the cache, and callers wait for the result. Its acceptance criteria are the full gate, and `loom stage complete` can reuse valid cached passes. Beyond that check, the orchestrator runs only what completion does not: functional
 checks, markdownlint, flake-check, Cargo.lock and ledger diffs, and clippy, fmt and maintainability checks first.
@@ -87,6 +87,8 @@ computed value labelled as such, for display only, never for a value recorded or
 
 A stage session cannot reach the daemon socket (its sandbox denies `AF_UNIX`, or, under `allow_all_unix_sockets`, masks the daemon socket, which `daemon/rpc.rs` classifies the same way), so a session's `loom stage complete` relays the completion and computes neither gate itself. The daemon runs both gates (`daemon/server/observer.rs::check_completion_gates`, wrapped by `host_verify/gates.rs::refusal`) twice: before it queues a completion job (`orchestrator/core/inbox_drain/complete.rs`, and the verdict sweep, see [adjudication-lifecycle](adjudication-lifecycle.md#retirement-and-fresh-session-boundary)), so a stage a gate refuses spends no job of minutes, and again when it applies the finished job, because the tree or the review can change while the job runs. Both give the same `completion gates: <error>` text; the early refusal reaches the session in full, while a post-job rejection checkpoint shows its first line. The gates run outside the session lock since both only read.
 
+**Scoped rounds** (`verify/review/store_scope.rs`, `commands/hook/review_harvest_scope.rs`). A `scope` list of worktree-relative changed files in the `loom-review` block records a round for those files alone, provided none of them changed while the reviewer ran, so a finished unit can be reviewed while others are being written. Its findings open like any other; its `resolved` closes only findings whose `file` equals a scope entry byte for byte; it never satisfies the gate (`ReviewRound::counts_for_gate`), never blocks the one full check or a codex start, and `loom hook reviewer-model` does not count it as the first round.
+
 **Review gate and harvest** (`verify/review/`, `commands/hook/review_harvest.rs`,
 `commands/hook/review_transcript.rs`). The `loom-code-reviewer` ends its report with a fenced `loom-review`
 JSON block, in the `message` of its last `SubagentHandback` tool call or, if it hands back nothing, its final
@@ -97,7 +99,7 @@ for the current fingerprint (sha256 over base sha plus sorted `<path>\t<sha256|d
 changed versus the merge base; commits do not change it), and writes
 `.loom/work/reviews/<stage>/round-<n>.json`. Each suggestion becomes a `Suggestion` memory entry, written
 with `fs::memory::append_entry` against the explicit work dir. An unparseable block records the round as
-`malformed`. The gate passes when the latest WELL-FORMED round's fingerprint equals the daemon's current one
+`malformed`. The gate passes when the latest well-formed UNSCOPED round's fingerprint equals the daemon's current one
 and every finding and carried finding is closed (listed `resolved` by a later round, or ruled `dismiss` or
 `defer` in `rulings.json`; `uphold` does not close). A malformed round newer than a matching well-formed one
 does not fail the gate; it is quoted only when the gate fails for another reason. `loom stage review status`
@@ -222,7 +224,9 @@ A covered check joins the live job whatever its session (`submit.rs::covers`); a
 - Paths come from the state root (`JobTree::resolve`). A stage's checkout is its worktree. A knowledge stage runs in the repository root with no worktree root, so a `working_dir` below the root does not grant the whole repository. The child reads the repository through `WorkDir::main_project_root` and `resolve_acceptance_dir`; it does not call `acceptance_runner::resolve_knowledge_execution_paths`.
 - Caching follows the record, which carries a `CachePolicy` (`use`, `refresh`, `bypass`; `host_verify/child_policy.rs::check_cache_policy` forces `Bypass` for a merge resolver). The child sets the cache directory under the state root and passes `Refresh` or `Bypass` explicitly to the contract and impact-test runs; `Use` leaves those on the daemon environment's default. `--no-cache` means `Refresh`: every criterion runs and verified passes are stored. `LOOM_ACCEPTANCE_CACHE=0` is the operator's bypass, read and never written.
 - A knowledge stage's child creates the completion attestation key first (`handoff::attestation_key`), because its confinement binds over the state root's secret files.
-- Acceptance runs first. The completion checks (`verify/completion/mod.rs::run_checks`) then each run, even after an earlier failure, so one run names every failing check. Test integrity and the review gate are not run by a completion child; the daemon runs them before it queues the job and again at apply.
+- The static gates run before acceptance (`child_complete.rs::run_static_phase`, `verify/completion/static_gates.rs::run_static`): knowledge, goal-backward wiring and reachable, unwired files, duplicate symbols and the frozen-file hashes. Every gap is recorded as an outcome (passes record nothing; frozen drift is labelled `frozen-files` and takes the contracts route in the block guard), then a gap ends the run with `acceptance not run: fix the static gaps first`. A `wiring` entry whose source file does not exist yet is deferred, and `artifacts` stay after acceptance, because a build can produce them. A knowledge stage runs none.
+- Acceptance runs next. The completion checks (`verify/completion/mod.rs::run_checks`) then each run on the final tree, even after an earlier failure, so one run names every failing check. Test integrity and the review gate are not run by a completion child; the daemon runs them before it queues the job and again at apply.
+- `loom check <stage-id> --static` (`commands/verify_static.rs`) runs the same gates in the calling process, with no host job and no relay, so the check timing refusals do not apply; it adds test integrity and reports the review gate's state for information.
 - A full check (no `--criterion`) of a stage the gates cover runs the test-integrity gate last, as the `test-integrity` outcome (`daemon::check_integrity_gate`, the integrity half of `check_completion_gates`), so an unaccepted event fails `loom check` while the stage can still revert or dispute it. The review gate stays with completion, since review rounds follow the checks.
 
 ## Cancellation and Restart
@@ -271,7 +275,7 @@ Gates and a check must not share a worktree. `--resolved` (after its worktree re
 A standard stage runs one full `loom check <stage-id>`, beside the final review round. `commands/verify_timing.rs` refuses the other cases from a stage session, before a request ticket is written, with exit 3 and the reason on stderr:
 
 - **A worker is out.** Any selection except `--at-base` is refused while `subagents/<stage>/starts.jsonl` holds a start for this session whose `agent_type` is not `loom-code-reviewer` and `lifecycle.jsonl` holds no terminal record for it, or while a native Codex worker is outstanding (`native_worker/gate.rs`). A reviewer being out refuses nothing.
-- **A review round is recorded.** A full check (no `--criterion`, `--contracts`, `--at-base`) is refused once `reviews/<stage>/` holds a round. Fix rounds use `--criterion <n>`; the full gate then belongs to `loom stage complete`.
+- **A review round is recorded.** A full check (no `--criterion`, `--contracts`, `--at-base`) is refused once the stage holds a well-formed round with no `scope` (`verify_timing.rs::round_recorded`, `store::has_unscoped_round`); scoped and malformed rounds do not count, and an unreadable round store refuses nothing. Fix rounds use `--criterion <n>` and `--static`; the full gate then belongs to `loom stage complete`.
 
 `--force` overrides both. A call that finds its own pending request (the wait or join call) is never refused. Operator shells, integration-verify stages, knowledge stages and merge resolvers are outside the guard. After a result the check prints a `Next:` line naming the following step and, on failure, the exact `--criterion` re-check.
 
@@ -285,17 +289,17 @@ The review gate of a v2 `standard` or `integration-verify` stage renders a "Logi
 prober, and no gate checks that it ran. Version 1 plans and knowledge stages get no bullet. The
 procedure is `skills/loom-orchestration/references/logic-probe.md`:
 
-- **Order:** after the implementation workers return, before the first review round and the one
-  `loom check`; never on a re-review. It returns first because a standard stage's check is refused while
-  a non-reviewer subagent is out, and in integration-verify both would use one build directory.
+- **Order:** once every worker that writes a logic-risk file has returned (workers on other files may
+  still be out), before the first review round and the one `loom check`; never on a re-review. The report
+  goes to the first reviewer that covers those files, scoped or not.
 - **File list:** a standard stage gives `git diff --name-only "$(git merge-base HEAD <target>)"` plus
   `git ls-files -o --exclude-standard`; integration-verify gives the files its description names, else
   the standard stages' `files:` entries, and the brief says which source was used.
-- **Snapshot and restore:** the stage's work is uncommitted, so the orchestrator hashes every tracked and
-  untracked non-ignored file and archives every file that differs from `HEAD`, verifies the archive and
-  the recomputed dirty list (a truncated list would pass the per-path check vacuously), and after the
-  probe restores each changed path from the archive, from `HEAD`, or by removal. Gitignored output is
-  outside the snapshot. An incomplete snapshot means no spawn.
+- **Snapshot and restore:** the stage's work is uncommitted, so the orchestrator hashes the files in the
+  prober's scope (the files its brief lists, never empty) and archives those that differ from `HEAD`,
+  verifies the archive and the recomputed dirty list, and after the probe restores each changed path from
+  the archive, from `HEAD`, or by removal. Gitignored output and files outside the scope are outside the
+  snapshot. An incomplete snapshot means no spawn.
 - **Failure:** a prober that fails, stalls or returns no report never blocks the review and is not
   respawned; the first reviewer brief carries `## Probe Report` with `none: <reason>`. A prober still
   running after watch exit 2 or 6 is stopped before the restore.

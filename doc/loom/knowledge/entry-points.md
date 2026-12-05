@@ -86,3 +86,10 @@ Each topic file holds the full section for its area; this file only points to th
 - `loom/src/plan_server/hosted/run.rs` (`loom plan --hosted`), `hosted/admit.rs`, `hosted/access/`, `plan_server/records/`, `plan_server/operation/`, `user_config/keys_hosted.rs`; `scripts/hosted-journeys.sh` and `web/scripts/hosted/` ([Hosted Mode](architecture/planner-hosted-mode.md))
 
 → [Planner Web Shell and Screens](architecture/planner-web-shell.md), [Planner Feature Screens](architecture/planner-feature-screens.md), [Planner Uploads and Kickoff Drafts](architecture/planner-feature-screens.md), [Summary Store](architecture/summary-store.md#summary-backends-claude-and-codex)
+
+## Static Gates, Verdict Wait and Chained Codex Units
+
+- `loom check <stage-id> --static`: `commands/verify_static.rs`, `verify/completion/static_gates.rs`.
+- `loom stage verdict <stage-id> --wait <secs>`: `commands/stage/verdict_wait.rs`, `fs/verdict_wait_lease.rs`, `orchestrator/core/verdict_resume.rs`.
+- `loom subagents start --provider codex --after codex:<unit>`: `native_worker/admission_chain.rs`, `runner_chain.rs`, `machine/handoff.rs`; the fix-lane refusal is `commands/subagents/fix_lane.rs`.
+- Scoped review rounds: `verify/review/store_scope.rs`, `commands/hook/review_harvest_scope.rs`.

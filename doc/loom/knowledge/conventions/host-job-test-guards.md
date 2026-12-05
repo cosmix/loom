@@ -78,3 +78,7 @@ A directory a test creates takes `0o777 & !umask` from `tempfile::tempdir()` and
 - Run the maintainability test after `rustfmt`: formatting a long table can push a test function past 50 lines.
 - `cargo check --all-targets --no-default-features` reports unused-import warnings in `context/refresh` and `verify` tests.
 - `bun run build` in `web/` prints an over-500 kB chunk warning for the `elk` chunks and exits 0.
+
+## A Host-Job Test's Acceptance Writes Nothing Into the Worktree
+
+A host-job test whose acceptance created an untracked file failed `worktree changed during the run`, and its author never saw it: the test skips itself where bubblewrap is unavailable. Assert on the `acceptance-n` outcome instead of a file. A job test with `stage.sandbox.command_confinement = Inherit` runs acceptance both in a session and on the host, so the assertion is exercised.

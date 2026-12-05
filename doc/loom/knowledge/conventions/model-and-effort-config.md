@@ -151,3 +151,7 @@ For planner plans 06–11 and their linked briefs, substantial Codex execution u
 A main session on opus or fable does not sweep the codebase itself. High-volume reading (searching many files, tracing a flow across modules, grounding a plan's claims) goes to a subagent on haiku (locating) or sonnet (reading behaviour) at effort high, with a concrete question and a bounded report; the expensive tier reads the conclusions and their file:line evidence. A session first takes context from the knowledge index, `loom knowledge context --query` and `loom map`; the knowledge directory sits under the project's docs root, `doc` by default.
 
 **Why:** token-heavy I/O costs the most on the top tiers and needs none of their judgment; the cheaper tiers are also faster at it.
+
+## Codex Implementers Run at Effort High and Never Fix
+
+Codex implementers run at `CODEX_IMPLEMENTER_EFFORT = "high"` (`codex.rs`); `xhigh` is for a unit the plan marks algorithmically hard. The job-sizing numbers in the doctrine describe effort high. Operator rule: debugging and fix work never goes to codex. The operator stated it as "it goes to opus"; the shipped doctrine starts a fix for codex-written code at `loom-software-engineer` and escalates ([open question](../concerns/stage-throughput-followups.md#codex-lane)).

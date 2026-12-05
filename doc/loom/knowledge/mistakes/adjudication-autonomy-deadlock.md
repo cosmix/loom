@@ -30,7 +30,7 @@
 
 **Prevention:** A verdict-apply path needs an explicit answer for "what happens to the agent that filed the dispute?" Leaving it alive and re-queueing the stage hands its successor a stale, indistinguishable-looking session instead of a fresh start.
 
-**Fix:** `retire_disputing_agents` (`loom/src/orchestrator/core/event_handler/stage_takedown.rs`) runs before every verdict apply: writes a `HandoffOrigin::Retired` handoff, kills the session, confirms it is gone, and clears `stage.session`. Verdict application defers if any such agent survives the takedown.
+**Fix:** `retire_disputing_agents` (`loom/src/orchestrator/core/event_handler/stage_takedown.rs`) runs before every verdict apply: writes a `HandoffOrigin::Retired` handoff, kills the session, confirms it is gone, and clears `stage.session`. Verdict application defers if any such agent survives the takedown. One session is now exempt: a live stage session holding the verdict-wait lease (`loom stage verdict --wait`) is resumed on a re-queue, or retired under the same dispute claim when the verdict holds or escalates the stage ([current behaviour](../architecture/adjudication-lifecycle.md#retirement-and-fresh-session-boundary)).
 
 ## Failed Adoption Mutated the Stage and Returned "Handled"
 
@@ -195,7 +195,7 @@ prompt spells the schema out.
 
 **Prevention:** every exit from `NeedsAdjudication` goes through the same retirement boundary. A path that writes a stage status must do it after the agents that no longer own that stage are gone. Adoption may only fill a stage the scheduler would start, which means Queued on disk.
 
-**Fix:** the adjudicator registry returns `Escalation` values, and `Orchestrator::escalate_dispute` retires the agent first, then always escalates, naming any survivor in `review_reason`. Escalation closes the stage's open disputes (`closed.marker`), so none shadows a later dispute. `--approve` refuses while a worker is live. `start_stage` starts or adopts only a Queued or WaitingForDeps stage and resyncs the graph for any other status. See `architecture/adjudication-lifecycle.md#Retirement and Fresh-Session Boundary`.
+**Fix:** the adjudicator registry returns `Escalation` values, and `Orchestrator::escalate_dispute` retires the agent first, then always escalates, naming any survivor in `review_reason`. Escalation closes the stage's open disputes (`closed.marker`), so none shadows a later dispute. `--approve` refuses while a worker is live. `start_stage` starts or adopts only a Queued or WaitingForDeps stage and resyncs the graph for any other status. The one session that survives a verdict apply is a waiting one, and the only `NeedsAdjudication -> Executing` edge is `Stage::resume_from_verdict`. See `architecture/adjudication-lifecycle.md#Retirement and Fresh-Session Boundary`.
 
 ## Adjudication Resolved source_path One Level Above .loom/work
 
@@ -236,3 +236,19 @@ prompt spells the schema out.
 **Prevention:** a dispute must be able to carry every piece of evidence the judge may ask for without breaking a rule the agent is bound by. When one rule forbids an action, search the prompts, feedback text and knowledge for instructions that require it.
 
 **Fix:** `loom stage dispute-contract --replacement <path>` carries the complete replacement inline; accept writes it into the worktree and re-freezes; contract prompts and feedback forbid asking for a frozen-file edit ([Frozen Contracts Change Only Through `--replacement`](../conventions/dispute-and-adjudication.md#frozen-contracts-change-only-through---replacement)).
+
+## Keeping a Waiting Session Opened Three Wrong Retire and Resume Paths
+
+**What happened:** first cuts of the verdict wait (1) retired any session on a `NeedsAdjudication` stage with no unapplied dispute, including a fresh session after a reset; (2) printed `resumed` while a filing was in flight; (3) resumed a session on a stage the operator held.
+
+**Why:** (1) a reset closes a dispute with no verdict, so a zero count does not mean a verdict settled it; (2) `unapplied_dispute_count` skips a request with no `dispute-published` receipt as orphaned; (3) the new path did not read `Stage.held`.
+
+**Prevention:** a "settled by a verdict" check also requires the newest published dispute to carry `applied.marker`; a reader that acts on "nothing is open" also lists unpublished request files; every daemon path that moves a stage towards `Executing` checks `held`, on the probe and again on the fresh copy inside the write.
+
+## A Filed Dispute Could Still End the Session Through Another Message
+
+**What happened:** after the exit rule changed to "file, then wait for the verdict", the `commit-guard.sh` completion checklist still let a filed dispute end the session, and the relay and spool filing paths printed their own exit text.
+
+**Why:** the exit rule is stated by several filing transports and Stop-hook messages, and only the socket path was updated.
+
+**Prevention:** when a session-exit rule changes, check every filing transport (socket, relay, spool) and every Stop-hook message. A relayed or queued filing must tell the agent to confirm it was applied before `loom stage verdict`, which refuses until the stage reads `NeedsAdjudication`.
