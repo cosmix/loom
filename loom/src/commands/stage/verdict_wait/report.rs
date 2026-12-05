@@ -52,11 +52,46 @@ pub(super) fn pending(work_dir: &Path, stage_id: &str, ids: &[u32], secs: u64) -
         .filter(|id| applied_marker(&root, stage_id, *id).exists())
         .collect();
     format!(
-        "pending: {} of {} disputes of stage {stage_id} have an applied verdict.\n{}\
-         run `loom stage verdict {stage_id} --wait {secs}` again",
+        "pending: {} of {} disputes of stage {stage_id} have an applied verdict.\n{}{}",
         applied.len(),
         ids.len(),
         sections(&load_ruled(work_dir, stage_id, &applied)),
+        rerun(stage_id, secs),
+    )
+}
+
+/// The deadline passed while the stage dispute lock stayed held.
+pub(super) fn busy(stage_id: &str, secs: u64) -> String {
+    format!(
+        "applying: the dispute lock of stage {stage_id} is still held: a verdict is being \
+         applied or a dispute filed.\n{}",
+        rerun(stage_id, secs)
+    )
+}
+
+fn rerun(stage_id: &str, secs: u64) -> String {
+    format!(
+        "A rerun is required: run `loom stage verdict {stage_id} --wait {secs}` again now, in \
+         this turn."
+    )
+}
+
+/// The refusal when no dispute is open; `crashed` names requests whose filing
+/// stopped before the stage write that publishes them.
+pub(super) fn no_open_dispute(stage_id: &str, crashed: &[u32]) -> String {
+    let rerun = format!("then run `loom stage verdict {stage_id} --wait <secs>` again");
+    if crashed.is_empty() {
+        return format!(
+            "refused: no open dispute: confirm the filing with `loom request status <id> \
+             --wait 90`, {rerun}"
+        );
+    }
+    let ids: Vec<String> = crashed.iter().map(u32::to_string).collect();
+    format!(
+        "refused: no open dispute: the filing of dispute {} of stage {stage_id} stopped before \
+         the daemon published it, so no verdict will come for it. Check the filing with `loom \
+         request status <id> --wait 90` and file the dispute again, {rerun}",
+        ids.join(", ")
     )
 }
 
