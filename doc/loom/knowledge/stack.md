@@ -114,3 +114,7 @@ identity: a floating pin would silently invalidate or, worse, silently reuse cac
 `tree-sitter` bump does not change it. Upgrading the core crate is not free: the harness reads each match through the
 `QueryMatch::captures` method (`context/extract/treesitter/collect.rs:138`). See
 [Source Graph](architecture/source-graph.md#the-extractor-trait).
+
+## Live Collaboration Dependencies
+
+`yrs` 0.28.2 (feature `sync`) and `similar` in `loom/Cargo.toml`; `yjs`, `y-protocols`, `y-codemirror.next` and `lib0` in `web/package.json`. `loom/deny.toml` ignores RUSTSEC-2026-0215 (`smallstr`, a `yrs` dependency; revisit when yrs drops it). yrs 0.28.2 has encoding bugs that constrain its use: [the mistake](mistakes/live-collaboration-delivery.md#the-yrs-snapshot-fork-produced-malformed-updates).

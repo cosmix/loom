@@ -219,3 +219,7 @@ A vitest test that fakes only `setTimeout` and `clearTimeout` (`vi.useFakeTimers
 Run web scripts as `bun run --cwd web <script>` or `cd web && bun run <script>`, never
 `bun --cwd <dir> run ...` (prints usage, exits 0) and never `vitest` or `npx vitest` from the
 repository root. A web contract in a plan sets `cwd: web`.
+
+## Icons Come From lucide-react
+
+A UI job brief names `lucide-react` (`web/package.json`) for any icon it asks for; no hand-drawn SVG for a glyph the library has.
