@@ -64,7 +64,7 @@ proxy checks a socket only when it opens.
 (`SQLITE_OPEN_NOFOLLOW` plus an `lstat`), one connection behind a mutex. `Records::read`/`write`
 take closures; `write` rolls back on `Err`.
 
-- **Parts.** `records::schema::all_parts()` lists `people`, `roles`, `levels`. No migrations: a part
+- **Parts.** `records::schema::all_parts()` lists `people`, `roles`, `levels`, `live_offline_receipts` and `live_versions`. No migrations: a part
   whose hash (name and SQL) changed, or that is no longer listed, is dropped and recreated, others
   keep their rows. Before any drop the whole database is copied to `records.sqlite.<UTC>.old`; a
   failed copy stops the start. Parts never reference each other's tables. `OpEvent::Start` names the
@@ -132,6 +132,9 @@ take closures; `write` rolls back on `Err`.
 - Run and pressure-test offers are hidden; web fetch settings and the summary switch are read-only.
 - Returned queued input is kept in `returned-input.json` (trimmed to 8 MiB) and not handed to anyone:
   the file names browsers, not people.
+- No Save button: documents are edited live and written by the server
+  ([live collaboration](planner-live-collaboration.md)); `POST /api/save` remains and goes through
+  `LiveDocs::save_as`.
 
 ## Operator log
 
@@ -148,8 +151,8 @@ the log. There is no per-turn event.
   `operation::deadline` (25 s), then runs `abort_all` for at most 3 s and exits 0; it is disarmed only
   after `server.stop()` and cleanup return. It is armed by the signal handler, never by
   `begin_shutdown`, because a test calling that would have its process exit green.
-- Production hooks use `register`, so they sit in `FinishTurns`; the earlier budgeted steps have no
-  hook until live editing registers one.
+- Production hooks use `register`, so they sit in `FinishTurns`, except the live writer, which
+  `live/mod.rs` registers under the budgeted `WritePendingText` step.
 - `chat/dispatch.rs::start` calls `refuse_if_stopping` first, so a stopping planner answers a start
   with the restart message.
 - A turn ended by the drain carries `EndCause::Draining`.

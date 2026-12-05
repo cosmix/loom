@@ -13,8 +13,8 @@
 | [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 199 |
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 235 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 248 |
-| [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 116 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 249 |
+| [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 250 |
 
 ## Tier 2 — Topics
 
@@ -43,10 +43,11 @@
 | [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 302 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
-| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 182 |
-| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 152 |
+| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 185 |
+| [planner-live-collaboration](architecture/planner-live-collaboration.md) | Hosted live co-editing, disk merge, writer, versions, presence | 97 |
+| [planner-web-shell](architecture/planner-web-shell.md) | Shell | 155 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
-| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 366 |
+| [planning-session-bridge](architecture/planning-session-bridge.md) |  | 368 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 182 |
 | [planning-trace](architecture/planning-trace.md) |  | 145 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
@@ -110,7 +111,7 @@
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 134 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 80 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 147 |
-| [plan-web](conventions/plan-web.md) |  | 221 |
+| [plan-web](conventions/plan-web.md) |  | 225 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 205 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 68 |
 
@@ -150,6 +151,7 @@
 | [knowledge-cli-invariants](mistakes/knowledge-cli-invariants.md) | Rules | 241 |
 | [knowledge-write-channel](mistakes/knowledge-write-channel.md) | Writes | 156 |
 | [ledger-tui-rendering](mistakes/ledger-tui-rendering.md) |  | 84 |
+| [live-collaboration-delivery](mistakes/live-collaboration-delivery.md) | yrs fork bugs, merge preconditions, disk base, gate and fixture traps | 73 |
 | [live-state-pollution](mistakes/live-state-pollution.md) |  | 143 |
 | [macos-socket-and-pty-tests](mistakes/macos-socket-and-pty-tests.md) | macOS setsockopt EINVAL after peer close; PTY 1 KiB reads in pacing tests | 17 |
 | [maintainability-baseline](mistakes/maintainability-baseline.md) |  | 134 |
@@ -225,6 +227,7 @@
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 139 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 221 |
+| [planner-live-collaboration-followups](concerns/planner-live-collaboration-followups.md) | Open items of hosted live co-editing, versions and presence | 69 |
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 216 |
 | [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 169 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 234 |

@@ -112,6 +112,8 @@ Seven themes, in `web/src/aurora-ui/shared/styles/tokens-light.css` and `tokens-
 
 Edit mode opens in live preview (Markdown markers hidden off the cursor line, task boxes, styled tables and fences) with a Source toggle, a formatting toolbar and Mod-b, Mod-i, Mod-k, Mod-s; the mode is remembered per project. It loads as a lazy chunk from the reading column. Details: [the live preview editor](planner-feature-screens.md).
 
+Hosted mode binds the same editor to the live document (`live/editor-binding.ts`, a lazy chunk): no Save button, no draft, undo reverts only one's own edits, and a status line reports writing. Solo mode keeps Save, drafts and the hash check ([live collaboration](planner-live-collaboration.md)).
+
 ## Background tasks and the command list
 
 **Background line and list** (design record `ui/DESIGN.md`). The socket carries `PlanMessage::Background` into `backgroundAtom` (`api/socket.ts`; hello resets it to null; a frame whose `session` differs from the chat session's id is dropped once the chat has a session, so a new session's background frame that arrives before its chat snapshot while an older session is still shown is lost until the next one). `chat/background-tasks.ts` reads it: `chatBackgroundAtom`, `unendedBackgroundCountAtom` and a per-`tool_use_id` selector atom (`backgroundEntryAtom`) so a 5 s refresh re-renders only the rows that changed (the module-level map of selector atoms is never pruned). The sources are [the bridge table and the token pass](planning-session-bridge.md#background-tasks-in-the-planner-chat).
@@ -140,6 +142,7 @@ Edit mode opens in live preview (Markdown markers hidden off the cursor line, ta
 - **Opening.** The rendered view opens on its first changed block (`scrollIntoView` with `behavior: "instant"`, centred when the block fits the scroller, at its start under a 48 px scroll margin when taller); the source view scrolls once, on the first editor built.
 
 - **Changed words.** For a `changed` block, `wordMarks` (`word-diff.ts`) tokenises the mdast `text` nodes of both sides (with the definitions prefix `BlockText` renders, so offsets match), runs a token LCS, and keys the unmatched word ranges by text-node start offset; `Markdown`'s `wordMarks` prop makes `inline.tsx` wrap them in `.diff-word` spans, composed with search marks. It returns no marks past 2000 tokens a side or under 30% shared tokens (an index-paired, unrelated pair). Inline code and code blocks get no word marks.
+- **History.** The hosted history page (`web/src/plan/history/`) draws version comparisons with authors; `diff-view.tsx` passes no source strings to `RenderedDiff`, so pointers over a diff use reconstructed block spacing.
 
 ## Backend unavailable modal
 
