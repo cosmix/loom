@@ -69,6 +69,7 @@ fn write_chat(records: &Records) -> String {
                     started_at: AT.to_string(),
                     outcome: TurnOutcome::Running,
                     items_json: "[]".to_string(),
+                    turn_key: None,
                 },
             )?;
             anyhow::Ok(chat)
