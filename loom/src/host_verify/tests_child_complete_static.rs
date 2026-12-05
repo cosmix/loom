@@ -11,7 +11,7 @@ use serial_test::serial;
 use super::child::run_job;
 use super::tests_complete_support::{Fixture, STAGE};
 use super::{JobKind, JobState};
-use crate::fs::stage_store::{load_stage, save_stage};
+use crate::fs::stage_store::update_stage;
 use crate::models::stage::{AcceptanceCriterion, StageType, WiringCheck};
 
 const SENTINEL: &str = "acceptance-ran";
@@ -38,13 +38,15 @@ fn plant_wiring_gap(work_dir: &Path) {
         "# Plan\n\n<!-- loom METADATA -->\n\n```yaml\n{yaml}```\n\n<!-- END loom METADATA -->\n"
     );
     fs::write(work_dir.join("PLAN-host.md"), body).expect("write plan");
-    let mut stage = load_stage(STAGE, work_dir).expect("load stage");
-    stage.acceptance = vec![AcceptanceCriterion::Simple(format!("touch {SENTINEL}"))];
-    stage.wiring = vec![
-        wiring(".gitignore", "never_present_zzz", "gap"),
-        wiring("src/not_yet.rs", "x", "later"),
-    ];
-    save_stage(&stage, work_dir).expect("save stage");
+    update_stage(STAGE, work_dir, |stage| {
+        stage.acceptance = vec![AcceptanceCriterion::Simple(format!("touch {SENTINEL}"))];
+        stage.wiring = vec![
+            wiring(".gitignore", "never_present_zzz", "gap"),
+            wiring("src/not_yet.rs", "x", "later"),
+        ];
+        Ok(())
+    })
+    .expect("update stage");
 }
 
 #[test]
