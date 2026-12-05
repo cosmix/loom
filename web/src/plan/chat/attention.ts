@@ -2,6 +2,7 @@ import { useStore } from "jotai";
 import { useEffect } from "react";
 
 import type { ChatSnapshot, Item } from "@/plan/api/schema-chat";
+import { inboxSummaryAtom } from "@/plan/inbox/state";
 import { isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { notificationSupport, notificationsEnabledAtom } from "@/state/notifications";
 import type { Store } from "@/state/store";
@@ -59,10 +60,13 @@ function notifyTurnEnd(store: Store, previous: ChatSnapshot, next: ChatSnapshot)
   return true;
 }
 
-/** `<slug> · loom plan` on a feature's routes, `<project> · loom plan` elsewhere. */
-function tabTitle(store: Store): string {
+/** The feature or project title with the inbox and chat attention markers. */
+function tabTitle(store: Store, attentionMarker: string): string {
   const subject = store.get(tabFeatureAtom) ?? store.get(serverInfoAtom)?.project;
-  return subject ? `${visibleControls(subject)} · ${TAB_SUFFIX}` : TAB_SUFFIX;
+  const title = subject ? `${visibleControls(subject)} · ${TAB_SUFFIX}` : TAB_SUFFIX;
+  const { unread } = store.get(inboxSummaryAtom);
+  const unreadMarker = unread > 0 ? `(${unread}) ` : "";
+  return `${unreadMarker}${attentionMarker}${title}`;
 }
 
 function watchAttention(store: Store): () => void {
@@ -76,7 +80,7 @@ function watchAttention(store: Store): () => void {
       .get(pendingPermissionsAtom)
       .some((item) => !acknowledged.has(item.request_id));
     const marker = waiting ? "(!) " : completed ? "(✓) " : "";
-    document.title = `${marker}${tabTitle(store)}`;
+    document.title = tabTitle(store, marker);
   };
   const update = () => {
     const next = store.get(snapshotAtom);
@@ -98,6 +102,7 @@ function watchAttention(store: Store): () => void {
   // The route and the server info (the project name) can change after the chat snapshot.
   const unwatchRoute = store.sub(tabFeatureAtom, title);
   const unwatchProject = store.sub(serverInfoAtom, title);
+  const unwatchInbox = store.sub(inboxSummaryAtom, title);
   // The empty listener mounts the storage-backed atom so changes made in other tabs arrive.
   const unwatch = store.sub(notificationsEnabledAtom, () => {});
   document.addEventListener("visibilitychange", visible);
@@ -105,6 +110,7 @@ function watchAttention(store: Store): () => void {
     unsubscribe();
     unwatchRoute();
     unwatchProject();
+    unwatchInbox();
     unwatch();
     document.removeEventListener("visibilitychange", visible);
     document.title = baseTitle;

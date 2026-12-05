@@ -9,6 +9,7 @@ pub mod concept;
 pub mod files;
 pub mod history;
 pub mod hosted;
+pub mod inbox;
 pub mod kickoff;
 pub mod live;
 pub mod live_presence;

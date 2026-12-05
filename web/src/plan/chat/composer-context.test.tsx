@@ -19,7 +19,7 @@ import {
 import { bindAttachedSession, contextWish } from "./context-attach";
 import { draftAtom } from "./drafts";
 import { snapshotAtom } from "./model";
-import { screenAtom } from "./session-home";
+import { screenAtom } from "./screen";
 import { contextDismissedAtom, viewedDocumentAtom } from "./viewed-document";
 
 installComposerLifecycle();

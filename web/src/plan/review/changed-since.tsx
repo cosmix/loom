@@ -20,7 +20,6 @@ import {
   useMarkAllSeen,
   useSelectedDiff,
   type Baseline,
-  type MarkAll,
   type Selection,
 } from "./changed-since-data";
 import {
@@ -34,6 +33,7 @@ import {
   type Row,
   type RowSource,
 } from "./changed-since-parts";
+import { hostedSeenListAtom } from "./changed-since-hosted";
 import { checkpointAtom } from "./checkpoint";
 import { seenBaseline, seenTextsAtom } from "./seen-text";
 
@@ -105,17 +105,17 @@ function SelectedDiff({ selection, underRow }: { selection: Selection; underRow:
   );
 }
 
-function MarkAllButton({ mark, paths }: { mark: MarkAll; paths: string[] }) {
+export function MarkAllButton({ pending, onClick }: { pending: boolean; onClick: () => void }) {
   return (
     // `aria-disabled`, not `disabled`: the button keeps its focus while it loads, and a disabled
     // button drops it to the page body. `markAll` ignores presses while pending.
     <Button
       className="plan-button aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       data-look="secondary"
-      aria-disabled={mark.pending || undefined}
-      onClick={() => mark.markAll(paths)}
+      aria-disabled={pending || undefined}
+      onClick={onClick}
     >
-      {mark.pending ? "Marking all seen…" : "Mark all seen"}
+      {pending ? "Marking all seen…" : "Mark all seen"}
     </Button>
   );
 }
@@ -156,9 +156,13 @@ function CompareStatus({
 }
 
 /** The open document stays listed, marked current, after its diff marked it seen. */
-function withSelected(rows: Row[], selection: Selection | null): Row[] {
-  if (!selection || selection.ref || rows.some((row) => row.path === selection.path)) return rows;
-  const seen: Row = { path: selection.path, change: "seen" };
+export function withSelected(
+  rows: Row[],
+  path: string | null,
+  change: Row["change"] = "seen",
+): Row[] {
+  if (!path || rows.some((row) => row.path === path)) return rows;
+  const seen: Row = { path, change };
   return [...rows, seen].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
@@ -177,7 +181,7 @@ function useComparisonRows(changes: Change[], ref: Comparison | null, selection:
   const listed: Row[] = ref ? (compare.value?.docs ?? []) : changes;
   const rows = withSelected(
     unavailable ? listed.map((row): Row => ({ ...row, change: "changed" })) : listed,
-    selection,
+    selection?.ref ? null : (selection?.path ?? null),
   );
   const sourceOf = (path: string): RowSource => {
     if (ref) return commitReady ? "ref" : null;
@@ -187,56 +191,32 @@ function useComparisonRows(changes: Change[], ref: Comparison | null, selection:
   return { commit, compare, unavailable, rows, sourceOf };
 }
 
-function ComparisonFoot({
-  mark,
-  paths,
-  onRef,
-}: {
-  mark: MarkAll;
-  /** The listed documents in checkpoint mode; null while a ref is compared or none is left. */
-  paths: string[] | null;
-  onRef: (value: Comparison | null) => void;
-}) {
-  return (
-    <footer className="changed-since__foot">
-      {paths && <MarkAllButton mark={mark} paths={paths} />}
-      <RefForm onCompare={onRef} />
-      {mark.error && <ActionError title="Could not mark all seen" message={mark.error} />}
-      <Limits />
-    </footer>
-  );
-}
-
-function ComparisonBody({
+export function ComparisonBody({
   rows,
-  selection,
+  selected,
+  renderDiff,
   since,
   sourceOf,
   status,
   onOpen,
 }: {
   rows: Row[];
-  selection: Selection | null;
-  since: ReactNode;
+  selected: string | null;
+  renderDiff: (underRow: boolean) => ReactNode;
+  since?: ReactNode;
   sourceOf: (path: string) => RowSource;
   status: ReactNode;
   onOpen: (row: Row) => void;
 }) {
   const sideBySide = useMediaQuery(SIDE_BY_SIDE);
-  const diff = selection && (
-    <SelectedDiff
-      key={`${selection.ref?.commit ?? ""}:${selection.path}`}
-      selection={selection}
-      underRow={!sideBySide}
-    />
-  );
+  const diff = renderDiff(!sideBySide);
   return (
     <div className="changed-since__body">
       <div className="changed-since__index">
         {status}
         <ChangeRows
           rows={rows}
-          selected={selection?.path ?? null}
+          selected={selected}
           sourceOf={sourceOf}
           since={since}
           detail={sideBySide ? null : diff}
@@ -253,71 +233,129 @@ function ComparisonBody({
   );
 }
 
-/**
- * The list of changed documents, the open document's diff and the page foot. `empty` stands in
- * for the list once nothing is left to review in checkpoint mode (at arrival, or after Mark all
- * seen); the foot stays, so a ref can still be compared.
- */
-export function ComparisonList({ changes, empty }: { changes: Change[]; empty: ReactNode }) {
-  const mark = useMarkAllSeen();
-  const [ref, setRef] = useState<Comparison | null>(null);
-  const [selection, setSelection] = useState<Selection | null>(null);
+function CheckpointComparison({
+  changes,
+  empty,
+  ref,
+  selection,
+  onOpen,
+}: {
+  changes: Change[];
+  empty: ReactNode;
+  ref: Comparison | null;
+  selection: Selection | null;
+  onOpen: (row: Row) => void;
+}) {
   const { commit, compare, unavailable, rows, sourceOf } = useComparisonRows(
     changes,
     ref,
     selection,
   );
-  const nothing = !ref && rows.length === 0;
+  if (!ref && rows.length === 0) return empty;
+  return (
+    <ComparisonBody
+      rows={rows}
+      selected={selection?.path ?? null}
+      renderDiff={(underRow) =>
+        selection && (
+          <SelectedDiff
+            key={`${selection.ref?.commit ?? ""}:${selection.path}`}
+            selection={selection}
+            underRow={underRow}
+          />
+        )
+      }
+      sourceOf={sourceOf}
+      status={<CompareStatus compare={compare} comparison={ref} unavailable={unavailable} />}
+      since={
+        commit && (
+          <>
+            Changes since commit <Untrusted text={shortSha(commit)} />
+          </>
+        )
+      }
+      onOpen={onOpen}
+    />
+  );
+}
+
+export function ComparisonList({
+  changes,
+  empty,
+  personal,
+}: {
+  changes: Change[];
+  empty: ReactNode;
+  personal?: { body: ReactNode; controls: ReactNode; clearSelection: () => void };
+}) {
+  const mark = useMarkAllSeen();
+  const [ref, setRef] = useState<Comparison | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const paths = withSelected(changes, selection?.path ?? null).map((row) => row.path);
+  const compareWith = (value: Comparison | null) => {
+    personal?.clearSelection();
+    setRef(value);
+    setSelection(null);
+  };
+  const controls = personal
+    ? personal.controls
+    : paths.length > 0 && (
+        <MarkAllButton pending={mark.pending} onClick={() => mark.markAll(paths)} />
+      );
   return (
     <>
-      {nothing ? (
-        empty
+      {personal && !ref ? (
+        personal.body
       ) : (
-        <ComparisonBody
-          rows={rows}
+        <CheckpointComparison
+          changes={changes}
+          empty={empty}
+          ref={ref}
           selection={selection}
-          sourceOf={sourceOf}
-          status={<CompareStatus compare={compare} comparison={ref} unavailable={unavailable} />}
-          since={
-            commit && (
-              <>
-                Changes since commit <Untrusted text={shortSha(commit)} />
-              </>
-            )
-          }
           onOpen={(row) => {
-            // The open document refetches as it changes, so opening it again changes nothing.
             if (row.path !== selection?.path) setSelection({ path: row.path, ref });
           }}
         />
       )}
-      <ComparisonFoot
-        mark={mark}
-        paths={ref || nothing ? null : rows.map((row) => row.path)}
-        onRef={(value) => {
-          setRef(value);
-          setSelection(null);
-        }}
-      />
+      <footer className="changed-since__foot">
+        {!ref && controls}
+        <RefForm onCompare={compareWith} />
+        {!personal && mark.error && (
+          <ActionError title="Could not mark all seen" message={mark.error} />
+        )}
+        {!personal && <Limits />}
+      </footer>
     </>
   );
 }
 
 /** The footer row of the activity popover: a tile, the title and the count, in one button. */
-function RowTrigger({ count, onClick }: { count: number; onClick: () => void }) {
+function RowTrigger({
+  count,
+  title,
+  onClick,
+}: {
+  count?: number;
+  title: string;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
       className="activity-row"
-      aria-label={`Changed since you looked · ${count}`}
+      aria-label={count === undefined ? title : `${title} · ${count}`}
       onClick={onClick}
     >
       <ActivityTile>
         <History />
       </ActivityTile>
       <span className="activity-row__body">
-        <span className="activity-row__title">Changed since you looked</span>{" "}
-        <span className="activity-row__sub">Documents edited since you last viewed them</span>
+        <span className="activity-row__title">{title}</span>{" "}
+        <span className="activity-row__sub">
+          {count === undefined
+            ? "Changes could not be loaded"
+            : "Documents edited since you last viewed them"}
+        </span>
       </span>{" "}
       {/* The spaces keep the row's text readable ("… them 2"); grid and flex layout ignore them. */}
       <span className="activity-row__time">{count}</span>
@@ -338,13 +376,15 @@ export function ChangedSinceControl() {
 
 function RoutedChangedSinceControl() {
   const changes = useChangedSince();
-  const projectKey = useAtomValue(serverInfoAtom)?.project_key;
+  const error = useAtomValue(hostedSeenListAtom)?.error;
+  const info = useAtomValue(serverInfoAtom);
   const navigate = useNavigate();
   const location = useLocation();
-  if (!projectKey || !changes.length) return null;
+  if (!info?.project_key || (!changes.length && !error)) return null;
   return (
     <RowTrigger
-      count={changes.length}
+      title={info.hosted ? "What changed since you last looked" : "Changed since you looked"}
+      count={error ? undefined : changes.length}
       onClick={() => void navigate(CHANGES_PATH, { state: returnState(location) })}
     />
   );

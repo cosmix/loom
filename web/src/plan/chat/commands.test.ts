@@ -100,6 +100,20 @@ it("sending without a socket rejects immediately", async () => {
   );
 });
 
+it("test_send_solo_attachment_without_a_threads_key", async () => {
+  const { store, send, result } = harness();
+  const pending = sendMessage(store, "Review this", [
+    toAttachmentInput({ ...source, thread: "thread-1" }),
+  ]);
+  expect(send.mock.calls[0][0]).toMatchObject({
+    command: "send",
+    attachments: [toAttachmentInput(source)],
+  });
+  expect(send.mock.calls[0][0]).not.toHaveProperty("threads");
+  result(0);
+  await pending;
+});
+
 it("drop before result rejects and keeps the client_id unconfirmed", async () => {
   const { store, send } = harness();
   const attachments = [toAttachmentInput(summary)];

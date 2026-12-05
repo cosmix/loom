@@ -11,7 +11,7 @@ import { focusComposerAtom } from "@/plan/chat/composer-hooks";
 import { snapshotAtom } from "@/plan/chat/model";
 import { offerErrorAtom } from "@/plan/chat/offer-error";
 import { pressureRunAtom } from "@/plan/chat/pressure/use-pressure";
-import { screenAtom } from "@/plan/chat/session-home";
+import { screenAtom } from "@/plan/chat/screen";
 import { chatSheetOpenAtom } from "@/plan/chat/sheet-state";
 
 import { authorStore, makeDoc, mount, withFeature } from "./doc-heading-kit";

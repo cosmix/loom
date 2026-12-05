@@ -168,6 +168,42 @@ fn test_settle_interrupted_accept_only_if_replacement_survived() -> Result<()> {
     Ok(())
 }
 
+/// The decision becomes visible when it commits, so its inbox stamp is taken then, not at the
+/// claim (which may predate a restart).
+#[test]
+fn test_settled_accept_is_stamped_at_commit() -> Result<()> {
+    if skip("test_settled_accept_is_stamped_at_commit") {
+        return Ok(());
+    }
+    let (server, db, person, id) = fixture(&[])?;
+    let live = server.ctx.services().live().unwrap();
+    let path = Path::new("product/alpha/index.md");
+    let author = Author::Person(person.id.clone());
+    let version = live
+        .versions
+        .get()
+        .unwrap()
+        .pin_current(path, author.clone())?;
+    let stale = "2000-01-01T00:00:00Z";
+    assert!(claim_interrupted_accept(
+        &db, &person.id, &id, &version.0, stale
+    )?);
+    let replaced = live
+        .docs
+        .replace_as(path, author, 2..7, "alpha", "replacement")?;
+    assert!(replaced.is_some());
+    let before_commit = Utc::now();
+    settle(&server.ctx, &live, &id)?;
+    let row = db
+        .read(|c| records::suggestion(c, &id))?
+        .context("suggestion")?;
+    assert_eq!(row.state, Accepted);
+    let answered = row.answered_at.context("answered")?;
+    assert!(chrono::DateTime::parse_from_rfc3339(&answered)? >= before_commit);
+    server.stop()?;
+    Ok(())
+}
+
 fn claim_interrupted_accept(
     db: &Records,
     person: &PersonId,

@@ -8,11 +8,13 @@ import { PersonMenu } from "@/plan/header/person-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { Presence } from "@/plan/header/presence";
 import { Tabs } from "@/plan/header/tabs";
+import { InboxAnnouncement, InboxControl } from "@/plan/inbox/inbox-control";
 import { RolesButton } from "@/plan/members/roles-button";
 
 type OverflowActions = {
   onOpenSettings: () => void;
   onOpenHelp: () => void;
+  hosted?: boolean;
   roles?: { open: () => void; trigger: Ref<HTMLButtonElement> };
 };
 
@@ -37,9 +39,9 @@ function MoreTrigger({ buttonRef }: { buttonRef?: Ref<HTMLButtonElement> }) {
  * Below `lg` the header keeps the logo, identity and activity pill; everything else sits behind
  * this menu. Settings and Help close it first so the dialog does not open over a live popover.
  */
-export function Overflow({ onOpenSettings, onOpenHelp, roles }: OverflowActions) {
+export function Overflow({ onOpenSettings, onOpenHelp, hosted = false, roles }: OverflowActions) {
   const [open, setOpen] = useState(false);
-  const openingRoles = useRef(false);
+  const openingDialog = useRef(false);
   const then = (action: () => void) => () => {
     setOpen(false);
     action();
@@ -47,26 +49,37 @@ export function Overflow({ onOpenSettings, onOpenHelp, roles }: OverflowActions)
   const openRoles =
     roles &&
     then(() => {
-      openingRoles.current = true;
+      openingDialog.current = true;
       roles.open();
     });
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <MoreTrigger buttonRef={roles?.trigger} />
+      {hosted && <InboxAnnouncement />}
       {/* Portaled out of the header, so it carries the planner root and touch-size class itself. */}
       <PopoverContent
         data-loom-plan
         aria-label="More"
         className="header-controls plan-overflow"
         onCloseAutoFocus={(event) => {
-          if (openingRoles.current) event.preventDefault();
-          openingRoles.current = false;
+          if (openingDialog.current) event.preventDefault();
+          openingDialog.current = false;
         }}
       >
         <Tabs onSelect={() => setOpen(false)} />
         <div className="plan-overflow-row">
-          <Presence />
+          {hosted ? (
+            <InboxControl
+              announce={false}
+              onNavigate={(focusPlace) => {
+                openingDialog.current = focusPlace;
+                setOpen(false);
+              }}
+            />
+          ) : (
+            <Presence />
+          )}
           {openRoles && <RolesButton onClick={openRoles} />}
           <PersonMenu onChangeNickname={() => setOpen(false)} />
           <ThemeToggle />

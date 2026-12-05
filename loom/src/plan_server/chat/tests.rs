@@ -930,6 +930,7 @@ fn start_test_room(f: &Fixture, tab: &Tab) -> String {
             client_id: "post".into(),
             text: "Hello".into(),
             attachments: Vec::new(),
+            threads: Vec::new(),
             to_claude: true,
             mentions: Vec::new(),
         },

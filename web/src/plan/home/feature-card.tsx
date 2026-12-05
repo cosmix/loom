@@ -11,9 +11,10 @@ import { attentionOf, byAttention } from "@/plan/home/attention";
 import { FeatureMark } from "@/plan/home/feature-mark";
 import { FeatureStatus } from "@/plan/home/feature-status";
 import { ProgressStrip } from "@/plan/home/progress-strip";
+import { inboxSummaryAtom } from "@/plan/inbox/state";
 import { featureRolesAtom } from "@/plan/members/role-atoms";
 import { ROLE_LABEL } from "@/plan/members/role-row";
-import { featuresAtom } from "@/plan/state/atoms";
+import { featuresAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { plural } from "@/plan/ui/plural";
 
 import "./feature-card.css";
@@ -38,12 +39,29 @@ function stepSummary({ steps }: ChecklistView): string {
   return gaps > 0 ? `${summary}, ${gaps} with gaps` : summary;
 }
 
+function useUnreadCount(feature: string) {
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const { per_feature } = useAtomValue(inboxSummaryAtom);
+  return hosted ? (per_feature.find((entry) => entry.feature === feature)?.unread ?? 0) : 0;
+}
+
 /** The document counts in fine print, and "all done" once every step is. */
-function Facts({ checklist, allDone }: { checklist: ChecklistView; allDone: boolean }) {
+function Facts({
+  checklist,
+  allDone,
+  unread,
+  unreadId,
+}: {
+  checklist: ChecklistView;
+  allDone: boolean;
+  unread: number;
+  unreadId: string;
+}) {
   return (
     <div className="feature-card__facts plan-fine">
       <span>{plural(checklist.sections.length, "section")}</span>
       <span>{plural(checklist.plans.total, "plan")}</span>
+      {unread > 0 && <span id={unreadId}>{unread} for you</span>}
       {allDone && (
         <span className="feature-card__done">
           <CircleCheckBig aria-hidden="true" className="tone-completed" />
@@ -54,21 +72,35 @@ function Facts({ checklist, allDone }: { checklist: ChecklistView; allDone: bool
   );
 }
 
+function CardPitch({ pitch }: { pitch: string }) {
+  return (
+    <p className="feature-pitch feature-card__pitch">
+      <span style={{ unicodeBidi: "isolate", direction: "ltr" }}>
+        <SentenceText text={pitch} />
+      </span>
+    </p>
+  );
+}
+
 export function FeatureCard({ checklist }: { checklist: ChecklistView }) {
   const headingId = useId();
   const summaryId = useId();
   const statusId = useId();
   const roleId = useId();
+  const unreadId = useId();
+  const unread = useUnreadCount(checklist.feature);
   const role = useAtomValue(featureRolesAtom).get(checklist.feature);
   const attention = attentionOf(checklist);
   const { running, questions, findings, untested } = attention;
-  // The status list renders only with something in it; the link is described by it only then.
-  const status = running + questions + findings + untested > 0 ? ` ${statusId}` : "";
+  const status = running + questions + findings + untested > 0 ? statusId : null;
+  const description = [summaryId, status, role && roleId, unread > 0 && unreadId]
+    .filter(Boolean)
+    .join(" ");
   return (
     <Link
       to={`/f/${encodeURIComponent(checklist.feature)}`}
       aria-labelledby={headingId}
-      aria-describedby={`${summaryId}${status}${role ? ` ${roleId}` : ""}`}
+      aria-describedby={description}
       data-quiet={attention.quiet || undefined}
       className="feature-card"
     >
@@ -88,17 +120,16 @@ export function FeatureCard({ checklist }: { checklist: ChecklistView }) {
           )}
         </div>
       </div>
-      {checklist.pitch && (
-        <p className="feature-pitch feature-card__pitch">
-          <span style={{ unicodeBidi: "isolate", direction: "ltr" }}>
-            <SentenceText text={checklist.pitch} />
-          </span>
-        </p>
-      )}
+      {checklist.pitch && <CardPitch pitch={checklist.pitch} />}
       <div className="feature-card__foot">
         <Progress checklist={checklist} summaryId={summaryId} />
         <FeatureStatus id={statusId} attention={attention} />
-        <Facts checklist={checklist} allDone={attention.allDone} />
+        <Facts
+          checklist={checklist}
+          allDone={attention.allDone}
+          unread={unread}
+          unreadId={unreadId}
+        />
       </div>
     </Link>
   );

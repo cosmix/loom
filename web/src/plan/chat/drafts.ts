@@ -59,12 +59,46 @@ export function mergeAttachments(
 }
 
 const draftStorage = validatedStorage(draftSchema);
-const drafts = new Map<string, ReturnType<typeof atomWithStorage<Draft>>>();
+const drafts = new Map<string, ReturnType<typeof storedDraft>>();
+
+function carriesThread(item: ChatAttachment): boolean {
+  return item.kind === "source" && item.thread !== undefined;
+}
+
+function storedDraft(key: string) {
+  const saved = atomWithStorage<Draft>(key, emptyDraft, draftStorage, { getOnInit: true });
+  const held = atom<{ saved: ChatAttachment[]; full: ChatAttachment[] } | null>(null);
+  return atom(
+    (get) => {
+      const draft = get(saved);
+      const overlay = get(held);
+      if (!overlay) return draft;
+      if (draft.attachments === overlay.saved) return { ...draft, attachments: overlay.full };
+      // Storage can refresh on mount or after another tab writes. Restore chips in draft order.
+      const attachments = [...draft.attachments];
+      overlay.full.forEach((item, index) => {
+        if (carriesThread(item)) attachments.splice(index, 0, item);
+      });
+      return { ...draft, attachments };
+    },
+    (_get, set, draft: Draft) => {
+      if (!draft.attachments.some(carriesThread)) {
+        set(held, null);
+        set(saved, draft);
+        return;
+      }
+      // Keep thread attachments in this browser session's memory.
+      const attachments = draft.attachments.filter((item) => !carriesThread(item));
+      set(held, { saved: attachments, full: draft.attachments });
+      set(saved, { ...draft, attachments });
+    },
+  );
+}
 
 function draftFor(key: string) {
   let value = drafts.get(key);
   if (!value) {
-    value = atomWithStorage<Draft>(key, emptyDraft, draftStorage, { getOnInit: true });
+    value = storedDraft(key);
     drafts.set(key, value);
   }
   return value;

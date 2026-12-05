@@ -60,6 +60,14 @@ pub struct CommandResult {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadRef {
+    /// Index into the post's attachments.
+    pub attachment: usize,
+    pub thread: String,
+}
+
 /// A chat command sent by a browser. A misspelt field is refused: dropped, it would read as
 /// absent (a deny note lost). The outer `type` tag never reaches it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -82,6 +90,8 @@ pub enum ChatCommand {
         client_id: String,
         text: String,
         attachments: Vec<DocumentAttachmentInput>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        threads: Vec<ThreadRef>,
         to_claude: bool,
         #[serde(default)]
         mentions: Vec<PersonId>,

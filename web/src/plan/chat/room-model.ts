@@ -19,7 +19,7 @@ import { connectionPhaseAtom, planSocketAtom, serverInfoAtom } from "@/plan/stat
 import type { Store } from "@/state/store";
 import { clearRecordedPosts, settleRoomPost } from "./room-posts";
 import { projectRoom, upsert } from "./room-projection";
-import { screenAtom } from "./session-home";
+import { screenAtom } from "./screen";
 
 type RoomEvent<Tag extends RoomFrame["room"]> = Extract<RoomFrame, { room: Tag }>;
 type ReduceDelta = (snapshot: ChatSnapshot, delta: ChatDelta) => ChatSnapshot;

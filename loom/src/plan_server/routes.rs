@@ -85,6 +85,7 @@ pub fn all_routes() -> Vec<RouteSpec> {
     routes.extend(super::review::routes());
     routes.extend(super::collab::comments::routes());
     routes.extend(super::collab::reviews::routes());
+    routes.extend(super::collab::inbox::routes());
     routes.extend(super::summaries::routes());
     routes.extend(super::pressure::routes());
     routes.extend(super::run::routes());
@@ -130,6 +131,7 @@ pub fn install_all(ctx: &Arc<PlanContext>) {
     }
     super::collab::comments::install(ctx);
     super::collab::reviews::install(ctx);
+    super::collab::inbox::install(ctx);
     super::live::install(ctx);
 }
 

@@ -183,6 +183,9 @@ export const roomCommandSchemas = [
     client_id: z.string(),
     text: z.string(),
     attachments: z.array(z.lazy(() => attachmentInputSchema)),
+    threads: z
+      .array(z.strictObject({ attachment: z.number().int().min(0), thread: z.string() }))
+      .optional(),
     to_claude: z.boolean(),
     mentions: z.array(z.string()).optional(),
   }),

@@ -5,9 +5,11 @@ import { chatMessageSchema, chatWireCommandSchema } from "./schema-chat";
 import { commentsMessageOption } from "./schema-comments";
 import { conceptMessageSchemas } from "./schema-concept";
 import { filesMessageSchemas, planStateViewSchema } from "./schema-files";
+import { inboxMessageOption } from "./schema-inbox";
 import { kickoffMessageSchemas } from "./schema-kickoff";
 import * as presence from "./schema-live-presence";
 import { liveWritingMessageSchema, writingCommandSchema } from "./schema-live-writing";
+import { levelSchema, roleSchema } from "./schema-membership";
 import { personViewSchema } from "./schema-person";
 import { pressureMessageSchemas } from "./schema-pressure";
 import { runMessageSchemas } from "./schema-run";
@@ -23,6 +25,13 @@ export {
   presenceEntrySchema,
   presenceListSchema,
 } from "./schema-live-presence";
+export {
+  levelSchema,
+  levelsViewSchema,
+  peopleViewSchema,
+  roleSchema,
+  rolesViewSchema,
+} from "./schema-membership";
 export { personViewSchema, type PersonView } from "./schema-person";
 export const PREREQ_KINDS = ["tmux", "claude", "claude_login", "sandbox"] as const;
 export const STEP_MARKS = ["done", "gap", "active", "optional"] as const;
@@ -79,6 +88,7 @@ export const PLAN_MESSAGE_TYPES = [
   "live_presence",
   "comments",
   "reviews",
+  "inbox",
 ] as const;
 export const CLIENT_MESSAGE_TYPES = [
   "set_name",
@@ -92,47 +102,6 @@ export const LIVE_COMMANDS = ["open", "close"] as const;
 export const prereqKindSchema = z.enum(PREREQ_KINDS);
 export const markViewSchema = z.enum(STEP_MARKS);
 export const offerKindSchema = z.enum(OFFER_KINDS);
-export const roleSchema = z.enum(["viewer", "commenter", "editor", "owner"]);
-export const levelSchema = z.enum(["owner", "superowner"]);
-export const rolesViewSchema = z.strictObject({
-  owners: z.array(z.strictObject({ person: personViewSchema })),
-  grants: z.array(z.strictObject({ person: personViewSchema, role: roleSchema })),
-  groups: z.array(z.strictObject({ group: z.string(), role: roleSchema })),
-  pending: z.array(z.strictObject({ invitee: z.string(), role: roleSchema })),
-  log: z.array(
-    z.strictObject({
-      actor: personViewSchema.nullish(),
-      subject_kind: z.enum(["person", "group"]),
-      subject: z.string(),
-      subject_person: personViewSchema.nullish(),
-      kind: z.enum(["granted", "role_changed"]),
-      role: roleSchema,
-      at: z.string(),
-    }),
-  ),
-  may_manage: z.boolean(),
-  groups_known: z.boolean(),
-});
-export const peopleViewSchema = z.strictObject({ people: z.array(personViewSchema) });
-export const levelsViewSchema = z.strictObject({
-  people: z.array(
-    z.strictObject({
-      person: personViewSchema,
-      level: levelSchema.nullish(),
-      configured: z.boolean(),
-    }),
-  ),
-  log: z.array(
-    z.strictObject({
-      actor: personViewSchema.nullish(),
-      subject_person: personViewSchema.nullish(),
-      subject: z.string(),
-      level: levelSchema.nullish(),
-      at: z.string(),
-    }),
-  ),
-  may_manage: z.boolean(),
-});
 export const youSchema = z.strictObject({
   public_id: z.string(),
   name: z.string(),
@@ -350,6 +319,7 @@ export const planMessageSchema = z.discriminatedUnion("type", [
   presence.livePresenceMessageOption,
   commentsMessageOption,
   reviewsMessageSchema,
+  inboxMessageOption,
   z
     .looseObject(live)
     .refine((frame): frame is LiveMessage => liveMessageSchema.safeParse(frame).success),

@@ -51,10 +51,13 @@ pub(super) fn edit(req: &ApiRequest<'_>, s: &Session<'_>) -> Answer {
     let input: Edit = req.json()?;
     let role = require_author(s, &input.comment)?;
     threads::validate_body(&input.body).map_err(failure)?;
-    let now = Utc::now().to_rfc3339();
     let thread =
-        s.db.write(|tx| threads::edit(tx, &input.comment, &s.person.id, role, &input.body, &now))
-            .map_err(failure)?;
+        s.db.write(|tx| {
+            // Stamped under the records lock: an edit's mentions reach the inbox at edited_at.
+            let now = Utc::now().to_rfc3339();
+            threads::edit(tx, &input.comment, &s.person.id, role, &input.body, &now)
+        })
+        .map_err(failure)?;
     s.publish(&thread)
 }
 

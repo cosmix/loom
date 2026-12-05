@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ProjectChecklistView } from "@/plan/api/schema";
 import { snapshotAtom } from "@/plan/chat/model";
-import { screenAtom } from "@/plan/chat/session-home";
+import { screenAtom } from "@/plan/chat/screen";
 import { chatSheetOpenAtom } from "@/plan/chat/sheet-state";
 import { harness, installStartChatLifecycle, session } from "@/plan/chat/start-chat-test-kit";
 import { MoveIntoFeatureDialog } from "@/plan/home/move-into-feature";

@@ -225,6 +225,7 @@ fn assert_exhaustive(message: &PlanMessage) {
         | PlanMessage::Review(_)
         | PlanMessage::Comments(_)
         | PlanMessage::Reviews(_)
+        | PlanMessage::Inbox(_)
         | PlanMessage::PressureRun(_)
         | PlanMessage::PressureOptionsChanged
         | PlanMessage::RunState(_)

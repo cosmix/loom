@@ -3,7 +3,7 @@ import { useEffect } from "react";
 
 import { connectionPhaseAtom, planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { roomSnapshotAtom, selectRoomAtom } from "./room-model";
-import { screenAtom } from "./session-home";
+import { screenAtom } from "./screen";
 import { chatCollapsedAtom, chatSheetOpenAtom } from "./sheet-state";
 
 export const roomFeatureAtom = atom((get) =>

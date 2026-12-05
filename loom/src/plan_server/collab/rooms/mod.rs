@@ -20,6 +20,7 @@ pub mod queue;
 mod queue_head;
 pub(crate) mod room;
 mod room_commands;
+mod thread_lines;
 mod views;
 mod worker;
 
@@ -27,6 +28,7 @@ pub(crate) use worker::{flush, install, room_for_session, turn_context, RoomStar
 
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::NOT_FOUND_MESSAGE;
+use crate::plan_server::hosted::identity::Person;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::chat::ChatCommand;
 
@@ -49,9 +51,10 @@ pub fn handle(
             client_id,
             text,
             attachments,
+            threads,
             to_claude,
             mentions,
-        } => post::post(
+        } => post_and_hand_off(
             ctx,
             conn,
             person,
@@ -63,16 +66,11 @@ pub fn handle(
                 client_id,
                 text,
                 attachments,
+                threads,
                 to_claude,
                 mentions,
             },
-        )
-        .and_then(|chat| {
-            if let Some(id) = &chat {
-                worker::handoff(ctx, id.clone())?;
-            }
-            Ok(chat)
-        }),
+        ),
         ChatCommand::Open { chat } => room::open(ctx, conn, person, &chat).map(|()| None),
         ChatCommand::Close { chat } => room::close(ctx, conn.id, person, &chat).map(|()| None),
         ChatCommand::Typing { chat } => room::typing(ctx, conn.id, person, &chat).map(|()| None),
@@ -80,6 +78,19 @@ pub fn handle(
         command => worker::command(ctx, conn, command).map(|()| None),
     };
     result.map_err(|error| error.root_cause().to_string())
+}
+
+fn post_and_hand_off(
+    ctx: &PlanContext,
+    conn: &ConnCtx,
+    person: &Person,
+    post: post::Post,
+) -> anyhow::Result<Option<String>> {
+    let chat = post::post(ctx, conn, person, post)?;
+    if let Some(id) = &chat {
+        worker::handoff(ctx, id.clone())?;
+    }
+    Ok(chat)
 }
 
 #[cfg(test)]

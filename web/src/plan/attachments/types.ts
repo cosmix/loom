@@ -7,6 +7,7 @@ export type AttachmentDraft =
       lines: { start: number; end: number } | null;
       stageId: string | null;
       hash: string | null;
+      thread?: string;
     }
   | {
       kind: "summary";

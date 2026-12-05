@@ -18,7 +18,7 @@ import { checklist } from "./context-kit";
 import { forgetGiven, lastAttachedAtom } from "./context-attach";
 import { draftAtom } from "./drafts";
 import { queueReturnedAtom } from "./model";
-import { screenAtom } from "./session-home";
+import { screenAtom } from "./screen";
 
 installComposerLifecycle();
 installDocServer();

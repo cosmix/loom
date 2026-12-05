@@ -76,8 +76,9 @@ fn load(ctx: &PlanContext, person: &Person, id: &str) -> Result<(Arc<Records>, S
 
 pub fn reject(ctx: &PlanContext, person: &Person, id: &str) -> Result<String> {
     let (db, row) = load(ctx, person, id)?;
-    let now = Utc::now().to_rfc3339();
     db.write(|tx| {
+        // Stamped under the records lock, so stamp order equals commit order for inbox marks.
+        let now = Utc::now().to_rfc3339();
         ensure!(
             records::answer_suggestion(
                 tx,
@@ -117,8 +118,7 @@ pub fn accept(
         .services()
         .live()
         .context("Live documents unavailable.")?;
-    let now = Utc::now().to_rfc3339();
-    let claimed = claim(&db, &live, &edit, id, &person.id, &now)?;
+    let claimed = claim(&db, &live, &edit, id, &person.id)?;
     match claimed {
         None => return raced(ctx, &db, &row),
         Some(false) => return Ok(Outcome::Answered),
@@ -127,7 +127,7 @@ pub fn accept(
     let result = replace(ctx, &live, &row, &edit, &person.id);
     match result {
         Ok(Some(_)) => {
-            finish(ctx, &db, &live, &row, &edit.anchor, &person.id, &now)?;
+            finish(ctx, &db, &live, &row, &edit.anchor, &person.id)?;
             Ok(Outcome::Applied)
         }
         Ok(None) => {
@@ -148,7 +148,6 @@ fn claim(
     edit: &Edit,
     id: &str,
     person: &PersonId,
-    now: &str,
 ) -> Result<Option<bool>> {
     let versions = live.versions.get().context("Versions unavailable.")?;
     let baseline = versions.pin_current(path(&edit.anchor)?, Author::Person(person.clone()))?;
@@ -162,7 +161,7 @@ fn claim(
             Pending,
             Accepting,
             Some(person),
-            Some(now),
+            Some(&Utc::now().to_rfc3339()),
             Some(&baseline.0),
         )
         .map(Some)
@@ -227,7 +226,6 @@ fn finish(
     row: &SuggestionRow,
     anchor: &AnchorRow,
     person: &PersonId,
-    now: &str,
 ) -> Result<()> {
     let version = live
         .versions
@@ -235,6 +233,9 @@ fn finish(
         .context("Versions unavailable.")?
         .pin_current(path(anchor)?, Author::Person(person.clone()))?;
     db.write(|tx| {
+        // The decision shows in the inbox from this commit, so it is stamped here, under the
+        // records lock, and not at the claim, which may predate a restart.
+        let now = &Utc::now().to_rfc3339();
         ensure!(
             records::answer_suggestion(
                 tx,
@@ -275,11 +276,7 @@ pub(super) fn settle(ctx: &PlanContext, live: &Live, id: &str) -> Result<()> {
             .answered_by
             .as_ref()
             .context("Interrupted claim lacks an accepter.")?;
-        let at = row
-            .answered_at
-            .as_deref()
-            .context("Interrupted claim lacks a timestamp.")?;
-        finish(ctx, &db, live, &row, &anchor, by, at)
+        finish(ctx, &db, live, &row, &anchor, by)
     } else {
         release(&db, id)?;
         publish_thread(ctx, &row.thread, None);

@@ -6,7 +6,8 @@ import { projectAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 import { draftAtom, MAX_ATTACHMENTS } from "./drafts";
 import { sessionAtom } from "./model";
-import { isActiveSession, screenAtom } from "./session-home";
+import { screenAtom } from "./screen";
+import { isActiveSession } from "./session-home";
 import { contextDocumentAtom, type ViewedKind } from "./viewed-document";
 
 /**
