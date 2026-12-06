@@ -2,6 +2,8 @@ use chrono::{DateTime, Utc};
 
 use super::*;
 
+mod files;
+
 fn opening(post: &Post, person: &PersonView) -> (NewChat, NewMessage) {
     let start = NewChat {
         id: "chat".into(),

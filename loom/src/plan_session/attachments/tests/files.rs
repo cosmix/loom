@@ -8,9 +8,8 @@ use tempfile::TempDir;
 
 use crate::plan_session::attachments::stored::Sidecar;
 use crate::plan_session::attachments::{
-    format_message, parse_unwrapped, resolve, resolve_file, resolve_input, without_file_paths,
-    Attachment, AttachmentError, AttachmentInput, AttachmentKind, DocumentAttachmentInput,
-    FileAttachmentInput, FileMeta, FileTag,
+    format_message, parse_unwrapped, resolve, resolve_file, without_file_paths, Attachment,
+    AttachmentError, AttachmentInput, AttachmentKind, FileAttachmentInput, FileMeta, FileTag,
 };
 use crate::planning::project::Project;
 
@@ -141,23 +140,6 @@ fn a_document_input_naming_the_file_kind_is_not_a_document() {
         resolve(&project, document),
         Err(AttachmentError::NotADocument)
     );
-}
-
-#[test]
-fn resolve_input_sends_each_arm_to_its_resolver() {
-    let dir = store("a.png");
-    let (_root, project) = project();
-    let file = AttachmentInput::File(input(ID));
-    assert!(resolve_input(&project, dir.path(), file).is_ok());
-    let missing = AttachmentInput::File(input("ffffffffffffffff"));
-    assert!(resolve_input(&project, dir.path(), missing).is_err());
-    let document: DocumentAttachmentInput = serde_json::from_str(
-        r#"{"kind":"source","path":"doc/none.md","anchor":null,"lines":null,"stage":null,
-        "summary_sentence":null,"rests_on":[],"quote":"","selected_hash":null}"#,
-    )
-    .unwrap();
-    let result = resolve_input(&project, dir.path(), AttachmentInput::Document(document));
-    assert_eq!(result, Err(AttachmentError::NotADocument));
 }
 
 #[test]

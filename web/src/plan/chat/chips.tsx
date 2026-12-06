@@ -281,22 +281,19 @@ function MoreButton({
   );
 }
 
-export function PendingChips({ documentsOnly = false }: { documentsOnly?: boolean }) {
+export function PendingChips() {
   const note = usePendingDraft();
   const pending = useAtomValue(pendingAttachmentsAtom);
   const upload = useAtomValue(uploadStatusAtom);
   const store = useStore();
   const [expanded, setExpanded] = useState(false);
-  const shown = pending
-    .map((draft, index) => ({ draft, index }))
-    .filter(({ draft }) => !documentsOnly || draft.kind !== "file");
-  const count = !expanded && shown.length > 4 ? 3 : shown.length;
+  const count = !expanded && pending.length > 4 ? 3 : pending.length;
   const keys = chipKeys(pending);
-  if (!shown.length && !note && upload.busy === 0 && upload.problems.length === 0) return null;
+  if (!pending.length && !note && upload.busy === 0 && upload.problems.length === 0) return null;
   return (
     <div role="group" aria-label="Pending attachments">
       <div className="chat-chip-list">
-        {shown.slice(0, count).map(({ draft, index }) => (
+        {pending.slice(0, count).map((draft, index) => (
           <PendingChip
             key={keys[index]}
             draft={draft}
@@ -306,13 +303,13 @@ export function PendingChips({ documentsOnly = false }: { documentsOnly?: boolea
             }}
           />
         ))}
-        {count < shown.length && (
+        {count < pending.length && (
           <MoreButton expanded={false} onClick={() => setExpanded(true)}>
-            +{shown.length - count} more
+            +{pending.length - count} more
           </MoreButton>
         )}
       </div>
-      {expanded && shown.length > 4 && (
+      {expanded && pending.length > 4 && (
         <MoreButton expanded onClick={() => setExpanded(false)}>
           Show fewer attachments
         </MoreButton>

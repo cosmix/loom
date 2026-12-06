@@ -43,3 +43,12 @@ it("test_limit_comment_length_by_characters", () => {
   expect(button.disabled).toBe(true);
   expect(screen.getByRole("status").textContent).toContain("10,000 characters");
 });
+
+it("test_placeholder_says_a_mention_notifies_someone", () => {
+  render(
+    <CommentComposer label="Comment" submitLabel="Post" onCancel={() => {}} onSubmit={() => {}} />,
+  );
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment" });
+  expect(input.placeholder).toMatch(/@name/);
+  expect(input.placeholder).toMatch(/notif/);
+});

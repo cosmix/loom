@@ -19,7 +19,12 @@ import { treeAtom } from "@/plan/files/atoms";
 import { inKnowledge } from "@/plan/files/docs-root";
 import { treeDocs } from "@/plan/files/tree-docs";
 import { hashesAtom } from "@/plan/review/live";
-import { canAuthorAtom, isHolderAtom } from "@/plan/state/atoms";
+import {
+  authorBlockReasonAtom,
+  canAuthorAtom,
+  isHolderAtom,
+  serverInfoAtom,
+} from "@/plan/state/atoms";
 import { commandsAtom, loadingView } from "@/plan/state/commands-atom";
 import type { Store } from "@/state/store";
 import { sendMessage, startChat, toAttachmentInput } from "./commands";
@@ -290,26 +295,42 @@ export function useDeliveredAttachments(): Attachment[] {
 
 const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
 
+/** The refusal a file gets while this browser may not attach: the hosted reason, else the holder's. */
+function attachBlock(store: Store): string | null {
+  if (store.get(canAuthorAtom)) return null;
+  const hosted = store.get(serverInfoAtom)?.hosted != null;
+  return (
+    (hosted ? store.get(authorBlockReasonAtom) : null) ??
+    "Attaching a file needs authoring, which another browser holds."
+  );
+}
+
 /**
- * Files dropped on the composer and images pasted into it become uploaded chips. Spread the
- * handlers on the composer box and draw the drop target from `dragging`. An upload counts toward
- * the attachment cap, so only as many files as fit are sent; the rest are named in a refusal.
+ * Uploads files into the draft's chips, whatever brought them: a drop, a paste or a file picker.
+ * An upload counts toward the attachment cap, so only as many files as fit are sent; the rest are
+ * named in a refusal.
  */
-export function useFileIntake() {
+export function useTakeFiles(): (files: File[]) => void {
   const store = useStore();
-  const [dragging, setDragging] = useState(false);
-  const take = (files: File[]) => {
+  return (files) => {
     if (files.length === 0) return;
-    if (!store.get(canAuthorAtom)) {
-      store.set(uploadStatusAtom, (status) => ({
-        ...status,
-        problems: ["Attaching a file needs authoring, which another browser holds."],
-      }));
+    const blocked = attachBlock(store);
+    if (blocked !== null) {
+      store.set(uploadStatusAtom, (status) => ({ ...status, problems: [blocked] }));
       return;
     }
     const room = Math.max(0, MAX_ATTACHMENTS - store.get(draftAtom).attachments.length);
     void attachFiles(store, files, room);
   };
+}
+
+/**
+ * Files dropped on the composer and images pasted into it become uploaded chips (`useTakeFiles`).
+ * Spread the handlers on the composer box and draw the drop target from `dragging`.
+ */
+export function useFileIntake() {
+  const take = useTakeFiles();
+  const [dragging, setDragging] = useState(false);
   return {
     dragging,
     onDragOver: (event: DragEvent) => {

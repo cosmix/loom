@@ -1,7 +1,9 @@
 import { atom, useAtomValue, useStore } from "jotai";
 import { useMemo } from "react";
 
+import type { Attachment } from "@/plan/api/schema-chat";
 import type { ChatRow } from "@/plan/api/schema-rooms";
+import type { ChatAttachment } from "@/plan/attachments";
 import { newId } from "@/plan/id";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import {
@@ -55,10 +57,33 @@ function postBlock(
   return addressed ? (store.get(serverInfoAtom)?.read_only[0]?.message ?? null) : null;
 }
 
+/**
+ * What the post carries for the drafted attachments, and the same as the transcript shows them
+ * (`shown`) until the room's own record arrives. Documents go first: a comment thread names its
+ * document by index, and an uploaded file never carries one.
+ */
+function attachmentsOf(attached: ChatAttachment[]) {
+  const documents = attached.filter((item) => item.kind !== "file");
+  const files = attached.filter((item) => item.kind === "file");
+  const fields = roomAttachmentFields(documents);
+  const attachmentFields: Pick<RoomPost, "attachments" | "threads"> = {
+    ...fields,
+    attachments: [...fields.attachments, ...files.map((file) => toAttachmentInput(file))],
+  };
+  const shown: Attachment[] = [
+    ...fields.attachments.map(asDelivered),
+    ...files.map(({ id, name, media_type, bytes }) => ({
+      ...asDelivered({ kind: "file", id, name }),
+      file: { id, name, media_type, bytes },
+    })),
+  ];
+  return { attachmentFields, shown };
+}
+
 function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
   const draft = roomDraft(store.get(roomDraftsAtom), target);
-  const documents = store.get(draftAtom).attachments.filter((item) => item.kind !== "file");
-  const attachmentFields = roomAttachmentFields(documents);
+  const attached = store.get(draftAtom).attachments;
+  const { attachmentFields, shown } = attachmentsOf(attached);
   const docs = attachmentFields.attachments;
   const canAddress = canEditRole(store.get(roleForFeatureAtom)(target.feature));
   const toClaude = canAddress && (chat === null || draft.toClaude);
@@ -73,7 +98,17 @@ function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
     (!draft.text.trim() && !docs.length
       ? "Write a message or attach a passage"
       : withDocuments(docs));
-  return { draft, documents, attachmentFields, toClaude, addressed, reason, withDocuments, clean };
+  return {
+    draft,
+    attached,
+    attachmentFields,
+    shown,
+    toClaude,
+    addressed,
+    reason,
+    withDocuments,
+    clean,
+  };
 }
 
 async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget): Promise<void> {
@@ -110,10 +145,10 @@ async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget)
     store.set(draftAtom, (draft) => ({
       ...draft,
       attachments: draft.attachments.filter(
-        (item) => !current.documents.some((sent) => sent === item),
+        (item) => !current.attached.some((sent) => sent === item),
       ),
     }));
-    sendRoomPost(store, post, author, current.addressed);
+    sendRoomPost(store, post, author, current.addressed, current.shown);
   } finally {
     store.set(preparingAtom, (all) => {
       const remaining = new Set(all);
@@ -153,6 +188,6 @@ export function useRoomSend(chat: ChatRow | null, target: RoomTarget) {
     resendReason: (addressed: boolean) =>
       blocked ? "Sending" : postBlock(store, chat, feature, addressed),
     resend: (attempt: (typeof failed)[number]) =>
-      sendRoomPost(store, attempt.post, attempt.author, attempt.addressed),
+      sendRoomPost(store, attempt.post, attempt.author, attempt.addressed, attempt.shown),
   };
 }

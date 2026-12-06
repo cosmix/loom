@@ -110,6 +110,41 @@ it("test_orders_waiting_oldest_then_closed_and_other_items_newest", async () => 
     expect(within(regular).getByText(label)).toBeTruthy();
 });
 
+it("test_empty_inbox_lists_what_arrives_and_how_to_reach_someone", async () => {
+  mount([]);
+  await screen.findByText("Your inbox is empty.");
+  const popover = screen.getByRole("dialog", { name: "Inbox" });
+  expect(within(popover).getByText(/ask for your attention/)).toBeTruthy();
+  const arrivals = within(popover).getByRole("list", { name: "What arrives here" });
+  expect(
+    within(arrivals)
+      .getAllByRole("listitem")
+      .map((row) => row.querySelector("span")?.textContent),
+  ).toEqual(["Mentions", "Replies", "Review requests and answers", "Prompts", "Role changes"]);
+  for (const row of within(arrivals).getAllByRole("listitem"))
+    expect(row.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  expect(popover.textContent).toMatch(/@name in a chat or a comment/);
+  expect(popover.textContent).toMatch(/Request review on a plan or section/);
+  // Filters over an empty inbox filter nothing, so they wait for the first item.
+  expect(within(popover).queryByRole("combobox")).toBeNull();
+});
+
+it("test_filtered_empty_list_clears_its_filters", async () => {
+  mount([item("Demo mention")]);
+  await screen.findByText("Demo mention");
+  fireEvent.change(screen.getByRole("combobox", { name: "Kind" }), {
+    target: { value: "Prompts" },
+  });
+  expect(screen.getByText("No matching items.").getAttribute("role")).toBe("status");
+  expect(screen.queryByText("Your inbox is empty.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByText("Demo mention")).toBeTruthy();
+  expect(screen.queryByText("No matching items.")).toBeNull();
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Kind" }).value).toBe("");
+  // The button is gone: focus moves to the first filter instead of falling to the page.
+  expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Read status" }));
+});
+
 it("test_combines_read_status_feature_and_kind_filters", async () => {
   mount([
     item("Demo mention"),

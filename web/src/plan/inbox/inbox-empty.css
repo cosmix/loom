@@ -1,0 +1,95 @@
+/*
+ * The inbox popover's lede and its empty states (`inbox-empty.tsx`). The empty inbox is the
+ * compact LoadState figure and title, then a legend of what arrives here set in the items' own
+ * glyphs, then one line on reaching someone else. No box: the popover is the one surface, and the
+ * legend is separated by space and a single hairline (DESIGN.md, Surfaces and borders).
+ */
+.inbox-lede {
+  margin: calc(-1 * var(--space-1)) 0 0;
+  text-wrap: pretty;
+}
+
+.inbox-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) var(--space-2);
+  font-family: var(--font-sans);
+}
+
+.inbox-empty__state > .plan-state {
+  padding-bottom: var(--space-2);
+}
+
+.inbox-empty__label {
+  margin: 0;
+  font-size: var(--type-ui);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+  color: var(--foreground);
+}
+
+.inbox-arrivals {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The glyph sits in its own column beside the name and its one-line reason, as on an item row. */
+.inbox-arrival {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  align-items: baseline;
+}
+
+.inbox-arrival__glyph {
+  grid-row: span 2;
+  align-self: start;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--muted-foreground);
+}
+
+.inbox-arrival__name {
+  font-size: var(--type-ui);
+  font-weight: 500;
+  line-height: var(--leading-ui);
+  color: var(--foreground);
+}
+
+.inbox-arrival__detail {
+  grid-column: 2;
+  font-size: var(--type-fine);
+  line-height: var(--leading-ui);
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.inbox-reach {
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+  font-size: var(--type-ui);
+  line-height: var(--leading-body);
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.inbox-reach__term {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.inbox-no-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}

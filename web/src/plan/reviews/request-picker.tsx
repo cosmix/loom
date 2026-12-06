@@ -1,7 +1,10 @@
+import { ClipboardCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Untrusted } from "@/plan/chat/visible-controls";
+import { PersonAvatar } from "@/plan/members/level-row";
+import { HEADING_BUTTON } from "@/plan/ui/doc-heading";
 import { ActionError } from "@/plan/ui/action-error";
 import { LoadState } from "@/plan/ui/load-state";
 
@@ -12,6 +15,8 @@ import {
   useReviewAction,
   type ReviewDocument,
 } from "./review-action";
+
+import "./request-picker.css";
 
 function useCandidates(feature: string, query: string) {
   const [attempt, setAttempt] = useState(0);
@@ -60,19 +65,31 @@ function CandidateList({
       </LoadState>
     );
   }
-  if (!result.value.candidates.length) return <p role="status">No matching people.</p>;
+  if (!result.value.candidates.length) {
+    return (
+      <p role="status" className="plan-empty">
+        {query ? "No matching people. " : "Nobody to ask yet. "}
+        People appear here once they have opened this planner.
+      </p>
+    );
+  }
   return (
-    <ul className="space-y-1" aria-label="Review candidates">
+    <ul className="review-candidates" aria-label="Review candidates">
       {result.value.candidates.map(({ person, role }) => (
         <li key={person.id}>
-          <label className={role === "viewer" ? "text-muted-foreground" : undefined}>
+          <label className="review-candidate" data-disabled={role === "viewer" || undefined}>
             <input
               type="checkbox"
               checked={role !== "viewer" && selected.has(person.id)}
               disabled={role === "viewer"}
               onChange={() => toggle(person.id, person.display_name)}
-            />{" "}
-            <Untrusted text={person.display_name} /> · {role}
+            />
+            <PersonAvatar person={person} />
+            <span className="review-candidate__name">
+              <Untrusted text={person.display_name} />
+              {" · "}
+              <span className="review-candidate__role">{role}</span>
+            </span>
           </label>
         </li>
       ))}
@@ -170,12 +187,31 @@ function PickerForm({ doc, onSaved }: { doc: ReviewDocument; onSaved: () => void
   );
 }
 
-export function RequestPicker({ doc, onSaved }: { doc: ReviewDocument; onSaved: () => void }) {
+/**
+ * The request picker's dialog and its trigger. `heading` draws the trigger as a toolbar button with
+ * its glyph (the document heading's always-visible entry); the Reviews dialog keeps the quiet one.
+ */
+export function RequestPicker({
+  doc,
+  onSaved,
+  heading = false,
+}: {
+  doc: ReviewDocument;
+  onSaved: () => void;
+  heading?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button {...QUIET_BUTTON}>Request review</button>
+        {heading ? (
+          <button type="button" {...HEADING_BUTTON}>
+            <ClipboardCheck aria-hidden="true" />
+            Request review
+          </button>
+        ) : (
+          <button {...QUIET_BUTTON}>Request review</button>
+        )}
       </DialogTrigger>
       <DialogContent
         data-loom-plan

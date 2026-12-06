@@ -11,6 +11,7 @@ import { serverInfoAtom } from "@/plan/state/atoms";
 import { HEADING_BUTTON } from "@/plan/ui/doc-heading";
 import { LoadState } from "@/plan/ui/load-state";
 
+import { RequestPicker } from "./request-picker";
 import { ReviewPanel } from "./review-panel";
 import { useReviewPanel } from "./state";
 
@@ -19,9 +20,9 @@ type Props = { feature: string } & (
   | { panel?: never; docPath: string }
 );
 
-function summary(panel: ReviewPanelView | undefined, role: FeatureRole) {
+function summary(panel: ReviewPanelView | undefined) {
   const reviewers = panel?.reviewers ?? [];
-  if (reviewers.length === 0) return role === "owner" ? "Request review" : "Reviews";
+  if (reviewers.length === 0) return "Reviews";
   const approved = reviewers.filter(({ state }) => state === "approved").length;
   const stale = reviewers.filter(({ state }) => state === "stale").length;
   return `${approved} of ${reviewers.length} approved${stale ? ` · ${stale} stale` : ""}`;
@@ -48,22 +49,48 @@ function ReviewEntry({
   path: string;
   initial?: ReviewPanelView;
 }) {
-  const [open, setOpen] = useState(false);
-  const now = useNow(60_000);
   const { panel: saved, error, refresh } = useReviewPanel(feature, path, !initial);
   const panel = saved ?? initial;
   if (role === "viewer" && !panel?.reviewers.length && !panel?.settled) return null;
+  return (
+    <>
+      <ReviewsDialog {...{ feature, role, panel, error, refresh }} reload={!initial} />
+      {role === "owner" && (
+        <RequestPicker heading doc={{ feature, path, refresh }} onSaved={noop} />
+      )}
+    </>
+  );
+}
+
+/** The heading's review status ("Reviews", or "N of M approved"), opening the Reviews dialog. */
+function ReviewsDialog({
+  feature,
+  role,
+  panel,
+  error,
+  refresh,
+  reload,
+}: {
+  feature: string;
+  role: FeatureRole;
+  panel: ReviewPanelView | undefined;
+  error: string | undefined;
+  refresh: () => void;
+  reload: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const now = useNow(60_000);
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next && panel && !initial) refresh();
+        if (next && panel && reload) refresh();
       }}
     >
       <DialogTrigger asChild>
         <button type="button" {...HEADING_BUTTON}>
-          <span aria-live="polite">{summary(panel, role)}</span>
+          <span aria-live="polite">{summary(panel)}</span>
         </button>
       </DialogTrigger>
       {panel?.settled && (
@@ -94,3 +121,6 @@ function ReviewEntry({
     </Dialog>
   );
 }
+
+/** The panel refreshes through the store when a request is sent, so the heading needs no status. */
+function noop() {}

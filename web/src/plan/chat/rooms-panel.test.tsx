@@ -4,11 +4,13 @@ import { MemoryRouter } from "react-router";
 import { beforeAll, expect, it, vi } from "vitest";
 
 import fixture from "@/plan/api/fixtures/chat-snapshot.json";
+import hello from "@/plan/api/fixtures/hello.json";
+import { checklistViewSchema } from "@/plan/api/schema";
 import { chatMessageSchema, chatSnapshotSchema } from "@/plan/api/schema-chat";
 import type { ChatRow, RoomSnapshot } from "@/plan/api/schema-rooms";
 import { runOffer } from "@/plan/offers/actions";
 import { featureRolesAtom, type FeatureRole } from "@/plan/members/role-atoms";
-import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { applyChatFrame, snapshotAtom } from "./model";
 import { ChatPanel, ChatRegistrations } from "./panel";
@@ -268,4 +270,68 @@ it("renders an unprompted turn without attributing a question", async () => {
   });
   const reply = within(await screen.findByRole("region", { name: "Claude turn" }));
   expect(reply.queryByText("Dana asked")).toBeNull();
+});
+
+const chatsList = () => screen.getByText("Chats").closest("details")!;
+
+it("opens the Chats list when the feature has chats and none is open", () => {
+  const { store } = seat("editor");
+  expect(chatsList().open).toBe(true);
+  // A chat that is open is the panel's subject: the list stays as the reader left it.
+  chatsList().open = false;
+  act(() => store.set(roomSnapshotAtom, room));
+  expect(chatsList().open).toBe(false);
+  act(() => store.set(roomSnapshotAtom, null));
+  expect(chatsList().open).toBe(true);
+});
+
+it("leaves the Chats list closed with a chat open or with no chat to join", () => {
+  const { store } = seat("editor", true, room);
+  expect(chatsList().open).toBe(false);
+  act(() => {
+    store.set(roomSnapshotAtom, null);
+    store.set(roomListsAtom, new Map([[row.feature, []]]));
+  });
+  expect(chatsList().open).toBe(false);
+  expect(
+    within(chatsList()).getByText(
+      "No chats yet. Everyone on this feature can read and join the chats here.",
+    ),
+  ).toBeTruthy();
+});
+
+it("says how chats here reach people and Claude, with one New chat button in the head", async () => {
+  const { store } = seat("editor");
+  // The route's feature is one the project lists, so a first message may start a chat on it.
+  const checklists = hello.checklists.map((item) => checklistViewSchema.parse(item));
+  act(() => store.set(projectAtom, { checklists, standalone: [], moves: [] }));
+  const guide = within(
+    await screen.findByRole("region", { name: "Chat with the people on this feature" }),
+  );
+  const said = guide.getByRole("list").textContent;
+  expect(said).toContain("Everyone on this feature can read and join the chats here.");
+  expect(said).toContain(
+    "Your first message starts a chat with Claude. In an open chat, Claude answers only when to Claude is on, or when you write @claude.",
+  );
+  expect(said).toContain("@name brings a person in: the message lands in their inbox.");
+
+  // The guide has no second way in: New chat in the panel head is the one button.
+  expect(guide.queryByRole("button")).toBeNull();
+  const box = await screen.findByRole("textbox", { name: "Message" });
+  expect(document.activeElement).not.toBe(box);
+  fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+  expect(document.activeElement).toBe(box);
+});
+
+it("shows the guide to a commenter without the first-message sentence, and not at all with a chat open", async () => {
+  const { store } = seat("commenter");
+  const guide = within(
+    await screen.findByRole("region", { name: "Chat with the people on this feature" }),
+  );
+  expect(guide.getByRole("list").textContent).not.toContain("Your first message");
+  expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  act(() => store.set(roomSnapshotAtom, room));
+  await screen.findByRole("textbox", { name: "Message" });
+  expect(screen.queryByRole("region", { name: "Chat with the people on this feature" })).toBeNull();
 });

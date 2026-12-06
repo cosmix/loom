@@ -10,19 +10,24 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result};
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::fs::safe_fs::{safe_create_dir_all, safe_open_dirfd, safe_remove_in_workdir};
-use crate::fs::safe_read::is_regular_no_follow;
+use crate::fs::safe_read::{is_regular_no_follow, read_bounded};
 use crate::fs::safe_replace::{is_publish_temp, publish_in_dir};
+use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_session::attachments::stored::{
     self, extension, sidecar_name, Sidecar, ID_LEN, MEDIA_TYPES,
 };
-use crate::plan_session::attachments::FileMeta;
+use crate::plan_session::attachments::{
+    resolve_file, Attachment, AttachmentError, FileAttachmentInput, FileMeta,
+};
 use crate::planning::runtime::ATTACHMENTS_DIR;
 
 /// The stored files may total this many bytes; an upload past it is refused.
@@ -33,6 +38,33 @@ pub(super) const KEEP_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 /// Mode of every stored file and sidecar.
 const FILE_MODE: u32 = 0o600;
+
+// Keep the same read bound as the session's sidecar reader.
+const SIDECAR_MAX: usize = 4096;
+
+#[derive(Serialize, Deserialize)]
+struct UploadSidecar {
+    #[serde(flatten)]
+    file: Sidecar,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    uploader: Option<PersonId>,
+}
+
+impl UploadSidecar {
+    fn read(dir: &Path, id: &str) -> Option<Self> {
+        if !stored::valid_id(id) {
+            return None;
+        }
+        let json = read_bounded(dir, Path::new(&sidecar_name(id)), SIDECAR_MAX).ok()?;
+        serde_json::from_slice(&json).ok()
+    }
+
+    fn locate(dir: &Path, id: &str) -> Option<(PathBuf, Self)> {
+        let sidecar = Self::read(dir, id)?;
+        let path = stored::data_path(dir, id, &sidecar.file.media_type)?;
+        is_regular_no_follow(&path).then_some((path, sidecar))
+    }
+}
 
 static STORE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -59,17 +91,25 @@ pub(crate) fn now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-/// Store `body` under the first [`ID_LEN`] hex characters of its sha256. The first media type
-/// of a content id wins, preserving the file and its extension. Reusing a file needs no room
-/// under the cap, and the sidecar keeps the latest upload's `name` and `stored_at`.
+/// Store `body` under an id derived from the bytes and scoped to the uploader in hosted mode.
+/// The first media type for an id wins, and a re-upload refreshes the name and timestamp.
 pub(super) fn put(
     runtime_dir: &Path,
     name: &str,
     media_type: &str,
     body: &[u8],
+    uploader: Option<&PersonId>,
     now: u64,
 ) -> Result<FileMeta, StoreError> {
-    put_within(runtime_dir, name, media_type, body, now, MAX_STORE_BYTES)
+    put_within(
+        runtime_dir,
+        name,
+        media_type,
+        body,
+        uploader,
+        now,
+        MAX_STORE_BYTES,
+    )
 }
 
 /// [`put`] with the store cap as a parameter, so a test can reach it without 256 MiB of data.
@@ -78,6 +118,7 @@ pub(super) fn put_within(
     name: &str,
     media_type: &str,
     body: &[u8],
+    uploader: Option<&PersonId>,
     now: u64,
     cap: u64,
 ) -> Result<FileMeta, StoreError> {
@@ -86,37 +127,115 @@ pub(super) fn put_within(
     safe_create_dir_all(runtime_dir, Path::new(ATTACHMENTS_DIR), 0o700)?;
     let dir = runtime_dir.join(ATTACHMENTS_DIR);
     let dirfd = safe_open_dirfd(&dir)?;
-    let id = crate::utils::sha256_hex(body)[..ID_LEN].to_owned();
-    let existing = stored::locate(&dir, &id);
+    let id = upload_id(body, uploader);
+    let existing = UploadSidecar::locate(&dir, &id);
     let data_name = format!("{id}.{ext}");
-    let present = existing.is_some() || is_regular_no_follow(&dir.join(&data_name));
-    if !present {
-        let fits = || -> Result<bool> {
-            let used = stored_bytes(&dir).context("cannot measure the attachment store")?;
-            Ok(used.saturating_add(body.len() as u64) <= cap)
-        };
-        if !fits()? {
-            sweep_locked(&dir, &dirfd, now);
-            if !fits()? {
-                return Err(StoreError::Full);
-            }
+    let reusable = match &existing {
+        Some((path, meta)) => {
+            check_reuse(&dir, path, Some(meta), uploader, body)?;
+            true
         }
+        None => reuse_orphan(&dir, &data_name, uploader, body)?,
+    };
+    if !reusable {
+        make_space(&dir, &dirfd, now, body.len() as u64, cap)?;
         publish_in_dir(&dirfd, OsStr::new(&data_name), body, FILE_MODE, true)
             .with_context(|| format!("cannot write {data_name}"))?;
     }
-    let sidecar = Sidecar {
-        name: name.to_owned(),
-        media_type: existing.map_or_else(|| media_type.to_owned(), |(_, stored)| stored.media_type),
-        bytes: body.len() as u64,
-        stored_at: now,
+    let sidecar = UploadSidecar {
+        file: Sidecar {
+            name: name.to_owned(),
+            media_type: existing
+                .map_or_else(|| media_type.to_owned(), |(_, meta)| meta.file.media_type),
+            bytes: body.len() as u64,
+            stored_at: now,
+        },
+        uploader: uploader.cloned(),
     };
     write_sidecar(&dirfd, &id, &sidecar)?;
     Ok(FileMeta {
         id,
-        name: sidecar.name,
-        media_type: sidecar.media_type,
-        bytes: sidecar.bytes,
+        name: sidecar.file.name,
+        media_type: sidecar.file.media_type,
+        bytes: sidecar.file.bytes,
     })
+}
+
+fn upload_id(body: &[u8], uploader: Option<&PersonId>) -> String {
+    let mut hash = Sha256::new();
+    if let Some(person) = uploader {
+        // Scope identical bytes to each sender so one sender cannot replace another's metadata.
+        hash.update(b"loom hosted upload\0");
+        hash.update((person.0.len() as u64).to_le_bytes());
+        hash.update(person.0.as_bytes());
+    }
+    hash.update(body);
+    hex::encode(&hash.finalize()[..ID_LEN / 2])
+}
+
+fn reuse_orphan(dir: &Path, name: &str, uploader: Option<&PersonId>, body: &[u8]) -> Result<bool> {
+    let path = dir.join(name);
+    if !is_regular_no_follow(&path) {
+        return Ok(false);
+    }
+    check_reuse(dir, &path, None, uploader, body)?;
+    Ok(true)
+}
+
+fn check_reuse(
+    dir: &Path,
+    path: &Path,
+    existing: Option<&UploadSidecar>,
+    uploader: Option<&PersonId>,
+    body: &[u8],
+) -> Result<()> {
+    if let Some(existing) = existing {
+        ensure!(
+            existing.uploader.as_ref() == uploader,
+            "attachment id collision"
+        );
+    }
+    if uploader.is_some() {
+        // A truncated hash match alone cannot establish that the uploader supplied these bytes.
+        let relative = path.strip_prefix(dir).context("attachment outside store")?;
+        let stored = read_bounded(dir, relative, body.len())?;
+        ensure!(stored == body, "attachment id collision");
+    }
+    Ok(())
+}
+
+fn make_space(
+    dir: &Path,
+    dirfd: &OwnedFd,
+    now: u64,
+    size: u64,
+    cap: u64,
+) -> Result<(), StoreError> {
+    let fits = || -> Result<bool> {
+        let used = stored_bytes(dir).context("cannot measure the attachment store")?;
+        Ok(used.saturating_add(size) <= cap)
+    };
+    if !fits()? {
+        sweep_locked(dir, dirfd, now);
+        if !fits()? {
+            return Err(StoreError::Full);
+        }
+    }
+    Ok(())
+}
+
+pub(in crate::plan_server) fn resolve_owned(
+    dir: &Path,
+    input: FileAttachmentInput,
+    person: &PersonId,
+) -> Result<Attachment, AttachmentError> {
+    let _lock = lock();
+    if !UploadSidecar::read(dir, &input.id)
+        .is_some_and(|meta| meta.uploader.as_ref() == Some(person))
+    {
+        return Err(AttachmentError::UnknownFile(input.id));
+    }
+    resolve_file(dir, input)
 }
 
 /// Refresh the `stored_at` of the stored file `id` under `runtime_dir` to now, so a file that an
@@ -129,16 +248,16 @@ pub(crate) fn touch(runtime_dir: &Path, id: &str) -> io::Result<bool> {
 pub(super) fn touch_at(runtime_dir: &Path, id: &str, now: u64) -> io::Result<bool> {
     let _lock = lock();
     let dir = runtime_dir.join(ATTACHMENTS_DIR);
-    let Some((_, mut sidecar)) = stored::locate(&dir, id) else {
+    let Some((_, mut sidecar)) = UploadSidecar::locate(&dir, id) else {
         return Ok(false);
     };
-    sidecar.stored_at = now;
+    sidecar.file.stored_at = now;
     let rewrite = || -> Result<()> { write_sidecar(&safe_open_dirfd(&dir)?, id, &sidecar) };
     rewrite().map_err(io::Error::other)?;
     Ok(true)
 }
 
-fn write_sidecar(dirfd: &OwnedFd, id: &str, sidecar: &Sidecar) -> Result<()> {
+fn write_sidecar(dirfd: &OwnedFd, id: &str, sidecar: &UploadSidecar) -> Result<()> {
     let json = serde_json::to_vec(sidecar).context("cannot encode the sidecar")?;
     let name = sidecar_name(id);
     publish_in_dir(dirfd, OsStr::new(&name), &json, FILE_MODE, true)

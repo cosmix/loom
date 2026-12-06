@@ -1,11 +1,10 @@
-//! `POST /api/attachments`: a raw file body stored under its content hash.
+//! `POST /api/attachments`: a raw file body stored under a content-derived id.
 //!
 //! The gate has already refused a wrong `Content-Type` (415) and an oversized `Content-Length`
 //! (413) before reading the body. The handler checks the bytes against the declared type (422),
 //! cleans the display name, stores the file and answers `{id, name, media_type, bytes}`. A chat
-//! command later names the file by that id and the server resolves it
-//! (`plan_session::attachments::resolve_file`); the client never sends a path and never
-//! receives one.
+//! command later names the file by that id and the server resolves it (`resolve_for`; hosted,
+//! only for the person who uploaded it); the client never sends a path and never receives one.
 
 mod check;
 mod store;
@@ -20,12 +19,18 @@ use super::chat::SessionAccess;
 use super::context::PlanContext;
 use super::gate::media_type;
 use super::hosted::access::{denied_response, AccessDenied, Action, FeatureRole, RouteAccess};
+use super::hosted::identity::Person;
+use super::hosted::identity::PersonId;
 use super::hosted::membership::creation;
 use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_session::attachments::stored::MEDIA_TYPES;
+use crate::plan_session::attachments::{
+    resolve, resolve_file, Attachment, AttachmentError, AttachmentInput,
+};
+use crate::planning::project::Project;
 use crate::planning::runtime::create_runtime_dir;
-use store::StoreError;
+use store::{resolve_owned, StoreError};
 
 pub(crate) use store::touch;
 
@@ -62,11 +67,14 @@ pub fn install(ctx: &Arc<PlanContext>) {
 }
 
 fn upload(req: &ApiRequest<'_>) -> ApiResponse {
-    if req.ctx.is_hosted() {
-        if let Err(why) = check_upload_access(req) {
-            return denied_response(&why);
+    let uploader = if req.ctx.is_hosted() {
+        match check_upload_access(req) {
+            Ok(person) => Some(&person.id),
+            Err(why) => return denied_response(&why),
         }
-    }
+    } else {
+        None
+    };
     let media = media_type(req.head.content_type.as_deref());
     if let Err(reason) = check::content(&media, &req.body) {
         return ApiResponse::error(422, "unprocessable", reason);
@@ -76,7 +84,16 @@ fn upload(req: &ApiRequest<'_>) -> ApiResponse {
     let runtime = req.ctx.runtime();
     let stored = create_runtime_dir(runtime)
         .map_err(StoreError::Io)
-        .and_then(|()| store::put(&runtime.dir, &name, &media, &req.body, store::now()));
+        .and_then(|()| {
+            store::put(
+                &runtime.dir,
+                &name,
+                &media,
+                &req.body,
+                uploader,
+                store::now(),
+            )
+        });
     match stored {
         Ok(meta) => ApiResponse::json(200, &meta),
         Err(StoreError::Full) => ApiResponse::error(
@@ -91,13 +108,38 @@ fn upload(req: &ApiRequest<'_>) -> ApiResponse {
     }
 }
 
-fn check_upload_access(req: &ApiRequest<'_>) -> Result<(), AccessDenied> {
+/// Resolve one attachment a client named, for `person`. Hosted, a stored file resolves only for
+/// the person who uploaded it: anyone else, or no person, gets the `UnknownFile` an id that was
+/// never stored gets, so a foreign id's existence does not leak. Solo uploads have no uploader
+/// and resolve for the one user. `project` is the caller's guard, never taken again here.
+pub(super) fn resolve_for(
+    ctx: &PlanContext,
+    project: &Project,
+    input: AttachmentInput,
+    person: Option<&PersonId>,
+) -> Result<Attachment, AttachmentError> {
+    let files = &ctx.runtime().attachments;
+    match input {
+        AttachmentInput::Document(document) => resolve(project, document),
+        AttachmentInput::File(file) if !ctx.is_hosted() => resolve_file(files, file),
+        AttachmentInput::File(file) => match person {
+            Some(person) => resolve_owned(files, file, person),
+            None => Err(AttachmentError::UnknownFile(file.id)),
+        },
+    }
+}
+
+fn check_upload_access<'a>(req: &'a ApiRequest<'_>) -> Result<&'a Person, AccessDenied> {
     let person = req.person.as_deref().ok_or(AccessDenied::NotFound)?;
-    if SessionAccess::running(req.ctx, person, Some((Action::AddressClaude, false)))?.is_some() {
-        return Ok(());
+    // A running session the person may address grants the upload. Its refusal only means no
+    // such session (a room session is never selected without a chat id): the role checks below
+    // still decide, so an editor uploads while Claude is in a room.
+    let running = SessionAccess::running(req.ctx, person, Some((Action::AddressClaude, false)));
+    if matches!(running, Ok(Some(_))) {
+        return Ok(person);
     }
     if creation::may_create(req.ctx, person) {
-        return Ok(());
+        return Ok(person);
     }
     let features = req.ctx.project().tree.feature_names();
     let access = req.ctx.access();
@@ -106,7 +148,7 @@ fn check_upload_access(req: &ApiRequest<'_>) -> Result<(), AccessDenied> {
             .role_of(person, name)
             .is_some_and(|role| role >= FeatureRole::Editor)
     });
-    editor.then_some(()).ok_or(AccessDenied::RoleTooLow {
+    editor.then_some(person).ok_or(AccessDenied::RoleTooLow {
         needed: FeatureRole::Editor,
     })
 }

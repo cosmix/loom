@@ -61,9 +61,9 @@ function seedSecondSection(h) {
   git(h, "commit", "--quiet", "-m", "Seed the second specification section", "--", path);
 }
 
-async function prepareRequest(owner, entry, candidates) {
-  await button(owner, entry).click();
-  await button(reviews(owner), "Request review").click();
+// The heading's "Request review" opens the picker directly, also once reviewers exist.
+async function prepareRequest(owner, candidates) {
+  await button(owner, "Request review").click();
   const picker = dialog(owner, "Request review");
   for (const candidate of candidates) {
     await picker.getByRole("checkbox", { name: candidate, exact: true }).check();
@@ -88,7 +88,8 @@ async function collectApprovals({ owner, writer, commenter }) {
   // Check the entry for a settleable document with no reviewers in each role.
   await button(writer, "Reviews").waitFor();
   await button(commenter, "Reviews").waitFor();
-  const send = await prepareRequest(owner, "Request review", ["Bo · editor", "Carol · commenter"]);
+  await button(owner, "Reviews").waitFor();
+  const send = await prepareRequest(owner, ["Bo · editor", "Carol · commenter"]);
   await measureArrival(
     "Review requests",
     () => send.click(),
@@ -98,8 +99,8 @@ async function collectApprovals({ owner, writer, commenter }) {
         button(commenter, "0 of 2 approved").waitFor({ timeout }),
       ]),
   );
-  await text(reviews(owner), "Review requested.").waitFor();
-  await button(reviews(owner), "Close").click();
+  await dialog(owner, "Request review").waitFor({ state: "hidden" });
+  await button(owner, "0 of 2 approved").waitFor();
   await approve(writer, owner, "0 of 2 approved", "1 of 2 approved", "Bo's approval");
   await approve(commenter, owner, "1 of 2 approved", "2 of 2 approved", "Carol's approval");
 }
@@ -221,7 +222,7 @@ async function commitSecondSection(h, { owner, writer, shot }) {
 
 async function checkWithdrawal(h, { owner, writer, shot }) {
   await visitDocument(h, writer, SECOND_SECTION);
-  const send = await prepareRequest(owner, "Request review", ["Carol · commenter"]);
+  const send = await prepareRequest(owner, ["Carol · commenter"]);
   await measureArrival(
     "Review request on the second section",
     () => send.click(),

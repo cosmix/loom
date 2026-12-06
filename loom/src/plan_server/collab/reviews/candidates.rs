@@ -20,7 +20,7 @@ pub fn candidates(
     );
     let store = Records::of(ctx).context("Reviews require hosted mode.")?;
     let access = ctx.access();
-    Ok(people::suggest(&store, query.trim(), 10)?
+    Ok(people::suggest(&store, query.trim(), 50)?
         .iter()
         .filter_map(|person| {
             let role = access.role_of_id(&person.id, feature)?;
@@ -31,3 +31,6 @@ pub fn candidates(
         })
         .collect())
 }
+
+#[cfg(test)]
+mod tests;

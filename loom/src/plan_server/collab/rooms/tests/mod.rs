@@ -33,6 +33,7 @@ fn post(chat: Option<&str>, client: &str, text: &str, claude: bool) -> Value {
         "text":text, "attachments":[], "to_claude":claude})
 }
 
+mod files;
 mod harness;
 
 mod isolation;

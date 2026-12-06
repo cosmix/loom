@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 import type { InboxItemView } from "@/plan/api/schema-inbox";
 import { visibleControls } from "@/plan/chat/visible-controls";
 
@@ -24,10 +26,13 @@ export function InboxFilters({
   items,
   filters,
   setFilters,
+  first,
 }: {
   items: InboxItemView[];
   filters: Filters;
   setFilters: (next: Filters) => void;
+  /** The first control, where focus goes when "Clear filters" removes the button it was on. */
+  first?: Ref<HTMLSelectElement>;
 }) {
   const features = new Map(
     items.flatMap(({ feature, feature_name }) =>
@@ -40,6 +45,7 @@ export function InboxFilters({
   return (
     <div className="flex flex-wrap gap-2">
       <select
+        ref={first}
         aria-label="Read status"
         className={style}
         value={filters.unread ? "unread" : "all"}

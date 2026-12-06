@@ -8,7 +8,8 @@ import { PersonAvatar } from "@/plan/members/level-row";
 
 import { itemHref } from "./item-href";
 
-const kinds = {
+/** Each item kind's label and glyph; the empty state's legend draws the same glyphs. */
+export const kinds = {
   mention: { label: "Mention", plural: "mentions", glyph: AtSign },
   reply: { label: "Reply", plural: "replies", glyph: MessageSquare },
   review_request: { label: "Review request", plural: "review requests", glyph: ClipboardCheck },

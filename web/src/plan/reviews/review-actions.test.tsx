@@ -78,6 +78,69 @@ it("test_request_review_with_commenter_and_disabled_viewer", async () => {
   );
 });
 
+function renderHeading(role: FeatureRole) {
+  const store = createStore();
+  const info = hostedInfo();
+  store.set(serverInfoAtom, info);
+  store.set(youAtom, { ...info.you, person: ada });
+  store.set(featureRolesAtom, new Map([[feature, role]]));
+  render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <ReviewSummary feature={feature} panel={panel} />
+      </MemoryRouter>
+    </Provider>,
+  );
+}
+
+it("test_request_review_from_the_heading_opens_the_picker", async () => {
+  const fetchApi = vi.fn(async (_url: string, init?: RequestInit) =>
+    Response.json(init?.method === "POST" ? panel : candidates),
+  );
+  vi.stubGlobal("fetch", fetchApi);
+  renderHeading("owner");
+  const entry = screen.getByRole("button", { name: "Request review" });
+  expect(entry.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+  fireEvent.click(entry);
+  const picker = within(screen.getByRole("dialog", { name: "Request review" }));
+  expect(screen.queryByRole("dialog", { name: "Reviews" })).toBeNull();
+  const list = await picker.findByRole("list", { name: "Review candidates" });
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows.map((row) => row.querySelector(".plan-avatar")?.textContent)).toEqual(["AL", "CM"]);
+  fireEvent.click(picker.getByRole("checkbox", { name: "Ada Lovelace · commenter" }));
+  fireEvent.click(picker.getByRole("button", { name: "Send review request" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(fetchApi).toHaveBeenLastCalledWith(
+    "/api/reviews/request",
+    expect.objectContaining({
+      body: JSON.stringify({ doc_path: panel.doc_path, reviewers: [ada.id] }),
+    }),
+  );
+});
+
+it("test_request_picker_says_when_people_appear", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ candidates: [] })),
+  );
+  renderHeading("owner");
+  fireEvent.click(screen.getByRole("button", { name: "Request review" }));
+  const empty = await screen.findByText(/People appear here once they have opened this planner/);
+  expect(empty.textContent).toMatch(/^Nobody to ask yet/);
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search reviewers" }), {
+    target: { value: "Zed" },
+  });
+  expect((await screen.findByText(/^No matching people/)).textContent).toMatch(
+    /opened this planner/,
+  );
+});
+
+it("test_heading_has_no_request_review_without_the_owner_role", () => {
+  renderHeading("editor");
+  expect(screen.getByRole("button", { name: /0 of 3 approved/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Request review" })).toBeNull();
+});
+
 it("test_withdraw_review_as_owner", async () => {
   const first = {
     ...panel.reviewers[0],

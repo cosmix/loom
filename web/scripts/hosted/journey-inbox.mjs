@@ -149,13 +149,11 @@ async function checkMentions(pages, samples) {
 
 async function checkReview({ dana, priya }) {
   await button(dana, "Request review").click();
-  await button(dialog(dana, "Reviews"), "Request review").click();
   const picker = dialog(dana, "Request review");
   await picker.getByRole("checkbox", { name: "Priya · editor", exact: true }).check();
   await picker.getByRole("textbox", { name: "Note (optional)" }).fill(REVIEW_NOTE);
   await button(picker, "Send review request").click();
-  await text(dialog(dana, "Reviews"), "Review requested.").waitFor();
-  await button(dialog(dana, "Reviews"), "Close").click();
+  await picker.waitFor({ state: "hidden" });
 
   await inbox(priya).click();
   await waiting(priya)

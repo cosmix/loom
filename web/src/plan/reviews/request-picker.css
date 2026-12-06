@@ -1,0 +1,56 @@
+/*
+ * The request picker's people (`request-picker.tsx`): up to 50 rows of checkbox, avatar, name and
+ * role in a list that scrolls on its own, so the note and Send stay in reach under a long team.
+ * Rows are divided by space alone; the dialog is the one surface.
+ */
+.review-candidates {
+  display: grid;
+  max-height: min(18rem, 40dvh);
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.review-candidate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--corner-control);
+  cursor: pointer;
+}
+
+.review-candidate:hover {
+  background: var(--muted);
+}
+
+.review-candidate > input {
+  flex-shrink: 0;
+}
+
+.review-candidate[data-disabled] {
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}
+
+.review-candidate[data-disabled]:hover {
+  background: none;
+}
+
+.review-candidate__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-candidate__role {
+  color: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-candidate {
+    transition: background-color 120ms ease-out;
+  }
+}

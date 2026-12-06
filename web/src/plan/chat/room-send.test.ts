@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChatRow } from "@/plan/api/schema-rooms";
 import { connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import { draftAtom } from "./drafts";
 import { roomDraftsAtom, type RoomTarget } from "./room-drafts";
 import { sendRoomPost } from "./room-posts";
 import { useRoomSend } from "./room-send";
@@ -28,8 +29,8 @@ const chat: ChatRow = {
   last_message_at: null,
 };
 
-/** Types `text` into the room draft, presses send and returns whether the post addresses Claude. */
-async function addressesClaude(text: string): Promise<boolean> {
+/** A hosted store with `text` typed into the room draft. */
+function roomStore(text: string) {
   const store = createStore();
   store.set(serverInfoAtom, {
     project: "p",
@@ -44,6 +45,11 @@ async function addressesClaude(text: string): Promise<boolean> {
   store.set(youAtom, me);
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
   store.set(roomDraftsAtom, target, () => ({ text, toClaude: false, mentions: [] }));
+  return store;
+}
+
+/** Presses send and returns what the one post was sent with. */
+async function sendFrom(store: ReturnType<typeof roomStore>) {
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(Provider, { store }, children);
   const { result } = renderHook(() => useRoomSend(chat, target), { wrapper });
@@ -51,7 +57,13 @@ async function addressesClaude(text: string): Promise<boolean> {
     result.current.send();
   });
   expect(sendRoomPost).toHaveBeenCalledTimes(1);
-  return vi.mocked(sendRoomPost).mock.calls[0][3];
+  const [, post, , addressed, shown] = vi.mocked(sendRoomPost).mock.calls[0];
+  return { post, addressed, shown };
+}
+
+/** Types `text` into the room draft, presses send and returns whether the post addresses Claude. */
+async function addressesClaude(text: string): Promise<boolean> {
+  return (await sendFrom(roomStore(text))).addressed;
 }
 
 describe("room send addressing", () => {
@@ -67,5 +79,44 @@ describe("room send addressing", () => {
     ["é@claude hi", false],
   ])("text %j addresses Claude: %s", async (text, expected) => {
     expect(await addressesClaude(text)).toBe(expected);
+  });
+});
+
+describe("room send attachments", () => {
+  beforeEach(() => vi.mocked(sendRoomPost).mockClear());
+  afterEach(() => cleanup());
+
+  const file = { id: "f1", name: "notes.txt", media_type: "text/plain", bytes: 5 };
+  const passage = {
+    kind: "source" as const,
+    path: "doc/product/plan/section_01.md",
+    anchor: "purpose",
+    lines: null,
+    stageId: null,
+    text: "A quoted passage",
+    hash: "sha256:abc",
+    thread: "thread-1",
+  };
+
+  it("posts an uploaded file by its id, after the documents a thread index names", async () => {
+    const store = roomStore("See these");
+    store.set(draftAtom, { text: "", attachments: [{ kind: "file", ...file }, passage] });
+    const { post, shown } = await sendFrom(store);
+    expect(post.attachments).toEqual([
+      expect.objectContaining({ kind: "source", quote: "A quoted passage" }),
+      { kind: "file", id: "f1", name: "notes.txt" },
+    ]);
+    expect(post.threads).toEqual([{ attachment: 0, thread: "thread-1" }]);
+    // What the transcript draws until the room's record arrives: the file keeps its name and size.
+    expect(shown.map((item) => item.kind)).toEqual(["source", "file"]);
+    expect(shown[1].file).toEqual(file);
+    expect(store.get(draftAtom).attachments).toEqual([]);
+  });
+
+  it("posts a file with no words", async () => {
+    const store = roomStore("");
+    store.set(draftAtom, { text: "", attachments: [{ kind: "file", ...file }] });
+    const { post } = await sendFrom(store);
+    expect(post.attachments).toEqual([{ kind: "file", id: "f1", name: "notes.txt" }]);
   });
 });

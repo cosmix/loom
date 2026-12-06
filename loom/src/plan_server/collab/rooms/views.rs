@@ -8,6 +8,7 @@ use crate::plan_server::wire::chat::{
     ChatRow, MessageView, PromptView, QueuedView, RoomSnapshot, TurnView,
 };
 use crate::plan_server::wire::hosted::PersonView;
+use crate::plan_session::attachments::without_file_paths;
 use crate::plan_session::model::Turn;
 
 fn profile(db: &Connection, id: &str) -> Result<PersonView> {
@@ -55,8 +56,9 @@ pub(super) fn message(row: MessageRow, author: PersonView) -> Result<MessageView
         seq: row.seq,
         author,
         text: row.text,
-        attachments: serde_json::from_str(&row.attachments_json)
-            .context("read room attachments")?,
+        attachments: without_file_paths(
+            serde_json::from_str(&row.attachments_json).context("read room attachments")?,
+        ),
         to_claude: row.to_claude,
         note: row.note,
         state: row.state,

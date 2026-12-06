@@ -11,7 +11,7 @@ mod tests;
 pub use format::format_message;
 pub use parse::{parse_message, parse_unwrapped};
 pub use pasted::unwrap_pasted;
-pub use resolve::{resolve, resolve_file, resolve_input, without_file_paths};
+pub use resolve::{resolve, resolve_file, without_file_paths};
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

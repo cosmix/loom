@@ -8,7 +8,7 @@ import {
   Hourglass,
   SquarePen,
 } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import type { ChatRow, RoomState } from "@/plan/api/schema-rooms";
 import { roleForFeatureAtom } from "@/plan/members/role-atoms";
@@ -16,6 +16,7 @@ import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { composeAfterAtom, focusComposerAtom } from "./composer-hooks";
 import { roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "./room-model";
+import { CHATS_SHARED } from "./room-guide";
 import { ROOM_START_ROLE_NOTE } from "./room-offer";
 import { RoomPeople } from "./room-people";
 import { canStartChatHereAtom } from "./session-home";
@@ -94,6 +95,50 @@ function newestFirst(left: ChatRow, right: ChatRow): number {
   );
 }
 
+const NO_CHATS = `No chats yet. ${CHATS_SHARED}`;
+
+/** The feature's chats, live ones first; with none, what a chat started here would be. */
+function ChatRows({
+  chats,
+  loaded,
+  selected,
+  open,
+}: {
+  chats: ChatRow[];
+  loaded: boolean;
+  selected: string | null;
+  open: (chat: string) => void;
+}) {
+  return (
+    <>
+      <ul role="list" aria-label="Feature chats">
+        {chats.map((row) => (
+          <ChatListRow
+            key={row.id}
+            row={row}
+            selected={selected === row.id}
+            open={() => open(row.id)}
+          />
+        ))}
+      </ul>
+      <p role="status" hidden={chats.length > 0}>
+        {loaded ? NO_CHATS : "Loading chats…"}
+      </p>
+    </>
+  );
+}
+
+/**
+ * With chats to join and none open (`offered`), the list is what the panel has to offer, so it
+ * opens. Keyed on that state alone: a list the reader closed stays closed until a chat was open
+ * in between.
+ */
+function useOfferedList(details: RefObject<HTMLDetailsElement | null>, offered: boolean): void {
+  useEffect(() => {
+    if (offered && details.current) details.current.open = true;
+  }, [details, offered]);
+}
+
 export function ChatList({ feature }: { feature: string }) {
   const store = useStore();
   const select = useSetAtom(selectRoomAtom);
@@ -108,6 +153,7 @@ export function ChatList({ feature }: { feature: string }) {
   const current = room?.chat.feature === feature ? room.chat : null;
   const other = rows?.filter((row) => row.id !== current?.id) ?? [];
   const chats = (current ? [...other, current] : other).sort(newestFirst);
+  useOfferedList(details, chats.length > 0 && selected === null && current === null);
   const choose = (chat: string | null) => {
     if (details.current) {
       details.current.open = false;
@@ -123,19 +169,7 @@ export function ChatList({ feature }: { feature: string }) {
     <div className="chat-room-list">
       <details ref={details}>
         <summary>Chats</summary>
-        <ul role="list" aria-label="Feature chats">
-          {chats.map((row) => (
-            <ChatListRow
-              key={row.id}
-              row={row}
-              selected={selected === row.id}
-              open={() => choose(row.id)}
-            />
-          ))}
-        </ul>
-        <p role="status" hidden={chats.length > 0}>
-          {rows ? "No chats yet" : "Loading chats…"}
-        </p>
+        <ChatRows chats={chats} loaded={rows !== undefined} selected={selected} open={choose} />
       </details>
       {canStart && !readOnly && (
         <DisabledReason reason={stopping} onClick={() => choose(null)} size="sm" look="quiet">
