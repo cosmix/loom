@@ -6,12 +6,8 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::classify::{self, SubagentState, SubagentSummary};
-use super::forward_jobs;
 use super::table;
-use crate::provider_data::{
-    ledger,
-    resolve::{self, Resolution},
-};
+use crate::provider_data::resolve::{self, Resolution};
 
 #[path = "render_native.rs"]
 mod native;
@@ -49,64 +45,25 @@ fn gather(
     work_dir: Option<&Path>,
     subagent_ceiling_tokens: u64,
 ) -> Gathered {
-    // Each index is replayed once for this list/harvest invocation.
     let lifecycle = classify::lifecycle::load_active(work_dir);
-    let forward_index = work_dir.and_then(load_forward_index);
-    gather_with_index(
-        session,
-        dir,
-        debounce_secs,
-        work_dir,
-        subagent_ceiling_tokens,
-        lifecycle.as_ref(),
-        forward_index.as_ref(),
-    )
-}
-
-fn load_forward_index(work_dir: &Path) -> Option<forward_jobs::ForwardIndex> {
-    let stage_id = std::env::var("LOOM_STAGE_ID").ok()?;
-    let loom_session_id = std::env::var("LOOM_SESSION_ID").ok();
-    Some(forward_jobs::load_forward_index(
-        work_dir,
-        &stage_id,
-        loom_session_id.as_deref(),
-    ))
-}
-
-fn gather_with_index(
-    session: &Option<String>,
-    dir: &Option<PathBuf>,
-    debounce_secs: u64,
-    work_dir: Option<&Path>,
-    subagent_ceiling_tokens: u64,
-    lifecycle: Option<&classify::lifecycle::Context>,
-    forward_index: Option<&forward_jobs::ForwardIndex>,
-) -> Gathered {
     match resolve::resolve(dir.clone(), session.clone()) {
-        Resolution::NotFound(looked_for) => missing_gathered(looked_for, forward_index, work_dir),
+        Resolution::NotFound(looked_for) => missing_gathered(looked_for, work_dir),
         Resolution::Found(subagents_dir) => {
             let mut summaries = gather_transcripts(
                 &subagents_dir,
                 debounce_secs,
                 work_dir,
                 subagent_ceiling_tokens,
-                lifecycle,
-                forward_index,
+                lifecycle.as_ref(),
             );
-            append_missing_summaries(&mut summaries, forward_index, work_dir);
             native::append_summaries(&mut summaries, work_dir);
             Gathered::Found(summaries)
         }
     }
 }
 
-fn missing_gathered(
-    looked_for: String,
-    forward_index: Option<&forward_jobs::ForwardIndex>,
-    work_dir: Option<&Path>,
-) -> Gathered {
+fn missing_gathered(looked_for: String, work_dir: Option<&Path>) -> Gathered {
     let mut summaries = Vec::new();
-    append_missing_summaries(&mut summaries, forward_index, work_dir);
     native::append_summaries(&mut summaries, work_dir);
     if summaries.is_empty() {
         Gathered::NotFound(looked_for)
@@ -121,46 +78,24 @@ fn gather_transcripts(
     work_dir: Option<&Path>,
     subagent_ceiling_tokens: u64,
     lifecycle: Option<&classify::lifecycle::Context>,
-    forward_index: Option<&forward_jobs::ForwardIndex>,
 ) -> Vec<SubagentSummary> {
     let files = resolve::list_agent_files(subagents_dir);
     let mut summaries = Vec::with_capacity(files.len());
     for path in files {
         let agent_id = resolve::agent_id_from_path(&path);
-        match gather_transcript(
+        match classify::analyze_with_evidence_at_ceiling(
             &path,
             agent_id.clone(),
             debounce_secs,
             work_dir,
             subagent_ceiling_tokens,
             lifecycle,
-            forward_index,
         ) {
             Ok(summary) => summaries.push(summary),
             Err(error) => eprintln!("warning: could not read {agent_id} ({error})"),
         }
     }
     summaries
-}
-
-fn gather_transcript(
-    path: &Path,
-    agent_id: String,
-    debounce_secs: u64,
-    work_dir: Option<&Path>,
-    subagent_ceiling_tokens: u64,
-    lifecycle: Option<&classify::lifecycle::Context>,
-    forward_index: Option<&forward_jobs::ForwardIndex>,
-) -> Result<SubagentSummary> {
-    classify::analyze_with_evidence_at_ceiling(
-        path,
-        agent_id,
-        debounce_secs,
-        work_dir,
-        subagent_ceiling_tokens,
-        lifecycle,
-        forward_index,
-    )
 }
 
 /// `loom subagents list` -- table (or `--json`) of every subagent found.
@@ -293,34 +228,10 @@ fn terminal_failure_evidence(summary: &SubagentSummary) -> Option<String> {
 fn is_forward_state(state: SubagentState) -> bool {
     matches!(
         state,
-        SubagentState::ForwardWait | SubagentState::ForwardFailed | SubagentState::ForwardUnknown
+        SubagentState::ForwardWait | SubagentState::ForwardUnknown
     )
-}
-
-/// Forwarding collection for list and harvest.
-fn append_missing_summaries(
-    summaries: &mut Vec<SubagentSummary>,
-    forward_index: Option<&forward_jobs::ForwardIndex>,
-    work_dir: Option<&Path>,
-) {
-    let Some(index) = forward_index else {
-        return;
-    };
-    for agent_id in forward_jobs::expected_agent_ids(index) {
-        if summaries.iter().any(|summary| summary.agent_id == agent_id) {
-            continue;
-        }
-        let agent_type = ledger::agent_type(work_dir, &agent_id);
-        if let Some(summary) = classify::forward::missing_summary(agent_id, agent_type, index) {
-            summaries.push(summary);
-        }
-    }
 }
 
 #[cfg(test)]
 #[path = "render_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "render_forward_tests.rs"]
-mod forward_tests;

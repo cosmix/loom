@@ -10,7 +10,7 @@ use serde_json::json;
 use super::{next_line, MAX_LINE_BYTES};
 use crate::commands::usage::discovery::{stage_from_project_slug, DiscoveredFile};
 use crate::commands::usage::transcript::{Scope, Transcript};
-use crate::commands::usage::{forward_join, parse_all, time_range};
+use crate::commands::usage::{parse_all, time_range};
 use crate::provider_data::resolve::project_slug;
 
 const REPO_SLUG: &str = "-home-u-src-app";
@@ -75,12 +75,7 @@ fn write_transcript(path: &Path) {
 }
 
 fn parse_one(file: DiscoveredFile, work_dir: Option<&Path>) -> Transcript {
-    let mut parsed = parse_all(
-        &[file],
-        &range(),
-        work_dir,
-        &forward_join::ForwardJoin::load(None),
-    );
+    let mut parsed = parse_all(&[file], &range(), work_dir);
     assert_eq!(parsed.len(), 1, "the transcript must parse");
     parsed.remove(0)
 }

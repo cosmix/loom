@@ -54,7 +54,6 @@ fn worker(unit: &str, serial: u8) -> BoundWorker {
         },
         lifecycle_identity: None,
         native_invocation: Some(format!("stage-a/{}", invocation_id(serial))),
-        authority: None,
         evidence: Vec::new(),
     }
 }

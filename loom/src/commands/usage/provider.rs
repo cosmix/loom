@@ -20,7 +20,7 @@ pub(crate) struct ProviderEventInput<'a> {
     pub(crate) claude_sessions: SessionInventory,
     pub(crate) codex_files: &'a [PathBuf],
     pub(crate) codex_missing_roots: usize,
-    pub(crate) codex_unreadable_directories: usize,
+    pub(crate) codex_unreadable_files: usize,
     pub(crate) codex_scope: &'a CodexScope,
     pub(crate) receipts_root: Option<&'a Path>,
     pub(crate) selected_stages: Option<&'a HashSet<String>>,
@@ -82,8 +82,7 @@ pub(crate) fn normalize_provider_events(
     }
 }
 
-/// Codex rollout rows of the selection, reduced to the threads the project's
-/// forward receipts name.
+/// Codex rollout rows of the selection, reduced to the project's native worker threads.
 fn normalize_codex(input: &ProviderEventInput<'_>) -> (Vec<NormalizedEvent>, ProviderDiagnostics) {
     let normalized = super::codex_provider::normalize_unclassified(
         input.codex_files,
@@ -93,12 +92,11 @@ fn normalize_codex(input: &ProviderEventInput<'_>) -> (Vec<NormalizedEvent>, Pro
     let mut diagnostics = normalized.diagnostics;
     let mut rows = normalized.rows;
     diagnostics.missing_roots += input.codex_missing_roots;
-    diagnostics.unreadable_files += input.codex_unreadable_directories;
+    diagnostics.unreadable_files += input.codex_unreadable_files;
     let outcome = codex_scope::apply(input.codex_scope, &mut rows);
     super::codex_provider::classify_response_ids(&mut rows);
     diagnostics.foreign_codex_rows = outcome.foreign_rows;
     diagnostics.missing_forward_threads = outcome.missing_threads;
-    diagnostics.unthreaded_forward_receipts = outcome.unthreaded_receipts;
     diagnostics.codex_scope_unavailable = usize::from(outcome.unavailable);
     diagnostics.ambiguous_forward_threads = outcome.ambiguous_threads;
     (rows, diagnostics)
@@ -206,7 +204,7 @@ mod tests {
             claude_sessions: SessionInventory::default(),
             codex_files: &[],
             codex_missing_roots: 0,
-            codex_unreadable_directories: 0,
+            codex_unreadable_files: 0,
             codex_scope: &CodexScope::Unscoped,
             receipts_root: Some(root.path()),
             selected_stages: Some(&stages),

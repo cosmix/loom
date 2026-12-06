@@ -176,11 +176,7 @@ fn record_of_another_stage_is_not_counted() {
 
 #[test]
 fn assess_reads_measured_with_no_reason() {
-    let result = assess(
-        Provider::Claude,
-        &CoverageCounts::default(),
-        &ProviderDiagnostics::default(),
-    );
+    let result = assess(&CoverageCounts::default(), &ProviderDiagnostics::default());
 
     assert_eq!(result.state, CompletenessState::Measured);
     assert!(result.reasons.is_empty());
@@ -201,14 +197,12 @@ fn assess_orders_reasons_as_pinned() {
         unreadable_session_records: 1,
         missed_session_transcripts: 1,
         codex_scope_unavailable: 1,
-        malformed_forward_receipts: 1,
         missing_forward_threads: 1,
-        unthreaded_forward_receipts: 1,
         missing_timestamp_rows: 9,
         ..ProviderDiagnostics::default()
     };
 
-    let result = assess(Provider::Codex, &coverage, &diagnostics);
+    let result = assess(&coverage, &diagnostics);
 
     assert_eq!(result.state, CompletenessState::Partial);
     assert_eq!(
@@ -222,28 +216,8 @@ fn assess_orders_reasons_as_pinned() {
             "unknown-usage-rows",
             "ambiguous-rows",
             "codex-scope-unavailable",
-            "malformed-forward-receipts",
             "forward-thread-missing",
-            "forward-receipt-unthreaded",
         ]
-    );
-}
-
-#[test]
-fn damaged_receipts_make_only_the_codex_report_partial() {
-    let diagnostics = ProviderDiagnostics {
-        truncated_forward_receipt_files: 1,
-        ..ProviderDiagnostics::default()
-    };
-    let coverage = CoverageCounts::default();
-
-    assert_eq!(
-        assess(Provider::Codex, &coverage, &diagnostics).reasons,
-        ["malformed-forward-receipts"]
-    );
-    assert_eq!(
-        assess(Provider::Claude, &coverage, &diagnostics).state,
-        CompletenessState::Measured
     );
 }
 
@@ -265,7 +239,7 @@ fn evidence_loss_reasons_each_read_partial() {
             "unreadable-session-records",
         ),
     ] {
-        let result = assess(Provider::Claude, &CoverageCounts::default(), &diagnostics);
+        let result = assess(&CoverageCounts::default(), &diagnostics);
         assert_eq!(result.reasons, [reason]);
     }
 }

@@ -41,7 +41,7 @@ pub(crate) fn build(
         .collect::<Vec<_>>();
     ProviderReport {
         provider,
-        completeness: completeness::assess(provider, &coverage, &diagnostics),
+        completeness: completeness::assess(&coverage, &diagnostics),
         coverage,
         fallback_coverage_totals: totals(&fallback),
         groupings: groupings(&measured),

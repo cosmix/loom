@@ -52,7 +52,7 @@ fn list_on_unresolvable_dir_still_succeeds() {
 
 #[test]
 #[serial]
-fn non_forwarder_keeps_legacy_list_inputs_and_exit_zero() {
+fn list_accepts_an_explicit_transcript_directory() {
     let (_cwd_guard, _isolated) = isolate_cwd();
 
     let temp = tempfile::tempdir().unwrap();
@@ -77,11 +77,6 @@ fn non_forwarder_keeps_legacy_list_inputs_and_exit_zero() {
         panic!("an explicit transcript directory must resolve");
     };
     assert_eq!(summaries[0].state, SubagentState::Done);
-    assert!(serde_json::to_value(&summaries[0])
-        .unwrap()
-        .get("forward")
-        .is_none());
-
     assert!(list(
         None,
         Some(temp.path().to_path_buf()),

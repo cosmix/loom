@@ -45,8 +45,6 @@ fn event(provenance: ProvenanceStatus, fresh: Option<u64>) -> NormalizedEvent {
         tool_names: vec!["Read".to_owned()],
         codex_thread_id: None,
         codex_thread_conflict: false,
-        forward_candidate: false,
-        forward_receipt: None,
     }
 }
 

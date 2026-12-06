@@ -112,3 +112,11 @@ fn quota_reset_crossing_is_inconclusive() {
         )
     );
 }
+
+#[test]
+fn forward_receipts_root_is_rejected_with_all() {
+    assert!(UsageHarness::try_parse_from(
+        ["usage", "--all", "--forward-receipts-root", "scratch",]
+    )
+    .is_err());
+}

@@ -1,7 +1,6 @@
 //! Polling, sleep, Bash read and pathless Git diagnostics.
 
 mod reads;
-mod receipts;
 #[cfg(test)]
 mod tests;
 
@@ -124,12 +123,8 @@ fn poll_message(
     );
     if op == Some(progress::Subagents::List) {
         message.push_str(": ");
-        if let Some(id) = receipts::active(ctx) {
-            message.push_str(&format!(
-                "act on what you know: use `loom subagents wait --receipt {id} --timeout 3600`."
-            ));
-        } else if ctx.var("LOOM_STAGE_ID").is_some() {
-            message.push_str("forward state is unresolved; repeated list polling will not resolve it. Run one background call: `loom subagents watch --worker <kind>:<id> ... --timeout 3600`; never re-arm it. The unowned `loom subagents watch --timeout 3600` lacks the required worker identity; use explicit exact-id recovery if identities are unavailable, and never retry or cancel.");
+        if ctx.var("LOOM_STAGE_ID").is_some() {
+            message.push_str("worker state is unresolved; repeated list polling will not resolve it. Run one background call: `loom subagents watch --worker <kind>:<id> ... --timeout 3600`; never re-arm it. The unowned `loom subagents watch --timeout 3600` lacks the required worker identity; use explicit exact-id recovery if identities are unavailable, and never retry or cancel.");
         } else {
             message.push_str(OUTSIDE_STAGE);
         }

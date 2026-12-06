@@ -86,7 +86,6 @@ fn list_display_pipe_and_flags_preserve_the_observation_key() {
         "loom subagents harvest --json",
         "loom subagents watch --worker=claude:",
         "loom subagents watch --worker=other:x",
-        "loom subagents wait --receipt x",
     ] {
         assert!(subagents_poll(&parse(raw).unwrap(), raw).is_none(), "{raw}");
     }

@@ -7,11 +7,6 @@
 //! the file-size ceiling.
 
 use super::*;
-use crate::subagent_lifecycle::{
-    CodexEvidence, CodexEvidenceKind, CodexEvidenceOutcome, CodexExecution, LifecycleProducer,
-    LifecycleRecord, LifecycleState, WorkerIdentity,
-};
-
 /// A transcript truncated mid-multibyte-character (a real possibility: the
 /// file is being appended to while this reads it) must still yield the last
 /// good entry rather than failing the whole read. Before the fix,
@@ -117,42 +112,28 @@ fn wrong_parent_stage_and_session_do_not_match() -> anyhow::Result<()> {
 }
 
 #[test]
-fn forwarder_claude_stop_alone_does_not_settle() -> anyhow::Result<()> {
-    let fixture = LifecycleFixture::new("forwarder-stop", "loom-codex-forwarder")?;
-    fixture.append_claude_stop()?;
+fn corrupt_stage_journal_blocks_harvest_only_for_that_stage() -> anyhow::Result<()> {
+    let fixture = LifecycleFixture::new("corrupt-journal", "review")?;
+    let text = serde_json::json!({
+        "type": "assistant",
+        "timestamp": "2020-01-01T00:00:00Z",
+        "message": {"content": [{"type": "text", "text": "finished"}]},
+    });
+    fs::write(&fixture.worker, format!("{text}\n"))?;
+    let journal = fixture
+        .work
+        .join("subagents")
+        .join(STAGE)
+        .join("lifecycle.jsonl");
+    fs::write(journal, "invalid record\n")?;
 
     let summary = fixture.analyze(STAGE, LOOM_SESSION)?;
-
+    assert_eq!(summary.state, SubagentState::Unknown);
+    assert!(summary.done_evidence.is_none());
+    assert!(summary.final_report.is_none());
     assert_eq!(
-        (summary.state, summary.done_evidence),
-        (SubagentState::ForwardUnknown, None)
-    );
-    Ok(())
-}
-
-#[test]
-fn forwarded_failure_and_cancellation_keep_reasons() -> anyhow::Result<()> {
-    let failed = LifecycleFixture::new("forward-failed", "loom-codex-forwarder")?;
-    failed.append_codex_terminal(LifecycleState::Failed, "backend failed")?;
-    let cancelled = LifecycleFixture::new("forward-cancelled", "loom-codex-forwarder")?;
-    cancelled.append_codex_terminal(LifecycleState::Cancelled, "operator cancelled")?;
-
-    let failed_summary = failed.analyze(STAGE, LOOM_SESSION)?;
-    let cancelled_summary = cancelled.analyze(STAGE, LOOM_SESSION)?;
-
-    assert_eq!(
-        (
-            failed_summary.state,
-            failed_summary.terminal_reason.as_deref()
-        ),
-        (SubagentState::Failed, Some("backend failed"))
-    );
-    assert_eq!(
-        (
-            cancelled_summary.state,
-            cancelled_summary.terminal_reason.as_deref()
-        ),
-        (SubagentState::Cancelled, Some("operator cancelled"))
+        fixture.analyze("stage-b", LOOM_SESSION)?.state,
+        SubagentState::Done
     );
     Ok(())
 }
@@ -270,26 +251,6 @@ impl LifecycleFixture {
         Ok(())
     }
 
-    fn append_codex_terminal(&self, state: LifecycleState, detail: &str) -> anyhow::Result<()> {
-        let identity = WorkerIdentity::Codex {
-            stage_id: STAGE.into(),
-            loom_session_id: LOOM_SESSION.into(),
-            parent_session_id: PARENT.into(),
-            forwarder_agent_id: AGENT.into(),
-            unit_id: "unit-a".into(),
-            invocation_id: "invocation-a".into(),
-            workspace_root: fs::canonicalize(&self.root)?,
-            execution: CodexExecution::Companion {
-                job_id: "job-a".into(),
-            },
-        };
-        let authorization = codex_record(identity.clone(), LifecycleState::Running, None)?;
-        let terminal = codex_record(identity, state, Some(detail))?;
-        crate::subagent_lifecycle::store::append_locked(&self.work, &authorization)?;
-        crate::subagent_lifecycle::store::append_locked(&self.work, &terminal)?;
-        Ok(())
-    }
-
     fn analyze(&self, stage: &str, session: &str) -> anyhow::Result<SubagentSummary> {
         self.analyze_path(&self.worker, stage, session)
     }
@@ -309,50 +270,6 @@ impl LifecycleFixture {
             Some(&self.work),
             u64::MAX,
             Some(&lifecycle),
-            None,
         )
     }
-}
-
-fn codex_record(
-    identity: WorkerIdentity,
-    state: LifecycleState,
-    detail: Option<&str>,
-) -> anyhow::Result<LifecycleRecord> {
-    let terminal = state != LifecycleState::Running;
-    let evidence = CodexEvidence {
-        evidence_kind: if terminal {
-            CodexEvidenceKind::Observation
-        } else {
-            CodexEvidenceKind::Authorization
-        },
-        requested_model: "gpt-6.2-sol".into(),
-        requested_effort: "xhigh".into(),
-        invocation_id: "invocation-a".into(),
-        job_id: Some("job-a".into()),
-        thread_id: terminal.then(|| "thread-a".into()),
-        turn_id: terminal.then(|| "turn-a".into()),
-        tool_use_id: None,
-        terminal_at: terminal
-            .then(|| "2026-09-13T10:00:02Z".parse())
-            .transpose()?,
-        outcome: match state {
-            LifecycleState::Running => CodexEvidenceOutcome::Running,
-            LifecycleState::Failed => CodexEvidenceOutcome::Failed,
-            LifecycleState::Cancelled => CodexEvidenceOutcome::Cancelled,
-            _ => CodexEvidenceOutcome::Succeeded,
-        },
-        detail: detail.map(str::to_owned),
-    };
-    let mut record = LifecycleRecord {
-        version: crate::subagent_lifecycle::LIFECYCLE_VERSION,
-        event_id: String::new(),
-        producer: LifecycleProducer::CodexCompanion,
-        identity,
-        observed_at: "2026-09-13T10:00:03Z".parse()?,
-        state,
-        evidence: serde_json::to_value(&evidence)?,
-    };
-    record.event_id = crate::subagent_lifecycle::store::codex_event_id(&record, &evidence)?;
-    Ok(record)
 }

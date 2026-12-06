@@ -70,12 +70,9 @@ pub enum SubagentState {
     Generating,
     /// No parseable entry, or a shape the table above doesn't cover.
     Unknown,
-    /// A forwarded backend job is queued or running, even if the wrapper's
-    /// own transcript has stopped.
+    /// A native worker is queued, running, or still holds its processes.
     ForwardWait,
-    /// A forwarded backend job reported failure or cancellation.
-    ForwardFailed,
-    /// A forwarded job was expected but cannot be established exactly.
+    /// Native worker ownership or terminal outcome is uncertain.
     ForwardUnknown,
 }
 
@@ -89,7 +86,6 @@ impl SubagentState {
             SubagentState::Generating => "generating",
             SubagentState::Unknown => "unknown",
             SubagentState::ForwardWait => "forward-wait",
-            SubagentState::ForwardFailed => "forward-failed",
             SubagentState::ForwardUnknown => "forward-unknown",
         }
     }

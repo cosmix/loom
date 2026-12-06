@@ -1,49 +1,16 @@
 //! Bounded foreground work evidence for stage stall decisions.
 
 use std::path::Path;
-use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
 use crate::models::session::{Session, SessionType};
 
 use super::detection::Detection;
-use super::direct_worker::argv_names_invocation;
 use super::foreground_progress::{record, recorded, within_window};
 pub(super) use super::foreground_progress::{CommandProgress, ForegroundObservation};
 use super::heartbeat::Heartbeat;
-use super::running_command::{command_cpu_ticks, process_argv, running_command, running_commands};
-
-/// A current foreground forward, with its process identity rechecked.
-pub(crate) fn foreground_forward_holds(
-    work_dir: &Path,
-    session: &Session,
-    heartbeat: Option<&Heartbeat>,
-    timeout_secs: u64,
-    now: DateTime<Utc>,
-) -> bool {
-    if session.session_type != SessionType::Stage || timeout_secs == 0 {
-        return false;
-    }
-    let Some(command) = running_command(work_dir, session) else {
-        return false;
-    };
-    let Some(started) = crate::process::process_start_time(command.pid) else {
-        return false;
-    };
-    let Some(stage_id) = session.stage_id.as_deref() else {
-        return false;
-    };
-    let active = crate::codex_lifecycle::foreground_forward_active(
-        work_dir,
-        stage_id,
-        &session.id,
-        baseline(session, heartbeat),
-        Duration::from_secs(timeout_secs),
-        now,
-    ) == Some(true);
-    active && crate::process::process_start_time(command.pid) == Some(started)
-}
+use super::running_command::{command_cpu_ticks, running_commands};
 
 /// Both status and the monitor sample the same protected checkpoint.
 pub(crate) fn foreground_command_active(
@@ -78,22 +45,10 @@ fn command_observation(
     {
         return None;
     }
-    // A forward with fresh evidence holds the stage itself. One without leaves a
-    // command running beside it free to earn credit.
-    let forward_fresh = session.stage_id.as_deref().is_some_and(|stage| {
-        crate::codex_lifecycle::foreground_forward_active(
-            work_dir,
-            stage,
-            &session.id,
-            baseline,
-            Duration::from_secs(timeout_secs),
-            now,
-        ) == Some(true)
-    });
-    if forward_fresh {
-        return None;
-    }
-    let commands = creditable_commands(work_dir, session);
+    let commands: Vec<_> = running_commands(work_dir, session)
+        .into_iter()
+        .map(|command| command.pid)
+        .collect();
     observe_commands(
         work_dir,
         &session.id,
@@ -102,28 +57,6 @@ fn command_observation(
         timeout_secs,
         now,
     )
-}
-
-/// What can earn CPU credit: every running command, oldest first, except the
-/// launch of an authorized forward, whose supervisor polls whether or not its
-/// worker does anything.
-fn creditable_commands(work_dir: &Path, session: &Session) -> Vec<u32> {
-    let invocations = session.stage_id.as_deref().map_or_else(Vec::new, |stage| {
-        crate::codex_lifecycle::session_invocation_ids(work_dir, stage, &session.id)
-    });
-    let is_forward = |pid: u32| {
-        !invocations.is_empty()
-            && process_argv(pid).is_some_and(|argv| {
-                invocations
-                    .iter()
-                    .any(|invocation| argv_names_invocation(&argv, invocation))
-            })
-    };
-    running_commands(work_dir, session)
-        .into_iter()
-        .map(|command| command.pid)
-        .filter(|pid| !is_forward(*pid))
-        .collect()
 }
 
 /// Sample `commands` and record the sum under the oldest one, the identity that

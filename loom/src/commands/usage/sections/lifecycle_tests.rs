@@ -38,8 +38,6 @@ fn subagent(prompt: &str, in_window_requests: usize) -> Transcript {
         requested_model: None,
         stage_id: None,
         loom_session_id: None,
-        forward_receipt: None,
-        forward_candidate: false,
         first_user_entry: Some(user_entry(prompt)),
         entries: (0..in_window_requests)
             .map(|_| Entry::Assistant(Box::new(request())))

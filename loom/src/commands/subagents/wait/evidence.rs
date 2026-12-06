@@ -1,11 +1,9 @@
-//! Filesystem-backed [`EvidenceSource`]: classifies a bound worker from the
-//! stage's lifecycle journal, and for a Codex companion still running, from
-//! its live job record.
+//! Reads Claude lifecycle journals and native Codex invocation records for each poll.
 
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
-use crate::subagent_lifecycle::{CodexExecution, LifecycleState, WorkerIdentity, WorkerOutcome};
+use crate::subagent_lifecycle::{WorkerIdentity, WorkerOutcome};
 
 use super::engine::EvidenceSource;
 use super::model::{BoundWorker, WorkerKind};
@@ -21,37 +19,22 @@ pub struct LifecycleEvidence {
 }
 
 impl EvidenceSource for LifecycleEvidence {
-    fn outcome(&self, worker: &BoundWorker) -> WorkerOutcome {
-        self.poll(std::slice::from_ref(worker)).remove(0).0
-    }
-
-    fn unknown_settled(&self, worker: &BoundWorker) -> bool {
-        // A direct forward's `unknown` record is reconcile's last word on it:
-        // the receipt folded to `Unknown`, which absorbs every later
-        // observation, so the watch would otherwise hold until its deadline.
-        // An unreadable journal settles nothing: the forward may still run.
-        self.poll(std::slice::from_ref(worker))[0].1
-    }
-
     fn poll(&self, workers: &[BoundWorker]) -> Vec<(WorkerOutcome, bool)> {
-        let index = crate::subagent_lifecycle::replay(&self.work_dir);
+        let index = std::cell::OnceCell::new();
         workers
             .iter()
             .map(|worker| {
-                if worker.native_invocation.is_some() {
+                if worker.worker.kind == WorkerKind::Codex {
                     return self.native_poll(worker);
                 }
-                let outcome = match &index {
-                    Ok(index) => self.outcome_from_index(worker, index),
-                    Err(error) => {
-                        WorkerOutcome::Unknown(format!("lifecycle replay failed: {error:#}"))
-                    }
-                };
-                let settled = matches!(outcome, WorkerOutcome::Unknown(_))
-                    && index
-                        .as_ref()
-                        .is_ok_and(|index| unknown_settled(index, worker));
-                (outcome, settled)
+                let outcome =
+                    match index.get_or_init(|| crate::subagent_lifecycle::replay(&self.work_dir)) {
+                        Ok(index) => self.outcome_from_index(worker, index),
+                        Err(error) => {
+                            WorkerOutcome::Unknown(format!("lifecycle replay failed: {error:#}"))
+                        }
+                    };
+                (outcome, false)
             })
             .collect()
     }
@@ -75,10 +58,7 @@ impl LifecycleEvidence {
         worker: &BoundWorker,
         index: &crate::subagent_lifecycle::LifecycleIndex,
     ) -> WorkerOutcome {
-        let outcome = match worker.worker.kind {
-            WorkerKind::Claude => self.claude_from_index(worker, index),
-            WorkerKind::Codex => self.codex_from_index(worker, index),
-        };
+        let outcome = self.claude_from_index(worker, index);
         match outcome {
             WorkerOutcome::Active => stall::detect(worker, &self.work_dir, self.stall_budget)
                 .unwrap_or(WorkerOutcome::Active),
@@ -121,45 +101,6 @@ impl LifecycleEvidence {
                 }
             }
             WorkerIdentity::ClaudeTeammate { .. } => index.outcome(identity),
-            WorkerIdentity::Codex { .. } => {
-                WorkerOutcome::Unknown("Claude worker has a Codex lifecycle identity".into())
-            }
-        }
-    }
-
-    fn codex_from_index(
-        &self,
-        worker: &BoundWorker,
-        index: &crate::subagent_lifecycle::LifecycleIndex,
-    ) -> WorkerOutcome {
-        let Some(identity) = worker.lifecycle_identity.as_ref() else {
-            return WorkerOutcome::Unknown("worker has no lifecycle identity".into());
-        };
-        let Some(authority) = &worker.authority else {
-            return WorkerOutcome::Unknown("missing Codex authority".into());
-        };
-        match identity {
-            WorkerIdentity::Codex {
-                execution: CodexExecution::Companion { .. },
-                ..
-            } => {
-                let journal = index.outcome(identity);
-                if terminal_outcome(&journal) || has_exact_terminal_record(index, identity) {
-                    journal
-                } else {
-                    crate::codex_lifecycle::companion_outcome_with_progress(
-                        &self.work_dir,
-                        &authority.authorization(),
-                        self.stall_budget,
-                        SystemTime::now(),
-                    )
-                }
-            }
-            WorkerIdentity::Codex {
-                execution: CodexExecution::Direct { .. },
-                ..
-            } => index.outcome(identity),
-            _ => WorkerOutcome::Unknown("Codex worker has a non-Codex lifecycle identity".into()),
         }
     }
 }
@@ -198,65 +139,4 @@ fn missing_or_idle_claude_evidence(
         }
         _ => true,
     })
-}
-
-fn has_exact_terminal_record(
-    index: &crate::subagent_lifecycle::LifecycleIndex,
-    expected: &WorkerIdentity,
-) -> bool {
-    has_exact_record(index, expected, true, |state| {
-        matches!(
-            state,
-            LifecycleState::Completed
-                | LifecycleState::Failed
-                | LifecycleState::Cancelled
-                | LifecycleState::Unknown
-        )
-    })
-}
-
-/// Whether the stage journal holds a record for exactly `expected` whose
-/// state satisfies `wanted`. An unreadable journal answers `unreadable`: true
-/// where the caller must stop trusting live progress, false where a match
-/// would end a wait. A missing journal never matches.
-fn has_exact_record(
-    index: &crate::subagent_lifecycle::LifecycleIndex,
-    expected: &WorkerIdentity,
-    unreadable: bool,
-    wanted: impl Fn(LifecycleState) -> bool,
-) -> bool {
-    let records = match index.stage_records(expected.stage_id()) {
-        Ok(records) => records,
-        Err(_) => return unreadable,
-    };
-    records
-        .iter()
-        .any(|record| &record.identity == expected && wanted(record.state))
-}
-
-fn unknown_settled(
-    index: &crate::subagent_lifecycle::LifecycleIndex,
-    worker: &BoundWorker,
-) -> bool {
-    let Some(identity) = &worker.lifecycle_identity else {
-        return false;
-    };
-    worker.worker.kind == WorkerKind::Codex
-        && matches!(
-            identity,
-            WorkerIdentity::Codex {
-                execution: CodexExecution::Direct { .. },
-                ..
-            }
-        )
-        && has_exact_record(index, identity, false, |state| {
-            state == LifecycleState::Unknown
-        })
-}
-
-fn terminal_outcome(outcome: &WorkerOutcome) -> bool {
-    matches!(
-        outcome,
-        WorkerOutcome::Succeeded | WorkerOutcome::Failed(_) | WorkerOutcome::Cancelled(_)
-    )
 }

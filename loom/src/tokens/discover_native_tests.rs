@@ -1,14 +1,22 @@
 use super::*;
-use crate::codex_lifecycle::test_support::{Fixture, STAGE};
 use crate::fs::session_files::save_session;
-use crate::models::forward_receipt::{
-    receipts_path, ForwardBackend, ForwardIdentity, ForwardObservation, ForwardState,
-    FORWARD_RECEIPT_SCHEMA,
-};
+use crate::models::session::Session;
 use crate::process::sandbox_probe::require_directory_owners;
 use crate::test_native_seed::seed_invocation;
 use crate::test_private_dirs::create_dirs;
+use crate::tokens::tests_fixture::Fixture;
 use std::fs;
+
+const STAGE: &str = "stage";
+const NOW: i64 = 1_788_523_200;
+
+fn new_fixture() -> Fixture {
+    let fx = Fixture::new();
+    let mut session = Session::new();
+    session.stage_id = Some(STAGE.into());
+    save_session(&session, &fx.work_root).unwrap();
+    fx
+}
 
 fn unit() -> NativeUnit {
     NativeUnit {
@@ -17,56 +25,21 @@ fn unit() -> NativeUnit {
     }
 }
 
-const NOW: i64 = 1_788_523_200;
-
 fn setup(started: bool) -> (Fixture, PathBuf) {
-    let fx = Fixture::new().unwrap();
-    save_session(&fx.session, &fx.work_dir).unwrap();
-    let root = fx.workspace.join("rollouts");
+    let fx = new_fixture();
+    let root = fx.tmp.path().join("rollouts");
     fs::create_dir(&root).unwrap();
     fs::write(
         root.join("rollout-2026-09-04T12-00-00-thread-n.jsonl"),
         "{}\n",
     )
     .unwrap();
-    seed_invocation(&fx.work_dir, STAGE, started);
+    seed_invocation(&fx.work_root, STAGE, started);
     (fx, root)
 }
 
 fn discover_fixture(fx: &Fixture, root: &Path) -> Vec<Source> {
-    discover_with(
-        &fx.work_dir,
-        Some(root),
-        &mut BTreeMap::new(),
-        NOW,
-        |_, _| Vec::new(),
-    )
-    .unwrap()
-}
-
-fn receipt(fx: &Fixture) {
-    let identity = ForwardIdentity::new("parent", "agent", "tool", STAGE, &fx.session.id).unwrap();
-    let receipt = ForwardObservation {
-        schema: FORWARD_RECEIPT_SCHEMA,
-        receipt_id: identity.receipt_id(),
-        parent_session_id: identity.parent_session_id,
-        agent_id: identity.agent_id,
-        tool_use_id: identity.tool_use_id,
-        stage_id: identity.stage_id,
-        loom_session_id: identity.loom_session_id,
-        backend: ForwardBackend::Direct,
-        backend_id: "thread-n".into(),
-        state: ForwardState::Succeeded,
-        observed_at: chrono::Utc::now(),
-        exit_code: Some(0),
-        codex_thread_id: Some("thread-n".into()),
-        locator: None,
-        model: None,
-        effort: None,
-    };
-    let path = receipts_path(&fx.work_dir, STAGE).unwrap();
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, format!("{}\n", receipt.encode_line().unwrap())).unwrap();
+    discover(&fx.work_root, Some(root), &mut BTreeMap::new(), NOW).unwrap()
 }
 
 #[test]
@@ -76,19 +49,6 @@ fn native_thread_is_attributed_to_its_stage() {
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].key, "codex-thread-n");
     assert_eq!(sources[0].stage_id, STAGE);
-    assert_eq!(sources[0].forwarder, None);
-    assert_eq!(sources[0].unit, Some(unit()));
-}
-
-#[test]
-fn native_thread_named_by_a_receipt_is_counted_once() {
-    let (fx, root) = setup(true);
-    receipt(&fx);
-    let sources = discover_fixture(&fx, &root);
-    assert_eq!(sources.len(), 1);
-    assert_eq!(sources[0].key, "codex-thread-n");
-    assert_eq!(sources[0].stage_id, STAGE);
-    assert_eq!(sources[0].forwarder.as_deref(), Some("agent"));
     assert_eq!(sources[0].unit, Some(unit()));
 }
 
@@ -107,10 +67,9 @@ fn a_macos_workers_rollout_is_found_once_its_private_root_is_reclaimed() {
         "a_macos_workers_rollout_is_found_once_its_private_root_is_reclaimed"
     );
     use crate::native_worker::boundary::{private_root, Quiescence};
-    let fx = Fixture::new().unwrap();
-    save_session(&fx.session, &fx.work_dir).unwrap();
-    seed_invocation(&fx.work_dir, STAGE, true);
-    let base = fx.workspace.canonicalize().unwrap();
+    let fx = new_fixture();
+    seed_invocation(&fx.work_root, STAGE, true);
+    let base = fx.tmp.path().canonicalize().unwrap();
     let cache = base.join("cache");
     create_dirs(&cache).unwrap();
     let invocation = "inv-0123456789abcdef0123456789abcdef";

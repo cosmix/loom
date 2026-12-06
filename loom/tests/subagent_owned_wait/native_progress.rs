@@ -11,7 +11,7 @@ const BRIEF: &[u8] = b"brief";
 impl Fixture {
     /// Seed an admitted native invocation of `UNIT_ID` for this fixture's stage,
     /// then append `events` after the admission record.
-    fn seed_native_worker(&self, events: &[NativeEvent]) {
+    pub(super) fn seed_native_worker(&self, events: &[NativeEvent]) {
         let manifest = NativeManifest {
             v: 1,
             stage_id: super::support::STAGE.into(),
@@ -31,6 +31,18 @@ impl Fixture {
         for event in events {
             log.append(event.clone()).expect("append event");
         }
+    }
+
+    pub(super) fn seed_terminal(&self, outcome: loom::native_worker::model::Outcome) {
+        self.seed_native_worker(&[
+            NativeEvent::Terminal {
+                outcome,
+                reason: "finished".into(),
+            },
+            NativeEvent::OwnershipReleased {
+                by: "supervisor".into(),
+            },
+        ]);
     }
 
     fn watch_native_text(&self) -> Output {

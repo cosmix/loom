@@ -34,8 +34,8 @@ mod completeness;
 #[cfg(test)]
 mod cross_surface_tests;
 mod discovery;
-mod forward_join;
 mod json;
+mod native_threads;
 mod parent_spawns;
 mod provider;
 mod provider_normalization;
@@ -77,7 +77,6 @@ fn parse_all(
     files: &[discovery::DiscoveredFile],
     range: &time_range::TimeRange,
     work_dir: Option<&Path>,
-    forward_join: &forward_join::ForwardJoin,
 ) -> Vec<transcript::Transcript> {
     let started_agent_types = crate::provider_data::ledger::StartedAgentTypeIndex::load(work_dir);
     let requested_models = spawn_join::RequestedModels::load(work_dir);
@@ -103,7 +102,6 @@ fn parse_all(
                         .map(str::to_owned);
                 }
                 parent_spawns.fill_fallbacks(&mut transcript, file);
-                forward_join.join_transcript(&mut transcript);
                 transcripts.push(transcript);
             }
             Err(error) => eprintln!("loom usage: skipping {}: {error:#}", file.path.display()),
@@ -156,16 +154,15 @@ fn normalize_usage(
     range: time_range::TimeRange,
     work_dir: Option<&Path>,
 ) -> Result<provider::NormalizedProviderEvents> {
-    let forward_join = load_forward_join(args, work_dir)?;
-    let (selected_stages, selection_unavailable) = session_stage_filter(args, work_dir)?;
-    let claude = discover_claude(
-        args,
-        selection,
-        range,
+    let root = forward_receipts_root(
+        args.all,
+        args.forward_receipts_root.as_deref(),
+        args.project.as_deref(),
         work_dir,
-        &forward_join,
-        selected_stages.as_ref(),
     )?;
+    let native_threads = native_threads::NativeThreads::load(root);
+    let (selected_stages, selection_unavailable) = session_stage_filter(args, work_dir)?;
+    let claude = discover_claude(args, selection, range, work_dir, selected_stages.as_ref())?;
     let codex = if selection.includes(provider_types::Provider::Codex) {
         codex_discovery::discover(args.codex_root.as_deref())
     } else {
@@ -174,52 +171,27 @@ fn normalize_usage(
     // An unresolved plan has no trustworthy thread set to claim Codex rows.
     let scope = codex_scope::CodexScope::for_selection(
         args.all || selection_unavailable,
-        &forward_join,
+        &native_threads,
         &range,
         selected_stages.as_ref(),
     );
-    let mut normalized = provider::normalize_provider_events(provider::ProviderEventInput {
-        selection,
-        range,
-        claude_transcripts: claude.transcripts,
-        claude_discovered_files: claude.discovered,
-        claude_missing_roots: claude.missing_roots,
-        claude_sessions: claude.sessions,
-        codex_files: &codex.files,
-        codex_missing_roots: codex.missing_roots,
-        codex_unreadable_directories: codex.unreadable_directories,
-        codex_scope: &scope,
-        receipts_root: args.receipts_root.as_deref(),
-        selected_stages: selected_stages.as_ref(),
-        selection_unavailable,
-    });
-    attach_forward_diagnostics(&forward_join, &mut normalized.ledger);
-    Ok(normalized)
-}
-
-fn load_forward_join(
-    args: &UsageArgs,
-    work_dir: Option<&Path>,
-) -> Result<forward_join::ForwardJoin> {
-    let root = forward_receipts_root(
-        args.all,
-        args.forward_receipts_root.as_deref(),
-        args.project.as_deref(),
-        work_dir,
-    )?;
-    Ok(forward_join::ForwardJoin::load(root))
-}
-
-fn attach_forward_diagnostics(
-    forward_join: &forward_join::ForwardJoin,
-    ledger: &mut provider_types::ProviderLedger,
-) {
-    forward_join.join_ledger(ledger);
-    // Receipt-load diagnostics arrive after report construction.
-    for report in &mut ledger.providers {
-        report.completeness =
-            completeness::assess(report.provider, &report.coverage, &report.diagnostics);
-    }
+    Ok(provider::normalize_provider_events(
+        provider::ProviderEventInput {
+            selection,
+            range,
+            claude_transcripts: claude.transcripts,
+            claude_discovered_files: claude.discovered,
+            claude_missing_roots: claude.missing_roots,
+            claude_sessions: claude.sessions,
+            codex_files: &codex.files,
+            codex_missing_roots: codex.missing_roots,
+            codex_unreadable_files: codex.unreadable_directories + native_threads.unreadable_files,
+            codex_scope: &scope,
+            receipts_root: args.receipts_root.as_deref(),
+            selected_stages: selected_stages.as_ref(),
+            selection_unavailable,
+        },
+    ))
 }
 
 struct ClaudeInput {
@@ -234,7 +206,6 @@ fn discover_claude(
     selection: ProviderSelection,
     range: time_range::TimeRange,
     work_dir: Option<&Path>,
-    forward_join: &forward_join::ForwardJoin,
     selected_stages: Option<&HashSet<String>>,
 ) -> Result<ClaudeInput> {
     let included = selection.includes(provider_types::Provider::Claude);
@@ -258,7 +229,7 @@ fn discover_claude(
         completeness::SessionInventory::default()
     };
     Ok(ClaudeInput {
-        transcripts: parse_all(&files, &range, work_dir, forward_join),
+        transcripts: parse_all(&files, &range, work_dir),
         discovered: files.len(),
         missing_roots,
         sessions,

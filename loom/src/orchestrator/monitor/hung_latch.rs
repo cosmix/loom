@@ -17,7 +17,6 @@ use crate::native_worker::index::stage_disposition;
 use super::config::MonitorConfig;
 use super::detection::Detection;
 use super::events::MonitorEvent;
-use super::foreground::foreground_forward_holds;
 use super::handlers::Handlers;
 use super::heartbeat::{HeartbeatStatus, HeartbeatWatcher};
 use super::never_worked::silence_without_heartbeat;
@@ -126,13 +125,6 @@ impl Detection {
         });
         let stage_id = session.stage_id.as_deref()?;
         let heartbeat = heartbeat_watcher.get_heartbeat(stage_id);
-        let forward_held = foreground_forward_holds(
-            work_dir,
-            session,
-            heartbeat,
-            timeout_secs,
-            heartbeat_watcher.now(),
-        );
         let foreground_held = self.foreground_command_holds(
             work_dir,
             session,
@@ -143,7 +135,7 @@ impl Detection {
         let native_held = stage_disposition(work_dir, stage_id)
             .blocker(stage_id)
             .is_some();
-        if held || forward_held || foreground_held || native_held {
+        if held || foreground_held || native_held {
             Some(HELD_LINE)
         } else {
             running_completion_line(heartbeat, &session.id, stage)

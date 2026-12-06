@@ -32,7 +32,7 @@ pub fn stall_reason(
         )),
         SubagentState::ToolWait => tool_wait_reason(idle_secs, last_tool, budget_secs),
         // `Failed`, `Cancelled` and `Unknown` belong to the lifecycle index, and
-        // the forward states belong to the forwarded job's own evidence; a
+        // the forward states belong to the native worker record; a
         // still-running `Done` or `Generating` worker is simply making progress.
         SubagentState::Done
         | SubagentState::Generating
@@ -40,7 +40,6 @@ pub fn stall_reason(
         | SubagentState::Cancelled
         | SubagentState::Unknown
         | SubagentState::ForwardWait
-        | SubagentState::ForwardFailed
         | SubagentState::ForwardUnknown => None,
     }
 }

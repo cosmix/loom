@@ -7,6 +7,7 @@ mod support;
 #[path = "subagent_owned_wait/support_more.rs"]
 mod support_more;
 
+use loom::native_worker::model::Outcome;
 use serde_json::Value;
 use support::{assert_exit, Fixture, AGENT_ID, LOOM_SESSION, PARENT_UUID, UNIT_ID};
 
@@ -35,9 +36,9 @@ fn claude_worker_with_correlated_stop_succeeds() {
 }
 
 #[test]
-fn codex_companion_failed_job_exits_three() {
+fn native_failed_job_exits_three() {
     let fixture = Fixture::new("codex-failed");
-    fixture.write_codex_job("failed");
+    fixture.seed_terminal(Outcome::Failed);
 
     let output = fixture.watch(&[&format!("codex:{UNIT_ID}")], 30);
 
@@ -46,9 +47,9 @@ fn codex_companion_failed_job_exits_three() {
 }
 
 #[test]
-fn codex_companion_cancelled_job_exits_three() {
+fn native_cancelled_job_exits_three() {
     let fixture = Fixture::new("codex-cancelled");
-    fixture.write_codex_job("cancelled");
+    fixture.seed_terminal(Outcome::Cancelled);
 
     let output = fixture.watch(&[&format!("codex:{UNIT_ID}")], 30);
 
@@ -76,7 +77,7 @@ fn legacy_watch_forms_fail_with_migration_guidance() {
 #[test]
 fn running_worker_timeout_is_not_proof_of_death() {
     let fixture = Fixture::new("timeout");
-    fixture.write_codex_job("running");
+    fixture.seed_native_worker(&[]);
 
     let output = fixture.watch(&[&format!("codex:{UNIT_ID}")], 1);
 

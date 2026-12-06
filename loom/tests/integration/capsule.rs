@@ -9,7 +9,7 @@
 //! point) is gone — the capsule and these tests both build the document
 //! through the pure builder instead.
 
-use loom::models::stage::{Implementers, StageType};
+use loom::models::stage::StageType;
 use loom::plan::schema::{SandboxConfig, StageSandboxConfig};
 use loom::sandbox::{generate_settings_json, merge_config};
 use serde_json::Value;
@@ -19,7 +19,6 @@ fn generated_settings() -> Value {
         &SandboxConfig::default(),
         &StageSandboxConfig::default(),
         StageType::Standard,
-        &Implementers::default(),
     );
     generate_settings_json(&config)
 }

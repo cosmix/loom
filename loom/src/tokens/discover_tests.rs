@@ -1,10 +1,6 @@
 use super::{discover, rollout_thread_id, Source, ThreadLookup, MISS_RETRY_SECS};
 use crate::fs::session_files::save_session;
 use crate::fs::work_dir::WorkDir;
-use crate::models::forward_receipt::{
-    receipts_path, ForwardBackend, ForwardIdentity, ForwardObservation, ForwardState,
-    FORWARD_RECEIPT_SCHEMA,
-};
 use crate::models::session::Session;
 use crate::tokens::model::AgentKind;
 use crate::tokens::tests_fixture::{append, Fixture, SESSION_UUID, THREAD_ID};
@@ -25,39 +21,6 @@ fn keys(sources: &[Source]) -> Vec<(&str, &str)> {
         .iter()
         .map(|s| (s.stage_id.as_str(), s.key.as_str()))
         .collect()
-}
-
-/// A forward receipt for `THREAD_ID` in `stage`'s receipts file.
-fn add_receipt(fx: &Fixture, stage: &str) {
-    add_receipt_for(fx, stage, THREAD_ID);
-}
-
-/// A forward receipt for `thread_id` in `stage`'s receipts file.
-fn add_receipt_for(fx: &Fixture, stage: &str, thread_id: &str) {
-    let identity = ForwardIdentity::new(SESSION_UUID, "a0c0dec0ffee", "toolu_01", stage, "s-1")
-        .expect("forward identity");
-    let observation = ForwardObservation {
-        schema: FORWARD_RECEIPT_SCHEMA,
-        receipt_id: identity.receipt_id(),
-        parent_session_id: identity.parent_session_id.clone(),
-        agent_id: identity.agent_id.clone(),
-        tool_use_id: identity.tool_use_id.clone(),
-        stage_id: identity.stage_id.clone(),
-        loom_session_id: identity.loom_session_id.clone(),
-        backend: ForwardBackend::Direct,
-        backend_id: thread_id.to_string(),
-        state: ForwardState::Succeeded,
-        observed_at: chrono::Utc::now(),
-        exit_code: Some(0),
-        codex_thread_id: Some(thread_id.to_string()),
-        locator: None,
-        model: Some("gpt-6.2-sol".to_string()),
-        effort: None,
-    };
-    let path = receipts_path(&fx.work_root, stage).expect("receipts path");
-    fs::create_dir_all(path.parent().expect("parent")).expect("receipts dir");
-    let line = observation.encode_line().expect("encode receipt");
-    append(&path, &format!("{line}\n"));
 }
 
 #[test]
@@ -138,7 +101,7 @@ fn one_transcript_named_twice_is_one_source() {
 fn missed_rollout_is_looked_for_again_only_after_the_retry_delay() {
     let fx = Fixture::new();
     fx.add_session("alpha", SESSION_UUID, "");
-    add_receipt(&fx, "alpha");
+    fx.add_codex_thread("alpha", THREAD_ID);
     let mut threads = BTreeMap::new();
     assert_eq!(sources(&fx, &mut threads, NOW).len(), 1);
     assert_eq!(threads[THREAD_ID].rollout, None);
@@ -167,7 +130,7 @@ fn missed_rollout_is_looked_for_again_only_after_the_retry_delay() {
 fn a_planted_checked_at_cannot_overflow_the_retry_age() {
     let fx = Fixture::new();
     fx.add_session("alpha", SESSION_UUID, "");
-    add_receipt(&fx, "alpha");
+    fx.add_codex_thread("alpha", THREAD_ID);
     let dir = fx.codex_sessions().join("2026/10/14");
     fs::create_dir_all(&dir).expect("rollout dir");
     let rollout = dir.join(format!("rollout-2026-10-14T10-58-07-{THREAD_ID}.jsonl"));
@@ -199,34 +162,11 @@ fn a_planted_checked_at_cannot_overflow_the_retry_age() {
 }
 
 #[test]
-fn a_codex_source_names_the_forwarder_of_its_receipt() {
-    let fx = Fixture::new();
-    fx.add_session("alpha", SESSION_UUID, "");
-    add_receipt(&fx, "alpha");
-    let dir = fx.codex_sessions().join("2026/10/14");
-    fs::create_dir_all(&dir).expect("rollout dir");
-    let rollout = dir.join(format!("rollout-2026-10-14T10-58-07-{THREAD_ID}.jsonl"));
-    fs::write(&rollout, "").expect("rollout");
-
-    let found = sources(&fx, &mut BTreeMap::new(), NOW);
-
-    let codex = found
-        .iter()
-        .find(|s| s.kind == AgentKind::Codex)
-        .expect("codex source");
-    assert_eq!(codex.forwarder.as_deref(), Some("a0c0dec0ffee"));
-    assert!(found
-        .iter()
-        .filter(|s| s.kind != AgentKind::Codex)
-        .all(|s| s.forwarder.is_none()));
-}
-
-#[test]
 fn a_short_id_equal_to_the_last_segment_does_not_resolve_to_another_threads_rollout() {
     let fx = Fixture::new();
     fx.add_session("alpha", SESSION_UUID, "");
     let short = THREAD_ID.rsplit('-').next().expect("last segment");
-    add_receipt_for(&fx, "alpha", short);
+    fx.add_codex_thread("alpha", short);
     let dir = fx.codex_sessions().join("2026/10/14");
     fs::create_dir_all(&dir).expect("rollout dir");
     let rollout = dir.join(format!("rollout-2026-10-14T10-58-07-{THREAD_ID}.jsonl"));

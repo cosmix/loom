@@ -169,9 +169,7 @@ fn first_message(transcript: &Transcript) -> &str {
 }
 
 fn prompt_class(prompt: &str) -> String {
-    let class = if prompt.contains("LOOM-CODEX-FORWARD-ONLY") {
-        "codex-forwarder"
-    } else if prompt.contains("COORDINATOR ROLE") {
+    let class = if prompt.contains("COORDINATOR ROLE") {
         "coordinator preamble"
     } else if prompt.contains("WORKER RESTRICTIONS") {
         "worker preamble"
@@ -185,7 +183,6 @@ fn prompt_class(prompt: &str) -> String {
 
 fn prompt_after_preamble(prompt: &str) -> &str {
     let marker = [
-        "LOOM-CODEX-FORWARD-ONLY",
         "COORDINATOR ROLE",
         "WORKER RESTRICTIONS",
         "SUBAGENT RESTRICTIONS",

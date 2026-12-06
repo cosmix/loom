@@ -251,11 +251,6 @@ pub enum HookCommands {
     #[command(hide = true)]
     ContextCeilings,
 
-    /// Persist authoritative lifecycle observations for one Codex forward;
-    /// reads the forward's PostToolUse payload on stdin.
-    #[command(hide = true)]
-    ForwardReceipt,
-
     /// Retrieve a scoped brief for a typed worker.
     #[command(hide = true)]
     WorkerBrief,
@@ -264,11 +259,6 @@ pub enum HookCommands {
     /// `model=<model> effort=<effort>` for the spawn guard.
     #[command(hide = true)]
     ReviewerModel,
-
-    /// Print the configured Codex backend, `native` or `legacy`, for the
-    /// spawn and forward guards.
-    #[command(hide = true)]
-    CodexBackend,
 
     /// Print the test-integrity brief for a `loom-code-reviewer` spawn (spawn
     /// guard helper).

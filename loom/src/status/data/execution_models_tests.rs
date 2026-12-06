@@ -8,7 +8,7 @@ fn test_work_dir() -> (tempfile::TempDir, WorkDir) {
 }
 
 #[test]
-fn forwarder_rows_are_skipped_and_codex_rows_counted() {
+fn spawn_models_are_listed_in_first_seen_order() {
     let (_temp, work_dir) = test_work_dir();
     let stage_dir = work_dir.root().join("subagents").join("s1");
     std::fs::create_dir_all(&stage_dir).unwrap();
@@ -17,64 +17,16 @@ fn forwarder_rows_are_skipped_and_codex_rows_counted() {
         concat!(
             r#"{"agent_type":"loom-software-engineer","model":"sonnet"}"#,
             "\n",
-            r#"{"agent_type":"loom-codex-forwarder","model":"sonnet"}"#,
+            r#"{"agent_type":"loom-code-reviewer","model":"sonnet"}"#,
             "\n",
             r#"{"agent_type":"loom-senior-software-engineer","model":"opus"}"#,
             "\n",
         ),
     )
     .unwrap();
-    std::fs::write(
-        stage_dir.join("codex.jsonl"),
-        concat!(
-            r#"{"model":"gpt-6.1-terra"}"#,
-            "\n",
-            r#"{"model":"gpt-6.1-terra"}"#,
-            "\n",
-            r#"{"model":"gpt-6-luna"}"#,
-            "\n",
-        ),
-    )
-    .unwrap();
-
     assert_eq!(
         execution_models_for_stage(&work_dir, "s1"),
-        [
-            "sonnet",
-            "opus",
-            "gpt-6.1-terra (requested)",
-            "gpt-6-luna (requested)"
-        ]
-    );
-}
-
-#[test]
-fn codex_model_family_and_future_names_are_preserved() {
-    let (_temp, work_dir) = test_work_dir();
-    let stage_dir = work_dir.root().join("subagents").join("s1");
-    std::fs::create_dir_all(&stage_dir).unwrap();
-    std::fs::write(
-        stage_dir.join("codex.jsonl"),
-        concat!(
-            r#"{"model":"gpt-6.2-sol"}"#,
-            "\n",
-            r#"{"model":"gpt-6.2-astra"}"#,
-            "\n",
-            r#"{"model":"gpt-7-orbit"}"#,
-            "\n",
-            r#"{"v":2,"model":"gpt-unmatched"}"#,
-            "\n",
-        ),
-    )
-    .unwrap();
-
-    assert_eq!(
-        execution_models_for_stage(&work_dir, "s1"),
-        [
-            "gpt-6.2-sol (requested)",
-            "gpt-6.2-astra (requested)",
-            "gpt-7-orbit (requested)"
-        ]
+        ["sonnet", "opus"]
     );
 }
 
@@ -95,15 +47,10 @@ fn blank_and_malformed_rows_are_skipped() {
         "\nnot json\n{\"model\":\"claude-haiku-4-5-20251001\"}\n\n{\"model\":\"sonnet\"}\n",
     )
     .unwrap();
-    std::fs::write(
-        stage_dir.join("codex.jsonl"),
-        "not json\n{\"model\":\"gpt-6.1-terra\"}\n",
-    )
-    .unwrap();
 
     assert_eq!(
         execution_models_for_stage(&work_dir, "s1"),
-        ["haiku-4-5", "sonnet", "gpt-6.1-terra (requested)"]
+        ["haiku-4-5", "sonnet"]
     );
 }
 
@@ -165,13 +112,15 @@ fn a_multibyte_model_name_does_not_panic() {
 }
 
 #[test]
-fn fifo_ledgers_return_without_a_writer() {
+fn fifo_spawn_ledger_returns_without_a_writer() {
     let (_temp, work_dir) = test_work_dir();
     let stage_dir = work_dir.root().join("subagents/s1");
     std::fs::create_dir_all(&stage_dir).unwrap();
-    for name in ["spawns.jsonl", "codex.jsonl"] {
-        nix::unistd::mkfifo(&stage_dir.join(name), nix::sys::stat::Mode::S_IRUSR).unwrap();
-    }
+    nix::unistd::mkfifo(
+        &stage_dir.join("spawns.jsonl"),
+        nix::sys::stat::Mode::S_IRUSR,
+    )
+    .unwrap();
     assert!(execution_models_for_stage(&work_dir, "s1").is_empty());
 }
 

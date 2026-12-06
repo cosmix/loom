@@ -131,7 +131,7 @@ fn codex_job_totals_are_deltas_attributed_to_stage() {
     let fx = Fx::new();
     let now = unix_now();
     let loom_session = fx.add_stage("alpha", &uuid(1), "");
-    fx.add_forward_receipt("alpha", &uuid(1), &loom_session, THREAD_ID);
+    fx.add_native_thread("alpha", &loom_session, THREAD_ID);
     fx.add_codex_rollout(THREAD_ID, now - 120);
 
     let flow = fx.scan(now);

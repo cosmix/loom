@@ -10,9 +10,8 @@ use std::path::Path;
 use serde::{de::DeserializeOwned, Serialize};
 
 use crate::fs::safe_fs::{open_safely, safe_open_dirfd};
-use crate::fs::safe_read::{open_regular_no_follow, single_link_regular_file};
+use crate::fs::safe_read::{effective_uid, open_regular_no_follow, single_link_regular_file};
 use crate::fs::safe_replace::publish_in_dir;
-use crate::models::forward_receipt::locator::effective_uid;
 
 use super::model::MAX_RECORD_BYTES;
 use super::store::StoreError;

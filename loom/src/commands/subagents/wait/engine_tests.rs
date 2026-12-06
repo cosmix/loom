@@ -150,7 +150,7 @@ fn failed_beats_stalled() {
         &identity,
         vec![
             vec![WorkerOutcome::Stalled("no transcript growth".into())],
-            vec![WorkerOutcome::Failed("companion failed".into())],
+            vec![WorkerOutcome::Failed("worker failed".into())],
         ],
     );
     let deadline = deadline_after(&clock, Duration::from_secs(30)).unwrap();
@@ -165,7 +165,7 @@ fn failed_beats_stalled() {
     );
 
     assert_eq!(result.outcome, TerminalOutcome::Failed);
-    assert!(result.detail.unwrap().contains("companion failed"));
+    assert!(result.detail.unwrap().contains("worker failed"));
 }
 
 /// Exact terminal evidence outranks inferred stall evidence for a cancellation
@@ -179,7 +179,7 @@ fn cancelled_beats_stalled() {
         &identity,
         vec![
             vec![WorkerOutcome::Stalled("no transcript growth".into())],
-            vec![WorkerOutcome::Cancelled("companion cancelled".into())],
+            vec![WorkerOutcome::Cancelled("worker cancelled".into())],
         ],
     );
     let deadline = deadline_after(&clock, Duration::from_secs(30)).unwrap();
@@ -194,7 +194,7 @@ fn cancelled_beats_stalled() {
     );
 
     assert_eq!(result.outcome, TerminalOutcome::Cancelled);
-    assert!(result.detail.unwrap().contains("companion cancelled"));
+    assert!(result.detail.unwrap().contains("worker cancelled"));
 }
 
 #[test]
@@ -279,8 +279,8 @@ struct Observed {
 }
 
 impl EvidenceSource for Observed {
-    fn outcome(&self, worker: &BoundWorker) -> WorkerOutcome {
-        self.inner.outcome(worker)
+    fn poll(&self, workers: &[BoundWorker]) -> Vec<(WorkerOutcome, bool)> {
+        self.inner.poll(workers)
     }
 
     fn continuing(&self, _workers: &[BoundWorker]) {

@@ -18,6 +18,11 @@ use super::safe_fs::{open_read_no_follow, open_safely, safe_open_dirfd};
 mod tail;
 pub(crate) use tail::read_tail;
 
+pub(crate) fn effective_uid() -> u32 {
+    // SAFETY: geteuid has no arguments and only reads process credentials.
+    unsafe { libc::geteuid() }
+}
+
 /// Whether any cause in `error`'s chain is `ENOENT`: an absent file, an
 /// absent parent directory, or an absent dirfd root. Shared by every no-follow
 /// open that treats a missing path as `Ok(None)` rather than an error.

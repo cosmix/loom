@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::models::session::SessionType;
-use crate::orchestrator::monitor::direct_worker::live_tests::cannot_run_live_trees;
 use crate::orchestrator::terminal::launch::{create_wrapper_script, WrapperSpec};
+use crate::process::sandbox_probe::skip_without_process_control;
 #[cfg(target_os = "linux")]
 use crate::test_stand_in::require_signals;
 use crate::test_stand_in::StandIn;
@@ -248,9 +248,9 @@ fn wrapper_tee_runs_under(agent: u32) -> bool {
 /// call, that must.
 #[test]
 fn the_session_wrapper_reads_as_a_command_only_while_a_tool_call_runs() {
-    let false =
-        cannot_run_live_trees("the_session_wrapper_reads_as_a_command_only_while_a_tool_call_runs")
-    else {
+    let false = skip_without_process_control(
+        "the_session_wrapper_reads_as_a_command_only_while_a_tool_call_runs",
+    ) else {
         return;
     };
     let temp = tempfile::TempDir::new().unwrap();

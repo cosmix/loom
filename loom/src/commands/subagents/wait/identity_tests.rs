@@ -38,25 +38,6 @@ fn claude() -> WorkerSpec {
     "claude:agent-a".parse().unwrap()
 }
 
-fn authorization(scope: &IdentityScope, parent: &str) -> CodexAuthorization {
-    CodexAuthorization {
-        stage_id: scope.stage_id.clone(),
-        loom_session_id: scope.loom_session_id.clone(),
-        parent_session_id: parent.into(),
-        forwarder_agent_id: "agent-a".into(),
-        unit_id: "unit-a".into(),
-        invocation_id: "invocation-a".into(),
-        model: "model".into(),
-        effort: "high".into(),
-        authorized_at: chrono::Utc::now(),
-        selected_companion: scope.canonical_repo.clone(),
-        companion_version: "1".into(),
-        effective_state_root: scope.canonical_repo.clone(),
-        workspace_root: scope.canonical_worktree.clone(),
-        tool_use_id: "tool-a".into(),
-    }
-}
-
 #[test]
 fn overflow_never_returns_a_partial_unique_candidate() {
     let (_dir, scope, starts) = fixture();
@@ -92,37 +73,33 @@ fn overflowing_history_fails_implicit_but_allows_explicit_parent() {
         fs::write(project.join(format!("unrelated-{index}")), "").unwrap();
     }
     let specs = [claude()];
-    assert!(common_parent(&scope, &specs, None, &starts, &[])
+    assert!(common_parent(&scope, &specs, None, &starts)
         .unwrap_err()
         .to_string()
         .contains("scan exceeds 512 entries"));
     assert_eq!(
-        common_parent(&scope, &specs, Some(FIRST), &starts, &[]).unwrap(),
+        common_parent(&scope, &specs, Some(FIRST), &starts).unwrap(),
         FIRST
     );
 }
 
 #[test]
-fn mixed_workers_intersect_parents_and_explicit_selection_still_checks_ownership() {
+fn ambiguous_claude_parent_requires_explicit_selection() {
     let (_dir, scope, starts) = fixture();
-    let specs = [claude(), "codex:unit-a".parse().unwrap()];
-    let auth = [authorization(&scope, SECOND)];
-    assert_eq!(
-        common_parent(&scope, &specs, None, &starts, &auth).unwrap(),
-        SECOND
-    );
-    assert!(common_parent(&scope, &specs, Some(FIRST), &starts, &auth).is_err());
-    assert_eq!(
-        common_parent(&scope, &specs, Some(SECOND), &starts, &auth).unwrap(),
-        SECOND
-    );
-    assert!(common_parent(&scope, &[claude()], None, &starts, &[]).is_err());
+    assert!(common_parent(
+        &scope,
+        &[claude()],
+        Some("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+        &starts
+    )
+    .is_err());
+    assert!(common_parent(&scope, &[claude()], None, &starts).is_err());
     let project = scope
         .projects_root
         .join(project_slug(&scope.canonical_worktree));
     fs::remove_dir(project.join(SECOND)).unwrap();
     assert_eq!(
-        common_parent(&scope, &[claude()], None, &starts, &[]).unwrap(),
+        common_parent(&scope, &[claude()], None, &starts).unwrap(),
         FIRST
     );
 }
@@ -173,49 +150,19 @@ fn all_native_set_uses_the_loom_session_as_parent() {
 }
 
 #[test]
-fn unit_without_a_record_binds_through_the_authorization_row() {
+fn codex_selector_requires_a_native_record() {
     let (_dir, scope, _starts) = fixture();
-    let spec: WorkerSpec = "codex:unit-a".parse().unwrap();
-    let natives = NativeSet::load(&scope, std::slice::from_ref(&spec)).unwrap();
-    assert!(natives.bind(&scope, &spec).unwrap().is_none());
-    assert_eq!(
-        natives.legacy(std::slice::from_ref(&spec)),
-        vec![spec.clone()]
-    );
-
-    let row = serde_json::json!({
-        "v": 2,
-        "ts": "2026-09-14T10:00:00.000Z",
-        "stage_id": scope.stage_id,
-        "session_id": scope.loom_session_id,
-        "parent_session_id": SECOND,
-        "forwarder_agent_id": "agent-a",
-        "tool_use_id": "tool-a",
-        "unit_id": "unit-a",
-        "invocation_id": "inv-0123456789abcdef0123456789abcdef",
-        "model": "gpt-6.1-terra",
-        "effort": "xhigh",
-        "workspace_root": scope.canonical_worktree,
-        "companion_version": "1.0.6",
-        "companion_path": scope.canonical_repo.join("companion.mjs"),
-        "state_root": scope.canonical_repo.join("state"),
-    });
-    let ledger = scope.work_dir.join("subagents/stage-a");
-    fs::write(ledger.join("codex.jsonl"), format!("{row}\n")).unwrap();
-
-    // The legacy binding ran: it reached the execution lookup, which finds
-    // no companion job, journal row or receipt for the authorization.
-    let error = resolve(&scope, vec![spec], None).unwrap_err();
+    let error = resolve(&scope, vec![native()], None).unwrap_err();
     assert!(
         error
             .to_string()
-            .contains("expected exactly one Codex execution"),
+            .contains("native worker record for unit 'unit-n' is missing"),
         "{error:#}"
     );
 }
 
 #[test]
-fn corrupt_native_record_is_not_a_fallback() {
+fn corrupt_native_record_fails_resolution() {
     let (_dir, scope, _starts) = fixture();
     let dir = seed_native(&scope);
     let mut events = fs::OpenOptions::new()
@@ -224,6 +171,6 @@ fn corrupt_native_record_is_not_a_fallback() {
         .unwrap();
     std::io::Write::write_all(&mut events, b"not json\n").unwrap();
 
-    let error = NativeSet::load(&scope, &[native()]).err().unwrap();
+    let error = resolve(&scope, vec![native()], None).unwrap_err();
     assert!(error.to_string().contains("unreadable"), "{error:#}");
 }

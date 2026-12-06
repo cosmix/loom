@@ -25,7 +25,7 @@ pub struct NativeJob {
 /// Every invocation of `records`, oldest first.
 pub fn jobs_in(records: &StageRecords) -> Vec<NativeJob> {
     let mut jobs: Vec<NativeJob> = records
-        .0
+        .units
         .iter()
         .map(|(unit, events)| {
             let ended_at = events.iter().find_map(|record| match record.event {

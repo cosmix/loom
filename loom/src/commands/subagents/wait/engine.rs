@@ -26,32 +26,12 @@ impl Sleeper for ThreadSleeper {
 
 /// Source of a worker's latest authoritative lifecycle outcome.
 pub trait EvidenceSource {
-    /// Read and classify fresh evidence for `worker`.
-    fn outcome(&self, worker: &BoundWorker) -> WorkerOutcome;
-
-    /// Whether an [`WorkerOutcome::Unknown`] for `worker` is final: its
-    /// lifecycle journal closed the execution as `unknown`, so no later poll
-    /// can change the answer. Missing or inconclusive evidence is not final.
-    fn unknown_settled(&self, _worker: &BoundWorker) -> bool {
-        false
-    }
+    /// Read each worker's outcome and whether an unknown outcome is final.
+    fn poll(&self, workers: &[BoundWorker]) -> Vec<(WorkerOutcome, bool)>;
 
     /// Called after every poll that does not end the wait, before the engine
     /// sleeps. Lets a reader report on a wait that is still running.
     fn continuing(&self, _workers: &[BoundWorker]) {}
-
-    /// Acquire all evidence for one poll. Implementations may share a snapshot.
-    fn poll(&self, workers: &[BoundWorker]) -> Vec<(WorkerOutcome, bool)> {
-        workers
-            .iter()
-            .map(|worker| {
-                let outcome = self.outcome(worker);
-                let settled =
-                    matches!(outcome, WorkerOutcome::Unknown(_)) && self.unknown_settled(worker);
-                (outcome, settled)
-            })
-            .collect()
-    }
 }
 
 /// Terminal result returned by the bounded wait engine.
@@ -117,8 +97,8 @@ fn first_outcome<'a>(
         .find_map(|(index, outcome)| pick(index, outcome).map(|reason| (index, reason)))
 }
 
-/// `settled[i]` says worker `i`'s `Unknown` outcome is final (see
-/// [`EvidenceSource::unknown_settled`]); it ends the wait like a terminal
+/// `settled[i]` says worker `i`'s `Unknown` outcome is final;
+/// it ends the wait like a terminal
 /// verdict, after any failure or cancellation. An unsettled `Unknown` holds
 /// the wait until the deadline.
 fn terminal_evidence(

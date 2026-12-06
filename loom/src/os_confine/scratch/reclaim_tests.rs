@@ -193,8 +193,7 @@ fn tmp_is_swept(tmp: &Path) -> bool {
     let metadata = tmp.symlink_metadata().unwrap();
     let owner = std::os::unix::fs::MetadataExt::uid(&metadata);
     let root_sticky = owner == 0 && mode_of(tmp) & 0o1000 != 0;
-    let own_private = owner == crate::models::forward_receipt::locator::effective_uid()
-        && mode_of(tmp) & 0o022 == 0;
+    let own_private = owner == crate::fs::safe_read::effective_uid() && mode_of(tmp) & 0o022 == 0;
     metadata.is_dir() && (root_sticky || own_private)
 }
 

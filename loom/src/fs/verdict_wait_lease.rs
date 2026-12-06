@@ -18,6 +18,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
+use super::safe_read::effective_uid;
 use super::stage_admission::flock_within;
 
 pub(crate) const LEASE_FILE: &str = "verdict-wait.lock";
@@ -173,11 +174,6 @@ fn read_record_probe(file: File, stage_id: &str, session_id: &str) -> LeaseProbe
 /// file (the daemon's own `orchestrator.lock`, say) fails the link count.
 fn is_trusted_lease_file(metadata: &Metadata, uid: u32) -> bool {
     metadata.file_type().is_file() && metadata.nlink() == 1 && metadata.uid() == uid
-}
-
-fn effective_uid() -> u32 {
-    // SAFETY: geteuid has no preconditions and does not access caller memory.
-    unsafe { libc::geteuid() }
 }
 
 #[cfg(test)]

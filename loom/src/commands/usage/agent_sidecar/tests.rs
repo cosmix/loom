@@ -9,7 +9,6 @@ use serde_json::json;
 
 use super::agent_type_from_sidecar;
 use crate::commands::usage::discovery::DiscoveredFile;
-use crate::commands::usage::forward_join::ForwardJoin;
 use crate::commands::usage::parse_all;
 use crate::commands::usage::sections::agents;
 use crate::commands::usage::time_range::TimeRange;
@@ -48,7 +47,7 @@ fn parse_one(path: PathBuf, work_dir: Option<&Path>) -> Vec<Transcript> {
         since: Utc.with_ymd_and_hms(2026, 8, 29, 0, 0, 0).single().unwrap(),
         until: None,
     };
-    parse_all(&[file], &range, work_dir, &ForwardJoin::load(None))
+    parse_all(&[file], &range, work_dir)
 }
 
 fn write_sidecar(transcript: &Path, agent_type: &str) {
@@ -140,21 +139,6 @@ fn malformed_sidecar_yields_no_type() {
 }
 
 #[test]
-fn sidecar_type_reaches_the_forward_join() {
-    let temp = tempfile::tempdir().unwrap();
-    let transcript = write_transcript(temp.path());
-    write_sidecar(&transcript, "loom-codex-forwarder");
-
-    let parsed = parse_one(transcript, None);
-
-    assert_eq!(
-        parsed[0].agent_type.as_deref(),
-        Some("loom-codex-forwarder")
-    );
-    assert!(parsed[0].forward_candidate);
-}
-
-#[test]
 fn main_scope_transcript_ignores_a_sidecar() {
     let temp = tempfile::tempdir().unwrap();
     let transcript = write_transcript(temp.path());
@@ -171,7 +155,7 @@ fn main_scope_transcript_ignores_a_sidecar() {
         until: None,
     };
 
-    let parsed = parse_all(&[file], &range, None, &ForwardJoin::load(None));
+    let parsed = parse_all(&[file], &range, None);
 
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0].agent_type, None);

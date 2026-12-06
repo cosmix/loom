@@ -20,17 +20,14 @@ fn native_model_is_listed_as_requested() {
 }
 
 #[test]
-fn native_model_with_effort_stays_apart_from_an_effortless_codex_row() {
+fn native_requested_model_follows_spawn_models() {
     let (_temp, work) = fixture(true);
     let stage = work.root().join("subagents/s1");
     std::fs::create_dir_all(&stage).unwrap();
-    std::fs::write(stage.join("codex.jsonl"), "{\"model\":\"gpt-6.1-terra\"}\n").unwrap();
+    std::fs::write(stage.join("spawns.jsonl"), "{\"model\":\"sonnet\"}\n").unwrap();
     assert_eq!(
         execution_models_for_stage(&work, "s1"),
-        [
-            "gpt-6.1-terra (requested)",
-            "gpt-6.1-terra/xhigh (requested)"
-        ]
+        ["sonnet", "gpt-6.1-terra/xhigh (requested)"]
     );
 }
 

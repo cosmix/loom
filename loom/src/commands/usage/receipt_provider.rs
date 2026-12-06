@@ -158,8 +158,6 @@ fn receipt_row(
         tool_names: Vec::new(),
         codex_thread_id: None,
         codex_thread_conflict: false,
-        forward_candidate: false,
-        forward_receipt: None,
     }
 }
 

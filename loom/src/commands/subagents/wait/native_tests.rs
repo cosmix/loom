@@ -9,7 +9,7 @@ use super::lease::deadline_after;
 use super::model::{
     exit_code, BoundWorker, TerminalOutcome, WaitLease, WorkerKind, WorkerSpec, EXIT_UNKNOWN,
 };
-use super::native::{active_progress, outcome_for, NativeSet};
+use super::native::{active_progress, bind, outcome_for};
 use super::output;
 use super::tests::{acquire_owner, fixture, identity, FakeClock, FakeSleeper};
 use crate::native_worker::ids::NATIVE_DEADLINE_SECS;
@@ -101,7 +101,6 @@ fn native_worker(unit: &str, serial: u8) -> BoundWorker {
         },
         lifecycle_identity: None,
         native_invocation: Some(format!("{STAGE}/{}", invocation_id(serial))),
-        authority: None,
         evidence: Vec::new(),
     }
 }
@@ -219,6 +218,7 @@ fn native_bound_worker_round_trips_through_the_lease_json() {
 
     let json = serde_json::to_string(&lease).unwrap();
     assert!(!json.contains("lifecycle_identity"), "{json}");
+    assert!(!json.contains("authority"), "{json}");
     let parsed: WaitLease = serde_json::from_str(&json).unwrap();
     assert_eq!(parsed, lease);
     assert_eq!(parsed.identity.workers[0].lifecycle_identity, None);
@@ -244,8 +244,7 @@ fn bind_pins_the_invocation_and_rejects_another_worktree() {
         loom_session_id: "loom-a".into(),
     };
     let spec: WorkerSpec = "codex:unit-a".parse().unwrap();
-    let set = NativeSet::load(&scope, std::slice::from_ref(&spec)).unwrap();
-    let bound = set.bind(&scope, &spec).unwrap().unwrap();
+    let bound = bind(&scope, spec.clone()).unwrap();
     assert_eq!(
         bound.native_invocation,
         native_worker("unit-a", 1).native_invocation
@@ -261,7 +260,7 @@ fn bind_pins_the_invocation_and_rejects_another_worktree() {
         stage_id: STAGE.into(),
         loom_session_id: "loom-a".into(),
     };
-    let error = set.bind(&other, &spec).unwrap_err().to_string();
+    let error = bind(&other, spec).unwrap_err().to_string();
     assert!(error.contains("another worktree"), "{error}");
 }
 
@@ -424,8 +423,7 @@ fn queued_progress_line_names_predecessors() {
     );
 }
 
-/// Claude workers and legacy Codex jobs get no line, and a wait with no native
-/// worker never starts the throttle clock.
+/// A Claude-only wait leaves the progress throttle clock idle.
 #[test]
 fn progress_is_silent_without_native_workers() {
     let temp = tempfile::tempdir().unwrap();
@@ -438,7 +436,7 @@ fn progress_is_silent_without_native_workers() {
 
     super::emit_active_native_progress(
         &evidence,
-        &identity().workers,
+        &[super::tests::claude_worker("claude-a")],
         chrono::Utc::now(),
         &mut last_emit,
         &mut out,

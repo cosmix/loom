@@ -167,24 +167,6 @@ fn parse_cpu_ticks(stat: &str) -> Option<u64> {
         })
 }
 
-/// The kernel-visible argv of `pid`, separators and all.
-#[cfg(target_os = "linux")]
-pub(super) fn process_argv(pid: u32) -> Option<String> {
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    Some(String::from_utf8_lossy(&raw).into_owned())
-}
-
-#[cfg(not(target_os = "linux"))]
-pub(super) fn process_argv(pid: u32) -> Option<String> {
-    let mut ps = std::process::Command::new("ps");
-    ps.args(["-ww", "-o", "command=", "-p", &pid.to_string()]);
-    let output = run_bounded_output(&mut ps, PS_TIMEOUT, "process command line").ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
 /// One row of the process table, as much of it as this module reads.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct ProcessRow {

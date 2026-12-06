@@ -121,10 +121,6 @@ pub(crate) struct NormalizedEvent {
     pub(crate) codex_thread_id: Option<String>,
     #[serde(skip)]
     pub(crate) codex_thread_conflict: bool,
-    #[serde(skip)]
-    pub(crate) forward_candidate: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) forward_receipt: Option<super::forward_join::ForwardMetadata>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
@@ -233,27 +229,17 @@ provider_diagnostics!(
         malformed_receipts,
         unsupported_receipt_versions,
         unattributable_receipts,
-        forward_receipt_files_seen,
-        malformed_forward_receipts,
-        truncated_forward_receipt_files,
-        missing_forward_receipt_roots,
-        forward_receipt_scope_unavailable,
-        forward_identity_absent,
-        forward_identity_ambiguous,
-        forward_identity_conflicts,
         /// Session records of the selected work that name a transcript the report
         /// did not read.
         missed_session_transcripts,
         /// Session records (or the session directory) that could not be read.
         unreadable_session_records,
-        /// Codex rows removed because no forward receipt of this project names
+        /// Codex rows removed because no native worker of this project names
         /// their thread.
         foreign_codex_rows,
-        /// Receipt threads in the window that no kept Codex row carries.
+        /// Native threads in the window that no kept Codex row carries.
         missing_forward_threads,
-        /// In-window forward receipts that carry no thread id.
-        unthreaded_forward_receipts,
-        /// 1 when the receipts could not be read, so the Codex scope is unknown.
+        /// 1 when the native thread index is unavailable, so the Codex scope is unknown.
         codex_scope_unavailable,
         /// Rollout files whose thread could not be established for this selection.
         codex_unknown_file_identity,

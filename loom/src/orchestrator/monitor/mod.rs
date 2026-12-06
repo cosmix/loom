@@ -18,7 +18,6 @@ mod context;
 pub mod core;
 mod crash_redelivery;
 pub(crate) mod detection;
-pub(crate) mod direct_worker;
 pub mod events;
 pub(crate) mod foreground;
 mod foreground_progress;

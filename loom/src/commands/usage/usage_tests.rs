@@ -106,12 +106,7 @@ fn parse_all_attaches_authoritative_agent_type_from_starts_ledger() {
         "session-1",
     )];
 
-    let parsed = parse_all(
-        &files,
-        &range(),
-        Some(&work_dir),
-        &forward_join::ForwardJoin::load(None),
-    );
+    let parsed = parse_all(&files, &range(), Some(&work_dir));
 
     assert_eq!(parsed.len(), 1);
     assert_eq!(
@@ -152,12 +147,7 @@ fn parse_all_records_ledger_absence_without_disabling_prompt_fallback() {
         agent_id: Some("agent-1".to_owned()),
     }];
 
-    let parsed = parse_all(
-        &files,
-        &range(),
-        Some(&temp.path().join("missing-work")),
-        &forward_join::ForwardJoin::load(None),
-    );
+    let parsed = parse_all(&files, &range(), Some(&temp.path().join("missing-work")));
 
     assert_eq!(parsed.len(), 1);
     assert!(parsed[0].agent_type.is_none());
@@ -202,12 +192,7 @@ fn parse_all_does_not_join_a_start_from_another_parent_session() {
         agent_id: Some("agent-1".to_owned()),
     }];
 
-    let parsed = parse_all(
-        &files,
-        &range(),
-        Some(&work_dir),
-        &forward_join::ForwardJoin::load(None),
-    );
+    let parsed = parse_all(&files, &range(), Some(&work_dir));
 
     assert!(parsed[0].agent_type.is_none());
     assert_eq!(
@@ -299,7 +284,7 @@ fn provider_input(selection: ProviderSelection) -> provider::ProviderEventInput<
         claude_sessions: SessionInventory::default(),
         codex_files: &[],
         codex_missing_roots: 0,
-        codex_unreadable_directories: 0,
+        codex_unreadable_files: 0,
         codex_scope: &UNSCOPED,
         receipts_root: None,
         selected_stages: None,

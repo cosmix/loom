@@ -196,13 +196,9 @@ fn tool_kind(tool: &ToolUse, repeated: &BTreeSet<String>) -> Option<&'static str
         "Bash" => {
             let command = tool.input.get("command")?.as_str()?;
             let trimmed = command.trim_start();
-            if [
-                "loom subagents watch",
-                "loom subagents wait",
-                "loom subagents list",
-            ]
-            .iter()
-            .any(|prefix| trimmed.starts_with(prefix))
+            if ["loom subagents watch", "loom subagents list"]
+                .iter()
+                .any(|prefix| trimmed.starts_with(prefix))
             {
                 Some("subagents-wait")
             } else if ["loom status", "loom request status", "git status"]

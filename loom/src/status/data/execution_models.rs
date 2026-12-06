@@ -1,6 +1,4 @@
-//! Reads `spawns.jsonl` and correlated Codex lifecycle evidence to collect a
-//! stage's execution models. Codex names are explicitly requested-model
-//! attribution; companion v1.0.6 does not provide a provider-observed model.
+//! Collects execution models from Claude spawns and native worker threads.
 
 use std::collections::HashSet;
 use std::io::Read;
@@ -18,7 +16,7 @@ use crate::utils::model_display::model_with_effort;
 
 /// Most of one ledger the collector reads.
 ///
-/// The collector re-reads both ledgers for every stage once a second, so an
+/// The collector re-reads the spawn ledger for every stage once a second, so an
 /// unbounded read is an unbounded per-second allocation. A spawn row is a few
 /// hundred bytes, so 256 KiB covers several hundred subagents on a single
 /// stage — far past anything a real stage records — while capping the read.
@@ -57,14 +55,6 @@ pub(super) fn execution_models_in(
     append_models(
         &root,
         &stage_dir.join("spawns.jsonl"),
-        true,
-        &mut seen,
-        &mut models,
-    );
-    append_codex_models(
-        &root,
-        stage_id,
-        &stage_dir.join("codex.jsonl"),
         &mut seen,
         &mut models,
     );
@@ -77,69 +67,10 @@ pub(super) fn execution_models_in(
     models
 }
 
-fn append_codex_models(
-    work_dir: &Path,
-    stage_id: &str,
-    path: &Path,
-    seen: &mut HashSet<String>,
-    models: &mut Vec<String>,
-) {
-    for row in json_lines(work_dir, path) {
-        if models.len() >= MAX_EXECUTION_MODELS {
-            return;
-        }
-        let model_effort = if row.get("v").and_then(Value::as_u64) == Some(2) {
-            correlated_requested_model(work_dir, stage_id, &row)
-        } else {
-            row.get("model")
-                .and_then(Value::as_str)
-                .filter(|model| (1..=128).contains(&model.len()) && !model.as_bytes().contains(&0))
-                .map(|model| (model.to_owned(), None))
-        };
-        let Some((model, effort)) = model_effort else {
-            continue;
-        };
-        let name = display_name(&model, effort.as_deref());
-        if !name.is_empty() {
-            append_model(&requested(&name), seen, models);
-        }
-    }
-}
-
-/// The model and effort a v2 authorization requested, when its lifecycle is correlated.
-fn correlated_requested_model(
-    work_dir: &Path,
-    stage_id: &str,
-    row: &Value,
-) -> Option<(String, Option<String>)> {
-    let authorization = crate::codex_lifecycle::CodexAuthorization::from_v2_value(row).ok()?;
-    if authorization.stage_id != stage_id
-        || !crate::codex_lifecycle::has_correlated_lifecycle(work_dir, &authorization)
-    {
-        return None;
-    }
-    Some((authorization.model, Some(authorization.effort)))
-}
-
-fn append_models(
-    root: &Path,
-    path: &Path,
-    skip_forwarders: bool,
-    seen: &mut HashSet<String>,
-    models: &mut Vec<String>,
-) {
+fn append_models(root: &Path, path: &Path, seen: &mut HashSet<String>, models: &mut Vec<String>) {
     for row in json_lines(root, path) {
         if models.len() >= MAX_EXECUTION_MODELS {
             return;
-        }
-
-        if skip_forwarders
-            && row
-                .get("agent_type")
-                .and_then(Value::as_str)
-                .is_some_and(|agent_type| agent_type == "loom-codex-forwarder")
-        {
-            continue;
         }
 
         let Some(model) = row.get("model").and_then(Value::as_str) else {

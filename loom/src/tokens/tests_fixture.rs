@@ -5,11 +5,10 @@ use super::accumulate::MESSAGE_TABLE_CAP;
 use super::model::{AgentFlow, AgentKind, StageFlow, TokenFlow, TokenUsage};
 use super::tracker::scan_pass;
 use crate::fs::session_files::save_session;
-use crate::models::forward_receipt::{
-    receipts_path, ForwardBackend, ForwardIdentity, ForwardObservation, ForwardState,
-    FORWARD_RECEIPT_SCHEMA,
-};
 use crate::models::session::Session;
+use crate::native_worker::model::NativeEvent;
+use crate::native_worker::store::EventLog;
+use crate::test_native_seed::seed_invocation;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::json;
 use std::fs::{self, OpenOptions};
@@ -123,7 +122,7 @@ pub(super) fn append(path: &Path, text: &str) {
 
 impl Fixture {
     pub(super) fn new() -> Self {
-        let tmp = TempDir::new().expect("tempdir");
+        let tmp = crate::test_private_dirs::private_tempdir();
         let work_root = tmp.path().join(".loom").join("work");
         fs::create_dir_all(&work_root).expect("work root");
         fs::create_dir_all(tmp.path().join("claude")).expect("claude dir");
@@ -162,33 +161,14 @@ impl Fixture {
         path
     }
 
-    /// Writes a forward receipt of `stage_id` naming the Codex thread
-    /// `thread`, so a pass attributes its rollout to that stage.
     pub(super) fn add_codex_thread(&self, stage_id: &str, thread: &str) {
-        let identity = ForwardIdentity::new("parent", "agent", "tool", stage_id, "session-1")
-            .expect("a forward identity");
-        let receipt = ForwardObservation {
-            schema: FORWARD_RECEIPT_SCHEMA,
-            receipt_id: identity.receipt_id(),
-            parent_session_id: identity.parent_session_id,
-            agent_id: identity.agent_id,
-            tool_use_id: identity.tool_use_id,
-            stage_id: identity.stage_id,
-            loom_session_id: identity.loom_session_id,
-            backend: ForwardBackend::Direct,
-            backend_id: thread.into(),
-            state: ForwardState::Succeeded,
-            observed_at: Utc::now(),
-            exit_code: Some(0),
-            codex_thread_id: Some(thread.into()),
-            locator: None,
-            model: None,
-            effort: None,
-        };
-        let path = receipts_path(&self.work_root, stage_id).expect("a receipts path");
-        fs::create_dir_all(path.parent().expect("a parent")).expect("receipts dir");
-        let line = receipt.encode_line().expect("an encoded receipt");
-        fs::write(path, format!("{line}\n")).expect("write the receipt");
+        let dir = seed_invocation(&self.work_root, stage_id, false);
+        EventLog::open(&dir)
+            .unwrap()
+            .append(NativeEvent::ThreadStarted {
+                thread_id: thread.to_owned(),
+            })
+            .unwrap();
     }
 
     /// Writes the rollout of `thread` below the Codex sessions root.

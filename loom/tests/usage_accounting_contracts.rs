@@ -6,9 +6,7 @@ mod support;
 
 use serde_json::{json, Value};
 use std::fs;
-use std::io::Write;
 use std::path::Path;
-use std::process::Stdio;
 use support::*;
 
 #[test]
@@ -114,72 +112,6 @@ fn unread_session_transcript_reads_partial() {
     assert!(has_reason(entry, "missed-session-transcripts"), "{entry}");
 }
 
-const FORWARD_COMMAND: &str = "~/.claude/hooks/loom/codex-forward.sh task 'work' --model gpt-6.1-terra --effort xhigh --write --unit-id unit-a --invocation-id inv-0123456789abcdef0123456789abcdef";
-
-fn replay_payload() -> Value {
-    let job = "task-replay-1";
-    let stdout = format!(
-        "LOOM-FORWARD-START {{\"v\":1,\"backend\":\"companion\",\"job_id\":\"{job}\"}}\nLOOM-FORWARD-END {{\"v\":1,\"backend\":\"companion\",\"job_id\":\"{job}\",\"outcome\":\"succeeded\",\"exit_code\":0}}\n--- LOOM-FORWARD-OUTPUT ---\ndone\n"
-    );
-    json!({
-        "session_id": "parent-1", "agent_id": "fwd-1", "tool_use_id": "toolu_replay_1",
-        "cwd": "/w", "hook_event_name": "PostToolUse", "tool_name": "Bash",
-        "tool_input": {"command": FORWARD_COMMAND},
-        "tool_response": {"stdout": stdout, "stderr": "", "interrupted": false, "isImage": false}
-    })
-}
-
-fn run_forward_hook(home: &Path, work: &Path, payload: &Value) -> std::process::Output {
-    let mut command = helpers::loom_cmd();
-    helpers::clear_relay_env(&mut command);
-    command
-        .args(["hook", "forward-receipt"])
-        .env("LOOM_WORK_DIR", work)
-        .env("LOOM_STAGE_ID", "stage-a")
-        .env("LOOM_SESSION_ID", "session-a")
-        .env("LOOM_HOOK_CONTEXT", "1")
-        .env("HOME", home)
-        .env_remove("CLAUDE_PLUGIN_DATA")
-        .current_dir(home)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().expect("spawn loom hook forward-receipt");
-    let mut stdin = child.stdin.take().unwrap();
-    stdin.write_all(payload.to_string().as_bytes()).unwrap();
-    drop(stdin);
-    child.wait_with_output().expect("wait for loom hook")
-}
-
-#[test]
-fn forward_receipt_forms_from_the_posttooluse_payload() {
-    let scratch = Scratch::new();
-    let (home, work) = (scratch.path("home"), scratch.path("work"));
-    let jobs = home.join(".claude/plugins/data/codex-openai-codex/state/ws-replay/jobs");
-    fs::create_dir_all(&jobs).unwrap();
-    let job = json!({"id":"task-replay-1","status":"completed","phase":"done","threadId":"thread-replay-1"});
-    fs::write(jobs.join("task-replay-1.json"), job.to_string()).unwrap();
-    let output = run_forward_hook(&home, &work, &replay_payload());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "hook failed: {stderr}");
-    let path = work.join("subagents/stage-a/forward-receipts.jsonl");
-    let body = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}; stderr={stderr}"));
-    let lines: Vec<Value> = body
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    assert!(
-        lines.iter().any(|line| line["state"] == "running"),
-        "{body}"
-    );
-    assert!(
-        lines.iter().any(|line| line["state"] == "succeeded"
-            && line["codex_thread_id"] == "thread-replay-1"
-            && line["tool_use_id"] == "toolu_replay_1"),
-        "{body}"
-    );
-}
-
 fn codex_run(scratch: &Scratch, scope: &[&str], codex: &Path, claude: &Path) -> Value {
     let mut args = scope.to_vec();
     args.extend([
@@ -203,8 +135,8 @@ fn codex_totals_hold_only_the_project_threads() {
     let (codex, claude) = (scratch.path("codex"), scratch.path("claude-empty"));
     three_rollout_store(&codex);
     let (a, b) = (scratch.project("a"), scratch.project("b"));
-    write_receipts(&a, &["thread-a"]);
-    write_receipts(&b, &["thread-b"]);
+    write_native_thread(&a, "stage-a", "thread-a");
+    write_native_thread(&b, "stage-a", "thread-b");
     for (project, expected) in [(&a, 11), (&b, 13)] {
         let report = codex_run(&scratch, &["--project", path_str(project)], &codex, &claude);
         let entry = provider(&report, "codex");
@@ -214,13 +146,45 @@ fn codex_totals_hold_only_the_project_threads() {
 }
 
 #[test]
-fn receipt_without_a_rollout_reads_partial() {
+fn stage_selection_reports_only_that_stages_native_threads() {
     let scratch = Scratch::new();
-    let (codex, claude) = (scratch.path("codex"), scratch.path("claude-empty"));
-    write_rollout(&codex, "thread-a", "2026-10-14T10:00:00Z", 11);
-    let a = scratch.project("a");
-    write_receipts(&a, &["thread-a", "thread-missing"]);
-    let report = codex_run(&scratch, &["--project", path_str(&a)], &codex, &claude);
+    let codex = scratch.path("codex");
+    let claude = scratch.path("claude-empty");
+    let project = scratch.project("p");
+    three_rollout_store(&codex);
+    write_native_thread(&project, "alpha", "thread-a");
+    write_native_thread(&project, "beta", "thread-b");
+    for (stage, expected) in [("alpha", 11), ("beta", 13)] {
+        let report = codex_run(
+            &scratch,
+            &["--project", path_str(&project), "--stage", stage],
+            &codex,
+            &claude,
+        );
+        assert_eq!(output_total(provider(&report, "codex")), Some(expected));
+    }
+}
+
+#[test]
+fn native_thread_without_a_rollout_reads_partial() {
+    let scratch = Scratch::new();
+    let codex = scratch.path("codex");
+    let project = scratch.project("a");
+    let now = chrono::Utc::now();
+    write_rollout(&codex, "thread-a", &now.to_rfc3339(), 11);
+    write_native_thread(&project, "stage-a", "thread-a");
+    write_native_thread(&project, "stage-a", "thread-missing");
+    let since = (now - chrono::Duration::hours(1)).to_rfc3339();
+    let report = scratch.usage(&[
+        "--project",
+        path_str(&project),
+        "--codex-root",
+        path_str(&codex),
+        "--provider",
+        "codex",
+        "--since",
+        &since,
+    ]);
     let entry = provider(&report, "codex");
     assert_eq!(output_total(entry), Some(11), "{entry}");
     assert_eq!(state(entry), "partial", "{entry}");
@@ -367,10 +331,8 @@ fn damaged_evidence_reads_partial() {
             "{not json".to_string(),
         ],
     );
-    let receipts = write_receipts(&project, &["thread-a"]);
-    let mut body = fs::read_to_string(&receipts).unwrap();
-    body.push_str("{not json\n");
-    fs::write(&receipts, body).unwrap();
+    let dir = write_native_thread(&project, "stage-a", "thread-a");
+    fs::write(dir.join("events.jsonl"), "{not json").unwrap();
     write_rollout(&codex, "thread-a", "2026-10-14T10:00:00Z", 11);
     let mut args = claude_window(&project, &claude);
     args.extend(["--codex-root", path_str(&codex), "--provider", "all"]);
@@ -379,12 +341,12 @@ fn damaged_evidence_reads_partial() {
     assert_eq!(output_total(claude_entry), Some(5), "{claude_entry}");
     assert_eq!(state(claude_entry), "partial", "{claude_entry}");
     assert!(has_reason(claude_entry, "malformed-rows"), "{claude_entry}");
-    assert!(!has_reason(claude_entry, "malformed-forward-receipts"));
+    assert!(!has_reason(claude_entry, "codex-scope-unavailable"));
     let codex_entry = provider(&report, "codex");
-    assert_eq!(output_total(codex_entry), Some(11), "{codex_entry}");
+    assert_eq!(diagnostic(codex_entry, "foreign_codex_rows"), Some(1));
     assert_eq!(state(codex_entry), "partial", "{codex_entry}");
     assert!(
-        has_reason(codex_entry, "malformed-forward-receipts"),
+        has_reason(codex_entry, "codex-scope-unavailable"),
         "{codex_entry}"
     );
 }

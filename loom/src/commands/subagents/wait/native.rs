@@ -1,15 +1,13 @@
 //! Native Codex workers in the bounded wait.
 //!
-//! A `codex:<unit>` selector binds to the stage's native record when one
-//! exists for the unit; every poll then reads that record directly. The
-//! lifecycle journal is never consulted for such a worker, so a corrupt journal
-//! cannot turn a native result into `Unknown`.
+//! A `codex:<unit>` selector must bind to the unit's current native record.
+//! Binding fails if the record is missing. Each poll reads the bound invocation
+//! directly, independently of the lifecycle journal.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use chrono::{DateTime, Utc};
 
 use crate::native_worker::index::{unit_snapshot, unit_state};
@@ -20,7 +18,7 @@ use crate::native_worker::store::invocation_dir;
 use crate::subagent_lifecycle::WorkerOutcome;
 
 use super::identity::IdentityScope;
-use super::model::{BoundWorker, EvidenceReference, WorkerKind, WorkerSpec};
+use super::model::{BoundWorker, EvidenceReference, WorkerSpec};
 
 /// Evidence source name recorded for a native worker.
 const NATIVE_SOURCE: &str = "native_worker";
@@ -168,76 +166,29 @@ pub(super) fn active_progress(
     })
 }
 
-/// The codex units of a wait set that have a native record. Worker ids are
-/// unique across kinds in one set, so an id key identifies its codex spec.
-pub(super) struct NativeSet {
-    units: BTreeMap<String, NativeUnitState>,
-}
-
-impl NativeSet {
-    /// A corrupt record is an error, never a fallback to the legacy binding.
-    pub(super) fn load(scope: &IdentityScope, specs: &[WorkerSpec]) -> Result<Self> {
-        let mut units = BTreeMap::new();
-        for spec in specs.iter().filter(|spec| spec.kind == WorkerKind::Codex) {
-            match unit_state(&scope.work_dir, &scope.stage_id, &spec.id) {
-                Ok(Some(state)) => {
-                    units.insert(spec.id.clone(), state);
-                }
-                Ok(None) => {}
-                Err(error) => bail!(
-                    "native worker record for unit '{}' is unreadable: {error:?}",
-                    spec.id
-                ),
-            }
-        }
-        Ok(Self { units })
-    }
-
-    /// The specs that bind through the authorization row or the Claude parent.
-    pub(super) fn legacy(&self, specs: &[WorkerSpec]) -> Vec<WorkerSpec> {
-        specs
-            .iter()
-            .filter(|spec| !self.units.contains_key(&spec.id))
-            .cloned()
-            .collect()
-    }
-
-    pub(super) fn bind(
-        &self,
-        scope: &IdentityScope,
-        spec: &WorkerSpec,
-    ) -> Result<Option<BoundWorker>> {
-        let Some(state) = self.units.get(&spec.id) else {
-            return Ok(None);
-        };
-        let manifest = &state.manifest;
-        ensure!(
-            manifest.workspace_root == scope.canonical_worktree,
-            "native worker record names another worktree"
-        );
-        Ok(Some(BoundWorker {
-            worker: spec.clone(),
-            lifecycle_identity: None,
-            native_invocation: Some(locator(&scope.stage_id, &manifest.invocation_id)),
-            authority: None,
-            evidence: vec![EvidenceReference {
-                source: NATIVE_SOURCE.into(),
-                path: invocation_dir(&scope.work_dir, &scope.stage_id, &manifest.invocation_id),
-                identity: manifest.invocation_id.clone(),
-            }],
-        }))
-    }
-
-    /// The parent of a set with no Claude or legacy Codex worker: native
-    /// workers have no Claude parent, so the Loom session stands in.
-    pub(super) fn parent_when_all_native(
-        scope: &IdentityScope,
-        requested: Option<&str>,
-    ) -> Result<String> {
-        ensure!(
-            requested.is_none(),
-            "--session names a Claude parent, but every worker is a native Codex worker"
-        );
-        Ok(scope.loom_session_id.clone())
-    }
+/// Bind a Codex selector to the current native invocation in this worktree.
+pub(super) fn bind(scope: &IdentityScope, spec: WorkerSpec) -> Result<BoundWorker> {
+    let state = unit_state(&scope.work_dir, &scope.stage_id, &spec.id)
+        .map_err(|error| {
+            anyhow!(
+                "native worker record for unit '{}' is unreadable: {error:?}",
+                spec.id
+            )
+        })?
+        .with_context(|| format!("native worker record for unit '{}' is missing", spec.id))?;
+    let manifest = state.manifest;
+    ensure!(
+        manifest.workspace_root == scope.canonical_worktree,
+        "native worker record names another worktree"
+    );
+    Ok(BoundWorker {
+        worker: spec,
+        lifecycle_identity: None,
+        native_invocation: Some(locator(&scope.stage_id, &manifest.invocation_id)),
+        evidence: vec![EvidenceReference {
+            source: NATIVE_SOURCE.into(),
+            path: invocation_dir(&scope.work_dir, &scope.stage_id, &manifest.invocation_id),
+            identity: manifest.invocation_id,
+        }],
+    })
 }

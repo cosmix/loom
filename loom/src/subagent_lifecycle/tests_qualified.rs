@@ -4,10 +4,10 @@ use super::*;
 fn qualified_agent_type_stop_is_terminal_and_must_match_start() -> Result<()> {
     let fixture = Fixture::new("qualified-stop")?;
     fs::write(&fixture.worker, "{\"message\":\"done\"}\n")?;
-    fixture.write_start("worker-a", "codex:codex-rescue")?;
+    fixture.write_start("worker-a", "review:security")?;
     let starts = crate::provider_data::ledger::StartedAgentTypeIndex::load(Some(&fixture.work));
     let mut payload = serde_json::json!({
-        "session_id": PARENT, "agent_id": "worker-a", "agent_type": "codex:codex-rescue",
+        "session_id": PARENT, "agent_id": "worker-a", "agent_type": "review:security",
         "transcript_path": fixture.parent.display().to_string(),
         "agent_transcript_path": fixture.worker.display().to_string(),
     });

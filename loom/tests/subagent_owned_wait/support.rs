@@ -19,11 +19,6 @@ pub const PARENT_UUID: &str = "11111111-2222-4333-8444-555555555555";
 pub const AGENT_ID: &str = "worker-a";
 pub const AGENT_TYPE: &str = "loom-software-engineer";
 pub const UNIT_ID: &str = "unit-a";
-const INVOCATION: &str = "inv-0123456789abcdef0123456789abcdef";
-const MODEL: &str = "gpt-6.2-sol";
-const EFFORT: &str = "xhigh";
-const JOB_ID: &str = "job-owned-wait";
-
 pub struct Fixture {
     _temp: TempDir,
     pub(crate) home: PathBuf,
@@ -32,8 +27,6 @@ pub struct Fixture {
     pub(crate) work: PathBuf,
     pub(crate) parent: PathBuf,
     pub(crate) worker: PathBuf,
-    companion: PathBuf,
-    state_root: PathBuf,
 }
 
 impl Fixture {
@@ -47,15 +40,9 @@ impl Fixture {
         let tmp = root.join("tmp");
         let repo = root.join("repo");
         let work = root.join("work");
-        let companion =
-            home.join(".claude/plugins/cache/openai-codex/codex/1.0.6/scripts/codex-companion.mjs");
-        let state_root = home.join(".codex/plugin-data/state");
-        for directory in [&home, &tmp, &repo, &work, &state_root] {
+        for directory in [&home, &tmp, &repo, &work] {
             fs::create_dir_all(directory).expect("create fixture directory");
         }
-        fs::create_dir_all(companion.parent().expect("companion parent"))
-            .expect("create companion directory");
-        fs::write(&companion, "// fixture companion\n").expect("write companion");
         init_git(&repo);
         write_stage_and_session(&work, &repo);
         let (parent, worker) = write_claude_layout(&home, &repo);
@@ -68,8 +55,6 @@ impl Fixture {
             work,
             parent,
             worker,
-            companion,
-            state_root,
         }
     }
 
@@ -100,49 +85,6 @@ impl Fixture {
         )
         .expect("build correlated stop");
         write_json_line(&self.stage_dir().join("lifecycle.jsonl"), &record);
-    }
-
-    pub fn write_codex_job(&self, status: &str) {
-        let authorization = self.authorization();
-        write_json_line(&self.stage_dir().join("codex.jsonl"), &authorization);
-        let terminal = matches!(status, "failed" | "cancelled" | "completed");
-        let phase = match status {
-            "failed" => "failed",
-            "cancelled" => "cancelled",
-            "completed" => "done",
-            _ => "starting",
-        };
-        let job = json!({
-            "id": JOB_ID,
-            "workspaceRoot": self.repo,
-            "jobClass": "task",
-            "write": true,
-            "sessionId": format!("loom.v1:{STAGE}:{LOOM_SESSION}:{UNIT_ID}:{INVOCATION}"),
-            "status": status,
-            "phase": phase,
-            "threadId": terminal.then_some("thread-owned-wait"),
-            "turnId": terminal.then_some("turn-owned-wait"),
-            "completedAt": terminal.then_some("2026-09-14T10:02:00.000Z"),
-            "errorMessage": match status {
-                "failed" => Some("companion failed"),
-                "cancelled" => Some("companion cancelled"),
-                _ => None,
-            },
-            "result": terminal.then_some(json!({"text": "terminal"})),
-            "request": {
-                "cwd": self.repo,
-                "model": MODEL,
-                "effort": EFFORT,
-                "prompt": "fixture",
-                "write": true,
-                "resumeLast": false,
-                "jobId": JOB_ID,
-            }
-        });
-        let jobs = workspace_state_dir(&self.state_root, &self.repo).join("jobs");
-        fs::create_dir_all(&jobs).expect("create companion jobs");
-        fs::write(jobs.join(format!("{JOB_ID}.json")), job.to_string())
-            .expect("write companion job");
     }
 
     pub fn watch(&self, workers: &[&str], timeout: u64) -> Output {
@@ -193,8 +135,7 @@ impl Fixture {
             .env("LOOM_STAGE_ID", STAGE)
             .env("LOOM_SESSION_ID", LOOM_SESSION)
             .env("LOOM_WORK_DIR", &self.work)
-            .env("LOOM_WORKTREE_PATH", &self.repo)
-            .env("CLAUDE_PLUGIN_DATA", self.home.join(".codex/plugin-data"));
+            .env("LOOM_WORKTREE_PATH", &self.repo);
         command
     }
 
@@ -239,26 +180,6 @@ impl Fixture {
         let path = self.work.join("subagents").join(STAGE);
         fs::create_dir_all(&path).expect("create stage evidence directory");
         path
-    }
-
-    fn authorization(&self) -> Value {
-        json!({
-            "v": 2,
-            "ts": "2026-09-14T10:00:00.000Z",
-            "stage_id": STAGE,
-            "session_id": LOOM_SESSION,
-            "parent_session_id": PARENT_UUID,
-            "forwarder_agent_id": "forwarder-a",
-            "tool_use_id": "tool-owned-wait",
-            "unit_id": UNIT_ID,
-            "invocation_id": INVOCATION,
-            "model": MODEL,
-            "effort": EFFORT,
-            "workspace_root": self.repo,
-            "companion_version": "1.0.6",
-            "companion_path": self.companion,
-            "state_root": self.state_root,
-        })
     }
 
     pub(crate) fn lease_dir(&self) -> PathBuf {
@@ -361,26 +282,6 @@ pub(crate) fn write_json_line(path: &Path, value: &impl serde::Serialize) {
         serde_json::to_string(value).expect("serialize JSONL")
     )
     .expect("write JSONL fixture");
-}
-
-fn workspace_state_dir(state_root: &Path, workspace: &Path) -> PathBuf {
-    let canonical = workspace.to_str().expect("UTF-8 workspace");
-    let basename = workspace
-        .file_name()
-        .and_then(|v| v.to_str())
-        .unwrap_or("workspace");
-    let slug: String = basename
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let hash = hex::encode(Sha256::digest(canonical.as_bytes()));
-    state_root.join(format!("{slug}-{}", &hash[..16]))
 }
 
 pub fn assert_exit(output: &Output, expected: i32) {

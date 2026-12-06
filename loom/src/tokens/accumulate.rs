@@ -34,8 +34,6 @@ pub(super) struct NativeUnit {
 pub(crate) struct AgentState {
     pub(super) kind: AgentKind,
     pub(super) agent_type: Option<String>,
-    /// For a codex agent: the id of the forwarder subagent that forwarded to it.
-    pub(super) forwarder: Option<String>,
     /// For a codex agent started by a native worker: that worker's unit.
     pub(super) unit: Option<NativeUnit>,
     pub(super) model: Option<String>,
@@ -76,7 +74,6 @@ impl AgentState {
         Self {
             kind,
             agent_type: None,
-            forwarder: None,
             unit: None,
             model: None,
             effort: None,
@@ -93,14 +90,12 @@ impl AgentState {
     }
 
     /// Forgets everything read from the file, to read `path` (inode `inode`)
-    /// again from offset 0. The ledger's agent type, forwarder and native unit are kept.
+    /// again from offset 0. The ledger's agent type and native unit are kept.
     pub(super) fn restart(&mut self, path: &str, inode: u64) {
         let agent_type = self.agent_type.take();
-        let forwarder = self.forwarder.take();
         let unit = self.unit.take();
         *self = Self {
             agent_type,
-            forwarder,
             unit,
             ..Self::new(self.kind, path)
         };

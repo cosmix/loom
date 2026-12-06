@@ -71,12 +71,7 @@ pub fn preflight_plan(plan_path: &Path) -> Result<PreflightedPlan> {
     // daemon ever tries to spawn a session.
     for stage_def in &parsed_plan.stages {
         let stage_type = detect_stage_type(stage_def);
-        let merged = merge_sandbox_config(
-            plan_sandbox,
-            &stage_def.sandbox,
-            stage_type,
-            &stage_def.implementers,
-        );
+        let merged = merge_sandbox_config(plan_sandbox, &stage_def.sandbox, stage_type);
         validate_emittable(&merged).with_context(|| {
             format!(
                 "Stage '{}' has a sandbox policy that cannot be enforced",

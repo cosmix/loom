@@ -62,9 +62,6 @@ fn read_source(
     if source.agent_type.is_some() {
         agent.agent_type.clone_from(&source.agent_type);
     }
-    if source.forwarder.is_some() {
-        agent.forwarder.clone_from(&source.forwarder);
-    }
     if source.unit.is_some() {
         agent.unit.clone_from(&source.unit);
     }

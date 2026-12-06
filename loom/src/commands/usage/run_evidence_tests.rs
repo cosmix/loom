@@ -314,8 +314,6 @@ fn row(provider: Provider, provenance: ProvenanceStatus, output: Option<u64>) ->
         tool_names: Vec::new(),
         codex_thread_id: None,
         codex_thread_conflict: false,
-        forward_candidate: false,
-        forward_receipt: None,
     }
 }
 

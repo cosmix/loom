@@ -1,8 +1,5 @@
-pub(crate) use super::append::append_all_locked;
 #[cfg(test)]
 pub(crate) use super::append::append_locked;
-pub(crate) use super::codex_evidence::codex_event_id;
-use super::codex_evidence::codex_records_outcome;
 use super::model::{LifecycleRecord, WorkerIdentity, WorkerOutcome};
 use super::validation::{fold_states, validate_record, validate_safe_id, Validation};
 use crate::fs::jsonl_spool::read_complete_lines;
@@ -14,17 +11,8 @@ use std::path::{Path, PathBuf};
 const MAX_JOURNAL_BYTES: u64 = 8 * 1024 * 1024;
 
 #[cfg(test)]
-thread_local! {
-    static REPLAY_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(test)]
-pub(crate) fn replay_count() -> usize {
-    REPLAY_COUNT.with(std::cell::Cell::get)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppendOutcome {
+pub(crate) enum AppendOutcome {
     Appended,
     Duplicate,
     Conflict,
@@ -54,8 +42,6 @@ pub(super) fn is_not_found(error: &anyhow::Error) -> bool {
 }
 
 pub fn replay(work_dir: &Path) -> Result<LifecycleIndex> {
-    #[cfg(test)]
-    REPLAY_COUNT.with(|count| count.set(count.get() + 1));
     let mut index = LifecycleIndex {
         work_dir: work_dir.to_path_buf(),
         ..LifecycleIndex::default()
@@ -90,7 +76,6 @@ impl LifecycleIndex {
             .stage_evidence
             .get(stage_id)
             .map_or(&[][..], Vec::as_slice);
-        // Match the Codex ledger's secondary lifecycle reader (256 authorizations × 4).
         ensure!(records.len() <= 1024, "lifecycle journal exceeds row cap");
         Ok(records.iter().collect())
     }
@@ -153,43 +138,7 @@ impl LifecycleIndex {
                 _ => false,
             })
             .collect();
-        self.records_outcome(stage_id, &matches, false)
-    }
-
-    pub fn forwarded_outcome(
-        &self,
-        stage_id: &str,
-        loom_session_id: &str,
-        parent_session_id: &str,
-        forwarder_agent_id: &str,
-    ) -> WorkerOutcome {
-        let identities: HashSet<_> = self
-            .records
-            .iter()
-            .filter_map(|record| match &record.identity {
-                WorkerIdentity::Codex {
-                    stage_id: stage,
-                    loom_session_id: loom,
-                    parent_session_id: parent,
-                    forwarder_agent_id: forwarder,
-                    ..
-                } if stage == stage_id
-                    && loom == loom_session_id
-                    && parent == parent_session_id
-                    && forwarder == forwarder_agent_id =>
-                {
-                    Some(record.identity.clone())
-                }
-                _ => None,
-            })
-            .collect();
-        if identities.len() != 1 {
-            return WorkerOutcome::Unknown("missing or conflicting Codex authorization".into());
-        }
-        let Some(identity) = identities.into_iter().next() else {
-            return WorkerOutcome::Unknown("missing Codex authorization".into());
-        };
-        self.outcome(&identity)
+        self.records_outcome(stage_id, &matches)
     }
 
     pub fn outcome(&self, identity: &WorkerIdentity) -> WorkerOutcome {
@@ -198,19 +147,10 @@ impl LifecycleIndex {
             .iter()
             .filter(|record| &record.identity == identity)
             .collect();
-        self.records_outcome(
-            identity.stage_id(),
-            &records,
-            matches!(identity, WorkerIdentity::Codex { .. }),
-        )
+        self.records_outcome(identity.stage_id(), &records)
     }
 
-    fn records_outcome(
-        &self,
-        stage_id: &str,
-        records: &[&LifecycleRecord],
-        require_authorization: bool,
-    ) -> WorkerOutcome {
+    fn records_outcome(&self, stage_id: &str, records: &[&LifecycleRecord]) -> WorkerOutcome {
         if let Some(reason) = self.corrupt_stages.get(stage_id) {
             return WorkerOutcome::Unknown(reason.clone());
         }
@@ -239,9 +179,6 @@ impl LifecycleIndex {
                 invalid.unwrap_or_else(|| "no valid lifecycle evidence".into()),
             );
         }
-        if require_authorization {
-            return codex_records_outcome(&valid);
-        }
         fold_states(&valid)
     }
 }
@@ -254,11 +191,6 @@ fn identity_targets(identity: &WorkerIdentity, stage_id: &str, session_id: &str)
             ..
         }
         | WorkerIdentity::ClaudeTeammate {
-            stage_id: stage,
-            loom_session_id: session,
-            ..
-        }
-        | WorkerIdentity::Codex {
             stage_id: stage,
             loom_session_id: session,
             ..

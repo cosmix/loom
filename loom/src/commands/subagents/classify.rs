@@ -21,26 +21,17 @@ use chrono::Utc;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::forward_jobs::ForwardIndex;
 use super::{metrics, summary};
-use crate::agent_state::progress::{classify_last, resolve_state, AgentProgress};
+use crate::agent_state::progress::{resolve_state, AgentProgress};
 use crate::models::constants::DEFAULT_SUBAGENT_CEILING_TOKENS;
 use crate::provider_data::ledger;
 
 pub use crate::agent_state::progress::{SubagentState, DEFAULT_DONE_DEBOUNCE_SECS};
 
 mod entry;
-#[cfg(test)]
-pub(super) use entry::read_count;
-#[path = "classify_forward.rs"]
-pub(super) mod forward;
 pub(super) mod lifecycle;
 
 pub(crate) use entry::{is_assistant, text_blocks};
-
-pub(super) fn is_done_entry(entry: &Value) -> bool {
-    classify_last(entry) == SubagentState::Done
-}
 
 /// Evidence that allowed a summary to enter [`SubagentState::Done`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -78,16 +69,7 @@ pub struct SubagentSummary {
     /// Whether [`peak_resident_tokens`](Self::peak_resident_tokens) reached
     /// the context safety ceiling used to mark the table cell.
     pub peak_tokens_over_ceiling: bool,
-    /// Read-only evidence for a forwarded backend job. Omitted for ordinary
-    /// subagents so their JSON output shape remains unchanged.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) forward: Option<super::forward_jobs::ForwardMetadata>,
-    /// A validated forward may block settlement without changing an ordinary
-    /// worker's human-facing list row.
-    #[serde(skip)]
-    pub(crate) display_state: Option<SubagentState>,
-    /// The last entry's text blocks when ordinary transcript evidence says a
-    /// report is safe to harvest; this remains separate from forward status.
+    /// Final text available to harvest.
     pub final_report: Option<String>,
 }
 
@@ -96,8 +78,7 @@ pub struct SubagentSummary {
 ///
 /// `debounce_secs` keeps a recent structurally-done entry `generating`.
 ///
-/// This test-only entry point deliberately omits lifecycle and forward-job
-/// evidence so ambient Loom stage variables cannot affect unit tests.
+/// This test-only entry point deliberately omits lifecycle evidence from the environment.
 #[cfg(test)]
 pub fn analyze(
     path: &Path,
@@ -111,7 +92,6 @@ pub fn analyze(
         debounce_secs,
         work_dir,
         resolve_subagent_ceiling(work_dir),
-        None,
         None,
     )
 }
@@ -132,11 +112,8 @@ pub(super) fn analyze_with_evidence_at_ceiling(
     work_dir: Option<&Path>,
     subagent_ceiling_tokens: u64,
     lifecycle: Option<&lifecycle::Context>,
-    forward_index: Option<&ForwardIndex>,
 ) -> Result<SubagentSummary> {
-    let (entries, bytes, trusted) = entry::read_entries(path)?;
-    let forwarding =
-        forward_index.map(|_| super::forward_jobs_transcript::from_bytes(path, &bytes, trusted));
+    let entries = entry::read_entries(path)?;
     let lifecycle_evidence = lifecycle.map(|context| context.evidence(path, &agent_id));
     let agent_type = resolve_agent_type(lifecycle_evidence.as_ref(), work_dir, &agent_id);
     let metrics = metrics::extract(&entries);
@@ -167,13 +144,7 @@ pub(super) fn analyze_with_evidence_at_ceiling(
         metrics,
         peak_tokens_over_ceiling,
     );
-    Ok(apply_evidence(
-        summary,
-        last,
-        forwarding.as_ref(),
-        lifecycle_evidence,
-        forward_index,
-    ))
+    Ok(apply_evidence(summary, last, lifecycle_evidence))
 }
 
 /// Lifecycle evidence names the agent type first; the ledger is the fallback.
@@ -204,18 +175,13 @@ fn empty_summary(
 fn apply_evidence(
     mut summary: SubagentSummary,
     last: &Value,
-    forwarding: Option<&super::forward_jobs_transcript::ForwardTranscript>,
     lifecycle_evidence: Option<lifecycle::Evidence>,
-    forward_index: Option<&ForwardIndex>,
 ) -> SubagentSummary {
     if let Some(evidence) = lifecycle_evidence {
         evidence.apply(&mut summary);
     }
     if summary.state == SubagentState::Done && summary.final_report.is_none() {
         summary.final_report = final_report_for(summary.state, last);
-    }
-    if let (Some(index), Some(transcript)) = (forward_index, forwarding) {
-        forward::apply(&mut summary, index, transcript);
     }
     summary
 }
@@ -269,14 +235,6 @@ mod recovery_tests;
 #[cfg(test)]
 #[path = "classify_ceiling_tests.rs"]
 mod ceiling_tests;
-
-#[cfg(test)]
-#[path = "classify_forward_tests.rs"]
-mod forward_tests;
-
-#[cfg(test)]
-#[path = "classify_lifecycle_tests.rs"]
-mod lifecycle_tests;
 
 #[cfg(test)]
 #[path = "classify_progress_tests.rs"]

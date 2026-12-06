@@ -2,7 +2,7 @@
 //! and what it does once the freeze-refusal budget is spent.
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use serial_test::serial;
@@ -17,11 +17,7 @@ use crate::orchestrator::coherence::live_worker_sessions;
 use crate::orchestrator::monitor::heartbeat::{write_heartbeat, Heartbeat};
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
 use crate::relay::ensure_dir_0700;
-use crate::subagent_lifecycle::model::{
-    CodexEvidence, CodexEvidenceKind, CodexEvidenceOutcome, CodexExecution, LifecycleProducer,
-    LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
-};
-use crate::subagent_lifecycle::store::{append_locked, codex_event_id, replay};
+use crate::subagent_lifecycle::tests::append_idle_teammate;
 use crate::verify::contracts::refusal::record;
 use crate::verify::contracts::test_support::contract;
 
@@ -198,7 +194,11 @@ fn a_local_refusal_waits_while_the_writer_still_heartbeats() {
 fn a_local_refusal_waits_while_the_writer_runs_a_subagent() {
     let mut fx = fixture();
     fx.refuse_locally();
-    active_child(&fx.work, fx._temp.path(), &fx.writer.id);
+    append_idle_teammate(&fx.work, STAGE, &fx.writer.id).unwrap();
+    assert_eq!(
+        Orchestrator::session_child_disposition_in(&fx.work, STAGE, &fx.writer.id),
+        ChildDisposition::Active
+    );
 
     fx.tick_after_quiet();
 
@@ -285,56 +285,6 @@ fn the_fourth_refusal_retires_the_writer_and_escalates() {
     );
     assert!(fx.requests().is_empty(), "no dispute is pending");
     assert_eq!(daemon_refusal(&fx.work, STAGE).unwrap(), None);
-}
-
-/// A codex child of `session_id` the lifecycle journal reports running.
-fn active_child(work: &Path, workspace: &Path, session_id: &str) {
-    for kind in [
-        CodexEvidenceKind::Authorization,
-        CodexEvidenceKind::Observation,
-    ] {
-        let evidence = CodexEvidence {
-            evidence_kind: kind,
-            requested_model: "gpt-6.2-sol".into(),
-            requested_effort: "high".into(),
-            invocation_id: "invocation-child".into(),
-            job_id: Some("job-child".into()),
-            thread_id: None,
-            turn_id: None,
-            tool_use_id: None,
-            terminal_at: None,
-            outcome: CodexEvidenceOutcome::Running,
-            detail: None,
-        };
-        let mut record = LifecycleRecord {
-            version: LIFECYCLE_VERSION,
-            event_id: String::new(),
-            producer: LifecycleProducer::CodexCompanion,
-            identity: WorkerIdentity::Codex {
-                stage_id: STAGE.into(),
-                loom_session_id: session_id.into(),
-                parent_session_id: "parent-session".into(),
-                forwarder_agent_id: "forwarder-child".into(),
-                unit_id: "unit-child".into(),
-                invocation_id: "invocation-child".into(),
-                workspace_root: std::fs::canonicalize(workspace).unwrap(),
-                execution: CodexExecution::Companion {
-                    job_id: "job-child".into(),
-                },
-            },
-            observed_at: "2026-09-14T10:00:00Z".parse().unwrap(),
-            state: LifecycleState::Running,
-            evidence: serde_json::to_value(&evidence).unwrap(),
-        };
-        record.event_id = codex_event_id(&record, &evidence).unwrap();
-        append_locked(work, &record).unwrap();
-    }
-    assert_eq!(
-        replay(work)
-            .unwrap()
-            .session_child_disposition(STAGE, session_id),
-        ChildDisposition::Active
-    );
 }
 
 #[cfg(test)]

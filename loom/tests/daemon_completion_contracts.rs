@@ -25,7 +25,7 @@ use loom::host_verify::digest::tree_digest;
 use loom::host_verify::store::{load_current, save_current, save_result};
 use loom::host_verify::submit::{submit, Submission, SubmitRequest};
 use loom::host_verify::{CriterionOutcome, JobKind, JobRecord, JobResult, JobState};
-use loom::models::stage::{Implementers, StageStatus, StageType};
+use loom::models::stage::{StageStatus, StageType};
 use loom::plan::schema::{SandboxConfig, StageSandboxConfig};
 use loom::relay::{decode_payload, RequestKind};
 use loom::sandbox::{generate_settings_json, merge_config};
@@ -263,7 +263,6 @@ fn capsules_carry_no_nested_userns_opt_out() {
         &SandboxConfig::default(),
         &StageSandboxConfig::default(),
         StageType::Standard,
-        &Implementers::default(),
     );
     config.enabled = true;
     let json = generate_settings_json(&config);

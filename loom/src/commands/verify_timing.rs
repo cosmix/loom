@@ -149,12 +149,7 @@ fn returned_agents(journal: &Path, stage_id: &str, session_id: &str) -> HashSet<
     json_lines(journal)
         .into_iter()
         .filter_map(|row| serde_json::from_value::<LifecycleRecord>(row).ok())
-        .filter(|record| {
-            matches!(
-                record.state,
-                LifecycleState::Completed | LifecycleState::Failed | LifecycleState::Cancelled
-            )
-        })
+        .filter(|record| record.state == LifecycleState::Completed)
         .filter_map(|record| match record.identity {
             WorkerIdentity::ClaudeSubagent {
                 stage_id: stage,

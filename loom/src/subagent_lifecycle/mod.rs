@@ -1,4 +1,4 @@
-//! Authoritative worker lifecycle evidence shared by Claude and Codex adapters.
+//! Claude worker lifecycle evidence.
 //!
 //! ## Hook-written JSONL contract (schema version 1)
 //!
@@ -55,25 +55,16 @@
 //! stage-to-Loom-session ownership, exact four-part SubagentStart join, parent
 //! and worker transcript layout, regular no-symlink paths, RFC3339 timestamps,
 //! transcript byte length, final-record JSON and digest, and deterministic event
-//! id. Transcript growth invalidates an earlier stop. Codex replay likewise
-//! checks requested model/effort, invocation and job/thread/turn identifiers,
-//! terminal timestamp, bounded outcome, and authorization-to-terminal identity.
+//! id. Transcript growth invalidates an earlier stop.
 //! Unknown versions, conflicts, malformed complete lines, stale records, and
 //! missing evidence remain [`WorkerOutcome::Unknown`].
-//!
-//! Codex adapters compute their event id over the NUL-separated canonical
-//! string beginning `loom.lifecycle.codex.v1`, followed by producer, stage,
-//! Loom session, Claude parent UUID, forwarder, unit, invocation, canonical
-//! workspace, `companion:<job>` or `direct:<thread>:<tool-use>`, state,
-//! requested model, requested effort, evidence kind, turn id (or empty),
-//! terminal RFC3339 (or empty), and bounded outcome. Use
-//! `store::codex_event_id`; replay recomputes it.
 
+#[cfg(test)]
 mod append;
 pub mod claude;
 mod claude_event;
 mod claude_files;
-mod codex_evidence;
+#[cfg(test)]
 mod lock;
 pub mod model;
 pub mod store;
@@ -84,18 +75,12 @@ pub use claude::{
     ClaudeEvidenceError, ClaudeStartEvidence, ClaudeStarts,
 };
 pub use model::{
-    CodexEvidence, CodexEvidenceKind, CodexEvidenceOutcome, CodexExecution, LifecycleProducer,
-    LifecycleRecord, LifecycleState, WorkerIdentity, WorkerOutcome, LIFECYCLE_VERSION,
+    LifecycleProducer, LifecycleRecord, LifecycleState, WorkerIdentity, WorkerOutcome,
+    LIFECYCLE_VERSION,
 };
-#[cfg(test)]
-pub(crate) use store::replay_count;
-pub use store::{replay, AppendOutcome, LifecycleIndex};
+pub use store::{replay, LifecycleIndex};
 // `commands::hook::review_harvest` checks a transcript path the same way.
 pub(crate) use claude_files::reject_symlink_components;
 
 #[cfg(test)]
-mod codex_event_id_tests;
-#[cfg(test)]
-mod store_append_tests;
-#[cfg(test)]
-mod tests;
+pub(crate) mod tests;

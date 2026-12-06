@@ -6,16 +6,14 @@ use anyhow::{ensure, Context, Result};
 use uuid::Uuid;
 
 use crate::agent_state::is_safe_id;
-use crate::codex_lifecycle::CodexAuthorization;
 use crate::provider_data::ledger::StartedAgentTypeIndex;
 use crate::provider_data::resolve::project_slug;
 use crate::subagent_lifecycle::WorkerIdentity;
 
 use super::model::{
-    resolve_claude_transcript, BoundWorker, CodexAuthority, EvidenceReference, WaitIdentity,
-    WorkerKind, WorkerSpec,
+    resolve_claude_transcript, BoundWorker, EvidenceReference, WaitIdentity, WorkerKind, WorkerSpec,
 };
-use super::native::NativeSet;
+use super::native;
 
 pub struct IdentityScope {
     pub work_dir: PathBuf,
@@ -45,20 +43,12 @@ pub fn resolve(
 ) -> Result<WaitIdentity> {
     validate_scope(scope)?;
     let starts = StartedAgentTypeIndex::load(Some(&scope.work_dir));
-    let authorizations =
-        super::codex_binding::load_wait_authorizations(&scope.work_dir, &scope.stage_id)?;
-    let natives = NativeSet::load(scope, &specs)?;
-    let legacy = natives.legacy(&specs);
-    let parent = if legacy.is_empty() {
-        NativeSet::parent_when_all_native(scope, requested_parent)?
-    } else {
-        common_parent(scope, &legacy, requested_parent, &starts, &authorizations)?
-    };
+    let parent = common_parent(scope, &specs, requested_parent, &starts)?;
     let mut bound = Vec::with_capacity(specs.len());
     for spec in specs {
-        bound.push(match natives.bind(scope, &spec)? {
-            Some(worker) => worker,
-            None => bind_worker(scope, spec, &parent, &starts, &authorizations)?,
+        bound.push(match spec.kind {
+            WorkerKind::Claude => bind_claude(scope, spec, &parent, &starts)?,
+            WorkerKind::Codex => native::bind(scope, spec)?,
         });
     }
     Ok(WaitIdentity {
@@ -175,21 +165,31 @@ fn common_parent(
     specs: &[WorkerSpec],
     requested: Option<&str>,
     starts: &StartedAgentTypeIndex,
-    authorizations: &[CodexAuthorization],
 ) -> Result<String> {
+    let mut claude = specs
+        .iter()
+        .filter(|spec| spec.kind == WorkerKind::Claude)
+        .peekable();
+    if claude.peek().is_none() {
+        ensure!(
+            requested.is_none(),
+            "--session names a Claude parent, but every worker is a native Codex worker"
+        );
+        return Ok(scope.loom_session_id.clone());
+    }
     if let Some(parent) = requested {
         validate_parent_uuid(parent)?;
         ensure!(
-            specs
-                .iter()
-                .all(|spec| can_bind(scope, spec, parent, starts, authorizations)),
+            claude.all(|spec| starts
+                .resolve_exact(&scope.stage_id, parent, &scope.loom_session_id, &spec.id)
+                .is_some()),
             "requested Claude parent does not own every worker"
         );
         return Ok(parent.to_owned());
     }
     let mut candidates: Option<BTreeSet<String>> = None;
-    for spec in specs {
-        let next = candidate_parents(scope, spec, starts, authorizations)?;
+    for spec in claude {
+        let next = super::parent_scan::claude_parent_candidates(scope, &spec.id, starts)?;
         candidates = Some(match candidates {
             None => next,
             Some(known) => known.intersection(&next).cloned().collect(),
@@ -201,57 +201,6 @@ fn common_parent(
         "worker set does not resolve to one Claude parent UUID"
     );
     candidates.into_iter().next().context("missing parent")
-}
-
-fn candidate_parents(
-    scope: &IdentityScope,
-    spec: &WorkerSpec,
-    starts: &StartedAgentTypeIndex,
-    authorizations: &[CodexAuthorization],
-) -> Result<BTreeSet<String>> {
-    match spec.kind {
-        WorkerKind::Claude => super::parent_scan::claude_parent_candidates(scope, &spec.id, starts),
-        WorkerKind::Codex => Ok(authorizations
-            .iter()
-            .filter(|row| authorization_matches(scope, row, &spec.id, None))
-            .map(|row| row.parent_session_id.clone())
-            .filter(|parent| validate_parent_uuid(parent).is_ok())
-            .collect()),
-    }
-}
-
-fn can_bind(
-    scope: &IdentityScope,
-    spec: &WorkerSpec,
-    parent: &str,
-    starts: &StartedAgentTypeIndex,
-    authorizations: &[CodexAuthorization],
-) -> bool {
-    match spec.kind {
-        WorkerKind::Claude => starts
-            .resolve_exact(&scope.stage_id, parent, &scope.loom_session_id, &spec.id)
-            .is_some(),
-        WorkerKind::Codex => {
-            authorizations
-                .iter()
-                .filter(|row| authorization_matches(scope, row, &spec.id, Some(parent)))
-                .count()
-                == 1
-        }
-    }
-}
-
-fn bind_worker(
-    scope: &IdentityScope,
-    spec: WorkerSpec,
-    parent: &str,
-    starts: &StartedAgentTypeIndex,
-    authorizations: &[CodexAuthorization],
-) -> Result<BoundWorker> {
-    match spec.kind {
-        WorkerKind::Claude => bind_claude(scope, spec, parent, starts),
-        WorkerKind::Codex => bind_codex(scope, spec, parent, authorizations),
-    }
 }
 
 fn bind_claude(
@@ -281,7 +230,6 @@ fn bind_claude(
         worker: spec.clone(),
         lifecycle_identity: Some(identity),
         native_invocation: None,
-        authority: None,
         evidence: vec![
             EvidenceReference {
                 source: "claude_start".into(),
@@ -299,74 +247,6 @@ fn bind_claude(
             },
         ],
     })
-}
-
-fn bind_codex(
-    scope: &IdentityScope,
-    spec: WorkerSpec,
-    parent: &str,
-    authorizations: &[CodexAuthorization],
-) -> Result<BoundWorker> {
-    let matches: Vec<_> = authorizations
-        .iter()
-        .filter(|row| authorization_matches(scope, row, &spec.id, Some(parent)))
-        .cloned()
-        .collect();
-    ensure!(
-        matches.len() == 1,
-        "missing or ambiguous Codex authorization"
-    );
-    let authorization = matches
-        .into_iter()
-        .next()
-        .context("missing authorization")?;
-    ensure!(
-        authorization.workspace_root == scope.canonical_worktree,
-        "Codex authorization names another worktree"
-    );
-    let execution = super::codex_binding::resolve_wait_codex_execution(
-        &scope.work_dir,
-        &scope.stage_id,
-        &authorization,
-    )?;
-    Ok(BoundWorker {
-        worker: spec,
-        lifecycle_identity: Some(execution.identity),
-        native_invocation: None,
-        authority: Some(CodexAuthority::from(authorization.clone())),
-        evidence: vec![
-            EvidenceReference {
-                source: "codex_authorization".into(),
-                path: codex_path(scope),
-                identity: authorization.invocation_id,
-            },
-            EvidenceReference {
-                source: execution.source,
-                path: execution.path,
-                identity: execution.label,
-            },
-        ],
-    })
-}
-
-fn authorization_matches(
-    scope: &IdentityScope,
-    row: &CodexAuthorization,
-    unit: &str,
-    parent: Option<&str>,
-) -> bool {
-    row.stage_id == scope.stage_id
-        && row.loom_session_id == scope.loom_session_id
-        && row.unit_id == unit
-        && parent.is_none_or(|value| row.parent_session_id == value)
-}
-
-fn codex_path(scope: &IdentityScope) -> PathBuf {
-    scope
-        .work_dir
-        .join("subagents")
-        .join(&scope.stage_id)
-        .join("codex.jsonl")
 }
 
 pub(super) fn validate_parent_uuid(parent: &str) -> Result<()> {

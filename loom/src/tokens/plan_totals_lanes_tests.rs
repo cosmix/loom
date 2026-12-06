@@ -16,7 +16,7 @@ fn rollout(ts: i64) -> String {
     format!("{context}\n{}\n", codex_count(ts, [50, 20, 7]))
 }
 
-/// A stage `alpha` with one Claude transcript and one forwarded Codex thread.
+/// A stage `alpha` with one Claude transcript and one native Codex thread.
 fn both_lanes(now: i64) -> Fixture {
     let fx = Fixture::new();
     let claude = claude_line("m1", now - 90, "claude-opus-5-5", &usage(10, 100, 0, 5));

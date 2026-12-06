@@ -59,7 +59,6 @@ fn zero_subagent_ceiling_disables_the_peak_marker_like_the_hook() {
         None,
         0,
         None,
-        None,
     )
     .unwrap();
 

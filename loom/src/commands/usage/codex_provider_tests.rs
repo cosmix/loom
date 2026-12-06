@@ -77,7 +77,6 @@ fn foreign_exact_copy_cannot_suppress_selected_response() -> Result<()> {
     let scope = CodexScope::Threads {
         threads: ["selected".to_owned()].into_iter().collect(),
         in_window: Default::default(),
-        unthreaded: 0,
         ambiguous: 0,
     };
     let mut normalized = normalize_unclassified(&[foreign, selected], &range(), &scope);
@@ -102,7 +101,6 @@ fn malformed_foreign_file_does_not_damage_selected_diagnostics() -> Result<()> {
     let scope = CodexScope::Threads {
         threads: ["selected".to_owned()].into_iter().collect(),
         in_window: Default::default(),
-        unthreaded: 0,
         ambiguous: 0,
     };
     let normalized = normalize_unclassified(&[foreign, selected], &range(), &scope);

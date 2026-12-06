@@ -17,11 +17,8 @@ use crate::models::dispute::{
     feedback_file, verdict_file, ContractRuling, ContractRulingKind, DisputeKind, DisputeRequest,
     DisputeVerdict, DisputeVerdictRecord, PlanPatch,
 };
-use crate::subagent_lifecycle::model::{
-    CodexEvidence, CodexEvidenceKind, CodexEvidenceOutcome, CodexExecution, LifecycleProducer,
-    LifecycleRecord, LifecycleState, WorkerIdentity, LIFECYCLE_VERSION,
-};
-use crate::subagent_lifecycle::store::{append_locked, codex_event_id};
+use crate::provider_data::ledger::StartedAgentTypeIndex;
+use crate::subagent_lifecycle::{validate_subagent_stop, ActiveStageSession, ClaudeEnvironment};
 use crate::verify::contracts::store::{FreezeRecord, FrozenFile, FREEZE_RECORD_VERSION};
 
 const SID: &str = "session-wait-test";
@@ -176,68 +173,20 @@ fn refuses_without_session_environment() {
     );
 }
 
-fn append_active_codex_child(work: &Path, repo: &Path) {
-    for kind in [
-        CodexEvidenceKind::Authorization,
-        CodexEvidenceKind::Observation,
-    ] {
-        let evidence = codex_evidence(kind);
-        let mut record = codex_record(repo, &evidence);
-        record.event_id = codex_event_id(&record, &evidence).unwrap();
-        append_locked(work, &record).unwrap();
-    }
-}
-
-fn codex_evidence(evidence_kind: CodexEvidenceKind) -> CodexEvidence {
-    CodexEvidence {
-        evidence_kind,
-        requested_model: "gpt-6.2-sol".into(),
-        requested_effort: "high".into(),
-        invocation_id: "invocation-child".into(),
-        job_id: Some("job-child".into()),
-        thread_id: None,
-        turn_id: None,
-        tool_use_id: None,
-        terminal_at: None,
-        outcome: CodexEvidenceOutcome::Running,
-        detail: None,
-    }
-}
-
-fn codex_record(repo: &Path, evidence: &CodexEvidence) -> LifecycleRecord {
-    LifecycleRecord {
-        version: LIFECYCLE_VERSION,
-        event_id: String::new(),
-        producer: LifecycleProducer::CodexCompanion,
-        identity: WorkerIdentity::Codex {
-            stage_id: "s1".into(),
-            loom_session_id: SID.into(),
-            parent_session_id: "parent-session".into(),
-            forwarder_agent_id: "forwarder-child".into(),
-            unit_id: "unit-child".into(),
-            invocation_id: "invocation-child".into(),
-            workspace_root: std::fs::canonicalize(repo).unwrap(),
-            execution: CodexExecution::Companion {
-                job_id: "job-child".into(),
-            },
-        },
-        observed_at: "2026-09-14T10:00:00Z".parse().unwrap(),
-        state: LifecycleState::Running,
-        evidence: serde_json::to_value(evidence).unwrap(),
-    }
-}
-
 #[test]
 fn refuses_when_a_codex_worker_is_out() {
     let fixture = Fixture::new(StageStatus::NeedsAdjudication, &[1]);
-    append_active_codex_child(&fixture.work, fixture._tmp.path());
+    crate::host_verify::submit::native_hold_tests::seed(&fixture.work, "s1");
 
     let outcome = fixture.wait(&mut || panic!("a refused wait must not wait"));
 
     let WaitOutcome::Refused(text) = outcome else {
         panic!("expected a refused wait, got {outcome:?}");
     };
-    assert!(text.contains("still out"), "{text}");
+    assert!(
+        text.starts_with("refused: a worker of this session is still out;"),
+        "{text}"
+    );
     assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
 }
 
@@ -249,6 +198,8 @@ fn a_subagent_blocks_the_wait_until_its_stop_is_recorded() {
     let start = json!({
         "stage_id": "s1",
         "loom_session_id": SID,
+        "parent_session_id": "parent-session",
+        "ts": "2026-09-14T09:59:00Z",
         "agent_id": "agent-7",
         "agent_type": "loom-code-reviewer",
     });
@@ -257,18 +208,28 @@ fn a_subagent_blocks_the_wait_until_its_stop_is_recorded() {
     let reviewer = ("loom-code-reviewer".to_string(), "agent-7".to_string());
     assert_eq!(out, [reviewer]);
 
-    let evidence = codex_evidence(CodexEvidenceKind::Observation);
-    let mut stop = codex_record(fixture._tmp.path(), &evidence);
-    stop.producer = LifecycleProducer::ClaudeSubagentStop;
-    stop.identity = WorkerIdentity::ClaudeSubagent {
-        stage_id: "s1".into(),
-        loom_session_id: SID.into(),
-        parent_session_id: "parent-session".into(),
-        agent_id: "agent-7".into(),
-        agent_type: "loom-code-reviewer".into(),
-        transcript_path: fixture.work.join("agent-7.jsonl"),
+    let work = fixture.work.canonicalize().unwrap();
+    let parent = work.join("parent-session.jsonl");
+    let worker = work.join("parent-session/subagents/agent-agent-7.jsonl");
+    std::fs::create_dir_all(worker.parent().unwrap()).unwrap();
+    std::fs::write(&parent, "{}\n").unwrap();
+    std::fs::write(&worker, "{\"message\":\"done\"}\n").unwrap();
+    let payload = json!({
+        "session_id": "parent-session", "agent_id": "agent-7", "agent_type": "loom-code-reviewer",
+        "transcript_path": parent, "agent_transcript_path": worker,
+    });
+    let env = ClaudeEnvironment {
+        work_dir: &work,
+        stage_id: "s1",
+        loom_session_id: SID,
+        observed_at: "2026-09-14T10:00:00Z".parse().unwrap(),
     };
-    stop.state = LifecycleState::Completed;
+    let active = ActiveStageSession {
+        stage_id: "s1",
+        loom_session_id: SID,
+    };
+    let starts = StartedAgentTypeIndex::load(Some(&work));
+    let stop = validate_subagent_stop(&payload, &env, &starts, &active).unwrap();
     let row = serde_json::to_string(&stop).unwrap();
     std::fs::write(ledger.join("lifecycle.jsonl"), format!("{row}\n")).unwrap();
 

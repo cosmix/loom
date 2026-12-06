@@ -37,7 +37,7 @@ fn normalized(
         claude_sessions: SessionInventory::default(),
         codex_files: &[],
         codex_missing_roots: 0,
-        codex_unreadable_directories: 0,
+        codex_unreadable_files: 0,
         codex_scope: &UNSCOPED,
         receipts_root,
         selected_stages: None,

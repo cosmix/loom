@@ -232,15 +232,20 @@ pub fn stage_disposition(work_dir: &Path, stage_id: &str) -> NativeDisposition {
 /// The readable invocations of one stage with their events, loaded once so several
 /// projections ([`threads_in`], [`jobs_in`]) share one directory walk.
 #[derive(Default)]
-pub struct StageRecords(Vec<LoadedUnit>);
+pub struct StageRecords {
+    units: Vec<LoadedUnit>,
+    pub(crate) unreadable_files: usize,
+}
 
 pub fn load_stage(work_dir: &Path, stage_id: &str) -> StageRecords {
-    StageRecords(
-        load_all(work_dir, stage_id)
-            .into_iter()
-            .filter_map(Result::ok)
-            .collect(),
-    )
+    let mut records = StageRecords::default();
+    for unit in load_all(work_dir, stage_id) {
+        match unit {
+            Ok(unit) => records.units.push(unit),
+            Err(_) => records.unreadable_files += 1,
+        }
+    }
+    records
 }
 
 pub fn stage_threads(work_dir: &Path, stage_id: &str) -> Vec<NativeThread> {
@@ -250,7 +255,7 @@ pub fn stage_threads(work_dir: &Path, stage_id: &str) -> Vec<NativeThread> {
 /// The Codex threads `records` started, in the records' order.
 pub fn threads_in(records: &StageRecords) -> Vec<NativeThread> {
     records
-        .0
+        .units
         .iter()
         .filter_map(|(unit, events)| {
             let thread_id = unit.thread_id.clone()?;
@@ -271,22 +276,36 @@ pub fn threads_in(records: &StageRecords) -> Vec<NativeThread> {
 }
 
 pub fn stages(work_dir: &Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(work_dir.join("native-workers")) else {
-        return Vec::new();
+    stages_with_errors(work_dir).0
+}
+
+/// List readable stage directories and count entries that could not be inspected.
+pub(crate) fn stages_with_errors(work_dir: &Path) -> (Vec<String>, usize) {
+    let entries = match fs::read_dir(work_dir.join("native-workers")) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (Vec::new(), 0),
+        Err(_) => return (Vec::new(), 1),
     };
-    let mut stages: Vec<_> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            if validate_stage_id(&name).is_ok() && entry.file_type().ok()?.is_dir() {
-                Some(name)
-            } else {
-                None
+    let mut stages = Vec::new();
+    let mut unreadable = 0;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            unreadable += 1;
+            continue;
+        };
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if validate_stage_id(&name).is_ok() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => stages.push(name),
+                Ok(_) => {}
+                Err(_) => unreadable += 1,
             }
-        })
-        .collect();
+        }
+    }
     stages.sort();
-    stages
+    (stages, unreadable)
 }
 
 #[path = "index_jobs.rs"]

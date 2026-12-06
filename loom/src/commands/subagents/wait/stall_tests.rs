@@ -162,7 +162,6 @@ fn detect_names_the_claude_worker_in_its_detail() {
             transcript_path: transcript,
         }),
         native_invocation: None,
-        authority: None,
         evidence: Vec::new(),
     };
 
@@ -173,10 +172,9 @@ fn detect_names_the_claude_worker_in_its_detail() {
     assert!(detail.starts_with("claude worker worker-a: "), "{detail}");
 }
 
-/// A teammate has no transcript of its own, and a direct Codex invocation is
-/// killed by its own supervisor, so neither is measured here.
+/// Teammates have no worker transcript to measure.
 #[test]
-fn identities_without_progress_evidence_are_left_active() {
+fn teammates_are_left_active() {
     let temp = TempDir::new().unwrap();
     let worker = BoundWorker {
         worker: WorkerSpec {
@@ -191,7 +189,6 @@ fn identities_without_progress_evidence_are_left_active() {
             teammate_name: "mate-a".into(),
         }),
         native_invocation: None,
-        authority: None,
         evidence: Vec::new(),
     };
 

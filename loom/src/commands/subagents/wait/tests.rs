@@ -14,7 +14,7 @@ use super::model::{
     EXIT_WORKER_TERMINAL,
 };
 use crate::process::IdentityStatus;
-use crate::subagent_lifecycle::{CodexExecution, WorkerIdentity, WorkerOutcome};
+use crate::subagent_lifecycle::{WorkerIdentity, WorkerOutcome};
 
 #[derive(Clone)]
 pub(super) struct FakeClock(Arc<Mutex<ClockState>>);
@@ -158,14 +158,20 @@ impl FakeEvidence {
 }
 
 impl EvidenceSource for FakeEvidence {
-    fn outcome(&self, worker: &BoundWorker) -> WorkerOutcome {
+    fn poll(&self, workers: &[BoundWorker]) -> Vec<(WorkerOutcome, bool)> {
         let mut scripts = self.scripts.lock().unwrap();
-        let script = scripts.get_mut(&worker.worker.id).unwrap();
-        if script.len() > 1 {
-            script.pop_front().unwrap()
-        } else {
-            script.front().unwrap().clone()
-        }
+        workers
+            .iter()
+            .map(|worker| {
+                let script = scripts.get_mut(&worker.worker.id).unwrap();
+                let outcome = if script.len() > 1 {
+                    script.pop_front().unwrap()
+                } else {
+                    script.front().unwrap().clone()
+                };
+                (outcome, false)
+            })
+            .collect()
     }
 }
 
@@ -204,7 +210,7 @@ pub(super) fn identity() -> WaitIdentity {
     }
 }
 
-fn claude_worker(id: &str) -> BoundWorker {
+pub(super) fn claude_worker(id: &str) -> BoundWorker {
     BoundWorker {
         worker: WorkerSpec {
             kind: WorkerKind::Claude,
@@ -219,7 +225,6 @@ fn claude_worker(id: &str) -> BoundWorker {
             transcript_path: "/tmp/transcript.jsonl".into(),
         }),
         native_invocation: None,
-        authority: None,
         evidence: Vec::new(),
     }
 }
@@ -230,21 +235,8 @@ fn codex_worker(id: &str) -> BoundWorker {
             kind: WorkerKind::Codex,
             id: id.into(),
         },
-        lifecycle_identity: Some(WorkerIdentity::Codex {
-            stage_id: "stage-a".into(),
-            loom_session_id: "loom-a".into(),
-            parent_session_id: "parent-a".into(),
-            forwarder_agent_id: "forwarder-a".into(),
-            unit_id: id.into(),
-            invocation_id: "invocation-a".into(),
-            workspace_root: "/repo/worktree".into(),
-            execution: CodexExecution::Direct {
-                thread_id: "thread-a".into(),
-                tool_use_id: "tool-a".into(),
-            },
-        }),
-        native_invocation: None,
-        authority: None,
+        lifecycle_identity: None,
+        native_invocation: Some("stage-a/invocation-a".into()),
         evidence: Vec::new(),
     }
 }

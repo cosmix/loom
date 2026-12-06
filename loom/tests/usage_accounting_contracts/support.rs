@@ -1,11 +1,8 @@
 //! Fixture builders for the usage-accounting contracts: Claude transcripts,
-//! Codex rollouts, forward receipts and session records, all synthetic.
+//! Codex rollouts, native worker records and session records, all synthetic.
 
-use chrono::{DateTime, Utc};
-use loom::models::forward_receipt::{
-    receipts_path, ForwardBackend, ForwardIdentity, ForwardObservation, ForwardState,
-    FORWARD_RECEIPT_SCHEMA,
-};
+#[path = "../test_support/native_thread.rs"]
+mod native_thread;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -198,57 +195,8 @@ pub fn three_rollout_store(codex: &Path) {
     write_rollout(codex, "thread-x", "2026-10-14T10:01:00Z", 17);
 }
 
-fn observation(
-    identity: &ForwardIdentity,
-    thread: &str,
-    state: ForwardState,
-    exit_code: Option<i32>,
-    observed_at: &str,
-) -> ForwardObservation {
-    ForwardObservation {
-        schema: FORWARD_RECEIPT_SCHEMA,
-        receipt_id: identity.receipt_id(),
-        parent_session_id: identity.parent_session_id.clone(),
-        agent_id: identity.agent_id.clone(),
-        tool_use_id: identity.tool_use_id.clone(),
-        stage_id: identity.stage_id.clone(),
-        loom_session_id: identity.loom_session_id.clone(),
-        backend: ForwardBackend::Direct,
-        backend_id: thread.to_string(),
-        state,
-        observed_at: observed_at.parse::<DateTime<Utc>>().unwrap(),
-        exit_code,
-        codex_thread_id: Some(thread.to_string()),
-        locator: None,
-        model: Some("gpt-6.1-terra".to_string()),
-        effort: Some("xhigh".to_string()),
-    }
-}
-
-/// Appends a Running then Succeeded receipt naming each thread to
-/// `<P>/.loom/work/subagents/stage-a/forward-receipts.jsonl`; returns its path.
-pub fn write_receipts(project: &Path, threads: &[&str]) -> PathBuf {
-    let path = receipts_path(&project.join(".loom/work"), "stage-a").unwrap();
-    let mut lines = Vec::new();
-    for (index, thread) in threads.iter().enumerate() {
-        let identity = ForwardIdentity::new(
-            "parent-1",
-            format!("fwd-{index}"),
-            format!("toolu_{index}"),
-            "stage-a",
-            "session-a",
-        )
-        .unwrap();
-        for (state, exit, at) in [
-            (ForwardState::Running, None, "2026-10-14T10:02:00.000Z"),
-            (ForwardState::Succeeded, Some(0), "2026-10-14T10:05:00.000Z"),
-        ] {
-            let line = observation(&identity, thread, state, exit, at);
-            lines.push(line.encode_line().unwrap().trim_end().to_string());
-        }
-    }
-    write_lines(&path, &lines);
-    path
+pub fn write_native_thread(project: &Path, stage: &str, thread: &str) -> PathBuf {
+    native_thread::seed(&project.join(".loom/work"), stage, "session-a", thread)
 }
 
 /// The provider entry of `.provider_ledger.providers[]` named `provider`.

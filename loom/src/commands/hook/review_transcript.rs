@@ -14,10 +14,10 @@ use std::path::{Component, Path};
 use anyhow::{ensure, Context, Result};
 use serde_json::Value;
 
+use crate::agent_state::TranscriptIdentity;
 use crate::commands::hook::review_harvest::HarvestInput;
 use crate::commands::subagents::{is_assistant, text_blocks};
 use crate::fs::safe_read::open_regular_no_follow;
-use crate::models::forward_receipt::transcript::TranscriptIdentity;
 use crate::subagent_lifecycle::reject_symlink_components;
 use crate::verify::review::report::{parse_review, ParsedReview};
 

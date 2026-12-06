@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::provider_types::{CoverageCounts, Provider, ProviderDiagnostics};
+use super::provider_types::{CoverageCounts, ProviderDiagnostics};
 use super::time_range::TimeRange;
 use crate::context::untrusted::inline_safe;
 
@@ -39,15 +39,9 @@ pub(crate) struct SessionInventory {
 /// `missing_timestamp_rows` stay diagnostics: the first is a coverage count,
 /// the second counts every row type without a timestamp, so it would make
 /// every Claude report partial.
-pub(crate) fn assess(
-    provider: Provider,
-    coverage: &CoverageCounts,
-    diagnostics: &ProviderDiagnostics,
-) -> Completeness {
-    let checks = reason_counts(coverage, diagnostics)
+pub(crate) fn assess(coverage: &CoverageCounts, diagnostics: &ProviderDiagnostics) -> Completeness {
+    let reasons: Vec<&'static str> = reason_counts(coverage, diagnostics)
         .into_iter()
-        .chain(receipt_reason_counts(provider, diagnostics));
-    let reasons: Vec<&'static str> = checks
         .filter(|(_, count)| *count > 0)
         .map(|(reason, _)| reason)
         .collect();
@@ -62,7 +56,7 @@ pub(crate) fn assess(
 fn reason_counts(
     coverage: &CoverageCounts,
     diagnostics: &ProviderDiagnostics,
-) -> [(&'static str, usize); 12] {
+) -> [(&'static str, usize); 13] {
     [
         ("missing-roots", diagnostics.missing_roots),
         ("unreadable-files", diagnostics.unreadable_files),
@@ -94,35 +88,11 @@ fn reason_counts(
             diagnostics.unscoped_execution_receipts,
         ),
         ("selection-unavailable", diagnostics.selection_unavailable),
-    ]
-}
-
-fn receipt_reason_counts(
-    provider: Provider,
-    diagnostics: &ProviderDiagnostics,
-) -> [(&'static str, usize); 3] {
-    let damaged_receipts = damaged_receipts(provider, diagnostics);
-    [
-        ("malformed-forward-receipts", damaged_receipts),
         (
             "forward-thread-missing",
             diagnostics.missing_forward_threads,
         ),
-        (
-            "forward-receipt-unthreaded",
-            diagnostics.unthreaded_forward_receipts,
-        ),
     ]
-}
-
-/// A damaged receipt line can hide a project thread, whose rows then read
-/// foreign. Claude totals do not depend on receipts.
-fn damaged_receipts(provider: Provider, diagnostics: &ProviderDiagnostics) -> usize {
-    if provider == Provider::Codex {
-        diagnostics.malformed_forward_receipts + diagnostics.truncated_forward_receipt_files
-    } else {
-        0
-    }
 }
 
 /// Counts session records of the selected work whose transcript lies in the

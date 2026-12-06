@@ -1,4 +1,3 @@
-mod codex_binding;
 mod engine;
 mod evidence;
 mod identity;
@@ -9,8 +8,6 @@ mod output;
 mod parent_scan;
 mod stall;
 
-#[cfg(test)]
-mod direct_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
@@ -205,14 +202,6 @@ impl<'a> ProgressReporter<'a> {
 }
 
 impl EvidenceSource for ProgressReporter<'_> {
-    fn outcome(&self, worker: &BoundWorker) -> WorkerOutcome {
-        self.inner.outcome(worker)
-    }
-
-    fn unknown_settled(&self, worker: &BoundWorker) -> bool {
-        self.inner.unknown_settled(worker)
-    }
-
     fn poll(&self, workers: &[BoundWorker]) -> Vec<(WorkerOutcome, bool)> {
         self.inner.poll(workers)
     }
@@ -236,7 +225,7 @@ impl EvidenceSource for ProgressReporter<'_> {
 /// provider last made progress, or, while it is queued, which predecessors it
 /// waits behind. Writes on the first call, then at most once
 /// per [`PROGRESS_EVENT_INTERVAL_SECS`]; a call inside the interval reads and
-/// writes nothing. Claude workers and legacy Codex jobs get no line.
+/// writes nothing. Claude workers get no line.
 fn emit_active_native_progress(
     evidence: &LifecycleEvidence,
     workers: &[BoundWorker],

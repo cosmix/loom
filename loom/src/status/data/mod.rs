@@ -66,9 +66,7 @@ pub enum ActivityStatus {
     /// no verified foreground progress holds it `Busy`. A tool call can still
     /// be open: the hold is bounded, and only stage sessions earn it.
     Stale,
-    /// A foreground command or Codex forward is verifiably progressing, within
-    /// the bounded hold `foreground_command_active` and
-    /// `foreground_forward_holds` decide, so a silent heartbeat is expected.
+    /// A foreground command is making progress or a native worker holds the stage.
     /// The silence is still reported so a stuck command stays visible.
     Busy,
     /// Heartbeat silent past the default staleness threshold but within the
@@ -219,9 +217,7 @@ pub struct StageSummary {
     /// Why an `Executing` stage does not describe a working agent, if it
     /// does not. `None` for every other stage.
     pub incoherence: Option<String>,
-    /// Distinct execution-model display names observed for this stage's subagents,
-    /// in first-seen order (spawn ledger, then codex ledger). Empty until a
-    /// subagent spawns.
+    /// Distinct model display names from the spawn ledger followed by native worker threads.
     #[serde(default)]
     pub execution_models: Vec<String>,
     /// The reasoning effort the stage's session launches with

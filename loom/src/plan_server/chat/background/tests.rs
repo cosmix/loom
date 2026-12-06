@@ -44,7 +44,6 @@ fn flow(id: &str, total: u64, active: bool) -> AgentFlow {
         id: id.to_owned(),
         kind: AgentKind::Subagent,
         agent_type: None,
-        forwarder: None,
         model: Some("claude-haiku-5".to_owned()),
         active,
         total: usage(total),

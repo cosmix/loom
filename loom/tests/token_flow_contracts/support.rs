@@ -3,10 +3,8 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use loom::fs::session_files::save_session;
 use loom::fs::work_dir::WorkDir;
-use loom::models::forward_receipt::{
-    receipts_path, ForwardBackend, ForwardIdentity, ForwardObservation, ForwardState,
-    FORWARD_RECEIPT_SCHEMA,
-};
+#[path = "../test_support/native_thread.rs"]
+mod native_thread;
 use loom::models::session::Session;
 use loom::status::data::collect_status_data;
 use loom::tokens::{scan_pass, AgentFlow, AgentKind, StageFlow, TokenFlow, TokenUsage};
@@ -149,32 +147,8 @@ impl Fx {
         append(&dir.join("starts.jsonl"), &format!("{row}\n"));
     }
 
-    /// A terminal forward receipt for `thread_id` in the stage's receipts file.
-    pub fn add_forward_receipt(&self, stage: &str, parent: &str, loom: &str, thread_id: &str) {
-        let identity = ForwardIdentity::new(parent, "a0c0dec0ffee", "toolu_01", stage, loom)
-            .expect("forward identity");
-        let observation = ForwardObservation {
-            schema: FORWARD_RECEIPT_SCHEMA,
-            receipt_id: identity.receipt_id(),
-            parent_session_id: identity.parent_session_id.clone(),
-            agent_id: identity.agent_id.clone(),
-            tool_use_id: identity.tool_use_id.clone(),
-            stage_id: identity.stage_id.clone(),
-            loom_session_id: identity.loom_session_id.clone(),
-            backend: ForwardBackend::Direct,
-            backend_id: "job-1".to_string(),
-            state: ForwardState::Succeeded,
-            observed_at: Utc::now(),
-            exit_code: Some(0),
-            codex_thread_id: Some(thread_id.to_string()),
-            locator: None,
-            model: Some("gpt-6.2-sol".to_string()),
-            effort: None,
-        };
-        let path = receipts_path(&self.work_root, stage).expect("receipts path");
-        fs::create_dir_all(path.parent().expect("parent")).expect("receipts dir");
-        let line = observation.encode_line().expect("encode receipt");
-        append(&path, &format!("{line}\n"));
+    pub fn add_native_thread(&self, stage: &str, session: &str, thread: &str) {
+        native_thread::seed(&self.work_root, stage, session, thread);
     }
 
     /// The section 5 rollout for `thread_id`, its token_count lines at `ts`.

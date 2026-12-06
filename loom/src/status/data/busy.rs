@@ -1,7 +1,7 @@
 //! Whether a stage's agent is inside a tool call that has not returned.
 //!
-//! The heartbeat is refreshed after a tool call returns, so one long call (a
-//! subagent's `cargo test`, a forwarded job) leaves it silent while the stage
+//! The heartbeat is refreshed after a tool call returns, so a long-running
+//! command such as a subagent build leaves it silent while the stage
 //! is healthy. The transcripts say what the heartbeat cannot: the main agent's
 //! own, or any subagent's, ends in an assistant `tool_use` with no result yet.
 

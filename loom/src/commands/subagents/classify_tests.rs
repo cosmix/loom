@@ -268,7 +268,6 @@ fn missing_lifecycle_record_falls_back_to_transcript_rule() {
         Some(work_dir.path()),
         resolve_subagent_ceiling(Some(work_dir.path())),
         Some(&lifecycle),
-        None,
     )
     .unwrap();
     assert_eq!(summary.state, SubagentState::Generating);
@@ -295,7 +294,6 @@ fn missing_work_dir_degrades_silently() {
         Some(work_dir),
         resolve_subagent_ceiling(Some(work_dir)),
         Some(&lifecycle),
-        None,
     )
     .unwrap();
     assert_eq!(summary.state, SubagentState::Done);

@@ -9,7 +9,6 @@ pub(crate) enum Subagents {
     List,
     Harvest,
     Watch,
-    Wait,
 }
 
 pub(crate) fn subagents_poll(parsed: &Parsed, raw: &str) -> Option<(Subagents, String)> {
@@ -24,7 +23,6 @@ pub(crate) fn subagents_poll(parsed: &Parsed, raw: &str) -> Option<(Subagents, S
     let (op, args) = operation(command)?;
     let workers = flags(op, args)?;
     let key = match op {
-        Subagents::Wait => return None,
         Subagents::Watch => watch_key(workers)?,
         Subagents::List | Subagents::Harvest => ["loom".to_owned()]
             .into_iter()
@@ -46,7 +44,6 @@ fn operation(command: &Command) -> Option<(Subagents, &[Word])> {
         "list" => Subagents::List,
         "harvest" => Subagents::Harvest,
         "watch" => Subagents::Watch,
-        "wait" => Subagents::Wait,
         _ => return None,
     };
     Some((op, args))
@@ -57,7 +54,6 @@ fn flags(op: Subagents, args: &[Word]) -> Option<BTreeSet<&str>> {
         Subagents::List => &["--session", "--dir", "--debounce"],
         Subagents::Harvest => &["--id", "--session", "--dir", "--debounce"],
         Subagents::Watch => &["--timeout", "--session", "--dir", "--worker"],
-        Subagents::Wait => return None,
     };
     let mut workers = BTreeSet::new();
     let mut args = args.iter().map(|arg| arg.value.as_str());

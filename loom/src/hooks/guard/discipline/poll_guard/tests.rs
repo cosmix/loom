@@ -180,10 +180,9 @@ fn unmatched_forms_never_create_a_poll_ledger() {
     let fixture = Fixture::new();
     fixture.deny();
     for command in [
-        "loom subagents wait --receipt x --timeout 1",
         "loom subagents watch --timeout 3600",
         "loom subagents list > list.txt",
-        "codex-forward.sh task 'loom subagents list' --write",
+        "report task 'loom subagents list' --write",
         "echo \"loom subagents list\"",
         "cat <<'EOF'\nloom subagents list\nEOF",
         "loomx subagents list",
@@ -215,73 +214,10 @@ fn unmatched_forms_never_create_a_poll_ledger() {
     );
 }
 
-fn receipt(id: &str, session: &str, state: &str) -> String {
-    json!({"receipt_id": id, "loom_session_id": session, "state": state}).to_string()
-}
-
-/// Ledger bodies by agent, each with the receipt the advice should name.
-fn receipt_cases() -> Vec<(&'static str, String, Option<String>)> {
-    let a = "a".repeat(64);
-    let b = "b".repeat(64);
-    let running = receipt(&a, "session", "running");
-    let queued = receipt(&b, "session", "queued");
-    vec![
-        ("one", running.clone(), Some(a.clone())),
-        ("two", format!("{running}\n{queued}"), None),
-        (
-            "foreign",
-            format!("{}\n{queued}", receipt(&a, "other", "running")),
-            Some(b.clone()),
-        ),
-        (
-            "finished",
-            format!("{running}\n{}", receipt(&a, "session", "succeeded")),
-            None,
-        ),
-        (
-            "timed-out",
-            format!("{running}\n{}", receipt(&a, "session", "timed_out")),
-            None,
-        ),
-        (
-            "beside-live",
-            format!(
-                "{running}\n{queued}\n{}",
-                receipt(&a, "session", "timed_out")
-            ),
-            Some(b.clone()),
-        ),
-        ("malformed", format!("{{not-json}}\n{running}"), None),
-        ("bad-id", receipt("abc", "session", "running"), None),
-        (
-            "bounded",
-            format!("{}\n{queued}", "x".repeat(262_144)),
-            Some(b.clone()),
-        ),
-    ]
-}
-
 #[test]
-fn list_receipt_advice_tracks_active_receipts_in_this_session() {
-    let fixture = Fixture::new();
-    let path = fixture
-        .0
-        .path()
-        .join("subagents/stage/forward-receipts.jsonl");
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    for (agent, rows, expected) in receipt_cases() {
-        fs::write(&path, rows).unwrap();
-        let advice = fixture.third("loom subagents list", agent);
-        match expected {
-            Some(id) => assert!(advice.contains(&format!(
-                "loom subagents wait --receipt {id} --timeout 3600"
-            ))),
-            None => {
-                assert!(advice.contains("forward state is unresolved"));
-                assert!(!advice.contains("wait --receipt"));
-            }
-        }
-    }
+fn repeated_list_reports_unresolved_state() {
+    let advice = Fixture::new().third("loom subagents list", "worker");
+    assert!(advice.contains("worker state is unresolved"));
 }
 
 #[test]

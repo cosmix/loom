@@ -6,7 +6,6 @@ pub mod assets;
 pub mod claude;
 pub mod cli;
 pub mod codex;
-pub mod codex_lifecycle;
 pub mod commands;
 pub mod completions;
 pub mod context;

@@ -66,7 +66,7 @@ pub struct UsageArgs {
     #[arg(long)]
     pub receipts_root: Option<PathBuf>,
 
-    /// Single-project Loom state root containing forward receipt stage files
+    /// Single-project Loom state root containing native worker records
     #[arg(long, value_name = "DIR", conflicts_with = "all")]
     pub forward_receipts_root: Option<PathBuf>,
 

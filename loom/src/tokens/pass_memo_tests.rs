@@ -142,7 +142,6 @@ fn over_cap_checkpoint(now: i64) -> (Checkpoint, Vec<Source>) {
             kind: AgentKind::Subagent,
             path: format!("/t/{key}.jsonl"),
             agent_type: None,
-            forwarder: None,
             unit: None,
         })
         .into();

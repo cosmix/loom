@@ -1,5 +1,6 @@
 use super::support::{assert_exit, Fixture, AGENT_ID, LOOM_SESSION, PARENT_UUID};
 use super::support_more::{PARENT_B, WORKER_B};
+use loom::native_worker::model::Outcome;
 use serde_json::Value;
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -59,7 +60,7 @@ fn loom_session_id_is_rejected_as_claude_parent_session() {
 fn mixed_claude_and_codex_both_succeeded_exits_zero() {
     let fixture = Fixture::new("mixed-succeeded");
     fixture.write_claude_stop();
-    fixture.write_codex_job("completed");
+    fixture.seed_terminal(Outcome::Succeeded);
 
     let output = fixture.watch(&mixed_selectors(), 30);
 
@@ -71,7 +72,7 @@ fn mixed_claude_and_codex_both_succeeded_exits_zero() {
 fn mixed_claude_and_codex_with_one_running_times_out() {
     let fixture = Fixture::new("mixed-running");
     fixture.write_claude_stop();
-    fixture.write_codex_job("running");
+    fixture.seed_native_worker(&[]);
 
     let output = fixture.watch(&mixed_selectors(), 1);
 

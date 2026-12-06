@@ -15,10 +15,6 @@
 
 mod classify;
 mod fix_lane;
-mod forward_jobs;
-mod forward_jobs_transcript;
-#[path = "forward_jobs_wait.rs"]
-mod forward_jobs_wait;
 mod metrics;
 mod native_args;
 #[cfg(test)]
@@ -129,26 +125,6 @@ pub enum SubagentsCommand {
         dir: Option<PathBuf>,
     },
 
-    /// Wait for one exact forwarded job receipt without starting or changing it.
-    ///
-    /// Works outside a loom stage too: without `LOOM_STAGE_ID` it falls back to
-    /// scanning the work directory's receipt ledgers for the exact receipt ID.
-    Wait {
-        /// Deterministic forward receipt ID (64 lowercase hexadecimal characters)
-        #[arg(long)]
-        receipt: String,
-
-        /// Seconds to poll for a terminal state. A direct receipt that folded to
-        /// unknown returns before the deadline; at the deadline, wait returns
-        /// the current state (exit 2 unless terminal)
-        #[arg(long, default_value_t = 300)]
-        timeout: u64,
-
-        /// Emit only receipt ID, backend ID, and state as JSON
-        #[arg(long)]
-        json: bool,
-    },
-
     /// Run one native Codex worker; the daemon starts it, never a session
     #[command(hide = true)]
     Supervise {
@@ -214,11 +190,6 @@ pub fn execute(args: SubagentsArgs) -> Result<()> {
             json,
             legacy_dir: dir,
         }),
-        SubagentsCommand::Wait {
-            receipt,
-            timeout,
-            json,
-        } => forward_jobs_wait::wait(receipt, timeout, json),
         SubagentsCommand::Supervise { dir } => native_hidden::supervise(dir),
         SubagentsCommand::WorkerExec {
             proxy_socket,

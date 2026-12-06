@@ -4,11 +4,7 @@
 //! a Claude subagent that dies mid-turn -- its process vanishes with no
 //! `SubagentStop` record -- stays `Active` forever and the wait sits until its
 //! own deadline with nothing to say. This module supplies the missing evidence
-//! from transcript growth. A Codex companion job gets the equivalent treatment
-//! from `codex_lifecycle::companion_outcome_with_progress`, called directly by
-//! `evidence::LifecycleEvidence::codex_outcome` rather than through this module, so the job is
-//! located once per poll instead of twice; see that function's doc for its
-//! process-liveness and log-freshness evidence.
+//! from transcript growth.
 //!
 //! A native Codex worker is read from its own record by `native::outcome_for`,
 //! which also decides its stall; this module never sees one.
@@ -49,13 +45,7 @@ pub(super) fn detect(
             ..
         }) => claude_stall(transcript_path, agent_id, work_dir, budget)
             .map(|detail| WorkerOutcome::Stalled(format!("claude worker {agent_id}: {detail}"))),
-        // A companion job is classified by `evidence::LifecycleEvidence::codex_outcome`, which calls
-        // `codex_lifecycle::companion_outcome_with_progress` directly so the job
-        // is located once per poll instead of twice. A direct Codex invocation
-        // is killed by its own supervisor at 1500s, and a teammate has no
-        // transcript of its own to measure. A native Codex worker has no
-        // lifecycle identity: its stall comes from `native::outcome_for`.
-        Some(WorkerIdentity::Codex { .. } | WorkerIdentity::ClaudeTeammate { .. }) | None => None,
+        Some(WorkerIdentity::ClaudeTeammate { .. }) | None => None,
     }
 }
 
@@ -95,7 +85,6 @@ fn claude_stall(
         DEFAULT_DONE_DEBOUNCE_SECS,
         Some(work_dir),
         resolve_subagent_ceiling(Some(work_dir)),
-        None,
         None,
     )
     .ok()?;

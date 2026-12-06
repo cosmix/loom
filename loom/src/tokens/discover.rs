@@ -1,13 +1,12 @@
 //! The files each stage's agents write: the Claude transcript of every stage
 //! session, the subagent transcripts beside it, and the Codex rollouts of the
-//! stage's forwarded jobs.
+//! stage's native workers.
 
 use super::accumulate::NativeUnit;
 use super::model::AgentKind;
 use crate::agent_state::is_safe_id;
 use crate::context::untrusted::inline_safe;
 use crate::fs::work_dir::WorkDir;
-use crate::models::forward_receipt::{load_receipts, receipts_path};
 use crate::provider_data::codex_discovery::{codex_root, collect_jsonl, CodexDiscovery};
 use crate::provider_data::ledger::StartedAgentTypeIndex;
 use crate::provider_data::resolve::{agent_id_from_path, list_agent_files};
@@ -34,8 +33,6 @@ pub(super) struct Source {
     pub(super) kind: AgentKind,
     pub(super) path: String,
     pub(super) agent_type: Option<String>,
-    /// For a codex source: the id of the forwarder subagent that forwarded to it.
-    pub(super) forwarder: Option<String>,
     /// For a codex source: the native worker unit whose thread it is.
     pub(super) unit: Option<NativeUnit>,
 }
@@ -58,22 +55,6 @@ pub(super) fn discover(
     threads: &mut BTreeMap<String, ThreadLookup>,
     now: i64,
 ) -> Result<Vec<Source>> {
-    discover_with(
-        work_root,
-        codex_sessions_root,
-        threads,
-        now,
-        crate::codex_lifecycle::authorized_threads,
-    )
-}
-
-fn discover_with(
-    work_root: &Path,
-    codex_sessions_root: Option<&Path>,
-    threads: &mut BTreeMap<String, ThreadLookup>,
-    now: i64,
-    authorized: impl FnOnce(&Path, &[crate::models::session::Session]) -> Vec<(String, String)>,
-) -> Result<Vec<Source>> {
     let mut sessions = load_all_sessions(&WorkDir::new(work_root)?)?;
     sessions.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
     let mut sources = claude_sources(work_root, &sessions);
@@ -82,13 +63,11 @@ fn discover_with(
         .filter_map(|s| s.stage_id.as_deref())
         .filter(|stage| is_safe_id(stage))
         .collect();
-    let stage_threads = all_stage_threads(work_root, &stages, authorized(work_root, &sessions));
+    let stage_threads = all_stage_threads(work_root, &stages);
     resolve_threads(threads, &stage_threads, codex_sessions_root, now);
     let codex: Vec<Source> = stage_threads
         .into_iter()
-        .filter_map(|(stage_id, thread, forwarder, unit)| {
-            codex_source(stage_id, thread, forwarder, unit, threads)
-        })
+        .filter_map(|(stage_id, thread, unit)| codex_source(stage_id, thread, unit, threads))
         .collect();
     sources.extend(codex);
     let mut paths = HashSet::new();
@@ -155,7 +134,6 @@ pub(super) fn main_source(stage_id: &str, transcript: &str) -> Option<Source> {
         kind: AgentKind::Main,
         path: transcript.to_owned(),
         agent_type: None,
-        forwarder: None,
         unit: None,
     })
 }
@@ -175,73 +153,27 @@ pub(super) fn subagent_source(
         kind: AgentKind::Subagent,
         path: path.to_owned(),
         agent_type,
-        forwarder: None,
         unit: None,
     })
 }
 
-/// `(stage id, thread id, forwarder id)` for every safe `codex_thread_id` in
-/// each stage's forward receipts; the forwarder is the receipt's agent id when
-/// it is a safe id. A receipts path that is not a regular file is skipped
-/// before `load_receipts` opens it, so a FIFO there cannot block the pass.
-type StageThread = (String, String, Option<String>, Option<NativeUnit>);
+type StageThread = (String, String, NativeUnit);
 
-fn stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> Vec<StageThread> {
-    let mut pairs = Vec::new();
-    for stage_id in stages {
-        let Ok(path) = receipts_path(work_root, stage_id) else {
-            continue;
-        };
-        if !crate::fs::safe_read::is_regular_no_follow(&path) {
-            continue;
-        }
-        let Ok(load) = load_receipts(&path) else {
-            continue;
-        };
-        for receipt in load.receipts {
-            let Some(thread) = receipt.codex_thread_id.filter(|t| is_safe_id(t)) else {
-                continue;
-            };
-            let forwarder = Some(receipt.identity.agent_id).filter(|id| is_safe_id(id));
-            pairs.push(((*stage_id).to_owned(), thread, forwarder, None));
-        }
-    }
-    pairs
-}
-
-/// The threads to resolve: the forward receipts' threads, the authorized
-/// forwards, and each stage's native threads, each thread kept once. A native
-/// thread a forward receipt also names keeps the receipt's forwarder.
-fn all_stage_threads(
-    work_root: &Path,
-    stages: &BTreeSet<&str>,
-    authorized: Vec<(String, String)>,
-) -> Vec<StageThread> {
-    let mut stage_threads = stage_threads(work_root, stages);
-    let authorized = authorized
-        .into_iter()
-        .map(|(stage, thread)| (stage, thread, None, None));
-    stage_threads.extend(authorized);
+fn all_stage_threads(work_root: &Path, stages: &BTreeSet<&str>) -> Vec<StageThread> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
     for stage in stages {
         for thread in crate::native_worker::index::stage_threads(work_root, stage) {
-            let unit = NativeUnit {
-                unit_id: thread.unit_id,
-                effort: thread.requested_effort,
-            };
-            match stage_threads
-                .iter_mut()
-                .find(|entry| entry.1 == thread.thread_id)
-            {
-                Some(entry) => entry.3 = Some(unit),
-                None => {
-                    stage_threads.push(((*stage).to_owned(), thread.thread_id, None, Some(unit)))
-                }
+            if seen.insert(thread.thread_id.clone()) {
+                let unit = NativeUnit {
+                    unit_id: thread.unit_id,
+                    effort: thread.requested_effort,
+                };
+                found.push(((*stage).to_owned(), thread.thread_id, unit));
             }
         }
     }
-    let mut seen = HashSet::new();
-    stage_threads.retain(|(_, thread, _, _)| seen.insert(thread.clone()));
-    stage_threads
+    found
 }
 
 /// Looks the due threads of `stage_threads` up in one walk of the sessions
@@ -259,7 +191,7 @@ fn resolve_threads(
 ) {
     let due: BTreeSet<&str> = stage_threads
         .iter()
-        .map(|(_, thread, _, _)| thread.as_str())
+        .map(|(_, thread, _)| thread.as_str())
         .filter(|thread| {
             threads.get(*thread).is_none_or(|lookup| {
                 // `checked_at` comes from the checkpoint file, so the difference saturates.
@@ -331,8 +263,7 @@ fn rollout_files(sessions_root: Option<&Path>) -> Vec<PathBuf> {
 fn codex_source(
     stage_id: String,
     thread: String,
-    forwarder: Option<String>,
-    unit: Option<NativeUnit>,
+    unit: NativeUnit,
     threads: &BTreeMap<String, ThreadLookup>,
 ) -> Option<Source> {
     let path = threads.get(&thread)?.rollout.clone()?;
@@ -342,14 +273,10 @@ fn codex_source(
         kind: AgentKind::Codex,
         path,
         agent_type: None,
-        forwarder,
-        unit,
+        unit: Some(unit),
     })
 }
 
-#[cfg(test)]
-#[path = "discover_authorized_tests.rs"]
-mod authorized_tests;
 #[cfg(test)]
 #[path = "discover_tests.rs"]
 mod tests;

@@ -2,10 +2,8 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::codex_lifecycle::CodexAuthorization;
 use crate::process::ProcessIdentity;
 use crate::subagent_lifecycle::WorkerIdentity;
 
@@ -80,66 +78,6 @@ pub struct EvidenceReference {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CodexAuthority {
-    pub stage_id: String,
-    pub loom_session_id: String,
-    pub parent_session_id: String,
-    pub forwarder_agent_id: String,
-    pub unit_id: String,
-    pub invocation_id: String,
-    pub model: String,
-    pub effort: String,
-    pub authorized_at: DateTime<Utc>,
-    pub selected_companion: PathBuf,
-    pub companion_version: String,
-    pub effective_state_root: PathBuf,
-    pub workspace_root: PathBuf,
-    pub tool_use_id: String,
-}
-
-impl From<CodexAuthorization> for CodexAuthority {
-    fn from(value: CodexAuthorization) -> Self {
-        Self {
-            stage_id: value.stage_id,
-            loom_session_id: value.loom_session_id,
-            parent_session_id: value.parent_session_id,
-            forwarder_agent_id: value.forwarder_agent_id,
-            unit_id: value.unit_id,
-            invocation_id: value.invocation_id,
-            model: value.model,
-            effort: value.effort,
-            authorized_at: value.authorized_at,
-            selected_companion: value.selected_companion,
-            companion_version: value.companion_version,
-            effective_state_root: value.effective_state_root,
-            workspace_root: value.workspace_root,
-            tool_use_id: value.tool_use_id,
-        }
-    }
-}
-
-impl CodexAuthority {
-    pub fn authorization(&self) -> CodexAuthorization {
-        CodexAuthorization {
-            stage_id: self.stage_id.clone(),
-            loom_session_id: self.loom_session_id.clone(),
-            parent_session_id: self.parent_session_id.clone(),
-            forwarder_agent_id: self.forwarder_agent_id.clone(),
-            unit_id: self.unit_id.clone(),
-            invocation_id: self.invocation_id.clone(),
-            model: self.model.clone(),
-            effort: self.effort.clone(),
-            authorized_at: self.authorized_at,
-            selected_companion: self.selected_companion.clone(),
-            companion_version: self.companion_version.clone(),
-            effective_state_root: self.effective_state_root.clone(),
-            workspace_root: self.workspace_root.clone(),
-            tool_use_id: self.tool_use_id.clone(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoundWorker {
     pub worker: WorkerSpec,
     /// `None` for a native Codex worker, which is read from its own record.
@@ -148,7 +86,6 @@ pub struct BoundWorker {
     /// `<stage_id>/<invocation_id>` of the native record the worker is bound to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native_invocation: Option<String>,
-    pub authority: Option<CodexAuthority>,
     pub evidence: Vec<EvidenceReference>,
 }
 

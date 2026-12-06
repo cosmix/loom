@@ -257,7 +257,7 @@ fn progress_events_are_throttled() {
 #[serial_test::serial]
 fn event_log_not_writable_is_an_error() {
     use std::os::unix::fs::PermissionsExt;
-    if crate::models::forward_receipt::locator::effective_uid() == 0 {
+    if crate::fs::safe_read::effective_uid() == 0 {
         return;
     }
     let record = invocation();

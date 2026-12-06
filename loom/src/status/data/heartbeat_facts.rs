@@ -10,9 +10,7 @@ use crate::models::constants::STALENESS_THRESHOLD_SECS;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::{Stage, StageStatus, StatusBucket};
 use crate::native_worker::index::stage_disposition;
-use crate::orchestrator::monitor::foreground::{
-    foreground_command_active, foreground_forward_holds,
-};
+use crate::orchestrator::monitor::foreground::foreground_command_active;
 use crate::orchestrator::monitor::heartbeat::{judge_heartbeat_path, read_heartbeat, Heartbeat};
 use crate::orchestrator::monitor::progress::age_secs;
 use crate::provider_data::resolve::projects_root;
@@ -127,36 +125,6 @@ fn probe_open_tool(
     )
 }
 
-fn forward_evidence(
-    work_dir: &WorkDir,
-    stage: &Stage,
-    session: Option<&Session>,
-    heartbeat: Option<&Heartbeat>,
-    now: chrono::DateTime<Utc>,
-) -> Option<bool> {
-    let session = session?;
-    let evidence = crate::codex_lifecycle::foreground_forward_active(
-        work_dir.root(),
-        &stage.id,
-        &session.id,
-        heartbeat
-            .filter(|heartbeat| heartbeat.session_id == session.id)
-            .map_or(session.created_at, Heartbeat::effective_progress_at),
-        std::time::Duration::from_secs(stale_after_secs(stage)),
-        now,
-    );
-    if evidence == Some(true) {
-        return Some(foreground_forward_holds(
-            work_dir.root(),
-            session,
-            heartbeat,
-            stale_after_secs(stage),
-            now,
-        ));
-    }
-    evidence
-}
-
 /// Heartbeat-derived facts for a stage's [`StageSummary`]: staleness, current
 /// activity, the last recorded tool and activity strings, and the judge
 /// heartbeat's age. Extracted from `build_stage_summary` to keep that function
@@ -256,20 +224,17 @@ fn active_foreground(
     heartbeat: Option<&Heartbeat>,
     now: chrono::DateTime<Utc>,
 ) -> bool {
-    // A forward with no evidence holds nothing, and a command beside it still can.
-    forward_evidence(work_dir, stage, session, heartbeat, now) == Some(true)
-        || session.is_some_and(|session| {
-            foreground_command_active(
-                work_dir.root(),
-                session,
-                heartbeat,
-                stale_after_secs(stage),
-                now,
-            )
-        })
-        || stage_disposition(work_dir.root(), &stage.id)
-            .blocker(&stage.id)
-            .is_some()
+    session.is_some_and(|session| {
+        foreground_command_active(
+            work_dir.root(),
+            session,
+            heartbeat,
+            stale_after_secs(stage),
+            now,
+        )
+    }) || stage_disposition(work_dir.root(), &stage.id)
+        .blocker(&stage.id)
+        .is_some()
 }
 
 #[cfg(test)]

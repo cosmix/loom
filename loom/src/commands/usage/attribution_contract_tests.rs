@@ -9,7 +9,7 @@ use chrono::{TimeZone, Utc};
 
 use super::discovery::DiscoveredFile;
 use super::transcript::Scope;
-use super::{forward_join, parse_all, time_range};
+use super::{parse_all, time_range};
 
 fn range() -> time_range::TimeRange {
     time_range::TimeRange {
@@ -39,12 +39,7 @@ fn write_transcript(path: &Path, model: &str) {
 }
 
 fn parse_one(file: DiscoveredFile) -> super::transcript::Transcript {
-    let mut parsed = parse_all(
-        &[file],
-        &range(),
-        None,
-        &forward_join::ForwardJoin::load(None),
-    );
+    let mut parsed = parse_all(&[file], &range(), None);
     assert_eq!(parsed.len(), 1, "the transcript must parse");
     parsed.remove(0)
 }

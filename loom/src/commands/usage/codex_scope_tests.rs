@@ -43,8 +43,6 @@ fn row(source_kind: SourceKind, thread: Option<&str>, timestamp: DateTime<Utc>) 
         tool_names: Vec::new(),
         codex_thread_id: thread.map(str::to_owned),
         codex_thread_conflict: false,
-        forward_candidate: false,
-        forward_receipt: None,
     }
 }
 
@@ -52,9 +50,9 @@ fn rollout(thread: &str) -> NormalizedEvent {
     row(SourceKind::CodexDirect, Some(thread), at(10, 5, 0))
 }
 
-fn receipt(thread: Option<&str>, observed_at: DateTime<Utc>) -> ReceiptThread {
-    ReceiptThread {
-        thread_id: thread.map(str::to_owned),
+fn native_thread(thread: &str, observed_at: DateTime<Utc>) -> StageThread {
+    StageThread {
+        thread_id: thread.to_owned(),
         observed_at,
         stage_id: "alpha".to_owned(),
     }
@@ -62,21 +60,20 @@ fn receipt(thread: Option<&str>, observed_at: DateTime<Utc>) -> ReceiptThread {
 
 #[test]
 fn stage_selection_keeps_distinct_threads_and_rejects_conflicting_ownership() {
-    let mut beta = receipt(Some("beta-thread"), at(10, 40, 0));
+    let mut beta = native_thread("beta-thread", at(10, 40, 0));
     beta.stage_id = "beta".to_owned();
-    let mut shared = receipt(Some("shared-thread"), at(10, 40, 0));
+    let mut shared = native_thread("shared-thread", at(10, 40, 0));
     let mut shared_beta = shared.clone();
     shared_beta.stage_id = "beta".to_owned();
     shared.stage_id = "alpha".to_owned();
-    let receipts = [
-        receipt(Some("alpha-thread"), at(10, 40, 0)),
+    let records = [
+        native_thread("alpha-thread", at(10, 40, 0)),
         beta,
         shared,
         shared_beta,
     ];
     let selected = HashSet::from(["alpha".to_owned()]);
-    let scope =
-        CodexScope::from_selected_receipt_threads(&receipts, &window(None), Some(&selected));
+    let scope = CodexScope::from_selected_threads(&records, &window(None), Some(&selected));
     let mut rows = vec![
         rollout("alpha-thread"),
         rollout("beta-thread"),
@@ -95,7 +92,6 @@ fn threads(ids: &[&str]) -> CodexScope {
     CodexScope::Threads {
         threads: set(ids),
         in_window: set(ids),
-        unthreaded: 0,
         ambiguous: 0,
     }
 }
@@ -118,7 +114,6 @@ fn thread_scope_keeps_named_threads_and_counts_foreign_and_missing() {
         ScopeOutcome {
             foreign_rows: 2,
             missing_threads: 1,
-            unthreaded_receipts: 0,
             unavailable: false,
             ambiguous_threads: 0,
         }
@@ -171,9 +166,9 @@ fn execution_receipt_rows_and_conflicting_threads() {
 }
 
 #[test]
-fn receipt_after_until_still_claims_in_window_rows() {
+fn thread_after_until_still_claims_in_window_rows() {
     let range = window(Some(at(10, 30, 0)));
-    let scope = CodexScope::from_receipt_threads(&[receipt(Some("t-a"), at(10, 40, 0))], &range);
+    let scope = CodexScope::from_threads(&[native_thread("t-a", at(10, 40, 0))], &range);
     let mut rows = vec![rollout("t-a")];
 
     let outcome = apply(&scope, &mut rows);
@@ -184,10 +179,10 @@ fn receipt_after_until_still_claims_in_window_rows() {
 }
 
 #[test]
-fn terminal_receipt_past_the_cutoff_never_removes_usage() {
+fn thread_start_past_the_cutoff_never_removes_usage() {
     let range = window(Some(at(10, 30, 0)));
-    let running = CodexScope::from_receipt_threads(&[receipt(Some("t-a"), at(10, 0, 0))], &range);
-    let folded = CodexScope::from_receipt_threads(&[receipt(Some("t-a"), at(10, 40, 0))], &range);
+    let running = CodexScope::from_threads(&[native_thread("t-a", at(10, 0, 0))], &range);
+    let folded = CodexScope::from_threads(&[native_thread("t-a", at(10, 40, 0))], &range);
 
     for scope in [running, folded] {
         let mut rows = vec![rollout("t-a")];
@@ -198,67 +193,41 @@ fn terminal_receipt_past_the_cutoff_never_removes_usage() {
 }
 
 #[test]
-fn receipt_just_before_the_cutoff_without_rows_is_not_missing() {
+fn thread_just_before_the_cutoff_without_rows_is_not_missing() {
     let range = window(None);
-    let scope = CodexScope::from_receipt_threads(&[receipt(Some("t-a"), at(10, 25, 59))], &range);
+    let scope = CodexScope::from_threads(&[native_thread("t-a", at(10, 25, 59))], &range);
     let mut rows = Vec::new();
 
     assert_eq!(apply(&scope, &mut rows).missing_threads, 0);
 }
 
 #[test]
-fn receipt_well_after_since_without_rows_is_missing() {
+fn thread_well_after_since_without_rows_is_missing() {
     let range = window(None);
     let observed = range.since + Duration::seconds(1660);
-    let scope = CodexScope::from_receipt_threads(&[receipt(Some("t-a"), observed)], &range);
+    let scope = CodexScope::from_threads(&[native_thread("t-a", observed)], &range);
     let mut rows = Vec::new();
 
     assert_eq!(apply(&scope, &mut rows).missing_threads, 1);
 }
 
-/// `in_window` is `[since + MAX_FORWARD_SECS, until]`, both ends inclusive.
+/// `in_window` is `[since + MAX_WORKER_SECS, until]`, both ends inclusive.
 #[test]
-fn receipt_exactly_at_the_cutoff_without_rows_is_missing() {
+fn thread_exactly_at_the_cutoff_without_rows_is_missing() {
     let range = window(None);
-    let observed = range.since + Duration::seconds(MAX_FORWARD_SECS);
-    let scope = CodexScope::from_receipt_threads(&[receipt(Some("t-a"), observed)], &range);
+    let observed = range.since + Duration::seconds(MAX_WORKER_SECS);
+    let scope = CodexScope::from_threads(&[native_thread("t-a", observed)], &range);
     let mut rows = Vec::new();
 
     assert_eq!(apply(&scope, &mut rows).missing_threads, 1);
 }
 
 #[test]
-fn receipt_exactly_at_until_without_rows_is_missing() {
+fn thread_exactly_at_until_without_rows_is_missing() {
     let until = at(11, 0, 0);
     let range = window(Some(until));
-    let scope = CodexScope::from_receipt_threads(&[receipt(Some("t-a"), until)], &range);
+    let scope = CodexScope::from_threads(&[native_thread("t-a", until)], &range);
     let mut rows = Vec::new();
 
     assert_eq!(apply(&scope, &mut rows).missing_threads, 1);
-}
-
-/// `unthreaded` is `[since, until]`, both ends inclusive.
-#[test]
-fn unthreaded_receipt_exactly_at_since_counts() {
-    let range = window(Some(at(11, 0, 0)));
-    let scope = CodexScope::from_receipt_threads(&[receipt(None, range.since)], &range);
-    let mut rows = Vec::new();
-
-    assert_eq!(apply(&scope, &mut rows).unthreaded_receipts, 1);
-}
-
-#[test]
-fn unthreaded_receipts_count_only_inside_the_window() {
-    let range = window(Some(at(11, 0, 0)));
-    let scope = CodexScope::from_receipt_threads(
-        &[
-            receipt(None, at(10, 1, 0)),
-            receipt(None, at(9, 0, 0)),
-            receipt(None, at(12, 0, 0)),
-        ],
-        &range,
-    );
-    let mut rows = Vec::new();
-
-    assert_eq!(apply(&scope, &mut rows).unthreaded_receipts, 1);
 }

@@ -108,12 +108,8 @@ fn print_row(
     );
 }
 
-fn display_state(summary: &SubagentSummary) -> super::classify::SubagentState {
-    summary.display_state.unwrap_or(summary.state)
-}
-
 fn state_label(summary: &SubagentSummary) -> &'static str {
-    match (display_state(summary), summary.done_evidence) {
+    match (summary.state, summary.done_evidence) {
         (SubagentState::Done, Some(DoneEvidence::LegacyTranscript)) => "legacy-done",
         (state, _) => state.label(),
     }

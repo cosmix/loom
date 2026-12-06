@@ -4,10 +4,8 @@
 
 use chrono::{DateTime, Utc};
 use loom::fs::stage_store::create_stage;
-use loom::models::forward_receipt::{
-    receipts_path, ForwardBackend, ForwardIdentity, ForwardObservation, ForwardState,
-    FORWARD_RECEIPT_SCHEMA,
-};
+#[path = "../test_support/native_thread.rs"]
+mod native_thread;
 use loom::models::review::Finding;
 use loom::models::stage::{Stage, StageStatus};
 use loom::verify::review::store::{write_round, RecordedFinding, ReviewRound};
@@ -299,45 +297,14 @@ pub fn producer_project(scratch: &Scratch, name: &str, claude: &Path, output: u6
     project
 }
 
-fn observation(
-    identity: &ForwardIdentity,
-    state: ForwardState,
-    exit_code: Option<i32>,
-) -> ForwardObservation {
-    ForwardObservation {
-        schema: FORWARD_RECEIPT_SCHEMA,
-        receipt_id: identity.receipt_id(),
-        parent_session_id: identity.parent_session_id.clone(),
-        agent_id: identity.agent_id.clone(),
-        tool_use_id: identity.tool_use_id.clone(),
-        stage_id: identity.stage_id.clone(),
-        loom_session_id: identity.loom_session_id.clone(),
-        backend: ForwardBackend::Direct,
-        backend_id: "thread-p".to_string(),
-        state,
-        observed_at: at("2026-10-14T06:06:00Z"),
-        exit_code,
-        codex_thread_id: Some("thread-p".to_string()),
-        locator: None,
-        model: Some("gpt-6.1-terra".to_string()),
-        effort: Some("xhigh".to_string()),
-    }
-}
-
-/// A forward receipt for thread-p on stage-a, and its rollout under `codex`
-/// with one token_usage_record of output 9 inside the window.
+/// One project-owned thread with nine output tokens inside the evidence window.
 pub fn codex_evidence(project: &Path, codex: &Path) {
-    let identity =
-        ForwardIdentity::new("parent-1", "fwd-0", "toolu_0", "stage-a", "session-a").unwrap();
-    let lines: Vec<String> = [
-        observation(&identity, ForwardState::Running, None),
-        observation(&identity, ForwardState::Succeeded, Some(0)),
-    ]
-    .iter()
-    .map(|line| line.encode_line().unwrap().trim_end().to_string())
-    .collect();
-    let receipts = receipts_path(&project.join(".loom/work"), "stage-a").unwrap();
-    write_lines(&receipts, &lines);
+    native_thread::seed(
+        &project.join(".loom/work"),
+        "stage-a",
+        "session-a",
+        "thread-p",
+    );
     let meta = json!({
         "timestamp": "2026-10-14T06:05:30Z",
         "type": "session_meta",

@@ -62,7 +62,7 @@ fn codex_usage_carries_turn_context_effort() {
     let fx = Fx::new();
     let now = unix_now();
     let loom_session = fx.add_stage("alpha", &uuid(1), "");
-    fx.add_forward_receipt("alpha", &uuid(1), &loom_session, THREAD_ID);
+    fx.add_native_thread("alpha", &loom_session, THREAD_ID);
     add_effort_rollout(&fx, THREAD_ID, now - 120, "xhigh", [1000, 600, 50]);
 
     let flow = fx.scan(now);

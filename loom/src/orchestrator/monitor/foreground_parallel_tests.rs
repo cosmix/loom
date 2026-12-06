@@ -9,15 +9,11 @@ use std::time::{Duration as StdDuration, Instant};
 use chrono::TimeDelta;
 use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
-use serde_json::json;
-use serial_test::serial;
 
 use super::*;
-use crate::assets::install::test_env::InstallRootsEnv;
-use crate::codex_lifecycle::test_support::{Fixture, INV_A};
-use crate::orchestrator::monitor::direct_worker::live_tests::cannot_run_live_trees;
 use crate::orchestrator::terminal::launch::tracking_and_pid_key;
 use crate::process::process_start_time;
+use crate::process::sandbox_probe::skip_without_process_control;
 use crate::test_stand_in::StandIn;
 
 /// A launcher running a worker that burns CPU, its pid written to `$1`, stopped
@@ -25,10 +21,9 @@ use crate::test_stand_in::StandIn;
 const BUSY_LAUNCHER: &str =
     "sh -c 'sh -c \"while :; do :; done\" & echo $! > \"$1\"; wait' sh \"$1\" &";
 
-/// A stand-in agent running `first` and then [`BUSY_LAUNCHER`] as tool calls.
-/// `read` puts both launchers past the agent's start.
-fn spawn_agent(first: &str, worker_file: &Path) -> (StandIn, u32) {
-    let script = format!("read line; {first} {BUSY_LAUNCHER} wait");
+/// Start an idle and a busy tool call after the stand-in agent has started.
+fn spawn_agent(worker_file: &Path) -> (StandIn, u32) {
+    let script = format!("read line; sh -c 'sleep 600 & wait' sh & {BUSY_LAUNCHER} wait");
     let mut agent = StandIn::group_leader(
         Command::new("sh")
             .args(["-c", &script, "sh"])
@@ -87,7 +82,8 @@ fn write_agent_pid(work: &Path, session: &Session, agent: u32) {
 /// An idle older command must not hide a busy one started after it.
 #[test]
 fn an_idle_older_command_does_not_hide_a_busy_parallel_one() {
-    let false = cannot_run_live_trees("an_idle_older_command_does_not_hide_a_busy_parallel_one")
+    let false =
+        skip_without_process_control("an_idle_older_command_does_not_hide_a_busy_parallel_one")
     else {
         return;
     };
@@ -95,10 +91,7 @@ fn an_idle_older_command_does_not_hide_a_busy_parallel_one() {
     let mut session = Session::new();
     session.id = "parallel-session".to_string();
     session.stage_id = Some("stage-1".to_string());
-    let (mut agent, worker) = spawn_agent(
-        "sh -c 'sleep 600 & wait' sh &",
-        &temp.path().join("worker.pid"),
-    );
+    let (mut agent, worker) = spawn_agent(&temp.path().join("worker.pid"));
     write_agent_pid(temp.path(), &session, agent.child().id());
     let mut detection = Detection::new();
     let mut holds = |seconds: i64| {
@@ -111,55 +104,4 @@ fn an_idle_older_command_does_not_hide_a_busy_parallel_one() {
     burn(worker);
     assert!(holds(602), "the younger command's work earns credit");
     assert!(!holds(902), "and its idle grace runs out");
-}
-
-/// A current forward with no fresh evidence holds nothing itself. The CPU its
-/// launch burns earns nothing either, and a healthy command beside it does.
-#[test]
-#[serial]
-fn a_forward_with_no_evidence_earns_no_credit_and_blocks_none_beside_it() {
-    let false = cannot_run_live_trees(
-        "a_forward_with_no_evidence_earns_no_credit_and_blocks_none_beside_it",
-    ) else {
-        return;
-    };
-    let fixture = Fixture::new().unwrap();
-    let home = fixture.state_root.ancestors().nth(3).unwrap();
-    let _env = InstallRootsEnv::isolate(home);
-    let start = Utc::now() - TimeDelta::seconds(10);
-    let mut row = fixture.authorization_value("unit-1", INV_A);
-    row["ts"] = json!((start + TimeDelta::seconds(5))
-        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-        .to_string());
-    fixture.write_authorizations(&[row]).unwrap();
-    let mut session = fixture.session.clone();
-    session.created_at = start;
-
-    let forward =
-        format!("sh -c 'sh -c \"while :; do :; done\" & wait' sh '--invocation-id {INV_A}' &");
-    let (mut agent, worker) = spawn_agent(&forward, &fixture.workspace.join("worker.pid"));
-    write_agent_pid(&fixture.work_dir, &session, agent.child().id());
-    let at = |seconds: i64| start + TimeDelta::seconds(seconds);
-    let evidence = crate::codex_lifecycle::foreground_forward_active(
-        &fixture.work_dir,
-        &fixture.stage,
-        &session.id,
-        start,
-        Duration::from_secs(300),
-        at(301),
-    );
-    assert_eq!(evidence, Some(false));
-    let mut detection = Detection::new();
-    let mut holds = |seconds: i64| {
-        detection.foreground_command_holds(&fixture.work_dir, &session, None, 300, at(seconds))
-    };
-
-    assert!(
-        holds(301),
-        "the command beside the forward has its first grace"
-    );
-    std::thread::sleep(StdDuration::from_millis(150));
-    assert!(!holds(601), "the forward's own CPU earned credit");
-    burn(worker);
-    assert!(holds(602), "the forward blocked the command beside it");
 }
