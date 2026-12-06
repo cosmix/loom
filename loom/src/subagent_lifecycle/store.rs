@@ -67,6 +67,11 @@ pub fn replay(work_dir: &Path) -> Result<LifecycleIndex> {
 }
 
 impl LifecycleIndex {
+    /// Every distinct record the replay read, across all stages.
+    pub(super) fn records(&self) -> &[LifecycleRecord] {
+        &self.records
+    }
+
     /// Records acquired by this replay, or an error when the stage is corrupt.
     pub(crate) fn stage_records(&self, stage_id: &str) -> Result<Vec<&LifecycleRecord>> {
         if let Some(reason) = self.corrupt_stages.get(stage_id) {

@@ -107,7 +107,20 @@ fn run_hook(
     home: &Path,
     extra_env: &[(&str, &str)],
 ) -> HookOutput {
-    let payload = json!({"tool_name": tool_name, "tool_input": tool_input}).to_string();
+    let payload = json!({"tool_name": tool_name, "tool_input": tool_input});
+    run_hook_payload(hook, &payload, cwd, home, extra_env)
+}
+
+/// Runs the hook on a whole payload, so a test can set the caller's own
+/// `agent_id` / `agent_type` beside `tool_input`.
+fn run_hook_payload(
+    hook: &Path,
+    payload: &Value,
+    cwd: &Path,
+    home: &Path,
+    extra_env: &[(&str, &str)],
+) -> HookOutput {
+    let payload = payload.to_string();
 
     let mut cmd = Command::new("bash");
     clear_relay_env(&mut cmd)
@@ -133,12 +146,17 @@ fn run_hook(
 }
 
 fn gated_task(hook: &Path, tool_input: Value, cwd: &Path, home: &Path, work: &Path) -> HookOutput {
+    let payload = json!({"tool_name": "Task", "tool_input": tool_input});
+    gated_payload(hook, &payload, cwd, home, work)
+}
+
+/// `gated_task` for a whole payload: the enforcement gate passes, as in a live stage.
+fn gated_payload(hook: &Path, payload: &Value, cwd: &Path, home: &Path, work: &Path) -> HookOutput {
     let pid = std::process::id().to_string();
     let work_str = work.to_string_lossy().into_owned();
-    run_hook(
+    run_hook_payload(
         hook,
-        "Task",
-        tool_input,
+        payload,
         cwd,
         home,
         &[

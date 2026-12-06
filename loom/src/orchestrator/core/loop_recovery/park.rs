@@ -12,6 +12,7 @@ use crate::native_worker::index::{stage_disposition, NativeDisposition};
 use crate::orchestrator::monitor::events::CompletionEscalation;
 use crate::orchestrator::signals::remove_signal;
 use crate::orchestrator::terminal::launch::{session_process_status, SessionProcessStatus};
+use crate::subagent_lifecycle::claude_running::{claude_start_running, unpaired_start_bound};
 use crate::subagent_lifecycle::store::{replay, ChildDisposition};
 
 use crate::orchestrator::core::Orchestrator;
@@ -262,12 +263,25 @@ fn session_child_disposition(
     if let NativeDisposition::Unverified(reason) = native {
         return ChildDisposition::Unknown(reason);
     }
-    let journal = replay(work_dir)
-        .map(|index| index.session_child_disposition(stage_id, session_id))
-        .unwrap_or_else(|error| ChildDisposition::Unknown(error.to_string()));
-    match (journal, native) {
-        (ChildDisposition::NoChildren, NativeDisposition::Active(_)) => ChildDisposition::Active,
-        (journal, _) => journal,
+    let index = match replay(work_dir) {
+        Ok(index) => index,
+        Err(error) => return ChildDisposition::Unknown(error.to_string()),
+    };
+    match index.session_child_disposition(stage_id, session_id) {
+        ChildDisposition::NoChildren
+            if matches!(native, NativeDisposition::Active(_))
+                || claude_start_running(
+                    &index,
+                    work_dir,
+                    stage_id,
+                    session_id,
+                    Utc::now(),
+                    unpaired_start_bound(work_dir, stage_id),
+                ) =>
+        {
+            ChildDisposition::Active
+        }
+        journal => journal,
     }
 }
 

@@ -395,3 +395,5 @@ Review rounds are counted per reviewer and per stage. A gate runs once per tree,
 **What happened**: A subagent deleted four Rust files with `git rm`, which stages the deletion, against the rule that only the main agent stages. `git rm` reads as a delete command but is a staging command; `git mv` stages a rename the same way and recurred ([again](planner-follow-ups-delivery.md#small-slips-that-recurred-in-this-plan)).
 **Prevention**: Delete with `rm` and rename with `mv`; a subagent never runs a git command that writes the index.
 **Fix**: The subagent unstaged with `git reset -q -- <paths>` at once; nothing stayed staged.
+
+Doctrine changes briefed to too low a tier: [Doctrine-Wide Agent-Type Change Briefed to Sonnet](review-remediation-stage-practice.md#doctrine-wide-agent-type-change-briefed-to-sonnet).

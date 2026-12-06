@@ -28,6 +28,58 @@ fn gated_untyped_or_placeholder_spawn_denied() {
     }
 }
 
+/// The untyped-spawn denial lists the typed agents to use; the lead is one of them.
+#[test]
+fn gated_untyped_denial_names_the_lead_engineer() {
+    if skip_unless_gate_visible("cases::gated_untyped_denial_names_the_lead_engineer") {
+        return;
+    }
+    let (_temp, hook) = setup_hook();
+    let (home, cwd, work) = (temp(), temp(), temp());
+    let out = gated_task(&hook, json!({}), cwd.path(), home.path(), work.path());
+    assert_eq!(out.code, 2, "stderr={}", out.stderr);
+    assert!(
+        out.stderr.contains("loom-lead-engineer (opus"),
+        "stderr={}",
+        out.stderr
+    );
+}
+
+/// A lead's own spawn passes the gate: no caller check stops a subagent from
+/// spawning, its typed worker still gets the preamble and its defined tier,
+/// and the ledger names the lead as the caller.
+#[test]
+fn lead_engineer_spawns_a_typed_worker_inside_a_stage() {
+    if skip_unless_gate_visible("cases::lead_engineer_spawns_a_typed_worker_inside_a_stage") {
+        return;
+    }
+    let (_temp, hook) = setup_hook();
+    let (home, cwd, work) = (temp(), temp(), temp());
+    write_agent_def(cwd.path(), "loom-software-developer", "haiku");
+    let payload = json!({
+        "tool_name": "Agent",
+        "agent_id": "lead-agent-1",
+        "agent_type": "loom-lead-engineer",
+        "tool_input": {
+            "subagent_type": "loom-software-developer",
+            "description": "parser piece",
+            "prompt": "build the parser",
+        },
+    });
+
+    let out = gated_payload(&hook, &payload, cwd.path(), home.path(), work.path());
+
+    assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    let v: Value = serde_json::from_str(out.stdout.trim()).expect("parse stdout json");
+    let updated = &v["hookSpecificOutput"]["updatedInput"];
+    assert_eq!(v["hookSpecificOutput"]["permissionDecision"], "allow");
+    assert_eq!(updated["model"], "haiku");
+    assert_eq!(updated["prompt"], with_preamble("build the parser"));
+    let line: Value = serde_json::from_str(&read_spawn_line(work.path())).expect("spawn line");
+    assert_eq!(line["caller"], "lead-agent-1");
+    assert_eq!(line["agent_type"], "loom-software-developer");
+}
+
 #[test]
 fn ungated_untyped_spawn_warns_instead_of_blocking() {
     let (_temp, hook) = setup_hook();

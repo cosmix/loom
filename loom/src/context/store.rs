@@ -220,6 +220,14 @@ thread_local! {
     pub(crate) static CATALOG_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// [`canonical_json`] without indentation and without the trailing newline: the
+/// form for the large derived artifacts (source graph layers, resolved views,
+/// their slim indexes), whose pretty form costs more bytes in whitespace than a
+/// reader gains. Same determinism guarantee; any JSON reader parses either form.
+pub fn compact_json<T: Serialize>(value: &T) -> Result<String> {
+    serde_json::to_string(value).context("Failed to serialize context cache JSON")
+}
+
 /// Serialize deterministically: identical input values produce byte-identical output.
 pub fn canonical_json<T: Serialize>(value: &T) -> Result<String> {
     // Any map inside a persisted type must be a BTreeMap, never a HashMap, or

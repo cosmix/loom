@@ -26,8 +26,8 @@ triggers:
 
 # Loom Orchestration
 
-The rules a session needs when it spawns subagents or runs a loom stage as its main agent, beyond what
-`~/.claude/CLAUDE.md` and the stage signal already carry, filed by CLAUDE.md rule number.
+Rules for spawning subagents or running a loom stage as its main agent, beyond what CLAUDE.md and
+the stage signal carry, filed by CLAUDE.md rule number.
 
 ## Session start
 
@@ -41,8 +41,7 @@ no signal, ask the user.
 Exploration beyond one graph lookup or one ranged read always goes to an `Explore` subagent with a
 concrete question and a bounded report: `model: haiku` to locate, the default sonnet when the
 answer needs reading behavior, both at `effort: high`. A main session on opus or fable never
-sweeps the codebase itself: high-volume reading belongs to the cheaper, faster tiers, and the
-expensive tier reads their conclusions with `file:line` evidence.
+sweeps the codebase itself: it reads the cheaper tiers' conclusions with `file:line` evidence.
 
 ## Rule 4 — Commit and complete
 
@@ -68,11 +67,12 @@ description"`, and wait for it with `loom request status <id> --wait 90`; never 
 | Shape | When | Cost | Who commits | Which preamble |
 | --- | --- | --- | --- | --- |
 | **Flat fan-out** (default) | Independent file changes, tests alongside implementation, exploration; ≤~6 worker tasks | 1 spawn level | Main agent | Rule 5 |
+| **Lead engineer** | One self-contained sub-system needing one design and integration owner, split into 2-3 narrow pieces; NOT for small changes or a single-file fix | +1 opus spawn | Main agent | Rule 5 |
 | **2-level hierarchy** | >~6 tasks in 2-4 DISJOINT territories, 2+ tasks each, well-defined for sonnet workers; NOT for ≤~6 tasks, shared files, cross-territory iteration, or sequential work | +1 coordinator per territory | Main agent | Coordinator preamble to coordinators; Rule 5 + worker addendum |
 | **Agent teams** | Wide, exploratory work needing inter-agent messaging or dynamic task discovery; NOT for concrete assignments with clear file ownership | ~7x whole-job | Team lead, who alone runs `loom stage complete` and `loom memory` | Rule 5 |
 
-Team lead: TeamCreate → TaskCreate → spawn → monitor (TaskList) → shutdown, gate (Rule 4), complete;
-delegate, keep context <40%, shut down ALL teammates. The ≤~6 threshold counts grouped subagents.
+Team lead: TeamCreate → TaskCreate → spawn → monitor (TaskList) → shut down ALL teammates → gate
+(Rule 4) → complete; delegate, keep context <40%. The ≤~6 threshold counts grouped subagents.
 
 Two subagents never write one file; serialize in one subagent or split stages. Every prompt carries a file-ownership table:
 
@@ -81,8 +81,8 @@ Two subagents never write one file; serialize in one subagent or split stages. E
 | Subagent 1 — [role] | `path/to/files` | `shared/config` | `patterns.md#<heading>` |
 | Subagent 2 — [role] | `other/files` | `shared/config` | `patterns.md#<heading>` |
 
-**Declared skills.** A stage may list `skills: [<skill-name>, ...]` (full names, such as
-`loom-rust`; `loom plan verify` rejects an unknown name). Pass declared skills and their signal-named invocation to applicable Claude briefs.
+**Declared skills.** A stage may list `skills: [<skill-name>, ...]` (full names such as
+`loom-rust`). Pass declared skills and their signal-named invocation to applicable Claude briefs.
 For Codex, quote applicable rules in briefs; it does not open skills.
 
 **Sibling-read ledger.** Each agent writes its reads ledger to
@@ -102,13 +102,12 @@ several subagents each read whole belongs in the brief as quoted `file:line` ran
 5. **Exit 5** — worker identity or terminal evidence is unknown. This is never success.
 6. **Exit 6** — a bound worker hung: no transcript growth (Claude) or provider progress (native codex) past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
 
-Harvest each worker's terminal report exactly once. Never re-arm the watch and never poll with `loom subagents list`, `loom subagents harvest`, `git status`, `wc`, or `ls`; `list` and `harvest` remain one-shot diagnostics. Only exact authoritative terminal evidence permits completion. Exit 6 is the channel that reports a worker idle past the stage's `subagent_timeout_secs` budget with no transcript growth — a stall signal, not proof of termination. `TaskStop` it, confirm it stopped, then RE-DELEGATE the remainder to a fresh subagent. Never absorb the work into yourself — the orchestrator decomposes, delegates, owns the gate, and commits; it does not implement (hard stop 6). Re-read the tree before writing the new brief: a stale brief is worse than no brief. Never complete the stage while any subagent is still out (Rule 4).
+Harvest each worker's terminal report exactly once. Never re-arm the watch and never poll with `loom subagents list`, `loom subagents harvest`, `git status`, `wc`, or `ls`; `list` and `harvest` remain one-shot diagnostics. Only exact authoritative terminal evidence permits completion. An exit 6 stall is no proof of termination. Never absorb the work into yourself — the orchestrator decomposes, delegates, owns the gate, and commits; it does not implement (hard stop 6). Re-read the tree before writing the new brief: a stale brief is worse than no brief. Never complete the stage while any subagent is still out (Rule 4).
 
-**2-level cap:** main agent → coordinators → workers. Spawn coordinators as `general-purpose` with
-a `model` override — the engineer agent types carry no Task tool and run as leaves, so
-they cannot coordinate. Spawn workers BY AGENT TYPE — inside a stage untyped spawns are denied; outside one the spawn guard gives them `sonnet`.
-Coordinators delegate too (hard stop 6), going opus only when territory integration needs
-judgment. Mix lanes under ONE ownership table. On a stage listing codex in `implementers`, the
+**2-level cap:** main agent → coordinators → workers. Spawn each coordinator as `loom-lead-engineer`
+(pass `model: sonnet` unless its territory's integration needs judgment); the other engineer types
+are leaves. Spawn workers BY AGENT TYPE — inside a stage untyped spawns are denied; outside one the spawn guard gives them `sonnet`.
+Coordinators delegate too (hard stop 6). Mix lanes under ONE ownership table. On a stage listing codex in `implementers`, the
 main agent alone runs `loom subagents start --provider codex` as shown in the signal. Each worker has a
 1500 s deadline. A unit's later jobs add `--after codex:<earlier unit>` once that one is admitted; one watch covers the chain, and a timed-out job's `report.md` (first line `TIMED OUT: partial work`) feeds the re-split. Codex tiers: Rule 7 point 3. The lane is
 chosen per piece, never per stage; the coordinator still does not verify.
@@ -146,7 +145,7 @@ WORKER RESTRICTIONS - YOU ARE A LEAF AGENT:
 - Return a short report: what changed, anything surprising, anything unresolved
 ```
 
-After each wave of workers returns, the main agent compiles the tree once before the next wave or the gate. No `loom check` runs until every worker of the wave returned.
+After each wave of workers returns, the main agent compiles the tree once before the next wave or the gate.
 
 ## Rule 7 — Model allocation
 
@@ -204,7 +203,12 @@ After each wave of workers returns, the main agent compiles the tree once before
    piece, and escalate only on a failed fix; code codex wrote goes to
    `loom-software-engineer` and never back to codex), and no mainstream feature
    code. The
-   orchestrator passes no `effort` on a first attempt. FABLE implements only
+   orchestrator passes no `effort` on a first attempt. LEAD
+   (loom-lead-engineer, opus, effort medium) owns one self-contained
+   sub-system whose design and integration need one owner and whose work
+   splits into 2-3 narrow pieces: it designs it, briefs at most 3 typed
+   subagents and validates their work; never a small change or a single-file
+   fix. FABLE implements only
    visual/UI design and extremely challenging algorithmic design. In a standard
    stage the GATE is the orchestrator's single `loom check` (a fix round
    re-checks with `--criterion <n>`); an integration-verify stage runs the
@@ -230,12 +234,10 @@ After each wave of workers returns, the main agent compiles the tree once before
 A signal's `## Model Budget` `Routing:` line directs lane choice; it never overrides `implementers`,
 the codex-unavailable instruction or the tier this rule names.
 
-Keep each assignment within point 3's size; decompose via Rule 6 rather than escalating for
-context headroom. The cheaper the tier, the fuller the brief: paths, `file:line` ranges,
-signatures, patterns, steps, per-step acceptance, decisions settled, traps named. A brief to an
-opus or fable worker names `file:line` ranges. Never paste code
-the worker can open. Plan authors: rubric in
-`/loom-plan-writer`.
+Keep each assignment within point 3's size; decompose via Rule 6 instead of escalating for
+context headroom. The cheaper the tier, the fuller the brief: paths, `file:line` ranges (opus and
+fable briefs too), signatures, patterns, steps, per-step acceptance, decisions settled, traps
+named. Never paste code the worker can open. Plan authors: rubric in `/loom-plan-writer`.
 
 ## Plan version 2 stages
 

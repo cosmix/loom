@@ -16,101 +16,9 @@
 //! this document give this term?". WHICH terms are scored at all is a separate
 //! question, answered once for both representations in [`stopwords`].
 
-use super::{BM25_B, BM25_K1};
 use crate::context::config::RetrievalConfig;
 use crate::context::lexical_index::{naming_terms_of, LexicalCache, LexicalIndex, QueryPostings};
 use std::collections::{BTreeMap, BTreeSet};
-
-/// BM25 lexical score for the document at `index`, summed across query terms.
-///
-/// The full-scan scorer, and the oracle the indexed path is checked against: it
-/// depends on nothing but its arguments, so a test can pin it one input at a
-/// time. Production reaches it through [`LexicalCorpus::score`], which is also
-/// what picks between it and the indexed path.
-///
-/// Returns the score and how many DISTINCT query terms matched the document.
-/// The count is de-duplicated because `query_terms` may legitimately repeat a
-/// term (a prompt saying "cache" twice tokenizes to two entries), and a repeat
-/// is not extra evidence — the hook's emit floor counts *how much of the query*
-/// an item covers, not how often the caller typed a word. The BM25 sum is
-/// deliberately left alone: a repeated term contributing twice is the existing
-/// weighting, and changing it is a ranking decision, not a counting one.
-///
-/// A term missing from `document_frequencies` scores nothing rather than
-/// panicking. This runs inside a hook contractually forbidden to disturb a
-/// session, so an indexing panic here is an outage in the editor, not a test
-/// failure — and since [`prepare_lexical`] now hands back only the SURVIVING
-/// terms, "every term has an entry" is no longer an invariant anyone can lean
-/// on anyway.
-pub(crate) fn score_bm25(
-    query_terms: &[String],
-    document_frequencies: &BTreeMap<String, usize>,
-    documents: &[Vec<(String, f32)>],
-    lengths: &[usize],
-    average_length: f32,
-    corpus_size: f32,
-    index: usize,
-) -> (f32, usize) {
-    score_terms(
-        query_terms,
-        document_frequencies,
-        lengths[index],
-        average_length,
-        corpus_size,
-        |term: &str| scanned_frequency(&documents[index], term),
-    )
-}
-
-/// BM25 over one document, given a way to look its term weights up.
-///
-/// `weighted_frequency` returns `None` when the document does not contain the
-/// term at all — which is NOT the same as a weight of zero: a term the document
-/// lacks contributes neither score nor a `matched_term_count`.
-fn score_terms(
-    query_terms: &[String],
-    document_frequencies: &BTreeMap<String, usize>,
-    length: usize,
-    average_length: f32,
-    corpus_size: f32,
-    weighted_frequency: impl Fn(&str) -> Option<f32>,
-) -> (f32, usize) {
-    let mut lexical_score = 0.0;
-    let mut matched_terms: BTreeSet<&str> = BTreeSet::new();
-    for term in query_terms {
-        let document_frequency = document_frequencies.get(term).copied().unwrap_or(0);
-        if document_frequency == 0 {
-            continue;
-        }
-        let Some(weighted) = weighted_frequency(term) else {
-            continue;
-        };
-        let frequency = document_frequency as f32;
-        let idf = (1.0 + (corpus_size - frequency + 0.5) / (frequency + 0.5)).ln();
-        let normalization = BM25_K1 * (1.0 - BM25_B + BM25_B * length as f32 / average_length);
-        lexical_score += idf * (weighted * (BM25_K1 + 1.0)) / (weighted + normalization);
-        matched_terms.insert(term.as_str());
-    }
-    (lexical_score, matched_terms.len())
-}
-
-/// The summed weight `document` gives `term`, or `None` when it does not
-/// contain it.
-///
-/// Written as an explicit fold rather than `filter().map().sum()` so the seed
-/// and the accumulation order are visible: the persistent index reproduces this
-/// exact sum, and it can only do that if it folds the same way, in the same
-/// order, from the same `0.0`.
-fn scanned_frequency(document: &[(String, f32)], term: &str) -> Option<f32> {
-    let mut total = 0.0f32;
-    let mut found = false;
-    for (value, weight) in document {
-        if value == term {
-            total += weight;
-            found = true;
-        }
-    }
-    found.then_some(total)
-}
 
 /// How a prepared corpus answers term-weight questions.
 enum LexicalDocuments {
@@ -125,8 +33,13 @@ enum LexicalDocuments {
 /// the corpus average length, and per-term document frequencies.
 pub(crate) struct LexicalCorpus {
     /// Query terms that SURVIVED stopwording, in query order, repeats intact.
-    /// These, and only these, are scored.
+    /// What candidacy and naming questions are asked of; [`Self::scored_terms`]
+    /// is what a document's score sums over.
     query_terms: Vec<String>,
+    /// The surviving terms a document is scored on: `query_terms` itself, or
+    /// its most distinctive occurrences when the pass capped them
+    /// ([`cap_scored_terms`]), in query order.
+    scored_terms: Vec<String>,
     /// The corpus itself, in whichever representation this pass obtained.
     /// Private, and reachable only through [`LexicalCorpus::score`]: a caller
     /// that reached past it would have to handle both representations, and the
@@ -184,7 +97,7 @@ impl LexicalCorpus {
     pub(crate) fn score(&self, corpus_size: f32, index: usize) -> (f32, usize) {
         match &self.documents {
             LexicalDocuments::Scanned(documents) => score_bm25(
-                &self.query_terms,
+                &self.scored_terms,
                 &self.document_frequencies,
                 documents,
                 &self.lengths,
@@ -193,7 +106,7 @@ impl LexicalCorpus {
                 index,
             ),
             LexicalDocuments::Indexed(postings) => score_terms(
-                &self.query_terms,
+                &self.scored_terms,
                 &self.document_frequencies,
                 self.lengths[index],
                 self.average_length,
@@ -221,7 +134,12 @@ pub(crate) fn prepare_lexical(
     config: &RetrievalConfig,
 ) -> LexicalCorpus {
     let naming_terms = naming_terms_of(&documents);
-    scan(query_terms, documents, &naming_terms, raw_query, config)
+    let frame = QueryFrame {
+        raw_query,
+        config,
+        term_cap: UNCAPPED,
+    };
+    scan(query_terms, documents, &naming_terms, &frame)
 }
 
 /// [`prepare_lexical`] once the naming terms are known: derived by the caller,
@@ -230,8 +148,7 @@ fn scan(
     query_terms: &[String],
     documents: Vec<Vec<(String, f32)>>,
     naming_terms: &BTreeSet<String>,
-    raw_query: &str,
-    config: &RetrievalConfig,
+    frame: &QueryFrame<'_>,
 ) -> LexicalCorpus {
     let lengths: Vec<usize> = documents.iter().map(Vec::len).collect();
 
@@ -254,8 +171,7 @@ fn scan(
         lengths,
         document_frequencies,
         naming_terms,
-        raw_query,
-        config,
+        frame,
     )
 }
 
@@ -272,6 +188,9 @@ fn scan(
 /// A miss falls back to the full scan and then writes the index, best-effort:
 /// see [`LexicalCache`], where every failure is a `debug!` line and never an
 /// error, because a checkout that cannot write a cache must still retrieve.
+///
+/// `term_cap` bounds how many surviving term occurrences each document is
+/// scored on, see [`cap_scored_terms`]; [`UNCAPPED`] scores them all.
 pub(crate) fn prepare_lexical_cached<F>(
     query_terms: &[String],
     doc_ids: &[&str],
@@ -279,24 +198,30 @@ pub(crate) fn prepare_lexical_cached<F>(
     raw_query: &str,
     config: &RetrievalConfig,
     cache: Option<&LexicalCache>,
+    term_cap: usize,
 ) -> LexicalCorpus
 where
     F: FnOnce() -> Vec<Vec<(String, f32)>>,
 {
+    let frame = QueryFrame {
+        raw_query,
+        config,
+        term_cap,
+    };
     if let Some(index) = cache.and_then(|cache| cache.load(doc_ids)) {
-        return from_index(query_terms, &index, raw_query, config);
+        return from_index(query_terms, &index, &frame);
     }
     let documents = build_documents();
-    let Some(cache) = cache else {
-        return prepare_lexical(query_terms, documents, raw_query, config);
-    };
     // Scoped so the postings are freed before scoring, as on the indexed path.
-    let naming_terms = {
-        let index = LexicalIndex::build(cache.revision(), doc_ids, &documents);
-        cache.save(&index);
-        index.naming_terms().clone()
+    let naming_terms = match cache {
+        Some(cache) => {
+            let index = LexicalIndex::build(cache.revision(), doc_ids, &documents);
+            cache.save(&index);
+            index.naming_terms().clone()
+        }
+        None => naming_terms_of(&documents),
     };
-    scan(query_terms, documents, &naming_terms, raw_query, config)
+    scan(query_terms, documents, &naming_terms, &frame)
 }
 
 /// Prepare a corpus from a warm index instead of from documents.
@@ -309,8 +234,7 @@ where
 fn from_index(
     query_terms: &[String],
     index: &LexicalIndex,
-    raw_query: &str,
-    config: &RetrievalConfig,
+    frame: &QueryFrame<'_>,
 ) -> LexicalCorpus {
     let lengths = index.lengths();
     let document_frequencies = index.document_frequencies(query_terms);
@@ -320,8 +244,7 @@ fn from_index(
         lengths,
         document_frequencies,
         index.naming_terms(),
-        raw_query,
-        config,
+        frame,
     )
 }
 
@@ -337,6 +260,9 @@ fn from_index(
 /// cannot partition its own way by passing one argument differently — it would
 /// have to be written past this function entirely.
 ///
+/// The surviving terms the documents are scored on are then capped by
+/// [`cap_scored_terms`]; candidacy and naming still see all of them.
+///
 /// `documents` is a closure over the surviving terms because the indexed path
 /// projects its postings from exactly them: only terms that will be scored are
 /// decoded, and the parsed index — megabytes of postings for the whole
@@ -348,20 +274,22 @@ fn assemble(
     lengths: Vec<usize>,
     document_frequencies: BTreeMap<String, usize>,
     naming_terms: &BTreeSet<String>,
-    raw_query: &str,
-    config: &RetrievalConfig,
+    frame: &QueryFrame<'_>,
 ) -> LexicalCorpus {
     let partition = stopwords::partition_terms(
         query_terms,
         &document_frequencies,
         lengths.len(),
         naming_terms,
-        raw_query,
-        config,
+        frame.raw_query,
+        frame.config,
     );
-    let documents = documents(&partition.surviving);
+    let scored_terms =
+        cap_scored_terms(&partition.surviving, &document_frequencies, frame.term_cap);
+    let documents = documents(&scored_terms);
     LexicalCorpus {
         query_terms: partition.surviving,
+        scored_terms,
         documents,
         average_length: mean_length(&lengths),
         lengths,
@@ -386,4 +314,11 @@ fn mean_length(lengths: &[usize]) -> f32 {
 /// Corpus-derived query stopwording and its rescue floor. A child module rather
 /// than more of this file: it shares nothing with the BM25 arithmetic above but
 /// the `(term, df)` map, and both halves are dense enough to be read alone.
+mod bm25;
+pub(crate) use bm25::score_bm25;
+use bm25::score_terms;
 mod stopwords;
+
+mod term_cap;
+pub(crate) use term_cap::UNCAPPED;
+use term_cap::{cap_scored_terms, QueryFrame};

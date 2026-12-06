@@ -175,15 +175,6 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 
 `LOOM_HOOK_PATH` leaked into a hook test a second time: `loom-hooks/tests/require-jq-advisory.sh` printed `FAIL: expected exit 1 when jq is missing, got 0` from a live stage shell, because `_read_discipline.sh` restores `PATH="${LOOM_HOOK_PATH:-$PATH}"` over the test's `path_without` PATH (it passed in the host job, where the variable is unset). Each new test must remember its own `unset`. Proposal: `loom-hooks/tests/_path_without.sh` unsets `LOOM_HOOK_PATH` itself, or `run-all.sh` runs every test under `env -u LOOM_HOOK_PATH -u LOOM_WORK_DIR -u LOOM_SESSION_ID -u LOOM_STAGE_ID`, so no test can forget. The mistake is in [Hook Tests Inherit the Live Session's Environment](../mistakes/hooks-shell-portability.md#hook-tests-inherit-the-live-sessions-environment-2026-09-19).
 
-## Rule 6 Coordinators Contradict the Spawn Guard
-
-`skills/loom-orchestration/SKILL.md` Rule 6 says a coordinator is spawned as `general-purpose` with a
-`model` override, because the engineer agent types carry no Task tool. The spawn guard
-(the `"" | general-purpose | claude | Plan)` arm in `loom-hooks/spawn-guard.sh`) denies every `general-purpose` spawn inside a gated stage session,
-and the same skill says inside a stage untyped spawns are denied. A stage main agent therefore cannot
-spawn a 2-level coordinator as written. Decide in a follow-up plan between allowing a typed
-coordinator agent (with the Task tool) and removing the 2-level hierarchy from stage sessions.
-
 ## Budget and Routing Followups
 
 - **Rounding.** `budget.rs` prints `{:.0}` (half to even) while `under_pressure` compares the raw

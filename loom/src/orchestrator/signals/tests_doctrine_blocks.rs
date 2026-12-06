@@ -77,7 +77,12 @@ pub(super) const BLOCK_B: &str = r#"1. DELEGATION IS A COST DECISION: TOKENS TIM
    piece, and escalate only on a failed fix; code codex wrote goes to
    `loom-software-engineer` and never back to codex), and no mainstream feature
    code. The
-   orchestrator passes no `effort` on a first attempt. FABLE implements only
+   orchestrator passes no `effort` on a first attempt. LEAD
+   (loom-lead-engineer, opus, effort medium) owns one self-contained
+   sub-system whose design and integration need one owner and whose work
+   splits into 2-3 narrow pieces: it designs it, briefs at most 3 typed
+   subagents and validates their work; never a small change or a single-file
+   fix. FABLE implements only
    visual/UI design and extremely challenging algorithmic design. In a standard
    stage the GATE is the orchestrator's single `loom check` (a fix round
    re-checks with `--criterion <n>`); an integration-verify stage runs the

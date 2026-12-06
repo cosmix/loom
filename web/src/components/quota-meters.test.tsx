@@ -84,10 +84,22 @@ describe("QuotaMeters", () => {
     expect(screen.queryByText(/old/)).toBeNull();
   });
 
-  it("renders nothing when neither provider has data", () => {
+  it("draws a ghost group for a provider with no reading and none for one with data", () => {
+    renderMeters({ claude: claudeQuota(), codex: null });
+
+    expect(screen.getByRole("img", { name: "Codex limits: no reading" })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "Claude limits: no reading" })).toBeNull();
+    expect(screen.getByRole("img", { name: /^claude 5h window 48% used/ })).toBeTruthy();
+    expect(screen.getByText("no reading")).toBeTruthy();
+  });
+
+  it("draws both ghost groups, each with a 5h and a 7d slot, when neither provider has data", () => {
     const { container } = renderMeters({ claude: null, codex: null });
 
-    expect(container.innerHTML).toBe("");
+    expect(screen.getByRole("img", { name: "Claude limits: no reading" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Codex limits: no reading" })).toBeTruthy();
+    expect(container.querySelectorAll(".quota-ghost-bar")).toHaveLength(4);
+    expect(screen.getAllByText("—")).toHaveLength(4);
   });
 
   it("marks a stale reading with its age", () => {

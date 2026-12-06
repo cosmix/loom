@@ -56,14 +56,21 @@ fn resolve_account(
     Ok((token, extract_plan(&raw)))
 }
 
+/// The subscription's current offering name. Credentials still record the
+/// former Max 20x tier as `subscriptionType: "max"` and tell it apart only
+/// by `rateLimitTier`, so that tier is reported as `ultra`, its current name.
 fn extract_plan(raw: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(raw).ok()?;
-    value
-        .get("claudeAiOauth")?
+    let oauth = value.get("claudeAiOauth")?;
+    let plan = oauth
         .get("subscriptionType")?
         .as_str()
-        .filter(|plan| !plan.trim().is_empty())
-        .map(crate::context::untrusted::inline_safe)
+        .filter(|plan| !plan.trim().is_empty())?;
+    let tier = oauth.get("rateLimitTier").and_then(|tier| tier.as_str());
+    if plan == "max" && tier.is_some_and(|tier| tier.ends_with("_max_20x")) {
+        return Some("ultra".into());
+    }
+    Some(crate::context::untrusted::inline_safe(plan))
 }
 
 fn keychain_raw() -> Option<String> {

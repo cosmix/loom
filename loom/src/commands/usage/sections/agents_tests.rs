@@ -126,6 +126,17 @@ fn two_distinct_type_mentions_are_reported_unknown_rather_than_guessed() {
 }
 
 #[test]
+fn lead_engineer_mention_infers_its_type() {
+    let transcript = transcript(
+        Scope::Subagent,
+        "session-1",
+        Some("You are spawned as loom-lead-engineer to own the parser sub-system."),
+        &[],
+    );
+    assert_eq!(agent_type(&transcript), "loom-lead-engineer");
+}
+
+#[test]
 fn logic_prober_mention_infers_its_type() {
     let transcript = transcript(
         Scope::Subagent,

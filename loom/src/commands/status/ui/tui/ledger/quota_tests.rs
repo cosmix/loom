@@ -187,9 +187,34 @@ fn a_single_provider_has_no_separator() {
         codex: None,
     };
     let line = quota_line(&snapshot, &[], NOW, 120).to_string();
-    assert!(!line.contains('│'));
-    assert!(!line.contains("codex"));
     assert!(line.contains("claude 5h"));
+    assert!(line.contains("│ codex ╌╌╌╌╌╌╌╌ no reading"));
+}
+
+#[test]
+fn a_missing_provider_is_a_dimmed_placeholder_sized_to_the_layout() {
+    let only_codex = QuotaSnapshot {
+        claude: None,
+        codex: Some(codex()),
+    };
+    let full = quota_line(&only_codex, &[], NOW, 120);
+    assert!(full
+        .to_string()
+        .starts_with(" claude ╌╌╌╌╌╌╌╌ no reading │ codex 5h"));
+    let ghost: Vec<_> = full
+        .spans
+        .iter()
+        .filter(|span| span.content.contains("no reading") || span.content.starts_with("claude"))
+        .collect();
+    assert_eq!(ghost.len(), 2);
+    assert!(ghost.iter().all(|span| span.style == Theme::dimmed()));
+
+    let medium = quota_line(&only_codex, &[], NOW, 90).to_string();
+    assert!(medium.starts_with(" claude ╌╌╌╌╌╌ no reading │ codex 5h"));
+
+    let narrow = quota_line(&only_codex, &[], NOW, 64).to_string();
+    assert!(narrow.starts_with(" claude — │ codex 5h"));
+    assert!(!narrow.contains("no reading"));
 }
 
 #[test]
@@ -215,9 +240,14 @@ fn a_poll_error_is_noted_after_the_meters() {
         claude: Some(claude()),
         codex: Some(codex),
     };
-    let line = quota_line(&snapshot, &[], NOW, 120).to_string();
-    assert!(line.contains("· codex: rate limited"));
-    assert!(line.contains("63%"));
+    let line = quota_line(&snapshot, &[], NOW, 120);
+    let note = line
+        .spans
+        .iter()
+        .find(|span| span.content.contains("⚠ codex: rate limited"))
+        .expect("the error note is on the line");
+    assert_eq!(note.style, Theme::status_warning());
+    assert!(line.to_string().contains("63%"));
 }
 
 #[test]
@@ -232,19 +262,19 @@ fn an_overlong_error_is_truncated_into_the_room_left_or_dropped() {
     let full = quota_line(&snapshot, &[], NOW, 120);
     assert_eq!(full.width(), 120);
     let full = full.to_string();
-    assert!(full.contains("· codex: xxx"));
+    assert!(full.contains("⚠ codex: xxx"));
     assert!(full.ends_with('…'));
 
     // Four cells of room at the medium tier is not enough to say anything useful.
     let medium = quota_line(&snapshot, &[], NOW, 90).to_string();
-    assert!(!medium.contains("· codex:"));
+    assert!(!medium.contains("⚠ codex:"));
     assert!(medium.contains("63% · 2d9h"));
 }
 
 #[test]
 fn an_empty_suffix_with_no_room_does_not_underflow() {
     let mut spans = vec![Span::raw("x".repeat(10))];
-    append_suffixes(&mut spans, vec![String::new()], 10);
+    append_suffixes(&mut spans, vec![(String::new(), Theme::dimmed())], 10);
     assert_eq!(spans.len(), 1);
 }
 

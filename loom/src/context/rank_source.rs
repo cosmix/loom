@@ -31,6 +31,9 @@ pub mod intent;
 mod paths;
 mod routing;
 
+/// The edges source expansion can walk, which a slim index keeps and no other
+/// edge.
+pub(crate) use expand::eligible_edge as expansion_edge;
 pub use expand::MAX_EXPANDED_TOKENS;
 pub(crate) use paths::is_test_path;
 pub use paths::{join_working_dir, normalize_dependency_path};
@@ -66,6 +69,16 @@ use std::path::Path;
 /// leaving the fused head dominated by prose: source facts are a pointer into
 /// the code, prose is the thing that cannot be re-derived from the code.
 const MAX_SOURCE_CANDIDATES: usize = 60;
+
+/// Most surviving query-term occurrences the source channel scores a node on.
+///
+/// Scoring costs nodes times terms, and a 2 KB prompt tokenizes to hundreds of
+/// terms over tens of thousands of nodes. The 32 rarest carry the score: a
+/// prompt whose rare terms number more than that is prose around a core, and
+/// the rest are common words. Exact rungs, candidacy and the gate still read
+/// the whole query. Revisit when a long prompt is measured to lose a result its
+/// 32 rarest terms miss, or when the term count stops driving the scoring time.
+const MAX_SCORED_TERMS: usize = 32;
 
 /// A scored node paired with the positional key its ties break on.
 struct ScoredNode<'a> {
@@ -132,6 +145,7 @@ pub fn rank_source_channel_cached(
         &query.text,
         config,
         cache,
+        MAX_SCORED_TERMS,
     );
     let (ranked, routed) = routing::score_and_route(query, graph, &nodes, &corpus, config);
     let ranked = expand_from_seeds(ranked, graph, config, routed);

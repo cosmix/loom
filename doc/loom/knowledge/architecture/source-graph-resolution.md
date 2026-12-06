@@ -244,7 +244,15 @@ Copying an old entry is sound only because the identity gate proves the same ext
 
 - A base view is `<cache>/graph/view/<revision>-<identity digest12>.json`; a stage or local overlay view is
   `<work>/context/<plan>/<stage>/view.json`. Writes use `locked_write`; a write-denied cache falls back to
-  memory (`view_fallback`) exactly as layers do.
+  memory (`view_fallback`) exactly as layers do. Views and layers are written with `compact_json`
+  (`context/store.rs`); `canonical_json` (pretty) stays only for the identity digest.
+- Each persisted view has a slim index beside it, `<view>.slim.json` (`context/view/slim.rs`): its
+  `ViewIdentity` plus a `ResolvedGraph` with every file's nodes, coverage and content hash, only the edges
+  source expansion walks (cut to the fields it reads) and no imports. Prompt-time retrieval
+  (`retrieve/graph.rs` → `GraphStore::retrieval_graph`) reads it instead of the full view, which is mostly
+  edges, imports and deps. It is served only while its identity matches, the view file is current and the
+  process holds no in-memory view. On a miss, retrieval reads the full view and rewrites the slim file. It
+  is written after the view and deleted wherever a view is, and is never a relink seed.
 - A view whose identity differs from the request, or that fails to parse, is rebuilt and never served. A
   view is persisted, and used as a relink seed, only when every entry of its graph passes
   `entries_are_current` (`refresh/source_graph/layer.rs`): a view over a stale-served older-extractor base

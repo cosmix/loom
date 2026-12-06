@@ -18,6 +18,7 @@ use std::time::SystemTime;
 use super::{GraphStore, VIEW_RELATIVE_DIR};
 use crate::context::config::RetrievalConfig;
 use crate::context::store::ContextStore;
+use crate::context::view::is_slim_file;
 
 impl GraphStore {
     /// The context cache root this store's base/overlay paths sit under
@@ -215,9 +216,13 @@ impl GraphStore {
     }
 
     /// Every persisted view of a revision other than `revision`, newest first.
+    /// Slim indexes are not views and are left out.
     pub(crate) fn older_view_files(&self, revision: &str) -> Vec<PathBuf> {
         let mut files = list_json(&self.view_dir()).unwrap_or_default();
-        files.retain(|file| view_revision(&file.path).is_some_and(|other| other != revision));
+        files.retain(|file| {
+            !is_slim_file(&file.path)
+                && view_revision(&file.path).is_some_and(|other| other != revision)
+        });
         files.sort_by_key(|file| std::cmp::Reverse(file.modified));
         files.into_iter().map(|file| file.path).collect()
     }

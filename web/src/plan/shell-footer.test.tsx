@@ -108,5 +108,5 @@ it("the footer waits for the feed before it says anything about limits", async (
 
   await waitFor(() => expect(panelRequests()).toHaveLength(1));
   expect(screen.queryByRole("contentinfo")).toBeNull();
-  expect(screen.queryByText(/limits unavailable/)).toBeNull();
+  expect(screen.queryByRole("img", { name: /limits: no reading/ })).toBeNull();
 });

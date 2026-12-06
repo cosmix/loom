@@ -67,9 +67,9 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 
 /// Every stage main session loads `skills/loom-orchestration/SKILL.md`, so its
 /// bytes are paid on every later request of that session. The ceiling equals
-/// the actual size (25,278 bytes), so any addition needs an offsetting trim
+/// the actual size (25,269 bytes), so any addition needs an offsetting trim
 /// or relocation.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 25_278;
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 25_269;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

@@ -182,16 +182,14 @@
 /* ── Shell ────────────────────────────────────────────────────────────────── */
 
 /* The footer pairs with the app bar (header/header.css): a hairline on the edge facing the page,
-   the page gutter, and fine type, so the provider limits read as chrome, never as content. Its
-   grid is the dashboard footer's (routes/shell.tsx): the meters take a `minmax(0, 1fr)` track, so
-   their container queries measure a real width and lay the providers side by side, and the notes
-   take an `auto` track at the end. Under 1024px the tracks stack, as the dashboard's do. */
+   the page gutter, and fine type, so the provider limits read as chrome, never as content. Its one
+   `minmax(0, 1fr)` track gives the meters a real width, so their container queries lay the
+   providers side by side or in their own narrow layouts. */
 .plan-footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   flex-shrink: 0;
   align-items: center;
-  gap: var(--space-2) var(--space-5);
   min-width: 0;
   min-height: 36px;
   padding: var(--space-2) var(--page-gutter);
@@ -200,24 +198,6 @@
   font-size: var(--type-fine);
   line-height: var(--leading-ui);
   color: var(--muted-foreground);
-}
-
-.plan-footer__notes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  min-width: 0;
-}
-
-@media (min-width: 1024px) {
-  .plan-footer {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  /* The notes alone sit in the first track; beside the meters they end the line. */
-  .plan-footer__notes:not(:first-child) {
-    justify-self: end;
-  }
 }
 
 /* An operation's busy words (`ui/busy-text.tsx`): the 1em arrow spinner, then the words. */

@@ -32,6 +32,7 @@ mod rank_source_intent;
 mod rank_source_matching;
 mod rank_source_routing;
 mod rank_source_scoring;
+mod rank_source_term_cap;
 mod rank_stopwords;
 mod rank_stopwords_rescue;
 mod render_source_fields;

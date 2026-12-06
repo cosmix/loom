@@ -23,7 +23,8 @@
 - **Degenerate verdict** (`orchestrator/adjudication/record.rs`) escalates with no retirement; the waiting session prints `retired` and idles alive.
 - **Orphan on an `Executing` stage** is never closed: `settle_orphaned_request` runs only under adjudication. The wait skips it as a crashed filing.
 - **Test gap.** No case in `apply_persistence_tests.rs` passes `keep = Some(..)` with a held fresh copy or a non-`Queued` status.
-- **Idle-stop blind spot** (untested): `commands/hook/idle_stop.rs::children_quiet` uses `session_child_disposition_in`, which cannot see a running Claude subagent.
+- **Unpaired-start liveness is age only.** `subagent_lifecycle/claude_running.rs::unpaired_start_bound` (stage `subagent_timeout_secs` times 3) stops counting a Claude subagent that runs past the bound; the session then relies on the once-per-session background notice. Starts rows lack the worker transcript path, so transcript growth cannot be used yet.
+- **Re-woken agent stop is `Unknown`.** A second `SubagentStart` row for one agent id with a different `ts` makes `StartedAgentTypeIndex` (`provider_data/ledger.rs`) see conflicting `started_at` values, so that agent's stop record fails validation and `session_child_disposition` returns `Unknown`: idle-stop never blocks the session and park escalates instead of parking.
 
 ## Gates, Reviews and Contracts
 

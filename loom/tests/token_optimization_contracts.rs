@@ -158,8 +158,9 @@ fn agent_frontmatter_keeps_max_turns_at_or_above_current_floor() {
         "loom-code-reviewer.md",
         "loom-software-engineer.md",
         "loom-senior-software-engineer.md",
+        "loom-lead-engineer.md",
     ];
-    let mut required_seen = [false; 3];
+    let mut required_seen = [false; 4];
     let mut declarations = 0;
     let agents_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")

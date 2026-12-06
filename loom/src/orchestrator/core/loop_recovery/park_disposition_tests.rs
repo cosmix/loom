@@ -2,7 +2,9 @@ use super::park_tests::{assert_ownership_unknown, block, fixture};
 use crate::fs::session_files::load_session_exact;
 use crate::models::session::SessionStatus;
 use crate::models::stage::StageStatus;
+use crate::orchestrator::core::Orchestrator;
 use crate::orchestrator::terminal::launch::write_test_pid_identity;
+use crate::subagent_lifecycle::claude_running::tests::write_start;
 use crate::subagent_lifecycle::store::{replay, ChildDisposition};
 use crate::subagent_lifecycle::tests::append_idle_teammate;
 use crate::test_stand_in::{orphan, require_orphan_signals};
@@ -73,6 +75,38 @@ fn lifecycle_disposition_covers_no_children_active_and_unknown_journals() {
     assert_eq!(disposition(), ChildDisposition::Active);
     corrupt_child_journal(&fixture.work);
     assert!(matches!(disposition(), ChildDisposition::Unknown(_)));
+}
+
+#[test]
+fn an_unpaired_subagent_start_is_an_active_child_until_it_is_too_old() {
+    let fixture = fixture(1);
+    let disposition = || {
+        Orchestrator::session_child_disposition_in(&fixture.work, "test-stage", &fixture.session.id)
+    };
+    assert_eq!(disposition(), ChildDisposition::NoChildren);
+
+    let old = chrono::Utc::now() - chrono::Duration::hours(6);
+    write_start(
+        &fixture.work,
+        "test-stage",
+        &fixture.session.id,
+        "parent-a",
+        "agent-old",
+        old,
+    )
+    .unwrap();
+    assert_eq!(disposition(), ChildDisposition::NoChildren);
+
+    write_start(
+        &fixture.work,
+        "test-stage",
+        &fixture.session.id,
+        "parent-a",
+        "agent-new",
+        chrono::Utc::now(),
+    )
+    .unwrap();
+    assert_eq!(disposition(), ChildDisposition::Active);
 }
 
 #[test]

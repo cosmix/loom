@@ -214,7 +214,7 @@ The plan chat's background list shows each background agent's model, fresh total
 - **Codex**: one bounded `codex app-server` stdio exchange per poll (`loom/src/quota/codex.rs::poll_once`): `initialize` (id 0), the `initialized` notification, then `account/rateLimits/read` (id 1). `rateLimits.primary`/`secondary` are classified by `windowDurationMins` (300 = five-hour, 10080 = seven-day); `planType` is kept as `plan`. A provider may report only the weekly window; absent windows remain unknown rather than being inferred as zero usage.
 - **Token lookup**: `credentials::access_token(home)` (`loom/src/quota/credentials.rs::access_token`) reads `.claudeAiOauth.accessToken` from the macOS keychain item `Claude Code-credentials` (bounded by `run_bounded`) or from `~/.claude/.credentials.json`; no login means no claude file, silently. The codex binary comes from `codex::find_codex_path()`; absent means no codex file.
 
-Claude plan metadata comes from subscriptionType in the same OAuth credential source as the access token (credentials::account), and is attached to successful shared quota polls. The web tooltip explains when the provider does not report a window.
+Claude plan metadata comes from subscriptionType in the same OAuth credential source as the access token (credentials::account), and is attached to successful shared quota polls. The current Claude offerings are Free, Pro, Max, Ultra, Team and Enterprise. Credentials record Ultra (the former Max 20x) as `subscriptionType: "max"` with `rateLimitTier: "default_claude_max_20x"`, so `credentials::extract_plan` reports that pair as `ultra`; every other value passes through. The web tooltip explains when the provider does not report a window.
 
 ## Cadence and backoff
 

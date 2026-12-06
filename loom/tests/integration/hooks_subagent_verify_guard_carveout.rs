@@ -158,6 +158,7 @@ fn other_typed_callers_stay_blocked() {
     for agent_type in [
         "loom-software-engineer",
         "loom-senior-software-engineer",
+        "loom-lead-engineer",
         "loom-verifier",
         "loom-verifier-extra",
         "not-loom-verifier",

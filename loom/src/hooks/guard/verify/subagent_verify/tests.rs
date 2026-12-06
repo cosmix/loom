@@ -257,6 +257,7 @@ fn caller_types_and_subagent_transcripts_use_the_same_rule() {
     for agent_type in [
         "loom-software-engineer",
         "loom-senior-software-engineer",
+        "loom-lead-engineer",
         "loom-verifier",
         "loom-verifier-extra",
         "not-loom-verifier",

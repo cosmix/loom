@@ -121,3 +121,13 @@
 **Prevention:** `git check-ignore -v <path>` before adding a root dotfile, and `git add -f` when the ignore is intended.
 
 **Fix:** the file was added with `git add -f`.
+
+## Doctrine-Wide Agent-Type Change Briefed to Sonnet
+
+**What happened:** adding a new agent type (agent file, subagent preamble carve-out, nesting checks in the identity and commit guards, CLAUDE.md.template within its byte ceiling, plan-writer and orchestration skills) was delegated to a `loom-software-engineer` (sonnet). The owner stopped it and asked for opus at effort high.
+
+**Why:** the brief was treated as a list of file edits, but the change sets delegation doctrine that every later session reads, and it touches guard behaviour where a wrong carve-out loosens a subagent restriction. Tests cover little of the doctrine prose.
+
+**Prevention:** changes to agent types, delegation policy, the subagent preamble or CLAUDE.md.template go to `loom-senior-software-engineer` at effort high.
+
+**Fix:** respawned the same brief on `loom-senior-software-engineer` at effort high.

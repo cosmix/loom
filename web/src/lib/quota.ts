@@ -1,4 +1,4 @@
-import type { ProviderQuota, QuotaSnapshot, QuotaWindow, WindowKind } from "@/api/schema";
+import type { ProviderQuota, QuotaWindow, WindowKind } from "@/api/schema";
 import { formatElapsed } from "@/lib/format";
 
 export type QuotaHealth = "green" | "yellow" | "red";
@@ -62,17 +62,14 @@ export function ageText(observedAt: number, nowSecs: number): string | null {
   return `${formatReset(age)} old`;
 }
 
-/** Ordered pairs for the providers that have data: [["claude", q], ["codex", q]] minus the nulls. */
-export function providerRows(snapshot: QuotaSnapshot): Array<[ProviderName, ProviderQuota]> {
-  const rows: Array<[ProviderName, ProviderQuota]> = [];
-  if (snapshot.claude) {
-    rows.push(["claude", snapshot.claude]);
-  }
-  if (snapshot.codex) {
-    rows.push(["codex", snapshot.codex]);
-  }
-  return rows;
-}
+/** Both providers in display order, with the name a person reads ("Claude", not "claude"). */
+export const PROVIDERS: ReadonlyArray<{ name: ProviderName; label: string }> = [
+  { name: "claude", label: "Claude" },
+  { name: "codex", label: "Codex" },
+];
+
+/** The two windows every provider slot shows, in order. */
+export const WINDOW_KINDS: readonly WindowKind[] = ["five-hour", "seven-day"];
 
 /** The window of that kind, or null — so a renderer can always draw both slots ("5h —"). */
 export function windowOf(quota: ProviderQuota, kind: WindowKind): QuotaWindow | null {

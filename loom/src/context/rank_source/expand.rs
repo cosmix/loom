@@ -271,7 +271,7 @@ fn neighbours_for_seed<'a>(
     neighbours
 }
 
-fn eligible_edge(edge: &SourceEdge) -> bool {
+pub(crate) fn eligible_edge(edge: &SourceEdge) -> bool {
     matches!(
         edge.kind,
         SourceEdgeKind::Calls
