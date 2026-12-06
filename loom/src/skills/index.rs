@@ -2,13 +2,36 @@
 
 use anyhow::{Context, Result};
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 
 use crate::parser::frontmatter::extract_frontmatter_raw;
 
 use super::matcher::{match_skills, normalize_text};
 use super::types::{SkillMatch, SkillMetadata};
+
+/// Load warnings already printed by this process.
+///
+/// One `loom` run loads the installed index more than once (plan validation and
+/// the structural preflight each load it), so a bad skill file would otherwise
+/// print the same line per load. Keyed on the full message, which names the
+/// file, so a different failure for the same file is still reported.
+static REPORTED_WARNINGS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+/// Print `message` to stderr unless this process already printed it.
+/// Returns whether it was printed.
+fn warn_once(message: String) -> bool {
+    let reported = REPORTED_WARNINGS.get_or_init(Mutex::default);
+    // A poisoned set is still a valid set; keep reporting rather than panic.
+    let mut reported = reported.lock().unwrap_or_else(|e| e.into_inner());
+    if !reported.insert(message.clone()) {
+        return false;
+    }
+    eprintln!("{message}");
+    true
+}
 
 /// Index of available skills with trigger-to-skill mapping
 #[derive(Debug, Clone, Default)]
@@ -68,22 +91,22 @@ impl SkillIndex {
             match Self::parse_skill_file(&skill_file) {
                 Ok(metadata) => {
                     if self.skills.contains_key(&metadata.name) {
-                        eprintln!(
+                        warn_once(format!(
                             "Warning: Duplicate skill {} in {}; keeping first",
                             metadata.name,
                             skill_file.display()
-                        );
+                        ));
                     } else {
                         self.add_skill(metadata);
                     }
                 }
                 Err(e) => {
                     // Log warning but continue loading other skills
-                    eprintln!(
+                    warn_once(format!(
                         "Warning: Failed to parse skill file {}: {}",
                         skill_file.display(),
                         e
-                    );
+                    ));
                 }
             }
         }
@@ -216,3 +239,7 @@ fn extract_description_triggers(description: &str) -> Vec<String> {
 #[cfg(test)]
 #[path = "index_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "index_warn_tests.rs"]
+mod warn_tests;
