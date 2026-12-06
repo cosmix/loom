@@ -120,11 +120,12 @@ pub(super) fn load_resolved_graph(
     }
 }
 
-/// The read's view, or its unresolved graph with a note when no view can be
-/// built.
+/// The read's retrieval graph (the slim index of its view, see
+/// `context::view::slim`), or its unresolved graph with a note when no view can
+/// be built.
 fn load_graph(graph_store: &GraphStore, read: &GraphRead<'_>) -> Option<LoadedGraph> {
-    match graph_store.view_read(read) {
-        Ok(view) => Some((view.graph, None)),
+    match graph_store.retrieval_graph(read) {
+        Ok(graph) => Some((graph, None)),
         Err(error) => {
             let (graph, _) = graph_store.resolve_read(read).ok()?;
             let note =

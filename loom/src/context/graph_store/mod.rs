@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::context::source_graph::FileCoverage;
-use crate::context::store::canonical_json;
+use crate::context::store::compact_json;
 use crate::context::view::ResolvedView;
 
 /// Graph directory, relative to the context cache root.
@@ -365,7 +365,7 @@ fn write_layer(path: &Path, layer: &GraphLayer) -> Result<()> {
             )
         })?;
     }
-    let content = canonical_json(layer)?;
+    let content = compact_json(layer)?;
     crate::fs::locking::locked_write(path, &content)
         .with_context(|| format!("Failed to write source graph: {}", path.display()))
 }

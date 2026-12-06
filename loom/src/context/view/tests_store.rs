@@ -92,7 +92,8 @@ fn missing_base_view_is_never_persisted() {
         node_count(&published) > 0,
         "the empty view shadowed the base"
     );
-    assert_eq!(view_file_names(&store).len(), 1);
+    // The view and its slim index.
+    assert_eq!(view_file_names(&store).len(), 2);
 }
 
 #[test]
@@ -128,7 +129,11 @@ fn prune_enforces_byte_budget_oldest_first() {
         .unwrap();
     store.view(REV_OLD, None).unwrap();
     age(&store.base_path(REV_OLD), 3600);
-    assert_eq!(store.view_files(REV_OLD).len(), 1);
+    assert_eq!(
+        store.view_files(REV_OLD).len(),
+        2,
+        "a view and its slim index"
+    );
 
     store
         .publish_base(REV_NEW, &layer_of(REV_NEW, &[A_RS, B_RS]))
@@ -159,7 +164,11 @@ fn prune_keeps_a_base_and_its_views_together_within_budget() {
 
     store.prune_to_budget(usize::MAX, &[]).unwrap();
     assert!(store.base_path(REV_OLD).is_file());
-    assert_eq!(store.view_files(REV_OLD).len(), 1);
+    assert_eq!(
+        store.view_files(REV_OLD).len(),
+        2,
+        "a view and its slim index"
+    );
 
     store.prune_to_budget(1, &[REV_OLD]).unwrap();
     assert!(

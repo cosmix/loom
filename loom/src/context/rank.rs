@@ -124,6 +124,7 @@ impl<'a> Corpus<'a> {
                 &query.text,
                 config,
                 cache,
+                corpus::UNCAPPED,
             ),
             explicit_chunks,
             explicit_files,

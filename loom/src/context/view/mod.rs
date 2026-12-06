@@ -19,12 +19,14 @@ mod build;
 mod deps;
 mod identity;
 mod incremental;
+mod slim;
 mod store;
 
 pub use build::build_cold;
 pub use deps::DependencyIndex;
 pub use identity::{ViewIdentity, RESOLVER_VERSION};
 pub use incremental::relink;
+pub(crate) use slim::is_slim_file;
 
 /// A resolved graph together with what produced it.
 ///
@@ -88,6 +90,9 @@ mod tests;
 
 #[cfg(test)]
 mod tests_equivalence;
+
+#[cfg(test)]
+mod tests_slim;
 
 #[cfg(test)]
 mod tests_store;

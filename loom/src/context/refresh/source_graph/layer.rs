@@ -10,7 +10,7 @@ use crate::context::graph_store::{FileEntry, GraphLayer, GraphStore};
 use crate::context::refresh::BoxedExtractor;
 use crate::context::source_graph::read::{read_source, SourceRead};
 use crate::context::source_graph::{FileCoverage, GRAPH_SCHEMA_VERSION};
-use crate::context::store::canonical_json;
+use crate::context::store::compact_json;
 use crate::git::worktree::WorktreeGit;
 
 pub(super) struct LayerBuild {
@@ -356,5 +356,5 @@ pub(super) fn persist_layer(
 }
 
 fn serialized_len(layer: &GraphLayer) -> Result<u64> {
-    Ok(u64::try_from(canonical_json(layer)?.len()).unwrap_or(u64::MAX))
+    Ok(u64::try_from(compact_json(layer)?.len()).unwrap_or(u64::MAX))
 }

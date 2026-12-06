@@ -6,6 +6,9 @@
 //! view only when its identity equals the one requested: a file that fails to
 //! parse or names another identity is rebuilt and rewritten, never served.
 //!
+//! Each persisted view has a slim index beside it (`view/slim.rs`), written
+//! right after it and read instead of it by prompt-time retrieval.
+//!
 //! A view is written only on a miss, so a warm `loom map` runs no resolution:
 //! it parses one view file, and the base layer (with the overlay layer, when
 //! there is one) that `ensure_snapshot` reads to check the layers are current.
@@ -22,11 +25,12 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use super::slim::slim_path;
 use super::{build_cold, relink, ResolvedView, ViewIdentity};
 use crate::context::extract::registry;
 use crate::context::graph_store::{GraphRead, GraphStore};
 use crate::context::refresh::snapshot::entries_are_current;
-use crate::context::store::canonical_json;
+use crate::context::store::compact_json;
 
 /// File name of an overlay view inside the overlay directory.
 const OVERLAY_VIEW_FILE: &str = "view.json";
@@ -135,15 +139,26 @@ impl GraphStore {
             return false;
         }
         let path = self.view_path(identity, overlay);
-        let held = [&self.view_fallback, &self.view_cache].iter().any(|views| {
+        self.holds_view(identity, &path) || self.view_file_current(identity, overlay)
+    }
+
+    /// Whether this process holds the view of `identity` at `path` in memory.
+    pub(super) fn holds_view(&self, identity: &ViewIdentity, path: &Path) -> bool {
+        [&self.view_fallback, &self.view_cache].iter().any(|views| {
             views
                 .borrow()
-                .get(&path)
+                .get(path)
                 .is_some_and(|view| view.identity == *identity)
-        });
-        if held {
-            return true;
+        })
+    }
+
+    /// Whether the persisted view file of `identity` is current, see
+    /// [`Self::has_view`].
+    pub(super) fn view_file_current(&self, identity: &ViewIdentity, overlay: Overlay<'_>) -> bool {
+        if !is_identifiable(identity, overlay) {
+            return false;
         }
+        let path = self.view_path(identity, overlay);
         match overlay {
             None => path.is_file(),
             Some((plan, stage)) => {
@@ -159,16 +174,18 @@ impl GraphStore {
         let path = self.overlay_dir(plan, stage).join(OVERLAY_VIEW_FILE);
         self.view_fallback.borrow_mut().remove(&path);
         self.view_cache.borrow_mut().remove(&path);
-        if let Err(error) = fs::remove_file(&path) {
-            if error.kind() != ErrorKind::NotFound {
-                tracing::debug!(path = %path.display(), %error, "failed to remove overlay view");
+        for file in [slim_path(&path), path] {
+            if let Err(error) = fs::remove_file(&file) {
+                if error.kind() != ErrorKind::NotFound {
+                    tracing::debug!(path = %file.display(), %error, "failed to remove overlay view");
+                }
             }
         }
     }
 
     /// The identity a request resolves to, and the overlay it applies: one
     /// with no overlay layer is a base view.
-    fn view_identity<'a>(&self, read: &GraphRead<'a>) -> (ViewIdentity, Overlay<'a>) {
+    pub(super) fn view_identity<'a>(&self, read: &GraphRead<'a>) -> (ViewIdentity, Overlay<'a>) {
         let generation = read.overlay.as_ref().map_or("", |layer| &layer.generation);
         (
             ViewIdentity::current(&read.revision, generation),
@@ -248,6 +265,7 @@ impl GraphStore {
                 if overlay.is_none() {
                     self.remove_other_identities(&view.identity.base_revision, &path);
                 }
+                self.write_slim(view, &path);
                 Ok(())
             }
             Err(error) => self.fall_back_view_to_memory(&path, view, error),
@@ -258,10 +276,11 @@ impl GraphStore {
     /// the resolver or extractors would otherwise leave them until the
     /// revision is pruned.
     fn remove_other_identities(&self, revision: &str, keep: &Path) {
+        let keep_slim = slim_path(keep);
         for path in self
             .view_files(revision)
             .into_iter()
-            .filter(|path| path != keep)
+            .filter(|path| path != keep && *path != keep_slim)
         {
             if let Err(error) = fs::remove_file(&path) {
                 tracing::debug!(path = %path.display(), %error, "failed to remove a superseded view");
@@ -303,7 +322,7 @@ fn write_view(path: &Path, view: &ResolvedView) -> Result<()> {
         fs::create_dir_all(parent)
             .with_context(|| format!("Failed to create view directory: {}", parent.display()))?;
     }
-    let content = canonical_json(view)?;
+    let content = compact_json(view)?;
     crate::fs::locking::locked_write(path, &content)
         .with_context(|| format!("Failed to write resolved view: {}", path.display()))
 }
