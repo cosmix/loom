@@ -29,11 +29,10 @@ fn test_hooks_config_structure() {
         ("Glob", "worktree-file-guard.sh"),
         ("Grep", "worktree-file-guard.sh"),
     ];
-    assert_eq!(pre_tool.len(), 51);
+    assert_eq!(pre_tool.len(), 40);
     for (entry, (matcher, script)) in pre_tool.iter().zip(expected_prefix) {
         assert_hook(entry, matcher, script);
     }
-    assert_codex_forward_guard_matchers(pre_tool);
     assert!(contains_hook(pre_tool, "Task", "spawn-guard.sh"));
     assert!(contains_hook(pre_tool, "Agent", "spawn-guard.sh"));
     assert!(contains_hook(pre_tool, "Read", "read-guard.sh"));
@@ -106,52 +105,8 @@ fn assert_multi_edit_hooks(pre_tool: &[Value]) {
     }
 }
 
-/// Pins the EXACT matcher set `codex-forward-guard.sh` is registered against.
-/// The guard rejects every tool a recognized forwarder calls other than the one
-/// wrapper invocation, but it only ever runs for tools it is wired to, so a
-/// matcher missing from this list is a tool the forwarder uses unguarded.
-/// `SendMessage` is on it because a forwarder that relays codex's output as a
-/// message and ends its turn with a summary of its own strips the
-/// `--- LOOM-CODEX-EVIDENCE ---` trailer from the report the orchestrator
-/// harvests. Asserted as an exact set, not with `contains`, so a matcher cannot
-/// be dropped without this failing.
-fn assert_codex_forward_guard_matchers(pre_tool: &[Value]) {
-    let mut matchers: Vec<&str> = pre_tool
-        .iter()
-        .filter(|entry| hook_command(entry).ends_with("codex-forward-guard.sh"))
-        .map(|entry| entry["matcher"].as_str().unwrap())
-        .collect();
-    matchers.sort_unstable();
-    assert_eq!(
-        matchers,
-        [
-            "Agent",
-            "Bash",
-            "Edit",
-            "Monitor",
-            "MultiEdit",
-            "NotebookEdit",
-            "PowerShell",
-            "Read",
-            "SendMessage",
-            "Task",
-            "Write",
-        ],
-        "codex-forward-guard.sh matcher set changed - every entry here is a \
-         tool a codex forwarder would otherwise call unguarded"
-    );
-}
-
 fn assert_notebook_edit_hooks(pre_tool: &[Value]) {
-    // NotebookEdit is registered against all three guards that gate file
-    // mutation / agent-spawn tools; `worktree-file-guard.sh`'s NotebookEdit
-    // entry is already checked positionally above, so this focuses on the
-    // three guards together for direct coverage of the new registrations.
-    for script in [
-        "worktree-file-guard.sh",
-        "codex-forward-guard.sh",
-        "stage-terminal-guard.sh",
-    ] {
+    for script in ["worktree-file-guard.sh", "stage-terminal-guard.sh"] {
         assert!(contains_hook(pre_tool, "NotebookEdit", script));
     }
     // `plans-path-guard.sh` and `no-preexisting-failures.sh` are NOT
@@ -219,9 +174,8 @@ fn subagent_preamble_opens_with_spawn_guard_preamble_line() {
 
 fn assert_lifecycle_hooks(hooks: &Value) {
     let post_tool = hooks["PostToolUse"].as_array().unwrap();
-    assert_eq!(post_tool.len(), 2);
+    assert_eq!(post_tool.len(), 1);
     assert_hook(&post_tool[0], "AskUserQuestion", "ask-user-post.sh");
-    assert_hook(&post_tool[1], "Bash", "codex-forward-result.sh");
     assert!(!contains_hook(
         post_tool,
         "Bash",

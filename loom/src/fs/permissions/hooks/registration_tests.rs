@@ -91,25 +91,6 @@ fn test_completion_control_hook_registered_before_bash_only() {
     }
 }
 
-/// A shell-running tool outside the `Bash` matcher must not be able to quote a
-/// minted invocation id unchecked.
-#[test]
-fn the_codex_forward_guard_covers_every_tool_that_runs_a_shell_command() {
-    let config = loom_hooks_config().unwrap();
-    let entries = config["PreToolUse"].as_array().unwrap();
-    for tool in ["Bash", "Monitor", "PowerShell"] {
-        assert!(
-            entries.iter().any(|entry| {
-                entry["matcher"] == tool
-                    && entry["hooks"][0]["command"]
-                        .as_str()
-                        .is_some_and(|command| command.contains("codex-forward-guard.sh"))
-            }),
-            "codex-forward-guard.sh not registered for matcher '{tool}'"
-        );
-    }
-}
-
 fn home() -> Option<&'static std::path::Path> {
     Some(std::path::Path::new("/home/op"))
 }

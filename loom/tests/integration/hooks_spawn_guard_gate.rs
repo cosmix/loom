@@ -364,33 +364,3 @@ fn untyped_denied_spawn_never_invokes_worker_brief() {
     assert_eq!(out.code, 2, "stderr={}", out.stderr);
     assert!(!stub_bin.join("calls").exists());
 }
-
-#[test]
-fn codex_forwarder_spawn_gets_no_prompt_rewrite() {
-    let (fixture, hook) = setup_hook();
-    let (home, cwd, work) = (temp(), temp(), temp());
-    let stub_bin = install_worker_brief_stub(fixture.path());
-    let prompt = "LOOM-CODEX-FORWARD-ONLY\n--model gpt-6.2-sol --effort xhigh\ntask text";
-    let tool_input = json!({
-        "subagent_type": "loom-codex-forwarder",
-        "model": "sonnet",
-        "prompt": prompt,
-    });
-
-    let out = run_with_worker_brief(
-        &hook,
-        tool_input,
-        cwd.path(),
-        home.path(),
-        work.path(),
-        &stub_bin,
-        &brief_response(),
-    );
-
-    assert_eq!(out.code, 0, "stderr={}", out.stderr);
-    let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
-    assert!(get_str(&value, &["hookSpecificOutput", "updatedInput", "prompt"]).is_none());
-    for forbidden in [PREAMBLE_LINE, "loom-worker-brief", "LOOM_HOOK_WARN"] {
-        assert!(!out.stdout.contains(forbidden), "stdout={}", out.stdout);
-    }
-}

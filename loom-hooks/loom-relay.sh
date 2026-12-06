@@ -84,7 +84,7 @@ fi
 # eaten by command substitution.
 FIELDS=$(printf '%s' "$INPUT_JSON" | jq -r '
 	def one_line: (. // "") | tostring | gsub("[\r\n]"; " ");
-	(.tool_name | one_line), (.agent_type | one_line), (.transcript_path | one_line),
+	(.tool_name | one_line), (.agent_type | one_line),
 	(.tool_input.command // "" | tostring), "."' 2>/dev/null) ||
 	say "LOOM relay: the hook payload did not parse, so nothing was relayed. Stop and report it; do not retry."
 FIELDS=${FIELDS%$'\n.'}
@@ -92,15 +92,12 @@ TOOL_NAME=${FIELDS%%$'\n'*}
 FIELDS=${FIELDS#*$'\n'}
 AGENT_TYPE=${FIELDS%%$'\n'*}
 FIELDS=${FIELDS#*$'\n'}
-TRANSCRIPT_PATH=${FIELDS%%$'\n'*}
-COMMAND=${FIELDS#*$'\n'}
+COMMAND=$FIELDS
 [[ "$TOOL_NAME" == Bash ]] || exit 0
 
-loom_codex_forwarder_verdict "$AGENT_TYPE" "$TRANSCRIPT_PATH"
-case $? in
-0) say "LOOM relay: output from a codex forwarder is never relayed, so nothing in it was recorded. Run the loom command from the main agent or a Claude subagent." ;;
-2) say "LOOM relay: this subagent's transcript could not be read to rule out a codex forwarder, so nothing was relayed. Run the loom command from the main agent." ;;
-esac
+if loom_codex_plugin_verdict "$AGENT_TYPE"; then
+	say "LOOM relay: output from the Codex rescue plugin agent cannot be relayed. Run the loom command from the main agent or a Claude subagent."
+fi
 
 if ! loom_tokenize_command "$(strip_embedded_content "$COMMAND")"; then
 	say "LOOM relay: this Bash command could not be parsed, so nothing in its output was relayed. Rerun the loom command alone, as its own Bash call, with its stdout unfiltered."

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # common-token-helpers.sh - The seven loom_tokens_* helpers in _common.sh
 # scan argv VALUES from loom_tokenize_command, not the raw command string.
-# That is what fixes three reported false positives: a codex-forward task
+# That is what fixes three reported false positives: a quoted task
 # prompt carried as one single-quoted argument containing prose like
 # "no git add, no git commit", a relative TypeScript import, and an
 # ARR.find((c) => ...) call all used to trip regex-on-raw-string guards even
@@ -78,19 +78,19 @@ assert_tokenize_fails() {
 }
 
 # --- The reported false positives -------------------------------------------
-# A codex-forward invocation carrying an entire task prompt as ONE
+# A report command carrying an entire task prompt as ONE
 # single-quoted positional argument. The prompt itself contains prose about
 # git, a relative import, and an ARR.find call - none of it is a real
 # command or argument position.
-CODEX_FORWARD_CMD=$'~/.claude/hooks/loom/codex-forward.sh task \'Fix the bug.\nDo NOT run git at all (no git add, no git commit).\nimport { helper } from "../../../src/y";\nARR.find((c) => c.k === k)\n\' --model gpt-6.1-terra --effort xhigh --write'
+QUOTED_BRIEF_CMD=$'report render \'Fix the bug.\nDo NOT run git at all (no git add, no git commit).\nimport { helper } from "../../../src/y";\nARR.find((c) => c.k === k)\n\' --format text --output report.txt --quiet'
 
-assert_false "codex-forward prompt: git is not invoked" "$CODEX_FORWARD_CMD" \
+assert_false "quoted brief: git is not invoked" "$QUOTED_BRIEF_CMD" \
     loom_tokens_invoke 'git'
-assert_false "codex-forward prompt: find is not invoked" "$CODEX_FORWARD_CMD" \
+assert_false "quoted brief: find is not invoked" "$QUOTED_BRIEF_CMD" \
     loom_tokens_invoke 'find'
-assert_false "codex-forward prompt: git commit is not an argument pair" "$CODEX_FORWARD_CMD" \
+assert_false "quoted brief: git commit is not an argument pair" "$QUOTED_BRIEF_CMD" \
     loom_tokens_cmd_has_arg 'git' 'commit'
-assert_false "codex-forward prompt: relative import is not a standalone word (has whitespace)" "$CODEX_FORWARD_CMD" \
+assert_false "quoted brief: relative import is not a standalone word (has whitespace)" "$QUOTED_BRIEF_CMD" \
     loom_tokens_word_matches '\.\./\.\.'
 
 assert_false "prose about git commit inside echo is not an invocation" \
@@ -278,10 +278,10 @@ assert_true 'a $( ) inside double quotes still opens a command position' \
     'echo "today is $(date)"' \
     loom_tokens_invoke 'date'
 assert_false "a double-quoted brief with a backtick keeps its prose out of word checks" \
-    '~/.claude/hooks/loom/codex-forward.sh task "Fix it. Use `pwd`; import from ../../../src/y" --model gpt-6.1-terra' \
+    'report render "Fix it. Use `pwd`; import from ../../../src/y" --format text' \
     loom_tokens_word_matches '\.\./\.\.'
 assert_false "a double-quoted brief with a \$( ) keeps its prose out of word checks" \
-    '~/.claude/hooks/loom/codex-forward.sh task "See $(pwd) and import from ../../../src/y" --model gpt-6.1-terra' \
+    'report render "See $(pwd) and import from ../../../src/y" --format text' \
     loom_tokens_word_matches '\.\./\.\.'
 
 # An arg-taking flag at a segment boundary must not reach into the NEXT
@@ -312,20 +312,20 @@ if loom_token_is_word '%%SEP%%'; then
     fail "loom_token_is_word: the sentinel must not be word-shaped"
 fi
 
-# The headline fix must survive the sh -c splicing: the codex forward has no
+# The headline fix must survive the sh -c splicing: the report command has no
 # shell at argv[0] and no -c, so its whole brief stays exactly ONE token.
-if loom_tokenize_command "$CODEX_FORWARD_CMD"; then
+if loom_tokenize_command "$QUOTED_BRIEF_CMD"; then
     if [[ ${#LOOM_TOKENS[@]} -ne 8 ]]; then
-        fail "codex-forward: expected 8 argv tokens, got ${#LOOM_TOKENS[@]} (${LOOM_TOKENS[*]})"
+        fail "quoted brief: expected 8 argv tokens, got ${#LOOM_TOKENS[@]} (${LOOM_TOKENS[*]})"
     fi
     case "${LOOM_TOKENS[2]}" in
     *"no git add, no git commit"*"../../../src/y"*) ;;
     *)
-        fail "codex-forward: the brief must stay ONE token, got <${LOOM_TOKENS[2]}>"
+        fail "quoted brief: the brief must stay ONE token, got <${LOOM_TOKENS[2]}>"
         ;;
     esac
 else
-    fail "codex-forward: tokenizer reported an unterminated quote"
+    fail "quoted brief: tokenizer reported an unterminated quote"
 fi
 
 if [[ $FAILED -ne 0 ]]; then

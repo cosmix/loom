@@ -11,7 +11,7 @@
 #      loom-orchestration skill.
 #   2. DENIES an untyped spawn outright (live loom stage session only; else it
 #      warns and, with no model requested, rewrites the input to model sonnet),
-#      and a loom-codex-forwarder or codex:* spawn on the native Codex lane.
+#      and denies a codex:* spawn inside a live loom stage.
 #   3. FILLS IN the model from the agent's own definition (or a built-in
 #      table) when a typed spawn omits `model`, so every spawn ends up with an
 #      explicit, auditable model.
@@ -19,7 +19,7 @@
 #      agent's defined tier.
 #   5. PREPENDS _subagent-preamble.txt to a typed spawn's prompt that lacks
 #      it, in every session; inside a stage (the GATE_PASSED gate) also APPENDS
-#      an optional worker brief (neither for loom-codex-forwarder or codex:*);
+#      an optional worker brief. Codex plugin agents receive neither;
 #      a loom-code-reviewer spawn also gets the reviewer brief appended last.
 #   6. RECORDS every typed spawn to $LOOM_WORK_DIR/subagents/<stage-id>/spawns.jsonl
 #      (.loom/work) for `loom subagents` model reports.
@@ -117,7 +117,7 @@ if loom_native_lane_spawn "$AGENT_TYPE_REQ" "$GATE_PASSED"; then exit 2; fi # he
 # --- 2. DENY: UNTYPED SPAWN --------------------------------------------------
 # ENFORCEMENT GATE passes: deny; else warn, and with no model requested rewrite to sonnet.
 # With an explicit `model` nothing is inherited; the message says so.
-TYPED_AGENTS='loom-software-engineer (sonnet, default) / loom-senior-software-engineer (opus) / loom-software-developer (haiku) / loom-code-reviewer / loom-logic-prober (opus, scratch probes) / loom-advisor (fable, read-only) / loom-codex-forwarder / Explore'
+TYPED_AGENTS='loom-software-engineer (sonnet, default) / loom-senior-software-engineer (opus) / loom-software-developer (haiku) / loom-code-reviewer / loom-logic-prober (opus, scratch probes) / loom-advisor (fable, read-only) / Explore'
 if [[ -z "$MODEL_REQ" ]]; then
 	UNTYPED_MSG="Untyped spawn inherits the model of the spawning session. Use ${TYPED_AGENTS}. Pass \`model\` only to escalate, and record why."
 else
@@ -198,7 +198,7 @@ UPDATED_INPUT="$TOOL_INPUT"
 PROMPT_REWRITTEN=0
 WARN_PREAMBLE=""
 case "$AGENT_TYPE_REQ" in
-loom-codex-forwarder | codex:*) ;;
+codex:*) ;;
 *)
 	if [[ "$PROMPT" != *"$PREAMBLE_LINE"* ]] &&
 		printf '%s' "$TOOL_INPUT" | jq -e '.prompt | type == "string"' >/dev/null 2>&1; then

@@ -66,10 +66,8 @@ BEGIN { inside = 0; marker = "" }
 # loom_tokenize_command - Permissively tokenize a shell command string into
 # argv-shaped words, populating the global array LOOM_TOKENS.
 #
-# Unlike the strict parser in codex-forward-guard.sh (which must REJECT any
-# command containing an operator), this walks the string with a plain /
-# single / double quote state machine and tolerates arbitrary shell text -
-# it reports structure, it does not validate or reject shell syntax.
+# The plain / single / double quote state machine extracts command structure
+# from arbitrary shell text. It performs partial parsing for hook decisions.
 #
 # Alongside real argv words, LOOM_TOKENS carries the literal sentinel token
 # "%%SEP%%" at every point a new command position begins: after `;` `&` `|`
@@ -96,9 +94,9 @@ BEGIN { inside = 0; marker = "" }
 # one opaque whitespace-bearing word and nothing can see the `git commit`
 # inside it. The payload word itself is KEPT, so anything that already
 # matched on it keeps matching. Only a segment whose EFFECTIVE command word
-# is a shell (sh/bash/zsh/dash/ksh) is expanded, so a task brief passed to
-# any other command - `codex-forward.sh task '<brief>' --model ...` - stays
-# exactly ONE token. Nesting DEEPER than the bound returns 1 rather than a
+# is a shell (sh/bash/zsh/dash/ksh) is expanded, so a quoted argument to
+# another command such as `printf '%s\n' '<brief>'` stays one token.
+# Nesting DEEPER than the bound returns 1 rather than a
 # half-expanded token list; see _loom_expand_shell_c for why the budget has
 # to fail toward the block.
 #

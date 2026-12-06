@@ -36,7 +36,6 @@ pub(in crate::fs::permissions) fn build_with(hooks_dir: &str, loom_bin: &Path) -
         "PreToolUse": pre_tool_hooks(hooks_dir, loom_bin),
         "PostToolUse": [
             script_hook(hooks_dir, "AskUserQuestion", "ask-user-post.sh"),
-            script_hook(hooks_dir, "Bash", "codex-forward-result.sh"),
         ],
         "Stop": [
             script_hook(hooks_dir, "*", "commit-guard.sh"),
@@ -70,15 +69,6 @@ pub(in crate::fs::permissions) fn loom_command(loom_bin: &Path, arguments: &str)
 /// write tool explicitly. `MultiEdit` mutates files exactly as `Edit` does and
 /// carries the same `tool_input.file_path`, so it is registered alongside every
 /// `Edit` entry below - an unpaired `Edit` entry is a guard MultiEdit bypasses.
-///
-/// The same reasoning puts `SendMessage` under `codex-forward-guard.sh`: a
-/// forwarder that relays codex's output through a message and ends its turn
-/// with a summary strips the `--- LOOM-CODEX-EVIDENCE ---` trailer from the
-/// report the orchestrator actually harvests (observed 2026-09-02).
-///
-/// `Monitor` and `PowerShell` run `tool_input.command` as `Bash` does, so a
-/// minted invocation id quoted there is refused too. Capsule sessions deny both
-/// tools (`SESSION_TOOL_DENIES`); this covers an operator's own session.
 const PRE_TOOL_HOOKS: &[(&str, Handler)] = &[
     ("AskUserQuestion", Script("ask-user-pre.sh")),
     ("Bash", Loom("hook run prefer-modern-tools")),
@@ -107,20 +97,9 @@ const PRE_TOOL_HOOKS: &[(&str, Handler)] = &[
     ("Write", Script("no-preexisting-failures.sh")),
     ("Edit", Script("no-preexisting-failures.sh")),
     ("MultiEdit", Script("no-preexisting-failures.sh")),
-    ("Bash", Script("codex-forward-guard.sh")),
-    ("Monitor", Script("codex-forward-guard.sh")),
-    ("PowerShell", Script("codex-forward-guard.sh")),
     ("Bash", Loom("hook run loom-control-complete")),
     ("Bash", Loom("hook run loom-control-subagents")),
     ("Bash", Loom("hook run loom-relay-guard")),
-    ("Edit", Script("codex-forward-guard.sh")),
-    ("MultiEdit", Script("codex-forward-guard.sh")),
-    ("Write", Script("codex-forward-guard.sh")),
-    ("NotebookEdit", Script("codex-forward-guard.sh")),
-    ("Read", Script("codex-forward-guard.sh")),
-    ("Task", Script("codex-forward-guard.sh")),
-    ("Agent", Script("codex-forward-guard.sh")),
-    ("SendMessage", Script("codex-forward-guard.sh")),
     ("Task", Script("spawn-guard.sh")),
     ("Agent", Script("spawn-guard.sh")),
     ("Read", Script("read-guard.sh")),

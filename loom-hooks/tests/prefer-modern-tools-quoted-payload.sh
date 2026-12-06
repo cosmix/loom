@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # prefer-modern-tools-quoted-payload.sh - grep/find inside a quoted payload
-# (a codex-forward task prompt, a JS `.find(` call) is not a command
+# (a quoted task prompt, a JS `.find(` call) is not a command
 # invocation and must not warn. Covers the false positives that raw-string
 # regex matching produces, plus a regression check that real invocations
 # (including through a wrapper or absolute path) still warn, and that
@@ -48,18 +48,18 @@ assert_warning() {
 
 # --- Reported false positives: no warning -----------------------------------
 
-# The exact reproduction from the report: a codex-forward brief telling the
+# The exact reproduction from the report: a quoted brief telling the
 # agent to use rg and that grep is banned - prose, never an actual grep
 # invocation.
-assert_no_warning "codex-forward brief discussing grep as prose" \
-	"fwd task 'Use rg to find the spec, then grep -n is banned' --write"
+assert_no_warning "quoted brief discussing grep as prose" \
+	"report render 'Use rg to find the spec, then grep -n is banned' --quiet"
 
-# A full codex-forward invocation whose quoted task prompt contains a
+# A full report command whose quoted task prompt contains a
 # JavaScript `.find(` call and prose about git/grep - none of it a real
 # command or argument position. Mirrors common-token-helpers.sh's
-# CODEX_FORWARD_CMD fixture.
-CODEX_FORWARD_CMD=$'~/.claude/hooks/loom/codex-forward.sh task \'Fix the bug.\nDo NOT run grep at all (no grep, no find).\nconst spec = INDICATOR_PROPERTIES.find((candidate) => candidate.key === key);\n\' --model gpt-6.1-terra --effort xhigh --write'
-assert_no_warning "codex-forward prompt with JS .find( call" "$CODEX_FORWARD_CMD"
+# QUOTED_BRIEF_CMD fixture.
+QUOTED_BRIEF_CMD=$'report render \'Fix the bug.\nDo NOT run grep at all (no grep, no find).\nconst spec = INDICATOR_PROPERTIES.find((candidate) => candidate.key === key);\n\' --format text --output report.txt --quiet'
+assert_no_warning "quoted brief with JS .find( call" "$QUOTED_BRIEF_CMD"
 
 # A quoted grep followed by a trailing space - the existing
 # prefer-modern-tools-quoted.sh test uses `echo "use grep"`, which passes

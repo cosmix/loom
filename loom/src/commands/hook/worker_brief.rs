@@ -20,7 +20,6 @@ use super::target::non_empty_env;
 
 const MAX_STDIN_BYTES: u64 = 1024 * 1024;
 const QUERY_INPUTS: &str = "the stage inputs, worker task and explicitly declared paths";
-const CODEX_FORWARD_PATH: &str = "loom-hooks/codex-forward.sh";
 
 #[derive(Deserialize)]
 struct HookPayload {
@@ -202,7 +201,7 @@ pub(crate) fn scope_pack(pack: &mut ContextPack, required_ids: &[String]) {
 
 fn worker_material(item: &ContextItem) -> bool {
     let path = normalize_dependency_path(&item.pointer.path.display().to_string());
-    !plan_document(&path) && path != CODEX_FORWARD_PATH
+    !plan_document(&path)
 }
 
 fn plan_document(path: &str) -> bool {

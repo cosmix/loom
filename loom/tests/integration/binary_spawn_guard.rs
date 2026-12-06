@@ -39,8 +39,7 @@ fn strip_whitespace(s: &str) -> String {
 /// two textual patterns above. Each one owns a spawn helper
 /// that removes every `LOOM_*` variable from the child's environment before
 /// every spawn: `helpers::loom_cmd()`, `worker_evidence::support`'s
-/// `cli_command`/`configure`, and `codex_evidence::fixture_runtime`'s
-/// `cli_command`/`configure_child`, and `subagent_owned_wait::support`'s
+/// `cli_command`/`configure`, and `subagent_owned_wait::support`'s
 /// `cli_command`, `merge_off_checkout_cli`'s `merge_resolved`,
 /// `planning_check_cli_contracts`'s `check`, `plan_server_cli`'s `command`,
 /// `plan_server_contracts`'s `spawn_loom_plan`, `file_mode_contracts`'s
@@ -64,7 +63,6 @@ fn strip_whitespace(s: &str) -> String {
 const SANCTIONED_SPAWNERS: &[&str] = &[
     "integration/helpers.rs",
     "worker_evidence/support.rs",
-    "codex_evidence/fixture_runtime.rs",
     "subagent_owned_wait/support.rs",
     "merge_off_checkout_cli.rs",
     "planning_check_cli_contracts.rs",

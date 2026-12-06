@@ -47,12 +47,6 @@ pub const ALLOWED_CALLS: &[(&str, &str, &str)] = &[
          no signal is involved, as with output()",
     ),
     (
-        "src/fs/permissions/hooks/policy_tests_stage_gate.rs",
-        "child.wait_with_output()",
-        "the hook ends on its own once it reads the payload, whose pipe the test closes first; \
-         no signal is involved, as with output()",
-    ),
-    (
         "src/process/sandbox_probe/reap.rs",
         "kill_and_reap(&mutchild)",
         "kill_and_reap is the code under test, and the test asserts it reports the child ended",

@@ -23,10 +23,6 @@ pub const HOOK_RELAY_KINDS: &str = include_str!("../../../../loom-hooks/_relay_k
 /// Claude worker lifecycle evidence utilities shared by lifecycle hooks
 pub const HOOK_LIFECYCLE: &str = include_str!("../../../../loom-hooks/_lifecycle.sh");
 
-/// Codex forwarding command parser shared by the guard and result hooks
-pub const HOOK_CODEX_FORWARD_COMMON: &str =
-    include_str!("../../../../loom-hooks/_codex_forward.sh");
-
 /// Read-discipline utilities shared by the read, spawn and post-tool-use hooks
 pub const HOOK_READ_DISCIPLINE: &str = include_str!("../../../../loom-hooks/_read_discipline.sh");
 
@@ -61,10 +57,6 @@ pub const HOOK_POST_TOOL_USE: &str = include_str!("../../../../loom-hooks/post-t
 
 /// Stop hook warning once about a control relay ticket left on disk.
 pub const HOOK_LOOM_RELAY_STOP: &str = include_str!("../../../../loom-hooks/loom-relay-stop.sh");
-
-/// Trusted PostToolUse producer for completed direct Codex forwards.
-pub const HOOK_CODEX_FORWARD_RESULT: &str =
-    include_str!("../../../../loom-hooks/codex-forward-result.sh");
 
 /// SessionStart hook - initializes heartbeat when session starts
 pub const HOOK_SESSION_START: &str = include_str!("../../../../loom-hooks/session-start.sh");
@@ -124,22 +116,10 @@ pub const HOOK_NO_PREEXISTING_FAILURES: &str =
 /// Fires in ALL sessions (plan mode runs interactively); redirects to doc/plans/
 pub const HOOK_PLANS_PATH_GUARD: &str = include_str!("../../../../loom-hooks/plans-path-guard.sh");
 
-/// CodexForwardGuard hook - pins a codex forwarder subagent to the trusted
-/// forwarding wrapper and blocks every other tool call.
-pub const HOOK_CODEX_FORWARD_GUARD: &str =
-    include_str!("../../../../loom-hooks/codex-forward-guard.sh");
-
-/// Trusted argv boundary used by codex forwarders.
-pub const HOOK_CODEX_FORWARD: &str = include_str!("../../../../loom-hooks/codex-forward.sh");
-
-/// Bounded process supervisor used by the direct macOS forwarding lane.
-pub const HOOK_CODEX_DIRECT_EVENTS: &str =
-    include_str!("../../../../loom-hooks/_codex_direct_events.py");
 pub const HOOK_BOUNDED_INPUT: &str = include_str!("../../../../loom-hooks/_bounded_input.py");
 
 /// Prompt tokenizer imported by skill-trigger.sh; installed beside it.
 pub const HOOK_SKILL_TOKENS: &str = include_str!("../../../../loom-hooks/_skill_tokens.py");
-pub const HOOK_CODEX_DIRECT: &str = include_str!("../../../../loom-hooks/_codex-direct.py");
 
 /// StageTerminalGuard hook - blocks Write/Edit/Task/Agent once a stage's own
 /// status file says it is already completed/verified. Hard enforcement that
@@ -195,7 +175,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("_spawn_policy.sh", HOOK_SPAWN_POLICY),
     ("_bounded.sh", HOOK_BOUNDED),
     ("_lifecycle.sh", HOOK_LIFECYCLE),
-    ("_codex_forward.sh", HOOK_CODEX_FORWARD_COMMON),
     ("_read_discipline.sh", HOOK_READ_DISCIPLINE),
     ("_read_ledger.sh", HOOK_READ_LEDGER),
     ("_progress-classification.sh", HOOK_PROGRESS_CLASSIFICATION),
@@ -204,7 +183,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     // Session lifecycle hooks
     ("post-tool-use.sh", HOOK_POST_TOOL_USE),
     ("loom-relay.sh", HOOK_LOOM_RELAY),
-    ("codex-forward-result.sh", HOOK_CODEX_FORWARD_RESULT),
     ("session-start.sh", HOOK_SESSION_START),
     ("pre-compact.sh", HOOK_PRE_COMPACT),
     ("session-end.sh", HOOK_SESSION_END),
@@ -220,10 +198,6 @@ pub const LOOM_HOOKS: &[(&str, &str)] = &[
     ("credential-guard.sh", HOOK_CREDENTIAL_GUARD),
     ("plans-path-guard.sh", HOOK_PLANS_PATH_GUARD),
     ("no-preexisting-failures.sh", HOOK_NO_PREEXISTING_FAILURES),
-    ("codex-forward-guard.sh", HOOK_CODEX_FORWARD_GUARD),
-    ("codex-forward.sh", HOOK_CODEX_FORWARD),
-    ("_codex-direct.py", HOOK_CODEX_DIRECT),
-    ("_codex_direct_events.py", HOOK_CODEX_DIRECT_EVENTS),
     ("_bounded_input.py", HOOK_BOUNDED_INPUT),
     ("_skill_tokens.py", HOOK_SKILL_TOKENS),
     ("stage-terminal-guard.sh", HOOK_STAGE_TERMINAL_GUARD),
@@ -267,9 +241,6 @@ pub const LOOM_PERMISSIONS: &[&str] = &[
     "Read(~/.claude/skills/**)",
     // Loom CLI commands (use :* for prefix matching)
     "Bash(loom *)",
-    // Loom's own codex forwarding wrapper. codex-forward-guard.sh independently
-    // pins forwarder subagents to exactly one invocation of this wrapper.
-    "Bash(~/.claude/hooks/loom/codex-forward.sh:*)",
 ];
 
 /// Worktrees use the same grants as the main repository.

@@ -180,8 +180,8 @@ fn find_warns_and_replacements_allow() {
 #[test]
 fn quoted_payloads_allow() {
     assert_allow(&[
-        "fwd task 'Use rg to find the spec, then grep -n is banned' --write",
-        "~/.claude/hooks/loom/codex-forward.sh task 'Fix the bug.\nDo NOT run grep at all (no grep, no find).\nconst spec = INDICATOR_PROPERTIES.find((candidate) => candidate.key === key);\n' --model gpt-6.1-terra --effort xhigh --write",
+        "report render 'Use rg to find the spec, then grep -n is banned' --quiet",
+        "report render 'Fix the bug.\nDo NOT run grep at all (no grep, no find).\nconst spec = INDICATOR_PROPERTIES.find((candidate) => candidate.key === key);\n' --format text --output report.txt --quiet",
         r#"echo "grep -n foo bar""#,
         r#"echo "use grep""#,
         r#"echo "grep foo""#,

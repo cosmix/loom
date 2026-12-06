@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The worktree-isolation guard must not match the RAW Bash command string: a
 # relative-import specifier sitting inside a QUOTED PROSE argument (a
-# codex-forward task brief, a `loom memory note` body) is not a path argument,
+# quoted task brief, a `loom memory note` body) is not a path argument,
 # since nothing is opened outside the worktree. The guard scans word-shaped
 # argv words: a quoted prose payload is one word carrying embedded whitespace
 # and is excluded, while a quoted but
@@ -70,11 +70,11 @@ expect_block() {
 PROSE_IMPORT_CMD="echo 'import x from \"../../../src/y\"'"
 expect_allow "single-quoted prose containing a relative import" "$PROSE_IMPORT_CMD"
 
-CODEX_CMD="~/.claude/hooks/loom/codex-forward.sh task \"Update the chart loaders.
+QUOTED_BRIEF_CMD="report render \"Update the chart loaders.
 import { computeQuantiles } from '../../../src/data/atlas/quantiles';
 import { decodeAdmin1Overlay } from '../../../src/data/admin1';
-Wire both into the loader module.\" --model gpt-6.1-terra --effort xhigh --write"
-expect_allow "the full codex-forward command with a multi-line quoted brief" "$CODEX_CMD"
+Wire both into the loader module.\" --format text --output report.txt --quiet"
+expect_allow "the full report command with a multi-line quoted brief" "$QUOTED_BRIEF_CMD"
 
 MEMORY_NOTE_CMD="loom memory note \"a relative import like ../../../src/data/atlas/foo is bad\""
 expect_allow "loom memory note documenting the traversal trap" "$MEMORY_NOTE_CMD"

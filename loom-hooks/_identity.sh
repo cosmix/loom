@@ -3,29 +3,9 @@
 if [[ "${_LOOM_IDENTITY_LOADED:-}" == 1 ]]; then return 0; fi
 _LOOM_IDENTITY_LOADED=1
 
-# loom_codex_forwarder_verdict <agent_type> <transcript_path> - Decide whether
-# a hook payload came from a codex forwarding shim, by the rule
-# codex-forward-guard.sh enforces: an authoritative agent_type first, then the
-# LOOM-CODEX-FORWARD-ONLY sentinel in the first 200000 bytes of a SUBAGENT
-# transcript (a main-session transcript also carries the sentinel inside Agent
-# tool payloads, so it never qualifies). Returns 0 for a forwarder, 1 for
-# anything else, and 2 when a subagent transcript that would decide it is
-# unreadable or a symlink.
-loom_codex_forwarder_verdict() {
-    local agent_type="$1" transcript_path="$2"
-    case "$agent_type" in
-    loom-codex-forwarder | codex:codex-rescue) return 0 ;;
-    esac
-    [[ -n "$agent_type" ]] && return 1
-    case "$transcript_path" in
-    */subagents/agent-*.jsonl) ;;
-    *) return 1 ;;
-    esac
-    [[ -f "$transcript_path" && -r "$transcript_path" && ! -L "$transcript_path" ]] || return 2
-    if LC_ALL=C dd if="$transcript_path" bs=200000 count=1 2>/dev/null | grep -qF 'LOOM-CODEX-FORWARD-ONLY'; then
-        return 0
-    fi
-    return 1
+# loom_codex_plugin_verdict <agent_type> - Match the Codex rescue plugin agent.
+loom_codex_plugin_verdict() {
+    [[ "$1" == codex:codex-rescue ]]
 }
 
 # --- Subagent detection ------------------------------------------------------
@@ -37,8 +17,7 @@ loom_codex_forwarder_verdict() {
 # on the machine. Only once that gate passes does it classify the caller
 # PAYLOAD-FIRST: Claude Code writes the hook's JSON payload to stdin, which
 # the agent cannot forge, and `loom_payload_agent_verdict` reads its
-# `.agent_type` / `.transcript_path` fields (the same fields
-# codex-forward-guard.sh already trusts) to decide "subagent" or "main"
+# `.agent_type` / `.transcript_path` fields to decide "subagent" or "main"
 # outright. The process-tree walk below
 # (is_ancestor / find_nearest_claude_ancestor / count_claude_processes_between)
 # is kept as a fallback for a payload-less caller, because it is wrong in both
@@ -226,8 +205,7 @@ count_claude_processes_between() {
 #      agent's payload never does)
 #   3. `.transcript_path` matches `*/subagents/agent-*.jsonl` -> subagent
 #      (a subagent's transcript lives under a `subagents/` dir; only that
-#      shape counts, since main-session Agent-tool payloads can also mention
-#      the sentinel elsewhere in the path)
+#      shape counts)
 #   4. `.transcript_path` is MAIN-SHAPED                      -> main, where
 #      main-shaped means ALL of: `.session_id` is non-empty, the transcript
 #      path has no `/subagents/` path component, AND the transcript basename
@@ -243,11 +221,7 @@ count_claude_processes_between() {
 #      the process-tree fallback rather than being waved through by
 #      elimination - granting "main" by ELIMINATION silently turns both
 #      guards into no-ops the moment Claude Code's transcript layout changes
-#      in a way this function does not yet recognize. The asymmetry (an
-#      unrecognized MAIN shape only costs a fallback to the process walk,
-#      an unrecognized SUBAGENT shape must never cost the whole guard)
-#      mirrors codex-forward-guard.sh's fail-closed posture on ambiguous
-#      metadata (see its header) - do not "simplify" rule 5 back to "main".
+#      in a way this function does not yet recognize.
 #
 # Every jq call tolerates malformed JSON (`2>/dev/null || true`) so a bad
 # payload degrades to "unknown" rather than tripping the sourcing hook's

@@ -194,7 +194,7 @@ fn plain_commands_and_quoted_prose_are_allowed() {
     let fx = Fixture::new();
     for cmd in [
         "echo 'import x from \"../../../src/y\"'",
-        "~/.claude/hooks/loom/codex-forward.sh task \"Update the chart loaders.\nimport { computeQuantiles } from '../../../src/data/atlas/quantiles';\nimport { decodeAdmin1Overlay } from '../../../src/data/admin1';\nWire both into the loader module.\" --model gpt-6.1-terra --effort xhigh --write",
+        "report render \"Update the chart loaders.\nimport { computeQuantiles } from '../../../src/data/atlas/quantiles';\nimport { decodeAdmin1Overlay } from '../../../src/data/admin1';\nWire both into the loader module.\" --format text --output report.txt --quiet",
         "loom memory note \"a relative import like ../../../src/data/atlas/foo is bad\"",
         "cat .worktrees/stage/src/main.rs", "cat src/main.rs", "cargo build", "cargo test",
         "git status", "git add src/main.rs", "git commit -m 'test'", "ls -la", "pwd",

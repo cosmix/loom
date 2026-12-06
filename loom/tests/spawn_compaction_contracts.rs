@@ -159,31 +159,24 @@ fn updated_prompt(stdout: &str) -> String {
 }
 
 #[test]
-fn codex_bound_spawns_receive_no_worker_brief() {
-    if skip_without_process_tree("codex_bound_spawns_receive_no_worker_brief") {
+fn codex_plugin_spawns_receive_no_worker_brief() {
+    if skip_without_process_tree("codex_plugin_spawns_receive_no_worker_brief") {
         return;
     }
     let (_hooks, hook) = install_spawn_guard();
-    let codex_bound = [
-        json!({"subagent_type": "loom-codex-forwarder", "model": "sonnet",
-               "prompt": "LOOM-CODEX-FORWARD-ONLY forward this unit"}),
-        json!({"subagent_type": "codex:codex-rescue", "model": "sonnet",
-               "prompt": "rescue this unit"}),
-    ];
-    for input in codex_bound {
-        let label = input["subagent_type"].clone();
-        let (out, calls) = spawn(&hook, input, None);
-        assert!(
-            !calls.contains("hook worker-brief"),
-            "{label}: spawn guard asked for a worker brief; calls={calls} stderr={}",
-            out.stderr
-        );
-        assert!(
-            !out.stdout.contains("loom-worker-brief"),
-            "{label}: worker brief marker reached the spawn; stdout={}",
-            out.stdout
-        );
-    }
+    let plugin = json!({"subagent_type": "codex:codex-rescue", "model": "sonnet",
+                        "prompt": "rescue this unit"});
+    let (out, calls) = spawn(&hook, plugin, None);
+    assert_eq!(out.code, 2, "stderr={}", out.stderr);
+    assert!(
+        !calls.contains("hook worker-brief"),
+        "spawn guard asked for a worker brief; calls={calls}"
+    );
+    assert!(
+        !out.stdout.contains("loom-worker-brief"),
+        "worker brief marker reached the spawn; stdout={}",
+        out.stdout
+    );
     let engineer = json!({"subagent_type": "loom-software-engineer", "model": "sonnet",
                           "prompt": "engineer task"});
     let (out, calls) = spawn(&hook, engineer, None);

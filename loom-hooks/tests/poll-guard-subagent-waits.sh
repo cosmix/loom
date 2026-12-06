@@ -161,7 +161,6 @@ with_fixture poll-guard-owned-watch-warned fixture_owned_watch_warned
 with_fixture poll-guard-quoted-prose fixture_unmatched quoted-prose 'echo "loom subagents list"'
 with_fixture poll-guard-heredoc fixture_unmatched heredoc $'cat <<\'EOF\'\nloom subagents list\nEOF'
 with_fixture poll-guard-lookalike fixture_unmatched lookalike 'loomx subagents list'
-with_fixture poll-guard-wait fixture_unmatched wait 'loom subagents wait --receipt x'
 with_fixture poll-guard-progress-segment fixture_unmatched progress-segment 'loom subagents list && cargo build'
 
 printf 'PASS\n'

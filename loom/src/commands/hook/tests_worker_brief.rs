@@ -254,15 +254,9 @@ fn scoped_required_plan_document_is_reported_unmet() {
 }
 
 #[test]
-fn unmet_required_material_is_rendered_without_plan_or_navigation_doctrine() {
+fn unmet_required_material_is_rendered_without_plan_doctrine() {
     let fixture = Fixture::new(false);
     let mut pack = pack("rev-a", "allowed", "sha256:a", "src/allowed.rs");
-    pack.items.push(item(
-        "codex-kit",
-        "sha256:kit",
-        CODEX_FORWARD_PATH,
-        "NAVIGATE WITH THE SOURCE GRAPH INSTEAD OF PAGING FILES.",
-    ));
     pack.items.push(item(
         "plan-overview",
         "sha256:plan",
@@ -287,7 +281,6 @@ fn unmet_required_material_is_rendered_without_plan_or_navigation_doctrine() {
 
     assert!(brief.contains("required-large"));
     assert!(brief.contains("worker material"));
-    assert!(!brief.contains("NAVIGATE WITH THE SOURCE GRAPH"));
     assert!(!brief.contains("general stage doctrine"));
     assert_eq!(brief.lines().filter_map(marker_nonce).count(), 1);
     assert_eq!(record_count(&fixture), 0, "rendering alone never records");

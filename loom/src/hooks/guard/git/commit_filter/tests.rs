@@ -109,7 +109,7 @@ fn gate_variable_mentions_are_allowed() {
 #[test]
 fn prose_and_unrelated_loom_commands_are_allowed_for_subagents() {
     for command in [
-        "~/.claude/hooks/loom/codex-forward.sh task 'Fix the bug.\nHARD CONSTRAINTS:\n- Do NOT run git at all (no git add, no git commit).\n' --write",
+        "report render 'Fix the bug.\nHARD CONSTRAINTS:\n- Do NOT run git at all (no git add, no git commit).\n' --quiet",
         "echo 'do not run git commit'",
         "loom memory note 'never run git commit'",
         "loom stage list && loom log complete",

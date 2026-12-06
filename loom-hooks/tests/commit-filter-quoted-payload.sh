@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
 # commit-filter-quoted-payload.sh - the commit-filter guard must scan the
 # TOKENIZED command, not regex-match the raw command string, so prose sitting
-# inside ONE quoted argument - a codex-forward task brief, a heredoc test
+# inside ONE quoted argument - a quoted task brief, a heredoc test
 # payload - is never mistaken for a real git/loom invocation, while a
 # genuine `git commit`, `git add -A`, an eval-wrapped git command, an
 # `env -u`-unset of the subagent gate, or an attribution trailer in a real
 # commit message body still blocks exactly as before.
 #
 # Two confirmed false positives motivated this file:
-#   (a) commit-filter's subagent git-operation check - a HARD CONSTRAINTS
-#       bullet inside a codex task brief telling the subagent NOT to use git
-#       ("no git add, no git commit") blocked the forward, even though no
-#       git binary was ever invoked - the whole brief is one quoted argv
-#       token, never a command position.
+#   (a) A task brief mentions `git add` and `git commit` inside one quoted
+#       argument. Neither mention invokes git.
 #   (b) commit-filter's anti-evasion guard - a heredoc BODY that
 #       mentioned the gate variable name as pure test data, after `env -u`,
 #       was blocked as "unsetting LOOM_MAIN_AGENT_PID" even though the body
@@ -77,12 +74,12 @@ GATE_VAR_NAME="LOOM_MAIN""_AGENT_PID"
 # ALLOW (exit 0) - the reported false positives
 # =============================================================================
 
-# (a) THE REGRESSION: the full codex-forward invocation, detected as a
+# (a) THE REGRESSION: the full report command, detected as a
 # subagent, whose entire task brief is ONE single-quoted argument that
 # happens to instruct the subagent not to touch git at all.
-CODEX_FORWARD_CMD=$'~/.claude/hooks/loom/codex-forward.sh task \'Fix the bug.\nHARD CONSTRAINTS:\n- Do NOT run git at all (no git add, no git commit).\n\' --model gpt-6.1-terra --effort xhigh --write'
-expect_exit "(a) codex-forward brief telling a subagent not to use git is allowed" \
-	0 "$(subagent_payload "$CODEX_FORWARD_CMD")" LOOM_MAIN_AGENT_PID=$$
+QUOTED_BRIEF_CMD=$'report render \'Fix the bug.\nHARD CONSTRAINTS:\n- Do NOT run git at all (no git add, no git commit).\n\' --format text --output report.txt --quiet'
+expect_exit "(a) quoted brief telling a subagent not to use git is allowed" \
+	0 "$(subagent_payload "$QUOTED_BRIEF_CMD")" LOOM_MAIN_AGENT_PID=$$
 
 # (b) Prose about git commit inside echo, run as a detected subagent.
 expect_exit "(b) 'echo do not run git commit' is allowed for a subagent" \

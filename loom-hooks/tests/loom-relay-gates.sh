@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # loom-relay.sh gates: the pure-bash fast path, the jq requirement, the
-# LOOM_HOOK_PATH pin, the forwarder and tokenizer refusals, and the helper call
+# LOOM_HOOK_PATH pin, the Codex rescue and tokenizer refusals, and the helper call
 # contract (argv, stdin, LOOM_HOOK_CONTEXT, failure reporting). Every hook run
 # gets a scrubbed environment (env -i), so nothing leaks in from a loom session.
 set -euo pipefail
@@ -33,12 +33,11 @@ fail() {
 	exit 1
 }
 
-# payload <command> <stdout> [agent_type] [transcript_path]
+# payload <command> <stdout> [agent_type]
 payload() {
-	jq -nc --arg c "$1" --arg o "$2" --arg a "${3:-}" --arg t "${4:-}" \
+	jq -nc --arg c "$1" --arg o "$2" --arg a "${3:-}" \
 		'{tool_name: "Bash", tool_input: {command: $c}, tool_response: {stdout: $o, stderr: ""}, tool_use_id: "toolu_1"}
-		+ (if $a == "" then {} else {agent_type: $a} end)
-		+ (if $t == "" then {} else {transcript_path: $t} end)'
+		+ (if $a == "" then {} else {agent_type: $a} end)'
 }
 
 # run_hook <payload> [VAR=value...] - the hook in a relay-mode session with a
@@ -83,22 +82,12 @@ run_hook "$MEMORY" PATH="$TMP/fakebin:$PATH" >/dev/null || fail "unpinned run ex
 [[ -e "$MARK" ]] || fail "control: the fake jq should run when LOOM_HOOK_PATH is unset"
 reset
 
-# 5. Codex forwarder output is never relayed: by agent_type, and by the
-#    transcript sentinel when agent_type is absent.
-for agent in loom-codex-forwarder codex:codex-rescue; do
-	out=$(run_hook "$(payload 'loom memory note x' "$LINE" "$agent")") || fail "forwarder $agent exited non-zero"
-	[[ "$(context_of "$out")" == *"codex forwarder"* ]] || fail "forwarder $agent: $out"
-	[[ ! -e "$LOG" ]] || fail "the helper ran for forwarder $agent"
-done
-transcript="$TMP/proj/subagents/agent-1.jsonl"
-mkdir -p "${transcript%/*}"
-printf '%s\n' '{"message":"LOOM-CODEX-FORWARD-ONLY"}' >"$transcript"
-out=$(run_hook "$(payload 'loom memory note x' "$LINE" '' "$transcript")") || fail "sentinel run exited non-zero"
-[[ "$(context_of "$out")" == *"codex forwarder"* ]] || fail "sentinel transcript: $out"
-[[ ! -e "$LOG" ]] || fail "the helper ran for a sentinel transcript"
-printf '%s\n' '{"message":"ordinary subagent"}' >"$transcript"
-run_hook "$(payload 'loom memory note x' "$LINE" '' "$transcript")" >/dev/null || fail "plain transcript exited non-zero"
-[[ -e "$LOG" ]] || fail "a plain subagent transcript blocked the relay"
+# 5. A Codex rescue plugin agent is refused. An ordinary subagent can relay.
+out=$(run_hook "$(payload 'loom memory note x' "$LINE" 'codex:codex-rescue')") || fail "Codex rescue exited non-zero"
+[[ "$(context_of "$out")" == *"output from the Codex rescue plugin agent cannot be relayed"* ]] || fail "Codex rescue: $out"
+[[ ! -e "$LOG" ]] || fail "the helper ran for Codex rescue"
+run_hook "$(payload 'loom memory note x' "$LINE" 'loom-software-engineer')" >/dev/null || fail "ordinary subagent exited non-zero"
+[[ -e "$LOG" ]] || fail "the helper was skipped for an ordinary subagent"
 reset
 
 # 6. A command the tokenizer cannot parse: no helper call, rerun it alone.

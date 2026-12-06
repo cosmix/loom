@@ -1,21 +1,13 @@
 use super::{task_text, WORKER_PREAMBLE};
+use crate::utils::sha256_hex;
 use std::path::Path;
 
-fn heredoc_lines() -> Vec<&'static str> {
-    let script = include_str!("../../../loom-hooks/codex-forward.sh");
-    let mut lines = script.split('\n');
-    assert!(lines.any(|line| line.trim() == "cat <<'CODEX_PREAMBLE'"));
-    lines.take_while(|line| *line != "CODEX_PREAMBLE").collect()
-}
-
 #[test]
-fn preamble_matches_the_forwarder_heredoc_byte_for_byte() {
-    assert_eq!(heredoc_lines().join("\n"), WORKER_PREAMBLE);
-}
-
-#[test]
-fn heredoc_extraction_is_not_empty() {
-    assert!(heredoc_lines().len() > 40);
+fn preamble_bytes_are_stable() {
+    assert_eq!(
+        sha256_hex(WORKER_PREAMBLE.as_bytes()),
+        "463a5563a5968a86251e3ec6d5ba5e64ced28513c8cd63dd21384dc9c3ef33f3"
+    );
 }
 
 #[test]

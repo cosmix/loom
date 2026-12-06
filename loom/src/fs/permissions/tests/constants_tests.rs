@@ -9,9 +9,8 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 use crate::fs::permissions::constants::{
-    HOOK_CODEX_DIRECT, HOOK_CODEX_FORWARD_COMMON, HOOK_CODEX_FORWARD_RESULT, HOOK_LIFECYCLE,
-    HOOK_POST_TOOL_HEARTBEAT, HOOK_PROGRESS_CLASSIFICATION, HOOK_TEAMMATE_IDLE, LOOM_HOOKS,
-    LOOM_PERMISSIONS, LOOM_PERMISSIONS_WORKTREE,
+    HOOK_LIFECYCLE, HOOK_POST_TOOL_HEARTBEAT, HOOK_PROGRESS_CLASSIFICATION, HOOK_TEAMMATE_IDLE,
+    LOOM_HOOKS, LOOM_PERMISSIONS, LOOM_PERMISSIONS_WORKTREE,
 };
 use crate::fs::permissions::hooks::loom_hooks_config;
 use crate::fs::permissions::is_loom_guard_command;
@@ -44,15 +43,8 @@ fn every_library_an_embedded_script_sources_is_embedded() {
 #[test]
 fn lifecycle_library_is_embedded() {
     assert!(LOOM_HOOKS.contains(&("_lifecycle.sh", HOOK_LIFECYCLE)));
-    assert!(LOOM_HOOKS.contains(&("_codex_forward.sh", HOOK_CODEX_FORWARD_COMMON)));
     assert!(LOOM_HOOKS.contains(&("_progress-classification.sh", HOOK_PROGRESS_CLASSIFICATION)));
     assert!(LOOM_HOOKS.contains(&("_post-tool-heartbeat.sh", HOOK_POST_TOOL_HEARTBEAT)));
-}
-
-#[test]
-fn codex_direct_assets_are_embedded() {
-    assert!(LOOM_HOOKS.contains(&("_codex-direct.py", HOOK_CODEX_DIRECT)));
-    assert!(LOOM_HOOKS.contains(&("codex-forward-result.sh", HOOK_CODEX_FORWARD_RESULT)));
 }
 
 #[test]
@@ -65,8 +57,6 @@ fn test_loom_permissions_constant() {
     assert!(LOOM_PERMISSIONS.contains(&"Read(~/.claude/CLAUDE.md)"));
     // Loom hooks only, not all hooks
     assert!(LOOM_PERMISSIONS.contains(&"Read(~/.claude/hooks/loom/**)"));
-    // Codex forwarding wrapper (guard pins forwarders to one exact invocation)
-    assert!(LOOM_PERMISSIONS.contains(&"Bash(~/.claude/hooks/loom/codex-forward.sh:*)"));
 }
 
 #[test]
@@ -79,8 +69,6 @@ fn test_worktree_permissions_constant() {
     // Loom hooks only
     assert!(LOOM_PERMISSIONS_WORKTREE.contains(&"Read(~/.claude/hooks/loom/**)"));
     assert!(LOOM_PERMISSIONS_WORKTREE.contains(&"Bash(loom *)"));
-    // Codex forwarding wrapper (guard pins forwarders to one exact invocation)
-    assert!(LOOM_PERMISSIONS_WORKTREE.contains(&"Bash(~/.claude/hooks/loom/codex-forward.sh:*)"));
 }
 
 #[test]
@@ -132,7 +120,7 @@ fn loom_permission_constants_never_grant_a_handoff_edit_rule() {
 ///  3. EITHER `fs/permissions/hooks/config.rs`'s `pre_tool_hooks()` (a global
 ///     PreToolUse hook) OR `loom/src/hooks/config.rs`'s `HookEvent` enum + `all()` (a
 ///     per-session hook) -- whichever kind this hook is. A sourced LIBRARY
-///     (`_common.sh`, `_lifecycle.sh`, `_codex_forward.sh`, `_read_discipline.sh`,
+///     (`_common.sh`, `_lifecycle.sh`, `_read_discipline.sh`,
 ///     `_read_ledger.sh`, `_progress-classification.sh`,
 ///     `_post-tool-heartbeat.sh`) is never invoked directly
 ///     and needs no third site.

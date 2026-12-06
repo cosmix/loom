@@ -1,103 +1,56 @@
-//! Forwarders own their prompt protocol and do not receive the generic preamble.
-use super::*;
+//! Spawn policy for Codex plugin agents.
 
-#[test]
-fn codex_bound_types_never_receive_the_preamble() {
-    let (_temp, hook) = setup_hook();
-    let (home, cwd) = (temp(), temp());
-    for subagent_type in ["loom-codex-forwarder", "codex:codex-rescue"] {
-        let input = json!({"subagent_type": subagent_type, "model": "sonnet", "prompt": "task"});
-        let out = run_hook(&hook, "Agent", input, cwd.path(), home.path(), &[]);
-        assert_eq!(out.code, 0, "stderr={}", out.stderr);
-        assert!(
-            !out.stdout.contains("updatedInput") && !out.stdout.contains("LOOM_HOOK_WARN"),
-            "{subagent_type}: stdout={}",
-            out.stdout
-        );
-    }
-}
+use super::*;
 
 const NATIVE_START: &str = "loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort high";
 
-/// A `loom` on PATH whose `hook codex-backend` prints `$CODEX_BACKEND`, or
-/// fails when it is `__FAIL__`.
-fn install_backend_stub(root: &Path) -> std::path::PathBuf {
-    let bin = root.join("bin");
-    fs::create_dir_all(&bin).expect("create stub bin");
-    let stub = bin.join("loom");
-    fs::write(
-        &stub,
-        "#!/usr/bin/env bash\n[[ \"$1 $2\" == \"hook codex-backend\" ]] || exit 0\n\
-         [[ \"$CODEX_BACKEND\" != __FAIL__ ]] || exit 1\nprintf '%s\\n' \"$CODEX_BACKEND\"\n",
-    )
-    .expect("write loom stub");
-    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).expect("chmod loom stub");
-    bin
-}
-
-fn backend_task(hook: &Path, subagent_type: &str, backend: &str, gated: bool) -> HookOutput {
-    let (home, cwd, work) = (temp(), temp(), temp());
-    let bin = install_backend_stub(work.path());
-    let path = format!("{}:/usr/bin:/bin", bin.display());
-    let pid = std::process::id().to_string();
-    let work_str = work.path().to_string_lossy().into_owned();
-    let mut env = vec![
-        ("LOOM_STAGE_ID", "test-stage"),
-        ("LOOM_WORK_DIR", work_str.as_str()),
-        ("LOOM_SESSION_ID", "test-session"),
-        ("CODEX_BACKEND", backend),
-        ("PATH", path.as_str()),
-    ];
-    if gated {
-        env.push(("LOOM_MAIN_AGENT_PID", pid.as_str()));
-    }
-    let input = json!({"subagent_type": subagent_type, "model": "sonnet", "prompt": "task"});
-    run_hook(hook, "Agent", input, cwd.path(), home.path(), &env)
-}
-
 #[test]
-fn a_native_backend_denies_forwarder_and_plugin_spawns() {
-    if skip_unless_gate_visible("a_native_backend_denies_forwarder_and_plugin_spawns") {
-        return;
-    }
+fn codex_plugin_spawns_outside_stages_keep_their_prompts() {
     let (_temp, hook) = setup_hook();
-    for subagent_type in ["loom-codex-forwarder", "codex:codex-rescue"] {
-        let out = backend_task(&hook, subagent_type, "native", true);
-        assert_eq!(out.code, 2, "{subagent_type}: stdout={}", out.stdout);
-        assert!(
-            out.stderr.contains(NATIVE_START),
-            "{subagent_type}: {}",
-            out.stderr
-        );
-        assert!(out.stderr.contains(subagent_type), "{}", out.stderr);
-    }
-}
-
-#[test]
-fn a_native_backend_still_allows_claude_workers() {
-    if skip_unless_gate_visible("a_native_backend_still_allows_claude_workers") {
-        return;
-    }
-    let (_temp, hook) = setup_hook();
-    let out = backend_task(&hook, "loom-software-engineer", "native", true);
+    let (home, cwd) = (temp(), temp());
+    let input = json!({"subagent_type": "codex:codex-rescue", "model": "sonnet", "prompt": "task"});
+    let out = run_hook(&hook, "Agent", input, cwd.path(), home.path(), &[]);
     assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    assert!(
+        !out.stdout.contains("updatedInput") && !out.stdout.contains("LOOM_HOOK_WARN"),
+        "stdout={}",
+        out.stdout
+    );
 }
 
 #[test]
-fn legacy_unknown_or_ungated_backends_keep_forwarder_spawns() {
-    let (_temp, hook) = setup_hook();
-    for (backend, gated) in [
-        ("legacy", true),
-        ("__FAIL__", true),
-        ("", true),
-        ("native", false),
-    ] {
-        let out = backend_task(&hook, "loom-codex-forwarder", backend, gated);
-        assert_eq!(
-            out.code, 0,
-            "backend={backend:?} gated={gated}: stderr={}",
-            out.stderr
-        );
-        assert!(!out.stderr.contains(NATIVE_START), "{}", out.stderr);
+fn a_gated_stage_blocks_codex_plugin_agents() {
+    if skip_unless_gate_visible("a_gated_stage_blocks_codex_plugin_agents") {
+        return;
     }
+    let (_temp, hook) = setup_hook();
+    let (home, cwd, work) = (temp(), temp(), temp());
+    let input = json!({"subagent_type": "codex:codex-rescue", "model": "sonnet", "prompt": "task"});
+    let out = gated_task(&hook, input, cwd.path(), home.path(), work.path());
+    assert_eq!(out.code, 2, "stderr={}", out.stderr);
+    assert!(out.stdout.is_empty(), "stdout={}", out.stdout);
+    assert!(
+        out.stderr.contains(
+            "Codex plugin agent codex:codex-rescue cannot be spawned inside a loom stage."
+        ),
+        "stderr={}",
+        out.stderr
+    );
+    assert!(out.stderr.contains(NATIVE_START), "stderr={}", out.stderr);
+}
+
+#[test]
+fn retired_agent_type_uses_the_normal_typed_spawn_path() {
+    if skip_unless_gate_visible("retired_agent_type_uses_the_normal_typed_spawn_path") {
+        return;
+    }
+    let (_temp, hook) = setup_hook();
+    let (home, cwd, work) = (temp(), temp(), temp());
+    let input = json!({"subagent_type": "loom-codex-forwarder", "prompt": "task"});
+    let out = gated_task(&hook, input, cwd.path(), home.path(), work.path());
+    assert_eq!(out.code, 0, "stderr={}", out.stderr);
+    let value: Value = serde_json::from_str(out.stdout.trim()).expect("parse hook output");
+    let updated = &value["hookSpecificOutput"]["updatedInput"];
+    assert_eq!(updated["prompt"], with_preamble("task"));
+    assert!(updated.get("model").is_none(), "updatedInput={updated}");
 }

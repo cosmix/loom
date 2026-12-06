@@ -65,13 +65,12 @@ _loom_brief_json() {
 # loom_worker_brief - spawn-guard's scoped worker brief. Sets LOOM_SPAWN_WORKER_BRIEF_JSON
 # (empty when none) from INPUT_JSON, TOOL_INPUT, GATE_PASSED, AGENT_TYPE_REQ.
 # A missing command, timeout, bad envelope or empty selection changes nothing.
-# Codex-bound types get none: Codex units read loom's Codex UserPromptSubmit
-# brief (fs/permissions/codex_hooks.rs). The prompt is read from TOOL_INPUT so
+# Codex plugin agents own their prompt. Read the prompt from TOOL_INPUT so
 # its trailing newlines survive the merge.
 loom_worker_brief() {
 	local INPUT_JSON="$1" TOOL_INPUT="$2" GATE_PASSED="$3" AGENT_TYPE_REQ="$4" envelope
 	LOOM_SPAWN_WORKER_BRIEF_JSON=""
-	if [[ $GATE_PASSED -eq 1 && "$AGENT_TYPE_REQ" != loom-codex-forwarder && "$AGENT_TYPE_REQ" != codex:* ]] && command -v "${LOOM_BIN:-loom}" &>/dev/null &&
+	if [[ $GATE_PASSED -eq 1 && "$AGENT_TYPE_REQ" != codex:* ]] && command -v "${LOOM_BIN:-loom}" &>/dev/null &&
 		printf '%s' "$TOOL_INPUT" | jq -e 'type == "object" and (.prompt | type == "string")' >/dev/null 2>&1; then
 		if ! envelope=$(printf '%s' "$INPUT_JSON" | LOOM_HOOK_CONTEXT=1 loom_run_bounded 5 "${LOOM_BIN:-loom}" hook worker-brief 2>/dev/null) || [[ -z "$envelope" ]]; then
 			loom_debug "spawn-guard: worker-brief timeout, nonzero exit or empty output"
@@ -117,20 +116,20 @@ loom_append_brief() {
 	fi
 }
 
-# loom_native_lane_spawn AGENT_TYPE_REQ GATE_PASSED - spawn-guard's Codex lane
-# check. Succeeds, after printing the refusal, when a live stage session
-# (GATE_PASSED 1) spawns a forwarder or Codex plugin agent while codex.backend
-# resolves to native: that is the legacy backend's mechanism, and only the
-# config picks the backend. The lane helpers it calls live in _common.sh,
-# shared with codex-forward-guard.sh.
+# loom_native_lane_refusal AGENT_TYPE_REQ - Refuse a plugin spawn and show the
+# stage's Codex launch command.
+loom_native_lane_refusal() {
+	printf '%s\n' "⛔ BLOCKED: Codex plugin agent ${1} cannot be spawned inside a loom stage." '' \
+		'Start each Codex unit from the main agent in its own Bash call:' \
+		'  loom subagents start --provider codex --unit-id <unit> --brief <absolute brief path> --model <tier> --effort high' \
+		'When the signal reports the Codex lane UNAVAILABLE, give the unit to a Claude worker.' >&2 || true
+}
+
+# loom_native_lane_spawn AGENT_TYPE_REQ GATE_PASSED - Print a refusal and
+# return success for a Codex plugin agent spawn in a live stage session.
 loom_native_lane_spawn() {
-	[[ "$2" -eq 1 ]] || return 1
-	case "$1" in
-	loom-codex-forwarder | codex:*) ;;
-	*) return 1 ;;
-	esac
-	loom_native_codex_lane || return 1
-	loom_native_lane_refusal "a ${1} spawn"
+	[[ "$2" -eq 1 && "$1" == codex:* ]] || return 1
+	loom_native_lane_refusal "$1"
 }
 
 # --- Model resolution helpers (spawn-guard.sh) -------------------------------

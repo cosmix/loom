@@ -21,8 +21,6 @@ impl HookFixture {
         let temp = TempDir::new_in(fixture_base()).unwrap();
         let repo = temp.path().join("repo");
         let home = temp.path().join("home");
-        // The default install location: the forward guard accepts the
-        // `~/.claude/hooks/loom/...` spelling only from a tree that is it.
         let hooks = home.join(".claude/hooks/loom");
         let worktree = repo.join(".worktrees/stage");
         let sibling = repo.join(".worktrees/stage-sibling");
@@ -136,8 +134,6 @@ fn install_helpers(hooks: &Path) {
         ("_heartbeat.sh", hook::HOOK_HEARTBEAT),
         ("_bounded.sh", HOOK_BOUNDED),
         ("_git-command.sh", hook::HOOK_GIT_COMMAND),
-        ("_lifecycle.sh", HOOK_LIFECYCLE),
-        ("_codex_forward.sh", HOOK_CODEX_FORWARD_COMMON),
         ("_progress-classification.sh", HOOK_PROGRESS_CLASSIFICATION),
         ("_post-tool-heartbeat.sh", HOOK_POST_TOOL_HEARTBEAT),
         ("_read_ledger.sh", HOOK_READ_LEDGER),

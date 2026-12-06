@@ -301,14 +301,14 @@ fn args_and_pairs_read_after_the_program() {
 
 // --- Prose stays data --------------------------------------------------------
 
-const CODEX_FORWARD: &str = "~/.claude/hooks/loom/codex-forward.sh task 'Fix the bug.\nDo NOT run git at all (no git add, no git commit).\nimport { helper } from \"../../../src/y\";\nARR.find((c) => c.k === k)\n' --model gpt-6.1-terra --effort xhigh --write";
+const QUOTED_BRIEF: &str = "report render 'Fix the bug.\nDo NOT run git at all (no git add, no git commit).\nimport { helper } from \"../../../src/y\";\nARR.find((c) => c.k === k)\n' --format text --output report.txt --quiet";
 
 #[test]
 fn a_quoted_brief_stays_one_word() {
-    let p = parsed(CODEX_FORWARD);
+    let p = parsed(QUOTED_BRIEF);
     assert_eq!(p.commands.len(), 1);
     assert_eq!(p.commands[0].words.len(), 8);
-    assert!(!invokes(CODEX_FORWARD, "git") && !invokes(CODEX_FORWARD, "find"));
+    assert!(!invokes(QUOTED_BRIEF, "git") && !invokes(QUOTED_BRIEF, "find"));
     assert!(!p.has_plain_word(traversal));
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Semantic `loom subagents list` polling and forward-receipt guidance.
+# Semantic `loom subagents list` polling and owned watch guidance.
 set -euo pipefail
 
 source "$(dirname "$0")/_loom_hook.sh"
@@ -69,52 +69,13 @@ assert_counted head-pipeline 'loom subagents list | head -n 3'
 assert_counted tail-pipeline 'loom subagents list | tail -n 3'
 assert_counted rg-pipeline 'loom subagents list | rg running'
 
-assert_not_counted wait 'loom subagents wait --receipt aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --timeout 1'
 assert_owned_watch owned 'loom subagents watch --worker claude:a1 --timeout 1'
 assert_not_counted redirection "loom subagents list > $d/list.txt"
-assert_not_counted quoted-prompt "codex-forward.sh task 'loom subagents list' --write"
-
-receipts="$work/subagents/$stage/forward-receipts.jsonl"
-id_a=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-id_b=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+assert_not_counted quoted-prompt "report task 'loom subagents list' --write"
 
 output=$(third_output 'loom subagents list' unresolved-zero)
-[[ "$output" == *"forward state is unresolved"* && "$output" == *"repeated list polling will not resolve it"* ]] || fail "zero active receipts: $output"
-[[ "$output" == *'loom subagents watch --worker <kind>:<id> ... --timeout 3600'* ]] || fail "zero active receipts omitted owned watch: $output"
-
-mkdir -p "$(dirname "$receipts")"
-printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-a","state":"running"}\n' "$id_a" "$session" >"$receipts"
-output=$(third_output 'loom subagents list' one-active)
-[[ "$output" == *"loom subagents wait --receipt $id_a --timeout 3600"* ]] || fail "single active receipt: $output"
-
-printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-a","state":"running"}\n' "$id_a" "$session" >"$receipts"
-printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-b","state":"queued"}\n' "$id_b" "$session" >>"$receipts"
-output=$(third_output 'loom subagents list' many-active)
-[[ "$output" == *"forward state is unresolved"* ]] || fail "several active receipts: $output"
-
-printf '{"receipt_id":"%s","loom_session_id":"foreign","backend":"companion","backend_id":"job-a","state":"running"}\n' "$id_a" >"$receipts"
-printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-b","state":"running"}\n' "$id_b" "$session" >>"$receipts"
-output=$(third_output 'loom subagents list' foreign-session)
-[[ "$output" == *"loom subagents wait --receipt $id_b --timeout 3600"* ]] || fail "foreign receipt was not ignored: $output"
-
-# A terminal line closes its receipt: succeeded and timed_out (the wrapper's
-# END-marker verdict at its wall-clock cap) both leave nothing to wait on.
-for terminal in succeeded timed_out; do
-	printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-a","state":"running"}\n' "$id_a" "$session" >"$receipts"
-	printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-a","state":"%s"}\n' "$id_a" "$session" "$terminal" >>"$receipts"
-	output=$(third_output 'loom subagents list' "closed-$terminal")
-	[[ "$output" == *"forward state is unresolved"* && "$output" != *"wait --receipt"* ]] || fail "running then $terminal still named an active receipt: $output"
-done
-
-printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-a","state":"running"}\n' "$id_a" "$session" >"$receipts"
-printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-a","state":"timed_out"}\n' "$id_a" "$session" >>"$receipts"
-printf '{"receipt_id":"%s","loom_session_id":"%s","backend":"companion","backend_id":"job-b","state":"running"}\n' "$id_b" "$session" >>"$receipts"
-output=$(third_output 'loom subagents list' timed-out-beside-live)
-[[ "$output" == *"loom subagents wait --receipt $id_b --timeout 3600"* && "$output" != *"$id_a"* ]] || fail "timed_out receipt hid the live one: $output"
-
-printf '{not-json}\n' >"$receipts"
-output=$(third_output 'loom subagents list' malformed)
-[[ "$output" == *"forward state is unresolved"* ]] || fail "malformed receipt did not fail open: $output"
+[[ "$output" == *"worker state is unresolved"* && "$output" == *"repeated list polling will not resolve it"* ]] || fail "stage list: $output"
+[[ "$output" == *'loom subagents watch --worker <kind>:<id> ... --timeout 3600'* ]] || fail "stage list omitted owned watch: $output"
 
 # Outside a stage: no owned watch exists to recommend, so the guidance points
 # at the Agent tool's completion notification instead.

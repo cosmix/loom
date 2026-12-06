@@ -1,19 +1,9 @@
 #!/usr/bin/env bash
 # check-hook-syntax.sh - parse shell and Python hooks, install.sh and dev-install.sh.
 #
-# Exists because two hooks shipped syntactically invalid and nothing caught it:
-# `spawn-guard.sh` and `codex-forward.sh` each carried a heredoc inside a command
-# substitution (`X=$(cat <<'EOF' ... EOF)`). That construct is NOT protected by its
-# own `<<'EOF'` quoting - bash's `$( )` lexer re-scans the body for quote
-# characters, so a lone apostrophe in the text (`session's`, `a file's symbols`)
-# opens a single-quoted region that runs for dozens of lines and destroys quote
-# parity far from the real cause. `spawn-guard.sh` reported its failure at line
-# 342 for a defect on line 208, and blocked every Agent spawn while it did.
-#
-# bash parses scripts incrementally, so a script with a syntax error LATER in the
-# file still runs correctly up to an early `exit`. `codex-forward.sh` looked
-# healthy in every manual test for exactly that reason. Only `bash -n` over the
-# whole file finds these.
+# Bash parses scripts incrementally. A hook can exit successfully before Bash
+# reaches a syntax error in a later command. Run `bash -n` on the whole file to
+# check every code path.
 
 set -euo pipefail
 

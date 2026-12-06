@@ -10,8 +10,8 @@ _LOOM_PARSER_SCAN_LOADED=1
 # "does this command actually INVOKE git/find/grep" or "does some real argv
 # VALUE look like a path traversal", instead of regex-matching the raw
 # command string - which also matches prose sitting inside one quoted
-# argument (a codex-forward task prompt, a `loom memory note` body, a commit
-# message) even though no such command was ever invoked there. The helpers are
+# argument (a `loom memory note` body or a commit message) even though
+# no such command was invoked there. The helpers are
 # shared across hooks and tied to no one program.
 
 # loom_token_is_word <token> - Return 0 when <token> is a real "word-shaped"
