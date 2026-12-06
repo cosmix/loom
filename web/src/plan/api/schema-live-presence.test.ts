@@ -60,6 +60,20 @@ describe("live presence wire schemas", () => {
     );
   });
 
+  it("test_parse_follow_moved_message_and_chat_beside_a_document", () => {
+    const moved = presence.messages.find((message) => message.event === "follow_moved")!;
+    expect(livePresenceMessageSchema.safeParse({ ...moved, to_feature: undefined }).success).toBe(
+      false,
+    );
+    expect(livePresenceMessageSchema.safeParse({ ...moved, target: null }).success).toBe(false);
+    const here = presence.commands.find(
+      (command) => command.command === "here" && "chat" in (command.location ?? {}),
+    )!;
+    const location = { ...(here as { location: object }).location };
+    const bad = { ...here, location: { ...location, chat: { id: "chat-6" } } };
+    expect(presenceCommandSchema.safeParse(bad).success).toBe(false);
+  });
+
   it("test_validate_anchor_ids_as_unsigned_16_bit_integers", () => {
     const key = "doc:product/alpha/index.md";
     for (const id of [-1, 0.5, 0x10000]) {

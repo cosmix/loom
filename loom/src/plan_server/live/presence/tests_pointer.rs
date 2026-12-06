@@ -14,8 +14,13 @@ fn pointer(local: u16) -> [u8; 4] {
 
 fn pair() -> PresenceRegistry {
     let (registry, _) = registry();
-    registry.join(SEND, &person("ada"), FEATURE, page());
-    registry.join(READ, &person("bo"), FEATURE, page());
+    registry.join(
+        SEND,
+        &person("ada"),
+        FEATURE,
+        Location::document(DOC, false),
+    );
+    registry.join(READ, &person("bo"), FEATURE, Location::document(DOC, false));
     registry.register_anchor(SEND, 5, KEY);
     registry
 }
@@ -41,6 +46,7 @@ fn test_pointer_uses_each_tabs_location_and_feature() {
             path: DOC.into(),
             editing: false,
             summary: true,
+            chat: None,
         },
     );
     registry.register_anchor(SEND, 5, KEY);
@@ -53,7 +59,12 @@ fn test_pointer_uses_each_tabs_location_and_feature() {
 fn test_share_pointer_is_per_connection() {
     let registry = pair();
     let other = ConnId(3);
-    registry.join(other, &person("ada"), FEATURE, page());
+    registry.join(
+        other,
+        &person("ada"),
+        FEATURE,
+        Location::document(DOC, false),
+    );
     registry.register_anchor(other, 5, KEY);
     registry.take_dirty();
     registry.set_share_pointer(other, false);
@@ -203,9 +214,10 @@ fn test_background_reports_preserve_visible_presenter() {
     registry.join(other, &ada, FEATURE, second.clone());
     registry.follow(READ, &ada);
     registry.here(other, &ada, FEATURE, second.clone(), true, false);
-    assert_eq!(registry.list(FEATURE)[0].location, page());
+    let shown = Location::document(DOC, false);
+    assert_eq!(registry.list(FEATURE)[0].location, shown);
     assert!(registry.relay_view(SEND, b"view").is_some());
-    registry.touch(SEND, page());
+    registry.touch(SEND, shown);
     registry.here(other, &ada, FEATURE, second, false, false);
     assert!(registry.relay_view(other, b"view").is_none());
 }

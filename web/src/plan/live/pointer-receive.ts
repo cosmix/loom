@@ -1,30 +1,35 @@
 import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
 import type { getPlanSocket } from "@/plan/api/socket";
-import { youAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 import { decodeFrame, FrameKind } from "./frames";
 import { overviewOf, type ReadingAnchor } from "./pointer-anchors";
-import { AnchorKind, decodeRelayedPointer, type PointerSample } from "./pointer-frames";
-import { anchorsByFeatureAtom, presenceByFeatureAtom } from "./presence-atoms";
+import { decodeRelayedPointer, type PointerSample } from "./pointer-frames";
+import {
+  anchorsByFeatureAtom,
+  presenceByFeatureAtom,
+  presenceRouteFeatureAtom,
+} from "./presence-atoms";
 
+/** What a sharer's pointer shows: the caret marker, and a selection when one is held. */
 export type RemotePointer = {
   person: string;
   slot: number;
   sample: PointerSample;
-  faded: boolean;
+  selection?: PointerSample;
 };
 
 type Socket = NonNullable<ReturnType<typeof getPlanSocket>>;
-type TimedPointer = RemotePointer & { cancel: () => void };
-const FADE_MS = 3_000;
-const HIDE_MS = 30_000;
-const MODE_KIND = {
-  document: AnchorKind.Document,
-  concept: AnchorKind.Concept,
-  diff: AnchorKind.Diff,
-};
+type Held = { caret?: PointerSample; selection?: PointerSample };
+type Holds = ReadonlyMap<number, Held>;
 
+const HIDE_MS = 30_000;
+const NONE: Holds = new Map();
+
+/**
+ * Whether `entry` is on the page `view` shows. A chat panel open beside the document is not part
+ * of the page, so the location's `chat` never counts, like the server's `same_page`.
+ */
 export function onPage(entry: LivePresenceEntry, view: ReadingAnchor, you?: string): boolean {
   if (!entry.person || entry.person === you || entry.sharing === false || entry.claude)
     return false;
@@ -37,96 +42,121 @@ export function onPage(entry: LivePresenceEntry, view: ReadingAnchor, you?: stri
   );
 }
 
-function changed(a: PointerSample | undefined, b: PointerSample): boolean {
-  return (
-    !a ||
-    a.kind !== b.kind ||
-    a.key !== b.key ||
-    a.offset !== b.offset ||
-    a.selectionEnd !== b.selectionEnd
-  );
+/** A selection nobody else sees as a caret still needs a marker: the end the sharer is moving. */
+function markerOf({ caret, selection }: Held): PointerSample | undefined {
+  if (caret) return caret;
+  if (!selection) return undefined;
+  return { kind: selection.kind, key: selection.key, offset: selection.selectionEnd! };
 }
 
-function trackPerson(
-  pointers: Map<string, TimedPointer>,
-  publish: () => void,
-  pointer: RemotePointer,
-): void {
-  const { person } = pointer;
-  const previous = pointers.get(person);
-  if (previous?.slot === pointer.slot && !changed(previous.sample, pointer.sample)) return;
-  previous?.cancel();
-  const tracked = {
-    ...pointer,
-    cancel: () => {
-      clearTimeout(fade);
-      clearTimeout(hide);
-    },
-  };
-  const fade = setTimeout(() => {
-    tracked.faded = true;
-    publish();
-  }, FADE_MS);
-  const hide = setTimeout(() => {
-    pointers.delete(person);
-    publish();
-  }, HIDE_MS);
-  pointers.set(person, tracked);
-  publish();
+/** The pointers of the people holding one in `entries`, newest state per sharer. */
+export function remotePointers(
+  holds: Holds,
+  entries: readonly LivePresenceEntry[] | undefined,
+): RemotePointer[] {
+  return (entries ?? []).flatMap((entry) => {
+    const held = entry.person ? holds.get(entry.slot) : undefined;
+    const sample = held && markerOf(held);
+    return held && sample
+      ? [{ person: entry.person, slot: entry.slot, sample, selection: held.selection }]
+      : [];
+  });
 }
 
-export function receivePointers(
-  store: Store,
-  socket: Socket,
-  feature: string,
-  readView: () => ReadingAnchor,
-  receive: (pointers: RemotePointer[]) => void,
-): () => void {
-  const pointers = new Map<string, TimedPointer>();
-  const entries = () => store.get(presenceByFeatureAtom).get(feature) ?? [];
-  const allowed = (entry: LivePresenceEntry) =>
-    onPage(entry, readView(), store.get(youAtom)?.person?.id);
-  const publish = () => receive([...pointers.values()]);
-  const offBinary = socket.onBinary((data) => {
+function createRegistry(store: Store, socket: Socket) {
+  const byFeature = new Map<string, Holds>();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((listener) => listener());
+  const timerKey = (feature: string, slot: number) => `${feature}\0${slot}`;
+
+  function set(feature: string, slot: number, held: Held | undefined) {
+    const next = new Map(byFeature.get(feature));
+    const key = timerKey(feature, slot);
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    if (held && (held.caret || held.selection)) {
+      next.set(slot, held);
+      timers.set(
+        key,
+        setTimeout(() => {
+          timers.delete(key);
+          set(feature, slot, undefined);
+        }, HIDE_MS),
+      );
+    } else {
+      next.delete(slot);
+    }
+    byFeature.set(feature, next);
+    notify();
+  }
+
+  function receive(data: ArrayBuffer) {
     const frame = decodeFrame(data);
     if (frame?.kind !== FrameKind.Pointer || frame.channel !== 0) return;
     const record = decodeRelayedPointer(frame.payload);
-    if (!record || record.kind !== MODE_KIND[readView().mode]) return;
-    const entry = entries().find(({ slot }) => slot === record.slot);
+    const feature = store.get(presenceRouteFeatureAtom);
+    if (!record || !feature) return;
+    const held = byFeature.get(feature)?.get(record.slot) ?? {};
+    if (record.type === "gone") return set(feature, record.slot, undefined);
     const key = store.get(anchorsByFeatureAtom).get(feature)?.get(record.anchor);
-    if (!key || !entry || !allowed(entry)) return;
-    trackPerson(pointers, publish, {
-      person: entry.person,
-      slot: record.slot,
-      sample: { kind: record.kind, key, offset: record.offset, selectionEnd: record.selectionEnd },
-      faded: false,
-    });
-  });
-  const offList = store.sub(presenceByFeatureAtom, () => {
-    const active = new Map(
-      entries()
-        .filter(allowed)
-        .map((entry) => [entry.person, entry.slot]),
-    );
-    for (const [person, pointer] of pointers) {
-      if (active.get(person) === pointer.slot) continue;
-      pointer.cancel();
-      pointers.delete(person);
+    if (!key) return;
+    if (record.type === "pointer") {
+      const caret = { kind: record.kind, key, offset: record.offset };
+      return set(feature, record.slot, { ...held, caret });
     }
-    publish();
+    // Equal ends clear the selection.
+    const selection =
+      record.start === record.end
+        ? undefined
+        : { kind: record.kind, key, offset: record.start, selectionEnd: record.end };
+    set(feature, record.slot, { ...held, selection });
+  }
+
+  /** Forget slots that left the roster or stopped sharing; a new tenant must not inherit one. */
+  function prune() {
+    const presence = store.get(presenceByFeatureAtom);
+    for (const [feature, holds] of byFeature) {
+      const entries = presence.get(feature);
+      if (!entries) continue;
+      for (const slot of holds.keys()) {
+        const entry = entries.find((candidate) => candidate.slot === slot);
+        if (!entry || entry.sharing === false) set(feature, slot, undefined);
+      }
+    }
+  }
+
+  socket.onBinary(receive);
+  store.sub(presenceByFeatureAtom, prune);
+  // The server replays each sharer's last pointer to a tab that rejoins.
+  socket.onResync(() => {
+    timers.forEach(clearTimeout);
+    timers.clear();
+    byFeature.clear();
+    notify();
   });
-  const clear = () => {
-    pointers.forEach((pointer) => pointer.cancel());
-    pointers.clear();
+  return {
+    holds: (feature: string): Holds => byFeature.get(feature) ?? NONE,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
   };
-  const offResync = socket.onResync(() => {
-    clear();
-    publish();
-  });
-  return () => {
-    offBinary();
-    offList();
-    offResync();
-    clear();
-  };
+}
+
+type Registry = ReturnType<typeof createRegistry>;
+const registries = new WeakMap<Socket, Registry>();
+
+/**
+ * The tab's received pointers, kept outside any component so a remounted or late-mounted overlay
+ * shows what already arrived, including the replay the server sends on joining a page. It lives
+ * as long as the socket; call it as soon as the socket exists to miss no frame.
+ */
+export function pointerRegistry(store: Store, socket: Socket): Registry {
+  let registry = registries.get(socket);
+  if (!registry) {
+    registry = createRegistry(store, socket);
+    registries.set(socket, registry);
+  }
+  return registry;
 }

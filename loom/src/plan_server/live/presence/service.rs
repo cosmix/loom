@@ -4,6 +4,7 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::super::{frame, Live};
+use super::deliver::{announce_anchors, send_anchors, send_follow_moves, send_moved, send_pointer};
 use super::{entry, Location, PresenceEntry, PresenceRegistry};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{Action, FeatureRole, Target};
@@ -41,7 +42,7 @@ pub(in crate::plan_server) fn dispatch_presence(
     let Some(registry) = live.presence.get() else {
         return;
     };
-    let _delivery = lock_delivery(&live);
+    let hub = ctx.hub();
     match cmd {
         PresenceCommand::Here {
             feature,
@@ -52,36 +53,67 @@ pub(in crate::plan_server) fn dispatch_presence(
             let Ok(docs_root) = ctx.docs_root() else {
                 return;
             };
-            if !valid_location(&location, &docs_root) {
-                return;
-            }
-            let previous = registry.feature_of(conn.id);
-            registry.here(conn.id, &person.id, &feature, location, hidden, input);
-            if registry.feature_of(conn.id).as_deref() != Some(&feature) {
-                return;
-            }
-            registry.set_profile(conn.id, &person.display_name, person.avatar.as_deref());
-            if previous.as_deref() != Some(&feature) {
-                let (_, anchors) = registry.anchor_updates(conn.id);
-                ctx.hub().anchors_changed(conn.id);
-                send_anchors(ctx.hub(), conn.id, &feature, anchors);
-                drop(_delivery);
-                publish_list(ctx, &live, registry, &feature, &[conn.id]);
+            if valid_location(&location, &docs_root) {
+                let report = (location, hidden, input);
+                here(ctx, &live, registry, conn.id, person, &feature, report);
             }
         }
-        PresenceCommand::Leave => registry.leave(conn.id),
-        PresenceCommand::Anchor { id, key } => registry.register_anchor(conn.id, id, &key),
-        PresenceCommand::SharePointer { on } => registry.set_share_pointer(conn.id, on),
-        PresenceCommand::Follow {
-            target: Some(target),
-        } => {
-            registry.follow(conn.id, &PersonId(target));
+        PresenceCommand::Leave => {
+            let _delivery = lock_delivery(&live);
+            send_pointer(hub, registry.leave(conn.id));
         }
-        PresenceCommand::Follow { target: None } => registry.unfollow(conn.id),
+        PresenceCommand::Anchor { id, key } => {
+            let _delivery = lock_delivery(&live);
+            registry.register_anchor(conn.id, id, &key);
+        }
+        PresenceCommand::SharePointer { on } => {
+            let _delivery = lock_delivery(&live);
+            send_pointer(hub, registry.set_share_pointer(conn.id, on));
+        }
+        PresenceCommand::Follow { target } => {
+            let _delivery = lock_delivery(&live);
+            if let Some(target) = target {
+                registry.follow(conn.id, &PersonId(target));
+            } else {
+                registry.unfollow(conn.id);
+            }
+        }
     }
 }
 
-fn valid_location(location: &Location, root: &DocsRoot) -> bool {
+/// Apply a tab's `Here`, then send what it changed: the anchors and presence list of a feature
+/// it entered, the pointer it left, the pointers on its new page, and its followers' moves.
+fn here(
+    ctx: &PlanContext,
+    live: &Live,
+    registry: &PresenceRegistry,
+    conn: ConnId,
+    person: &Person,
+    feature: &str,
+    (location, hidden, input): (Location, bool, bool),
+) {
+    let delivery = lock_delivery(live);
+    let previous = registry.feature_of(conn);
+    let moved = registry.here(conn, &person.id, feature, location, hidden, input);
+    let joined = registry.feature_of(conn).as_deref() == Some(feature);
+    let entered = joined && previous.as_deref() != Some(feature);
+    if joined {
+        registry.set_profile(conn, &person.display_name, person.avatar.as_deref());
+    }
+    if entered {
+        let (_, anchors) = registry.anchor_updates(conn);
+        ctx.hub().anchors_changed(conn);
+        send_anchors(ctx.hub(), conn, feature, anchors);
+    }
+    let follows = send_moved(ctx.hub(), registry, conn, feature, moved);
+    drop(delivery);
+    send_follow_moves(ctx, follows);
+    if entered {
+        publish_list(ctx, live, registry, feature, &[conn]);
+    }
+}
+
+pub(super) fn valid_location(location: &Location, root: &DocsRoot) -> bool {
     entry::bounded(location)
         && match location {
             Location::Document { path, .. } => check_relpath_syntax(path, root).is_ok(),
@@ -119,7 +151,7 @@ pub(in crate::plan_server::live) fn on_binary(
     }
 }
 
-fn relay(
+pub(super) fn relay(
     hub: &PlanHub,
     registry: &PresenceRegistry,
     sender: ConnId,
@@ -138,24 +170,10 @@ fn relay(
     };
     if kind == Kind::Pointer {
         for &conn in &recipients {
-            let (replaced, anchors) = registry.anchor_updates(conn);
-            if replaced {
-                hub.anchors_changed(conn);
-            }
-            if !anchors.is_empty() {
-                send_anchors(hub, conn, feature, anchors);
-            }
+            announce_anchors(hub, registry, conn, feature);
         }
     }
     hub.send_binary_to_conns(&recipients, frame::encode(kind, 0, &payload).into());
-}
-
-fn send_anchors(hub: &PlanHub, conn: ConnId, feature: &str, anchors: Vec<(u16, String)>) {
-    let message = LivePresenceMessage::Anchors {
-        feature: feature.into(),
-        anchors,
-    };
-    hub.send_to_conn(conn, &PlanMessage::LivePresence(message));
 }
 
 pub(super) fn publish(ctx: &PlanContext, live: &Live, registry: &PresenceRegistry) {
@@ -271,128 +289,5 @@ fn entry_view(entry: PresenceEntry, role: FeatureRole, now: SystemTime) -> Prese
         sharing: entry.sharing,
         away_since_ms,
         claude: entry.claude,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::tests::{page, person, registry, FEATURE};
-    use super::*;
-    use crate::plan_server::ids::{BrowserId, PublicId};
-
-    #[test]
-    fn test_relay_pointer_announces_rewritten_anchor_once() {
-        let (registry, _) = registry();
-        let sender = ConnId(1);
-        let reader = ConnId(2);
-        let hub = PlanHub::new();
-        let text = hub.register(&ConnCtx {
-            id: reader,
-            person: None,
-            sign_out_url: None,
-            browser: BrowserId::mint().expect("browser id"),
-            public_id: PublicId::mint(),
-        });
-        let pointers = hub.register_presence(reader).pointers;
-        for (conn, name) in [(sender, "ada"), (reader, "bo")] {
-            registry.join(conn, &person(name), FEATURE, page());
-        }
-        registry.register_anchor(sender, 5, "doc:product/alpha/index.md");
-        let payload = [0, 5, 0, 7];
-        let relay_pointer = || {
-            relay(
-                &hub,
-                &registry,
-                sender,
-                FEATURE,
-                frame::Kind::Pointer,
-                &payload,
-            )
-        };
-        relay_pointer();
-        let anchors: PlanMessage = serde_json::from_str(&text.try_recv().unwrap()).unwrap();
-        assert_eq!(
-            anchors,
-            PlanMessage::LivePresence(LivePresenceMessage::Anchors {
-                feature: FEATURE.into(),
-                anchors: vec![(0, "doc:product/alpha/index.md".into())],
-            })
-        );
-        let bytes = pointers.try_recv().unwrap();
-        let (kind, channel, stamped) = frame::decode(&bytes.bytes).unwrap();
-        assert_eq!(
-            (kind, channel, &stamped[2..]),
-            (frame::Kind::Pointer, 0, &[0, 0, 0, 7][..])
-        );
-        relay_pointer();
-        assert!(pointers.try_recv().is_ok());
-        assert!(text.try_recv().is_err());
-    }
-
-    #[test]
-    fn test_replacing_announced_id_invalidates_queued_pointer() {
-        let (registry, _) = registry();
-        let hub = PlanHub::new();
-        let sender = ConnId(10);
-        let reader = ConnId(2);
-        let _text = hub.register(&ConnCtx {
-            id: reader,
-            person: None,
-            sign_out_url: None,
-            browser: BrowserId::mint().unwrap(),
-            public_id: PublicId::mint(),
-        });
-        let pointers = hub.register_presence(reader).pointers;
-        registry.join(reader, &person("bo"), FEATURE, page());
-        for tab in 0..16 {
-            let conn = ConnId(10 + tab);
-            registry.join(conn, &person("ada"), FEATURE, page());
-            for local in 0..256 {
-                registry.register_anchor(conn, local, &format!("{tab}/{local}"));
-            }
-        }
-        let send = || {
-            relay(
-                &hub,
-                &registry,
-                sender,
-                FEATURE,
-                frame::Kind::Pointer,
-                &[0, 7, 0, 1],
-            )
-        };
-        send();
-        registry.register_anchor(sender, 7, "replacement");
-        send();
-        let first = pointers.try_recv().unwrap();
-        let second = pointers.try_recv().unwrap();
-        assert_eq!(first.bytes, second.bytes);
-        assert!(!first.current());
-        assert!(second.current());
-    }
-
-    #[test]
-    fn test_report_rejects_bad_document_paths_and_oversized_labels() {
-        let oversized = "a".repeat(entry::MAX_LABEL_BYTES + 1);
-        assert!(!valid_location(
-            &Location::document("product/../secret.md", false),
-            &DocsRoot::default()
-        ));
-        assert!(!valid_location(
-            &Location::page(&oversized),
-            &DocsRoot::default()
-        ));
-        assert!(!valid_location(
-            &Location::chat(&oversized, "Chat"),
-            &DocsRoot::default()
-        ));
-        assert!(!valid_location(
-            &Location::chat("id", &oversized),
-            &DocsRoot::default()
-        ));
-        assert!(valid_location(
-            &Location::document("product/alpha/index.md", false),
-            &DocsRoot::default()
-        ));
     }
 }

@@ -4,7 +4,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { docRel } from "@/plan/files/address";
 import type { Store } from "@/state/store";
 
-import { CURSOR_FADE_MS, observeCursors, type RemoteCursor } from "./cursor-awareness";
+import { observeCursors, type RemoteCursor } from "./cursor-awareness";
 import { followLiveDoc } from "./follow-live-doc";
 import { targetFor, type ReadingAnchor, type Target } from "./pointer-anchors";
 import { AnchorKind, type PointerSample } from "./pointer-frames";
@@ -19,7 +19,6 @@ export type CursorPointer = {
   source: string;
   cursor: RemoteCursor;
   sample: PointerSample;
-  faded: boolean;
 };
 
 function passagePath(element: HTMLElement): string {
@@ -163,7 +162,6 @@ function nextCursorExpiry(snapshots: ReadonlyMap<string, Snapshot>, now: number)
   let next = Infinity;
   for (const { cursors } of snapshots.values()) {
     for (const { activeAt } of cursors) {
-      if (activeAt + CURSOR_FADE_MS > now) next = Math.min(next, activeAt + CURSOR_FADE_MS);
       if (activeAt + HIDE_MS > now) next = Math.min(next, activeAt + HIDE_MS);
     }
   }
@@ -215,7 +213,6 @@ export function useCursorPointers(
         source: doc,
         cursor,
         sample: sampleFor(view, doc, cursor),
-        faded: idle >= CURSOR_FADE_MS,
       });
     }
   }

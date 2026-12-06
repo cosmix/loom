@@ -56,12 +56,7 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
         | RunStrip(_) => FrameScope::All,
         Live(_) | LiveWriting(_) => FrameScope::Direct,
         Inbox(_) => FrameScope::Direct,
-        LivePresence(
-            LivePresenceMessage::PresenceList { feature, .. }
-            | LivePresenceMessage::Anchors { feature, .. }
-            | LivePresenceMessage::Following { feature, .. }
-            | LivePresenceMessage::Follow { feature, .. },
-        ) => FrameScope::Feature(feature.clone()),
+        LivePresence(message) => live_presence_scope(message),
         Refused(_) | SignedOut | MembershipChanged(_) | LevelChanged(_) => FrameScope::Direct,
         TraceChanged { feature }
         | MembersChanged { feature }
@@ -72,6 +67,33 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
         Review(review) => review_scope(review),
         Comments(message) if message.feature().is_empty() => FrameScope::All,
         Comments(message) => FrameScope::Feature(message.feature().to_owned()),
+        Chat(_)
+        | Kickoff(_)
+        | DraftTeam(_)
+        | SummaryTurnCost(_)
+        | Background { .. }
+        | Commands { .. } => session_frame_scope(ctx, msg),
+    }
+}
+
+fn live_presence_scope(message: &LivePresenceMessage) -> FrameScope {
+    match message {
+        LivePresenceMessage::PresenceList { feature, .. }
+        | LivePresenceMessage::Anchors { feature, .. }
+        | LivePresenceMessage::Following { feature, .. }
+        | LivePresenceMessage::Follow { feature, .. } => FrameScope::Feature(feature.clone()),
+        // The registry addresses each follower after checking SeePresence on `to_feature`;
+        // FrameScope has no conjunction, so the filter re-checks the feature named as the target.
+        LivePresenceMessage::FollowMoved { to_feature, .. } => {
+            FrameScope::Feature(to_feature.clone())
+        }
+    }
+}
+
+/// Chat-session frames go to whoever may see the session they belong to.
+fn session_frame_scope(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
+    use PlanMessage::*;
+    match msg {
         Chat(frame) => chat::scope::chat_scope(ctx, frame),
         Kickoff(view) => {
             let starter = chat::session_access(ctx, Some(&view.session)).and_then(|s| s.starter);
@@ -82,6 +104,8 @@ pub fn scope_of(ctx: &PlanContext, msg: &PlanMessage) -> FrameScope {
         Background { session, .. } | Commands { session, .. } => {
             chat::scope::session_scope(ctx, Some(session))
         }
+        // `scope_of` routes only the frames above here; anything else has no rewrite and drops.
+        _ => FrameScope::PerConnection,
     }
 }
 

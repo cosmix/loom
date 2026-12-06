@@ -9,7 +9,9 @@ import type { Store } from "@/state/store";
 
 import { colourOf, hashIndex, PALETTE } from "./palette";
 
-export { sendPresence } from "./presence-sender";
+import { sendPresence } from "./presence-sender";
+
+export { sendPresence };
 
 export const presenceByFeatureAtom = atom<ReadonlyMap<string, readonly LivePresenceEntry[]>>(
   new Map(),
@@ -18,6 +20,12 @@ export const anchorsByFeatureAtom = atom<ReadonlyMap<string, ReadonlyMap<number,
   new Map(),
 );
 export const followTargetAtom = atom<string | null>(null);
+/**
+ * A follow that the server moved to another feature: the follower navigates there, keeps its
+ * target through that navigation, and asks to follow again once its own presence list for the
+ * new feature arrives.
+ */
+export const followMoveAtom = atom<{ target: string; feature: string } | null>(null);
 const NO_FOLLOWERS = { count: 0, names: [] };
 export const followersAtom = atom<{ count: number; names: readonly string[] }>(NO_FOLLOWERS);
 
@@ -48,7 +56,11 @@ function clearPresenceOnNavigation(store: Store) {
     store.set(presenceByFeatureAtom, (previous) => retainFeature(previous, feature));
     store.set(anchorsByFeatureAtom, (previous) => retainFeature(previous, feature));
     store.set(presentPeopleAtom, new Set());
-    store.set(followTargetAtom, null);
+    const move = store.get(followMoveAtom);
+    if (move?.feature !== feature || move.target !== store.get(followTargetAtom)) {
+      store.set(followTargetAtom, null);
+      store.set(followMoveAtom, null);
+    }
     store.set(followersAtom, NO_FOLLOWERS);
   });
 }
@@ -68,6 +80,7 @@ export function handlePresenceList(store: Store, msg: LivePresenceMessage): void
         if (person && !claude) ids.add(person);
       }
       store.set(presentPeopleAtom, ids);
+      resumeMovedFollow(store, feature);
       break;
     }
     case "anchors":
@@ -81,9 +94,25 @@ export function handlePresenceList(store: Store, msg: LivePresenceMessage): void
       if (current) store.set(followersAtom, { count: msg.count, names: msg.names });
       break;
     case "follow":
-      if (current) store.set(followTargetAtom, msg.target);
+      if (!current) break;
+      store.set(followTargetAtom, msg.target);
+      if (msg.target === null) store.set(followMoveAtom, null);
+      break;
+    case "follow_moved":
+      if (current && msg.target === store.get(followTargetAtom)) {
+        store.set(followMoveAtom, { target: msg.target, feature: msg.to_feature });
+      }
       break;
   }
+}
+
+/** The server relays views to followers it knows in this feature, so follow again from here. */
+function resumeMovedFollow(store: Store, feature: string): void {
+  const move = store.get(followMoveAtom);
+  if (move?.feature !== feature) return;
+  store.set(followMoveAtom, null);
+  if (store.get(followTargetAtom) !== move.target) return;
+  sendPresence(store, { type: "live_presence", command: "follow", target: move.target });
 }
 
 export function personColour(feature: string, personId: string, theme?: "light" | "dark"): string {

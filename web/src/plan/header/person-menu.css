@@ -1,0 +1,56 @@
+/*
+ * Your own avatar's menu (person-menu.tsx): a name tag wearing your colour, what you can do about
+ * yourself, and the pointer switches. Three groups on the popover, divided by hairlines.
+ */
+
+.plan-button.people-account-trigger {
+  gap: var(--space-2);
+  padding-inline-start: 0;
+}
+
+.people-account {
+  width: min(20rem, calc(100vw - 2rem));
+  gap: 0;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+.people-account-note {
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  overflow-wrap: anywhere;
+}
+
+.people-account-actions {
+  display: grid;
+  gap: 2px;
+  margin: var(--space-3) calc(-1 * var(--space-2)) 0;
+  padding: 0 0 var(--space-2);
+  border-bottom: 1px solid var(--hairline);
+  list-style: none;
+}
+
+.plan-button.people-account-action {
+  width: 100%;
+  height: 34px;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  font-size: var(--type-body);
+}
+
+.plan-button.people-account-action > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.people-account-pointers {
+  padding-top: var(--space-3);
+}
+
+.people-account-heading {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+}

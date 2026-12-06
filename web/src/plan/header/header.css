@@ -299,6 +299,15 @@
   color: var(--muted-foreground);
 }
 
+/* Below 1024px the hosted people stack takes its own row under the app bar, on the page gutter. */
+.plan-people-row {
+  padding: 0 var(--page-gutter) var(--space-3);
+}
+
+.plan-people-row:empty {
+  display: none;
+}
+
 /* The overflow menu stacks the view links over a wrapping row of the remaining controls. */
 .plan-overflow {
   width: auto;

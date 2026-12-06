@@ -12,7 +12,20 @@
     { "type": "live_presence", "command": "anchor", "id": 5, "key": "doc:product/alpha/index.md" },
     { "type": "live_presence", "command": "share_pointer", "on": false },
     { "type": "live_presence", "command": "follow", "target": "p-bo" },
-    { "type": "live_presence", "command": "follow", "target": null }
+    { "type": "live_presence", "command": "follow", "target": null },
+    {
+      "type": "live_presence",
+      "command": "here",
+      "feature": "alpha",
+      "location": {
+        "kind": "document",
+        "path": "product/alpha/index.md",
+        "editing": false,
+        "chat": { "id": "chat-6", "name": "Draft section 06" }
+      },
+      "hidden": false,
+      "input": true
+    }
   ],
   "messages": [
     {
@@ -76,6 +89,13 @@
       "names": ["Bo Lee", "Cy"]
     },
     { "type": "live_presence", "event": "follow", "feature": "alpha", "target": "p-bo" },
-    { "type": "live_presence", "event": "follow", "feature": "alpha", "target": null }
+    { "type": "live_presence", "event": "follow", "feature": "alpha", "target": null },
+    {
+      "type": "live_presence",
+      "event": "follow_moved",
+      "feature": "alpha",
+      "target": "p-bo",
+      "to_feature": "beta"
+    }
   ]
 }

@@ -9,6 +9,9 @@ pub enum Kind {
     View = 3,
 }
 
+/// The whole pointer payload of a "gone" sample: the sender's pointer left the text.
+pub const POINTER_GONE: u8 = 3;
+
 pub fn encode(kind: Kind, channel: u16, payload: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(3 + payload.len());
     bytes.push(kind as u8);

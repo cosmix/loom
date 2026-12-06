@@ -18,6 +18,7 @@ import {
   presenceRouteFeatureAtom,
   shareMyPointerAtom,
 } from "./presence-atoms";
+import { pointerRegistry } from "./pointer-receive";
 
 const INPUT_INTERVAL = 30_000;
 const INPUT_EVENTS = ["keydown", "pointerdown", "pointermove", "wheel", "input"] as const;
@@ -179,7 +180,16 @@ function publishShare(store: Store): void {
   });
 }
 
-function attachSender(store: Store, feature: string, socket: Socket, place: () => CurrentPlace) {
+function attachSender(
+  store: Store,
+  feature: string,
+  socket: Socket,
+  place: () => CurrentPlace,
+  onJoined: () => void,
+) {
+  // Receive pointers from the first `here` on, so a replayed pointer that lands before any
+  // overlay mounts is kept for it.
+  pointerRegistry(store, socket);
   let lastHere: string | undefined;
   const publish = (input = false) => {
     const { route, location } = place();
@@ -197,6 +207,7 @@ function attachSender(store: Store, feature: string, socket: Socket, place: () =
     });
     if (!sent) return false;
     lastHere = key;
+    onJoined();
     if (!joined) publishShare(store);
     return true;
   };
@@ -217,11 +228,27 @@ function attachSender(store: Store, feature: string, socket: Socket, place: () =
       offShare();
       offHello();
       offResync();
-      if (lastHere !== undefined && store.get(serverInfoAtom)?.hosted) {
-        socket.send({ type: "live_presence", command: "leave" });
-      }
     },
   };
+}
+
+/**
+ * Sends `leave` once the tab leaves features altogether. A switch between features sends only
+ * the new `here`: the server moves the tab, which is what takes its followers along, while a
+ * `leave` first would end the membership the move starts from.
+ */
+function useLeaveOnExit(store: Store, active: boolean, socket: Socket | null) {
+  const joined = useRef(false);
+  useEffect(() => {
+    if (!active || !socket) return;
+    return () => {
+      if (joined.current && store.get(serverInfoAtom)?.hosted) {
+        socket.send({ type: "live_presence", command: "leave" });
+      }
+      joined.current = false;
+    };
+  }, [store, active, socket]);
+  return joined;
 }
 
 function useCurrentPlace(feature: string | null): CurrentPlace {
@@ -237,11 +264,15 @@ function useCurrentPlace(feature: string | null): CurrentPlace {
   const sheetOpen = useAtomValue(chatSheetOpenAtom);
   const inSheet = panel?.closest(".chat-sheet") != null;
   const chatActive = panel?.isConnected && (inSheet ? sheetOpen : !collapsed);
-  const location: LiveLocation =
-    chatActive && chat
-      ? { kind: "chat", id: chat.id, name: title || chat.name }
-      : documentLocation(viewed, pathname, editing);
-  return { route: route.key, location };
+  const where = documentLocation(viewed, pathname, editing);
+  const open = chatActive && chat ? { id: chat.id, name: title || chat.name } : null;
+  return { route: route.key, location: withChat(where, open) };
+}
+
+/** A document keeps its place while the chat is open beside it; the chat alone is a place only without one. */
+function withChat(where: LiveLocation, chat: { id: string; name: string } | null): LiveLocation {
+  if (!chat) return where;
+  return where.kind === "document" ? { ...where, chat } : { kind: "chat", ...chat };
 }
 
 /** Advertise this hosted tab's route, activity and pointer preference while it is in a feature. */
@@ -254,6 +285,7 @@ export function usePresenceSender(feature: string | null): void {
   const place = useCurrentPlace(currentFeature);
   const readPlace = useEffectEvent(() => place);
   const sender = useRef<ReturnType<typeof attachSender> | null>(null);
+  const joined = useLeaveOnExit(store, currentFeature !== null, socket ?? null);
 
   useLayoutEffect(() => {
     if (hosted) store.set(presenceRouteFeatureAtom, currentFeature);
@@ -266,13 +298,21 @@ export function usePresenceSender(feature: string | null): void {
 
   useEffect(() => {
     if (currentFeature === null || !socket) return;
-    const active = attachSender(store, currentFeature, socket, () => readPlace());
+    const active = attachSender(
+      store,
+      currentFeature,
+      socket,
+      () => readPlace(),
+      () => {
+        joined.current = true;
+      },
+    );
     sender.current = active;
     return () => {
       sender.current = null;
       active.dispose();
     };
-  }, [store, currentFeature, socket]);
+  }, [store, currentFeature, socket, joined]);
 
   useEffect(() => {
     sender.current?.publish();

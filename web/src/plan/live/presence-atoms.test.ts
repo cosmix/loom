@@ -1,14 +1,19 @@
 import { createStore } from "jotai/vanilla";
 import { expect, it } from "vitest";
 
+import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
 import { presentPeopleAtom } from "@/plan/members/presence";
 import { roleFeatureAtom } from "@/plan/members/role-atoms";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { colourOf, hashIndex } from "./palette";
 import {
   anchorsByFeatureAtom,
   followersAtom,
+  followMoveAtom,
   followTargetAtom,
   handlePresenceList,
   personColour,
@@ -160,4 +165,58 @@ it("test_presence_events_merge_anchors_and_scope_follow_state", () => {
   store.set(roleFeatureAtom, "beta");
   expect(store.get(followTargetAtom)).toBeNull();
   expect(store.get(followersAtom)).toEqual({ count: 0, names: [] });
+});
+
+const TYPE = "live_presence" as const;
+
+function followingBo() {
+  const store = createStore();
+  const fake = fakePlanSocket();
+  store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
+  store.set(planSocketAtom, fake.socket);
+  store.set(presenceRouteFeatureAtom, "alpha");
+  handlePresenceList(store, { type: TYPE, event: "follow", feature: "alpha", target: "p-bo" });
+  const moved = { type: TYPE, event: "follow_moved", feature: "alpha", target: "p-bo" } as const;
+  return { store, sent: fake.sent, moved: { ...moved, to_feature: "beta" } as const };
+}
+
+it("keeps the follow through the move and follows again once the new presence list lands", () => {
+  const { store, sent, moved } = followingBo();
+  handlePresenceList(store, moved);
+  expect(store.get(followMoveAtom)).toEqual({ target: "p-bo", feature: "beta" });
+
+  store.set(presenceRouteFeatureAtom, "beta");
+  expect(store.get(followTargetAtom)).toBe("p-bo");
+  expect(sent).toEqual([]);
+
+  const entries = [entry("p-bo", 4)];
+  const list = { type: TYPE, event: "presence_list", feature: "beta", entries } as const;
+  handlePresenceList(store, list);
+  expect(sent).toEqual([{ type: TYPE, command: "follow", target: "p-bo" }]);
+  expect(store.get(followMoveAtom)).toBeNull();
+  handlePresenceList(store, list);
+  expect(sent).toHaveLength(1);
+});
+
+it("ends the follow without a move when the server clears it", () => {
+  const { store, moved } = followingBo();
+  handlePresenceList(store, { type: TYPE, event: "follow", feature: "alpha", target: null });
+  handlePresenceList(store, moved);
+  expect(store.get(followMoveAtom)).toBeNull();
+  store.set(presenceRouteFeatureAtom, "beta");
+  expect(store.get(followTargetAtom)).toBeNull();
+});
+
+it("clears the follow when the route lands in a feature other than the move's", () => {
+  const { store, moved } = followingBo();
+  handlePresenceList(store, moved);
+  store.set(presenceRouteFeatureAtom, "gamma");
+  expect(store.get(followTargetAtom)).toBeNull();
+  expect(store.get(followMoveAtom)).toBeNull();
+});
+
+it("ignores a move of someone who is not the followed person", () => {
+  const { store, moved } = followingBo();
+  handlePresenceList(store, { ...moved, target: "p-cy" });
+  expect(store.get(followMoveAtom)).toBeNull();
 });

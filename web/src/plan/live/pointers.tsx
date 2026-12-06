@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -30,7 +31,7 @@ import {
   watchPointerLayout,
   type PointerLayout,
 } from "./pointer-layout";
-import { onPage, receivePointers, type RemotePointer } from "./pointer-receive";
+import { onPage, pointerRegistry, remotePointers, type RemotePointer } from "./pointer-receive";
 import { senderFor } from "./pointer-sender";
 import {
   personColour,
@@ -66,6 +67,10 @@ function useSharing(socket: Socket, feature: string, root: Props["root"], view: 
       element,
       () => readView(),
       (sample) => sender.offer(owner, feature, sample),
+      {
+        selection: (sample) => sender.offerSelection(owner, feature, sample),
+        gone: () => sender.gone(owner, feature),
+      },
     );
     const offFeature = store.sub(presenceRouteFeatureAtom, () => {
       sender.clear(owner);
@@ -79,20 +84,35 @@ function useSharing(socket: Socket, feature: string, root: Props["root"], view: 
   }, [store, socket, feature, root, share]);
 }
 
-function useOthers(socket: Socket, feature: string, view: ReadingAnchor) {
+function useOthers(socket: Socket, feature: string) {
   const store = useStore();
-  const [pointers, setPointers] = useState<RemotePointer[]>([]);
-  const readView = useEffectEvent(() => view);
-  useEffect(
-    () => receivePointers(store, socket, feature, () => readView(), setPointers),
-    [store, socket, feature],
-  );
-  return pointers;
+  const registry = pointerRegistry(store, socket);
+  const holds = useSyncExternalStore(registry.subscribe, () => registry.holds(feature));
+  const entries = useAtomValue(presenceByFeatureAtom).get(feature);
+  return useMemo(() => remotePointers(holds, entries), [holds, entries]);
 }
 
 type OverlayPointer = RemotePointer | CursorPointer;
 type Positioned = { pointer: OverlayPointer; layout: PointerLayout };
 type Geometry = { origin: { x: number; y: number }; positions: Positioned[] };
+
+/** Where `pointer` shows. A reader's selection is its own range, apart from the caret marker. */
+function placeOf(
+  element: HTMLElement,
+  bounds: ReturnType<typeof visibleBounds>,
+  view: ReadingAnchor,
+  pointer: OverlayPointer,
+): PointerLayout | null {
+  const target =
+    "cursor" in pointer
+      ? cursorTarget(element, view, pointer)
+      : targetFor(element, view, pointer.sample);
+  const position = target && layoutPointer(element, bounds, target);
+  if (!position || "cursor" in pointer) return position;
+  const range = pointer.selection && targetFor(element, view, pointer.selection);
+  const marked = range && layoutPointer(element, bounds, range);
+  return { ...position, selection: marked ? marked.selection : [] };
+}
 
 function useGeometry(root: Props["root"], pointers: OverlayPointer[], view: ReadingAnchor) {
   const layer = useRef<HTMLDivElement>(null);
@@ -105,11 +125,7 @@ function useGeometry(root: Props["root"], pointers: OverlayPointer[], view: Read
     const shown = new Set<string>();
     const positions = pointers.flatMap((pointer) => {
       if (shown.has(pointer.person)) return [];
-      const target =
-        "cursor" in pointer
-          ? cursorTarget(element, view, pointer)
-          : targetFor(element, view, pointer.sample);
-      const position = target && layoutPointer(element, bounds, target);
+      const position = placeOf(element, bounds, view, pointer);
       if (!position) return [];
       shown.add(pointer.person);
       return [{ pointer, layout: position }];
@@ -170,9 +186,8 @@ function OtherPointers(props: {
             layout={layout}
             sample={pointer.sample}
             name={cursor?.user.name ?? entry.name ?? entry.person}
-            colour={cursor?.user.color ?? personColour(feature, pointer.person)}
+            colour={personColour(feature, pointer.person)}
             selectionColour={cursor?.user.colorLight}
-            faded={pointer.faded}
             reducedMotion={reducedMotion}
             origin={geometry.origin}
           />
@@ -195,15 +210,16 @@ function HostedPointers({ root, view, feature, source }: HostedProps) {
   const atomSocket = useAtomValue(planSocketAtom);
   const socket = getPlanSocket(store) ?? atomSocket;
   if (!socket) return null;
-  const key = JSON.stringify([feature, view.path, view.mode, view.column?.pageKey]);
-  return <SocketPointers key={key} {...{ root, view, feature, socket, source }} />;
+  // No key: a follow navigation within one document must keep the overlay, its listeners and the
+  // sender's state. The received pointers live in the registry, so even a remount shows them.
+  return <SocketPointers {...{ root, view, feature, socket, source }} />;
 }
 
 function SocketPointers(props: HostedProps & { socket: Socket }) {
   const { root, view, feature, socket, source } = props;
   const show = useAtomValue(showOthersPointersAtom);
   useSharing(socket, feature, root, view);
-  const readers = useOthers(socket, feature, view);
+  const readers = useOthers(socket, feature);
   const cursors = useCursorPointers(root, view, source);
   const pointers = [...readers, ...cursors];
   return show && pointers.length > 0 ? (

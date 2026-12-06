@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use super::replay::Shared;
 use super::{Colour, Location};
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::ids::ConnId;
@@ -33,7 +34,12 @@ pub(super) struct Report {
 pub(super) fn bounded(location: &Location) -> bool {
     match location {
         Location::Page { label } => label.len() <= MAX_LABEL_BYTES,
-        Location::Document { path, .. } => path.len() <= MAX_PATH_BYTES,
+        Location::Document { path, chat, .. } => {
+            path.len() <= MAX_PATH_BYTES
+                && chat.as_ref().is_none_or(|chat| {
+                    chat.id.len() <= MAX_LABEL_BYTES && chat.name.len() <= MAX_LABEL_BYTES
+                })
+        }
         Location::Chat { id, name } => id.len() <= MAX_LABEL_BYTES && name.len() <= MAX_LABEL_BYTES,
     }
 }
@@ -49,6 +55,8 @@ struct Tab {
 
 pub(super) struct Visit {
     pub entry: PresenceEntry,
+    /// The last pointer and selection this person shared, replayed to tabs arriving on the page.
+    pub shared: Shared,
     // Joins and input promote a tab even when the clock has not advanced.
     tabs: Vec<Tab>,
     last_input: Instant,
@@ -82,6 +90,7 @@ impl Visit {
                 away_for: None,
                 claude,
             },
+            shared: Shared::default(),
             tabs: Vec::new(),
             last_input: now,
             left_at: None,
@@ -97,6 +106,13 @@ impl Visit {
         self.tabs
             .iter()
             .find(|tab| tab.conn == conn && tab.sharing)
+            .map(|tab| &tab.location)
+    }
+
+    pub fn tab_location(&self, conn: ConnId) -> Option<&Location> {
+        self.tabs
+            .iter()
+            .find(|tab| tab.conn == conn)
             .map(|tab| &tab.location)
     }
 

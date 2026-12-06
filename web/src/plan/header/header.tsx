@@ -48,12 +48,15 @@ function useHeaderRoles() {
   };
 }
 
-function HeaderPresence() {
+function HeaderPresence({ placement }: { placement?: "cluster" | "row" }) {
   const { pathname } = useLocation();
   const { feature } = screenOfPath(pathname);
   const features = useAtomValue(featuresAtom);
   return (
-    <PresenceBar feature={features.some((item) => item.feature === feature) ? feature : null} />
+    <PresenceBar
+      feature={features.some((item) => item.feature === feature) ? feature : null}
+      placement={placement}
+    />
   );
 }
 
@@ -146,8 +149,8 @@ export function PlanHeader({
           />
         </div>
         {narrow && hosted && !sample && (
-          <div className="live-presence-compact">
-            <HeaderPresence />
+          <div className="plan-people-row">
+            <HeaderPresence placement="row" />
           </div>
         )}
       </div>

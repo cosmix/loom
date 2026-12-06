@@ -5,7 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::super::{author::Author, docs::LiveEvent, Live};
-use super::{service, PresenceRegistry};
+use super::{deliver, service, PresenceRegistry};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::membership;
 
@@ -22,10 +22,14 @@ pub(in crate::plan_server::live) fn install_presence(
     let installed = registry.clone();
 
     let weak = Arc::downgrade(live);
+    let weak_ctx = Arc::downgrade(ctx);
     ctx.hub().on_close(Box::new(move |conn| {
         if let Some(live) = weak.upgrade() {
             let _delivery = service::lock_delivery(&live);
-            registry.leave(conn.id);
+            let gone = registry.leave(conn.id);
+            if let Some(ctx) = weak_ctx.upgrade() {
+                deliver::send_pointer(ctx.hub(), gone);
+            }
         }
     }));
 

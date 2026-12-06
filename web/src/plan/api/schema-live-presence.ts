@@ -26,6 +26,8 @@ const locationSchema = z.discriminatedUnion("kind", [
     path: z.string(),
     editing: z.boolean(),
     summary: z.boolean().optional(),
+    // The chat panel is open beside this document.
+    chat: z.strictObject({ id: z.string(), name: z.string() }).optional(),
   }),
   z.strictObject({ kind: z.literal("chat"), id: z.string(), name: z.string() }),
 ]);
@@ -83,6 +85,13 @@ export const livePresenceMessageSchema = z.discriminatedUnion("event", [
     event: z.literal("follow"),
     feature: z.string(),
     target: z.string().nullable(),
+  }),
+  z.strictObject({
+    ...livePresence,
+    event: z.literal("follow_moved"),
+    feature: z.string(),
+    target: z.string(),
+    to_feature: z.string(),
   }),
 ]);
 

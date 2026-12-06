@@ -1,0 +1,281 @@
+/*
+ * People in a hosted planner (D10): avatars, the header stack, the person card and the full list.
+ * One mark carries a person's colour everywhere: a ring around their avatar, a gap between. Text,
+ * fills and edges stay in the theme's ink, so a colour is never the only thing that says who or
+ * what (the names do). Floating parts carry data-slot="popover-content" for the raised surface.
+ */
+
+/* ── The avatar ───────────────────────────────────────────────────────────── */
+
+/* The ring is a border (it survives forced colours); the padding is the gap. Two classes, so the
+   ring wins over any older rule for the same element. --people-ring and --people-bleed (a negative
+   margin that keeps a small avatar's layout box at its nominal size) come from RingedAvatar. */
+.live-presence-avatar.people-avatar {
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--presence-avatar-size);
+  height: var(--presence-avatar-size);
+  margin: var(--people-bleed);
+  padding: var(--people-ring);
+  border: var(--people-ring) solid var(--presence-avatar-colour);
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* Initials sit on a tint of the person's own colour, in the text ink: no hue is invented and the
+   letters keep the text's contrast in every theme. */
+.live-presence-avatar.people-avatar > .plan-avatar {
+  width: 100%;
+  height: 100%;
+  font-size: calc((var(--presence-avatar-size) - 4 * var(--people-ring)) * 0.42);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+  color: var(--foreground);
+  background: color-mix(in oklch, var(--presence-avatar-colour) 24%, var(--card));
+}
+
+.people-claude {
+  width: 66%;
+  color: var(--presence-avatar-colour);
+}
+
+/* Away: the ring breaks into dashes and the face dims, so away reads without the colour. */
+.people-avatar[data-away] {
+  border-style: dashed;
+}
+
+.people-avatar[data-away] > * {
+  opacity: 0.55;
+}
+
+/* ── Name tags: an avatar beside a name and its quiet lines ───────────────── */
+
+.people-tag {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: start;
+}
+
+.people-tag[data-size="row"] {
+  gap: var(--space-2);
+}
+
+.people-tag-text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.people-tag-name {
+  color: var(--foreground);
+  font-size: var(--type-title);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.people-tag[data-size="row"] .people-tag-name {
+  font-size: var(--type-body);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.people-facts {
+  display: grid;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+.people-place {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+.people-place > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+.people-place-title {
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* ── The header stack ─────────────────────────────────────────────────────── */
+
+/* The ground under the stack: the middle of the app bar's wash in the cluster, the page at the
+   foot of the narrow header. Overlapping avatars are cut apart by a ring of it. */
+.people-bar {
+  --people-ground: color-mix(in oklch, var(--card) 50%, var(--background));
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.people-bar[data-placement="row"] {
+  --people-ground: var(--background);
+}
+
+.people-stack {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The tooltip's trigger wraps the avatar (see PersonTooltip) and must take its box for the anchor. */
+.people-tip {
+  display: inline-flex;
+  border-radius: 50%;
+}
+
+.people-stack-item {
+  position: relative;
+  display: flex;
+  animation: people-arrive 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.people-stack-item + .people-stack-item {
+  margin-inline-start: -6px;
+}
+
+.people-stack-item:hover,
+.people-stack-item:focus-within {
+  z-index: 1;
+}
+
+.people-stack-person {
+  display: inline-flex;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+span.people-stack-person {
+  cursor: default;
+}
+
+.people-stack-person .people-avatar {
+  background: var(--people-ground);
+  box-shadow: 0 0 0 2px var(--people-ground);
+}
+
+button.people-stack-person:hover,
+button.people-stack-person[data-state="open"] {
+  transform: translateY(-2px);
+}
+
+.people-stack-person:focus-visible,
+.people-more:focus-visible,
+.people-followers:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.people-more {
+  position: relative;
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  margin-inline-start: -6px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--people-ground);
+  box-shadow: 0 0 0 2px var(--people-ground);
+  color: var(--foreground);
+  font-size: var(--type-fine);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.people-more:hover,
+.people-more[aria-expanded="true"] {
+  background: var(--muted);
+}
+
+.people-followers {
+  display: inline-flex;
+  height: var(--control-height);
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: var(--corner-control);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.people-followers > svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── The file tree ────────────────────────────────────────────────────────── */
+
+.people-tree {
+  display: inline-flex;
+  align-items: center;
+  /* Each small avatar draws its ring 4px outside its box; 10px leaves 2px between neighbours' rings. */
+  gap: 10px;
+  color: var(--muted-foreground);
+  font-size: var(--type-fine);
+  font-variant-numeric: tabular-nums;
+}
+
+.people-tree-more {
+  margin-inline-start: 2px;
+}
+
+/* ── Motion: an arrival settles in; nothing moves when asked not to ───────── */
+
+@keyframes people-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (pointer: coarse) {
+  .people-stack-item + .people-stack-item,
+  .people-more {
+    margin-inline-start: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .people-stack-item {
+    animation: none;
+  }
+
+  .people-stack-person,
+  .people-more {
+    transition: none;
+  }
+
+  button.people-stack-person:hover,
+  button.people-stack-person[data-state="open"] {
+    transform: none;
+  }
+}

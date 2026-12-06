@@ -1,0 +1,159 @@
+/*
+ * The floating parts of the people UI (presence-card.tsx, presence-bar.tsx): the hover summary,
+ * the person card menu and the full list behind "+N". Each carries data-slot="popover-content",
+ * so the raised-surface rule remaps --muted and --hairline onto the popover's own fill.
+ */
+
+.people-tooltip {
+  z-index: 51;
+  max-width: min(18rem, calc(100vw - 2rem));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--popover-border);
+  border-radius: var(--corner-surface);
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: var(--plan-shadow), var(--popover-lift);
+  font-family: var(--font-sans);
+  font-size: var(--type-ui);
+  overflow-wrap: anywhere;
+}
+
+.people-summary {
+  display: grid;
+  gap: 2px;
+}
+
+.people-summary > strong {
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+.people-card {
+  z-index: 51;
+  width: min(18rem, calc(100vw - 2rem));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--popover-border);
+  border-radius: var(--corner-surface);
+  background: var(--popover);
+  color: var(--foreground);
+  box-shadow: var(--plan-shadow), var(--popover-lift);
+  font-family: var(--font-sans);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  animation: people-rise 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.people-card-head {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.people-card-rule {
+  height: 1px;
+  margin: 0 var(--space-2) var(--space-1);
+  background: var(--hairline);
+}
+
+.people-card-item {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--corner-control);
+  color: var(--foreground);
+  font-size: var(--type-body);
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+
+.people-card-item > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
+}
+
+.people-card-item[data-highlighted] {
+  background: var(--muted);
+}
+
+.people-card-item[data-highlighted] > svg {
+  color: var(--foreground);
+}
+
+/* Inset, because the card scrolls when the viewport is short and an outer ring would be cut. */
+.people-card-item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.people-roster {
+  width: min(20rem, calc(100vw - 2rem));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.people-roster-head {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+}
+
+.people-roster-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people-roster-row {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--corner-control);
+  text-align: start;
+}
+
+button.people-roster-row {
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+button.people-roster-row:hover,
+button.people-roster-row[data-state="open"] {
+  background: var(--muted);
+}
+
+button.people-roster-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@keyframes people-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .people-card {
+    animation: none;
+  }
+
+  button.people-roster-row {
+    transition: none;
+  }
+}

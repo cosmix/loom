@@ -1,5 +1,5 @@
 import { EllipsisIcon } from "lucide-react";
-import { useRef, useState, type Ref } from "react";
+import { useCallback, useRef, useState, type Ref, type RefObject } from "react";
 
 import { ThemeToggle } from "@/aurora-ui/theme/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ type OverflowActions = {
   onOpenSettings: () => void;
   onOpenHelp: () => void;
   hosted?: boolean;
-  roles?: { open: () => void; trigger: Ref<HTMLButtonElement> };
+  roles?: { open: () => void; trigger: RefObject<HTMLButtonElement | null> };
 };
 
 function MoreTrigger({ buttonRef }: { buttonRef?: Ref<HTMLButtonElement> }) {
@@ -42,6 +42,16 @@ function MoreTrigger({ buttonRef }: { buttonRef?: Ref<HTMLButtonElement> }) {
 export function Overflow({ onOpenSettings, onOpenHelp, hosted = false, roles }: OverflowActions) {
   const [open, setOpen] = useState(false);
   const openingDialog = useRef(false);
+  // Both the roles dialog and the nickname dialog hand focus back to this trigger when they close.
+  const more = useRef<HTMLButtonElement | null>(null);
+  const rolesTrigger = roles?.trigger;
+  const moreRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      more.current = node;
+      if (rolesTrigger) rolesTrigger.current = node;
+    },
+    [rolesTrigger],
+  );
   const then = (action: () => void) => () => {
     setOpen(false);
     action();
@@ -55,7 +65,7 @@ export function Overflow({ onOpenSettings, onOpenHelp, hosted = false, roles }: 
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <MoreTrigger buttonRef={roles?.trigger} />
+      <MoreTrigger buttonRef={moreRef} />
       {hosted && <InboxAnnouncement />}
       {/* Portaled out of the header, so it carries the planner root and touch-size class itself. */}
       <PopoverContent
@@ -81,7 +91,13 @@ export function Overflow({ onOpenSettings, onOpenHelp, hosted = false, roles }: 
             <Presence />
           )}
           {openRoles && <RolesButton onClick={openRoles} />}
-          <PersonMenu onChangeNickname={() => setOpen(false)} />
+          <PersonMenu
+            returnFocus={more}
+            onChangeNickname={() => {
+              openingDialog.current = true;
+              setOpen(false);
+            }}
+          />
           <ThemeToggle />
           <SettingsButton onClick={then(onOpenSettings)} />
           <HelpButton onClick={then(onOpenHelp)} />

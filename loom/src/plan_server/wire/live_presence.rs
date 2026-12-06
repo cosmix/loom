@@ -18,6 +18,9 @@ pub enum Location {
         editing: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         summary: bool,
+        /// The tab shows this document with the chat panel open beside it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<ChatRef>,
     },
     Chat {
         id: String,
@@ -37,6 +40,7 @@ impl Location {
             path: path.into(),
             editing,
             summary: false,
+            chat: None,
         }
     }
 
@@ -47,6 +51,7 @@ impl Location {
         }
     }
 
+    /// Whether both name the same page: editing mode and an open chat panel do not matter.
     pub fn same_page(&self, other: &Self) -> bool {
         match (self, other) {
             (
@@ -60,6 +65,13 @@ impl Location {
             _ => self == other,
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatRef {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,5 +132,11 @@ pub enum LivePresenceMessage {
     Follow {
         feature: String,
         target: Option<String>,
+    },
+    /// The followed person `target` left `feature` for `to_feature`, which the recipient may see.
+    FollowMoved {
+        feature: String,
+        target: String,
+        to_feature: String,
     },
 }

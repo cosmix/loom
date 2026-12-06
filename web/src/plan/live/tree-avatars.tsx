@@ -5,12 +5,13 @@ import { featureOfDocPath } from "@/plan/feature/source-href";
 import { docRel } from "@/plan/files/address";
 import { serverInfoAtom } from "@/plan/state/atoms";
 
+import { PresenceAvatar } from "./person-avatar";
+import { presenceName } from "./person-place";
 import { presenceByFeatureAtom } from "./presence-atoms";
-import { PresenceAvatar } from "./presence-bar";
-import { presenceName } from "./presence-card";
 
 const MAX_VISIBLE = 3;
 
+/** Who is on a document, beside its row in the file tree: up to three rings, then a count. */
 export function TreeAvatars({ path }: { path: string }) {
   const hosted = useAtomValue(serverInfoAtom)?.hosted;
   const byFeature = useAtomValue(presenceByFeatureAtom);
@@ -27,23 +28,23 @@ export function TreeAvatars({ path }: { path: string }) {
   const names = entries.map((entry) => visibleControls(presenceName(entry))).join(", ");
   const remaining = entries.length - MAX_VISIBLE;
   return (
-    <span className="live-tree-avatars" role="img" aria-label={`Here: ${names}`} title={names}>
+    <span className="people-tree" role="img" aria-label={`Here: ${names}`} title={names}>
       {entries.slice(0, MAX_VISIBLE).map((entry) => (
-        <span
+        <PresenceAvatar
           key={entry.person}
-          className="live-presence-portrait"
-          data-away={entry.away || undefined}
-        >
-          <PresenceAvatar
-            feature={feature}
-            personId={entry.claude ? "" : entry.person}
-            name={presenceName(entry)}
-            avatar={entry.avatar}
-            size={16}
-          />
-        </span>
+          feature={feature}
+          personId={entry.claude ? "" : entry.person}
+          name={presenceName(entry)}
+          avatar={entry.avatar}
+          size={20}
+          away={entry.away}
+        />
       ))}
-      {remaining > 0 && <span aria-hidden="true">+{remaining}</span>}
+      {remaining > 0 && (
+        <span className="people-tree-more" aria-hidden="true">
+          +{remaining}
+        </span>
+      )}
     </span>
   );
 }

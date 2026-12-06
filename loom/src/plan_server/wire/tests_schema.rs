@@ -258,6 +258,11 @@ fn all_plan_messages() -> Vec<PlanMessage> {
             feature: "alpha".to_owned(),
             target: None,
         }),
+        PlanMessage::LivePresence(super::live_presence::LivePresenceMessage::FollowMoved {
+            feature: "alpha".to_owned(),
+            target: "p-bo".to_owned(),
+            to_feature: "beta".to_owned(),
+        }),
         settle_commit,
         background,
         PlanMessage::Presence(PresenceList { entries: vec![] }),

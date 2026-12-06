@@ -4,6 +4,9 @@ interface PaletteEntry {
   readonly index: number;
   readonly light: string;
   readonly dark: string;
+  /** The text colour for a chip filled with `light`, and with `dark`. */
+  readonly lightInk: string;
+  readonly darkInk: string;
   readonly hsb: readonly number[];
 }
 
