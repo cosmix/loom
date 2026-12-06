@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 
 use super::{Build, Target};
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::safe_fs::safe_open_dirfd;
 use crate::fs::safe_read::{is_not_found, list_dir_no_follow, EntryKind};
 use crate::planning::kinds::is_feature_name;
 use crate::planning::paths::{symlink_component, LockReason};
 
-const DOC: &str = "doc";
 const LOOM: &str = "loom";
 const SUMMARIES: &str = "summaries";
 const PLANS: &str = "plans";
@@ -30,16 +30,23 @@ pub(crate) const OMISSIONS: &str = "planning-omissions.md";
 pub(super) struct Tree {
     root: PathBuf,
     fd: OwnedFd,
+    docs: DocsRoot,
 }
 
 impl Tree {
-    pub(super) fn open(root: &Path) -> Result<Tree> {
+    pub(super) fn open(root: &Path, docs: DocsRoot) -> Result<Tree> {
         let fd = safe_open_dirfd(root)
             .with_context(|| format!("cannot open the project root {}", root.display()))?;
         Ok(Tree {
             root: root.to_path_buf(),
             fd,
+            docs,
         })
+    }
+
+    /// The docs root this tree was opened for.
+    pub(super) fn docs(&self) -> &DocsRoot {
+        &self.docs
     }
 
     /// The entries of the repo-relative directory `dir`; an absent directory has none.
@@ -85,7 +92,7 @@ impl Tree {
 
     /// Snapshot the standalone home and existing direct feature directories, without links.
     pub(super) fn plan_homes(&self) -> Result<Vec<PathBuf>> {
-        let plans = Path::new(DOC).join(PLANS);
+        let plans = self.docs.plans();
         let mut homes = vec![plans.clone()];
         for (name, kind) in self.real_dir_entries(&plans)? {
             if kind == EntryKind::Directory && name.to_str().is_some_and(is_feature_name) {
@@ -121,34 +128,38 @@ pub(super) fn write_lists(build: &Build<'_>) -> Result<(Vec<String>, Vec<String>
     Ok((sorted(deny), sorted(text_all(allow)?)))
 }
 
-/// Every top-level entry but `doc`, then the existing locked set collapsed to directories. A
-/// hosted session denies `doc` too, listed even before it exists so Bash cannot create it; the
+/// Every top-level entry but the docs root, then the existing locked set collapsed to
+/// directories. A hosted session denies the docs root too, listed even before it exists so Bash cannot create it; the
 /// file tools are outside the OS sandbox, so the guard alone decides their document writes.
 fn authoring(build: &Build<'_>) -> Result<Vec<PathBuf>> {
     let mut deny = Vec::new();
-    build
-        .tree
-        .confine(Path::new(""), &[(DOC, EntryKind::Directory)], &mut deny)?;
+    let docs = build.tree.docs();
+    build.tree.confine(
+        Path::new(""),
+        &[(docs.name(), EntryKind::Directory)],
+        &mut deny,
+    )?;
     if build.hosted {
-        deny.push(PathBuf::from(DOC));
+        deny.push(docs.path().to_path_buf());
     }
     deny.extend(build.locked.locked_paths());
     deny.extend(locked_bundles(build)?.into_iter().map(|(dir, _)| dir));
     Ok(deny)
 }
 
-/// Every entry but the path down to `doc/loom/summaries`.
+/// Every entry but the path down to `<docs>/loom/summaries`.
 fn summary(tree: &Tree) -> Result<Vec<PathBuf>> {
     let mut deny = Vec::new();
     let dir = EntryKind::Directory;
+    let docs = tree.docs();
     if !tree
-        .confine(Path::new(""), &[(DOC, dir)], &mut deny)?
+        .confine(Path::new(""), &[(docs.name(), dir)], &mut deny)?
         .is_empty()
         && !tree
-            .confine(Path::new(DOC), &[(LOOM, dir)], &mut deny)?
+            .confine(docs.path(), &[(LOOM, dir)], &mut deny)?
             .is_empty()
     {
-        let loom = Path::new(DOC).join(LOOM);
+        let loom = docs.path().join(LOOM);
         tree.confine(&loom, &[(SUMMARIES, dir)], &mut deny)?;
     }
     Ok(deny)
@@ -159,13 +170,18 @@ fn pressure(tree: &Tree, plan: &Path, bundle: &Path) -> Result<Vec<PathBuf>> {
     let (dir, file) = (EntryKind::Directory, EntryKind::File);
     let plan_name = utf8_name(plan)?;
     let slug = utf8_name(bundle)?;
-    let plans = Path::new(DOC).join(PLANS);
+    let docs = tree.docs();
+    let plans = docs.plans();
     let home = plan.parent().context("pressure plan has no home")?;
     let mut deny = Vec::new();
-    let top = tree.confine(Path::new(""), &[(DOC, dir), (OMISSIONS, file)], &mut deny)?;
-    if !top.iter().any(|name| name == DOC)
+    let top = tree.confine(
+        Path::new(""),
+        &[(docs.name(), dir), (OMISSIONS, file)],
+        &mut deny,
+    )?;
+    if !top.iter().any(|name| name == docs.name())
         || tree
-            .confine(Path::new(DOC), &[(PLANS, dir)], &mut deny)?
+            .confine(docs.path(), &[(PLANS, dir)], &mut deny)?
             .is_empty()
     {
         return Ok(deny);

@@ -1,5 +1,6 @@
 //! Plan validation mapped to the wire, and the cache's plan selection.
 
+use crate::fs::docs_root::DocsRoot;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -42,8 +43,14 @@ fn root() -> TempDir {
 
 #[test]
 fn only_written_plan_files_are_validated() {
-    assert!(is_plan_file(Path::new("doc/plans/PLAN-x.md")));
-    assert!(is_plan_file(Path::new("doc/plans/demo/PLAN-x.md")));
+    assert!(is_plan_file(
+        Path::new("doc/plans/PLAN-x.md"),
+        &DocsRoot::default()
+    ));
+    assert!(is_plan_file(
+        Path::new("doc/plans/demo/PLAN-x.md"),
+        &DocsRoot::default()
+    ));
     for other in [
         "doc/plans/DONE-PLAN-x.md",
         "doc/plans/IN_PROGRESS-PLAN-x.md",
@@ -55,7 +62,10 @@ fn only_written_plan_files_are_validated() {
         "doc/plans/demo/briefs/x/PLAN-y.md",
         "doc/product/section_01.md",
     ] {
-        assert!(!is_plan_file(Path::new(other)), "{other}");
+        assert!(
+            !is_plan_file(Path::new(other), &DocsRoot::default()),
+            "{other}"
+        );
     }
 }
 

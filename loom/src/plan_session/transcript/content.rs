@@ -7,6 +7,7 @@ use super::notification::launch_label;
 use super::records::{self, Assistant, Block, ToolResult};
 use super::tools::repo_relative;
 use super::{Ingest, Mapper, RecordMark, Subagent};
+use crate::fs::docs_root::docs_root_for;
 use crate::plan_session::model::{ChatDelta, Item, NoticeKind, ToolStatus};
 
 impl Mapper {
@@ -109,12 +110,15 @@ impl Mapper {
             let Some((turn, id)) = self.tools.get(&outcome.tool_use_id).cloned() else {
                 continue;
             };
-            // A changed path on the wire is repo-relative under doc/: a session's drafts and
-            // temporary files outside it are not reported.
+            // A changed path on the wire is repo-relative under the docs root: a session's
+            // drafts and temporary files outside it are not reported.
             if let Some(file) = &file {
+                let prefix = docs_root_for(&self.root).map(|docs| docs.prefix());
                 let path = repo_relative(&self.root, &file.path);
-                if let Some(path) = path.filter(|path| path.starts_with("doc/")) {
-                    self.state[turn].by_tool.insert(path);
+                if let (Some(path), Ok(prefix)) = (path, prefix) {
+                    if path.starts_with(&prefix) {
+                        self.state[turn].by_tool.insert(path);
+                    }
                 }
             }
             self.update_item(turn, &id, deltas, |item| {

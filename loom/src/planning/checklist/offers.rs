@@ -7,6 +7,7 @@ use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
 use super::{CurrentStep, Facts, Step};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::discover::DocTree;
 use crate::planning::kinds::{plans_dir, product_dir, vision_path, DocKind};
 use crate::planning::slug::{PlanEntry, PlanState};
@@ -103,16 +104,16 @@ impl Offer {
 
     /// The feature's section, plan or vision document, or the document being moved.
     /// Offers that start a session without a single document target return `None`.
-    pub fn target(&self) -> Option<PathBuf> {
+    pub fn target(&self, root: &DocsRoot) -> Option<PathBuf> {
         match self {
             Offer::WriteSection { feature, number }
             | Offer::AddSectionToVision { feature, number } => {
-                Some(product_dir(feature).join(format!("section_{number:02}.md")))
+                Some(product_dir(feature, root).join(format!("section_{number:02}.md")))
             }
             Offer::WritePlan { feature, slug, .. } | Offer::PressureTest { feature, slug } => {
-                Some(plans_dir(Some(feature)).join(format!("PLAN-{slug}.md")))
+                Some(plans_dir(Some(feature), root).join(format!("PLAN-{slug}.md")))
             }
-            Offer::FixVisionTable { feature } => Some(vision_path(feature)),
+            Offer::FixVisionTable { feature } => Some(vision_path(feature, root)),
             Offer::MoveIntoFeature { path } => Some(path.clone()),
             _ => None,
         }
@@ -202,7 +203,9 @@ impl Serialize for Offer {
             Offer::MoveIntoFeature { path } => map.serialize_entry("path", path)?,
             _ => {}
         }
-        map.serialize_entry("target", &self.target())?;
+        // A bare offer knows no project: the target is under the default docs root. Wire views
+        // and checklists name the project's own through `target(root)`.
+        map.serialize_entry("target", &self.target(&DocsRoot::default()))?;
         map.end()
     }
 }

@@ -122,7 +122,7 @@ const NO_SOURCE_GRAPH_DETAIL: &str = "source graph not built; run 'loom map' to 
 /// read anything: which knowledge tree, which cache, and which project root
 /// owns the configuration for both.
 pub(crate) struct ResolvedRoots {
-    /// Knowledge tree root, `None` when `doc/loom/knowledge/` does not exist.
+    /// Knowledge tree root, `None` when `<docs root>/loom/knowledge/` does not exist.
     pub(crate) knowledge_root: Option<PathBuf>,
     /// Canonical MAIN project root — the one [`ContextStore`] resolves its
     /// cache under, and therefore the one `.loom/config.toml` lives at.
@@ -139,7 +139,7 @@ pub(crate) struct ResolvedRoots {
 /// Resolve the knowledge root and the derived-artifact store together, so no two
 /// callers can disagree about which tree or which cache they are working on.
 ///
-/// The knowledge root is `None` when `doc/loom/knowledge/` does not exist. That
+/// The knowledge root is `None` when `<docs root>/loom/knowledge/` does not exist. That
 /// is a degraded retrieval, not a failure: the source channel ranks over the
 /// resolved graph, which lives in the context cache and needs no catalog at
 /// all, so a checkout with a mapped source graph and no knowledge tree still
@@ -150,7 +150,7 @@ pub(crate) fn resolve_roots_optional(work_dir_hint: &Path) -> Result<ResolvedRoo
     let project_root = work_dir
         .project_root()
         .context("Could not determine project root")?;
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root)?;
     let knowledge_root = knowledge.exists().then(|| knowledge.root().to_path_buf());
     let main_project_root = work_dir
         .main_project_root()

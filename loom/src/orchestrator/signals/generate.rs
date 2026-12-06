@@ -21,6 +21,7 @@ pub(super) use findings::MAX_DEPENDENCY_FINDINGS_BYTES;
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
+use crate::fs::docs_root::{docs_root_for, names_knowledge_dir, DocsRoot};
 use crate::fs::work_dir::resolve_context_ceiling_tokens;
 use crate::handoff::git_handoff::GitHistory;
 use crate::language::DetectedLanguage;
@@ -62,7 +63,7 @@ pub fn generate_signal(
 
 /// Generate a signal file with optional skill recommendations
 pub fn generate_signal_with_skills(inputs: &SignalInputs<'_>) -> Result<PathBuf> {
-    let (formatted, context) = assemble_signal(inputs);
+    let (formatted, context) = assemble_signal(inputs)?;
     super::helpers::publish_signal(
         &inputs.session.id,
         &formatted.content,
@@ -176,19 +177,21 @@ pub fn generate_signal_with_metrics(
         work_dir,
         skill_index: None,
         detected_languages: &[],
-    });
+    })?;
     let signal_path =
         super::helpers::publish_signal(&session.id, &formatted.content, work_dir, stage, &context)?;
 
     Ok((signal_path, formatted.metrics))
 }
 
-fn assemble_signal(inputs: &SignalInputs<'_>) -> (FormattedSignal, EmbeddedContext) {
+fn assemble_signal(inputs: &SignalInputs<'_>) -> Result<(FormattedSignal, EmbeddedContext)> {
+    let docs_root = docs_root_for(&inputs.worktree.path)?;
     let mut context = build_signal_context(
         inputs.session,
         inputs.stage,
         inputs.work_dir,
         inputs.handoff_file,
+        docs_root,
     );
     if let Some(index) = inputs.skill_index {
         context.skill_recommendations = declared_and_recommended_skills(
@@ -219,7 +222,7 @@ fn assemble_signal(inputs: &SignalInputs<'_>) -> (FormattedSignal, EmbeddedConte
     formatted.metrics.dynamic_bytes += formatted.content.len() - original_len;
     formatted.metrics.signal_size_bytes = formatted.content.len();
     formatted.metrics.estimated_tokens = formatted.content.len() / 4;
-    (formatted, context)
+    Ok((formatted, context))
 }
 
 /// Build a stage signal's context. One dependency snapshot feeds source boosts,
@@ -230,9 +233,10 @@ fn build_signal_context(
     stage: &Stage,
     work_dir: &Path,
     handoff_file: Option<&str>,
+    docs_root: DocsRoot,
 ) -> EmbeddedContext {
     let mut embedded_context = build_embedded_context_for_stage(work_dir, handoff_file, &stage.id);
-
+    embedded_context.docs_root = Some(docs_root);
     // Full three-tier resolution, not the stage's own value alone:
     // the signal must quote the SAME ceiling the hook governs against and the
     // daemon backstops on, `[context] ceiling_tokens` tier included, or the
@@ -288,11 +292,8 @@ pub(super) fn build_sandbox_summary(stage: &Stage, work_dir: &Path) -> SandboxSu
         .filesystem
         .allow_write
         .iter()
-        // This grant is for the privileged knowledge command, not direct edits.
-        .filter(|path| {
-            let path = path.trim();
-            path != "doc/loom/knowledge" && !path.starts_with("doc/loom/knowledge/")
-        })
+        // Match launcher settings, which omit knowledge grants for direct edits.
+        .filter(|path| !names_knowledge_dir(path.trim()))
         // Settings emission drops these, so they grant nothing.
         .filter(|path| crate::sandbox::detect_path_escape(path.trim()) == PathEscapeAttempt::Safe)
         .cloned()

@@ -3,6 +3,7 @@
 
 use super::engine_tests::installed;
 use super::fixtures::{self, Fixture};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::ids::BrowserId;
 use crate::plan_server::watch::apply_batch;
@@ -32,7 +33,7 @@ fn a_standalone_row_gains_has_summary_in_the_checklist_that_follows_the_seal() {
         "plans/solo",
         &[("Solo does solo.", "plan-solo")],
     );
-    let sealed = store::summary_path("plans/solo")
+    let sealed = store::summary_path("plans/solo", &DocsRoot::default())
         .to_string_lossy()
         .into_owned();
     apply_batch(

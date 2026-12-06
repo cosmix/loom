@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use super::{DetectedIssue, RepairAction, Severity};
+use crate::fs::docs_root::names_knowledge_dir;
 use crate::fs::permissions::state_root::is_loom_written_read_deny;
 
 /// Check 13: stale doc/loom/knowledge deny in .claude/settings.local.json.
@@ -67,9 +68,14 @@ fn existing_settings_local_files(repo_root: &Path) -> Vec<PathBuf> {
 /// doc comment for why both matter). Shared by the detector
 /// (`settings_local_has_stale_knowledge_deny`) and the scalpel
 /// (`strip_stale_knowledge_denies`) so the two can never drift apart on what
-/// counts as "stale".
+/// counts as "stale". Root-agnostic: a rule naming the old root after a
+/// `loom docs move` is stale as well.
 fn is_knowledge_dir_deny_entry(entry: &str) -> bool {
-    entry.starts_with("Edit(doc/loom/knowledge") || entry.starts_with("Write(doc/loom/knowledge")
+    let path = entry
+        .strip_prefix("Edit(")
+        .or_else(|| entry.strip_prefix("Write("))
+        .map(|rest| rest.strip_suffix(')').unwrap_or(rest));
+    path.is_some_and(names_knowledge_dir)
 }
 
 /// Whether a `.claude/settings.local.json` file at `path` carries a stale
@@ -125,9 +131,9 @@ fn strip_stale_knowledge_denies(path: &Path) -> Result<()> {
 /// No sandbox block is written: every session launches from its own
 /// capsule, which carries the sandbox, the session hooks and the state reads
 /// (plan section 12; the key list is `crate::sandbox::preflight`'s). A file
-/// with neither is left untouched. `pub(super)`: called by
-/// the typed repair dispatcher.
-pub(super) fn fix_sandbox_settings(repo_root: &Path) -> Result<()> {
+/// with neither is left untouched. `pub(crate)`: called by
+/// the typed repair dispatcher and re-exported from `commands::repair`.
+pub(crate) fn fix_sandbox_settings(repo_root: &Path) -> Result<()> {
     crate::sandbox::preflight::strip_settings_local_loom_keys(repo_root)?;
     for settings_path in existing_settings_local_files(repo_root) {
         if settings_local_has_stale_knowledge_deny(&settings_path) {

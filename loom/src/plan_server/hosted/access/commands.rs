@@ -27,11 +27,12 @@ pub fn check_command(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage) -> 
             _ => Err(NOT_FOUND_MESSAGE.into()),
         };
     };
+    let root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
     match msg {
         ClientMessage::SetName { .. } | ClientMessage::Reading { path: None } => Ok(()),
         ClientMessage::Reading { path: Some(path) } => {
-            let path = to_doc_rel(path)
-                .and_then(|rel| check_relpath_syntax(rel).ok())
+            let path = to_doc_rel(path, &root)
+                .and_then(|rel| check_relpath_syntax(rel, &root).ok())
                 .ok_or(NOT_FOUND_MESSAGE)?;
             ctx.access()
                 .visible(person)
@@ -40,22 +41,22 @@ pub fn check_command(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage) -> 
                 .ok_or_else(missing)
         }
         ClientMessage::Live(LiveCommand::Open { path }) => {
-            let rel = check_relpath_syntax(path).map_err(|_| missing())?;
+            let rel = check_relpath_syntax(path, &root).map_err(|_| missing())?;
             require(
                 ctx,
                 person,
-                &Target::of_doc(&rel),
+                &Target::of_doc(&rel, &root),
                 Action::ReadDocuments,
                 false,
             )
         }
         ClientMessage::Live(LiveCommand::Close { .. }) => Ok(()),
         ClientMessage::LiveWriting(WritingCommand::WriteNow { path }) => {
-            let rel = check_relpath_syntax(path).map_err(|_| missing())?;
+            let rel = check_relpath_syntax(path, &root).map_err(|_| missing())?;
             require(
                 ctx,
                 person,
-                &Target::of_doc(&rel),
+                &Target::of_doc(&rel, &root),
                 Action::EditDocuments,
                 false,
             )
@@ -206,7 +207,8 @@ fn check_continue(ctx: &PlanContext, person: &Person, session: &str) -> Check {
     if let Some(path) = target {
         let path = Path::new(&path);
         if ctx.root().join(path).try_exists().map_err(|_| missing())? {
-            let target = Target::of_doc(path);
+            let root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
+            let target = Target::of_doc(path, &root);
             return require(ctx, person, &target, Action::AddressClaude, false);
         }
     } else if size == KickoffSize::Plan {
@@ -219,7 +221,10 @@ fn check_discard(ctx: &PlanContext, person: &Person, session: &str, delete_files
     starter(person, chat::starter_of(ctx, session).as_ref())?;
     if delete_files {
         let (_, path) = chat::draft_target(ctx, session)?;
-        let target = path.as_deref().map(Path::new).map(Target::of_doc);
+        let root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
+        let target = path
+            .as_deref()
+            .map(|path| Target::of_doc(Path::new(path), &root));
         if let Some(target @ Target::Feature(_)) = target {
             return require(ctx, person, &target, Action::EditDocuments, false);
         }

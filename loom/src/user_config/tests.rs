@@ -364,6 +364,7 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
         "models.knowledge_distill_effort" => assert_eq!(value, "high"),
         "models.integration_verify_model" => assert_eq!(value, "opus"),
         "models.integration_verify_effort" => assert_eq!(value, "xhigh"),
+        "docs.root" => assert_eq!(value, "doc"),
         _ if keys_hosted::is_operator_key(key) => {} // pinned in plan_keys_tests.rs
         other => panic!("no expected default wired up for key {other}"),
     }
@@ -404,4 +405,46 @@ fn stale_codex_section_is_ignored() {
     let config = UserConfig::load_strict().unwrap();
     assert!(!config.update_check());
     assert!(!config.to_toml_string().contains("[codex]"));
+}
+
+#[test]
+fn docs_root_reads_back_and_defaults_to_doc() {
+    let config = parse_document("[docs]\nroot = \"docs\"\n").unwrap();
+    assert_eq!(config.docs_root(), Some("docs"));
+    let (value, origin) = config.value_of(spec("docs.root").unwrap());
+    assert_eq!(
+        (value.to_string(), origin),
+        ("docs".to_owned(), Origin::Set)
+    );
+
+    let unset = parse_document("").unwrap();
+    assert_eq!(unset.docs_root(), None);
+    let (value, origin) = unset.value_of(spec("docs.root").unwrap());
+    assert_eq!(
+        (value.to_string(), origin),
+        ("doc".to_owned(), Origin::Default)
+    );
+}
+
+#[test]
+fn docs_root_write_check_rejects_unsafe_names_and_allows_a_clear() {
+    let docs_root = spec("docs.root").unwrap();
+    for bad in [".GIT", "a*b", "-x", "loom", "doc..", "x."] {
+        let err = docs_root.parse(bad).unwrap_err().to_string();
+        assert!(
+            err.contains("docs.root") && err.contains("invalid docs root"),
+            "{err}"
+        );
+        assert!(ConfigValue::Text(bad.into())
+            .checked(&docs_root.kind, docs_root.name)
+            .is_err());
+    }
+    assert_eq!(
+        docs_root.parse("").unwrap(),
+        ConfigValue::Text(String::new())
+    );
+    // Other free-text keys keep accepting any text.
+    assert!(ConfigValue::Text("a*b".into())
+        .checked(&ValueKind::String, "plan.repository")
+        .is_ok());
 }

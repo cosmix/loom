@@ -10,7 +10,7 @@ use crate::plan_server::collab::comments::{
     threads::Deletion,
 };
 use crate::plan_server::collab::{doc_key::doc_key, reviews, sql::select_rows};
-use crate::planning::kinds::feature_dir_name;
+use crate::planning::kinds::{feature_dir_name, root_of};
 
 pub(super) struct Passage {
     pub row: AnchorRow,
@@ -162,6 +162,15 @@ pub(super) struct Renamed {
     pub gone: Vec<Deletion>,
 }
 
+/// The feature directory a stored repo-relative document path lies in; its own first component
+/// is the docs root it was stored under.
+fn feature_of(path: &str) -> &str {
+    let path = Path::new(path);
+    root_of(path)
+        .and_then(|root| feature_dir_name(path, &root))
+        .unwrap_or_default()
+}
+
 pub(super) fn rename(
     tx: &Transaction<'_>,
     from: &str,
@@ -169,7 +178,7 @@ pub(super) fn rename(
     previous: Option<&Removed>,
 ) -> Result<Renamed> {
     let threads = threads_at(tx, from)?;
-    let new = feature_dir_name(Path::new(to)).unwrap_or_default();
+    let new = feature_of(to);
     restore(tx, from, previous)?;
     let gone = select_rows(
         tx,
@@ -205,7 +214,7 @@ pub(super) fn rename(
 
 fn rename_history(tx: &Transaction<'_>, from: &str, to: &str, new_feature: &str) -> Result<()> {
     let key = doc_key(Path::new(from));
-    let old = feature_dir_name(Path::new(from)).unwrap_or_default();
+    let old = feature_of(from);
     // Earlier moves could update the path while leaving the stored feature behind.
     let features: Vec<String> = select_rows(
         tx,

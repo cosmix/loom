@@ -1,5 +1,6 @@
 //! Tests for `planning::slug`.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::{Path, PathBuf};
 
 use crate::planning::slug::{
@@ -48,7 +49,11 @@ fn state_recognizes_standalone_plan_and_archive_paths() {
         ("plans/PLAN-a.md", None),
         ("doc/plans/PLAN-.md", None),
     ] {
-        assert_eq!(plan_state(Path::new(path)), expected, "{path}");
+        assert_eq!(
+            plan_state(Path::new(path), &DocsRoot::default()),
+            expected,
+            "{path}"
+        );
     }
 }
 
@@ -74,7 +79,11 @@ fn state_recognizes_feature_plan_and_archive_paths() {
         ),
         ("doc/plans/0-feature/PLAN-a.md", PlanState::Written),
     ] {
-        assert_eq!(plan_state(Path::new(path)), Some(expected), "{path}");
+        assert_eq!(
+            plan_state(Path::new(path), &DocsRoot::default()),
+            Some(expected),
+            "{path}"
+        );
     }
 }
 
@@ -95,8 +104,16 @@ fn plan_location_reports_home_and_feature() {
         ),
     ] {
         let rel = Path::new(path);
-        assert_eq!(plan_home(rel), Some(PathBuf::from(home)), "{path}");
-        assert_eq!(plan_feature(rel).as_deref(), feature, "{path}");
+        assert_eq!(
+            plan_home(rel, &DocsRoot::default()),
+            Some(PathBuf::from(home)),
+            "{path}"
+        );
+        assert_eq!(
+            plan_feature(rel, &DocsRoot::default()).as_deref(),
+            feature,
+            "{path}"
+        );
     }
 }
 
@@ -122,9 +139,9 @@ fn plan_location_rejects_invalid_homes_and_non_plans() {
         "/doc/plans/feature/PLAN-x.md",
     ] {
         let rel = Path::new(path);
-        assert_eq!(plan_state(rel), None, "{path}");
-        assert_eq!(plan_home(rel), None, "{path}");
-        assert_eq!(plan_feature(rel), None, "{path}");
+        assert_eq!(plan_state(rel, &DocsRoot::default()), None, "{path}");
+        assert_eq!(plan_home(rel, &DocsRoot::default()), None, "{path}");
+        assert_eq!(plan_feature(rel, &DocsRoot::default()), None, "{path}");
     }
 }
 
@@ -137,7 +154,7 @@ fn resolution_selects_highest_state_and_sorts_strays() {
         "doc/plans/IN_PROGRESS-PLAN-a.md",
         "doc/plans/briefs/PLAN-a.md",
     ];
-    let plans = resolve_plans(paths.into_iter().map(PathBuf::from));
+    let plans = resolve_plans(paths.into_iter().map(PathBuf::from), &DocsRoot::default());
     let plan = &plans["a"];
     assert_eq!(plan.slug, "a");
     assert_eq!(plan.state, PlanState::Retired);
@@ -165,7 +182,7 @@ fn resolution_breaks_done_ties_by_path_in_either_order() {
         [larger.clone(), smaller.clone()],
         [smaller.clone(), larger.clone()],
     ] {
-        let plans = resolve_plans(paths.into_iter());
+        let plans = resolve_plans(paths.into_iter(), &DocsRoot::default());
         assert_eq!(plans["a"].path, smaller);
         assert_eq!(plans["a"].state, PlanState::Done);
         assert_eq!(plans["a"].strays, std::slice::from_ref(&larger));
@@ -183,7 +200,7 @@ fn resolution_keeps_feature_lifecycle_copies_as_strays() {
         "doc/plans/feature/DONE-PLAN-a.md",
     ];
 
-    let plans = resolve_plans(paths.into_iter().map(PathBuf::from));
+    let plans = resolve_plans(paths.into_iter().map(PathBuf::from), &DocsRoot::default());
 
     assert_eq!(
         plans["a"],
@@ -213,7 +230,7 @@ fn resolution_partitions_against_final_winner_home_in_either_order() {
         "doc/plans/alpha/DONE-PLAN-a.md",
     ];
     for paths in [paths.to_vec(), paths.into_iter().rev().collect()] {
-        let plans = resolve_plans(paths.into_iter().map(PathBuf::from));
+        let plans = resolve_plans(paths.into_iter().map(PathBuf::from), &DocsRoot::default());
 
         assert_eq!(
             plans["a"],
@@ -244,7 +261,7 @@ fn resolution_breaks_cross_feature_state_ties_by_path_in_either_order() {
         [larger.clone(), smaller.clone()],
         [smaller.clone(), larger.clone()],
     ] {
-        let plans = resolve_plans(paths.into_iter());
+        let plans = resolve_plans(paths.into_iter(), &DocsRoot::default());
 
         assert_eq!(plans["a"].path, smaller);
         assert_eq!(plans["a"].state, PlanState::Written);
@@ -261,7 +278,7 @@ fn resolution_reports_standalone_copy_as_feature_conflict() {
         "doc/plans/feature/IN_PROGRESS-PLAN-a.md",
     ];
 
-    let plans = resolve_plans(paths.into_iter().map(PathBuf::from));
+    let plans = resolve_plans(paths.into_iter().map(PathBuf::from), &DocsRoot::default());
 
     assert_eq!(
         plans["a"].path,
@@ -280,7 +297,7 @@ fn resolution_reports_feature_copy_as_standalone_conflict_on_tie() {
         "doc/plans/DONE-PLAN-a.md",
     ];
 
-    let plans = resolve_plans(paths.into_iter().map(PathBuf::from));
+    let plans = resolve_plans(paths.into_iter().map(PathBuf::from), &DocsRoot::default());
 
     assert_eq!(plans["a"].path, PathBuf::from("doc/plans/DONE-PLAN-a.md"));
     assert_eq!(plans["a"].state, PlanState::Done);

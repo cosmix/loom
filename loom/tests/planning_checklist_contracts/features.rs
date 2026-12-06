@@ -1,4 +1,5 @@
 use super::*;
+use loom::fs::docs_root::DocsRoot;
 
 #[test]
 fn two_features_have_independent_checklists() {
@@ -73,7 +74,7 @@ fn top_level_vision_offers_a_move_without_creating_a_feature() {
     assert!(project.features.is_empty(), "{:?}", project.features);
     assert!(project.feature("demo").is_none());
     assert_eq!(project.moves, [Offer::MoveIntoFeature { path: p(rel) }]);
-    assert_eq!(project.moves[0].target(), Some(p(rel)));
+    assert_eq!(project.moves[0].target(&DocsRoot::default()), Some(p(rel)));
     assert_eq!(problems(&project, "needs-feature"), [(p(rel), None)]);
 }
 
@@ -130,7 +131,10 @@ fn one_missing_section_has_no_draft_all_offer() {
         })
     );
     assert_eq!(offers(&c), ["write-section:02", "start-metaplan"]);
-    assert_eq!(c.primary.as_ref().unwrap().target(), Some(p(SECTIONS[1])));
+    assert_eq!(
+        c.primary.as_ref().unwrap().target(&DocsRoot::default()),
+        Some(p(SECTIONS[1]))
+    );
 }
 
 #[test]
@@ -180,7 +184,7 @@ fn one_missing_plan_has_no_draft_all_offer() {
     );
     assert_eq!(offers(&c), ["write-plan:b"]);
     assert_eq!(
-        c.primary.as_ref().unwrap().target(),
+        c.primary.as_ref().unwrap().target(&DocsRoot::default()),
         Some(p("doc/plans/demo/PLAN-b.md"))
     );
 }

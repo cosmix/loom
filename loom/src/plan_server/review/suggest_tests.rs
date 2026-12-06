@@ -1,5 +1,6 @@
 //! Tests for the suggestion box.
 use super::suggest::*;
+use crate::fs::docs_root::DocsRoot;
 use serde_json::{json, Value};
 
 fn browser(id: &str, name: &str) -> BrowserRef {
@@ -35,7 +36,9 @@ fn send(
     holder: &BrowserRef,
     note: &str,
 ) -> Delivery {
-    inbox.submit(sender, Some(holder), passage(), note).unwrap()
+    inbox
+        .submit(sender, Some(holder), passage(), note, &DocsRoot::default())
+        .unwrap()
 }
 
 fn answer(
@@ -163,7 +166,7 @@ fn bad_path_refused() {
             ..passage()
         };
 
-        let result = inbox.submit(&sender, Some(&holder), bad, "note");
+        let result = inbox.submit(&sender, Some(&holder), bad, "note", &DocsRoot::default());
 
         assert!(
             matches!(result, Err(SuggestRefusal::BadPath(_))),
@@ -209,8 +212,14 @@ fn holder_answers_route_status_only_to_sender() {
 fn no_holder_and_self_submission_refused() {
     let (mut inbox, sender, holder) = setup();
 
-    let no_holder = inbox.submit(&sender, None, passage(), "note");
-    let self_submit = inbox.submit(&holder, Some(&holder), passage(), "note");
+    let no_holder = inbox.submit(&sender, None, passage(), "note", &DocsRoot::default());
+    let self_submit = inbox.submit(
+        &holder,
+        Some(&holder),
+        passage(),
+        "note",
+        &DocsRoot::default(),
+    );
     let no_holder_answer = inbox.answer(&holder, None, "sg-1", SuggestionAction::Attach);
 
     assert_eq!(no_holder, Err(SuggestRefusal::NoHolder));
@@ -222,9 +231,21 @@ fn no_holder_and_self_submission_refused() {
 #[test]
 fn note_limit_counts_unicode_characters() {
     let (mut inbox, sender, holder) = setup();
-    let accepted = inbox.submit(&sender, Some(&holder), passage(), &"é".repeat(1000));
+    let accepted = inbox.submit(
+        &sender,
+        Some(&holder),
+        passage(),
+        &"é".repeat(1000),
+        &DocsRoot::default(),
+    );
 
-    let refused = inbox.submit(&sender, Some(&holder), passage(), &"é".repeat(1001));
+    let refused = inbox.submit(
+        &sender,
+        Some(&holder),
+        passage(),
+        &"é".repeat(1001),
+        &DocsRoot::default(),
+    );
 
     assert!(accepted.is_ok());
     assert_eq!(refused, Err(SuggestRefusal::NoteTooLong));
@@ -238,7 +259,13 @@ fn twenty_first_pending_card_refused_until_answered() {
         send(&mut inbox, &sender, &holder, "note");
     }
 
-    let refused = inbox.submit(&sender, Some(&holder), passage(), "overflow");
+    let refused = inbox.submit(
+        &sender,
+        Some(&holder),
+        passage(),
+        "overflow",
+        &DocsRoot::default(),
+    );
 
     assert_eq!(refused, Err(SuggestRefusal::TooMany));
     assert_eq!(inbox.pending(), 20);

@@ -113,6 +113,7 @@ fn cli_delete_section_removes_the_section_and_regenerates_the_index() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
     update(
@@ -152,6 +153,7 @@ fn cli_delete_section_on_an_unknown_heading_errors_and_leaves_the_file_alone() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
     update(

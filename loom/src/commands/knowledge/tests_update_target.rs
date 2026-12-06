@@ -14,6 +14,7 @@ fn test_update_topic_target_writes_under_category_dir() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
     let result = update(

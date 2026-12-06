@@ -167,7 +167,7 @@ fn only_the_workspace_backed_keys_carry_a_project_scope() {
     let payload = parse(&scratch.base);
     for entry in &payload.entries {
         let key = dashboard_keys().find(|key| key.name == entry.name).unwrap();
-        let project = matches!(key.section, "pressure" | "models" | "plan")
+        let project = matches!(key.section, "pressure" | "models" | "plan" | "docs")
             || entry.name == "context.ceiling_tokens";
         let expected = if project {
             vec!["user".to_owned(), "project".to_owned()]
@@ -321,7 +321,7 @@ fn every_entry_reports_the_registrys_own_default() {
 #[test]
 fn project_scoped_covers_the_workspace_backed_keys() {
     let key_level: Vec<&str> = dashboard_keys()
-        .filter(|key| matches!(key.section, "pressure" | "models" | "plan"))
+        .filter(|key| matches!(key.section, "pressure" | "models" | "plan" | "docs"))
         .map(|key| key.name)
         .collect();
     let expected: Vec<&str> = ["context.ceiling_tokens"]

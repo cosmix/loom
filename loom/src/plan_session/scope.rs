@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::{ensure, Context, Result};
 
 use super::kind::SessionDir;
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::safe_fs::{safe_open_dirfd, safe_replace_outside_workdir};
 use crate::fs::safe_read::{is_not_found, read_to_string_bounded};
 use crate::planning::kinds::is_feature_name;
@@ -100,19 +101,28 @@ impl SessionScope {
     }
 
     /// The scope of a draft-all run.
-    pub fn team(documents: Vec<PathBuf>, bundles: Vec<PathBuf>) -> Result<SessionScope> {
-        Self::checked_team(TeamRun::Draft, documents, bundles)
+    pub fn team(
+        documents: Vec<PathBuf>,
+        bundles: Vec<PathBuf>,
+        root: &DocsRoot,
+    ) -> Result<SessionScope> {
+        Self::checked_team(TeamRun::Draft, documents, bundles, root)
     }
 
     /// The scope of an address run: the documents it may edit, `ledger` among them.
-    pub fn address(documents: Vec<PathBuf>, ledger: PathBuf) -> Result<SessionScope> {
-        Self::checked_team(TeamRun::Address { ledger }, documents, Vec::new())
+    pub fn address(
+        documents: Vec<PathBuf>,
+        ledger: PathBuf,
+        root: &DocsRoot,
+    ) -> Result<SessionScope> {
+        Self::checked_team(TeamRun::Address { ledger }, documents, Vec::new(), root)
     }
 
     fn checked_team(
         run: TeamRun,
         documents: Vec<PathBuf>,
         bundles: Vec<PathBuf>,
+        root: &DocsRoot,
     ) -> Result<SessionScope> {
         if let TeamRun::Address { ledger } = &run {
             ensure!(
@@ -131,7 +141,7 @@ impl SessionScope {
         let mut seen = HashSet::new();
         for path in documents.iter().chain(&bundles) {
             ensure!(
-                plain_doc_path(path),
+                plain_doc_path(path, root),
                 "Invalid team scope path: {}",
                 path.display()
             );
@@ -148,7 +158,7 @@ impl SessionScope {
         })
     }
 
-    pub fn allows_write(&self, rel: &Path) -> Result<(), String> {
+    pub fn allows_write(&self, rel: &Path, root: &DocsRoot) -> Result<(), String> {
         match self {
             Self::Open => Ok(()),
             Self::Kickoff(KickoffScope { grant: None, .. }) => {
@@ -157,7 +167,7 @@ impl SessionScope {
             Self::Kickoff(KickoffScope {
                 grant: Some(grant), ..
             }) => {
-                let target = kickoff_target(grant.size, &grant.name);
+                let target = kickoff_target(grant.size, &grant.name, root);
                 if rel == target.document
                     || target
                         .bundle
@@ -196,10 +206,10 @@ impl SessionScope {
     }
 }
 
-fn plain_doc_path(path: &Path) -> bool {
-    path.starts_with("doc")
-        && path != Path::new("doc")
-        && !path.starts_with("doc/loom")
+fn plain_doc_path(path: &Path, root: &DocsRoot) -> bool {
+    path.starts_with(root.path())
+        && path != root.path()
+        && !path.starts_with(root.path().join("loom"))
         && path.components().all(|part| matches!(part, Component::Normal(_)))
         // Path::components normalizes interior dots, so inspect the spelling too.
         && !path.as_os_str().as_encoded_bytes()
@@ -212,20 +222,20 @@ fn inside(path: &Path, directory: &Path) -> bool {
 }
 
 /// The document, and for a plan its brief bundle, a kickoff of `size` named `name` writes.
-pub fn kickoff_target(size: KickoffSize, name: &str) -> ArmedTarget {
+pub fn kickoff_target(size: KickoffSize, name: &str, root: &DocsRoot) -> ArmedTarget {
     match size {
         KickoffSize::Feature => ArmedTarget {
-            document: Path::new("doc/product").join(name).join("index.md"),
+            document: root.product().join(name).join("index.md"),
             bundle: None,
         },
         KickoffSize::Plan => ArmedTarget {
-            document: Path::new("doc/plans").join(format!("PLAN-{name}.md")),
-            bundle: Some(Path::new("doc/plans/briefs").join(name)),
+            document: root.plans().join(format!("PLAN-{name}.md")),
+            bundle: Some(root.plans().join("briefs").join(name)),
         },
     }
 }
 
-pub fn load(dir: &SessionDir) -> Result<SessionScope> {
+pub fn load(dir: &SessionDir, root: &DocsRoot) -> Result<SessionScope> {
     let text = match read_to_string_bounded(dir.path(), Path::new(SCOPE_FILE), MAX_SCOPE_BYTES) {
         Ok(text) => text,
         Err(error) if is_not_found(&error) => return Ok(SessionScope::Open),
@@ -248,7 +258,7 @@ pub fn load(dir: &SessionDir) -> Result<SessionScope> {
             documents,
             bundles,
         } => {
-            SessionScope::checked_team(run.clone(), documents.clone(), bundles.clone())?;
+            SessionScope::checked_team(run.clone(), documents.clone(), bundles.clone(), root)?;
         }
         SessionScope::Kickoff(KickoffScope {
             grant: Some(grant), ..

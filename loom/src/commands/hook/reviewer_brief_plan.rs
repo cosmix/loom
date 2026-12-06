@@ -6,6 +6,7 @@ use anyhow::{bail, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use crate::fs::docs_root::docs_root_for;
 use crate::git::merge::control_paths::{accepted_change_base, changed_paths, AcceptedBase};
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::models::stage::{Stage, StageType};
@@ -84,7 +85,8 @@ pub(super) fn plan_briefs_dir(work_dir: &Path, worktree: &Path) -> Option<String
     let config = crate::fs::work_dir::load_config(work_dir).ok()??;
     let source = config.source_path()?;
     let slug = plan_slug(source.file_name()?.to_str()?)?;
-    let relative = plan_home(&source)?.join("briefs").join(slug);
+    let docs_root = docs_root_for(worktree).ok()?;
+    let relative = plan_home(&source, &docs_root)?.join("briefs").join(slug);
     worktree
         .join(&relative)
         .is_dir()

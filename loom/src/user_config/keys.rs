@@ -50,6 +50,19 @@ pub fn number_min(name: &str) -> u32 {
     }
 }
 
+/// Reject free text a [`ValueKind::String`] key cannot hold. `docs.root` is
+/// spliced into globs, pathspecs and shell patterns, so it must pass
+/// [`crate::fs::docs_root::DocsRoot::parse`]; every other string key takes any text.
+/// Empty text passes: it clears a string key (`write::clears_key`).
+pub fn check_text(name: &str, raw: &str) -> Result<()> {
+    match name {
+        "docs.root" if !raw.is_empty() => crate::fs::docs_root::DocsRoot::parse(raw)
+            .map(drop)
+            .map_err(|error| anyhow::anyhow!("{name}: {error}")),
+        _ => Ok(()),
+    }
+}
+
 /// Every key `loom config` knows about, in the order `--list`/`--print`
 /// render them. The default for each key lives on
 /// [`crate::user_config::UserConfig`]'s getters, not here — one source of
@@ -301,6 +314,13 @@ const BASE_KEYS: &[KeySpec] = &[
         field: "sandbox",
         kind: ValueKind::Bool,
         help: "Run planning sessions (authoring chat, summaries, pressure) under Claude Code's OS sandbox; false lets their shell commands write anywhere you can and reach the network; read when the plan server starts",
+    },
+    KeySpec {
+        name: "docs.root",
+        section: "docs",
+        field: "root",
+        kind: ValueKind::String,
+        help: "First-level directory holding loom plans, product docs and knowledge (default doc); an existing loom tree wins",
     },
 ];
 

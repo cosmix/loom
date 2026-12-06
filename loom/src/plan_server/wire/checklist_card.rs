@@ -32,7 +32,7 @@ pub(super) fn card_facts(project: &Project, feature: &str, view: &mut ChecklistV
         return;
     };
     let state = &data.checklist.state;
-    let vision = vision_path(feature);
+    let vision = vision_path(feature, &project.tree.docs_root);
     view.has_product = project.docs.contains_key(&vision);
     view.sections = sections(project, data);
 
@@ -80,7 +80,11 @@ fn sections(project: &Project, feature: &Feature) -> Vec<SectionView> {
                 .contains(&row.number),
             open_questions: project
                 .docs
-                .get(&section_path(&feature.name, row.number))
+                .get(&section_path(
+                    &feature.name,
+                    row.number,
+                    &project.tree.docs_root,
+                ))
                 .map_or(0, |doc| wire_count(doc.open_questions)),
         })
         .collect()

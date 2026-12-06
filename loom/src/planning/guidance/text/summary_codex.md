@@ -11,7 +11,7 @@ Keep the existing `LOOM_PLAN_STATE` and `LOOM_PLAN_SESSION` environment variable
 unchanged. Write only the runtime draft files named by each brief, at
 `{{RUNTIME}}/drafts/<id>.md`, preserving any slashes in the id and appending `.md`.
 Use the exact draft path printed by the brief; never assume another drafts directory.
-Never write under `doc/` or anywhere in the repository except through
+Never write under `{{DOCS}}/` or anywhere in the repository except through
 `loom plan summary seal <id>`. Never edit source documents, knowledge files,
 `.claude/`, or `.codex/`. Never run git, `loom init`, `loom run`, or `loom pressure`.
 

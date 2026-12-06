@@ -6,6 +6,7 @@
 //! cookie-less HTTP request carries a browser id the gate just minted; the router never passes
 //! it here, so the map is bounded by the browsers that send their cookie back.
 
+use crate::fs::docs_root::DocsRoot;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -29,9 +30,10 @@ pub fn sanitize_name(raw: &str) -> String {
     truncated.trim_end().to_owned()
 }
 
-/// A `reading` path is repo-relative under `doc/` and passes the request path syntax check.
-fn valid_reading(path: &str) -> bool {
-    to_doc_rel(path).is_some_and(|rel| check_relpath_syntax(rel).is_ok())
+/// A `reading` path is repo-relative under the docs root and passes the request path syntax
+/// check.
+fn valid_reading(path: &str, root: &DocsRoot) -> bool {
+    to_doc_rel(path, root).is_some_and(|rel| check_relpath_syntax(rel, root).is_ok())
 }
 
 struct BrowserEntry {
@@ -142,9 +144,9 @@ impl Presence {
         self.lock().display_name(browser)
     }
 
-    /// Record what `conn` reads; a path that is not a valid `doc/...` path is stored as `None`.
-    pub fn set_reading(&self, conn: ConnId, path: Option<String>) {
-        let reading = path.filter(|path| valid_reading(path));
+    /// Record what `conn` reads; a path that is not a valid `<root>/...` path is stored as `None`.
+    pub fn set_reading(&self, conn: ConnId, path: Option<String>, root: &DocsRoot) {
+        let reading = path.filter(|path| valid_reading(path, root));
         let mut state = self.lock();
         let seq = state.seq();
         if let Some(entry) = state.conns.get_mut(&conn) {

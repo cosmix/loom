@@ -4,8 +4,11 @@
 //! names, help text or value kinds to drift out of step with the registry.
 //! Operator keys are managed through `loom config`.
 
+use std::path::Path;
+
 use anyhow::Result;
 
+use crate::fs::docs_root::{docs_root_preference, resolve_docs_root};
 use crate::user_config::keys::{KeySpec, KEYS};
 use crate::user_config::keys_hosted::is_operator_key;
 use crate::user_config::workspace::{self, Workspace};
@@ -24,10 +27,14 @@ pub(super) fn project_scoped(spec: &KeySpec) -> bool {
 }
 
 /// Dashboard-editable keys, in [`KEYS`] order.
-pub(super) fn all(user: &UserConfig, workspace: Option<&Workspace>) -> Result<Vec<ConfigEntry>> {
+pub(super) fn all(
+    user: &UserConfig,
+    workspace: Option<&Workspace>,
+    base: &Path,
+) -> Result<Vec<ConfigEntry>> {
     KEYS.iter()
         .filter(|spec| !is_operator_key(spec))
-        .map(|spec| entry(spec, user, workspace))
+        .map(|spec| entry(spec, user, workspace, base))
         .collect()
 }
 
@@ -36,6 +43,7 @@ pub(super) fn entry(
     spec: &KeySpec,
     user: &UserConfig,
     workspace: Option<&Workspace>,
+    base: &Path,
 ) -> Result<ConfigEntry> {
     let (value, origin) = user.value_of(spec);
     let user_scope = ScopeValue {
@@ -63,7 +71,33 @@ pub(super) fn entry(
         effective: effective(&user_scope, project.as_ref().filter(|_| project_wins)),
         user: user_scope,
         project,
+        note: note(spec, base),
     })
+}
+
+/// The `docs.root` entry's note: the project keeps its docs somewhere other than the
+/// preference, or the root cannot be resolved at all (the error text, so the payload still
+/// renders). `None` for every other key and for a project whose tree matches.
+fn note(spec: &KeySpec, base: &Path) -> Option<String> {
+    if spec.name != "docs.root" {
+        return None;
+    }
+    let resolution = docs_root_preference(base)
+        .map_err(|error| format!("{error:#}"))
+        .and_then(|preference| {
+            resolve_docs_root(base, preference.as_ref()).map_err(|error| error.to_string())
+        });
+    match resolution {
+        Ok(found) if found.mismatch => found.preference.map(|preference| {
+            format!(
+                "this project keeps its docs in {}/; run loom docs move {} to move them",
+                found.root.name(),
+                preference.name()
+            )
+        }),
+        Ok(_) => None,
+        Err(message) => Some(message),
+    }
 }
 
 /// The built-in `spec` resolves to with neither file setting it.

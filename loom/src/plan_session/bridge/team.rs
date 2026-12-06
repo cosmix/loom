@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::fs::docs_root::docs_root_for;
 use crate::fs::lexical::normalize_lexically;
 use crate::plan_session::transcript::Mapper;
 use crate::tokens::tail::MAX_LINE_BYTES;
@@ -153,7 +154,8 @@ fn document(root: &Path, block: &Value) -> Option<String> {
     let path = Path::new(block.pointer("/input/file_path")?.as_str()?);
     let absolute = normalize_lexically(&root.join(path))?;
     let relative = absolute.strip_prefix(root).ok()?;
-    if !relative.starts_with("doc") || relative.components().count() < 2 {
+    let docs = docs_root_for(root).ok()?;
+    if !relative.starts_with(docs.path()) || relative.components().count() < 2 {
         return None;
     }
     Some(relative.to_str()?.to_owned())

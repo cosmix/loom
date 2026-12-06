@@ -169,7 +169,11 @@ fn discard_files(
     target: &str,
     delete_files: bool,
 ) -> Result<(), String> {
-    let foreign = drafts::target_size(target).is_ok_and(|size| size != draft.size);
+    let foreign = ctx
+        .docs_root()
+        .map_err(|error| format!("{error:#}"))
+        .and_then(|root| drafts::target_size(target, &root))
+        .is_ok_and(|size| size != draft.size);
     match (delete_files, foreign) {
         (true, true) => Err(SIZE_MISMATCH.to_owned()),
         (true, false) => {

@@ -30,7 +30,7 @@ fn write_index_skips_an_identical_file() {
 fn test_generate_index_lists_tier1_and_topics_with_marker() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     knowledge.initialize().unwrap();
 
     let arch_dir = knowledge.root().join("architecture");
@@ -59,7 +59,7 @@ fn test_generate_index_lists_tier1_and_topics_with_marker() {
 #[test]
 fn test_generate_index_separates_category_sections_with_blank_lines() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     for (category, slug) in [("architecture", "merge-flow"), ("mistakes", "phantom")] {
@@ -86,7 +86,7 @@ fn test_generate_index_separates_category_sections_with_blank_lines() {
 #[test]
 fn test_generate_index_omits_topics_section_when_empty() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     let content = generate_index(knowledge.root()).unwrap();

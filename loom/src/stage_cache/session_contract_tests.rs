@@ -2,6 +2,7 @@
 //! session sandbox grant that replaces the host package caches, and the
 //! removal of a stage's root, which never follows a symlink.
 
+use crate::fs::docs_root::DocsRoot;
 use crate::plan::schema::{SandboxConfig, StageSandboxConfig, StageType};
 use crate::sandbox::{generate_settings_json, merge_config};
 use crate::stage_cache::cleanup::remove_stage_cache;
@@ -108,7 +109,7 @@ fn sessions_no_longer_write_host_caches() {
     let cache = StageCache::resolve(&repo, "alpha", &home, None).unwrap();
     let plan = SandboxConfig::default();
     let stage = StageSandboxConfig::default();
-    let mut config = merge_config(&plan, &stage, StageType::Standard);
+    let mut config = merge_config(&plan, &stage, StageType::Standard, &DocsRoot::default());
     apply_session_grant(&cache, &mut config);
     let settings = generate_settings_json(&config);
     let allow_write: Vec<&str> = settings["sandbox"]["filesystem"]["allowWrite"]

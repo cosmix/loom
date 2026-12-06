@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::codex::CodexLane;
+use crate::fs::docs_root::DocsRoot;
 use crate::handoff::git_handoff::GitHistory;
 use crate::handoff::schema::HandoffV2;
 use crate::language::DetectedLanguage;
@@ -39,6 +40,8 @@ pub struct SandboxSummary {
 /// Embedded context to include directly in signals so agents don't need to read from main repo
 #[derive(Debug, Clone, Default)]
 pub struct EmbeddedContext {
+    /// Documentation root resolved when the signal context is built.
+    pub docs_root: Option<DocsRoot>,
     /// Content of the handoff file (if resuming from a previous session)
     pub handoff_content: Option<String>,
     /// Parsed V2 handoff data (if available)

@@ -141,7 +141,10 @@ fn written_plans(project: &Project) -> Vec<String> {
     features
         .chain(standalone)
         .filter(|plan| plan.state == PlanState::Written)
-        .filter(|plan| plan.path.parent() == Some(plans_dir(plan.feature.as_deref()).as_path()))
+        .filter(|plan| {
+            plan.path.parent()
+                == Some(plans_dir(plan.feature.as_deref(), &project.tree.docs_root).as_path())
+        })
         .filter(|plan| {
             project
                 .docs

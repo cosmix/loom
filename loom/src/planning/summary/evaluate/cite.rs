@@ -46,7 +46,10 @@ pub(super) struct Context<'a> {
 /// names no overview of a known feature.
 pub(crate) fn overview_inputs(project: &Project, id: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
     let scope = Scope::of(project, id)?;
-    Some((scope.product, vec![vision_path(&scope.feature)]))
+    Some((
+        scope.product,
+        vec![vision_path(&scope.feature, &project.tree.docs_root)],
+    ))
 }
 
 impl<'a> Context<'a> {
@@ -129,7 +132,8 @@ impl<'a> Context<'a> {
         if path == source || path == Path::new(&self.front.of) {
             return true;
         }
-        let id = doc_id(path, &classify(path));
+        let root = &self.project.tree.docs_root;
+        let id = doc_id(path, &classify(path, root), root);
         self.project
             .tree
             .by_id(&id.0)

@@ -1,7 +1,6 @@
 //! Feature layout and feature-scoped vision problems.
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use super::{problem, unlocked, Problem};
 use crate::planning::kinds::{feature_dir_name, is_feature_name, vision_path, DocKind};
@@ -15,6 +14,7 @@ pub(super) fn collect(project: &Project, found: &mut Vec<Problem>) {
 }
 
 fn layout_problems(project: &Project, found: &mut Vec<Problem>) {
+    let root = &project.tree.docs_root;
     let mut bad_names = BTreeSet::new();
     for doc in &project.tree.docs {
         let needs_feature = matches!(
@@ -24,31 +24,24 @@ fn layout_problems(project: &Project, found: &mut Vec<Problem>) {
                 | DocKind::Metaplan { feature: None }
         );
         if needs_feature && unlocked(project, &doc.path) {
-            let message = "the document belongs in a feature directory; move it into \
-                doc/product/<feature>/ or doc/plans/<feature>/";
-            found.push(problem(
-                "needs-feature",
-                &doc.path,
-                None,
-                message.to_string(),
-            ));
+            let message = format!(
+                "the document belongs in a feature directory; move it into \
+                 {0}/product/<feature>/ or {0}/plans/<feature>/",
+                root.name()
+            );
+            found.push(problem("needs-feature", &doc.path, None, message));
         }
-        let Some(name) = feature_dir_name(&doc.path) else {
+        let Some(name) = feature_dir_name(&doc.path, root) else {
             continue;
         };
         if !is_feature_name(name) && bad_names.insert(name) {
-            let base = if doc.path.starts_with("doc/product") {
-                "doc/product"
+            let base = if doc.path.starts_with(root.product()) {
+                root.product()
             } else {
-                "doc/plans"
+                root.plans()
             };
             let message = format!("directory `{name}` is not a valid feature name");
-            found.push(problem(
-                "bad-feature-name",
-                &Path::new(base).join(name),
-                None,
-                message,
-            ));
+            found.push(problem("bad-feature-name", &base.join(name), None, message));
         }
     }
 }
@@ -65,7 +58,7 @@ pub(super) fn listed_sections(project: &Project, feature: &str) -> BTreeSet<u32>
 
 fn vision_problems(project: &Project, found: &mut Vec<Problem>) {
     for feature in &project.features {
-        let vision = vision_path(&feature.name);
+        let vision = vision_path(&feature.name, &project.tree.docs_root);
         let Err(why) = &feature.vision_rows else {
             continue;
         };

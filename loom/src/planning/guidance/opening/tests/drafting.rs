@@ -1,4 +1,5 @@
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::guidance::team::tests::fixture as drafting_fixture;
 use crate::planning::guidance::DraftRun;
 
@@ -62,11 +63,14 @@ fn assert_individual_targets(project: &Project, run: &DraftRun) {
     }) {
         let individual =
             opening_message(&AuthoringStart::Offer(offer.clone()), project, Some("f")).unwrap();
-        let document = offer.target().unwrap();
+        let document = offer.target(&DocsRoot::default()).unwrap();
         assert!(individual.contains(&document.display().to_string()));
         assert!(run.documents.contains(&document));
         if let Offer::WritePlan { slug, .. } = offer {
-            assert!(individual.contains(&format!("{}/", plan_bundle("f", slug).display())));
+            assert!(individual.contains(&format!(
+                "{}/",
+                plan_bundle("f", slug, &DocsRoot::default()).display()
+            )));
         }
     }
 }

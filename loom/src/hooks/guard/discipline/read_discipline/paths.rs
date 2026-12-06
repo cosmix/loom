@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::Context;
+use crate::fs::docs_root::DocsRoot;
 
 pub(in crate::hooks::guard::discipline) fn resolve(ctx: &Context, path: &str) -> Option<PathBuf> {
     if Path::new(path).is_absolute() {
@@ -85,13 +86,37 @@ pub(super) fn is_skill(ctx: &Context, path: &str) -> bool {
     })
 }
 
+/// The part of `path` after the last `<docs root>/loom/knowledge/`, where the
+/// root is any one valid component. Never reads config or the filesystem: this
+/// guard runs on every Bash call.
+fn under_knowledge_dir(path: &str) -> Option<&str> {
+    let starts = std::iter::once(0).chain(path.match_indices('/').map(|(index, _)| index + 1));
+    starts
+        .filter_map(|start| {
+            let (component, tail) = path[start..].split_once('/')?;
+            DocsRoot::parse(component).ok()?;
+            tail.strip_prefix("loom/knowledge/")
+        })
+        .next_back()
+}
+
 pub(super) fn is_index(path: &str) -> bool {
-    path == "doc/loom/knowledge/INDEX.md" || path.ends_with("/doc/loom/knowledge/INDEX.md")
+    under_knowledge_dir(path) == Some("INDEX.md")
 }
 
 pub(super) fn is_tier1(path: &str) -> bool {
-    path.rsplit_once("doc/loom/knowledge/")
-        .is_some_and(|(_, rest)| !rest.contains('/') && rest.ends_with(".md"))
+    under_knowledge_dir(path).is_some_and(|rest| !rest.contains('/') && rest.ends_with(".md"))
+}
+
+/// Whether `path` sits under `<docs root>/plans/`, `ctx`'s `LOOM_DOCS_ROOT`
+/// when it parses, else `doc`.
+fn in_plans_dir(ctx: &Context, path: &str) -> bool {
+    let root = ctx
+        .var("LOOM_DOCS_ROOT")
+        .and_then(|name| DocsRoot::parse(&name).ok())
+        .unwrap_or_default();
+    let plans = format!("{}plans/", root.prefix());
+    path.starts_with(&plans) || path.contains(&format!("/{plans}"))
 }
 
 pub(super) fn gate_exempt(ctx: &Context, path: &str, resolved: &Path) -> bool {
@@ -103,8 +128,7 @@ pub(super) fn gate_exempt(ctx: &Context, path: &str, resolved: &Path) -> bool {
 fn control_input(ctx: &Context, path: &str) -> bool {
     path.starts_with(".loom/")
         || path.contains("/.loom/")
-        || path.starts_with("doc/plans/")
-        || path.contains("/doc/plans/")
+        || in_plans_dir(ctx, path)
         || ctx.var("LOOM_WORK_DIR").is_some_and(|work| {
             let work = work.strip_suffix('/').unwrap_or(&work);
             !work.is_empty()

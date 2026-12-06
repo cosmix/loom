@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 mod source;
 
 use super::{BlockRef, Side, VersionId, VersionKind, Versions};
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::safe_fs::safe_create_dir_all;
 use crate::fs::safe_read::{is_not_found, read_to_string_bounded, OverLimit};
 use crate::fs::safe_replace::restore_no_follow;
@@ -84,7 +85,7 @@ impl Versions {
         validate: impl FnOnce(&str) -> Result<()>,
     ) -> Result<VersionId> {
         let root = docs.disk_root();
-        let rel = restore_path(root, path)?;
+        let rel = restore_path(root, &self.docs_root()?, path)?;
         self.check_restore_ids(path, &from, block.as_ref().map(|(b, _)| b))?;
         let kind = VersionKind::Restore {
             by: by.clone(),
@@ -194,12 +195,12 @@ pub(super) fn check_unlocked(project: &Project, rel: &Path) -> Result<()> {
     Err(RestoreRefusal::Locked(notice).into())
 }
 
-fn restore_path(root: &Path, path: &Path) -> Result<PathBuf> {
+fn restore_path(root: &Path, docs_root: &DocsRoot, path: &Path) -> Result<PathBuf> {
     let raw = path
         .to_str()
         .ok_or_else(|| RestoreRefusal::BadPath("Invalid document path.".into()))?;
-    let rel =
-        check_relpath_syntax(raw).map_err(|error| RestoreRefusal::BadPath(error.to_string()))?;
+    let rel = check_relpath_syntax(raw, docs_root)
+        .map_err(|error| RestoreRefusal::BadPath(error.to_string()))?;
     if symlink_component(root, &rel)?.is_some() {
         return Err(RestoreRefusal::BadPath("A symlink is in the document path.".into()).into());
     }

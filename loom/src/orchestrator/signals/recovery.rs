@@ -37,6 +37,7 @@ fn build_recovery_context(
         handoff_file.as_deref(),
         Some(&content.stage_id),
     );
+    embedded_context.docs_root = Some(crate::fs::work_dir::WorkDir::new(work_dir)?.docs_root()?);
     let changes = super::retrieval::dependency_changes(work_dir, stage);
     embedded_context.sandbox_summary =
         Some(super::generate::build_sandbox_summary(stage, work_dir));

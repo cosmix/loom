@@ -1,12 +1,12 @@
 //! The shared write-path predicate and locked-document set.
 //!
 //! Plan 3's save route and plan 6's planning hook both ask this module whether a path under
-//! `doc/` may be written, so the editor and the sessions agree on what a locked plan is.
+//! the docs root (`doc/` unless the project says otherwise) may be written, so the editor and the sessions agree on what a locked plan is.
 //! The locked set is computed from the current tree on every [`LockedSet::scan`], and the
 //! name rules lock a path whether or not it exists yet.
 //!
 //! Every name comparison is made on the lowercased path: on a case-insensitive file system
-//! (macOS) `doc/plans/in_progress-plan-x.md` opens `IN_PROGRESS-PLAN-x.md`. Folding only
+//! (macOS) `<root>/plans/in_progress-plan-x.md` opens `IN_PROGRESS-PLAN-x.md`. Folding only
 //! ever adds matches, so on a case-sensitive file system it locks a few more names that
 //! differ from a locked one by case alone.
 
@@ -19,8 +19,8 @@ use anyhow::{bail, Context, Result};
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::plan_lifecycle::{DONE_PREFIX, IN_PROGRESS_PREFIX, RETIRED_PREFIX};
-use crate::planning::discover::SUMMARIES;
 use crate::planning::kinds::is_feature_name;
 use crate::planning::slug::{plan_state, PlanState};
 
@@ -28,8 +28,6 @@ mod scan;
 #[cfg(test)]
 mod tests;
 
-const PLANS: &str = "doc/plans";
-const KNOWLEDGE: &str = "doc/loom/knowledge";
 /// Longest request path, in bytes, `check_relpath_syntax` accepts.
 const MAX_RELPATH_BYTES: usize = 1024;
 
@@ -69,13 +67,13 @@ fn serialize_plan_state<S: Serializer>(
 pub enum DocArea {
     /// The locked set: never writable.
     Locked(LockReason),
-    /// `doc/loom/knowledge/`: only through `loom knowledge`.
+    /// `<root>/loom/knowledge/`: only through `loom knowledge`.
     Knowledge,
-    /// `doc/loom/summaries/`: only through `loom plan summary seal`.
+    /// `<root>/loom/summaries/`: only through `loom plan summary seal`.
     Summaries,
-    /// Any other path under `doc/`.
+    /// Any other path under the docs root.
     Doc,
-    /// Anything outside `doc/`, or a path that is not plain and relative.
+    /// Anything outside the docs root, or a path that is not plain and relative.
     OutsideDoc,
 }
 
@@ -88,17 +86,19 @@ pub struct LockedSet {
     bundles: Vec<(PathBuf, String)>,
     /// Existing locked files plus each home's archive directory, sorted.
     existing: Vec<PathBuf>,
+    /// The docs root the scan resolved; every classification below uses it.
+    docs_root: DocsRoot,
 }
 
 impl LockedSet {
-    /// Why `rel` (repo-relative, `doc/...`, syntax-checked) is locked: an input of a locked
+    /// Why `rel` (repo-relative, `<root>/...`, syntax-checked) is locked: an input of a locked
     /// plan first, then the name rules and the bundle prefixes.
     pub fn lock_reason(&self, rel: &Path) -> Option<LockReason> {
         let folded = fold(rel);
         if let Some(reason) = self.briefs.get(&folded) {
             return Some(reason.clone());
         }
-        name_reason(&folded).or_else(|| {
+        name_reason(&folded, &self.docs_root).or_else(|| {
             self.bundles
                 .iter()
                 .find(|(prefix, _)| folded.starts_with(prefix))
@@ -120,47 +120,52 @@ fn fold(path: &Path) -> PathBuf {
 
 /// The name rules on a lowercased path: a locked plan spelling, then the archive, then a
 /// run review directly in a standalone or feature plan home.
-fn name_reason(folded: &Path) -> Option<LockReason> {
-    let state = case_canonical_plan(folded).and_then(|plan| plan_state(&plan));
+fn name_reason(folded: &Path, root: &DocsRoot) -> Option<LockReason> {
+    let state = case_canonical_plan(folded, root).and_then(|plan| plan_state(&plan, root));
     if let Some(state) = state.filter(|state| *state > PlanState::Written) {
         return Some(LockReason::PlanState(state));
     }
-    if archive_root(folded).is_some() {
+    if archive_root(folded, &fold(&root.plans())).is_some() {
         return Some(LockReason::Archive);
     }
     let name = folded.file_name()?.to_str()?;
-    let review = folded.parent().is_some_and(is_plan_home)
+    let review = folded.parent().is_some_and(|home| is_plan_home(home, root))
         && name.starts_with("review-")
         && name.ends_with(".md");
     review.then_some(LockReason::RunReview)
 }
 
 /// Whether a directory is the standalone shelf or a valid feature home.
-fn is_plan_home(path: &Path) -> bool {
-    path == Path::new(PLANS)
-        || (path.parent() == Some(Path::new(PLANS))
+fn is_plan_home(path: &Path, root: &DocsRoot) -> bool {
+    let plans = fold(&root.plans());
+    path == plans
+        || (path.parent() == Some(plans.as_path())
             && path
                 .file_name()
                 .and_then(|name| name.to_str())
                 .is_some_and(is_feature_name))
 }
 
-/// The archive directory enclosing a path, including the directory itself.
-fn archive_root(path: &Path) -> Option<PathBuf> {
-    let mut parts = path.strip_prefix(PLANS).ok()?.components();
+/// The archive directory enclosing a path below the `plans` shelf, including the directory
+/// itself. `plans` is spelled as `path` is: folded for a folded path.
+fn archive_root(path: &Path, plans: &Path) -> Option<PathBuf> {
+    let mut parts = path.strip_prefix(plans).ok()?.components();
     let first = parts.next()?.as_os_str().to_str()?;
     if first == "archive" {
-        return Some(Path::new(PLANS).join("archive"));
+        return Some(plans.join("archive"));
     }
     if is_feature_name(first) && parts.next()?.as_os_str() == "archive" {
-        return Some(Path::new(PLANS).join(first).join("archive"));
+        return Some(plans.join(first).join("archive"));
     }
     None
 }
 
-/// Restore the upper-case lifecycle and `PLAN-` tokens of a lowercased plan file name, so
-/// `plan_state` judges it as the file system would resolve it.
-fn case_canonical_plan(folded: &Path) -> Option<PathBuf> {
+/// Restore the upper-case lifecycle and `PLAN-` tokens of a lowercased plan file name and the
+/// docs root's own spelling (`Docs`), so `plan_state` judges it as the file system would
+/// resolve it. A path outside the root is `None`: it is no plan of this tree.
+fn case_canonical_plan(folded: &Path, root: &DocsRoot) -> Option<PathBuf> {
+    let below = folded.strip_prefix(fold(root.path())).ok()?;
+    let restored = root.path().join(below);
     let name = folded.file_name()?.to_str()?;
     let (prefix, rest) = [IN_PROGRESS_PREFIX, DONE_PREFIX, RETIRED_PREFIX]
         .iter()
@@ -170,19 +175,20 @@ fn case_canonical_plan(folded: &Path) -> Option<PathBuf> {
         })
         .unwrap_or(("", name));
     let slug_and_ext = rest.strip_prefix("plan-")?;
-    Some(folded.with_file_name(format!("{prefix}PLAN-{slug_and_ext}")))
+    Some(restored.with_file_name(format!("{prefix}PLAN-{slug_and_ext}")))
 }
 
 /// Classify a write to `rel` (repo-relative). Pure: the locked set first, then the knowledge
-/// base and the summary store, then the rest of `doc/`. A path with a `..` component, a
-/// root, or nothing below `doc` is `OutsideDoc`.
+/// base and the summary store, then the rest of the docs root the set was scanned under. A
+/// path with a `..` component, a root, or nothing below the docs root is `OutsideDoc`.
 pub fn classify_write(locked: &LockedSet, rel: &Path) -> DocArea {
+    let root = &locked.docs_root;
     let plain = rel
         .components()
         .all(|part| matches!(part, Component::Normal(_)));
     let mut parts = rel.components();
     let under_doc =
-        parts.next() == Some(Component::Normal("doc".as_ref())) && parts.next().is_some();
+        parts.next() == Some(Component::Normal(root.path().as_os_str())) && parts.next().is_some();
     if !plain || !under_doc {
         return DocArea::OutsideDoc;
     }
@@ -190,9 +196,9 @@ pub fn classify_write(locked: &LockedSet, rel: &Path) -> DocArea {
         return DocArea::Locked(reason);
     }
     let folded = fold(rel);
-    if folded.starts_with(KNOWLEDGE) {
+    if folded.starts_with(fold(&root.knowledge())) {
         DocArea::Knowledge
-    } else if folded.starts_with(SUMMARIES) {
+    } else if folded.starts_with(fold(&root.summaries())) {
         DocArea::Summaries
     } else {
         DocArea::Doc
@@ -244,8 +250,8 @@ fn is_control(c: char) -> bool {
     matches!(u32::from(c), 0..=0x1f | 0x7f | 0x80..=0x9f)
 }
 
-/// Check a request path relative to `doc/` and return it repo-relative (`doc/<raw>`).
-pub fn check_relpath_syntax(raw: &str) -> Result<PathBuf, PathSyntaxError> {
+/// Check a request path relative to the docs root and return it repo-relative (`<root>/<raw>`).
+pub fn check_relpath_syntax(raw: &str, root: &DocsRoot) -> Result<PathBuf, PathSyntaxError> {
     if raw.is_empty() {
         return Err(PathSyntaxError::Empty);
     }
@@ -268,7 +274,7 @@ pub fn check_relpath_syntax(raw: &str) -> Result<PathBuf, PathSyntaxError> {
             _ => {}
         }
     }
-    Ok(Path::new("doc").join(raw))
+    Ok(root.path().join(raw))
 }
 
 /// The first prefix of `rel` below `root` that is a symlink (lstat, no follow), repo-relative.

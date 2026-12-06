@@ -1,12 +1,13 @@
 //! Tests for the two levels of a body: self-links and the split.
 
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 
 const ID: &str = "plans/p";
 const SOURCE: &str = "[§](../../../plans/PLAN-p.md#plan-p)";
 
 fn body(text: &str) -> SummaryBody {
-    parse_draft(ID, text).unwrap_or_else(|errors| panic!("{errors:?}"))
+    parse_draft(ID, text, &DocsRoot::default()).unwrap_or_else(|errors| panic!("{errors:?}"))
 }
 
 fn ids(sentences: &[&Sentence]) -> Vec<String> {

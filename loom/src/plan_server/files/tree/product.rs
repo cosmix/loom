@@ -24,7 +24,10 @@ impl Builder<'_> {
             .map(|(path, _)| path.clone())
             .collect();
         for path in misplaced {
-            if let Some(item) = self.document(&path, entry_kind(&classify(&path))) {
+            if let Some(item) = self.document(
+                &path,
+                entry_kind(&classify(&path, &self.project.tree.docs_root)),
+            ) {
                 result.push(item);
             }
         }
@@ -33,7 +36,10 @@ impl Builder<'_> {
 
     fn product_feature(&mut self, feature: &Feature) -> Vec<TreeEntry> {
         let mut result = Vec::new();
-        if let Some(vision) = self.document(&vision_path(&feature.name), EntryKind::Vision) {
+        if let Some(vision) = self.document(
+            &vision_path(&feature.name, &self.project.tree.docs_root),
+            EntryKind::Vision,
+        ) {
             result.push(vision);
         }
         let sections = self.product_sections(&feature.name);
@@ -44,9 +50,9 @@ impl Builder<'_> {
                         result.push(item);
                     }
                 } else {
-                    let mut gap = entry(None, &row.name, EntryKind::Section, false);
+                    let mut gap = bare_entry(&row.name, EntryKind::Section);
                     gap.target = Some(
-                        section_path(&feature.name, row.number)
+                        section_path(&feature.name, row.number, &self.project.tree.docs_root)
                             .to_string_lossy()
                             .into_owned(),
                     );

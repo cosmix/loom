@@ -27,7 +27,11 @@ pub fn check_knowledge_recommendations(
     });
 
     let has_root_stages = stages.iter().any(|stage| stage.dependencies.is_empty());
-    let tree_populated = repo_root.is_some_and(|root| KnowledgeDir::new(root).has_content());
+    // A docs root that cannot be resolved (two trees, a symlinked root) is no
+    // evidence of a missing tree, so it raises no bootstrap warning.
+    let tree_populated = repo_root.is_some_and(|root| {
+        KnowledgeDir::new(root).map_or(true, |knowledge| knowledge.has_content())
+    });
 
     if has_root_stages && !has_knowledge_stage && !tree_populated {
         return vec![

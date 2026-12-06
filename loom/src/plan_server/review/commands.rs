@@ -45,9 +45,10 @@ fn suggest(
     let mut suggestions = lock(&state.suggestions);
     let holder = holder_snapshot(ctx)?;
     let sender = browser_ref(&conn.public_id, ctx.presence().name_of(&conn.browser))?;
+    let docs_root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
     // SuggestedPassage is the wire type's re-export; all passage fields are preserved.
     let delivery = suggestions
-        .submit(&sender, Some(&holder.reference), passage, note)
+        .submit(&sender, Some(&holder.reference), passage, note, &docs_root)
         .map_err(|error| refusal_text(&error))?;
     let message: PlanMessage = serde_json::from_value(delivery.message)
         .map_err(|_| "Could not read the suggestion delivery".to_owned())?;
@@ -75,7 +76,8 @@ fn suggest(
 /// Section 12 "Suggestions and restores": the passage path passes the request-path checks, so
 /// a path discovery does not list is refused like a malformed one.
 fn require_document(ctx: &PlanContext, path: &str) -> Result<(), String> {
-    let rel = validate_path(path).map_err(|error| refusal_text(&error))?;
+    let docs_root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
+    let rel = validate_path(path, &docs_root).map_err(|error| refusal_text(&error))?;
     discovered(ctx, &rel).map_err(|_| {
         let reason = format!("{} is not a discovered document", rel.display());
         refusal_text(&SuggestRefusal::BadPath(reason))

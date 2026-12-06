@@ -34,6 +34,7 @@ pub(super) fn default_sandbox() -> MergedSandboxConfig {
         &Default::default(),
         &Stage::default().sandbox,
         StageType::Standard,
+        &crate::fs::docs_root::DocsRoot::default(),
     )
 }
 

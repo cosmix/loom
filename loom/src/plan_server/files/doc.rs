@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use super::plan_view::{last_change, plan_view, product_sections};
 use super::texts::{PinnedText, TextStore};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::files::{
@@ -37,12 +38,18 @@ pub const SUMMARIES_NOTICE: &str = "The summary store changes through `loom plan
 
 /// The document route.
 pub fn doc_route(req: &ApiRequest<'_>) -> ApiResponse {
-    respond(checked_path(req.query.get("path")).and_then(|rel| doc_view(req.ctx, &rel)))
+    respond(
+        req.ctx
+            .docs_root_or_respond()
+            .and_then(|root| checked_path(req.query.get("path"), &root))
+            .and_then(|rel| doc_view(req.ctx, &rel)),
+    )
 }
 
-/// The view of `rel` (repo-relative, `doc/...`): 404 unless discovery lists it and it has text.
+/// The view of `rel` (repo-relative, `<root>/...`): 404 unless discovery lists it and it has text.
 pub fn doc_view(ctx: &PlanContext, rel: &Path) -> Result<DocView, ApiResponse> {
     let store = text_store(ctx)?;
+    let docs_root = ctx.docs_root_or_respond()?;
     let facts = {
         let project = ctx.project();
         Facts::of(&project, rel)?
@@ -76,7 +83,7 @@ pub fn doc_view(ctx: &PlanContext, rel: &Path) -> Result<DocView, ApiResponse> {
         text: shown_text(&pinned, too_large),
         hash: pinned.hash.clone(),
         kind: entry_kind(&facts.kind),
-        feature: document_feature(rel, &facts.kind),
+        feature: document_feature(rel, &facts.kind, &docs_root),
         misplaced: misplaced(&facts.kind),
         editable: facts.editable && !too_large,
         lock: facts.lock,
@@ -171,12 +178,13 @@ fn cached_validation(ctx: &PlanContext, rel: &Path, text: &str) -> Option<Valida
 }
 
 /// Whether file mode may edit `rel` (repo-relative, discovered) at its current size: Markdown,
-/// in the plain `doc/` area (not locked, not under `doc/loom/`). The 1 MiB limit is the
+/// in the plain docs root area (not locked, not under `<root>/loom/`). The 1 MiB limit is the
 /// caller's, applied to the text it holds.
 pub fn editable(project: &Project, rel: &Path) -> bool {
+    let root = &project.tree.docs_root;
     is_markdown(rel)
-        && !is_under_loom(rel)
-        && !feature_dir_name(rel).is_some_and(|name| !is_feature_name(name))
+        && !is_under_loom(rel, root)
+        && !feature_dir_name(rel, root).is_some_and(|name| !is_feature_name(name))
         && matches!(classify_write(&project.locked, rel), DocArea::Doc)
 }
 
@@ -192,8 +200,8 @@ pub fn lock_view(project: &Project, rel: &Path) -> Option<LockView> {
         DocArea::Locked(reason) => Some(locked_view(project, reason)),
         DocArea::Summaries => Some(view(LockKind::Summaries, SUMMARIES_NOTICE, None)),
         DocArea::Knowledge => Some(view(LockKind::Knowledge, KNOWLEDGE_NOTICE, None)),
-        // Section 06 keeps all of `doc/loom/` read-only, not only the knowledge base.
-        DocArea::Doc if is_under_loom(rel) => {
+        // Section 06 keeps all of `<root>/loom/` read-only, not only the knowledge base.
+        DocArea::Doc if is_under_loom(rel, &project.tree.docs_root) => {
             Some(view(LockKind::Knowledge, KNOWLEDGE_NOTICE, None))
         }
         DocArea::Doc | DocArea::OutsideDoc => None,
@@ -243,9 +251,9 @@ pub fn entry_kind(kind: &DocKind) -> EntryKind {
 }
 
 /// The feature of a document, including briefs and reviews whose kind stores only a slug.
-pub(crate) fn document_feature(rel: &Path, kind: &DocKind) -> Option<String> {
+pub(crate) fn document_feature(rel: &Path, kind: &DocKind, root: &DocsRoot) -> Option<String> {
     kind.feature()
-        .or_else(|| feature_dir_name(rel))
+        .or_else(|| feature_dir_name(rel, root))
         .filter(|name| is_feature_name(name))
         .map(str::to_owned)
 }
@@ -265,18 +273,21 @@ pub(crate) fn is_markdown(rel: &Path) -> bool {
     rel.extension().is_some_and(|ext| ext == "md")
 }
 
-/// Under `doc/loom/`, compared lowercased like `planning::paths` (case-insensitive file systems).
-fn is_under_loom(rel: &Path) -> bool {
+/// Under `<root>/loom/`, compared lowercased like `planning::paths` (case-insensitive file
+/// systems).
+fn is_under_loom(rel: &Path, root: &DocsRoot) -> bool {
     let folded = PathBuf::from(rel.to_string_lossy().to_lowercase());
-    folded.starts_with("doc/loom")
+    folded.starts_with(PathBuf::from(
+        root.path().join("loom").to_string_lossy().to_lowercase(),
+    ))
 }
 
-/// The `path` query parameter (relative to `doc/`) checked and made repo-relative; 400 when it
-/// is missing or fails `check_relpath_syntax`.
-pub(crate) fn checked_path(raw: Option<&str>) -> Result<PathBuf, ApiResponse> {
+/// The `path` query parameter (relative to the docs root) checked and made repo-relative; 400
+/// when it is missing or fails `check_relpath_syntax`.
+pub(crate) fn checked_path(raw: Option<&str>, root: &DocsRoot) -> Result<PathBuf, ApiResponse> {
     let raw =
         raw.ok_or_else(|| ApiResponse::error(400, "bad_request", "the path parameter is missing"))?;
-    check_relpath_syntax(raw)
+    check_relpath_syntax(raw, root)
         .map_err(|error| ApiResponse::error(400, "bad_request", &error.to_string()))
 }
 

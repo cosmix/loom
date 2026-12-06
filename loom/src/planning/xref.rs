@@ -1,11 +1,12 @@
-//! Cross-references between documents of the doc/ tree.
+//! Cross-references between documents of the docs root tree.
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::splice::fence_mask;
 use crate::fs::lexical::normalize_lexically;
 use crate::plan::schema::extract_prefixed_paths;
-use crate::planning::discover::{DocTree, SUMMARIES};
+use crate::planning::discover::DocTree;
 use crate::planning::kinds::DocId;
 use crate::planning::metaplan::{entries, is_metaplan};
 use crate::planning::sections::DocSections;
@@ -16,7 +17,7 @@ use crate::planning::slug::{plan_slug, plan_state};
 pub enum RefForm {
     /// A Markdown link with a relative destination.
     RelativeLink,
-    /// A repository-relative `doc/` path in text.
+    /// A repository-relative docs root path in text.
     PathToken,
     /// A backticked plan filename.
     PlanFile,
@@ -45,12 +46,12 @@ pub fn references(
 ) -> Vec<Reference> {
     let lines: Vec<&str> = text.lines().collect();
     let mask = fence_mask(&lines);
-    let planned = planned_entry_lines(doc_rel, text);
+    let planned = planned_entry_lines(doc_rel, text, &tree.docs_root);
     let mut refs = Vec::new();
     for (line_no, line) in lines.iter().enumerate().filter(|(i, _)| !mask[*i]) {
         let (links, remaining) = links_on_line(line);
         for raw in links {
-            if let Some(path) = link_path(doc_rel, &raw) {
+            if let Some(path) = link_path(doc_rel, &raw, &tree.docs_root) {
                 let anchor = raw.split_once('#').map(|(_, a)| a.to_owned());
                 let target = resolve(&path, anchor, tree, sections);
                 refs.push(Reference {
@@ -61,7 +62,7 @@ pub fn references(
                 });
             }
         }
-        let tokens = path_tokens(&remaining);
+        let tokens = path_tokens(&remaining, &tree.docs_root);
         for raw in tokens
             .into_iter()
             .filter(|raw| !names_no_document(raw, tree))
@@ -99,8 +100,8 @@ fn plan_file_refs(text: &str, line: usize, declared: bool, tree: &DocTree) -> Ve
 /// Zero-based lines of a metaplan's entry headings that name a plan file. Such a heading
 /// declares the plan before it is written, so its filename is no reference until the plan
 /// exists; the metaplan's missing-plan gap covers it meanwhile.
-fn planned_entry_lines(doc_rel: &Path, text: &str) -> Vec<usize> {
-    if !is_metaplan(doc_rel) {
+fn planned_entry_lines(doc_rel: &Path, text: &str, root: &DocsRoot) -> Vec<usize> {
+    if !is_metaplan(doc_rel, root) {
         return Vec::new();
     }
     entries(text)
@@ -123,7 +124,7 @@ fn names_no_document(raw: &str, tree: &DocTree) -> bool {
         Component::Normal(name) => name.to_str().is_some_and(|name| name.starts_with('.')),
         _ => false,
     });
-    path.starts_with(SUMMARIES) || dotted || tree.has_dir(path)
+    path.starts_with(tree.docs_root.summaries()) || dotted || tree.has_dir(path)
 }
 
 fn resolve(
@@ -133,7 +134,7 @@ fn resolve(
     sections: &dyn Fn(&Path) -> Option<DocSections>,
 ) -> Option<(DocId, Option<String>)> {
     let doc = tree.get(path).or_else(|| {
-        plan_state(path)?;
+        plan_state(path, &tree.docs_root)?;
         let slug = plan_slug(path.file_name()?.to_str()?)?;
         tree.get(&tree.plan(&slug)?.path)
     })?;
@@ -150,7 +151,7 @@ fn resolve(
     Some((doc.id.clone(), anchor))
 }
 
-fn link_path(doc_rel: &Path, raw: &str) -> Option<PathBuf> {
+fn link_path(doc_rel: &Path, raw: &str, root: &DocsRoot) -> Option<PathBuf> {
     let path = raw.split('#').next().unwrap_or_default();
     if path.starts_with('/') || path.starts_with("//") || path.contains(':') {
         return None;
@@ -162,7 +163,7 @@ fn link_path(doc_rel: &Path, raw: &str) -> Option<PathBuf> {
     };
     // A link climbing above the repository root names no document.
     let result = normalize_lexically(&joined)?;
-    result.starts_with("doc").then_some(result)
+    result.starts_with(root.path()).then_some(result)
 }
 
 fn links_on_line(line: &str) -> (Vec<String>, String) {
@@ -189,11 +190,11 @@ fn links_on_line(line: &str) -> (Vec<String>, String) {
     (links, remaining)
 }
 
-/// `doc/` paths in `text` that start at a token start (optionally after `./` or
+/// Docs root paths in `text` that start at a token start (optionally after `./` or
 /// `../`), via the shared prefixed-path extractor. Everything from the first `:` on (a line
 /// or range suffix) is cut; directory mentions, globs and `$`/`{}` placeholders are dropped.
-fn path_tokens(text: &str) -> Vec<String> {
-    extract_prefixed_paths(text, "doc/")
+fn path_tokens(text: &str, root: &DocsRoot) -> Vec<String> {
+    extract_prefixed_paths(text, &root.prefix())
         .into_iter()
         .filter(|path| at_token_start(text, path))
         .map(|path| match path.split_once(':') {
@@ -206,7 +207,7 @@ fn path_tokens(text: &str) -> Vec<String> {
 
 /// Whether `path` occurs in `text` right after a token boundary, ignoring any
 /// `./` or `../` segments in front of it. The extractor cuts a token at the
-/// `doc/` match, so `target/doc/x` and `src/doc/x` need this check.
+/// root match, so `target/doc/x` and `src/doc/x` need this check.
 fn at_token_start(text: &str, path: &str) -> bool {
     text.match_indices(path).any(|(idx, _)| {
         let mut before = &text[..idx];

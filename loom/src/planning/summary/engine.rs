@@ -18,6 +18,7 @@ use super::format::{self, Block, LinkTarget, SummaryFile, SummaryKind};
 use super::hashes::SourceHashes;
 use super::store;
 use super::write::{delete_summary, read_summary, write_summary_if, WriteOutcome};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::project::Project;
 use crate::planning::runtime::RuntimePaths;
 use crate::planning::sections::normalized_hash;
@@ -109,6 +110,7 @@ impl SummaryEngine {
 
     /// Rewrite summary `id` when its source moved with unchanged content; true when written.
     fn rewrite_one(&self, hashes: &SourceHashes<'_>, id: &str) -> Result<bool> {
+        let root = &hashes.project().tree.docs_root;
         let Some(source) = store::source_of(hashes.project(), id) else {
             return Ok(false);
         };
@@ -118,18 +120,18 @@ impl SummaryEngine {
         let Some(text) = read_summary(&self.root, id)? else {
             return Ok(false);
         };
-        let Ok(file) = format::parse(&store::summary_path(id), &text) else {
+        let Ok(file) = format::parse(&store::summary_path(id, root), &text) else {
             return Ok(false);
         };
         let front = &file.front;
         let moved = front.kind == SummaryKind::Document
             && Path::new(&front.of) != source
-            && same_source(id, &front.of, &source)
+            && same_source(id, &front.of, &source, root)
             && front.file.as_deref() == Some(hash);
         if !moved {
             return Ok(false);
         }
-        let new_text = format::render(&with_source(file, id, &source));
+        let new_text = format::render(&with_source(file, id, &source, root), root);
         let expected = normalized_hash(&text);
         let own = Some(&self.own);
         let outcome = write_summary_if(
@@ -159,7 +161,7 @@ impl SummaryEngine {
 
 /// `file` with every path naming its old source (`of`) moved to `source`: `of`, the `cites`
 /// keys and the body links, recomputed relative to summary `id`.
-fn with_source(mut file: SummaryFile, id: &str, source: &Path) -> SummaryFile {
+fn with_source(mut file: SummaryFile, id: &str, source: &Path, root: &DocsRoot) -> SummaryFile {
     let old = PathBuf::from(&file.front.of);
     let cites = std::mem::take(&mut file.front.cites);
     file.front.cites = cites
@@ -175,7 +177,7 @@ fn with_source(mut file: SummaryFile, id: &str, source: &Path) -> SummaryFile {
         })
         .collect();
     file.front.of = source.to_string_lossy().into_owned();
-    let base = store::link_from_summary(id, source);
+    let base = store::link_from_summary(id, source, root);
     for block in &mut file.blocks {
         let Block::Paragraph(sentences) = block else {
             continue;

@@ -1,6 +1,7 @@
 //! Feature checklist conversion and snapshot contract tests.
 
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Value};
 use std::fs;
@@ -74,7 +75,10 @@ fn feature_checklist_converts_with_the_core_offer_fields() {
         "# Vision\n\n## Specification sections\n\n| # | Name |\n| --- | --- |\n| 05 | Example |\n",
     );
     let project = Project::load(temp.path()).unwrap();
-    let view = ChecklistView::from(&project.feature("demo").unwrap().checklist);
+    let view = ChecklistView::of(
+        &project.feature("demo").unwrap().checklist,
+        &DocsRoot::default(),
+    );
 
     assert_eq!(view.feature, "demo");
     assert_eq!(view.current, CurrentView::Step { number: 2 });

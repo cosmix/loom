@@ -95,6 +95,7 @@ impl TurnPins for TextPins {
         let changes = self
             .store
             .end_turn(&TurnId(turn.into()), ctx.root(), &project);
+        let docs_root = project.tree.docs_root.clone();
         if let Some(live) = ctx.services().live() {
             let session = turn.split_once('/').map_or(turn, |(session, _)| session);
             let active = lock(&self.sessions)
@@ -103,7 +104,13 @@ impl TurnPins for TextPins {
             let (chat, asker) = active.unwrap_or_else(|| self.turn_context(session));
             let paths = changes
                 .iter()
-                .filter_map(|change| change.path.strip_prefix("doc").ok().map(Path::to_owned))
+                .filter_map(|change| {
+                    change
+                        .path
+                        .strip_prefix(docs_root.path())
+                        .ok()
+                        .map(Path::to_owned)
+                })
                 .collect();
             live.events.emit(LiveEvent::TurnEnded {
                 turn: turn.into(),

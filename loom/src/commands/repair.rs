@@ -254,7 +254,7 @@ fn fix_issue(repo_root: &Path, issue: &DetectedIssue) -> Result<bool> {
         RepairAction::Manual => Ok(false),
         RepairAction::Workspace(fix) => fix.apply(repo_root, true),
         RepairAction::RewriteLocal => settings_checks::fix_hooks_local(repo_root).map(|()| true),
-        RepairAction::CleanSettings => sandbox_settings::fix_sandbox_settings(repo_root)
+        RepairAction::CleanSettings => fix_sandbox_settings(repo_root)
             .and_then(|()| settings_checks::fix_hooks_local(repo_root))
             .map(|()| true),
         RepairAction::ReadDenies => sandbox_settings::fix_read_denies(repo_root).map(|()| true),
@@ -280,6 +280,7 @@ mod hooks;
 mod merge_state;
 mod repair_coherence;
 mod sandbox_settings;
+pub(crate) use sandbox_settings::fix_sandbox_settings;
 mod settings_checks;
 pub mod workspace;
 

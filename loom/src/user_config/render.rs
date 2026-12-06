@@ -24,6 +24,9 @@ impl UserConfig {
         if let Some(resolved) = self.models_value_of(spec) {
             return resolved;
         }
+        if let Some(resolved) = self.docs_value_of(spec) {
+            return resolved;
+        }
         match spec.name {
             "update.check" => (
                 ConfigValue::Bool(self.update_check()),
@@ -50,14 +53,15 @@ impl UserConfig {
     }
 
     /// The fully resolved config (every key, its effective value) as TOML,
-    /// sections in `[context]`, `[models]`, `[plan]`, `[pressure]`,
+    /// sections in `[context]`, `[docs]`, `[models]`, `[plan]`, `[pressure]`,
     /// `[update]` order — the shape `loom config --print` renders. Composed
-    /// from the private `models_toml`, `plan_toml` and `pressure_toml` helpers rather
-    /// than growing this `format!` further.
+    /// from the private `docs_toml`, `models_toml`, `plan_toml` and
+    /// `pressure_toml` helpers rather than growing this `format!` further.
     pub fn to_toml_string(&self) -> String {
         format!(
-            "[context]\nceiling_tokens = {}\n\n{}\n{}\n{}\n[update]\ncheck = {}\ncheck_interval_hours = {}\n",
+            "[context]\nceiling_tokens = {}\n\n{}\n{}\n{}\n{}\n[update]\ncheck = {}\ncheck_interval_hours = {}\n",
             ConfigValue::Number(self.context_ceiling_tokens()).to_toml_literal(),
+            self.docs_toml(),
             self.models_toml(),
             self.plan_toml(),
             self.pressure_toml(),

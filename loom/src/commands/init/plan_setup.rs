@@ -1,5 +1,6 @@
 //! Plan initialization and stage creation for loom init.
 
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::stage_files::stage_file_path;
 use crate::fs::stage_store::serialize_stage_to_markdown;
 use crate::fs::work_dir::{self, WorkDir};
@@ -71,7 +72,12 @@ pub fn preflight_plan(plan_path: &Path) -> Result<PreflightedPlan> {
     // daemon ever tries to spawn a session.
     for stage_def in &parsed_plan.stages {
         let stage_type = detect_stage_type(stage_def);
-        let merged = merge_sandbox_config(plan_sandbox, &stage_def.sandbox, stage_type);
+        let merged = merge_sandbox_config(
+            plan_sandbox,
+            &stage_def.sandbox,
+            stage_type,
+            &DocsRoot::default(),
+        );
         validate_emittable(&merged).with_context(|| {
             format!(
                 "Stage '{}' has a sandbox policy that cannot be enforced",
@@ -172,7 +178,7 @@ fn print_plan_notices(parsed_plan: &ParsedPlan, repo_root: &Path) {
     }
 
     // Check for sandbox-related recommendations (non-fatal warnings)
-    let sandbox_warnings = check_sandbox_recommendations(&parsed_plan.metadata);
+    let sandbox_warnings = check_sandbox_recommendations(&parsed_plan.metadata, Some(repo_root));
     for warning in &sandbox_warnings {
         println!("  {} {}", "⚠".yellow().bold(), warning.yellow());
     }

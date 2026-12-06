@@ -1,5 +1,6 @@
 //! Kickoff starts, holder confirmation and the taking-shape frames.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs::OpenOptions;
 use std::io::Write;
 
@@ -95,7 +96,8 @@ fn both_kickoff_offers_write_an_unarmed_scope_without_team_environment() {
         let tab = f.connect(&browser());
         let s = launch(&f, &tab, id, None);
 
-        let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+        let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap()
+        else {
             panic!("kickoff scope missing");
         };
         assert_eq!(kickoff.size, size, "the offer's size");
@@ -127,7 +129,10 @@ fn an_ordinary_offer_writes_no_scope_and_sets_no_team_environment() {
     let s = launch(&f, &tab, "refine:doc/product/demo/index.md", Some("demo"));
 
     assert!(!s.dir.scope().exists());
-    assert_eq!(scope::load(&s.dir).unwrap(), SessionScope::Open);
+    assert_eq!(
+        scope::load(&s.dir, &DocsRoot::default()).unwrap(),
+        SessionScope::Open
+    );
     assert!(s.extra_env.is_empty());
 }
 
@@ -159,7 +164,7 @@ fn a_non_holder_cannot_confirm_the_kickoff() {
         f.command(&observer, confirm(KickoffSize::Feature, "fresh")),
         refused(error)
     );
-    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
         panic!("kickoff scope missing");
     };
     assert_eq!(kickoff.grant, None);
@@ -192,7 +197,7 @@ fn confirmation_arms_one_target_sends_one_message_and_publishes_the_target() {
         f.host.delivered_to(&s.socket).len() == 2
     });
     assert_eq!(f.host.delivered_to(&s.socket)[1], expected);
-    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
         panic!("kickoff scope missing");
     };
     assert_eq!(
@@ -259,11 +264,12 @@ fn a_standalone_plan_confirmation_names_its_document_and_brief_bundle() {
         f.host.delivered_to(&s.socket)[1],
         "The user confirmed the standalone plan \"fresh\" and asked you to write it now. You may now create doc/plans/PLAN-fresh.md and files inside doc/plans/briefs/fresh/"
     );
-    assert!(scope::load(&s.dir)
+    assert!(scope::load(&s.dir, &DocsRoot::default())
         .unwrap()
-        .allows_write(std::path::Path::new(
-            "doc/plans/briefs/fresh/implementation.md"
-        ))
+        .allows_write(
+            std::path::Path::new("doc/plans/briefs/fresh/implementation.md"),
+            &DocsRoot::default(),
+        )
         .is_ok());
 }
 
@@ -277,7 +283,7 @@ fn an_existing_feature_cannot_be_confirmed() {
         f.command(&tab, confirm(KickoffSize::Feature, "demo")),
         refused("The target already exists at doc/product/demo.")
     );
-    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
         panic!("kickoff scope missing");
     };
     assert_eq!(kickoff.grant, None);

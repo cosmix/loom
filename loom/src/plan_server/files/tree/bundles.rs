@@ -34,7 +34,7 @@ impl Builder<'_> {
         }
         common.extend(root);
         for (name, children) in folders {
-            let mut folder = entry(None, &name, EntryKind::BriefFolder, false);
+            let mut folder = bare_entry(&name, EntryKind::BriefFolder);
             folder.feature = children.first().and_then(|item| item.feature.clone());
             folder.children = children;
             common.push(folder);

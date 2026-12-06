@@ -1,5 +1,6 @@
 //! Tests for `crate::planning::xref`.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::{Path, PathBuf};
 
 use crate::planning::discover::{DocDirState, DocTree, Document};
@@ -22,9 +23,9 @@ fn tree_at(plan_path: &str) -> DocTree {
         .iter()
         .map(|path| {
             let path = PathBuf::from(path);
-            let kind = classify(&path);
+            let kind = classify(&path, &DocsRoot::default());
             Document {
-                id: doc_id(&path, &kind),
+                id: doc_id(&path, &kind, &DocsRoot::default()),
                 path,
                 kind,
                 size: 0,
@@ -34,8 +35,9 @@ fn tree_at(plan_path: &str) -> DocTree {
         .collect();
     DocTree {
         docs,
-        plans: resolve_plans([PathBuf::from(plan_path)].into_iter()),
+        plans: resolve_plans([PathBuf::from(plan_path)].into_iter(), &DocsRoot::default()),
         doc_dir: DocDirState::Present,
+        docs_root: DocsRoot::default(),
     }
 }
 
@@ -154,9 +156,9 @@ fn tree_with(extra: &[&str]) -> DocTree {
     let mut tree = tree();
     for path in extra {
         let path = PathBuf::from(path);
-        let kind = classify(&path);
+        let kind = classify(&path, &DocsRoot::default());
         tree.docs.push(Document {
-            id: doc_id(&path, &kind),
+            id: doc_id(&path, &kind, &DocsRoot::default()),
             path,
             kind,
             size: 0,

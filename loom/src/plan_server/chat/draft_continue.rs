@@ -12,6 +12,7 @@ use super::lock;
 use super::message::checked;
 use super::release::give_back;
 use super::ChatState;
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::membership::creation::CANNOT_CREATE;
 use crate::plan_server::ids::ConnCtx;
@@ -55,10 +56,11 @@ fn continue_draft(
     let (resumed, needs_creation) = check_resume(ctx, conn, draft)?;
     let grant = resumed.as_ref().map(|r| &r.grant);
     let target = grant.and(draft.target.as_deref());
+    let docs_root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
     let text = opening(
         draft,
         resumed.as_ref(),
-        needs_creation,
+        (needs_creation, &docs_root),
         &unavailable,
         attachment_bytes,
     );
@@ -172,7 +174,7 @@ fn resumed(root: &Path, draft: &Draft, hosted_feature: bool) -> Result<Option<Re
 fn opening(
     draft: &Draft,
     resumed: Option<&Resumed>,
-    needs_creation: bool,
+    (needs_creation, docs_root): (bool, &DocsRoot),
     unavailable: &[String],
     reserved: usize,
 ) -> String {
@@ -181,7 +183,7 @@ fn opening(
         .as_deref()
         .filter(|_| resumed.is_some_and(|r| r.document));
     if let Some(resumed) = resumed.filter(|_| needs_creation) {
-        let confirm = confirmation(resumed.grant.size, &resumed.grant.name);
+        let confirm = confirmation(resumed.grant.size, &resumed.grant.name, docs_root);
         let context = continuation(draft, None, unavailable, reserved + confirm.len() + 2);
         return format!("{confirm}\n\n{context}");
     }

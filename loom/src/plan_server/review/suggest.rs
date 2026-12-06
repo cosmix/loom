@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::wire::paths::to_doc_rel;
 use crate::plan_server::wire::review::{ReviewMessage, SuggestionStatus};
 use crate::planning::paths::check_relpath_syntax;
@@ -63,6 +64,7 @@ impl SuggestionBox {
         holder: Option<&BrowserRef>,
         passage: SuggestedPassage,
         note: &str,
+        docs_root: &DocsRoot,
     ) -> Result<Delivery, SuggestRefusal> {
         let holder = holder.ok_or(SuggestRefusal::NoHolder)?;
         if sender.id == holder.id {
@@ -74,7 +76,7 @@ impl SuggestionBox {
         if self.entries.len() >= 20 {
             return Err(SuggestRefusal::TooMany);
         }
-        validate_path(&passage.path)?;
+        validate_path(&passage.path, docs_root)?;
         self.counter = self.counter.checked_add(1).ok_or(SuggestRefusal::TooMany)?;
         let id = format!("sg-{}", self.counter);
         let message = review_message(ReviewMessage::Suggestion {
@@ -146,12 +148,13 @@ impl SuggestionBox {
     }
 }
 
-/// The repository-relative path of a passage path (`doc/...`) whose syntax is valid. Whether
+/// The repository-relative path of a passage path (`<root>/...`) whose syntax is valid. Whether
 /// discovery lists it is the caller's check: the box has no project tree.
-pub(crate) fn validate_path(path: &str) -> Result<PathBuf, SuggestRefusal> {
-    let relative = to_doc_rel(path)
-        .ok_or_else(|| SuggestRefusal::BadPath("path must start with doc/".to_owned()))?;
-    check_relpath_syntax(relative).map_err(|error| SuggestRefusal::BadPath(error.to_string()))
+pub(crate) fn validate_path(path: &str, root: &DocsRoot) -> Result<PathBuf, SuggestRefusal> {
+    let relative = to_doc_rel(path, root).ok_or_else(|| {
+        SuggestRefusal::BadPath(format!("path must start with {}", root.prefix()))
+    })?;
+    check_relpath_syntax(relative, root).map_err(|error| SuggestRefusal::BadPath(error.to_string()))
 }
 
 fn review_message(message: ReviewMessage) -> Value {

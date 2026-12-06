@@ -1,5 +1,6 @@
 //! A feature's vision summary: judged from its own cited spans and sealed under an eight-sentence cap.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::Path;
 
@@ -34,7 +35,7 @@ fn a_vision_summary_is_judged_from_its_own_cited_spans() {
 
 /// A draft of `count` distinct sentences, each citing the vision's section table.
 fn draft(count: usize) -> String {
-    let link = store::link_from_summary(VISION_ID, Path::new(VISION));
+    let link = store::link_from_summary(VISION_ID, Path::new(VISION), &DocsRoot::default());
     let lines: Vec<_> = (0..count)
         .map(|i| {
             format!("Sentence number {i} says something new. [§]({link}#specification-sections)")
@@ -60,7 +61,10 @@ fn a_vision_draft_of_nine_sentences_is_refused_and_one_of_eight_seals() {
         }
         other => panic!("expected a rejected seal, got {other:?}"),
     }
-    assert!(!fx.root.join(store::summary_path(VISION_ID)).exists());
+    assert!(!fx
+        .root
+        .join(store::summary_path(VISION_ID, &DocsRoot::default()))
+        .exists());
 
     seal_draft(&fx, 8).expect("eight sentences seal");
     assert_eq!(state(&fx.root), SummaryState::Current);

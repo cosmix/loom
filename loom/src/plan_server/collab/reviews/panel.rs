@@ -10,7 +10,7 @@ use super::settle::{self, SnapshotInputs};
 use super::state::{ReviewState, ReviewerState};
 use super::{requests, require};
 use crate::plan_server::collab::comments::views::counts;
-use crate::plan_server::collab::doc_key::{doc_key, live_path};
+use crate::plan_server::collab::doc_key::{doc_key, live_path, live_path_stored};
 use crate::plan_server::collab::events::{CollabEvent, CollabEvents, CollabKind};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::doc::MAX_EDIT_BYTES;
@@ -49,11 +49,13 @@ impl ReviewDocument {
 
     pub(super) fn load_settle(ctx: &PlanContext, doc_path: &str) -> Result<(Self, DocRole)> {
         ensure!(ctx.is_hosted(), "Reviews require hosted mode.");
+        let root = ctx.docs_root()?;
         let relative = doc_path
-            .strip_prefix("doc/")
+            .strip_prefix(&root.prefix())
             .context("Expected a document path.")?;
-        let path = check_relpath_syntax(relative).context("Invalid review document path.")?;
-        let Target::Feature(feature) = Target::of_doc(&path) else {
+        let path =
+            check_relpath_syntax(relative, &root).context("Invalid review document path.")?;
+        let Target::Feature(feature) = Target::of_doc(&path, &root) else {
             anyhow::bail!("Reviews require a feature document.");
         };
         let project = ctx.project();
@@ -118,7 +120,8 @@ pub(super) fn build(ctx: &PlanContext, doc: &ReviewDocument) -> Result<ReviewPan
     let store = Records::of(ctx).context("Reviews require hosted mode.")?;
     let (inputs, settled) = store.read(|conn| panel_inputs(conn, doc))?;
     let versions = versions(ctx)?;
-    let path = live_path(Path::new(&doc.doc_path)).context("Invalid review document path.")?;
+    let path = live_path(Path::new(&doc.doc_path), &ctx.docs_root()?)
+        .context("Invalid review document path.")?;
     let current_version = versions.latest(path)?.map(|version| version.0);
     let people = load_people(&store, &inputs, settled.as_ref())?;
     Ok(ReviewPanelView {
@@ -144,7 +147,7 @@ pub(super) fn reviewer_views(
     let snapshot = settle::snapshot(
         inputs,
         &|path, version| {
-            let path = live_path(path).context("Invalid review version path.")?;
+            let path = live_path_stored(path).context("Invalid review version path.")?;
             versions.changed_since(path, version)
         },
         paths,

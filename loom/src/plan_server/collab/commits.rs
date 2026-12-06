@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
 
+use crate::fs::docs_root::docs_root_for;
 use crate::models::dispute::truncate_to_byte_limit;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{Action, RouteAccess, TargetFrom};
@@ -100,6 +101,7 @@ pub fn commit_as(
     author: &CommitAuthor,
     message: &str,
 ) -> Result<String> {
+    let docs_root = docs_root_for(root)?;
     let paths = paths
         .iter()
         .map(|path| {
@@ -109,7 +111,7 @@ pub fn commit_as(
         })
         .collect::<Result<Vec<_>>>()?;
     ensure!(
-        !paths.is_empty() && paths.iter().all(|path| valid_path(path)),
+        !paths.is_empty() && paths.iter().all(|path| valid_path(path, &docs_root)),
         "invalid documentation paths"
     );
     ensure!(valid_message(message), "invalid commit message");

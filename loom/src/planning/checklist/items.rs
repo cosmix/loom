@@ -65,7 +65,7 @@ impl Facts<'_> {
         let offer = (!self.vision).then(|| Offer::StartVision {
             feature: self.feature.to_string(),
         });
-        let path = Some(vision_path(self.feature));
+        let path = Some(vision_path(self.feature, &self.tree.docs_root));
         item(
             Step::Vision,
             status,
@@ -89,7 +89,7 @@ impl Facts<'_> {
                 });
                 items.push(section(
                     ItemStatus::Gap,
-                    vision_path(self.feature),
+                    vision_path(self.feature, &self.tree.docs_root),
                     label,
                     offer,
                 ));
@@ -124,7 +124,7 @@ impl Facts<'_> {
             feature: self.feature.to_string(),
             number,
         });
-        let path = section_path(self.feature, number);
+        let path = section_path(self.feature, number, &self.tree.docs_root);
         item(
             Step::ProductSpec,
             status,
@@ -187,7 +187,7 @@ impl Facts<'_> {
                     metaplan: metaplan.to_path_buf(),
                     slug: slug.to_string(),
                 };
-                let path = Some(plan_path(Some(self.feature), slug));
+                let path = Some(plan_path(Some(self.feature), slug, &self.tree.docs_root));
                 item(Step::Plans, ItemStatus::Gap, path, label, Some(offer))
             }
         }

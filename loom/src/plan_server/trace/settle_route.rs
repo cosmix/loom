@@ -80,7 +80,8 @@ pub(super) fn opened(
     path: &str,
     hash: &str,
 ) -> Result<(PathBuf, Target, String), ApiResponse> {
-    let rel = check_relpath_syntax(path)
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    let rel = check_relpath_syntax(path, &docs_root)
         .map_err(|error| ApiResponse::error(400, "bad_request", &error.to_string()))?;
     let Some(target) = target(&req.ctx.project(), &rel) else {
         return Err(ApiResponse::error(
@@ -212,14 +213,15 @@ fn save_one(
     if req.ctx.is_hosted() {
         return super::settle_hosted::save(req, rel, target, text, clear);
     }
+    let docs_root = req.ctx.docs_root_or_respond().map_err(Refusal::stale)?;
     let path = rel.to_string_lossy();
     let new_text = target.marked(text, clear);
     let save = SaveRequest {
-        path: to_doc_rel(&path).ok_or_else(|| {
+        path: to_doc_rel(&path, &docs_root).ok_or_else(|| {
             Refusal::stale(ApiResponse::error(
                 400,
                 "bad_request",
-                "expected a path under doc/",
+                &format!("expected a path under {}", docs_root.prefix()),
             ))
         })?,
         text: &new_text,

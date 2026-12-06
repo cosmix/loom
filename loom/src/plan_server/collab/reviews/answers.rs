@@ -97,7 +97,8 @@ fn baselines(
 ) -> Result<(String, String)> {
     let versions = panel::versions(ctx)?;
     let path = Path::new(&doc.doc_path);
-    let live = live_path(path).context("Invalid review document path.")?;
+    let docs_root = ctx.docs_root()?;
+    let live = live_path(path, &docs_root).context("Invalid review document path.")?;
     let author = Author::Person(person.clone());
     let version = versions
         .pin_current(live, author.clone())
@@ -108,7 +109,7 @@ fn baselines(
     }
     let mut baselines = vec![(path.to_path_buf(), version.clone())];
     for path in doc.paths.iter().skip(1) {
-        let live = live_path(path).context("Invalid review brief path.")?;
+        let live = live_path(path, &docs_root).context("Invalid review brief path.")?;
         let brief = versions
             .pin_current(live, author.clone())
             .context("Pin review brief version.")?;

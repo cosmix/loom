@@ -1,5 +1,6 @@
 //! Format stage-specific brief, knowledge and implementation guidance.
 
+use crate::fs::docs_root::DocsRoot;
 use crate::models::stage::StageType;
 use crate::orchestrator::signals::format::{
     brief::format_stage_brief, codex::format_codex_implementers_section,
@@ -125,7 +126,9 @@ pub(in crate::orchestrator::signals) fn format_semi_stable_section(
 
     match stage_type {
         StageType::Knowledge | StageType::KnowledgeDistill => {
-            append_knowledge_updates_required_box(&mut content);
+            let default_root = DocsRoot::default();
+            let docs_root = embedded_context.docs_root.as_ref().unwrap_or(&default_root);
+            append_knowledge_updates_required_box(&mut content, docs_root);
             push_knowledge_management(&mut content, embedded_context, stage_type);
         }
         StageType::Standard | StageType::IntegrationVerify => content.push_str(STAGE_MEMORY_TABLE),

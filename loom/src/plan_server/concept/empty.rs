@@ -10,7 +10,10 @@ use crate::planning::summary::store::summary_id_for;
 
 /// Why an overview without a file cannot render.
 pub(super) fn empty_state(project: &Project, eval: &Evaluation, feature: &str) -> EmptyState {
-    let exists = project.tree.get(&vision_path(feature)).is_some();
+    let exists = project
+        .tree
+        .get(&vision_path(feature, &project.tree.docs_root))
+        .is_some();
     let documents: Vec<_> = project
         .docs
         .iter()

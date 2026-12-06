@@ -8,13 +8,17 @@ use tempfile::TempDir;
 
 use super::tests::{self, load, metaplan, owned, plan, vision};
 use super::{offers::move_offers, Checklist, Offer};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::discover::discover;
 
 fn assert_offer(offer: Offer, id: &str, label: &str, target: Option<&str>, expected: Value) {
     assert_eq!(offer.id(), id);
     assert_eq!(offer.label(), label);
     assert_eq!(offer.feature(), expected["feature"].as_str());
-    assert_eq!(offer.target(), target.map(PathBuf::from));
+    assert_eq!(
+        offer.target(&DocsRoot::default()),
+        target.map(PathBuf::from)
+    );
     assert_eq!(serde_json::to_value(offer).unwrap(), expected);
 }
 

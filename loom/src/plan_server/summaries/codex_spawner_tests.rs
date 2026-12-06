@@ -1,3 +1,4 @@
+use crate::fs::docs_root::DocsRoot;
 use std::fs::File;
 use std::os::unix::process::ExitStatusExt;
 use std::time::Duration;
@@ -60,7 +61,11 @@ fn summary_args_add_runtime_directory_after_sandbox_selection() {
 fn render_prompt_replaces_placeholders_and_lists_each_id_once() {
     let ids = ["summary-alpha".to_owned(), "summary-beta".to_owned()];
 
-    let prompt = render_prompt(&ids, Path::new("/runtime directory/summaries"));
+    let prompt = render_prompt(
+        &ids,
+        Path::new("/runtime directory/summaries"),
+        &DocsRoot::default(),
+    );
 
     assert!(!prompt.contains("{{"), "unexpanded placeholder: {prompt}");
     assert!(prompt.contains("/runtime directory/summaries"));
@@ -80,7 +85,7 @@ fn render_prompt_preserves_dollars_quotes_and_braces_in_ids() {
         "braced-{literal}".to_owned(),
     ];
 
-    let prompt = render_prompt(&ids, Path::new("/runtime"));
+    let prompt = render_prompt(&ids, Path::new("/runtime"), &DocsRoot::default());
 
     for id in &ids {
         let bullet = format!("- {id}");

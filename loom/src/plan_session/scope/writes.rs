@@ -10,6 +10,7 @@ use std::path::Path;
 
 use anyhow::{ensure, Context, Result};
 
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::safe_fs::{safe_open_dirfd, safe_replace_outside_workdir};
 use crate::fs::safe_read::{is_not_found, read_to_string_bounded};
 use crate::plan_session::kind::SessionDir;
@@ -24,7 +25,7 @@ pub const ROLE_TOO_LOW: &str = "Your role in this feature does not allow this.";
 /// The refusal for a document outside every feature and standalone plan.
 pub const READ_ONLY_DOCUMENT: &str = "Project-wide documents are read-only in the planner.";
 
-/// Whose role decides a write to a document under `doc/`.
+/// Whose role decides a write to a document under the docs root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DocOwner<'p> {
     Feature(&'p str),
@@ -34,11 +35,11 @@ pub enum DocOwner<'p> {
 }
 
 /// Classify a repository-relative document path.
-pub fn doc_owner(repo_rel: &Path) -> DocOwner<'_> {
-    if let Some(feature) = kinds::feature_dir_name(repo_rel) {
+pub fn doc_owner<'p>(repo_rel: &'p Path, root: &DocsRoot) -> DocOwner<'p> {
+    if let Some(feature) = kinds::feature_dir_name(repo_rel, root) {
         return DocOwner::Feature(feature);
     }
-    match kinds::classify(repo_rel) {
+    match kinds::classify(repo_rel, root) {
         DocKind::Plan { feature: None, .. } | DocKind::Brief { .. } | DocKind::RunReview { .. } => {
             DocOwner::Standalone
         }
@@ -56,8 +57,8 @@ pub struct WriteGrant {
 }
 
 impl WriteGrant {
-    pub fn allows(&self, repo_rel: &Path) -> Result<(), String> {
-        let allowed = match doc_owner(repo_rel) {
+    pub fn allows(&self, repo_rel: &Path, root: &DocsRoot) -> Result<(), String> {
+        let allowed = match doc_owner(repo_rel, root) {
             DocOwner::Feature(name) => self.features.iter().any(|feature| feature == name),
             DocOwner::Standalone => self.standalone,
             DocOwner::ProjectWide => return Err(READ_ONLY_DOCUMENT.into()),

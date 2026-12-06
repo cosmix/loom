@@ -1,4 +1,4 @@
-//! Convention problems found in the doc/ tree, as `loom plan check` reports them (section 09).
+//! Convention problems found in the docs root tree, as `loom plan check` reports them (section 09).
 //!
 //! A locked document (a running, done or retired plan, its briefs, a run review, the archive)
 //! cannot be edited, so it reports no document problem; plan copies and invalid feature
@@ -34,7 +34,7 @@ mod trace;
 pub struct Problem {
     /// The problem code (`implements-missing`, ...).
     pub code: &'static str,
-    /// The repo-relative file it is reported on (`doc` for `doc-missing`).
+    /// The repo-relative file it is reported on (the docs root for `doc-missing`).
     pub path: PathBuf,
     /// The 1-based line, when the problem has one.
     pub line: Option<usize>,
@@ -46,8 +46,9 @@ pub struct Problem {
 pub(crate) fn collect(project: &Project) -> Vec<Problem> {
     let mut found = Vec::new();
     if project.tree.doc_dir != DocDirState::Present {
-        let message = "doc/ is missing or is a symlink".to_string();
-        found.push(problem("doc-missing", Path::new("doc"), None, message));
+        let root = &project.tree.docs_root;
+        let message = format!("{}/ is missing or is a symlink", root.name());
+        found.push(problem("doc-missing", root.path(), None, message));
     }
     features::collect(project, &mut found);
     title_problems(project, &mut found);

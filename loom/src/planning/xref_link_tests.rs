@@ -3,11 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use super::link_path;
+use crate::fs::docs_root::DocsRoot;
 
 const DOC: &str = "doc/product/demo/section_02.md";
 
 fn link(raw: &str) -> Option<PathBuf> {
-    link_path(Path::new(DOC), raw)
+    link_path(Path::new(DOC), raw, &DocsRoot::default())
 }
 
 #[test]

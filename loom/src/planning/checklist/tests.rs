@@ -7,6 +7,7 @@ use serde_json::json;
 
 pub(super) use super::scope_tests::{load, put, tree};
 use super::{Checklist, CurrentStep, ItemStatus, Offer, Step, StepMark};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::project::Project;
 use crate::planning::watch::{OwnWrites, Watcher};
 
@@ -80,7 +81,7 @@ fn offer_ids_targets_and_json() {
     };
     assert_eq!(write.id(), "write-plan:a");
     assert_eq!(
-        write.target(),
+        write.target(&DocsRoot::default()),
         Some(PathBuf::from("doc/plans/demo/PLAN-a.md"))
     );
     let section = Offer::AddSectionToVision {
@@ -89,17 +90,20 @@ fn offer_ids_targets_and_json() {
     };
     assert_eq!(section.id(), "add-section-to-vision:05");
     assert_eq!(
-        section.target(),
+        section.target(&DocsRoot::default()),
         Some(PathBuf::from("doc/product/demo/section_05.md"))
     );
     let fix = Offer::FixVisionTable {
         feature: FEATURE.into(),
     };
-    assert_eq!(fix.target(), Some(PathBuf::from(VISION)));
+    assert_eq!(
+        fix.target(&DocsRoot::default()),
+        Some(PathBuf::from(VISION))
+    );
     let start_vision = Offer::StartVision {
         feature: FEATURE.into(),
     };
-    assert_eq!(start_vision.target(), None);
+    assert_eq!(start_vision.target(&DocsRoot::default()), None);
     assert_eq!(Offer::PlanFollowUps.id(), "plan-follow-ups");
     let value = serde_json::to_value(&write).unwrap();
     let want = json!({

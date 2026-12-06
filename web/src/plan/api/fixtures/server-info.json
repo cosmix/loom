@@ -11,6 +11,7 @@
     }
   ],
   "stopping": false,
+  "docs_root": "doc",
   "you": {
     "public_id": "0123456789abcdef",
     "name": "Alex"

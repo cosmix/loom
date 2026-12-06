@@ -47,16 +47,17 @@ pub fn draft_run(project: &Project, offer_id: &str, feature: &str) -> Result<Dra
         .primary
         .iter()
         .chain(&feature_state.checklist.secondary);
+    let root = &project.tree.docs_root;
     let mut documents = Vec::new();
     let mut bundles = Vec::new();
     for offer in offers {
         match offer {
             Offer::WriteSection { number, .. } if !plans => {
-                documents.push(section_path(feature, *number));
+                documents.push(section_path(feature, *number, root));
             }
             Offer::WritePlan { slug, .. } if plans => {
-                documents.push(plan_path(Some(feature), slug));
-                bundles.push(plan_bundle(feature, slug));
+                documents.push(plan_path(Some(feature), slug, root));
+                bundles.push(plan_bundle(feature, slug, root));
             }
             _ => {}
         }
@@ -80,14 +81,21 @@ pub fn team_scope(
 ) -> anyhow::Result<Option<SessionScope>> {
     if offer_id == Offer::AddressFindings.id() {
         let run = address_run(project, feature)?;
-        let ledger = run.ledger();
-        return Ok(Some(SessionScope::address(run.documents, ledger)?));
+        return Ok(Some(SessionScope::address(
+            run.documents,
+            run.ledger,
+            &project.tree.docs_root,
+        )?));
     }
     if !matches!(offer_id, "draft-all-sections" | "draft-all-plans") {
         return Ok(None);
     }
     let run = draft_run(project, offer_id, feature)?;
-    Ok(Some(SessionScope::team(run.documents, run.bundles)?))
+    Ok(Some(SessionScope::team(
+        run.documents,
+        run.bundles,
+        &project.tree.docs_root,
+    )?))
 }
 
 #[cfg(test)]

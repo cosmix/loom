@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::wire::files::{EntryKind, FileTree, PlanStateView, TreeEntry};
 use crate::planning::kinds::{classify, plans_dir, vision_path, DocKind};
 use crate::planning::project::{Feature, Project};
@@ -42,7 +43,8 @@ pub fn build_tree(
         .filter(|(path, _)| !builder.used.contains(*path) && is_markdown(path))
         .map(|(path, doc)| {
             entry(
-                Some(path),
+                path,
+                &project.tree.docs_root,
                 &doc.title,
                 entry_kind(&doc.doc.kind),
                 doc.lock.is_some(),
@@ -69,7 +71,13 @@ impl Builder<'_> {
     fn document(&mut self, path: &Path, kind: EntryKind) -> Option<TreeEntry> {
         let doc = self.project.docs.get(path)?;
         self.used.insert(path.to_path_buf());
-        Some(entry(Some(path), &doc.title, kind, doc.lock.is_some()))
+        Some(entry(
+            path,
+            &self.project.tree.docs_root,
+            &doc.title,
+            kind,
+            doc.lock.is_some(),
+        ))
     }
 
     /// The stored text of `path` when it is the text the project view parsed.
@@ -81,7 +89,10 @@ impl Builder<'_> {
     fn plan(&mut self, plan: &PlanEntry) -> TreeEntry {
         let mut item = self
             .document(&plan.path, EntryKind::Plan)
-            .unwrap_or_else(|| entry(Some(&plan.path), &plan.slug, EntryKind::Plan, false));
+            .unwrap_or_else(|| {
+                let root = &self.project.tree.docs_root;
+                entry(&plan.path, root, &plan.slug, EntryKind::Plan, false)
+            });
         item.state = Some(match plan.state {
             PlanState::Written => PlanStateView::Written,
             PlanState::Running => PlanStateView::Running,
@@ -92,7 +103,7 @@ impl Builder<'_> {
             .text(&plan.path)
             .and_then(|text| latest_pressure_date(&text));
         item.errors = self.errors.get(&plan.path).copied().unwrap_or(0);
-        if let Some(home) = plan_home(&plan.path) {
+        if let Some(home) = plan_home(&plan.path, &self.project.tree.docs_root) {
             item.children = self.bundle(&home.join("briefs").join(&plan.slug));
         }
         item
@@ -112,7 +123,7 @@ fn group_features(entries: Vec<TreeEntry>) -> Vec<TreeEntry> {
     let mut result: Vec<_> = groups
         .into_iter()
         .map(|(name, children)| {
-            let mut group = entry(None, &name, EntryKind::Feature, false);
+            let mut group = bare_entry(&name, EntryKind::Feature);
             group.feature = Some(name);
             group.children = children;
             group
@@ -122,22 +133,31 @@ fn group_features(entries: Vec<TreeEntry>) -> Vec<TreeEntry> {
     result
 }
 
-fn entry(path: Option<&Path>, title: &str, kind: EntryKind, locked: bool) -> TreeEntry {
-    let doc_kind = path.map(classify);
+/// A row for a document at `path` under the docs root `root`.
+fn entry(path: &Path, root: &DocsRoot, title: &str, kind: EntryKind, locked: bool) -> TreeEntry {
+    let doc_kind = classify(path, root);
     TreeEntry {
-        path: path.map(|p| p.to_string_lossy().into_owned()),
+        path: Some(path.to_string_lossy().into_owned()),
+        file_name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
+        feature: document_feature(path, &doc_kind, root),
+        misplaced: misplaced(&doc_kind),
+        locked,
+        ..bare_entry(title, kind)
+    }
+}
+
+/// A row for a group or a gap: no document behind it.
+fn bare_entry(title: &str, kind: EntryKind) -> TreeEntry {
+    TreeEntry {
+        path: None,
         target: None,
         title: title.to_owned(),
-        file_name: path
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().into_owned()),
+        file_name: None,
         kind,
-        feature: path
-            .zip(doc_kind.as_ref())
-            .and_then(|(path, kind)| document_feature(path, kind)),
-        misplaced: doc_kind.as_ref().is_some_and(misplaced),
+        feature: None,
+        misplaced: false,
         state: None,
-        locked,
+        locked: false,
         gap: false,
         pressure_date: None,
         errors: 0,

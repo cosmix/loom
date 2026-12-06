@@ -45,7 +45,7 @@ impl Seed {
 /// their `Settled:` lines.
 pub(super) fn documents(cx: &Cx, problems: &mut Vec<TraceProblem>) -> Vec<TraceDoc> {
     let mut seeds = Vec::new();
-    let vision = vision_path(cx.name());
+    let vision = vision_path(cx.name(), cx.root());
     if cx.project.docs.contains_key(&vision) {
         seeds.push(Seed::new(vision, DocRole::Vision, Progress::Written));
     }
@@ -77,7 +77,7 @@ fn section_seed(cx: &Cx, slot: &SectionSlot) -> Seed {
         return seed;
     };
     seed.title = Some(row.name.clone());
-    let vision = vision_path(cx.name());
+    let vision = vision_path(cx.name(), cx.root());
     // The heading `vision::parse_sections_table` reads the rows under.
     let table = cx.project.docs.get(&vision).and_then(|doc| {
         let mut headings = doc.sections.headings.iter();
@@ -127,7 +127,10 @@ fn section_progress(cx: &Cx, path: &Path) -> Progress {
 fn plan_seed(cx: &Cx, slot: &PlanSlot) -> Seed {
     let (path, progress) = match slot.plan {
         Some(plan) => (plan.path.clone(), plan_progress(plan.state)),
-        None => (plan_path(Some(cx.name()), slot.slug), Progress::Stub),
+        None => (
+            plan_path(Some(cx.name()), slot.slug, cx.root()),
+            Progress::Stub,
+        ),
     };
     let mut seed = Seed::new(path, DocRole::Plan, progress);
     seed.slug = Some(slot.slug.to_owned());

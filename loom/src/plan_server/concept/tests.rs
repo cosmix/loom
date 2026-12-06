@@ -2,6 +2,7 @@
 
 use super::fixtures::{self as fx, Fixture};
 use super::page::{load_page, PageContext, PageKey, Scope};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::wire::concept::{Block, Citation, ConceptPage, EmptyKind, Sentence};
 use crate::planning::summary::evaluate::evaluate;
 use crate::planning::summary::format::{self, sentence_id};
@@ -228,8 +229,11 @@ fn sealed_overview_renders_whatever_its_state_and_missing_gives_building() {
     let stale = page(&f, &product());
     assert!(stale.empty.is_none() && !stale.blocks.is_empty());
     assert!(stale.file_hash.is_some());
-    std::fs::remove_file(f.root.join(summary_path("overview/demo/product")))
-        .expect("remove overview");
+    std::fs::remove_file(
+        f.root
+            .join(summary_path("overview/demo/product", &DocsRoot::default())),
+    )
+    .expect("remove overview");
     let missing = page(&f, &product());
     assert_eq!(
         missing.empty.expect("empty state").kind,

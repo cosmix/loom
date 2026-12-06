@@ -230,7 +230,7 @@ struct Facts<'a> {
 
 impl<'a> Facts<'a> {
     fn new(tree: &'a DocTree, parsed: &'a ParsedDocs, feature: &'a str) -> Self {
-        let vision = tree.get(&vision_path(feature)).is_some();
+        let vision = tree.get(&vision_path(feature, &tree.docs_root)).is_some();
         let rows = parsed.vision_rows.as_deref().ok().filter(|_| vision);
         let written: BTreeSet<u32> = parsed.sections_written.iter().copied().collect();
         let numbers = rows.unwrap_or_default().iter().map(|row| row.number);

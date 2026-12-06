@@ -64,7 +64,10 @@ impl Versions {
     fn capture_turn(&self, tx: &Sender, path: &Path, kind: VersionKind, mode: Publication) {
         let path = path.to_owned();
         let capture = (|| -> Result<_> {
-            let rel = check_relpath_syntax(path.to_str().context("invalid document path")?)?;
+            let rel = check_relpath_syntax(
+                path.to_str().context("invalid document path")?,
+                &self.docs_root()?,
+            )?;
             let (text, runs) = match self.snapshot(&path, &rel) {
                 Err(e)
                     if matches!(mode, Publication::TurnEnd(_))
@@ -110,7 +113,7 @@ impl Versions {
         };
         let store = self.context.upgrade()?.services().text_store()?;
         let key = TurnId(turn.clone());
-        let rel = Path::new("doc").join(path);
+        let rel = self.docs_root().ok()?.path().join(path);
         store
             .turn_pin(&key, &rel)
             .map(|p| p.text)
@@ -143,7 +146,7 @@ impl Versions {
     }
 
     pub fn running_turn(&self, path: &Path) -> Option<(String, String)> {
-        let rel = check_relpath_syntax(path.to_str()?).ok()?;
+        let rel = check_relpath_syntax(path.to_str()?, &self.docs_root().ok()?).ok()?;
         let Scope::Feature(feature) = self.resolve_scope(path, &rel, true).ok()?? else {
             return None;
         };

@@ -1,6 +1,6 @@
 //! `loom knowledge bootstrap`: build a repository's knowledge base.
 //!
-//! The command scaffolds `doc/loom/knowledge/`, brings the catalog and the
+//! The command scaffolds `<docs root>/loom/knowledge/`, brings the catalog and the
 //! source graph current, partitions the repository into directory
 //! clusters (`clusters::Cluster`), and briefs one interactive Claude session that
 //! writes knowledge through the `loom knowledge` CLI. A session that signals
@@ -11,6 +11,7 @@ mod clusters;
 mod graph;
 mod prompt;
 mod receipt;
+mod repo;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -21,9 +22,7 @@ mod tests_clusters;
 mod tests_receipt;
 
 use std::borrow::Cow;
-use std::fs::{File, OpenOptions};
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitStatus;
 
 use anyhow::{bail, Context, Result};
@@ -33,21 +32,16 @@ use crate::claude::{remove_if_exists, ClaudeOutcome, ExitAction, AGENT_TEAMS_ENV
 use crate::cli::BootstrapArgs;
 use crate::context::graph_store::ResolvedGraph;
 use crate::context::store::ContextStore;
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::{templates, KnowledgeDir, KnowledgeFile};
-use crate::git::revision::{has_commits, toplevel};
-use crate::git::runner::{run_git_bool, run_git_checked};
-use crate::git::worktree::WorktreeGit;
 use crate::models::stage::StageType;
 use crate::user_config::UserConfig;
-use clusters::{Cluster, KNOWLEDGE_PREFIX};
+use clusters::Cluster;
 use prompt::PlanSummary;
 use receipt::{ClusterStatus, Receipt, RefreshPlan, RECEIPT_FILENAME};
-
-/// Bootstrap's scratch directory: the run lock, the brief and the marker.
-const BOOTSTRAP_DIR: &str = ".loom/work/bootstrap";
-
-const STAGE_REFUSAL: &str = "loom knowledge bootstrap is an operator command; inside a stage use \
-     loom knowledge update (unset LOOM_STAGE_ID if this shell is not a stage session)";
+use repo::{
+    acquire_run_lock, ensure_loom_ignored, guard_not_in_stage, resolve_repo_root, BOOTSTRAP_DIR,
+};
 
 /// A cluster the session must explore, with its status against the receipt.
 struct WorkItem<'a> {
@@ -58,6 +52,7 @@ struct WorkItem<'a> {
 /// What the steps after planning share.
 struct Session<'a> {
     repo_root: &'a Path,
+    docs_root: &'a DocsRoot,
     knowledge_root: &'a Path,
     store: &'a ContextStore,
     /// `ResolvedGraph::base_revision` of the graph the clusters came from.
@@ -72,6 +67,7 @@ pub(crate) fn execute(args: BootstrapArgs) -> Result<()> {
     ensure_loom_ignored(&repo_root)?;
     let _run_lock = acquire_run_lock(&repo_root)?;
 
+    let docs_root = crate::fs::docs_root::docs_root_for(&repo_root)?;
     let knowledge = scaffold(&repo_root)?;
     let (knowledge_root, store) = crate::context::retrieve::resolve_roots(&repo_root)?;
     refresh_derived(&store, &knowledge_root)?;
@@ -82,6 +78,7 @@ pub(crate) fn execute(args: BootstrapArgs) -> Result<()> {
 
     let session = Session {
         repo_root: &repo_root,
+        docs_root: &docs_root,
         knowledge_root: &knowledge_root,
         store: &store,
         source_revision: &graph.base_revision,
@@ -98,7 +95,7 @@ fn plan_and_run(
     graph: &ResolvedGraph,
     args: &BootstrapArgs,
 ) -> Result<()> {
-    let facts = clusters::file_facts(graph);
+    let facts = clusters::file_facts(graph, session.docs_root);
     let clusters = clusters::partition(&facts, &clusters::fan_in(graph));
     let gaps = tier1_gaps(knowledge)?;
     let receipt = Receipt::load(session.knowledge_root)?;
@@ -127,96 +124,30 @@ fn plan_and_run(
         println!("{}", current_message(receipt.as_ref()));
         return Ok(());
     }
-    launch(session, &clusters, args, &prompt::render_brief(&summary))
+    launch(
+        session,
+        &clusters,
+        args,
+        &prompt::render_brief(&summary, session.docs_root),
+    )
 }
 
-/// Refuse to run inside a stage session, via the same check
-/// `commands::hook::target::non_empty_env` uses.
-fn guard_not_in_stage() -> Result<()> {
-    if crate::commands::hook::target::non_empty_env("LOOM_STAGE_ID").is_some() {
-        bail!(STAGE_REFUSAL);
-    }
-    Ok(())
-}
-
-/// `git rev-parse --show-toplevel` from the cwd, with no cwd fallback, and a
-/// `HEAD` the source graph can enumerate.
-fn resolve_repo_root() -> Result<PathBuf> {
-    let root = toplevel(Path::new("."))
-        .context("loom knowledge bootstrap must run inside a git repository")?;
-    if !has_commits(&WorktreeGit::discovered(&root))? {
-        bail!("loom knowledge bootstrap needs at least one commit");
-    }
-    Ok(root)
-}
-
-/// Write `.loom/.gitignore` (`*`) when nothing under `.loom/` is tracked, the
-/// file does not exist, and the repository does not already ignore both
-/// `.loom/cache` and `.loom/work`. Never touches the repository's own
-/// `.gitignore`. Refuses outright when `.loom` itself is a symlink, since
-/// every write this command makes under `.loom/` (this file, the run lock,
-/// the brief) would otherwise go through it.
-fn ensure_loom_ignored(repo_root: &Path) -> Result<()> {
-    let loom_dir = repo_root.join(".loom");
-    if std::fs::symlink_metadata(&loom_dir).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        bail!(
-            "refusing to run: {} is a symlink; loom keeps its local state there and will not \
-             write through it",
-            loom_dir.display()
-        );
-    }
-    let ignore_file = loom_dir.join(".gitignore");
-    let tracked = run_git_checked(&["ls-files", "-z", ".loom"], repo_root)?;
-    // symlink_metadata: a dangling symlink counts as present, never written through.
-    if !tracked.is_empty() || std::fs::symlink_metadata(&ignore_file).is_ok() {
-        return Ok(());
-    }
-    let ignored = |path: &str| run_git_bool(&["check-ignore", "-q", path], repo_root);
-    if ignored(".loom/cache") && ignored(".loom/work") {
-        return Ok(());
-    }
-    std::fs::create_dir_all(&loom_dir).context("failed to create .loom/")?;
-    std::fs::write(&ignore_file, "*\n")
-        .with_context(|| format!("failed to write {}", ignore_file.display()))?;
-    println!("wrote .loom/.gitignore so loom's cache and scratch files stay out of git");
-    Ok(())
-}
-
-/// Take the non-blocking run lock `.loom/work/bootstrap/.lock`; the returned
-/// `File` holds it until dropped.
-fn acquire_run_lock(repo_root: &Path) -> Result<File> {
-    let dir = repo_root.join(BOOTSTRAP_DIR);
-    std::fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
-    let path = dir.join(".lock");
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(&path)
-        .with_context(|| format!("failed to open run lock {}", path.display()))?;
-    match fs2::FileExt::try_lock_exclusive(&file) {
-        Ok(()) => Ok(file),
-        Err(error) if error.kind() == ErrorKind::WouldBlock => bail!(
-            "another loom knowledge bootstrap is already running in {}",
-            repo_root.display()
-        ),
-        Err(error) => {
-            Err(error).with_context(|| format!("failed to lock run lock {}", path.display()))
-        }
-    }
-}
-
-/// Create `doc/loom/knowledge/` or fill in its missing tier-1 files. Safe on
-/// an existing directory: `initialize` never overwrites a file.
+/// Create `<docs root>/loom/knowledge/` or fill in its missing tier-1 files.
+/// Safe on an existing directory: `initialize` never overwrites a file.
 fn scaffold(repo_root: &Path) -> Result<KnowledgeDir> {
-    let knowledge = KnowledgeDir::new(repo_root);
+    let knowledge = KnowledgeDir::new(repo_root)?;
+    let shown = knowledge
+        .root()
+        .strip_prefix(repo_root)
+        .unwrap_or(knowledge.root())
+        .display()
+        .to_string();
     let fresh = !knowledge.exists();
     knowledge
         .initialize()
-        .context("failed to scaffold doc/loom/knowledge/")?;
+        .with_context(|| format!("failed to scaffold {shown}/"))?;
     if fresh {
-        println!("scaffolded doc/loom/knowledge/");
+        println!("scaffolded {shown}/");
     }
     Ok(knowledge)
 }
@@ -284,7 +215,7 @@ fn launch(
         .with_context(|| format!("failed to write brief {}", brief.display()))?;
 
     let (model, effort) = resolve_model_effort(args, &UserConfig::load());
-    let argv = prompt::claude_args(&brief, &marker, &model, &effort);
+    let argv = prompt::claude_args(&brief, &marker, &model, &effort, session.docs_root);
     if args.dry_run {
         println!("brief: {}", brief.display());
         println!("{AGENT_TEAMS_ENV}=1 claude {}", shell_quote_argv(&argv));
@@ -364,7 +295,8 @@ fn conclude(
             Receipt::from_clusters(clusters, session.source_revision, model, effort)
                 .save(session.knowledge_root)?;
             println!(
-                "receipt: {KNOWLEDGE_PREFIX}{RECEIPT_FILENAME} (commit it with the knowledge)"
+                "receipt: {}{RECEIPT_FILENAME} (commit it with the knowledge)",
+                session.docs_root.knowledge_prefix()
             );
             return Ok(());
         }

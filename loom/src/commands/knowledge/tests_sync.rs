@@ -30,6 +30,7 @@ fn topic_row(lines: usize) -> String {
 /// already inside `test_dir` as its working directory.
 fn knowledge_dir_with_indexed_topic(test_dir: &std::path::Path) -> (PathBuf, PathBuf) {
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 
@@ -103,6 +104,7 @@ fn sync_does_not_fail_when_the_index_write_fails() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
     let knowledge_root = test_dir.join("doc/loom/knowledge");
@@ -170,6 +172,7 @@ fn sync_reports_the_index_step_completed_when_the_context_catalog_write_fails() 
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 

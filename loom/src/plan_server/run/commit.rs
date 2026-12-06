@@ -8,6 +8,7 @@ use std::thread;
 
 use anyhow::{ensure, Context, Result};
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::git::revision::head_commit;
 use crate::git::user_git::{self, literal, untracked, user_git, IndexBefore};
 use crate::git::worktree::WorktreeGit;
@@ -17,16 +18,16 @@ use crate::plan_server::wire::run::{ChangedPath, CommitRequest, OutputStream, Ru
 
 use super::child;
 
-fn valid_paths(paths: &[String], current: &[ChangedPath]) -> bool {
+fn valid_paths(paths: &[String], current: &[ChangedPath], root: &DocsRoot) -> bool {
     // An empty pathspec would give commit access to unrelated staged changes.
     !paths.is_empty()
-        && paths
-            .iter()
-            .all(|path| valid_path(path) && current.iter().any(|changed| changed.path == *path))
+        && paths.iter().all(|path| {
+            valid_path(path, root) && current.iter().any(|changed| changed.path == *path)
+        })
 }
 
-pub(crate) fn valid_path(path: &str) -> bool {
-    path.starts_with("doc/")
+pub(crate) fn valid_path(path: &str, root: &DocsRoot) -> bool {
+    path.starts_with(&root.prefix())
         && !Path::new(path).is_absolute()
         && !path.contains('\0')
         && !path.contains("..")
@@ -46,7 +47,10 @@ pub fn commit_doc_changes(
     current: &[ChangedPath],
     on_line: &mut dyn FnMut(&str),
 ) -> anyhow::Result<i32> {
-    ensure!(valid_paths(paths, current), "invalid documentation paths");
+    ensure!(
+        valid_paths(paths, current, &docs_root_for(root)?),
+        "invalid documentation paths"
+    );
     ensure!(valid_message(message), "invalid commit message");
     run_sequence(root, paths, message, |_, _, line| on_line(line))
 }
@@ -68,7 +72,10 @@ pub(crate) fn commit_doc_changes_as(
     author: &str,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<CommitRun> {
-    ensure!(valid_paths(paths, current), "invalid documentation paths");
+    ensure!(
+        valid_paths(paths, current, &docs_root_for(root)?),
+        "invalid documentation paths"
+    );
     ensure!(valid_message(message), "invalid commit message");
     run_sequence_as(root, paths, message, Some(author), |_, _, line| {
         on_line(line)
@@ -221,8 +228,13 @@ pub(super) fn post_commit(req: &ApiRequest<'_>) -> ApiResponse {
             return ApiResponse::error(500, "internal", "current changes could not be read");
         }
     };
-    if !valid_paths(&body.paths, &current) {
-        return ApiResponse::error(400, "invalid_paths", "select current changes under doc/");
+    let docs_root = match req.ctx.docs_root_or_respond() {
+        Ok(docs_root) => docs_root,
+        Err(response) => return response,
+    };
+    if !valid_paths(&body.paths, &current, &docs_root) {
+        let message = format!("select current changes under {}", docs_root.prefix());
+        return ApiResponse::error(400, "invalid_paths", &message);
     }
     let Some(guard) = req.ctx.services().run_jobs().begin(RunJob::Commit) else {
         return ApiResponse::error(409, "busy", "another run job is active");

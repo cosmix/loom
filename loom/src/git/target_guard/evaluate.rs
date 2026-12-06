@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::attestation::{ledger_steps, LedgerStep};
-use super::record::knowledge_prefix;
 use super::HoldReason;
+use crate::fs::docs_root::docs_root_for;
 use crate::git::branch::{branch_ref, is_ancestor_of};
 use crate::git::merge::control_paths::{changed_paths, hooks_dir_prefix_checked, is_control_path};
 use crate::git::runner::{run_git, run_git_checked};
@@ -219,10 +219,10 @@ fn gap_end(
 /// The paths `from`..`to` changes outside the knowledge prefix, at most
 /// [`MAX_GAP_PATHS`].
 fn unattested_paths(repo: &Path, from: &str, to: &str) -> Result<Vec<String>> {
-    let prefix = knowledge_prefix();
+    let prefix = docs_root_for(repo)?.knowledge_prefix();
     Ok(changed_paths(repo, from, to)?
         .into_iter()
-        .filter(|path| !path.starts_with(prefix))
+        .filter(|path| !path.starts_with(&prefix))
         .take(MAX_GAP_PATHS)
         .collect())
 }

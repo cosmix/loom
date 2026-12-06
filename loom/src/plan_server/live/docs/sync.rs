@@ -188,7 +188,9 @@ impl LiveDocs {
         if (self.roles)(&peer.person, path).is_none_or(|role| role < FeatureRole::Editor) {
             return Err(Failure::Refuse("role"));
         }
-        let editable = (self.editable)(&Path::new("doc").join(path));
+        let editable = self
+            .repo_path(path)
+            .is_some_and(|repo_path| (self.editable)(&repo_path));
         let mut state = lock(entry);
         subscribed(&state, peer, channel)?;
         if state.removed || !editable {

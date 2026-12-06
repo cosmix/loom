@@ -1,3 +1,4 @@
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 
 use super::{changed_documents, commit_feature_docs, CommitRequest};
@@ -37,17 +38,29 @@ fn test_commit_feature_preserves_other_features_and_staged_files() {
     fs::write(repo.path().join("staged.txt"), "staged change\n").unwrap();
     repo.git(&["add", "--", "staged.txt"]);
 
-    let current = changed_documents(repo.path(), "alpha").unwrap();
+    let current = changed_documents(repo.path(), &DocsRoot::default(), "alpha").unwrap();
     let paths: Vec<_> = current.iter().map(|change| change.path.as_str()).collect();
     assert_eq!(paths.len(), 2);
     assert!(paths.contains(&ALPHA) && paths.contains(&PLAN));
     let head = repo.git(&["rev-parse", "HEAD"]);
-    let refused = commit_feature_docs(repo.path(), "alpha", &request(&[ALPHA, BETA]), AUTHOR);
+    let refused = commit_feature_docs(
+        repo.path(),
+        &DocsRoot::default(),
+        "alpha",
+        &request(&[ALPHA, BETA]),
+        AUTHOR,
+    );
     assert!(matches!(refused, Err(response) if response.status == 400));
     assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
 
-    let reply =
-        commit_feature_docs(repo.path(), "alpha", &request(&[ALPHA, PLAN]), AUTHOR).unwrap();
+    let reply = commit_feature_docs(
+        repo.path(),
+        &DocsRoot::default(),
+        "alpha",
+        &request(&[ALPHA, PLAN]),
+        AUTHOR,
+    )
+    .unwrap();
     assert!(reply.ok, "{}", reply.output);
     assert_eq!(reply.commit, Some(repo.git(&["rev-parse", "HEAD"])));
     assert_eq!(
@@ -56,7 +69,11 @@ fn test_commit_feature_preserves_other_features_and_staged_files() {
     );
     assert_eq!(repo.git(&["diff", "--name-only"]), BETA);
     assert_eq!(repo.git(&["diff", "--cached", "--name-only"]), "staged.txt");
-    assert!(changed_documents(repo.path(), "alpha").unwrap().is_empty());
+    assert!(
+        changed_documents(repo.path(), &DocsRoot::default(), "alpha")
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -67,7 +84,13 @@ fn test_commit_feature_refuses_file_replaced_by_directory() {
     fs::remove_file(&path).unwrap();
     fs::create_dir(&path).unwrap();
     fs::write(path.join("unselected.md"), "# Unselected\n").unwrap();
-    let refused = commit_feature_docs(repo.path(), "alpha", &request(&[ALPHA]), AUTHOR);
+    let refused = commit_feature_docs(
+        repo.path(),
+        &DocsRoot::default(),
+        "alpha",
+        &request(&[ALPHA]),
+        AUTHOR,
+    );
     assert!(matches!(refused, Err(response) if response.status == 400));
     assert!(repo.git(&["diff", "--cached", "--name-only"]).is_empty());
 }

@@ -1,6 +1,7 @@
 //! Contract: an overview sentence that cites member sentences cites at least two of them, so
 //! opening it shows more than one sentence.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 
 use super::{seal, SealError};
@@ -19,7 +20,11 @@ const VISION_LINK: &str = "[v](../../../../product/demo/index.md#specification-s
 fn member(id: &str, text: &str) -> String {
     format!(
         "[m]({}#{})",
-        link_from_summary(PRODUCT, &summary_path(id)),
+        link_from_summary(
+            PRODUCT,
+            &summary_path(id, &DocsRoot::default()),
+            &DocsRoot::default()
+        ),
         sentence_id(text)
     )
 }

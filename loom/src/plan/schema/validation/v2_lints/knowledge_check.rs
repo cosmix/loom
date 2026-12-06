@@ -84,7 +84,9 @@ fn is_strict_check_without_baseline(argv: &[&Word]) -> bool {
 /// because a stage can cure a stale index by running `knowledge sync`. Zero when
 /// there is no tree or it cannot be read: nothing to report then.
 fn structural_issue_count(repo_root: &Path) -> usize {
-    let knowledge = KnowledgeDir::new(repo_root);
+    let Ok(knowledge) = KnowledgeDir::new(repo_root) else {
+        return 0;
+    };
     let root = knowledge.root();
     if !root.exists() {
         return 0;

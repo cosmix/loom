@@ -15,6 +15,7 @@ use super::{
 use crate::context::graph_store::GraphStore;
 use crate::context::schema::Freshness;
 use crate::context::store::ContextStore;
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::work_dir::WorkDir;
 
 /// Prefix for every advisory line about the source graph, on any surface.
@@ -179,7 +180,7 @@ pub(super) fn reconcile_semantic_best_effort_from_knowledge_root(
     reconcile_semantic_best_effort(store, project_root, current)
 }
 
-/// Derive the project root from `knowledge_root` (`<root>/doc/loom/knowledge`),
+/// Derive the project root from `knowledge_root` (`<root>/<docs root>/loom/knowledge`),
 /// refusing to guess when the layout does not match - an unvalidated ancestor
 /// would point `WorkDir`, `GraphStore` and `rev-parse` at the wrong tree.
 ///
@@ -189,7 +190,9 @@ pub(super) fn reconcile_semantic_best_effort_from_knowledge_root(
 /// `semantic_freshness_against_head`).
 pub(crate) fn derive_project_root(knowledge_root: &Path) -> Option<&Path> {
     let candidate = knowledge_root.ancestors().nth(3)?;
-    let derived = candidate.join("doc/loom/knowledge");
+    let docs_root =
+        DocsRoot::parse(knowledge_root.ancestors().nth(2)?.file_name()?.to_str()?).ok()?;
+    let derived = candidate.join(docs_root.knowledge());
     let matches = match (derived.canonicalize(), knowledge_root.canonicalize()) {
         (Ok(derived), Ok(actual)) => derived == actual,
         _ => derived == knowledge_root,

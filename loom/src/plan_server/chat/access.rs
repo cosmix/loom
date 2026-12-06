@@ -118,7 +118,10 @@ impl SessionAccess {
                     .ok_or(AccessDenied::NotFound);
             }
             SessionTarget::Feature(name) => Target::Feature(name),
-            SessionTarget::Plan(path) => Target::of_doc(&path),
+            SessionTarget::Plan(path) => {
+                let root = ctx.docs_root().map_err(|_| AccessDenied::NotFound)?;
+                Target::of_doc(&path, &root)
+            }
         };
         ctx.access().require(person, &target, action, own)
     }
@@ -130,9 +133,13 @@ impl SessionAccess {
                 .clone()
                 .map_or_else(|| FrameScope::Paths(Vec::new()), FrameScope::Person),
             SessionTarget::Feature(name) => FrameScope::Feature(name),
-            SessionTarget::Plan(path) => match Target::of_doc(&path) {
-                Target::Feature(feature) => FrameScope::Feature(feature),
-                _ => FrameScope::Doc(path),
+            SessionTarget::Plan(path) => match ctx.docs_root() {
+                // An unresolvable docs root shows the person nothing.
+                Err(_) => FrameScope::Paths(Vec::new()),
+                Ok(root) => match Target::of_doc(&path, &root) {
+                    Target::Feature(feature) => FrameScope::Feature(feature),
+                    _ => FrameScope::Doc(path),
+                },
             },
         }
     }

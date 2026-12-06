@@ -109,16 +109,22 @@ fn invalid(ctx: &PlanContext, code: &str) -> ApiResponse {
                 &format!("Starts are blocked until it is confirmed: {reason}"),
             )
         }
-        _ => refuse(409, code, PLAN_NOT_WRITTEN),
+        _ => refuse(409, code, &plan_not_written(ctx)),
     }
 }
 
-const PLAN_NOT_WRITTEN: &str =
-    "Only a written plan (doc/plans/PLAN-<slug>.md) can be pressure-tested.";
+/// The refusal for a plan that is not written; names the project's docs root.
+fn plan_not_written(ctx: &PlanContext) -> String {
+    let root = ctx.docs_root().unwrap_or_default();
+    format!(
+        "Only a written plan ({}/PLAN-<slug>.md) can be pressure-tested.",
+        root.plans().display()
+    )
+}
 
 fn start_refused(ctx: &PlanContext, refused: StartRefused) -> ApiResponse {
     match refused {
-        StartRefused::PlanNotWritten => refuse(409, "plan_not_written", PLAN_NOT_WRITTEN),
+        StartRefused::PlanNotWritten => refuse(409, "plan_not_written", &plan_not_written(ctx)),
         StartRefused::Running => refuse(409, "pressure_running", disabled_reason::RUNNING),
         StartRefused::Authoring(refusal) => {
             let code = match refusal {

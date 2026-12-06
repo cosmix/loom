@@ -47,7 +47,10 @@ impl FeaturesView {
             .checklists
             .into_iter()
             .map(|checklist| FeatureView {
-                has_vision: project.tree.get(&vision_path(&checklist.feature)).is_some(),
+                has_vision: project
+                    .tree
+                    .get(&vision_path(&checklist.feature, &project.tree.docs_root))
+                    .is_some(),
                 has_metaplan: project
                     .feature(&checklist.feature)
                     .is_some_and(|feature| !feature.metaplans.is_empty()),

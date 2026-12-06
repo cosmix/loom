@@ -37,7 +37,8 @@ pub(crate) fn implements_view(project: &Project, slug: &str) -> ImplementsView {
 
 fn section_link(project: &Project, feature: Option<&str>, number: u32) -> SectionLink {
     let name = format!("section_{number:02}");
-    let path = feature.map(|feature| product_dir(feature).join(format!("{name}.md")));
+    let path = feature
+        .map(|feature| product_dir(feature, &project.tree.docs_root).join(format!("{name}.md")));
     let doc = path.as_ref().and_then(|path| {
         let document = project.docs.get(path)?;
         let id = summary_id_for(project, path)?;

@@ -8,7 +8,6 @@ mod tests;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, LazyLock, Mutex, PoisonError, Weak};
 use std::time::Duration;
@@ -16,6 +15,7 @@ use std::time::Duration;
 use super::super::events::{CollabEvent, CollabEvents, CollabKind};
 use anyhow::{Context, Result};
 
+use crate::fs::docs_root::docs_root_for;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::Target;
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -55,8 +55,8 @@ enum Work {
     Source(Source),
     Subject(PersonId),
     Route(RouteUpdate),
-    /// A version was published for this path, relative to `<repo>/doc`.
-    Version(PathBuf),
+    /// A version was published for a document of this feature.
+    Version(String),
 }
 
 enum Priority {
@@ -203,10 +203,8 @@ impl Pending {
                 self.sources.insert(source);
             }
             Work::Route(update) => self.routes.push_back(update),
-            Work::Version(path) => {
-                if let Target::Feature(feature) = Target::of_doc(&Path::new("doc").join(path)) {
-                    self.features.insert(feature);
-                }
+            Work::Version(feature) => {
+                self.features.insert(feature);
             }
         }
     }
@@ -267,9 +265,19 @@ fn subscribe_versions(ctx: &PlanContext, versions: &mut Option<mpsc::Sender<Work
         return;
     };
     if let Some(send) = versions.take() {
+        let root = ctx.root().to_path_buf();
         live.events.subscribe(Box::new(move |event| {
-            if let LiveEvent::VersionPublished { path } = event {
-                let _ = send.send(Work::Version(path.clone()));
+            let LiveEvent::VersionPublished { path } = event else {
+                return;
+            };
+            // The path is relative to the docs root, which is resolved when the event arrives.
+            let Ok(docs_root) = docs_root_for(&root) else {
+                return;
+            };
+            if let Target::Feature(feature) =
+                Target::of_doc(&docs_root.path().join(path), &docs_root)
+            {
+                let _ = send.send(Work::Version(feature));
             }
         }));
     }

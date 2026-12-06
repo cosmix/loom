@@ -1,5 +1,6 @@
 //! Team scopes, launch environment and teammate progress through the hub.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -63,7 +64,7 @@ fn draft_all_sections_scopes_only_the_missing_sections_and_enables_teams() {
     let s = launch(&f, &tab, "draft-all-sections", Some("demo"));
 
     assert_eq!(
-        scope::load(&s.dir).unwrap(),
+        scope::load(&s.dir, &DocsRoot::default()).unwrap(),
         SessionScope::Team {
             run: TeamRun::Draft,
             documents: vec![
@@ -86,7 +87,7 @@ fn draft_all_plans_scopes_the_missing_plans_and_their_bundles() {
     let s = launch(&f, &tab, "draft-all-plans", Some("demo"));
 
     assert_eq!(
-        scope::load(&s.dir).unwrap(),
+        scope::load(&s.dir, &DocsRoot::default()).unwrap(),
         SessionScope::Team {
             run: TeamRun::Draft,
             documents: vec![
@@ -127,7 +128,7 @@ fn address_findings_scopes_the_named_documents_and_the_ledger() {
     let s = launch(&f, &tab, "address-findings", Some("demo"));
 
     assert_eq!(
-        scope::load(&s.dir).unwrap(),
+        scope::load(&s.dir, &DocsRoot::default()).unwrap(),
         SessionScope::Team {
             run: TeamRun::Address {
                 ledger: "doc/plans/demo/findings.md".into()
@@ -324,7 +325,9 @@ fn persisted_team_frame(persisted: SessionScope) -> (Fixture, String, Value) {
 #[test]
 fn team_events_load_documents_from_persisted_scope_without_dispatch_start() {
     let documents = vec!["doc/product/demo/section_02.md".into()];
-    let (f, id, view) = persisted_team_frame(SessionScope::team(documents, Vec::new()).unwrap());
+    let (f, id, view) = persisted_team_frame(
+        SessionScope::team(documents, Vec::new(), &DocsRoot::default()).unwrap(),
+    );
     assert_eq!(view["session"], id);
     assert_eq!(view["documents"], json!(["doc/product/demo/section_02.md"]));
     assert_team_replayed_after_chat(&f, &view);
@@ -336,6 +339,8 @@ fn team_events_load_documents_from_persisted_scope_without_dispatch_start() {
 fn an_address_team_frame_leaves_out_the_ledger() {
     let ledger = PathBuf::from("doc/plans/demo/findings.md");
     let documents = vec!["doc/product/demo/section_02.md".into(), ledger.clone()];
-    let (_f, _id, view) = persisted_team_frame(SessionScope::address(documents, ledger).unwrap());
+    let (_f, _id, view) = persisted_team_frame(
+        SessionScope::address(documents, ledger, &DocsRoot::default()).unwrap(),
+    );
     assert_eq!(view["documents"], json!(["doc/product/demo/section_02.md"]));
 }

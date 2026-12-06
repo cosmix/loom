@@ -1,6 +1,7 @@
 //! A hosted authoring session (one with a write grant): Bash cannot write any document, and no
 //! doc-writer command is auto-allowed, so the guard-checked file tools are the only writers.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 
 use anyhow::Result;
@@ -51,7 +52,11 @@ fn assert_doc_denied(f: &Fixture, settings: &Value) {
 fn hosted_authoring_denies_doc_to_bash_in_every_scope() -> Result<()> {
     let f = Fixture::new();
     grant(&f)?;
-    let team = SessionScope::team(vec!["doc/product/alpha/section_1.md".into()], Vec::new())?;
+    let team = SessionScope::team(
+        vec!["doc/product/alpha/section_1.md".into()],
+        Vec::new(),
+        &DocsRoot::default(),
+    )?;
     for scope in [SessionScope::Open, team] {
         scope::write(&f.session, &scope)?;
 
@@ -67,7 +72,11 @@ fn hosted_authoring_denies_doc_to_bash_in_every_scope() -> Result<()> {
 fn hosted_authoring_offers_no_doc_writer_command() -> Result<()> {
     let f = Fixture::new();
     grant(&f)?;
-    let team = SessionScope::team(vec!["doc/product/alpha/section_1.md".into()], Vec::new())?;
+    let team = SessionScope::team(
+        vec!["doc/product/alpha/section_1.md".into()],
+        Vec::new(),
+        &DocsRoot::default(),
+    )?;
     for scope in [SessionScope::Open, team] {
         scope::write(&f.session, &scope)?;
 

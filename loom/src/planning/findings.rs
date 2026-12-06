@@ -1,4 +1,4 @@
-//! The findings ledger of a feature, `doc/plans/<feature>/findings.md`.
+//! The findings ledger of a feature, `<root>/plans/<feature>/findings.md`.
 //!
 //! The ledger is plain Markdown: a `# Findings` title, then one `## F-<n> <title>` entry per
 //! finding with its `About:`, `Evidence:`, `Severity:`, `Source:` and `Status:` lines, a blank
@@ -25,6 +25,7 @@ mod import_tests;
 use anyhow::{bail, Result};
 use std::path::PathBuf;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::kinds;
 use crate::planning::sections::sections_of;
 use crate::utils::text::single_line;
@@ -89,8 +90,8 @@ pub struct Ledger {
 }
 
 /// The ledger's path inside a repository.
-pub fn ledger_path(feature: &str) -> PathBuf {
-    kinds::plans_dir(Some(feature)).join(LEDGER_FILE)
+pub fn ledger_path(feature: &str, root: &DocsRoot) -> PathBuf {
+    kinds::plans_dir(Some(feature), root).join(LEDGER_FILE)
 }
 
 /// Read a ledger. Headings that are not `F-<n> <title>` are skipped and reported; fenced

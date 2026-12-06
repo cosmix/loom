@@ -1,10 +1,9 @@
 //! The metaplan summary id grammar: `<feature>/metaplan/index`, one per feature.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::{Path, PathBuf};
 
-use super::{
-    is_metaplan, is_vision, metaplan_feature, resolve_link, summary_path, validate_id, STORE_DIR,
-};
+use super::{is_metaplan, is_vision, metaplan_feature, resolve_link, summary_path, validate_id};
 
 #[test]
 fn only_the_index_stem_under_a_valid_feature_is_a_metaplan_id() {
@@ -38,15 +37,21 @@ fn only_the_index_stem_under_a_valid_feature_is_a_metaplan_id() {
 #[test]
 fn a_metaplan_summary_lives_beside_the_features_other_summaries() {
     assert_eq!(
-        summary_path("alpha/metaplan/index"),
-        PathBuf::from(STORE_DIR).join("alpha/metaplan/index.md")
+        summary_path("alpha/metaplan/index", &DocsRoot::default()),
+        DocsRoot::default()
+            .summaries()
+            .join("alpha/metaplan/index.md")
     );
     assert_eq!(
         resolve_link(
             "alpha/metaplan/index",
-            "../../../../plans/alpha/index.md#e1"
+            "../../../../plans/alpha/index.md#e1",
+            &DocsRoot::default()
         ),
         Some((PathBuf::from("doc/plans/alpha/index.md"), Some("e1".into())))
     );
-    assert_eq!(summary_path("alpha/metaplan/../x"), Path::new(""));
+    assert_eq!(
+        summary_path("alpha/metaplan/../x", &DocsRoot::default()),
+        Path::new("")
+    );
 }

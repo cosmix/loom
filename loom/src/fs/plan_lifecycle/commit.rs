@@ -200,7 +200,14 @@ fn attest_completion_commit(
         .flatten()
         .and_then(|config| config.plan_id().map(str::to_owned))
         .unwrap_or_else(|| "unknown".to_string());
-    let review = Path::new("doc/plans").join(format!("REVIEW-{plan_id}.md"));
+    let docs = match crate::fs::docs_root::docs_root_for(repo_root) {
+        Ok(docs) => docs,
+        Err(error) => {
+            tracing::warn!("could not attest the post-completion commit: {error:#}");
+            return;
+        }
+    };
+    let review = docs.plans().join(format!("REVIEW-{plan_id}.md"));
     let allowed = [old_plan_path, new_plan_path, review.as_path()];
     if let Err(error) =
         attest_exact_commit(work_dir.root(), repo_root, &allowed, reference, from, after)
@@ -265,7 +272,11 @@ fn attest_exact_commit_with(
         return Ok(());
     }
     let paths = crate::git::merge::control_paths::changed_paths_with(git, from, after)?;
-    if !paths.iter().all(|path| is_own(path, repo_root, allowed)) {
+    let knowledge_prefix = crate::fs::docs_root::docs_root_for(repo_root)?.knowledge_prefix();
+    if !paths
+        .iter()
+        .all(|path| is_own(path, repo_root, &knowledge_prefix, allowed))
+    {
         tracing::info!("not attesting {after}: it changes more than the plan's own files");
         return Ok(());
     }
@@ -274,8 +285,8 @@ fn attest_exact_commit_with(
 
 /// Whether `path` (as git reports it) is one of `allowed` or under the
 /// knowledge prefix.
-fn is_own(path: &str, repo_root: &Path, allowed: &[&Path]) -> bool {
-    path.starts_with(target_guard::knowledge_prefix())
+fn is_own(path: &str, repo_root: &Path, knowledge_prefix: &str, allowed: &[&Path]) -> bool {
+    path.starts_with(knowledge_prefix)
         || allowed
             .iter()
             .copied()

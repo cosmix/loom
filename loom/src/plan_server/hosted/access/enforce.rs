@@ -8,6 +8,7 @@ use std::sync::Arc;
 use anyhow::Context;
 
 use super::{permits, Action, FeatureRole, Target};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::gate::Denied;
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -68,6 +69,8 @@ pub(crate) fn gate_require(
 #[derive(Clone)]
 pub struct Visible {
     features: Option<Arc<BTreeSet<String>>>,
+    /// The docs root of the project snapshot this view was taken from.
+    docs_root: DocsRoot,
 }
 
 impl Visible {
@@ -76,6 +79,7 @@ impl Visible {
         let names = names.iter().map(|name| (*name).to_owned()).collect();
         Self {
             features: Some(Arc::new(names)),
+            docs_root: DocsRoot::default(),
         }
     }
 
@@ -86,7 +90,7 @@ impl Visible {
     }
 
     pub fn doc(&self, path: &Path) -> bool {
-        self.target(&Target::of_doc(path))
+        self.target(&Target::of_doc(path, &self.docs_root))
     }
 
     pub fn target(&self, target: &Target) -> bool {
@@ -114,12 +118,18 @@ pub struct AccessCheck<'a> {
 
 impl PlanContext {
     pub fn access(&self) -> AccessCheck<'_> {
+        let project = self.project();
         let features = self
             .is_hosted()
-            .then(|| Arc::new(self.project().tree.feature_names()));
+            .then(|| Arc::new(project.tree.feature_names()));
+        let docs_root = project.tree.docs_root.clone();
+        drop(project);
         AccessCheck {
             ctx: self,
-            visible: Visible { features },
+            visible: Visible {
+                features,
+                docs_root,
+            },
             cached: RefCell::default(),
         }
     }

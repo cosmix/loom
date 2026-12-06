@@ -14,6 +14,7 @@ use super::hosted::identity::Person;
 use super::ids::BrowserId;
 use super::request::QueryParams;
 use super::routes::{BodyKind, Method, Role, RouteSpec};
+use crate::fs::docs_root::DocsRoot;
 use crate::web_server::access::AccessPolicy;
 use crate::web_server::http::{parse_content_length, RequestHead, MAX_BODY_BYTES};
 use crate::web_server::token;
@@ -159,8 +160,11 @@ fn check_hosted_route(
             check_body(head, spec)?;
             let bad_target = || denied(400, "bad_target", "Invalid request target.");
             let query = QueryParams::parse(head.query.as_deref()).map_err(|_| bad_target())?;
-            let target = resolve(&from, &head.path, &query)
-                .or_else(|| standalone_comments(spec.path, &query))
+            let docs_root = ctx
+                .docs_root()
+                .map_err(|error| denied(500, "docs_root", format!("{error:#}")))?;
+            let target = resolve(&from, &head.path, &query, &docs_root)
+                .or_else(|| standalone_comments(spec.path, &query, &docs_root))
                 .ok_or_else(bad_target)?;
             gate_require(ctx, person, &target, action)
         }
@@ -168,13 +172,17 @@ fn check_hosted_route(
 }
 
 // Standalone comment reads carry an empty feature and a document path or page key.
-fn standalone_comments(path: &str, query: &QueryParams) -> Option<super::hosted::access::Target> {
+fn standalone_comments(
+    path: &str,
+    query: &QueryParams,
+    root: &DocsRoot,
+) -> Option<super::hosted::access::Target> {
     use super::hosted::access::{Target, TargetFrom};
     if query.get("feature") != Some("") {
         return None;
     }
     match path {
-        "/api/comments" => resolve(&TargetFrom::RepoDocQuery("doc"), path, query)
+        "/api/comments" => resolve(&TargetFrom::RepoDocQuery("doc"), path, query, root)
             .filter(|target| *target == Target::Standalone),
         "/api/comments/summary" => super::concept::PageKey::parse(query.get("summary")?)
             .filter(|key| key.feature().is_none())

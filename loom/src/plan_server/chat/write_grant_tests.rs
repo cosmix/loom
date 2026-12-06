@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use super::grant_for;
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::chat::tests::{browser, named_tab, Fixture};
 use crate::plan_server::hosted::access::FeatureRole;
 use crate::plan_server::hosted::identity::PersonId;
@@ -28,13 +29,13 @@ fn test_grant_follows_feature_roles_and_planner_level() {
     let alpha = Path::new("doc/product/alpha/section_01.md");
     let beta = Path::new("doc/product/beta/section_01.md");
     let project_wide = Path::new("doc/architecture.md");
-    assert!(ed.allows(alpha).is_ok());
-    assert!(ed.allows(beta).is_err());
-    assert!(ed.allows(project_wide).is_err());
+    assert!(ed.allows(alpha, &DocsRoot::default()).is_ok());
+    assert!(ed.allows(beta, &DocsRoot::default()).is_err());
+    assert!(ed.allows(project_wide, &DocsRoot::default()).is_err());
     assert!(!ed.standalone);
-    assert!(ada.allows(alpha).is_ok());
-    assert!(ada.allows(beta).is_ok());
-    assert!(ada.allows(project_wide).is_err());
+    assert!(ada.allows(alpha, &DocsRoot::default()).is_ok());
+    assert!(ada.allows(beta, &DocsRoot::default()).is_ok());
+    assert!(ada.allows(project_wide, &DocsRoot::default()).is_err());
     assert!(ada.standalone);
 }
 

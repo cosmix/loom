@@ -15,6 +15,8 @@ pub struct ServerInfo {
     pub remote: bool,
     pub read_only: Vec<MissingPrereq>,
     pub stopping: bool,
+    /// The project's docs root, e.g. `doc`: the directory part of every document path.
+    pub docs_root: String,
     #[serde(default = "summaries_auto_default")]
     pub summaries_auto: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

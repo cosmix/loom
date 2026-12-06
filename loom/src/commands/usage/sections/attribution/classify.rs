@@ -1,6 +1,7 @@
 //! Names the class of a tool result from the tool call that produced it.
 
 use crate::commands::usage::transcript::ToolUse;
+use crate::fs::docs_root::DocsRoot;
 
 use super::super::reads::{is_knowledge_path, read_path};
 use super::super::tools::program_words;
@@ -42,9 +43,24 @@ fn read_class(tool: &ToolUse) -> &'static str {
 }
 
 fn is_plan_or_signal(path: &str) -> bool {
-    ["doc/plans/", ".loom/", "signals/"]
-        .iter()
-        .any(|part| path.starts_with(part) || path.contains(&format!("/{part}")))
+    names_plans_dir(path)
+        || [".loom/", "signals/"]
+            .iter()
+            .any(|part| path.starts_with(part) || path.contains(&format!("/{part}")))
+}
+
+/// Whether `path` has a `<docs root>/plans/` component pair, for any one valid
+/// root name: the transcript being attributed may predate a `loom docs move`.
+fn names_plans_dir(path: &str) -> bool {
+    std::iter::once(0)
+        .chain(path.match_indices('/').map(|(index, _)| index + 1))
+        .any(|start| {
+            path[start..]
+                .split_once('/')
+                .is_some_and(|(component, rest)| {
+                    DocsRoot::parse(component).is_ok() && rest.starts_with("plans/")
+                })
+        })
 }
 
 fn bash_class(tool: &ToolUse) -> &'static str {

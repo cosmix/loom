@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::{target_key, Hold, RECORD_FILE, REFS_FILE};
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::locking::{locked_read, locked_write};
 use crate::git::branch::branch_ref;
-use crate::sandbox::KNOWLEDGE_WRITE_GLOB;
 
 /// The first line of [`REFS_FILE`].
 const REFS_HEADER: &str = "# written by loom; read by .git/hooks/reference-transaction";
@@ -32,13 +32,6 @@ pub(super) struct TargetEntry {
     pub(super) hold: Option<Hold>,
     /// The latch: while set, every evaluation walks the attestation ledger.
     pub(super) attestation: bool,
-}
-
-/// The path prefix knowledge stages write under (`doc/loom/knowledge/`).
-pub(crate) fn knowledge_prefix() -> &'static str {
-    KNOWLEDGE_WRITE_GLOB
-        .strip_suffix("**")
-        .unwrap_or(KNOWLEDGE_WRITE_GLOB)
 }
 
 /// The contents of `path`, read under the state directory's lock; `None`
@@ -84,18 +77,19 @@ fn parse_record(path: &Path) -> Result<serde_json::Result<GuardRecord>> {
 /// Write the refs file, then the record: a crash between the two leaves the
 /// hook guarding a ref the record lacks, never the reverse.
 pub(super) fn write_record(work_dir: &Path, record: &GuardRecord) -> Result<()> {
-    locked_write(&work_dir.join(REFS_FILE), &refs_text(record))?;
+    let root = crate::fs::work_dir::WorkDir::new(work_dir)?.docs_root()?;
+    locked_write(&work_dir.join(REFS_FILE), &refs_text(record, &root))?;
     let json = serde_json::to_string_pretty(record)
         .context("Failed to serialize the target guard record")?;
     locked_write(&work_dir.join(RECORD_FILE), &json)
 }
 
-fn refs_text(record: &GuardRecord) -> String {
+fn refs_text(record: &GuardRecord, root: &DocsRoot) -> String {
     let mut text = format!("{REFS_HEADER}\n");
     for key in record.targets.keys() {
         text.push_str(&format!("ref {}\n", branch_ref(key)));
     }
-    text.push_str(&format!("allow {}\n", knowledge_prefix()));
+    text.push_str(&format!("allow {}\n", root.knowledge_prefix()));
     text
 }
 

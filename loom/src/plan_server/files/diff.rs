@@ -35,7 +35,7 @@ pub fn turn_diff(req: &ApiRequest<'_>) -> ApiResponse {
 /// checks (400) and discovery (404) before git runs. A side over 1 MiB is 413: doc_view cuts
 /// such a document, and a diff of a cut text would show deletions that are not there.
 pub(crate) fn head_texts(ctx: &PlanContext, raw: Option<&str>) -> Result<DiffTexts, ApiResponse> {
-    let rel = checked_path(raw)?;
+    let rel = checked_path(raw, &ctx.docs_root_or_respond()?)?;
     discovered(ctx, &rel)?;
     let store = text_store(ctx)?;
     let before = head_text(ctx.root(), &rel)?;
@@ -174,7 +174,7 @@ pub(crate) fn turn_texts_for(
             ))
         }
     };
-    let rel = checked_path(raw)?;
+    let rel = checked_path(raw, &ctx.docs_root_or_respond()?)?;
     let store = text_store(ctx)?;
     if let Some(person) = person {
         let changed = store.ended_changes(&turn).ok_or_else(unknown_turn)?;

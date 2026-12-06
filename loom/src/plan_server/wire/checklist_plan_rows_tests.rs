@@ -1,6 +1,7 @@
 //! Shared checklist test helpers and the project plan-row ordering regression.
 
 use super::{offer_view, Offer, OfferView, Project, ProjectChecklistView, Value};
+use crate::fs::docs_root::DocsRoot;
 use std::path::Path;
 
 pub(super) fn put(root: &Path, relative: &str, contents: &str) {
@@ -30,7 +31,7 @@ pub(super) fn open_offer(mut expected: Value) -> Value {
 
 pub(super) fn assert_offer(offer: Offer, expected: Value) {
     let expected = open_offer(expected);
-    let view = offer_view(&offer);
+    let view = offer_view(&offer, &DocsRoot::default());
     assert_eq!(serde_json::to_value(&view).unwrap(), expected);
     assert_eq!(serde_json::from_value::<OfferView>(expected).unwrap(), view);
 }

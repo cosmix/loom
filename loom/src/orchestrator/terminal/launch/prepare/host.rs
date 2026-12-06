@@ -20,6 +20,7 @@ use super::super::wrapper::{
     absolute, accepted_loom_bin, operator_executable_dirs, WrapperHostEnv,
 };
 use super::command::CapsuleLaunch;
+use crate::fs::docs_root::DocsRoot;
 use crate::relay::{ensure_dir_0700, session_dir};
 use crate::sandbox::control_surfaces::{
     session_writable_roots, ControlSurfaces, WritableRootInputs,
@@ -141,18 +142,23 @@ impl LaunchHost {
         scratch_dir: PathBuf,
         cache: &StageCache,
         cwd: &Path,
-    ) -> WrapperHostEnv {
+    ) -> Result<WrapperHostEnv> {
         let host_env = crate::stage_cache::host_env_from_process();
         let cache = cache.clone().with_socket_dir(&scratch_dir);
-        WrapperHostEnv {
+        Ok(WrapperHostEnv {
             cache_exports: crate::stage_cache::session::wrapper_exports(&cache, cwd, &host_env),
             scratch_dir: Some(scratch_dir),
+            docs_root: Some(
+                crate::fs::docs_root::docs_root_for(&self.repo_root)?
+                    .name()
+                    .to_owned(),
+            ),
             loom_bin: Some(self.facts.loom_bin.clone()),
             hook_path: self.facts.hook_path.clone(),
             // The daemon reads the boot ID unsandboxed; a session's sandbox can deny it.
             boot_id: crate::process::boot_id::os_boot_id().ok(),
             session_effort: None,
-        }
+        })
     }
 }
 
@@ -209,7 +215,8 @@ fn host_facts(
     #[cfg(not(test))]
     let recorded = DAEMON_BINARY.get().cloned();
     let exe = binary_to_accept(recorded.as_deref())?;
-    let roots = writable_roots(work_dir, repo_root, scratch_root, home);
+    let docs_root = crate::fs::docs_root::docs_root_for(repo_root)?;
+    let roots = writable_roots(work_dir, repo_root, scratch_root, home, &docs_root);
     let path_var = std::env::var_os("PATH").unwrap_or_default();
     let loom_bin = accepted_loom_bin(&exe, uid, &roots)
         .map_err(|error| SandboxPreflightRefusal::new(vec![format!("{error:#}")]))?;
@@ -331,6 +338,7 @@ fn writable_roots(
     repo_root: &Path,
     scratch_root: &Path,
     home: Option<&Path>,
+    docs_root: &DocsRoot,
 ) -> Vec<PathBuf> {
     let plan = crate::fs::work_dir::read_plan_sandbox(work_dir)
         .ok()
@@ -342,7 +350,8 @@ fn writable_roots(
         if let Ok(cache) = resolve_stage_cache(work_dir, repo_root, &stage.id) {
             cache_roots.push(cache.root().to_path_buf());
         }
-        let mut merged = crate::sandbox::merge_config(&plan, &stage.sandbox, stage.stage_type);
+        let mut merged =
+            crate::sandbox::merge_config(&plan, &stage.sandbox, stage.stage_type, docs_root);
         crate::sandbox::expand_paths(&mut merged);
         allow_write.extend(merged.filesystem.allow_write);
     }

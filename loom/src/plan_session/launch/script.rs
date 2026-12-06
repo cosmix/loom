@@ -5,6 +5,7 @@ use std::path::Path;
 
 use shell_escape::escape;
 
+use crate::fs::docs_root::docs_root_for;
 use crate::plan_session::bridge::host::LaunchSpec;
 use crate::plan_session::sandbox::{hook_command, permission_mode};
 use crate::process::agent_session_environment_from;
@@ -71,8 +72,10 @@ pub fn inherited_env(spec: &LaunchSpec) -> Vec<(OsString, OsString)> {
 }
 
 /// The environment `env -i` gives a session: `env` without the stage identity, the parent tmux
-/// variables and any `HOME` or planning identity, then the pinned `HOME`, `LOOM_PLAN_STATE` and
-/// `LOOM_PLAN_SESSION`.
+/// variables and any `HOME`, planning identity or docs root, then the pinned `HOME`,
+/// `LOOM_PLAN_STATE`, `LOOM_PLAN_SESSION` and `LOOM_DOCS_ROOT`. The docs root is resolved from the
+/// project root; when that fails the variable is left unset and the hooks fall back to matching
+/// the root-agnostic knowledge-directory shape.
 pub fn claude_env(spec: &LaunchSpec, env: &[(OsString, OsString)]) -> Vec<(OsString, OsString)> {
     // Pin planning identity here too: callers cannot replace it with a stage's identity, and
     // HOME is `spec.home`, the home the trust entry and the sandbox use, so no inherited or
@@ -80,7 +83,7 @@ pub fn claude_env(spec: &LaunchSpec, env: &[(OsString, OsString)]) -> Vec<(OsStr
     // The server's own TMUX, TMUX_PANE and TMUX_TMPDIR name the user's outer tmux server
     // (when `loom plan` runs inside one); the session reaches no tmux server, so they go too.
     // The private pane's own values never arrive: `env -i` clears them.
-    let planning = [
+    let mut planning = vec![
         (OsString::from("HOME"), spec.home.as_os_str().to_owned()),
         (
             OsString::from("LOOM_PLAN_STATE"),
@@ -91,6 +94,12 @@ pub fn claude_env(spec: &LaunchSpec, env: &[(OsString, OsString)]) -> Vec<(OsStr
             OsString::from(&spec.id),
         ),
     ];
+    match docs_root_for(&spec.project_root) {
+        Ok(docs) => planning.push((OsString::from("LOOM_DOCS_ROOT"), docs.name().into())),
+        Err(error) => {
+            tracing::warn!("LOOM_DOCS_ROOT is not pinned for a planning session: {error:#}")
+        }
+    }
     env.iter()
         .filter(|(name, _)| {
             !matches!(
@@ -102,6 +111,7 @@ pub fn claude_env(spec: &LaunchSpec, env: &[(OsString, OsString)]) -> Vec<(OsStr
                         | "LOOM_WORK_DIR"
                         | "LOOM_PLAN_STATE"
                         | "LOOM_PLAN_SESSION"
+                        | "LOOM_DOCS_ROOT"
                         | "TMUX"
                         | "TMUX_PANE"
                         | "TMUX_TMPDIR"
@@ -271,6 +281,27 @@ mod tests {
         assert_eq!(script.matches("LOOM_PLAN_SESSION=").count(), 1);
         assert_eq!(script.matches("LOOM_PLAN_STATE=").count(), 1);
         assert!(!spec.project_root.join("pwned").exists());
+    }
+
+    #[test]
+    fn docs_root_is_pinned_from_the_project_tree_over_an_inherited_value() {
+        let tmp = tempfile::tempdir().unwrap();
+        let spec = spec(tmp.path());
+        fs::create_dir(spec.project_root.join("docs")).unwrap();
+        let inherited = [(
+            OsString::from("LOOM_DOCS_ROOT"),
+            OsString::from("elsewhere"),
+        )];
+
+        let env = claude_env(&spec, &inherited);
+
+        let pinned: Vec<_> = env
+            .iter()
+            .filter(|(name, _)| name == "LOOM_DOCS_ROOT")
+            .collect();
+        assert_eq!(pinned, [&("LOOM_DOCS_ROOT".into(), "docs".into())]);
+        let script = launch_script(&spec, &spec.dir.settings(), &inherited);
+        assert_eq!(script.matches("LOOM_DOCS_ROOT=").count(), 1, "{script}");
     }
 
     #[test]

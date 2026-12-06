@@ -12,6 +12,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
+use crate::fs::docs_root::DocsRoot;
 use crate::models::stage::Stage;
 use crate::plan::schema::SandboxConfig;
 
@@ -20,8 +21,17 @@ use super::{merge_config, MergedSandboxConfig};
 
 /// `stage`'s own overrides merged over the plan's sandbox config exactly as
 /// every session spawn merges them, not yet path-expanded.
-fn merged(plan_sandbox: &SandboxConfig, stage: &Stage) -> MergedSandboxConfig {
-    merge_config(plan_sandbox, &stage.sandbox, stage.stage_type)
+fn merged(
+    plan_sandbox: &SandboxConfig,
+    stage: &Stage,
+    docs_root: &DocsRoot,
+) -> MergedSandboxConfig {
+    merge_config(plan_sandbox, &stage.sandbox, stage.stage_type, docs_root)
+}
+
+/// The docs root of the project holding `work_dir`.
+fn docs_root_of(work_dir: &Path) -> Result<DocsRoot> {
+    crate::fs::work_dir::WorkDir::new(work_dir)?.docs_root()
 }
 
 /// The stage's sandbox config, merged from the plan snapshot and the stage's
@@ -33,7 +43,11 @@ pub(crate) fn stage_sandbox(work_dir: &Path, stage: &Stage) -> MergedSandboxConf
         .ok()
         .flatten()
         .unwrap_or_default();
-    merged(&plan_sandbox, stage)
+    let docs_root = docs_root_of(work_dir).unwrap_or_else(|error| {
+        tracing::warn!("sandbox: docs root unresolved, using the default: {error:#}");
+        DocsRoot::default()
+    });
+    merged(&plan_sandbox, stage, &docs_root)
 }
 
 /// Whether a `deny_write` entry names a path inside the worktree: not
@@ -64,7 +78,8 @@ pub(crate) fn worktree_write_denies(work_dir: &Path, stage: &Stage) -> Result<Ve
     let plan_sandbox = crate::fs::work_dir::read_plan_sandbox(work_dir)
         .context("the plan's sandbox config could not be read")?
         .unwrap_or_default();
-    Ok(merged(&plan_sandbox, stage)
+    let docs_root = docs_root_of(work_dir).context("the docs root could not be resolved")?;
+    Ok(merged(&plan_sandbox, stage, &docs_root)
         .filesystem
         .deny_write
         .into_iter()

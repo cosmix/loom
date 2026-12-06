@@ -16,6 +16,7 @@ fn test_replace_section_corrects_nested_h3_in_place() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 
@@ -60,6 +61,7 @@ fn test_update_new_topic_with_own_title_shows_real_summary_in_index() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 

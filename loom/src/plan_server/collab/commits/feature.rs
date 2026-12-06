@@ -5,6 +5,7 @@ use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::git::status_entries::{parse_porcelain_v1_z, PORCELAIN_V1_Z};
 use crate::git::user_git::run_literal;
 use crate::plan_server::hosted::access::{denied_response, AccessDenied, Action};
@@ -52,13 +53,13 @@ fn require_owner<'a>(req: &'a ApiRequest<'_>) -> Result<(&'a Person, String), Ap
     Ok((person, feature))
 }
 
-fn is_feature_path(path: &str, feature: &str) -> bool {
-    valid_path(path) && feature_dir_name(Path::new(path)) == Some(feature)
+fn is_feature_path(path: &str, feature: &str, docs_root: &DocsRoot) -> bool {
+    valid_path(path, docs_root) && feature_dir_name(Path::new(path), docs_root) == Some(feature)
 }
 
-fn changed_documents(root: &Path, feature: &str) -> Result<Vec<ChangedPath>> {
-    let product = product_dir(feature);
-    let plans = plans_dir(Some(feature));
+fn changed_documents(root: &Path, docs_root: &DocsRoot, feature: &str) -> Result<Vec<ChangedPath>> {
+    let product = product_dir(feature, docs_root);
+    let plans = plans_dir(Some(feature), docs_root);
     let [product, plans] = [product.as_path(), plans.as_path()]
         .map(|dir| dir.to_str().context("feature directory is not UTF-8"));
     let mut args = vec!["--no-optional-locks"];
@@ -70,7 +71,9 @@ fn changed_documents(root: &Path, feature: &str) -> Result<Vec<ChangedPath>> {
     ensure!(output.status.success(), "git status failed for the feature");
     Ok(parse_porcelain_v1_z(&output.stdout)?
         .into_iter()
-        .filter(|entry| is_feature_path(&entry.path, feature) && !root.join(&entry.path).is_dir())
+        .filter(|entry| {
+            is_feature_path(&entry.path, feature, docs_root) && !root.join(&entry.path).is_dir()
+        })
         .map(|entry| ChangedPath {
             status: entry.code_str().to_owned(),
             path: entry.path,
@@ -83,7 +86,11 @@ pub(super) fn get_changes(req: &ApiRequest<'_>) -> ApiResponse {
         Ok(owner) => owner,
         Err(response) => return response,
     };
-    let current = match changed_documents(req.ctx.root(), &feature) {
+    let docs_root = match req.ctx.docs_root_or_respond() {
+        Ok(docs_root) => docs_root,
+        Err(response) => return response,
+    };
+    let current = match changed_documents(req.ctx.root(), &docs_root, &feature) {
         Ok(current) => current,
         Err(_) => return changes_unavailable(),
     };
@@ -94,13 +101,14 @@ pub(super) fn get_changes(req: &ApiRequest<'_>) -> ApiResponse {
                 .dirty_paths()
                 .into_iter()
                 .filter_map(|path| {
-                    Path::new("doc")
+                    docs_root
+                        .path()
                         .join(path)
                         .into_os_string()
                         .into_string()
                         .ok()
                 })
-                .filter(|path| is_feature_path(path, &feature)),
+                .filter(|path| is_feature_path(path, &feature, &docs_root)),
         );
     }
     ApiResponse::json(200, &json!({ "paths": paths }))
@@ -129,11 +137,15 @@ pub(super) fn post_commit(req: &ApiRequest<'_>) -> ApiResponse {
             "Use a message of 1 to 2,000 bytes with no NUL byte.",
         );
     }
+    let docs_root = match req.ctx.docs_root_or_respond() {
+        Ok(docs_root) => docs_root,
+        Err(response) => return response,
+    };
     if body.paths.is_empty()
         || body
             .paths
             .iter()
-            .any(|path| !is_feature_path(path, &feature))
+            .any(|path| !is_feature_path(path, &feature, &docs_root))
     {
         return invalid_paths();
     }
@@ -151,7 +163,7 @@ pub(super) fn post_commit(req: &ApiRequest<'_>) -> ApiResponse {
     if let Err(response) = flush_feature(req, &feature) {
         return response;
     }
-    match commit_feature_docs(req.ctx.root(), &feature, &body, &author) {
+    match commit_feature_docs(req.ctx.root(), &docs_root, &feature, &body, &author) {
         Ok(reply) => ApiResponse::json(200, &reply),
         Err(response) => response,
     }
@@ -182,11 +194,12 @@ fn flush_feature(req: &ApiRequest<'_>, feature: &str) -> Result<(), ApiResponse>
 
 fn commit_feature_docs(
     root: &Path,
+    docs_root: &DocsRoot,
     feature: &str,
     body: &CommitRequest,
     author: &str,
 ) -> Result<CommitReply, ApiResponse> {
-    let current = changed_documents(root, feature).map_err(|_| changes_unavailable())?;
+    let current = changed_documents(root, docs_root, feature).map_err(|_| changes_unavailable())?;
     let paths: BTreeSet<_> = current.iter().map(|change| change.path.as_str()).collect();
     if body.paths.iter().any(|path| !paths.contains(path.as_str())) {
         return Err(invalid_paths());

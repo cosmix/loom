@@ -17,7 +17,8 @@ mod tests_plan;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use super::store::{self, STORE_DIR};
+use super::store;
+use crate::fs::docs_root::DocsRoot;
 use crate::parser::frontmatter::{split_frontmatter_raw, FrontmatterError};
 pub use body::{render_body, sentence_id};
 pub use front::{FrontMatter, SummaryKind};
@@ -177,7 +178,7 @@ pub struct SummaryFile {
     pub blocks: Vec<Block>,
 }
 
-fn classify_href(summary_id: &str, href: &str) -> LinkTarget {
+fn classify_href(summary_id: &str, href: &str, root: &DocsRoot) -> LinkTarget {
     let scheme = href
         .split('/')
         .next()
@@ -186,10 +187,10 @@ fn classify_href(summary_id: &str, href: &str) -> LinkTarget {
     if scheme {
         return unresolved();
     }
-    let Some((path, fragment)) = store::resolve_link(summary_id, href) else {
+    let Some((path, fragment)) = store::resolve_link(summary_id, href, root) else {
         return unresolved();
     };
-    let Ok(inside) = path.strip_prefix(STORE_DIR) else {
+    let Ok(inside) = path.strip_prefix(root.summaries()) else {
         return LinkTarget::Source {
             path,
             anchor: fragment.unwrap_or_default(),
@@ -227,12 +228,13 @@ fn one_error(line: usize, message: &str) -> Vec<FormatError> {
     }]
 }
 
-/// Valid summary id of a path such as `doc/loom/summaries/overview/feature/product.md`.
-fn id_of(summary_rel: &Path) -> Option<String> {
-    let inside = summary_rel.strip_prefix(STORE_DIR).ok()?;
+/// The docs root and valid summary id of a path such as
+/// `<root>/loom/summaries/overview/feature/product.md`.
+fn id_of(summary_rel: &Path) -> Option<(DocsRoot, String)> {
+    let (root, inside) = store::below_store(summary_rel)?;
     let id = inside.to_str()?.strip_suffix(".md")?;
     store::validate_id(id).ok()?;
-    Some(id.to_string())
+    Some((root, id.to_string()))
 }
 
 /// Splits `text` into the front matter lines and the number of lines before the body.
@@ -259,7 +261,7 @@ pub fn parse(summary_rel: &Path, text: &str) -> Result<SummaryFile, Vec<FormatEr
     if !conflicts.is_empty() {
         return Err(conflicts);
     }
-    let Some(id) = id_of(summary_rel) else {
+    let Some((root, id)) = id_of(summary_rel) else {
         return Err(one_error(1, "path is not a file of the summary store"));
     };
     let (yaml, body_offset) = front_matter_and_offset(text)?;
@@ -270,7 +272,7 @@ pub fn parse(summary_rel: &Path, text: &str) -> Result<SummaryFile, Vec<FormatEr
         .skip(body_offset)
         .collect::<Vec<_>>()
         .join("\n");
-    let resolve = |href: &str| classify_href(&id, href);
+    let resolve = |href: &str| classify_href(&id, href, &root);
     let body = body::parse_body(&body_text, body_offset, limit, &resolve)?;
     Ok(SummaryFile {
         front,
@@ -280,7 +282,7 @@ pub fn parse(summary_rel: &Path, text: &str) -> Result<SummaryFile, Vec<FormatEr
 }
 
 /// Parses the draft of summary `id`: a body with no front matter.
-pub fn parse_draft(id: &str, text: &str) -> Result<SummaryBody, Vec<FormatError>> {
+pub fn parse_draft(id: &str, text: &str, root: &DocsRoot) -> Result<SummaryBody, Vec<FormatError>> {
     store::validate_id(id).map_err(|error| one_error(1, &error.to_string()))?;
     let conflicts = conflict_errors(text);
     if !conflicts.is_empty() {
@@ -292,14 +294,14 @@ pub fn parse_draft(id: &str, text: &str) -> Result<SummaryBody, Vec<FormatError>
             "a draft is the body only, without front matter",
         ));
     }
-    let resolve = |href: &str| classify_href(id, href);
+    let resolve = |href: &str| classify_href(id, href, root);
     body::parse_body(text, 0, sentence_limit(id), &resolve)
 }
 
 /// Renders a summary file deterministically: front matter, one blank line,
 /// canonical body (see [`render_body`]).
-pub fn render(file: &SummaryFile) -> String {
-    let front = front::render_front(&file.front);
+pub fn render(file: &SummaryFile, root: &DocsRoot) -> String {
+    let front = front::render_front(&file.front, root);
     format!(
         "{}\n\n{}",
         front.trim_end(),

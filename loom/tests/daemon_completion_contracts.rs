@@ -16,6 +16,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use chrono::Utc;
+use loom::fs::docs_root::DocsRoot;
 use loom::fs::stage_store::load_stage;
 use loom::handoff::completion::policy::effective_policy_hash;
 use loom::handoff::generator::load_trusted_session_checkpoint;
@@ -263,6 +264,7 @@ fn capsules_carry_no_nested_userns_opt_out() {
         &SandboxConfig::default(),
         &StageSandboxConfig::default(),
         StageType::Standard,
+        &DocsRoot::default(),
     );
     config.enabled = true;
     let json = generate_settings_json(&config);

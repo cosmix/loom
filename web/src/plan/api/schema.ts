@@ -127,6 +127,7 @@ export const serverInfoSchema = z.strictObject({
   remote: z.boolean(),
   read_only: z.array(missingPrereqSchema),
   stopping: z.boolean(),
+  docs_root: z.string().nullish(),
   summaries_auto: z.boolean().nullish(),
   hosted: hostedViewSchema.nullish(),
   you: youSchema,

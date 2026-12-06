@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
 use super::{Author, EditCause, PersonId, Scope, VersionId, VersionKind};
+use crate::fs::docs_root::docs_root_for;
 use crate::git::runner::run_git_with_env;
 use crate::plan_server::files::doc::MAX_EDIT_BYTES;
 use crate::planning::paths::check_relpath_syntax;
@@ -52,8 +53,11 @@ enum StoredAuthor {
     Repository,
 }
 
-fn path_in_tree(rel: &Path) -> Result<String> {
-    let path = check_relpath_syntax(rel.to_str().context("non-UTF-8 document path")?)?;
+fn path_in_tree(root: &Path, rel: &Path) -> Result<String> {
+    let path = check_relpath_syntax(
+        rel.to_str().context("non-UTF-8 document path")?,
+        &docs_root_for(root)?,
+    )?;
     Ok(path.to_str().context("non-UTF-8 document path")?.to_owned())
 }
 
@@ -61,12 +65,12 @@ fn message(meta: &VersionMeta) -> Result<String> {
     Ok(format!("{MESSAGE_PREFIX}{}", serde_json::to_string(meta)?))
 }
 
-fn parse_message(text: &str) -> Result<VersionMeta> {
+fn parse_message(root: &Path, text: &str) -> Result<VersionMeta> {
     let json = text
         .strip_prefix(MESSAGE_PREFIX)
         .context("unknown version commit format")?;
     let meta: VersionMeta = serde_json::from_str(json)?;
-    path_in_tree(&meta.path)?;
+    path_in_tree(root, &meta.path)?;
     Ok(meta)
 }
 
@@ -215,7 +219,7 @@ pub(super) fn prepare<'a>(
         root,
         index: tmp.path().join("index"),
         name: ref_for(root, scope)?,
-        path: path_in_tree(&meta.path)?,
+        path: path_in_tree(root, &meta.path)?,
         blob: String::new(),
         removed: matches!(
             meta.kind,
@@ -270,12 +274,16 @@ fn read_blob(root: &Path, id: &VersionId, path: &str) -> Result<String> {
 }
 
 pub(super) fn blob_text(root: &Path, commit: &VersionId, rel: &Path) -> Result<String> {
-    read_blob(root, commit, &path_in_tree(rel)?)
+    read_blob(root, commit, &path_in_tree(root, rel)?)
 }
 
-/// A Removed version omits doc/<rel> but retains the event's final bytes for restore.
+/// A Removed version omits <root>/<rel> but retains the event's final bytes for restore.
 pub(super) fn removed_text(root: &Path, commit: &VersionId, rel: &Path) -> Result<String> {
-    read_blob(root, commit, &format!("removed/{}", path_in_tree(rel)?))
+    read_blob(
+        root,
+        commit,
+        &format!("removed/{}", path_in_tree(root, rel)?),
+    )
 }
 
 #[cfg(test)]
@@ -326,7 +334,7 @@ pub(super) fn walk_versions_until(
                 .next()
                 .map(|p| oid(p).map(|p| VersionId(p.to_owned())))
                 .transpose()?;
-            visit(&commit, parse_message(msg)?)?;
+            visit(&commit, parse_message(root, msg)?)?;
         }
     }
     Ok(())

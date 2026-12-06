@@ -290,7 +290,9 @@ impl Versions {
         let Some(last) = store::last(&self.records, from)? else {
             return Ok(());
         };
-        let rel = check_relpath_syntax(to.to_str().context("invalid move destination")?)?;
+        let docs_root = self.docs_root()?;
+        let rel =
+            check_relpath_syntax(to.to_str().context("invalid move destination")?, &docs_root)?;
         let Some(target) = self.resolve_scope(to, &rel, true)? else {
             return Ok(());
         };
@@ -300,7 +302,7 @@ impl Versions {
         };
         let from = from.to_str().context("invalid move source")?;
         let to = to.to_str().context("invalid move destination")?;
-        check_relpath_syntax(from)?;
+        check_relpath_syntax(from, &docs_root)?;
         if last.scope != target {
             git::keep_scope_tip(&self.root, &last.scope)?;
         }

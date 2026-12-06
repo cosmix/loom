@@ -20,6 +20,7 @@ use crate::models::dispute::truncate_to_byte_limit;
 use crate::plan_server::collab::commits::CommitAuthor;
 use crate::plan_server::hosted::oplog::{self, OpEvent};
 use crate::plan_server::run::commit::{require_committer, MissingCommitter};
+use crate::planning::kinds::root_of;
 use crate::process::{run_bounded_terminating_output, ProcessTimeoutError};
 
 use super::settle_head::{after_commit, unstage, Made};
@@ -81,7 +82,10 @@ pub(super) struct SettleCommit<'a> {
 impl SettleCommit<'_> {
     fn message(&self) -> String {
         let verb = if self.clear { "unsettle" } else { "settle" };
-        let shown = self.doc.strip_prefix("doc").unwrap_or(self.doc);
+        // The commit message names the document relative to the docs root it lies under.
+        let shown = root_of(self.doc)
+            .and_then(|root| self.doc.strip_prefix(root.path()).ok())
+            .unwrap_or(self.doc);
         format!("docs({}): {verb} {}", self.feature, shown.display())
     }
 

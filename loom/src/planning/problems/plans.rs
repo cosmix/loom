@@ -83,7 +83,8 @@ fn foreign_plan_entries(
         let actual = plan.path.display();
         let message = format!(
             "plan {slug} is listed here but lives at {actual}; move the plan into \
-             doc/plans/{feature}/ or list it in its own metaplan"
+             {root}/plans/{feature}/ or list it in its own metaplan",
+            root = project.tree.docs_root.name()
         );
         found.push(problem(
             "metaplan-entry-foreign-plan",
@@ -152,7 +153,10 @@ pub(super) fn unresolved_anchor(
     number: u32,
     anchor: &str,
 ) -> Option<String> {
-    match project.docs.get(&section_path(feature, number)) {
+    match project
+        .docs
+        .get(&section_path(feature, number, &project.tree.docs_root))
+    {
         None => Some(format!("section_{number:02} does not exist")),
         Some(doc) if doc.sections.find(anchor).is_none() => {
             Some(format!("section_{number:02} has no heading `{anchor}`"))

@@ -71,6 +71,9 @@ pub fn execute(plan_path: Option<PathBuf>, clean: bool, no_repair: bool) -> Resu
         crate::git::worktree::require_main_identity_at(&repo_root, &state)?;
     }
     let preflighted = preflight_plan_if_given(plan_path.as_deref())?;
+    // Before anything is cleaned or created: `create_or_adopt_work_dir` creates
+    // `<root>/loom/knowledge`, after which the root always resolves as a tree.
+    crate::commands::docs::docs_root_notice(&repo_root, true)?;
     let base_branch = prepare_workspace(&repo_root, clean, no_repair, preflighted.is_some())?;
     let (work_dir, mut guard) = create_init_work_dir(&repo_root)?;
     if crate::git::worktree::main_identity_exists(work_dir.root()) {

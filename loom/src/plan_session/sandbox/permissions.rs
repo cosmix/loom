@@ -99,7 +99,7 @@ pub(super) fn permissions(build: &Build<'_>) -> Result<Value> {
 type Rules = (Vec<String>, Vec<String>, Vec<String>);
 
 fn authoring(build: &Build<'_>) -> Result<Rules> {
-    let doc = build.inputs.project_root.join("doc");
+    let doc = build.inputs.project_root.join(build.tree.docs().path());
     let mut allow = vec![
         abs_rule("Edit", &doc.join("product"), "/**")?,
         abs_rule("Edit", &doc.join("plans"), "/**")?,
@@ -185,9 +185,14 @@ fn pressure(build: &Build<'_>, plan: &Path, bundle: &Path) -> Result<Rules> {
 /// directory): layer 1 lists it literally and the guard decides it.
 fn file_tool_asks(build: &Build<'_>, allowed: &[&str]) -> Result<Vec<String>> {
     let root = build.inputs.project_root;
-    let mut asks = vec![abs_rule("Edit", &root.join("doc/loom"), "/**")?];
+    let docs = build.tree.docs();
+    let mut asks = vec![abs_rule(
+        "Edit",
+        &root.join(docs.path()).join("loom"),
+        "/**",
+    )?];
     for (name, kind) in rule_safe_entries(build, Path::new(""))? {
-        if name != "doc" && !allowed.contains(&name.as_str()) {
+        if name != docs.name() && !allowed.contains(&name.as_str()) {
             let suffix = if kind == EntryKind::Directory {
                 "/**"
             } else {
@@ -221,7 +226,7 @@ fn base_denies(peer_tools: bool) -> Vec<String> {
 /// is a name holding rule syntax (a directory named `*` would otherwise allow every directory,
 /// `doc/loom` included).
 fn doc_entries(build: &Build<'_>, kind: EntryKind) -> Result<Vec<String>> {
-    let entries = rule_safe_entries(build, Path::new("doc"))?;
+    let entries = rule_safe_entries(build, build.tree.docs().path())?;
     let of_kind = entries.into_iter().filter(|(_, entry)| *entry == kind);
     Ok(of_kind.map(|(name, _)| name).collect())
 }

@@ -93,6 +93,7 @@ fn test_knowledge_update() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 
@@ -140,7 +141,6 @@ fn test_knowledge_update_in_worktree_writes_to_worktree() {
     fs::create_dir_all(&worktree).expect("Failed to create worktree dir");
 
     let worktree_work = worktree.join(".loom").join("work");
-    #[cfg(unix)]
     {
         fs::create_dir_all(worktree.join(".loom")).expect("Failed to create worktree .loom dir");
         let target = std::path::PathBuf::from("..")
@@ -155,6 +155,7 @@ fn test_knowledge_update_in_worktree_writes_to_worktree() {
     std::env::set_current_dir(&worktree).expect("Failed to change dir to worktree");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 
@@ -195,6 +196,7 @@ fn test_update_with_explicit_content() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 
@@ -256,6 +258,7 @@ fn test_replace_section_corrects_in_place() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 
@@ -295,6 +298,7 @@ fn test_replace_section_appends_when_heading_absent() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 
@@ -320,6 +324,7 @@ fn test_replace_section_rejects_heading_only_body() {
     std::env::set_current_dir(&test_dir).expect("Failed to change dir");
 
     KnowledgeDir::new(".")
+        .unwrap()
         .initialize()
         .expect("Failed to initialize knowledge");
 

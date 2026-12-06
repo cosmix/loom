@@ -20,7 +20,7 @@ pub const EVIDENCE_MISSING: &str = "findings-evidence-missing";
 /// The ledger's findings in file order with their checks, its problems, those of every token
 /// that names nothing, and one for each open finding whose evidence is missing.
 pub(super) fn findings(cx: &Cx, problems: &mut Vec<TraceProblem>) -> Vec<TraceFinding> {
-    let path = findings::ledger_path(cx.name());
+    let path = findings::ledger_path(cx.name(), cx.root());
     let Some(text) = cx.text(&path) else {
         return Vec::new();
     };
@@ -113,9 +113,12 @@ fn resolve(cx: &Cx, raw: &str) -> Result<NodeRef, String> {
     };
     let name = cx.name();
     let (path, anchor) = match token {
-        Token::Section(section) => (section_path(name, section.number), &section.anchor),
-        Token::Vision(anchor) => (vision_path(name), anchor),
-        Token::Metaplan(anchor) => (metaplan_path(name), anchor),
+        Token::Section(section) => (
+            section_path(name, section.number, cx.root()),
+            &section.anchor,
+        ),
+        Token::Vision(anchor) => (vision_path(name, cx.root()), anchor),
+        Token::Metaplan(anchor) => (metaplan_path(name, cx.root()), anchor),
         Token::Plan { slug, anchor } => match cx.project.tree.plan(slug) {
             Some(plan) => (plan.path.clone(), anchor),
             None => return Err(format!("names no plan `{slug}`")),
@@ -181,7 +184,7 @@ pub(super) fn entries(
                 at.ids(headings, findings)
             };
             let covers = entry.covers.iter().map(|section| NodeRef {
-                path: section_path(cx.name(), section.number),
+                path: section_path(cx.name(), section.number, cx.root()),
                 anchor: section.anchor.clone(),
             });
             out.push(TraceEntry {

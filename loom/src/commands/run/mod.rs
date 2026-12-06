@@ -138,7 +138,9 @@ fn require_socket_path_fits(work_dir: &WorkDir) -> Result<()> {
 /// `bwrap`/`socat` or WSL1 makes every session exit at startup, and failing
 /// here beats burning the retry budget on a deterministic refusal; the hard
 /// signing check (`signing_preflight`: with `commit.gpgsign` true, the daemon
-/// must sign unattended in its own environment); then the advisory codex
+/// must sign unattended in its own environment); the docs root notice
+/// (`docs_root_notice`: the mismatch line, and a refusal when two loom
+/// trees exist); then the advisory codex
 /// lane. One function, so a refusal added here reaches `loom run` and
 /// `loom run --foreground` alike.
 fn run_startup_preflights(work_dir: &WorkDir, accept_unix_socket_risk: bool) -> Result<()> {
@@ -149,11 +151,12 @@ fn run_startup_preflights(work_dir: &WorkDir, accept_unix_socket_risk: bool) -> 
     }
     git_preflight::require_min_git_version(work_dir.root())?;
     crate::sandbox::prerequisites::require_sandbox_prerequisites(work_dir.root())?;
-    signing_preflight::require_signing(
-        work_dir
-            .repo_root()
-            .context("cannot resolve the repository root")?,
-    )?;
+    let repo_root = work_dir
+        .repo_root()
+        .context("cannot resolve the repository root")?;
+    signing_preflight::require_signing(repo_root)?;
+    // The docs root mismatch line, once per run; two loom trees refuse the run.
+    crate::commands::docs::docs_root_notice(repo_root, false)?;
     checks::advisory_codex_lane_preflight(work_dir.root());
     Ok(())
 }

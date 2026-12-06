@@ -313,7 +313,11 @@ pub fn rename_doc(
     new_path: &str,
 ) -> Result<()> {
     use crate::plan_session::scope::writes::{doc_owner, DocOwner};
-    let destination = match doc_owner(std::path::Path::new(new_path)) {
+    // The stored path names the docs root it was written under.
+    let new_path_ref = std::path::Path::new(new_path);
+    let owner = crate::planning::kinds::root_of(new_path_ref)
+        .map_or(DocOwner::ProjectWide, |root| doc_owner(new_path_ref, &root));
+    let destination = match owner {
         DocOwner::Feature(name) => name,
         DocOwner::Standalone => "",
         DocOwner::ProjectWide => feature,

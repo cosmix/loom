@@ -1,5 +1,6 @@
 //! Tests for files::doc: lock notices, truncation, repo-relative paths, refusals.
 
+use crate::fs::docs_root::DocsRoot;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -57,7 +58,7 @@ pub(super) fn context(dir: &TempDir) -> PlanContext {
 }
 
 fn view(ctx: &PlanContext, raw: &str) -> DocView {
-    let rel = checked_path(Some(raw)).expect("syntax");
+    let rel = checked_path(Some(raw), &DocsRoot::default()).expect("syntax");
     doc_view(ctx, &rel).unwrap_or_else(|refusal| panic!("{raw}: {refusal:?}"))
 }
 
@@ -248,12 +249,17 @@ fn bad_and_undiscovered_paths_are_refused() {
         "a//b.md",
         "",
     ] {
-        let refusal = checked_path(Some(raw)).expect_err(raw);
+        let refusal = checked_path(Some(raw), &DocsRoot::default()).expect_err(raw);
         assert_eq!(refusal.status, 400, "{raw}");
     }
-    assert_eq!(checked_path(None).expect_err("missing").status, 400);
+    assert_eq!(
+        checked_path(None, &DocsRoot::default())
+            .expect_err("missing")
+            .status,
+        400
+    );
     for raw in ["notes/out.md", "product/missing.md"] {
-        let rel = checked_path(Some(raw)).expect("syntax");
+        let rel = checked_path(Some(raw), &DocsRoot::default()).expect("syntax");
         let refusal = doc_view(&ctx, &rel).expect_err(raw);
         assert_eq!(refusal.status, 404, "{raw}");
         assert!(!String::from_utf8_lossy(&refusal.body).contains("hunter2"));

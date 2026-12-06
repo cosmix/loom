@@ -6,6 +6,7 @@
 use anyhow::Result;
 use std::path::{Path, PathBuf};
 
+use crate::fs::docs_root::{docs_root_for, docs_root_remap_line, DocsRoot};
 use crate::models::session::Session;
 use crate::models::stage::Stage;
 
@@ -30,6 +31,8 @@ pub fn generate_knowledge_signal(
     work_dir: &Path,
     handoff_file: Option<&str>,
 ) -> Result<PathBuf> {
+    let docs_root = docs_root_for(repo_root)?;
+
     // Build embedded context
     let mut embedded_context = build_embedded_context_for_stage(work_dir, handoff_file, &stage.id);
 
@@ -46,6 +49,7 @@ pub fn generate_knowledge_signal(
         repo_root,
         dependencies_status,
         &embedded_context,
+        &docs_root,
     );
 
     super::helpers::publish_signal(&session.id, &content, work_dir, stage, &embedded_context)
@@ -58,12 +62,16 @@ fn format_knowledge_signal_content(
     repo_root: &Path,
     dependencies_status: &[DependencyStatus],
     embedded_context: &super::types::EmbeddedContext,
+    docs_root: &DocsRoot,
 ) -> String {
     let mut content = String::new();
 
     content.push_str(&format!("# Signal: {}\n\n", session.id));
+    if let Some(line) = docs_root_remap_line(docs_root) {
+        content.push_str(&line);
+        content.push_str("\n\n");
+    }
     content.push_str(&generate_knowledge_stable_prefix());
-
     // Keep the brief immediately after the prefix, as on the other signal paths.
     if let Some(pack) = &embedded_context.context_pack {
         content.push_str(&format_stage_brief(pack, &stage.id, STAGE_QUERY_INPUTS));
@@ -83,7 +91,6 @@ fn format_knowledge_signal_content(
     }
 
     push_assignment(&mut content, stage);
-
     // Dependencies status
     if !dependencies_status.is_empty() {
         content.push_str("## Dependencies Status\n\n");
@@ -92,21 +99,25 @@ fn format_knowledge_signal_content(
     }
 
     // Acceptance Criteria and Files to Explore
-    content.push_str(&format_knowledge_criteria_and_files(stage));
+    content.push_str(&format_knowledge_criteria_and_files(stage, docs_root));
 
-    push_immediate_tasks(&mut content, stage);
+    push_immediate_tasks(&mut content, stage, docs_root);
 
     content
 }
 
-fn push_immediate_tasks(content: &mut String, stage: &Stage) {
+fn push_immediate_tasks(content: &mut String, stage: &Stage, docs_root: &DocsRoot) {
     content.push_str("## Immediate Tasks\n\n");
     let tasks = extract_tasks_from_stage(stage);
     if tasks.is_empty() {
         content.push_str("1. Explore the codebase starting from entry points\n");
-        content
-            .push_str("2. Document key architectural patterns in doc/loom/knowledge/patterns.md\n");
-        content.push_str("3. Document coding conventions in doc/loom/knowledge/conventions.md\n");
+        let knowledge = docs_root.knowledge_prefix();
+        content.push_str(&format!(
+            "2. Document key architectural patterns in {knowledge}patterns.md\n"
+        ));
+        content.push_str(&format!(
+            "3. Document coding conventions in {knowledge}conventions.md\n"
+        ));
         content.push_str("4. Verify acceptance criteria are met\n");
         content.push_str(&format!("5. Run `loom stage complete {}`\n", stage.id));
     } else {
@@ -119,12 +130,15 @@ fn push_immediate_tasks(content: &mut String, stage: &Stage) {
 
 /// Format the "## Acceptance Criteria" and "## Files to Explore" sections of a
 /// knowledge-stage signal.
-fn format_knowledge_criteria_and_files(stage: &Stage) -> String {
+fn format_knowledge_criteria_and_files(stage: &Stage, docs_root: &DocsRoot) -> String {
     let mut content = String::new();
 
     content.push_str("## Acceptance Criteria\n\n");
     if stage.acceptance.is_empty() {
-        content.push_str("- [ ] Knowledge files populated in doc/loom/knowledge/\n");
+        content.push_str(&format!(
+            "- [ ] Knowledge files populated in {}\n",
+            docs_root.knowledge_prefix(),
+        ));
         content.push_str("- [ ] Entry points documented\n");
         content.push_str("- [ ] Key patterns documented\n");
         content.push_str("- [ ] Coding conventions documented\n");
@@ -182,8 +196,14 @@ mod tests {
         let deps: Vec<DependencyStatus> = vec![];
         let embedded = super::super::types::EmbeddedContext::default();
 
-        let content =
-            format_knowledge_signal_content(&session, &stage, &repo_root, &deps, &embedded);
+        let content = format_knowledge_signal_content(
+            &session,
+            &stage,
+            &repo_root,
+            &deps,
+            &embedded,
+            &DocsRoot::default(),
+        );
 
         assert!(content.contains("# Signal:"));
         assert!(content.contains("## Knowledge Stage Context"));
@@ -203,8 +223,14 @@ mod tests {
         let deps: Vec<DependencyStatus> = vec![];
         let embedded = super::super::types::EmbeddedContext::default();
 
-        let content =
-            format_knowledge_signal_content(&session, &stage, &repo_root, &deps, &embedded);
+        let content = format_knowledge_signal_content(
+            &session,
+            &stage,
+            &repo_root,
+            &deps,
+            &embedded,
+            &DocsRoot::default(),
+        );
 
         // Should NOT contain worktree-specific instructions
         assert!(!content.contains("Worktree Context"));
@@ -214,5 +240,29 @@ mod tests {
         // Should contain knowledge-specific instructions
         assert!(content.contains("COMMITS REQUIRED"));
         assert!(content.contains("main repository"));
+    }
+
+    #[test]
+    fn knowledge_signal_uses_the_project_docs_root() -> Result<()> {
+        let session = Session::new();
+        let stage = Stage::default();
+        let remap = docs_root_remap_line(&DocsRoot::parse("docs")?).expect("docs remaps");
+        for (name, expected_remap) in [("docs", true), ("doc", false)] {
+            let repo = tempfile::tempdir()?;
+            std::fs::create_dir_all(repo.path().join(name).join("loom/knowledge"))?;
+            let work_dir = repo.path().join(".loom/work");
+            let path =
+                generate_knowledge_signal(&session, &stage, repo.path(), &[], &work_dir, None)?;
+            let signal = std::fs::read_to_string(path)?;
+            assert_eq!(
+                signal.lines().nth(2) == Some(remap.as_str()),
+                expected_remap
+            );
+            assert!(signal.contains(&format!("patterns in {name}/loom/knowledge/patterns.md")));
+            assert!(signal.contains(&format!(
+                "Knowledge files populated in {name}/loom/knowledge/"
+            )));
+        }
+        Ok(())
     }
 }

@@ -5,6 +5,7 @@
 //! frames. A frame that does not parse as a [`ClientMessage`] never gets here; the router
 //! answers it with `Refused { command: "frame", .. }`.
 
+use crate::fs::docs_root::DocsRoot;
 use std::sync::Arc;
 
 use crate::plan_server::context::PlanContext;
@@ -34,7 +35,13 @@ pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
             ctx.broadcast_people();
         }
         ClientMessage::Reading { path } => {
-            ctx.presence().set_reading(conn.id, path);
+            match ctx.docs_root() {
+                Ok(root) => ctx.presence().set_reading(conn.id, path, &root),
+                // A docs root that cannot be resolved validates no path.
+                Err(_) => ctx
+                    .presence()
+                    .set_reading(conn.id, None, &DocsRoot::default()),
+            }
             ctx.broadcast_presence();
         }
         ClientMessage::Live(cmd) => crate::plan_server::live::dispatch(ctx, conn, cmd),
@@ -53,7 +60,10 @@ pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
 
 fn refuse(ctx: &PlanContext, conn: &ConnCtx, msg: &ClientMessage, reason: String) {
     match msg {
-        ClientMessage::Reading { .. } => ctx.presence().set_reading(conn.id, None),
+        ClientMessage::Reading { .. } => {
+            ctx.presence()
+                .set_reading(conn.id, None, &DocsRoot::default())
+        }
         ClientMessage::Chat(cmd) => crate::plan_server::chat::refuse(ctx, conn, cmd, reason),
         ClientMessage::Review(_) => ctx.hub().send_to_conn(
             conn.id,

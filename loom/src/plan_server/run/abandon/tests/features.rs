@@ -1,5 +1,6 @@
 //! Abandoning and recovering feature plans keeps their own archive and path identity.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -16,7 +17,7 @@ const FEATURE_PLAN: &str = "doc/plans/my-feature/IN_PROGRESS-PLAN-a.md";
 const FEATURE_RETIRED: &str = "doc/plans/my-feature/archive/RETIRED-PLAN-a.md";
 
 fn feature_plan() -> RunningPlan {
-    RunningPlan::from_rel(Path::new(FEATURE_PLAN)).unwrap()
+    RunningPlan::from_rel(Path::new(FEATURE_PLAN), &DocsRoot::default()).unwrap()
 }
 
 #[test]
@@ -60,7 +61,7 @@ fn finish_abandon_finds_the_marked_feature_home_even_with_the_same_slug_elsewher
     );
     repo.commit_all("plans");
     let runtime = repo.runtime();
-    marker::write(&runtime, &feature_plan()).unwrap();
+    marker::write(&runtime, &feature_plan(), &DocsRoot::default()).unwrap();
 
     assert_eq!(
         stranded_plan(&repo.root, &runtime).as_deref(),
@@ -117,7 +118,7 @@ fn a_symlinked_feature_home_refuses_retirement_and_recovery() {
     fs::create_dir_all(repo.root.join("doc/plans")).unwrap();
     symlink(outside.path(), repo.root.join("doc/plans/my-feature")).unwrap();
     let runtime = repo.runtime();
-    marker::write(&runtime, &feature_plan()).unwrap();
+    marker::write(&runtime, &feature_plan(), &DocsRoot::default()).unwrap();
 
     let outcome = rename_to_retired(&repo.root, &feature_plan()).unwrap();
 

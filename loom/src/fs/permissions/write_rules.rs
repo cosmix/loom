@@ -4,7 +4,22 @@
 //! It warns about inherited `Write(path)` denies at session start and ignores them.
 
 use super::state_root::is_loom_written_read_deny;
+use crate::fs::docs_root::names_knowledge_dir;
 use serde_json::{json, Map, Value};
+
+/// Whether `text` names a knowledge directory under any docs root, in any
+/// spelling a permission rule takes: relative, `//`-absolute or wrapped in
+/// `Edit(...)` / `Write(...)`. Root-agnostic, so a rule left from before a
+/// `loom docs move` matches too.
+pub(crate) fn mentions_knowledge_dir(text: &str) -> bool {
+    let starts = std::iter::once(0).chain(
+        text.match_indices(['/', '('])
+            .map(|(index, separator)| index + separator.len()),
+    );
+    starts
+        .into_iter()
+        .any(|start| names_knowledge_dir(&text[start..]))
+}
 
 /// The path argument of a `Write(<path>)` rule, or `None` for any other rule.
 fn strip_write_rule(rule: &str) -> Option<&str> {
@@ -37,7 +52,7 @@ pub(super) fn is_inert_write_permission(permission: &str) -> bool {
 ///   crosses separators — which is why `sandbox::settings::generate_settings_json`
 ///   must never emit them. Removal costs no protection: the OS sandbox's write
 ///   side is an `allowOnly` list, not a deny list.
-/// - DROPPED under `doc/loom/knowledge`, matching the carve-out in
+/// - DROPPED under a docs root's `loom/knowledge`, matching the carve-out in
 ///   `sandbox::settings::merge_existing_permissions`: such a deny would
 ///   permanently block the `loom knowledge` CLI subprocess.
 /// - REWRITTEN to `Edit(<path>)` otherwise.
@@ -53,7 +68,7 @@ pub(crate) fn migrate_inert_write_denies(rules: &[String]) -> Vec<String> {
                 let path = path.trim();
                 if matches!(path, "**" | "*")
                     || path.contains("../")
-                    || path.contains("doc/loom/knowledge")
+                    || mentions_knowledge_dir(path)
                 {
                     continue;
                 }

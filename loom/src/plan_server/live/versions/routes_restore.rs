@@ -21,12 +21,13 @@ pub(super) fn preview(req: &ApiRequest<'_>) -> Result<RestorePreview, ApiRespons
     let live = req.ctx.services().live().ok_or_else(no_feature)?;
     let hosted = req.ctx.hosted().ok_or_else(no_feature)?;
     let (path, _) = checked_doc(req, &visible(req)?)?;
-    let rel = Path::new("doc").join(&path);
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    let rel = docs_root.path().join(&path);
     let id = match owned_param(&store, &path, req, "version")? {
         Some(id) => Some(id),
         None => store.latest(&path).map_err(internal)?,
     };
-    let has_errors = if let Some(id) = id.filter(|_| is_plan_file(&rel)) {
+    let has_errors = if let Some(id) = id.filter(|_| is_plan_file(&rel, &docs_root)) {
         check_owned(&store, &path, &id)?;
         let text = store.text_at(&path, &id).map_err(refusal)?;
         !validate_plan(req.ctx.root(), &rel, &text).valid
@@ -61,7 +62,8 @@ pub(super) fn restore(req: &ApiRequest<'_>) -> Result<RestoreReply, ApiResponse>
         with_errors,
         block,
     } = req.json()?;
-    let rel = doc::checked_path(Some(&path))?;
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    let rel = doc::checked_path(Some(&path), &docs_root)?;
     let path = Path::new(&path);
     let person = req.person.as_deref().ok_or_else(no_feature)?;
     require_restore(req, person, &rel, path)?;
@@ -71,7 +73,10 @@ pub(super) fn restore(req: &ApiRequest<'_>) -> Result<RestoreReply, ApiResponse>
     let from = version_id(&version)?;
     let block = block.map(block_ref).transpose()?;
     let validate = |text: &str| {
-        if !with_errors && is_plan_file(&rel) && !validate_plan(req.ctx.root(), &rel, text).valid {
+        if !with_errors
+            && is_plan_file(&rel, &docs_root)
+            && !validate_plan(req.ctx.root(), &rel, text).valid
+        {
             return Err(RestoreRefusal::InvalidPlan.into());
         }
         Ok(())
@@ -94,7 +99,7 @@ fn require_restore(
             .require(person, &target, Action::RestoreVersion, false)
             .map_err(|why| denied_response(&why))
     };
-    let target = Target::of_doc(rel);
+    let target = Target::of_doc(rel, &req.ctx.docs_root_or_respond()?);
     require(target.clone())?;
     let scope = scope_of(&req.ctx.project(), path);
     if let Some(Scope::Feature(feature)) = scope {

@@ -162,10 +162,11 @@ impl Draft {
             .shape
             .as_ref()
             .is_none_or(super::kickoff::within_limits);
-        let target_ok = self
-            .target
-            .as_deref()
-            .is_none_or(|target| check_relpath_syntax(target).is_ok());
+        // Only the syntax of the stored repo-relative target is judged here, which no docs root
+        // changes: the root just prefixes the path.
+        let target_ok = self.target.as_deref().is_none_or(|target| {
+            check_relpath_syntax(target, &crate::fs::docs_root::DocsRoot::default()).is_ok()
+        });
         self.messages.len() <= MAX_MESSAGES
             && self
                 .messages

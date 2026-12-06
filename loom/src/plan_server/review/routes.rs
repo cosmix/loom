@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::git::revision::head_commit;
 use crate::git::worktree::WorktreeGit;
 use crate::plan_server::concept::links::implemented_by as section_plans;
@@ -192,11 +193,12 @@ fn at_commit_query<'a>(
 ) -> Result<(&'a str, &'a str, &'a str), ApiResponse> {
     let commit = commit_parameter(&req.query)?;
     let path = parameter(&req.query, "path")?;
-    let doc_rel = to_doc_rel(path).ok_or_else(|| {
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    let doc_rel = to_doc_rel(path, &docs_root).ok_or_else(|| {
         ApiResponse::error(400, "bad_path", "the path must be a repository document")
     })?;
-    let rel = validate_doc_path(req.ctx.root(), doc_rel)?;
-    if !discoverable(&rel) {
+    let rel = validate_doc_path(req.ctx.root(), &docs_root, doc_rel)?;
+    if !discoverable(&rel, &docs_root) {
         let message = format!("{} is not a discovered document", rel.display());
         return Err(ApiResponse::error(404, "not_found", &message));
     }
@@ -211,7 +213,11 @@ fn built(req: &ApiRequest<'_>) -> ApiResponse {
         Ok(section) => section,
         Err(error) => return error,
     };
-    let rel = match validate_doc_path(req.ctx.root(), section) {
+    let docs_root = match req.ctx.docs_root_or_respond() {
+        Ok(docs_root) => docs_root,
+        Err(response) => return response,
+    };
+    let rel = match validate_doc_path(req.ctx.root(), &docs_root, section) {
         Ok(rel) => rel,
         Err(error) => return error,
     };
@@ -314,8 +320,8 @@ fn commit_parameter(query: &QueryParams) -> Result<&str, ApiResponse> {
 
 /// The repository-relative path of `raw` (relative to `doc/`) when its syntax is valid and no
 /// component is a symlink.
-fn validate_doc_path(root: &Path, raw: &str) -> Result<PathBuf, ApiResponse> {
-    let rel = check_relpath_syntax(raw)
+fn validate_doc_path(root: &Path, docs_root: &DocsRoot, raw: &str) -> Result<PathBuf, ApiResponse> {
+    let rel = check_relpath_syntax(raw, docs_root)
         .map_err(|_| ApiResponse::error(400, "bad_path", "the document path is invalid"))?;
     match symlink_component(root, &rel) {
         Ok(None) => Ok(rel),

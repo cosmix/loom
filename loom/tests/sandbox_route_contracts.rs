@@ -1,5 +1,6 @@
 //! Credential read-deny contracts for stage sessions.
 
+use loom::fs::docs_root::DocsRoot;
 use loom::models::stage::StageType;
 use loom::plan::schema::{FilesystemConfig, SandboxConfig, StageSandboxConfig};
 use loom::sandbox::{generate_settings_json, merge_config};
@@ -20,7 +21,12 @@ const CREDENTIAL_FILES: [&str; 9] = [
 const CODEX_AUTH: &str = "~/.codex/auth.json";
 
 fn deny_read(plan: &SandboxConfig) -> Vec<String> {
-    let merged = merge_config(plan, &StageSandboxConfig::default(), StageType::Standard);
+    let merged = merge_config(
+        plan,
+        &StageSandboxConfig::default(),
+        StageType::Standard,
+        &DocsRoot::default(),
+    );
     let settings = generate_settings_json(&merged);
     settings
         .pointer("/sandbox/filesystem/denyRead")

@@ -1,4 +1,5 @@
 use super::{p, put, tmp};
+use loom::fs::docs_root::DocsRoot;
 use loom::planning::checklist::Offer;
 use loom::planning::discover::{discover, read_doc, DocDirState};
 use loom::planning::kinds::{classify, DocKind};
@@ -22,7 +23,11 @@ fn invalid_feature_names_are_other_and_reported() {
         let (_temp, root) = tmp();
         for file in ["index.md", "section_07.md", "notes.md"] {
             let rel = format!("doc/product/{name}/{file}");
-            assert_eq!(classify(Path::new(&rel)), DocKind::Other, "{rel}");
+            assert_eq!(
+                classify(Path::new(&rel), &DocsRoot::default()),
+                DocKind::Other,
+                "{rel}"
+            );
             put(&root, &rel, "# Invalid feature\n");
         }
         let project = Project::load(&root).unwrap();
@@ -42,7 +47,11 @@ fn invalid_plan_feature_names_are_other_and_reported() {
         let (_temp, root) = tmp();
         for file in ["index.md", "PLAN-x.md", "archive/DONE-PLAN-x.md"] {
             let rel = format!("doc/plans/{name}/{file}");
-            assert_eq!(classify(Path::new(&rel)), DocKind::Other, "{rel}");
+            assert_eq!(
+                classify(Path::new(&rel), &DocsRoot::default()),
+                DocKind::Other,
+                "{rel}"
+            );
             put(&root, &rel, "# Invalid feature\n");
         }
         let project = Project::load(&root).unwrap();

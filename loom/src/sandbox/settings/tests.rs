@@ -1,5 +1,6 @@
 use super::policy::mandatory_deny_read;
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 use crate::plan::schema::{
     CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig, SandboxConfig,
     StageSandboxConfig, StageType,
@@ -284,7 +285,7 @@ fn test_default_sandbox_has_no_command_exclusions() {
 fn generated_stage_settings_deny_unix_sockets_for_completion_broker_integrity() {
     let plan = SandboxConfig::default();
     let stage = StageSandboxConfig::default();
-    let config = merge_config(&plan, &stage, StageType::Standard);
+    let config = merge_config(&plan, &stage, StageType::Standard, &DocsRoot::default());
 
     let json = generate_settings_json(&config);
     let network = &json["sandbox"]["network"];
@@ -671,7 +672,7 @@ fn test_no_path_in_both_allow_and_deny() {
     ] {
         let plan = SandboxConfig::default();
         let stage = StageSandboxConfig::default();
-        let merged = merge_config(&plan, &stage, stage_type);
+        let merged = merge_config(&plan, &stage, stage_type, &DocsRoot::default());
         let json = generate_settings_json(&merged);
 
         let permissions = &json["permissions"];
@@ -722,7 +723,7 @@ fn every_stage_type_can_write_the_knowledge_directory() {
     ] {
         let plan = SandboxConfig::default();
         let stage = StageSandboxConfig::default();
-        let merged = merge_config(&plan, &stage, stage_type);
+        let merged = merge_config(&plan, &stage, stage_type, &DocsRoot::default());
         let json = generate_settings_json(&merged);
 
         assert_eq!(
@@ -781,7 +782,7 @@ fn plan_authored_knowledge_deny_write_is_dropped_and_grant_added() {
         ..SandboxConfig::default()
     };
     let stage = StageSandboxConfig::default();
-    let merged = merge_config(&plan, &stage, StageType::Standard);
+    let merged = merge_config(&plan, &stage, StageType::Standard, &DocsRoot::default());
 
     assert!(
         !merged

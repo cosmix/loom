@@ -1,5 +1,6 @@
 //! Handlers for restore and turn-sections, the routes that read turn pins.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::Path;
 
 use super::restore::{restore_file, save_path_of, PinnedFile, RestoreResult, SaveResult};
@@ -28,7 +29,8 @@ fn restore_files(
     let key = turn_key(&body.session, &body.turn)?;
     let store = text_store(req.ctx)?;
     let bridge = req.ctx.services().bridge();
-    if !known_turn(&store, &key, &body, bridge.as_deref()) {
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    if !known_turn(&store, &key, &body, bridge.as_deref(), &docs_root) {
         return Err(unknown_turn());
     }
     if let Some(person) = req.person.as_deref() {
@@ -72,11 +74,15 @@ fn check_restore_paths(req: &ApiRequest<'_>, paths: &[String]) -> Result<(), Api
         return Ok(());
     };
     let access = req.ctx.access();
-    for path in paths.iter().filter(|path| save_path_of(path).is_some()) {
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    for path in paths
+        .iter()
+        .filter(|path| save_path_of(path, &docs_root).is_some())
+    {
         access
             .require(
                 person,
-                &Target::of_doc(Path::new(path)),
+                &Target::of_doc(Path::new(path), &docs_root),
                 Action::RestoreVersion,
                 false,
             )
@@ -93,9 +99,14 @@ fn restore_path(
     running: bool,
     force: bool,
 ) -> RestoreFileResult {
-    let Some(save_path) = save_path_of(path) else {
+    let Ok(docs_root) = req.ctx.docs_root() else {
         return RestoreFileResult::Refused {
-            reason: "outside doc/".to_owned(),
+            reason: "the docs root cannot be resolved".to_owned(),
+        };
+    };
+    let Some(save_path) = save_path_of(path, &docs_root) else {
+        return RestoreFileResult::Refused {
+            reason: format!("outside {}", docs_root.prefix()),
         };
     };
     let pin = PinnedFile {
@@ -188,10 +199,12 @@ fn known_turn(
     key: &TurnId,
     body: &RestoreRequest,
     bridge: Option<&Bridge>,
+    docs_root: &DocsRoot,
 ) -> bool {
     if store.turn_ended(key)
         || body.paths.iter().any(|path| {
-            save_path_of(path).is_some() && store.turn_pin(key, Path::new(path)).is_some()
+            save_path_of(path, docs_root).is_some()
+                && store.turn_pin(key, Path::new(path)).is_some()
         })
     {
         return true;
@@ -223,11 +236,12 @@ fn turn_sections_response(req: &ApiRequest<'_>) -> Result<TurnSectionsResponse, 
     if let Some(person) = req.person.as_deref() {
         check_turn_visibility(req.ctx, person, session, &changed)?;
     }
+    let docs_root = req.ctx.docs_root_or_respond()?;
     let files = changed
         .into_iter()
         .filter_map(|change| {
             let path = change.path.to_str()?;
-            save_path_of(path)?;
+            save_path_of(path, &docs_root)?;
             let start = store.turn_pin(&key, &change.path);
             let end = store.turn_end(&key, &change.path);
             Some(TurnSectionsFile {

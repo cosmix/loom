@@ -1,5 +1,6 @@
 //! Tests for front matter.
 
+use crate::fs::docs_root::DocsRoot;
 use std::collections::BTreeMap;
 
 use super::front::{parse_front, render_front, FrontMatter, SummaryKind};
@@ -35,8 +36,8 @@ fn maps_round_trip_special_characters_and_render_stably() {
             "hash\nvalue".into(),
         )]),
     };
-    let rendered = render_front(&front);
-    assert_eq!(rendered, render_front(&front));
+    let rendered = render_front(&front, &DocsRoot::default());
+    assert_eq!(rendered, render_front(&front, &DocsRoot::default()));
     assert_eq!(parse_front(yaml_of(&rendered), 2, OVERVIEW).unwrap(), front);
 }
 
@@ -64,12 +65,12 @@ fn a_plan_bundle_round_trips_and_an_empty_one_is_not_written() {
         ),
     ]);
     let with = plan_front(bundle);
-    let rendered = render_front(&with);
+    let rendered = render_front(&with, &DocsRoot::default());
     assert!(rendered.contains("\nbundle:\n"), "{rendered}");
     assert_eq!(parse_front(yaml_of(&rendered), 2, PLAN).unwrap(), with);
 
     let without = plan_front(BTreeMap::new());
-    let rendered = render_front(&without);
+    let rendered = render_front(&without, &DocsRoot::default());
     assert!(!rendered.contains("bundle"), "{rendered}");
     assert_eq!(parse_front(yaml_of(&rendered), 2, PLAN).unwrap(), without);
 }

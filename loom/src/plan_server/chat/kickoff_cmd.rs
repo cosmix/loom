@@ -5,6 +5,7 @@ use super::dispatch::{bridge, remember_holder, Outcome};
 use super::drafts;
 use super::message::checked;
 use super::{draft_cmd, lock};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::authoring::Take;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::Person;
@@ -32,7 +33,8 @@ pub(super) fn confirm(ctx: &PlanContext, conn: &ConnCtx, size: KickoffSize, name
     } else {
         None
     };
-    let held = scope::kickoff_target(size, name).document;
+    let docs_root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
+    let held = scope::kickoff_target(size, name, &docs_root).document;
     if drafts::holder_of(ctx, state, &held.to_string_lossy(), &id).is_some() {
         return Err(format!(
             "Another unfinished kickoff already holds {}. Continue or delete it from the draft shelf first.",
@@ -93,8 +95,14 @@ fn arm_and_send(
     name: &str,
     creator: Option<&Person>,
 ) -> Result<ArmedTarget, String> {
-    let message = checked(ctx, Some(id), &confirmation(size, name), Vec::new())?;
-    let previous = scope::load(dir)
+    let docs_root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
+    let message = checked(
+        ctx,
+        Some(id),
+        &confirmation(size, name, &docs_root),
+        Vec::new(),
+    )?;
+    let previous = scope::load(dir, &docs_root)
         .map_err(|error| ArmRefusal::Unreadable(format!("{error:#}")).to_string())?;
     if let Some(person) = creator {
         // A second confirmation must leave the session's original reservation alone.
@@ -148,8 +156,8 @@ pub(super) fn record_owner(bridge: &Bridge, id: &str, size: KickoffSize, name: &
     }
 }
 
-pub(super) fn confirmation(size: KickoffSize, name: &str) -> String {
-    let target = scope::kickoff_target(size, name);
+pub(super) fn confirmation(size: KickoffSize, name: &str, root: &DocsRoot) -> String {
+    let target = scope::kickoff_target(size, name, root);
     let size = match size {
         KickoffSize::Feature => "feature",
         KickoffSize::Plan => "standalone plan",

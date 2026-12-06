@@ -167,10 +167,14 @@ fn target_of(ctx: &PlanContext, id: &str) -> Option<Target> {
         .strip_prefix("overview/")
         .and_then(|id| id.strip_suffix("/product"))
     {
-        project.tree.get(&vision_path(feature))?;
+        project
+            .tree
+            .get(&vision_path(feature, &project.tree.docs_root))?;
         return Some(Target::Feature(feature.to_owned()));
     }
-    source_of(&project, id).as_deref().map(Target::of_doc)
+    source_of(&project, id)
+        .as_deref()
+        .map(|path| Target::of_doc(path, &project.tree.docs_root))
 }
 
 fn require_edits(req: &ApiRequest<'_>, ids: &[String]) -> Result<(), ApiResponse> {

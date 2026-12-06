@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use tempfile::TempDir;
 
+use crate::fs::docs_root::DocsRoot;
+
 use super::doc_key::{doc_key, live_path};
 use super::events::{write_then_emit, CollabEvent, CollabEvents, CollabKind};
 use crate::plan_server::context::{BindInfo, PlanContext};
@@ -45,7 +47,10 @@ fn test_doc_key_renders_non_utf8_paths_lossily() {
 #[test]
 fn test_live_path_strips_doc_component() {
     assert_eq!(
-        live_path(Path::new("doc/product/feature/section.md")),
+        live_path(
+            Path::new("doc/product/feature/section.md"),
+            &DocsRoot::default()
+        ),
         Some(Path::new("product/feature/section.md"))
     );
     for path in [
@@ -55,7 +60,11 @@ fn test_live_path_strips_doc_component() {
         "product/section.md",
         "/doc/section.md",
     ] {
-        assert_eq!(live_path(Path::new(path)), None, "{path}");
+        assert_eq!(
+            live_path(Path::new(path), &DocsRoot::default()),
+            None,
+            "{path}"
+        );
     }
 }
 

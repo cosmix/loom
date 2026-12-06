@@ -1,20 +1,21 @@
 //! Store layout, summary ids, overview scope and link helpers.
 //!
 //! Public API (paths are repository-relative):
-//! - `STORE_DIR: &str` is `doc/loom/summaries`.
+//! - `DocsRoot::summaries()` is the store directory, `<root>/loom/summaries`.
 //! - `validate_id(id: &str) -> anyhow::Result<()>` accepts only
 //!   `overview/<feature>/product`, `<feature>/product/section_<2+ digits>`,
 //!   `<feature>/product/vision`, `<feature>/metaplan/index` and `plans/<slug>`. Features use
 //!   `kinds::is_feature_name`; slugs start with an ASCII alphanumeric, continue with
 //!   `[A-Za-z0-9._-]` and cannot contain `..`.
 //! - `is_overview(id: &str) -> bool` recognizes valid feature overview ids.
-//! - `summary_path(id: &str) -> PathBuf` returns `<STORE_DIR>/<id>.md`, empty if invalid.
+//! - `summary_path(id: &str, root: &DocsRoot) -> PathBuf` returns `<root>/loom/summaries/<id>.md`,
+//!   empty if invalid.
 //! - `summary_id_for(project: &Project, rel: &Path) -> Option<String>` identifies an
 //!   eligible section or winning plan; `source_of(project: &Project, id: &str) ->
 //!   Option<PathBuf>` finds that document's current path.
 //!   Sections and metaplans need a feature (a metaplan summary is a document summary of the
 //!   feature's only metaplan, `index.md`); plans must sit directly in their home
-//!   (`doc/plans` or `doc/plans/<feature>`) or be named by a metaplan of their own feature.
+//!   (`<root>/plans` or `<root>/plans/<feature>`) or be named by a metaplan of their own feature.
 //!   Losing copies and top-level sections are excluded.
 //! - `expected_ids(project: &Project) -> Vec<String>` includes eligible documents and
 //!   each feature's product overview with an existing vision, including empty ones.
@@ -25,8 +26,8 @@
 //!   features and standalone plans are excluded. Standalone plans remain in `expected_ids`.
 //! - `Scope::of(project: &Project, overview_id: &str) -> Option<Scope>` selects that
 //!   feature's scope; invalid overview ids and unknown features yield `None`.
-//! - `link_from_summary(summary_id: &str, target_rel: &Path) -> String` builds a relative
-//!   link, empty if invalid. `resolve_link(summary_id: &str, href: &str) ->
+//! - `link_from_summary(summary_id: &str, target_rel: &Path, root: &DocsRoot) -> String` builds a
+//!   relative link, empty if invalid. `resolve_link(summary_id: &str, href: &str, root: &DocsRoot) ->
 //!   Option<(PathBuf, Option<String>)>` resolves a link and optional fragment lexically,
 //!   rejecting paths outside the repository.
 
@@ -35,14 +36,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
 
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::lexical::normalize_lexically;
 use crate::planning::briefs::bundle_files;
 use crate::planning::kinds::{is_feature_name, plans_dir, vision_path, DocKind};
 use crate::planning::project::{Feature, Project};
 use crate::planning::summary::format::PlanCaps;
-
-/// Repository-relative directory containing summaries.
-pub const STORE_DIR: &str = "doc/loom/summaries";
 
 /// Whether `id` names a valid feature overview rather than a document summary.
 pub fn is_overview(id: &str) -> bool {
@@ -114,11 +113,21 @@ pub fn validate_id(id: &str) -> Result<()> {
 
 /// Return the repository-relative summary path for a valid id.
 /// Invalid ids yield an empty path; callers should validate and report the error first.
-pub fn summary_path(id: &str) -> PathBuf {
+pub fn summary_path(id: &str, root: &DocsRoot) -> PathBuf {
     if validate_id(id).is_err() {
         return PathBuf::new();
     }
-    Path::new(STORE_DIR).join(format!("{id}.md"))
+    root.summaries().join(format!("{id}.md"))
+}
+
+/// The part of a repository-relative `path` below a summary store (`<root>/loom/summaries/`),
+/// and the docs root that store belongs to. A summary file's path names its own root, so
+/// parsing one needs no project.
+pub(crate) fn below_store(path: &Path) -> Option<(DocsRoot, &Path)> {
+    let mut parts = path.components();
+    let root = DocsRoot::parse(parts.next()?.as_os_str().to_str()?).ok()?;
+    let inside = parts.as_path().strip_prefix("loom/summaries").ok()?;
+    Some((root, inside))
 }
 
 fn named_plan(project: &Project, feature: Option<&str>, slug: &str) -> bool {
@@ -152,7 +161,8 @@ pub fn summary_id_for(project: &Project, rel: &Path) -> Option<String> {
         DocKind::Plan { slug, .. } => {
             let plan = project.tree.plans.get(slug)?;
             if plan.path != rel
-                || (rel.parent() != Some(plans_dir(plan.feature.as_deref()).as_path())
+                || (rel.parent()
+                    != Some(plans_dir(plan.feature.as_deref(), &project.tree.docs_root).as_path())
                     && !named_plan(project, plan.feature.as_deref(), slug))
             {
                 return None;
@@ -270,7 +280,11 @@ pub fn scope(project: &Project, feature: &str) -> Scope {
 pub fn expected_ids(project: &Project) -> Vec<String> {
     let mut ids = document_ids(project);
     for feature in &project.features {
-        if project.tree.get(&vision_path(&feature.name)).is_some() {
+        if project
+            .tree
+            .get(&vision_path(&feature.name, &project.tree.docs_root))
+            .is_some()
+        {
             ids.push(format!("overview/{}/product", feature.name));
         }
     }
@@ -304,7 +318,7 @@ pub fn plan_caps(project: &Project, id: &str) -> PlanCaps {
 }
 
 /// Build a relative link from a summary file to a repository-relative target.
-pub fn link_from_summary(summary_id: &str, target_rel: &Path) -> String {
+pub fn link_from_summary(summary_id: &str, target_rel: &Path, root: &DocsRoot) -> String {
     if validate_id(summary_id).is_err() {
         return String::new();
     }
@@ -314,7 +328,7 @@ pub fn link_from_summary(summary_id: &str, target_rel: &Path) -> String {
     let Some(target) = normalize_lexically(target_rel) else {
         return String::new();
     };
-    let path = summary_path(summary_id);
+    let path = summary_path(summary_id, root);
     let Some(parent) = path.parent() else {
         return String::new();
     };
@@ -331,7 +345,11 @@ pub fn link_from_summary(summary_id: &str, target_rel: &Path) -> String {
 }
 
 /// Resolve a summary-relative link lexically, rejecting paths outside the repository.
-pub fn resolve_link(summary_id: &str, href: &str) -> Option<(PathBuf, Option<String>)> {
+pub fn resolve_link(
+    summary_id: &str,
+    href: &str,
+    root: &DocsRoot,
+) -> Option<(PathBuf, Option<String>)> {
     validate_id(summary_id).ok()?;
     let (path, fragment) = match href.split_once('#') {
         Some((path, fragment)) => (path, Some(fragment.to_owned())),
@@ -341,7 +359,7 @@ pub fn resolve_link(summary_id: &str, href: &str) -> Option<(PathBuf, Option<Str
     if link.is_absolute() || path.contains('\\') {
         return None;
     }
-    let summary = summary_path(summary_id);
+    let summary = summary_path(summary_id, root);
     let resolved = if path.is_empty() {
         summary
     } else {

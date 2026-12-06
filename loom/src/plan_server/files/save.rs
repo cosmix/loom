@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::doc::{editable, lock_view, MAX_EDIT_BYTES};
 use super::validate::{is_plan_file, validate_plan};
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::safe_replace::replace_no_follow;
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::context::PlanContext;
@@ -73,10 +74,13 @@ pub(crate) fn save_with_author(
     author: Author,
 ) -> Result<SaveOutcome, SaveRefusal> {
     check_authoring(ctx, browser)?;
-    let rel =
-        check_relpath_syntax(req.path).map_err(|error| SaveRefusal::Path(error.to_string()))?;
+    let docs_root = ctx
+        .docs_root()
+        .map_err(|error| SaveRefusal::Path(format!("{error:#}")))?;
+    let rel = check_relpath_syntax(req.path, &docs_root)
+        .map_err(|error| SaveRefusal::Path(error.to_string()))?;
     let root = ctx.root();
-    check_editable(ctx, &rel)?;
+    check_editable(ctx, &rel, &docs_root)?;
     check_no_symlink(root, &rel)?;
     if req.text.len() > MAX_EDIT_BYTES {
         return Err(SaveRefusal::TooLarge);
@@ -98,7 +102,7 @@ pub(crate) fn save_with_author(
             });
         }
     }
-    let validation = is_plan_file(&rel).then(|| validate_plan(root, &rel, req.text));
+    let validation = is_plan_file(&rel, &docs_root).then(|| validate_plan(root, &rel, req.text));
     if let Some(validation) = validation.as_ref().filter(|v| !v.valid && !req.force) {
         let validation = validation.clone();
         return Ok(SaveOutcome::Invalid { validation });
@@ -167,8 +171,8 @@ fn check_authoring(ctx: &PlanContext, browser: &BrowserId) -> Result<(), SaveRef
 
 /// Discovered (else `NotFound`), editable (else `NotEditable` with the lock notice) and not
 /// reached through a symlink discovery accepted.
-fn check_editable(ctx: &PlanContext, rel: &Path) -> Result<(), SaveRefusal> {
-    if feature_dir_name(rel).is_some_and(|name| !is_feature_name(name)) {
+fn check_editable(ctx: &PlanContext, rel: &Path, docs_root: &DocsRoot) -> Result<(), SaveRefusal> {
+    if feature_dir_name(rel, docs_root).is_some_and(|name| !is_feature_name(name)) {
         return Err(SaveRefusal::Path("the feature name is invalid".to_owned()));
     }
     let project = ctx.project();
@@ -244,8 +248,10 @@ fn removed_save(ctx: &PlanContext, path: &str, refusal: &SaveRefusal) -> bool {
         // Discovery and the pre-save disk read can see a deletion before save_as.
         SaveRefusal::NotFound | SaveRefusal::Io(_) => {
             !live.docs.subscribers(Path::new(path)).is_empty()
-                && check_relpath_syntax(path)
-                    .is_ok_and(|rel| matches!(ctx.root().join(rel).try_exists(), Ok(false)))
+                && ctx.docs_root().is_ok_and(|docs_root| {
+                    check_relpath_syntax(path, &docs_root)
+                        .is_ok_and(|rel| matches!(ctx.root().join(rel).try_exists(), Ok(false)))
+                })
         }
         _ => false,
     }

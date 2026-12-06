@@ -16,6 +16,8 @@
 
 mod apply;
 mod csrf;
+#[cfg(test)]
+mod docs_root_contract_tests;
 mod entries;
 mod request;
 mod wire;
@@ -56,7 +58,7 @@ impl Scope {
 /// The `GET /api/config` body for the tree served from `base`.
 pub(super) fn payload(base: &Path) -> Result<String> {
     let workspace = Workspace::open(base)?;
-    let entries = entries::all(&UserConfig::load(), workspace.as_ref())?;
+    let entries = entries::all(&UserConfig::load(), workspace.as_ref(), base)?;
     Ok(serde_json::to_string(&ConfigPayload {
         csrf_token: csrf::token().to_owned(),
         project: ProjectScope {
@@ -114,7 +116,7 @@ fn apply_update(base: &Path, body: &[u8]) -> Result<String, UpdateError> {
     // Re-opened rather than reused: the write just changed the file this was
     // read from, and the refreshed entry must describe the state on disk now.
     let workspace = Workspace::open(base).map_err(UpdateError::Failed)?;
-    let entry = entries::entry(spec, &UserConfig::load(), workspace.as_ref())
+    let entry = entries::entry(spec, &UserConfig::load(), workspace.as_ref(), base)
         .map_err(UpdateError::Failed)?;
     serde_json::to_string(&ConfigUpdated { entry, old, new })
         .map_err(|error| UpdateError::Failed(error.into()))

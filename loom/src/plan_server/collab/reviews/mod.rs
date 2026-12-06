@@ -115,8 +115,9 @@ fn run(
 }
 
 fn refresh_panels(ctx: &PlanContext, path: &Path) -> Result<()> {
-    let repo_path = Path::new("doc").join(path);
-    let Target::Feature(feature) = Target::of_doc(&repo_path) else {
+    let docs_root = ctx.docs_root()?;
+    let repo_path = docs_root.path().join(path);
+    let Target::Feature(feature) = Target::of_doc(&repo_path, &docs_root) else {
         return Ok(());
     };
     let Some(store) = Records::of(ctx) else {

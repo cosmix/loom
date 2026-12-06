@@ -170,7 +170,7 @@ fn strict_failure(count: usize, root: &Path) -> ! {
     std::process::exit(1)
 }
 
-/// `doc/loom/knowledge` under the current project root, resolved WITHOUT
+/// `<docs root>/loom/knowledge` under the current project root, resolved WITHOUT
 /// `KnowledgeDir::initialize()` and WITHOUT touching the context store.
 ///
 /// Deliberately not `super::open_knowledge_dir()`: that helper initializes a
@@ -181,7 +181,7 @@ fn knowledge_root() -> Result<std::path::PathBuf> {
     let project_root = work_dir
         .project_root()
         .context("Could not determine project root")?;
-    Ok(KnowledgeDir::new(project_root).root().to_path_buf())
+    Ok(KnowledgeDir::new(project_root)?.root().to_path_buf())
 }
 
 fn report_missing_root(root: &Path, json: bool) -> Result<()> {

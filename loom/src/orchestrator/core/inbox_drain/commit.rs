@@ -30,7 +30,7 @@ use crate::fs::resolve_target_branch_from_config;
 use crate::git::branch::branch_ref;
 use crate::git::merge::lock::MergeLock;
 use crate::git::stage_commit::{CommitRefusal, CommitRequest, CommitScope, Committer};
-use crate::git::target_guard::{append_attestation, guarded_refs, knowledge_prefix};
+use crate::git::target_guard::{append_attestation, guarded_refs};
 use crate::git::worktree::{stage_worktree_path, WorktreeGit};
 use crate::models::session::{Session, SessionType};
 use crate::models::stage::{Stage, StageStatus};
@@ -145,11 +145,13 @@ fn prepare_knowledge(site: &CommitSite<'_>) -> Result<Prepared, String> {
     let merge_lock = MergeLock::acquire(site.work_dir, MERGE_LOCK_WAIT).map_err(|error| {
         format!("the merge lock could not be taken ({error:#}); run the commit again")
     })?;
+    let docs_root = crate::fs::docs_root::docs_root_for(site.repo_root)
+        .map_err(|error| format!("the docs root could not be resolved ({error:#})"))?;
     Ok(Prepared {
         git: WorktreeGit::discovered(site.repo_root),
         scope: CommitScope::Knowledge {
             target_branch,
-            prefix: PathBuf::from(knowledge_prefix().trim_end_matches('/')),
+            prefix: PathBuf::from(docs_root.knowledge_prefix().trim_end_matches('/')),
         },
         merge_target: None,
         merge_snapshot: None,

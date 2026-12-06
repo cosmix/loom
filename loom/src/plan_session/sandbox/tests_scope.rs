@@ -1,5 +1,6 @@
 //! Scope-dependent permissions of the planning sandbox builder.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::Path;
 
@@ -34,7 +35,11 @@ fn build(f: &Fixture, dir: &SessionDir) -> Result<Value> {
 }
 
 fn team_scope() -> Result<SessionScope> {
-    SessionScope::team(vec!["doc/product/new/section_1.md".into()], Vec::new())
+    SessionScope::team(
+        vec!["doc/product/new/section_1.md".into()],
+        Vec::new(),
+        &DocsRoot::default(),
+    )
 }
 
 #[test]

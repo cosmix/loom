@@ -7,6 +7,7 @@ use super::structural_checks::check_file_ownership;
 use super::structural_checks::declared_skills::check_declared_skills;
 use super::structural_checks::worker_table::check_worker_granularity;
 use super::types::{LoomMetadata, StageDefinition, ValidationError};
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 
 pub(super) mod acceptance_command;
 pub(crate) mod base_tree;
@@ -55,6 +56,22 @@ pub fn validate(metadata: &LoomMetadata) -> Result<(), Vec<ValidationError>> {
     dependency_cycles::finish(stages, errors)
 }
 
+/// The docs root the plan lints name: the repo's own, or the default when there is no repo
+/// root. A root that cannot be resolved falls back to the default and adds one warning
+/// naming the error.
+pub(super) fn lint_docs_root(repo_root: Option<&Path>, warnings: &mut Vec<String>) -> DocsRoot {
+    let Some(root) = repo_root.filter(|root| !root.as_os_str().is_empty()) else {
+        return DocsRoot::default();
+    };
+    docs_root_for(root).unwrap_or_else(|error| {
+        warnings.push(format!(
+            "The docs root of {} cannot be resolved ({error:#}); the plan lints assume `doc`.",
+            root.display()
+        ));
+        DocsRoot::default()
+    })
+}
+
 /// Validate structural aspects of the plan before execution (pre-flight checks).
 ///
 /// Returns a list of warning messages for issues that don't prevent execution but
@@ -75,9 +92,10 @@ pub fn validate_structural_preflight(
     repo_root: Option<&Path>,
 ) -> Vec<String> {
     let mut warnings = Vec::new();
+    let docs = lint_docs_root(repo_root, &mut warnings);
 
     for stage in stages {
-        preflight_stage::push_stage_warnings(stage, &mut warnings);
+        preflight_stage::push_stage_warnings(stage, &docs, &mut warnings);
     }
 
     // Cross-stage wiring coverage: warn when artifact coverage is absent across the DAG.

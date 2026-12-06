@@ -2,6 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::slug::{plan_home, plan_slug};
 
 /// The file name of [`SessionDir::opening_typed`] inside the session directory.
@@ -30,11 +31,11 @@ impl SessionKind {
     }
 
     /// Return the pressure plan's repository-relative brief bundle, if its name is valid.
-    pub fn pressure_bundle(&self) -> Option<PathBuf> {
+    pub fn pressure_bundle(&self, root: &DocsRoot) -> Option<PathBuf> {
         let Self::Pressure { plan } = self else {
             return None;
         };
-        let home = plan_home(plan)?;
+        let home = plan_home(plan, root)?;
         // Pressure targets are unarchived plans in a home, with no traversal components.
         if plan.parent()? != home.as_path()
             || plan
@@ -166,17 +167,29 @@ mod tests {
     fn pressure_bundle() {
         let pressure = |plan: &str| SessionKind::Pressure { plan: plan.into() };
         assert_eq!(
-            pressure("doc/plans/PLAN-x.md").pressure_bundle(),
+            pressure("doc/plans/PLAN-x.md").pressure_bundle(&DocsRoot::default()),
             Some("doc/plans/briefs/x".into())
         );
         assert_eq!(
-            pressure("doc/plans/alpha/PLAN-z.md").pressure_bundle(),
+            pressure("doc/plans/alpha/PLAN-z.md").pressure_bundle(&DocsRoot::default()),
             Some("doc/plans/alpha/briefs/z".into())
         );
-        assert_eq!(pressure("doc/plans/other.md").pressure_bundle(), None);
-        assert_eq!(pressure("doc/plans/DONE-PLAN-x.md").pressure_bundle(), None);
-        assert_eq!(SessionKind::Authoring.pressure_bundle(), None);
-        assert_eq!(SessionKind::Summary.pressure_bundle(), None);
+        assert_eq!(
+            pressure("doc/plans/other.md").pressure_bundle(&DocsRoot::default()),
+            None
+        );
+        assert_eq!(
+            pressure("doc/plans/DONE-PLAN-x.md").pressure_bundle(&DocsRoot::default()),
+            None
+        );
+        assert_eq!(
+            SessionKind::Authoring.pressure_bundle(&DocsRoot::default()),
+            None
+        );
+        assert_eq!(
+            SessionKind::Summary.pressure_bundle(&DocsRoot::default()),
+            None
+        );
     }
 
     #[test]
@@ -186,11 +199,15 @@ mod tests {
         for home in ["doc/plans", "doc/plans/alpha"] {
             for name in ["PLAN-..md", "PLAN-...md"] {
                 let plan = format!("{home}/{name}");
-                assert_eq!(pressure(&plan).pressure_bundle(), None, "{plan}");
+                assert_eq!(
+                    pressure(&plan).pressure_bundle(&DocsRoot::default()),
+                    None,
+                    "{plan}"
+                );
             }
         }
         assert_eq!(
-            pressure("doc/plans/PLAN-x.y.md").pressure_bundle(),
+            pressure("doc/plans/PLAN-x.y.md").pressure_bundle(&DocsRoot::default()),
             Some("doc/plans/briefs/x.y".into())
         );
     }
@@ -215,7 +232,7 @@ mod tests {
             let kind = SessionKind::Pressure {
                 plan: format!("{home}/PLAN-z.md").into(),
             };
-            assert_eq!(kind.pressure_bundle(), None, "{home}");
+            assert_eq!(kind.pressure_bundle(&DocsRoot::default()), None, "{home}");
         }
     }
 

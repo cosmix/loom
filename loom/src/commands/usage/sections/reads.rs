@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::commands::usage::transcript::{Entry, ToolUse, Transcript};
 use crate::context::untrusted::inline_safe;
+use crate::fs::permissions::write_rules::mentions_knowledge_dir;
 
 use super::fmt::{format_u64, heading, no_data, row};
 
@@ -206,5 +207,5 @@ fn count_where(observations: &[Observation], matches: impl Fn(&Observation) -> b
 }
 
 pub(super) fn is_knowledge_path(path: &str) -> bool {
-    path.starts_with("doc/loom/knowledge/") || path.contains("/doc/loom/knowledge/")
+    mentions_knowledge_dir(path)
 }

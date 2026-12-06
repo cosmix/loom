@@ -6,7 +6,8 @@ use crate::plan_server::files::knowledge_index::parse_index;
 impl Builder<'_> {
     /// Build knowledge folders from the stored index and the discovered files.
     pub(super) fn knowledge(&mut self) -> Vec<TreeEntry> {
-        let base = Path::new("doc/loom/knowledge");
+        let base_dir = self.project.tree.docs_root.knowledge();
+        let base = base_dir.as_path();
         let index = base.join("INDEX.md");
         let mut result = Vec::new();
         if let Some(item) = self.document(&index, EntryKind::Knowledge) {
@@ -27,7 +28,7 @@ impl Builder<'_> {
         }
         self.add_unindexed_knowledge(base, &mut folders);
         for (name, children) in folders {
-            let mut folder = entry(None, &name, EntryKind::KnowledgeFolder, false);
+            let mut folder = bare_entry(&name, EntryKind::KnowledgeFolder);
             folder.children = children;
             result.push(folder);
         }

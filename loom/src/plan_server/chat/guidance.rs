@@ -168,9 +168,13 @@ fn session_brief(project: &Project, selected: Option<&Feature>) -> String {
         brief.push_str(&format!(
             "\nFeature \"{}\": vision {}; product sections under {}; metaplans and plans under {}.",
             feature.name,
-            vision_path(&feature.name).display(),
-            product_dir(&feature.name).display(),
-            plans_dir(Some(&feature.name)).display(),
+            vision_path(&feature.name, &crate::fs::docs_root::DocsRoot::default()).display(),
+            product_dir(&feature.name, &crate::fs::docs_root::DocsRoot::default()).display(),
+            plans_dir(
+                Some(&feature.name),
+                &crate::fs::docs_root::DocsRoot::default()
+            )
+            .display(),
         ));
     }
     if selected.is_none() {

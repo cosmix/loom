@@ -1,10 +1,10 @@
 //! Authoring entry points, their visible labels and model-selection classes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::address::address_run;
 use crate::planning::checklist::Offer;
-use crate::planning::kinds::is_feature_name;
+use crate::planning::kinds::{is_feature_name, root_of};
 use crate::planning::paths::check_relpath_syntax;
 use crate::planning::project::Project;
 use crate::planning::trace::gate::metaplan_settled;
@@ -53,7 +53,7 @@ impl AuthoringStart {
         }
     }
 
-    /// Look up an offer in the requested feature or a loaded document relative to `doc/`.
+    /// Look up an offer in the requested feature or a loaded document relative to the docs root.
     /// `None` selects no feature checklist; offer ids are not unique across features.
     pub fn from_offer_id(
         id: &str,
@@ -171,7 +171,7 @@ fn document_start(id: &str, project: &Project) -> Option<AuthoringStart> {
     if !matches!(kind, "refine" | "refine-passage" | "knowledge") {
         return None;
     }
-    let target = check_relpath_syntax(raw).ok()?;
+    let target = check_relpath_syntax(raw, &project.tree.docs_root).ok()?;
     if !project.docs.contains_key(&target) {
         return None;
     }
@@ -195,6 +195,13 @@ pub enum StepClass {
     Plan,
 }
 
+/// Whether the repo-relative `path` lies on the `shelf` (`product`, `plans`) of the docs root
+/// it starts with. A start carries paths without the project's root, and the first component
+/// of a path that passed `check_relpath_syntax` is that root.
+fn on_shelf(path: &Path, shelf: &str) -> bool {
+    root_of(path).is_some_and(|root| path.starts_with(root.path().join(shelf)))
+}
+
 /// Classify starts by the step, document, or first message attachment.
 pub fn step_class(start: &AuthoringStart) -> StepClass {
     match start {
@@ -208,17 +215,14 @@ pub fn step_class(start: &AuthoringStart) -> StepClass {
             _ => StepClass::Plan,
         },
         AuthoringStart::Refine { target, .. } => {
-            if target.starts_with("doc/product") {
+            if on_shelf(target, "product") {
                 StepClass::Spec
             } else {
                 StepClass::Plan
             }
         }
         AuthoringStart::Message { paths } => {
-            if paths
-                .first()
-                .is_some_and(|path| path.starts_with("doc/plans"))
-            {
+            if paths.first().is_some_and(|path| on_shelf(path, "plans")) {
                 StepClass::Plan
             } else {
                 StepClass::Spec

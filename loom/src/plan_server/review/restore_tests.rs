@@ -1,6 +1,7 @@
 //! Tests for the restore decision.
 
 use super::restore::*;
+use crate::fs::docs_root::DocsRoot;
 
 fn existing_pin() -> PinnedFile {
     PinnedFile {
@@ -74,18 +75,30 @@ fn refused_maps_to_refused() {
 
 #[test]
 fn save_path_of_strips_doc_prefix() {
-    assert_eq!(save_path_of("doc/plans/PLAN-x.md"), Some("plans/PLAN-x.md"));
     assert_eq!(
-        save_path_of("doc/product/section_01.md"),
+        save_path_of("doc/plans/PLAN-x.md", &DocsRoot::default()),
+        Some("plans/PLAN-x.md")
+    );
+    assert_eq!(
+        save_path_of("doc/product/section_01.md", &DocsRoot::default()),
         Some("product/section_01.md")
     );
 }
 
 #[test]
 fn save_path_of_refuses_outside_doc() {
-    assert_eq!(save_path_of("planning-omissions.md"), None);
-    assert_eq!(save_path_of("docs/plans/PLAN-x.md"), None);
-    assert_eq!(save_path_of("/doc/plans/PLAN-x.md"), None);
+    assert_eq!(
+        save_path_of("planning-omissions.md", &DocsRoot::default()),
+        None
+    );
+    assert_eq!(
+        save_path_of("docs/plans/PLAN-x.md", &DocsRoot::default()),
+        None
+    );
+    assert_eq!(
+        save_path_of("/doc/plans/PLAN-x.md", &DocsRoot::default()),
+        None
+    );
 }
 
 #[test]
@@ -99,7 +112,11 @@ fn save_path_of_refuses_invalid_doc_paths() {
         "doc/plans\\PLAN-x.md",
         "doc/plans/PLAN-\0x.md",
     ] {
-        assert_eq!(save_path_of(path), None, "invalid save path: {path:?}");
+        assert_eq!(
+            save_path_of(path, &DocsRoot::default()),
+            None,
+            "invalid save path: {path:?}"
+        );
     }
 }
 

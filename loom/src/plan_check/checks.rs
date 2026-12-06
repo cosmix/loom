@@ -30,7 +30,7 @@ pub(super) fn soft_checks(
     let mut warnings = VerifyWarnings {
         structural: validate_structural_preflight(stages, repo_root),
         knowledge: check_knowledge_recommendations(stages, repo_root),
-        sandbox: check_sandbox_recommendations(metadata),
+        sandbox: check_sandbox_recommendations(metadata, repo_root),
         baseline: Vec::new(),
     };
     warnings.structural.extend(lint_warns);
@@ -55,6 +55,7 @@ fn sandbox_policy_errors(metadata: &LoomMetadata) -> Vec<VerifyError> {
             &metadata.loom.sandbox,
             &stage.sandbox,
             detect_stage_type(stage),
+            &crate::fs::docs_root::DocsRoot::default(),
         );
         let mut messages = stage_host_path_errors(stage, &merged.filesystem.allow_write);
         if let Err(e) = crate::sandbox::validate_config(&merged) {

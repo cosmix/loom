@@ -33,7 +33,7 @@ pub(super) fn ensure_trailing_newline(content: &mut String) {
     }
 }
 
-/// Whether the project's `doc/loom/knowledge/` tree holds no real content.
+/// Whether the project's `<docs root>/loom/knowledge/` tree holds no real content.
 ///
 /// The root is resolved through [`WorkDir`] so this answer is about the same
 /// tree retrieval itself reads. Any failure to resolve answers `false`: an
@@ -46,7 +46,7 @@ pub(super) fn knowledge_tree_is_empty(work_dir: &Path) -> bool {
     let Some(project_root) = resolved.project_root() else {
         return false;
     };
-    !KnowledgeDir::new(project_root).has_content()
+    KnowledgeDir::new(project_root).is_ok_and(|knowledge| !knowledge.has_content())
 }
 
 /// Retrieve this stage's knowledge brief.

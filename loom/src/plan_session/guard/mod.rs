@@ -14,6 +14,8 @@ mod tests;
 #[cfg(test)]
 mod tests_cases;
 #[cfg(test)]
+mod tests_docs_root;
+#[cfg(test)]
 mod tests_features;
 #[cfg(test)]
 mod tests_reads;
@@ -33,6 +35,7 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
 use self::paths::{absolute_lexical, inside, ReadRules};
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_read::read_to_string_bounded;
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::sandbox::filesystem::OMISSIONS;
@@ -49,7 +52,6 @@ const SCHEMA: u32 = 1;
 const GUARD_FILE: &str = "guard.json";
 /// `guard.json` is the host's and small; anything larger is not one.
 const MAX_POLICY_BYTES: usize = 64 * 1024;
-const DOC: &str = "doc";
 
 /// The sandbox's fixed guard policy, written beside
 /// `settings.json` by `sandbox::write_session_sandbox`.
@@ -186,7 +188,11 @@ fn evaluate(policy: &GuardPolicy, payload: &Value) -> Result<(), String> {
     };
     let path = paths::tool_path(tool, input, cwd, &policy.project_root)?;
     match access {
-        Access::Write => check_write(policy, &path),
+        Access::Write => {
+            let docs = docs_root_for(&policy.project_root)
+                .map_err(|error| format!("cannot resolve the docs root: {error:#}"))?;
+            check_write(policy, &docs, &path)
+        }
         Access::Read => ReadRules::new(policy)?.check(&path, false),
         Access::Search => {
             ReadRules::new(policy)?.check(&path, true)?;
@@ -196,11 +202,11 @@ fn evaluate(policy: &GuardPolicy, payload: &Value) -> Result<(), String> {
 }
 
 /// Section 12's write table for the policy's kind; anything no row allows is denied.
-fn check_write(policy: &GuardPolicy, path: &Path) -> Result<(), String> {
+fn check_write(policy: &GuardPolicy, docs: &DocsRoot, path: &Path) -> Result<(), String> {
     let root = &policy.project_root;
     let pressure = matches!(policy.kind, SessionKind::Pressure { .. });
-    if inside(path, &root.join(DOC)) {
-        return check_doc_write(policy, relative(path, root)?);
+    if inside(path, &root.join(docs.path())) {
+        return check_doc_write(policy, docs, relative(path, root)?);
     }
     if path == root.join(OMISSIONS).as_path() {
         if !pressure {
@@ -240,24 +246,28 @@ fn outside(path: &Path) -> String {
     format!("{} is outside the session's write set", path.display())
 }
 
-/// A write under `<root>/doc/`: symlink and file-type checks, then `classify_write` over a
+/// A write under `<root>/<docs>/`: symlink and file-type checks, then `classify_write` over a
 /// fresh scan of the locked set, then the kind's rule (including the live authoring scope).
-fn check_doc_write(policy: &GuardPolicy, rel: &Path) -> Result<(), String> {
+fn check_doc_write(policy: &GuardPolicy, docs: &DocsRoot, rel: &Path) -> Result<(), String> {
     let root = &policy.project_root;
     confined_file(root, rel)?;
-    let locked = LockedSet::scan(root).map_err(|e| format!("locked set scan: {e:#}"))?;
+    let locked = LockedSet::scan_with(root, docs).map_err(|e| format!("locked set scan: {e:#}"))?;
     match classify_write(&locked, rel) {
         DocArea::Locked(reason) => Err(locked_text(rel, &reason)),
-        DocArea::Knowledge => Err("doc/loom/knowledge is written with `loom knowledge`".into()),
-        DocArea::Summaries => {
-            Err("doc/loom/summaries is written with `loom plan summary seal`".into())
-        }
+        DocArea::Knowledge => Err(format!(
+            "{} is written with `loom knowledge`",
+            docs.knowledge().display()
+        )),
+        DocArea::Summaries => Err(format!(
+            "{} is written with `loom plan summary seal`",
+            docs.summaries().display()
+        )),
         DocArea::OutsideDoc => Err(outside(rel)),
         DocArea::Doc => match &policy.kind {
-            SessionKind::Authoring => check_authoring_write(policy, rel),
+            SessionKind::Authoring => check_authoring_write(policy, docs, rel),
             SessionKind::Summary => Err("a summary session writes only runtime drafts".into()),
             SessionKind::Pressure { plan } => {
-                let bundle = policy.kind.pressure_bundle().ok_or_else(|| {
+                let bundle = policy.kind.pressure_bundle(docs).ok_or_else(|| {
                     "a pressure session needs a PLAN-<slug>.md in a valid plan home".to_owned()
                 })?;
                 let in_bundle = inside(rel, &bundle) && rel != bundle.as_path();
@@ -275,16 +285,16 @@ fn check_doc_write(policy: &GuardPolicy, rel: &Path) -> Result<(), String> {
 
 /// The live authoring scope, then on a hosted planner the starter's current write grant. A
 /// confirmed kickoff's target is its starter's own draft, authorized when it was confirmed.
-fn check_authoring_write(policy: &GuardPolicy, rel: &Path) -> Result<(), String> {
+fn check_authoring_write(policy: &GuardPolicy, docs: &DocsRoot, rel: &Path) -> Result<(), String> {
     let dir = SessionDir::new(policy.session_dir.clone());
-    let scope =
-        scope::load(&dir).map_err(|error| format!("cannot read the session scope: {error:#}"))?;
-    scope.allows_write(rel)?;
+    let scope = scope::load(&dir, docs)
+        .map_err(|error| format!("cannot read the session scope: {error:#}"))?;
+    scope.allows_write(rel, docs)?;
     if matches!(scope, scope::SessionScope::Kickoff(_)) {
         return Ok(());
     }
     match writes::load(&dir) {
-        Ok(Some(grant)) => grant.allows(rel),
+        Ok(Some(grant)) => grant.allows(rel, docs),
         Ok(None) => Ok(()),
         Err(error) => Err(format!("cannot read the session's write grant: {error:#}")),
     }
@@ -342,7 +352,7 @@ fn relative<'p>(path: &'p Path, base: &Path) -> Result<&'p Path, String> {
         .map_err(|_| format!("{} is not under {}", path.display(), base.display()))
 }
 
-/// `doc/plans/IN_PROGRESS-PLAN-x.md is locked (running plan)`.
+/// `<docs>/plans/IN_PROGRESS-PLAN-x.md is locked (running plan)`.
 fn locked_text(rel: &Path, reason: &LockReason) -> String {
     let why = match reason {
         LockReason::PlanState(PlanState::Running) => "running plan".to_owned(),

@@ -5,7 +5,7 @@ use chrono::Utc;
 
 use crate::plan_server::authoring::Take;
 use crate::plan_server::collab::commits::CommitAuthor;
-use crate::plan_server::collab::doc_key::{doc_key, live_path};
+use crate::plan_server::collab::doc_key::{doc_key, live_path_stored};
 use crate::plan_server::collab::reviews::records::SnapshotRow;
 use crate::plan_server::collab::reviews::settle::{inputs, record_snapshot, reviewer_views};
 use crate::plan_server::files::doc::{editable, lock_view, MAX_EDIT_BYTES};
@@ -145,7 +145,12 @@ fn validate(
     if before.len().max(marked.len()) > MAX_EDIT_BYTES {
         return Err(refuse(SaveRefusal::TooLarge));
     }
-    let validation = is_plan_file(path).then(|| validate_plan(req.ctx.root(), path, marked));
+    let docs_root = req
+        .ctx
+        .docs_root()
+        .map_err(|error| refuse(SaveRefusal::Path(format!("{error:#}"))))?;
+    let validation =
+        is_plan_file(path, &docs_root).then(|| validate_plan(req.ctx.root(), path, marked));
     if let Some(invalid) = validation.as_ref().filter(|view| !view.valid) {
         return Err(Refusal::stale(outcome_response(SaveOutcome::Invalid {
             validation: invalid.clone(),
@@ -341,7 +346,7 @@ fn matching_lines<'a, 'b>(
 }
 
 fn doc_path(path: &Path) -> Result<&Path> {
-    live_path(path).context("invalid settle path")
+    live_path_stored(path).context("invalid settle path")
 }
 
 fn write_files(docs: &LiveDocs, job: &SettleJob) -> Result<()> {

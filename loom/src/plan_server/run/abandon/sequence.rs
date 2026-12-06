@@ -6,6 +6,7 @@ use std::process::Command;
 
 use anyhow::Result;
 
+use crate::fs::docs_root::docs_root_for;
 use crate::git::branch::unmerged_loom_branches;
 use crate::plan_server::run::child::run_streamed;
 use crate::planning::runtime::RuntimePaths;
@@ -47,7 +48,8 @@ pub(super) fn run(
     confirmed: &[(String, usize)],
     on_line: &mut dyn FnMut(&str),
 ) -> Result<AbandonOutcome> {
-    let Some(plan) = running_plan(root) else {
+    let docs_root = docs_root_for(root)?;
+    let Some(plan) = running_plan(root, &docs_root) else {
         let reason = "the workspace holds no IN_PROGRESS- plan to abandon".to_string();
         return Ok(AbandonOutcome::Refused { reason });
     };
@@ -59,7 +61,7 @@ pub(super) fn run(
     if let Some(reason) = rename_refusal(root, &plan)? {
         return Ok(AbandonOutcome::Refused { reason });
     }
-    marker::write(runtime, &plan)?;
+    marker::write(runtime, &plan, &docs_root)?;
     let abandon = Abandon {
         root,
         runtime,

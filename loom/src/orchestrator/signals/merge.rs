@@ -1,7 +1,11 @@
+mod task;
+
 use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
 
 use crate::context::untrusted::inline_safe;
+use crate::fs::docs_root::{docs_root_remap_line, DocsRoot};
+use crate::fs::work_dir::WorkDir;
 use crate::git::stage_commit::guarded_restore_command;
 use crate::models::session::Session;
 use crate::models::stage::Stage;
@@ -46,14 +50,18 @@ pub(crate) fn generate_merge_snapshot_signal(
     work_dir: &Path,
     snapshot: &str,
 ) -> Result<PathBuf> {
+    let docs_root = WorkDir::new(work_dir)?.docs_root()?;
     let content = format_merge_snapshot_content(
         session,
         stage,
         source_branch,
         target_branch,
         conflicting_files,
-        &format_protected_paths(stage, work_dir),
-        snapshot,
+        &MergeRender {
+            protected_paths: &format_protected_paths(stage, work_dir),
+            snapshot,
+            docs_root: &docs_root,
+        },
     );
     helpers::write_signal_file(&session.id, &content, work_dir)
 }
@@ -101,9 +109,19 @@ pub(super) fn format_merge_signal_content(
         source_branch,
         target_branch,
         conflicting_files,
-        protected_paths,
-        target_branch,
+        &MergeRender {
+            protected_paths,
+            snapshot: target_branch,
+            docs_root: &DocsRoot::default(),
+        },
     )
+}
+
+/// What the merge signal renders besides the branches and conflicting files.
+struct MergeRender<'a> {
+    protected_paths: &'a str,
+    snapshot: &'a str,
+    docs_root: &'a DocsRoot,
 }
 
 fn format_merge_snapshot_content(
@@ -112,10 +130,18 @@ fn format_merge_snapshot_content(
     source_branch: &str,
     target_branch: &str,
     conflicting_files: &[String],
-    protected_paths: &str,
-    snapshot: &str,
+    render: &MergeRender<'_>,
 ) -> String {
+    let MergeRender {
+        protected_paths,
+        snapshot,
+        docs_root,
+    } = *render;
     let mut content = format!("# Merge Signal: {}\n\n", session.id);
+    if let Some(line) = docs_root_remap_line(docs_root) {
+        content.push_str(&line);
+        content.push_str("\n\n");
+    }
     content.push_str(&format_merge_context(stage, source_branch, target_branch));
     content.push_str(&helpers::format_execution_rules_section("BOTH branches"));
     content.push_str(&helpers::format_target_section(
@@ -129,10 +155,11 @@ fn format_merge_snapshot_content(
         conflicting_files,
     ));
     content.push_str(&format_failure_section(stage, snapshot, conflicting_files));
-    content.push_str(&format_merge_task(
+    content.push_str(&task::format_merge_task(
         stage,
         snapshot,
         !protected_paths.is_empty(),
+        docs_root,
     ));
     content.push_str(&format_acceptance_section(stage));
     content.push_str(&format_merge_important(&stage.id));
@@ -157,63 +184,6 @@ fn format_merge_context(stage: &Stage, source_branch: &str, target_branch: &str)
         stage.id
     )
 }
-
-fn format_merge_task(stage: &Stage, target_branch: &str, has_protected_paths: bool) -> String {
-    let criteria = if stage.acceptance.is_empty() {
-        "the stage's acceptance criteria"
-    } else {
-        "the stage's acceptance criteria (listed below)"
-    };
-    let commit_rule = helpers::commit_command_rule("<specific-files>");
-    let protected_note = if has_protected_paths {
-        "; a path under Protected Paths keeps exactly one side instead, as that section says"
-    } else {
-        ""
-    };
-    format!(
-        "## Your Task\n\n\
-         1. If `git status` shows a merge already in progress, continue it only when \
-         `git rev-parse MERGE_HEAD` equals `{target_branch}`. Otherwise preserve your staged \
-         changes and seek manual recovery. If no merge is in progress, merge the authorized \
-         target snapshot WITHOUT committing: \
-         `git merge --no-commit --no-ff {target_branch}` (a bare `git merge {target_branch}` \
-         commits by itself and cannot be signed in this sandbox) (stage the resolution; never \
-         run `git merge --continue`, which commits)\n\
-         2. Resolve the conflicts in the files listed above, preserving intent from both \
-         sides{protected_note}\n\
-         3. {knowledge_step}\n\
-         4. Rerun {criteria} with `loom check {stage_id}` and fix what the merge broke. Loom runs \
-         them outside your sandbox against this worktree as it stands, staged merge included. \
-         `Host job: requested` and `pending` are not results: run the same command again until \
-         it reports one. Run directly inside this sandbox, a criterion can fail for sandbox \
-         reasons alone (no sockets, no nested bwrap, read-only /tmp), which says nothing about \
-         the merge\n\
-         5. Finish the merge: {commit_rule} The worktree must end clean with no merge in \
-         progress\n\
-         6. Run: `loom stage merge {stage_id} --resolved`. Loom cancels a `loom check` still \
-         running, then reruns all completion gates against the resolved commit and current \
-         policy before landing, whatever `loom check` reported. A failed gate stops this \
-         session and hands the stage to a stage session, or holds it for the operator, so step \
-         4 must pass before you commit; fix any other refusal and retry.\n\n",
-        stage_id = stage.id,
-        knowledge_step = KNOWLEDGE_INDEX_STEP,
-    )
-}
-
-/// Keeps the generated index in step with what the merge did to the knowledge
-/// files: the landing gates refuse an `INDEX.md` that differs by a byte, and git
-/// merges the index as text. `sync` writes this worktree's index first, then
-/// publishes a catalog under the main checkout's `.loom/`, which every session
-/// capsule denies, so its exit code says nothing here and `check` is the proof.
-const KNOWLEDGE_INDEX_STEP: &str = "If the merge touched anything under \
-     `doc/loom/knowledge/` (`git diff --cached --name-only -- doc/loom/knowledge` lists it), \
-     run `loom knowledge sync --structural-only` here, and again if a later fix changes a knowledge file. It \
-     rewrites this worktree's `doc/loom/knowledge/INDEX.md`, then may exit non-zero with \
-     `rebuilding the derived context catalog failed`, because this sandbox denies that cache: \
-     that failure alone does not matter. Run `loom knowledge check` and read its output, \
-     since it exits 0 without `--strict`: it must not report `INDEX.md is stale`. Then stage \
-     the index: `git add doc/loom/knowledge/INDEX.md`. If the plan protects `doc/**`, so the \
-     index cannot be committed, keep that protection rule as it is and use `loom stage block`";
 
 /// How many evidence lines of the last failed merge attempt the signal quotes.
 const MAX_FAILURE_LINES: usize = 5;
@@ -378,3 +348,31 @@ pub(super) fn parse_merge_signal_content(
 #[cfg(test)]
 #[path = "merge_liveness_tests.rs"]
 mod liveness_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_signal_uses_the_project_docs_root() -> Result<()> {
+        let session = Session::new();
+        let stage = Stage::default();
+        let remap = docs_root_remap_line(&DocsRoot::parse("docs")?).expect("docs remaps");
+        for (name, expected_remap) in [("docs", true), ("doc", false)] {
+            let repo = tempfile::tempdir()?;
+            std::fs::create_dir_all(repo.path().join(name).join("loom/knowledge"))?;
+            let work_dir = repo.path().join(".loom/work");
+            let path = generate_merge_signal(&session, &stage, "stage", "main", &[], &work_dir)?;
+            let signal = std::fs::read_to_string(path)?;
+            assert_eq!(
+                signal.lines().nth(2) == Some(remap.as_str()),
+                expected_remap
+            );
+            assert!(signal.contains(&format!(
+                "git diff --cached --name-only -- {name}/loom/knowledge"
+            )));
+            assert!(signal.contains(&format!("git add {name}/loom/knowledge/INDEX.md")));
+        }
+        Ok(())
+    }
+}

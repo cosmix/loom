@@ -70,7 +70,7 @@ impl Versions {
             branch: None,
         };
         let saved = self.stored_before_time(path, time)?;
-        let mut rows = self.branch_page(&branch::doc_paths(path)?, &high, 1)?;
+        let mut rows = self.branch_page(&self.doc_paths(path)?, &high, 1)?;
         rows.extend(saved);
         Ok(rows
             .into_iter()
@@ -86,7 +86,7 @@ impl Versions {
         // Fetch one extra row to distinguish the end of history from the blob limit.
         let limit = SETTLED_SCAN_LIMIT + 1;
         let mut rows = store::by_path(&self.records, path, 0, limit)?;
-        rows.extend(self.branch_page(&branch::doc_paths(path)?, &Cursor::newest(), limit)?);
+        rows.extend(self.branch_page(&self.doc_paths(path)?, &Cursor::newest(), limit)?);
         rows.sort_by_key(|r| Reverse(r.made_at));
         let mut oldest = None;
         for (index, row) in rows.into_iter().enumerate() {
@@ -138,7 +138,7 @@ impl Versions {
             self.doc_heads(path, &cursor, page, limit + 1)?
         };
         if page.person.is_none() && page.kind.is_none_or(|k| k == KindFilter::Commit) {
-            heads.extend(self.branch_page(&branch::doc_paths(path)?, &cursor, limit + 1)?);
+            heads.extend(self.branch_page(&self.doc_paths(path)?, &cursor, limit + 1)?);
         }
         self.expand_page(heads, limit)
     }
@@ -245,7 +245,7 @@ impl Versions {
         }
         let rows = branch::read(
             &self.root,
-            &branch::doc_paths(path)?,
+            &self.doc_paths(path)?,
             Window {
                 start: Some(group),
                 skip: 0,
@@ -284,13 +284,15 @@ impl Versions {
         ];
         args.extend(specs.iter().map(String::as_str));
         let bytes = crate::git::runner::run_git_checked_bytes(&args, &self.root)?;
+        let docs_root = self.docs_root()?;
         Ok(bytes
             .split(|&b| b == 0)
             .filter_map(|b| std::str::from_utf8(b).ok())
-            .filter_map(|s| Path::new(s).strip_prefix("doc").ok())
+            .filter_map(|s| Path::new(s).strip_prefix(docs_root.path()).ok())
             .any(|p| {
                 p.extension().is_some_and(|s| s == "md")
-                    && p.to_str().is_some_and(|s| check_relpath_syntax(s).is_ok())
+                    && p.to_str()
+                        .is_some_and(|s| check_relpath_syntax(s, &docs_root).is_ok())
                     && visible(p)
             }))
     }
@@ -303,7 +305,7 @@ impl Versions {
         low: &Cursor,
         high: &Cursor,
     ) -> Result<Vec<VersionRow>> {
-        let paths = branch::doc_paths(path)?;
+        let paths = branch::doc_paths(path, &self.docs_root()?)?;
         let mut window = match &high.branch {
             Some(id) => {
                 let mut window =

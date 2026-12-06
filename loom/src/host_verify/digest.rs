@@ -18,8 +18,8 @@ use std::path::Path;
 use anyhow::{bail, ensure, Context, Result};
 use sha2::{Digest, Sha256};
 
+use crate::fs::docs_root::docs_root_for;
 use crate::fs::safe_read::read_bounded;
-use crate::git::target_guard::knowledge_prefix;
 use crate::git::worktree::WorktreeGit;
 use crate::handoff::completion::content::completion_scaffold;
 
@@ -63,7 +63,8 @@ pub fn tree_digest_in(git: &WorktreeGit) -> Result<String> {
 
 /// [`knowledge_tree_digest`] of `git`'s worktree, with git run through `git`.
 pub fn knowledge_tree_digest_in(git: &WorktreeGit) -> Result<String> {
-    digest(git, Some(knowledge_prefix()))
+    let prefix = docs_root_for(git.work_tree())?.knowledge_prefix();
+    digest(git, Some(&prefix))
 }
 
 /// [`head`] of `git`'s worktree, with git run through `git`.

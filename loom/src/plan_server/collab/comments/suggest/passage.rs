@@ -11,7 +11,7 @@ use super::super::{
     views::current_text,
 };
 use super::{decide_accept, AcceptConfirm, AcceptDecision, Outcome};
-use crate::plan_server::collab::doc_key::live_path;
+use crate::plan_server::collab::doc_key::live_path_stored;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::validate::{is_plan_file, validate_plan};
 use crate::plan_server::hosted::access::{permits, Action, FeatureRole, Target};
@@ -23,7 +23,7 @@ pub(super) fn single_anchor(conn: &Connection, thread: &str) -> Result<AnchorRow
     let anchors = records::anchors_of(conn, thread)?;
     ensure!(anchors.len() == 1, "A suggestion needs one passage.");
     let anchor = anchors.into_iter().next().context("Missing passage.")?;
-    let owner = Target::of_doc(Path::new(&anchor.doc_path));
+    let owner = Target::of_stored_doc(Path::new(&anchor.doc_path));
     ensure!(
         match owner {
             Target::Feature(feature) => feature == anchor.feature,
@@ -81,7 +81,7 @@ pub fn attach(
 }
 
 pub(super) fn path(anchor: &AnchorRow) -> Result<&Path> {
-    live_path(Path::new(&anchor.doc_path)).context("Invalid suggestion document path.")
+    live_path_stored(Path::new(&anchor.doc_path)).context("Invalid suggestion document path.")
 }
 
 pub(super) fn passage_range(
@@ -204,7 +204,7 @@ pub(super) fn check(
         return Ok(Some(outcome));
     }
     let rel = Path::new(&edit.anchor.doc_path);
-    if is_plan_file(rel) && confirm != Some(AcceptConfirm::Invalid) {
+    if is_plan_file(rel, &ctx.docs_root()?) && confirm != Some(AcceptConfirm::Invalid) {
         let mut proposed = edit.text.clone();
         proposed.replace_range(edit.range.clone(), &row.replacement);
         let validation = validate_plan(ctx.root(), rel, &proposed);

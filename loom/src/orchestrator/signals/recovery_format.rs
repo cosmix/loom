@@ -1,5 +1,6 @@
 //! Formatting for recovery signal markdown files.
 
+use crate::fs::docs_root::{docs_root_remap_line, DocsRoot};
 use crate::models::stage::Stage;
 
 use super::cache::stable_prefix_for;
@@ -35,9 +36,13 @@ fn format_last_known_state(hb: &LastHeartbeatInfo) -> String {
 /// Render the "## Recovery Context" / "### Last Known State" / "### Recovery
 /// Actions" block: what triggered this recovery, the previous session's last
 /// heartbeat, and the suggested next actions.
-fn format_recovery_header(content: &RecoverySignalContent) -> String {
+fn format_recovery_header(content: &RecoverySignalContent, docs_root: Option<&DocsRoot>) -> String {
     let mut header = String::new();
 
+    if let Some(line) = docs_root.and_then(docs_root_remap_line) {
+        header.push_str(&line);
+        header.push_str("\n\n");
+    }
     header.push_str("## Recovery Context\n\n");
     header
         .push_str("**This is a RECOVERY session.** The previous session encountered an issue.\n\n");
@@ -91,7 +96,10 @@ pub fn format_recovery_signal(
     // Header
     signal.push_str(&format!("# Recovery Signal: {}\n\n", content.session_id));
 
-    signal.push_str(&format_recovery_header(content));
+    signal.push_str(&format_recovery_header(
+        content,
+        embedded_context.docs_root.as_ref(),
+    ));
 
     // Full stable prefix for this stage type: worktree context, isolation and path boundaries, the
     // "## Execution Rules" header (a pointer at ~/.claude/CLAUDE.md plus the knowledge-consumption
@@ -139,4 +147,30 @@ fn append_target_information(signal: &mut String, content: &RecoverySignalConten
     }
     signal.push_str(&format!("- **Branch**: loom/{}\n", content.stage_id));
     signal.push('\n');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovery_header_remaps_only_a_nondefault_root() {
+        let content = RecoverySignalContent::for_crash(
+            "recovery".into(),
+            "stage-1".into(),
+            "previous".into(),
+            None,
+            1,
+        );
+        let docs = DocsRoot::parse("docs").unwrap();
+        let remap = docs_root_remap_line(&docs).unwrap();
+        for (root, expected) in [(docs, true), (DocsRoot::default(), false)] {
+            let context = EmbeddedContext {
+                docs_root: Some(root),
+                ..Default::default()
+            };
+            let signal = format_recovery_signal(&content, &Stage::default(), &context);
+            assert_eq!(signal.lines().nth(2) == Some(remap.as_str()), expected);
+        }
+    }
 }

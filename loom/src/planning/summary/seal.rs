@@ -116,7 +116,7 @@ pub fn seal(
         .and_then(|base| read_to_string_bounded(base, &below_base(paths, &draft)?, MAX_DRAFT_BYTES))
         .with_context(|| format!("cannot read the draft of {id}"))?;
     let claimed = check_claim(paths, id, force)?;
-    let body = parse_draft(id, &text).map_err(SealError::Rejected)?;
+    let body = parse_draft(id, &text, &project.tree.docs_root).map_err(SealError::Rejected)?;
     let sentences = write_locked(root, paths, &project, id, &body)?;
     if claimed {
         delete_claim(paths, id)?;
@@ -128,7 +128,7 @@ pub fn seal(
     }
     Ok(SealOutcome {
         sentences,
-        path: store::summary_path(id),
+        path: store::summary_path(id, &project.tree.docs_root),
     })
 }
 
@@ -221,7 +221,7 @@ fn build_text(project: &Project, id: &str, body: &SummaryBody) -> Result<String,
         title: body.title.clone(),
         blocks: body.blocks.clone(),
     };
-    Ok(render(&file))
+    Ok(render(&file, &project.tree.docs_root))
 }
 
 /// The front matter of overview `rules.id`: `members` from each member's sentence ids now.

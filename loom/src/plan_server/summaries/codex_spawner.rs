@@ -21,11 +21,13 @@ use self::registry::{
     discard, force_stopped, lock, register, terminate, terminate_all, Job, Jobs, Registry,
 };
 use super::scheduler::SessionSpawner;
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::lifecycle::{line, safe};
 use crate::plan_server::pressure::config_guard::{self, ConfigSnapshot};
 use crate::plan_session::bridge::EndOutcome;
 use crate::plan_session::sandbox::ensure_runtime_grants;
+use crate::planning::guidance::fill_docs_root;
 use crate::planning::runtime::{RuntimePaths, DRAFTS_DIR};
 use crate::planning::summary::claims::clear_session_claims;
 use crate::planning::summary::config::SummaryModels;
@@ -49,16 +51,19 @@ pub fn codex_summary_args(
     codex_exec_args(root, &[&drafts, &claims], prompt, model, effort)
 }
 
-/// The job prompt with the assigned ids and the runtime directory filled in.
-pub(super) fn render_prompt(ids: &[String], runtime: &Path) -> String {
+/// The job prompt with the assigned ids, the runtime directory and the docs root filled in.
+pub(super) fn render_prompt(ids: &[String], runtime: &Path, root: &DocsRoot) -> String {
     let ids = ids
         .iter()
         .map(|id| format!("- {id}"))
         .collect::<Vec<_>>()
         .join("\n");
-    include_str!("../../planning/guidance/text/summary_codex.md")
-        .replace("{{RUNTIME}}", &runtime.display().to_string())
-        .replace("{{IDS}}", &ids)
+    fill_docs_root(
+        include_str!("../../planning/guidance/text/summary_codex.md"),
+        root,
+    )
+    .replace("{{RUNTIME}}", &runtime.display().to_string())
+    .replace("{{IDS}}", &ids)
 }
 
 /// A clean exit closes the session; any other exit fails it with the log's last line.
@@ -203,7 +208,7 @@ impl CodexSummarySpawner {
             config_guard::snapshot(ctx.root()).context("cannot snapshot session configuration")?;
         let codex_before =
             codex_snapshot(ctx.root()).context("cannot snapshot .codex configuration")?;
-        let prompt = render_prompt(ids, &ctx.runtime().dir);
+        let prompt = render_prompt(ids, &ctx.runtime().dir, &ctx.docs_root()?);
         let args = codex_summary_args(
             &models.codex_model,
             &models.codex_effort,

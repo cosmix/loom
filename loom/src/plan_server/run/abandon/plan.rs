@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::plan_lifecycle::{IN_PROGRESS_PREFIX, RETIRED_PREFIX};
 use crate::fs::stage_store::list_all_stages;
 use crate::fs::state_dir::resolve_state_dir;
@@ -13,9 +14,6 @@ use crate::git::branch::list_loom_branches;
 use crate::git::worktree::list_worktrees;
 use crate::planning::kinds::plans_dir;
 use crate::planning::slug::{plan_feature, plan_slug, plan_state, PlanState};
-
-/// The standalone plans directory and parent of feature homes.
-pub(super) const PLANS_DIR: &str = "doc/plans";
 
 /// A running plan, named by its slug and feature: every path is rebuilt from those fields,
 /// never taken from the workspace configuration as written.
@@ -27,38 +25,38 @@ pub(crate) struct RunningPlan {
 
 impl RunningPlan {
     /// `<plan home>/IN_PROGRESS-PLAN-<slug>.md`.
-    pub fn source(&self) -> PathBuf {
-        plans_dir(self.feature.as_deref())
+    pub fn source(&self, root: &DocsRoot) -> PathBuf {
+        plans_dir(self.feature.as_deref(), root)
             .join(format!("{IN_PROGRESS_PREFIX}PLAN-{}.md", self.slug))
     }
 
     /// `<plan home>/archive/RETIRED-PLAN-<slug>.md`.
-    pub fn retired(&self) -> PathBuf {
-        plans_dir(self.feature.as_deref())
+    pub fn retired(&self, root: &DocsRoot) -> PathBuf {
+        plans_dir(self.feature.as_deref(), root)
             .join("archive")
             .join(format!("{RETIRED_PREFIX}PLAN-{}.md", self.slug))
     }
 
-    pub fn source_string(&self) -> String {
-        self.source().to_string_lossy().into_owned()
+    pub fn source_string(&self, root: &DocsRoot) -> String {
+        self.source(root).to_string_lossy().into_owned()
     }
 
     /// The plan `rel` names when it is a running plan directly in a standalone or feature home.
-    pub fn from_rel(rel: &Path) -> Option<RunningPlan> {
-        if plan_state(rel) != Some(PlanState::Running) {
+    pub fn from_rel(rel: &Path, root: &DocsRoot) -> Option<RunningPlan> {
+        if plan_state(rel, root) != Some(PlanState::Running) {
             return None;
         }
         let slug = plan_slug(rel.file_name()?.to_str()?)?;
         let plan = RunningPlan {
             slug,
-            feature: plan_feature(rel),
+            feature: plan_feature(rel, root),
         };
-        (plan.source() == rel).then_some(plan)
+        (plan.source(root) == rel).then_some(plan)
     }
 }
 
 /// The workspace's plan when it is `IN_PROGRESS-` (the workspace is running or stopped).
-pub(super) fn running_plan(root: &Path) -> Option<RunningPlan> {
+pub(super) fn running_plan(root: &Path, docs_root: &DocsRoot) -> Option<RunningPlan> {
     let state_dir = resolve_state_dir(root);
     let source = crate::fs::get_source_path(&state_dir).ok()??;
     let rel = if source.is_absolute() {
@@ -71,7 +69,7 @@ pub(super) fn running_plan(root: &Path) -> Option<RunningPlan> {
     } else {
         source
     };
-    RunningPlan::from_rel(&rel)
+    RunningPlan::from_rel(&rel, docs_root)
 }
 
 /// The run's stage ids, read before `loom clean` deletes the workspace; empty when unreadable

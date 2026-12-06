@@ -1,5 +1,6 @@
 //! A draft team's run: when it settles, what it presses, and that a settled run presses once.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -69,7 +70,7 @@ fn write_team_scope(f: &Fixture, count: u32) {
         .collect();
     write_scope(
         f,
-        &SessionScope::team(documents, Vec::new()).expect("team scope"),
+        &SessionScope::team(documents, Vec::new(), &DocsRoot::default()).expect("team scope"),
     );
 }
 
@@ -226,7 +227,8 @@ fn a_settled_team_run_builds_its_sections_then_the_overview_without_asking() {
 #[test]
 fn a_teammate_idle_before_the_leads_next_turn_waits_for_that_turn_to_end() {
     let rig = Rig::new(false);
-    let draft = SessionScope::team(vec![PathBuf::from(S1)], Vec::new()).expect("scope");
+    let draft = SessionScope::team(vec![PathBuf::from(S1)], Vec::new(), &DocsRoot::default())
+        .expect("scope");
     let (_f, _ctx, probe, rebuilds) = edited_in_turn(&draft);
     rebuilds.on_bridge_event(&rig.bridge, &team(CHAT, TeammateState::Working));
     rebuilds.on_bridge_event(&rig.bridge, &turn_ended(CHAT, "t1"));
@@ -250,7 +252,7 @@ fn an_address_team_run_presses_nothing() {
     let rig = Rig::new(false);
     let ledger = PathBuf::from("doc/plans/demo/findings.md");
     let documents = vec![PathBuf::from(S1), ledger.clone()];
-    let address = SessionScope::address(documents, ledger).expect("scope");
+    let address = SessionScope::address(documents, ledger, &DocsRoot::default()).expect("scope");
     let (_f, _ctx, probe, rebuilds) = edited_in_turn(&address);
     rebuilds.on_bridge_event(&rig.bridge, &team(CHAT, TeammateState::Working));
     rebuilds.on_bridge_event(&rig.bridge, &team(CHAT, TeammateState::Idle));

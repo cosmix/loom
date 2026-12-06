@@ -1,9 +1,10 @@
 //! Hosted services and planner behavior that depends on sign-in.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use super::authoring::{Refusal, Take};
-use super::context::{display_addrs, BindInfo, PlanContext};
+use super::context::{BindInfo, PlanContext};
 use super::hosted::config::HostedConfig;
 use super::hosted::identity::{IdentityGate, IdentityLeases, Person};
 use super::hosted::membership::{creation, levels};
@@ -11,6 +12,7 @@ use super::ids::BrowserId;
 use super::records::Records;
 use super::wire::hosted::PersonView;
 use super::wire::server::{HostedView, MissingPrereq, PrereqKind, ServerInfo};
+use crate::web_server::interfaces::matching_addresses;
 
 pub(crate) const RESTARTING: &str = "The planner is restarting";
 pub(crate) const CLAUDE_UNAVAILABLE: &str =
@@ -24,7 +26,19 @@ pub struct Hosted {
 }
 
 impl BindInfo {
-    pub(super) fn hosted(local: std::net::SocketAddr, config: &HostedConfig) -> Self {
+    pub(crate) fn new(local: SocketAddr, token: &str) -> Self {
+        let urls = display_addrs(local)
+            .iter()
+            .map(|addr| format!("http://{addr}/?token={token}"))
+            .collect();
+        BindInfo {
+            local,
+            remote: !local.ip().is_loopback(),
+            urls,
+        }
+    }
+
+    pub(super) fn hosted(local: SocketAddr, config: &HostedConfig) -> Self {
         let urls = match &config.public_url {
             Some(url) => vec![url.to_string()],
             None => display_addrs(local)
@@ -38,6 +52,18 @@ impl BindInfo {
             urls,
         }
     }
+}
+
+/// The addresses a browser reaches `local` at: `local` itself, or every interface address of
+/// a wildcard bind.
+pub(crate) fn display_addrs(local: SocketAddr) -> Vec<SocketAddr> {
+    if !local.ip().is_unspecified() {
+        return vec![local];
+    }
+    matching_addresses(local.ip())
+        .into_iter()
+        .map(|ip| SocketAddr::new(ip, local.port()))
+        .collect()
 }
 
 impl Hosted {

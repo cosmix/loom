@@ -161,7 +161,7 @@ fn within_two_seconds(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 fn kickoff_scope(s: &LaunchSpec) -> scope::KickoffScope {
-    match scope::load(&s.dir).unwrap() {
+    match scope::load(&s.dir, &crate::fs::docs_root::DocsRoot::default()).unwrap() {
         SessionScope::Kickoff(kickoff) => kickoff,
         other => panic!("kickoff scope missing: {other:?}"),
     }

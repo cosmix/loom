@@ -53,7 +53,7 @@ pub(super) fn gaps(
         .filter(|finding| finding.actionable())
         .count();
     if open > 0 {
-        let node = whole(&ledger_path(cx.name()));
+        let node = whole(&ledger_path(cx.name(), cx.root()));
         found.push(gap(GapKind::Triage, node, Some(count(open))));
     }
     found
@@ -62,7 +62,7 @@ pub(super) fn gaps(
 /// An entry with findings to revisit: its written plan (revisit before running), else the
 /// entry itself (revisit before writing).
 fn revisit_gaps(cx: &Cx, entries: &[TraceEntry]) -> Vec<Gap> {
-    let metaplan = metaplan_path(cx.name());
+    let metaplan = metaplan_path(cx.name(), cx.root());
     let pending = entries.iter().filter(|entry| !entry.revisit.is_empty());
     pending
         .map(|entry| {

@@ -38,6 +38,7 @@ use crate::context::config::RetrievalConfig;
 use crate::context::fingerprint::{prose_fingerprint, FileFingerprint};
 use crate::context::schema::LifecycleState;
 use crate::context::source_graph::MAX_EXTRACTED_FILE_BYTES;
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::chunker::{chunk_file, KnowledgeChunk};
 use crate::fs::safe_fs::{open_safely, safe_open_dirfd};
 use crate::fs::safe_read::{list_dir_no_follow, read_bounded_at, EntryKind};
@@ -69,7 +70,7 @@ pub(crate) struct ProseSources {
     project_fd: OwnedFd,
 }
 
-/// The project root a `doc/loom/knowledge` path belongs to. Moved here from
+/// The project root a `<docs root>/loom/knowledge` path belongs to. Moved here from
 /// `catalog.rs` (previously a private `fn project_root`) so the catalog
 /// build and the tree fingerprint derive it identically, through this one
 /// function, rather than keeping two copies of the same three-parent walk.
@@ -79,8 +80,8 @@ pub(crate) fn project_root_of(knowledge_root: &Path) -> Option<PathBuf> {
     let project = doc.parent()?;
     (knowledge_root.file_name()? == "knowledge"
         && loom.file_name()? == "loom"
-        && doc.file_name()? == "doc")
-        .then(|| project.to_path_buf())
+        && DocsRoot::parse(doc.file_name()?.to_str()?).is_ok())
+    .then(|| project.to_path_buf())
 }
 
 /// Resolve the prose sources for one knowledge root.

@@ -63,13 +63,13 @@ Section 09 gives the sessions their skills; these are the conventions the skills
   open questions under a heading named `Open questions` (section 01).
 - In each metaplan entry heading: the plan file name in backticks, before the plan exists.
 - In each plan: an `Implements:` line under the title; brief paths written out in full.
-- Cross-references as relative links with GitHub anchors, or as `doc/` path tokens.
+- Cross-references as relative links with GitHub anchors, or as `{{DOCS}}/` path tokens.
 - Stable headings: a session rewording a heading that summaries cite does so on purpose, since
   it costs a rebuild.
 
 ## Product documents: what they cover
 
-This applies to every document under `doc/product/`: the vision and the product sections.
+This applies to every document under `{{DOCS}}/product/`: the vision and the product sections.
 They describe the product as its users meet it: who they are, what they can do and see, the
 rules the product follows, and the qualities it must have. How it is built belongs to the
 metaplan and the plans.
@@ -109,8 +109,8 @@ the document it binds.
 
 Discover before asking. Look for existing policies and standards: project instruction files
 (`CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING*`, `README`), `SECURITY.md`, documents on standards,
-policies, ADRs, templates, blueprints or reference architectures under `doc/` or `docs/`, loom
-knowledge (`doc/loom/knowledge/INDEX.md`, then conventions, stack and patterns), CI
+policies, ADRs, templates, blueprints or reference architectures under `doc/` or `docs/` (this project's docs root is `{{DOCS}}`), loom
+knowledge (`{{DOCS}}/loom/knowledge/INDEX.md`, then conventions, stack and patterns), CI
 configuration and package manifests for the stack in use, and issue and pull-request templates.
 Documents the user attached or pasted count too.
 
@@ -130,11 +130,11 @@ Documents the user attached or pasted count too.
 
 ## What this session may write
 
-- **Documents only.** Write only under `doc/`. Leave code, configuration and the
+- **Documents only.** Write only under `{{DOCS}}/`. Leave code, configuration and the
   project's `CLAUDE.md` untouched. If a `CLAUDE.md` names other locations for planning
   documents, follow this brief and say so once.
 - **Locked plans.** Treat files prefixed `IN_PROGRESS-`, `DONE-` or `RETIRED-`, everything
-  under a standalone or feature `archive/` directory in `doc/plans/`, and each locked plan's brief bundle as read-only.
+  under a standalone or feature `archive/` directory in `{{DOCS}}/plans/`, and each locked plan's brief bundle as read-only.
   Later stages read the committed briefs; changing them would split a run across
   versions. Decline requests to edit these files with that reason. Offer a new metaplan
   entry or a refinement of the spec for corrections to running or finished work.
@@ -142,9 +142,9 @@ Documents the user attached or pasted count too.
 - **Settled marks.** Never write or edit a `Settled:` line; the app's Mark settled action
   writes it. When a turn edits a document that has one, say so in the reply ("section 04 was
   settled; it now reads revised").
-- **Knowledge.** Never write under `doc/loom/knowledge/` with a file tool; make every
+- **Knowledge.** Never write under `{{DOCS}}/loom/knowledge/` with a file tool; make every
   knowledge change through `loom knowledge`.
-- **Summaries.** Never write directly under `doc/loom/summaries/`; change summaries
+- **Summaries.** Never write directly under `{{DOCS}}/loom/summaries/`; change summaries
   only through `loom plan summary seal`.
 - **No git and no execution.** Never stage, commit, branch, or run `loom init`,
   `loom run` or `loom pressure`. Leave committing and starting execution to the user.

@@ -1,3 +1,4 @@
+use crate::fs::docs_root::DocsRoot;
 use crate::plan::schema::{
     CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig, PermissionMode,
     SandboxConfig, StageSandboxConfig, StageType,
@@ -7,14 +8,17 @@ use std::env;
 
 pub(crate) mod preflight;
 
-/// Glob granting write access to the curated knowledge directory.
+/// Glob granting write access to the curated knowledge directory
+/// (`<root>/loom/knowledge/**`).
 ///
 /// The `loom knowledge update` CLI runs as a Bash subprocess inside this
 /// same sandbox with no "excluded command" escape hatch
 /// (`validate_emittable` in `sandbox/settings/policy.rs` rejects
 /// `excluded_commands` outright), so it needs this OS-level write grant to
 /// create `<file>.md.tmp`. See `apply_knowledge_write_grant`.
-pub const KNOWLEDGE_WRITE_GLOB: &str = "doc/loom/knowledge/**";
+pub fn knowledge_write_glob(root: &DocsRoot) -> String {
+    format!("{}**", root.knowledge_prefix())
+}
 
 /// Result of classifying an `allow_write` entry for settings emission.
 #[derive(Debug, Clone, PartialEq)]
@@ -70,6 +74,7 @@ pub fn merge_config(
     plan_config: &SandboxConfig,
     stage_config: &StageSandboxConfig,
     stage_type: StageType,
+    docs_root: &DocsRoot,
 ) -> MergedSandboxConfig {
     let permission_mode = stage_config
         .permission_mode
@@ -104,40 +109,42 @@ pub fn merge_config(
             .command_confinement
             .unwrap_or(plan_config.command_confinement),
     };
-    apply_knowledge_write_grant(&mut merged);
+    apply_knowledge_write_grant(&mut merged, docs_root);
     merged
 }
 
 /// Grant the knowledge directory write access, unconditionally, on every
 /// merged config.
 ///
-/// INVARIANT: `doc/loom/knowledge/**` must never appear in both
+/// INVARIANT: `<root>/loom/knowledge/**` must never appear in both
 /// `allow_write` and `deny_write` at once — deny always wins. A prior fix
 /// wrongly dropped the ALLOW half instead of the DENY half (see
 /// `doc/loom/knowledge/mistakes/sandbox-and-settings.md`): the knowledge CLI
-/// runs inside this sandbox (`KNOWLEDGE_WRITE_GLOB`'s doc comment), so it
+/// runs inside this sandbox (`knowledge_write_glob`'s doc comment), so it
 /// needs the same OS-enforced write grant a plan's own `allow_write` gets.
 ///
 /// A plan or stage may still author this path in its own `deny_write`
 /// (older plans do); this strips those entries too, so authored config can
 /// never re-introduce the contradiction.
 /// `plan/schema/validation/sandbox_rules.rs` warns.
-fn apply_knowledge_write_grant(config: &mut MergedSandboxConfig) {
+fn apply_knowledge_write_grant(config: &mut MergedSandboxConfig, root: &DocsRoot) {
+    let knowledge_dir = root.knowledge_prefix();
+    let knowledge_dir = knowledge_dir.trim_end_matches('/');
     config
         .filesystem
         .deny_write
-        .retain(|path| !path.trim().starts_with("doc/loom/knowledge"));
+        .retain(|path| !path.trim().starts_with(knowledge_dir));
 
     let already_granted = config
         .filesystem
         .allow_write
         .iter()
-        .any(|path| path.trim().starts_with("doc/loom/knowledge"));
+        .any(|path| path.trim().starts_with(knowledge_dir));
     if !already_granted {
         config
             .filesystem
             .allow_write
-            .push(KNOWLEDGE_WRITE_GLOB.to_string());
+            .push(knowledge_write_glob(root));
     }
 }
 

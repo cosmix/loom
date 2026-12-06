@@ -113,7 +113,9 @@ pub(super) fn capsule_settings(inputs: &CapsuleInputs<'_>) -> Result<Value> {
             cwd: Some(inputs.cwd),
         },
     )?;
-    let plans = inputs.repo_root.join("doc").join("plans");
+    let plans = inputs
+        .repo_root
+        .join(crate::fs::docs_root::docs_root_for(inputs.repo_root)?.plans());
     let plans_read = abs_rule("Read", &plans, "/**")?;
     extend_strings(&mut settings, &["permissions", "allow"], &[plans_read]);
     add_scratch_grant(&mut settings, inputs.scratch_dir)?;

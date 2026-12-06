@@ -160,7 +160,8 @@ impl Rebuilds {
     fn team_documents(&self, session: &str) -> Option<Vec<PathBuf>> {
         let env = self.env.as_ref()?;
         let dir = SessionDir::new(env.runtime.sessions.join(session));
-        match scope::load(&dir) {
+        let docs_root = env.ctx.upgrade()?.docs_root().ok()?;
+        match scope::load(&dir, &docs_root) {
             Ok(SessionScope::Team {
                 run: TeamRun::Draft,
                 documents,

@@ -21,7 +21,11 @@ pub fn version_route(req: &ApiRequest<'_>) -> ApiResponse {
     let Some(path) = req.query.get("path") else {
         return ApiResponse::error(400, "bad_request", "the path parameter is required");
     };
-    let rel = match check_relpath_syntax(path) {
+    let docs_root = match req.ctx.docs_root_or_respond() {
+        Ok(docs_root) => docs_root,
+        Err(response) => return response,
+    };
+    let rel = match check_relpath_syntax(path, &docs_root) {
         Ok(rel) => rel,
         Err(error) => return ApiResponse::error(400, "bad_request", &error.to_string()),
     };

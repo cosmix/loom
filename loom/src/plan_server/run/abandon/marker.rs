@@ -7,6 +7,8 @@ use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+
+use crate::fs::docs_root::DocsRoot;
 use serde::{Deserialize, Serialize};
 
 use crate::fs::safe_fs::{
@@ -32,11 +34,11 @@ fn rel(plan: &RunningPlan) -> PathBuf {
 }
 
 /// Record that an abandon of `plan` begins now (`abandon/` 0700, the file 0600).
-pub(super) fn write(runtime: &RuntimePaths, plan: &RunningPlan) -> Result<()> {
+pub(super) fn write(runtime: &RuntimePaths, plan: &RunningPlan, root: &DocsRoot) -> Result<()> {
     let dirfd = safe_open_dirfd(&runtime.dir)?;
     safe_create_dir_all_in_workdir(dirfd.as_raw_fd(), Path::new(DIR), 0o700)?;
     let marker = Marker {
-        plan: plan.source_string(),
+        plan: plan.source_string(root),
         started_at: chrono::Utc::now().to_rfc3339(),
     };
     let body = serde_json::to_vec(&marker).context("encoding the abandon marker")?;
@@ -62,8 +64,8 @@ pub(super) fn remove_logged(runtime: &RuntimePaths, plan: &RunningPlan) {
 }
 
 /// Whether a marker for `plan` exists and names it.
-pub(super) fn names(runtime: &RuntimePaths, plan: &RunningPlan) -> bool {
-    read(runtime, plan).is_ok_and(|marker| marker.plan == plan.source_string())
+pub(super) fn names(runtime: &RuntimePaths, plan: &RunningPlan, root: &DocsRoot) -> bool {
+    read(runtime, plan).is_ok_and(|marker| marker.plan == plan.source_string(root))
 }
 
 fn read(runtime: &RuntimePaths, plan: &RunningPlan) -> Result<Marker> {

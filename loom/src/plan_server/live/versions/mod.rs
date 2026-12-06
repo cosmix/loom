@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_read::read_to_string_bounded;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::doc::MAX_EDIT_BYTES;
@@ -105,8 +106,16 @@ impl Versions {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// The project's docs root, resolved per call: `loom docs move` changes it under a server.
+    pub(super) fn docs_root(&self) -> Result<DocsRoot> {
+        docs_root_for(&self.root)
+    }
+
     fn checked_file(&self, path: &Path) -> Result<PathBuf> {
-        let rel = check_relpath_syntax(path.to_str().context("invalid document path")?)?;
+        let rel = check_relpath_syntax(
+            path.to_str().context("invalid document path")?,
+            &self.docs_root()?,
+        )?;
         ensure!(
             symlink_component(&self.root, &rel)?.is_none(),
             "symlink in version path"
@@ -216,7 +225,10 @@ impl Versions {
         mode: Publication,
     ) -> Result<Option<VersionId>> {
         let _guard = self.lock_publication();
-        let rel = check_relpath_syntax(path.to_str().context("invalid document path")?)?;
+        let rel = check_relpath_syntax(
+            path.to_str().context("invalid document path")?,
+            &self.docs_root()?,
+        )?;
         let Some(scope) = self.resolve_scope(path, &rel, true)? else {
             return Ok(None);
         };
@@ -263,7 +275,10 @@ impl Versions {
             Ok(text) => Ok(disk_io::normalize(&text)),
             Err(error) => {
                 // A branch commit can touch this document by deleting it.
-                let rel = check_relpath_syntax(path.to_str().context("invalid document path")?)?;
+                let rel = check_relpath_syntax(
+                    path.to_str().context("invalid document path")?,
+                    &self.docs_root()?,
+                )?;
                 let rel = rel.to_str().context("invalid document path")?;
                 let tree = crate::git::runner::run_git_with_env(
                     &["--literal-pathspecs", "ls-tree", "-z", &id.0, "--", rel],
@@ -309,7 +324,7 @@ impl Versions {
                 return Ok(Some(last.scope));
             }
             use crate::planning::kinds::{classify, DocKind};
-            let kind = classify(rel);
+            let kind = classify(rel, &project.tree.docs_root);
             if let Some(name) = kind
                 .feature()
                 .filter(|name| project.feature(name).is_some())

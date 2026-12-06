@@ -676,7 +676,7 @@ fn test_check_sandbox_recommendations_warns_on_plan_level_knowledge_deny_write()
         },
     };
 
-    let warnings = check_sandbox_recommendations(&metadata);
+    let warnings = check_sandbox_recommendations(&metadata, None);
     assert!(
         warnings
             .iter()
@@ -704,7 +704,7 @@ fn test_check_sandbox_recommendations_warns_on_stage_level_knowledge_deny_write(
         },
     };
 
-    let warnings = check_sandbox_recommendations(&metadata);
+    let warnings = check_sandbox_recommendations(&metadata, None);
     assert!(
         warnings
             .iter()
@@ -717,7 +717,7 @@ fn test_check_sandbox_recommendations_warns_on_stage_level_knowledge_deny_write(
 fn test_check_sandbox_recommendations_no_warning_without_knowledge_deny_write() {
     // The default plan (produced by `create_valid_metadata`) has no
     // doc/loom/knowledge deny_write entry, so no such warning should fire.
-    let warnings = check_sandbox_recommendations(&create_valid_metadata());
+    let warnings = check_sandbox_recommendations(&create_valid_metadata(), None);
     assert!(
         warnings.iter().all(|w| !w.contains("doc/loom/knowledge")),
         "unexpected knowledge-dir warning, got: {warnings:?}"

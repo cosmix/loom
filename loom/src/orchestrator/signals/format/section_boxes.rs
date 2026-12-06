@@ -1,12 +1,16 @@
-//! Fixed literal reminder boxes rendered inline in signal sections.
+//! Reminder boxes rendered inline in signal sections.
+
+use crate::fs::docs_root::DocsRoot;
 
 /// The "📝 KNOWLEDGE UPDATES REQUIRED" box shown to knowledge-family stages.
-pub(super) fn append_knowledge_updates_required_box(content: &mut String) {
+pub(super) fn append_knowledge_updates_required_box(content: &mut String, docs_root: &DocsRoot) {
     content.push_str("```text\n");
     content.push_str("┌────────────────────────────────────────────────────────────────────┐\n");
     content.push_str("│  📝 KNOWLEDGE UPDATES REQUIRED                                     │\n");
     content.push_str("│                                                                    │\n");
-    content.push_str("│  As you work, UPDATE doc/loom/knowledge/:                          │\n");
+    let knowledge = docs_root.knowledge_prefix();
+    let padding = " ".repeat(45_usize.saturating_sub(knowledge.len()));
+    content.push_str(&format!("│  As you work, UPDATE {knowledge}:{padding}│\n"));
     content.push_str("│  - Entry points: Key files you discover                            │\n");
     content.push_str("│  - Patterns: Architectural patterns you find                       │\n");
     content.push_str("│  - Conventions: Coding conventions you learn                       │\n");

@@ -11,9 +11,10 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::git::runner::{run_git, run_git_bool, run_git_checked_bytes};
 use crate::plan_server::files::doc::MAX_EDIT_BYTES;
-use crate::planning::discover::{is_editor_temporary, SUMMARIES};
+use crate::planning::discover::is_editor_temporary;
 use crate::planning::paths::check_relpath_syntax;
 
 /// The longest ref a reviewer may type, in bytes.
@@ -120,7 +121,7 @@ pub fn resolve_ref(root: &Path, raw: &str) -> Result<String, RefError> {
     }
 }
 
-/// Every document under `doc/` that discovery could list (see `discoverable`) and that differs
+/// Every document under the docs root that discovery could list (see `discoverable`) and that differs
 /// between `commit` and the working tree, untracked documents included, sorted by path. Renames
 /// are a removal plus an addition.
 pub fn changed_since(root: &Path, commit: &str) -> Result<Vec<ChangedDoc>> {
@@ -134,6 +135,8 @@ pub(super) fn changed_since_where(
     visible: impl Fn(&Path) -> bool,
 ) -> Result<Vec<ChangedDoc>> {
     require_commit(commit)?;
+    let docs_root = docs_root_for(root)?;
+    let pathspec = docs_root.prefix();
     let diff_args = [
         "diff",
         "--name-status",
@@ -141,7 +144,7 @@ pub(super) fn changed_since_where(
         "--no-renames",
         commit,
         "--",
-        "doc/",
+        pathspec.as_str(),
     ];
     let mut docs = parse_name_status(&run_git_checked_bytes(&diff_args, root)?)?;
     let untracked_args = [
@@ -150,7 +153,7 @@ pub(super) fn changed_since_where(
         "--exclude-standard",
         "-z",
         "--",
-        "doc/",
+        pathspec.as_str(),
     ];
     let untracked = run_git_checked_bytes(&untracked_args, root)?;
     docs.extend(
@@ -164,7 +167,7 @@ pub(super) fn changed_since_where(
     );
     docs.retain(|doc| {
         let path = Path::new(&doc.path);
-        discoverable(path) && visible(path)
+        discoverable(path, &docs_root) && visible(path)
     });
     docs.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(docs)
@@ -174,8 +177,8 @@ pub(super) fn changed_since_where(
 /// skips and the path is outside the summary store. Section 12 makes discovery the allowlist
 /// for request paths; reads at a commit apply its rules to the path itself, because a document
 /// removed since the commit is no longer in the current tree.
-pub(crate) fn discoverable(rel: &Path) -> bool {
-    !rel.starts_with(SUMMARIES)
+pub(crate) fn discoverable(rel: &Path, docs_root: &DocsRoot) -> bool {
+    !rel.starts_with(docs_root.summaries())
         && rel.components().all(|component| {
             component
                 .as_os_str()
@@ -240,7 +243,8 @@ impl std::error::Error for BlobTooLarge {}
 /// is read, so a large blob is never buffered.
 pub fn text_at(root: &Path, commit: &str, path: &str) -> Result<Option<String>> {
     require_commit(commit)?;
-    let rel = check_relpath_syntax(path).map_err(|e| anyhow!("invalid document path: {e}"))?;
+    let rel = check_relpath_syntax(path, &docs_root_for(root)?)
+        .map_err(|e| anyhow!("invalid document path: {e}"))?;
     let rel = rel.to_str().context("document path is not UTF-8")?;
     // The commit is a full id, so the size and the content come from one immutable object.
     let object = format!("{commit}:{rel}");

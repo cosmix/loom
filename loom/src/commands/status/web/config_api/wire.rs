@@ -60,6 +60,10 @@ pub struct ConfigEntry {
     pub project: Option<ScopeValue>,
     /// The value loom will actually use, and which tier it came from.
     pub effective: EffectiveValue,
+    /// A line the dialog shows beside the entry; set only for `docs.root`, when the project's
+    /// docs tree and the preference disagree or cannot be resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// The value shape a key accepts, mirroring [`ValueKind`].

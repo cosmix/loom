@@ -1,6 +1,7 @@
 //! Evaluation of a two-level plan summary: an opening sentence holds through the current detail
 //! sentences it cites, and nothing else.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::Path;
 
@@ -73,7 +74,7 @@ fn a_changed_detail_span_stales_its_sentence_and_the_opening_over_it_only() {
 #[test]
 fn opening_sentences_citing_each_other_read_stale() {
     let f = sealed();
-    let path = f.root.join(summary_path(ID));
+    let path = f.root.join(summary_path(ID, &DocsRoot::default()));
     let text = fs::read_to_string(&path).expect("summary file");
     let o1 = format!("{O1} {} {}", own(D1), own(D2));
     let o2 = format!("{O2} {}", own(D3));

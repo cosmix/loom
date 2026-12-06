@@ -227,6 +227,7 @@ fn retrieved_old_episode_ids(state: Option<LifecycleState>) -> (Vec<String>, Vec
     if let Some(state) = state {
         let target = KnowledgeTarget::parse("architecture/topic").unwrap();
         KnowledgeDir::new(temp.path())
+            .unwrap()
             .set_section_state_target(&target, "Old episode", state)
             .unwrap();
     }

@@ -1,5 +1,6 @@
 //! Read branch history and per-path line counts together.
 use super::*;
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::plan_lifecycle::{DONE_PREFIX, IN_PROGRESS_PREFIX, RETIRED_PREFIX};
 use crate::git::runner::{run_git, run_git_checked, run_git_checked_bytes};
 use crate::planning::kinds::{is_feature_name, plans_dir, product_dir};
@@ -65,7 +66,7 @@ pub(super) fn read(root: &Path, paths: &[String], window: Window<'_>) -> Result<
     args.extend([window.start.map_or("HEAD", |id| id.0.as_str()), "--"]);
     args.extend(paths.iter().map(String::as_str));
     let bytes = run_git_checked_bytes(&args, root)?;
-    parse(&bytes)
+    parse(&bytes, &docs_root_for(root)?)
 }
 
 // Count only peers in the cursor's second. The following log can skip those
@@ -94,7 +95,7 @@ pub(super) fn after_commit<'a>(
     })
 }
 
-fn parse(bytes: &[u8]) -> Result<Vec<VersionRow>> {
+fn parse(bytes: &[u8], docs_root: &DocsRoot) -> Result<Vec<VersionRow>> {
     let mut fields = bytes.split(|&b| b == 0);
     let mut result = Vec::new();
     let mut header = None;
@@ -113,13 +114,13 @@ fn parse(bytes: &[u8]) -> Result<Vec<VersionRow>> {
         let Some(path) = stats
             .next()
             .and_then(|b| std::str::from_utf8(b).ok())
-            .and_then(|s| Path::new(s).strip_prefix("doc").ok())
+            .and_then(|s| Path::new(s).strip_prefix(docs_root.path()).ok())
         else {
             continue;
         };
         if path
             .to_str()
-            .is_none_or(|s| check_relpath_syntax(s).is_err())
+            .is_none_or(|s| check_relpath_syntax(s, docs_root).is_err())
         {
             continue;
         }
@@ -169,20 +170,26 @@ fn count(value: &[u8]) -> Result<u32> {
     Ok(std::str::from_utf8(value)?.parse()?)
 }
 
-pub(super) fn doc_paths(path: &Path) -> Result<Vec<String>> {
-    let rel = check_relpath_syntax(path.to_str().context("invalid document path")?)?;
+pub(super) fn doc_paths(path: &Path, docs_root: &DocsRoot) -> Result<Vec<String>> {
+    let rel = check_relpath_syntax(path.to_str().context("invalid document path")?, docs_root)?;
     Ok(vec![format!(":(literal){}", rel.display())])
 }
 
 impl Versions {
+    /// The pathspec of document `path` (relative to the docs root) in the branch history.
+    pub(super) fn doc_paths(&self, path: &Path) -> Result<Vec<String>> {
+        doc_paths(path, &self.docs_root()?)
+    }
+
     pub(super) fn feature_specs(
         &self,
         feature: &str,
         visible: &impl Fn(&Path) -> bool,
     ) -> Result<Vec<String>> {
         ensure!(is_feature_name(feature), "invalid feature");
-        let plans = plans_dir(Some(feature));
-        let product = product_dir(feature);
+        let docs_root = docs_root_for(&self.root)?;
+        let plans = plans_dir(Some(feature), &docs_root);
+        let product = product_dir(feature, &docs_root);
         let mut paths = BTreeSet::from([
             format!(":(glob){}/**/*.md", product.display()),
             format!(":(literal){}/index.md", plans.display()),
@@ -207,16 +214,16 @@ impl Versions {
         };
         for slug in briefs {
             let slug = glob_literal(&slug);
-            for base in [&plans, &PathBuf::from("doc/plans")] {
+            for base in [&plans, &plans_dir(None, &docs_root)] {
                 paths.insert(format!(":(glob){}/briefs/{slug}/**/*.md", base.display()));
             }
         }
         for path in store::feature_paths(&self.records, feature)? {
             if visible(&path)
                 && path.extension().is_some_and(|s| s == "md")
-                && !path.starts_with(product.strip_prefix("doc")?)
+                && !path.starts_with(product.strip_prefix(docs_root.path())?)
             {
-                paths.extend(doc_paths(&path)?);
+                paths.extend(doc_paths(&path, &docs_root)?);
             }
         }
         Ok(paths.into_iter().collect())

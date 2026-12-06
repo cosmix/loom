@@ -1,5 +1,6 @@
 //! Section 04's sentence-state and summary-state tables, row by row.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 
 use super::fixtures::*;
@@ -46,7 +47,8 @@ fn document_sentence_current_while_cited_span_holds() {
     assert_eq!(summary.state, SummaryState::Current);
     assert_eq!(summary.source.as_deref(), Some(std::path::Path::new(S1)));
     let lines: Vec<usize> = summary.sentences.iter().map(|s| s.line).collect();
-    let text = fs::read_to_string(fx.root.join(store::summary_path(ID1))).unwrap();
+    let text =
+        fs::read_to_string(fx.root.join(store::summary_path(ID1, &DocsRoot::default()))).unwrap();
     let alpha = text
         .lines()
         .position(|l| l.starts_with("Alpha holds."))
@@ -163,8 +165,13 @@ fn missing_rows_absent_invalid_and_conflicted() {
     let eval = evaluate(&load(&fx.root), &[]);
     assert_eq!(eval.summaries[ID1].state, SummaryState::Missing, "no file");
     assert!(eval.summaries[ID1].error.is_some());
-    let text = format::render(&seal_document(&fx.root, ID1, &[("Alpha holds.", "a")]));
-    let rel = store::summary_path(ID1).to_string_lossy().into_owned();
+    let text = format::render(
+        &seal_document(&fx.root, ID1, &[("Alpha holds.", "a")]),
+        &DocsRoot::default(),
+    );
+    let rel = store::summary_path(ID1, &DocsRoot::default())
+        .to_string_lossy()
+        .into_owned();
     for broken in [
         format!("{text}<<<<<<< ours\n=======\n>>>>>>> theirs\n"),
         format!("{text}\n- a list [x](../../../../product/demo/section_01.md#a)\n"),
@@ -295,7 +302,7 @@ fn overview_incomplete_when_member_changes_is_added_or_removed() {
         "member changed"
     );
     let fx = sealed_product();
-    fs::remove_file(fx.root.join(store::summary_path(ID2))).unwrap();
+    fs::remove_file(fx.root.join(store::summary_path(ID2, &DocsRoot::default()))).unwrap();
     let product = &evaluate(&load(&fx.root), &[]).summaries[PRODUCT];
     assert_eq!(product.state, SummaryState::Stale, "a cited member removed");
     let fx = two_sections();
@@ -355,4 +362,43 @@ fn store_files_without_an_expected_id_are_orphans() {
         store::scope(&load(&fx.root), "demo").product,
         vec![ID1.to_string(), ID2.to_string()]
     );
+}
+
+#[test]
+fn same_source_follows_the_docs_root() {
+    let docs = DocsRoot::parse("docs").unwrap();
+    let source = Path::new("docs/plans/IN_PROGRESS-PLAN-x.md");
+    // The same plan under an earlier lifecycle name still names its source.
+    assert!(same_source(
+        "plans/x",
+        "docs/plans/PLAN-x.md",
+        source,
+        &docs
+    ));
+    assert!(same_source(
+        "plans/x",
+        "docs/plans/demo/archive/DONE-PLAN-x.md",
+        source,
+        &docs
+    ));
+    // A path under the old root, or another plan, does not.
+    assert!(!same_source(
+        "plans/x",
+        "doc/plans/PLAN-x.md",
+        source,
+        &docs
+    ));
+    assert!(!same_source(
+        "plans/x",
+        "docs/plans/PLAN-y.md",
+        source,
+        &docs
+    ));
+    // Under the default root the old spelling is the one that counts.
+    assert!(same_source(
+        "plans/x",
+        "doc/plans/PLAN-x.md",
+        Path::new("doc/plans/IN_PROGRESS-PLAN-x.md"),
+        &DocsRoot::default()
+    ));
 }
