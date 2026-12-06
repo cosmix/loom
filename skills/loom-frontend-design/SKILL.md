@@ -1,6 +1,6 @@
 ---
 name: loom-frontend-design
-description: Visual and UI/UX design for frontend work: direction, type, color, layout, states, motion, anti-generic tells, screenshot verification.
+description: "Visual and UI/UX design for frontend work: direction, type, color, layout, states, motion, anti-generic tells, screenshot verification."
 triggers:
   - frontend design
   - ui design

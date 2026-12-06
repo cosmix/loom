@@ -392,3 +392,34 @@ fn test_csv_triggers_take_priority_over_description() {
     let matches = index.match_skills("alpha and beta", 5);
     assert!(matches.is_empty());
 }
+
+#[test]
+fn every_repo_skill_frontmatter_parses() {
+    let skills_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
+    let mut skill_files = Vec::new();
+    for entry in fs::read_dir(&skills_root).unwrap() {
+        let skill_file = entry.unwrap().path().join("SKILL.md");
+        if skill_file.is_file() {
+            skill_files.push(skill_file);
+        }
+    }
+    assert!(
+        !skill_files.is_empty(),
+        "no SKILL.md found under {}",
+        skills_root.display()
+    );
+
+    let failures: Vec<String> = skill_files
+        .iter()
+        .filter_map(|path| {
+            SkillIndex::parse_skill_file(path)
+                .err()
+                .map(|error| format!("{}: {error:#}", path.display()))
+        })
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "skill frontmatter failures:\n{}",
+        failures.join("\n")
+    );
+}
