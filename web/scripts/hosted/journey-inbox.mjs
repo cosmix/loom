@@ -133,7 +133,7 @@ async function recordMention(pages, index, samples) {
     });
     samples[reader].push(performance.now() - started);
     if (index === 1) await page.waitForFunction(() => document.title.startsWith("(1) "));
-    if (index === 4) await row.getByText(/4 mentions in chat/i).waitFor();
+    if (index === 4) await row.getByText(/4 mentions/i).waitFor();
   });
   await Promise.all([send(pages.sam), ...arrivals]);
 }
@@ -268,7 +268,7 @@ async function checkSharedRead({ priya, mirror }) {
   await inbox(priya).click();
   await item(priya, excerpt).click();
   await text(chat(priya), excerpt).waitFor();
-  await count(mirror, before.unread - 1).waitFor();
+  await count(mirror, before.summary.unread - 1).waitFor();
   const after = await api(mirror, "/api/inbox");
   assert.equal(after.items.find(({ key }) => key === mention.key)?.unread, false);
   await inbox(mirror).click();
@@ -296,7 +296,7 @@ async function checkRoleChanges({ dana, sam, ravi, watched }) {
   const retained = before.items.filter(({ feature }) => feature === FEATURE);
   assert.ok(retained.some(({ kind, excerpt }) => kind === "mention" && excerpt.includes(SAM_NOTE)));
   await api(dana, "/api/roles/set", { feature: FEATURE, who: "sam", role: "viewer" });
-  await count(sam, before.unread + 1).waitFor();
+  await count(sam, before.summary.unread + 1).waitFor();
   const after = await api(sam, "/api/inbox");
   for (const { key } of retained)
     assert.ok(
@@ -328,7 +328,7 @@ async function checkLevelChange({ dana, priya }) {
   await button(dialog(dana, "Account"), "People").click();
   await button(dialog(dana, "People"), "Change level for Priya (priya@example.com)").click();
   await dana.getByRole("menuitem", { name: "Owner", exact: true }).click();
-  await count(priya, before.unread + 1).waitFor();
+  await count(priya, before.summary.unread + 1).waitFor();
   const { items } = await api(priya, "/api/inbox");
   const added = items.filter(({ key }) => !before.items.some((entry) => entry.key === key));
   assert.deepEqual(

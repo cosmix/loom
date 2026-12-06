@@ -2,9 +2,12 @@ import { useAtomValue } from "jotai/react";
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
+  useState,
   type JSX,
   type ReactNode,
   type RefObject,
@@ -97,6 +100,24 @@ function DocBody({ doc, tree, marks }: { doc: DocView; tree: FileTree | null; ma
   return <DocMarkdown doc={doc} tree={tree} marks={marks} />;
 }
 
+/**
+ * The hosted comment margin replaces its fallback when its chunk loads, which remounts the
+ * container. Hooks that bind to the element when they run would keep the detached one, so they get
+ * a ref object that changes with the element and re-run. The shared ref keeps its callers' view.
+ */
+function useContainerRef(shared: RefObject<HTMLDivElement | null>) {
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback(
+    (node: HTMLDivElement | null) => {
+      shared.current = node;
+      setElement(node);
+    },
+    [shared],
+  );
+  const bound = useMemo(() => ({ current: element }), [element]);
+  return { attach, bound };
+}
+
 function RenderedDoc({
   doc,
   tree,
@@ -108,13 +129,14 @@ function RenderedDoc({
   marks: string[];
   container: RefObject<HTMLDivElement | null>;
 }) {
-  const live = useLiveText(doc.truncated ? null : doc, container, planRecordOffset);
+  const { attach, bound } = useContainerRef(container);
+  const live = useLiveText(doc.truncated ? null : doc, bound, planRecordOffset);
   const rendered = live ?? doc;
   return (
     <>
-      <CommentMargin doc={rendered} container={container}>
+      <CommentMargin doc={rendered} container={bound}>
         <div
-          ref={container}
+          ref={attach}
           data-doc-container
           data-src-tail={planSourceTail(rendered)}
           className="min-w-0 px-6 pb-4"
@@ -122,9 +144,9 @@ function RenderedDoc({
           <DocBody doc={rendered} tree={tree} marks={marks} />
         </div>
       </CommentMargin>
-      <PointerOverlay root={container} path={doc.path} mode="document" document={rendered} />
+      <PointerOverlay root={bound} path={doc.path} mode="document" document={rendered} />
       <SelectionAttach
-        container={container}
+        container={bound}
         path={doc.path}
         sections={rendered.sections}
         hash={rendered.text === doc.text ? doc.hash : null}

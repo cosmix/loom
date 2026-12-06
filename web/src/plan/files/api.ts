@@ -62,6 +62,16 @@ type Versions = { tree: number; doc: number; validation: number };
 export const markChanged = (store: Store, path: string, hash: string | null): void =>
   store.set(docChangedAtom, (current) => ({ ...current, [path]: hash }));
 
+/**
+ * A live-open hosted document renders from the live text, so a disk change must not refetch it,
+ * but the opened hash is what Settle and Save compare against the file: it follows the disk.
+ */
+function followDiskHash(store: Store, path: string, hash: string): void {
+  store.set(openDocAtom, (open) =>
+    open && open.doc.path === path ? { doc: { ...open.doc, hash }, seenHash: hash } : open,
+  );
+}
+
 function subscribeChanges(socket: PlanSocket, store: Store, versions: Versions): (() => void)[] {
   return [
     socket.subscribe("tree_changed", ({ type: _type, ...tree }) => {
@@ -69,7 +79,10 @@ function subscribeChanges(socket: PlanSocket, store: Store, versions: Versions):
       store.set(treeAtom, tree);
     }),
     socket.subscribe("doc_changed", ({ path, hash }) => {
-      if (store.get(serverInfoAtom)?.hosted != null && isLiveDocOpen(store, docRel(path))) return;
+      if (store.get(serverInfoAtom)?.hosted != null && isLiveDocOpen(store, docRel(path))) {
+        if (hash !== null) followDiskHash(store, path, hash);
+        return;
+      }
       versions.doc += 1;
       markChanged(store, path, hash);
     }),

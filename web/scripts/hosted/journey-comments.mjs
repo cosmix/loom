@@ -242,7 +242,7 @@ async function removeAndResolve({ writer, reader, commenter }) {
     (timeout) => button(thread(commenter), "Resolve").waitFor({ timeout }),
   );
   await openCount(reader, 1).click();
-  await panel(reader).getByLabel("Status", { exact: true }).selectOption("all");
+  await panel(reader).getByRole("combobox", { name: "Status", exact: true }).selectOption("all");
   await selectLineEnd(writer, SUGGESTION, SUGGESTION.length);
   await measureArrival(
     "Passage removal",

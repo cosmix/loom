@@ -102,7 +102,7 @@ export function ChatList({ feature }: { feature: string }) {
   const rows = useAtomValue(roomListsAtom).get(feature);
   const role = useAtomValue(roleForFeatureAtom)(feature);
   const canStart = useAtomValue(canStartChatHereAtom);
-  const server = useAtomValue(serverInfoAtom);
+  const readOnly = (useAtomValue(serverInfoAtom)?.read_only.length ?? 0) > 0;
   const stopping = useAtomValue(hostedStoppingReasonAtom);
   const details = useRef<HTMLDetailsElement>(null);
   const current = room?.chat.feature === feature ? room.chat : null;
@@ -137,13 +137,8 @@ export function ChatList({ feature }: { feature: string }) {
           {rows ? "No chats yet" : "Loading chats…"}
         </p>
       </details>
-      {canStart && (
-        <DisabledReason
-          reason={stopping ?? server?.read_only[0]?.message ?? null}
-          onClick={() => choose(null)}
-          size="sm"
-          look="quiet"
-        >
+      {canStart && !readOnly && (
+        <DisabledReason reason={stopping} onClick={() => choose(null)} size="sm" look="quiet">
           <SquarePen size={15} aria-hidden="true" /> New chat
         </DisabledReason>
       )}

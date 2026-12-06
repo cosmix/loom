@@ -4,6 +4,7 @@ import { unwrap } from "jotai/vanilla/utils";
 import { apiGet } from "@/plan/api/client";
 import { commandsViewSchema, type CommandsView } from "@/plan/api/schema-session-commands";
 import { sessionAtom } from "@/plan/chat/model";
+import { roomSnapshotAtom } from "@/plan/chat/room-model";
 
 /** A session's command list; `session` is null while the chat has no session. */
 export type SessionCommands = CommandsView & { session: string | null };
@@ -29,8 +30,15 @@ export function loadingView(view: CommandsView): CommandsView {
   return { state: "loading", generation: null, reason: null, entries };
 }
 
-/** The chat session's id alone, so a snapshot that keeps its session asks for nothing. */
-const sessionIdAtom = atom((get) => get(sessionAtom)?.id ?? null);
+/**
+ * The chat session's id alone, so a snapshot that keeps its session asks for nothing. A room's
+ * view carries the room's own id while the browser has no live session of it (only the starter
+ * receives the session's frames); that id names no session, so nothing is asked for it.
+ */
+const sessionIdAtom = atom((get) => {
+  const id = get(sessionAtom)?.id ?? null;
+  return id !== null && id === get(roomSnapshotAtom)?.chat.id ? null : id;
+});
 
 /**
  * A ready list's generation. A session's list goes from loading to ready and then only up in

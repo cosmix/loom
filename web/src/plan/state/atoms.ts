@@ -74,6 +74,11 @@ export const connectionAtom = atom<ConnectionState>({
   everOpen: false,
 });
 export const connectionPhaseAtom = atom((get) => get(connectionAtom).phase);
+/**
+ * True while a hosted document is open in the live editor. Its toolbar status reports an outage
+ * and the person keeps typing offline, so the blocking connection dialog stays closed.
+ */
+export const liveEditingAtom = atom(false);
 export const unauthorizedAtom = atom(false);
 export const signedOutAtom = atom(false);
 export const stoppingAtom = atom(false);

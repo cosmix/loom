@@ -287,7 +287,7 @@ function createHarness(planner, proxy, repo, configPath, settings) {
     async as(personId, profile) {
       if (stopping) throw new Error("Hosted run is stopped");
       browser ??= launchBrowser(planner.env);
-      const context = await (await browser).newContext();
+      const context = await (await browser).newContext({ baseURL: h.origin });
       if (proxy && personId != null) {
         await context.addCookies([{ ...personCookie(personId, profile), url: h.origin }]);
       }
@@ -357,7 +357,7 @@ export async function startHosted({
   if (!["fake", "none"].includes(claude)) throw new Error(`Unknown Claude fixture: ${claude}`);
   if (script !== undefined && claude !== "fake") throw new Error("script requires claude: fake");
   // Hosted authoring with write grants requires the sandbox settings, even with a fake CLI.
-  if (script !== undefined) config = { sandbox: true, ...config };
+  if (claude === "fake") config = { sandbox: true, ...config };
 
   const binary = requiredEnv("HOSTED_BINARY");
   const logDir = requiredEnv("HOSTED_OUT");

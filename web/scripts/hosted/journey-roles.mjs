@@ -9,7 +9,7 @@ import {
   until,
   visit,
 } from "../plan-journeys-kit.mjs";
-import { writeStatus } from "./live-kit.mjs";
+import { showChatList, writeStatus } from "./live-kit.mjs";
 
 export const options = { identity: "headers", claude: "fake", config: { superowners: "ada" } };
 
@@ -79,8 +79,11 @@ async function checkRoleControls(page, role, shot) {
   const owner = role === "owner";
   const canEdit = role === "editor" || owner;
 
+  // A person who has not opened the chat sees its state only in the (collapsed) chat list.
+  await showChatList(page);
   await chat(page)
     .getByText(/^(Ended|Stopped|Finished by the planner)$/)
+    .locator("visible=true")
     .first()
     .waitFor();
   await assertControl(edit(page), canEdit, `${role} Edit`);

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { startHosted } from "./harness.mjs";
-import { grantRole, visitDocument, withLiveJourney } from "./live-kit.mjs";
+import { grantRole, showChatList, visitDocument, withLiveJourney } from "./live-kit.mjs";
 
 const OWNER = ["ada", { name: "Ada" }];
 const EDITOR = ["bo", { name: "Bo" }];
 const COMMENTER = ["cass", { name: "Cass" }];
-const ROOM_LIST = /^(?:(?:Open|Show) )?(?:Chats|Chat list)$/i;
 const WAITING = /waiting for Claude(?: to be free)?/i;
 const FIRST_REPLY = "The first room is ready.";
 const SECOND_REPLY = "The second room is ready.";
@@ -27,7 +26,7 @@ const chat = (page) => page.getByRole("complementary", { name: "Chat", exact: tr
 const button = (page, name) => chat(page).getByRole("button", { name, exact: true });
 const message = (page) => chat(page).getByRole("textbox", { name: "Message", exact: true });
 const line = (page, text) => chat(page).getByText(text, { exact: true });
-const stop = (page) => button(page, "Stop");
+const stop = (page) => button(page, "Stop for everyone");
 
 async function post(page, text) {
   await message(page).fill(text);
@@ -54,19 +53,14 @@ async function preparePage(h, person, identity, document) {
   return { page, snapshots };
 }
 
-async function showRooms(page) {
-  const list = button(page, ROOM_LIST);
-  if (await list.isVisible()) await list.click();
-}
-
 async function newRoom(page) {
-  await showRooms(page);
+  await showChatList(page);
   await button(page, /^(?:New chat|Start a new chat)$/).click();
 }
 
 async function joinRoom(page, room, visibleMessage) {
   assert.ok(room?.name, "the opening tab received the room snapshot");
-  await showRooms(page);
+  await showChatList(page);
   await line(page, room.name).click();
   await line(page, visibleMessage).waitFor();
 }

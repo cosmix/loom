@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { grantRole, visitDocument, withLiveJourney } from "./live-kit.mjs";
+import { grantRole, showChatList, visitDocument, withLiveJourney } from "./live-kit.mjs";
 
 const READY = "The prompt room is ready.";
 const ALLOWED = "The permission turn is complete.";
@@ -48,8 +48,7 @@ async function checkHandoff(h, { person, shot }) {
   const room = await openAsker(h, ada);
   const bo = await person("bo", { name: "Bo" });
   await visitDocument(h, bo);
-  const list = button(bo, /^(?:(?:Open|Show) )?(?:Chats|Chat list)$/i);
-  if (await list.isVisible()) await list.click();
+  await showChatList(bo);
   await line(bo, room.name).click();
   await line(bo, READY).waitFor();
 
@@ -64,7 +63,7 @@ async function checkHandoff(h, { person, shot }) {
   assert.ok(performance.now() - closedAt >= GRACE_MS, "handoff waits for the full presence grace");
   await shot(bo, "prompt-handoff");
   await button(bo, "Allow").click();
-  await line(bo, "Allowed: Bash").waitFor();
+  await line(bo, "Allowed by Bo: Bash").waitFor();
   await line(bo, ALLOWED).waitFor({ timeout: 30_000 });
 }
 

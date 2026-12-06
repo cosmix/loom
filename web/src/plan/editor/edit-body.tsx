@@ -1,5 +1,13 @@
-import { useAtomValue, useStore } from "jotai/react";
-import { useCallback, useMemo, useRef, useState, type JSX, type KeyboardEvent } from "react";
+import { useAtomValue, useSetAtom, useStore } from "jotai/react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent,
+} from "react";
 import { useNavigate } from "react-router";
 
 import type { DocView } from "@/plan/api/schema-files";
@@ -17,6 +25,7 @@ import {
   authorBlockReasonAtom,
   authoringAtom,
   canAuthorAtom,
+  liveEditingAtom,
   planSocketAtom,
 } from "@/plan/state/atoms";
 
@@ -275,6 +284,12 @@ function EditControls({ doc, session, onDone }: EditBodyProps): JSX.Element {
   const canAuthor = useAtomValue(canAuthorAtom);
   const [liveEditable, setLiveEditable] = useState(false);
   const live = useLiveHandle(session ? null : doc.path);
+  const setLiveEditing = useSetAtom(liveEditingAtom);
+  useEffect(() => {
+    if (session) return;
+    setLiveEditing(true);
+    return () => setLiveEditing(false);
+  }, [session, setLiveEditing]);
   const removed = useLiveRemoved(live);
   const following = useAtomValue(followTargetAtom) !== null;
   const readOnly = !canAuthor || removed || (!session && following);

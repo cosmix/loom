@@ -67,8 +67,8 @@ async function holdChat(page, h) {
     },
     20_000,
   );
-  const start = chatFrames(sent).find(({ command }) => command === "start");
-  assert.equal(start?.feature, "alpha", "the composer should start a chat on alpha");
+  const start = chatFrames(sent).find(({ command }) => command === "post");
+  assert.equal(start?.feature, "alpha", "the composer should post to a new chat on alpha");
   return started;
 }
 
@@ -132,7 +132,9 @@ async function stopWithHeldChat(h) {
       exit,
       banner.waitFor({ timeout: 2_000 }).then(() => watchDrain(h, exit)),
     ]);
-    verifyExit(h, result, 25_000, 28_000, "held chat");
+    // Chat rooms (a5e4158ad) end a running turn as dormant on a drain (EndCause::Draining) instead
+    // of holding the planner for the 25 s deadline, so only the upper bound is meaningful.
+    verifyExit(h, result, 0, 28_000, "held chat");
     const remaining = fakeClaudePids().filter((pid) => started.includes(pid));
     assert.deepEqual(remaining, [], "the fake Claude process should exit with the planner");
   } finally {

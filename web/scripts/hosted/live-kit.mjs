@@ -44,6 +44,16 @@ export async function grantRole(h, id, role, feature = FEATURE) {
   await h.grant(feature, id, role);
 }
 
+/** Opens the chat panel's "Chats" disclosure (a details element) when it is shown and closed. */
+export async function showChatList(page) {
+  const chat = page.getByRole("complementary", { name: "Chat", exact: true });
+  const summary = page.locator("summary", { hasText: /^Chats$/ });
+  const details = chat.locator("details", { has: summary });
+  if (!(await details.isVisible())) return;
+  if (await details.evaluate((node) => node.open)) return;
+  await details.locator("summary").click();
+}
+
 export function documentPath(path = SECTION, feature = FEATURE) {
   const source = path.split("/").map(encodeURIComponent).join("/");
   return `/f/${encodeURIComponent(feature)}/source/${source}`;

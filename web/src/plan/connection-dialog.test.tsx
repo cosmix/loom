@@ -5,7 +5,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import server from "@/plan/api/fixtures/server-info.json";
 import { connectPlanSocket } from "@/plan/api/socket";
 import { PlannerConnectionDialog } from "@/plan/connection-dialog";
-import { connectionAtom, signedOutAtom, stoppingAtom, unauthorizedAtom } from "@/plan/state/atoms";
+import {
+  connectionAtom,
+  liveEditingAtom,
+  signedOutAtom,
+  stoppingAtom,
+  unauthorizedAtom,
+} from "@/plan/state/atoms";
 import { FakeWebSocket } from "@/test/fake-web-socket";
 
 afterEach(() => {
@@ -84,4 +90,15 @@ it("test_closes_the_reconnect_dialog_on_hosted_sign_out", () => {
   expect(screen.getByRole("alertdialog")).toBeTruthy();
   act(() => store.set(signedOutAtom, true));
   expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+it("stays closed while a hosted document is open in the live editor", () => {
+  const store = mount();
+  act(() => {
+    store.set(liveEditingAtom, true);
+    store.set(connectionAtom, { phase: "reconnecting", everOpen: true, lastMessageAt: 1 });
+  });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  act(() => store.set(liveEditingAtom, false));
+  expect(screen.getByRole("alertdialog")).toBeTruthy();
 });
