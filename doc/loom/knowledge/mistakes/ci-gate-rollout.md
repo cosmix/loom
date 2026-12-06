@@ -82,3 +82,13 @@
 - **An unquoted YAML `run:` value ending in `::` is a mapping error** (`.github/workflows/ci.yml`, `cargo test ... stage_cache::`). Quote it.
 - **A long `TMPDIR` turns the sccache socket off.** Under `loom check` and inside a temp-dir `HOME`, `<root>/h.sock` or the scratch socket exceeds SUN_LEN, `SCCACHE_SERVER_UDS` is omitted and sccache falls back to TCP, which Seatbelt denies; the session-wrapper contract then fails. Tests that need the socket resolve the cache under `tempdir_in("/tmp")` and assert the length first.
 - **Nested Seatbelt fails every confined test inside a sandboxed agent session.** `sandbox-exec: sandbox_apply: Operation not permitted` (exit 71) fails the confined contract tests, the wrapper-run tests (also bash process substitution under `/dev/fd`) and the `host_verify` runner tests there, and the completion host job of a stage can hit it too. Classify by that text, run the stage's non-confined tests for evidence, and dispute the criteria that fail only because of where they run ([Seatbelt denials](sandbox-tooling-and-network.md#seatbelt-denials-read-as-build-warnings-and-test-failures-that-are-environment-not-code-2026-10-15)). `boundary/linux.rs` cannot be compiled on macOS (no `x86_64-unknown-linux-gnu` std), so Linux-only edits need the operator's Linux probe or CI.
+
+## CI monitoring waited on the whole run while jobs had already failed
+
+**What happened:** a CI watch used `gh run watch` on the full run and idled until the slowest job finished, while four other jobs had already failed and the user saw them first.
+
+**Why:** `gh run watch` returns only when every job ends; the Linux lib job runs far longer than the lint, macOS and web jobs.
+
+**Prevention:** poll per-job state (`gh run view <id> --json jobs`) and act on the first failed job; fetch its log through `gh api repos/{owner}/{repo}/actions/jobs/<job-id>/logs`, since `gh run view --log-failed` refuses while the run is in progress.
+
+**Fix:** switched to per-job polling and fetched failed job logs through the API.
