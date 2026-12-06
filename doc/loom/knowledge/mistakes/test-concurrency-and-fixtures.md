@@ -246,7 +246,7 @@ refusal, not on the code under test. `relay_e2e.rs` uses a directory outside `/t
 
 ## A Supervisor Test With Millisecond Deadlines Failed on a Loaded macOS Runner
 
-**What happened:** `loom-hooks/tests/codex-forward-direct.sh` ran `_codex-direct.py` with
+**What happened:** loom-hooks/tests/codex-forward-direct.sh ran _codex-direct.py with
 `--timeout-ms 80 --grace-ms 40`, and its signal case called `supervise(..., 30, 20)`. Hook tests
 (macos) failed with an empty `Output:`. With `yes > /dev/null` on twice the core count, 13 of 25
 local runs failed: the timeout case returned 125 (unknown) instead of 124, because the killed child

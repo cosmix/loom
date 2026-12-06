@@ -197,3 +197,7 @@ One implementation per cluster: current branch, repo root and HEAD, change listi
 ## Shared Git Test Fixtures
 
 Tests that need a repository or run git use `loom/tests/test_support/git_repo.rs` (`crate::test_git` in the lib): isolation written once, `TestRepo::builder()`, checked runners, and a guard test that rejects local copies unless a file carries a `bespoke-git-fixture` marker. See [canonical-helpers](patterns/canonical-helpers.md#shared-git-test-fixtures).
+
+## One Resolver With a Shell Twin
+
+A value that Rust, hooks and the web all need (the docs root) has one Rust resolver (`fs/docs_root.rs`), one shell copy in `loom-hooks/_bounded.sh` for hooks that run without loom, and a parity test (`fs/docs_root/shell_parity_tests.rs`) that runs both over the same names and the remap line. Sessions export the resolved value (`LOOM_DOCS_ROOT`); static text that cannot carry it stays literal and gets a one-line remap. Details: [Docs Root](architecture/docs-root.md).

@@ -4,7 +4,7 @@
 
 ## Host-Job Guards Were Added Where the Failure Was Seen, and Two Full Runs Hung
 
-**What happened:** integration-verify's full-suite host job hung twice: the lib test binary sat at 0% CPU for 36 minutes with six stand-in processes alive, and the first run leaked about 30 `sleep`/busy-loop stand-ins to PID 1. The first fix guarded `direct_worker_live_tests.rs` only; the second run hung in `codex_lifecycle/foreground_tests.rs`, `orchestrator/monitor/foreground_parallel_tests.rs`, `status/data/heartbeat_foreground_tests.rs` and `tests/integration/helpers.rs`. A third pass found 11 tests that still failed because the sandbox hides their own stand-ins from the process table.
+**What happened:** integration-verify's full-suite host job hung twice: the lib test binary sat at 0% CPU for 36 minutes with six stand-in processes alive, and the first run leaked about 30 `sleep`/busy-loop stand-ins to PID 1. The first fix guarded direct_worker_live_tests.rs only; the second run hung in `codex_lifecycle/foreground_tests.rs`, `orchestrator/monitor/foreground_parallel_tests.rs`, `status/data/heartbeat_foreground_tests.rs` and `tests/integration/helpers.rs`. A third pass found 11 tests that still failed because the sandbox hides their own stand-ins from the process table.
 
 **Why:** the guard was written per test file from the failures in front of the worker. `LiveTree::drop` called `killpg` then an unbounded `wait()`, and the host job's profile granted no signal, so the wait never returned. Each stand-in spawner is independent, so one fix never covered the next.
 

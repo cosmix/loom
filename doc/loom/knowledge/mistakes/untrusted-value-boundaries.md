@@ -173,7 +173,7 @@ never a byte-offset slice, on any string that did not originate as a Rust litera
 
 ## A Character-Class Allowlist Is Not a Path-Component Allowlist
 
-**What happened:** `loom-hooks/codex-forward.sh` and `loom-hooks/spawn-guard.sh` both validate a stage id with
+**What happened:** loom-hooks/codex-forward.sh and `loom-hooks/spawn-guard.sh` both validate a stage id with
 a character-class case (`case $stage_id in *[!A-Za-z0-9._-]* | "") return 0`), which ACCEPTS `.` and
 `..` because both are made only of allowed characters. The resulting ledger path
 `${work_dir}/subagents/${stage_id}` then resolves to the work dir itself for a `..` id — `chmod 700`
@@ -181,8 +181,8 @@ changes the work dir's own mode and the ledger row lands one level outside its p
 The Rust reader (`status/data/sanitize.rs::valid_stage_id`) gets this right by explicitly
 rejecting `..`, so the two sides of the same boundary disagree, and the same check now exists in four
 places at three different strengths (`status/data/execution_models.rs`, `commands/memory/handlers/work_dir.rs`,
-`loom-hooks/codex-forward.sh`, `loom-hooks/spawn-guard.sh`). The shell writers have since been fixed: `spawn-guard.sh::record_spawn`
-rejects `.`/`..` by name and `codex-forward.sh` anchors on a leading alphanumeric.
+loom-hooks/codex-forward.sh, `loom-hooks/spawn-guard.sh`). The shell writers have since been fixed: `spawn-guard.sh::record_spawn`
+rejects `.`/`..` by name and codex-forward.sh anchors on a leading alphanumeric.
 
 **Prevention:** when validating a value that becomes a path COMPONENT, reject `.` and `..` by name
 explicitly — a charset check alone is not a path-component allowlist, whatever language it's written

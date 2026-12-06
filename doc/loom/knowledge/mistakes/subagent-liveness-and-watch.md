@@ -289,7 +289,7 @@ it; an Agent tool-wait never, as nested spawns reached 669 s and have no cap). S
 steps; a timed-out unit is re-split, never re-forwarded as is. `--stall-secs` overrides the budget.
 
 **Fix:** stall detection in `loom/src/commands/subagents/wait/stall.rs` and
-`loom/src/codex_lifecycle/progress.rs`; the deadline path in `loom-hooks/codex-forward.sh`; the
+loom/src/codex_lifecycle/progress.rs; the deadline path in loom-hooks/codex-forward.sh; the
 sizing doctrine in `loom/src/orchestrator/signals/format/codex.rs` and `CLAUDE.md.template`.
 
 ## `loom subagents watch` Is Stage-Only, and Says So With Exit 0 (2026-09-21)

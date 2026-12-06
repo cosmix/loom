@@ -278,8 +278,8 @@ the file on disk.
 
 ## An Agent Doc May Only Name Commands Its Guard Allows (2026-09-13)
 
-**What happened:** job-lifecycle's `agents/loom-codex-forwarder.md` told a backgrounded forwarder
-to run `loom subagents wait --receipt` or `loom subagents watch`. `codex-forward-guard.sh`
+**What happened:** job-lifecycle's agents/loom-codex-forwarder.md told a backgrounded forwarder
+to run `loom subagents wait --receipt` or `loom subagents watch`. codex-forward-guard.sh
 authorizes only the exact wrapper argv plus one forward per transcript, so every such call was
 blocked. In the same plan a fix brief told a worker to assert that no agent definition declares
 `maxTurns`; three agent files declare `maxTurns: 150`, so the test failed against the correct tree.
@@ -296,7 +296,7 @@ looking at the tree.
   current value as a floor.
 
 **Fix:** IV rewrote the forwarder doc: a backgrounded forwarder makes no further tool call, and the
-orchestrator recovers via the exact receipt (`agents/loom-codex-forwarder.md`, the background-acknowledgement rule).
+orchestrator recovers via the exact receipt (agents/loom-codex-forwarder.md, the background-acknowledgement rule).
 
 ## A Feature Carved Out of a Plan Still Owns Its User Docs (2026-09-16)
 

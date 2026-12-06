@@ -233,3 +233,7 @@ The pre-commit hook runs `LOOM_LEDGER_TIGHTEN=1 cargo test --test maintainabilit
 
 Code review, logic probes and verification run on Claude agent types. Never route review work, or
 judgment derived from a review, to codex; codex takes implementation units only.
+
+## Docs Root in New Code
+
+New production code never spells `doc/` for loom's own tree: it resolves the root (`docs_root_for(repo_root)`) or takes a `&DocsRoot` and builds paths with `plans()`, `knowledge()`, `summaries()` and `prefix()`. Code with no repo root and no config access matches the root-agnostic shape with `names_knowledge_dir`. A change that adds `Path::new("doc")` or a `doc/` glob is a defect; static agent text (templates, skills, pinned preambles) is the only place the literal stays. See [Docs Root](architecture/docs-root.md).

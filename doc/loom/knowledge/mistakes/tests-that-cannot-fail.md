@@ -227,7 +227,7 @@ The deletion question catches all of them: **delete the production line — does
 **What happened:** five instances in PLAN-token-optimization-2026-09-13, each invisible until a
 positive case ran against the real contract:
 
-- `safe_shell_syntax` (`loom/src/commands/hook/forward_receipt.rs`) had no `(State::Plain, _)`
+- `safe_shell_syntax` (loom/src/commands/hook/forward_receipt.rs) had no `(State::Plain, _)`
   arm, so its catch-all rejected every forwarding command at the first byte, and
   `loom hook forward-receipt` persisted nothing for any forward, silently.
 - Subagents forward tests built transcripts at a flat temp path, without row timestamps and with a

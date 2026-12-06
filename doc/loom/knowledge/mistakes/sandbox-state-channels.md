@@ -229,7 +229,7 @@ stall recoveries.
 stage — every row read `opus›sonnet,opus` — while Claude subagents always appeared. The codex lane
 was installed and licensed on the stages that ran.
 
-**Why:** `.loom/work/subagents/<stage-id>/codex.jsonl` was appended by `loom-hooks/codex-forward.sh`,
+**Why:** `.loom/work/subagents/<stage-id>/codex.jsonl` was appended by loom-hooks/codex-forward.sh,
 which the forwarder subagent invokes through the Bash tool — so it ran INSIDE the stage's Bash
 sandbox. From a worktree that append resolves through the `.loom/work` symlink into the main repo,
 outside the sandbox's write allow-list (handoffs and `doc/loom/knowledge`, `sandbox/settings.rs::generate_settings_json`).
@@ -245,7 +245,7 @@ knowledge dir; a hook process is not. A best-effort writer that returns 0 on eve
 never report its own breakage, so its write path has to be checked when it is written, not when it
 is missed.
 
-**Fix:** moved the row into `loom-hooks/codex-forward-guard.sh`, the PreToolUse hook that already parses
+**Fix:** moved the row into loom-hooks/codex-forward-guard.sh, the PreToolUse hook that already parses
 and validates the forwarding command, so only an authorized forward records. Widening the sandbox
 was rejected: a ledger of what the agent did must not be writable by the agent.
 
