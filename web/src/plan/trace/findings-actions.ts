@@ -1,5 +1,6 @@
 import { apiPost, type ApiResult } from "@/plan/api/client";
 import { saveResultSchema, type SaveResult } from "@/plan/api/schema-files";
+import { docsRoot } from "@/plan/files/docs-root";
 import type { FindingKind } from "@/plan/api/schema-trace";
 
 // The status changes the Findings page posts: a dismissal, and a reopen of an unaddressed or
@@ -14,7 +15,7 @@ export type StatusChange = {
 
 /** The ledger's repository path. */
 export function ledgerPath(feature: string): string {
-  return `doc/plans/${feature}/findings.md`;
+  return `${docsRoot()}/plans/${feature}/findings.md`;
 }
 
 /** The longest dismissal reason the route takes. */

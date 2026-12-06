@@ -5,6 +5,7 @@ import { sessionAtom } from "@/plan/chat/model";
 import { isActiveSession } from "@/plan/chat/session-home";
 import { allOffers } from "@/plan/feature/checklist-offers";
 import { teamFinished } from "@/plan/feature/team-model";
+import { useDocsRoot } from "@/plan/files/docs-root";
 import { draftTeamAtom, featuresAtom } from "@/plan/state/atoms";
 
 export interface ActiveTeam {
@@ -22,6 +23,7 @@ export function useActiveTeam(feature: string): ActiveTeam | null {
   const team = useAtomValue(draftTeamAtom);
   const session = useAtomValue(sessionAtom);
   const features = useAtomValue(featuresAtom);
+  const root = useDocsRoot();
   if (team === null || !isActiveSession(session) || team.session !== session.id) return null;
   const offeredBy = features.filter((checklist) =>
     allOffers(checklist).some((offer) => session.offer != null && offer.id === session.offer),
@@ -31,7 +33,8 @@ export function useActiveTeam(feature: string): ActiveTeam | null {
     team.documents.length > 0
       ? team.documents.some(
           (path) =>
-            path.startsWith(`doc/product/${feature}/`) || path.startsWith(`doc/plans/${feature}/`),
+            path.startsWith(`${root}/product/${feature}/`) ||
+            path.startsWith(`${root}/plans/${feature}/`),
         )
       : offeredBy.length === 1 && offeredBy[0]?.feature === feature;
   return inFeature ? { team, finished: teamFinished(team) } : null;

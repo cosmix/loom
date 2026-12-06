@@ -60,7 +60,7 @@ export function chipSource(a: LabelInput): string | null {
   return a.kind === "summary" ? (overviewName(a) ?? `${summaryStem(a)} summary`) : sourceLabel(a);
 }
 
-/** The summary id a `doc/loom/summaries/<id>.md` path names. */
+/** The summary id a `<docs root>/loom/summaries/<id>.md` path names. */
 export function summaryIdOf(path: string): string {
   return docRel(path)
     .replace(/^loom\/summaries\//, "")

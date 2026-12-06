@@ -6,6 +6,7 @@ import type { Turn } from "@/plan/api/schema-chat";
 import type { DiffTexts } from "@/plan/api/schema-files";
 import { openDiff } from "@/plan/diff/open-diff";
 import { docRel } from "@/plan/files/address";
+import { docsRootPattern, inDocsRoot, useDocsRoot } from "@/plan/files/docs-root";
 import { ImpactRows } from "@/plan/trace/impact-rows";
 import { plural } from "@/plan/ui/plural";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -27,13 +28,15 @@ type File = Turn["changed_files"][number];
 const displayStyle = { unicodeBidi: "plaintext", direction: "ltr" } as const;
 
 function changedDocKind(path: string): DocKind | null {
-  if (sectionFile.test(path)) return "section";
-  if (/^doc\/product\/(?:[a-z0-9-]+\/)?index\.md$/.test(path)) return "vision";
-  if (path.startsWith("doc/loom/knowledge/")) return "knowledge";
-  if (/^doc\/plans\/(?:[a-z0-9-]+\/)?briefs\/.+/.test(path)) return "brief";
-  const name = path.match(/^doc\/plans\/(?:[a-z0-9-]+\/)?(?:archive\/)?([^/]+)$/)?.[1];
+  const root = docsRootPattern();
+  const under = (rest: string) => new RegExp(`^${root}/${rest}`);
+  if (sectionFile().test(path)) return "section";
+  if (under("product/(?:[a-z0-9-]+/)?index\\.md$").test(path)) return "vision";
+  if (under("loom/knowledge/").test(path)) return "knowledge";
+  if (under("plans/(?:[a-z0-9-]+/)?briefs/.+").test(path)) return "brief";
+  const name = path.match(under("plans/(?:[a-z0-9-]+/)?(?:archive/)?([^/]+)$"))?.[1];
   if (name && /^(?:(?:IN_PROGRESS|DONE|RETIRED)-)?PLAN-.+\.md$/.test(name)) return "plan";
-  if (/^doc\/plans\/(?:[a-z0-9-]+\/)?index\.md$/.test(path)) return "metaplan";
+  if (under("plans/(?:[a-z0-9-]+/)?index\\.md$").test(path)) return "metaplan";
   return null;
 }
 
@@ -86,7 +89,8 @@ function RowActions({ file, row, rows, turn, sessionId, turnKey }: RowProps) {
 
 function ChangedRow(props: RowProps) {
   const { file, row } = props;
-  const inside = file.path.startsWith("doc/");
+  const root = useDocsRoot();
+  const inside = file.path.startsWith(`${root}/`);
   const kind = changedDocKind(file.path);
   // Line counting walks both whole documents: redo it only when the fetched texts change.
   const label = useMemo(() => changeLabel(file, row?.texts), [file, row?.texts]);
@@ -108,7 +112,7 @@ function ChangedRow(props: RowProps) {
           <span aria-hidden="true" style={{ color: "var(--tone-warning)" }}>
             ⚠
           </span>{" "}
-          outside doc/
+          outside {root}/
         </span>
       )}
       {row?.error && (
@@ -141,7 +145,7 @@ function ChangedFiles({
   const byPath = useMemo(() => new Map(rows.map((row) => [row.path, row])), [rows]);
   // One request for the whole turn, however many section files changed.
   const implemented = useImplementedBy(
-    turn.changed_files.some((file) => sectionFile.test(file.path)),
+    turn.changed_files.some((file) => sectionFile().test(file.path)),
   );
   if (turn.changed_files.length === 0) return null;
   // The files are quiet chips on one wrapping row under the turn, each with its actions.
@@ -161,7 +165,7 @@ function ChangedFiles({
               sessionId={sessionId}
               turnKey={turnKey}
             />
-            {sectionFile.test(file.path) && (
+            {sectionFile().test(file.path) && (
               <ImplementingPlans path={file.path} loaded={implemented} />
             )}
             <ImpactRows path={file.path} omitPlans={shownSlugs(file.path, implemented)} />
@@ -178,7 +182,7 @@ function modifiedPaths(turn: Turn, rows: TurnRow[]): string[] {
     .filter((file) => {
       const texts = byPath.get(file.path);
       return (
-        file.path.startsWith("doc/") &&
+        inDocsRoot(file.path) &&
         file.before_hash !== null &&
         texts?.before !== null &&
         texts?.after !== null

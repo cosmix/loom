@@ -6,6 +6,7 @@ import { featureOfDocPath } from "@/plan/feature/source-href";
 import { featureHref } from "@/plan/feature/use-feature";
 import { instrumentChild, type Instrument } from "@/plan/feature/spine-instruments";
 import { decode, docRel } from "@/plan/files/address";
+import { docsRoot } from "@/plan/files/docs-root";
 import { settleWords } from "@/plan/trace/doc-model";
 import { docOfPath, isMoved, shortSlug, shownSettle } from "@/plan/trace/model";
 
@@ -139,8 +140,8 @@ const REVIEW_FILE = /^REVIEW-/;
 
 /**
  * The group a feature document belongs to: its vision, a section, a plan, the metaplan
- * (`doc/plans/<f>/index.md`, the only one) or a run review. Other files under `doc/plans/<f>/`
- * (briefs, stray notes) belong to no group, as the server classifies them as Other.
+ * (`<docs root>/plans/<f>/index.md`, the only one) or a run review. Other files under
+ * `<docs root>/plans/<f>/` (briefs, stray notes) belong to no group, as the server classifies them as Other.
  */
 function groupOfDocPath(repoPath: string): GroupId | null {
   const [root, , ...rest] = docRel(repoPath).split("/");
@@ -206,7 +207,7 @@ function sectionChildren(checklist: ChecklistView, trace: TraceView | null): Spi
       role: "section",
       planState: null,
       settle: section.written
-        ? settleOf(trace, `doc/product/${checklist.feature}/section_${section.number}.md`)
+        ? settleOf(trace, `${docsRoot()}/product/${checklist.feature}/section_${section.number}.md`)
         : null,
     }),
   }));
@@ -252,7 +253,7 @@ function sourceRepoPath(pathname: string): string | null {
   const [root, , page, ...rel] = pathname.split("/").filter(Boolean);
   if (root !== "f" || page !== "source") return null;
   const parts = rel.map(decode);
-  return parts.includes(null) ? null : `doc/${parts.join("/")}`;
+  return parts.includes(null) ? null : `${docsRoot()}/${parts.join("/")}`;
 }
 
 /** The key (see `SpineChild.key`) of the child that lists a document of `group`, if any does. */

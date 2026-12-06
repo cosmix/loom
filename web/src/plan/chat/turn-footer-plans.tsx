@@ -6,6 +6,7 @@ import type { TreeEntry } from "@/plan/api/schema-files";
 import { addAttachmentAtom, MAX_ATTACHMENT_BYTES, type AttachmentDraft } from "@/plan/attachments";
 import { fetchDoc, fetchTree } from "@/plan/files/api";
 import { treeAtom } from "@/plan/files/atoms";
+import { docsRootPattern } from "@/plan/files/docs-root";
 import { getImplementedBy, type ImplementedByResponse } from "@/plan/review/api";
 import { connectionEpochAtom, featuresAtom, isHolderAtom } from "@/plan/state/atoms";
 import { pageHref, pageKeyOfSummaryId } from "@/plan/api/page-key";
@@ -23,11 +24,14 @@ export type ImplementedBy = {
   retry: () => void;
 };
 
-export const sectionFile = /^doc\/product\/([a-z0-9-]+)\/section_(\d+)\.md$/;
+/** Matches a section file under the docs root; built per call because the root arrives with the hello message. */
+export function sectionFile(): RegExp {
+  return new RegExp(`^${docsRootPattern()}/product/([a-z0-9-]+)/section_(\\d+)\\.md$`);
+}
 
 /** The `implemented-by` key of a changed section file (`product/<feature>/section_NN`), else null. */
 export function sectionId(path: string): string | null {
-  const match = path.match(sectionFile);
+  const match = path.match(sectionFile());
   return match ? `product/${match[1]}/section_${String(Number(match[2])).padStart(2, "0")}` : null;
 }
 

@@ -15,6 +15,7 @@ import { requestEdit } from "@/plan/editor/request-edit";
 import { docRel } from "@/plan/files/address";
 import { fetchTurnDiff } from "@/plan/files/api";
 import { docChangedAtom } from "@/plan/files/atoms";
+import { inDocsRoot } from "@/plan/files/docs-root";
 import { normalizedHash } from "@/plan/normalized-hash";
 import { postRestore, type RestoreResponse } from "@/plan/review/api";
 import { authorBlockReasonAtom, connectionEpochAtom, isHolderAtom } from "@/plan/state/atoms";
@@ -93,7 +94,7 @@ function useModifiedFiles(props: Props, available: boolean) {
   const key = JSON.stringify(
     paths.filter(
       (path) =>
-        path.startsWith("doc/") &&
+        inDocsRoot(path) &&
         turn.changed_files.some((file) => file.path === path && file.before_hash !== null),
     ),
   );

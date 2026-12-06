@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import type { ApiResult } from "@/plan/api/client";
 import { runJobSchema, type RunJob, type RunStateView } from "@/plan/api/schema-run";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
+import { useDocsRoot } from "@/plan/files/docs-root";
 import { runDialogAtom } from "@/plan/offers/actions-run";
 import { authorBlockReasonAtom, isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -86,6 +87,7 @@ function useWriteReason(): string | null {
 }
 
 function useRunForm(state: RunStateView, initialPlan: string) {
+  const root = useDocsRoot();
   const store = useStore();
   const writeReason = useWriteReason();
   const [plan, setPlan] = useState(initialPlan);
@@ -97,7 +99,10 @@ function useRunForm(state: RunStateView, initialPlan: string) {
   const busyReason = busy ? `Waiting for ${busy} to finish` : null;
   const commitReason = writeReason ?? busyReason;
   const startReason =
-    writeReason ?? changesReason(state) ?? busyReason ?? (!plan ? "Choose a plan first" : null);
+    writeReason ??
+    changesReason(state, root) ??
+    busyReason ??
+    (!plan ? "Choose a plan first" : null);
   const commit = (paths: string[], message: string) => {
     void request.submit("commit", () => commitRun(store, { paths, message }));
   };
@@ -117,9 +122,9 @@ function useRunForm(state: RunStateView, initialPlan: string) {
   };
 }
 
-function changesReason(state: RunStateView): string | null {
+function changesReason(state: RunStateView, root: string): string | null {
   if (state.blocking_changes.length) return "Commit or stash the blocking changes first";
-  if (state.doc_changes.length) return "Commit the changes under doc/ first";
+  if (state.doc_changes.length) return `Commit the changes under ${root}/ first`;
   return null;
 }
 
@@ -225,6 +230,7 @@ type DocChangesProps = {
 };
 
 function DocChanges({ state, plan, reason, onCommit }: DocChangesProps) {
+  const root = useDocsRoot();
   const [unchecked, setUnchecked] = useState<Set<string>>(() => new Set());
   const [message, setMessage] = useState(
     `docs(plan): planning documents for ${plan.split("/").at(-1) ?? plan}`,
@@ -248,8 +254,8 @@ function DocChanges({ state, plan, reason, onCommit }: DocChangesProps) {
     });
   if (state.doc_changes.length === 0) return null;
   return (
-    <section className="space-y-2" aria-label="Changes under doc/">
-      <h3>Uncommitted changes under doc/</h3>
+    <section className="space-y-2" aria-label={`Changes under ${root}/`}>
+      <h3>{`Uncommitted changes under ${root}/`}</h3>
       <DocPaths changes={state.doc_changes} unchecked={unchecked} toggle={toggle} />
       <label className="block">
         Commit message
@@ -260,7 +266,7 @@ function DocChanges({ state, plan, reason, onCommit }: DocChangesProps) {
         />
       </label>
       <DisabledReason reason={commitReason} onClick={() => onCommit(paths, message)}>
-        Commit changes under doc/
+        {`Commit changes under ${root}/`}
       </DisabledReason>
     </section>
   );
@@ -294,6 +300,7 @@ function DocPaths({
 }
 
 function BlockingChanges({ state }: { state: RunStateView }) {
+  const root = useDocsRoot();
   if (state.blocking_changes.length === 0) return null;
   return (
     <section aria-label="Blocking changes">
@@ -305,7 +312,7 @@ function BlockingChanges({ state }: { state: RunStateView }) {
           </li>
         ))}
       </ul>
-      <p>Commit or stash these first; the app does not touch files outside doc/.</p>
+      <p>{`Commit or stash these first; the app does not touch files outside ${root}/.`}</p>
     </section>
   );
 }

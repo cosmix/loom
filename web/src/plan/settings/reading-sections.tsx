@@ -1,6 +1,7 @@
 import { useAtom, useAtomValue } from "jotai";
 import { useId, type ReactElement } from "react";
 
+import { useDocsRoot } from "@/plan/files/docs-root";
 import {
   DEFAULT_READING_FACE,
   READING_FACES,
@@ -14,8 +15,9 @@ import { ToggleRow } from "./settings-sections";
 import { SizePicture } from "./size-picture";
 import "./reading.css";
 
-const PREVIEW_ENGLISH =
-  "The app stores no workflow state and works out the current step from the earliest gap in the doc/ tree.";
+function previewEnglish(root: string): string {
+  return `The app stores no workflow state and works out the current step from the earliest gap in the ${root}/ tree.`;
+}
 const PREVIEW_GREEK = "Η εφαρμογή δεν αποθηκεύει κατάσταση ροής εργασίας.";
 
 /**
@@ -25,6 +27,7 @@ const PREVIEW_GREEK = "Η εφαρμογή δεν αποθηκεύει κατά�
  */
 function ReadingPreview(): ReactElement {
   const face = useAtomValue(readingFaceAtom);
+  const root = useDocsRoot();
   const size = useAtomValue(readingSizeAtom);
   const family = READING_FACES.find((option) => option.id === face)!.family;
   return (
@@ -33,7 +36,7 @@ function ReadingPreview(): ReactElement {
         Preview
       </figcaption>
       <div style={{ fontFamily: family, fontSize: size, lineHeight: 1.6 }}>
-        <p lang="en">{PREVIEW_ENGLISH}</p>
+        <p lang="en">{previewEnglish(root)}</p>
         <p lang="el">{PREVIEW_GREEK}</p>
       </div>
     </figure>

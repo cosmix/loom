@@ -9,6 +9,7 @@ import { pendingAttachmentsAtom, type ChatAttachment } from "@/plan/attachments"
 import { openDiff } from "@/plan/diff/open-diff";
 import { toAddress } from "@/plan/files/address";
 import { treeAtom } from "@/plan/files/atoms";
+import { inKnowledge } from "@/plan/files/docs-root";
 import { hashesAtom } from "@/plan/review/live";
 import { OTHER_GLYPHS } from "@/plan/ui/glyphs";
 import { chipLabel, chipSource, summaryIdOf, type LabelInput } from "./chip-label";
@@ -222,9 +223,7 @@ function PendingDocumentChip({
   const open = useOpenChip();
   const a = toAttachmentInput(draft);
   const hash = hashes?.docs[a.path];
-  const locked =
-    a.path.startsWith("doc/loom/knowledge/") ||
-    lockedPath(a.path, tree ? Object.values(tree).flat() : []);
+  const locked = inKnowledge(a.path) || lockedPath(a.path, tree ? Object.values(tree).flat() : []);
   return (
     <Chip
       attachment={a}

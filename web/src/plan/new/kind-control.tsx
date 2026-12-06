@@ -1,19 +1,26 @@
 import { useId, type ReactNode, type RefObject } from "react";
 
+import { useDocsRoot } from "@/plan/files/docs-root";
 import { KIND_WORD } from "@/plan/new/kickoff-head";
 import type { WorkKind } from "@/plan/new/kickoff-start";
 
 import "./kind-control.css";
 
-const CHOICES: ReadonlyArray<{ kind: WorkKind; label: string; hint: string }> = [
-  {
-    kind: "feature",
-    label: KIND_WORD.feature,
-    hint: "A vision, product sections, a metaplan and plans",
-  },
-  { kind: "plan", label: KIND_WORD.plan, hint: "One plan in doc/plans/" },
-  { kind: "follow-up", label: "Follow-up", hint: "New plans for a feature that is already built" },
-];
+function choicesFor(root: string): ReadonlyArray<{ kind: WorkKind; label: string; hint: string }> {
+  return [
+    {
+      kind: "feature",
+      label: KIND_WORD.feature,
+      hint: "A vision, product sections, a metaplan and plans",
+    },
+    { kind: "plan", label: KIND_WORD.plan, hint: `One plan in ${root}/plans/` },
+    {
+      kind: "follow-up",
+      label: "Follow-up",
+      hint: "New plans for a feature that is already built",
+    },
+  ];
+}
 
 /**
  * The first decision on New work: a feature, a standalone plan or a follow-up. Three native radios
@@ -38,13 +45,14 @@ export function KindControl({
   ref?: RefObject<HTMLFieldSetElement | null>;
 }) {
   const group = useId();
+  const choices = choicesFor(useDocsRoot());
   const hintId = (choice: WorkKind) => `${group}-${choice}-hint`;
   return (
     <fieldset ref={ref} className="kickoff-kind" disabled={disabled}>
       <legend className="sr-only">Kind of work</legend>
       <div className="kickoff-kind__anchor">
         <div className="kickoff-kind__track">
-          {CHOICES.map((choice) => (
+          {choices.map((choice) => (
             <label key={choice.kind} className="kickoff-kind__choice">
               <input
                 type="radio"
@@ -76,7 +84,7 @@ function KindHints({
   shown: boolean;
   hintId: (choice: WorkKind) => string;
 }) {
-  return CHOICES.map((choice) => (
+  return choicesFor(useDocsRoot()).map((choice) => (
     <span
       key={choice.kind}
       id={hintId(choice.kind)}

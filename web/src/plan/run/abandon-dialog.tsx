@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import type { AbandonView, RunStateView, UnmergedBranch } from "@/plan/api/schema-run";
 import { Untrusted } from "@/plan/chat/visible-controls";
+import { useDocsRoot } from "@/plan/files/docs-root";
 import { authorBlockReasonAtom, isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -160,6 +161,7 @@ function ConfirmationActions({ flow }: { flow: ReturnType<typeof useAbandonFlow>
 }
 
 function FirstConfirmation({ abandon }: { abandon: AbandonView }) {
+  const root = useDocsRoot();
   return (
     <>
       <DialogTitle>Abandon run</DialogTitle>
@@ -168,8 +170,7 @@ function FirstConfirmation({ abandon }: { abandon: AbandonView }) {
       </DialogDescription>
       <ul className="list-disc space-y-1 pl-5">
         <li>
-          The plan moves to doc/plans/archive/RETIRED-PLAN-&lt;slug&gt;.md and its metaplan entry
-          closes.
+          {`The plan moves to ${root}/plans/archive/RETIRED-PLAN-<slug>.md and its metaplan entry closes.`}
         </li>
         <li>The daemon stops and every running stage session is killed.</li>
         <li>

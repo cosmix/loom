@@ -11,6 +11,7 @@ import { FindingsRow, RunRow } from "@/plan/feature/run-panel";
 import { hashAnchor, repoRel } from "@/plan/files/address";
 import { useFileSocket } from "@/plan/files/api";
 import { openDocAtom, treeAtom } from "@/plan/files/atoms";
+import { docsRoot } from "@/plan/files/docs-root";
 import { ReadingColumn } from "@/plan/files/reading-column";
 import { missingDocumentOffer } from "@/plan/feature/page-offer";
 import { SettleAllAfterDrafting } from "@/plan/feature/settle-gate";
@@ -79,7 +80,7 @@ function VisionSourceRow({ feature }: { feature: string }) {
       label="Source"
       action={
         <Link
-          to={featureSourceHref(feature, `doc/product/${feature}/index.md`)}
+          to={featureSourceHref(feature, `${docsRoot()}/product/${feature}/index.md`)}
           data-look="secondary"
           className="plan-button inline-flex shrink-0 items-center justify-center"
         >
@@ -142,7 +143,7 @@ export function MetaplanPage() {
 
 /**
  * `/f/:feature/source/*`: the source of one of the feature's documents (its vision, anything under
- * `doc/product/<feature>/` or `doc/plans/<feature>/`), with the spine around it. Any other path is
+ * `<docs root>/product/<feature>/` or `<docs root>/plans/<feature>/`), with the spine around it. Any other path is
  * refused rather than shown under this feature.
  */
 export function FeatureSourcePage() {
@@ -150,7 +151,7 @@ export function FeatureSourcePage() {
   const { "*": rel = "" } = useParams();
   const { hash } = useLocation();
   if (!checklist) return <LoadState state="loading" title="Loading the feature" />;
-  const path = `doc/${rel}`;
+  const path = `${docsRoot()}/${rel}`;
   if (featureOfDocPath(path) !== checklist.feature) {
     return (
       <LoadState

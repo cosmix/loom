@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
 import { toAddress } from "@/plan/files/address";
 import { fetchDoc } from "@/plan/files/api";
+import { docsRoot } from "@/plan/files/docs-root";
 import { useFeature } from "@/plan/feature/use-feature";
 import { checklistAtom } from "@/plan/state/atoms";
 import { SummaryBuildNotice } from "@/plan/summaries/build-notice";
@@ -162,11 +163,11 @@ export function EmptyStates({ page, empty }: { page: ConceptPage; empty: EmptyDa
 function sourceOf(pageKey: string): string | null {
   const key = parsePageKey(pageKey);
   if (key === null || key.kind === "overview") return null;
-  if (key.kind === "standalone") return `doc/plans/PLAN-${key.doc}.md`;
-  if (key.scope === "metaplan") return `doc/plans/${key.feature}/index.md`;
+  if (key.kind === "standalone") return `${docsRoot()}/plans/PLAN-${key.doc}.md`;
+  if (key.scope === "metaplan") return `${docsRoot()}/plans/${key.feature}/index.md`;
   return key.scope === "product"
-    ? `doc/product/${key.feature}/${key.doc}.md`
-    : `doc/plans/${key.feature}/PLAN-${key.doc}.md`;
+    ? `${docsRoot()}/product/${key.feature}/${key.doc}.md`
+    : `${docsRoot()}/plans/${key.feature}/PLAN-${key.doc}.md`;
 }
 
 /** Null until the document lookup answers. */

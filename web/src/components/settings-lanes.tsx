@@ -238,6 +238,9 @@ function SingleRowTr({
       <td className="settings-key">
         <span className="settings-key-name">{fieldOf(entry.name)}</span>
         {entry.help && <span className="settings-help">{entry.help}</span>}
+        {entry.note && (
+          <p className="settings-note m-0 text-[11px] text-(--tone-warning)">{entry.note}</p>
+        )}
       </td>
       <td className="settings-ls settings-lane-builtin" colSpan={2}>
         <BuiltinValue entry={entry} />

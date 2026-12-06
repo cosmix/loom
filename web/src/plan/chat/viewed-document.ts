@@ -3,6 +3,7 @@ import { atom } from "jotai/vanilla";
 import type { ChecklistView, StandalonePlanView } from "@/plan/api/schema";
 import { featureOfDocPath } from "@/plan/feature/source-href";
 import { parseAddress } from "@/plan/files/address";
+import { docsRoot } from "@/plan/files/docs-root";
 
 export type ViewedKind =
   | "vision"
@@ -60,7 +61,7 @@ function unsafeSegment(segment: string): boolean {
   );
 }
 
-/** `/files/<path relative to doc/>`; null for anything that does not name a file under `doc/`. */
+/** `/files/<path relative to the docs root>`; null for anything that does not name a file under it. */
 function fileOfPath(pathname: string): ViewedDocument {
   const segments = segmentsOf(pathname);
   if (segments === null || segments[0] !== "files" || segments.length < 2) return NO_DOCUMENT;
@@ -70,13 +71,13 @@ function fileOfPath(pathname: string): ViewedDocument {
 }
 
 /**
- * `/f/<feature>/source/<path relative to doc/>`: the same file `/files/<path>` names, kept inside
+ * `/f/<feature>/source/<path relative to the docs root>`: the same file `/files/<path>` names, kept inside
  * its feature. Only a path the source page itself shows counts (`featureOfDocPath`), so a path
  * under another feature or outside the feature layout is no document here either.
  */
 function sourceOf(feature: string, rest: string[]): ViewedDocument {
   if (rest.length === 0 || rest.some(unsafeSegment)) return NO_DOCUMENT;
-  const path = `doc/${rest.join("/")}`;
+  const path = `${docsRoot()}/${rest.join("/")}`;
   if (featureOfDocPath(path) !== feature) return NO_DOCUMENT;
   return { kind: "file", path, name: rest.at(-1)! };
 }
@@ -104,13 +105,17 @@ function productPage(segments: string[], own: ChecklistView | null): ViewedDocum
   const doc = segments[3];
   if (doc === undefined) {
     if (own && !own.has_product) return NO_DOCUMENT;
-    const path = own ? `doc/product/${own.feature}/index.md` : null;
+    const path = own ? `${docsRoot()}/product/${own.feature}/index.md` : null;
     return { kind: "product-overview", path, name: "Product overview" };
   }
   const number = doc.startsWith("section_") ? doc.slice("section_".length) : null;
   const written = own?.sections.some((item) => item.number === number && item.written);
   if (own && !written) return NO_DOCUMENT;
-  return { kind: "section", path: own ? `doc/product/${own.feature}/${doc}.md` : null, name: doc };
+  return {
+    kind: "section",
+    path: own ? `${docsRoot()}/product/${own.feature}/${doc}.md` : null,
+    name: doc,
+  };
 }
 
 function engineeringPage(segments: string[], own: ChecklistView | null): ViewedDocument {
@@ -133,7 +138,7 @@ function featurePageOf(segments: string[], checklist: ChecklistView | null): Vie
       if (rest.length > 0 || (own && !own.has_product)) return NO_DOCUMENT;
       return {
         kind: "vision",
-        path: own ? `doc/product/${own.feature}/index.md` : null,
+        path: own ? `${docsRoot()}/product/${own.feature}/index.md` : null,
         name: "vision",
       };
     case "product":

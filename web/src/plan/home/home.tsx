@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router";
 
 import { useFileSocket } from "@/plan/files/api";
+import { useDocsRoot } from "@/plan/files/docs-root";
 import { DraftsShelf } from "@/plan/home/drafts-shelf";
 import { FeatureCards } from "@/plan/home/feature-card";
 import { StandaloneShelf } from "@/plan/home/standalone-shelf";
@@ -89,6 +90,7 @@ function LoadedHome() {
   const features = useAtomValue(featuresAtom);
   const standalone = useAtomValue(standaloneAtom);
   const mayCreate = useAtomValue(serverInfoAtom)?.hosted?.may_create ?? true;
+  const root = useDocsRoot();
   const empty = features.length === 0 && standalone.length === 0;
   const [destination] = useState(() => {
     const [feature] = features;
@@ -113,7 +115,7 @@ function LoadedHome() {
     <div className="home" data-empty={empty || undefined}>
       {!empty && (
         <div className="home__head">
-          <p className="plan-eyebrow">doc/ in this repository</p>
+          <p className="plan-eyebrow">{root}/ in this repository</p>
           <h2 className="plan-page-title">Features</h2>
         </div>
       )}
