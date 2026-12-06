@@ -2,7 +2,7 @@
 # knowledge-orient.sh - Claude Code SessionStart hook (GLOBAL - every
 # repository, every session) that points a freshly started session at this
 # checkout's curated knowledge index, <docs root>/loom/knowledge/INDEX.md
-# (doc/ by default).
+# (the docs root is doc/ unless a tree sits under another directory).
 #
 # Registered globally by fs/permissions/hooks/config.rs::build, unlike
 # loom-hooks/session-start.sh which is a WORKTREE-only hook wired up at loom stage
@@ -28,7 +28,7 @@
 #     context loaded; re-anchoring on resume is session-start.sh's job, not
 #     this hook's. On "compact" the hook first resets this session's prompt
 #     delivery record through `loom hook pre-compact`.
-#   - no doc/loom/knowledge/INDEX.md is found walking up from $PWD before a
+#   - no <docs root>/loom/knowledge/INDEX.md is found walking up from $PWD before a
 #     `.git` repository boundary.
 
 set -euo pipefail
@@ -62,7 +62,7 @@ if [[ "$SOURCE" == "compact" ]] || [[ "$SOURCE" == "resume" ]]; then
 	exit 0
 fi
 
-# Walk upward from $PWD looking for doc/loom/knowledge/INDEX.md, stopping at
+# Walk upward from $PWD looking for <docs root>/loom/knowledge/INDEX.md, stopping at
 # the repository boundary (a `.git` entry). Pure bash directory tests, no
 # subprocesses in the walk - this runs on every session start in every
 # repository on the machine, so it must stay close to free.

@@ -285,7 +285,7 @@ fi
 # This function is the only owner of that rule; it keeps a per-session ledger
 # with one "edit" row per Write/Edit/MultiEdit/NotebookEdit call by the main
 # agent (never a subagent) on a code file inside the worktree. Exempt and not
-# tallied: .loom/, doc/, any *.md, the distill scratch names (.kb_tmp_*,
+# tallied: .loom/, the resolved docs root (doc/ by default), any *.md, the distill scratch names (.kb_tmp_*,
 # .distill-body-*) and any path containing "/../".
 # Changed lines per call: an Edit counts the larger side of its replacement,
 # MultiEdit sums its edits, Write counts its whole content, NotebookEdit its
