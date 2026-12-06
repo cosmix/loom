@@ -14,6 +14,21 @@ fn subscription_plan_is_read_without_requiring_usage_response_metadata() {
     assert_eq!(extract_plan(r#"{"claudeAiOauth":{}}"#), None);
 }
 
+#[test]
+fn renamed_tiers_report_their_current_offering_name() {
+    let plan = |tier: &str| {
+        extract_plan(&format!(
+            r#"{{"claudeAiOauth":{{"subscriptionType":"max","rateLimitTier":"{tier}"}}}}"#
+        ))
+    };
+    assert_eq!(plan("default_claude_max_20x"), Some("ultra".into()));
+    assert_eq!(plan("default_claude_max_5x"), Some("max".into()));
+    assert_eq!(
+        extract_plan(r#"{"claudeAiOauth":{"subscriptionType":"ultra"}}"#),
+        Some("ultra".into())
+    );
+}
+
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn account_reads_token_and_plan_together() {
