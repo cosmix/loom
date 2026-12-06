@@ -123,7 +123,7 @@ function ExampleCanvas({ single }: { single: boolean }) {
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             fitView
-            fitViewOptions={{ padding: mobile ? 0.08 : 0.12, maxZoom: 1 }}
+            fitViewOptions={{ padding: mobile ? "3.7%" : "5.4%", maxZoom: 1 }}
             nodesDraggable={false}
             nodesConnectable={false}
             nodesFocusable={false}

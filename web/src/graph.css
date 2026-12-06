@@ -226,6 +226,9 @@
   --xy-controls-button-border-color: var(--hairline);
   --xy-controls-box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
   --xy-attribution-background-color: transparent;
+  /* React Flow 13 declares `color-scheme: light dark` on the flow, which follows
+   * the OS; the app's theme (tokens.css) picks light or dark on its own. */
+  color-scheme: inherit;
   font-family: var(--font-sans);
 }
 /* A stage that moves when the layout changes glides to its new place. */

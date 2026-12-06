@@ -41,7 +41,9 @@ type CanvasNode = StageNodeType | RankNodeType;
 
 const nodeTypes: NodeTypes = { stage: StageNode, rank: RankNode };
 const edgeTypes: EdgeTypes = { thread: ThreadEdge };
-const FIT = { padding: 0.12, maxZoom: 1.3 };
+// React Flow 13 reads a number padding as pixels; 5.4% is the share the 12.x
+// fraction 0.12 resolved to (p / (2p + 2)).
+const FIT = { padding: "5.4%", maxZoom: 1.3 } as const;
 const CAPTION_WIDTH = 64;
 const CAPTION_GAP = 14;
 const CAPTION_HEIGHT = 16;
