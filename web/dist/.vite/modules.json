@@ -1,6 +1,6 @@
 {
- "assets/abnfDiagram-S7VZAUFO.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/abnfDiagram-S7VZAUFO.mjs"
+ "assets/abnfDiagram-XWFEHMT6.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/abnfDiagram-XWFEHMT6.mjs"
  ],
  "assets/addon-fit.js": [
   "node_modules/@xterm/addon-fit/lib/addon-fit.mjs"
@@ -15,19 +15,19 @@
   "src/plan/files/api.ts"
  ],
  "assets/architecture-WOLXFQ4H.js": [],
- "assets/architectureDiagram-YGSQEFNW.js": [
+ "assets/architectureDiagram-CSQXQB3N.js": [
   "node_modules/cytoscape-fcose/cytoscape-fcose.js",
   "node_modules/cytoscape-fcose/node_modules/cose-base/cose-base.js",
   "node_modules/cytoscape-fcose/node_modules/cose-base/node_modules/layout-base/layout-base.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/architectureDiagram-YGSQEFNW.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/architectureDiagram-CSQXQB3N.mjs"
  ],
  "assets/arrow-up.js": [
   "node_modules/lucide-react/dist/esm/icons/arrow-up.mjs"
  ],
- "assets/blockDiagram-APKKGZFW.js": [
+ "assets/blockDiagram-BEDRHYPZ.js": [
   "node_modules/es-toolkit/dist/compat/object/clone.mjs",
   "node_modules/es-toolkit/dist/compat/predicate/isArray.mjs",
-  "node_modules/mermaid/dist/chunks/mermaid.core/blockDiagram-APKKGZFW.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/blockDiagram-BEDRHYPZ.mjs"
  ],
  "assets/bpmnIcons-APHXDYXF.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/bpmnIcons-APHXDYXF.mjs"
@@ -49,7 +49,6 @@
   "node_modules/@radix-ui/react-use-controllable-state/dist/index.mjs",
   "node_modules/@radix-ui/react-use-effect-event/dist/index.mjs",
   "node_modules/@radix-ui/react-use-layout-effect/dist/index.mjs",
-  "node_modules/aria-hidden/dist/es2015/index.js",
   "node_modules/class-variance-authority/dist/index.mjs",
   "node_modules/clsx/dist/clsx.mjs",
   "node_modules/cn/dist/engine.js",
@@ -99,16 +98,70 @@
   "node_modules/use-sidecar/dist/es2015/medium.js",
   "src/components/ui/button.tsx"
  ],
- "assets/c4Diagram-KJ2TOQU5.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/c4Diagram-KJ2TOQU5.mjs"
+ "assets/c4Diagram-M2UUVUY5.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/c4Diagram-M2UUVUY5.mjs"
  ],
  "assets/chunk-2Q5K7J3B.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/chunk-2Q5K7J3B.mjs"
  ],
+ "assets/chunk-3BJB4PZV.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-3BJB4PZV.mjs"
+ ],
+ "assets/chunk-3GCGMST5.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-3GCGMST5.mjs"
+ ],
  "assets/chunk-5VM5RSS4.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/chunk-5VM5RSS4.mjs"
  ],
- "assets/chunk-6MUBBAK2.js": [
+ "assets/chunk-7U7NFRK5.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-7U7NFRK5.mjs"
+ ],
+ "assets/chunk-CNRTWJTD.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-CNRTWJTD.mjs"
+ ],
+ "assets/chunk-D5HYT7QG.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-D5HYT7QG.mjs"
+ ],
+ "assets/chunk-DUW6YSOI.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-DUW6YSOI.mjs"
+ ],
+ "assets/chunk-DZSZGQHW.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-DZSZGQHW.mjs"
+ ],
+ "assets/chunk-EBZ3SEQC.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-EBZ3SEQC.mjs"
+ ],
+ "assets/chunk-F3AE6A5H.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-F3AE6A5H.mjs"
+ ],
+ "assets/chunk-GZTWQ64R.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-GZTWQ64R.mjs"
+ ],
+ "assets/chunk-J5ZVWO5B.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-J5ZVWO5B.mjs"
+ ],
+ "assets/chunk-JWPE2WC7.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-JWPE2WC7.mjs"
+ ],
+ "assets/chunk-KTR4FSNJ.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-KTR4FSNJ.mjs"
+ ],
+ "assets/chunk-MDAHDJXZ.js": [
+  "node_modules/khroma/dist/methods/channel.js",
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-MDAHDJXZ.mjs"
+ ],
+ "assets/chunk-MPYPSXSE.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-MPYPSXSE.mjs"
+ ],
+ "assets/chunk-ND7LMLKX.js": [
+  "node_modules/marked/lib/marked.esm.js",
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs",
+  "node_modules/ts-dedent/esm/index.js"
+ ],
+ "assets/chunk-NGNAAXSQ.js": [
+  "node_modules/@mermaid-js/parser/dist/chunks/mermaid-parser.core/chunk-NGNAAXSQ.mjs"
+ ],
+ "assets/chunk-OWCVCYLK.js": [
   "node_modules/es-toolkit/dist/_internal/globalThis.mjs",
   "node_modules/es-toolkit/dist/_internal/isUnsafeProperty.mjs",
   "node_modules/es-toolkit/dist/compat/_internal/baseClone.mjs",
@@ -133,12 +186,9 @@
   "node_modules/es-toolkit/dist/predicate/isLength.mjs",
   "node_modules/es-toolkit/dist/predicate/isPrimitive.mjs",
   "node_modules/es-toolkit/dist/predicate/isTypedArray.mjs",
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-6MUBBAK2.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-OWCVCYLK.mjs"
  ],
- "assets/chunk-AXFCVDMN.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-AXFCVDMN.mjs"
- ],
- "assets/chunk-BG4553SI.js": [
+ "assets/chunk-QDWOWVBQ.js": [
   "node_modules/dompurify/dist/purify.es.mjs",
   "node_modules/khroma/dist/channels/index.js",
   "node_modules/khroma/dist/channels/reusable.js",
@@ -164,46 +214,9 @@
   "node_modules/khroma/dist/utils/index.js",
   "node_modules/khroma/dist/utils/lang.js",
   "node_modules/khroma/dist/utils/unit.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-BG4553SI.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-QDWOWVBQ.mjs"
  ],
- "assets/chunk-DQASFODM.js": [
-  "node_modules/khroma/dist/methods/channel.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-DQASFODM.mjs"
- ],
- "assets/chunk-DUW6YSOI.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-DUW6YSOI.mjs"
- ],
- "assets/chunk-HFQBQIA3.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-HFQBQIA3.mjs"
- ],
- "assets/chunk-J5ZVWO5B.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-J5ZVWO5B.mjs"
- ],
- "assets/chunk-JWPE2WC7.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-JWPE2WC7.mjs"
- ],
- "assets/chunk-KQLB2F66.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-KQLB2F66.mjs"
- ],
- "assets/chunk-KS47KZWR.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-KS47KZWR.mjs"
- ],
- "assets/chunk-LEVMRMFU.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-LEVMRMFU.mjs"
- ],
- "assets/chunk-M57EVK23.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-M57EVK23.mjs"
- ],
- "assets/chunk-NGNAAXSQ.js": [
-  "node_modules/@mermaid-js/parser/dist/chunks/mermaid-parser.core/chunk-NGNAAXSQ.mjs"
- ],
- "assets/chunk-OY52VR5R.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-OY52VR5R.mjs"
- ],
- "assets/chunk-QB3YPZ4I.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-QB3YPZ4I.mjs"
- ],
- "assets/chunk-R3KSYZAL.js": [
+ "assets/chunk-T47YP6PS.js": [
   "node_modules/@iconify/utils/lib/customisations/defaults.js",
   "node_modules/@iconify/utils/lib/icon-set/get-icon.js",
   "node_modules/@iconify/utils/lib/icon-set/tree.js",
@@ -216,22 +229,14 @@
   "node_modules/@iconify/utils/lib/svg/html.js",
   "node_modules/@iconify/utils/lib/svg/id.js",
   "node_modules/@iconify/utils/lib/svg/size.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-R3KSYZAL.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-T47YP6PS.mjs"
  ],
- "assets/chunk-STOXU5M4.js": [
-  "node_modules/marked/lib/marked.esm.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-STOXU5M4.mjs",
-  "node_modules/ts-dedent/esm/index.js"
- ],
- "assets/chunk-TU62E6Q5.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-TU62E6Q5.mjs"
+ "assets/chunk-VN5WK6U6.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-VN5WK6U6.mjs"
  ],
  "assets/chunk-X3CZISLH.js": [
   "node_modules/dayjs/dayjs.min.js",
   "node_modules/mermaid/dist/chunks/mermaid.core/chunk-X3CZISLH.mjs"
- ],
- "assets/chunk-X4PVCEUW.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-X4PVCEUW.mjs"
  ],
  "assets/chunk-XXDRQBXY.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/chunk-XXDRQBXY.mjs"
@@ -239,8 +244,8 @@
  "assets/chunk-Y2CYZVJY.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/chunk-Y2CYZVJY.mjs"
  ],
- "assets/classDiagram-v2-L25IHNXF.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/classDiagram-v2-L25IHNXF.mjs"
+ "assets/classDiagram-v2-IZLYA2OM.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/classDiagram-v2-IZLYA2OM.mjs"
  ],
  "assets/cm-lang.js": [
   "node_modules/@codemirror/autocomplete/dist/index.js",
@@ -313,13 +318,13 @@
   "src/plan/live/cursor-awareness.ts"
  ],
  "assets/cynefin-EF2NZ3EQ.js": [],
- "assets/cynefinDiagram-L36ESFBY.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/cynefinDiagram-L36ESFBY.mjs"
+ "assets/cynefinDiagram-NJNITYFG.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/cynefinDiagram-NJNITYFG.mjs"
  ],
  "assets/cytoscape.esm.js": [
   "node_modules/cytoscape/dist/cytoscape.esm.mjs"
  ],
- "assets/dagre-SPEB5RXH.js": [
+ "assets/dagre-KIHZ2IZ3.js": [
   "node_modules/dagre-d3-es/src/dagre/acyclic.js",
   "node_modules/dagre-d3-es/src/dagre/add-border-segments.js",
   "node_modules/dagre-d3-es/src/dagre/coordinate-system.js",
@@ -437,25 +442,25 @@
   "node_modules/lodash-es/toPlainObject.js",
   "node_modules/lodash-es/uniqueId.js",
   "node_modules/lodash-es/zipObject.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/dagre-SPEB5RXH.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/dagre-KIHZ2IZ3.mjs"
  ],
- "assets/diagram-3B7GL73J.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-3B7GL73J.mjs"
+ "assets/diagram-7YQZDPLS.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-7YQZDPLS.mjs"
  ],
- "assets/diagram-DNEMPZML.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-DNEMPZML.mjs"
+ "assets/diagram-QBROCOUO.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-QBROCOUO.mjs"
  ],
- "assets/diagram-L3MUGCDN.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-L3MUGCDN.mjs"
+ "assets/diagram-RJJCUUZO.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-RJJCUUZO.mjs"
  ],
- "assets/diagram-LA4NIPWU.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-LA4NIPWU.mjs"
+ "assets/diagram-WERXNKYE.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-WERXNKYE.mjs"
  ],
- "assets/diagram-MHCOC4E2.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-MHCOC4E2.mjs"
+ "assets/diagram-YHHI257C.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-YHHI257C.mjs"
  ],
- "assets/diagram-XPFHEONP.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-XPFHEONP.mjs"
+ "assets/diagram-YR4HJLHV.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/diagram-YR4HJLHV.mjs"
  ],
  "assets/diff-view.js": [
   "node_modules/lucide-react/dist/esm/icons/arrow-down.mjs",
@@ -559,8 +564,8 @@
   "src/plan/ui/disabled-reason.tsx",
   "src/plan/ui/plural.ts"
  ],
- "assets/ebnfDiagram-UZSYDL2S.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/ebnfDiagram-UZSYDL2S.mjs"
+ "assets/ebnfDiagram-N527522P.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/ebnfDiagram-N527522P.mjs"
  ],
  "assets/edit-mode.js": [
   "node_modules/lucide-react/dist/esm/icons/code.mjs",
@@ -587,12 +592,12 @@
   "src/plan/editor/validation-panel.tsx",
   "src/plan/live/role-drop.tsx"
  ],
- "assets/elk-XV6XMXQE.js": [
+ "assets/elk-O5DQBFGD.js": [
   "node_modules/elkjs/lib/elk.bundled.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/elk-XV6XMXQE.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/elk-O5DQBFGD.mjs"
  ],
- "assets/erDiagram-EYBAPDEH.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/erDiagram-EYBAPDEH.mjs"
+ "assets/erDiagram-GT5GOJPG.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/erDiagram-GT5GOJPG.mjs"
  ],
  "assets/eventmodeling-K75KTNOO.js": [],
  "assets/feature-mark.js": [
@@ -612,8 +617,8 @@
  ],
  "assets/flow.js": [
   "node_modules/@dagrejs/dagre/dist/dagre.esm.js",
-  "node_modules/@xyflow/react/dist/esm/index.js",
-  "node_modules/@xyflow/system/dist/esm/index.js",
+  "node_modules/@xyflow/react/dist/index.js",
+  "node_modules/@xyflow/system/dist/index.js",
   "node_modules/classcat/index.js",
   "node_modules/d3-array/dist/d3-array.mjs",
   "node_modules/d3-axis/dist/d3-axis.mjs",
@@ -646,28 +651,25 @@
   "node_modules/d3-timer/dist/d3-timer.mjs",
   "node_modules/d3-transition/dist/d3-transition.mjs",
   "node_modules/d3-zoom/dist/d3-zoom.mjs",
-  "node_modules/use-sync-external-store/cjs/use-sync-external-store-shim.production.js",
-  "node_modules/use-sync-external-store/cjs/use-sync-external-store-shim/with-selector.production.js",
-  "node_modules/use-sync-external-store/shim/index.js",
-  "node_modules/use-sync-external-store/shim/with-selector.js",
-  "node_modules/zustand/esm/shallow.mjs",
-  "node_modules/zustand/esm/traditional.mjs",
-  "node_modules/zustand/esm/vanilla.mjs"
+  "node_modules/react-compiler-runtime/dist/index.js",
+  "node_modules/zustand/esm/react.mjs",
+  "node_modules/zustand/esm/vanilla.mjs",
+  "node_modules/zustand/esm/vanilla/shallow.mjs"
  ],
- "assets/flowDiagram-MALGAFMO.js": [],
+ "assets/flowDiagram-JAYNFW54.js": [],
  "assets/focus-return.js": [
   "src/plan/review/focus-return.ts"
  ],
- "assets/ganttDiagram-23REXITY.js": [
+ "assets/ganttDiagram-3PRQTZWP.js": [
   "node_modules/dayjs/plugin/advancedFormat.js",
   "node_modules/dayjs/plugin/customParseFormat.js",
   "node_modules/dayjs/plugin/duration.js",
   "node_modules/dayjs/plugin/isoWeek.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/ganttDiagram-23REXITY.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/ganttDiagram-3PRQTZWP.mjs"
  ],
  "assets/gitGraph-VSP46ZUC.js": [],
- "assets/gitGraphDiagram-STJD7YCW.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/gitGraphDiagram-STJD7YCW.mjs"
+ "assets/gitGraphDiagram-VXDFKS5L.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/gitGraphDiagram-VXDFKS5L.mjs"
  ],
  "assets/graphlib.js": [
   "node_modules/dagre-d3-es/src/graphlib/graph.js",
@@ -823,6 +825,9 @@
   "node_modules/lodash-es/toString.js",
   "node_modules/lodash-es/union.js",
   "node_modules/lodash-es/values.js"
+ ],
+ "assets/grid-E2QIVN74.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/grid-E2QIVN74.mjs"
  ],
  "assets/handoff-dialogs.js": [
   "node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs",
@@ -1019,11 +1024,11 @@
   "src/state/merge.ts"
  ],
  "assets/info-OHQRW6UA.js": [],
- "assets/infoDiagram-KBXO4MBG.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/infoDiagram-KBXO4MBG.mjs"
+ "assets/infoDiagram-ATMJ4U3S.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/infoDiagram-ATMJ4U3S.mjs"
  ],
- "assets/ishikawaDiagram-M35NCXHK.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/ishikawaDiagram-M35NCXHK.mjs"
+ "assets/ishikawaDiagram-S3EKX5GW.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/ishikawaDiagram-S3EKX5GW.mjs"
  ],
  "assets/items.js": [
   "node_modules/lucide-react/dist/esm/icons/bot.mjs",
@@ -1055,11 +1060,11 @@
   "src/plan/chat/use-turn-sections.ts",
   "src/plan/ui/format-bytes.ts"
  ],
- "assets/journeyDiagram-OPLOXDXO.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/journeyDiagram-OPLOXDXO.mjs"
+ "assets/journeyDiagram-POQNLL5X.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/journeyDiagram-POQNLL5X.mjs"
  ],
- "assets/kanban-definition-BZKZHSQY.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/kanban-definition-BZKZHSQY.mjs"
+ "assets/kanban-definition-BH5XI6FM.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/kanban-definition-BH5XI6FM.mjs"
  ],
  "assets/katex.js": [
   "node_modules/katex/dist/katex.mjs"
@@ -1175,9 +1180,9 @@
  "assets/mermaid.core.js": [
   "node_modules/es-toolkit/dist/compat/_internal/isPrototype.mjs",
   "node_modules/es-toolkit/dist/compat/predicate/isEmpty.mjs",
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-CFHHFPVC.mjs",
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-A2MGBORI.mjs",
   "node_modules/mermaid/dist/chunks/mermaid.core/chunk-HPSUCWAI.mjs",
-  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-OHR5NZHT.mjs",
+  "node_modules/mermaid/dist/chunks/mermaid.core/chunk-LLIYRDJW.mjs",
   "node_modules/mermaid/dist/mermaid.core.mjs",
   "node_modules/stylis/src/Enum.js",
   "node_modules/stylis/src/Middleware.js",
@@ -1186,8 +1191,8 @@
   "node_modules/stylis/src/Tokenizer.js",
   "node_modules/stylis/src/Utility.js"
  ],
- "assets/mindmap-definition-I2QAS2VK.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/mindmap-definition-I2QAS2VK.mjs"
+ "assets/mindmap-definition-WVAN44T4.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/mindmap-definition-WVAN44T4.mjs"
  ],
  "assets/packet-JDAUHWVQ.js": [],
  "assets/page-offer.js": [
@@ -1198,15 +1203,17 @@
   "src/plan/feature/steps.ts",
   "src/plan/offers/offer-button.tsx"
  ],
- "assets/pegDiagram-FD4XPPHP.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/pegDiagram-FD4XPPHP.mjs"
+ "assets/pegDiagram-D4NLKWP3.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/pegDiagram-D4NLKWP3.mjs"
  ],
  "assets/pie-XZMESJXO.js": [],
- "assets/pieDiagram-J4AKIIQI.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/pieDiagram-J4AKIIQI.mjs"
+ "assets/pieDiagram-36ENHN4W.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/pieDiagram-36ENHN4W.mjs"
  ],
  "assets/plan.js": [
   "node_modules/@fontsource-variable/literata/index.css",
+  "node_modules/lucide-react/dist/esm/icons/arrows-from-axis-dashed-horizontal.mjs",
+  "node_modules/lucide-react/dist/esm/icons/arrows-to-axis-dashed-horizontal.mjs",
   "node_modules/lucide-react/dist/esm/icons/at-sign.mjs",
   "node_modules/lucide-react/dist/esm/icons/bell.mjs",
   "node_modules/lucide-react/dist/esm/icons/chart-column.mjs",
@@ -1218,7 +1225,6 @@
   "node_modules/lucide-react/dist/esm/icons/contrast.mjs",
   "node_modules/lucide-react/dist/esm/icons/equal.mjs",
   "node_modules/lucide-react/dist/esm/icons/feather.mjs",
-  "node_modules/lucide-react/dist/esm/icons/fold-vertical.mjs",
   "node_modules/lucide-react/dist/esm/icons/folder.mjs",
   "node_modules/lucide-react/dist/esm/icons/globe.mjs",
   "node_modules/lucide-react/dist/esm/icons/list-plus.mjs",
@@ -1233,7 +1239,6 @@
   "node_modules/lucide-react/dist/esm/icons/square-pen.mjs",
   "node_modules/lucide-react/dist/esm/icons/square.mjs",
   "node_modules/lucide-react/dist/esm/icons/type.mjs",
-  "node_modules/lucide-react/dist/esm/icons/unfold-vertical.mjs",
   "src/lib/open-dialog.ts",
   "src/plan/api/schema-web-fetch.ts",
   "src/plan/attachments/doc-attachment.ts",
@@ -1627,8 +1632,8 @@
   "src/plan/reviews/state.ts",
   "src/plan/state/commands-atom.ts"
  ],
- "assets/quadrantDiagram-XTYBLID2.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/quadrantDiagram-XTYBLID2.mjs"
+ "assets/quadrantDiagram-ZQUDMS73.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/quadrantDiagram-ZQUDMS73.mjs"
  ],
  "assets/quota-meters.js": [
   "node_modules/lucide-react/dist/esm/icons/arrow-left.mjs",
@@ -1670,6 +1675,7 @@
   "src/components/graph/thread-edge.tsx",
   "src/components/hooks/use-now.ts",
   "src/components/logo.tsx",
+  "src/components/quota-ghost.tsx",
   "src/components/quota-meters.tsx",
   "src/components/state-badge.tsx",
   "src/components/theme-picker.tsx",
@@ -1697,8 +1703,8 @@
  "assets/railroad-abnf-LNEFI6M7.js": [],
  "assets/railroad-ebnf-DWYD2UWJ.js": [],
  "assets/railroad-peg-JR7BVNR7.js": [],
- "assets/railroadDiagram-MRQ6NCDL.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/railroadDiagram-MRQ6NCDL.mjs"
+ "assets/railroadDiagram-JIZHGYPL.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/railroadDiagram-JIZHGYPL.mjs"
  ],
  "assets/react.js": [
   "node_modules/react-dom/cjs/react-dom-client.production.js",
@@ -1712,8 +1718,11 @@
   "node_modules/scheduler/cjs/scheduler.production.js",
   "node_modules/scheduler/index.js"
  ],
- "assets/requirementDiagram-Y7LWUY3S.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/requirementDiagram-Y7LWUY3S.mjs"
+ "assets/render-VIF2ZAQL.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/render-VIF2ZAQL.mjs"
+ ],
+ "assets/requirementDiagram-AXW2TVFA.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/requirementDiagram-AXW2TVFA.mjs"
  ],
  "assets/review-panel.js": [
   "src/plan/reviews/answer-dialog.tsx",
@@ -1769,8 +1778,8 @@
   "node_modules/react-router/dist/production/lib/router/utils.js",
   "node_modules/react-router/dist/production/lib/server-runtime/warnings.js"
  ],
- "assets/sankeyDiagram-WGJFYUXA.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/sankeyDiagram-WGJFYUXA.mjs"
+ "assets/sankeyDiagram-FBCJTAIF.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/sankeyDiagram-FBCJTAIF.mjs"
  ],
  "assets/sentence-text.js": [
   "node_modules/lucide-react/dist/esm/icons/pen-line.mjs",
@@ -1781,8 +1790,8 @@
   "src/plan/review/checkpoint.ts",
   "src/plan/review/seen-text.ts"
  ],
- "assets/sequenceDiagram-5NDRBG5M.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/sequenceDiagram-5NDRBG5M.mjs"
+ "assets/sequenceDiagram-3LA2ROMG.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/sequenceDiagram-3LA2ROMG.mjs"
  ],
  "assets/settle-glyph.js": [
   "node_modules/lucide-react/dist/esm/icons/badge-check.mjs",
@@ -1791,14 +1800,14 @@
   "node_modules/lucide-react/dist/esm/icons/file-diff.mjs",
   "src/plan/trace/settle-glyph.tsx"
  ],
- "assets/sizeCapture-INFHLROL.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-INFHLROL.mjs"
+ "assets/sizeCapture-2Q2CQKSF.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-2Q2CQKSF.mjs"
  ],
  "assets/state.js": [
   "src/plan/trace/state.ts"
  ],
- "assets/stateDiagram-v2-FJ4FJNEA.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/stateDiagram-v2-FJ4FJNEA.mjs"
+ "assets/stateDiagram-v2-XZFR63ZJ.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/stateDiagram-v2-XZFR63ZJ.mjs"
  ],
  "assets/store.js": [
   "node_modules/jotai/dist/react/Provider.js",
@@ -1817,14 +1826,14 @@
   "src/api/token-schema.ts",
   "src/state/store.ts"
  ],
- "assets/swimlanes-UMQ2AFYF.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/swimlanes-UMQ2AFYF.mjs"
+ "assets/swimlanes-YQL5WMAO.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/swimlanes-YQL5WMAO.mjs"
  ],
- "assets/swimlanesDiagram-OMPLPG4O.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/swimlanesDiagram-OMPLPG4O.mjs"
+ "assets/swimlanesDiagram-BA3ZWDFA.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/swimlanesDiagram-BA3ZWDFA.mjs"
  ],
- "assets/timeline-definition-SEUHKTQE.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/timeline-definition-SEUHKTQE.mjs"
+ "assets/timeline-definition-7Z437IG3.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/timeline-definition-7Z437IG3.mjs"
  ],
  "assets/trace-gate.js": [
   "src/plan/trace/map-page.tsx",
@@ -1877,7 +1886,7 @@
   "node_modules/jotai/dist/react/useAtom.js",
   "node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs"
  ],
- "assets/usecaseDiagram-AFA6YXN4.js": [
+ "assets/usecaseDiagram-RDK6N6HP.js": [
   "node_modules/@chevrotain/gast/lib/src/helpers.js",
   "node_modules/@chevrotain/gast/lib/src/model.js",
   "node_modules/@chevrotain/gast/lib/src/visitor.js",
@@ -1923,12 +1932,12 @@
   "node_modules/chevrotain/lib/src/scan/reg_exp_parser.js",
   "node_modules/chevrotain/lib/src/scan/tokens.js",
   "node_modules/chevrotain/lib/src/scan/tokens_public.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/usecaseDiagram-AFA6YXN4.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/usecaseDiagram-RDK6N6HP.mjs"
  ],
- "assets/vennDiagram-NNMJR3RB.js": [
+ "assets/vennDiagram-SHRQU5PJ.js": [
   "node_modules/@upsetjs/venn.js/build/venn.esm.js",
   "node_modules/khroma/dist/methods/transparentize.js",
-  "node_modules/mermaid/dist/chunks/mermaid.core/vennDiagram-NNMJR3RB.mjs"
+  "node_modules/mermaid/dist/chunks/mermaid.core/vennDiagram-SHRQU5PJ.mjs"
  ],
  "assets/visible-bidi.js": [
   "node_modules/jotai/dist/vanilla/atom.js",
@@ -1942,14 +1951,14 @@
   "src/plan/state/atoms.ts"
  ],
  "assets/wardley-7MLQ67FV.js": [],
- "assets/wardleyDiagram-S7YFUSEH.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/wardleyDiagram-S7YFUSEH.mjs"
+ "assets/wardleyDiagram-F3OXNVQS.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/wardleyDiagram-F3OXNVQS.mjs"
  ],
  "assets/xterm.js": [
   "node_modules/@xterm/xterm/lib/xterm.mjs"
  ],
- "assets/xychartDiagram-GGNKY7IX.js": [
-  "node_modules/mermaid/dist/chunks/mermaid.core/xychartDiagram-GGNKY7IX.mjs"
+ "assets/xychartDiagram-GDYJKCDI.js": [
+  "node_modules/mermaid/dist/chunks/mermaid.core/xychartDiagram-GDYJKCDI.mjs"
  ],
  "assets/zod.js": [
   "node_modules/zod/v4/classic/errors.js",
