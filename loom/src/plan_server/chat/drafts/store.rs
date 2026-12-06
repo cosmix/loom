@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 
+use super::delete::held_by_head;
 use super::{canonical, Draft, MAX_FILE_BYTES};
 use crate::fs::plan_lifecycle::{DONE_PREFIX, IN_PROGRESS_PREFIX, RETIRED_PREFIX};
 use crate::fs::safe_fs::{safe_open_dirfd, safe_remove_in_workdir};
@@ -85,11 +86,9 @@ impl Files {
         removed.is_ok()
     }
 
-    /// The work has landed when a locked spelling of the plan exists (`IN_PROGRESS-`, `DONE-`,
-    /// `RETIRED-`, or any spelling under `archive/`: it went into execution), or when the session
-    /// finished (its done fence) and the confirmed document exists. A document that exists
-    /// while the session did not finish is half-written work: the draft stays so it can be
-    /// continued or deleted.
+    /// Landed when the finished session's target exists, a locked plan spelling exists, or the
+    /// draft is not live and its target is committed at HEAD. The git check runs last, so a draft
+    /// the cheaper rules decide spawns no process.
     pub(super) fn landed(&self, draft: &Draft) -> bool {
         let Some(target) = draft.target.as_deref() else {
             return false;
@@ -99,6 +98,7 @@ impl Files {
             || locked_spellings(Path::new(target))
                 .iter()
                 .any(|rel| exists(rel))
+            || (!draft.live && held_by_head(&self.root, target))
     }
 
     /// Delete every draft last changed more than [`KEEP_DAYS`] before `now`. It runs once at

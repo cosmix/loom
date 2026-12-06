@@ -217,16 +217,20 @@ it("resets the auto-open guard for a fresh page load", async () => {
   expect(second.router.state.location.pathname).toBe("/f/search");
 });
 
-it("renders the invitation followed by feature cards and the standalone shelf", () => {
+it("leads with the invitation band, then the feature cards and the standalone shelf", () => {
   mount({
     checklists: [feature("search"), feature("billing")],
     standalone: [standalone],
     moves: [],
   });
 
+  const head = screen.getByRole("heading", { level: 2, name: "Features" });
   const invitation = screen.getByRole("region", { name: "Start something new" });
   const cards = screen.getByRole("list", { name: "Features" });
+  const cardsHeading = screen.getByRole("heading", { level: 2, name: "Feature cards" });
   const shelf = screen.getByRole("region", { name: "Standalone plans" });
+  const follows = (first: Node, second: Node) =>
+    (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   expect(within(cards).getByRole("link", { name: "search" }).getAttribute("href")).toBe(
     "/f/search",
   );
@@ -234,24 +238,35 @@ it("renders the invitation followed by feature cards and the standalone shelf", 
     "/f/billing",
   );
   expect(within(shelf).getByRole("link", { name: "Fix search" })).toBeTruthy();
-  expect(cards.contains(invitation)).toBe(true);
-  expect(within(cards).getAllByRole("listitem")[0]?.contains(invitation)).toBe(true);
-  expect(cards.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // The band is the page's lead, outside the grid: every list item is a feature card.
+  expect(cards.contains(invitation)).toBe(false);
+  expect(cards.children).toHaveLength(2);
+  expect(follows(head, invitation)).toBe(true);
+  expect(follows(invitation, cardsHeading)).toBe(true);
+  expect(follows(cardsHeading, cards)).toBe(true);
+  expect(follows(invitation, cards)).toBe(true);
+  expect(follows(cards, shelf)).toBe(true);
   expect(screen.queryByText("No features yet.")).toBeNull();
-  expect(screen.getByRole("heading", { level: 2, name: "Features" })).toBeTruthy();
   expect(screen.getByText("doc/ in this repository")).toBeTruthy();
+  expect(within(invitation).getByText("New work")).toBeTruthy();
   expect(within(invitation).getByRole("heading", { level: 2 })).toBeTruthy();
   expect(
     within(invitation).getByText(/Bring a rough idea\. Loom talks it through with you/),
   ).toBeTruthy();
-  const cardLinks = within(cards).getAllByRole("link", { name: /search|billing/ });
-  const firstCard = cardLinks[0];
-  // The invitation is the grid's first item, so the first feature card sits beside it.
-  expect(
-    invitation.compareDocumentPosition(firstCard as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(within(invitation).getByRole("link", { name: "Start a conversation" })).toBeTruthy();
+  expect(within(invitation).getByText("Nothing is written until you say so.")).toBeTruthy();
   expect(cards.contains(shelf)).toBe(false);
   expect(shelf.querySelector("details")?.open).toBe(false);
+});
+
+it("shows no invitation and no empty line to a hosted reader who may not create", () => {
+  const { store } = mount({ ...emptyProject, checklists: [feature("search"), feature("billing")] });
+  act(() => store.set(serverInfoAtom, { ...server, hosted }));
+
+  expect(screen.queryByRole("region", { name: "Start something new" })).toBeNull();
+  expect(screen.queryByText("Start a conversation")).toBeNull();
+  expect(screen.queryByText("No features yet.")).toBeNull();
+  expect(screen.getByRole("list", { name: "Features" })).toBeTruthy();
 });
 
 it("one feature and a standalone plan keeps the chooser open", async () => {

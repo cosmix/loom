@@ -89,15 +89,25 @@
   background: var(--muted);
 }
 
-/* The box's column: the 14px box plus the cell's padding on both sides (border-box). */
+/* The box's column: the 14px box plus the cell's padding on both sides (border-box), 30px, past
+   the 24px target minimum (WCAG 2.5.8). */
 .shelf-table__select {
+  position: relative;
   width: calc(14px + 2 * var(--space-2));
 }
 
-/* The box sits above the row's link, so a click on it selects and does not open the plan. */
-.shelf-table input[type="checkbox"] {
-  position: relative;
+/* The label fills the whole cell and sits above the row's link, so a tap anywhere in the cell
+   selects the plan and does not open it, though the box itself is 14px. */
+.shelf-table__pick {
+  position: absolute;
+  inset: 0;
   z-index: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.shelf-table input[type="checkbox"] {
   display: block;
   width: 14px;
   height: 14px;
@@ -112,15 +122,31 @@
   outline-offset: 2px;
 }
 
+/* Fixed tracks sized to their widest content ("retired" in its chip, "12 Oct 2025"), so the
+   plan's name keeps every other pixel. */
 .shelf-table__state {
-  width: 8.5rem;
+  width: 7.5rem;
   white-space: nowrap;
 }
 
 .shelf-table .shelf-table__modified {
-  width: 8rem;
+  width: 7.5rem;
   white-space: nowrap;
   text-align: right;
+}
+
+/* The state chip: the state's toned glyph and its word in a full-radius 22px edge, so the column
+   reads as a run of tokens the eye can scan down. The edge is --border and never the tone; a
+   retired plan's edge is dashed, as an item set aside is (ui/DESIGN.md, Status). */
+.shelf-chip {
+  height: 22px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.shelf-chip[data-state="retired"] {
+  border-style: dashed;
 }
 
 /* A header sorts on click; its arrow shows the order, a muted double arrow that it can. */
@@ -293,6 +319,7 @@
 
   .shelf-table tbody .shelf-table__select {
     grid-area: select;
+    min-height: 24px;
     padding-top: var(--space-1);
   }
 
@@ -306,6 +333,7 @@
 
   .shelf-table tbody .shelf-table__modified {
     grid-area: modified;
+    align-self: center;
     width: auto;
   }
 

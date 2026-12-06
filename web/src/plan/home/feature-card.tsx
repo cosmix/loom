@@ -152,8 +152,8 @@ function Progress({ checklist, summaryId }: { checklist: ChecklistView; summaryI
 }
 
 /**
- * The list is the grid. `lead` renders as its first item, across the whole row, so the home
- * invitation heads the features instead of taking a card's place among them. Features come in
+ * The list is the grid. Home renders the invitation as a band above the cards; `lead` renders as
+ * the grid's first item, across the whole row, and is used by the help scene. Features come in
  * reading order (`byAttention`): running work first, finished work last.
  */
 export function FeatureCards({ lead }: { lead?: ReactNode }) {

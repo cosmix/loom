@@ -1,15 +1,24 @@
-/* Home's "Unfinished" shelf: kickoffs started and not finished, as a list of work in progress on
-   the page ground. Each row is one link on one text column: the name, the problem's first line in
-   --muted-foreground, and the state as a glyph and a word at the row's end. Rows divide with
-   hairlines and draw no box (ui/DESIGN.md, Surfaces). */
+/* Home's "Unfinished" shelf: kickoffs started and not finished, a quiet list under the invitation
+   band on the page ground. Each row is one 36px link on one line: the name at 500, the problem's
+   first line in --muted-foreground taking what is left, how long ago it changed in tabular fine
+   print, and the state as the status dot beside its word at the row's end. Rows divide with
+   hairlines and draw no box (ui/DESIGN.md, Surfaces); under 36rem of page the problem drops under
+   the name. */
 
 .drafts-shelf {
   display: grid;
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.drafts-shelf .plan-section-title {
-  margin-bottom: var(--space-2);
+.drafts-shelf__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.drafts-shelf__head > .plan-section-title {
+  margin: 0;
 }
 
 .drafts-shelf__list {
@@ -24,11 +33,13 @@
 
 .drafts-shelf__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The age and the state keep fixed tracks, so they hold one edge down the list. */
+  grid-template-columns: fit-content(40%) minmax(0, 1fr) 5.5rem 6.5rem;
+  grid-template-areas: "title problem age status";
   align-items: baseline;
   gap: var(--space-1) var(--space-4);
   min-height: 36px;
-  padding: var(--space-2) var(--space-2);
+  padding: var(--space-2);
   margin-inline: calc(-1 * var(--space-2));
   border-radius: var(--corner-control);
   color: var(--foreground);
@@ -40,48 +51,70 @@
   background: var(--muted);
 }
 
+/* The pressed nudge of the button scale (ui/design.css), 1px down; the row is the link itself, so
+   no ::after is left behind by it. */
+.drafts-shelf__row:active {
+  transform: translateY(1px);
+}
+
 .drafts-shelf__row:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-.drafts-shelf__title {
-  grid-column: 1;
+.drafts-shelf__title,
+.drafts-shelf__problem {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--type-body);
-  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.drafts-shelf__title {
+  grid-area: title;
+  font-size: var(--type-body);
+  font-weight: 500;
+}
+
 .drafts-shelf__problem {
-  grid-column: 1;
-  min-width: 0;
-  overflow: hidden;
+  grid-area: problem;
   color: var(--muted-foreground);
-  font-size: var(--type-ui);
-  text-overflow: ellipsis;
+  font-size: var(--type-body);
+}
+
+.drafts-shelf__age {
+  grid-area: age;
+  justify-self: end;
+  color: var(--muted-foreground);
+  font-size: var(--type-fine);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .drafts-shelf__status {
-  grid-column: 2;
-  grid-row: 1;
+  grid-area: status;
+  color: var(--muted-foreground);
+}
+
+.drafts-shelf__status[data-live="true"] {
   color: var(--foreground);
 }
 
-.drafts-shelf__glyph {
-  color: var(--muted-foreground);
-  font-size: var(--type-fine);
-}
-
-.drafts-shelf__status[data-live="true"] .drafts-shelf__glyph {
-  color: var(--tone-executing);
+@container (max-width: 36rem) {
+  .drafts-shelf__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title status"
+      "problem age";
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .drafts-shelf__row {
     transition: none;
+  }
+
+  .drafts-shelf__row:active {
+    transform: none;
   }
 }

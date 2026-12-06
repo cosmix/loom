@@ -4,16 +4,19 @@
 //! typed, what the agent proposed, the user's rename, the confirmed target and the session's
 //! end. Every read-modify-write holds `ChatState::drafts`: the bridge listener, the dispatch
 //! thread and the `Ended` handler all write. A draft lands, and is deleted on the next listing
-//! or write, only when its session finished: the agent's done fence ended it (`finished`) and
-//! the confirmed document exists, or a locked spelling of that document exists. A draft whose
-//! session was set aside, interrupted or lost stays listed even when its document exists, so it
-//! can be continued or deleted.
+//! or write, by any of three rules: a locked spelling of its confirmed document exists; its
+//! session finished (the agent's done fence ended it, `finished`) and the document exists; or it
+//! is not live and the document is committed at HEAD. A draft whose session was set aside,
+//! interrupted or lost stays listed while its document is only on disk, so it can be continued
+//! or deleted.
 
 mod delete;
 #[cfg(test)]
 mod delete_tests;
 mod encode;
 mod handlers;
+#[cfg(test)]
+mod landed_contract_tests;
 mod store;
 
 use std::path::Path;
@@ -74,7 +77,8 @@ pub(super) struct Draft {
     /// The confirmed document's repository path.
     #[serde(default)]
     pub(super) target: Option<String>,
-    /// Whether the session was running when this was written; never read alone (see [`views`]).
+    /// Whether the session was running when this was written. `landed` reads it for the committed
+    /// rule; elsewhere it is never read alone (see [`views`]).
     pub(super) live: bool,
 }
 

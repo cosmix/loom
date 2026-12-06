@@ -102,12 +102,14 @@ function PlanRow({
       <td role="cell" className="shelf-table__select">
         {/* Named "Select <title>": the title can carry inline markup, so it is referenced, not
             copied into an attribute. */}
-        <input
-          type="checkbox"
-          checked={checked}
-          aria-labelledby={`${selectLabel} ${titleId}`}
-          onChange={() => onToggle(plan.path)}
-        />
+        <label className="shelf-table__pick">
+          <input
+            type="checkbox"
+            checked={checked}
+            aria-labelledby={`${selectLabel} ${titleId}`}
+            onChange={() => onToggle(plan.path)}
+          />
+        </label>
       </td>
       <td role="cell" className="shelf-table__title">
         <div className="shelf-table__plan">
@@ -126,7 +128,7 @@ function PlanRow({
         </div>
       </td>
       <td role="cell" className="shelf-table__state">
-        <span className="plan-status">
+        <span className="plan-status shelf-chip" data-state={plan.state}>
           <Glyph aria-hidden="true" className={STATE_TONE[plan.state]} />
           <Untrusted text={plan.state} />
         </span>
@@ -173,15 +175,17 @@ export interface StandaloneTableProps {
   selected: ReadonlySet<string>;
   onToggle: (path: string) => void;
   onSelect: (paths: string[], on: boolean) => void;
-  /** The selection bar, set on the filter's line at the table's top. */
+  /** What selecting does, on the filter's line while nothing is selected. */
+  hint?: ReactNode;
+  /** The selection bar, docked under the rows; the host passes it while plans are selected. */
   actions: ReactNode;
 }
 
 /**
  * Every standalone plan, uncapped: a select box, the title (the link, covering the row) over its
- * slug, the state as a glyph and a word, and when the plan file last changed. Headers sort,
- * newest first until the reader picks another order; from FILTER_FROM plans a field narrows by
- * title or slug, and with two states or more the state toggles narrow by state (states first,
+ * slug, the state as a chip (its glyph and word), and when the plan file last changed. Headers
+ * sort, newest first until the reader picks another order; from FILTER_FROM plans a field narrows
+ * by title or slug, and with two states or more the state toggles narrow by state (states first,
  * then the field, then the sort). Selection survives the text filter; a plan the state filter
  * hides is unselected (`useStateFilter`). The header box acts on the plans shown.
  */
@@ -190,6 +194,7 @@ export function StandaloneTable({
   selected,
   onToggle,
   onSelect,
+  hint,
   actions,
 }: StandaloneTableProps) {
   const [query, setQuery] = useState("");
@@ -206,7 +211,13 @@ export function StandaloneTable({
   );
   return (
     <div className="shelf-table-wrap">
-      <Toolbar filtering={filtering} query={query} onQuery={setQuery} actions={actions} />
+      <Toolbar
+        filtering={filtering}
+        query={query}
+        onQuery={setQuery}
+        hint={selected.size === 0 ? hint : null}
+        hinted={Boolean(hint)}
+      />
       <StateFilter
         counts={filter.counts}
         total={plans.length}
@@ -227,6 +238,7 @@ export function StandaloneTable({
           onToggle={onToggle}
         />
       )}
+      {actions}
     </div>
   );
 }
@@ -323,13 +335,18 @@ function Toolbar({
   filtering,
   query,
   onQuery,
-  actions,
+  hint,
+  hinted,
 }: {
   filtering: boolean;
   query: string;
   onQuery: (query: string) => void;
-  actions: ReactNode;
+  hint: ReactNode;
+  /** The host offers a hint at all. The toolbar then keeps its slot while the hint is withheld
+   *  (plans selected), so the rows do not jump under the pointer. */
+  hinted: boolean;
 }) {
+  if (!filtering && !hinted) return null;
   return (
     <div className="shelf-toolbar">
       {filtering && (
@@ -342,7 +359,7 @@ function Toolbar({
           onChange={(event) => onQuery(event.target.value)}
         />
       )}
-      {actions}
+      {hint}
     </div>
   );
 }

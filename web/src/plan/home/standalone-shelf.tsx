@@ -1,5 +1,5 @@
 import { useAtomValue } from "jotai";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, FolderInput, Plus } from "lucide-react";
 import { useId, useState, type SyntheticEvent } from "react";
 import { useNavigate } from "react-router";
 
@@ -65,7 +65,15 @@ function NewPlanAction({ reason }: { reason: string | null }) {
   );
 }
 
-/** "<n> selected · Move to a feature… · Clear", or, with nothing selected, what selecting does. */
+/** What selecting does, on the table's toolbar while nothing is selected. */
+const SELECTION_HINT = (
+  <p className="shelf-bar__hint">Select plans to move them into a feature together.</p>
+);
+
+/**
+ * The bar docked under the rows while plans are selected: "<n> selected", Move to a feature… and
+ * Clear. It sticks to the foot of the view, so the action stays in reach while the list scrolls.
+ */
 function SelectionBar({
   count,
   reason,
@@ -77,22 +85,14 @@ function SelectionBar({
   onMove: () => void;
   onClear: () => void;
 }) {
-  if (count === 0) {
-    return <p className="shelf-bar__hint">Select plans to move them into a feature together.</p>;
-  }
   return (
     <div role="group" aria-label="Selected plans" className="shelf-bar">
-      <span className="shelf-bar__count" aria-live="polite">{`${count} selected`}</span>
-      <span aria-hidden="true" className="shelf-bar__sep">
-        ·
-      </span>
-      <DisabledReason reason={reason} size="sm" look="quiet" onClick={onMove}>
+      <span className="shelf-bar__count">{`${count} selected`}</span>
+      <DisabledReason reason={reason} onClick={onMove}>
+        <FolderInput aria-hidden="true" />
         Move to a feature…
       </DisabledReason>
-      <span aria-hidden="true" className="shelf-bar__sep">
-        ·
-      </span>
-      <DisabledReason reason={null} size="sm" look="quiet" onClick={onClear}>
+      <DisabledReason reason={null} look="quiet" onClick={onClear}>
         Clear
       </DisabledReason>
     </div>
@@ -189,19 +189,27 @@ export function StandaloneShelf({ defaultOpen = false }: { defaultOpen?: boolean
       <details className="shelf__details" open={defaultOpen || plans.length === 0}>
         <ShelfSummary plans={plans} reason={reason} />
         {plans.length === 0 && <ShelfEmpty />}
+        {/* Mounted before the first pick, so the first "1 selected" is announced: a live region
+            that appears with its text is not. */}
+        <span className="sr-only" aria-live="polite">
+          {selected.size > 0 ? `${selected.size} selected` : ""}
+        </span>
         {plans.length > 0 && (
           <StandaloneTable
             plans={plans}
             selected={selected}
             onToggle={toggle}
             onSelect={select}
+            hint={SELECTION_HINT}
             actions={
-              <SelectionBar
-                count={selected.size}
-                reason={reason}
-                onMove={() => setMoving([...selected])}
-                onClear={clear}
-              />
+              selected.size > 0 && (
+                <SelectionBar
+                  count={selected.size}
+                  reason={reason}
+                  onMove={() => setMoving([...selected])}
+                  onClear={clear}
+                />
+              )
             }
           />
         )}

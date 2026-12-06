@@ -269,6 +269,40 @@ describe("StandaloneShelf", () => {
     expect(screen.queryByRole("group", { name: "Selected plans" })).toBeNull();
   });
 
+  it("hints at selection until a plan is picked, then docks the bar after the rows", () => {
+    mount();
+    const hint = "Select plans to move them into a feature together.";
+    expect(within(region()).getByText(hint)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Selected plans" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Cache" }));
+
+    const bar = screen.getByRole("group", { name: "Selected plans" });
+    expect(within(region()).queryByText(hint)).toBeNull();
+    const table = within(region()).getByRole("table");
+    expect(table.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      within(bar)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Move to a feature…", "Clear"]);
+  });
+
+  it("draws each state as a chip holding its glyph and word", () => {
+    mount();
+
+    for (const [title, state] of [
+      ["Cache", "running"],
+      ["Old", "retired"],
+    ] as const) {
+      const row = screen.getByRole("link", { name: title }).closest("tr")!;
+      const chip = row.querySelector(".shelf-table__state .shelf-chip");
+      expect(chip?.getAttribute("data-state")).toBe(state);
+      expect(chip?.textContent).toBe(state);
+      expect(chip?.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+    }
+  });
+
   it("clears the selection from the action bar", () => {
     mount();
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Old" }));

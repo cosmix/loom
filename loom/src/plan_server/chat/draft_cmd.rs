@@ -180,7 +180,7 @@ fn discard_files(
             drop_pending(ctx, draft)?;
             drafts::remove_written(ctx.root(), target).map(drop)
         }
-        (false, false) if wrote_files(ctx, target) => Err(WROTE_FILES.to_owned()),
+        (false, false) if wrote_uncommitted_files(ctx, target) => Err(WROTE_FILES.to_owned()),
         (false, _) => drop_pending(ctx, draft),
     }
 }
@@ -195,9 +195,12 @@ fn drop_pending(ctx: &PlanContext, draft: &Draft) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether the confirmed `target` has files on disk. A target that is no kickoff target has
-/// none to protect, and an I/O refusal while looking reads as none too: the safe direction,
-/// since only the draft goes and every file stays.
-fn wrote_files(ctx: &PlanContext, target: &str) -> bool {
-    drafts::written(ctx.root(), target).is_ok_and(|written| !written.paths.is_empty())
+/// Whether the confirmed `target` has files on disk that git history does not hold. A draft
+/// whose files include a committed one may be discarded alone: every file stays and git keeps
+/// them (Delete for good refuses a committed file, so keeping them is the only way out). A target
+/// that is no kickoff target has none to protect, and an I/O refusal while looking reads as none
+/// too: the safe direction, since only the draft goes and every file stays.
+fn wrote_uncommitted_files(ctx: &PlanContext, target: &str) -> bool {
+    drafts::written(ctx.root(), target)
+        .is_ok_and(|written| !written.paths.is_empty() && !written.committed)
 }

@@ -58,6 +58,35 @@ it("lists drafts newest first, each a link to its screen with its state", () => 
   expect(within(links[0]!).getByText("Tests need isolation.")).toBeTruthy();
 });
 
+it("says how long ago each draft changed, the full time its tooltip, and counts them", () => {
+  const updated = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+  mount([
+    { ...named, updated_at: updated },
+    { ...named, session: "b", updated_at: updated },
+  ]);
+
+  const shelf = screen.getByRole("region", { name: "Unfinished" });
+  expect(shelf.textContent).toContain("2 conversations");
+  const [link] = within(shelf).getAllByRole("link");
+  const time = link!.querySelector("time");
+  expect(time?.textContent).toBe("3 h ago");
+  expect(time?.getAttribute("datetime")).toBe(updated);
+  expect(time?.getAttribute("title")).toBeTruthy();
+});
+
+it("leads an open draft's state with the live dot and a set-aside one with the still dot", () => {
+  mount([
+    { ...named, session: "a", live: true },
+    { ...named, session: "b", live: false, updated_at: "2026-01-01T00:00:00Z" },
+  ]);
+
+  const [open, aside] = screen.getAllByRole("link");
+  const dot = (link: HTMLElement) => link.querySelector(".drafts-shelf__status .activity-glyph");
+  expect(dot(open!)?.hasAttribute("data-paused")).toBe(false);
+  expect(dot(aside!)?.getAttribute("data-paused")).toBe("true");
+  expect(dot(open!)?.getAttribute("aria-hidden")).toBe("true");
+});
+
 it("titles an unnamed draft Untitled with the date it started, and tolerates no problem", () => {
   mount([{ ...named, name: null, problem: null, started_at: "2026-11-04T09:30:00Z" }]);
 

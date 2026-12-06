@@ -54,6 +54,16 @@
   display: none;
 }
 
+/* The summary opens and closes the shelf: hovering it says so, as a table row's link does. */
+.shelf__summary:hover .shelf__count {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.shelf__summary:hover .shelf__chevron {
+  color: var(--foreground);
+}
+
 .shelf__summary:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -100,31 +110,55 @@
   overflow-wrap: anywhere;
 }
 
+/* An empty shelf's one sentence, on the summary's text edge (past the chevron's track). */
 .shelf__empty {
-  padding: var(--space-2) 0 0 var(--space-5);
+  padding: var(--space-2) 0 var(--space-3) var(--space-5);
 }
 
-/* ── The selection bar on the table's toolbar ─────────────────────────────── */
+/* ── Selection: the hint on the toolbar, the bar docked under the rows ────── */
 
-.shelf-bar,
 .shelf-bar__hint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
   margin: 0 0 0 auto;
   font-size: var(--type-ui);
   color: var(--muted-foreground);
 }
 
-.shelf-bar__count {
-  font-weight: 500;
-  color: var(--foreground);
-  font-variant-numeric: tabular-nums;
+/* While plans are selected the bar sticks to the foot of the view over the rows it acts on. It is
+   in the page's flow, so it takes the card fill and the border edge and casts no shadow
+   (ui/DESIGN.md, Surfaces). It sits under the select column and stops at the table's end when the
+   list is short. */
+.shelf-bar {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 3;
+  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  max-width: 100%;
+  min-width: 0;
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--corner-surface);
+  background: var(--card);
+  font-size: var(--type-ui);
 }
 
-.shelf-bar__sep {
-  color: var(--muted-foreground);
+.shelf-bar__count {
+  margin-inline-end: var(--space-1);
+  font-weight: 600;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A blocked Move's reason wraps under its button inside the bar. */
+.shelf-bar > div {
+  min-width: 0;
+  max-width: 32ch;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {
