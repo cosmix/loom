@@ -1,6 +1,6 @@
-/* One grid holds the invitation and the feature cards. The invitation (`.card-grid__lead`) heads
- * the grid across every track; the cards flow under it, three across at the 80rem page and one
- * across on a phone. */
+/* One grid holds the feature cards, three across at the 80rem page and one across on a phone. Home
+ * renders the invitation as a band above the cards; `lead` (`.card-grid__lead`) is for the help
+ * scene, which heads the grid with the invitation across every track. */
 .card-grid {
   container-type: inline-size;
   display: grid;

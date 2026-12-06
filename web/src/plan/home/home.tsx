@@ -53,6 +53,10 @@ function StartConversation() {
   );
 }
 
+/**
+ * Home's lead band: what Loom does and the screen's one primary, with the doodle beside the words
+ * (above them on a phone). On an empty repository it stands alone, upright and centred.
+ */
 export function InvitationCard({ empty }: { empty: boolean }) {
   const headingId = useId();
 
@@ -67,7 +71,11 @@ export function InvitationCard({ empty }: { empty: boolean }) {
         <LoomDoodle />
       </div>
       <div className="invitation__text">
-        {empty && <p className="invitation__empty">No features yet.</p>}
+        {empty ? (
+          <p className="invitation__empty">No features yet.</p>
+        ) : (
+          <p className="plan-eyebrow invitation__eyebrow">New work</p>
+        )}
         <h2 id={headingId} className="invitation__title">
           Start something new
         </h2>
@@ -75,10 +83,10 @@ export function InvitationCard({ empty }: { empty: boolean }) {
           Bring a rough idea. Loom talks it through with you, then shapes it into a feature with its
           own spec, or a single plan.
         </p>
-      </div>
-      <div className="invitation__act">
-        <StartConversation />
-        <p className="plan-fine invitation__note">Nothing is written until you say so.</p>
+        <div className="invitation__act">
+          <StartConversation />
+          <p className="invitation__note">Nothing is written until you say so.</p>
+        </div>
       </div>
     </section>
   );
@@ -109,8 +117,9 @@ function LoadedHome() {
   }, []);
 
   if (destination) return <Navigate to={destination} replace />;
-  const lead = mayCreate ? <InvitationCard empty={empty} /> : null;
 
+  // Order (D3): the head, the invitation band, the unfinished drafts, the feature cards, then the
+  // standalone plans. Without leave to create, "No features yet." stands where the band would.
   return (
     <div className="home" data-empty={empty || undefined}>
       {!empty && (
@@ -119,16 +128,16 @@ function LoadedHome() {
           <h2 className="plan-page-title">Features</h2>
         </div>
       )}
+      {mayCreate && <InvitationCard empty={empty} />}
       <DraftsShelf />
-      {features.length > 0 ? (
-        <FeatureCards lead={lead} />
-      ) : (
-        <div className="card-grid">
-          <div className="card-grid__lead">
-            {lead ?? <p className="plan-empty">No features yet.</p>}
-          </div>
-        </div>
+      {features.length > 0 && (
+        <>
+          {/* The cards' h3 titles would otherwise read as children of "Unfinished". */}
+          <h2 className="sr-only">Feature cards</h2>
+          <FeatureCards />
+        </>
       )}
+      {features.length === 0 && !mayCreate && <p className="plan-empty">No features yet.</p>}
       {!empty && <StandaloneShelf />}
     </div>
   );
