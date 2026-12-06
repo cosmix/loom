@@ -192,7 +192,9 @@ describe("hosted operation contracts", () => {
     });
     await settle();
 
-    const heading = await screen.findByRole("heading", { name: "Set by your operator" });
+    const heading = await screen.findByRole("heading", {
+      name: "Chosen by whoever runs this planner",
+    });
     expect(heading).toBeTruthy();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("docs.rs")).toBeTruthy();

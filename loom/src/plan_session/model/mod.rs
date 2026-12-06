@@ -202,7 +202,7 @@ pub enum DenyReason {
     HookError,
     Interrupt,
     SummarySession,
-    /// The project's fetch policy is Never.
+    /// The project's fetch policy refuses the fetch (Never, or a host outside the Only list).
     Settings,
 }
 
@@ -211,6 +211,8 @@ pub enum DenyReason {
 #[serde(rename_all = "snake_case")]
 pub enum FetchRule {
     Never,
+    /// The Only mode refused a host that is not listed.
+    Only,
     Always,
     Listed,
     Session,

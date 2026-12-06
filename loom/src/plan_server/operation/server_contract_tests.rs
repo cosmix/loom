@@ -134,7 +134,10 @@ fn always_allow_refused_when_hosted() {
     socket.send(Message::text(allow.to_string())).unwrap();
     let result = chat_result(&mut socket, "c1");
     assert_eq!(result["ok"], false, "{result}");
-    assert_eq!(result["error"], "Set by your operator.", "{result}");
+    assert_eq!(
+        result["error"], "Chosen by whoever runs this planner.",
+        "{result}"
+    );
     assert_eq!(
         settings(&server.ctx).current(),
         before,

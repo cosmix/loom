@@ -23,3 +23,5 @@ pub mod tmux_host;
 pub mod tmux_io;
 pub mod transcript;
 pub mod web_fetch;
+#[cfg(test)]
+mod web_fetch_only_contract_tests;

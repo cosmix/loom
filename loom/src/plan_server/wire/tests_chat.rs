@@ -181,7 +181,7 @@ scalar_coverage!(
     FetchRule,
     "rule",
     None,
-    [Never, Always, Listed, Session]
+    [Never, Only, Always, Listed, Session]
 );
 scalar_coverage!(
     notice_kind_variants_in_fixtures,

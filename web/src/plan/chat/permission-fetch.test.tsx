@@ -1,7 +1,10 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
+import hostedServer from "@/plan/api/fixtures/server-info-hosted.json";
+import { serverInfoSchema } from "@/plan/api/schema";
 import type { FetchView } from "@/plan/api/schema-chat";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { harness, permission, useFakeClock } from "./permission-card-test-kit";
 
 useFakeClock();
@@ -47,6 +50,16 @@ it("a fetch without a listable host offers only the session grant", () => {
     expect(screen.queryByRole("button", { name: /^Always allow/ })).toBeNull();
     unmount();
   }
+});
+
+it("a hosted planner's fetch card offers the session grant and no Always allow", () => {
+  const h = harness([fetchCard()]);
+  h.store.set(serverInfoAtom, serverInfoSchema.parse(hostedServer));
+  h.show();
+
+  expect(screen.getByRole("button", { name: "Allow this session" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Always allow/ })).toBeNull();
+  expect(screen.queryByText(/lists docs\.rs/)).toBeNull();
 });
 
 it("another tool's card has no fetch choices", () => {
@@ -116,6 +129,11 @@ it("a fetch a rule answered is one quiet line naming the URL and the rule", () =
       { ...docs, rule: "never" },
       "denied",
       "Fetch refused: https://docs.rs/serde · Web fetches are turned off in Settings.",
+    ],
+    [
+      { ...docs, url: "https://other.net/", host: "other.net", rule: "only" },
+      "denied",
+      "Fetch refused: https://other.net/ · other.net is not one of the listed domains.",
     ],
   ];
   for (const [fetch, status, text] of lines) {

@@ -12,7 +12,7 @@ use super::session::{Phase, Queued, Session};
 use super::{Bridge, BridgeConfig, BridgeError, BridgeEvent, EndCause, EndMode, SendOutcome};
 use crate::plan_session::attachments::{parse_unwrapped, Attachment};
 use crate::plan_session::kind::SessionKind;
-use crate::plan_session::model::{ChatDelta, DenyReason, SessionState};
+use crate::plan_session::model::{ChatDelta, DenyReason, FetchRule, SessionState};
 use crate::plan_session::permission::{write_answer, Answer, Behavior};
 use crate::process::ProcessIdentity;
 
@@ -154,16 +154,24 @@ impl Bridge {
         allow: bool,
         note: Option<String>,
     ) -> Result<(), BridgeError> {
+        let policy = self.config.fetch_policy.get();
         let answered = self.with_session_io(id, |session, step| {
-            if !session
-                .flow
-                .requests
-                .by_id
-                .get(request_id)
-                .is_some_and(|request| request.open)
-            {
+            let request = session.flow.requests.by_id.get(request_id);
+            let Some(request) = request.filter(|request| request.open) else {
                 let why = "the session no longer waits for this answer";
                 return Err(BridgeError::Refused(why.to_owned()));
+            };
+            // A card left open from Ask must not outlive a Settings change to Only or Never.
+            let settled = request
+                .fetch
+                .as_ref()
+                .filter(|_| allow)
+                .and_then(|fetch| policy.settle(fetch, false))
+                .filter(|(rule, _)| matches!(rule, FetchRule::Only | FetchRule::Never));
+            if let Some((rule, fetch)) = settled {
+                let answer = super::fetches::rule_answer(rule, &fetch);
+                session.answer(request_id, answer, false, step);
+                return Ok(());
             }
             let (behavior, message, reason) = if allow {
                 (Behavior::Allow, None, None)

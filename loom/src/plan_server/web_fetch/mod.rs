@@ -114,6 +114,7 @@ pub fn read_configured(root: &Path) -> anyhow::Result<FetchPolicy> {
     let mode = match mode.to_string().as_str() {
         "ask" => FetchMode::Ask,
         "listed" => FetchMode::Listed,
+        "only" => FetchMode::Only,
         "always" => FetchMode::Always,
         "never" => FetchMode::Never,
         other => bail!("{MODE_KEY}: unknown web fetch mode {other:?}"),
@@ -147,6 +148,7 @@ fn write_configured(root: &Path, policy: &FetchPolicy) -> anyhow::Result<()> {
         match policy.mode {
             FetchMode::Ask => "ask",
             FetchMode::Listed => "listed",
+            FetchMode::Only => "only",
             FetchMode::Always => "always",
             FetchMode::Never => "never",
         }

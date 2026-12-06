@@ -30,7 +30,7 @@ export const denyReasonSchema = z.enum([
   "settings",
 ]);
 // The standing rule that answered a WebFetch request without a card.
-export const fetchRuleSchema = z.enum(["never", "always", "listed", "session"]);
+export const fetchRuleSchema = z.enum(["never", "only", "always", "listed", "session"]);
 export const noticeKindSchema = z.enum([
   "interrupted",
   "compacted",

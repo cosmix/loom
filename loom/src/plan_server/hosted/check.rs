@@ -135,18 +135,37 @@ fn has_scheme(text: &str, scheme: &str) -> bool {
 }
 
 fn fetch_policy(values: &Settings, problems: &mut Vec<String>) -> FetchPolicy {
-    let mode = match values.value("plan.web_fetch_mode") {
-        Some(ConfigValue::Text(mode)) if mode == "listed" => FetchMode::Listed,
-        Some(ConfigValue::Text(mode)) if mode == "always" => FetchMode::Always,
-        Some(ConfigValue::Text(mode)) if mode == "never" => FetchMode::Never,
-        _ => FetchMode::Ask,
-    };
+    let mode = fetch_mode(values, problems);
     record(
         FetchPolicy::validated(mode, &list(values.text("plan.web_fetch_hosts"))),
         "plan.web_fetch_hosts",
         problems,
     )
     .unwrap_or_default()
+}
+
+/// The mode `plan.web_fetch_mode` names; an unknown one is a problem, never the Ask mode.
+fn fetch_mode(values: &Settings, problems: &mut Vec<String>) -> FetchMode {
+    let name = "plan.web_fetch_mode";
+    let value = values.value(name);
+    let text = match &value {
+        Some(ConfigValue::Text(text)) => text.as_str(),
+        _ => "ask",
+    };
+    match text {
+        "ask" => FetchMode::Ask,
+        "listed" => FetchMode::Listed,
+        "only" => FetchMode::Only,
+        "always" => FetchMode::Always,
+        "never" => FetchMode::Never,
+        other => {
+            problems.push(format!(
+                "{}: unknown web fetch mode {other:?}; expected ask, listed, only, always or never",
+                values.label(name)
+            ));
+            FetchMode::Ask
+        }
+    }
 }
 
 fn record<T, E: std::fmt::Display>(

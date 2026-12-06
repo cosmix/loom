@@ -11,6 +11,8 @@ pub mod push;
 pub mod run;
 
 #[cfg(test)]
+mod check_fetch_contract_tests;
+#[cfg(test)]
 mod check_tests;
 #[cfg(test)]
 mod config_contract_tests;

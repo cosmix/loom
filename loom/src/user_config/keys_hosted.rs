@@ -11,7 +11,7 @@ const PROVIDERS: &[&str] = &[
     "oauth2-proxy",
 ];
 const IDENTITY_MODES: &[&str] = &["assertion", "headers"];
-const WEB_FETCH_MODES: &[&str] = &["ask", "listed", "always", "never"];
+const WEB_FETCH_MODES: &[&str] = &["ask", "listed", "only", "always", "never"];
 
 macro_rules! plan_key {
     ($field:literal, $kind:expr, $help:literal) => {
@@ -130,12 +130,12 @@ pub const HOSTED_KEYS: &[KeySpec] = &[
     plan_key!(
         "web_fetch_mode",
         ValueKind::Enum(WEB_FETCH_MODES),
-        "Planner-wide policy for fetching websites"
+        "Planner-wide policy for fetching websites: ask (a card for each fetch), listed (hosts in plan.web_fetch_hosts need no card, others ask), only (hosts in plan.web_fetch_hosts are the only ones allowed), always (any public host name; never a local or single-label name), never (no fetches)"
     ),
     plan_key!(
         "web_fetch_hosts",
         ValueKind::String,
-        "Comma-separated hosts the planner may fetch without asking"
+        "Comma-separated hosts used by plan.web_fetch_mode listed (fetched without asking) and only (the only hosts fetched)"
     ),
     plan_key!(
         "summaries_auto",

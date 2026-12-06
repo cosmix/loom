@@ -330,6 +330,7 @@ fn item_enums_round_trip_as_snake_case() {
     ]);
     enum_values(&[
         (FetchRule::Never, "never"),
+        (FetchRule::Only, "only"),
         (FetchRule::Always, "always"),
         (FetchRule::Listed, "listed"),
         (FetchRule::Session, "session"),

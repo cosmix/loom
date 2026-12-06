@@ -11,7 +11,9 @@ use crate::plan_session::model::{
     ChatDelta, DenyReason, FetchRule, FetchView, Item, PermissionStatus, SessionState,
 };
 use crate::plan_session::permission::Behavior;
-use crate::plan_session::web_fetch::{FetchMode, FetchPolicy, FetchPolicyCell, TURNED_OFF};
+use crate::plan_session::web_fetch::{
+    FetchMode, FetchPolicy, FetchPolicyCell, ONLY_LISTED, TURNED_OFF,
+};
 
 fn harness() -> (Harness, FetchPolicyCell) {
     let cell = FetchPolicyCell::default();
@@ -247,4 +249,85 @@ fn a_session_ending_for_the_holders_absence_denies_a_new_fetch_even_under_always
     let request = fetch(&h, &s, "https://docs.rs/");
     h.wait_deny(&s, &request, DenyReason::Holder);
     assert_denied_without_a_rule(&h, &request);
+}
+
+#[test]
+fn only_allows_a_listed_host_and_refuses_the_rest_without_a_card() {
+    let (h, cell) = harness();
+    set(&cell, FetchMode::Only, &["docs.rs"]);
+    let s = h.idle(Authoring);
+    h.working(&s);
+    let listed = fetch(&h, &s, "https://api.docs.rs/v1");
+    assert_allowed_by(&h, &s, &listed, FetchRule::Listed);
+    for url in ["https://example.com/", "http://localhost:8080/"] {
+        let request = fetch(&h, &s, url);
+        h.wait_deny(&s, &request, DenyReason::Settings);
+        let answer = h.answer(&s, &request).unwrap();
+        let host = if url.contains("localhost") {
+            "localhost"
+        } else {
+            "example.com"
+        };
+        let expected = ONLY_LISTED.replace("{host}", host);
+        assert_eq!(answer.message.as_deref(), Some(expected.as_str()));
+        let (status, view) = card(&h, &request).unwrap();
+        assert_eq!(status, PermissionStatus::Denied);
+        assert_eq!(view.and_then(|view| view.rule), Some(FetchRule::Only));
+        assert!(!seen_pending(&h, &request));
+    }
+    let unreadable = fetch(&h, &s, "not a url");
+    h.wait_deny(&s, &unreadable, DenyReason::Settings);
+    let answer = h.answer(&s, &unreadable).unwrap();
+    let expected = ONLY_LISTED.replace("{host}", "that address");
+    assert_eq!(answer.message.as_deref(), Some(expected.as_str()));
+}
+
+#[test]
+fn an_open_card_cannot_be_allowed_once_settings_turned_to_only() {
+    let (h, cell) = harness();
+    let s = h.idle(Authoring);
+    h.working(&s);
+    let evil = fetch(&h, &s, "https://evil.example/");
+    wait_pending(&h, &evil);
+    set(&cell, FetchMode::Only, &["docs.rs"]);
+    h.bridge
+        .answer_permission(&s.id, &evil, true, None)
+        .unwrap();
+    h.wait_deny(&s, &evil, DenyReason::Settings);
+    let answer = h.answer(&s, &evil).unwrap();
+    let expected = ONLY_LISTED.replace("{host}", "evil.example");
+    assert_eq!(answer.message.as_deref(), Some(expected.as_str()));
+    let (status, _) = card(&h, &evil).unwrap();
+    assert_eq!(status, PermissionStatus::Denied);
+}
+
+#[test]
+fn an_open_card_cannot_be_allowed_once_settings_turned_to_never() {
+    let (h, cell) = harness();
+    let s = h.idle(Authoring);
+    h.working(&s);
+    let request = fetch(&h, &s, "https://docs.rs/");
+    wait_pending(&h, &request);
+    set(&cell, FetchMode::Never, &[]);
+    h.bridge
+        .answer_permission(&s.id, &request, true, None)
+        .unwrap();
+    h.wait_deny(&s, &request, DenyReason::Settings);
+    let answer = h.answer(&s, &request).unwrap();
+    assert_eq!(answer.message.as_deref(), Some(TURNED_OFF));
+}
+
+#[test]
+fn an_open_card_is_still_allowed_when_settings_list_its_host() {
+    let (h, cell) = harness();
+    let s = h.idle(Authoring);
+    h.working(&s);
+    let request = fetch(&h, &s, "https://docs.rs/");
+    wait_pending(&h, &request);
+    set(&cell, FetchMode::Only, &["docs.rs"]);
+    h.bridge
+        .answer_permission(&s.id, &request, true, None)
+        .unwrap();
+    let answer = wait_for("the allow answer", || h.answer(&s, &request));
+    assert_eq!(answer.behavior, Behavior::Allow);
 }

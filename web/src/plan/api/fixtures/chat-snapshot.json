@@ -401,6 +401,24 @@
           }
         },
         {
+          "type": "permission",
+          "id": "p-00000000-0000-4000-8000-000000000053",
+          "request_id": "00000000-0000-4000-8000-000000000053",
+          "tool": "WebFetch",
+          "input": "{\n  \"url\": \"https://example.net/c\",\n  \"prompt\": \"Summarise the page.\"\n}",
+          "status": "denied",
+          "deny_reason": "settings",
+          "note": "Web fetches are limited to the listed domains, and example.net is not one of them.",
+          "expires_at": "2026-10-17T09:00:00Z",
+          "fetch": {
+            "url": "https://example.net/c",
+            "host": "example.net",
+            "listable": true,
+            "matched": null,
+            "rule": "only"
+          }
+        },
+        {
           "type": "notice",
           "id": "n-00000000-0000-4000-8000-000000000060",
           "kind": "interrupted",

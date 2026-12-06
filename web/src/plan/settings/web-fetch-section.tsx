@@ -1,9 +1,10 @@
-import { LockIcon } from "lucide-react";
+import { CopyIcon, LockIcon } from "lucide-react";
 import { useAtomValue } from "jotai";
-import { useId, type ReactElement } from "react";
+import { useId, useRef, type ReactElement } from "react";
 
 import type { FetchMode, FetchPolicy } from "@/plan/api/schema-web-fetch";
 import { isHolderAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { CopyButton, selectContents } from "@/plan/markdown/copy-button";
 import { ActionError } from "@/plan/ui/action-error";
 import { BusyText } from "@/plan/ui/busy-text";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -21,17 +22,29 @@ const MODES: readonly { mode: FetchMode; title: string; sub: string }[] = [
     sub: "A listed host and its subdomains go through without asking; any other host asks",
   },
   {
+    mode: "only",
+    title: "Only listed domains",
+    sub: "Claude may fetch the listed domains and nothing else",
+  },
+  {
     mode: "always",
     title: "Always allow",
     sub: "Every fetch goes through without asking; the chat lists each one",
   },
   { mode: "never", title: "Never", sub: "Every fetch is refused, even one a chat allowed" },
 ];
+/** The modes that read the host list; in the others the list has no effect. */
+const USES_HOSTS: readonly FetchMode[] = ["listed", "only"];
+/** What a hosted planner's operator runs; the settings are not changeable from the browser. */
+const OPERATOR_COMMANDS = [
+  "loom config --key plan.web_fetch_mode <ask|listed|only|always|never>",
+  'loom config --key plan.web_fetch_hosts "example.com,docs.example.org"',
+] as const;
 const NOT_HOLDER = "Only the browser holding authoring changes these";
 
 type PolicyProps = { policy: FetchPolicy; editable: boolean; saving: boolean; save: Save };
 
-/** The four modes as one edged list; the chosen row is filled. */
+/** The modes as one edged list; the chosen row is filled. */
 function ModeChoice({ policy, editable, saving, save }: PolicyProps): ReactElement {
   const name = useId();
   return (
@@ -63,18 +76,50 @@ function ModeChoice({ policy, editable, saving, save }: PolicyProps): ReactEleme
   );
 }
 
+function CommandRow({ command }: { command: string }): ReactElement {
+  const code = useRef<HTMLElement>(null);
+  return (
+    <li className="ps-command">
+      <code ref={code}>{command}</code>
+      <CopyButton
+        text={command}
+        label="Copy command"
+        icon={CopyIcon}
+        onFailed={() => selectContents(code.current)}
+      />
+    </li>
+  );
+}
+
+/** The two commands that change a hosted planner's policy, each with a copy button. */
+function OperatorCommands(): ReactElement {
+  return (
+    <div className="ps-block">
+      <p className="ps-block-title">To change this, the operator runs</p>
+      <ul className="mt-2 grid gap-2">
+        {OPERATOR_COMMANDS.map((command) => (
+          <CommandRow key={command} command={command} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function HostedPolicy(props: Omit<PolicyProps, "editable">): ReactElement {
   const { title, sub } = MODES.find(({ mode }) => mode === props.policy.mode)!;
   return (
-    <PaneBlock title="Set by your operator">
+    <PaneBlock title="Chosen by whoever runs this planner">
       <dl className="ps-row-text">
         <dt className="ps-hint">When a session fetches a web page</dt>
         <dd className="ps-row-title">{title}</dd>
         <dd className="ps-row-sub">{sub}</dd>
       </dl>
-      <div className="ps-block">
-        <AllowlistPanel {...props} editable={false} />
-      </div>
+      {USES_HOSTS.includes(props.policy.mode) && (
+        <div className="ps-block">
+          <AllowlistPanel {...props} editable={false} />
+        </div>
+      )}
+      <OperatorCommands />
     </PaneBlock>
   );
 }
@@ -85,7 +130,7 @@ function SoloPolicy(props: PolicyProps): ReactElement {
       <PaneBlock title="When a session fetches a web page">
         <ModeChoice {...props} />
       </PaneBlock>
-      {props.policy.mode === "listed" && (
+      {USES_HOSTS.includes(props.policy.mode) && (
         <div className="ps-block">
           <AllowlistPanel {...props} />
         </div>

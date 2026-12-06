@@ -2,7 +2,7 @@ import { z } from "@/api/zod";
 import { apiGet, apiPost } from "@/plan/api/client";
 
 /** What the server answers a session's WebFetch request with before anyone is asked. */
-export const fetchModeSchema = z.enum(["ask", "listed", "always", "never"]);
+export const fetchModeSchema = z.enum(["ask", "listed", "only", "always", "never"]);
 /**
  * The project's fetch policy; the server validates and normalises the domains. `revision` is
  * the server's count of changes: a save names the revision it was built on, and the server
