@@ -9,6 +9,7 @@ use super::{
     entry_text, ledger_path, next_number, parse, same_finding, title, Finding, FindingStatus,
 };
 use crate::context::source_graph::body_hash;
+use crate::fs::docs_root::docs_root_for;
 use crate::fs::locking::lock_plan;
 use crate::fs::safe_read::read_to_string_bounded;
 use crate::fs::safe_replace::{replace_no_follow, restore_no_follow};
@@ -48,11 +49,12 @@ struct Candidate {
 /// second import of the same review adds nothing. A symlinked ledger, or a symlinked directory
 /// between it and `root`, is refused and left untouched.
 pub fn import_review(root: &Path, plan_rel: &Path, review_text: &str) -> Result<usize> {
+    let docs_root = docs_root_for(root)?;
     let DocKind::Plan {
         slug,
         feature: Some(feature),
         ..
-    } = kinds::classify(plan_rel)
+    } = kinds::classify(plan_rel, &docs_root)
     else {
         return Ok(0);
     };
@@ -60,7 +62,7 @@ pub fn import_review(root: &Path, plan_rel: &Path, review_text: &str) -> Result<
     if candidates.is_empty() {
         return Ok(0);
     }
-    let rel = ledger_path(&feature);
+    let rel = ledger_path(&feature, &docs_root);
     refuse_symlinks(root, &rel)?;
     let plan_text = read_to_string_bounded(root, plan_rel, MAX_DOC_BYTES)
         .with_context(|| format!("reading {}", plan_rel.display()))?;

@@ -1,5 +1,6 @@
 //! Authoring scope enforcement through the public guard decision.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::Path;
 
@@ -108,6 +109,7 @@ fn team_grants_only_listed_documents_and_bundle_contents() -> Result<()> {
     let scope = SessionScope::team(
         vec!["doc/product/x/section_01.md".into()],
         vec!["doc/plans/briefs/x".into()],
+        &DocsRoot::default(),
     )?;
     scope::write(&f.session, &scope)?;
     fs::write(f.root.join("doc/product/existing.md"), "# Existing\n")?;
@@ -150,7 +152,7 @@ fn team_grant_does_not_override_a_locked_plan() -> Result<()> {
     let rel = "doc/plans/IN_PROGRESS-PLAN-b.md";
     scope::write(
         &f.session,
-        &SessionScope::team(vec![rel.into()], Vec::new())?,
+        &SessionScope::team(vec![rel.into()], Vec::new(), &DocsRoot::default())?,
     )?;
     let policy = load_policy(f.session.path())?;
 
@@ -183,7 +185,11 @@ fn knowledge_writes_stay_denied_under_every_scope() -> Result<()> {
                 name: "x".into(),
             }),
         }),
-        SessionScope::team(vec!["doc/product/x/index.md".into()], Vec::new())?,
+        SessionScope::team(
+            vec!["doc/product/x/index.md".into()],
+            Vec::new(),
+            &DocsRoot::default(),
+        )?,
     ];
 
     assert_denied(&policy, &path, reason);

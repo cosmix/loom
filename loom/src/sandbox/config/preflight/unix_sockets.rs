@@ -7,6 +7,7 @@
 //! acknowledgement is a flag, never persisted, so each `loom run` repeats it.
 
 use super::{merge_config, origin_label};
+use crate::fs::docs_root::DocsRoot;
 use crate::models::stage::Stage;
 use crate::plan::schema::SandboxConfig;
 use crate::sandbox::{grants_all_unix_sockets, TMP_SCAN_DEPTH};
@@ -45,7 +46,7 @@ pub(crate) fn unix_socket_grant_refusals(
     stages
         .iter()
         .filter(|stage| {
-            let merged = merge_config(plan, &stage.sandbox, stage.stage_type);
+            let merged = merge_config(plan, &stage.sandbox, stage.stage_type, &DocsRoot::default());
             grants_all_unix_sockets(&merged)
         })
         .map(|stage| {

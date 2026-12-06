@@ -38,13 +38,8 @@ pub struct AddressRun {
     /// One teammate per editable document, at most [`MAX_TEAMMATES`]; none when the findings
     /// name no editable document.
     pub teammates: usize,
-}
-
-impl AddressRun {
     /// The ledger, the one file only the lead writes.
-    pub fn ledger(&self) -> PathBuf {
-        ledger_path(&self.feature)
-    }
+    pub ledger: PathBuf,
 }
 
 /// The address run of `feature`, refused when it has no actionable finding. Findings that would
@@ -84,18 +79,21 @@ pub fn address_run(project: &Project, feature: &str) -> Result<AddressRun, Start
         return Err(refused());
     }
     let teammates = documents.len().min(MAX_TEAMMATES);
-    documents.push(ledger_path(feature));
+    let ledger = ledger_path(feature, &project.tree.docs_root);
+    documents.push(ledger.clone());
     Ok(AddressRun {
         feature: feature.to_owned(),
         findings,
         documents,
         teammates,
+        ledger,
     })
 }
 
-/// A loaded, unlocked planning document outside `doc/loom/`.
+/// A loaded, unlocked planning document outside `<root>/loom/`.
 fn editable(project: &Project, path: &Path) -> bool {
-    !path.starts_with("doc/loom") && project.docs.get(path).is_some_and(|doc| doc.lock.is_none())
+    !path.starts_with(project.tree.docs_root.path().join("loom"))
+        && project.docs.get(path).is_some_and(|doc| doc.lock.is_none())
 }
 
 #[cfg(test)]

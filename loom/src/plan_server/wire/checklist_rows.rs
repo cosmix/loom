@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::{offer_view, ChecklistView, CurrentView, ItemView, MarkView, PlanCountsView, StepView};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::concept::links::plan_state_name;
 use crate::plan_server::files::plan_view::latest_pressure_date;
 use crate::planning::checklist::{Checklist, CurrentStep, Step, StepMark};
@@ -98,8 +99,9 @@ fn plan_row(project: &Project, plan: &PlanEntry, listed: bool) -> PlanRowView {
     }
 }
 
-impl From<&Checklist> for ChecklistView {
-    fn from(checklist: &Checklist) -> Self {
+impl ChecklistView {
+    /// The wire view of `checklist`, offer targets under the docs root `root`.
+    pub fn of(checklist: &Checklist, root: &DocsRoot) -> Self {
         let current = match checklist.current {
             CurrentStep::Step(step) => CurrentView::Step { number: step as u8 },
             CurrentStep::Ready => CurrentView::Ready,
@@ -116,8 +118,15 @@ impl From<&Checklist> for ChecklistView {
             untested: 0,
             current,
             steps: checklist.steps.iter().map(step_view).collect(),
-            primary: checklist.primary.as_ref().map(offer_view),
-            secondary: checklist.secondary.iter().map(offer_view).collect(),
+            primary: checklist
+                .primary
+                .as_ref()
+                .map(|offer| offer_view(offer, root)),
+            secondary: checklist
+                .secondary
+                .iter()
+                .map(|offer| offer_view(offer, root))
+                .collect(),
             items: checklist
                 .items
                 .iter()
@@ -128,7 +137,7 @@ impl From<&Checklist> for ChecklistView {
                         .path
                         .as_ref()
                         .map(|path| path.to_string_lossy().into_owned()),
-                    offer: item.offer.as_ref().map(offer_view),
+                    offer: item.offer.as_ref().map(|offer| offer_view(offer, root)),
                 })
                 .collect(),
             candidates: Vec::new(),

@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::plan::inputs::collect_inputs_with_text;
 use crate::plan_check::report::{verify_text, MetadataPresence, VerifyError, VerifyReport};
 use crate::plan_server::context::PlanContext;
@@ -23,8 +24,8 @@ pub const NO_METADATA_NOTE: &str = "No metadata block yet; the plan is saved as 
 
 /// Whether `rel` is a written plan in a standalone or feature home: the only files
 /// saves and the cache validate.
-pub fn is_plan_file(rel: &Path) -> bool {
-    plan_state(rel) == Some(PlanState::Written)
+pub fn is_plan_file(rel: &Path, root: &DocsRoot) -> bool {
+    plan_state(rel, root) == Some(PlanState::Written)
 }
 
 /// Validate `text` as the content of the plan `rel` (repo-relative) under `root`, with the
@@ -121,10 +122,6 @@ fn line_number(n: impl TryInto<u32>) -> u32 {
     n.try_into().unwrap_or(u32::MAX)
 }
 
-/// The knowledge tree: the plan checks read it (the "consider a knowledge-bootstrap stage"
-/// warning, the strict `loom knowledge check` error), so a change under it affects every plan.
-const KNOWLEDGE_DIR: &str = "doc/loom/knowledge";
-
 /// The repo-relative files a plan's validation read, so a batch revalidates only the plans it
 /// can affect.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -141,7 +138,10 @@ impl PlanInputs {
     /// referenced directory outside the bundle is picked up at the plan's next revalidation;
     /// record directory and glob inputs here if such references become common.
     fn of(root: &Path, rel: &Path, text: &str) -> PlanInputs {
-        let briefs = plan_home(rel).map(|home| home.join("briefs"));
+        let briefs = docs_root_for(root)
+            .ok()
+            .and_then(|docs_root| plan_home(rel, &docs_root))
+            .map(|home| home.join("briefs"));
         match collect_inputs_with_text(root, &root.join(rel), Some(text)) {
             Ok(inputs) => PlanInputs {
                 files: inputs.files.into_keys().collect(),
@@ -161,9 +161,12 @@ impl PlanInputs {
         }
     }
 
-    fn touched_by(&self, path: &Path) -> bool {
+    /// Whether a change at `path` affects this validation. `knowledge` is the knowledge tree:
+    /// the plan checks read it (the "consider a knowledge-bootstrap stage" warning, the strict
+    /// `loom knowledge check` error), so a change under it affects every plan.
+    fn touched_by(&self, path: &Path, knowledge: &Path) -> bool {
         self.files.contains(path)
-            || path.starts_with(KNOWLEDGE_DIR)
+            || path.starts_with(knowledge)
             || self
                 .bundle
                 .as_ref()
@@ -219,7 +222,9 @@ impl ValidationCache {
         if let Some(view) = self.view(rel) {
             return Some(view);
         }
-        let unlocked = is_plan_file(rel) && ctx.project().locked.lock_reason(rel).is_none();
+        let project = ctx.project();
+        let unlocked =
+            is_plan_file(rel, &project.tree.docs_root) && project.locked.lock_reason(rel).is_none();
         unlocked.then(|| validate_plan(ctx.root(), rel, text))
     }
 
@@ -238,8 +243,11 @@ impl ValidationCache {
     /// computed; the checks run with neither the project nor the cache locked. Stops between
     /// plans once the server is stopping, so a long pass does not hold up the shutdown.
     pub fn revalidate(&self, ctx: &PlanContext, texts: &TextStore, touched: &BTreeSet<PathBuf>) {
-        let plans = unlocked_plans(&ctx.project());
-        for rel in self.stale(&plans, touched) {
+        let (plans, knowledge) = {
+            let project = ctx.project();
+            (unlocked_plans(&project), project.tree.docs_root.knowledge())
+        };
+        for rel in self.stale(&plans, touched, &knowledge) {
             if ctx.is_stopping() {
                 return;
             }
@@ -251,7 +259,12 @@ impl ValidationCache {
     }
 
     /// Drop the entries of plans outside `plans`; return the plans to revalidate.
-    fn stale(&self, plans: &BTreeSet<PathBuf>, touched: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
+    fn stale(
+        &self,
+        plans: &BTreeSet<PathBuf>,
+        touched: &BTreeSet<PathBuf>,
+        knowledge: &Path,
+    ) -> Vec<PathBuf> {
         let mut entries = self.lock();
         entries.retain(|rel, _| plans.contains(rel));
         plans
@@ -260,7 +273,9 @@ impl ValidationCache {
                 None => true,
                 Some(entry) => {
                     touched.contains(*rel)
-                        || touched.iter().any(|path| entry.inputs.touched_by(path))
+                        || touched
+                            .iter()
+                            .any(|path| entry.inputs.touched_by(path, knowledge))
                 }
             })
             .cloned()
@@ -297,7 +312,9 @@ fn unlocked_plans(project: &Project) -> BTreeSet<PathBuf> {
         .docs
         .iter()
         .map(|doc| &doc.path)
-        .filter(|rel| is_plan_file(rel) && project.locked.lock_reason(rel).is_none())
+        .filter(|rel| {
+            is_plan_file(rel, &project.tree.docs_root) && project.locked.lock_reason(rel).is_none()
+        })
         .cloned()
         .collect()
 }

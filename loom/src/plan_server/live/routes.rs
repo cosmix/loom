@@ -73,7 +73,7 @@ fn return_draft(req: &ApiRequest<'_>) -> Result<Returned, ApiResponse> {
             merged_at_ms: unix_ms_now(),
         });
     }
-    let rel = doc::checked_path(Some(&draft.path))?;
+    let rel = doc::checked_path(Some(&draft.path), &req.ctx.docs_root_or_respond()?)?;
     let db =
         Records::of(req.ctx).ok_or_else(|| internal(anyhow::anyhow!("missing records store")))?;
     live.drafts.with(&draft.draft_id, || {
@@ -111,9 +111,15 @@ fn validate(
     if !doc::editable(&req.ctx.project(), rel) {
         return Err(conflict("This document is locked."));
     }
+    let docs_root = req.ctx.docs_root_or_respond()?;
     req.ctx
         .access()
-        .require(person, &Target::of_doc(rel), Action::EditDocuments, false)
+        .require(
+            person,
+            &Target::of_doc(rel, &docs_root),
+            Action::EditDocuments,
+            false,
+        )
         .map_err(|denied| denied_response(&denied))?;
     if draft.base_hash != normalized_hash(&draft.base_text) {
         return Err(conflict(

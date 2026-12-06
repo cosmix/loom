@@ -1,6 +1,7 @@
 //! Frozen contracts for feature follow-ups: a finished feature offers only Plan follow-ups,
 //! the follow-ups opening appends to the feature's `index.md`, and a feature has one metaplan.
 
+use loom::fs::docs_root::DocsRoot;
 use loom::planning::checklist::{Checklist, CurrentStep, Offer};
 use loom::planning::guidance::{opening_message, AuthoringStart};
 use loom::planning::kinds::{classify, DocKind};
@@ -113,7 +114,11 @@ fn a_second_metaplan_file_is_another_document() {
     put(done.path(), misplaced, "# Misplaced\n");
 
     for path in [second, misplaced] {
-        assert_eq!(classify(Path::new(path)), DocKind::Other, "{path}");
+        assert_eq!(
+            classify(Path::new(path), &DocsRoot::default()),
+            DocKind::Other,
+            "{path}"
+        );
     }
     let project = Project::load(done.path()).unwrap();
     let feature = project.feature("demo").unwrap();
@@ -135,7 +140,7 @@ fn a_second_metaplan_file_is_another_document() {
     let moved: Vec<String> = project
         .moves
         .iter()
-        .filter(|offer| offer.target().as_deref() == Some(Path::new(misplaced)))
+        .filter(|offer| offer.target(&DocsRoot::default()).as_deref() == Some(Path::new(misplaced)))
         .map(Offer::id)
         .collect();
     assert!(moved.is_empty(), "offers to move {misplaced}: {moved:?}");

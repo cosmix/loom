@@ -104,10 +104,14 @@ pub fn parse(text: &str) -> ImplementsLine {
 /// `Implements: none` and a missing declaration yield nothing; invalid tokens are skipped (the
 /// plan check reports them).
 pub fn implemented_section_paths(plan_rel: &Path, text: &str) -> Vec<PathBuf> {
+    // The path is repo-relative, so its first component is the docs root it lives under.
+    let Some(root) = kinds::root_of(plan_rel) else {
+        return Vec::new();
+    };
     let DocKind::Plan {
         feature: Some(feature),
         ..
-    } = kinds::classify(plan_rel)
+    } = kinds::classify(plan_rel, &root)
     else {
         return Vec::new();
     };
@@ -116,7 +120,7 @@ pub fn implemented_section_paths(plan_rel: &Path, text: &str) -> Vec<PathBuf> {
     };
     let mut paths = Vec::new();
     for number in numbers {
-        let path = kinds::section_path(&feature, number);
+        let path = kinds::section_path(&feature, number, &root);
         if !paths.contains(&path) {
             paths.push(path);
         }

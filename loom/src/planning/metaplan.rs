@@ -6,6 +6,7 @@ use super::kinds::{classify, DocKind};
 use super::sections::{sections_of, Span};
 use super::slug::plan_slug;
 use super::trace::tokens::{section_refs, SectionRef};
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::splice::fence_mask;
 
 /// A metaplan heading naming a plan, or a numbered heading missing its plan name.
@@ -30,8 +31,8 @@ pub struct MetaplanEntry {
 }
 
 /// Whether a repository-relative path names a metaplan.
-pub fn is_metaplan(rel: &Path) -> bool {
-    matches!(classify(rel), DocKind::Metaplan { .. })
+pub fn is_metaplan(rel: &Path, root: &DocsRoot) -> bool {
+    matches!(classify(rel, root), DocKind::Metaplan { .. })
 }
 
 /// Extract metaplan entries in heading order, ignoring fenced headings.

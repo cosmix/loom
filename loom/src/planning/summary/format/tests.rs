@@ -1,5 +1,6 @@
 //! Tests for the summary body and file format.
 
+use crate::fs::docs_root::DocsRoot;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -8,7 +9,7 @@ use super::*;
 const LINK: &str = "[§](../../../../product/alpha/section_01.md#a)";
 
 fn draft(body: &str) -> Result<SummaryBody, Vec<FormatError>> {
-    parse_draft("alpha/product/section_01", body)
+    parse_draft("alpha/product/section_01", body, &DocsRoot::default())
 }
 
 fn lines_of(errors: &[FormatError]) -> Vec<usize> {
@@ -204,7 +205,7 @@ fn sentence_id_matches_the_contract() {
 #[test]
 fn links_are_classified() {
     let text = "# T\n\nA. [s](../../../product/alpha/section_01.md#a)\nB. [t](../alpha/product/section_02.md#s-1234abcd)\nC. [u](https://x.org/a.md) [v](../../..)\n";
-    let body = parse_draft("plans/p", text).unwrap();
+    let body = parse_draft("plans/p", text, &DocsRoot::default()).unwrap();
     let list = sentences(&body);
     assert!(
         matches!(&list[0].links[0].resolved, LinkTarget::Source { path, anchor }
@@ -236,14 +237,20 @@ fn sentence_caps_depend_on_the_id() {
         let lines: Vec<_> = (0..n).map(|i| format!("S{i}. {LINK}")).collect();
         format!("# T\n\n{}\n", lines.join("\n"))
     };
-    assert!(parse_draft("alpha/product/section_01", &many(15)).is_ok());
-    let errors = parse_draft("alpha/product/section_01", &many(16)).unwrap_err();
+    assert!(parse_draft("alpha/product/section_01", &many(15), &DocsRoot::default()).is_ok());
+    let errors =
+        parse_draft("alpha/product/section_01", &many(16), &DocsRoot::default()).unwrap_err();
     assert_eq!(lines_of(&errors), vec![18]);
-    assert!(parse_draft("plans/p", &many(MAX_PLAN_SENTENCES)).is_ok());
-    let errors = parse_draft("plans/p", &many(MAX_PLAN_SENTENCES + 1)).unwrap_err();
+    assert!(parse_draft("plans/p", &many(MAX_PLAN_SENTENCES), &DocsRoot::default()).is_ok());
+    let errors = parse_draft(
+        "plans/p",
+        &many(MAX_PLAN_SENTENCES + 1),
+        &DocsRoot::default(),
+    )
+    .unwrap_err();
     assert_eq!(lines_of(&errors), vec![MAX_PLAN_SENTENCES + 3]);
-    assert!(parse_draft("overview/alpha/product", &many(30)).is_ok());
-    assert!(parse_draft("overview/alpha/product", &many(31)).is_err());
+    assert!(parse_draft("overview/alpha/product", &many(30), &DocsRoot::default()).is_ok());
+    assert!(parse_draft("overview/alpha/product", &many(31), &DocsRoot::default()).is_err());
 }
 
 #[test]
@@ -252,8 +259,8 @@ fn a_vision_draft_holds_at_most_eight_sentences() {
         let lines: Vec<_> = (0..n).map(|i| format!("S{i}. {LINK}")).collect();
         format!("# T\n\n{}\n", lines.join("\n"))
     };
-    assert!(parse_draft("alpha/product/vision", &many(8)).is_ok());
-    let errors = parse_draft("alpha/product/vision", &many(9)).unwrap_err();
+    assert!(parse_draft("alpha/product/vision", &many(8), &DocsRoot::default()).is_ok());
+    let errors = parse_draft("alpha/product/vision", &many(9), &DocsRoot::default()).unwrap_err();
     assert_eq!(lines_of(&errors), vec![11]);
     for (id, limit) in [
         ("alpha/product/vision", MAX_VISION_SENTENCES),
@@ -308,12 +315,16 @@ fn file_round_trips_with_awkward_keys() {
         "doc/p.md",
     ] {
         let original = file(key);
-        let text = render(&original);
-        assert_eq!(text, render(&original), "render is stable");
+        let text = render(&original, &DocsRoot::default());
+        assert_eq!(
+            text,
+            render(&original, &DocsRoot::default()),
+            "render is stable"
+        );
         let parsed = parse(rel, &text).unwrap_or_else(|e| panic!("{key}: {e:?}\n{text}"));
         assert_eq!(parsed.front, original.front, "{key}");
         assert_eq!(
-            render(&parsed),
+            render(&parsed, &DocsRoot::default()),
             text,
             "{key}: parse then render is a fixpoint"
         );
@@ -323,7 +334,7 @@ fn file_round_trips_with_awkward_keys() {
 #[test]
 fn parse_rejects_bad_files() {
     let rel = Path::new("doc/loom/summaries/alpha/product/section_01.md");
-    let good = render(&file("doc/p.md#a"));
+    let good = render(&file("doc/p.md#a"), &DocsRoot::default());
     assert!(parse(rel, &good).is_ok());
     assert!(
         parse(rel, &good.replacen("---\n", "", 1)).is_err(),

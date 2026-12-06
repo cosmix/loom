@@ -1,6 +1,7 @@
 //! Test fixtures shared by the evaluation, engine and store-write tests: scratch projects and
 //! summaries written the way `seal` writes them, hashed from the current sources.
 
+use crate::fs::docs_root::DocsRoot;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -122,8 +123,12 @@ pub(crate) fn metaplan(files: &[&str]) -> String {
 
 /// Write `file` rendered as summary `id` with plain `std::fs` (as a hand edit or a pull would).
 pub(crate) fn write_file(root: &Path, id: &str, file: &SummaryFile) -> String {
-    let text = format::render(file);
-    put(root, &store::summary_path(id).to_string_lossy(), &text);
+    let text = format::render(file, &DocsRoot::default());
+    put(
+        root,
+        &store::summary_path(id, &DocsRoot::default()).to_string_lossy(),
+        &text,
+    );
     text
 }
 
@@ -149,7 +154,8 @@ fn target(link: &str, anchor: &str) -> String {
 }
 
 fn with_body(id: &str, front: FrontMatter, body: &str) -> SummaryFile {
-    let parsed = format::parse_draft(id, body).unwrap_or_else(|e| panic!("{id} draft: {e:?}"));
+    let parsed = format::parse_draft(id, body, &DocsRoot::default())
+        .unwrap_or_else(|e| panic!("{id} draft: {e:?}"));
     SummaryFile {
         front,
         title: parsed.title,
@@ -172,7 +178,7 @@ pub(crate) fn seal_document_citing(
 ) -> SummaryFile {
     let project = load(root);
     let source = store::source_of(&project, id).unwrap_or_else(|| panic!("no source for {id}"));
-    let link = store::link_from_summary(id, &source);
+    let link = store::link_from_summary(id, &source, &DocsRoot::default());
     let body: String = lines
         .iter()
         .map(|(text, anchors)| {
@@ -214,11 +220,15 @@ pub(crate) fn seal_overview(
     let mut body = String::from("# Overview\n\n");
     for (i, (member, text)) in cited.iter().enumerate() {
         let sid = format::sentence_id(text);
-        let link = store::link_from_summary(id, &store::summary_path(member));
+        let link = store::link_from_summary(
+            id,
+            &store::summary_path(member, &DocsRoot::default()),
+            &DocsRoot::default(),
+        );
         body.push_str(&format!("Member {i} is kept. [§]({link}#{sid})\n\n"));
     }
     for (i, (path, anchor)) in raw.iter().enumerate() {
-        let link = store::link_from_summary(id, Path::new(path));
+        let link = store::link_from_summary(id, Path::new(path), &DocsRoot::default());
         body.push_str(&format!(
             "Point {i} holds. [§]({})\n\n",
             target(&link, anchor)
@@ -244,8 +254,9 @@ fn members_now(root: &Path, project: &Project, id: &str) -> BTreeMap<String, Str
     members
         .into_iter()
         .filter_map(|m| {
-            let text = fs::read_to_string(root.join(store::summary_path(&m))).ok()?;
-            let file = format::parse(&store::summary_path(&m), &text).ok()?;
+            let text = fs::read_to_string(root.join(store::summary_path(&m, &DocsRoot::default())))
+                .ok()?;
+            let file = format::parse(&store::summary_path(&m, &DocsRoot::default()), &text).ok()?;
             Some((m, members_hash(&file)))
         })
         .collect()

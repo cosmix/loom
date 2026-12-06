@@ -1,6 +1,7 @@
 //! Tests for feature-scoped summary ids and overview membership.
 
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use tempfile::TempDir;
 
@@ -264,8 +265,8 @@ fn assert_valid_summary_paths() {
     ] {
         assert!(validate_id(id).is_ok(), "{id}");
         assert_eq!(
-            summary_path(id),
-            Path::new(STORE_DIR).join(format!("{id}.md"))
+            summary_path(id, &DocsRoot::default()),
+            DocsRoot::default().summaries().join(format!("{id}.md"))
         );
     }
 }
@@ -316,14 +317,16 @@ fn validates_ids_before_paths() {
     assert_valid_summary_paths();
     for &id in INVALID_IDS {
         assert!(validate_id(id).unwrap_err().to_string().contains(id));
-        assert!(summary_path(id).as_os_str().is_empty());
+        assert!(summary_path(id, &DocsRoot::default())
+            .as_os_str()
+            .is_empty());
     }
     assert_eq!(
-        summary_path("overview/a/product"),
+        summary_path("overview/a/product", &DocsRoot::default()),
         PathBuf::from("doc/loom/summaries/overview/a/product.md")
     );
     assert_eq!(
-        summary_path("a/product/section_01"),
+        summary_path("a/product/section_01", &DocsRoot::default()),
         PathBuf::from("doc/loom/summaries/a/product/section_01.md")
     );
 }
@@ -352,18 +355,24 @@ fn relative_links_round_trip_and_cannot_escape() {
     ];
     for (id, href, target, fragment) in cases {
         assert_eq!(
-            resolve_link(id, href),
+            resolve_link(id, href, &DocsRoot::default()),
             Some((target.into(), fragment.map(str::to_owned)))
         );
         assert_eq!(
-            link_from_summary(id, Path::new(target)),
+            link_from_summary(id, Path::new(target), &DocsRoot::default()),
             href.split('#').next().unwrap()
         );
     }
     let id = "overview/alpha/product";
-    assert_eq!(resolve_link(id, "../../../../../../etc/passwd"), None);
-    assert_eq!(resolve_link("../bad", "x"), None);
-    assert_eq!(resolve_link(id, "/etc/passwd"), None);
-    assert_eq!(resolve_link(id, "..\\bad"), None);
-    assert_eq!(link_from_summary("product", Path::new("doc/a.md")), "");
+    assert_eq!(
+        resolve_link(id, "../../../../../../etc/passwd", &DocsRoot::default()),
+        None
+    );
+    assert_eq!(resolve_link("../bad", "x", &DocsRoot::default()), None);
+    assert_eq!(resolve_link(id, "/etc/passwd", &DocsRoot::default()), None);
+    assert_eq!(resolve_link(id, "..\\bad", &DocsRoot::default()), None);
+    assert_eq!(
+        link_from_summary("product", Path::new("doc/a.md"), &DocsRoot::default()),
+        ""
+    );
 }

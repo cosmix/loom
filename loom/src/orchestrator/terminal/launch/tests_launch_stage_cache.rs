@@ -101,3 +101,15 @@ fn sessions_of_different_stages_get_different_cache_roots() {
         .unwrap();
     assert_ne!(other.root().display().to_string(), stage_root(&fixture));
 }
+
+#[test]
+fn a_stage_session_wrapper_exports_the_project_docs_root() {
+    let fixture = fixture();
+    std::fs::create_dir_all(fixture.repo.join("docs/loom/knowledge")).unwrap();
+    let (_, wrapper) = launch(&fixture, SessionType::Stage);
+    assert_eq!(
+        exported(&wrapper, "LOOM_DOCS_ROOT").as_deref(),
+        Some("docs"),
+        "{wrapper}"
+    );
+}

@@ -1,5 +1,6 @@
 //! Tests for `planning::paths`.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -314,11 +315,15 @@ fn relpath_syntax_rules() {
         ("a/../b.md", E::DotComponent),
         ("..", E::DotComponent),
     ] {
-        assert_eq!(check_relpath_syntax(raw), Err(want), "{raw:?}");
+        assert_eq!(
+            check_relpath_syntax(raw, &DocsRoot::default()),
+            Err(want),
+            "{raw:?}"
+        );
     }
     let edge = "a".repeat(1024);
     assert_eq!(
-        check_relpath_syntax(&edge),
+        check_relpath_syntax(&edge, &DocsRoot::default()),
         Ok(Path::new("doc").join(&edge))
     );
     for ok in [
@@ -328,7 +333,7 @@ fn relpath_syntax_rules() {
         "caf\u{e9}\u{a0}.md",
     ] {
         assert_eq!(
-            check_relpath_syntax(ok),
+            check_relpath_syntax(ok, &DocsRoot::default()),
             Ok(Path::new("doc").join(ok)),
             "{ok:?}"
         );
@@ -384,4 +389,96 @@ fn lock_reason_json() {
     for (reason, want) in cases {
         assert_eq!(serde_json::to_value(&reason).unwrap(), want, "{reason:?}");
     }
+}
+
+#[test]
+fn classify_write_follows_the_docs_root_of_the_scan() {
+    let temp = tmp();
+    let root = temp.path();
+    put(root, "docs/loom/knowledge/INDEX.md", "# Index\n");
+    put(root, "docs/plans/IN_PROGRESS-PLAN-x.md", "# Plan: X\n");
+    put(root, "docs/plans/PLAN-y.md", "# Plan: Y\n");
+    let set = LockedSet::scan(root).unwrap();
+    let area = |rel: &str| classify_write(&set, Path::new(rel));
+    assert_eq!(
+        area("docs/plans/IN_PROGRESS-PLAN-x.md"),
+        DocArea::Locked(LockReason::PlanState(PlanState::Running))
+    );
+    assert_eq!(area("docs/loom/knowledge/x.md"), DocArea::Knowledge);
+    assert_eq!(area("docs/loom/summaries/x.md"), DocArea::Summaries);
+    assert_eq!(area("docs/plans/PLAN-y.md"), DocArea::Doc);
+    assert_eq!(area("docs/product/f/index.md"), DocArea::Doc);
+    // The old spelling is outside the docs root, and the bare root holds no document.
+    assert_eq!(area("doc/plans/PLAN-y.md"), DocArea::OutsideDoc);
+    assert_eq!(area("docs"), DocArea::OutsideDoc);
+    assert_eq!(
+        set.locked_paths(),
+        vec![PathBuf::from("docs/plans/IN_PROGRESS-PLAN-x.md")]
+    );
+}
+
+/// A root with an upper-case letter: the name rules fold the path, so the root they compare
+/// against has to be folded the same way.
+#[test]
+fn an_upper_case_docs_root_still_locks_plans_by_name() {
+    let temp = tmp();
+    let root = temp.path();
+    put(root, "Docs/loom/knowledge/INDEX.md", "# Index\n");
+    put(root, "Docs/plans/IN_PROGRESS-PLAN-x.md", "# Plan: X\n");
+    put(root, "Docs/plans/PLAN-y.md", "# Plan: Y\n");
+    put(root, "Docs/plans/f/DONE-PLAN-z.md", "# Plan: Z\n");
+    let set = LockedSet::scan(root).unwrap();
+    assert_eq!(
+        reason(&set, "Docs/plans/IN_PROGRESS-PLAN-x.md"),
+        state(PlanState::Running)
+    );
+    assert_eq!(
+        reason(&set, "Docs/plans/f/DONE-PLAN-z.md"),
+        state(PlanState::Done)
+    );
+    assert_eq!(
+        reason(&set, "Docs/plans/RETIRED-PLAN-never-existed.md"),
+        state(PlanState::Retired)
+    );
+    assert_eq!(
+        reason(&set, "Docs/plans/f/archive/notes.md"),
+        Some(LockReason::Archive)
+    );
+    assert_eq!(reason(&set, "Docs/plans/PLAN-y.md"), None);
+    let area = |rel: &str| classify_write(&set, Path::new(rel));
+    assert_eq!(
+        area("Docs/plans/IN_PROGRESS-PLAN-x.md"),
+        DocArea::Locked(LockReason::PlanState(PlanState::Running))
+    );
+    assert_eq!(area("Docs/plans/PLAN-y.md"), DocArea::Doc);
+    assert_eq!(area("Docs/loom/knowledge/x.md"), DocArea::Knowledge);
+    assert_eq!(
+        set.locked_paths(),
+        vec![
+            PathBuf::from("Docs/plans/IN_PROGRESS-PLAN-x.md"),
+            PathBuf::from("Docs/plans/f/DONE-PLAN-z.md"),
+        ]
+    );
+}
+
+/// `scan_with` walks the root its caller resolved instead of resolving again: two knowledge
+/// trees make `scan` refuse (a conflict), while the caller's root still classifies.
+#[test]
+fn scan_with_uses_the_root_it_is_given() {
+    let temp = tmp();
+    let root = temp.path();
+    put(root, "doc/loom/knowledge/INDEX.md", "# Index\n");
+    put(root, "docs/loom/knowledge/INDEX.md", "# Index\n");
+    put(root, "docs/plans/IN_PROGRESS-PLAN-x.md", "# Plan: X\n");
+    assert!(LockedSet::scan(root).is_err());
+    let docs = DocsRoot::parse("docs").unwrap();
+    let set = LockedSet::scan_with(root, &docs).unwrap();
+    assert_eq!(
+        classify_write(&set, Path::new("docs/plans/IN_PROGRESS-PLAN-x.md")),
+        DocArea::Locked(LockReason::PlanState(PlanState::Running))
+    );
+    assert_eq!(
+        classify_write(&set, Path::new("doc/plans/PLAN-y.md")),
+        DocArea::OutsideDoc
+    );
 }

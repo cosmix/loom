@@ -15,6 +15,7 @@ use super::{
 };
 use crate::cli::BootstrapArgs;
 use crate::context::refresh::{SnapshotAction, SnapshotOutcome, SourceGraphCounters};
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::templates::default_content;
 use crate::fs::knowledge::{KnowledgeDir, KnowledgeFile, KnowledgeTarget};
 use crate::user_config::parse_document;
@@ -66,7 +67,7 @@ fn ids(items: &[WorkItem<'_>]) -> Vec<String> {
 fn claude_args_keep_disallowed_tools_before_the_prompt() {
     let brief = Path::new("/repo/.loom/work/bootstrap/brief-1.md");
     let marker = Path::new("/repo/.loom/work/bootstrap/claude-1.done");
-    let args = prompt::claude_args(brief, marker, "sonnet", "low");
+    let args = prompt::claude_args(brief, marker, "sonnet", "low", &DocsRoot::default());
 
     let tools = args.iter().position(|a| a == "--disallowedTools").unwrap();
     assert_eq!(args[tools + 1], "Edit,Write,NotebookEdit");
@@ -84,7 +85,7 @@ fn claude_args_keep_disallowed_tools_before_the_prompt() {
 #[test]
 fn system_prompt_names_the_marker_touch() {
     let marker = Path::new("/repo/.loom/work/bootstrap/claude-7.done");
-    let text = prompt::system_prompt(marker);
+    let text = prompt::system_prompt(marker, &DocsRoot::default());
     assert!(text.contains("touch -- /repo/.loom/work/bootstrap/claude-7.done"));
     assert!(text.contains("Write knowledge ONLY with `loom knowledge update`"));
 }
@@ -93,7 +94,7 @@ fn system_prompt_names_the_marker_touch() {
 fn system_prompt_uses_the_shared_quoted_marker_command() {
     let marker = Path::new("/repo with 'quotes' and $(shell)/.loom/work/bootstrap/done");
     let command = crate::pressure::instruction::marker_command(marker);
-    assert!(prompt::system_prompt(marker)
+    assert!(prompt::system_prompt(marker, &DocsRoot::default())
         .contains(&format!("after it: {command}. Do not run it earlier")));
 }
 
@@ -105,7 +106,10 @@ fn render_brief_lists_work_removed_and_gaps_with_refresh_statuses() {
     let gaps = [KnowledgeFile::Stack];
 
     let work = work_set(&clusters, &plan, true);
-    let brief = prompt::render_brief(&summary(&clusters, &plan, &work, &gaps, true));
+    let brief = prompt::render_brief(
+        &summary(&clusters, &plan, &work, &gaps, true),
+        &DocsRoot::default(),
+    );
     assert!(brief.contains("| `b` | 3 | 3 | changed | - |"), "{brief}");
     assert!(brief.contains("| `c` | 2 | 2 | new | - |"), "{brief}");
     assert!(!brief.contains("| `a` |"), "{brief}");
@@ -113,12 +117,35 @@ fn render_brief_lists_work_removed_and_gaps_with_refresh_statuses() {
     assert!(brief.contains("- `doc/loom/knowledge/stack.md`"), "{brief}");
 
     let work = work_set(&clusters, &plan, false);
-    let brief = prompt::render_brief(&summary(&clusters, &plan, &work, &gaps, false));
+    let brief = prompt::render_brief(
+        &summary(&clusters, &plan, &work, &gaps, false),
+        &DocsRoot::default(),
+    );
     assert!(brief.contains("| `a` | 1 | 1 | - |"), "{brief}");
     assert!(brief.contains("| `b` | 3 | 3 | - |"), "{brief}");
     assert!(brief.contains("| `c` | 2 | 2 | - |"), "{brief}");
     for status in ["new", "changed", "unchanged"] {
         assert!(!brief.contains(&format!("| {status} |")), "{brief}");
+    }
+}
+
+#[test]
+fn brief_and_system_prompt_name_the_resolved_docs_root() {
+    let root = DocsRoot::parse("docs").unwrap();
+    let clusters = [cluster("a", 1)];
+    let plan = refresh_plan(&[("a", ClusterStatus::New)], &[]);
+    let gaps = [KnowledgeFile::Stack];
+    let work = work_set(&clusters, &plan, false);
+    let brief = prompt::render_brief(&summary(&clusters, &plan, &work, &gaps, false), &root);
+    assert!(
+        brief.contains("- `docs/loom/knowledge/stack.md`"),
+        "{brief}"
+    );
+    assert!(brief.contains("`docs/loom/knowledge/INDEX.md`"), "{brief}");
+    let system = prompt::system_prompt(Path::new("/repo/.loom/work/bootstrap/done"), &root);
+    assert!(system.contains("(`docs/loom/knowledge/`)"), "{system}");
+    for text in [&brief, &system] {
+        assert!(!text.contains("doc/loom/knowledge"), "{text}");
     }
 }
 
@@ -178,7 +205,7 @@ fn ensure_loom_ignored_refuses_a_symlinked_loom_dir() {
 #[test]
 fn tier1_gaps_count_template_only_files() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
     assert_eq!(tier1_gaps(&knowledge).unwrap().len(), 7);
 

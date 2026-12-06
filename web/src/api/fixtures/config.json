@@ -763,6 +763,27 @@
         "value": true,
         "source": "default"
       }
+    },
+    {
+      "name": "docs.root",
+      "help": "First-level directory holding loom plans, product docs and knowledge (default doc); an existing loom tree wins",
+      "kind": {
+        "type": "string"
+      },
+      "scopes": ["user", "project"],
+      "default": "doc",
+      "user": {
+        "value": "doc",
+        "set": false
+      },
+      "project": {
+        "value": "doc",
+        "set": false
+      },
+      "effective": {
+        "value": "doc",
+        "source": "default"
+      }
     }
   ]
 }

@@ -7,7 +7,7 @@ use crate::planning::kinds::vision_path;
 use crate::planning::project::Project;
 
 pub(super) fn feature_pitch(project: &Project, feature: &str) -> Option<String> {
-    let path = vision_path(feature);
+    let path = vision_path(feature, &project.tree.docs_root);
     if project.docs.contains_key(&path) {
         return document_pitch(project, &path);
     }
@@ -191,7 +191,10 @@ mod tests {
     #[test]
     fn pitch_uses_cached_vision_until_refresh() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join(vision_path("demo"));
+        let path = temp.path().join(vision_path(
+            "demo",
+            &crate::fs::docs_root::DocsRoot::default(),
+        ));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "# Vision\n\nCached pitch.\n").unwrap();
         let project = Project::load(temp.path()).unwrap();

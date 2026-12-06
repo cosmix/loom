@@ -1,6 +1,6 @@
-//! A polling watcher over the `doc/` tree.
+//! A polling watcher over the docs root.
 //!
-//! Every poll walks `doc/` (summary store included) with discovery's no-follow skip rules,
+//! Every poll walks the docs root (summary store included) with discovery's no-follow skip rules,
 //! compares each file's size, mtime and inode with the previous walk, and hashes only the files
 //! that differ. Differences accumulate until a walk finds nothing new; that walk delivers them
 //! as one [`Batch`]. Summary writes the engine registered in [`OwnWrites`] are not reported.
@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 
 use crate::context::source_graph::body_hash;
-use crate::planning::discover::{read_doc_bytes, walk_doc, WalkEntry, WalkScope, SUMMARIES};
+use crate::planning::discover::{
+    docs_root_for_walk, read_doc_bytes, walk_doc, WalkEntry, WalkScope,
+};
 use crate::planning::sections::normalized_hash;
 
 use pending::Pending;
@@ -25,7 +27,7 @@ const UNREADABLE: &str = "unreadable:";
 /// Longest single sleep of the spawned loop, so a stop request is seen promptly.
 const STOP_CHECK: Duration = Duration::from_millis(50);
 
-/// One delivery of changes under `doc/`. Every list is sorted.
+/// One delivery of changes under the docs root. Every list is sorted.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Batch {
     /// Files that did not exist at the previous delivery.
@@ -91,7 +93,7 @@ impl FileState {
     }
 }
 
-/// Polls `doc/` and batches the differences between walks.
+/// Polls the docs root and batches the differences between walks.
 #[derive(Debug)]
 pub struct Watcher {
     root: PathBuf,
@@ -103,7 +105,7 @@ pub struct Watcher {
 }
 
 impl Watcher {
-    /// A watcher over `root/doc/` (`root` is the repository root) sharing `own` with the engine.
+    /// A watcher over the docs root of `root` (`root` is the repository root) sharing `own` with the engine.
     pub fn new(root: PathBuf, own: OwnWrites) -> Self {
         Watcher {
             root,
@@ -164,11 +166,12 @@ impl Watcher {
                     sleep_unless_stopped(interval, &stop);
                 }
             })
-            .context("cannot start the doc/ watcher thread")
+            .context("cannot start the docs watcher thread")
     }
 
     fn walk(&mut self) -> Result<Option<Batch>> {
-        let (_, entries) = walk_doc(&self.root, WalkScope::IncludeSummaries)?;
+        let docs_root = docs_root_for_walk(&self.root)?;
+        let (_, entries) = walk_doc(&self.root, &docs_root, WalkScope::IncludeSummaries)?;
         let Some(known) = self.known.as_ref() else {
             let next = scan(&self.root, entries, &HashMap::new());
             let mut added: Vec<PathBuf> = next.keys().cloned().collect();
@@ -179,7 +182,7 @@ impl Watcher {
                 initial: true,
                 ..Batch::default()
             };
-            return Ok(Some(self.drop_own_writes(batch)));
+            return Ok(Some(self.drop_own_writes(batch, &docs_root.summaries())));
         };
         let next = scan(&self.root, entries, known);
         let diff = diff(known, &next);
@@ -189,16 +192,16 @@ impl Watcher {
             return Ok(None);
         }
         let pending = self.pending.take();
-        let batch = self.drop_own_writes(pending);
+        let batch = self.drop_own_writes(pending, &docs_root.summaries());
         Ok((!batch.is_empty()).then_some(batch))
     }
 
     /// Drop added or changed summary paths whose current hash the engine registered. Every
     /// registration of a reported summary path is consumed, matching or stale.
-    fn drop_own_writes(&self, mut batch: Batch) -> Batch {
+    fn drop_own_writes(&self, mut batch: Batch, summaries: &Path) -> Batch {
         let known = self.known.as_ref();
         let is_own = |rel: &PathBuf| {
-            if !rel.starts_with(SUMMARIES) {
+            if !rel.starts_with(summaries) {
                 return false;
             }
             let Some(registered) = self.own.take(rel) else {

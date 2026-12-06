@@ -155,8 +155,9 @@ fn sources(project: &Project, eval: &SummaryEval) -> Vec<PathBuf> {
             .flat_map(|plan| bundle_files(project, plan));
         return eval.source.iter().cloned().chain(briefs).collect();
     };
-    std::iter::once(vision_path(&scope.feature))
-        .chain(scope.product.iter().map(|id| store::summary_path(id)))
+    let root = &project.tree.docs_root;
+    std::iter::once(vision_path(&scope.feature, root))
+        .chain(scope.product.iter().map(|id| store::summary_path(id, root)))
         .collect()
 }
 

@@ -200,9 +200,10 @@ fn recover(ctx: &PlanContext, live: &Live, started: &str, pending: &mut Option<V
     }
 }
 
-fn repo(path: &Path) -> Result<String> {
+fn repo(ctx: &PlanContext, path: &Path) -> Result<String> {
     Ok(to_repo_rel(
         path.to_str().context("non-UTF-8 live document path")?,
+        &ctx.docs_root()?,
     ))
 }
 

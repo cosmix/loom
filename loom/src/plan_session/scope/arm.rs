@@ -9,6 +9,7 @@ use super::{
     entries, kickoff_target, load, snapshot, write, ArmedTarget, KickoffGrant, KickoffSize,
     SessionScope,
 };
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_fs::safe_open_dirfd;
 use crate::plan_session::kind::SessionDir;
 use crate::planning::kinds::is_feature_name;
@@ -51,7 +52,8 @@ pub fn arm_kickoff(
     size: KickoffSize,
     name: &str,
 ) -> Result<ArmedTarget, ArmRefusal> {
-    let mut scope = load(dir).map_err(unreadable)?;
+    let docs = docs_root_for(project_root).map_err(unreadable)?;
+    let mut scope = load(dir, &docs).map_err(unreadable)?;
     let SessionScope::Kickoff(kickoff) = &mut scope else {
         return Err(ArmRefusal::NotKickoff);
     };
@@ -64,15 +66,16 @@ pub fn arm_kickoff(
     if !is_feature_name(name) {
         return Err(ArmRefusal::InvalidName(name.to_owned()));
     }
-    let target = kickoff_target(size, name);
-    refuse_existing(&kickoff.existing, size, name, &target)?;
+    let target = kickoff_target(size, name, &docs);
+    refuse_existing(&kickoff.existing, size, name, &target, &docs)?;
     refuse_existing(
         &snapshot(project_root).map_err(unreadable)?,
         size,
         name,
         &target,
+        &docs,
     )?;
-    refuse_live(project_root, size, name, &target)?;
+    refuse_live(project_root, size, name, &target, &docs)?;
     kickoff.grant = Some(KickoffGrant {
         size,
         name: name.to_owned(),
@@ -90,17 +93,19 @@ fn refuse_existing(
     size: KickoffSize,
     name: &str,
     target: &ArmedTarget,
+    docs: &DocsRoot,
 ) -> Result<(), ArmRefusal> {
     let document = PathBuf::from(target.document.as_os_str().to_ascii_lowercase());
     let bundle = target
         .bundle
         .as_ref()
         .map(|path| PathBuf::from(path.as_os_str().to_ascii_lowercase()));
-    let feature = Path::new("doc/plans").join(name.to_ascii_lowercase());
+    // Lowercased like `lower`, or a root with an upper-case letter never matches.
+    let feature = PathBuf::from(docs.plans().join(name).as_os_str().to_ascii_lowercase());
     for path in existing {
         let lower = PathBuf::from(path.as_os_str().to_ascii_lowercase());
         let clash = size == KickoffSize::Plan
-            && plan_home(path).is_some()
+            && plan_home(path, docs).is_some()
             && path
                 .file_name()
                 .and_then(|file| file.to_str())
@@ -124,12 +129,10 @@ fn refuse_live(
     size: KickoffSize,
     name: &str,
     target: &ArmedTarget,
+    docs: &DocsRoot,
 ) -> Result<(), ArmRefusal> {
     let paths = match size {
-        KickoffSize::Feature => vec![
-            Path::new("doc/product").join(name),
-            Path::new("doc/plans").join(name),
-        ],
+        KickoffSize::Feature => vec![docs.product().join(name), docs.plans().join(name)],
         KickoffSize::Plan => std::iter::once(target.document.clone())
             .chain(target.bundle.clone())
             .collect(),

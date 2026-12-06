@@ -15,7 +15,7 @@ pub(crate) mod settings;
 pub(crate) use config::preflight;
 pub use config::{
     default_mode_for, detect_path_escape, expand_env_vars, expand_paths, expand_tilde,
-    merge_config, validate_config, MergedSandboxConfig, PathEscapeAttempt, KNOWLEDGE_WRITE_GLOB,
+    knowledge_write_glob, merge_config, validate_config, MergedSandboxConfig, PathEscapeAttempt,
 };
 pub use grant_paths::{missing_grant_paths, warn_missing_grants};
 pub(crate) use host_sockets::{

@@ -35,8 +35,14 @@ impl ConfigValue {
             ValueKind::Bool => Self::parse_bool(name, raw),
             ValueKind::Number => Self::parse_number(name, raw),
             ValueKind::Enum(variants) => Self::parse_enum(name, raw, variants),
-            ValueKind::String => Ok(Self::Text(raw.to_owned())),
+            ValueKind::String => Self::parse_text(name, raw),
         }
+    }
+
+    /// Accept free text the key's [`super::keys::check_text`] hook allows.
+    fn parse_text(name: &str, raw: &str) -> Result<Self> {
+        super::keys::check_text(name, raw)?;
+        Ok(Self::Text(raw.to_owned()))
     }
 
     fn parse_bool(name: &str, raw: &str) -> Result<Self> {
@@ -92,9 +98,9 @@ impl ConfigValue {
     }
 
     /// Error message for a [`Self::checked`] mismatch against
-    /// [`ValueKind::String`]. [`Self::parse`] never fails for `String`
-    /// (any text is valid), but a non-`Text` value (`Bool`/`Number`) checked
-    /// against `String` still needs a rejection in the same wording shape.
+    /// [`ValueKind::String`]: a non-`Text` value (`Bool`/`Number`) checked
+    /// against `String`. Text itself goes through [`Self::parse_text`], the
+    /// same check [`Self::parse`] runs.
     fn string_error(name: &str, raw: &str) -> anyhow::Error {
         anyhow::anyhow!("{name}: {raw:?} is not a string")
     }
@@ -157,13 +163,17 @@ impl ConfigValue {
     /// for the same `kind` given that rendering as the raw text — so a
     /// dashboard client sending `42` for an enum key such as `plan.summary_backend` gets "is not
     /// one of the expected values: claude, codex" rather than a distinct second
-    /// wording. `String` has no `parse` failure to match, so the message is
-    /// its own.
+    /// wording. `Text` against `String` runs the key's text check, as
+    /// [`Self::parse`] does; a non-`Text` value against `String` has its own
+    /// message.
     ///
     /// [`Display`]: std::fmt::Display
     pub fn checked(self, kind: &ValueKind, name: &str) -> Result<Self> {
         if let (Self::Number(number), ValueKind::Number) = (&self, kind) {
             return Self::at_least_min(name, *number);
+        }
+        if let (Self::Text(text), ValueKind::String) = (&self, kind) {
+            return Self::parse_text(name, text);
         }
         let matches = match (&self, kind) {
             (Self::Bool(_), ValueKind::Bool) => true,

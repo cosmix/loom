@@ -11,6 +11,8 @@
 pub mod catalog;
 pub mod chunker;
 pub mod dir;
+#[cfg(test)]
+mod docs_root_contract_tests;
 pub(crate) mod frontmatter;
 pub mod index;
 pub(crate) mod read;

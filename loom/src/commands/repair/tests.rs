@@ -119,6 +119,40 @@ fn repair_fixes_a_stale_knowledge_directory_deny() {
         .any(|issue| issue.description.contains("Stale knowledge-directory deny")));
 }
 
+/// The stale-deny match is root-agnostic: in a `docs` repo, a rule naming the
+/// old `doc` root and one naming `docs` are both stripped, an unrelated rule
+/// stays.
+#[test]
+fn repair_strips_knowledge_denies_naming_any_docs_root() {
+    let root = tempfile::tempdir().unwrap();
+    let claude_dir = root.path().join(".claude");
+    fs::create_dir_all(&claude_dir).unwrap();
+    fs::create_dir_all(root.path().join("docs/loom/knowledge")).unwrap();
+    let path = claude_dir.join("settings.local.json");
+    fs::write(
+        &path,
+        serde_json::json!({
+            "permissions": { "deny": [
+                "Write(doc/loom/knowledge/**)",
+                "Edit(docs/loom/knowledge/**)",
+                "Edit(docs/loom/knowledge)",
+                "Edit(docs/plans/**)"
+            ] }
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    sandbox_settings::fix_sandbox_settings(root.path()).unwrap();
+
+    let after: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(
+        after["permissions"]["deny"],
+        serde_json::json!(["Edit(docs/plans/**)"])
+    );
+}
+
 /// Worktree repair strips stale knowledge denies while preserving a plan's
 /// permission and filesystem grants for the build cache.
 #[test]

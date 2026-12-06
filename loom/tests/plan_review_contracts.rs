@@ -6,6 +6,7 @@
 mod support;
 
 use chrono::{TimeZone, Utc};
+use loom::fs::docs_root::DocsRoot;
 use loom::plan_server::review::built::{built_notes, parse_generated, BuiltNote};
 use loom::plan_server::review::compare::{resolve_ref, text_at, RefError};
 use loom::plan_server::review::restore::{
@@ -112,17 +113,17 @@ fn restore_mismatch_returns_merge_texts() {
 #[test]
 fn restore_path_from_changed_file() {
     assert_eq!(
-        save_path_of("doc/plans/PLAN-x.md").map(String::from),
+        save_path_of("doc/plans/PLAN-x.md", &DocsRoot::default()).map(String::from),
         Some("plans/PLAN-x.md".to_owned()),
         "the repo-relative ChangedFile path becomes the doc-relative save path"
     );
     assert_eq!(
-        save_path_of("planning-omissions.md").map(String::from),
+        save_path_of("planning-omissions.md", &DocsRoot::default()).map(String::from),
         None,
         "a path outside doc/ has no save path"
     );
     assert_eq!(
-        save_path_of("doc/../x").map(String::from),
+        save_path_of("doc/../x", &DocsRoot::default()).map(String::from),
         None,
         "a path failing the request-path check has no save path"
     );
@@ -147,13 +148,25 @@ fn note_limit_counts_characters() {
     let (sender, holder) = support::reader_and_holder();
     let mut inbox = SuggestionBox::new();
     let at_limit = "é".repeat(1000);
-    let accepted = inbox.submit(&sender, Some(&holder), support::passage(), &at_limit);
+    let accepted = inbox.submit(
+        &sender,
+        Some(&holder),
+        support::passage(),
+        &at_limit,
+        &DocsRoot::default(),
+    );
     assert!(
         accepted.is_ok(),
         "1,000 two-byte characters are within the limit"
     );
     let over = "é".repeat(1001);
-    let refused = inbox.submit(&sender, Some(&holder), support::passage(), &over);
+    let refused = inbox.submit(
+        &sender,
+        Some(&holder),
+        support::passage(),
+        &over,
+        &DocsRoot::default(),
+    );
     assert!(
         matches!(refused, Err(SuggestRefusal::NoteTooLong)),
         "1,001 characters give NoteTooLong"
@@ -166,10 +179,22 @@ fn twenty_first_suggestion_refused() {
     let mut inbox = SuggestionBox::new();
     for n in 1..=20 {
         let note = format!("note {n}");
-        let delivered = inbox.submit(&sender, Some(&holder), support::passage(), &note);
+        let delivered = inbox.submit(
+            &sender,
+            Some(&holder),
+            support::passage(),
+            &note,
+            &DocsRoot::default(),
+        );
         assert!(delivered.is_ok(), "suggestion {n} of 20 is accepted");
     }
-    let refused = inbox.submit(&sender, Some(&holder), support::passage(), "one more");
+    let refused = inbox.submit(
+        &sender,
+        Some(&holder),
+        support::passage(),
+        "one more",
+        &DocsRoot::default(),
+    );
     assert!(
         matches!(refused, Err(SuggestRefusal::TooMany)),
         "the 21st pending suggestion gives TooMany"
@@ -181,7 +206,13 @@ fn twenty_first_suggestion_refused() {
 fn suggestion_reaches_holder_only() {
     let (sender, holder) = support::reader_and_holder();
     let mut inbox = SuggestionBox::new();
-    let submitted = inbox.submit(&sender, Some(&holder), support::passage(), "tighten this");
+    let submitted = inbox.submit(
+        &sender,
+        Some(&holder),
+        support::passage(),
+        "tighten this",
+        &DocsRoot::default(),
+    );
     let Ok(delivery) = submitted else {
         panic!("a suggestion to a holder is delivered");
     };
@@ -203,7 +234,13 @@ fn suggestion_reaches_holder_only() {
 fn suggestion_refused_without_holder() {
     let (sender, _) = support::reader_and_holder();
     let mut inbox = SuggestionBox::new();
-    let refused = inbox.submit(&sender, None, support::passage(), "anyone?");
+    let refused = inbox.submit(
+        &sender,
+        None,
+        support::passage(),
+        "anyone?",
+        &DocsRoot::default(),
+    );
     assert!(
         matches!(refused, Err(SuggestRefusal::NoHolder)),
         "no holder gives NoHolder"

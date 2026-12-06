@@ -1,5 +1,6 @@
 use super::super::Live;
 use super::*;
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::plan_server::{context::PlanContext, files::doc::is_markdown};
 use crate::plan_session::model::{ChatDelta, Item};
 use crate::planning::watch::Batch;
@@ -29,13 +30,18 @@ pub(in crate::plan_server::live) fn install_disk_merger(
 // previous texts from installation onward, including intervening planner writes.
 fn baseline(ctx: &PlanContext) -> Texts {
     let mut previous = Texts::new();
+    let Ok(docs_root) = ctx.docs_root() else {
+        return previous;
+    };
     if let Some(store) = ctx.services().text_store() {
         for doc in &ctx.project().tree.docs {
             if doc.via_symlink || !is_markdown(&doc.path) {
                 continue;
             }
-            if let (Ok(path), Some(pin)) = (doc.path.strip_prefix("doc"), store.current(&doc.path))
-            {
+            if let (Ok(path), Some(pin)) = (
+                doc.path.strip_prefix(docs_root.path()),
+                store.current(&doc.path),
+            ) {
                 let text = if pin.text.contains('\r') {
                     super::super::docs::disk_io::normalize(&pin.text).into()
                 } else {
@@ -108,13 +114,17 @@ fn name_tool(turns: &TurnFiles, turn: &str, item: &Item, root: &Path) {
     if let Some(raw) = raw {
         let path = Path::new(raw);
         let relative = path.strip_prefix(root).unwrap_or(path);
-        if let Ok(doc) = relative.strip_prefix("doc") {
+        let docs_root = docs_root_for(root).ok();
+        if let Some(doc) =
+            docs_root.and_then(|docs_root| relative.strip_prefix(docs_root.path()).ok())
+        {
             turns.named(turn, doc);
         }
     }
 }
 
 fn spawn(ctx: &PlanContext, merger: Arc<DiskMerger>) {
+    let root = ctx.root().to_path_buf();
     let (send, receive) = mpsc::channel::<Batch>();
     let stop = Arc::new(AtomicBool::new(false));
     let stopping = stop.clone();
@@ -123,7 +133,12 @@ fn spawn(ctx: &PlanContext, merger: Arc<DiskMerger>) {
         .spawn(move || {
             while !stopping.load(Ordering::Acquire) {
                 match receive.recv_timeout(Duration::from_millis(100)) {
-                    Ok(batch) => merger.on_batch(&doc_relative(batch)),
+                    Ok(batch) => match docs_root_for(&root) {
+                        Ok(docs_root) => merger.on_batch(&doc_relative(batch, &docs_root)),
+                        Err(error) => {
+                            tracing::warn!("live disk batch dropped: the docs root cannot be resolved: {error:#}");
+                        }
+                    },
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
                 }
@@ -142,10 +157,8 @@ fn spawn(ctx: &PlanContext, merger: Arc<DiskMerger>) {
     }
 }
 
-fn doc_relative(batch: Batch) -> Batch {
-    fn path(p: &Path) -> Option<PathBuf> {
-        p.strip_prefix("doc").ok().map(Path::to_owned)
-    }
+fn doc_relative(batch: Batch, docs_root: &DocsRoot) -> Batch {
+    let path = |p: &Path| p.strip_prefix(docs_root.path()).ok().map(Path::to_owned);
     let paths = |v: Vec<PathBuf>| v.iter().filter_map(|p| path(p)).collect();
     Batch {
         added: paths(batch.added),

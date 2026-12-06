@@ -84,13 +84,16 @@ pub(super) fn interrupted_runs(root: &Path, report: &RecoveryReport) -> Vec<Stri
         .collect()
 }
 
-/// The plan path comes from a session record on disk: only a plain path under `doc/plans/`
+/// The plan path comes from a session record on disk: only a plain path under `<root>/plans/`
 /// may steer a deletion.
 fn delete_report(root: &Path, plan: &Path) {
     let plain = plan
         .components()
         .all(|part| matches!(part, Component::Normal(_)));
-    if !plain || !plan.starts_with("doc/plans") {
+    let Ok(docs_root) = crate::fs::docs_root::docs_root_for(root) else {
+        return;
+    };
+    if !plain || !plan.starts_with(docs_root.plans()) {
         return;
     }
     let report = codex_report_path(&root.join(plan));

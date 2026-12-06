@@ -185,6 +185,20 @@ fn task_scoped_brief_material_survives_worker_scope() {
 }
 
 #[test]
+fn direct_plan_document_is_excluded_under_any_docs_root() {
+    let mut pack = pack(
+        "rev-a",
+        "plan-overview",
+        "sha256:plan",
+        "docs/plans/DONE-PLAN-example.md",
+    );
+
+    scope_pack(&mut pack, &[]);
+
+    assert!(pack.items.is_empty());
+}
+
+#[test]
 fn direct_plan_document_is_excluded_from_worker_scope() {
     let mut pack = pack(
         "rev-a",

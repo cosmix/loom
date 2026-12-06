@@ -74,7 +74,8 @@ fn settle_document(
     confirm: bool,
 ) -> Result<(), SettleSkipReason> {
     let hash = hash.ok_or(SettleSkipReason::Stub)?;
-    let rel = to_doc_rel(path).ok_or(SettleSkipReason::Stale)?;
+    let docs_root = req.ctx.docs_root().map_err(|_| SettleSkipReason::Stale)?;
+    let rel = to_doc_rel(path, &docs_root).ok_or(SettleSkipReason::Stale)?;
     // `opened` compares the loaded content hash with a fresh read, before the shared path
     // verifies that the trace describes that same text. A watcher lag must never write a mark.
     let (rel, target, text) = opened(req, rel, hash).map_err(|_| SettleSkipReason::Stale)?;

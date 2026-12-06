@@ -118,7 +118,10 @@ impl ConceptState {
                 *previous = after;
                 changed
             }
-            None => source_deltas(batch),
+            None => ctx
+                .docs_root()
+                .map(|docs_root| source_deltas(batch, &docs_root))
+                .unwrap_or_default(),
         };
         for payload in &changed {
             ctx.hub()

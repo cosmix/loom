@@ -65,7 +65,10 @@ pub(super) fn prepare_scope(
         return Ok(());
     };
     let feature = feature.ok_or_else(|| anyhow::anyhow!("a team run needs a feature"))?;
-    if matches!(scope::load(dir)?, SessionScope::Team { .. }) {
+    if matches!(
+        scope::load(dir, &ctx.docs_root()?)?,
+        SessionScope::Team { .. }
+    ) {
         return Ok(());
     }
     let built = {
@@ -113,7 +116,7 @@ fn kickoff_size(ctx: &PlanContext, state: &ChatState, id: &str) -> Option<Kickof
         return *size;
     }
     let dir = SessionDir::new(ctx.runtime().sessions.join(id));
-    let size = match scope::load(&dir) {
+    let size = match scope::load(&dir, &ctx.docs_root().ok()?) {
         Ok(SessionScope::Kickoff(kickoff)) => Some(kickoff.size),
         Ok(_) => None,
         Err(error) => {
@@ -133,7 +136,10 @@ pub(super) fn publish_draft_team(
 ) {
     let dir = SessionDir::new(ctx.runtime().sessions.join(id));
     // An address run's ledger is the lead's alone: no teammate row would ever show it written.
-    let documents: Vec<_> = match scope::load(&dir) {
+    let Ok(docs_root) = ctx.docs_root() else {
+        return;
+    };
+    let documents: Vec<_> = match scope::load(&dir, &docs_root) {
         Ok(SessionScope::Team { run, documents, .. }) => match run {
             TeamRun::Address { ledger } => documents.into_iter().filter(|p| *p != ledger).collect(),
             TeamRun::Draft => documents,

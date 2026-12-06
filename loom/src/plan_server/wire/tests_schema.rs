@@ -7,6 +7,7 @@ use super::hosted::{LevelChangedView, MembershipChangedView};
 use super::message::{ClientMessage, PlanMessage};
 use super::presence::{AuthoringView, PresenceList};
 use super::server::{PrereqKind, Refused};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::hosted::access::FeatureRole;
 use crate::planning::checklist::Offer;
 
@@ -374,7 +375,10 @@ fn current_view_wire_values_are_in_plan_schema() {
 #[test]
 fn offer_kind_wire_values_are_in_plan_schema() {
     assert_all_in_schema(&all_offer_kinds(), "OfferKind", "OFFER_KINDS", None);
-    let offers: Vec<_> = all_offers().iter().map(offer_view).collect();
+    let offers: Vec<_> = all_offers()
+        .iter()
+        .map(|offer| offer_view(offer, &DocsRoot::default()))
+        .collect();
     assert_all_in_schema(&offers, "OfferView", "OFFER_KINDS", Some("kind"));
 }
 

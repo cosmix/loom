@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use anyhow::Result;
 
-use crate::planning::discover::{discover, read_doc, SUMMARIES};
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
+use crate::planning::discover::{discover, read_doc};
 use crate::planning::project::Project;
 use crate::planning::sections::normalized_hash;
 use crate::planning::watch::Batch;
@@ -129,10 +130,13 @@ impl TextStore {
     /// Follow a watcher batch: move renamed texts, drop removed ones, re-read added and
     /// changed paths (a path that no longer reads loses its text).
     pub fn apply(&self, root: &Path, batch: &Batch) {
+        let Some(docs_root) = docs_root_or_warn(root) else {
+            return;
+        };
         let mut current = self.current.write().unwrap_or_else(PoisonError::into_inner);
         for (from, to) in &batch.renamed {
             match current.remove(from) {
-                Some(text) if is_held(to) => current.insert(to.clone(), text),
+                Some(text) if is_held(to, &docs_root) => current.insert(to.clone(), text),
                 _ => None,
             };
         }
@@ -140,7 +144,7 @@ impl TextStore {
             current.remove(path);
         }
         for path in batch.added.iter().chain(&batch.changed) {
-            reread(&mut current, root, path);
+            reread(&mut current, root, &docs_root, path);
         }
     }
 
@@ -148,8 +152,11 @@ impl TextStore {
     /// server calls it after its own write, so a turn that begins before the watcher polls
     /// still pins the saved text.
     pub fn refresh_path(&self, root: &Path, rel: &Path) {
+        let Some(docs_root) = docs_root_or_warn(root) else {
+            return;
+        };
         let mut current = self.current.write().unwrap_or_else(PoisonError::into_inner);
-        reread(&mut current, root, rel);
+        reread(&mut current, root, &docs_root, rel);
     }
 
     /// The current text of `rel`.
@@ -230,8 +237,11 @@ impl TextStore {
         let mut paths = listed_paths(root);
         let mut current = self.current.write().unwrap_or_else(PoisonError::into_inner);
         paths.extend(current.keys().cloned());
+        let Some(docs_root) = docs_root_or_warn(root) else {
+            return current.clone();
+        };
         for rel in &paths {
-            reread(&mut current, root, rel);
+            reread(&mut current, root, &docs_root, rel);
         }
         current.clone()
     }
@@ -242,25 +252,40 @@ impl TextStore {
     }
 }
 
-/// Every document `doc/` lists now; empty when discovery fails.
+/// The docs root of `root`, or `None` (logged) when it cannot be resolved: a conflict or an
+/// invalid preference leaves nothing to hold.
+fn docs_root_or_warn(root: &Path) -> Option<DocsRoot> {
+    match docs_root_for(root) {
+        Ok(docs_root) => Some(docs_root),
+        Err(error) => {
+            tracing::warn!("the docs root cannot be resolved: {error:#}");
+            None
+        }
+    }
+}
+
+/// Every document the docs root lists now; empty when discovery fails.
 fn listed_paths(root: &Path) -> BTreeSet<PathBuf> {
     match discover(root) {
         Ok(tree) => tree.docs.into_iter().map(|doc| doc.path).collect(),
         Err(error) => {
-            tracing::warn!("rediscovering doc/ failed: {error:#}");
+            tracing::warn!("rediscovering the docs root failed: {error:#}");
             BTreeSet::new()
         }
     }
 }
 
 /// Discovery never lists the summary store; the watcher's batches do.
-fn is_held(rel: &Path) -> bool {
-    rel.starts_with("doc") && !rel.starts_with(SUMMARIES)
+fn is_held(rel: &Path, docs_root: &DocsRoot) -> bool {
+    rel.starts_with(docs_root.path()) && !rel.starts_with(docs_root.summaries())
 }
 
 /// Put the text `rel` has on disk now into `current`, or remove its entry when it has none to hold.
-fn reread(current: &mut Texts, root: &Path, rel: &Path) {
-    match is_held(rel).then(|| read_text(root, rel)).flatten() {
+fn reread(current: &mut Texts, root: &Path, docs_root: &DocsRoot, rel: &Path) {
+    match is_held(rel, docs_root)
+        .then(|| read_text(root, rel))
+        .flatten()
+    {
         Some(text) => current.insert(rel.to_path_buf(), text),
         None => current.remove(rel),
     };
@@ -277,9 +302,12 @@ fn read_text(root: &Path, rel: &Path) -> Option<PinnedText> {
 }
 
 fn read_all(root: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Texts {
+    let Some(docs_root) = docs_root_or_warn(root) else {
+        return Texts::new();
+    };
     paths
         .into_iter()
-        .filter(|path| is_held(path))
+        .filter(|path| is_held(path, &docs_root))
         .filter_map(|path| read_text(root, &path).map(|text| (path, text)))
         .collect()
 }

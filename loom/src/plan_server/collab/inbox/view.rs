@@ -89,7 +89,7 @@ fn item_view(
         .map(|name| {
             project
                 .docs
-                .get(&vision_path(name))
+                .get(&vision_path(name, &project.tree.docs_root))
                 .map_or_else(|| name.to_owned(), |doc| doc.title.clone())
         });
     let place_label = place_label(project, &item.place, label, feature_name.as_deref());

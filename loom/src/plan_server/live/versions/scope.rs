@@ -9,7 +9,7 @@ pub enum Scope {
 }
 
 pub fn scope_of(project: &Project, rel: &Path) -> Option<Scope> {
-    let path = check_relpath_syntax(rel.to_str()?).ok()?;
+    let path = check_relpath_syntax(rel.to_str()?, &project.tree.docs_root).ok()?;
     let kind = &project.tree.get(&path)?.kind;
     if let Some(feature) = kind.feature() {
         return Some(Scope::Feature(feature.to_owned()));

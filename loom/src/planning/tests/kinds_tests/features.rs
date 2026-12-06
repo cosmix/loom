@@ -1,6 +1,7 @@
 //! Feature naming, membership, path helpers and serialization.
 
 use super::{plan, section, DocKind, Path, PlanState};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::kinds::{
     feature_dir_name, is_feature_name, plans_dir, product_dir, vision_path,
 };
@@ -50,17 +51,36 @@ fn feature_directory_detection_preserves_invalid_names_for_diagnostics() {
         ("doc/productx/f/index.md", None),
         ("doc/other/f/index.md", None),
     ] {
-        assert_eq!(feature_dir_name(Path::new(path)), expected, "{path}");
+        assert_eq!(
+            feature_dir_name(Path::new(path), &DocsRoot::default()),
+            expected,
+            "{path}"
+        );
     }
 }
 
 #[test]
 fn feature_path_helpers_build_repository_relative_paths() {
-    assert_eq!(product_dir("f"), Path::new("doc/product/f"));
-    assert_eq!(plans_dir(None), Path::new("doc/plans"));
-    assert_eq!(plans_dir(Some("f")), Path::new("doc/plans/f"));
-    assert_eq!(vision_path("f"), Path::new("doc/product/f/index.md"));
-    assert_eq!(vision_path("0-a"), Path::new("doc/product/0-a/index.md"));
+    assert_eq!(
+        product_dir("f", &DocsRoot::default()),
+        Path::new("doc/product/f")
+    );
+    assert_eq!(
+        plans_dir(None, &DocsRoot::default()),
+        Path::new("doc/plans")
+    );
+    assert_eq!(
+        plans_dir(Some("f"), &DocsRoot::default()),
+        Path::new("doc/plans/f")
+    );
+    assert_eq!(
+        vision_path("f", &DocsRoot::default()),
+        Path::new("doc/product/f/index.md")
+    );
+    assert_eq!(
+        vision_path("0-a", &DocsRoot::default()),
+        Path::new("doc/product/0-a/index.md")
+    );
 }
 
 #[test]
@@ -150,7 +170,7 @@ fn plan_and_review_names_containing_metaplan_stay_plans_and_reviews() {
         ("doc/plans/f/IN_PROGRESS-PLAN-metaplan-sync.md", Some("f")),
         ("doc/plans/f/archive/DONE-PLAN-metaplan-sync.md", Some("f")),
     ] {
-        match crate::planning::kinds::classify(Path::new(rel)) {
+        match crate::planning::kinds::classify(Path::new(rel), &DocsRoot::default()) {
             DocKind::Plan {
                 slug, feature: got, ..
             } => {
@@ -165,7 +185,7 @@ fn plan_and_review_names_containing_metaplan_stay_plans_and_reviews() {
         "doc/plans/f/REVIEW-PLAN-metaplan-x.md",
     ] {
         assert_eq!(
-            crate::planning::kinds::classify(Path::new(rel)),
+            crate::planning::kinds::classify(Path::new(rel), &DocsRoot::default()),
             DocKind::RunReview {
                 slug: "metaplan-x".into()
             },

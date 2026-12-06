@@ -21,6 +21,8 @@ mod tests_assert;
 #[cfg(test)]
 mod tests_disabled;
 #[cfg(test)]
+mod tests_docs_root;
+#[cfg(test)]
 mod tests_features;
 #[cfg(test)]
 mod tests_hosted;
@@ -44,6 +46,7 @@ pub use assert::assert_planning_settings;
 pub use permissions::permission_mode;
 pub use reads::{read_denies, ReadDenies};
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_fs::{
     open_safely, safe_create_dir_all, safe_create_dir_all_in_workdir, safe_open_dirfd,
     safe_write_with_mode_in_workdir,
@@ -116,7 +119,7 @@ struct Build<'a> {
     target: Target,
     scope: SessionScope,
     /// A hosted planner's authoring session: the server wrote its write grant before launch.
-    /// Layer 1 then denies all of `doc/` to Bash, so only the file tools, which the guard checks
+    /// Layer 1 then denies all of the docs root to Bash, so only the file tools, which the guard checks
     /// against the grant at every write, change a document.
     hosted: bool,
     /// The session's `done/`, a pressure session's only write grant.
@@ -141,12 +144,13 @@ pub fn build_settings(
 ) -> Result<Value> {
     check_paths(inputs)?;
     let hosted = hosted_authoring(inputs)?;
+    let docs = docs_root_for(inputs.project_root)?;
     let build = Build {
         inputs,
         locked,
-        tree: filesystem::Tree::open(inputs.project_root)?,
-        target: target(inputs.kind)?,
-        scope: scope::load(inputs.session_dir)?,
+        tree: filesystem::Tree::open(inputs.project_root, docs.clone())?,
+        target: target(inputs.kind, &docs)?,
+        scope: scope::load(inputs.session_dir, &docs)?,
         hosted,
         done: inputs.session_dir.done(),
     };
@@ -329,12 +333,12 @@ fn check_paths(inputs: &SandboxInputs<'_>) -> Result<()> {
     Ok(())
 }
 
-fn target(kind: &SessionKind) -> Result<Target> {
+fn target(kind: &SessionKind, docs: &DocsRoot) -> Result<Target> {
     Ok(match kind {
         SessionKind::Authoring => Target::Authoring,
         SessionKind::Summary => Target::Summary,
         SessionKind::Pressure { plan } => {
-            let Some(bundle) = kind.pressure_bundle() else {
+            let Some(bundle) = kind.pressure_bundle(docs) else {
                 bail!(
                     "a pressure session needs a PLAN-<slug>.md in a valid plan home, got {}",
                     plan.display()

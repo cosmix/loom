@@ -5,11 +5,16 @@ use super::super::types::{StageDefinition, StageType};
 use super::super::validation_suite::warn_full_suite_outside_integration_verify;
 use super::criterion_hazards::{self, criterion_needs_ungrantable_resource};
 use super::wiring_warnings::check_wiring_pattern_quality;
+use crate::fs::docs_root::DocsRoot;
 
-pub(super) fn push_stage_warnings(stage: &StageDefinition, warnings: &mut Vec<String>) {
+pub(super) fn push_stage_warnings(
+    stage: &StageDefinition,
+    root: &DocsRoot,
+    warnings: &mut Vec<String>,
+) {
     let resolved_type = detect_stage_type(stage);
     warn_workdir_prefix_in_acceptance(stage, warnings);
-    warn_ungrantable_acceptance(stage, warnings);
+    warn_ungrantable_acceptance(stage, root, warnings);
     warn_weak_wiring(stage, warnings);
     warn_unpaired_checks(stage, warnings);
     warn_missing_bookends(stage, resolved_type, warnings);
@@ -48,7 +53,11 @@ fn warn_workdir_prefix_in_acceptance(stage: &StageDefinition, warnings: &mut Vec
 /// expose. Relayed `loom stage complete` runs acceptance in a confined host
 /// job, outside the agent session sandbox. These criteria can fail for reasons
 /// the stage's diff cannot fix, stranding a finished stage.
-fn warn_ungrantable_acceptance(stage: &StageDefinition, warnings: &mut Vec<String>) {
+fn warn_ungrantable_acceptance(
+    stage: &StageDefinition,
+    root: &DocsRoot,
+    warnings: &mut Vec<String>,
+) {
     for (idx, criterion) in stage.acceptance.iter().enumerate() {
         if let Some(what) = criterion_needs_ungrantable_resource(criterion.command()) {
             warnings.push(format!(
@@ -62,7 +71,7 @@ fn warn_ungrantable_acceptance(stage: &StageDefinition, warnings: &mut Vec<Strin
             ));
         }
     }
-    criterion_hazards::push_hazard_warnings(stage, warnings);
+    criterion_hazards::push_hazard_warnings(stage, root, warnings);
     warn_full_suite_outside_integration_verify(stage, detect_stage_type(stage), warnings);
 }
 

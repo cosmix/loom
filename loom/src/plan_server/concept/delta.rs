@@ -5,13 +5,14 @@ use std::path::PathBuf;
 
 use super::links::{implemented_by, implements_view};
 use super::page::{load_page, page_key_of, summary_file_hash, PageContext, PageKey, Scope};
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::wire::concept::{
     ConceptChanged, ConceptPage, DocLink, ImplementsView, PlanLink,
 };
 use crate::planning::kinds::{feature_dir_name, is_feature_name};
 use crate::planning::project::Project;
 use crate::planning::summary::evaluate::{Evaluation, SummaryState};
-use crate::planning::summary::store::{self, summary_id_for, STORE_DIR};
+use crate::planning::summary::store::{self, summary_id_for};
 use crate::planning::watch::Batch;
 
 /// The content and dependencies shown after a watcher batch.
@@ -132,7 +133,14 @@ pub(crate) fn delta(
     pages.extend(
         batch_paths(batch).filter_map(|path| page_key_of(project, &summary_id_for(project, path)?)),
     );
-    group_changes(before, after, pages, out_of_date, batch)
+    group_changes(
+        before,
+        after,
+        pages,
+        out_of_date,
+        batch,
+        &project.tree.docs_root,
+    )
 }
 
 fn summary_changes(before: &Snapshot, after: &Snapshot) -> (BTreeSet<String>, BTreeSet<String>) {
@@ -166,8 +174,9 @@ fn group_changes(
     pages: BTreeSet<String>,
     out_of_date: BTreeSet<String>,
     batch: &Batch,
+    root: &DocsRoot,
 ) -> Vec<ConceptChanged> {
-    let mut groups = source_groups(batch);
+    let mut groups = source_groups(batch, root);
     for page in pages {
         let feature = after
             .features
@@ -258,14 +267,14 @@ fn is_pending(state: SummaryState) -> bool {
 }
 
 /// Source-only payloads when the engine cannot produce an evaluation.
-pub(crate) fn source_deltas(batch: &Batch) -> Vec<ConceptChanged> {
-    source_groups(batch).into_values().collect()
+pub(crate) fn source_deltas(batch: &Batch, root: &DocsRoot) -> Vec<ConceptChanged> {
+    source_groups(batch, root).into_values().collect()
 }
 
-fn source_groups(batch: &Batch) -> BTreeMap<Option<String>, ConceptChanged> {
+fn source_groups(batch: &Batch, root: &DocsRoot) -> BTreeMap<Option<String>, ConceptChanged> {
     let mut groups = BTreeMap::new();
-    for path in sources(batch) {
-        let feature = feature_dir_name(std::path::Path::new(&path))
+    for path in sources(batch, root) {
+        let feature = feature_dir_name(std::path::Path::new(&path), root)
             .filter(|name| is_feature_name(name))
             .map(str::to_owned);
         group(&mut groups, feature).sources.push(path);
@@ -273,10 +282,10 @@ fn source_groups(batch: &Batch) -> BTreeMap<Option<String>, ConceptChanged> {
     groups
 }
 
-/// Every batch path under `doc/` outside the summary store, sorted.
-pub(crate) fn sources(batch: &Batch) -> Vec<String> {
+/// Every batch path under the docs root outside the summary store, sorted.
+pub(crate) fn sources(batch: &Batch, root: &DocsRoot) -> Vec<String> {
     batch_paths(batch)
-        .filter(|path| path.starts_with("doc") && !path.starts_with(STORE_DIR))
+        .filter(|path| path.starts_with(root.path()) && !path.starts_with(root.summaries()))
         .map(|path| path.to_string_lossy().into_owned())
         .collect::<BTreeSet<_>>()
         .into_iter()

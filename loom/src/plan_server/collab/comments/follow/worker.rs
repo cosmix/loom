@@ -16,6 +16,14 @@ struct Baseline {
     end: usize,
 }
 
+/// The text a remap starts from: `before` is the last text seen for the document,
+/// `open` is whether a live editor holds it.
+#[derive(Default, Clone, Copy)]
+struct Prior<'a> {
+    before: Option<&'a str>,
+    open: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Worker {
     seq: FollowState,
@@ -39,20 +47,20 @@ impl Worker {
                 self.before.insert(path, text);
                 return Ok(());
             }
-            Work::Merge(path, text) => self.merge(live, &db, path, text)?,
+            Work::Merge(path, text) => self.merge(ctx, live, &db, path, text)?,
             Work::Write(path, text) => {
                 let threads = if self.recovering.remove(&path) {
-                    self.remap(live, &db, &path, &text, None, false)?
+                    self.remap(ctx, live, &db, &path, &text, Prior::default())?
                 } else {
                     BTreeSet::new()
                 };
-                self.queue_pin(&db, path, text)?;
+                self.queue_pin(ctx, &db, path, text)?;
                 threads
             }
             Work::Removed(path) => {
                 self.before.remove(&path);
                 self.writes.remove(&path);
-                let (prior, threads) = db.write(|tx| store::remove(tx, &repo(&path)?))?;
+                let (prior, threads) = db.write(|tx| store::remove(tx, &repo(ctx, &path)?))?;
                 if !threads.is_empty() {
                     self.removed.insert(path, prior);
                 }
@@ -73,8 +81,8 @@ impl Worker {
         from: PathBuf,
         to: PathBuf,
     ) -> Result<BTreeSet<String>> {
-        let old = repo(&from)?;
-        let new = repo(&to)?;
+        let old = repo(ctx, &from)?;
+        let new = repo(ctx, &to)?;
         self.recovering.remove(&from);
         if doc_key(Path::new(&old)) != doc_key(Path::new(&new)) {
             self.removed.remove(&from);
@@ -100,7 +108,7 @@ impl Worker {
         batch: EditBatch,
     ) -> Result<BTreeSet<String>> {
         let path = &batch.path;
-        let doc = repo(path)?;
+        let doc = repo(ctx, path)?;
         self.before.remove(path);
         self.writes.remove(path);
         self.removed.remove(path);
@@ -128,7 +136,7 @@ impl Worker {
         }
         self.recovering.insert(path.clone());
         let current = current_text(ctx, &doc)?.context("missing live text for anchor recovery")?;
-        let changes = self.remap(live, db, path, &current, None, false)?;
+        let changes = self.remap(ctx, live, db, path, &current, Prior::default())?;
         self.seq
             .paths
             .insert(path.clone(), (batch.seq, batch.after_len));
@@ -157,6 +165,7 @@ impl Worker {
 
     fn merge(
         &mut self,
+        ctx: &PlanContext,
         live: &Live,
         db: &Records,
         path: PathBuf,
@@ -166,24 +175,25 @@ impl Worker {
         let recovering = self.recovering.remove(&path);
         let open = live.docs.text(&path).is_some();
         let before = before.as_deref().filter(|_| !recovering);
-        let threads = self.remap(live, db, &path, &text, before, open)?;
+        let threads = self.remap(ctx, live, db, &path, &text, Prior { before, open })?;
         if let Some((_, len)) = self.seq.paths.get_mut(&path) {
             *len = text.len();
         }
-        self.queue_pin(db, path, text)?;
+        self.queue_pin(ctx, db, path, text)?;
         Ok(threads)
     }
 
     fn remap(
         &mut self,
+        ctx: &PlanContext,
         live: &Live,
         db: &Records,
         path: &Path,
         text: &str,
-        before: Option<&str>,
-        open: bool,
+        prior: Prior<'_>,
     ) -> Result<BTreeSet<String>> {
-        let rows = db.read(|conn| store::passages(conn, &repo(path)?))?;
+        let Prior { before, open } = prior;
+        let rows = db.read(|conn| store::passages(conn, &repo(ctx, path)?))?;
         self.remember(path, &rows);
         let mut texts = HashMap::new();
         let changes = rows.iter().map(|p| {
@@ -215,8 +225,8 @@ impl Worker {
         let docs = db.read(store::anchored_documents)?;
         let versions = live.versions.get().context("missing live version store")?;
         for doc in docs {
-            let path =
-                live_path(Path::new(&doc)).context("invalid stored comment document path")?;
+            let path = live_path(Path::new(&doc), &ctx.docs_root()?)
+                .context("invalid stored comment document path")?;
             if self.seq.paths.contains_key(path) || self.writes.contains_key(path) {
                 continue;
             }
@@ -253,9 +263,15 @@ impl Worker {
         Ok(())
     }
 
-    fn queue_pin(&mut self, db: &Records, path: PathBuf, text: Arc<str>) -> Result<()> {
+    fn queue_pin(
+        &mut self,
+        ctx: &PlanContext,
+        db: &Records,
+        path: PathBuf,
+        text: Arc<str>,
+    ) -> Result<()> {
         let unpinned = db
-            .read(|conn| store::passages(conn, &repo(&path)?))?
+            .read(|conn| store::passages(conn, &repo(ctx, &path)?))?
             .iter()
             .any(|p| p.version.is_none());
         if unpinned {
@@ -276,7 +292,7 @@ impl Worker {
         }
         self.writes.retain(|path, written| {
             let mut pin = || -> Result<bool> {
-                let doc = repo(path)?;
+                let doc = repo(ctx, path)?;
                 let Some(id) = versions.latest(path)? else {
                     return Ok(false);
                 };

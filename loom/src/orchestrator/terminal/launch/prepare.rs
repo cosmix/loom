@@ -277,7 +277,7 @@ fn prepare_session_launch_with(
         claude_command(host, work_dir, kind, stage, signal_path, &sandbox, &capsule);
     let host_env = super::wrapper::WrapperHostEnv {
         session_effort: Some(effort),
-        ..host.wrapper_env(scratch_dir, &cache, cwd)
+        ..host.wrapper_env(scratch_dir, &cache, cwd)?
     };
     let context_ceiling_tokens =
         crate::fs::work_dir::resolve_context_ceiling_tokens(work_dir, stage.context_ceiling_tokens);

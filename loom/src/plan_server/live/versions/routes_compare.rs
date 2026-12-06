@@ -181,7 +181,7 @@ fn current_text(ctx: &PlanContext, path: &Path) -> Result<String, ApiResponse> {
 }
 
 fn disk_text(ctx: &PlanContext, path: &Path) -> Result<String, ApiResponse> {
-    let repo_path = Path::new("doc").join(path);
+    let repo_path = ctx.docs_root_or_respond()?.path().join(path);
     if ctx.project().tree.get(&repo_path).is_none() {
         return Ok(String::new());
     }

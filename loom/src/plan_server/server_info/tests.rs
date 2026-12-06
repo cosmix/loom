@@ -51,6 +51,7 @@ fn server_reports_project_prerequisites_and_caller() {
             "remote": false,
             "read_only": [{"what": "tmux", "message": "tmux missing", "fix": "Install tmux"}],
             "stopping": false,
+            "docs_root": "doc",
             "summaries_auto": true,
             "you": {
                 "public_id": server.ctx.presence().public_id(&browser),

@@ -13,13 +13,15 @@ use crate::planning::paths::symlink_component;
 use crate::planning::runtime::RuntimePaths;
 
 use super::marker;
-use super::plan::{leftover, RunningPlan, Worktrees, PLANS_DIR};
+use super::plan::{leftover, RunningPlan, Worktrees};
 use super::AbandonOutcome;
+use crate::fs::docs_root::docs_root_for;
 
 /// Why the rename of `plan` must not run, or `None` when it may: a symlink on either path,
 /// a source that is not a regular file, or a target that exists in any form.
 pub(super) fn rename_refusal(root: &Path, plan: &RunningPlan) -> Result<Option<String>> {
-    let (source, target) = (plan.source(), plan.retired());
+    let docs_root = docs_root_for(root)?;
+    let (source, target) = (plan.source(&docs_root), plan.retired(&docs_root));
     for rel in [&source, &target] {
         if let Some(link) = symlink_component(root, rel)? {
             let reason = format!(
@@ -64,10 +66,12 @@ pub(super) fn rename_to_retired(root: &Path, plan: &RunningPlan) -> Result<Aband
     if let Some(reason) = rename_refusal(root, plan)? {
         return Ok(AbandonOutcome::Refused { reason });
     }
-    let archive = plans_dir(plan.feature.as_deref()).join("archive");
+    let docs_root = docs_root_for(root)?;
+    let archive = plans_dir(plan.feature.as_deref(), &docs_root).join("archive");
     safe_create_dir_all_in_workdir(dirfd.as_raw_fd(), &archive, 0o755)?;
-    safe_rename_in_workdir(dirfd.as_raw_fd(), &plan.source(), &plan.retired())?;
-    Ok(AbandonOutcome::Renamed { to: plan.retired() })
+    let (source, retired) = (plan.source(&docs_root), plan.retired(&docs_root));
+    safe_rename_in_workdir(dirfd.as_raw_fd(), &source, &retired)?;
+    Ok(AbandonOutcome::Renamed { to: retired })
 }
 
 /// [`rename_to_retired`] as the last step of a job, its outcome reported as a line. The marker
@@ -90,7 +94,10 @@ pub(super) fn retire_step(
             marker::remove_logged(runtime, plan);
             on_line(&format!(
                 "Moved {} to {}.",
-                plan.source().display(),
+                docs_root_for(root).map_or_else(
+                    |_| plan.slug.clone(),
+                    |docs_root| plan.source(&docs_root).display().to_string()
+                ),
                 to.display()
             ));
         }
@@ -122,10 +129,12 @@ pub(super) fn stranded(root: &Path, runtime: &RuntimePaths) -> Result<RunningPla
 
 /// The first `IN_PROGRESS-` plan in any home, by relative path, that a marker names.
 fn marked_plan(root: &Path, runtime: &RuntimePaths) -> Option<RunningPlan> {
+    let docs_root = docs_root_for(root).ok()?;
+    let plans = docs_root.plans();
     let mut paths = Vec::new();
-    for entry in fs::read_dir(root.join(PLANS_DIR)).ok()?.flatten() {
+    for entry in fs::read_dir(root.join(&plans)).ok()?.flatten() {
         let name = entry.file_name();
-        let rel = Path::new(PLANS_DIR).join(&name);
+        let rel = plans.join(&name);
         if name.to_str().is_some_and(is_feature_name)
             && entry.file_type().is_ok_and(|kind| kind.is_dir())
         {
@@ -143,6 +152,6 @@ fn marked_plan(root: &Path, runtime: &RuntimePaths) -> Option<RunningPlan> {
     paths.sort();
     paths
         .iter()
-        .filter_map(|path| RunningPlan::from_rel(path))
-        .find(|plan| marker::names(runtime, plan))
+        .filter_map(|path| RunningPlan::from_rel(path, &docs_root))
+        .find(|plan| marker::names(runtime, plan, &docs_root))
 }

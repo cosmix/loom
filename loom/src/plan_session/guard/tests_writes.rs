@@ -1,5 +1,6 @@
 //! The hosted write grant through the public guard decision.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::Path;
 
 use anyhow::Result;
@@ -67,7 +68,10 @@ fn grant_narrows_a_team_scope_too() -> Result<()> {
         "doc/product/alpha/section_01.md".into(),
         "doc/product/beta/section_01.md".into(),
     ];
-    scope::write(&f.session, &SessionScope::team(documents, Vec::new())?)?;
+    scope::write(
+        &f.session,
+        &SessionScope::team(documents, Vec::new(), &DocsRoot::default())?,
+    )?;
     writes::write(&f.session, &editor_of_alpha())?;
     let policy = load_policy(f.session.path())?;
 

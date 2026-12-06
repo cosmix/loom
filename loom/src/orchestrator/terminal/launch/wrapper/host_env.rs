@@ -22,6 +22,9 @@ const GROUP_OR_WORLD_WRITE: u32 = 0o022;
 pub(crate) struct WrapperHostEnv {
     /// `<scratch_root>/<session-id>`, exported as `LOOM_SCRATCH_DIR`.
     pub scratch_dir: Option<PathBuf>,
+    /// The project's resolved docs root, exported as `LOOM_DOCS_ROOT` so hooks
+    /// find the knowledge tree without reading config.
+    pub docs_root: Option<String>,
     /// The verified loom binary, exported as `LOOM_BIN`.
     pub loom_bin: Option<PathBuf>,
     /// The filtered PATH entries, exported colon-joined as `LOOM_HOOK_PATH`.
@@ -57,6 +60,7 @@ impl WrapperHostEnv {
                     .as_ref()
                     .map(|dir| dir.display().to_string()),
             ),
+            ("LOOM_DOCS_ROOT", self.docs_root.clone()),
             (
                 "LOOM_BIN",
                 self.loom_bin.as_ref().map(|bin| bin.display().to_string()),

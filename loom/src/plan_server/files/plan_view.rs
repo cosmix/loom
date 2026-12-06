@@ -7,6 +7,7 @@ use std::path::Path;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 
+use crate::fs::docs_root::docs_root_for;
 use crate::fs::safe_fs::{open_safely, safe_open_dirfd};
 use crate::plan::parser::{extract_yaml_metadata, parse_error_text, parse_metadata};
 use crate::plan::schema::{detect_stage_type, StageDefinition, StageType};
@@ -36,7 +37,11 @@ pub fn plan_view(
         .and_then(|name| name.to_str())
         .and_then(plan_slug)
         .unwrap_or_default();
-    let state = match plan_state(rel).unwrap_or(PlanState::Written) {
+    let state = match docs_root_for(root)
+        .ok()
+        .and_then(|docs_root| plan_state(rel, &docs_root))
+        .unwrap_or(PlanState::Written)
+    {
         PlanState::Written => PlanStateView::Written,
         PlanState::Running => PlanStateView::Running,
         PlanState::Done => PlanStateView::Done,

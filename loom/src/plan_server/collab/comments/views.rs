@@ -166,7 +166,7 @@ pub(super) struct DocumentTexts(HashMap<String, Option<String>>);
 
 pub fn current_text(ctx: &PlanContext, doc_path: &str) -> Result<Option<String>> {
     let path = Path::new(doc_path);
-    let rel = live_path(path).context("expected a document path")?;
+    let rel = live_path(path, &ctx.docs_root()?).context("expected a document path")?;
     if ctx.project().tree.get(path).is_none() {
         return Ok(None);
     }

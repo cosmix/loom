@@ -2,6 +2,7 @@ use anyhow::{ensure, Context, Result};
 use std::path::{Path, PathBuf};
 
 use crate::context::source_graph::body_hash;
+use crate::fs::docs_root::docs_root_for;
 use crate::fs::safe_read::read_bounded;
 use crate::fs::safe_replace::replace_no_follow;
 use crate::plan_server::files::{doc::MAX_EDIT_BYTES, texts::TextStore};
@@ -13,8 +14,11 @@ use super::WriteTake;
 use super::{lock, Entry, LineBreak, LiveDocs, LiveEvent, WriteOutcome, WriteReason};
 
 pub(super) fn checked_path(root: &Path, path: &Path) -> Result<PathBuf> {
-    let rel = check_relpath_syntax(path.to_str().context("invalid document path")?)
-        .context("invalid document path")?;
+    let rel = check_relpath_syntax(
+        path.to_str().context("invalid document path")?,
+        &docs_root_for(root)?,
+    )
+    .context("invalid document path")?;
     ensure!(
         symlink_component(root, &rel)?.is_none(),
         "symlink in document path"

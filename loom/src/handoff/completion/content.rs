@@ -2,12 +2,14 @@
 //! files ignore (`generated`) and loom's own scaffolding are excluded; tracked
 //! files are never exempt, and a stage declaration that names a path makes it
 //! a required input.
+use crate::fs::docs_root::docs_root_for;
 use crate::git::worktree::{stage_worktree_path, WorktreeGit};
 use crate::models::stage::{Stage, StageType};
 use anyhow::{bail, ensure, Context, Result};
 use std::path::Path;
 
 pub fn committed_content(stage: &Stage, repo_root: &Path) -> Result<String> {
+    let knowledge_prefix = docs_root_for(repo_root)?.knowledge_prefix();
     let git = if stage.stage_type == StageType::Knowledge {
         WorktreeGit::discovered(repo_root)
     } else {
@@ -25,7 +27,7 @@ pub fn committed_content(stage: &Stage, repo_root: &Path) -> Result<String> {
             args.push("--cached");
         }
         args.push("HEAD");
-        scope(stage, &mut args);
+        scope(stage, &knowledge_prefix, &mut args);
         let output = git.run(&args)?;
         match output.status.code() {
             Some(0) => {},
@@ -33,7 +35,7 @@ pub fn committed_content(stage: &Stage, repo_root: &Path) -> Result<String> {
             _ => bail!("completion content check failed: {}", String::from_utf8_lossy(&output.stderr)),
         }
     }
-    reject_untracked(stage, &git)?;
+    reject_untracked(stage, &git, &knowledge_prefix)?;
     verify_checkout_branch(stage, &git)?;
     let head = crate::git::revision::require_head_commit(&git)
         .context("cannot read completion checkout HEAD")?;
@@ -44,15 +46,15 @@ pub fn committed_content(stage: &Stage, repo_root: &Path) -> Result<String> {
     Ok(head)
 }
 
-fn scope(stage: &Stage, args: &mut Vec<&str>) {
+fn scope<'a>(stage: &Stage, knowledge_prefix: &'a str, args: &mut Vec<&'a str>) {
     if stage.stage_type == StageType::Knowledge {
-        args.extend(["--", crate::git::target_guard::knowledge_prefix()]);
+        args.extend(["--", knowledge_prefix]);
     }
 }
 
-fn reject_untracked(stage: &Stage, git: &WorktreeGit) -> Result<()> {
+fn reject_untracked(stage: &Stage, git: &WorktreeGit, knowledge_prefix: &str) -> Result<()> {
     let mut args = vec!["ls-files", "--others", "-z"];
-    scope(stage, &mut args);
+    scope(stage, knowledge_prefix, &mut args);
     let ignored = super::generated::ignored_output(stage, git)?;
     let mut outputs = Vec::new();
     for path in super::generated::listed_paths(git, &args)? {

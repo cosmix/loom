@@ -45,9 +45,8 @@ fn abandon(req: &ApiRequest<'_>) -> ApiResponse {
     let Some(_job) = ctx.services().run_jobs().begin(RunJob::Abandon) else {
         return busy();
     };
-    if running_plan(ctx.root()).is_none() {
-        let message = "only a running or stopped IN_PROGRESS- plan can be abandoned";
-        return ApiResponse::error(409, "not_abandonable", message);
+    if let Err(response) = require_abandonable(ctx) {
+        return response;
     }
     let loom_bin = match std::env::current_exe() {
         Ok(path) => path,
@@ -56,11 +55,7 @@ fn abandon(req: &ApiRequest<'_>) -> ApiResponse {
             return ApiResponse::error(500, "internal", "the loom executable cannot be found");
         }
     };
-    let confirmed: Vec<(String, usize)> = request
-        .confirmed_unmerged
-        .into_iter()
-        .map(|b| (b.branch, usize::try_from(b.ahead).unwrap_or(usize::MAX)))
-        .collect();
+    let confirmed = confirmed_branches(request);
     let mut on_line = |line: &str| {
         emit_line(
             ctx,
@@ -79,6 +74,28 @@ fn abandon(req: &ApiRequest<'_>) -> ApiResponse {
     );
     emit_done_for(ctx, RunJob::Abandon, &outcome);
     respond(outcome)
+}
+
+/// 409 unless a running or stopped IN_PROGRESS plan exists under the resolved docs root.
+fn require_abandonable(ctx: &PlanContext) -> Result<(), ApiResponse> {
+    let running = ctx
+        .docs_root()
+        .ok()
+        .and_then(|docs_root| running_plan(ctx.root(), &docs_root));
+    if running.is_none() {
+        let message = "only a running or stopped IN_PROGRESS- plan can be abandoned";
+        return Err(ApiResponse::error(409, "not_abandonable", message));
+    }
+    Ok(())
+}
+
+/// The branches the user confirmed as unmerged, with their commits ahead of the target.
+fn confirmed_branches(request: AbandonRequest) -> Vec<(String, usize)> {
+    request
+        .confirmed_unmerged
+        .into_iter()
+        .map(|b| (b.branch, usize::try_from(b.ahead).unwrap_or(usize::MAX)))
+        .collect()
 }
 
 /// The step label of the abandon sequence's output lines.

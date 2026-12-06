@@ -1,5 +1,6 @@
 //! Assertion-free fixture helpers and settings snapshots of the sandbox tests.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -152,7 +153,11 @@ pub(super) fn scope_cases(root: &Path) -> anyhow::Result<Vec<(SessionScope, Valu
     Ok(vec![
         (SessionScope::Open, asks(&["WebFetch"])),
         (
-            SessionScope::team(vec!["doc/product/new/section_1.md".into()], Vec::new())?,
+            SessionScope::team(
+                vec!["doc/product/new/section_1.md".into()],
+                Vec::new(),
+                &DocsRoot::default(),
+            )?,
             asks(&["WebFetch", "Bash(loom knowledge *)"]),
         ),
         (

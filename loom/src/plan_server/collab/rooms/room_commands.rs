@@ -167,8 +167,9 @@ impl Post {
                     open_file: Some(target),
                 },
             ) => {
+                let docs_root = ctx.docs_root()?;
                 ensure!(
-                    Target::of_doc(&std::path::Path::new("doc").join(target))
+                    Target::of_doc(&docs_root.path().join(target), &docs_root)
                         == Target::Feature(self.feature.clone()),
                     "No feature here."
                 );

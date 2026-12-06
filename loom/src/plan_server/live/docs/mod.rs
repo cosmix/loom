@@ -29,6 +29,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Instant;
 
+use crate::fs::docs_root::docs_root_for;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::{doc, texts::TextStore};
 use crate::plan_server::hosted::access::{Action, FeatureRole, Target};
@@ -156,7 +157,8 @@ impl LiveDocs {
         let locks = access.clone();
         let roles = Arc::new(move |person: &PersonId, path: &Path| {
             let ctx = access.upgrade()?;
-            let target = Target::of_doc(&Path::new("doc").join(path));
+            let docs_root = ctx.docs_root().ok()?;
+            let target = Target::of_doc(&docs_root.path().join(path), &docs_root);
             let access = ctx.access();
             access
                 .require_id(person, &target, Action::ReadDocuments, false)
@@ -237,7 +239,7 @@ impl LiveDocs {
             roles,
             Arc::new(move |rel| discover(&tree).is_ok_and(|docs| docs.get(rel).is_some())),
             Arc::new(move |rel| {
-                Target::of_doc(rel) != Target::ProjectWide
+                Target::of_stored_doc(rel) != Target::ProjectWide
                     && Project::load(&locks).is_ok_and(|project| doc::editable(&project, rel))
             }),
             Outbound::Tapped(taps.clone()),
@@ -249,6 +251,22 @@ impl LiveDocs {
 
     pub fn set_writer(&self, writer: Arc<dyn DocWriter>) {
         *self.writer.write().unwrap_or_else(PoisonError::into_inner) = Some(writer);
+    }
+
+    /// The access target of the document at `path`, relative to the docs root. A docs root that
+    /// cannot be resolved leaves the path project-wide, which only an administrator reaches.
+    pub(super) fn target_of(&self, path: &Path) -> Target {
+        match docs_root_for(&self.root) {
+            Ok(docs_root) => Target::of_doc(&docs_root.path().join(path), &docs_root),
+            Err(_) => Target::ProjectWide,
+        }
+    }
+
+    /// The repository-relative path of the document at `path`, relative to the docs root.
+    pub(super) fn repo_path(&self, path: &Path) -> Option<PathBuf> {
+        docs_root_for(&self.root)
+            .ok()
+            .map(|docs_root| docs_root.path().join(path))
     }
 
     pub fn is_written_hash(&self, path: &Path, hash: &str) -> bool {
@@ -265,7 +283,7 @@ impl LiveDocs {
         let registry = self.registry();
         let mut subscriptions = Vec::new();
         for (path, entry) in registry.entries.iter() {
-            let target = Target::of_doc(&Path::new("doc").join(path));
+            let target = self.target_of(path);
             for sub in &lock(entry).subscribers {
                 subscriptions.push((
                     target.clone(),

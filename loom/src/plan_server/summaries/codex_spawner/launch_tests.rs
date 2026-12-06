@@ -1,6 +1,7 @@
 //! What a job starts with: an id the summary commands accept, its grants, its log path, its
 //! prompt and the configuration it must leave alone.
 
+use crate::fs::docs_root::DocsRoot;
 use std::os::unix::fs::PermissionsExt;
 
 use serial_test::serial;
@@ -106,7 +107,11 @@ fn a_changed_agents_file_fails_the_job() {
 
 #[test]
 fn the_prompt_asks_only_for_what_render_prompt_supplies() {
-    let prompt = render_prompt(&["plans/a".to_owned()], Path::new("/runtime"));
+    let prompt = render_prompt(
+        &["plans/a".to_owned()],
+        Path::new("/runtime"),
+        &DocsRoot::default(),
+    );
     for absent in ["supplied in the assignment", "correction", "--note"] {
         assert!(!prompt.contains(absent), "{absent}: {prompt}");
     }

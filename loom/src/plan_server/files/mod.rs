@@ -13,7 +13,7 @@ pub mod validate;
 mod tests;
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
@@ -23,7 +23,7 @@ use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use super::wire::files::{DocChanged, FileTree};
 use super::wire::message::PlanMessage;
-use crate::planning::discover::SUMMARIES;
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::watch::Batch;
 use texts::TextStore;
 use validate::ValidationCache;
@@ -145,7 +145,16 @@ impl FileMode {
     /// affect, then `tree_changed` when the tree differs from the one last sent.
     fn follow(&self, ctx: &PlanContext, batch: &Batch) {
         self.texts.apply(ctx.root(), batch);
-        let touched = changed_documents(batch);
+        let docs_root = match ctx.docs_root() {
+            Ok(docs_root) => docs_root,
+            Err(error) => {
+                tracing::warn!(
+                    "a document batch is dropped: the docs root cannot be resolved: {error:#}"
+                );
+                return;
+            }
+        };
+        let touched = changed_documents(batch, &docs_root);
         for rel in &touched {
             let hash = self.texts.current(rel).map(|pinned| pinned.hash);
             let path = rel.to_string_lossy().into_owned();
@@ -185,7 +194,7 @@ impl FileMode {
 
 /// Every path the batch names, renames on both sides, sorted; the summary store is never a
 /// document.
-fn changed_documents(batch: &Batch) -> BTreeSet<PathBuf> {
+fn changed_documents(batch: &Batch, docs_root: &DocsRoot) -> BTreeSet<PathBuf> {
     let renamed = batch.renamed.iter().flat_map(|(from, to)| [from, to]);
     let named = batch
         .added
@@ -194,7 +203,7 @@ fn changed_documents(batch: &Batch) -> BTreeSet<PathBuf> {
         .chain(&batch.removed);
     named
         .chain(renamed)
-        .filter(|rel| !rel.starts_with(Path::new(SUMMARIES)))
+        .filter(|rel| !rel.starts_with(docs_root.summaries()))
         .cloned()
         .collect()
 }

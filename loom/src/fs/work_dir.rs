@@ -147,8 +147,7 @@ impl WorkDir {
         // root, which is why this goes through `project_root()` rather than a
         // bare `parent()`.
         if let Some(project_root) = self.project_root() {
-            let knowledge = KnowledgeDir::new(project_root);
-            knowledge.initialize()?;
+            KnowledgeDir::new(project_root)?.initialize()?;
         }
 
         Ok(())
@@ -290,6 +289,15 @@ Do not manually edit these files unless you know what you're doing.
     /// Get the project root.
     pub fn project_root(&self) -> Option<&Path> {
         self.repo_root()
+    }
+
+    /// The docs root of the project holding this state directory. A layout
+    /// naming no project root has the default root.
+    pub fn docs_root(&self) -> Result<crate::fs::docs_root::DocsRoot> {
+        match self.project_root() {
+            Some(project_root) => crate::fs::docs_root::docs_root_for(project_root),
+            None => Ok(crate::fs::docs_root::DocsRoot::default()),
+        }
     }
 
     /// Get the main project root by following symlinks.

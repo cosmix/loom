@@ -1,5 +1,6 @@
 //! Tests for presence and display names.
 
+use crate::fs::docs_root::DocsRoot;
 use std::time::{Duration, SystemTime};
 
 use crate::plan_server::authoring::{Authoring, Take};
@@ -106,7 +107,7 @@ fn reading_must_be_a_doc_path() {
     let tab = open(&presence, &a, 7);
     let auth = Authoring::new(false);
     let reading = |path: &str| {
-        presence.set_reading(tab.id, Some(path.to_owned()));
+        presence.set_reading(tab.id, Some(path.to_owned()), &DocsRoot::default());
         presence.list(&auth).entries[0].reading.clone()
     };
     assert_eq!(
@@ -125,7 +126,7 @@ fn reading_must_be_a_doc_path() {
     ] {
         assert_eq!(reading(bad), None, "{bad:?} must not be stored");
     }
-    presence.set_reading(tab.id, None);
+    presence.set_reading(tab.id, None, &DocsRoot::default());
     assert_eq!(presence.list(&auth).entries[0].reading, None);
 }
 
@@ -139,8 +140,8 @@ fn list_shows_open_browsers_and_the_away_holder() {
     let tab_b2 = open(&presence, &b, 3);
     let tab_c = open(&presence, &c, 4);
     presence.set_name(&b, "Bo");
-    presence.set_reading(tab_b1.id, Some("doc/one.md".into()));
-    presence.set_reading(tab_b2.id, Some("doc/two.md".into()));
+    presence.set_reading(tab_b1.id, Some("doc/one.md".into()), &DocsRoot::default());
+    presence.set_reading(tab_b2.id, Some("doc/two.md".into()), &DocsRoot::default());
     auth.require(&a, &tab_a.public_id, Take::TakeIfFree, false)
         .unwrap();
     auth.connection_opened(&a);
@@ -175,7 +176,7 @@ fn closing_an_unknown_connection_changes_nothing() {
     let a = new_browser();
     open(&presence, &a, 1);
     presence.closed(ConnId(99));
-    presence.set_reading(ConnId(99), Some("doc/x.md".into()));
+    presence.set_reading(ConnId(99), Some("doc/x.md".into()), &DocsRoot::default());
     let entries = presence.list(&Authoring::new(false)).entries;
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].tabs, 1);

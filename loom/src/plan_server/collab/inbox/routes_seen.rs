@@ -9,7 +9,7 @@ use serde_json::json;
 use super::super::{records, seen};
 use super::{bad, internal, missing, ok, push_after_commit, signed_in, Answer, EmptyBody};
 use crate::fs::safe_read::is_not_found;
-use crate::plan_server::collab::doc_key::{doc_key, live_path};
+use crate::plan_server::collab::doc_key::{doc_key, live_path, live_path_stored};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::files::doc::MAX_EDIT_BYTES;
 use crate::plan_server::hosted::access::{denied_response, Action};
@@ -79,19 +79,17 @@ pub(super) fn mark(req: &ApiRequest<'_>) -> Answer {
         .access()
         .require_for_id(person, Some(feature), Action::SeeFeature, false)
         .map_err(|why| denied_response(&why))?;
-    let relative = body.doc_path.strip_prefix("doc/").ok_or_else(missing)?;
-    let path = check_relpath_syntax(relative).map_err(|_| missing())?;
+    let docs_root = req.ctx.docs_root().map_err(|_| missing())?;
+    let relative = body
+        .doc_path
+        .strip_prefix(&docs_root.prefix())
+        .ok_or_else(missing)?;
+    let path = check_relpath_syntax(relative, &docs_root).map_err(|_| missing())?;
     let key = doc_key(&path);
     let version = match body.version {
         Some(version) => Some(checked_version(req.ctx, feature, &path, relative, version)?),
         None => {
-            if req.ctx.project().tree.get(&path).is_some()
-                || feature_docs(req.ctx, feature)
-                    .iter()
-                    .any(|doc| doc_key(&doc.path) == key)
-            {
-                return Err(bad("An existing document needs a version."));
-            }
+            require_removed(req.ctx, feature, &path, &key)?;
             None
         }
     };
@@ -135,6 +133,18 @@ pub(super) fn mark_all(req: &ApiRequest<'_>) -> Answer {
         .map_err(internal)?;
     push_after_commit(req, Some(feature));
     Ok(ok())
+}
+
+/// A seen mark without a version records a removal, so no such document may still exist.
+fn require_removed(ctx: &PlanContext, feature: &str, path: &Path, key: &str) -> Answer<()> {
+    if ctx.project().tree.get(path).is_some()
+        || feature_docs(ctx, feature)
+            .iter()
+            .any(|doc| doc_key(&doc.path) == key)
+    {
+        return Err(bad("An existing document needs a version."));
+    }
+    Ok(())
 }
 
 fn checked_version(
@@ -190,7 +200,7 @@ fn belongs(project: &Project, doc: &Document, feature: &str) -> bool {
             return false;
         }
     }
-    live_path(&doc.path).is_some_and(
+    live_path(&doc.path, &project.tree.docs_root).is_some_and(
         |path| matches!(scope_of(project, path), Some(Scope::Feature(owner)) if owner == feature),
     )
 }
@@ -214,7 +224,7 @@ fn document_versions(
 ) -> anyhow::Result<Vec<seen::DocumentVersion>> {
     let mut current = Vec::new();
     for doc in docs.iter().filter(|doc| versionable(doc)) {
-        let Some(path) = live_path(&doc.path) else {
+        let Some(path) = live_path_stored(&doc.path) else {
             continue;
         };
         let saved = if pin_all { None } else { store.latest(path)? };

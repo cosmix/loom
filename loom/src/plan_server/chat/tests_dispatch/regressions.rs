@@ -1,5 +1,6 @@
 //! Scope-gated kickoff tracking and retryable confirmation failures.
 
+use crate::fs::docs_root::DocsRoot;
 use serde_json::json;
 
 use super::super::lock;
@@ -23,7 +24,7 @@ fn a_failed_confirmation_send_restores_the_scope_and_can_be_confirmed_again() {
     let f = fixture(false);
     let tab = f.connect(&browser());
     let s = launch(&f, &tab, "kickoff", None);
-    let previous = scope::load(&s.dir).unwrap();
+    let previous = scope::load(&s.dir, &DocsRoot::default()).unwrap();
     // Keep the opening pending so the bridge queues every send.
     for _ in 0..20 {
         f.bridge.send(&s.id, "waiting".into(), Vec::new()).unwrap();
@@ -33,7 +34,7 @@ fn a_failed_confirmation_send_restores_the_scope_and_can_be_confirmed_again() {
         f.command(&tab, confirm()),
         refused("at most 20 messages can wait")
     );
-    assert_eq!(scope::load(&s.dir).unwrap(), previous);
+    assert_eq!(scope::load(&s.dir, &DocsRoot::default()).unwrap(), previous);
     assert!(!received_frames(&f, &tab)
         .iter()
         .any(|frame| frame["type"] == "kickoff"));
@@ -41,7 +42,7 @@ fn a_failed_confirmation_send_restores_the_scope_and_can_be_confirmed_again() {
     let queued = f.bridge.chat_snapshot(true).queue[0].id.clone();
     f.bridge.withdraw(&s.id, &queued).unwrap();
     assert_eq!(f.command(&tab, confirm()), ok_result());
-    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
         panic!("kickoff scope missing");
     };
     assert_eq!(

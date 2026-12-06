@@ -77,7 +77,8 @@ fn checked_doc(
     req: &ApiRequest<'_>,
     visibility: &Visible,
 ) -> Result<(PathBuf, String), ApiResponse> {
-    let repo_path = doc::checked_path(req.query.get("path"))?;
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    let repo_path = doc::checked_path(req.query.get("path"), &docs_root)?;
     if !visibility.doc(&repo_path) {
         return Err(no_feature());
     }
@@ -86,7 +87,7 @@ fn checked_doc(
     let feature = match scope_of(&req.ctx.project(), &path) {
         Some(Scope::Feature(feature)) => feature,
         Some(Scope::Plan(_)) => String::new(),
-        None => match Target::of_doc(&repo_path) {
+        None => match Target::of_doc(&repo_path, &docs_root) {
             Target::Feature(feature) => feature,
             _ => String::new(),
         },
@@ -115,9 +116,10 @@ fn history(req: &ApiRequest<'_>) -> Result<HistoryPage, ApiResponse> {
         document_page(&store, &path, page)?
     };
     let mut authors = Authors::new(req.ctx);
+    let docs_root = req.ctx.docs_root_or_respond()?;
     let versions = rows
         .into_iter()
-        .filter(|(row, _)| visibility.doc(&Path::new("doc").join(&row.path)))
+        .filter(|(row, _)| visibility.doc(&docs_root.path().join(&row.path)))
         .map(|(row, checkpoints)| authors.version(row, checkpoints))
         .collect();
     Ok(HistoryPage {
@@ -147,7 +149,8 @@ fn feature_history(req: &ApiRequest<'_>) -> Result<FeatureHistoryPage, ApiRespon
         .filter(|name| visibility.feature(name))
         .ok_or_else(no_feature)?;
     let before = optional(req, "before").map(version_id).transpose()?;
-    let visible_doc = |p: &Path| visibility.doc(&Path::new("doc").join(p));
+    let docs_root = req.ctx.docs_root_or_respond()?;
+    let visible_doc = |p: &Path| visibility.doc(&docs_root.path().join(p));
     if let Some(id) = &before {
         if !store
             .feature_owns(feature, id, visible_doc)
@@ -179,7 +182,9 @@ fn feature_version(
     checkpoints: usize,
 ) -> FeatureVersion {
     FeatureVersion {
-        gone: !ctx.root().join("doc").join(&row.path).is_file(),
+        gone: !ctx
+            .docs_root()
+            .is_ok_and(|docs_root| ctx.root().join(docs_root.path()).join(&row.path).is_file()),
         path: row.path.to_string_lossy().into_owned(),
         version: authors.version(row, checkpoints),
     }

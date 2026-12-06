@@ -12,23 +12,27 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// Manager for the doc/loom/knowledge/ directory
+/// Manager for the `<docs root>/loom/knowledge/` directory
 pub struct KnowledgeDir {
     root: PathBuf,
 }
 
 impl KnowledgeDir {
-    /// Create a new KnowledgeDir from the project root directory
-    pub fn new<P: AsRef<Path>>(project_root: P) -> Self {
-        Self {
-            root: project_root.as_ref().join("doc/loom/knowledge"),
-        }
+    /// The knowledge directory of `project_root`, under its resolved docs root
+    /// ([`crate::fs::docs_root::docs_root_for`]). Errors on a docs root conflict,
+    /// an unsafe (symlinked) root, or an invalid `docs.root` preference.
+    pub fn new<P: AsRef<Path>>(project_root: P) -> Result<Self> {
+        let project_root = project_root.as_ref();
+        let docs_root = crate::fs::docs_root::docs_root_for(project_root)?;
+        Ok(Self {
+            root: project_root.join(docs_root.knowledge()),
+        })
     }
 
     /// Wrap an existing knowledge directory (the path [`KnowledgeDir::root`]
     /// returns), rather than deriving it from a project root. Callers that have
     /// already resolved the tree — `loom knowledge sync`, retrieval — must not
-    /// have to re-derive `doc/loom/knowledge` and risk disagreeing about it.
+    /// have to re-derive `<docs root>/loom/knowledge` and risk disagreeing about it.
     pub fn from_root<P: Into<PathBuf>>(knowledge_root: P) -> Self {
         Self {
             root: knowledge_root.into(),

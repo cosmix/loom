@@ -71,6 +71,7 @@ use keys::KeySpec;
 pub use plan::SUMMARY_BACKENDS;
 pub use value::ConfigValue;
 
+mod docs;
 mod models;
 mod parse;
 mod plan;
@@ -99,6 +100,9 @@ pub(crate) use redirect::{redirect_user_config, UserConfigRedirect};
 
 #[cfg(test)]
 mod contract_tests;
+
+#[cfg(test)]
+mod docs_contract_tests;
 
 #[cfg(test)]
 mod overview_default_contract_tests;
@@ -143,6 +147,7 @@ pub struct UserConfig {
     hosted_plan: plan_hosted::HostedPlanSection,
     pressure: pressure::PressureSection,
     models: models::ModelsSection,
+    docs: docs::DocsSection,
 }
 
 /// The absolute path to `~/.loom/config.toml`.
@@ -306,5 +311,6 @@ pub(crate) fn parse_document(text: &str) -> Result<UserConfig> {
         hosted_plan: plan_hosted::HostedPlanSection::parse(&doc)?,
         pressure: pressure::PressureSection::parse(&doc)?,
         models: models::ModelsSection::parse(&doc)?,
+        docs: docs::DocsSection::parse(&doc)?,
     })
 }

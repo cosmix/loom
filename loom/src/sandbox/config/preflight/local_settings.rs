@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::hooks::HookEvent;
 use crate::sandbox::grant_paths::edit_rule;
 use crate::sandbox::settings::emit::abs_rule;
@@ -122,13 +123,22 @@ fn allow_write_edit_rules(settings: &Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-/// `Read(//R/doc/plans/**)`, for the repository as given and canonicalized.
+/// `Read(//R/<root>/plans/**)`, for the repository as given and canonicalized.
+/// Both the default `doc` and the project's resolved root are named, so a rule
+/// written before `loom docs move` is stripped too.
 fn plan_read_rules(repo_root: &Path) -> Vec<String> {
     let mut roots = vec![repo_root.to_path_buf()];
     roots.extend(repo_root.canonicalize().ok());
+    let mut docs_roots = vec![DocsRoot::default()];
+    if let Ok(resolved) = docs_root_for(repo_root) {
+        if !docs_roots.contains(&resolved) {
+            docs_roots.push(resolved);
+        }
+    }
     roots
         .iter()
-        .filter_map(|root| abs_rule("Read", &root.join("doc").join("plans"), "/**").ok())
+        .flat_map(|root| docs_roots.iter().map(move |docs| root.join(docs.plans())))
+        .filter_map(|plans| abs_rule("Read", &plans, "/**").ok())
         .collect()
 }
 

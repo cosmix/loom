@@ -22,7 +22,7 @@ pub(in super::super) fn branch_commits(
     limit: usize,
 ) -> Result<Vec<(VersionId, u64, CommitInfo)>> {
     ensure!(limit <= 1024, "branch history page exceeds 1024 commits");
-    let path = format!("./{}", path_in_tree(rel)?);
+    let path = format!("./{}", path_in_tree(root, rel)?);
     if !has_head(root)? {
         return Ok(Vec::new());
     }
@@ -89,7 +89,7 @@ pub(in super::super) fn owns_branch_commit(
     if !commit.on_checked_out_branch(root)? {
         return Ok(false);
     }
-    let path = path_in_tree(rel)?;
+    let path = path_in_tree(root, rel)?;
     let touched = run_git_with_env(
         &[
             "--literal-pathspecs",

@@ -1,3 +1,4 @@
+use crate::fs::docs_root::DocsRoot;
 use std::collections::HashMap;
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -6,7 +7,7 @@ use super::super::{frame, Live};
 use super::{entry, Location, PresenceEntry, PresenceRegistry};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{Action, FeatureRole, Target};
-use crate::plan_server::hosted::identity::PersonId;
+use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::ids::{ConnCtx, ConnId};
 use crate::plan_server::records::people;
 use crate::plan_server::wire::live_presence::{
@@ -22,16 +23,19 @@ pub(super) fn lock_delivery(live: &Live) -> MutexGuard<'_, ()> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The signed-in person of a hosted connection and the live services, when both exist.
+fn hosted_live<'a>(ctx: &PlanContext, conn: &'a ConnCtx) -> Option<(&'a Person, Arc<Live>)> {
+    let person = conn.person.as_deref().filter(|_| ctx.is_hosted())?;
+    Some((person, ctx.services().live()?))
+}
+
 /// Access has already been checked on the connection thread.
 pub(in crate::plan_server) fn dispatch_presence(
     ctx: &PlanContext,
     conn: &ConnCtx,
     cmd: PresenceCommand,
 ) {
-    let Some(person) = conn.person.as_deref().filter(|_| ctx.is_hosted()) else {
-        return;
-    };
-    let Some(live) = ctx.services().live() else {
+    let Some((person, live)) = hosted_live(ctx, conn) else {
         return;
     };
     let Some(registry) = live.presence.get() else {
@@ -45,7 +49,10 @@ pub(in crate::plan_server) fn dispatch_presence(
             hidden,
             input,
         } => {
-            if !valid_location(&location) {
+            let Ok(docs_root) = ctx.docs_root() else {
+                return;
+            };
+            if !valid_location(&location, &docs_root) {
                 return;
             }
             let previous = registry.feature_of(conn.id);
@@ -74,10 +81,10 @@ pub(in crate::plan_server) fn dispatch_presence(
     }
 }
 
-fn valid_location(location: &Location) -> bool {
+fn valid_location(location: &Location, root: &DocsRoot) -> bool {
     entry::bounded(location)
         && match location {
-            Location::Document { path, .. } => check_relpath_syntax(path).is_ok(),
+            Location::Document { path, .. } => check_relpath_syntax(path, root).is_ok(),
             Location::Page { .. } | Location::Chat { .. } => true,
         }
 }
@@ -88,10 +95,7 @@ pub(in crate::plan_server::live) fn on_binary(
     kind: frame::Kind,
     payload: &[u8],
 ) {
-    let Some(person) = conn.person.as_deref().filter(|_| ctx.is_hosted()) else {
-        return;
-    };
-    let Some(live) = ctx.services().live() else {
+    let Some((person, live)) = hosted_live(ctx, conn) else {
         return;
     };
     let Some(registry) = live.presence.get() else {
@@ -370,16 +374,25 @@ mod tests {
     #[test]
     fn test_report_rejects_bad_document_paths_and_oversized_labels() {
         let oversized = "a".repeat(entry::MAX_LABEL_BYTES + 1);
-        assert!(!valid_location(&Location::document(
-            "product/../secret.md",
-            false
-        )));
-        assert!(!valid_location(&Location::page(&oversized)));
-        assert!(!valid_location(&Location::chat(&oversized, "Chat")));
-        assert!(!valid_location(&Location::chat("id", &oversized)));
-        assert!(valid_location(&Location::document(
-            "product/alpha/index.md",
-            false
-        )));
+        assert!(!valid_location(
+            &Location::document("product/../secret.md", false),
+            &DocsRoot::default()
+        ));
+        assert!(!valid_location(
+            &Location::page(&oversized),
+            &DocsRoot::default()
+        ));
+        assert!(!valid_location(
+            &Location::chat(&oversized, "Chat"),
+            &DocsRoot::default()
+        ));
+        assert!(!valid_location(
+            &Location::chat("id", &oversized),
+            &DocsRoot::default()
+        ));
+        assert!(valid_location(
+            &Location::document("product/alpha/index.md", false),
+            &DocsRoot::default()
+        ));
     }
 }

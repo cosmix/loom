@@ -8,7 +8,7 @@
 //!
 //! # One shadowing rule: every workspace-backed key resolves per KEY
 //!
-//! `[context]`, `[pressure]`, `[models]` and `[planning]` (the
+//! `[context]`, `[pressure]`, `[models]`, `[docs]` and `[planning]` (the
 //! registry's `plan` section; see [`workspace_table`]) all shadow
 //! `~/.loom/config.toml` a KEY at a time: a present section that omits a key
 //! falls through to the user tier for that key rather than shadowing it with
@@ -224,7 +224,7 @@ fn resolve(spec: &KeySpec, section: Option<&toml::Value>) -> Option<Result<Optio
         ),
         _ => match spec.section {
             "pressure" => Some(Ok(pressure_key(section, spec.field))),
-            "models" | "plan" => Some(Ok(section_key(section, spec))),
+            "models" | "plan" | "docs" => Some(Ok(section_key(section, spec))),
             _ => None,
         },
     }
@@ -279,6 +279,9 @@ fn section_readable(section: &toml::Value, name: &str) -> bool {
     match name {
         "models" => section.clone().try_into::<ModelsConfig>().is_ok(),
         "plan" => section.clone().try_into::<PlanConfig>().is_ok(),
+        // `[docs]` has no runtime section type: `docs_root_preference` reads
+        // `root` alone, so any table is readable.
+        "docs" => section.is_table(),
         _ => false,
     }
 }

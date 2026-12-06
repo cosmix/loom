@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 
 use super::opening;
 use super::start::AuthoringStart;
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::checklist::ProjectState;
 use crate::planning::kinds::{plans_dir, product_dir, vision_path};
 use crate::planning::project::Project;
@@ -20,7 +21,10 @@ pub(super) fn common_brief(
     let feature = start.feature(feature)?;
     Ok(format!(
         "{}\n\n## Starting point\n\n{}\n{}",
-        include_str!("text/common_brief.md"),
+        fill_docs_root(
+            include_str!("text/common_brief.md"),
+            &project.tree.docs_root
+        ),
         starting_point(start, project, feature)?,
         session_state(project, feature),
     ))
@@ -30,14 +34,15 @@ fn session_state(project: &Project, feature: Option<&str>) -> String {
     let Some(name) = feature else {
         return "No feature selected; no feature checklist applies.\n".into();
     };
+    let root = &project.tree.docs_root;
     let mut text = format!(
         "Feature: {name}.\nVision: {}.\nSections: {}/section_NN.md.\n\
          Metaplan: {}/index.md.\nPlans: {}/PLAN-<slug>.md.\nBriefs: {}/briefs/<slug>/.\n",
-        vision_path(name).display(),
-        product_dir(name).display(),
-        plans_dir(Some(name)).display(),
-        plans_dir(Some(name)).display(),
-        plans_dir(Some(name)).display(),
+        vision_path(name, root).display(),
+        product_dir(name, root).display(),
+        plans_dir(Some(name), root).display(),
+        plans_dir(Some(name), root).display(),
+        plans_dir(Some(name), root).display(),
     );
     if let Some(feature) = project.feature(name) {
         text.push_str(&opening::feature_checklist(project, name));
@@ -49,9 +54,14 @@ fn session_state(project: &Project, feature: Option<&str>) -> String {
     text
 }
 
-/// The common instructions for summary-only sessions.
-pub(super) fn summary_brief() -> &'static str {
-    include_str!("text/summary_brief.md")
+/// The common instructions for summary-only sessions, naming `root`.
+pub(super) fn summary_brief(root: &DocsRoot) -> String {
+    fill_docs_root(include_str!("text/summary_brief.md"), root)
+}
+
+/// Replace the `{{DOCS}}` placeholder of a guidance text with the docs root's name.
+pub(crate) fn fill_docs_root(template: &str, root: &DocsRoot) -> String {
+    template.replace("{{DOCS}}", root.name())
 }
 
 fn starting_point(

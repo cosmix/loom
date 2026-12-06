@@ -1,5 +1,6 @@
 //! Tests for `planning::kinds`.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::Path;
 
 use crate::planning::checklist::Offer;
@@ -19,8 +20,11 @@ fn section_paths_pad_small_numbers_and_preserve_large_numbers() {
         (u32::MAX, "section_4294967295.md"),
     ] {
         let expected = Path::new("doc/product/demo").join(filename);
-        assert_eq!(section_path("demo", number), expected);
-        assert_eq!(classify(&expected), section(Some("demo"), number));
+        assert_eq!(section_path("demo", number, &DocsRoot::default()), expected);
+        assert_eq!(
+            classify(&expected, &DocsRoot::default()),
+            section(Some("demo"), number)
+        );
     }
 }
 
@@ -30,18 +34,26 @@ fn plan_paths_use_feature_or_standalone_homes() {
         (Some("demo"), "doc/plans/demo/PLAN-map-view.md"),
         (None, "doc/plans/PLAN-map-view.md"),
     ] {
-        let path = plan_path(feature, "map-view");
+        let path = plan_path(feature, "map-view", &DocsRoot::default());
         assert_eq!(path, Path::new(expected));
         assert_eq!(
-            classify(&path),
+            classify(&path, &DocsRoot::default()),
             plan("map-view", PlanState::Written, feature)
         );
     }
 }
 
 fn check(rel: &str, kind: DocKind, id: &str) {
-    assert_eq!(classify(Path::new(rel)), kind, "{rel}");
-    assert_eq!(doc_id(Path::new(rel), &kind).0, id, "{rel}");
+    assert_eq!(
+        classify(Path::new(rel), &DocsRoot::default()),
+        kind,
+        "{rel}"
+    );
+    assert_eq!(
+        doc_id(Path::new(rel), &kind, &DocsRoot::default()).0,
+        id,
+        "{rel}"
+    );
 }
 
 fn plan(slug: &str, state: PlanState, feature: Option<&str>) -> DocKind {

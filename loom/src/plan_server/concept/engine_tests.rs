@@ -1,6 +1,7 @@
 //! Tests for the engine driver: its run at install, its failure path, and the pages its delta
 //! names beyond the changed summaries.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::sync::Arc;
 
@@ -47,7 +48,12 @@ fn changed(ctx: &PlanContext, rel: &str) -> Batch {
 }
 
 fn summary_text(fixture: &Fixture, id: &str) -> Option<String> {
-    fs::read_to_string(fixture.root.join(store::summary_path(id))).ok()
+    fs::read_to_string(
+        fixture
+            .root
+            .join(store::summary_path(id, &DocsRoot::default())),
+    )
+    .ok()
 }
 
 #[test]

@@ -97,7 +97,10 @@ pub fn insert_change_request(
         "Document key does not match the review."
     );
     ensure!(
-        matches!(Target::of_doc(Path::new(doc_path)), Target::Feature(_)),
+        matches!(
+            Target::of_stored_doc(Path::new(doc_path)),
+            Target::Feature(_)
+        ),
         "Reviews require a feature."
     );
     let new = NewThread {
@@ -112,11 +115,13 @@ pub fn insert_change_request(
 }
 
 pub(super) fn check_document(feature: &str, path: &str) -> Result<()> {
+    let root =
+        crate::planning::kinds::root_of(Path::new(path)).context("expected a document path")?;
     let relative = path
-        .strip_prefix("doc/")
+        .strip_prefix(&root.prefix())
         .context("expected a document path")?;
-    let path = crate::planning::paths::check_relpath_syntax(relative)?;
-    let allowed = match Target::of_doc(&path) {
+    let path = crate::planning::paths::check_relpath_syntax(relative, &root)?;
+    let allowed = match Target::of_doc(&path, &root) {
         Target::Feature(owner) => owner == feature,
         Target::Standalone => feature.is_empty(),
         Target::ProjectWide => false,

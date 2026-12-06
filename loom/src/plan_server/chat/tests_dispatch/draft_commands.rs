@@ -1,5 +1,6 @@
 //! The draft commands: what each accepts and what each refuses.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 
 use serde_json::json;
@@ -289,7 +290,9 @@ fn continuing_a_draft_with_its_document_resumes_the_grant_and_keeps_the_target()
     let first = calls.calls.lock().unwrap()[0].1.clone().unwrap();
     let said = format!("The confirmed document `{PLAN}` exists and may be unfinished.");
     assert!(first.contains(&said), "{first}");
-    let SessionScope::Kickoff(kickoff) = scope::load(&f.launched(&id).dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) =
+        scope::load(&f.launched(&id).dir, &DocsRoot::default()).unwrap()
+    else {
         panic!("a kickoff scope");
     };
     let grant = KickoffGrant {
@@ -320,7 +323,9 @@ fn continuing_a_draft_whose_document_is_gone_holds_no_grant() {
     let id = wait_for("the continuation", || f.bridge.chat_session_id());
     let first = calls.calls.lock().unwrap()[0].1.clone().unwrap();
     assert!(!first.contains("The confirmed document"), "{first}");
-    let SessionScope::Kickoff(kickoff) = scope::load(&f.launched(&id).dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) =
+        scope::load(&f.launched(&id).dir, &DocsRoot::default()).unwrap()
+    else {
         panic!("a kickoff scope");
     };
     assert_eq!(kickoff.grant, None);
@@ -342,7 +347,9 @@ fn continuing_a_draft_with_only_its_bundle_resumes_the_grant_without_claiming_a_
     let id = wait_for("the continuation", || f.bridge.chat_session_id());
     let first = calls.calls.lock().unwrap()[0].1.clone().unwrap();
     assert!(!first.contains("The confirmed document"), "{first}");
-    let SessionScope::Kickoff(kickoff) = scope::load(&f.launched(&id).dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) =
+        scope::load(&f.launched(&id).dir, &DocsRoot::default()).unwrap()
+    else {
         panic!("a kickoff scope");
     };
     let grant = KickoffGrant {
@@ -375,7 +382,7 @@ fn a_second_kickoff_cannot_confirm_a_name_another_draft_holds() {
             "Another unfinished kickoff already holds doc/product/fresh/index.md. Continue or delete it from the draft shelf first."
         )
     );
-    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
         panic!("kickoff scope missing");
     };
     assert_eq!(kickoff.grant, None, "nothing was armed");

@@ -1,4 +1,5 @@
 use super::{p, put, tmp};
+use loom::fs::docs_root::DocsRoot;
 use loom::planning::discover::discover;
 use loom::planning::project::Project;
 use loom::planning::slug::{plan_feature, plan_home, plan_state, PlanState};
@@ -55,9 +56,17 @@ fn lifecycle_state_and_home_follow_location() {
             ("archive/RETIRED-PLAN-x.md", PlanState::Retired),
         ] {
             let path = p(&format!("{home}/{name}"));
-            assert_eq!(plan_state(&path), Some(state), "{}", path.display());
-            assert_eq!(plan_home(&path), Some(p(home)));
-            assert_eq!(plan_feature(&path).as_deref(), feature);
+            assert_eq!(
+                plan_state(&path, &DocsRoot::default()),
+                Some(state),
+                "{}",
+                path.display()
+            );
+            assert_eq!(plan_home(&path, &DocsRoot::default()), Some(p(home)));
+            assert_eq!(
+                plan_feature(&path, &DocsRoot::default()).as_deref(),
+                feature
+            );
         }
     }
     for rel in [
@@ -67,9 +76,21 @@ fn lifecycle_state_and_home_follow_location() {
         "doc/plans/demo/notes.md",
         "elsewhere/PLAN-x.md",
     ] {
-        assert_eq!(plan_state(Path::new(rel)), None, "{rel}");
-        assert_eq!(plan_home(Path::new(rel)), None, "{rel}");
-        assert_eq!(plan_feature(Path::new(rel)), None, "{rel}");
+        assert_eq!(
+            plan_state(Path::new(rel), &DocsRoot::default()),
+            None,
+            "{rel}"
+        );
+        assert_eq!(
+            plan_home(Path::new(rel), &DocsRoot::default()),
+            None,
+            "{rel}"
+        );
+        assert_eq!(
+            plan_feature(Path::new(rel), &DocsRoot::default()),
+            None,
+            "{rel}"
+        );
     }
 }
 

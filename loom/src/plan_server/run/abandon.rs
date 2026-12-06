@@ -17,6 +17,7 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 
+use crate::fs::docs_root::docs_root_for;
 use crate::fs::work_dir::WorkDir;
 use crate::git::branch::{unmerged_loom_branches, UnmergedBranches};
 use crate::plan_server::context::PlanContext;
@@ -72,7 +73,7 @@ pub fn finish_abandon(root: &Path, runtime: &RuntimePaths) -> anyhow::Result<Aba
 pub(crate) fn stranded_plan(root: &Path, runtime: &RuntimePaths) -> Option<String> {
     retire::stranded(root, runtime)
         .ok()
-        .map(|plan| plan.source_string())
+        .and_then(|plan| Some(plan.source_string(&docs_root_for(root).ok()?)))
 }
 
 /// What the abandon dialog shows, when the workspace's plan is `IN_PROGRESS-`. When the
@@ -80,7 +81,8 @@ pub(crate) fn stranded_plan(root: &Path, runtime: &RuntimePaths) -> Option<Strin
 /// with the reason (the view has no refusal field to carry it).
 pub(crate) fn view(ctx: &PlanContext) -> Option<AbandonView> {
     let root = ctx.root();
-    let plan = plan::running_plan(root)?;
+    let docs_root = ctx.docs_root().ok()?;
+    let plan = plan::running_plan(root, &docs_root)?;
     let (merged_stages, unmerged_stages) = stage_split(root);
     let UnmergedBranches {
         target_branch,
@@ -91,7 +93,7 @@ pub(crate) fn view(ctx: &PlanContext) -> Option<AbandonView> {
         tracing::warn!("abandon view: the loom/* branches cannot be listed: {error}");
     }
     Some(AbandonView {
-        plan: plan.source_string(),
+        plan: plan.source_string(&docs_root),
         merged_stages,
         unmerged_stages,
         unmerged_branches: wire_branches(branches),

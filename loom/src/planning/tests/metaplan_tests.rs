@@ -2,13 +2,14 @@
 
 use std::path::Path;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::metaplan::{entries, is_metaplan};
 use crate::planning::trace::tokens::SectionRef;
 
 #[test]
 fn recognizes_only_direct_index_paths() {
     for path in ["doc/plans/index.md", "doc/plans/a/index.md"] {
-        assert!(is_metaplan(Path::new(path)), "{path}");
+        assert!(is_metaplan(Path::new(path), &DocsRoot::default()), "{path}");
     }
     for path in [
         "doc/plans/optim-token-metaplan.md",
@@ -21,7 +22,10 @@ fn recognizes_only_direct_index_paths() {
         "doc/plans/a/briefs/example/metaplan.md",
         "doc/plans/Bad/index.md",
     ] {
-        assert!(!is_metaplan(Path::new(path)), "{path}");
+        assert!(
+            !is_metaplan(Path::new(path), &DocsRoot::default()),
+            "{path}"
+        );
     }
 }
 

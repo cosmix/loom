@@ -365,6 +365,9 @@ mod host_env;
 mod script_text;
 
 #[cfg(test)]
+mod docs_root_contract_tests;
+
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_exec_env;

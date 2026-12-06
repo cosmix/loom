@@ -57,9 +57,9 @@ impl Builder<'_> {
         if let Some(plan) = plan {
             return self.plan(&plan);
         }
-        let mut gap = entry(None, &row.heading, EntryKind::MetaplanEntry, false);
+        let mut gap = bare_entry(&row.heading, EntryKind::MetaplanEntry);
         gap.target = row.slug.as_ref().map(|slug| {
-            plan_path(Some(feature), slug)
+            plan_path(Some(feature), slug, &self.project.tree.docs_root)
                 .to_string_lossy()
                 .into_owned()
         });

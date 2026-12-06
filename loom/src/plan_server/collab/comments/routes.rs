@@ -145,11 +145,15 @@ fn id(value: &str) -> Answer<&str> {
 }
 
 fn feature_of_doc(ctx: &PlanContext, path: &str) -> Answer<String> {
-    let rel = check_relpath_syntax(path.strip_prefix("doc/").ok_or_else(missing)?)
-        .map_err(|_| missing())?;
+    let root = ctx.docs_root().map_err(|_| missing())?;
+    let rel = check_relpath_syntax(
+        path.strip_prefix(&root.prefix()).ok_or_else(missing)?,
+        &root,
+    )
+    .map_err(|_| missing())?;
     let project = ctx.project();
     let doc = project.tree.get(&rel).ok_or_else(missing)?;
-    match Target::of_doc(&doc.path) {
+    match Target::of_doc(&doc.path, &root) {
         Target::Feature(feature) => Ok(feature),
         Target::Standalone => Ok(String::new()),
         Target::ProjectWide => Err(denied_response(&AccessDenied::ReadOnlyDocument)),

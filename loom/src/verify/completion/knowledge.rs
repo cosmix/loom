@@ -9,22 +9,31 @@ use crate::git::changes::{changed_names, changes_since, merge_base, untracked_na
 use crate::verify::impact_tests::base::BaseCheckout;
 use crate::verify::review::fingerprint::checkout_git;
 
-const KNOWLEDGE: &str = "doc/loom/knowledge";
+/// The repo-relative knowledge directory of the checkout at `repo`, under its
+/// resolved docs root.
+fn knowledge_dir(repo: &Path) -> Result<String> {
+    let prefix = crate::fs::docs_root::docs_root_for(repo)?.knowledge_prefix();
+    Ok(prefix.trim_end_matches('/').to_owned())
+}
 
 pub(super) fn check(worktree: &Path, target: &str) -> Result<()> {
     let git = checkout_git(worktree)?;
     let base = merge_base(&git, "HEAD", target)
         .with_context(|| format!("finding merge base with {target}"))?;
     let paths = changes_since(&git, &base, None)?;
+    let knowledge = knowledge_dir(worktree)?;
     if !paths
         .iter()
-        .any(|p| p == KNOWLEDGE || p.starts_with(&format!("{KNOWLEDGE}/")))
+        .any(|p| *p == knowledge || p.starts_with(&format!("{knowledge}/")))
     {
         return Ok(());
     }
     let checkout = BaseCheckout::create(worktree, &base)
         .context("checking knowledge against the stage's merge base")?;
-    validate(&checkout.root().join(KNOWLEDGE), &worktree.join(KNOWLEDGE))
+    validate(
+        &checkout.root().join(&knowledge),
+        &worktree.join(&knowledge),
+    )
 }
 
 /// Verification compares the stage against its session's starting commit, so
@@ -43,6 +52,7 @@ pub(crate) fn check_session(repo: &Path, work_dir: &Path, session: &str) -> Resu
     let base = super::knowledge_baseline::read(work_dir, session)
         .context("knowledge session has no trusted starting commit")?;
     let git = checkout_git(repo)?;
+    let knowledge = knowledge_dir(repo)?;
     git.run_checked(&["merge-base", "--is-ancestor", &base, "HEAD"])
         .context("knowledge starting commit is no longer an ancestor of HEAD")?;
     let query = DiffNames {
@@ -50,9 +60,11 @@ pub(crate) fn check_session(repo: &Path, work_dir: &Path, session: &str) -> Resu
         to: None,
         filter: None,
         all_submodules: false,
-        pathspecs: &[KNOWLEDGE],
+        pathspecs: &[knowledge.as_str()],
     };
-    if changed_names(&git, &query)?.is_empty() && untracked_names(&git, &[KNOWLEDGE])?.is_empty() {
+    if changed_names(&git, &query)?.is_empty()
+        && untracked_names(&git, &[knowledge.as_str()])?.is_empty()
+    {
         return Ok(());
     }
     check_against(repo, &base)
@@ -60,7 +72,8 @@ pub(crate) fn check_session(repo: &Path, work_dir: &Path, session: &str) -> Resu
 
 pub(super) fn check_against(repo: &Path, base: &str) -> Result<()> {
     let checkout = BaseCheckout::create(repo, base)?;
-    validate(&checkout.root().join(KNOWLEDGE), &repo.join(KNOWLEDGE))
+    let knowledge = knowledge_dir(repo)?;
+    validate(&checkout.root().join(&knowledge), &repo.join(&knowledge))
 }
 
 fn validate(base: &Path, current: &Path) -> Result<()> {
@@ -115,6 +128,8 @@ mod tests {
     use crate::test_git::{git, TestRepo};
     use std::fs;
     use std::path::PathBuf;
+
+    const KNOWLEDGE: &str = "doc/loom/knowledge";
 
     fn seed(root: &Path, text: &str) {
         fs::create_dir_all(root).unwrap();

@@ -35,7 +35,7 @@
 //! graph_cache_budget_bytes = 2147483648
 //! reconcile_debounce_secs = 600
 //! reconcile_stale_lock_secs = 1800
-//! prose_roots = ["doc"]
+//! prose_roots = ["doc"] # default: the project's docs root
 //! ```
 //!
 //! **This is not `.loom/work/config.toml`.** That file is loom's plan and
@@ -147,7 +147,9 @@ pub struct RetrievalConfig {
     /// Age at which a reconcile lock may be taken over, in seconds.
     pub reconcile_stale_lock_secs: u64,
     /// Project-relative directories whose prose is indexed into the structural
-    /// catalog. An explicitly empty list means "index no prose".
+    /// catalog. An explicitly empty list means "index no prose". Unset, it is
+    /// the project's docs root under [`Self::load`] and `doc` under
+    /// [`Self::default`].
     pub prose_roots: Vec<String>,
 }
 
@@ -190,10 +192,12 @@ impl RetrievalConfig {
             // An absent file is the overwhelmingly common case and is not
             // worth a log line; anything else means the file exists and could
             // not be read, which the operator wants to know about.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Self::defaults_in(project_root)
+            }
             Err(error) => {
                 tracing::warn!(path = %path.display(), %error, "could not read the retrieval config; using defaults");
-                return Self::default();
+                return Self::defaults_in(project_root);
             }
         };
 
@@ -201,14 +205,26 @@ impl RetrievalConfig {
             Ok(document) => document,
             Err(error) => {
                 tracing::warn!(path = %path.display(), %error, "could not parse the retrieval config; using defaults");
-                return Self::default();
+                return Self::defaults_in(project_root);
             }
         };
 
         match document.get("retrieval").and_then(Value::as_table) {
-            Some(table) => Self::from_retrieval_table(table),
-            None => Self::default(),
+            Some(table) => Self::from_retrieval_table(table, project_root),
+            None => Self::defaults_in(project_root),
         }
+    }
+
+    /// [`Self::default`] with `prose_roots` set to the docs root of
+    /// `project_root`, so a file that leaves `prose_roots` unset indexes the
+    /// project's own prose tree. A root that cannot be resolved (conflicting
+    /// trees, a bad preference) keeps `doc`: retrieval is never an error.
+    fn defaults_in(project_root: &Path) -> Self {
+        let mut config = Self::default();
+        if let Ok(root) = crate::fs::docs_root::docs_root_for(project_root) {
+            config.prose_roots = vec![root.name().to_string()];
+        }
+        config
     }
 
     /// Merge a `[retrieval]` table over the defaults, key by key.
@@ -217,8 +233,8 @@ impl RetrievalConfig {
     /// an unrecognized key is caught by the same `match` that dispatches the
     /// recognized ones. A separate list of known keys would be a second copy
     /// of the arms below, free to drift the moment a tunable is added.
-    fn from_retrieval_table(table: &Table) -> Self {
-        let mut config = Self::default();
+    fn from_retrieval_table(table: &Table, project_root: &Path) -> Self {
+        let mut config = Self::defaults_in(project_root);
         for (key, value) in table {
             config.apply(key, value);
         }

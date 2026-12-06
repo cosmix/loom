@@ -80,7 +80,10 @@ fn a_populated_knowledge_tree_needs_no_bootstrap() {
 #[test]
 fn a_scaffold_only_tree_still_warns() {
     let temp = TempDir::new().unwrap();
-    KnowledgeDir::new(temp.path()).initialize().unwrap();
+    KnowledgeDir::new(temp.path())
+        .unwrap()
+        .initialize()
+        .unwrap();
     let stage = make_stage("feature", "Feature");
 
     let warnings = check_knowledge_recommendations(&[stage], Some(temp.path()));

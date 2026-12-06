@@ -21,7 +21,7 @@ fn seed_topic_file(knowledge: &KnowledgeDir, target: &KnowledgeTarget, content: 
 #[test]
 fn test_replace_section_targets_nested_h3_heading() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     std::fs::write(
@@ -53,7 +53,7 @@ fn test_replace_section_targets_nested_h3_heading() {
 #[test]
 fn test_replace_section_reports_appended_outcome_for_absent_heading() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     let outcome = knowledge
@@ -70,7 +70,7 @@ fn test_replace_section_reports_appended_outcome_for_absent_heading() {
 #[test]
 fn test_replace_section_reports_replaced_outcome_for_h2() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     knowledge
@@ -95,7 +95,7 @@ fn test_replace_section_reports_replaced_outcome_for_h2() {
 #[test]
 fn test_append_target_new_topic_with_own_title_skips_scaffold() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     let target = KnowledgeTarget::parse("architecture/admin1-overlay").unwrap();
@@ -129,7 +129,7 @@ fn test_append_target_new_topic_with_own_title_skips_scaffold() {
 #[test]
 fn test_append_target_self_heals_existing_generic_stub() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     let target = KnowledgeTarget::parse("mistakes/admin1-subsystem-traps").unwrap();
@@ -197,7 +197,7 @@ fn assert_healed_and_ordered(content: &str) {
 #[test]
 fn a_fresh_scaffold_reads_as_empty_and_a_section_reads_as_content() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
     assert!(!knowledge.has_content());
 

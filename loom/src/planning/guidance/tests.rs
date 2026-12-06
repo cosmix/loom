@@ -5,6 +5,7 @@ use tempfile::TempDir;
 
 use super::{brief, AuthoringStart, CLOSING_MESSAGE};
 use crate::assets::{Asset, CLAUDE_COMMANDS, PLAN_PLUGIN};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::project::Project;
 
 fn asset(assets: &[Asset], key: &str) -> &'static str {
@@ -281,7 +282,7 @@ fn product_level_skills_leave_technical_choices_to_planning() {
 
 #[test]
 fn summary_brief_rebuilds_only_summaries_without_questions() {
-    let text = brief::summary_brief();
+    let text = brief::summary_brief(&DocsRoot::default());
     for phrase in [
         "Rebuild summaries and nothing else.",
         "Never ask the user anything",
@@ -300,8 +301,9 @@ fn summary_brief_rebuilds_only_summaries_without_questions() {
 /// session or its document subagents read must keep commands to the allowed form.
 #[test]
 fn summary_instructions_keep_bash_to_the_allowed_command_form() {
+    let summary_brief = brief::summary_brief(&DocsRoot::default());
     let texts = [
-        ("summary brief", brief::summary_brief()),
+        ("summary brief", summary_brief.as_str()),
         (
             "summaries skill",
             asset(PLAN_PLUGIN, "skills/summaries/SKILL.md"),
@@ -321,6 +323,37 @@ fn summary_instructions_keep_bash_to_the_allowed_command_form() {
             assert!(prose.contains(phrase), "{name} is missing {phrase:?}");
         }
     }
+}
+
+#[test]
+fn no_rendered_text_keeps_a_docs_placeholder_and_each_names_the_root() {
+    let docs = DocsRoot::parse("docs").unwrap();
+    let (_temp, project) = fixture(&[]);
+    let authoring = AuthoringStart::Message { paths: Vec::new() };
+    let rendered = [
+        (
+            "common brief",
+            brief::common_brief(&authoring, &project, None).unwrap(),
+        ),
+        ("summary brief", brief::summary_brief(&docs)),
+        (
+            "codex prompt",
+            brief::fill_docs_root(include_str!("text/summary_codex.md"), &docs),
+        ),
+        (
+            "common brief template",
+            brief::fill_docs_root(include_str!("text/common_brief.md"), &docs),
+        ),
+    ];
+    for (name, text) in rendered {
+        assert!(!text.contains("{{DOCS}}"), "{name} keeps a placeholder");
+    }
+    let under_docs = brief::summary_brief(&docs);
+    assert!(under_docs.contains("`docs/loom/knowledge/`"));
+    assert!(!under_docs.contains("`doc/"));
+    let common = brief::fill_docs_root(include_str!("text/common_brief.md"), &docs);
+    assert!(common.contains("this project's docs root is `docs`"));
+    assert!(common.contains("Write only under `docs/`."));
 }
 
 #[test]

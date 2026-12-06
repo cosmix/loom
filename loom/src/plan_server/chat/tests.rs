@@ -1,5 +1,6 @@
 //! Chat wiring over a fake session host; `tests_dispatch` shares this harness.
 
+use crate::fs::docs_root::DocsRoot;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -675,7 +676,7 @@ fn test_confirm_rolls_back_after_bridge_send_fails() {
         "{result}"
     );
     assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
-    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) = scope::load(&s.dir, &DocsRoot::default()).unwrap() else {
         panic!("missing kickoff scope");
     };
     assert_eq!(kickoff.grant, None);
@@ -723,7 +724,8 @@ fn test_continue_reserves_again_after_set_aside() {
     let id = f.bridge.chat_session_id().unwrap();
     assert_ne!(id, s.id);
     let resumed = f.launched(&id);
-    let SessionScope::Kickoff(kickoff) = scope::load(&resumed.dir).unwrap() else {
+    let SessionScope::Kickoff(kickoff) = scope::load(&resumed.dir, &DocsRoot::default()).unwrap()
+    else {
         panic!("missing kickoff scope");
     };
     assert_eq!(kickoff.grant.unwrap().name, "fresh");

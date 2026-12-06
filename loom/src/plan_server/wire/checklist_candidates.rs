@@ -50,7 +50,9 @@ pub(super) fn ledger_candidates(project: &Project, feature: &str) -> Vec<Candida
     let Some(feature) = project.feature(feature) else {
         return Vec::new();
     };
-    let ledger = ledger_path(&feature.name).to_string_lossy().into_owned();
+    let ledger = ledger_path(&feature.name, &project.tree.docs_root)
+        .to_string_lossy()
+        .into_owned();
     let open = feature
         .trace
         .findings

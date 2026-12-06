@@ -57,7 +57,11 @@ pub fn status_route(req: &ApiRequest<'_>) -> ApiResponse {
 }
 
 fn write_status(req: &ApiRequest<'_>, body: &StatusRequest, status: &FindingStatus) -> ApiResponse {
-    let rel = ledger_path(&body.feature);
+    let docs_root = match req.ctx.docs_root_or_respond() {
+        Ok(docs_root) => docs_root,
+        Err(response) => return response,
+    };
+    let rel = ledger_path(&body.feature, &docs_root);
     let Ok(text) = read_doc(req.ctx.root(), &rel) else {
         return ApiResponse::error(404, "not_found", "the feature has no findings ledger");
     };
@@ -73,7 +77,7 @@ fn write_status(req: &ApiRequest<'_>, body: &StatusRequest, status: &FindingStat
     let Ok(new_text) = set_status(&text, &body.id, status) else {
         return ApiResponse::error(400, "bad_request", "the ledger has no such finding");
     };
-    let Some(path) = rel.to_str().and_then(to_doc_rel) else {
+    let Some(path) = rel.to_str().and_then(|rel| to_doc_rel(rel, &docs_root)) else {
         return ApiResponse::error(500, "internal", "the ledger path is invalid");
     };
     let save = SaveRequest {
@@ -107,6 +111,7 @@ pub(super) fn status_of(view: &FindingStatusView) -> Result<FindingStatus, &'sta
 #[cfg(test)]
 #[test]
 fn test_status_route_requires_triage_permission() {
+    use crate::fs::docs_root::DocsRoot;
     use crate::plan_server::hosted::access::FeatureRole;
     use crate::plan_server::tests::support::{json_body, post_as, serve_hosted_with, skip, status};
 
@@ -114,7 +119,10 @@ fn test_status_route_requires_triage_permission() {
         return;
     }
     let server = serve_hosted_with("ada", &[("bo", FeatureRole::Editor)]);
-    let ledger = server.ctx.root().join(ledger_path("alpha"));
+    let ledger = server
+        .ctx
+        .root()
+        .join(ledger_path("alpha", &DocsRoot::default()));
     std::fs::create_dir_all(ledger.parent().expect("ledger directory"))
         .expect("make ledger directory");
     let text =

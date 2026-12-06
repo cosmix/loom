@@ -1,5 +1,6 @@
 //! Engine batches: same-hash rename rewrites, orphan deletion and new invalidations.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::Path;
 
@@ -16,7 +17,8 @@ fn engine(fx: &Fixture, own: OwnWrites) -> SummaryEngine {
 }
 
 fn summary_text(root: &Path, id: &str) -> String {
-    fs::read_to_string(root.join(store::summary_path(id))).expect("summary file")
+    fs::read_to_string(root.join(store::summary_path(id, &DocsRoot::default())))
+        .expect("summary file")
 }
 
 fn poll_batch(watcher: &mut Watcher) -> Batch {
@@ -61,7 +63,8 @@ fn rewrites_plan_renamed_into_archive() {
         "a rename re-queued plans/x"
     );
     let text = summary_text(&fx.root, "plans/x");
-    let file = format::parse(&store::summary_path("plans/x"), &text).expect("parse");
+    let file =
+        format::parse(&store::summary_path("plans/x", &DocsRoot::default()), &text).expect("parse");
     assert_eq!(file.front.of, ARCHIVED_X);
     let keys: Vec<&str> = file.front.cites.keys().map(String::as_str).collect();
     let title_key = format!("{ARCHIVED_X}#plan-x");
@@ -75,7 +78,7 @@ fn rewrites_plan_renamed_into_archive() {
         "{text}"
     );
     let delivered = poll_batch(&mut watcher);
-    let summary = store::summary_path("plans/x");
+    let summary = store::summary_path("plans/x", &DocsRoot::default());
     assert!(
         !delivered.changed.contains(&summary),
         "own write reported: {delivered:?}"
@@ -160,7 +163,10 @@ fn deletes_archived_plan_no_metaplan_names() {
         .on_batch(&load(&fx.root), &Batch::default())
         .expect("on_batch");
     assert_eq!(update.deleted, vec!["plans/d".to_string()]);
-    assert!(!fx.root.join(store::summary_path("plans/d")).exists());
+    assert!(!fx
+        .root
+        .join(store::summary_path("plans/d", &DocsRoot::default()))
+        .exists());
     assert!(!update.evaluation.summaries.contains_key("plans/d"));
     assert!(update.evaluation.orphans.is_empty());
 }
@@ -259,7 +265,16 @@ fn removing_a_feature_deletes_its_nested_summaries_only() {
         .expect("batch");
 
     assert_eq!(update.deleted, [other, overview]);
-    assert!(fx.root.join(store::summary_path(ID1)).is_file());
-    assert!(!fx.root.join(store::summary_path(other)).exists());
-    assert!(!fx.root.join(store::summary_path(overview)).exists());
+    assert!(fx
+        .root
+        .join(store::summary_path(ID1, &DocsRoot::default()))
+        .is_file());
+    assert!(!fx
+        .root
+        .join(store::summary_path(other, &DocsRoot::default()))
+        .exists());
+    assert!(!fx
+        .root
+        .join(store::summary_path(overview, &DocsRoot::default()))
+        .exists());
 }

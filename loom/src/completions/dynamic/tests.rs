@@ -123,6 +123,20 @@ fn test_complete_plan_files_with_partial_path_prefix() {
 }
 
 #[test]
+fn test_complete_plan_files_under_a_docs_root() {
+    let temp_dir = TempDir::new().unwrap();
+    let root = temp_dir.path();
+    fs::create_dir_all(root.join("docs/plans")).unwrap();
+    fs::write(root.join("docs/plans/PLAN-0001-feature-a.md"), "").unwrap();
+
+    let results = complete_plan_files(root, "docs/plans/PLAN-000").unwrap();
+    assert_eq!(
+        results,
+        vec!["docs/plans/PLAN-0001-feature-a.md".to_string()]
+    );
+}
+
+#[test]
 fn test_complete_plan_files_missing_dir() {
     let temp_dir = TempDir::new().unwrap();
     let root = temp_dir.path();

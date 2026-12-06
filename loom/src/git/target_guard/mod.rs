@@ -22,7 +22,6 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use attestation::{append_attestation, attestation_mode, AttestationMode};
-pub(crate) use record::knowledge_prefix;
 pub use record::{
     accepted_tip, attestation_latched, guarded_refs, record_advance, recorded_hold, recorded_holds,
     recorded_targets,

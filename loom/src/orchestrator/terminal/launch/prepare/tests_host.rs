@@ -76,7 +76,13 @@ fn every_stages_cache_root_is_a_writable_root() {
     let stage = crate::models::stage::Stage::new("cache-stage".to_string(), None);
     crate::fs::stage_store::save_stage(&stage, &work_dir).unwrap();
 
-    let roots = writable_roots(&work_dir, &repo, &temp.path().join("scratch"), None);
+    let roots = writable_roots(
+        &work_dir,
+        &repo,
+        &temp.path().join("scratch"),
+        None,
+        &crate::fs::docs_root::DocsRoot::default(),
+    );
 
     let cache = resolve_stage_cache(&work_dir, &repo, &stage.id).unwrap();
     assert!(

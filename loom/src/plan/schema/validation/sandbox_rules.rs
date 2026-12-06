@@ -1,9 +1,12 @@
 //! Sandbox configuration validation and recommendations.
 
+use std::path::Path;
+
 use super::super::types::{
     FilesystemConfig, LoomMetadata, NetworkConfig, SandboxConfig, StageSandboxConfig,
     ValidationError,
 };
+use crate::fs::docs_root::DocsRoot;
 
 /// Reject commands listed in `excluded_commands`: command-prefix exclusions run
 /// outside the host sandbox and cannot safely authorize extensible executors,
@@ -142,8 +145,12 @@ pub(super) fn validate_stage_sandbox_config(
 ///
 /// Returns a list of warning messages when:
 /// - Plan-level sandbox configuration has potential security or usability concerns
-pub fn check_sandbox_recommendations(metadata: &LoomMetadata) -> Vec<String> {
+pub fn check_sandbox_recommendations(
+    metadata: &LoomMetadata,
+    repo_root: Option<&Path>,
+) -> Vec<String> {
     let mut warnings = Vec::new();
+    let docs = super::lint_docs_root(repo_root, &mut warnings);
 
     if !metadata.loom.sandbox.enabled {
         warnings.push(
@@ -172,12 +179,12 @@ pub fn check_sandbox_recommendations(metadata: &LoomMetadata) -> Vec<String> {
         );
     }
 
-    warn_ignored_knowledge_denies(metadata, &mut warnings);
+    warn_ignored_knowledge_denies(metadata, &docs, &mut warnings);
 
     warnings
 }
 
-/// Warn about every `doc/loom/knowledge` `deny_write` entry in the plan, at
+/// Warn about every `<docs root>/loom/knowledge` `deny_write` entry in the plan, at
 /// plan level and in each stage's own override.
 ///
 /// Such an entry is always ignored: loom grants write access to that
@@ -187,17 +194,27 @@ pub fn check_sandbox_recommendations(metadata: &LoomMetadata) -> Vec<String> {
 /// sandbox. The entry can never take effect, so this is a warning rather
 /// than a hard error — plans written before that default changed still carry
 /// it, and they must keep verifying.
-fn warn_ignored_knowledge_denies(metadata: &LoomMetadata, warnings: &mut Vec<String>) {
-    warn_knowledge_deny_write(&metadata.loom.sandbox.filesystem.deny_write, None, warnings);
+fn warn_ignored_knowledge_denies(
+    metadata: &LoomMetadata,
+    docs: &DocsRoot,
+    warnings: &mut Vec<String>,
+) {
+    let denies = &metadata.loom.sandbox.filesystem.deny_write;
+    warn_knowledge_deny_write(denies, None, docs, warnings);
     for stage in &metadata.loom.stages {
         let Some(filesystem) = stage.sandbox.filesystem.as_ref() else {
             continue;
         };
-        warn_knowledge_deny_write(&filesystem.deny_write, Some(stage.id.as_str()), warnings);
+        warn_knowledge_deny_write(
+            &filesystem.deny_write,
+            Some(stage.id.as_str()),
+            docs,
+            warnings,
+        );
     }
 }
 
-/// Push one warning per `doc/loom/knowledge`-prefixed entry in `deny_write`.
+/// Push one warning per `<docs root>/loom/knowledge`-prefixed entry in `deny_write`.
 ///
 /// `stage_id` names the owning stage for a stage-level `deny_write` list, or
 /// `None` for the plan-level one — see the call sites in
@@ -205,10 +222,12 @@ fn warn_ignored_knowledge_denies(metadata: &LoomMetadata, warnings: &mut Vec<Str
 fn warn_knowledge_deny_write(
     deny_write: &[String],
     stage_id: Option<&str>,
+    docs: &DocsRoot,
     warnings: &mut Vec<String>,
 ) {
+    let knowledge = docs.knowledge().display().to_string();
     for entry in deny_write {
-        if !entry.trim().starts_with("doc/loom/knowledge") {
+        if !entry.trim().starts_with(&knowledge) {
             continue;
         }
         let scope = match stage_id {
@@ -217,7 +236,7 @@ fn warn_knowledge_deny_write(
         };
         warnings.push(format!(
             "Warning: {scope} deny_write entry '{entry}' is ignored: loom always grants write \
-             access to doc/loom/knowledge/** because stages record knowledge through `loom \
+             access to {knowledge}/** because stages record knowledge through `loom \
              knowledge update`, which runs inside the sandbox. Remove the entry."
         ));
     }

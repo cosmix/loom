@@ -1,5 +1,5 @@
 use super::push_missing;
-use crate::fs::permissions::write_rules::migrate_inert_write_denies;
+use crate::fs::permissions::write_rules::{mentions_knowledge_dir, migrate_inert_write_denies};
 use serde_json::{json, Value};
 
 /// The deny entries from an existing settings file that may be carried into the
@@ -37,7 +37,7 @@ fn carry_forward_denies(existing_deny: Vec<String>, is_worktree: bool) -> Vec<St
         .filter(|perm| is_worktree || !(perm.contains("../") || perm.contains(".worktrees")))
         .filter(|perm| {
             !((perm.starts_with("Edit(") || perm.starts_with("Write("))
-                && perm.contains("doc/loom/knowledge"))
+                && mentions_knowledge_dir(perm))
         })
         .collect();
     migrate_inert_write_denies(&kept)

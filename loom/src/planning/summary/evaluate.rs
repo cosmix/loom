@@ -29,6 +29,7 @@ use super::format::{self, Block, FormatError, LinkTarget, Sentence, SummaryFile,
 use super::hashes::SourceHashes;
 use super::store::{self, Scope};
 use super::write::{read_summary, stored_ids};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::kinds::{classify, DocKind};
 use crate::planning::project::Project;
 use crate::planning::sections::normalized_hash;
@@ -297,11 +298,14 @@ fn load_summary(project: &Project, id: &str, source: Option<&Path>) -> Result<Su
         Ok(None) => return Err("no summary file".to_string()),
         Err(error) => return Err(format!("{error:#}")),
     };
-    let file = format::parse(&store::summary_path(id), &text).map_err(|e| describe(&e))?;
+    let file = format::parse(&store::summary_path(id, &project.tree.docs_root), &text)
+        .map_err(|e| describe(&e))?;
     let front = &file.front;
     let fits = match (front.kind == SummaryKind::Overview, source) {
         (true, _) => store::is_overview(id) && front.of == id,
-        (false, Some(source)) => !store::is_overview(id) && same_source(id, &front.of, source),
+        (false, Some(source)) => {
+            !store::is_overview(id) && same_source(id, &front.of, source, &project.tree.docs_root)
+        }
         (false, None) => false,
     };
     if !fits {
@@ -323,13 +327,13 @@ fn describe(errors: &[FormatError]) -> String {
 
 /// Whether `of` names summary `id`'s current `source`, or an earlier path of the same plan
 /// (a rename the engine has not rewritten yet).
-pub(crate) fn same_source(id: &str, of: &str, source: &Path) -> bool {
+pub(crate) fn same_source(id: &str, of: &str, source: &Path, root: &DocsRoot) -> bool {
     if Path::new(of) == source {
         return true;
     }
     let Some(slug) = id.strip_prefix("plans/") else {
         return false;
     };
-    of.starts_with("doc/")
-        && matches!(classify(Path::new(of)), DocKind::Plan { slug: named, .. } if named == slug)
+    of.starts_with(&root.prefix())
+        && matches!(classify(Path::new(of), root), DocKind::Plan { slug: named, .. } if named == slug)
 }

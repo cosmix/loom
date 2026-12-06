@@ -1,4 +1,5 @@
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::collab::doc_key::live_path;
 use crate::plan_server::collab::reviews::answers::{answer, AnswerInput};
 use crate::plan_server::collab::reviews::state::ReviewState;
@@ -56,7 +57,7 @@ fn hosted_context() -> Arc<PlanContext> {
 
 fn approve_document(ctx: &PlanContext, doc: &str) -> VersionId {
     let person = nickname_person(&PersonId(OWNER.into()), "Owner").unwrap();
-    let path = live_path(Path::new(doc)).unwrap();
+    let path = live_path(Path::new(doc), &DocsRoot::default()).unwrap();
     let version = panel::versions(ctx)
         .unwrap()
         .pin_current(path, Author::Person(person.id.clone()))
@@ -153,7 +154,7 @@ fn test_review_panel_pushes_stale_plan_approval_after_closed_brief_changes_on_di
     let live = ctx.services().live().unwrap();
     assert!(live
         .docs
-        .text(live_path(Path::new(BRIEF)).unwrap())
+        .text(live_path(Path::new(BRIEF), &DocsRoot::default()).unwrap())
         .is_none());
     fs::write(root.join(BRIEF), "# Edited plan brief\n").unwrap();
     assert!(watcher.poll().unwrap().is_none());

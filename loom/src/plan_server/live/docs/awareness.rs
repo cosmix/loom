@@ -24,7 +24,7 @@ impl LiveDocs {
     }
 
     pub(super) fn colour(&self, path: &Path, peer: &Peer) -> u8 {
-        let target = Target::of_doc(&Path::new("doc").join(path));
+        let target = self.target_of(path);
         let feature = match &target {
             Target::Feature(name) => name.as_str(),
             _ => "",

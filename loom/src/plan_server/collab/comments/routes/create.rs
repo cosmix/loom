@@ -86,7 +86,8 @@ fn read_passages(
 
 // Version operations take the records lock. Pin before entering the thread transaction.
 fn pin(s: &Session<'_>, doc: &str, text: &str) -> Result<Option<String>> {
-    let path = live_path(Path::new(doc)).context("Invalid document path.")?;
+    let docs_root = s.ctx.docs_root()?;
+    let path = live_path(Path::new(doc), &docs_root).context("Invalid document path.")?;
     if scope_of(&s.ctx.project(), path).is_none() {
         return Ok(None);
     }

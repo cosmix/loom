@@ -1,6 +1,7 @@
 //! Scope setup runs after guidance, keeps a team scope the guidance wrote, and a failed write
 //! refuses the whole start.
 
+use crate::fs::docs_root::DocsRoot;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -92,7 +93,7 @@ fn the_team_scope_the_guidance_wrote_is_kept() {
     let tab = f.connect(&browser());
     let ledger = std::path::PathBuf::from("doc/plans/demo/findings.md");
     let documents = vec!["doc/product/demo/section_01.md".into(), ledger.clone()];
-    let written = SessionScope::address(documents, ledger).unwrap();
+    let written = SessionScope::address(documents, ledger, &DocsRoot::default()).unwrap();
     f.ctx
         .services()
         .chat_state()
@@ -107,7 +108,10 @@ fn the_team_scope_the_guidance_wrote_is_kept() {
         ok_result()
     );
     let id = wait_for("the chat", || f.bridge.chat_session_id());
-    assert_eq!(scope::load(&f.launched(&id).dir).unwrap(), written);
+    assert_eq!(
+        scope::load(&f.launched(&id).dir, &DocsRoot::default()).unwrap(),
+        written
+    );
 }
 
 struct GatedGuidance {
@@ -170,7 +174,7 @@ fn scope_creation_waits_for_the_provider_and_precedes_launch() {
     let id = wait_for("the chat", || f.bridge.chat_session_id());
     let s = f.launched(&id);
     assert!(matches!(
-        scope::load(&s.dir).unwrap(),
+        scope::load(&s.dir, &DocsRoot::default()).unwrap(),
         SessionScope::Kickoff(_)
     ));
     assert_eq!(

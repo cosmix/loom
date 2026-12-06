@@ -16,6 +16,7 @@ use nix::fcntl::AtFlags;
 use nix::sys::stat::fstatat;
 
 use super::store::locked_spellings;
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_fs::{
     open_safely, safe_open_dirfd, safe_remove_empty_dir_in_workdir, safe_remove_in_workdir,
     safe_remove_tree_in_workdir,
@@ -25,9 +26,7 @@ use crate::git::runner::run_git;
 use crate::plan_session::scope::{kickoff_target, KickoffGrant, KickoffSize};
 use crate::planning::kinds::is_feature_name;
 
-const PLAN_PREFIX: &str = "doc/plans/PLAN-";
 const PLAN_SUFFIX: &str = ".md";
-const FEATURE_PREFIX: &str = "doc/product/";
 const FEATURE_SUFFIX: &str = "/index.md";
 
 /// The files a confirmed kickoff's grant created that exist now, document first, and whether
@@ -45,12 +44,14 @@ struct Grant {
     name: String,
     document: PathBuf,
     bundle: Option<PathBuf>,
+    /// `<root>/product/<name>`, the directory a feature grant creates.
+    feature_dir: PathBuf,
 }
 
 /// Derive the grant's files from `target` (the draft's stored confirmed document) and report
 /// those that exist. Err when `target` is not exactly a kickoff target.
 pub(in crate::plan_server::chat) fn written(root: &Path, target: &str) -> Result<Written, String> {
-    let grant = grant_of(target)?;
+    let grant = grant_of(target, &docs_root_of(root)?)?;
     let dirfd = open_root(root)?;
     let paths = existing(&dirfd, &grant)?;
     let committed = paths.iter().any(|path| held_by_head(root, path));
@@ -70,14 +71,14 @@ pub(in crate::plan_server::chat) fn remove_written(
     root: &Path,
     target: &str,
 ) -> Result<Vec<String>, String> {
-    let grant = grant_of(target)?;
+    let grant = grant_of(target, &docs_root_of(root)?)?;
     let dirfd = open_root(root)?;
     refuse_locked(&dirfd, &grant)?;
     // Every path is looked up before anything goes, so a symlinked directory refuses the whole
     // delete instead of stopping it halfway.
     let found = existing(&dirfd, &grant)?;
     let feature_dir_present =
-        grant.size == KickoffSize::Feature && present(&dirfd, &feature_dir(&grant))?;
+        grant.size == KickoffSize::Feature && present(&dirfd, &grant.feature_dir)?;
     let fd = dirfd.as_raw_fd();
     let mut removed = Vec::new();
     if found.contains(&display(&grant.document)) {
@@ -93,7 +94,7 @@ pub(in crate::plan_server::chat) fn remove_written(
         removed.push(display(bundle));
     }
     if feature_dir_present {
-        let dir = feature_dir(&grant);
+        let dir = grant.feature_dir.clone();
         let gone = safe_remove_empty_dir_in_workdir(fd, &dir).map_err(|e| refusal(&dir, e))?;
         if gone {
             removed.push(display(&dir));
@@ -138,17 +139,26 @@ fn refuse_locked(dirfd: &OwnedFd, grant: &Grant) -> Result<(), String> {
 
 /// The size `target` names, once it passed the same check as [`written`]. Err when `target` is
 /// not exactly a kickoff target.
-pub(in crate::plan_server::chat) fn target_size(target: &str) -> Result<KickoffSize, String> {
-    grant_of(target).map(|grant| grant.size)
+pub(in crate::plan_server::chat) fn target_size(
+    target: &str,
+    root: &DocsRoot,
+) -> Result<KickoffSize, String> {
+    grant_of(target, root).map(|grant| grant.size)
+}
+
+fn docs_root_of(root: &Path) -> Result<DocsRoot, String> {
+    docs_root_for(root).map_err(|error| format!("{error:#}"))
 }
 
 /// The grant `target` names, when `target` is byte for byte `kickoff_target(size, name)`'s
 /// document for a size and a name `is_feature_name` accepts.
-fn grant_of(target: &str) -> Result<Grant, String> {
-    let parsed = if let Some(rest) = target.strip_prefix(PLAN_PREFIX) {
+fn grant_of(target: &str, root: &DocsRoot) -> Result<Grant, String> {
+    let plan_prefix = format!("{}/PLAN-", root.plans().display());
+    let feature_prefix = root.product().display().to_string() + "/";
+    let parsed = if let Some(rest) = target.strip_prefix(&plan_prefix) {
         rest.strip_suffix(PLAN_SUFFIX)
             .map(|name| (KickoffSize::Plan, name))
-    } else if let Some(rest) = target.strip_prefix(FEATURE_PREFIX) {
+    } else if let Some(rest) = target.strip_prefix(&feature_prefix) {
         rest.strip_suffix(FEATURE_SUFFIX)
             .map(|name| (KickoffSize::Feature, name))
     } else {
@@ -158,7 +168,7 @@ fn grant_of(target: &str) -> Result<Grant, String> {
     let (size, name) = parsed
         .filter(|(_, name)| is_feature_name(name))
         .ok_or_else(refused)?;
-    let armed = kickoff_target(size, name);
+    let armed = kickoff_target(size, name, root);
     if armed.document.as_os_str().as_bytes() != target.as_bytes() {
         return Err(refused());
     }
@@ -167,15 +177,12 @@ fn grant_of(target: &str) -> Result<Grant, String> {
         name: name.to_owned(),
         document: armed.document,
         bundle: armed.bundle,
+        feature_dir: root.product().join(name),
     })
 }
 
 fn open_root(root: &Path) -> Result<OwnedFd, String> {
     safe_open_dirfd(root).map_err(|error| format!("Cannot open the project: {error:#}"))
-}
-
-fn feature_dir(grant: &Grant) -> PathBuf {
-    Path::new(FEATURE_PREFIX).join(&grant.name)
 }
 
 /// The grant's paths that exist, document first, then the bundle directory.

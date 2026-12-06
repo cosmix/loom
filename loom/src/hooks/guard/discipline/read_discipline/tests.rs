@@ -287,6 +287,42 @@ fn control_paths_are_exempt_by_raw_or_resolved_directory() {
 }
 
 #[test]
+fn knowledge_paths_match_under_any_docs_root() {
+    for path in [
+        "doc/loom/knowledge/INDEX.md",
+        "docs/loom/knowledge/INDEX.md",
+        "/repo/docs/loom/knowledge/INDEX.md",
+    ] {
+        assert!(paths::is_index(path), "{path}");
+        assert!(
+            !paths::is_tier1(path) || path.ends_with("INDEX.md"),
+            "{path}"
+        );
+    }
+    assert!(paths::is_tier1("docs/loom/knowledge/overview.md"));
+    assert!(!paths::is_tier1("docs/loom/knowledge/topic/detail.md"));
+    assert!(!paths::is_index("docs/loom/knowledge/other/INDEX.md"));
+}
+
+#[test]
+fn plans_exemption_follows_the_exported_docs_root() {
+    let exempt = |root: Option<&str>, path: &str| {
+        let env: Vec<(&str, &str)> = root
+            .map(|root| ("LOOM_DOCS_ROOT", root))
+            .into_iter()
+            .collect();
+        let ctx = Context::for_test(&env, json!({}));
+        paths::gate_exempt(&ctx, path, Path::new("/no/such/file"))
+    };
+    assert!(exempt(Some("docs"), "docs/plans/x.md"));
+    assert!(exempt(Some("docs"), "/repo/docs/plans/x.md"));
+    assert!(!exempt(Some("docs"), "doc/plans/x.md"));
+    assert!(exempt(None, "doc/plans/x.md"));
+    assert!(!exempt(None, "docs/plans/x.md"));
+    assert!(exempt(Some("../x"), "doc/plans/x.md"));
+}
+
+#[test]
 fn output_captures_spend_no_denials() {
     let fixture = Fixture::new();
     fixture.file("big.txt", 500);

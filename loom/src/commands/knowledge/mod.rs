@@ -48,7 +48,7 @@ fn open_knowledge_dir() -> Result<KnowledgeDir> {
     let project_root = work_dir
         .project_root()
         .context("Could not determine project root")?;
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root)?;
 
     if !knowledge.exists() {
         knowledge

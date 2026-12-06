@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use super::{file_name, Feature, ProjectDoc, Sources};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::checklist::{build_checklist, ParsedDocs};
 use crate::planning::discover::{DocTree, Document};
 use crate::planning::implements::{self, Implements, ImplementsLine};
@@ -51,7 +52,7 @@ fn parse_docs(
     feature: &str,
 ) -> ParsedDocs {
     let text = |rel: &Path| sources.get(rel).and_then(|source| source.as_deref().ok());
-    let vision = text(&vision_path(feature));
+    let vision = text(&vision_path(feature, &tree.docs_root));
     let vision_rows = vision.map_or(Err(VisionProblem::NoHeading), parse_sections_table);
     let metaplan_docs = tree
         .feature_docs(feature)
@@ -66,14 +67,14 @@ fn parse_docs(
         vision_rows,
         metaplans,
         pressure: pressure.clone(),
-        locked_files: feature_locked_files(locked, feature),
+        locked_files: feature_locked_files(locked, feature, &tree.docs_root),
         sections_written: sections_written(tree, sources, feature),
     }
 }
 
 /// The existing locked files under the feature's product and plans directories.
-fn feature_locked_files(locked: &LockedSet, feature: &str) -> Vec<PathBuf> {
-    let (product, plans) = (product_dir(feature), plans_dir(Some(feature)));
+fn feature_locked_files(locked: &LockedSet, feature: &str, root: &DocsRoot) -> Vec<PathBuf> {
+    let (product, plans) = (product_dir(feature, root), plans_dir(Some(feature), root));
     let mut files = locked.locked_paths();
     files.retain(|path| path.starts_with(&product) || path.starts_with(&plans));
     files

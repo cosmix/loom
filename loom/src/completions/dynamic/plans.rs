@@ -1,10 +1,12 @@
 //! Plan file completions for shell tab-completion.
 
 use anyhow::Result;
+
+use crate::fs::docs_root::docs_root_for;
 use std::fs;
 use std::path::Path;
 
-/// Complete plan file paths from doc/plans/*.md
+/// Complete plan file paths from `<docs root>/plans/*.md`
 ///
 /// # Arguments
 ///
@@ -15,7 +17,11 @@ use std::path::Path;
 ///
 /// List of matching plan file paths
 pub fn complete_plan_files(cwd: &Path, prefix: &str) -> Result<Vec<String>> {
-    let plans_dir = cwd.join("doc/plans");
+    // A completion never fails the shell: an unresolvable docs root offers nothing.
+    let Ok(docs) = docs_root_for(cwd) else {
+        return Ok(Vec::new());
+    };
+    let plans_dir = cwd.join(docs.plans());
 
     if !plans_dir.exists() {
         return Ok(Vec::new());

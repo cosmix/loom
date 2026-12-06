@@ -30,7 +30,9 @@ pub(super) fn read_snapshot(req: &ApiRequest<'_>) -> ApiResponse {
             .access()
             .require_for_id(person, Some(&row.feature), Action::ReadComments, false)
             .map_err(|why| denied_response(&why))?;
-        if Target::of_doc(Path::new(&row.doc_path)) != Target::Feature(row.feature.clone())
+        let docs_root = req.ctx.docs_root_or_respond()?;
+        if Target::of_doc(Path::new(&row.doc_path), &docs_root)
+            != Target::Feature(row.feature.clone())
             || !can_read(req, person, &row.feature, &row.doc_path)
         {
             return Err(not_found());

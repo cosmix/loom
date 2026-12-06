@@ -13,11 +13,16 @@ use std::collections::BTreeSet;
 
 use super::super::types::{StageDefinition, ValidationError};
 use super::search_args::SearchArgs;
+use crate::fs::docs_root::DocsRoot;
 use crate::parser::shell_lex::{lex, simple_commands, SimpleCommand, Word};
 
+#[cfg(test)]
+mod docs_root_tests;
+mod hazard;
 mod masked_exit;
 mod negated_search;
 mod ungrantable;
+pub(crate) use hazard::Hazard;
 use masked_exit::masks_exit_status;
 use negated_search::negates_search;
 pub(super) use ungrantable::criterion_needs_ungrantable_resource;
@@ -44,81 +49,6 @@ const LAUNCHERS: [&str; 15] = [
     "exec", "x", "-m",
 ];
 
-/// A hazard found in a stage command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Hazard {
-    MaskedExit,
-    NegatedSearch,
-    HomeFromExpansion,
-    BareMktempDir,
-    Network(&'static str),
-    PlanPath,
-    VitestNameFilter,
-    PipeStatus,
-    RgReplace,
-    TestRunnerInWiring,
-    HardcodedTmp,
-}
-
-impl Hazard {
-    /// Errors make the command's result meaningless; the rest are warnings.
-    pub(crate) fn is_error(self) -> bool {
-        matches!(
-            self,
-            Self::MaskedExit | Self::HomeFromExpansion | Self::BareMktempDir
-        )
-    }
-
-    pub(crate) fn message(self) -> String {
-        let text = match self {
-            Self::MaskedExit => {
-                "masks its exit status (a final `|| true`, `|| :`, `|| exit 0`, `; true` or \
-                 `; :`), so it passes whatever happens"
-            }
-            Self::NegatedSearch => {
-                "negates a search over a command's output (`! <command> | rg ...`), \
-                so it passes whenever that command dies without printing a matching line; run the \
-                command for its own exit status, and when only some failures count, have the tool \
-                expose a mode for that and test the mode's exit status"
-            }
-            Self::HomeFromExpansion => {
-                "assigns HOME from a variable or command substitution, so tools that keep \
-                 toolchains, caches or config under HOME start empty"
-            }
-            Self::BareMktempDir => {
-                "runs a bare `mktemp -d`; write `mktemp -d \"${TMPDIR:-/tmp}/<name>.XXXXXX\"` \
-                 so the directory lands in the sandbox's writable TMPDIR"
-            }
-            Self::Network(tool) => {
-                return format!(
-                    "runs `{tool}`, which needs network access the stage sandbox does not grant"
-                );
-            }
-            Self::PlanPath => {
-                "reads a path under doc/plans/, which the plan lifecycle renames; check the \
-                 code the stage changes instead"
-            }
-            Self::VitestNameFilter => {
-                "filters vitest with -t; a name filter that matches no test still exits 0"
-            }
-            Self::PipeStatus => "reads PIPESTATUS, which only bash sets; criteria run under sh -c",
-            Self::RgReplace => {
-                "passes -r to rg, where it means --replace rather than recursive; rg already \
-                 recurses"
-            }
-            Self::TestRunnerInWiring => {
-                "runs a test runner inside wiring_tests; wiring tests exercise the built entry \
-                 point, and test runs belong in acceptance"
-            }
-            Self::HardcodedTmp => {
-                "hardcodes /tmp/; use \"${TMPDIR:-/tmp}/...\" or a TMPDIR= prefix assignment so \
-                 it stays in the sandbox's writable directory"
-            }
-        };
-        text.to_string()
-    }
-}
-
 /// Push a `ValidationError` for every error-level hazard in the stage's commands.
 pub(crate) fn push_hazard_errors(stage: &StageDefinition, errors: &mut Vec<ValidationError>) {
     for (label, command, in_wiring_test) in stage_commands(stage) {
@@ -134,11 +64,15 @@ pub(crate) fn push_hazard_errors(stage: &StageDefinition, errors: &mut Vec<Valid
 }
 
 /// Push a structural warning for every warning-level hazard in the stage's commands.
-pub(crate) fn push_hazard_warnings(stage: &StageDefinition, warnings: &mut Vec<String>) {
+pub(crate) fn push_hazard_warnings(
+    stage: &StageDefinition,
+    root: &DocsRoot,
+    warnings: &mut Vec<String>,
+) {
     for (label, command, in_wiring_test) in stage_commands(stage) {
-        for hazard in scan(command, in_wiring_test) {
+        for hazard in scan_in(command, in_wiring_test, root) {
             if !hazard.is_error() {
-                let message = hazard.message();
+                let message = hazard.message_in(root);
                 warnings.push(format!(
                     "Stage '{}': {label} `{command}` {message}",
                     stage.id
@@ -168,8 +102,14 @@ fn stage_commands(stage: &StageDefinition) -> Vec<(String, &str, bool)> {
 /// Every hazard in `command`, including inside its command substitutions and
 /// `sh -c` scripts.
 pub(crate) fn scan(command: &str, in_wiring_test: bool) -> BTreeSet<Hazard> {
+    scan_in(command, in_wiring_test, &DocsRoot::default())
+}
+
+/// [`scan`] flagging reads of `<root>/plans/` as [`Hazard::PlanPath`].
+pub(crate) fn scan_in(command: &str, in_wiring_test: bool, root: &DocsRoot) -> BTreeSet<Hazard> {
+    let plans = format!("{}/", root.plans().display());
     let mut found = BTreeSet::new();
-    scan_into(command, in_wiring_test, 0, true, &mut found);
+    scan_into(command, in_wiring_test, (0, true), &plans, &mut found);
     found
 }
 
@@ -181,8 +121,8 @@ pub(crate) fn scan(command: &str, in_wiring_test: bool) -> BTreeSet<Hazard> {
 fn scan_into(
     command: &str,
     in_wiring_test: bool,
-    depth: usize,
-    tail: bool,
+    (depth, tail): (usize, bool),
+    plans: &str,
     found: &mut BTreeSet<Hazard>,
 ) {
     let tokens = lex(command);
@@ -195,17 +135,28 @@ fn scan_into(
     let simples = simple_commands(&tokens);
     let last_index = simples.len().saturating_sub(1);
     for (idx, simple) in simples.iter().enumerate() {
-        scan_simple(simple, in_wiring_test, found);
+        scan_simple(simple, in_wiring_test, plans, found);
         if depth < MAX_NESTING {
             let script_tail = tail && idx == last_index;
             for script in nested_scripts(simple) {
-                scan_into(&script, in_wiring_test, depth + 1, script_tail, found);
+                scan_into(
+                    &script,
+                    in_wiring_test,
+                    (depth + 1, script_tail),
+                    plans,
+                    found,
+                );
             }
         }
     }
 }
 
-fn scan_simple(simple: &SimpleCommand<'_>, in_wiring_test: bool, found: &mut BTreeSet<Hazard>) {
+fn scan_simple(
+    simple: &SimpleCommand<'_>,
+    in_wiring_test: bool,
+    plans: &str,
+    found: &mut BTreeSet<Hazard>,
+) {
     let start = command_start(&simple.words);
     let argv = &simple.words[start..];
     let search = SearchArgs::parse(argv);
@@ -214,14 +165,14 @@ fn scan_simple(simple: &SimpleCommand<'_>, in_wiring_test: bool, found: &mut BTr
         .is_some_and(|word| DECLARATION_BUILTINS.contains(&word.command_name()));
     for (idx, word) in argv.iter().enumerate() {
         if !search.as_ref().is_some_and(|args| args.is_pattern(idx)) {
-            scan_word(word, declares_names && idx > 0, found);
+            scan_word(word, declares_names && idx > 0, plans, found);
         }
     }
     for word in &simple.words[..start] {
-        scan_word(word, true, found);
+        scan_word(word, true, plans, found);
     }
     for word in &simple.redirect_targets {
-        scan_word(word, false, found);
+        scan_word(word, false, plans, found);
     }
     found.extend(argv_hazard(argv, in_wiring_test));
     if search.is_some_and(|args| args.replaces()) {
@@ -238,11 +189,11 @@ fn scan_simple(simple: &SimpleCommand<'_>, in_wiring_test: bool, found: &mut BTr
 /// `DECLARATION_BUILTINS`): only there does `NAME=value` set the shell/child
 /// environment. The same shape elsewhere is an ordinary argument — e.g.
 /// `awk -v HOME=$dir` sets an awk variable named `HOME`, not `$HOME`.
-fn scan_word(word: &Word, is_assignment_position: bool, found: &mut BTreeSet<Hazard>) {
+fn scan_word(word: &Word, is_assignment_position: bool, plans: &str, found: &mut BTreeSet<Hazard>) {
     if is_assignment_position && word.expands && word.assignment_name() == Some("HOME") {
         found.insert(Hazard::HomeFromExpansion);
     }
-    if word.value.contains("doc/plans/") {
+    if word.value.contains(plans) {
         found.insert(Hazard::PlanPath);
     }
     if word.expands && word.value.contains("PIPESTATUS") {

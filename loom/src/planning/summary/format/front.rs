@@ -6,6 +6,7 @@ use std::fmt::Write;
 use serde::{Deserialize, Serialize};
 
 use super::FormatError;
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::summary::store;
 
 /// The type of summary described by the front matter.
@@ -102,18 +103,18 @@ fn shape_problem(raw: &RawFront, id: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn render_front(front: &FrontMatter) -> String {
+pub(crate) fn render_front(front: &FrontMatter, root: &DocsRoot) -> String {
     let mut output = String::from("---\nkind: ");
     output.push_str(match front.kind {
         SummaryKind::Document => "document",
         SummaryKind::Overview => "overview",
     });
     output.push_str("\nof: ");
-    output.push_str(&plain_or_quoted(&front.of));
+    output.push_str(&plain_or_quoted(&front.of, root));
     output.push('\n');
     if let Some(file) = &front.file {
         output.push_str("file: ");
-        output.push_str(&plain_or_quoted(file));
+        output.push_str(&plain_or_quoted(file, root));
         output.push('\n');
     }
     if !front.bundle.is_empty() {
@@ -143,8 +144,8 @@ fn write_map(output: &mut String, name: &str, entries: &BTreeMap<String, String>
     }
 }
 
-fn plain_or_quoted(value: &str) -> String {
-    let known_prefix = value.starts_with("doc/") || value.starts_with("sha256:");
+fn plain_or_quoted(value: &str, root: &DocsRoot) -> String {
+    let known_prefix = value.starts_with(&root.prefix()) || value.starts_with("sha256:");
     if (known_prefix || store::is_overview(value))
         && value
             .chars()

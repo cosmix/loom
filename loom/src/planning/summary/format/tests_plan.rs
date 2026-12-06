@@ -1,11 +1,16 @@
 //! Tests for link classification and plan caps in the summary format.
 
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 
 #[test]
 fn a_link_into_a_metaplan_summary_is_a_sentence_and_one_into_its_source_a_passage() {
     assert_eq!(
-        classify_href("plans/x", "../alpha/metaplan/index.md#s-0123abcd"),
+        classify_href(
+            "plans/x",
+            "../alpha/metaplan/index.md#s-0123abcd",
+            &DocsRoot::default()
+        ),
         LinkTarget::Sentence {
             summary: "alpha/metaplan/index".into(),
             id: "s-0123abcd".into(),
@@ -14,7 +19,8 @@ fn a_link_into_a_metaplan_summary_is_a_sentence_and_one_into_its_source_a_passag
     assert_eq!(
         classify_href(
             "alpha/metaplan/index",
-            "../../../../plans/alpha/index.md#sequencing"
+            "../../../../plans/alpha/index.md#sequencing",
+            &DocsRoot::default()
         ),
         LinkTarget::Source {
             path: "doc/plans/alpha/index.md".into(),
@@ -22,7 +28,11 @@ fn a_link_into_a_metaplan_summary_is_a_sentence_and_one_into_its_source_a_passag
         }
     );
     assert!(matches!(
-        classify_href("plans/x", "../alpha/metaplan/Index.md#s-0123abcd"),
+        classify_href(
+            "plans/x",
+            "../alpha/metaplan/Index.md#s-0123abcd",
+            &DocsRoot::default()
+        ),
         LinkTarget::Unresolved(_)
     ));
 }

@@ -1,4 +1,5 @@
 use super::p;
+use loom::fs::docs_root::DocsRoot;
 use loom::planning::kinds::{
     classify, doc_id, feature_dir_name, is_feature_name, plans_dir, product_dir, vision_path,
     DocKind,
@@ -7,8 +8,16 @@ use loom::planning::slug::PlanState;
 use std::path::Path;
 
 fn kind_and_id(rel: &str, kind: DocKind, id: &str) {
-    assert_eq!(classify(Path::new(rel)), kind, "{rel}");
-    assert_eq!(doc_id(Path::new(rel), &kind).0, id, "{rel}");
+    assert_eq!(
+        classify(Path::new(rel), &DocsRoot::default()),
+        kind,
+        "{rel}"
+    );
+    assert_eq!(
+        doc_id(Path::new(rel), &kind, &DocsRoot::default()).0,
+        id,
+        "{rel}"
+    );
 }
 
 #[test]
@@ -119,10 +128,19 @@ fn feature_names_and_directory_helpers() {
     ] {
         assert!(!is_feature_name(name), "{name}");
     }
-    assert_eq!(product_dir("demo"), p("doc/product/demo"));
-    assert_eq!(vision_path("demo"), p("doc/product/demo/index.md"));
-    assert_eq!(plans_dir(Some("demo")), p("doc/plans/demo"));
-    assert_eq!(plans_dir(None), p("doc/plans"));
+    assert_eq!(
+        product_dir("demo", &DocsRoot::default()),
+        p("doc/product/demo")
+    );
+    assert_eq!(
+        vision_path("demo", &DocsRoot::default()),
+        p("doc/product/demo/index.md")
+    );
+    assert_eq!(
+        plans_dir(Some("demo"), &DocsRoot::default()),
+        p("doc/plans/demo")
+    );
+    assert_eq!(plans_dir(None, &DocsRoot::default()), p("doc/plans"));
     for (rel, want) in [
         ("doc/product/demo/index.md", Some("demo")),
         ("doc/plans/demo/archive/DONE-PLAN-x.md", Some("demo")),
@@ -132,6 +150,10 @@ fn feature_names_and_directory_helpers() {
         ("doc/plans/archive/DONE-PLAN-x.md", None),
         ("doc/plans/briefs/x/common.md", None),
     ] {
-        assert_eq!(feature_dir_name(Path::new(rel)), want, "{rel}");
+        assert_eq!(
+            feature_dir_name(Path::new(rel), &DocsRoot::default()),
+            want,
+            "{rel}"
+        );
     }
 }

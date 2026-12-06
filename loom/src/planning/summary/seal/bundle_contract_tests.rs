@@ -2,6 +2,7 @@
 //! its plan's bundle, must cite each of them, records the bundle's hashes at seal time, and goes
 //! out of date when a brief changes or joins the bundle.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::Path;
 
 use super::SealError;
@@ -53,7 +54,10 @@ fn bundle_fixture() -> Fixture {
 
 /// A Source link from plans/x to `rel#anchor`.
 fn cite(rel: &str, anchor: &str) -> String {
-    format!("[s]({}#{anchor})", link_from_summary(ID, Path::new(rel)))
+    format!(
+        "[s]({}#{anchor})",
+        link_from_summary(ID, Path::new(rel), &DocsRoot::default())
+    )
 }
 
 fn own(text: &str) -> String {
@@ -87,7 +91,7 @@ fn rejected(f: &Fixture, draft: &str) -> Vec<FormatError> {
 }
 
 fn stored(f: &Fixture) -> bool {
-    f.root.join(summary_path(ID)).exists()
+    f.root.join(summary_path(ID, &DocsRoot::default())).exists()
 }
 
 #[test]
@@ -97,7 +101,7 @@ fn a_plan_summary_seals_citing_its_briefs() {
     let text = read_summary(&f.root, ID)
         .expect("read the sealed summary")
         .expect("the sealed summary is in the store");
-    let file = format::parse(&summary_path(ID), &text)
+    let file = format::parse(&summary_path(ID, &DocsRoot::default()), &text)
         .unwrap_or_else(|errors| panic!("the sealed summary does not parse: {errors:?}"));
     let keys: Vec<&str> = file.front.bundle.keys().map(String::as_str).collect();
     let mut expected = vec![COMMON, W1];

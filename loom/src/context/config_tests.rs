@@ -176,6 +176,32 @@ fn an_explicitly_empty_prose_root_list_is_honoured() {
     assert!(load("prose_roots = []").prose_roots.is_empty());
 }
 
+/// A project whose docs root is `docs` indexes `docs` unless the file sets
+/// `prose_roots` itself.
+#[test]
+fn prose_roots_default_to_the_projects_docs_root() {
+    let root = project_with_config("[retrieval]\nmin_knowledge_terms = 4\n");
+    let work = root.path().join(".loom/work");
+    std::fs::create_dir_all(&work).expect("create work dir");
+    std::fs::write(work.join("config.toml"), "[docs]\nroot = \"docs\"\n").expect("write config");
+    std::fs::create_dir_all(root.path().join("docs/loom/knowledge")).expect("create docs tree");
+
+    assert_eq!(
+        RetrievalConfig::load(root.path()).prose_roots,
+        vec!["docs".to_string()]
+    );
+
+    std::fs::write(
+        root.path().join(".loom/config.toml"),
+        "[retrieval]\nprose_roots = [\"docs/guides\"]\n",
+    )
+    .expect("write retrieval config");
+    assert_eq!(
+        RetrievalConfig::load(root.path()).prose_roots,
+        vec!["docs/guides".to_string()]
+    );
+}
+
 #[test]
 fn an_unknown_key_is_ignored_and_does_not_fail_the_load() {
     let defaults = RetrievalConfig::default();

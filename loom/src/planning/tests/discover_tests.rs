@@ -2,6 +2,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::discover::{discover, read_doc, walk_doc, DocDirState, WalkScope};
 use crate::planning::kinds::DocId;
 
@@ -58,9 +59,14 @@ fn summaries_are_walked_only_when_asked() {
     let dir = tempfile::tempdir().unwrap();
     put(dir.path(), "doc/loom/summaries/s.md", "x\n");
     put(dir.path(), "doc/a.md", "x\n");
-    let (_, docs) = walk_doc(dir.path(), WalkScope::Documents).unwrap();
+    let (_, docs) = walk_doc(dir.path(), &DocsRoot::default(), WalkScope::Documents).unwrap();
     assert_eq!(docs.len(), 1);
-    let (_, all) = walk_doc(dir.path(), WalkScope::IncludeSummaries).unwrap();
+    let (_, all) = walk_doc(
+        dir.path(),
+        &DocsRoot::default(),
+        WalkScope::IncludeSummaries,
+    )
+    .unwrap();
     assert_eq!(all.len(), 2);
 }
 
@@ -242,4 +248,19 @@ fn a_root_below_a_symlinked_directory_still_discovers_and_reads_links() {
     let linked = tree.get(Path::new("doc/in.md")).unwrap();
     assert!(linked.via_symlink);
     assert_eq!(read_doc(&root, Path::new("doc/in.md")).unwrap(), "alpha\n");
+}
+
+#[test]
+fn discovery_walks_the_docs_root_the_project_keeps() {
+    let dir = tempfile::tempdir().unwrap();
+    put(dir.path(), "docs/plans/PLAN-x.md", "# Plan: X\n");
+    put(dir.path(), "docs/loom/summaries/plans/x.md", "summary\n");
+    let tree = discover(dir.path()).unwrap();
+    assert_eq!(tree.docs_root.name(), "docs");
+    assert_eq!(tree.doc_dir, DocDirState::Present);
+    let paths: Vec<_> = tree.docs.iter().map(|d| d.path.clone()).collect();
+    assert_eq!(paths, vec![Path::new("docs/plans/PLAN-x.md")]);
+    assert!(tree.plan("x").is_some());
+    assert!(read_doc(dir.path(), Path::new("docs/plans/PLAN-x.md")).is_ok());
+    assert!(read_doc(dir.path(), Path::new("doc/PLAN-x.md")).is_err());
 }

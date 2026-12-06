@@ -17,6 +17,7 @@ mod tests;
 use std::path::{Path, PathBuf};
 
 use super::Trace;
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::checklist::{Step, StepMark};
 use crate::planning::kinds::{plans_dir, section_path, DocKind};
 use crate::planning::metaplan::MetaplanEntry;
@@ -94,6 +95,11 @@ impl<'a> Cx<'a> {
         &self.feature.name
     }
 
+    /// The docs root the project was loaded under.
+    fn root(&self) -> &'a DocsRoot {
+        &self.project.tree.docs_root
+    }
+
     /// The text of a readable Markdown document.
     fn text(&self, rel: &Path) -> Option<&'a str> {
         self.project.text(rel)
@@ -113,9 +119,9 @@ impl<'a> Cx<'a> {
     }
 }
 
-/// The feature's metaplan path, `doc/plans/<feature>/index.md`.
-fn metaplan_path(feature: &str) -> PathBuf {
-    plans_dir(Some(feature)).join("index.md")
+/// The feature's metaplan path, `<root>/plans/<feature>/index.md`.
+fn metaplan_path(feature: &str, root: &DocsRoot) -> PathBuf {
+    plans_dir(Some(feature), root).join("index.md")
 }
 
 /// A count as the trace stores it.
@@ -129,7 +135,7 @@ fn section_slots<'a>(project: &'a Project, feature: &'a Feature) -> Vec<SectionS
     let mut slots: Vec<SectionSlot> = rows
         .iter()
         .map(|row| {
-            let path = section_path(&feature.name, row.number);
+            let path = section_path(&feature.name, row.number, &project.tree.docs_root);
             SectionSlot {
                 number: row.number,
                 written: project.docs.contains_key(&path),

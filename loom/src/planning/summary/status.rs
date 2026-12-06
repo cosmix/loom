@@ -11,6 +11,7 @@ use super::claims::{list_claims, Claim};
 use super::evaluate::{evaluate, SentenceState, SummaryEval, SummaryState};
 use super::store::{expected_ids, summary_path};
 use crate::context::untrusted::inline_safe;
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::project::Project;
 use crate::planning::runtime::RuntimePaths;
 
@@ -57,13 +58,13 @@ impl From<&Claim> for StatusClaim {
     }
 }
 
-impl From<&SummaryEval> for StatusSummary {
-    fn from(summary: &SummaryEval) -> Self {
+impl StatusSummary {
+    fn of(summary: &SummaryEval, root: &DocsRoot) -> Self {
         Self {
             id: summary.id.clone(),
             state: summary.state.as_str(),
             source: summary.source.clone(),
-            path: summary_path(&summary.id),
+            path: summary_path(&summary.id, root),
             sentences: summary
                 .sentences
                 .iter()
@@ -87,14 +88,17 @@ pub fn status_report(root: &Path, paths: &RuntimePaths) -> anyhow::Result<Status
     let evaluation = evaluate(&project, &claims);
     let mut summaries: Vec<StatusSummary> = expected_ids(&project)
         .iter()
-        .filter_map(|id| evaluation.summaries.get(id).map(StatusSummary::from))
+        .filter_map(|id| {
+            let summary = evaluation.summaries.get(id)?;
+            Some(StatusSummary::of(summary, &project.tree.docs_root))
+        })
         .collect();
     for id in &evaluation.orphans {
         summaries.push(StatusSummary {
             id: id.clone(),
             state: SummaryState::Missing.as_str(),
             source: None,
-            path: summary_path(id),
+            path: summary_path(id, &project.tree.docs_root),
             sentences: Vec::new(),
             claim: claims
                 .iter()

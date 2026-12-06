@@ -83,7 +83,8 @@ pub fn built_notes(project: &Project, section: &str) -> Result<Vec<BuiltNote>> {
 /// The part of `built_notes` that reads `project`: no git, no file reads.
 pub(crate) fn built_inputs(project: &Project, section: &str) -> Result<BuiltInputs> {
     let root = project.root.clone();
-    check_relpath_syntax(section).map_err(|e| anyhow!("invalid section id: {e}"))?;
+    check_relpath_syntax(section, &project.tree.docs_root)
+        .map_err(|e| anyhow!("invalid section id: {e}"))?;
     let none = |root| BuiltInputs {
         root,
         rel: String::new(),
@@ -157,17 +158,17 @@ pub(crate) fn built_from(inputs: BuiltInputs) -> Result<Vec<BuiltNote>> {
 
 /// Every run review of `slug`, sorted by path, wherever discovery found it and however
 /// `generate` spelled its name: in the plan's home, the home's `archive/`, or at the top of
-/// `doc/plans/` or `doc/plans/archive/` (where `fs::plan_review::generate` writes it even for a
+/// `<root>/plans/` or `<root>/plans/archive/` (where `fs::plan_review::generate` writes it even for a
 /// feature plan).
 pub(crate) fn run_review_paths(project: &Project, slug: &str) -> Vec<PathBuf> {
     let Some(home) = project
         .tree
         .plan(slug)
-        .and_then(|plan| plan_home(&plan.path))
+        .and_then(|plan| plan_home(&plan.path, &project.tree.docs_root))
     else {
         return Vec::new();
     };
-    let top = plans_dir(None);
+    let top = plans_dir(None, &project.tree.docs_root);
     let parents: Vec<PathBuf> = [&home, &top]
         .into_iter()
         .flat_map(|dir| [dir.clone(), dir.join("archive")])

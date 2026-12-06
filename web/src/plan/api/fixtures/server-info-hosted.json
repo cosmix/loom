@@ -11,6 +11,7 @@
     }
   ],
   "stopping": false,
+  "docs_root": "doc",
   "summaries_auto": false,
   "hosted": {
     "open": false,

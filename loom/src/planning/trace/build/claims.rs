@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::{Cx, PlanSlot};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::implements::ImplementsLine;
 use crate::planning::kinds::section_path;
 use crate::planning::project::{Feature, Project};
@@ -48,7 +49,12 @@ pub(super) fn claims(project: &Project, feature: &Feature, plans: &[PlanSlot]) -
                 slug: entry.slug.clone(),
                 stage: None,
             };
-            push(&mut found, &feature.name, &cover, &entry.covers);
+            push(
+                &mut found,
+                (&feature.name, &project.tree.docs_root),
+                &cover,
+                &entry.covers,
+            );
         }
     }
     for plan in plans.iter().filter_map(|slot| slot.plan) {
@@ -70,20 +76,26 @@ fn plan_claims(project: &Project, feature: &str, plan: &PlanEntry, found: &mut V
         .implements
         .get(&plan.slug)
         .map(ImplementsLine::claims);
+    let root = &project.tree.docs_root;
     push(
         found,
-        feature,
+        (feature, root),
         &cover(CoverKind::Plan, None),
         &declared.unwrap_or_default(),
     );
     for line in stage_lines(text) {
         let stage = cover(CoverKind::Stage, Some(&line.stage));
-        push(found, feature, &stage, &line.refs);
+        push(found, (feature, root), &stage, &line.refs);
     }
 }
 
 /// One claim per token; a section named whole on the line drops its anchored tokens.
-fn push(found: &mut Vec<Claim>, feature: &str, cover: &CoverRef, refs: &[SectionRef]) {
+fn push(
+    found: &mut Vec<Claim>,
+    (feature, root): (&str, &DocsRoot),
+    cover: &CoverRef,
+    refs: &[SectionRef],
+) {
     let whole: Vec<u32> = refs
         .iter()
         .filter(|r| r.anchor.is_none())
@@ -95,7 +107,7 @@ fn push(found: &mut Vec<Claim>, feature: &str, cover: &CoverRef, refs: &[Section
         }
         found.push(Claim {
             cover: cover.clone(),
-            path: section_path(feature, section.number),
+            path: section_path(feature, section.number, root),
             anchor: section.anchor.clone(),
         });
     }

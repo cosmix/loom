@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use anyhow::Result;
 
 use super::authoring::Authoring;
+use super::context_docs::docs_root_name;
 use super::context_hosted::Hosted;
 use super::hosted::identity::Person;
 use super::ids::{BrowserId, ConnCtx, ConnId, PublicId};
@@ -21,10 +22,10 @@ use super::wire::checklist::ProjectChecklistView;
 use super::wire::message::{Hello, PlanMessage};
 use super::wire::server::{ServerInfo, You};
 use super::ws::PlanHub;
+use crate::fs::docs_root::docs_root_for;
 use crate::planning::project::Project;
 use crate::planning::runtime::{project_key, RuntimePaths};
 use crate::planning::watch::{Batch, OwnWrites};
-use crate::web_server::interfaces::matching_addresses;
 
 /// Where the server listens and the URLs that reach it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,32 +36,6 @@ pub struct BindInfo {
     pub remote: bool,
     /// Browser URLs. Solo URLs include the access token.
     pub urls: Vec<String>,
-}
-
-impl BindInfo {
-    pub(crate) fn new(local: SocketAddr, token: &str) -> Self {
-        let urls = display_addrs(local)
-            .iter()
-            .map(|addr| format!("http://{addr}/?token={token}"))
-            .collect();
-        BindInfo {
-            local,
-            remote: !local.ip().is_loopback(),
-            urls,
-        }
-    }
-}
-
-/// The addresses a browser reaches `local` at: `local` itself, or every interface address of
-/// a wildcard bind.
-pub(crate) fn display_addrs(local: SocketAddr) -> Vec<SocketAddr> {
-    if !local.ip().is_unspecified() {
-        return vec![local];
-    }
-    matching_addresses(local.ip())
-        .into_iter()
-        .map(|ip| SocketAddr::new(ip, local.port()))
-        .collect()
 }
 
 /// A boxed callback registered with [`PlanContext::on_batch`].
@@ -276,9 +251,8 @@ impl PlanContext {
         }
     }
 
-    /// What `GET /api/server` and `hello` tell `browser` (whose public id this request or
-    /// connection uses) about the server. Records nothing: a browser not yet recorded shows an
-    /// empty name.
+    /// What `GET /api/server` and `hello` tell `browser` (public id of this request or
+    /// connection) about the server. Records nothing: an unrecorded browser has an empty name.
     pub fn server_info(
         &self,
         browser: &BrowserId,
@@ -300,6 +274,7 @@ impl PlanContext {
             remote: self.bind.remote,
             read_only: self.read_only().problems().to_vec(),
             stopping: self.is_stopping(),
+            docs_root: docs_root_name(docs_root_for(&self.root)),
             you: You {
                 person: None,
                 public_id: public_id.clone(),

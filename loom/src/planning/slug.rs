@@ -1,6 +1,6 @@
 //! Plan slugs, lifecycle states and plan homes.
 //!
-//! A home is the standalone `doc/plans` shelf or a feature's `doc/plans/<feature>`
+//! A home is the standalone `<root>/plans` shelf or a feature's `<root>/plans/<feature>`
 //! directory, including its optional `archive/`. Copies within one home are strays;
 //! duplicate slugs across homes are conflicts that callers surface as a problem,
 //! never a silent winner.
@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::plan_lifecycle::{DONE_PREFIX, IN_PROGRESS_PREFIX, RETIRED_PREFIX};
 use crate::planning::kinds::is_feature_name;
 
@@ -43,8 +44,8 @@ pub fn plan_slug(file_name: &str) -> Option<String> {
 ///
 /// Plans live directly in the standalone or feature home, or its `archive/`.
 /// Retired names take precedence; archive membership otherwise means done.
-pub fn plan_state(rel: &Path) -> Option<PlanState> {
-    parent_home(rel)?;
+pub fn plan_state(rel: &Path, root: &DocsRoot) -> Option<PlanState> {
+    parent_home(rel, root)?;
     let parent = rel.parent()?;
     let name = rel.file_name()?.to_str()?;
     plan_slug(name)?;
@@ -62,9 +63,9 @@ pub fn plan_state(rel: &Path) -> Option<PlanState> {
 }
 
 /// Return a plan's feature, or `None` for standalone plans and non-plan paths.
-pub fn plan_feature(rel: &Path) -> Option<String> {
-    let home = plan_home(rel)?;
-    if home == Path::new("doc/plans") {
+pub fn plan_feature(rel: &Path, root: &DocsRoot) -> Option<String> {
+    let home = plan_home(rel, root)?;
+    if home == root.plans() {
         return None;
     }
     home.file_name()?.to_str().map(str::to_owned)
@@ -73,20 +74,21 @@ pub fn plan_feature(rel: &Path) -> Option<String> {
 /// Return a plan's standalone or feature home with any trailing `archive` removed.
 ///
 /// Non-plan paths return `None`, matching `plan_state`.
-pub fn plan_home(rel: &Path) -> Option<PathBuf> {
-    plan_state(rel)?;
-    parent_home(rel).map(Path::to_path_buf)
+pub fn plan_home(rel: &Path, root: &DocsRoot) -> Option<PathBuf> {
+    plan_state(rel, root)?;
+    parent_home(rel, root).map(Path::to_path_buf)
 }
 
-fn parent_home(rel: &Path) -> Option<&Path> {
+fn parent_home<'a>(rel: &'a Path, root: &DocsRoot) -> Option<&'a Path> {
     let parent = rel.parent()?;
     let home = if parent.file_name().is_some_and(|name| name == "archive") {
         parent.parent()?
     } else {
         parent
     };
-    if home == Path::new("doc/plans")
-        || (home.parent() == Some(Path::new("doc/plans"))
+    let plans = root.plans();
+    if home == plans
+        || (home.parent() == Some(plans.as_path())
             && home.file_name()?.to_str().is_some_and(is_feature_name))
     {
         Some(home)
@@ -115,10 +117,13 @@ pub struct PlanEntry {
 /// Resolve plan paths by state, breaking ties by lexicographically smallest path.
 ///
 /// Other copies are split by the final winner's home into strays and conflicts.
-pub fn resolve_plans(paths: impl Iterator<Item = PathBuf>) -> BTreeMap<String, PlanEntry> {
+pub fn resolve_plans(
+    paths: impl Iterator<Item = PathBuf>,
+    root: &DocsRoot,
+) -> BTreeMap<String, PlanEntry> {
     let mut plans: BTreeMap<String, PlanEntry> = BTreeMap::new();
     for path in paths {
-        let Some(state) = plan_state(&path) else {
+        let Some(state) = plan_state(&path, root) else {
             continue;
         };
         let Some(slug) = path
@@ -151,17 +156,17 @@ pub fn resolve_plans(paths: impl Iterator<Item = PathBuf>) -> BTreeMap<String, P
         }
     }
     for entry in plans.values_mut() {
-        classify_copies(entry);
+        classify_copies(entry, root);
     }
     plans
 }
 
-fn classify_copies(entry: &mut PlanEntry) {
-    let home = plan_home(&entry.path);
-    entry.feature = plan_feature(&entry.path);
+fn classify_copies(entry: &mut PlanEntry, root: &DocsRoot) {
+    let home = plan_home(&entry.path, root);
+    entry.feature = plan_feature(&entry.path, root);
     (entry.strays, entry.conflicts) = std::mem::take(&mut entry.strays)
         .into_iter()
-        .partition(|path| plan_home(path) == home);
+        .partition(|path| plan_home(path, root) == home);
     entry.strays.sort();
     entry.conflicts.sort();
 }

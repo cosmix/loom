@@ -4,6 +4,7 @@ mod append_contract_tests;
 pub(crate) mod cache_io;
 pub(crate) mod daemon_state;
 pub(crate) mod dispute_lock;
+pub mod docs_root;
 pub(crate) mod git_marker;
 pub mod inbox;
 pub(crate) mod jsonl_spool;

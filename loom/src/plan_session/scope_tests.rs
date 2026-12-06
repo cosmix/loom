@@ -22,7 +22,9 @@ fn start(root: &Path, dir: &SessionDir, size: KickoffSize) -> Result<()> {
 }
 
 fn assert_denied(scope: &SessionScope, path: &str, expected: &str) {
-    let reason = scope.allows_write(Path::new(path)).unwrap_err();
+    let reason = scope
+        .allows_write(Path::new(path), &DocsRoot::default())
+        .unwrap_err();
     assert!(reason.contains(expected), "{reason}");
 }
 
@@ -34,7 +36,10 @@ fn open_allows_everything_without_peer_tools() {
         "src/main.rs",
         "/tmp/x",
     ] {
-        assert_eq!(SessionScope::Open.allows_write(Path::new(path)), Ok(()));
+        assert_eq!(
+            SessionScope::Open.allows_write(Path::new(path), &DocsRoot::default()),
+            Ok(())
+        );
     }
     assert!(!SessionScope::Open.peer_tools());
 }
@@ -65,8 +70,11 @@ fn feature_grant_allows_only_its_index() -> Result<()> {
         Path::new("doc/product/new-feature/index.md")
     );
     assert_eq!(armed.bundle, None);
-    let scope = load(&dir)?;
-    assert_eq!(scope.allows_write(&armed.document), Ok(()));
+    let scope = load(&dir, &DocsRoot::default())?;
+    assert_eq!(
+        scope.allows_write(&armed.document, &DocsRoot::default()),
+        Ok(())
+    );
     for path in [
         "doc/product/new-feature/section_1.md",
         "doc/product/other/index.md",
@@ -85,13 +93,16 @@ fn plan_grant_allows_its_document_and_strict_bundle_descendants() -> Result<()> 
     let armed = arm_kickoff(&dir, root.path(), KickoffSize::Plan, "new-plan")?;
     assert_eq!(armed.document, Path::new("doc/plans/PLAN-new-plan.md"));
     assert_eq!(armed.bundle, Some("doc/plans/briefs/new-plan".into()));
-    let scope = load(&dir)?;
+    let scope = load(&dir, &DocsRoot::default())?;
     for path in [
         "doc/plans/PLAN-new-plan.md",
         "doc/plans/briefs/new-plan/brief.md",
         "doc/plans/briefs/new-plan/nested/unit.md",
     ] {
-        assert_eq!(scope.allows_write(Path::new(path)), Ok(()));
+        assert_eq!(
+            scope.allows_write(Path::new(path), &DocsRoot::default()),
+            Ok(())
+        );
     }
     for path in [
         "doc/plans/briefs/new-plan",
@@ -221,7 +232,7 @@ fn arm_refuses_non_kickoff_scopes() -> Result<()> {
     let (root, dir) = fixture()?;
     for scope in [
         SessionScope::Open,
-        SessionScope::team(vec!["doc/a.md".into()], vec![])?,
+        SessionScope::team(vec!["doc/a.md".into()], vec![], &DocsRoot::default())?,
     ] {
         write(&dir, &scope)?;
         let result = arm_kickoff(&dir, root.path(), KickoffSize::Feature, "new");
@@ -280,7 +291,10 @@ fn arm_refuses_a_size_other_than_the_one_started() -> Result<()> {
         start(root.path(), &dir, started)?;
         let result = arm_kickoff(&dir, root.path(), other, "new");
         assert_eq!(result, Err(ArmRefusal::WrongSize(started)));
-        assert_eq!(load(&dir)?, SessionScope::kickoff(root.path(), started)?);
+        assert_eq!(
+            load(&dir, &DocsRoot::default())?,
+            SessionScope::kickoff(root.path(), started)?
+        );
     }
     assert_eq!(
         ArmRefusal::WrongSize(KickoffSize::Feature).to_string(),
@@ -300,7 +314,10 @@ fn a_resumed_kickoff_may_write_its_existing_target_and_nothing_else() -> Result<
     put(root.path(), "doc/plans/briefs/half/unit.md")?;
     let scope = SessionScope::kickoff_resumed(KickoffSize::Plan, "half")?;
     for path in ["doc/plans/PLAN-half.md", "doc/plans/briefs/half/unit.md"] {
-        assert_eq!(scope.allows_write(Path::new(path)), Ok(()));
+        assert_eq!(
+            scope.allows_write(Path::new(path), &DocsRoot::default()),
+            Ok(())
+        );
     }
     for path in ["doc/plans/PLAN-other.md", "doc/product/half/index.md"] {
         assert_denied(&scope, path, "only doc/plans/PLAN-half.md");
@@ -308,7 +325,7 @@ fn a_resumed_kickoff_may_write_its_existing_target_and_nothing_else() -> Result<
     write(&dir, &scope)?;
     let result = arm_kickoff(&dir, root.path(), KickoffSize::Plan, "other");
     assert_eq!(result, Err(ArmRefusal::AlreadyConfirmed));
-    assert_eq!(load(&dir)?, scope);
+    assert_eq!(load(&dir, &DocsRoot::default())?, scope);
     Ok(())
 }
 
@@ -319,6 +336,31 @@ fn a_resumed_kickoff_refuses_an_invalid_name() -> Result<()> {
         assert!(result.is_err(), "{name:?}");
     }
     Ok(())
+}
+
+#[test]
+fn a_docs_root_moves_the_kickoff_target_and_the_team_paths() -> Result<()> {
+    let (root, dir) = fixture()?;
+    fs::create_dir(root.path().join("docs"))?;
+    start(root.path(), &dir, KickoffSize::Plan)?;
+    let armed = arm_kickoff(&dir, root.path(), KickoffSize::Plan, "new-plan")?;
+    assert_eq!(armed.document, Path::new("docs/plans/PLAN-new-plan.md"));
+    assert_eq!(armed.bundle, Some("docs/plans/briefs/new-plan".into()));
+    let docs = DocsRoot::parse("docs")?;
+    let scope = load(&dir, &docs)?;
+    assert_eq!(scope.allows_write(&armed.document, &docs), Ok(()));
+    assert_denied_in(&scope, "doc/plans/PLAN-new-plan.md", &docs);
+
+    let team = |path: &str| SessionScope::team(vec![path.into()], Vec::new(), &docs);
+    assert!(team("docs/product/x/index.md").is_ok());
+    assert!(team("doc/x.md").is_err());
+    assert!(team("docs/loom/knowledge/x.md").is_err());
+    assert!(team("docs").is_err());
+    Ok(())
+}
+
+fn assert_denied_in(scope: &SessionScope, path: &str, docs: &DocsRoot) {
+    assert!(scope.allows_write(Path::new(path), docs).is_err(), "{path}");
 }
 
 #[path = "scope_tests_io.rs"]

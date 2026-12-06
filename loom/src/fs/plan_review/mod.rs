@@ -38,8 +38,10 @@ pub fn generate(
     let stages = load_stage_infos(&work_dir.join("stages"))?;
     let journals = load_journals(work_dir)?;
     let doc = render(plan_id, plan_name, &description, &stages, &journals);
-    let plans_dir = output_root.join("doc/plans");
-    fs::create_dir_all(&plans_dir).context("Failed to create doc/plans directory")?;
+    let docs = crate::fs::docs_root::docs_root_for(output_root)?;
+    let plans_dir = output_root.join(docs.plans());
+    fs::create_dir_all(&plans_dir)
+        .with_context(|| format!("Failed to create {} directory", docs.plans().display()))?;
     let output = plans_dir.join(format!("REVIEW-{plan_id}.md"));
     crate::fs::locking::locked_write(&output, &doc)?;
     Ok(output)

@@ -1,4 +1,5 @@
 use super::config::MergedSandboxConfig;
+use crate::fs::docs_root::names_knowledge_dir;
 use crate::fs::permissions::state_root::token_deny_paths;
 use crate::plan::schema::PermissionMode;
 use anyhow::Result;
@@ -286,7 +287,7 @@ fn edit_deny_rules(config: &MergedSandboxConfig) -> Vec<Value> {
     // `merge_config` — such a config must never be able to emit the deny that
     // blocks the `loom knowledge update` CLI subprocess.
     for path in &config.filesystem.deny_write {
-        if path.contains("../") || path.trim().starts_with("doc/loom/knowledge") {
+        if path.contains("../") || names_knowledge_dir(path.trim()) {
             continue;
         }
         deny.push(json!(super::grant_paths::edit_rule(path)));

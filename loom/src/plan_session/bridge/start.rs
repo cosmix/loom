@@ -14,6 +14,7 @@ use super::registry::{remove_session_dir, write_record, SessionRecord, SCHEMA};
 use super::session::{stamp, Opening, Phase, Recovery, Session};
 use super::{Bridge, BridgeConfig, BridgeError, BridgeEvent, EndOutcome, GuidanceFn};
 use super::{LaunchGuidance, StartRequest};
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_fs::{
     safe_create_dir_all_in_workdir, safe_create_new_dir_in_workdir, safe_open_dirfd,
 };
@@ -129,9 +130,13 @@ impl Bridge {
         create_session_dir(&self.config.runtime.dir, dir)
             .map_err(|error| BridgeError::Io(format!("{error:#}")))?;
         let guidance = guidance(dir).map_err(|error| BridgeError::Refused(format!("{error:#}")))?;
-        if guidance.opening_on_argv && !is_command_opening(&guidance.opening_message) {
-            let why = "an opening on the launch line must be a command and a plan path";
-            return Err(BridgeError::Refused(why.to_owned()));
+        if guidance.opening_on_argv {
+            let docs = docs_root_for(&self.config.project_root)
+                .map_err(|error| BridgeError::Refused(format!("{error:#}")))?;
+            if !is_command_opening(&guidance.opening_message, &docs) {
+                let why = "an opening on the launch line must be a command and a plan path";
+                return Err(BridgeError::Refused(why.to_owned()));
+            }
         }
         Ok(guidance)
     }
@@ -346,13 +351,14 @@ fn create_session_dir(runtime: &Path, dir: &SessionDir) -> anyhow::Result<()> {
     safe_create_new_dir_in_workdir(fd.as_raw_fd(), &relative.join("answers"), 0o700)
 }
 
-/// `^/[a-z0-9:-]+ doc/plans/[^\s]+\.md$`: a command and a plan path, no document content.
-fn is_command_opening(text: &str) -> bool {
+/// `^/[a-z0-9:-]+ <root>/plans/[^\s]+\.md$`: a command and a plan path, no document content.
+fn is_command_opening(text: &str, docs: &DocsRoot) -> bool {
     let Some((command, path)) = text.split_once(' ') else {
         return false;
     };
     let name = command.strip_prefix('/').unwrap_or("");
-    let plan = path.strip_prefix("doc/plans/").unwrap_or("");
+    let plans = format!("{}/", docs.plans().display());
+    let plan = path.strip_prefix(plans.as_str()).unwrap_or("");
     let command_char =
         |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == ':' || c == '-';
     !name.is_empty()
@@ -360,4 +366,27 @@ fn is_command_opening(text: &str) -> bool {
         && plan.len() > ".md".len()
         && plan.ends_with(".md")
         && !plan.chars().any(char::is_whitespace)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_opening_names_a_plan_under_the_docs_root() {
+        let docs = DocsRoot::parse("docs").unwrap();
+        assert!(is_command_opening(
+            "/loom-plan:pressure docs/plans/PLAN-x.md",
+            &docs
+        ));
+        assert!(!is_command_opening(
+            "/loom-plan:pressure doc/plans/PLAN-x.md",
+            &docs
+        ));
+        let default = DocsRoot::default();
+        assert!(is_command_opening(
+            "/loom-plan:pressure doc/plans/PLAN-x.md",
+            &default
+        ));
+    }
 }

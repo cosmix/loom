@@ -1,9 +1,10 @@
 use crate::commands::hook::idle_stop::emit_idle_stop;
 use crate::commands::hook::reviewer_brief::emit_reviewer_brief;
 use crate::commands::{
-    ask, attach, clean, config, context, graph, handoff, hook, init, install_assets, knowledge,
-    map, memory, plan, pressure, project, repair, request, resume, review, run, self_update,
-    sessions, skill_index, status, stop, subagents, target, usage, verify, worktree_cmd,
+    ask, attach, clean, config, context, docs, graph, handoff, hook, init, install_assets,
+    knowledge, map, memory, plan, pressure, project, repair, request, resume, review, run,
+    self_update, sessions, skill_index, status, stop, subagents, target, usage, verify,
+    worktree_cmd,
 };
 use crate::completions::{complete_dynamic, generate_completions, CompletionContext, Shell};
 use anyhow::Result;
@@ -13,8 +14,8 @@ use std::str::FromStr;
 use super::dispatch_admin;
 use super::dispatch_stage;
 use super::types::{
-    CleanArgs, Commands, CompletionsArgs, ContextCommands, HandoffArgs, HookCommands, InitArgs,
-    KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
+    CleanArgs, Commands, CompletionsArgs, ContextCommands, DocsCommands, HandoffArgs, HookCommands,
+    InitArgs, KnowledgeCommands, MemoryCommands, PlanCommands, PlanServeArgs, ProjectCommands,
     RequestCommands, RunArgs, SessionsCommands, StatusArgs, TargetCommands, WorktreeCommands,
 };
 
@@ -231,6 +232,14 @@ fn dispatch_target(command: TargetCommands) -> Result<()> {
     }
 }
 
+/// `loom docs <subcommand>` dispatch.
+fn dispatch_docs(command: DocsCommands) -> Result<()> {
+    match command {
+        DocsCommands::Show => docs::show(),
+        DocsCommands::Move { root } => docs::move_to(&root),
+    }
+}
+
 fn dispatch_run(args: RunArgs) -> Result<()> {
     let auto_merge = !args.no_merge;
     if args.foreground {
@@ -291,6 +300,7 @@ pub fn dispatch(command: Commands) -> Result<()> {
         Commands::Worktree { command } => dispatch_worktree(command),
         Commands::Attach { stage_id } => attach::execute(stage_id),
         Commands::Target { command } => dispatch_target(command),
+        Commands::Docs { command } => dispatch_docs(command),
         Commands::Graph => graph::show(),
         Commands::Handoff(args) => dispatch_handoff(args),
         Commands::Stage { command } => dispatch_stage::dispatch_stage(command),

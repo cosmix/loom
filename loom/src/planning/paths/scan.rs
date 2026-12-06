@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use super::{archive_root, fold, symlink_component, LockReason, LockedSet, PLANS};
-use crate::plan::inputs::collect_inputs;
-use crate::planning::discover::{discover, DocTree};
+use super::{archive_root, fold, symlink_component, LockReason, LockedSet};
+use crate::fs::docs_root::DocsRoot;
+use crate::plan::inputs::collect_inputs_under;
+use crate::planning::discover::{discover, discover_under, DocTree};
 use crate::planning::kinds::is_feature_name;
 use crate::planning::slug::{plan_home, plan_state, PlanState};
 
@@ -16,23 +17,35 @@ impl LockedSet {
     /// Scan the tree under `root` (the repository root). An error, including one from
     /// `collect_inputs`, must make the caller deny: the set would be incomplete.
     pub fn scan(root: &Path) -> Result<LockedSet> {
-        let tree = discover(root)?;
+        Self::scan_tree(root, discover(root)?)
+    }
+
+    /// [`Self::scan`] under a docs root the caller already resolved: a caller that also
+    /// classifies paths or checks containment with that root must not resolve it twice, or a
+    /// `loom docs move` between the two lets them disagree.
+    pub fn scan_with(root: &Path, docs_root: &DocsRoot) -> Result<LockedSet> {
+        Self::scan_tree(root, discover_under(root, docs_root.clone())?)
+    }
+
+    fn scan_tree(root: &Path, tree: DocTree) -> Result<LockedSet> {
         let mut set = LockedSet {
             briefs: BTreeMap::new(),
             bundles: Vec::new(),
             existing: Vec::new(),
+            docs_root: tree.docs_root.clone(),
         };
         for (slug, plan) in locked_plan_files(&tree) {
-            let Some(home) = plan_home(&plan) else {
+            let Some(home) = plan_home(&plan, &tree.docs_root) else {
                 continue;
             };
             let bundle = fold(&home.join("briefs").join(&slug));
             if !set.bundles.iter().any(|(prefix, _)| *prefix == bundle) {
                 set.bundles.push((bundle, slug.clone()));
             }
-            let inputs = collect_inputs(root, &plan).with_context(|| {
-                format!("cannot list the inputs of locked plan {}", plan.display())
-            })?;
+            let inputs =
+                collect_inputs_under(root, &plan, None, &tree.docs_root).with_context(|| {
+                    format!("cannot list the inputs of locked plan {}", plan.display())
+                })?;
             for file in inputs.files.into_keys().filter(|file| *file != plan) {
                 let reason = LockReason::BriefOfLockedPlan { slug: slug.clone() };
                 set.briefs.entry(fold(&file)).or_insert(reason);
@@ -51,7 +64,7 @@ fn locked_plan_files(tree: &DocTree) -> Vec<(String, PathBuf)> {
             .chain(&entry.strays)
             .chain(&entry.conflicts)
         {
-            if plan_state(path).is_some_and(|state| state > PlanState::Written) {
+            if plan_state(path, &tree.docs_root).is_some_and(|state| state > PlanState::Written) {
                 files.push((entry.slug.clone(), path.clone()));
             }
         }
@@ -61,14 +74,15 @@ fn locked_plan_files(tree: &DocTree) -> Vec<(String, PathBuf)> {
 
 /// Discovered locked files outside archives, plus each existing archive directory.
 fn existing_locked(root: &Path, tree: &DocTree, set: &LockedSet) -> Result<Vec<PathBuf>> {
+    let plans_dir = tree.docs_root.plans();
     let mut existing: Vec<PathBuf> = tree
         .docs
         .iter()
         .map(|doc| &doc.path)
-        .filter(|path| archive_root(path).is_none() && set.lock_reason(path).is_some())
+        .filter(|path| archive_root(path, &plans_dir).is_none() && set.lock_reason(path).is_some())
         .cloned()
         .collect();
-    for home in plan_homes(root)? {
+    for home in plan_homes(root, &plans_dir)? {
         let archive = home.join("archive");
         if is_real_dir(root, &archive)? {
             existing.push(archive);
@@ -78,18 +92,18 @@ fn existing_locked(root: &Path, tree: &DocTree, set: &LockedSet) -> Result<Vec<P
     Ok(existing)
 }
 
-fn plan_homes(root: &Path) -> Result<Vec<PathBuf>> {
-    let mut homes = vec![PathBuf::from(PLANS)];
-    if !is_real_dir(root, Path::new(PLANS))? {
+fn plan_homes(root: &Path, plans: &Path) -> Result<Vec<PathBuf>> {
+    let mut homes = vec![plans.to_path_buf()];
+    if !is_real_dir(root, plans)? {
         return Ok(homes);
     }
-    let entries = std::fs::read_dir(root.join(PLANS)).context("cannot list plan homes")?;
+    let entries = std::fs::read_dir(root.join(plans)).context("cannot list plan homes")?;
     for entry in entries {
         let name = entry?.file_name();
         let Some(name) = name.to_str().filter(|name| is_feature_name(name)) else {
             continue;
         };
-        let home = Path::new(PLANS).join(name);
+        let home = plans.join(name);
         if is_real_dir(root, &home)? {
             homes.push(home);
         }

@@ -1,5 +1,6 @@
 //! Tests for reads at a commit: discovery's name rules, git's statuses and the size limit.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::Path;
 
@@ -16,7 +17,10 @@ use crate::test_git::git;
 #[test]
 fn discoverable_applies_the_walks_skip_rules_to_every_component() {
     for listed in ["doc/a.md", "doc/product/section_01.md", "doc/loom/notes.md"] {
-        assert!(discoverable(Path::new(listed)), "{listed}");
+        assert!(
+            discoverable(Path::new(listed), &DocsRoot::default()),
+            "{listed}"
+        );
     }
     for skipped in [
         "doc/.env",
@@ -25,17 +29,16 @@ fn discoverable_applies_the_walks_skip_rules_to_every_component() {
         "doc/drafts/a.md.swp",
         "doc/loom/summaries/a.json",
     ] {
-        assert!(!discoverable(Path::new(skipped)), "{skipped}");
+        assert!(
+            !discoverable(Path::new(skipped), &DocsRoot::default()),
+            "{skipped}"
+        );
     }
 }
 
-#[test]
-fn at_commit_and_compare_follow_discovery() -> Result<()> {
-    if skip("at_commit_and_compare_follow_discovery") {
-        return Ok(());
-    }
-    let dir = support::project();
-    let root = dir.path();
+/// Commit files discovery skips (plus one that is removed afterwards) and return that commit;
+/// the working tree then edits the skipped files, removes `doc/removed.md` and adds a backup.
+fn commit_then_edit(root: &Path) -> Result<String> {
     init(root);
     put(root, "doc/.env", "SECRET=committed\n");
     put(root, "doc/.secret/x.md", "# Secret committed\n");
@@ -45,6 +48,16 @@ fn at_commit_and_compare_follow_discovery() -> Result<()> {
     put(root, "doc/.env", "SECRET=edited\n");
     put(root, "doc/.secret/x.md", "# Secret edited\n");
     put(root, "doc/notes.md~", "backup\n");
+    Ok(head)
+}
+
+#[test]
+fn at_commit_and_compare_follow_discovery() -> Result<()> {
+    if skip("at_commit_and_compare_follow_discovery") {
+        return Ok(());
+    }
+    let dir = support::project();
+    let head = commit_then_edit(dir.path())?;
     let server = start_with_routes(support::options(&dir), super::routes())?;
     let cookie = bootstrap(&server);
     let at = |path: &str| {
@@ -74,7 +87,10 @@ fn at_commit_and_compare_follow_discovery() -> Result<()> {
     assert!(docs.contains(&json!({"path": "doc/removed.md", "change": "removed"})));
     for listed in docs {
         let path = listed["path"].as_str().unwrap_or_default();
-        assert!(discoverable(Path::new(path)), "compare listed {listed}");
+        assert!(
+            discoverable(Path::new(path), &DocsRoot::default()),
+            "compare listed {listed}"
+        );
     }
     server.stop()?;
     Ok(())

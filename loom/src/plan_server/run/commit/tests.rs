@@ -391,3 +391,24 @@ fn a_file_a_hook_generates_and_adds_is_left_clean_beside_unrelated_staging() {
     assert_eq!(repo.git_text(&["status", "--porcelain", "--", "doc"]), "");
     assert_eq!(repo.staged_paths(), "src.txt\n");
 }
+
+#[test]
+fn the_pathspec_guard_follows_the_docs_root() {
+    let docs = DocsRoot::parse("docs").unwrap();
+    assert!(valid_path("docs/plans/PLAN-x.md", &docs));
+    assert!(
+        !valid_path("doc/x.md", &docs),
+        "the old root is outside the docs root"
+    );
+    assert!(!valid_path("docs/../src/x.md", &docs));
+    assert!(!valid_path("docs//x.md", &docs));
+    assert!(valid_path("doc/x.md", &DocsRoot::default()));
+    assert!(!valid_path("docs/x.md", &DocsRoot::default()));
+    let current = [ChangedPath {
+        path: "docs/x.md".to_owned(),
+        status: "M ".to_owned(),
+    }];
+    let paths = ["docs/x.md".to_owned()];
+    assert!(valid_paths(&paths, &current, &docs));
+    assert!(!valid_paths(&["doc/x.md".to_owned()], &current, &docs));
+}

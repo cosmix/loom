@@ -358,7 +358,7 @@ impl LiveDocs {
         self.registry()
             .entries
             .keys()
-            .filter(|path| Target::of_doc(&Path::new("doc").join(path)) == target)
+            .filter(|path| self.target_of(path) == target)
             .cloned()
             .collect()
     }

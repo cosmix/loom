@@ -2,6 +2,7 @@
 
 use super::fixtures::*;
 use super::*;
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::summary::{brief, claims, cost::estimate, format, hashes, seal, store, write};
 
 #[test]
@@ -11,7 +12,9 @@ fn removed_overview_ids_are_rejected_without_claiming_or_writing() {
     let id = ["overview", "demo", "engineering"].join("/");
     assert!(store::validate_id(&id).is_err());
     assert!(!store::is_overview(&id));
-    assert!(store::summary_path(&id).as_os_str().is_empty());
+    assert!(store::summary_path(&id, &DocsRoot::default())
+        .as_os_str()
+        .is_empty());
     assert!(store::Scope::of(&project, &id).is_none());
     assert!(overview_inputs(&project, &id).is_none());
     assert!(!store::expected_ids(&project).contains(&id));
@@ -20,8 +23,8 @@ fn removed_overview_ids_are_rejected_without_claiming_or_writing() {
     assert!(claims::list_claims(&fx.paths).unwrap().is_empty());
     assert!(seal::seal(&fx.root, &fx.paths, &id, false).is_err());
     assert!(write::write_summary(&fx.root, &fx.paths, &id, "# Removed\n", None).is_err());
-    assert!(format::parse_draft(&id, "# Removed\n").is_err());
-    assert!(!fx.root.join(store::STORE_DIR).exists());
+    assert!(format::parse_draft(&id, "# Removed\n", &DocsRoot::default()).is_err());
+    assert!(!fx.root.join(DocsRoot::default().summaries()).exists());
 }
 
 #[test]

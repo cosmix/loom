@@ -12,6 +12,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_read::{read_to_string_bounded, OverLimit};
 use crate::plan::schema::extract_brief_paths;
 use crate::planning::discover::MAX_DOC_BYTES;
@@ -107,6 +108,18 @@ pub(crate) fn collect_inputs_with_text(
     plan: &Path,
     plan_text: Option<&str>,
 ) -> Result<Inputs> {
+    let docs = docs_root_for(&root.canonicalize()?)?;
+    collect_inputs_under(root, plan, plan_text, &docs)
+}
+
+/// [`collect_inputs_with_text`] under a docs root the caller already resolved, so a caller that
+/// classifies the plan with that root reads the same one.
+pub(crate) fn collect_inputs_under(
+    root: &Path,
+    plan: &Path,
+    plan_text: Option<&str>,
+    docs: &DocsRoot,
+) -> Result<Inputs> {
     let plan = plan.strip_prefix(root).unwrap_or(plan);
     let root = root.canonicalize()?;
     let mut found = Inputs::default();
@@ -118,7 +131,7 @@ pub(crate) fn collect_inputs_with_text(
         }
     };
     let mut pending = VecDeque::from([(plan.clone(), Origin::Plan)]);
-    pending.extend(bundle_dir(&root, &plan).map(|bundle| (bundle, Origin::Bundle)));
+    pending.extend(bundle_dir(&root, &plan, docs).map(|bundle| (bundle, Origin::Bundle)));
     let mut visited = BTreeSet::new();
     while let Some((path, origin)) = pending.pop_front() {
         match expand_pattern(&root, &path, &origin, &mut pending)? {
@@ -146,7 +159,7 @@ pub(crate) fn collect_inputs_with_text(
             }
         } else {
             let text = plan_text.filter(|_| path == plan);
-            visit_file(&root, path, origin, text, &mut found, &mut pending)?;
+            visit_file(&root, docs, path, origin, text, &mut found, &mut pending)?;
         }
     }
     Ok(found)
@@ -154,9 +167,9 @@ pub(crate) fn collect_inputs_with_text(
 
 /// The conventional bundle, so every worker brief is an input even when the
 /// plan only links to coordinator briefs that in turn name the workers.
-fn bundle_dir(root: &Path, plan: &Path) -> Option<PathBuf> {
+fn bundle_dir(root: &Path, plan: &Path, docs: &DocsRoot) -> Option<PathBuf> {
     let slug = plan_slug(plan.file_name()?.to_str()?)?;
-    let bundle = plan_home(plan)?.join("briefs").join(slug);
+    let bundle = plan_home(plan, docs)?.join("briefs").join(slug);
     root.join(&bundle).exists().then_some(bundle)
 }
 
@@ -164,6 +177,7 @@ fn bundle_dir(root: &Path, plan: &Path) -> Option<PathBuf> {
 /// given, is the input's content in place of the file on disk.
 fn visit_file(
     root: &Path,
+    docs: &DocsRoot,
     path: PathBuf,
     origin: Origin,
     text: Option<&str>,
@@ -176,7 +190,7 @@ fn visit_file(
     };
     let source = Origin::File(path);
     pending.extend(
-        extract_brief_paths(&content)
+        extract_brief_paths(&content, docs)
             .into_iter()
             .map(|token| (PathBuf::from(token), source.clone())),
     );
@@ -369,7 +383,11 @@ mod bundle_tests {
         let temp = tempfile::TempDir::new().unwrap();
         fs::create_dir_all(temp.path().join("doc/plans/briefs/notes")).unwrap();
         assert_eq!(
-            bundle_dir(temp.path(), Path::new("doc/plans/notes.md")),
+            bundle_dir(
+                temp.path(),
+                Path::new("doc/plans/notes.md"),
+                &DocsRoot::default()
+            ),
             None
         );
     }

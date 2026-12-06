@@ -1,5 +1,6 @@
 //! The grant files of a stored kickoff target: which exist, and deleting exactly those.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -311,7 +312,13 @@ fn a_bundle_refused_after_the_document_says_it_is_already_deleted() {
 #[test]
 fn target_size_reads_the_size_of_a_kickoff_target_only() {
     use crate::plan_session::scope::KickoffSize;
-    assert_eq!(target_size(PLAN), Ok(KickoffSize::Plan));
-    assert_eq!(target_size(FEATURE), Ok(KickoffSize::Feature));
-    assert!(target_size(BUNDLE).is_err());
+    assert_eq!(
+        target_size(PLAN, &DocsRoot::default()),
+        Ok(KickoffSize::Plan)
+    );
+    assert_eq!(
+        target_size(FEATURE, &DocsRoot::default()),
+        Ok(KickoffSize::Feature)
+    );
+    assert!(target_size(BUNDLE, &DocsRoot::default()).is_err());
 }

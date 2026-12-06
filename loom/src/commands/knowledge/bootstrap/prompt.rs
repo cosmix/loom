@@ -5,19 +5,24 @@
 
 use std::path::Path;
 
-use super::clusters::{Cluster, KNOWLEDGE_PREFIX};
+use super::clusters::Cluster;
 use super::receipt::{ClusterStatus, RefreshPlan};
 use super::WorkItem;
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::KnowledgeFile;
 
 /// Tools the session may not use; knowledge goes through the loom CLI. One
 /// comma-joined value, because `--disallowedTools` is variadic.
 const DISALLOWED_TOOLS: &str = "Edit,Write,NotebookEdit";
 
+/// Placeholder in [`SESSION_RULES`] and [`PROCEDURE`] for the knowledge
+/// directory's repo-relative prefix, `<docs root>/loom/knowledge/`.
+const KNOWLEDGE_PLACEHOLDER: &str = "{KNOWLEDGE}";
+
 const SESSION_RULES: &str = "\
-- You are bootstrapping this repository's loom knowledge base (`doc/loom/knowledge/`) for future coding agents. Read the brief file named in the first message in full before anything else.
+- You are bootstrapping this repository's loom knowledge base (`{KNOWLEDGE}`) for future coding agents. Read the brief file named in the first message in full before anything else.
 - Write knowledge ONLY with `loom knowledge update`, `loom knowledge replace-section` and `loom knowledge annotate`, run from the repository root. File-editing tools are disabled. Never modify source files, commit, or create branches.
-- Before writing, read `doc/loom/knowledge/INDEX.md` and the existing sections you would touch. Keep human-written entries. Correct a stale claim with `replace-section` and name the wrong claim in the replacement.
+- Before writing, read `{KNOWLEDGE}INDEX.md` and the existing sections you would touch. Keep human-written entries. Correct a stale claim with `replace-section` and name the wrong claim in the replacement.
 - Every file except `mistakes.md` and `mistakes/*` states current truth only: no dated headings, no \"was\"/\"used to\" history, no change log. A lesson worth keeping goes into a mistakes topic; the current-state entry links to it instead of retelling it.
 - Tier routing: a finding of about 40 lines or fewer goes into its tier-1 file (architecture, entry-points, patterns, conventions, mistakes, stack, concerns). A larger one goes to `loom knowledge update <category>/<slug>`, plus `loom knowledge annotate <category>/<slug> --blurb \"<at most 80 chars>\"`, plus a 2-4 line summary and link in the tier-1 file.
 - Every claim cites `path:line` evidence that you or a subagent read. Record only durable facts: architecture, entry points, patterns, conventions, stack, real concerns. Leave out anything git history or a quick grep answers.";
@@ -25,7 +30,7 @@ const SESSION_RULES: &str = "\
 const PROCEDURE: &str = "\
 ## Procedure
 
-1. Read `doc/loom/knowledge/INDEX.md` and the tier-1 files.
+1. Read `{KNOWLEDGE}INDEX.md` and the tier-1 files.
 2. Group the work-set clusters into at most 6 assignments of at most about 120 files each, keeping neighbouring directories together. If more work remains, run another wave after the first returns.
 3. Spawn one `Explore` subagent per assignment, all in one message. Each explores its clusters with `loom map --outline <file>`, `loom map --impact <symbol|path>` and `loom map --find-all <symbol>` before opening files. Each RETURNS proposed entries (target file, heading, body, evidence `path:line`) and does NOT write knowledge itself.
 4. Merge the proposals: drop duplicates, add cross-cluster links, decide tier routing, then write with the loom knowledge CLI.
@@ -51,7 +56,13 @@ pub(super) struct PlanSummary<'a> {
 /// argv (after the binary) for the session. `--append-system-prompt` sits
 /// between the variadic `--disallowedTools` and the positional prompt, so
 /// the prompt is not swallowed as another tool name.
-pub(super) fn claude_args(brief: &Path, marker: &Path, model: &str, effort: &str) -> Vec<String> {
+pub(super) fn claude_args(
+    brief: &Path,
+    marker: &Path,
+    model: &str,
+    effort: &str,
+    root: &DocsRoot,
+) -> Vec<String> {
     vec![
         "--permission-mode".to_string(),
         "auto".to_string(),
@@ -62,15 +73,16 @@ pub(super) fn claude_args(brief: &Path, marker: &Path, model: &str, effort: &str
         "--disallowedTools".to_string(),
         DISALLOWED_TOOLS.to_string(),
         "--append-system-prompt".to_string(),
-        system_prompt(marker),
+        system_prompt(marker, root),
         initial_prompt(brief),
     ]
 }
 
 /// The rules appended to Claude's system prompt, ending with the completion
 /// signal the driver waits for.
-pub(super) fn system_prompt(marker: &Path) -> String {
-    format!("{SESSION_RULES}\n- {}", completion_instruction(marker))
+pub(super) fn system_prompt(marker: &Path, root: &DocsRoot) -> String {
+    let rules = SESSION_RULES.replace(KNOWLEDGE_PLACEHOLDER, &root.knowledge_prefix());
+    format!("{rules}\n- {}", completion_instruction(marker))
 }
 
 /// The session's first message.
@@ -156,7 +168,7 @@ fn work_estimate(summary: &PlanSummary<'_>) -> String {
 }
 
 /// The session brief, written to a file the first message names.
-pub(super) fn render_brief(summary: &PlanSummary<'_>) -> String {
+pub(super) fn render_brief(summary: &PlanSummary<'_>, root: &DocsRoot) -> String {
     let mode = if summary.refresh { "refresh" } else { "full" };
     let mut out = format!(
         "# Knowledge bootstrap brief\n\n\
@@ -170,8 +182,8 @@ pub(super) fn render_brief(summary: &PlanSummary<'_>) -> String {
     );
     out.push_str(&brief_work_set(summary));
     out.push_str(&brief_removed(&summary.plan.removed));
-    out.push_str(&brief_gaps(summary.gaps));
-    out.push_str(PROCEDURE);
+    out.push_str(&brief_gaps(summary.gaps, root));
+    out.push_str(&PROCEDURE.replace(KNOWLEDGE_PLACEHOLDER, &root.knowledge_prefix()));
     out
 }
 
@@ -236,7 +248,7 @@ fn brief_removed(removed: &[String]) -> String {
     out
 }
 
-fn brief_gaps(gaps: &[KnowledgeFile]) -> String {
+fn brief_gaps(gaps: &[KnowledgeFile], root: &DocsRoot) -> String {
     let mut out = String::from("## Tier-1 gaps\n\n");
     if gaps.is_empty() {
         out.push_str("None.\n\n");
@@ -244,7 +256,8 @@ fn brief_gaps(gaps: &[KnowledgeFile]) -> String {
     }
     out.push_str("These tier-1 files still hold only their template; fill each one:\n\n");
     for file in gaps {
-        out.push_str(&format!("- `{KNOWLEDGE_PREFIX}{}`\n", file.filename()));
+        let prefix = root.knowledge_prefix();
+        out.push_str(&format!("- `{prefix}{}`\n", file.filename()));
     }
     out.push('\n');
     out

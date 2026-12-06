@@ -1,5 +1,6 @@
 //! Contracts for `loom::planning`'s document model.
 
+use loom::fs::docs_root::DocsRoot;
 use loom::planning::discover::{discover, read_doc};
 use loom::planning::paths::{check_relpath_syntax, symlink_component};
 use loom::planning::runtime::{project_key, runtime_paths_from, runtime_paths_under};
@@ -151,9 +152,12 @@ fn rejects_unsafe_relpaths() {
     let mut refused: Vec<String> = unsafe_paths.split(' ').map(String::from).collect();
     refused.extend(["a\u{0}b.md".into(), "a\u{1b}b.md".into(), "a".repeat(1025)]);
     for raw in &refused {
-        assert!(check_relpath_syntax(raw).is_err(), "{raw:?}");
+        assert!(
+            check_relpath_syntax(raw, &DocsRoot::default()).is_err(),
+            "{raw:?}"
+        );
     }
-    let ok = check_relpath_syntax("plans/PLAN-x.md").unwrap();
+    let ok = check_relpath_syntax("plans/PLAN-x.md", &DocsRoot::default()).unwrap();
     assert_eq!(ok, p("doc/plans/PLAN-x.md"));
 }
 

@@ -1,6 +1,7 @@
 //! Store writes: temp-and-rename, crashed temps, own-write registration, the conditional
 //! write and symlink refusal.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
@@ -12,7 +13,7 @@ const TEXT: &str = "summary text\n";
 const ID2_SIBLING: &str = "demo/product/section_02";
 
 fn on_disk(fx: &Fixture, id: &str) -> Option<String> {
-    fs::read_to_string(fx.root.join(store::summary_path(id))).ok()
+    fs::read_to_string(fx.root.join(store::summary_path(id, &DocsRoot::default()))).ok()
 }
 
 fn poll_batch(watcher: &mut Watcher) -> Batch {
@@ -24,15 +25,22 @@ fn poll_batch(watcher: &mut Watcher) -> Batch {
 #[test]
 fn removes_a_crashed_temp_of_another_pid_before_writing() {
     let fx = two_sections();
-    let stale = temp_path(ID1, std::process::id().wrapping_add(7));
-    let other = store::summary_path(ID2_SIBLING).with_file_name(".section_02.md.tmp-9");
+    let stale = temp_path(
+        ID1,
+        std::process::id().wrapping_add(7),
+        &DocsRoot::default(),
+    );
+    let other = store::summary_path(ID2_SIBLING, &DocsRoot::default())
+        .with_file_name(".section_02.md.tmp-9");
     put(&fx.root, &stale.to_string_lossy(), "half written");
     put(&fx.root, &other.to_string_lossy(), "another target's temp");
     write_summary(&fx.root, &fx.paths, ID1, TEXT, None).expect("write");
     assert_eq!(on_disk(&fx, ID1).as_deref(), Some(TEXT));
     assert!(!fx.root.join(&stale).exists(), "crashed temp kept");
     assert!(
-        !fx.root.join(temp_path(ID1, std::process::id())).exists(),
+        !fx.root
+            .join(temp_path(ID1, std::process::id(), &DocsRoot::default()))
+            .exists(),
         "own temp kept"
     );
     assert!(
@@ -50,7 +58,7 @@ fn registered_write_is_not_reported_and_failed_write_unregisters() {
     write_summary(&fx.root, &fx.paths, ID1, TEXT, Some(&own)).expect("write");
     // An outside edit in the same window, so the walk has something to deliver.
     put(&fx.root, "doc/notes.md", "outside edit\n");
-    let rel = store::summary_path(ID1);
+    let rel = store::summary_path(ID1, &DocsRoot::default());
     let delivered = poll_batch(&mut watcher);
     assert_eq!(
         delivered.added,
@@ -62,7 +70,7 @@ fn registered_write_is_not_reported_and_failed_write_unregisters() {
         "own write reported: {delivered:?}"
     );
     // A non-empty directory in the target's place makes the rename fail.
-    let blocked = store::summary_path(ID2_SIBLING);
+    let blocked = store::summary_path(ID2_SIBLING, &DocsRoot::default());
     put(&fx.root, &blocked.join("child").to_string_lossy(), "x");
     poll_batch(&mut watcher);
     let failed = write_summary(&fx.root, &fx.paths, ID2_SIBLING, TEXT, Some(&own));
@@ -141,7 +149,7 @@ fn symlinked_summary_file_is_not_read() {
     fs::create_dir_all(fx.root.join("doc/loom/summaries/demo/product")).unwrap();
     symlink(
         fx.root.join("doc/elsewhere.md"),
-        fx.root.join(store::summary_path(ID1)),
+        fx.root.join(store::summary_path(ID1, &DocsRoot::default())),
     )
     .unwrap();
     assert!(read_summary(&fx.root, ID1).is_err());

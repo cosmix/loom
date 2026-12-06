@@ -1,6 +1,7 @@
 //! Contract: a feature's vision has a document summary of its own, `<feature>/product/vision`,
 //! stored beside the section summaries and never counted as a product overview member.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::{Path, PathBuf};
 
 use super::{expected_ids, source_of, summary_id_for, summary_path, Scope};
@@ -24,7 +25,7 @@ fn a_feature_vision_has_a_document_summary() {
         "the vision maps to no summary id"
     );
     assert_eq!(
-        summary_path(VISION_ID),
+        summary_path(VISION_ID, &DocsRoot::default()),
         PathBuf::from("doc/loom/summaries/demo/product/vision.md")
     );
     assert_eq!(source_of(&project, VISION_ID), Some(PathBuf::from(VISION)));

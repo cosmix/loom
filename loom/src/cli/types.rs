@@ -4,6 +4,7 @@ use crate::validation::clap_id_validator;
 use clap::{Parser, Subcommand};
 
 pub use super::types_config::ConfigArgs;
+pub use super::types_docs::DocsCommands;
 use super::types_help::{help_template, VERSION_STRING};
 pub use super::types_memory::{KnowledgeCommands, MemoryCommands};
 pub use super::types_ops::{
@@ -74,6 +75,12 @@ pub enum Commands {
     Target {
         #[command(subcommand)]
         command: TargetCommands,
+    },
+
+    /// Show or move the documentation root (plans, knowledge, product docs)
+    Docs {
+        #[command(subcommand)]
+        command: DocsCommands,
     },
 
     /// Show the execution graph

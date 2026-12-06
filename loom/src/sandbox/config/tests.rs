@@ -95,7 +95,7 @@ fn test_merge_config_stage_overrides() {
         command_confinement: None,
     };
 
-    let merged = merge_config(&plan, &stage, StageType::Standard);
+    let merged = merge_config(&plan, &stage, StageType::Standard, &DocsRoot::default());
 
     assert!(!merged.enabled); // Overridden
     assert!(merged.auto_allow); // From plan
@@ -123,7 +123,7 @@ fn test_merge_config_knowledge_stage() {
 
     let stage = StageSandboxConfig::default();
 
-    let merged = merge_config(&plan, &stage, StageType::Knowledge);
+    let merged = merge_config(&plan, &stage, StageType::Knowledge, &DocsRoot::default());
 
     // A knowledge stage must have doc/loom/knowledge/** granted in
     // allow_write, and the plan's own (stale) deny_write entry for it
@@ -143,6 +143,34 @@ fn test_merge_config_knowledge_stage() {
 }
 
 #[test]
+fn test_merge_config_grants_the_knowledge_dir_of_a_docs_root() {
+    let mut plan = SandboxConfig::default();
+    plan.filesystem.deny_write = vec!["docs/loom/knowledge/**".to_string()];
+    let root = DocsRoot::parse("docs").unwrap();
+
+    let merged = merge_config(
+        &plan,
+        &StageSandboxConfig::default(),
+        StageType::Standard,
+        &root,
+    );
+
+    assert!(merged
+        .filesystem
+        .allow_write
+        .contains(&"docs/loom/knowledge/**".to_string()));
+    assert!(!merged
+        .filesystem
+        .allow_write
+        .contains(&"doc/loom/knowledge/**".to_string()));
+    assert!(!merged
+        .filesystem
+        .deny_write
+        .iter()
+        .any(|path| path.starts_with("docs/loom/knowledge")));
+}
+
+#[test]
 fn test_merge_config_integration_verify_stage() {
     let plan = SandboxConfig {
         enabled: true,
@@ -158,7 +186,12 @@ fn test_merge_config_integration_verify_stage() {
 
     let stage = StageSandboxConfig::default();
 
-    let merged = merge_config(&plan, &stage, StageType::IntegrationVerify);
+    let merged = merge_config(
+        &plan,
+        &stage,
+        StageType::IntegrationVerify,
+        &DocsRoot::default(),
+    );
 
     // Same grant applies to every stage type, including IntegrationVerify:
     // `loom knowledge update` runs inside the sandbox regardless of stage
@@ -199,11 +232,21 @@ fn test_merge_config_permission_mode_precedence() {
         permission_mode: Some(PermissionMode::AcceptEdits),
         ..StageSandboxConfig::default()
     };
-    let merged = merge_config(&plan, &stage_override, StageType::Standard);
+    let merged = merge_config(
+        &plan,
+        &stage_override,
+        StageType::Standard,
+        &DocsRoot::default(),
+    );
     assert_eq!(merged.permission_mode, PermissionMode::AcceptEdits);
 
     // No stage override: plan wins over default
-    let merged = merge_config(&plan, &StageSandboxConfig::default(), StageType::Standard);
+    let merged = merge_config(
+        &plan,
+        &StageSandboxConfig::default(),
+        StageType::Standard,
+        &DocsRoot::default(),
+    );
     assert_eq!(merged.permission_mode, PermissionMode::Plan);
 
     // No plan / no stage override: stage type default
@@ -212,6 +255,7 @@ fn test_merge_config_permission_mode_precedence() {
         &plan_default,
         &StageSandboxConfig::default(),
         StageType::Standard,
+        &DocsRoot::default(),
     );
     assert_eq!(merged.permission_mode, PermissionMode::Auto);
 
@@ -219,6 +263,7 @@ fn test_merge_config_permission_mode_precedence() {
         &plan_default,
         &StageSandboxConfig::default(),
         StageType::Knowledge,
+        &DocsRoot::default(),
     );
     assert_eq!(merged.permission_mode, PermissionMode::Auto);
 }
@@ -243,6 +288,7 @@ fn default_merged() -> MergedSandboxConfig {
         &SandboxConfig::default(),
         &StageSandboxConfig::default(),
         StageType::Standard,
+        &DocsRoot::default(),
     )
 }
 

@@ -231,7 +231,7 @@ fn source_text<'a>(
 }
 
 fn owned_path(path: &Path, feature: &str) -> bool {
-    match Target::of_doc(path) {
+    match Target::of_stored_doc(path) {
         Target::Feature(f) => f == feature,
         Target::Standalone => feature.is_empty(),
         Target::ProjectWide => false,
@@ -240,10 +240,16 @@ fn owned_path(path: &Path, feature: &str) -> bool {
 
 fn current_path(ctx: &PlanContext, feature: &str, path: &Path) -> Option<PathBuf> {
     let project = ctx.project();
-    let doc = project
-        .tree
-        .get(path)
-        .or_else(|| project.tree.by_id(&doc_id(path, &classify(path)).0))?;
+    let doc = project.tree.get(path).or_else(|| {
+        project.tree.by_id(
+            &doc_id(
+                path,
+                &classify(path, &project.tree.docs_root),
+                &project.tree.docs_root,
+            )
+            .0,
+        )
+    })?;
     owned_path(&doc.path, feature).then(|| doc.path.clone())
 }
 

@@ -8,7 +8,7 @@ fn test_knowledge_dir_initialize() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
 
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     assert!(!knowledge.exists());
 
     knowledge.initialize().unwrap();
@@ -27,7 +27,7 @@ fn test_knowledge_append() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
 
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     knowledge.initialize().unwrap();
 
     // Append to entry-points
@@ -48,7 +48,7 @@ fn test_initialize_idempotent() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
 
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     knowledge.initialize().unwrap();
 
     // Append extra content to a file
@@ -74,7 +74,7 @@ fn test_replace_section_existing() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
 
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     knowledge.initialize().unwrap();
 
     // Add two sections
@@ -121,7 +121,7 @@ fn test_replace_section_not_found_appends() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
 
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     knowledge.initialize().unwrap();
 
     knowledge
@@ -142,7 +142,7 @@ fn test_replace_section_at_eof() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
 
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     knowledge.initialize().unwrap();
 
     // Add a section that is at the end of the file (no following ## heading)
@@ -171,7 +171,7 @@ fn test_replace_section_exact_heading_match() {
     let temp = TempDir::new().unwrap();
     let project_root = temp.path();
 
-    let knowledge = KnowledgeDir::new(project_root);
+    let knowledge = KnowledgeDir::new(project_root).unwrap();
     knowledge.initialize().unwrap();
 
     // Add sections with similar names
@@ -209,7 +209,7 @@ fn test_replace_section_exact_heading_match() {
 #[test]
 fn test_append_target_scaffolds_new_topic() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     let target = KnowledgeTarget::parse("architecture/merge-flow").unwrap();
@@ -224,7 +224,7 @@ fn test_append_target_scaffolds_new_topic() {
 #[test]
 fn test_append_target_refreshes_the_index() {
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
     std::fs::remove_file(knowledge.index_path()).unwrap();
 
@@ -241,7 +241,7 @@ fn test_initialize_creates_index_for_fresh_dir() {
     // calls initialize() (`loom init`, and the implicit init on
     // `loom knowledge update`) produces the tiered layout.
     let temp = TempDir::new().unwrap();
-    let knowledge = KnowledgeDir::new(temp.path());
+    let knowledge = KnowledgeDir::new(temp.path()).unwrap();
     knowledge.initialize().unwrap();
 
     assert!(knowledge.index_path().exists());
@@ -261,7 +261,7 @@ mod exact_output {
     #[test]
     fn append_to_empty_file_uses_scaffold() {
         let temp = TempDir::new().unwrap();
-        let knowledge = KnowledgeDir::new(temp.path());
+        let knowledge = KnowledgeDir::new(temp.path()).unwrap();
         knowledge.initialize().unwrap();
         std::fs::write(knowledge.file_path(KnowledgeFile::Patterns), "").unwrap();
 
@@ -281,7 +281,7 @@ mod exact_output {
     #[test]
     fn replace_section_mid_file_is_exact() {
         let temp = TempDir::new().unwrap();
-        let knowledge = KnowledgeDir::new(temp.path());
+        let knowledge = KnowledgeDir::new(temp.path()).unwrap();
         knowledge.initialize().unwrap();
         std::fs::write(
             knowledge.file_path(KnowledgeFile::Patterns),
@@ -306,7 +306,7 @@ mod exact_output {
     #[test]
     fn replace_section_at_eof_is_exact() {
         let temp = TempDir::new().unwrap();
-        let knowledge = KnowledgeDir::new(temp.path());
+        let knowledge = KnowledgeDir::new(temp.path()).unwrap();
         knowledge.initialize().unwrap();
         std::fs::write(
             knowledge.file_path(KnowledgeFile::Patterns),
@@ -331,7 +331,7 @@ mod exact_output {
     #[test]
     fn replace_section_not_found_appends_exactly() {
         let temp = TempDir::new().unwrap();
-        let knowledge = KnowledgeDir::new(temp.path());
+        let knowledge = KnowledgeDir::new(temp.path()).unwrap();
         knowledge.initialize().unwrap();
         std::fs::write(knowledge.file_path(KnowledgeFile::Patterns), "# T\n").unwrap();
 

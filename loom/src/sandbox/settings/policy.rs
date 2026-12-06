@@ -1,5 +1,6 @@
 //! Security policy helpers for Claude settings generation.
 
+use crate::fs::docs_root::names_knowledge_dir;
 use crate::fs::permissions::state_root::{
     CODEX_AUTH_DENY_READ_PATH, CREDENTIAL_DENY_READ_PATHS, CREDENTIAL_FILE_DENY_READ_PATHS,
 };
@@ -138,7 +139,7 @@ fn filesystem_settings(config: &MergedSandboxConfig) -> Option<Value> {
     if !deny_read.is_empty() {
         filesystem["denyRead"] = json!(deny_read);
     }
-    // The `doc/loom/knowledge` filter is defense-in-depth, not the grant
+    // The knowledge-directory filter is defense-in-depth, not the grant
     // itself: `merge_config`'s `apply_knowledge_write_grant`
     // (`sandbox/config.rs`) already strips the path from `deny_write` and
     // adds it to `allow_write` for every `MergedSandboxConfig` built the
@@ -148,7 +149,7 @@ fn filesystem_settings(config: &MergedSandboxConfig) -> Option<Value> {
         .filesystem
         .deny_write
         .iter()
-        .filter(|path| !path.contains("../") && !path.starts_with("doc/loom/knowledge"))
+        .filter(|path| !path.contains("../") && !names_knowledge_dir(path))
         .map(String::as_str)
         .collect();
     if !deny_write.is_empty() {

@@ -11,9 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::context::graph_store::ResolvedGraph;
 use crate::context::source_graph::{body_hash, FileCoverage, SourceNodeKind};
-
-/// The knowledge tree and its receipt are outputs of bootstrap, never inputs.
-pub(super) const KNOWLEDGE_PREFIX: &str = "doc/loom/knowledge/";
+use crate::fs::docs_root::DocsRoot;
 
 /// A directory holding at most this many files forms one cluster; past it,
 /// [`partition`] splits by child directory.
@@ -49,13 +47,15 @@ pub(super) struct Cluster {
 }
 
 /// Facts for every graph file whose coverage status is not "deleted" and
-/// whose path does not start with [`KNOWLEDGE_PREFIX`], sorted by path.
-pub(super) fn file_facts(graph: &ResolvedGraph) -> Vec<FileFacts> {
+/// whose path is not under `root`'s knowledge directory (the tree and its
+/// receipt are outputs of bootstrap, never inputs), sorted by path.
+pub(super) fn file_facts(graph: &ResolvedGraph, root: &DocsRoot) -> Vec<FileFacts> {
+    let knowledge = root.knowledge_prefix();
     graph
         .files
         .iter()
         .filter(|(path, entry)| {
-            entry.coverage != FileCoverage::Deleted && !path.starts_with(KNOWLEDGE_PREFIX)
+            entry.coverage != FileCoverage::Deleted && !path.starts_with(&knowledge)
         })
         .map(|(path, entry)| FileFacts {
             path: path.clone(),

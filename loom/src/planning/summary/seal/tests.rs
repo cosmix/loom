@@ -1,5 +1,6 @@
 //! Tests for sealing: overview members, preamble cites, archived plans and link rejections.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::Path;
 
@@ -43,7 +44,11 @@ fn sealed_sections() -> Fixture {
 fn member(id: &str, text: &str) -> String {
     format!(
         "[m]({}#{})",
-        link_from_summary(PRODUCT, &summary_path(id)),
+        link_from_summary(
+            PRODUCT,
+            &summary_path(id, &DocsRoot::default()),
+            &DocsRoot::default()
+        ),
         sentence_id(text)
     )
 }
@@ -59,8 +64,9 @@ fn overview_draft(links: &[String]) -> String {
 }
 
 fn sealed_file(f: &Fixture, id: &str) -> SummaryFile {
-    let text = fs::read_to_string(f.root.join(summary_path(id))).expect("summary file");
-    parse(Path::new(&summary_path(id)), &text).expect("sealed summary parses")
+    let text = fs::read_to_string(f.root.join(summary_path(id, &DocsRoot::default())))
+        .expect("summary file");
+    parse(Path::new(&summary_path(id, &DocsRoot::default())), &text).expect("sealed summary parses")
 }
 
 #[test]
@@ -295,12 +301,12 @@ fn cross_feature_summary_link_resolves_and_is_rejected_outside_scope() {
         &section(1, "Other.", "Beta."),
     );
     seal_document(&f.root, other, &[("Other holds.", "a")]);
-    let target = summary_path(other);
-    let href = link_from_summary(ID1, &target);
+    let target = summary_path(other, &DocsRoot::default());
+    let href = link_from_summary(ID1, &target, &DocsRoot::default());
     assert_eq!(href, "../../other/product/section_01.md");
     let sid = sentence_id("Other holds.");
     assert_eq!(
-        resolve_link(ID1, &format!("{href}#{sid}")),
+        resolve_link(ID1, &format!("{href}#{sid}"), &DocsRoot::default()),
         Some((target, Some(sid)))
     );
     let links = [

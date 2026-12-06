@@ -1,6 +1,7 @@
 //! Contracts for the seal-time restatement check: an overview sentence that repeats the member
 //! sentence it cites, word for word or nearly, is rejected.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 
 use super::{seal, SealError};
@@ -17,7 +18,11 @@ const VISION_LINK: &str = "[v](../../../../product/demo/index.md#specification-s
 fn member(id: &str, text: &str) -> String {
     format!(
         "[m]({}#{})",
-        link_from_summary(PRODUCT, &summary_path(id)),
+        link_from_summary(
+            PRODUCT,
+            &summary_path(id, &DocsRoot::default()),
+            &DocsRoot::default()
+        ),
         sentence_id(text)
     )
 }

@@ -1,3 +1,4 @@
+use crate::fs::docs_root::docs_root_remap_line;
 use crate::handoff::git_handoff::GitHistory;
 use crate::models::session::Session;
 use crate::models::stage::Stage;
@@ -86,7 +87,15 @@ pub fn format_signal_with_metrics(
     embedded_context: &EmbeddedContext,
 ) -> FormattedSignal {
     // Build each section separately for metrics
-    let header = format!("# Signal: {}\n\n", session.id);
+    let mut header = format!("# Signal: {}\n\n", session.id);
+    if let Some(line) = embedded_context
+        .docs_root
+        .as_ref()
+        .and_then(docs_root_remap_line)
+    {
+        header.push_str(&line);
+        header.push_str("\n\n");
+    }
     // Select stable prefix based on stage type (shared with the recovery path)
     let stable_prefix = stable_prefix_for(stage.stage_type);
     let semi_stable =
@@ -111,4 +120,29 @@ pub fn format_signal_with_metrics(
     let content = format!("{stable_with_header}{semi_stable}{dynamic}{recitation}");
 
     FormattedSignal { content, metrics }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fs::docs_root::DocsRoot;
+    use crate::orchestrator::signals::generate_signal;
+
+    #[test]
+    fn standard_signal_uses_the_worktree_docs_root() -> anyhow::Result<()> {
+        let session = Session::new();
+        let stage = Stage::default();
+        let remap = docs_root_remap_line(&DocsRoot::parse("docs")?).expect("docs remaps");
+        for (name, expected) in [("docs", true), ("doc", false)] {
+            let repo = tempfile::tempdir()?;
+            let mut worktree = super::super::tests::create_test_worktree();
+            worktree.path = repo.path().join("worktree");
+            std::fs::create_dir_all(worktree.path.join(name).join("loom/knowledge"))?;
+            let work_dir = repo.path().join(".loom/work");
+            let signal = generate_signal(&session, &stage, &worktree, &[], None, None, &work_dir)?;
+            let signal = std::fs::read_to_string(signal)?;
+            assert_eq!(signal.lines().nth(2) == Some(remap.as_str()), expected);
+        }
+        Ok(())
+    }
 }

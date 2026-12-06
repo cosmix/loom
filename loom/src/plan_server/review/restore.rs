@@ -1,5 +1,6 @@
 //! Restore decision for one file of a turn.
 
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::wire::paths::to_doc_rel;
 use crate::planning::paths::check_relpath_syntax;
 
@@ -75,8 +76,8 @@ pub fn restore_file(
 }
 
 /// Convert a changed-file path to a syntactically valid doc-relative save path.
-pub fn save_path_of(changed_path: &str) -> Option<&str> {
-    let path = to_doc_rel(changed_path)?;
-    check_relpath_syntax(path).ok()?;
+pub fn save_path_of<'a>(changed_path: &'a str, root: &DocsRoot) -> Option<&'a str> {
+    let path = to_doc_rel(changed_path, root)?;
+    check_relpath_syntax(path, root).ok()?;
     Some(path)
 }

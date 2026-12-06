@@ -1,3 +1,4 @@
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::request::QueryParams;
 
 use super::{permits, resolve, role_for_open_target, Action, FeatureRole, Target, TargetFrom};
@@ -74,13 +75,13 @@ fn test_resolve_document_query_doc_relative() {
     let from = TargetFrom::DocQuery("path");
     let query = params("path=product%2Falpha%2Findex.md");
     assert_eq!(
-        resolve(&from, "/api/doc", &query),
+        resolve(&from, "/api/doc", &query, &DocsRoot::default()),
         Some(Target::Feature("alpha".into()))
     );
 
     let query = params("path=doc/product/alpha/index.md");
     assert_eq!(
-        resolve(&from, "/api/doc", &query),
+        resolve(&from, "/api/doc", &query, &DocsRoot::default()),
         Some(Target::ProjectWide)
     );
 }
@@ -90,12 +91,15 @@ fn test_resolve_repository_document_query_requires_doc_prefix() {
     let from = TargetFrom::RepoDocQuery("path");
     let query = params("path=doc/product/alpha/index.md");
     assert_eq!(
-        resolve(&from, "/api/at-commit", &query),
+        resolve(&from, "/api/at-commit", &query, &DocsRoot::default()),
         Some(Target::Feature("alpha".into()))
     );
 
     let query = params("path=product/alpha/index.md");
-    assert_eq!(resolve(&from, "/api/at-commit", &query), None);
+    assert_eq!(
+        resolve(&from, "/api/at-commit", &query, &DocsRoot::default()),
+        None
+    );
 }
 
 #[test]
@@ -108,13 +112,22 @@ fn test_resolve_document_query_invalid_path() {
         "path=product//alpha.md",
         "path=../alpha.md",
     ] {
-        assert_eq!(resolve(&doc_from, "/api/doc", &params(raw)), None, "{raw}");
+        assert_eq!(
+            resolve(&doc_from, "/api/doc", &params(raw), &DocsRoot::default()),
+            None,
+            "{raw}"
+        );
     }
 
     let repo_from = TargetFrom::RepoDocQuery("path");
     for raw in ["path=doc/", "path=doc/../alpha.md", "path=doc//alpha.md"] {
         assert_eq!(
-            resolve(&repo_from, "/api/at-commit", &params(raw)),
+            resolve(
+                &repo_from,
+                "/api/at-commit",
+                &params(raw),
+                &DocsRoot::default()
+            ),
             None,
             "{raw}"
         );
@@ -130,14 +143,14 @@ fn test_resolve_document_query_classifies_standalone_and_project_wide() {
         "path=plans/archive/REVIEW-PLAN-alpha.md",
     ] {
         assert_eq!(
-            resolve(&from, "/api/doc", &params(raw)),
+            resolve(&from, "/api/doc", &params(raw), &DocsRoot::default()),
             Some(Target::Standalone)
         );
     }
 
     let query = params("path=loom/knowledge/index.md");
     assert_eq!(
-        resolve(&from, "/api/doc", &query),
+        resolve(&from, "/api/doc", &query, &DocsRoot::default()),
         Some(Target::ProjectWide)
     );
 }
@@ -147,7 +160,12 @@ fn test_resolve_feature_query_validates_slug() {
     let from = TargetFrom::Query("feature");
     let path = "/api/settle-all";
     assert_eq!(
-        resolve(&from, path, &params("feature=alpha-1")),
+        resolve(
+            &from,
+            path,
+            &params("feature=alpha-1"),
+            &DocsRoot::default()
+        ),
         Some(Target::Feature("alpha-1".into()))
     );
     for raw in [
@@ -157,7 +175,11 @@ fn test_resolve_feature_query_validates_slug() {
         "feature=archive",
         "feature=alpha%2Fbeta",
     ] {
-        assert_eq!(resolve(&from, path, &params(raw)), None, "{raw}");
+        assert_eq!(
+            resolve(&from, path, &params(raw), &DocsRoot::default()),
+            None,
+            "{raw}"
+        );
     }
 }
 
@@ -166,11 +188,15 @@ fn test_resolve_path_tail_requires_prefix_and_slug() {
     let from = TargetFrom::PathTail("/api/trace/");
     let query = QueryParams::default();
     assert_eq!(
-        resolve(&from, "/api/trace/alpha", &query),
+        resolve(&from, "/api/trace/alpha", &query, &DocsRoot::default()),
         Some(Target::Feature("alpha".into()))
     );
     for path in ["/api/trace/", "/api/trace/alpha/beta", "/api/other/alpha"] {
-        assert_eq!(resolve(&from, path, &query), None, "{path}");
+        assert_eq!(
+            resolve(&from, path, &query, &DocsRoot::default()),
+            None,
+            "{path}"
+        );
     }
 }
 

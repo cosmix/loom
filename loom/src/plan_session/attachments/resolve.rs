@@ -2,11 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::planning::paths::{check_relpath_syntax, LockReason};
 use crate::planning::project::Project;
 use crate::planning::sections::normalized_hash;
 use crate::planning::slug::PlanState;
-use crate::planning::summary::store::{validate_id, STORE_DIR};
+use crate::planning::summary::store::validate_id;
 use crate::planning::summary::write::read_summary;
 
 use super::parse::is_sentence_id;
@@ -15,8 +16,6 @@ use super::{
     Attachment, AttachmentError, AttachmentInput, AttachmentKind, DocumentAttachmentInput,
     FileAttachmentInput, FileMeta, LockedTag, MAX_QUOTE_BYTES,
 };
-
-const KNOWLEDGE_DIR: &str = "doc/loom/knowledge";
 
 /// Resolve one attachment a browser sent: a document against `project`, an uploaded file
 /// against the store in `attachments`.
@@ -94,16 +93,19 @@ pub fn resolve(
         // A document input never names a stored file; those arrive as `AttachmentInput::File`.
         return Err(AttachmentError::NotADocument);
     }
-    let rel = repo_path(&input.path).ok_or_else(|| AttachmentError::Path(input.path.clone()))?;
+    let docs =
+        docs_root_for(&project.root).map_err(|_| AttachmentError::Path(input.path.clone()))?;
+    let rel =
+        repo_path(&input.path, &docs).ok_or_else(|| AttachmentError::Path(input.path.clone()))?;
     check_tokens(&input)?;
     check_sentence(&input)?;
-    check_rests_on(project, &input.rests_on)?;
+    check_rests_on(project, &input.rests_on, &docs)?;
     if input.quote.len() > MAX_QUOTE_BYTES {
         return Err(AttachmentError::QuoteTooLarge {
             bytes: input.quote.len(),
         });
     }
-    let current = current_hash(project, &input, &rel)?;
+    let current = current_hash(project, &input, &rel, &docs)?;
     let changed = input
         .selected_hash
         .as_deref()
@@ -123,19 +125,19 @@ pub fn resolve(
         rests_on: input.rests_on,
         quote: input.quote,
         changed_since_selected: changed,
-        locked: locked_tag(project, &rel),
+        locked: locked_tag(project, &rel, &docs),
         file: None,
     })
 }
 
-/// The repo-relative path of a `doc/...` wire path, or `None` when it fails
+/// The repo-relative path of a `<root>/...` wire path, or `None` when it fails
 /// `check_relpath_syntax` or holds a character the block's header cannot carry.
-fn repo_path(path: &str) -> Option<PathBuf> {
-    let rest = path.strip_prefix("doc/")?;
+fn repo_path(path: &str, docs: &DocsRoot) -> Option<PathBuf> {
+    let rest = path.strip_prefix(docs.prefix().as_str())?;
     if rest.contains('#') || rest.chars().any(char::is_whitespace) {
         return None;
     }
-    check_relpath_syntax(rest).ok()
+    check_relpath_syntax(rest, docs).ok()
 }
 
 /// Header fields are separated by spaces and lines: an anchor or stage id with whitespace or a
@@ -164,9 +166,13 @@ fn check_sentence(input: &DocumentAttachmentInput) -> Result<(), AttachmentError
     valid.then_some(()).ok_or(AttachmentError::SentenceId)
 }
 
-/// Every entry is `doc/<path>#<anchor>` of a discovered document, one token without commas
+/// Every entry is `<root>/<path>#<anchor>` of a discovered document, one token without commas
 /// (the header joins the entries with commas).
-fn check_rests_on(project: &Project, entries: &[String]) -> Result<(), AttachmentError> {
+fn check_rests_on(
+    project: &Project,
+    entries: &[String],
+    docs: &DocsRoot,
+) -> Result<(), AttachmentError> {
     for entry in entries {
         let bad = || AttachmentError::RestsOn(entry.clone());
         if entry
@@ -176,7 +182,7 @@ fn check_rests_on(project: &Project, entries: &[String]) -> Result<(), Attachmen
             return Err(bad());
         }
         let (path, anchor) = entry.split_once('#').ok_or_else(bad)?;
-        let rel = repo_path(path).ok_or_else(bad)?;
+        let rel = repo_path(path, docs).ok_or_else(bad)?;
         if anchor.is_empty() || project.tree.get(&rel).is_none() {
             return Err(bad());
         }
@@ -191,28 +197,29 @@ fn current_hash(
     project: &Project,
     input: &DocumentAttachmentInput,
     rel: &Path,
+    docs: &DocsRoot,
 ) -> Result<Option<String>, AttachmentError> {
     match input.kind {
         AttachmentKind::Source => {
             project.tree.get(rel).ok_or(AttachmentError::NotADocument)?;
             Ok(project.content_hash(rel).map(str::to_owned))
         }
-        AttachmentKind::Summary => summary_hash(project, &input.path)
+        AttachmentKind::Summary => summary_hash(project, &input.path, docs)
             .map(Some)
             .ok_or(AttachmentError::NotADocument),
         AttachmentKind::File => Err(AttachmentError::NotADocument),
     }
 }
 
-fn summary_hash(project: &Project, path: &str) -> Option<String> {
-    let store = format!("{STORE_DIR}/");
+fn summary_hash(project: &Project, path: &str, docs: &DocsRoot) -> Option<String> {
+    let store = format!("{}/", docs.summaries().display());
     let id = path.strip_prefix(store.as_str())?.strip_suffix(".md")?;
     validate_id(id).ok()?;
     let text = read_summary(&project.root, id).ok()??;
     Some(normalized_hash(&text))
 }
 
-fn locked_tag(project: &Project, rel: &Path) -> Option<LockedTag> {
+fn locked_tag(project: &Project, rel: &Path, docs: &DocsRoot) -> Option<LockedTag> {
     match project.locked.lock_reason(rel) {
         Some(LockReason::PlanState(PlanState::Running)) => Some(LockedTag::Running),
         Some(LockReason::PlanState(PlanState::Retired)) => Some(LockedTag::Retired),
@@ -221,7 +228,7 @@ fn locked_tag(project: &Project, rel: &Path) -> Option<LockedTag> {
         ) => Some(LockedTag::Done),
         Some(LockReason::BriefOfLockedPlan { .. }) => Some(LockedTag::Brief),
         Some(LockReason::PlanState(PlanState::Written)) | None => rel
-            .starts_with(KNOWLEDGE_DIR)
+            .starts_with(docs.knowledge())
             .then_some(LockedTag::Knowledge),
     }
 }

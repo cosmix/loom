@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::fs::docs_root::docs_root_for;
 use crate::plan::inputs::collect_inputs;
 use crate::planning::discover::DocTree;
 use crate::planning::kinds::DocKind;
@@ -28,7 +29,8 @@ pub struct PlanBriefs {
 /// Collect and group the same inputs that a plan run uses.
 pub fn plan_briefs(root: &Path, entry: &PlanEntry, stage_ids: &[String]) -> Result<PlanBriefs> {
     let inputs = collect_inputs(root, &entry.path)?;
-    let home = plan_home(&entry.path).context("plan path has no planning home")?;
+    let home =
+        plan_home(&entry.path, &docs_root_for(root)?).context("plan path has no planning home")?;
     let bundle = home.join("briefs").join(&entry.slug);
     let mut result = PlanBriefs {
         broken: inputs.invalid.iter().map(ToString::to_string).collect(),
@@ -83,7 +85,10 @@ fn group_input(result: &mut PlanBriefs, bundle: &Path, stages: &[String], path: 
 /// preflight). A path that is not a plan has no bundle.
 pub fn bundle_files(project: &Project, plan_rel: &Path) -> Vec<PathBuf> {
     let name = plan_rel.file_name().and_then(|name| name.to_str());
-    let (Some(slug), Some(home)) = (name.and_then(plan_slug), plan_home(plan_rel)) else {
+    let (Some(slug), Some(home)) = (
+        name.and_then(plan_slug),
+        plan_home(plan_rel, &project.tree.docs_root),
+    ) else {
         return Vec::new();
     };
     let bundle = home.join("briefs").join(&slug);

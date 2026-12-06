@@ -3,6 +3,7 @@
 //! as a member of either overview. A metaplan outside a feature directory has none, and no other
 //! `*metaplan*.md` file has one.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -60,7 +61,7 @@ fn a_feature_metaplan_has_a_document_summary() {
         None
     );
     assert_eq!(
-        summary_path(INDEX_ID),
+        summary_path(INDEX_ID, &DocsRoot::default()),
         PathBuf::from("doc/loom/summaries/alpha/metaplan/index.md")
     );
     assert_eq!(

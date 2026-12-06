@@ -201,8 +201,18 @@ pub(super) fn install(ctx: &PlanContext) {
                 return;
             }
         };
+        let docs_root = match ctx.docs_root() {
+            Ok(docs_root) => docs_root,
+            Err(error) => {
+                tracing::warn!(
+                    "pending creations wait: the docs root cannot be resolved: {error:#}"
+                );
+                return;
+            }
+        };
         for pending in pending {
-            let document = kickoff_target(KickoffSize::Feature, &pending.feature).document;
+            let document =
+                kickoff_target(KickoffSize::Feature, &pending.feature, &docs_root).document;
             if added.contains(document.as_path()) {
                 if let Err(error) = finish_added(ctx, &records, &document, pending) {
                     tracing::warn!("fulfil a pending creation: {error:#}");

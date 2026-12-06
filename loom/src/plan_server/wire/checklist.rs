@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::files::PlanStateView;
+use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::files::plan_view::{last_change, latest_pressure_date};
 use crate::planning::checklist::Offer;
 use crate::planning::project::Project;
@@ -229,8 +230,8 @@ pub enum OfferKind {
 }
 
 /// Construct the typed wire action while preserving the core id and target.
-pub fn offer_view(offer: &Offer) -> OfferView {
-    OfferView::from(offer)
+pub fn offer_view(offer: &Offer, root: &DocsRoot) -> OfferView {
+    OfferView::of(offer, root)
 }
 
 impl From<&Offer> for OfferKind {
@@ -254,8 +255,8 @@ impl From<&Offer> for OfferKind {
     }
 }
 
-impl From<&Offer> for OfferView {
-    fn from(offer: &Offer) -> Self {
+impl OfferView {
+    fn of(offer: &Offer, root: &DocsRoot) -> Self {
         let (number, slug, metaplan) = match offer {
             Offer::WriteSection { number, .. } | Offer::AddSectionToVision { number, .. } => {
                 (Some(*number), None, None)
@@ -274,7 +275,7 @@ impl From<&Offer> for OfferView {
             label: offer.label(),
             blocked_reason: None,
             target: offer
-                .target()
+                .target(root)
                 .map(|path| path.to_string_lossy().into_owned()),
             feature: offer.feature().map(str::to_owned),
             number,
@@ -317,7 +318,7 @@ impl From<&Project> for ProjectChecklistView {
             .features
             .iter()
             .map(|feature| {
-                let mut view = ChecklistView::from(&feature.checklist);
+                let mut view = ChecklistView::of(&feature.checklist, &project.tree.docs_root);
                 card::block_plan_offers(feature, &mut view);
                 view.pitch = pitch::feature_pitch(project, &feature.name);
                 card::card_facts(project, &feature.name, &mut view);
@@ -351,7 +352,11 @@ impl From<&Project> for ProjectChecklistView {
         Self {
             checklists,
             standalone,
-            moves: project.moves.iter().map(offer_view).collect(),
+            moves: project
+                .moves
+                .iter()
+                .map(|offer| offer_view(offer, &project.tree.docs_root))
+                .collect(),
         }
     }
 }

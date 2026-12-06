@@ -14,14 +14,22 @@ fn scope_file_round_trips_large_kickoff_and_replaces_with_private_permissions() 
                 .collect(),
             grant: None,
         }),
-        SessionScope::team(vec!["doc/a.md".into()], vec!["doc/plans/briefs/a".into()])?,
+        SessionScope::team(
+            vec!["doc/a.md".into()],
+            vec!["doc/plans/briefs/a".into()],
+            &crate::fs::docs_root::DocsRoot::default(),
+        )?,
         SessionScope::address(
             vec!["doc/a.md".into(), "doc/plans/f/findings.md".into()],
             "doc/plans/f/findings.md".into(),
+            &crate::fs::docs_root::DocsRoot::default(),
         )?,
     ] {
         write(&dir, &scope)?;
-        assert_eq!(load(&dir)?, scope);
+        assert_eq!(
+            load(&dir, &crate::fs::docs_root::DocsRoot::default())?,
+            scope
+        );
         assert_eq!(
             fs::metadata(dir.scope())?.permissions().mode() & 0o777,
             0o600
@@ -45,18 +53,24 @@ fn load_refuses_malformed_unknown_fields_and_oversize_files() -> Result<()> {
             "documents":["doc/a.md"],"bundles":[]}"#,
     ] {
         fs::write(dir.scope(), text)?;
-        assert!(load(&dir).is_err(), "accepted {text}");
+        assert!(
+            load(&dir, &crate::fs::docs_root::DocsRoot::default()).is_err(),
+            "accepted {text}"
+        );
     }
     let oversized = format!("{}{}", r#"{"scope":"open"}"#, " ".repeat(MAX_SCOPE_BYTES));
     fs::write(dir.scope(), oversized)?;
-    assert!(load(&dir).is_err());
+    assert!(load(&dir, &crate::fs::docs_root::DocsRoot::default()).is_err());
     Ok(())
 }
 
 #[test]
 fn missing_scope_is_open() -> Result<()> {
     let (_root, dir) = fixture()?;
-    assert_eq!(load(&dir)?, SessionScope::Open);
+    assert_eq!(
+        load(&dir, &crate::fs::docs_root::DocsRoot::default())?,
+        SessionScope::Open
+    );
     Ok(())
 }
 
@@ -66,7 +80,10 @@ fn load_accepts_a_scope_at_exactly_the_size_limit() -> Result<()> {
     let mut text = String::from(r#"{"scope":"open"}"#);
     text.push_str(&" ".repeat(MAX_SCOPE_BYTES - text.len()));
     fs::write(dir.scope(), text)?;
-    assert_eq!(load(&dir)?, SessionScope::Open);
+    assert_eq!(
+        load(&dir, &crate::fs::docs_root::DocsRoot::default())?,
+        SessionScope::Open
+    );
     Ok(())
 }
 
@@ -76,7 +93,7 @@ fn scope_file_links_are_refused_without_modifying_the_target() -> Result<()> {
     let outside = root.path().join("outside.json");
     fs::write(&outside, r#"{"scope":"open"}"#)?;
     symlink(&outside, dir.scope())?;
-    assert!(load(&dir).is_err());
+    assert!(load(&dir, &crate::fs::docs_root::DocsRoot::default()).is_err());
     assert!(write(&dir, &SessionScope::Open).is_err());
     assert_eq!(fs::read_to_string(outside)?, r#"{"scope":"open"}"#);
     Ok(())
@@ -93,7 +110,9 @@ fn arm_reports_an_unreadable_scope() -> Result<()> {
 
 #[test]
 fn team_refuses_empty_documents_and_invalid_paths_in_both_lists() {
-    assert!(SessionScope::team(vec![], vec![]).is_err());
+    assert!(
+        SessionScope::team(vec![], vec![], &crate::fs::docs_root::DocsRoot::default()).is_err()
+    );
     for path in [
         "/doc/a.md",
         "doc/../a.md",
@@ -105,31 +124,57 @@ fn team_refuses_empty_documents_and_invalid_paths_in_both_lists() {
         "doc/loom",
         "doc/loom/a.md",
     ] {
-        let document = SessionScope::team(vec![path.into()], vec![]);
+        let document = SessionScope::team(
+            vec![path.into()],
+            vec![],
+            &crate::fs::docs_root::DocsRoot::default(),
+        );
         assert!(document.is_err(), "accepted {path}");
-        let bundle = SessionScope::team(vec!["doc/a.md".into()], vec![path.into()]);
+        let bundle = SessionScope::team(
+            vec!["doc/a.md".into()],
+            vec![path.into()],
+            &crate::fs::docs_root::DocsRoot::default(),
+        );
         assert!(bundle.is_err(), "accepted bundle {path}");
     }
 }
 
 #[test]
 fn team_refuses_duplicates_within_and_across_lists() {
-    assert!(SessionScope::team(vec!["doc/a.md".into(), "doc/a.md".into()], vec![]).is_err());
     assert!(SessionScope::team(
-        vec!["doc/a.md".into()],
-        vec!["doc/bundle".into(), "doc/bundle".into()]
+        vec!["doc/a.md".into(), "doc/a.md".into()],
+        vec![],
+        &crate::fs::docs_root::DocsRoot::default()
     )
     .is_err());
-    assert!(SessionScope::team(vec!["doc/a.md".into()], vec!["doc/a.md".into()]).is_err());
+    assert!(SessionScope::team(
+        vec!["doc/a.md".into()],
+        vec!["doc/bundle".into(), "doc/bundle".into()],
+        &crate::fs::docs_root::DocsRoot::default()
+    )
+    .is_err());
+    assert!(SessionScope::team(
+        vec!["doc/a.md".into()],
+        vec!["doc/a.md".into()],
+        &crate::fs::docs_root::DocsRoot::default()
+    )
+    .is_err());
 }
 
 #[test]
 fn team_accepts_at_most_64_documents() {
     let documents: Vec<PathBuf> = (0..64).map(|i| format!("doc/{i}.md").into()).collect();
-    assert!(SessionScope::team(documents.clone(), vec![]).is_ok());
+    assert!(SessionScope::team(
+        documents.clone(),
+        vec![],
+        &crate::fs::docs_root::DocsRoot::default()
+    )
+    .is_ok());
     let mut too_many = documents;
     too_many.push("doc/64.md".into());
-    assert!(SessionScope::team(too_many, vec![]).is_err());
+    assert!(
+        SessionScope::team(too_many, vec![], &crate::fs::docs_root::DocsRoot::default()).is_err()
+    );
 }
 
 #[test]
@@ -137,6 +182,7 @@ fn team_allows_only_listed_documents_and_strict_bundle_descendants() -> Result<(
     let scope = SessionScope::team(
         vec!["doc/plans/feature/PLAN-one.md".into()],
         vec!["doc/plans/feature/briefs/one".into()],
+        &crate::fs::docs_root::DocsRoot::default(),
     )?;
     assert!(scope.peer_tools());
     for path in [
@@ -144,7 +190,10 @@ fn team_allows_only_listed_documents_and_strict_bundle_descendants() -> Result<(
         "doc/plans/feature/briefs/one/brief.md",
         "doc/plans/feature/briefs/one/nested/unit.md",
     ] {
-        assert_eq!(scope.allows_write(Path::new(path)), Ok(()));
+        assert_eq!(
+            scope.allows_write(Path::new(path), &DocsRoot::default()),
+            Ok(())
+        );
     }
     for path in [
         "doc/plans/feature/PLAN-two.md",

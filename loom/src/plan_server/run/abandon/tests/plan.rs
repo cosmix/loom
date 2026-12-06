@@ -1,5 +1,6 @@
 //! Running plan identity and paths in standalone and feature homes.
 
+use crate::fs::docs_root::DocsRoot;
 use std::path::{Path, PathBuf};
 
 use super::super::plan::RunningPlan;
@@ -8,7 +9,7 @@ use super::super::plan::RunningPlan;
 fn from_rel_accepts_a_standalone_running_plan() {
     let source = Path::new("doc/plans/IN_PROGRESS-PLAN-a.md");
 
-    let plan = RunningPlan::from_rel(source).unwrap();
+    let plan = RunningPlan::from_rel(source, &DocsRoot::default()).unwrap();
 
     assert_eq!(
         plan,
@@ -17,9 +18,9 @@ fn from_rel_accepts_a_standalone_running_plan() {
             feature: None,
         }
     );
-    assert_eq!(plan.source(), source);
+    assert_eq!(plan.source(&DocsRoot::default()), source);
     assert_eq!(
-        plan.retired(),
+        plan.retired(&DocsRoot::default()),
         PathBuf::from("doc/plans/archive/RETIRED-PLAN-a.md")
     );
 }
@@ -28,7 +29,7 @@ fn from_rel_accepts_a_standalone_running_plan() {
 fn from_rel_accepts_a_feature_running_plan() {
     let source = Path::new("doc/plans/my-feature/IN_PROGRESS-PLAN-a.md");
 
-    let plan = RunningPlan::from_rel(source).unwrap();
+    let plan = RunningPlan::from_rel(source, &DocsRoot::default()).unwrap();
 
     assert_eq!(
         plan,
@@ -37,13 +38,13 @@ fn from_rel_accepts_a_feature_running_plan() {
             feature: Some("my-feature".to_string()),
         }
     );
-    assert_eq!(plan.source(), source);
+    assert_eq!(plan.source(&DocsRoot::default()), source);
     assert_eq!(
-        plan.source_string(),
+        plan.source_string(&DocsRoot::default()),
         "doc/plans/my-feature/IN_PROGRESS-PLAN-a.md"
     );
     assert_eq!(
-        plan.retired(),
+        plan.retired(&DocsRoot::default()),
         PathBuf::from("doc/plans/my-feature/archive/RETIRED-PLAN-a.md")
     );
 }
@@ -64,6 +65,10 @@ fn from_rel_rejects_non_running_plans_and_paths_outside_plan_homes() {
         "elsewhere/IN_PROGRESS-PLAN-a.md",
         "/doc/plans/IN_PROGRESS-PLAN-a.md",
     ] {
-        assert_eq!(RunningPlan::from_rel(Path::new(rel)), None, "{rel}");
+        assert_eq!(
+            RunningPlan::from_rel(Path::new(rel), &DocsRoot::default()),
+            None,
+            "{rel}"
+        );
     }
 }

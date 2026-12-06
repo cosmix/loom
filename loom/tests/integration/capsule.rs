@@ -9,6 +9,7 @@
 //! point) is gone — the capsule and these tests both build the document
 //! through the pure builder instead.
 
+use loom::fs::docs_root::DocsRoot;
 use loom::models::stage::StageType;
 use loom::plan::schema::{SandboxConfig, StageSandboxConfig};
 use loom::sandbox::{generate_settings_json, merge_config};
@@ -19,6 +20,7 @@ fn generated_settings() -> Value {
         &SandboxConfig::default(),
         &StageSandboxConfig::default(),
         StageType::Standard,
+        &DocsRoot::default(),
     );
     generate_settings_json(&config)
 }

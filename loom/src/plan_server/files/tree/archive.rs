@@ -26,13 +26,19 @@ impl Builder<'_> {
             .keys()
             .filter(|path| is_markdown(path) && !self.used.contains(*path))
             .filter(|path| {
-                let feature = document_feature(path, &classify(path));
-                path.starts_with(plans_dir(feature.as_deref()).join("archive"))
+                let root = &self.project.tree.docs_root;
+                let feature = document_feature(path, &classify(path, root), root);
+                path.starts_with(
+                    plans_dir(feature.as_deref(), &self.project.tree.docs_root).join("archive"),
+                )
             })
             .cloned()
             .collect();
         for path in paths {
-            if let Some(item) = self.document(&path, entry_kind(&classify(&path))) {
+            if let Some(item) = self.document(
+                &path,
+                entry_kind(&classify(&path, &self.project.tree.docs_root)),
+            ) {
                 result.push(item);
             }
         }
@@ -47,14 +53,16 @@ impl Builder<'_> {
                 continue;
             }
             if let DocKind::Brief { slug } = &doc.doc.kind {
-                let feature = document_feature(path, &doc.doc.kind);
-                let base = plans_dir(feature.as_deref()).join("briefs").join(slug);
+                let feature = document_feature(path, &doc.doc.kind, &self.project.tree.docs_root);
+                let base = plans_dir(feature.as_deref(), &self.project.tree.docs_root)
+                    .join("briefs")
+                    .join(slug);
                 bundles.insert(base, (slug.clone(), feature));
             }
         }
         let mut result = Vec::new();
         for (base, (slug, feature)) in bundles {
-            let mut folder = entry(None, &slug, EntryKind::BriefFolder, false);
+            let mut folder = bare_entry(&slug, EntryKind::BriefFolder);
             folder.feature = feature;
             folder.children = self.bundle(&base);
             if !folder.children.is_empty() {

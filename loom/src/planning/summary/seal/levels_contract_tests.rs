@@ -2,6 +2,7 @@
 //! paragraphs of its own detail level, the detail level cites the plan, and a sealed two-level
 //! summary evaluates current until a cited plan section changes.
 
+use crate::fs::docs_root::DocsRoot;
 use std::fs;
 
 use super::{seal, SealError};
@@ -71,7 +72,7 @@ fn rejected(f: &Fixture, draft: &str) -> String {
 }
 
 fn stored(f: &Fixture) -> bool {
-    f.root.join(summary_path(ID)).exists()
+    f.root.join(summary_path(ID, &DocsRoot::default())).exists()
 }
 
 #[test]

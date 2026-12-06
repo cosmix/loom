@@ -4,6 +4,7 @@ use super::clusters::{fan_in, file_facts, partition, FileFacts};
 use crate::context::graph_store::FileEntry;
 use crate::context::resolve::fixtures::{edge_at, file_node, func_id, graph_of, source_file};
 use crate::context::source_graph::{EdgeProvenance, SourceEdgeKind, UNRESOLVED_TARGET};
+use crate::fs::docs_root::DocsRoot;
 
 fn fact(path: &str, content_hash: &str, symbols: usize) -> FileFacts {
     FileFacts {
@@ -189,7 +190,7 @@ fn file_facts_excludes_deleted_and_counts_symbols_only() {
         ("gone.rs", FileEntry::tombstone()),
     ]);
 
-    let facts = file_facts(&graph);
+    let facts = file_facts(&graph, &DocsRoot::default());
 
     assert_eq!(facts.len(), 1);
     assert_eq!(facts[0].path, "a.rs");
@@ -218,7 +219,7 @@ fn file_facts_excludes_knowledge_prefix() {
         ),
     ]);
 
-    let facts = file_facts(&graph);
+    let facts = file_facts(&graph, &DocsRoot::default());
 
     assert_eq!(facts.len(), 1);
     assert_eq!(facts[0].path, "src/normal.rs");

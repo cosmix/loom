@@ -5,6 +5,7 @@ use crate::context::delivery::{self, DeliveryRecord};
 use crate::context::rank_source::normalize_dependency_path;
 use crate::context::retrieve::{retrieve_for_stage, StageQuery, Surface};
 use crate::context::schema::{ContextItem, ContextPack, UnmetRequirement};
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::locking::{atomic_write_locked, locked_dir_update};
 use crate::fs::work_dir::WorkDir;
 use crate::models::stage::Stage;
@@ -204,9 +205,16 @@ fn worker_material(item: &ContextItem) -> bool {
     !plan_document(&path)
 }
 
+/// A plan file directly under `<docs root>/plans/`, for any one valid root
+/// name: the pack is scoped without resolving the project's root.
 fn plan_document(path: &str) -> bool {
-    path.strip_prefix("doc/plans/")
-        .is_some_and(|name| !name.contains('/') && name.contains("PLAN-"))
+    let Some((root, rest)) = path.split_once('/') else {
+        return false;
+    };
+    DocsRoot::parse(root).is_ok()
+        && rest
+            .strip_prefix("plans/")
+            .is_some_and(|name| !name.contains('/') && name.contains("PLAN-"))
 }
 
 fn render_brief(

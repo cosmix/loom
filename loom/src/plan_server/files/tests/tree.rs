@@ -1,5 +1,6 @@
 //! Navigation tree grouping and ordering.
 
+use crate::fs::docs_root::DocsRoot;
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -111,7 +112,10 @@ fn section_gap_target_matches_its_checklist_item_path() {
     write_fixture(temp.path());
     let project = Project::load(temp.path()).unwrap();
     let texts = TextStore::load(temp.path(), &project).unwrap();
-    let checklist = ChecklistView::from(&project.feature("demo").unwrap().checklist);
+    let checklist = ChecklistView::of(
+        &project.feature("demo").unwrap().checklist,
+        &DocsRoot::default(),
+    );
 
     let tree = build_tree(&project, &texts, &HashMap::new());
     let gap = &tree.product[0].children[2];
@@ -141,7 +145,10 @@ fn metaplan_gap_target_matches_its_checklist_item_path() {
     write_fixture(temp.path());
     let project = Project::load(temp.path()).unwrap();
     let texts = TextStore::load(temp.path(), &project).unwrap();
-    let checklist = ChecklistView::from(&project.feature("demo").unwrap().checklist);
+    let checklist = ChecklistView::of(
+        &project.feature("demo").unwrap().checklist,
+        &DocsRoot::default(),
+    );
 
     let tree = build_tree(&project, &texts, &HashMap::new());
     let gap = &tree.plans[0].children[0].children[1];

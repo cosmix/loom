@@ -6,6 +6,7 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use super::start::AuthoringStart;
 use super::{address_run, draft_run, PressureCommand, MAX_TEAMMATES};
+use crate::fs::docs_root::DocsRoot;
 use crate::planning::checklist::Offer;
 use crate::planning::kinds::{plan_path, plans_dir, product_dir, section_path, vision_path};
 use crate::planning::project::Project;
@@ -48,7 +49,7 @@ fn authoring_opening(
     feature: Option<&str>,
 ) -> Result<String> {
     match start {
-        AuthoringStart::Kickoff { small } => Ok(kickoff_opening(*small)),
+        AuthoringStart::Kickoff { small } => Ok(kickoff_opening(*small, &project.tree.docs_root)),
         AuthoringStart::Offer(offer) => {
             let feature = feature.context("an authoring offer requires a feature")?;
             let (step, skill) = offer_step_and_skill(offer)?;
@@ -66,7 +67,10 @@ fn authoring_opening(
             Ok(three_lines("any, Refine", &target, "refine"))
         }
         AuthoringStart::Knowledge { open_file } => {
-            let mut target = "Change the knowledge base under doc/loom/knowledge/".to_string();
+            let mut target = format!(
+                "Change the knowledge base under {}",
+                project.tree.docs_root.knowledge_prefix()
+            );
             if let Some(path) = open_file {
                 target.push_str(&format!(", starting from {}", path.display()));
             }
@@ -78,7 +82,7 @@ fn authoring_opening(
     }
 }
 
-fn kickoff_opening(small: bool) -> String {
+fn kickoff_opening(small: bool, root: &DocsRoot) -> String {
     let step = if small {
         "Kickoff, standalone plan"
     } else {
@@ -86,7 +90,10 @@ fn kickoff_opening(small: bool) -> String {
     };
     three_lines(
         step,
-        "Discuss the work and confirm its size and name before writing anything under doc/.",
+        &format!(
+            "Discuss the work and confirm its size and name before writing anything under {}.",
+            root.prefix()
+        ),
         "kickoff",
     )
 }
@@ -116,9 +123,10 @@ fn offer_step_and_skill(offer: &Offer) -> Result<(&'static str, &'static str)> {
 }
 
 fn offer_target(offer: &Offer, project: &Project, feature: &str) -> Result<String> {
-    let product = product_dir(feature);
-    let plans = plans_dir(Some(feature));
-    let vision = vision_path(feature);
+    let root = &project.tree.docs_root;
+    let product = product_dir(feature, root);
+    let plans = plans_dir(Some(feature), root);
+    let vision = vision_path(feature, root);
     Ok(match offer {
         Offer::StartVision { .. } => format!("Write {}, the product vision.", vision.display()),
         Offer::FixVisionTable { .. } => format!(
@@ -153,14 +161,14 @@ fn offer_target(offer: &Offer, project: &Project, feature: &str) -> Result<Strin
     })
 }
 
-pub(super) fn plan_bundle(feature: &str, slug: &str) -> PathBuf {
-    plans_dir(Some(feature)).join("briefs").join(slug)
+pub(super) fn plan_bundle(feature: &str, slug: &str, root: &DocsRoot) -> PathBuf {
+    plans_dir(Some(feature), root).join("briefs").join(slug)
 }
 
 fn section_target(number: u32, offer: &Offer, project: &Project, feature: &str) -> Result<String> {
     Ok(format!(
         "Write {}, listed in the vision as \"{}\".",
-        section_path(feature, number).display(),
+        section_path(feature, number, &project.tree.docs_root).display(),
         section_row(number, offer, project, feature)?
     ))
 }
@@ -174,10 +182,10 @@ fn plan_target(
 ) -> Result<String> {
     Ok(format!(
         "Write {} for the entry \"{}\" in {}. Write its briefs under {}/.",
-        plan_path(Some(feature), slug).display(),
+        plan_path(Some(feature), slug, &project.tree.docs_root).display(),
         plan_heading(metaplan, slug, offer, project, feature)?,
         metaplan.display(),
-        plan_bundle(feature, slug).display()
+        plan_bundle(feature, slug, &project.tree.docs_root).display()
     ))
 }
 
@@ -229,7 +237,7 @@ fn address_target(project: &Project, feature: &str) -> Result<String> {
         })
         .collect::<Vec<_>>()
         .join("; ");
-    let ledger = run.ledger();
+    let ledger = &run.ledger;
     let team = match run.teammates {
         0 => "Work alone: no finding names a document this run may edit.".to_owned(),
         count => format!(
@@ -258,7 +266,7 @@ fn section_row(number: u32, offer: &Offer, project: &Project, feature: &str) -> 
         .and_then(|rows| rows.iter().find(|row| row.number == number))
         .ok_or_else(missing)?;
     let line = project
-        .text(&vision_path(feature))
+        .text(&vision_path(feature, &project.tree.docs_root))
         .and_then(|text| text.lines().nth(row.line))
         .ok_or_else(missing)?;
     let trimmed = line.trim();
