@@ -17,7 +17,7 @@ spawn time.
   algorithmically hard). Use `codex` as the implementer in the plan. The stage signal carries the
   launch commands.
 - **Claude lane:** `loom-software-engineer` (sonnet), `loom-software-developer` (haiku, routine work),
-  `loom-senior-software-engineer` (opus, effort medium; respawned at `effort: high` after a failed attempt), and fable by an explicit model override.
+  `loom-senior-software-engineer` (opus, effort medium; respawned at `effort: high` after a failed attempt), `loom-lead-engineer` (opus, effort medium; owns a sub-system with a team of at most 3 Claude subagents and never starts a codex unit), and fable by an explicit model override.
 
 ## Lane comparison
 

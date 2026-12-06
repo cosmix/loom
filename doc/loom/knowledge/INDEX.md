@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 246 |
 | [entry-points.md](entry-points.md) | Key files agents should read first | 95 |
-| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 199 |
+| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 200 |
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 235 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 258 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
@@ -59,9 +59,9 @@
 | [skill-catalog](architecture/skill-catalog.md) |  | 163 |
 | [source-graph](architecture/source-graph.md) |  | 373 |
 | [source-graph-build](architecture/source-graph-build.md) |  | 142 |
-| [source-graph-resolution](architecture/source-graph-resolution.md) |  | 269 |
+| [source-graph-resolution](architecture/source-graph-resolution.md) |  | 277 |
 | [stage-build-cache](architecture/stage-build-cache.md) | Per-stage cache root: env, seeds, sockets, read roots, xcrun bypass | 60 |
-| [stage-exit-recording](architecture/stage-exit-recording.md) | Stage exits: refused commit, idle stop, verdicts, artifact disputes | 43 |
+| [stage-exit-recording](architecture/stage-exit-recording.md) | Stage exits: refused commit, idle stop, verdicts, artifact disputes | 45 |
 | [status-data-model](architecture/status-data-model.md) | Fields | 269 |
 | [summary-store](architecture/summary-store.md) |  | 352 |
 | [target-guard](architecture/target-guard.md) | Tip | 180 |
@@ -97,7 +97,7 @@
 | [security-sandbox-and-hooks](patterns/security-sandbox-and-hooks.md) |  | 148 |
 | [stage-daemon-channels](patterns/stage-daemon-channels.md) |  | 211 |
 | [stage-lifecycle-and-verification](patterns/stage-lifecycle-and-verification.md) |  | 214 |
-| [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 177 |
+| [subagent-hierarchy](patterns/subagent-hierarchy.md) |  | 180 |
 
 ### conventions
 
@@ -192,12 +192,12 @@
 | [source-graph-delivery](mistakes/source-graph-delivery.md) | Misses | 182 |
 | [spawn-observer-and-group-retirement-races](mistakes/spawn-observer-and-group-retirement-races.md) | Process-wide spawn observer races; killpg missing a concurrent fork on macOS | 63 |
 | [spurious-waiting-for-input](mistakes/spurious-waiting-for-input.md) | Idle | 53 |
-| [stage-throughput](mistakes/stage-throughput.md) | Slow stage causes and the delivery slips of the throughput plan | 82 |
+| [stage-throughput](mistakes/stage-throughput.md) | Slow stage causes and the delivery slips of the throughput plan | 92 |
 | [status-broadcast-hardening](mistakes/status-broadcast-hardening.md) | Status frame overflow, relay ticket leaks and backgrounded relayed commands | 120 |
 | [store-without-consumer](mistakes/store-without-consumer.md) | Unread | 104 |
 | [subagent-briefing](mistakes/subagent-briefing.md) |  | 394 |
 | [subagent-liveness-and-watch](mistakes/subagent-liveness-and-watch.md) |  | 387 |
-| [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 397 |
+| [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 407 |
 | [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 396 |
 | [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) |  | 398 |
 | [testing-and-lint](mistakes/testing-and-lint.md) |  | 397 |
@@ -219,7 +219,7 @@
 | --- | --- | --- |
 | [agent-rule-bending-hardening](concerns/agent-rule-bending-hardening.md) |  | 351 |
 | [automatic-knowledge-source-graph-followups](concerns/automatic-knowledge-source-graph-followups.md) | Gap | 68 |
-| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 332 |
+| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 323 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
@@ -242,7 +242,7 @@
 | [source-graph-known-gaps](concerns/source-graph-known-gaps.md) | Limits | 94 |
 | [source-graph-review-backlog](concerns/source-graph-review-backlog.md) | Todo | 287 |
 | [stage-exits-and-guards-followups](concerns/stage-exits-and-guards-followups.md) | Out-of-scope rows, open reviewer suggestions, proposed checks after exits plan | 81 |
-| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 66 |
+| [stage-throughput-followups](concerns/stage-throughput-followups.md) | Open suggestions, gaps and proposed checks after the throughput plan | 67 |
 | [state-confinement-gaps](concerns/state-confinement-gaps.md) | Open confinement gaps: caches, task outputs, macOS networking, stage cache | 77 |
 | [token-accounting-and-proof-defects](concerns/token-accounting-and-proof-defects.md) |  | 273 |
 | [verification-gate-bugs](concerns/verification-gate-bugs.md) | Bugs: approve keeps dispute budget, stale aggregated wiring, ignored-file scan | 19 |

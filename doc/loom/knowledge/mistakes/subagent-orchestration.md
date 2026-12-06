@@ -395,3 +395,13 @@ Review rounds are counted per reviewer and per stage. A gate runs once per tree,
 **What happened**: A subagent deleted four Rust files with `git rm`, which stages the deletion, against the rule that only the main agent stages. `git rm` reads as a delete command but is a staging command; `git mv` stages a rename the same way and recurred ([again](planner-follow-ups-delivery.md#small-slips-that-recurred-in-this-plan)).
 **Prevention**: Delete with `rm` and rename with `mv`; a subagent never runs a git command that writes the index.
 **Fix**: The subagent unstaged with `git reset -q -- <paths>` at once; nothing stayed staged.
+
+## Doctrine-Wide Agent-Type Change Briefed to Sonnet
+
+**What happened:** adding a new agent type (agent file, subagent preamble carve-out, nesting checks in the identity and commit guards, CLAUDE.md.template within its byte ceiling, plan-writer and orchestration skills) was delegated to a `loom-software-engineer` (sonnet). The owner stopped it and asked for opus at effort high.
+
+**Why:** the brief was treated as a list of file edits, but the change sets delegation doctrine that every later session reads, and it touches guard behaviour where a wrong carve-out loosens a subagent restriction. Tests cover little of the doctrine prose.
+
+**Prevention:** changes to agent types, delegation policy, the subagent preamble or CLAUDE.md.template go to `loom-senior-software-engineer` at effort high.
+
+**Fix:** respawned the same brief on `loom-senior-software-engineer` at effort high.

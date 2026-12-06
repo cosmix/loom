@@ -4,12 +4,16 @@
 //! doctrine names the sol tier beside terra and luna.
 
 use super::format::format_codex_implementers_section;
-use super::test_prose::{collapse_whitespace, CODE_REVIEWER_AGENT, ORCHESTRATION_SKILL};
+use super::test_prose::{
+    collapse_whitespace, CLAUDE_MD_TEMPLATE, CODE_REVIEWER_AGENT, ORCHESTRATION_SKILL,
+    PLAN_WRITER_SKILL,
+};
 use crate::codex::{CodexLane, CODEX_IMPLEMENTER_EFFORT, CODEX_IMPLEMENTER_MODEL_SOL};
 use crate::models::stage::{Implementer, Implementers};
 
 const SENIOR_ENGINEER_AGENT: &str =
     include_str!("../../../../agents/loom-senior-software-engineer.md");
+const LEAD_ENGINEER_AGENT: &str = include_str!("../../../../agents/loom-lead-engineer.md");
 const CODE_REVIEW_SKILL: &str = include_str!("../../../../skills/loom-code-review/SKILL.md");
 
 /// The lines between the first two `---` lines of a markdown file.
@@ -44,6 +48,59 @@ fn senior_engineer_runs_at_medium_effort_and_implements() {
              opus implementer must implement the work itself"
         );
     }
+}
+
+/// The lead is the one typed implementer that spawns: opus at medium, the
+/// `Agent` tool, a team cap of 3, the orchestration skill loaded first, and no
+/// recursion into another lead.
+#[test]
+fn lead_engineer_is_an_opus_orchestrator_of_a_small_team() {
+    let frontmatter = frontmatter_lines(LEAD_ENGINEER_AGENT);
+    for line in ["model: opus", "effort: medium", "maxTurns: 1000"] {
+        assert!(
+            frontmatter.iter().any(|l| l.trim() == line),
+            "agents/loom-lead-engineer.md frontmatter must set `{line}`; got {frontmatter:?}"
+        );
+    }
+    let tools = frontmatter
+        .iter()
+        .find_map(|l| l.strip_prefix("tools:"))
+        .expect("agents/loom-lead-engineer.md declares its tools");
+    assert!(
+        tools.split(',').any(|tool| tool.trim() == "Agent"),
+        "the lead spawns its team, so its tools must list Agent; got {tools:?}"
+    );
+    let body = collapse_whitespace(LEAD_ENGINEER_AGENT);
+    for needle in [
+        "Skill(skill=\"loom-orchestration\")",
+        "At most 3 subagents out at once",
+        "Never** spawn `loom-lead-engineer` (no recursion)",
+        "Never run `loom subagents watch`",
+    ] {
+        assert!(
+            body.contains(needle),
+            "agents/loom-lead-engineer.md must carry {needle:?}"
+        );
+    }
+}
+
+/// Every surface that routes agent types names the lead.
+#[test]
+fn routing_surfaces_name_the_lead_engineer() {
+    for (label, text) in [
+        ("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
+        ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
+        ("skills/loom-plan-writer/SKILL.md", PLAN_WRITER_SKILL),
+    ] {
+        assert!(
+            text.contains("`loom-lead-engineer`"),
+            "{label} must name `loom-lead-engineer`"
+        );
+    }
+    assert!(
+        CLAUDE_MD_TEMPLATE.contains("| `loom-lead-engineer` | Opus (effort medium) |"),
+        "CLAUDE.md.template Rule 7 must carry the lead's table row"
+    );
 }
 
 #[test]

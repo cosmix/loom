@@ -205,6 +205,8 @@ Optional, default **800,000** (the 1M window shared by a stage's main agent and 
 
 Hierarchies, agent teams, ultracode, and a hierarchical worker-table example: `references/parallelization.md`.
 
+**Lead engineer.** When a stage holds a self-contained sub-system (a component, sub-feature or module group) whose design and integration need one owner, and whose work splits into 2-3 narrow pieces, the description tells the stage agent to spawn ONE `loom-lead-engineer` for it. The lead explores, designs, briefs a team of at most 3 typed subagents and validates their work; the stage agent still runs the gate, the review loop and the commit. In the worker table the lead is one row with tier `lead (opus)`, every file of the sub-system in `Files owned`, and a brief that states the problem, constraints, interfaces to other territories and acceptance, leaving the split to the lead; its team members get no rows. Not for a small change or a single-file fix. One hard piece goes to `loom-senior-software-engineer`; pieces that share no design decision go to workers directly. Example and brief contents: `references/authoring-detail.md#lead-engineer-rows`.
+
 ### Stage Necessity Test (before creating ANY stage beyond the bookends)
 
 Each stage costs a worktree, a session, a merge, and a FULL re-run of the acceptance gate. Default to ONE stage and make every extra stage earn itself.
@@ -230,7 +232,7 @@ Each worker's brief is written to `doc/plans/briefs/<plan-slug>/<stage-id>/<work
 
 `Worker | Role | Tier | Files owned | Shared context | Brief path`
 
-Territories are DISJOINT. Workers NEVER spawn subagents. The orchestrator spawns Claude workers BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` (haiku) for extremely simple or highly detailed pieces, and `loom-senior-software-engineer` for judgment. The main agent starts Codex units with `loom subagents start --provider codex`. Use tier `codex terra` or `codex sol`, with `codex luna` only on request.
+Territories are DISJOINT. Workers NEVER spawn subagents. The orchestrator spawns Claude workers BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` (haiku) for extremely simple or highly detailed pieces, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a sub-system row (Section 5, Lead engineer). The main agent starts Codex units with `loom subagents start --provider codex`. Use tier `codex terra` or `codex sol`, with `codex luna` only on request.
 
 **A `Files owned` cell holds paths only.** `loom plan verify` parses the table: it splits the cell on `,` and `;`, strips one trailing `(annotation)` and backticks, and treats every remaining string as a path. Prose in the cell becomes a bogus path that warns as outside the stage's `files:`; a row with the wrong column count makes the whole table claim nothing. It also warns when two workers claim one path, and when four or more rows each own exactly one path (group them).
 

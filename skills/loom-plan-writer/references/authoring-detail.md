@@ -63,7 +63,43 @@ declared-skill rules: Codex opens no skill files. Keep a concern's code, consume
 together in dependency order, spanning several files where cohesive. Waves follow dependencies
 on another job's result on disk; never slice jobs into waves by the cap of 6.
 
-Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` for extremely simple or highly detailed pieces, and `loom-senior-software-engineer` for judgment. On a stage that licenses Codex, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md).
+Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` for extremely simple or highly detailed pieces, `loom-senior-software-engineer` for judgment, and `loom-lead-engineer` for a self-contained sub-system (below). On a stage that licenses Codex, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md).
+
+### Lead engineer rows
+
+Direct the stage agent to a `loom-lead-engineer` when all of these hold:
+
+- the stage holds a self-contained sub-system (a component, sub-feature or group of modules) behind
+  interfaces the plan can state;
+- its design and the seams between its pieces need one owner, so splitting it into independent
+  worker briefs would leave the plan author settling design questions the code has not answered yet;
+- its work splits into 2-3 narrow pieces, a team of at most 3 subagents.
+
+Do not use one for a small change, a single-file fix, or one hard piece (that is
+`loom-senior-software-engineer`, which implements alone). Two leads in one stage own disjoint
+territories, like any two rows. A lead counts as one subagent toward the `>~6 worker tasks?` column;
+a hierarchy of more than ~6 tasks uses leads as its coordinators (`parallelization.md`).
+
+The lead is one table row. Its brief states the problem, the constraints, the interfaces it must
+keep or expose to other rows, the acceptance and the focused test command; it names no team split,
+because choosing one is the lead's job. The stage agent spawns it BY AGENT TYPE like any worker and
+keeps the gate, the review loop and the commit.
+
+```yaml
+description: |
+  Add the export pipeline and the settings page.
+  Use parallel subagents and skills to maximize performance.
+  Territories below are DISJOINT. Spawn every row BY AGENT TYPE, ALL in ONE
+  message, each with the fixed prompt plus
+  "Your brief: <path>. Read it in full before anything else."
+  L1 is a loom-lead-engineer: it designs the export sub-system and builds it
+  with a team of at most 3 subagents; its team gets no rows here.
+
+  | Worker | Role            | Tier        | Files owned         | Shared context             | Brief path |
+  | ------ | --------------- | ----------- | ------------------- | -------------------------- | ---------- |
+  | L1     | Export pipeline | lead (opus) | src/export/**       | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/l1-export.md |
+  | W1     | Settings page   | sonnet      | src/ui/settings.rs  | src/config.rs (read-only)  | doc/plans/briefs/export/add-export/w1-settings.md |
+```
 
 ## Section 6 — Prose promises
 
