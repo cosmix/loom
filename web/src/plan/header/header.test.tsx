@@ -343,10 +343,17 @@ it("lists no operation as in progress when idle", () => {
   expect(screen.queryByText(/in progress/i)).toBeNull();
 });
 
-it.each([true, false])("test_header_chooses_hosted_presence_at_wide_%s", (wide) => {
+it.each([true, false])("test_header_chooses_hosted_presence_at_wide_%s", async (wide) => {
   const info = serverInfoSchema.parse(hostedInfoFixture);
   show("/f/demo", wide, info.project, info);
-  expect(screen.getByRole("button", { name: "Pointer settings" })).toBeTruthy();
+  // The pointer switches live in the account menu; no separate pointer icon is drawn.
+  expect(screen.queryByRole("button", { name: "Pointer settings" })).toBeNull();
   if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
   expect(screen.queryByRole("button", { name: /^People here:/ })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+  const account = await screen.findByRole("dialog", { name: "Account" });
+  for (const name of ["Share my pointer", "Show others' pointers"]) {
+    expect(within(account).getByRole("switch", { name })).toBeTruthy();
+  }
 });

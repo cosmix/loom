@@ -41,12 +41,13 @@ const entry = (away: boolean) => ({
 
 function Page() {
   const { pathname } = useLocation();
-  usePresenceSender(pathname === "/" ? null : "alpha");
+  usePresenceSender(pathname === "/" ? null : pathname.startsWith("/f/beta") ? "beta" : "alpha");
   return (
     <>
       <main>
         <Link to="/f/alpha/product/section_04">Summary</Link>
         <Link to={`/files/${PATH}`}>File</Link>
+        <Link to="/f/beta/product">Beta</Link>
         <Link to="/">Home</Link>
       </main>
       <aside className="chat-panel">
@@ -118,7 +119,12 @@ it("test_sender_tracks_location_editing_chat_and_departure", async () => {
   fireEvent.focusIn(screen.getByRole("button", { name: "Chat transcript" }));
   expect(sent.at(-1)).toMatchObject({
     command: "here",
-    location: { kind: "chat", id: chat.id, name: "Draft section 04" },
+    location: {
+      kind: "document",
+      path: PATH,
+      editing: true,
+      chat: { id: chat.id, name: "Draft section 04" },
+    },
   });
   act(() =>
     handlePresenceList(store, {
@@ -132,6 +138,38 @@ it("test_sender_tracks_location_editing_chat_and_departure", async () => {
   fireEvent.click(screen.getByText("Home"));
   expect(sent.at(-1)).toEqual({ type: TYPE, command: "leave" });
   expect(store.get(presentPeopleAtom).size).toBe(0);
+});
+
+it("test_feature_switch_sends_no_leave_between_the_two_here_commands", () => {
+  const { sent } = setup();
+  expect(sent[0]).toMatchObject({ command: "here", feature: "alpha" });
+  const before = sent.length;
+  fireEvent.click(screen.getByText("Beta"));
+  const after = sent.slice(before);
+  const commands = after.flatMap((frame) => ("command" in frame ? [frame] : []));
+  expect(commands.find((frame) => frame.command === "here")).toMatchObject({ feature: "beta" });
+  expect(commands.filter((frame) => frame.command === "leave")).toEqual([]);
+  fireEvent.click(screen.getByText("Home"));
+  expect(sent.at(-1)).toEqual({ type: TYPE, command: "leave" });
+});
+
+it("test_sender_reports_the_chat_alone_only_when_no_document_is_shown", () => {
+  const { sent, store } = setup();
+  const snapshot = chatSnapshotSchema.parse(chatFixture);
+  if (!snapshot.session) throw new Error("Expected a chat session in the fixture");
+  const chat = { ...snapshot.session, feature: "alpha", state: "idle" } as const;
+  act(() => store.set(snapshotAtom, { ...snapshot, session: chat }));
+  fireEvent.focusIn(screen.getByRole("button", { name: "Chat transcript" }));
+  expect(sent.at(-1)).toMatchObject({
+    command: "here",
+    location: { kind: "chat", id: chat.id, name: "Draft section 04" },
+  });
+  fireEvent.click(screen.getByText("Summary"));
+  fireEvent.focusIn(screen.getByRole("button", { name: "Chat transcript" }));
+  expect(sent.at(-1)).toMatchObject({
+    command: "here",
+    location: { kind: "document", path: PATH, summary: true, chat: { id: chat.id } },
+  });
 });
 
 it("test_sender_throttles_input_until_away_and_reports_visibility", () => {

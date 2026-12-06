@@ -1,7 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use super::PresenceRegistry;
+use super::replay::{viewers, Relay, Sample, GONE};
+use super::{Location, PresenceRegistry};
 use crate::plan_server::ids::ConnId;
 
 const MAX_KEY_BYTES: usize = 512;
@@ -24,6 +25,13 @@ pub(super) struct TabAnchors {
 }
 
 impl AnchorTable {
+    /// Whether the feature-wide id still names `key`; a full table reclaims ids.
+    pub fn names(&self, wide: u16, key: &str) -> bool {
+        self.keys
+            .get(usize::from(wide))
+            .is_some_and(|named| &**named == key)
+    }
+
     fn reclaim(
         &mut self,
         key: &str,
@@ -117,32 +125,51 @@ impl PresenceRegistry {
         (replaced, updates)
     }
 
-    pub fn relay_pointer(&self, conn: ConnId, payload: &[u8]) -> Option<(Vec<ConnId>, Vec<u8>)> {
-        let local = pointer_anchor(payload)?;
-        let state = self.lock();
+    /// Stamp and rewrite a pointer sample, keep it for late arrivals, and name its viewers.
+    pub fn relay_pointer(&self, conn: ConnId, payload: &[u8]) -> Option<Relay> {
+        let sample = pointer_sample(payload)?;
+        let mut state = self.lock();
+        let state = &mut *state;
         let member = state.connections.get(&conn)?;
-        let wide = member.anchors.ids.get(&local)?;
-        let feature = state.features.get(&member.feature)?;
-        let sender = feature.person(&member.person)?;
-        let location = sender.shared_pointer_location(conn)?;
-        let mut recipients: Vec<_> = feature
-            .visits
-            .iter()
-            .filter(|visit| visit.entry.person != member.person)
-            .flat_map(|visit| visit.connections_on(location))
-            .collect();
-        if recipients.is_empty() {
+        let feature = state.features.get_mut(&member.feature)?;
+        let anchor = match sample {
+            Sample::Gone => None,
+            Sample::Caret(local) | Sample::Selection { local, .. } => {
+                let wide = *member.anchors.ids.get(&local)?;
+                Some((wide, feature.anchors.keys.get(usize::from(wide))?.clone()))
+            }
+        };
+        let sender = feature.person_mut(&member.person)?;
+        let location = sender.shared_pointer_location(conn)?.clone();
+        if anchor
+            .as_ref()
+            .is_some_and(|(_, key)| !anchored_on(key, &location))
+        {
+            // Sent before the tab's last `Here` moved it to another document.
             return None;
         }
-        recipients.sort_unstable_by_key(|conn| conn.0);
         let mut relayed = stamp(sender.entry.slot, payload);
-        relayed[3..5].copy_from_slice(&wide.to_le_bytes());
-        Some((recipients, relayed))
+        if let Some((wide, _)) = &anchor {
+            relayed[3..5].copy_from_slice(&wide.to_le_bytes());
+        }
+        sender
+            .shared
+            .record(conn, sample, location.clone(), anchor, &relayed);
+        let recipients = viewers(feature, &member.person, &location);
+        (!recipients.is_empty()).then_some((recipients, relayed))
     }
 
-    pub fn set_share_pointer(&self, conn: ConnId, on: bool) {
-        self.lock()
-            .update_visit(conn, |visit| visit.set_sharing(conn, on));
+    /// Turning sharing off hides the pointer the tab showed and forgets what was kept of the
+    /// person for that page.
+    pub fn set_share_pointer(&self, conn: ConnId, on: bool) -> Option<Relay> {
+        let mut state = self.lock();
+        state.update_visit(conn, |visit| visit.set_sharing(conn, on));
+        if on {
+            return None;
+        }
+        let member = state.connections.get(&conn)?;
+        let (feature, person) = (member.feature.clone(), member.person.clone());
+        state.forget_shared(&feature, &person, conn)
     }
 
     pub fn relay_view(&self, conn: ConnId, payload: &[u8]) -> Option<(Vec<ConnId>, Vec<u8>)> {
@@ -166,25 +193,55 @@ impl PresenceRegistry {
     }
 }
 
-fn stamp(slot: u16, payload: &[u8]) -> Vec<u8> {
+/// Whether an anchor key can belong to the page a tab shows. A document or diff key names its
+/// document, which must be the one the tab's document location shows, in either mode and with
+/// or without the chat beside it; a page or chat location shows no document, so it takes none.
+/// Other key kinds are not checked.
+fn anchored_on(key: &str, location: &Location) -> bool {
+    let named = key.strip_prefix("doc:").or_else(|| {
+        key.strip_prefix("diff:")
+            .and_then(|rest| rest.rsplit_once(':'))
+            .map(|(path, _side)| path)
+    });
+    let Some(named) = named else {
+        return true;
+    };
+    matches!(location, Location::Document { path, .. } if path == named)
+}
+
+pub(super) fn stamp(slot: u16, payload: &[u8]) -> Vec<u8> {
     let mut relayed = Vec::with_capacity(2 + payload.len());
     relayed.extend_from_slice(&slot.to_le_bytes());
     relayed.extend_from_slice(payload);
     relayed
 }
 
-fn pointer_anchor(payload: &[u8]) -> Option<u16> {
+/// Parse a pointer payload: `[kind 0..=2, anchor u16 LE, offset]` is the caret,
+/// `[kind, anchor, start, end]` a selection (start == end clears it), and `[GONE]` says the
+/// pointer left the text. Offsets are canonical uvarints, so equal bytes mean equal offsets.
+fn pointer_sample(payload: &[u8]) -> Option<Sample> {
+    if payload == [GONE] {
+        return Some(Sample::Gone);
+    }
     if payload.len() > MAX_POINTER_BYTES {
         return None;
     }
     let [0..=2, lo, hi, offsets @ ..] = payload else {
         return None;
     };
-    let rest = skip_uvarint(offsets)?;
-    if !rest.is_empty() && !skip_uvarint(rest)?.is_empty() {
+    let local = u16::from_le_bytes([*lo, *hi]);
+    let end = skip_uvarint(offsets)?;
+    if end.is_empty() {
+        return Some(Sample::Caret(local));
+    }
+    if !skip_uvarint(end)?.is_empty() {
         return None;
     }
-    Some(u16::from_le_bytes([*lo, *hi]))
+    let start = &offsets[..offsets.len() - end.len()];
+    Some(Sample::Selection {
+        local,
+        empty: start == end,
+    })
 }
 
 fn skip_uvarint(bytes: &[u8]) -> Option<&[u8]> {

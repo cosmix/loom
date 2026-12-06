@@ -27,6 +27,7 @@ import { useFollowPublisher } from "./follow-publish";
 import { applyAnchor, loadEditorLookup } from "./follow-scroll";
 import { readView, viewRoute, type FollowView } from "./follow-wire";
 import {
+  followMoveAtom,
   followTargetAtom,
   personColour,
   presenceByFeatureAtom,
@@ -36,7 +37,7 @@ import { presenceName } from "./presence-card";
 
 import "./follow.css";
 
-type Received = { target: string; view: FollowView };
+type Received = { target: string; feature: string; view: FollowView };
 type Navigation = { id: number; route: string; editor: boolean };
 
 let navigationId = 0;
@@ -128,32 +129,69 @@ function useAnchorMirror(store: Store, target: string | null, view: FollowView |
   }, [store, target, view]);
 }
 
-function useFollowNavigation(store: Store, view: FollowView | null, target: string | null) {
+function featureRoot(feature: string): string {
+  return `/f/${encodeURIComponent(feature)}`;
+}
+
+function inFeature(pathname: string, feature: string): boolean {
+  const root = featureRoot(feature);
+  return pathname === root || pathname.startsWith(root + "/");
+}
+
+/**
+ * The feature a server follow move took this tab to, when a replacing navigation lands in it.
+ * The follow carries over the move and any redirect the feature's routes answer it with,
+ * whether or not the presence list that resumes the follow has landed yet; a user's own
+ * navigation pushes, and ends it.
+ */
+function movedInto(pathname: string, features: (string | null | undefined)[]) {
+  return features.find((feature) => feature != null && inFeature(pathname, feature)) ?? undefined;
+}
+
+/** Sorts each location change into a followed view landing, a carried move, or a stop. */
+function useArrivals(store: Store, target: string | null, href: string) {
   const location = useLocation();
-  const navigate = useNavigate();
   const navigationType = useNavigationType();
   const previous = useRef(location.key);
   const pending = useRef<Navigation | null>(null);
   const lastApplied = useRef<Navigation | null>(null);
-  const href = viewRoute(location, new URLSearchParams(location.search).get("edit") === "1");
+  // The feature a follow move took this tab to, until the first followed view lands there.
+  const carried = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     if (location.key === previous.current) return;
     previous.current = location.key;
+    const replaced = navigationType === "REPLACE";
+    const move = store.get(followMoveAtom)?.feature;
+    const into = replaced ? movedInto(location.pathname, [move, carried.current]) : undefined;
     if (
+      replaced &&
       pending.current &&
       pending.current.id === location.state?.followView &&
-      pending.current.route === href &&
-      navigationType === "REPLACE"
+      pending.current.route === href
     ) {
       lastApplied.current = pending.current;
+      carried.current = null;
+    } else if (into !== undefined) {
+      lastApplied.current = null;
+      carried.current = into;
     } else {
       lastApplied.current = null;
+      carried.current = null;
       // A feature change can clear the atom before this layout effect sees the new route.
       stopFollowing(store, target !== null);
     }
     pending.current = null;
-  }, [href, location.key, location.state, navigationType, store, target]);
+  }, [href, location.key, location.pathname, location.state, navigationType, store, target]);
+
+  return { pending, lastApplied };
+}
+
+function useFollowNavigation(store: Store, view: FollowView | null, target: string | null) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const href = viewRoute(location, new URLSearchParams(location.search).get("edit") === "1");
+  const { pending, lastApplied } = useArrivals(store, target, href);
 
   useLayoutEffect(() => {
     if (store.get(followTargetAtom) === null) {
@@ -169,13 +207,24 @@ function useFollowNavigation(store: Store, view: FollowView | null, target: stri
     const next = { id: ++navigationId, route: destination, editor: view.editor };
     pending.current = next;
     void navigate(destination, { replace: true, state: { followView: next.id } });
-  }, [href, location, navigate, store, target, view]);
+  }, [href, lastApplied, location, navigate, pending, store, target, view]);
 
   return view &&
     view.route === viewRoute(location) &&
     view.editor === (new URLSearchParams(location.search).get("edit") === "1")
     ? view
     : null;
+}
+
+/** Takes the follower along when the followed person's tab moves to another feature. */
+function useFollowMove(target: string | null) {
+  const move = useAtomValue(followMoveAtom);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useLayoutEffect(() => {
+    if (!move || move.target !== target || inFeature(pathname, move.feature)) return;
+    void navigate(featureRoot(move.feature), { replace: true });
+  }, [move, navigate, pathname, target]);
 }
 
 function FollowBanner({ name, colour, stop }: { name: string; colour: string; stop: () => void }) {
@@ -207,7 +256,9 @@ function FollowBanner({ name, colour, stop }: { name: string; colour: string; st
   return sheetOpen && sheet ? createPortal(banner, sheet) : banner;
 }
 
-export function FollowController({ feature, ownId }: { feature: string | null; ownId?: string }) {
+// `ownId` is accepted for the planner shell and the frozen contract test, which still pass it;
+// the banner takes the followed person's colour, so nothing here reads it.
+export function FollowController({ feature }: { feature: string | null; ownId?: string }) {
   const store = useStore();
   const fallback = useAtomValue(planSocketAtom);
   const socket = getPlanSocket(store) ?? fallback;
@@ -223,7 +274,7 @@ export function FollowController({ feature, ownId }: { feature: string | null; o
     if (!decoded) return;
     const entries = store.get(presenceByFeatureAtom).get(feature);
     if (entries?.find((entry) => entry.slot === decoded.slot)?.person === following) {
-      setReceived({ target: following, view: decoded.view });
+      setReceived({ target: following, feature, view: decoded.view });
     }
   });
   useEffect(() => socket?.onBinary(receive), [socket]);
@@ -235,9 +286,10 @@ export function FollowController({ feature, ownId }: { feature: string | null; o
 
   const view = useFollowNavigation(
     store,
-    received?.target === target ? received.view : null,
+    received?.target === target && received.feature === feature ? received.view : null,
     target,
   );
+  useFollowMove(target);
   useFollowPublisher(store, feature ? socket : null, location);
   useChatMirror(store, target, view, feature);
   useAnchorMirror(store, target, view);
@@ -252,7 +304,7 @@ export function FollowController({ feature, ownId }: { feature: string | null; o
       )}
       <FollowBanner
         name={entry ? presenceName(entry) : target}
-        colour={personColour(feature, ownId ?? "")}
+        colour={personColour(feature, target)}
         stop={() => stopFollowing(store)}
       />
     </>

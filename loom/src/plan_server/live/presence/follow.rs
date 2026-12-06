@@ -132,6 +132,11 @@ impl FollowState {
         }
     }
 
+    /// Drop a follower told elsewhere that its follow moved, so no late clear is sent for it.
+    pub fn forget(&mut self, conn: ConnId) {
+        self.following.remove(&conn);
+    }
+
     fn take_replies(&mut self, state: &mut State) -> Vec<FollowNotice> {
         let mut notices = Vec::new();
         self.following.retain(|&conn, feature| {

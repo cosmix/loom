@@ -1,0 +1,79 @@
+/*
+ * The nickname dialog: a preview of your name tag as the others see it, then the field, its rule
+ * and count, and Save. The preview sits on the dialog's own well (--background inside a raised
+ * surface), so it reads as a sample, not as a second card.
+ */
+
+.nickname-dialog {
+  gap: var(--space-4);
+}
+
+.nickname-preview {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--corner-surface);
+  background: var(--background);
+}
+
+.nickname-preview-empty {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.nickname-preview-caption {
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+.nickname-form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.nickname-label {
+  font-size: var(--type-ui);
+  font-weight: 500;
+}
+
+.nickname-field {
+  height: 36px;
+  min-width: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--corner-control);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--type-title);
+}
+
+.nickname-field:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.nickname-rule {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+.nickname-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-button.nickname-save {
+  justify-self: end;
+  margin-top: var(--space-2);
+}
+
+/* Past the limit the count turns to full ink and bold: not colour alone, and Save says why it waits. */
+.nickname-count[data-over] {
+  color: var(--foreground);
+  font-weight: 600;
+}

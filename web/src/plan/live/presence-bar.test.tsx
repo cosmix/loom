@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
@@ -7,15 +7,19 @@ import checklistFixture from "@/plan/api/fixtures/checklist.json";
 import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import { checklistViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
+import { focusComposerAtom } from "@/plan/chat/composer-hooks";
+import { roomDraft, roomDraftsAtom } from "@/plan/chat/room-drafts";
+import { featureRolesAtom } from "@/plan/members/role-atoms";
 import { planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
-import { handlePresenceList, showOthersPointersAtom } from "./presence-atoms";
+import { followTargetAtom, handlePresenceList } from "./presence-atoms";
 import { PresenceBar } from "./presence-bar";
 
 const FEATURE = "alpha";
 const TYPE = "live_presence";
 const PATH = "product/alpha/section_04.md";
+const PLACE = "Section 04: Example";
 
 function person(
   person: string,
@@ -41,7 +45,7 @@ function RoutePath() {
   return <div data-testid="route">{pathname}</div>;
 }
 
-function setup(entries: LivePresenceEntry[]) {
+function setup(entries: LivePresenceEntry[], placement?: "cluster" | "row") {
   const store = createStore();
   store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
   store.set(projectAtom, {
@@ -60,7 +64,7 @@ function setup(entries: LivePresenceEntry[]) {
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={["/f/alpha/product"]}>
-        <PresenceBar feature={FEATURE} />
+        <PresenceBar feature={FEATURE} placement={placement} />
         <RoutePath />
       </MemoryRouter>
     </Provider>,
@@ -71,74 +75,130 @@ function setup(entries: LivePresenceEntry[]) {
   return { store, ...fake };
 }
 
+const labels = (root: HTMLElement) =>
+  within(root)
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("aria-label"));
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
 });
 
-it("test_orders_own_first_then_arrival_and_opens_full_list", () => {
+it("test_stack_collapses_past_its_room_and_the_full_list_reaches_everyone", () => {
   const others = Array.from({ length: 9 }, (_, i) => person(`peer-${i}`, `Peer ${i}`));
   setup([others[0]!, person("ada", "Ada"), ...others.slice(1)]);
   const names = ["Ada", ...others.map(({ name }) => name)].map(
-    (name) => `${name}, Editor, section_04.md`,
+    (name) => `${name}, Editor, ${PLACE}`,
   );
-  const list = screen.getByRole("list", { name: "People here" });
-  expect(
-    within(list)
-      .getAllByRole("listitem")
-      .map((item) => item.getAttribute("aria-label")),
-  ).toEqual(names.slice(0, 8));
 
-  fireEvent.click(screen.getByRole("button", { name: /^\+2 more people/ }));
+  // The cluster holds three places: two avatars, then the count of the rest.
+  expect(labels(screen.getByRole("list", { name: "People here" }))).toEqual(names.slice(0, 2));
+  fireEvent.click(screen.getByRole("button", { name: /^\+8 more people/ }));
   const roster = screen.getByRole("dialog", { name: "All people here" });
-  expect(
-    within(roster)
-      .getAllByRole("listitem")
-      .map((item) => item.getAttribute("aria-label")),
-  ).toEqual(names);
+  expect(labels(roster)).toEqual(names);
+
+  // Someone only the full list shows still opens their card from it.
+  fireEvent.click(within(roster).getByRole("button", { name: names[9]! }));
+  expect(screen.getByRole("menu", { name: "Actions for Peer 8" })).toBeTruthy();
 });
 
-it("test_away_avatar_dims_and_focus_card_names_role_location_and_time", () => {
+it("test_the_narrow_row_holds_more_avatars_than_the_cluster", () => {
+  const people = Array.from({ length: 10 }, (_, i) => person(`p-${i}`, `P${i}`));
+  setup(people, "row");
+  expect(labels(screen.getByRole("list", { name: "People here" }))).toHaveLength(7);
+  expect(screen.getByRole("button", { name: /^\+3 more people/ })).toBeTruthy();
+});
+
+it("test_avatar_wears_the_server_colour_as_a_ring_and_dashes_when_away", () => {
   const away = new Date(2026, 11, 4, 14, 2).getTime();
   setup([
     person("bo", "Bo", {
       role: "commenter",
+      colour: { index: 7 },
       location: { kind: "document", path: PATH, editing: true },
       away: true,
       away_since_ms: away,
     }),
   ]);
-  const name = "Bo, Commenter, section_04.md (editing), away since 14:02";
+  const name = `Bo, Commenter, ${PLACE} (editing), away since 14:02`;
   const item = screen.getByRole("listitem", { name });
-  expect(item.querySelector("[data-away]")).toBeTruthy();
+  const avatar = item.querySelector<HTMLElement>(".live-presence-avatar")!;
+  expect(avatar.style.getPropertyValue("--presence-avatar-colour")).toBe("var(--live-colour-7)");
+  expect(avatar.style.getPropertyValue("--people-ring")).toBe("2px");
+  expect(avatar.hasAttribute("data-away")).toBe(true);
+
   act(() => within(item).getByRole("button", { name }).focus());
-  expect(screen.getByRole("tooltip").textContent).toContain("away since 14:02");
+  const tooltip = screen.getByRole("tooltip").textContent;
+  expect(tooltip).toContain(`Editing ${PLACE}`);
+  expect(tooltip).toContain("Away since 14:02");
 });
 
-it("test_focused_avatar_opens_keyboard_actions_for_follow_and_go_to", () => {
-  const { sent } = setup([
+it("test_person_card_is_a_keyboard_menu_that_follows_and_returns_focus", async () => {
+  const { sent, store } = setup([person("bo", "Bo")]);
+  const avatar = screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` });
+  expect(avatar.getAttribute("aria-haspopup")).toBe("menu");
+  act(() => avatar.focus());
+  fireEvent.keyDown(avatar, { key: "Enter" });
+
+  const card = screen.getByRole("menu", { name: "Actions for Bo" });
+  const items = within(card).getAllByRole("menuitem");
+  expect(items.map((item) => item.textContent)).toEqual(["Go to", "Follow", "Mention in chat"]);
+  expect(document.activeElement).toBe(items[0]);
+  // Radix moves the roving focus on the next task.
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+  await waitFor(() => expect(document.activeElement).toBe(items[1]));
+  fireEvent.click(items[1]!);
+  expect(sent).toContainEqual({ type: TYPE, command: "follow", target: "bo" });
+  await waitFor(() => expect(document.activeElement).toBe(avatar));
+
+  act(() => store.set(followTargetAtom, "bo"));
+  fireEvent.click(avatar);
+  const stop = screen.getByRole("menuitem", { name: "Stop following" });
+  fireEvent.click(stop);
+  expect(sent.at(-1)).toEqual({ type: TYPE, command: "follow", target: null });
+  expect(store.get(followTargetAtom)).toBeNull();
+
+  fireEvent.click(avatar);
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  expect(screen.queryByRole("menu")).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(avatar));
+});
+
+it("test_go_to_opens_the_place_the_person_reads", () => {
+  setup([
     person("bo", "Bo", {
       location: { kind: "document", path: PATH, editing: false, summary: true },
     }),
   ]);
-  const avatar = screen.getByRole("button", { name: "Bo, Editor, section_04 summary" });
-  expect(avatar.tabIndex).toBe(0);
-  act(() => avatar.focus());
-  fireEvent.click(document.activeElement!, { detail: 0 });
-  const actions = screen.getByRole("dialog", { name: "Actions for Bo" });
-  const goTo = within(actions).getByRole("button", { name: "Go to" });
-  const follow = within(actions).getByRole("button", { name: "Follow" });
-  expect(document.activeElement).toBe(goTo);
-  expect(follow.tabIndex).toBe(0);
-  act(() => follow.focus());
-  fireEvent.click(document.activeElement!, { detail: 0 });
-  expect(sent).toContainEqual({ type: TYPE, command: "follow", target: "bo" });
-
-  act(() => avatar.focus());
-  fireEvent.click(document.activeElement!, { detail: 0 });
-  fireEvent.click(document.activeElement!, { detail: 0 });
+  fireEvent.click(screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Go to" }));
   expect(screen.getByTestId("route").textContent).toBe("/f/alpha/product/section_04");
+});
+
+it("test_mention_without_an_open_chat_starts_a_new_chats_draft", async () => {
+  const { store } = setup([person("bo", "Bo", { avatar: "https://images.example.test/bo.png" })]);
+  const avatar = screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` });
+  fireEvent.click(avatar);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Mention in chat" }));
+
+  const draft = roomDraft(store.get(roomDraftsAtom), { feature: FEATURE, chat: null });
+  expect(draft.text).toBe("@Bo ");
+  expect(draft.mentions.map(({ id }) => id)).toEqual(["bo"]);
+  expect(store.get(focusComposerAtom)).toBe(true);
+  expect(screen.queryByRole("menu")).toBeNull();
+  // The composer asked for focus; closing the card must not pull it back to the avatar.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(document.activeElement).not.toBe(avatar);
+});
+
+it("test_viewers_are_not_offered_a_mention", () => {
+  const { store } = setup([person("bo", "Bo")]);
+  act(() => store.set(featureRolesAtom, new Map([[FEATURE, "viewer"]])));
+  fireEvent.click(screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` }));
+  expect(screen.queryByRole("menuitem", { name: "Mention in chat" })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Follow" })).toBeTruthy();
 });
 
 it("test_claude_uses_the_logo_and_can_be_visited", () => {
@@ -149,17 +209,24 @@ it("test_claude_uses_the_logo_and_can_be_visited", () => {
       location: { kind: "page", label: "Vision" },
     }),
   ]);
-  const claude = screen.getByRole("button", { name: /^Claude,/ });
+  const claude = screen.getByRole("button", { name: "Claude, Vision" });
   const logo = claude.querySelector("svg");
   expect(logo?.querySelector("path")).toBeTruthy();
   expect(logo?.parentElement?.style.getPropertyValue("--presence-avatar-colour")).toBe(
     "var(--live-colour-0)",
   );
   fireEvent.click(claude);
-  const actions = within(screen.getByRole("dialog", { name: "Actions for Claude" }));
-  expect(actions.queryByRole("button", { name: "Follow" })).toBeNull();
-  fireEvent.click(actions.getByRole("button", { name: "Go to" }));
+  const actions = within(screen.getByRole("menu", { name: "Actions for Claude" }));
+  expect(actions.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Go to"]);
+  fireEvent.click(actions.getByRole("menuitem", { name: "Go to" }));
   expect(screen.getByTestId("route").textContent).toBe("/f/alpha/vision");
+});
+
+it("test_own_avatar_names_you_without_a_menu", () => {
+  setup([person("ada", "Ada"), person("bo", "Bo")]);
+  const own = screen.getByRole("listitem", { name: /^Ada,/ });
+  expect(within(own).queryByRole("button")).toBeNull();
+  expect(within(own).getByRole("img", { name: `Ada, Editor, ${PLACE}` }).tabIndex).toBe(0);
 });
 
 it("test_followers_names_show_when_the_count_is_focused", () => {
@@ -173,24 +240,34 @@ it("test_followers_names_show_when_the_count_is_focused", () => {
       names: ["Bo", "Cy"],
     }),
   );
-  const own = screen.getByRole("listitem", { name: /^Ada,/ });
-  expect(within(own).queryByRole("button")).toBeNull();
-  act(() => within(own).getByText("2 following").focus());
+  expect(screen.getByRole("group", { name: "2 following, Bo, Cy" })).toBeTruthy();
+  act(() => screen.getByText("2 following").focus());
   expect(screen.getByRole("tooltip").textContent).toBe("Bo, Cy");
 });
 
-it("names followers before the count receives focus", () => {
-  const { store } = setup([person("ada", "Ada")]);
+it("test_tooltips_stay_visual_so_nobody_is_announced_twice", () => {
+  const { store } = setup([person("ada", "Ada"), person("bo", "Bo")]);
   act(() =>
     handlePresenceList(store, {
       type: TYPE,
       event: "following",
       feature: FEATURE,
-      count: 2,
-      names: ["Bo", "Cy"],
+      count: 1,
+      names: ["Bo"],
     }),
   );
-  expect(screen.getByRole("group", { name: "2 following, Bo, Cy" })).toBeTruthy();
+  const focused = [
+    screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` }),
+    screen.getByRole("img", { name: `Ada, Editor, ${PLACE}` }),
+    screen.getByRole("group", { name: "1 following, Bo" }),
+  ];
+  for (const element of focused) {
+    act(() => element.focus());
+    // The tooltip is open, and the focused control does not point at the hidden copy of it.
+    expect(screen.getByRole("tooltip")).toBeTruthy();
+    expect(element.hasAttribute("aria-describedby")).toBe(false);
+    act(() => element.blur());
+  }
 });
 
 it.each(["focus", "visibilitychange"])(
@@ -225,18 +302,3 @@ it.each(["focus", "visibilitychange"])(
     );
   },
 );
-
-it("test_share_pointer_toggle_sends_command_and_others_toggle_is_local", () => {
-  const { sent, store } = setup([]);
-  fireEvent.click(screen.getByRole("button", { name: "Pointer settings" }));
-  const preferences = within(screen.getByRole("dialog", { name: "Pointer settings" }));
-  sent.length = 0;
-  const shareCommands = () =>
-    sent.filter((frame) => frame.type === TYPE && frame.command === "share_pointer");
-  fireEvent.click(preferences.getByRole("checkbox", { name: "Show others' pointers" }));
-  expect(store.get(showOthersPointersAtom)).toBe(false);
-  expect(shareCommands()).toEqual([]);
-
-  fireEvent.click(preferences.getByRole("checkbox", { name: "Share my pointer" }));
-  expect(shareCommands()).toEqual([{ type: TYPE, command: "share_pointer", on: false }]);
-});

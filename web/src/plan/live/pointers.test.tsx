@@ -11,7 +11,7 @@ import docFixture from "@/plan/api/fixtures/files-doc.json";
 import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { docViewSchema } from "@/plan/api/schema-files";
-import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { decodeFrame, encodeFrame, FrameKind } from "./frames";
@@ -46,6 +46,9 @@ const ENTRY = {
   claude: false,
 } as const;
 
+// The signed-in person of the hosted fixture: the server has the tab once this entry is listed.
+const ME = { ...ENTRY, person: "ada", name: "Ada", colour: { index: 1 }, slot: 1 } as const;
+
 function ReadingView({ live }: { live: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   return (
@@ -75,7 +78,7 @@ function setup({ hosted = true, reducedMotion = false, live = false } = {}) {
       type: "live_presence",
       event: "presence_list",
       feature: FEATURE,
-      entries,
+      entries: [ME, ...entries],
     });
   const anchor = (id: number) =>
     handlePresenceList(store, {
@@ -84,13 +87,12 @@ function setup({ hosted = true, reducedMotion = false, live = false } = {}) {
       feature: FEATURE,
       anchors: [[id, KEY]],
     });
-  store.set(
-    serverInfoAtom,
-    serverInfoSchema.parse({
-      ...hostedFixture,
-      hosted: hosted ? hostedFixture.hosted : undefined,
-    }),
-  );
+  const info = serverInfoSchema.parse({
+    ...hostedFixture,
+    hosted: hosted ? hostedFixture.hosted : undefined,
+  });
+  store.set(serverInfoAtom, info);
+  store.set(youAtom, info.you);
   store.set(planSocketAtom, socket.socket);
   store.set(presenceRouteFeatureAtom, FEATURE);
   roster([ENTRY]);
@@ -118,6 +120,20 @@ const layer = () => document.querySelector(".live-pointer-layer");
 const marker = () => document.querySelector<HTMLElement>(".live-pointer-marker");
 const name = () => layer()?.querySelector(".live-pointer-name");
 
+/** The name chip is rendered, not hidden, and names someone for as long as the pointer shows. */
+function expectLabelShown() {
+  const label = name();
+  expect(label).toBeInstanceOf(HTMLElement);
+  expect(label?.closest("[hidden]")).toBeNull();
+  for (let element = label; element instanceof HTMLElement; element = element.parentElement) {
+    const { display, visibility, opacity } = element.style;
+    expect(display).not.toBe("none");
+    expect(visibility).not.toBe("hidden");
+    expect(opacity).not.toBe("0");
+  }
+  expect(label?.textContent?.trim()).not.toBe("");
+}
+
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(Range.prototype, "getClientRects");
@@ -127,16 +143,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("test_pointer_label_fades_and_pointer_expires_after_stillness", () => {
+it("test_pointer_label_stays_and_the_pointer_expires_after_stillness", () => {
   const { relay } = setup();
   relay(1);
-  act(() => vi.advanceTimersByTime(2999));
-  expect(name()?.hasAttribute("data-faded")).toBe(false);
-  act(() => vi.advanceTimersByTime(1));
-  expect(name()?.hasAttribute("data-faded")).toBe(true);
+  act(() => vi.advanceTimersByTime(29_999));
+  expectLabelShown();
+  expect(name()?.textContent).toBe("Bo Lee");
   relay(2);
-  expect(name()?.hasAttribute("data-faded")).toBe(false);
-  act(() => vi.advanceTimersByTime(29999));
+  act(() => vi.advanceTimersByTime(29_999));
   expect(marker()).not.toBeNull();
   act(() => vi.advanceTimersByTime(1));
   expect(marker()).toBeNull();
@@ -231,18 +245,15 @@ it("test_rendered_cursor_resolves_the_live_source_offset_and_yields_to_a_reading
   }
 });
 
-it("test_rendered_cursor_fades_and_expires_without_another_awareness_update", async () => {
+it("test_rendered_cursor_keeps_its_label_and_expires_without_another_awareness_update", async () => {
   const { socket } = setup({ live: true });
   const server = new Y.Doc();
   try {
     // Keep the cursor expiry between the awareness protocol's own expiry checks.
     act(() => vi.advanceTimersByTime(100));
     await receiveLiveCursor(socket, server);
-    act(() => vi.advanceTimersByTime(2999));
-    expect(name()?.hasAttribute("data-faded")).toBe(false);
-    act(() => vi.advanceTimersByTime(1));
-    expect(name()?.hasAttribute("data-faded")).toBe(true);
-    act(() => vi.advanceTimersByTime(26999));
+    act(() => vi.advanceTimersByTime(29_999));
+    expectLabelShown();
     expect(marker()).not.toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(marker()).toBeNull();
@@ -263,7 +274,7 @@ it("test_unknown_anchors_are_ignored_and_private_pointers_are_removed", () => {
   expect(marker()).toBeNull();
 });
 
-it("test_reading_selection_sends_both_utf16_endpoints", () => {
+it("test_reading_selection_sends_both_utf16_endpoints_as_its_own_range", () => {
   const { socket } = setup();
   const selection = document.getSelection()!;
   const text = screen.getByText("Alpha Beta").firstChild!;
@@ -282,6 +293,7 @@ it("test_reading_selection_sends_both_utf16_endpoints", () => {
   });
   const result = decodeFrame(socket.sendBinary.mock.calls.at(-1)![0]);
   expect(result?.kind).toBe(FrameKind.Pointer);
-  expect(result && [...result.payload]).toEqual([0, 1, 0, 5, 1]);
+  // A range in its own frame: the pointer is not replaced by the selection's end.
+  expect(result && [...result.payload]).toEqual([0, 1, 0, 1, 5]);
   selection.removeAllRanges();
 });

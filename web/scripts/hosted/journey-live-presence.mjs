@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { STEP_TIMEOUT_MS, until } from "../plan-journeys-kit.mjs";
 import {
   documentPath,
@@ -14,6 +16,7 @@ import {
 export const options = liveOptions;
 
 const VISION = "product/alpha/index.md";
+const BETA = "product/beta/index.md";
 const WORD = "cartographer";
 const CHECKPOINT = "Reading checkpoint";
 const PADDING = Array.from({ length: 28 }, (_, index) => `Field note ${index + 1}.`).join("\n\n");
@@ -27,13 +30,16 @@ const SECTION_TEXT =
     PADDING.replaceAll("Field note", "Survey note"),
   ].join("\n\n") + "\n";
 
-const ALICE_IN_SECTION = /^Alice, Editor, section_01\.md(?:, away.*)?$/;
-const BO_IN_SECTION = /^Bo, Editor, section_01\.md(?:, away.*)?$/;
-const BO_IN_VISION = /^Bo, Editor, index\.md(?:, away.*)?$/;
-const CAROL_IN_VISION = /^Carol, Viewer, index\.md(?:, away.*)?$/;
+// The avatar's label: name, role, the place's title as the planner names it (the vision's table
+// gives section 01 its name), then ", away since ..." once the person is idle.
+const ALICE_IN_SECTION = /^Alice, Editor, Section 01: Scope(?:, away.*)?$/;
+const BO_IN_SECTION = /^Bo, Editor, Section 01: Scope(?:, away.*)?$/;
+const BO_IN_VISION = /^Bo, Editor, Vision(?:, away.*)?$/;
+const CAROL_IN_VISION = /^Carol, Viewer, Vision(?:, away.*)?$/;
 const PEOPLE = { name: "People here", exact: true };
 const word = (page) => renderedDocument(page).getByText(WORD, { exact: true });
-const following = (page) => page.getByRole("status").filter({ hasText: /^Following Alice$/ });
+const following = (page, name = "Alice") =>
+  page.getByRole("status").filter({ hasText: new RegExp(`^Following ${name}$`) });
 const followers = (page) => page.getByRole("group", { name: "1 following, Carol", exact: true });
 
 function prepareDocuments(h) {
@@ -44,6 +50,8 @@ function prepareDocuments(h) {
       `| Number | Section |\n| --- | --- |\n| 01 | Scope |\n\n${PADDING}\n`,
     VISION,
   );
+  mkdirSync(dirname(join(h.repo, "doc", BETA)), { recursive: true });
+  writeDocument(h, `# beta\n\n${h.sentinel("beta")}\n`, BETA);
 }
 
 async function assertRoster(page) {
@@ -57,8 +65,8 @@ async function assertRoster(page) {
 async function choosePresenceAction(page, person, location, action) {
   await page.getByRole("list", PEOPLE).getByRole("button", { name: location }).click();
   await page
-    .getByRole("dialog", { name: `Actions for ${person}`, exact: true })
-    .getByRole("button", { name: action, exact: true })
+    .getByRole("menu", { name: `Actions for ${person}`, exact: true })
+    .getByRole("menuitem", { name: action, exact: true })
     .click();
 }
 
@@ -162,9 +170,27 @@ async function checkFollowNavigation(h, { alice, bo, carol, shot }) {
   await shot(carol, "scroll-stopped-following");
 }
 
+async function checkFollowAcrossFeatures(h, { bo, carol, shot }) {
+  await carol.bringToFront();
+  await choosePresenceAction(carol, "Bo", BO_IN_VISION, "Follow");
+  await following(carol, "Bo").waitFor();
+
+  // Bo's tab moves to another feature without reloading, so the server sees one tab change feature.
+  const destination = new URL(documentPath(BETA, "beta"), h.origin);
+  await bo.evaluate((path) => {
+    history.pushState({}, "", path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, destination.pathname);
+  await carol.waitForURL(destination.href, { timeout: STEP_TIMEOUT_MS });
+  await following(carol, "Bo").waitFor();
+  await shot(carol, "followed-bo-to-beta");
+}
+
 export default async function (h) {
   await grantRole(h, "alice", "editor");
   await grantRole(h, "bo", "editor");
+  await grantRole(h, "bo", "editor", "beta");
+  await grantRole(h, "carol", "viewer", "beta");
   prepareDocuments(h);
 
   await withLiveJourney(h, "live-presence", async ({ person, shot }) => {
@@ -184,5 +210,6 @@ export default async function (h) {
     await checkPointer(pages);
     await checkFollowScroll(h, pages);
     await checkFollowNavigation(h, pages);
+    await checkFollowAcrossFeatures(h, pages);
   });
 }

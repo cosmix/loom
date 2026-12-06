@@ -69,16 +69,48 @@ describe("live presence palette", () => {
     }
   });
 
-  it.each(themes)("test_css_matches_the_$theme_palette", ({ theme, rule }) => {
+  it.each(themes)("test_css_matches_the_$theme_palette_and_its_ink", ({ theme, rule }) => {
     const body = presenceCss.match(rule)?.[1];
     expect(body).toBeDefined();
-    const declarations = Array.from(
-      (body ?? "").matchAll(/(--live-colour-\d+):\s*([^;]+);/g),
-      ([, name, value]) => [name, value.trim()],
-    );
-    expect(declarations).toHaveLength(PALETTE.length);
-    expect(Object.fromEntries(declarations)).toEqual(
+    const declare = (prefix: string) =>
+      Object.fromEntries(
+        Array.from(
+          (body ?? "").matchAll(new RegExp(`(--live-colour-${prefix}\\d+):\\s*([^;]+);`, "g")),
+          ([, name, value]) => [name, value.trim()],
+        ),
+      );
+    const inkKey = theme === "light" ? "lightInk" : "darkInk";
+    expect(declare("")).toEqual(
       Object.fromEntries(PALETTE.map((entry) => [`--live-colour-${entry.index}`, entry[theme]])),
     );
+    expect(declare("ink-")).toEqual(
+      Object.fromEntries(
+        PALETTE.map((entry) => [`--live-colour-ink-${entry.index}`, entry[inkKey]]),
+      ),
+    );
+  });
+
+  it.each(themes)("test_ink_reads_on_every_chip_in_the_$theme_family", ({ theme }) => {
+    const inkKey = theme === "light" ? "lightInk" : "darkInk";
+    for (const entry of PALETTE) {
+      const chip = luminance(entry[theme]);
+      const ink = luminance(entry[inkKey]);
+      const ratio = (Math.max(chip, ink) + 0.05) / (Math.min(chip, ink) + 0.05);
+      expect(ratio, `ink ${entry.index} on its ${theme} chip`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("test_person_colours_have_hues_all_around_the_circle_and_read_as_colour", () => {
+    const hues = PALETTE.slice(1)
+      .map(({ light }) => Number(light.match(/oklch\([\d.]+ [\d.]+ ([\d.]+)\)/)![1]))
+      .sort((a, b) => a - b);
+    const gaps = hues.map((hue, i) => (i === 0 ? hue + 360 - hues.at(-1)! : hue - hues[i - 1]));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(40);
+    for (const entry of PALETTE) {
+      for (const theme of ["light", "dark"] as const) {
+        const chroma = Number(entry[theme].match(/oklch\([\d.]+ ([\d.]+) /)![1]);
+        expect(chroma, `colour ${entry.index} in ${theme}`).toBeGreaterThanOrEqual(0.09);
+      }
+    }
   });
 });

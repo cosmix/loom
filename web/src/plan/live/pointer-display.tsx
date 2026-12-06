@@ -3,11 +3,21 @@ import { useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { Untrusted } from "@/plan/chat/visible-controls";
 
-import type { PointerSample } from "./pointer-frames";
+import { SAMPLE_INTERVAL_MS, type PointerSample } from "./pointer-frames";
 import type { PointerLayout } from "./pointer-layout";
 
 const ARROWS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight };
-const GLIDE_MS = 100;
+
+/** The name chip: the person's colour with the ink the palette pairs with it. */
+const CHIP_STYLE: CSSProperties = {
+  background: "var(--pointer-colour)",
+  color: "var(--pointer-ink)",
+};
+
+/** The ink that reads on `colour`, which is a `var(--live-colour-N)` reference. */
+function inkOf(colour: string): string {
+  return colour.replace("--live-colour-", "--live-colour-ink-");
+}
 
 function useGlide(x: number, y: number, jump: boolean, sample: PointerSample) {
   const marker = useRef<HTMLDivElement>(null);
@@ -29,10 +39,11 @@ function useGlide(x: number, y: number, jump: boolean, sample: PointerSample) {
     let frame: number;
     const startAt = performance.now();
     const move = (now: number) => {
-      const elapsed = Math.min(1, Math.max(0, (now - startAt) / GLIDE_MS));
-      const progress = 1 - (1 - elapsed) ** 3;
+      // Constant speed over exactly one sample interval: the next sample takes over from where
+      // the marker is, so a steady stream reads as one continuous motion, never stop and go.
+      const progress = Math.min(1, Math.max(0, (now - startAt) / SAMPLE_INTERVAL_MS));
       place(start.x + (x - start.x) * progress, start.y + (y - start.y) * progress);
-      if (elapsed < 1) frame = requestAnimationFrame(move);
+      if (progress < 1) frame = requestAnimationFrame(move);
     };
     frame = requestAnimationFrame(move);
     return () => cancelAnimationFrame(frame);
@@ -46,7 +57,6 @@ type PointerDisplayProps = {
   name: string;
   colour: string;
   selectionColour?: string;
-  faded: boolean;
   reducedMotion: boolean;
   origin: { x: number; y: number };
 };
@@ -57,7 +67,6 @@ export function PointerDisplay({
   name,
   colour,
   selectionColour,
-  faded,
   reducedMotion,
   origin,
 }: PointerDisplayProps) {
@@ -70,7 +79,7 @@ export function PointerDisplay({
   );
   const Arrow = direction && ARROWS[direction];
   return (
-    <div style={{ "--pointer-colour": colour } as CSSProperties}>
+    <div style={{ "--pointer-colour": colour, "--pointer-ink": inkOf(colour) } as CSSProperties}>
       {selection.map(({ left, top, right, bottom }, index) => (
         <div
           key={index}
@@ -91,7 +100,7 @@ export function PointerDisplay({
             tabIndex={-1}
             className="live-pointer-edge"
             data-align-right={alignRight || undefined}
-            style={{ "--pointer-edge-width": `${maxWidth}px` } as CSSProperties}
+            style={{ ...CHIP_STYLE, "--pointer-edge-width": `${maxWidth}px` } as CSSProperties}
             onMouseDown={(event) => event.preventDefault()}
             onClick={scroll}
           >
@@ -101,7 +110,7 @@ export function PointerDisplay({
         ) : (
           <>
             <MousePointer2 size={18} fill="currentColor" stroke="currentColor" aria-hidden="true" />
-            <span className="live-pointer-name" data-faded={faded || undefined}>
+            <span className="live-pointer-name" style={CHIP_STYLE}>
               <Untrusted text={name} />
             </span>
           </>

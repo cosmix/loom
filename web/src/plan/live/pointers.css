@@ -27,35 +27,34 @@
   filter: drop-shadow(0 0 1px var(--background));
 }
 
+/* The label is a chip filled with the person's colour, ink from the palette pairing (both set
+   inline), and stays for as long as the pointer shows. */
 .live-pointer-name,
 .live-pointer-edge {
-  border: 1px solid var(--pointer-colour);
-  border-radius: 4px;
-  background: var(--background);
-  color: var(--foreground);
+  border-radius: var(--corner-control);
   font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 1.25;
+  font-size: var(--type-ui);
+  font-weight: 500;
+  line-height: var(--leading-ui);
   white-space: nowrap;
 }
 
 .live-pointer-name {
   display: block;
-  margin-left: 12px;
-  padding: 2px 5px;
-  transition: opacity 180ms ease-out;
-}
-
-.live-pointer-name[data-faded] {
-  opacity: 0;
+  max-width: 14rem;
+  margin-left: var(--space-3);
+  padding: 1px var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .live-pointer-edge {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   max-width: min(12rem, var(--pointer-edge-width));
-  padding: 3px 6px;
+  padding: 2px var(--space-2);
+  border: 0;
   cursor: pointer;
   pointer-events: auto;
   transform: translateY(-50%);
@@ -67,16 +66,9 @@
 
 .live-pointer-edge > svg {
   flex: none;
-  color: var(--pointer-colour);
 }
 
 .live-pointer-edge > span {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .live-pointer-name {
-    transition: none;
-  }
 }

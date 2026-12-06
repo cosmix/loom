@@ -6,7 +6,9 @@ use super::claude::Turn;
 use super::colours::{assign, hash_index};
 use super::entry::{self, Report, Visit, MAX_LABEL_BYTES, MAX_PATH_BYTES};
 use super::follow::{FollowState, FollowTarget};
+use super::moves::Moved;
 use super::pointer::{AnchorTable, TabAnchors};
+use super::replay::Relay;
 use super::{Colour, Location, PresenceEntry};
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::ids::ConnId;
@@ -63,6 +65,7 @@ impl PresenceRegistry {
     }
 
     /// Apply a tab's location and activity together, moving it to the supplied visit if needed.
+    /// Returns what the move means for pointers and followers, for the caller to send.
     pub fn here(
         &self,
         conn: ConnId,
@@ -71,16 +74,17 @@ impl PresenceRegistry {
         location: Location,
         hidden: bool,
         input: bool,
-    ) {
+    ) -> Moved {
         if feature.is_empty()
             || feature.len() > MAX_LABEL_BYTES
             || person.0.is_empty()
             || person.0.len() > MAX_LABEL_BYTES
             || !entry::bounded(&location)
         {
-            return;
+            return Moved::default();
         }
         let (mut state, now) = self.timed_state();
+        let before = state.before_here(conn);
         state.here(
             conn,
             person,
@@ -92,11 +96,16 @@ impl PresenceRegistry {
             },
             now,
         );
+        state.after_here(conn, before)
     }
 
-    pub fn leave(&self, conn: ConnId) {
+    /// Returns the frame hiding the leaving tab's shared pointer from its viewers.
+    pub fn leave(&self, conn: ConnId) -> Option<Relay> {
         let (mut state, now) = self.timed_state();
+        let before = state.before_here(conn);
         state.leave(conn, now);
+        let before = before?;
+        state.forget_shared(&before.feature, &before.person, conn)
     }
 
     #[cfg(test)]
@@ -361,7 +370,7 @@ impl Feature {
             .find(|visit| visit.entry.person == *person)
     }
 
-    fn person_mut(&mut self, person: &PersonId) -> Option<&mut Visit> {
+    pub fn person_mut(&mut self, person: &PersonId) -> Option<&mut Visit> {
         self.visits
             .iter_mut()
             .find(|visit| visit.entry.person == *person)

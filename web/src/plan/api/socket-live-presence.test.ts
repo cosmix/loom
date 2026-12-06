@@ -7,6 +7,7 @@ import { connectPlanSocket } from "@/plan/api/socket";
 import {
   anchorsByFeatureAtom,
   followersAtom,
+  followMoveAtom,
   followTargetAtom,
   presenceByFeatureAtom,
   presenceRouteFeatureAtom,
@@ -50,6 +51,8 @@ it("test_socket_routes_all_live_presence_events", async () => {
     expect(store.get(followersAtom)).toEqual({ count: 1, names: ["Ada"] });
     socket.receiveJson({ ...frame, event: "follow", target: "ada" });
     expect(store.get(followTargetAtom)).toBe("ada");
+    socket.receiveJson({ ...frame, event: "follow_moved", target: "ada", to_feature: "beta" });
+    expect(store.get(followMoveAtom)).toEqual({ target: "ada", feature: "beta" });
   } finally {
     handle.dispose();
     vi.unstubAllGlobals();
