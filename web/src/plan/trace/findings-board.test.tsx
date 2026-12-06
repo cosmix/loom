@@ -107,10 +107,10 @@ describe("the board's lanes", () => {
     const checklist = atlas({ secondary: [offer("review_feature", "Review the feature")] });
     renderPage(<FindingsPage />, "/f/atlas/findings", checklist);
     await screen.findByRole("region", { name: /^Yours to decide/ });
-    expect(within(lane(/^To verify/)).getByText("Review the feature")).toBeTruthy();
+    expect(within(lane(/^To verify/)).getByText("Verify with Claude")).toBeTruthy();
     expect(within(lane(/^Yours to decide/)).getByText("Address the findings")).toBeTruthy();
-    // The head draws the offer only before the board exists.
-    expect(screen.getAllByText("Review the feature")).toHaveLength(1);
+    // The head draws the offer only before the board exists, under the offer's own name.
+    expect(screen.queryByText("Review the feature")).toBeNull();
   });
 });
 
@@ -191,6 +191,77 @@ describe("a finding's address", () => {
   });
 });
 
+describe("ticking findings to dismiss together", () => {
+  it("ticks a whole lane at once and names the count in the bar", async () => {
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    const verify = await screen.findByRole("region", { name: /^To verify/ });
+    expect(screen.queryByRole("region", { name: "Selected findings" })).toBeNull();
+    fireEvent.click(within(verify).getByRole("checkbox", { name: "Select all in To verify" }));
+    expect(within(verify).getAllByRole("checkbox", { checked: true })).toHaveLength(3);
+    const bar = screen.getByRole("region", { name: "Selected findings" });
+    expect(within(bar).getByText("2 selected")).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Dismiss 2 selected" })).toBeTruthy();
+    fireEvent.click(within(bar).getByRole("button", { name: "Clear selection" }));
+    expect(screen.queryByRole("region", { name: "Selected findings" })).toBeNull();
+  });
+
+  it("takes boxes in the lanes that wait on the reader and in no other", async () => {
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    await screen.findByRole("region", { name: /^To verify/ });
+    const boxes = (name: RegExp) => within(lane(name)).queryAllByRole("checkbox");
+    expect(boxes(/^To verify/)).toHaveLength(3);
+    expect(boxes(/^Yours to decide/)).toHaveLength(4);
+    expect(boxes(/^Addressed/)).toEqual([]);
+    expect(boxes(/^Set aside/)).toEqual([]);
+  });
+
+  it("keeps the dialog and the reason when the ledger moved, and says so", async () => {
+    const posts: unknown[] = [];
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes("/api/findings/status-many")) return base(input, init);
+      posts.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(
+        json({ result: "conflict", current_text: "x", current_hash: "sha256:z" }),
+      );
+    });
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    const verify = await screen.findByRole("region", { name: /^To verify/ });
+    fireEvent.click(within(verify).getByRole("checkbox", { name: "Select F-4" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss 1 selected" }));
+    const dialog = await screen.findByRole("dialog", { name: "Dismiss 1 finding" });
+    fireEvent.change(within(dialog).getByLabelText(/reason/i), { target: { value: "noise" } });
+    const confirm = within(dialog).getByRole("button", { name: /confirm/i });
+    await waitFor(() => expect(confirm.getAttribute("aria-disabled")).not.toBe("true"));
+    fireEvent.click(confirm);
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/file changed/);
+    expect(posts).toHaveLength(1);
+    expect((within(dialog).getByLabelText(/reason/i) as HTMLInputElement).value).toBe("noise");
+    // Radix hides the page behind the dialog from the accessibility tree.
+    expect(screen.getByRole("region", { name: "Selected findings", hidden: true })).toBeTruthy();
+  });
+});
+
+describe("the To verify lane", () => {
+  it("says why Verify with Claude is missing when the checklist offers no review", async () => {
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    const verify = await screen.findByRole("region", { name: /^To verify/ });
+    expect(within(verify).queryByRole("button", { name: /Verify with Claude/ })).toBeNull();
+    expect(within(verify).getByText(/started running/)).toBeTruthy();
+  });
+
+  it("links an unverified and a stale finding to its passage", async () => {
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    for (const id of ["F-4", "F-5"]) {
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`Title of ${id}`) }));
+      const dialog = await screen.findByRole("dialog", { name: `Title of ${id}` });
+      expect(within(dialog).getByRole("link", { name: "Open the passage" })).toBeTruthy();
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+});
+
 describe("a board with nothing waiting", () => {
   it("says so in the lede and in the two lanes that wait on the reader", async () => {
     served.findings = [finding("F-1", "addressed"), finding("F-2", "dismissed")];
@@ -201,5 +272,85 @@ describe("a board with nothing waiting", () => {
     expect(within(lane(/^To verify/)).getByText("Every finding has a checked quote.")).toBeTruthy();
     expect(screen.queryByText("Address the findings")).toBeNull();
     expect(ids(lane(/^Addressed/))).toEqual(["finding-F-1"]);
+  });
+});
+
+describe("the dismiss dialog after the ledger moved", () => {
+  /** Answers every status-many post with a conflict, after `onPost` ran; returns the bodies. */
+  function conflicting(onPost: (count: number) => void): { ids: string[] }[] {
+    const posts: { ids: string[] }[] = [];
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes("/api/findings/status-many")) return base(input, init);
+      posts.push(JSON.parse(String(init?.body)));
+      onPost(posts.length);
+      return Promise.resolve(
+        json({ result: "conflict", current_text: "x", current_hash: "sha256:z" }),
+      );
+    });
+    return posts;
+  }
+
+  async function tick(ids: string[]): Promise<void> {
+    const verify = await screen.findByRole("region", { name: /^To verify/ });
+    for (const id of ids)
+      fireEvent.click(within(verify).getByRole("checkbox", { name: `Select ${id}` }));
+  }
+
+  async function confirmWith(dialog: HTMLElement, reason: string): Promise<void> {
+    fireEvent.change(within(dialog).getByLabelText(/reason/i), { target: { value: reason } });
+    const confirm = within(dialog).getByRole("button", { name: /confirm/i });
+    await waitFor(() => expect(confirm.getAttribute("aria-disabled")).not.toBe("true"));
+    fireEvent.click(confirm);
+  }
+
+  it("retries only the findings that are still waiting on the reader", async () => {
+    const posts = conflicting((count) => {
+      if (count !== 1) return;
+      served = structuredClone(served);
+      served.findings = served.findings.map((entry) =>
+        entry.finding.id === "F-5" ? finding("F-5", "dismissed") : entry,
+      );
+    });
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    await tick(["F-4", "F-5"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss 2 selected" }));
+    await confirmWith(await screen.findByRole("dialog", { name: "Dismiss 2 findings" }), "noise");
+    const retry = await screen.findByRole("dialog", { name: "Dismiss 1 finding" });
+    await confirmWith(retry, "noise");
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts.map(({ ids }) => ids)).toEqual([["F-4", "F-5"], ["F-4"]]);
+  });
+
+  it("opens again without the failure of the dismissal that was cancelled", async () => {
+    conflicting(() => {});
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    await tick(["F-4"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss 1 selected" }));
+    const dialog = await screen.findByRole("dialog", { name: "Dismiss 1 finding" });
+    await confirmWith(dialog, "noise");
+    await within(dialog).findByRole("alert");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss 1 selected" }));
+    const again = await screen.findByRole("dialog", { name: "Dismiss 1 finding" });
+    expect(within(again).queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("the selection's announcements and the verify line", () => {
+  it("announces the count in a polite live region", async () => {
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    const verify = await screen.findByRole("region", { name: /^To verify/ });
+    fireEvent.click(within(verify).getByRole("checkbox", { name: "Select all in To verify" }));
+    const bar = screen.getByRole("region", { name: "Selected findings" });
+    expect(within(bar).getByText("2 selected").getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("does not explain the missing review offer when no finding waits to be verified", async () => {
+    served.findings = [finding("F-1", "open")];
+    renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
+    const verify = await screen.findByRole("region", { name: /^To verify/ });
+    expect(within(verify).queryByText(/started running/)).toBeNull();
   });
 });

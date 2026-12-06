@@ -12,6 +12,27 @@ import {
 import { type ButtonLook, DisabledReason } from "@/plan/ui/disabled-reason";
 
 /**
+ * Whether the reader may use an offer, and what blocks it: the role gate and the reason an offer's
+ * button is disabled (the offer's own, else the hosted stop or read-only reason, else the
+ * authoring block). `offer` is undefined where the surface draws a button for a missing offer.
+ */
+export function useOfferGate(offer: OfferView | undefined): {
+  hidden: boolean;
+  reason: string | null;
+} {
+  const authorReason = useAtomValue(authorBlockReasonAtom);
+  const server = useAtomValue(serverInfoAtom);
+  const stoppingReason = useAtomValue(hostedStoppingReasonAtom);
+  const routeFeature = useAtomValue(roleFeatureAtom);
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
+  const blocked = server?.hosted ? (stoppingReason ?? server.read_only[0]?.message) : authorReason;
+  return {
+    hidden: !canEditRole(roleForFeature(offer?.feature ?? routeFeature)),
+    reason: offer?.blocked_reason ?? blocked ?? null,
+  };
+}
+
+/**
  * A registered action makes the offer a button that respects the authoring
  * block; with none registered (every offer until plan 9) it reads as text.
  *
@@ -28,14 +49,8 @@ export function OfferButton({
   look?: ButtonLook;
   size?: "sm";
 }) {
-  const authorReason = useAtomValue(authorBlockReasonAtom);
-  const server = useAtomValue(serverInfoAtom);
-  const stoppingReason = useAtomValue(hostedStoppingReasonAtom);
-  const routeFeature = useAtomValue(roleFeatureAtom);
-  const roleForFeature = useAtomValue(roleForFeatureAtom);
-  if (!canEditRole(roleForFeature(offer.feature ?? routeFeature))) return null;
-  const blocked = server?.hosted ? (stoppingReason ?? server.read_only[0]?.message) : authorReason;
-  const reason = offer.blocked_reason ?? blocked ?? null;
+  const { hidden, reason } = useOfferGate(offer);
+  if (hidden) return null;
   if (!offerAction(offer.kind)) return <Untrusted text={offer.label} />;
   return (
     <DisabledReason reason={reason} look={look} size={size} onClick={() => runOffer(offer)}>

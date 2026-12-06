@@ -317,9 +317,10 @@
       minmax(0, 1fr);
   }
 
-  /* Heads stand level so the first card of every lane starts on one line. */
+  /* Heads stand level so the first card of every lane starts on one line. To verify explains
+     itself, so its head sets the height. */
   [data-loom-plan] .findings-lane__head {
-    min-height: 10.75rem;
+    min-height: 14rem;
   }
 
   /* An arrowhead on each top rule that leads to the next step; Addressed leads nowhere, and Set

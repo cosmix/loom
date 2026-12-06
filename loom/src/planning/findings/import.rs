@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use super::text::TITLE_CHARS;
 use super::{
     entry_text, ledger_path, next_number, parse, same_finding, title, Finding, FindingStatus,
 };
@@ -20,6 +21,7 @@ use crate::planning::paths::symlink_component;
 use crate::planning::run_review::{review_items, ReviewSection};
 use crate::planning::sections::github_slug;
 use crate::planning::trace::settle::short_hash;
+use crate::utils::text::single_line;
 
 /// The mode of a ledger this module creates.
 const NEW_LEDGER_MODE: u32 = 0o644;
@@ -125,7 +127,7 @@ fn append(existing: Option<&str>, plan: &Plan, candidates: &[Candidate]) -> (Str
         about.extend(plan.implements.iter().cloned());
         let probe = Finding {
             id: format!("F-{number}"),
-            title: title(&candidate.text),
+            title: imported_title(&candidate.text),
             about,
             evidence: None,
             severity: None,
@@ -139,7 +141,7 @@ fn append(existing: Option<&str>, plan: &Plan, candidates: &[Candidate]) -> (Str
         text.push('\n');
         text.push_str(&entry_text(
             &probe.id,
-            &candidate.text,
+            &probe.title,
             &probe.about,
             probe.source.as_deref(),
             &FindingStatus::Open,
@@ -150,6 +152,21 @@ fn append(existing: Option<&str>, plan: &Plan, candidates: &[Candidate]) -> (Str
         added += 1;
     }
     (text, added)
+}
+
+/// A title for imported review text: the whole collapsed line when it fits, else whole words
+/// up to [`TITLE_CHARS`] characters followed by an ellipsis (a hard cut when no space fits).
+pub(super) fn imported_title(text: &str) -> String {
+    let flat = single_line(text);
+    let Some((cut, _)) = flat.char_indices().nth(TITLE_CHARS) else {
+        return title(&flat);
+    };
+    let end = if flat[cut..].starts_with(' ') {
+        cut
+    } else {
+        flat[..cut].rfind(' ').unwrap_or(cut)
+    };
+    format!("{}…", title(&flat[..end]))
 }
 
 /// `REVIEW-<plan stem>.md#<section anchor> (<stage id>, <12-hex hash of the item text>)`.

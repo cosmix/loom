@@ -3,9 +3,9 @@ import { saveResultSchema, type SaveResult } from "@/plan/api/schema-files";
 import { docsRoot } from "@/plan/files/docs-root";
 import type { FindingKind } from "@/plan/api/schema-trace";
 
-// The status changes the Findings page posts: a dismissal, and a reopen of an unaddressed or
-// dismissed finding (`addressed` and `unaddressed` are written by the address session, and the
-// route refuses them from here).
+// The status changes the Findings page posts: a dismissal (of one finding, or of a selection in one
+// request), and a reopen of an unaddressed or dismissed finding (`addressed` and `unaddressed` are
+// written by the address session, and the route refuses them from here).
 
 /** A status the reader sets. */
 export type StatusChange = {
@@ -17,6 +17,9 @@ export type StatusChange = {
 export function ledgerPath(feature: string): string {
   return `${docsRoot()}/plans/${feature}/findings.md`;
 }
+
+/** The most findings one `status-many` request takes. */
+export const BULK_MAX = 200;
 
 /** The longest dismissal reason the route takes. */
 export const REASON_MAX = 200;
@@ -56,6 +59,23 @@ export function setFindingStatus(
   status: StatusChange,
 ): Promise<ApiResult<SaveResult>> {
   return apiPost("/api/findings/status", { feature, id, hash, status }, saveResultSchema, {
+    contentType: "json",
+    resultStatuses: [409, 422],
+  });
+}
+
+/**
+ * Rewrites the `Status:` line of every finding in `ids` in one save, so the ledger hash holds for
+ * all of them (a request per finding would conflict on the hash after the first write). The route
+ * answers like the single one, and refuses an unknown or repeated id without writing anything.
+ */
+export function setFindingsStatus(
+  feature: string,
+  ids: readonly string[],
+  hash: string,
+  status: StatusChange,
+): Promise<ApiResult<SaveResult>> {
+  return apiPost("/api/findings/status-many", { feature, ids, hash, status }, saveResultSchema, {
     contentType: "json",
     resultStatuses: [409, 422],
   });

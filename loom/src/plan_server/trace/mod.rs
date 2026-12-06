@@ -12,6 +12,7 @@ mod settle_hosted;
 mod settle_job;
 pub(super) mod settle_queue;
 mod settle_route;
+mod status_many_route;
 mod status_route;
 mod version_route;
 mod view_route;
@@ -37,6 +38,8 @@ mod settle_job_tests;
 #[cfg(test)]
 mod settle_queue_tests;
 #[cfg(test)]
+mod status_many_contract_tests;
+#[cfg(test)]
 mod status_tests;
 
 use std::sync::Arc;
@@ -55,7 +58,7 @@ pub fn install(ctx: &Arc<PlanContext>) {
 /// `POST /api/findings/status` and `GET /api/settled-version`.
 pub fn routes() -> Vec<RouteSpec> {
     let feature_access = |action, from| RouteAccess::Feature { action, from };
-    vec![
+    let mut routes = vec![
         RouteSpec {
             method: Method::Get,
             path: view_route::PREFIX,
@@ -81,6 +84,22 @@ pub fn routes() -> Vec<RouteSpec> {
             handler: settle_all::settle_all_route,
         },
         RouteSpec {
+            method: Method::Get,
+            path: "/api/settled-version",
+            body: BodyKind::None,
+            role: Role::Viewer,
+            access: feature_access(Action::ReadHistory, DocQuery("path")),
+            handler: version_route::version_route,
+        },
+    ];
+    routes.extend(findings_routes());
+    routes
+}
+
+/// `POST /api/findings/status` and `POST /api/findings/status-many`.
+fn findings_routes() -> Vec<RouteSpec> {
+    vec![
+        RouteSpec {
             method: Method::Post,
             path: "/api/findings/status",
             body: BodyKind::Json,
@@ -89,12 +108,12 @@ pub fn routes() -> Vec<RouteSpec> {
             handler: status_route::status_route,
         },
         RouteSpec {
-            method: Method::Get,
-            path: "/api/settled-version",
-            body: BodyKind::None,
-            role: Role::Viewer,
-            access: feature_access(Action::ReadHistory, DocQuery("path")),
-            handler: version_route::version_route,
+            method: Method::Post,
+            path: "/api/findings/status-many",
+            body: BodyKind::Json,
+            role: Role::HolderOrTake,
+            access: RouteAccess::Handler,
+            handler: status_many_route::status_many_route,
         },
     ]
 }

@@ -9,6 +9,7 @@ import { DraftTeamPanel } from "@/plan/feature/draft-team-panel";
 import { offerOfKind } from "@/plan/feature/page-offer";
 import { useFeature } from "@/plan/feature/use-feature";
 import { hashAnchor } from "@/plan/files/address";
+import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { OfferButton } from "@/plan/offers/offer-button";
 import type { ButtonLook } from "@/plan/ui/disabled-reason";
 import { LoadState } from "@/plan/ui/load-state";
@@ -23,7 +24,10 @@ import {
   nothingWaits,
   openCount,
 } from "./findings-model";
+import { SelectionBar } from "./findings-select";
+import { useSelection } from "./findings-selection";
 import { FindingSheet } from "./findings-sheet";
+import { VerifyControl } from "./findings-verify";
 import { useLedgerHash } from "./ledger-hash";
 import { MapPage } from "./map-page";
 import { useTrace } from "./state";
@@ -35,9 +39,11 @@ import "./trace.css";
 
 // `/f/<feature>/findings`: the ledger of what reviews found, as a board of four lanes in the order
 // a finding moves (To verify, Yours to decide, Addressed, Set aside). Each lane owns the offer for
-// its state: Review the feature (which verifies imported findings and records new ones) under To
-// verify, Address the findings (one team session for every open, verified finding) under Yours to
-// decide. A card opens its finding in a dialog, which holds Dismiss and Reopen. The team panel
+// its state: Verify with Claude (the review of the feature, which verifies imported findings and
+// records new ones) under To verify, Address the findings (one team session for every open, verified finding) under Yours to
+// decide. A card opens its finding in a dialog, which holds Dismiss and Reopen; the two lanes that
+// wait on the reader also take ticks, and a bar under the board dismisses the ticked findings in one
+// request. The team panel
 // shows the address run while it is live. Before the board exists (the trace loading, failed or
 // holding no findings) the head draws the Review button, since the page owns that offer whatever
 // state the trace is in.
@@ -86,6 +92,9 @@ function FindingsBody(props: { trace: TraceView; feature: string; review: Review
   const ledger = useLedgerHash(feature, trace);
   const addressing = addressRunLive(session, feature);
   const [openId, setOpenId] = useState<string | null>(null);
+  const roleForFeature = useAtomValue(roleForFeatureAtom);
+  const lanes = boardLanes(trace.findings, addressing);
+  const selection = useSelection(lanes);
   useOpenFromHash(trace.findings.length > 0, setOpenId);
   if (trace.findings.length === 0) {
     return (
@@ -99,7 +108,13 @@ function FindingsBody(props: { trace: TraceView; feature: string; review: Review
   // One primary on the page: Address the findings, unless the checklist's own next step is a review.
   const addressLook = review.look === "primary" ? "secondary" : "primary";
   const actions = {
-    verify: review.offer && <OfferButton offer={review.offer} look={review.look} />,
+    verify: (
+      <VerifyControl
+        offer={review.offer}
+        look={review.look}
+        waiting={(lanes.find(({ key }) => key === "verify")?.entries.length ?? 0) > 0}
+      />
+    ),
     decide: <AddressControl trace={trace} feature={feature} look={addressLook} />,
   };
   return (
@@ -107,10 +122,12 @@ function FindingsBody(props: { trace: TraceView; feature: string; review: Review
       {addressing && <DraftTeamPanel feature={feature} />}
       <Board
         {...context}
-        lanes={boardLanes(trace.findings, addressing)}
+        lanes={lanes}
         onOpen={setOpenId}
         actions={actions}
+        selection={canEditRole(roleForFeature(feature)) ? selection : undefined}
       />
+      <SelectionBar {...context} selection={selection} />
       <FindingSheet
         {...context}
         entry={trace.findings.find(({ finding }) => finding.id === openId)}
