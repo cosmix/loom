@@ -13,7 +13,6 @@ export const agentFlowSchema = z
     id: z.string(),
     kind: z.enum(["main", "subagent", "codex"]),
     agent_type: z.string().nullable(),
-    forwarder: z.string().nullable(),
     model: z.string().nullable(),
     // The last reasoning effort the agent's transcript named; null when none did.
     effort: z.string().nullable(),

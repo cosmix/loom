@@ -48,13 +48,10 @@ describe("StageTokens codex jobs and effort", () => {
     expect(meta.textContent).toContain("23s / 25m");
   });
 
-  it("shows a job that never got a thread as its own row in the codex group", () => {
+  it("shows a job that never got a thread as its own row with no token usage", () => {
     renderTokens("server");
 
-    const group = screen.getByTestId("codex-native");
-    const rows = within(group).getAllByTestId("codex-job-row");
-    expect(rows).toHaveLength(1);
-    const row = rows[0] as HTMLElement;
+    const row = screen.getByTestId("codex-job-row");
     expect(row.textContent).toContain("hex-lint");
     expect(row.textContent).toContain("gpt-6.2-sol/xhigh · no thread");
     const chip = within(row).getByText("failed");
@@ -66,20 +63,25 @@ describe("StageTokens codex jobs and effort", () => {
     expect(screen.getAllByTestId("token-lane")).toHaveLength(3);
   });
 
-  it("puts every native codex lane and thread-less job under one codex heading", () => {
+  it("renders Codex and Claude lanes and the thread-less job as sibling rows", () => {
     renderTokens("server", (raw) => {
       const agents = raw.status.tokens.stages[0]?.agents;
-      const job = agents?.[2];
-      if (!agents || !job) throw new Error("fixture codex job is missing");
-      const extra = { ...structuredClone(job), id: "codex-02b2407c", unit_id: "hex-extra" };
-      agents.push(extra as unknown as typeof job);
+      const lane = agents?.find((agent) => agent.unit_id !== null);
+      if (!agents || !lane) throw new Error("fixture codex lane is missing");
+      agents.push({ ...structuredClone(lane), id: "codex-02b2407c", unit_id: "hex-extra" });
     });
 
-    expect(screen.getAllByText("codex", { selector: ".eyebrow" })).toHaveLength(1);
-    const group = screen.getByTestId("codex-native");
-    expect(within(group).getAllByTestId("token-lane")).toHaveLength(2);
-    expect(within(group).getAllByTestId("codex-job-row")).toHaveLength(1);
-    expect(screen.queryByTestId("codex-cluster")).toBeNull();
+    const list = screen.getByRole("list");
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(5);
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("main session"),
+      expect.stringContaining("a04baa183f888b773"),
+      expect.stringContaining("hex-test"),
+      expect.stringContaining("hex-extra"),
+      expect.stringContaining("hex-lint"),
+    ]);
+    expect(rows.every((row) => row.parentElement === list)).toBe(true);
   });
 
   it("never shows a finished job's lane as live, however active its agent reads", () => {

@@ -9,11 +9,9 @@ import { matchCodexJobs, unmatchedCodexJobs } from "@/lib/codex-jobs";
 import {
   cacheHitPercent,
   carryForward,
-  codexPairs,
   compactTokens,
   cumulativeSeries,
   fresh,
-  isCodexLane,
   lastValues,
   liveCounts,
   maxOf,
@@ -122,10 +120,24 @@ function Chips({ tokens, flow }: { tokens: TokenFlow; flow: StageFlow }) {
   );
 }
 
-/// The stage's token flow: headline chips and one heat-strip lane per agent
-/// active in the window, each forwarder and its codex job clustered last, the
-/// idle ones folded under "earlier agents". Folded to the chips' labels
-/// and trends until the reader opens it.
+function TokenScale({ bucketSecs, max }: { bucketSecs: number; max: number }) {
+  return (
+    <div className="ml-auto flex items-center gap-2 text-[11px] text-muted-foreground">
+      <span>{bucketSecs} s cells</span>
+      <span className="font-mono tabular-nums">0</span>
+      <HeatStrip
+        values={RAMP}
+        max={4}
+        label={`intensity, 0 to ${max} fresh tokens per ${bucketSecs} s`}
+        className="w-16"
+      />
+      <span className="font-mono tabular-nums">{compactTokens(max)}</span>
+    </div>
+  );
+}
+
+/// The stage's token flow starts folded to the headline chips and trends.
+/// Opening it shows one heat-strip lane per agent active in the window.
 /// Renders nothing for a stage the tracker has not seen.
 export function StageTokens({ stageId }: { stageId: string }) {
   const status = useAtomValue(snapshotAtom)?.status;
@@ -144,9 +156,6 @@ export function StageTokens({ stageId }: { stageId: string }) {
     series: lanes[index] ?? [],
     job: matched.get(agent.id),
   }));
-  const plain = rows.filter(({ agent }) => !isCodexLane(agent));
-  const clusters = codexPairs(rows);
-
   return (
     <section aria-label="stage tokens" className="ledger-card">
       <header className="ledger-head">
@@ -161,26 +170,13 @@ export function StageTokens({ stageId }: { stageId: string }) {
             </span>
           }
         />
-        {open && (
-          <div className="ml-auto flex items-center gap-2 text-[11px] text-muted-foreground">
-            <span>{tokens.bucket_secs} s cells</span>
-            <span className="font-mono tabular-nums">0</span>
-            <HeatStrip
-              values={RAMP}
-              max={4}
-              label={`intensity, 0 to ${max} fresh tokens per ${tokens.bucket_secs} s`}
-              className="w-16"
-            />
-            <span className="font-mono tabular-nums">{compactTokens(max)}</span>
-          </div>
-        )}
+        {open && <TokenScale bucketSecs={tokens.bucket_secs} max={max} />}
       </header>
       <div id={open ? panel : undefined} className="flex flex-col gap-2.5 p-3.5">
         <Chips tokens={tokens} flow={flow} />
         {open && (
           <TokenLanes
-            plain={plain}
-            clusters={clusters}
+            rows={rows}
             unthreaded={unmatchedCodexJobs(jobs, matched)}
             max={max}
             window={`last ${minutes} min`}

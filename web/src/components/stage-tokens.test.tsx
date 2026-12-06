@@ -105,72 +105,6 @@ describe("StageTokens", () => {
     expect(lane.getByText(fullId, { exact: true }).getAttribute("title")).toBe(fullId);
   });
 
-  it("clusters the codex job with its forwarder subagents after the other lanes", () => {
-    renderTokens("server", (raw) => {
-      const agents = raw.status.tokens.stages[0]?.agents;
-      const forwarder = agents?.[1];
-      if (!agents || !forwarder) throw new Error("fixture agents are missing");
-      agents.push({
-        ...structuredClone(forwarder),
-        id: "a0forwarder",
-        agent_type: "loom-codex-forwarder",
-        unit_id: null,
-      });
-      const job = agents?.[2];
-      if (!job) throw new Error("fixture codex job is missing");
-      (job as { forwarder: string | null }).forwarder = "a0forwarder";
-    });
-
-    const cluster = screen.getByTestId("codex-cluster");
-    const inCluster = within(cluster).getAllByTestId("token-lane");
-    expect(inCluster).toHaveLength(2);
-    expect(inCluster[0]?.textContent).toContain("loom-codex-forwarder");
-    expect(inCluster[0]?.textContent).toContain("claude-sonnet-5-5/medium · a0forwarder");
-    expect(inCluster[1]?.textContent).toContain("hex-test");
-    const all = screen.getAllByTestId("token-lane");
-    expect(all).toHaveLength(4);
-    expect(all.slice(0, 2).every((lane) => !cluster.contains(lane))).toBe(true);
-  });
-
-  it("gives each forwarder and its codex job a cluster of their own, apart from native jobs", () => {
-    renderTokens("server", (raw) => {
-      const agents = raw.status.tokens.stages[0]?.agents;
-      const forwarder = agents?.[1];
-      const job = agents?.[2];
-      if (!agents || !forwarder || !job) throw new Error("fixture agents are missing");
-      for (const n of ["1", "2"]) {
-        agents.push({
-          ...structuredClone(forwarder),
-          id: `a0fwd${n}`,
-          agent_type: "loom-codex-forwarder",
-          unit_id: null,
-        });
-        agents.push({
-          ...structuredClone(job),
-          id: `codex-job${n}`,
-          forwarder: `a0fwd${n}` as unknown as null,
-        });
-      }
-      job.forwarder = null;
-    });
-
-    const clusters = screen.getAllByTestId("codex-cluster");
-    const texts = clusters.map((c) =>
-      within(c)
-        .getAllByTestId("token-lane")
-        .map((lane) => lane.textContent ?? ""),
-    );
-    expect(texts).toHaveLength(2);
-    expect(texts[0]).toHaveLength(2);
-    expect(texts[0]?.[0]).toContain("a0fwd1");
-    expect(texts[0]?.[1]).toContain("codex-job1");
-    expect(texts[1]?.[0]).toContain("a0fwd2");
-    expect(texts[1]?.[1]).toContain("codex-job2");
-    const native = within(screen.getByTestId("codex-native")).getAllByTestId("token-lane");
-    expect(native).toHaveLength(1);
-    expect(native[0]?.textContent).toContain("codex-01a1396b");
-  });
-
   it("keeps every strip at one width of 60 to 120 cells, newest on the right", () => {
     const cellCounts = (stageSeries: number[]) => {
       renderTokens("server", (raw) => {
@@ -303,12 +237,12 @@ describe("StageTokens", () => {
     expect(strip.children[40]?.getAttribute("data-level")).not.toBe("0");
   });
 
-  it("folds all-zero agents under one earlier-agents row with their total", () => {
+  it("folds all-zero Claude and Codex lanes under one earlier-agents row", () => {
     renderTokens("server", (raw) => {
       const agents = raw.status.tokens.stages[0]?.agents;
       if (!agents) throw new Error("fixture agents are missing");
       agents[0]!.series = [0, 0, 0];
-      agents[1]!.series = [0, 0];
+      agents[2]!.series = [0, 0];
     });
 
     expect(screen.getAllByTestId("token-lane")).toHaveLength(1);
@@ -319,30 +253,9 @@ describe("StageTokens", () => {
     const items = screen.getAllByTestId("earlier-agent");
     expect(items).toHaveLength(2);
     expect(items[0]?.textContent).toContain("main session");
+    expect(items[1]?.textContent).toContain("hex-test");
+    expect(items[1]?.textContent).toContain("succeeded");
     expect(within(fold).queryAllByRole("img", { name: /fresh tokens/ })).toHaveLength(0);
-  });
-
-  it("keeps a codex cluster with one active lane together and folds a fully idle one", () => {
-    const addCluster = (raw: typeof fixtureJson, jobSeries: number[]) => {
-      const agents = raw.status.tokens.stages[0]?.agents;
-      const forwarder = agents?.[1];
-      const job = agents?.[2];
-      if (!agents || !forwarder || !job) throw new Error("fixture agents are missing");
-      forwarder.agent_type = "loom-codex-forwarder";
-      forwarder.series = [0, 0];
-      (job as { forwarder: string | null }).forwarder = forwarder.id;
-      job.series = jobSeries;
-    };
-
-    renderTokens("server", (raw) => addCluster(raw, [0, 5]));
-    const cluster = screen.getByTestId("codex-cluster");
-    expect(within(cluster).getAllByTestId("token-lane")).toHaveLength(2);
-    expect(screen.queryByTestId("earlier-agents")).toBeNull();
-    cleanup();
-
-    renderTokens("server", (raw) => addCluster(raw, [0, 0]));
-    expect(screen.queryByTestId("codex-cluster")).toBeNull();
-    expect(screen.getByTestId("earlier-agents").textContent).toContain("2 earlier agents");
   });
 
   it("renders a 200k-value series without throwing", () => {

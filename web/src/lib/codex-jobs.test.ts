@@ -19,7 +19,6 @@ function agent(id: string, unitId: string | null, kind: AgentFlow["kind"] = "cod
     id,
     kind,
     agent_type: null,
-    forwarder: null,
     model: "gpt-6.1-terra",
     effort: "xhigh",
     unit_id: unitId,

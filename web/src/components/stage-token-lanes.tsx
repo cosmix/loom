@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 
 import type { AgentFlow, CodexJob } from "@/api/schema";
 import { useNow } from "@/components/hooks/use-now";
@@ -8,9 +8,9 @@ import { toneClass } from "@/components/state-badge";
 import { useDisclosure } from "@/components/use-disclosure";
 import { jobStatus, jobTimingText } from "@/lib/codex-jobs";
 import { modelWithEffort } from "@/lib/format";
-import { agentLabel, compactTokens, fresh } from "@/lib/tokens";
+import { agentLabel, compactTokens, fresh, isCodexLane } from "@/lib/tokens";
 
-export interface LaneRow {
+interface LaneRow {
   agent: AgentFlow;
   series: number[];
   /// The native worker invocation behind a codex lane, when the stage reports one.
@@ -37,7 +37,7 @@ function CodexJobMeta({ job }: { job: CodexJob }) {
 }
 
 /// True when the agent drew nothing in the visible window.
-export function isIdleRow({ series }: LaneRow): boolean {
+function isIdleRow({ series }: LaneRow): boolean {
   return series.every((value) => value === 0);
 }
 
@@ -59,7 +59,7 @@ function LaneIdentity({ agent, job }: { agent: AgentFlow; job?: CodexJob }) {
         <span className="min-w-0 wrap-anywhere" title={label}>
           {label}
         </span>
-        {agent.kind === "codex" && <span className={`${CHIP} text-muted-foreground`}>codex</span>}
+        {isCodexLane(agent) && <span className={`${CHIP} text-muted-foreground`}>codex</span>}
       </span>
       <span className="flex min-w-0 items-baseline font-mono text-[11px] text-muted-foreground">
         <span className="shrink-0">
@@ -81,17 +81,15 @@ function Lane({
   job,
   max,
   window,
-  compact = false,
 }: LaneRow & {
   max: number;
   /// The span the strip covers, as in "last 60 min".
   window: string;
-  compact?: boolean;
 }) {
   return (
     <li
       data-testid="token-lane"
-      className={`grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 max-md:grid-cols-[minmax(0,1fr)_auto_auto] ${compact ? "gap-y-0.5" : "gap-y-1"}`}
+      className="grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto]"
     >
       <LaneIdentity agent={agent} job={job} />
       <HeatStrip
@@ -110,39 +108,13 @@ function Lane({
   );
 }
 
-/// The tighter frame the codex lanes of one group share, so they read as a unit; every lane
-/// keeps all its fields. The frame pulls outward by its own border and padding
-/// (1px + `px-2.5`), so the lanes inside keep the width, and the heat-strip
-/// cells the x positions, of the plain lanes above.
-function CodexFrame({ children, testId }: { children: ReactNode; testId: string }) {
-  return (
-    <li data-testid={testId} className="list-none">
-      <div className="-mx-[11px] flex flex-col gap-1.5 rounded-md border border-hairline bg-background px-2.5 py-2">
-        <span className="eyebrow">codex</span>
-        <ul className="flex flex-col gap-1.5">{children}</ul>
-      </div>
-    </li>
-  );
-}
-
-/// A forwarder subagent and the codex job(s) it forwarded to, clustered in one frame.
-function CodexCluster({ rows, max, window }: { rows: LaneRow[]; max: number; window: string }) {
-  return (
-    <CodexFrame testId="codex-cluster">
-      {rows.map((row) => (
-        <Lane key={row.agent.id} {...row} max={max} window={window} compact />
-      ))}
-    </CodexFrame>
-  );
-}
-
 /// A native codex job with no lane: it failed before a Codex thread started, so it has
 /// no token agent. The row shows who it was and how it ended, with no strip and no tokens.
 function UnthreadedJob({ job }: { job: CodexJob }) {
   return (
     <li
       data-testid="codex-job-row"
-      className="grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 max-md:grid-cols-[minmax(0,1fr)_auto_auto]"
+      className="grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto]"
     >
       <div className="flex min-w-0 flex-col">
         <span className="flex items-center gap-1.5 text-sm font-medium">
@@ -205,52 +177,29 @@ function EarlierAgents({ rows }: { rows: LaneRow[] }) {
   );
 }
 
-/// The active lanes (plain first, codex last), then the earlier-agents fold. A
-/// forwarder cluster has its own codex frame and is earlier only when every lane
-/// in it is idle. Every native codex lane (no forwarder) and every `unthreaded`
-/// job share one codex frame after the clusters.
+/// The lanes active in the window, followed by unthreaded jobs and the earlier-agents fold.
 export function TokenLanes({
-  plain,
-  clusters,
+  rows,
   unthreaded,
   max,
   window,
 }: {
-  plain: LaneRow[];
-  clusters: LaneRow[][];
+  rows: LaneRow[];
   unthreaded: CodexJob[];
   max: number;
   window: string;
 }) {
-  const forwarded = clusters.filter(([first]) => first?.agent.kind !== "codex");
-  const native = clusters.filter(([first]) => first?.agent.kind === "codex").flat();
-  const shownClusters = forwarded.filter((cluster) => !cluster.every(isIdleRow));
-  const shownNative = native.filter((row) => !isIdleRow(row));
-  const earlier = [
-    ...plain.filter(isIdleRow),
-    ...forwarded.filter((cluster) => cluster.every(isIdleRow)).flat(),
-    ...native.filter(isIdleRow),
-  ];
+  const earlier = rows.filter(isIdleRow);
   return (
     <ul className="flex flex-col gap-2.5">
-      {plain
+      {rows
         .filter((row) => !isIdleRow(row))
         .map((row) => (
           <Lane key={row.agent.id} {...row} max={max} window={window} />
         ))}
-      {shownClusters.map((cluster) => (
-        <CodexCluster key={cluster[0]?.agent.id} rows={cluster} max={max} window={window} />
+      {unthreaded.map((job) => (
+        <UnthreadedJob key={job.invocation_id} job={job} />
       ))}
-      {(shownNative.length > 0 || unthreaded.length > 0) && (
-        <CodexFrame testId="codex-native">
-          {shownNative.map((row) => (
-            <Lane key={row.agent.id} {...row} max={max} window={window} compact />
-          ))}
-          {unthreaded.map((job) => (
-            <UnthreadedJob key={job.invocation_id} job={job} />
-          ))}
-        </CodexFrame>
-      )}
       {earlier.length > 0 && <EarlierAgents rows={earlier} />}
     </ul>
   );
