@@ -15,32 +15,44 @@ import { panelSessionAtom } from "@/plan/chat/session-home";
 import { StateLine } from "@/plan/chat/state-line";
 import { Transcript } from "@/plan/chat/transcript";
 import type { PlannerHelpScene } from "@/plan/help/pinned-scene";
-import { createSampleStore, PANEL_LOOK, SAMPLE_HOLDER } from "@/plan/help/sample";
+import { createSampleStore, PANEL_LOOK, samplePath, SAMPLE_HOLDER } from "@/plan/help/sample";
 import { SceneRouter } from "@/plan/help/scene-router";
 import { backgroundAtom, connectionAtom } from "@/plan/state/atoms";
 
 const STARTED_AT = "2026-10-29T10:00:00Z";
-const PASSAGE: AttachmentDraft = {
-  kind: "source",
-  path: "doc/vision.md",
-  anchor: "Audience",
-  lines: null,
-  stageId: null,
-  hash: null,
-  text: "Atlas helps small teams plan their next release together.",
-};
-const SENT_PASSAGE: Attachment = {
-  kind: "source",
-  path: "doc/vision.md",
-  anchor: "Audience",
-  lines: null,
-  stage: null,
-  summary_sentence: null,
-  rests_on: [],
-  quote: PASSAGE.text,
-  changed_since_selected: false,
-  locked: null,
-};
+const PASSAGE_TEXT = "Atlas helps small teams plan their next release together.";
+
+/** The document the scene's chat works on, under the docs root in force when the scene mounts. */
+function visionPath(): string {
+  return samplePath("vision.md");
+}
+
+function samplePassage(): AttachmentDraft {
+  return {
+    kind: "source",
+    path: visionPath(),
+    anchor: "Audience",
+    lines: null,
+    stageId: null,
+    hash: null,
+    text: PASSAGE_TEXT,
+  };
+}
+
+function sentPassage(): Attachment {
+  return {
+    kind: "source",
+    path: visionPath(),
+    anchor: "Audience",
+    lines: null,
+    stage: null,
+    summary_sentence: null,
+    rests_on: [],
+    quote: PASSAGE_TEXT,
+    changed_since_selected: false,
+    locked: null,
+  };
+}
 
 function sampleSession(state: SessionView["state"]): SessionView {
   return {
@@ -89,7 +101,7 @@ function sampleTool(id: string, name: string, summary: string): Extract<Item, { 
     status: "done",
     subagent: null,
     parent: null,
-    input: JSON.stringify({ file_path: "doc/vision.md" }),
+    input: JSON.stringify({ file_path: visionPath() }),
     result: "Done",
     result_truncated: false,
     error_line: null,
@@ -108,7 +120,7 @@ function sampleTurn(): Turn {
     // Open turns skip attachment/diff requests and show the real in-progress controls.
     open: true,
     tokens: { input: 1200, cache_write: 0, cache_read: 600, output: 240 },
-    changed_files: [{ path: "doc/vision.md", before_hash: "help-before", by_tool: true }],
+    changed_files: [{ path: visionPath(), before_hash: "help-before", by_tool: true }],
     summaries_rebuilding: [],
     items: [
       {
@@ -118,7 +130,7 @@ function sampleTurn(): Turn {
         delivery: "delivered",
         origin: null,
         command: null,
-        attachments: [SENT_PASSAGE],
+        attachments: [sentPassage()],
       },
       sampleTool("help-edit", "Edit", "Clarified the audience in vision.md"),
       {
@@ -126,7 +138,7 @@ function sampleTurn(): Turn {
         id: "help-permission",
         request_id: "help-request",
         tool: "Bash",
-        input: JSON.stringify({ command: "rg -n Atlas doc/vision.md" }),
+        input: JSON.stringify({ command: `rg -n Atlas ${visionPath()}` }),
         status: "pending",
         deny_reason: null,
         note: null,
@@ -142,7 +154,7 @@ export function ChatComposerScene() {
     const sample = sampleStore("working");
     sample.set(draftAtom, {
       text: "Make the audience description more specific.",
-      attachments: [PASSAGE],
+      attachments: [samplePassage()],
     });
     sample.set(snapshotAtom, (snapshot) => ({
       ...snapshot,

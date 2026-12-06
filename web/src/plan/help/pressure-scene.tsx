@@ -8,10 +8,9 @@ import { PressureFeed } from "@/plan/chat/pressure/pressure-feed";
 import { StopRunButton } from "@/plan/chat/pressure/stop-run";
 import { pressureRunAtom, usePressureRun } from "@/plan/chat/pressure/use-pressure";
 import type { PlannerHelpScene } from "@/plan/help/pinned-scene";
-import { createSampleStore, PANEL_LOOK, SAMPLE_HOLDER } from "@/plan/help/sample";
+import { createSampleStore, PANEL_LOOK, samplePath, SAMPLE_HOLDER } from "@/plan/help/sample";
 import { SceneRouter } from "@/plan/help/scene-router";
 
-const PLAN = "doc/plans/PLAN-atlas.md";
 const SESSION = sessionViewSchema.parse({
   id: "pressure-help",
   kind: "pressure",
@@ -70,7 +69,7 @@ function seededStore(run: unknown) {
 function runningStore() {
   const now = Date.now();
   return seededStore({
-    plan: PLAN,
+    plan: samplePath("plans/PLAN-atlas.md"),
     rounds: 2,
     round: 1,
     step: "claude_pressure",

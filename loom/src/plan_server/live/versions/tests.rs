@@ -477,3 +477,23 @@ fn test_shutdown_write_after_the_drain_marker_is_versioned_before_stop_returns()
     let text = v.text_at(Path::new(ALPHA), &rows[0].id).unwrap();
     assert_eq!(text, "# alpha\n\nwritten at shutdown\n");
 }
+
+#[test]
+fn test_a_deleted_brief_resolves_to_its_plan_under_a_configured_docs_root() {
+    let repo = TestRepo::builder()
+        .seed("docs/loom/knowledge/INDEX.md", "# Index\n", "add knowledge")
+        .create();
+    repo.commit_file("docs/plans/PLAN-x.md", "# Plan X\n", "add plan");
+    let dir = TempDir::new().unwrap();
+    let v = Versions::for_tests(repo.path(), db(&dir).unwrap());
+
+    let scope = v
+        .resolve_scope(
+            Path::new("plans/briefs/x/b.md"),
+            Path::new("docs/plans/briefs/x/b.md"),
+            true,
+        )
+        .unwrap();
+
+    assert_eq!(scope, Some(Scope::Plan("x".into())));
+}

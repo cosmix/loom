@@ -1,4 +1,5 @@
 import { traceViewSchema, type TraceView } from "@/plan/api/schema-trace";
+import { samplePath } from "@/plan/help/sample";
 
 // The trace behind the Help scene's spine, so its Coverage and Findings wells show readings
 // without a request. It matches the scene's checklist (`getting-around-scene.tsx`): five written
@@ -6,8 +7,8 @@ import { traceViewSchema, type TraceView } from "@/plan/api/schema-trace";
 // two findings are open and two decided, three of them from one run review.
 
 const FEATURE = "atlas";
-const PLAN_LOOP = `doc/plans/${FEATURE}/PLAN-atlas-01-loop.md`;
-const PLAN_SYNC = `doc/plans/${FEATURE}/PLAN-atlas-02-sync.md`;
+const LOOP_FILE = `plans/${FEATURE}/PLAN-atlas-01-loop.md`;
+const SYNC_FILE = `plans/${FEATURE}/PLAN-atlas-02-sync.md`;
 const RUN_SOURCE = "REVIEW-PLAN-atlas-01-loop.md#open-findings (build, 1a2b3c4d5e6f)";
 
 export const SAMPLE_SECTIONS = [
@@ -19,15 +20,23 @@ export const SAMPLE_SECTIONS = [
   { number: "06", name: "Exports", written: false },
 ] as const;
 
-export const SAMPLE_PLANS = [
-  { slug: "atlas-01-loop", path: PLAN_LOOP, title: "Project map", pressure: "2026-10-30" },
-  { slug: "atlas-02-sync", path: PLAN_SYNC, title: "Search", pressure: null },
-] as const;
+/** The scene's plans, with paths under the docs root in force when a scene mounts. */
+export function samplePlans() {
+  return [
+    {
+      slug: "atlas-01-loop",
+      path: samplePath(LOOP_FILE),
+      title: "Project map",
+      pressure: "2026-10-30",
+    },
+    { slug: "atlas-02-sync", path: samplePath(SYNC_FILE), title: "Search", pressure: null },
+  ] as const;
+}
 
 const SETTLED = { body: "aaaaaaaaaaaa", stub: null, upstream: null };
 
 function sectionPath(number: string): string {
-  return `doc/product/${FEATURE}/section_${number}.md`;
+  return samplePath(`product/${FEATURE}/section_${number}.md`);
 }
 
 function document(path: string, role: "section" | "plan", title: string, unwritten: boolean) {
@@ -80,35 +89,40 @@ function finding(id: string, title: string, kind: string, source: string | null)
   };
 }
 
-export const SAMPLE_TRACE: TraceView = traceViewSchema.parse({
-  documents: [
-    ...SAMPLE_SECTIONS.map(({ number, name, written }) =>
-      document(sectionPath(number), "section", name, !written),
-    ),
-    ...SAMPLE_PLANS.map(({ path, title }) => document(path, "plan", title, false)),
-  ],
-  headings: [
-    heading("01", "overview", PLAN_LOOP),
-    heading("01", "navigation", PLAN_LOOP),
-    heading("01", "pinning", PLAN_LOOP),
-    heading("02", "queries", PLAN_SYNC),
-    heading("02", "filters", PLAN_SYNC),
-    heading("03", "archive", PLAN_LOOP),
-    heading("03", "restore", null),
-    heading("03", "retention", PLAN_LOOP),
-    heading("04", "links", PLAN_SYNC),
-    heading("04", "access", null),
-    heading("05", "themes", PLAN_SYNC),
-    heading("05", "shortcuts", PLAN_SYNC),
-  ],
-  entries: [],
-  findings: [
-    finding("F-1", "Search ignores archived work", "open", RUN_SOURCE),
-    finding("F-2", "Pinned maps lose their order", "open", RUN_SOURCE),
-    finding("F-3", "Rename the sync flag", "addressed", RUN_SOURCE),
-    finding("F-4", "Settings copy is long", "dismissed", null),
-  ],
-  gaps: [],
-  frontier: [],
-  problems: [],
-});
+/** The trace the spine reads, built when a scene mounts so its paths follow the docs root. */
+export function sampleTrace(): TraceView {
+  const plans = samplePlans();
+  const [loop, sync] = [plans[0].path, plans[1].path];
+  return traceViewSchema.parse({
+    documents: [
+      ...SAMPLE_SECTIONS.map(({ number, name, written }) =>
+        document(sectionPath(number), "section", name, !written),
+      ),
+      ...plans.map(({ path, title }) => document(path, "plan", title, false)),
+    ],
+    headings: [
+      heading("01", "overview", loop),
+      heading("01", "navigation", loop),
+      heading("01", "pinning", loop),
+      heading("02", "queries", sync),
+      heading("02", "filters", sync),
+      heading("03", "archive", loop),
+      heading("03", "restore", null),
+      heading("03", "retention", loop),
+      heading("04", "links", sync),
+      heading("04", "access", null),
+      heading("05", "themes", sync),
+      heading("05", "shortcuts", sync),
+    ],
+    entries: [],
+    findings: [
+      finding("F-1", "Search ignores archived work", "open", RUN_SOURCE),
+      finding("F-2", "Pinned maps lose their order", "open", RUN_SOURCE),
+      finding("F-3", "Rename the sync flag", "addressed", RUN_SOURCE),
+      finding("F-4", "Settings copy is long", "dismissed", null),
+    ],
+    gaps: [],
+    frontier: [],
+    problems: [],
+  });
+}

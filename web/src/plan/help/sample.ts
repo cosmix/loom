@@ -1,6 +1,7 @@
 import { createStore } from "jotai";
 
 import { serverInfoSchema } from "@/plan/api/schema";
+import { docsRoot } from "@/plan/files/docs-root";
 import { authoringAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 
 /**
@@ -26,6 +27,20 @@ export const SAMPLE_SERVER = serverInfoSchema.parse({
   you: { public_id: "atlas-help-reader", name: "Alex" },
 });
 
+/**
+ * The sample server as a scene sees it: the live server's docs root, so the documents an
+ * illustration names sit where the reader's project keeps them. Read when a scene mounts, because
+ * the root arrives with the hello message, after this module has loaded.
+ */
+export function sampleServer(): typeof SAMPLE_SERVER {
+  return { ...SAMPLE_SERVER, docs_root: docsRoot() };
+}
+
+/** A repository path under the live docs root, such as `samplePath("product/a.md")`. */
+export function samplePath(relative: string): string {
+  return `${docsRoot()}/${relative}`;
+}
+
 /** The reader holding authoring, as the server publishes it: the session's `holder` is its name. */
 export const SAMPLE_HOLDER = {
   holder: { ...SAMPLE_SERVER.you, away_since: null, frees_at: null },
@@ -37,7 +52,7 @@ export const SAMPLE_HOLDER = {
  */
 export function createSampleStore(): ReturnType<typeof createStore> {
   const store = createStore();
-  store.set(serverInfoAtom, SAMPLE_SERVER);
+  store.set(serverInfoAtom, sampleServer());
   store.set(youAtom, SAMPLE_SERVER.you);
   store.set(authoringAtom, SAMPLE_HOLDER);
   return store;

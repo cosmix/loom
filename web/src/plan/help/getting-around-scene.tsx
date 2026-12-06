@@ -8,38 +8,40 @@ import { sessionViewSchema } from "@/plan/api/schema-chat";
 import { snapshotAtom } from "@/plan/chat/model";
 import { Spine } from "@/plan/feature/spine";
 import { PlanHeader } from "@/plan/header/header";
-import { ignoreAction, SAMPLE_SERVER, SAMPLE_STEPS } from "@/plan/help/sample";
-import { SAMPLE_PLANS, SAMPLE_SECTIONS, SAMPLE_TRACE } from "@/plan/help/sample-trace";
+import { ignoreAction, sampleServer, SAMPLE_STEPS } from "@/plan/help/sample";
+import { samplePlans, SAMPLE_SECTIONS, sampleTrace } from "@/plan/help/sample-trace";
 import { SceneRouter } from "@/plan/help/scene-router";
 import { checklistAtom, serverInfoAtom } from "@/plan/state/atoms";
 
-const SAMPLE_CHECKLIST = checklistViewSchema.parse({
-  feature: "atlas",
-  pitch: null,
-  has_product: true,
-  sections: SAMPLE_SECTIONS.map((section) => ({ ...section, open_questions: 0 })),
-  plans: { listed: 2, total: 2, written: 2, running: 0, done: 0 },
-  untested: 1,
-  metaplans: [],
-  plan_rows: SAMPLE_PLANS.map(({ slug, path, title, pressure }) => ({
-    slug,
-    path,
-    title,
-    state: "written",
-    pressure_date: pressure,
-    listed: true,
-  })),
-  current: { kind: "step", number: 3 },
-  steps: SAMPLE_STEPS,
-  primary: {
-    id: "start-metaplan",
-    kind: "start_metaplan",
-    label: "Start the metaplan",
-    target: null,
-  },
-  secondary: [],
-  items: [],
-});
+function sampleChecklist() {
+  return checklistViewSchema.parse({
+    feature: "atlas",
+    pitch: null,
+    has_product: true,
+    sections: SAMPLE_SECTIONS.map((section) => ({ ...section, open_questions: 0 })),
+    plans: { listed: 2, total: 2, written: 2, running: 0, done: 0 },
+    untested: 1,
+    metaplans: [],
+    plan_rows: samplePlans().map(({ slug, path, title, pressure }) => ({
+      slug,
+      path,
+      title,
+      state: "written",
+      pressure_date: pressure,
+      listed: true,
+    })),
+    current: { kind: "step", number: 3 },
+    steps: SAMPLE_STEPS,
+    primary: {
+      id: "start-metaplan",
+      kind: "start_metaplan",
+      label: "Start the metaplan",
+      target: null,
+    },
+    secondary: [],
+    items: [],
+  });
+}
 
 // An idle planner chat is the one activity that needs only atoms: the pill reads "Waiting for you".
 const SAMPLE_SESSION = sessionViewSchema.parse({
@@ -66,11 +68,13 @@ const SAMPLE_SESSION = sessionViewSchema.parse({
 export function GettingAroundScene() {
   const [store] = useState(() => {
     const sample = createStore();
-    sample.set(checklistAtom, SAMPLE_CHECKLIST);
-    sample.set(serverInfoAtom, SAMPLE_SERVER);
+    sample.set(checklistAtom, sampleChecklist());
+    sample.set(serverInfoAtom, sampleServer());
     sample.set(snapshotAtom, { session: SAMPLE_SESSION, turns: [], queue: [], previous: null });
     return sample;
   });
+
+  const [trace] = useState(sampleTrace);
 
   return (
     <Provider store={store}>
@@ -84,7 +88,7 @@ export function GettingAroundScene() {
               <div data-loom-plan inert>
                 <PlanHeader sample onOpenSettings={ignoreAction} onOpenHelp={ignoreAction} />
                 <div className="w-64 max-w-full">
-                  <Spine sample sampleTrace={SAMPLE_TRACE} />
+                  <Spine sample sampleTrace={trace} />
                 </div>
               </div>
             }

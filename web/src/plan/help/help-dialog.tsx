@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useDocsRoot } from "@/plan/files/docs-root";
 import { TopicFooter } from "@/plan/help/help-dialog-footer";
 import { TopicNavigation, topicHue } from "@/plan/help/help-dialog-nav";
 import { useHelpSearch, type HelpSearch } from "@/plan/help/help-search";
@@ -168,7 +169,9 @@ function TopicHero({ topic, titleId }: { topic: PlannerHelpTopic; titleId: strin
   );
 }
 
+/** `{docs}` in a tip stands for the project's docs root, which a module-level string cannot know. */
 function TopicTips({ tips }: { tips: readonly string[] }) {
+  const root = useDocsRoot();
   return (
     <aside className="planner-help-tips">
       <span className="planner-help-tips-tile" aria-hidden="true">
@@ -178,7 +181,7 @@ function TopicTips({ tips }: { tips: readonly string[] }) {
         <h3>Good to know</h3>
         <ul>
           {tips.map((tip) => (
-            <li key={tip}>{tip}</li>
+            <li key={tip}>{tip.replaceAll("{docs}", root)}</li>
           ))}
         </ul>
       </div>

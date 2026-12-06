@@ -339,7 +339,10 @@ impl Versions {
                 } => return Ok(Some(Scope::Plan(slug))),
                 DocKind::Brief { slug } => {
                     if let Some(plan) = project.tree.plan(&slug) {
-                        return Ok(scope_of(&project, plan.path.strip_prefix("doc")?));
+                        return Ok(scope_of(
+                            &project,
+                            plan.path.strip_prefix(project.tree.docs_root.path())?,
+                        ));
                     }
                 }
                 _ => (),
