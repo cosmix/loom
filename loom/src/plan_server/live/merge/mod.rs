@@ -2,7 +2,7 @@
 
 mod fork;
 
-pub use fork::{merge_disk, new_doc, Base, DiskMerge};
+pub use fork::{fork_client, merge_disk, new_doc, Base, DiskMerge};
 
 #[cfg(test)]
 mod contract_tests;

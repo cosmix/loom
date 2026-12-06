@@ -1,4 +1,4 @@
-use super::{merge_disk, new_doc, Base};
+use super::{fork_client, merge_disk, new_doc, Base};
 use yrs::updates::decoder::Decode;
 use yrs::{
     Assoc, ClientID, Doc, GetString, IndexedSequence, OffsetKind, Options, ReadTxn, Text, Transact,
@@ -336,4 +336,122 @@ fn test_merge_rejects_client_at_53_bit_limit() {
     let state = full_state(&doc);
     assert!(merge_disk(&doc, &Base::capture(&doc), "changed", 1 << 53).is_err());
     assert_eq!(full_state(&doc), state);
+}
+
+// A browser typist (32-bit Yjs client ID) inserts `typed` at the base offset
+// just past `after`; the disk then replaces part of that line.
+fn merge_beside_typing(base: &str, after: &str, typed: &str, disk: &str, fork: u64) -> String {
+    let doc = peer(1);
+    insert(&doc, 0, base);
+    let synced = Base::capture(&doc);
+    let typist = peer(u64::from(u32::MAX));
+    apply(&typist, &full_state(&doc));
+    let offset = base.find(after).unwrap() + after.len();
+    apply(&doc, &insert(&typist, offset as u32, typed));
+    let merged = merge_disk(&doc, &synced, disk, fork).unwrap();
+    apply(&typist, &merged.update);
+    assert_eq!(contents(&typist), contents(&doc));
+    contents(&doc)
+}
+
+const FORKS: [u64; 2] = [3, 1 << 52];
+
+// The word diff splits this rewrite into two hunks around a matched space.
+// Typing inside either hunk follows the whole rewrite instead of splitting it.
+#[test]
+fn test_merge_keeps_rewrite_whole_around_typing_inside() {
+    let base = "intro\n\nThe first paragraph describes a quiet morning.\n\nend\n";
+    let disk = "intro\n\nREPOSITORY REWRITE.\n\nend\n";
+    for after in ["quiet morning", "a quiet", "first parag"] {
+        for fork in FORKS {
+            let text = merge_beside_typing(base, after, " Alice kept typing", disk, fork);
+            assert_eq!(
+                text, "intro\n\nREPOSITORY REWRITE. Alice kept typing\n\nend\n",
+                "typed after {after:?}, fork client {fork}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_merge_puts_typing_at_end_edge_after_rewrite() {
+    for fork in FORKS {
+        let text = merge_beside_typing(
+            "a quiet morning.\n",
+            "quiet",
+            "ly",
+            "a calm morning.\n",
+            fork,
+        );
+        assert_eq!(text, "a calmly morning.\n", "fork client {fork}");
+    }
+}
+
+// Same-origin inserts order by ascending client ID, and a merge client from
+// `fork_client` outranks every 32-bit browser client.
+#[test]
+fn test_merge_puts_typing_at_start_edge_before_rewrite() {
+    let fork = fork_client();
+    assert!((1 << 52..1 << 53).contains(&fork), "{fork}");
+    let text = merge_beside_typing(
+        "a quiet morning.\n",
+        "a ",
+        "very ",
+        "a calm morning.\n",
+        fork,
+    );
+    assert_eq!(text, "a very calm morning.\n");
+}
+
+#[test]
+fn test_merge_leaves_typing_outside_rewrite_in_place() {
+    for fork in FORKS {
+        let base = "one quiet morning.\n";
+        let text = merge_beside_typing(base, "one", "!", "one calm morning.\n", fork);
+        assert_eq!(text, "one! calm morning.\n", "fork client {fork}");
+        let text = merge_beside_typing(base, "morning.", "!", "one calm morning.\n", fork);
+        assert_eq!(text, "one calm morning.!\n", "fork client {fork}");
+    }
+}
+
+// Server-applied writes (offline replay, change requests) go through the live
+// document's own client, which must also rank below every merge client.
+#[test]
+fn test_merge_puts_server_write_at_start_edge_before_rewrite() {
+    for _ in 0..32 {
+        let doc = new_doc("a quiet morning.\n");
+        let own = doc.client_id().get();
+        assert!((1 << 32..1 << 52).contains(&own), "{own}");
+        let base = Base::capture(&doc);
+        insert(&doc, 2, "very ");
+        merge_disk(&doc, &base, "a calm morning.\n", fork_client()).unwrap();
+        assert_eq!(contents(&doc), "a very calm morning.\n");
+    }
+}
+
+#[test]
+fn test_merge_keeps_coalesced_passage_whole_at_document_edges() {
+    for fork in FORKS {
+        let text = merge_beside_typing(
+            "old words here\nkeep\n",
+            "old",
+            " X",
+            "new text here\nkeep\n",
+            fork,
+        );
+        assert_eq!(text, "new text X here\nkeep\n", "fork client {fork}");
+        let text = merge_beside_typing("keep\nold words", "old", " X", "keep\nnew text", fork);
+        assert_eq!(text, "keep\nnew text X", "fork client {fork}");
+    }
+}
+
+#[test]
+fn test_merge_keeps_typing_inside_deleted_passage() {
+    // A deletion inserts nothing to order against: the typing keeps its own
+    // spacing where it was typed, and the deletion applies around it.
+    let merged = FORKS
+        .map(|fork| merge_beside_typing("one two three four\n", "two", " X", "one four\n", fork));
+    assert_eq!(merged[0], merged[1]);
+    assert!(merged[0].contains(" X"), "{:?}", merged[0]);
+    assert_eq!(merged[0].replacen(" X", "", 1), "one four\n");
 }

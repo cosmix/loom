@@ -38,7 +38,7 @@ fn people(spans: &[AuthorSpan], range: &Range<usize>, people: &mut Vec<PersonId>
 // first: a result over the edit limit never reaches the live document, and the
 // caller's error leaves both the live text and the disk change in place.
 fn preview_merge(state: &mut Entry, disk: &str) -> Result<merge::DiskMerge> {
-    let client = uuid::Uuid::new_v4().as_u128() as u64 & ((1 << 53) - 1);
+    let client = merge::fork_client();
     let replica = match state.replica.take() {
         Some(doc) => doc,
         None => sync_update::replica_of(&state.doc.try_transact().context("busy")?)?,

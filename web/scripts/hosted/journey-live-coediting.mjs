@@ -120,9 +120,11 @@ async function mergeRepositoryEdit(h, { alice, bo, shot }, saved) {
   const markers = [REPO_TEXT, MID_EDIT, "through the rewrite"];
   await Promise.all([waitForEditorText(alice, markers), waitForEditorText(bo, markers)]);
   const merged = await readSavedFile(h, alice, { deadline: stopped + 3_000 });
+  // Alice typed inside the sentence the repository rewrote: the rewrite stays whole and her
+  // typing follows it.
   assert.ok(
-    merged.split("\n").some((line) => markers.every((marker) => line.includes(marker))),
-    "The repository rewrite and Alice's typing must share the saved paragraph",
+    merged.includes(`${REPO_TEXT}. ${MID_EDIT} through the rewrite`),
+    `The repository rewrite must stay whole, followed by Alice's typing: ${JSON.stringify(merged)}`,
   );
   assert.ok(
     merged.includes(ALICE_TEXT) && merged.includes(BO_TEXT),
