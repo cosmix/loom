@@ -2,12 +2,15 @@
 //! and listing files that still mention the old root. Every command runs in
 //! the repo root with explicit args, never through a shell.
 
+use std::ffi::OsStr;
+use std::io::Write;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 
 use crate::fs::docs_root::DocsRoot;
-use crate::git::runner::run_git;
+use crate::git::runner::{run_git, run_git_with_env};
 
 /// Most stale mentions the report names; the count covers the rest.
 const STALE_MENTION_LIMIT: usize = 20;
@@ -48,37 +51,106 @@ pub(super) fn dirty_paths(repo_root: &Path, old: &DocsRoot, new: &DocsRoot) -> R
     Ok(paths)
 }
 
+/// The paths the index tracks under the old root (`<old>/...`, raw bytes), read
+/// before the rename. `git add -A` skips a tracked file a `.gitignore` rule
+/// matches, so [`stage`] needs the list to add those under the new root.
+pub(super) fn tracked_files(repo_root: &Path, old: &DocsRoot) -> Result<Vec<Vec<u8>>> {
+    let output = run_git(&["ls-files", "-z", "--", old.name()], repo_root)?;
+    if !output.status.success() {
+        bail!(
+            "git ls-files failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|path| !path.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect())
+}
+
 /// The pathspecs `git add -A` stages: the old root while the index tracks
 /// files under it, the target, and `.gitignore` when it exists.
-fn staging_paths(repo_root: &Path, old: &DocsRoot, new: &DocsRoot) -> Result<Vec<String>> {
-    let tracked = run_git(&["ls-files", "--", old.name()], repo_root)?;
+fn staging_paths(
+    repo_root: &Path,
+    old: &DocsRoot,
+    new: &DocsRoot,
+    tracked: &[Vec<u8>],
+) -> Vec<String> {
     let mut paths = Vec::new();
-    if tracked.status.success() && !tracked.stdout.is_empty() {
+    if !tracked.is_empty() {
         paths.push(old.name().to_owned());
     }
     paths.push(new.name().to_owned());
     if std::fs::symlink_metadata(repo_root.join(".gitignore")).is_ok() {
         paths.push(".gitignore".to_owned());
     }
-    Ok(paths)
+    paths
+}
+
+/// Force-add every moved file the old root tracked. `git add -A` never adds a
+/// file a `.gitignore` rule matches, even one that was force-added before, so
+/// without this the commit would drop it. The paths go through a file, not argv
+/// (a large tree overflows the argument limit), and are taken literally.
+fn force_add_moved(
+    repo_root: &Path,
+    old: &DocsRoot,
+    new: &DocsRoot,
+    tracked: &[Vec<u8>],
+) -> Result<()> {
+    let old_prefix = format!("{}/", old.name());
+    let new_prefix = format!("{}/", new.name());
+    let mut list = Vec::new();
+    for path in tracked {
+        let Some(rest) = path.strip_prefix(old_prefix.as_bytes()) else {
+            continue;
+        };
+        let mut moved = new_prefix.clone().into_bytes();
+        moved.extend_from_slice(rest);
+        if std::fs::symlink_metadata(repo_root.join(OsStr::from_bytes(&moved))).is_err() {
+            continue;
+        }
+        list.extend_from_slice(&moved);
+        list.push(0);
+    }
+    if list.is_empty() {
+        return Ok(());
+    }
+    let mut file = tempfile::NamedTempFile::new().context("creating the pathspec file")?;
+    file.write_all(&list)
+        .and_then(|()| file.flush())
+        .context("writing the pathspec file")?;
+    let from_file = format!("--pathspec-from-file={}", file.path().display());
+    let args = ["add", "-f", "--pathspec-file-nul", &from_file];
+    let output = run_git_with_env(
+        &args,
+        &[("GIT_LITERAL_PATHSPECS", OsStr::new("1"))],
+        repo_root,
+    )?;
+    if !output.status.success() {
+        bail!(
+            "git add -f exited with {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(())
 }
 
 /// Stage the move, all or nothing. When `git add` fails, or the target is
 /// ignored (a `.gitignore` rule names it, so nothing under it is staged and a
 /// commit would only delete the old tree), everything this step staged is
 /// unstaged again and a warning names the cause and the command to run. The
-/// move itself has already succeeded and is not undone.
-pub(super) fn stage(repo_root: &Path, old: &DocsRoot, new: &DocsRoot) -> Option<String> {
-    let paths = match staging_paths(repo_root, old, new) {
-        Ok(paths) => paths,
-        Err(error) => {
-            return Some(format!(
-                "{error:#}\nstage the move yourself: git add -A -- {} {} .gitignore",
-                old.name(),
-                new.name()
-            ))
-        }
-    };
+/// move itself has already succeeded and is not undone. `tracked` is
+/// [`tracked_files`] read before the rename.
+pub(super) fn stage(
+    repo_root: &Path,
+    old: &DocsRoot,
+    new: &DocsRoot,
+    tracked: &[Vec<u8>],
+) -> Option<String> {
+    let paths = staging_paths(repo_root, old, new, tracked);
     let mut args = vec!["add", "-A", "--"];
     args.extend(paths.iter().map(String::as_str));
     let failure = match run_git(&args, repo_root) {
@@ -91,7 +163,10 @@ pub(super) fn stage(repo_root: &Path, old: &DocsRoot, new: &DocsRoot) -> Option<
             "{}/ is ignored by a .gitignore rule, so git would not stage it",
             new.name()
         ),
-        Ok(_) => return None,
+        Ok(_) => match force_add_moved(repo_root, old, new, tracked) {
+            Ok(()) => return None,
+            Err(error) => format!("adding the ignored tracked files failed: {error:#}"),
+        },
         Err(error) => format!("{error:#}"),
     };
     let unstaged = match unstage(repo_root, &paths) {

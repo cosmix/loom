@@ -5,44 +5,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::rewrite;
-use super::transaction::inject_fault;
+use super::test_support::{repo_with_tree, root, write, FaultGuard, INDEX};
 use super::{move_docs_root, refuse};
-use crate::fs::docs_root::DocsRoot;
-use crate::test_git::TestRepo;
-
-const INDEX: &str = "doc/loom/knowledge/INDEX.md";
-
-fn root(name: &str) -> DocsRoot {
-    DocsRoot::parse(name).expect("valid root")
-}
-
-fn repo_with_tree() -> TestRepo {
-    let repo = TestRepo::builder().no_seed().create();
-    repo.commit_file(INDEX, "# Knowledge Index\n", "add knowledge tree");
-    repo
-}
-
-fn write(repo: &TestRepo, rel: &str, content: &str) {
-    let path = repo.path().join(rel);
-    std::fs::create_dir_all(path.parent().expect("parent")).expect("parent dir");
-    std::fs::write(path, content).expect("write file");
-}
-
-/// Clears an injected fault even when the test panics.
-struct FaultGuard;
-
-impl FaultGuard {
-    fn at(point: &str) -> Self {
-        inject_fault(Some(point));
-        FaultGuard
-    }
-}
-
-impl Drop for FaultGuard {
-    fn drop(&mut self) {
-        inject_fault(None);
-    }
-}
 
 /// Every file below `dir`, relative path to bytes.
 fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {

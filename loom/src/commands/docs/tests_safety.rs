@@ -2,36 +2,11 @@
 //! target, and the sandbox settings rollback.
 
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::Path;
 
 use super::move_docs_root;
-use super::transaction::inject_fault;
-use crate::test_git::TestRepo;
+use super::test_support::{mode_of, repo_with_tree, FaultGuard, INDEX};
 
-const INDEX: &str = "doc/loom/knowledge/INDEX.md";
 const SETTINGS: &str = ".claude/settings.local.json";
-
-fn repo_with_tree() -> TestRepo {
-    let repo = TestRepo::builder().no_seed().create();
-    repo.commit_file(INDEX, "# Knowledge Index\n", "add knowledge tree");
-    repo
-}
-
-/// Clears an injected fault even when the test panics.
-struct FaultGuard;
-
-impl FaultGuard {
-    fn at(point: &str) -> Self {
-        inject_fault(Some(point));
-        FaultGuard
-    }
-}
-
-impl Drop for FaultGuard {
-    fn drop(&mut self) {
-        inject_fault(None);
-    }
-}
 
 #[test]
 fn symlinked_summaries_refuse_before_anything_moves() {
@@ -72,14 +47,6 @@ fn an_ignored_target_leaves_nothing_staged() {
     );
     assert!(repo.path().join("docs/loom/knowledge/INDEX.md").is_file());
     assert!(!repo.path().join("doc").exists());
-}
-
-fn mode_of(path: &Path) -> u32 {
-    std::fs::metadata(path)
-        .expect("metadata")
-        .permissions()
-        .mode()
-        & 0o777
 }
 
 #[test]

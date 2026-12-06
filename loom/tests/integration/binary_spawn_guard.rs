@@ -58,9 +58,12 @@ fn strip_whitespace(s: &str) -> String {
 /// `hook_command` (its caller clears the environment),
 /// `hook_main_checkout_contracts`'s `Fixture::run` and
 /// `hook_completion_heartbeat_contracts`'s `run_pinned` (clears the
-/// environment), and `hook_run_contracts`'s `run_hook`. A new test target that
+/// environment), `hook_run_contracts`'s `run_hook`, and
+/// `docs_root_cli_contracts`'s `loom` (removes every `LOOM_*` variable before
+/// each spawn). A new test target that
 /// spawns the binary directly must scrub the same way and be added to this list.
 const SANCTIONED_SPAWNERS: &[&str] = &[
+    "docs_root_cli_contracts.rs",
     "integration/helpers.rs",
     "worker_evidence/support.rs",
     "subagent_owned_wait/support.rs",

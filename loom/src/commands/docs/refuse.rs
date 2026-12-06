@@ -7,8 +7,25 @@ use std::path::Path;
 use anyhow::{bail, Context, Result};
 
 use super::git_ops;
-use crate::fs::docs_root::DocsRoot;
+use crate::fs::docs_root::{DocsRoot, DocsRootResolution, DocsRootSource};
 use crate::plan_server::lock::{acquire, Acquired};
+
+/// Refuse a root that was adopted, preferred or defaulted rather than found
+/// holding a loom tree: renaming a user's own `docs/` would leave neither name
+/// resolving, since only a tree resolves by itself.
+pub(super) fn check_tree_exists(resolution: &DocsRootResolution, new: &DocsRoot) -> Result<()> {
+    if resolution.source == DocsRootSource::Tree {
+        return Ok(());
+    }
+    let old = &resolution.root;
+    bail!(
+        "{}/ holds no loom tree ({}loom/knowledge); nothing to move: \
+         set docs.root with loom config -k docs.root {} instead",
+        old.name(),
+        old.prefix(),
+        new.name()
+    )
+}
 
 /// Refuse a target that names the current root, or names it in another case.
 pub(super) fn check_target(old: &DocsRoot, new: &DocsRoot) -> Result<()> {

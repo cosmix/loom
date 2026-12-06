@@ -4,6 +4,7 @@
 
 use std::ffi::OsString;
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -19,6 +20,8 @@ pub(super) struct Rewrite {
     path: PathBuf,
     original: String,
     content: String,
+    /// The file's permission mode, which a rewrite and a restore both keep.
+    mode: u32,
 }
 
 /// How the tree was renamed, so it can be renamed back.
@@ -51,10 +54,11 @@ pub(super) fn fault(point: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// The UTF-8 content of the regular file at `path`, `None` when it is absent.
-/// A symlink or any other non-file refuses: the move would write through it.
-fn read_regular(path: &Path) -> Result<Option<String>> {
-    match std::fs::symlink_metadata(path) {
+/// The UTF-8 content and permission mode of the regular file at `path`, `None`
+/// when it is absent. A symlink or any other non-file refuses: the move would
+/// write through it.
+fn read_regular(path: &Path) -> Result<Option<(String, u32)>> {
+    let mode = match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error).with_context(|| format!("inspecting {}", path.display())),
         Ok(meta) if !meta.file_type().is_file() => {
@@ -63,10 +67,10 @@ fn read_regular(path: &Path) -> Result<Option<String>> {
                 path.display()
             )
         }
-        Ok(_) => {}
-    }
+        Ok(meta) => meta.permissions().mode(),
+    };
     std::fs::read_to_string(path)
-        .map(Some)
+        .map(|content| Some((content, mode)))
         .with_context(|| format!("reading {} (it must be UTF-8 text)", path.display()))
 }
 
@@ -124,7 +128,7 @@ fn plan_one(
     after: PathBuf,
     compute: impl FnOnce(&str) -> Result<Option<String>>,
 ) -> Result<()> {
-    let Some(original) = read_regular(path)? else {
+    let Some((original, mode)) = read_regular(path)? else {
         return Ok(());
     };
     if let Some(content) = compute(&original)? {
@@ -133,6 +137,7 @@ fn plan_one(
             path: after,
             original,
             content,
+            mode,
         });
     }
     Ok(())
@@ -239,6 +244,15 @@ pub(super) fn undo_rename(old_dir: &Path, new_dir: &Path, moved: &Moved) -> Resu
     }
 }
 
+/// Write `content` atomically, then give the file `mode`: the atomic write
+/// publishes a new file at `0o666` under the umask, which would otherwise widen
+/// or narrow the mode of a private config.
+fn write_with_mode(path: &Path, content: &str, mode: u32) -> Result<()> {
+    atomic_write(path, content)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .with_context(|| format!("restoring the mode of {}", path.display()))
+}
+
 /// Write every rewrite in order. On a failure, restore the files already
 /// written from their content before the move, and return the error naming the
 /// failed file and step. The failed file is not restored: each write is atomic,
@@ -248,7 +262,7 @@ pub(super) fn write_all(rewrites: &[Rewrite]) -> Result<()> {
     for (index, rewrite) in rewrites.iter().enumerate() {
         let written = fault(&format!("write:{}", rewrite.label))
             .map_err(anyhow::Error::from)
-            .and_then(|()| atomic_write(&rewrite.path, &rewrite.content));
+            .and_then(|()| write_with_mode(&rewrite.path, &rewrite.content, rewrite.mode));
         if let Err(error) = written {
             let error = error.context(format!(
                 "rewriting {} ({} step)",
@@ -268,7 +282,7 @@ pub(super) fn write_all(rewrites: &[Rewrite]) -> Result<()> {
 pub(super) fn restore(rewrites: &[Rewrite]) -> Result<()> {
     let mut first_error = None;
     for rewrite in rewrites.iter().rev() {
-        if let Err(error) = atomic_write(&rewrite.path, &rewrite.original) {
+        if let Err(error) = write_with_mode(&rewrite.path, &rewrite.original, rewrite.mode) {
             first_error.get_or_insert(error);
         }
     }
