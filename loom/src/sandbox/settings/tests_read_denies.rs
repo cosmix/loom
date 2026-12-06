@@ -1,6 +1,5 @@
 use super::tests::{build_settings_for, has_read_deny};
 use super::*;
-use crate::models::stage::Implementers;
 use crate::plan::schema::{CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig};
 
 #[cfg(unix)]
@@ -32,7 +31,6 @@ fn test_build_settings_adds_resolved_work_symlink_permissions_nested_layout() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -104,7 +102,6 @@ fn test_build_settings_main_repo_strips_worktree_escape_denies() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -167,7 +164,6 @@ fn test_build_settings_main_repo_drops_stale_escape_from_existing() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 

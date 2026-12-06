@@ -14,7 +14,6 @@ use shell_escape::escape;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use crate::codex::CodexBackend;
 use crate::fs::permissions::is_loom_guard_command;
 use crate::hooks::{session_event_rules, HookEvent};
 use crate::models::session::SessionType;
@@ -98,44 +97,26 @@ fn capsule_deny_rules(inputs: &CapsuleInputs<'_>) -> Vec<String> {
     rules
 }
 
-/// The capsule document: what `sandbox::build_settings` builds from the
-/// stage's config for the session's location (`defaultMode` and
-/// `worktree.bgIsolation` included, the checkout's deny rules carried, and
-/// with the codex lane its plugin keys), then the plans read, the scratch
-/// grant, the approved list, the session's write denies and tool-route denies
-/// ([`SESSION_TOOL_DENIES`], and `Workflow` unless licensed), the hidden terminal
-/// histories, the hidden host sockets and the kind's hooks.
-/// With the legacy codex lane it also allows the home-expanded forwarding
-/// wrapper path, which must not be committed in the project's `settings.json`;
-/// with `codex.backend = native` the session gets none of that lane's grants.
-/// The config must pass `sandbox::validate_config` first. It never carries
-/// an `env` block: `LOOM_WORK_DIR` and every identity variable come from the
-/// wrapper alone.
+/// Build the session capsule from the stage's sandbox settings and the checkout's
+/// deny rules. Add the plans read, scratch grant, approved permissions, write
+/// and tool-route denies, hidden terminal histories and sockets, and kind-specific
+/// hooks. The launch wrapper supplies the session environment.
 pub(super) fn capsule_settings(inputs: &CapsuleInputs<'_>) -> Result<Value> {
     crate::sandbox::validate_config(inputs.sandbox)?;
     let no_checkout_settings = json!({});
-    let backend = crate::codex::configured_backend(inputs.state_root);
-    let legacy_codex =
-        inputs.sandbox.implementers.includes_codex() && backend == CodexBackend::Legacy;
-    let mut settings = crate::sandbox::settings::build_settings_for_backend(
+    let mut settings = crate::sandbox::settings::build_settings(
         inputs.sandbox,
         &SettingsTarget {
             is_worktree: inputs.worktree_rooted,
             state_root: Some(utf8(inputs.state_root)?),
             existing: inputs.checkout_settings.unwrap_or(&no_checkout_settings),
-            carry_plugin_keys: legacy_codex,
             cwd: Some(inputs.cwd),
         },
-        backend,
     )?;
     let plans = inputs.repo_root.join("doc").join("plans");
     let plans_read = abs_rule("Read", &plans, "/**")?;
     extend_strings(&mut settings, &["permissions", "allow"], &[plans_read]);
     add_scratch_grant(&mut settings, inputs.scratch_dir)?;
-    if legacy_codex {
-        let forward = crate::fs::permissions::settings::codex_forward_home_allow_entry();
-        extend_strings(&mut settings, &["permissions", "allow"], forward.as_slice());
-    }
     extend_strings(&mut settings, &["permissions", "allow"], inputs.approved);
     let denies = inputs.denies;
     let deny_write = ["sandbox", "filesystem", "denyWrite"];

@@ -10,10 +10,7 @@ use crate::fs::locking::locked_write;
 /// each changed label under `verbose`; prints a single "already configured"
 /// line instead when nothing changed.
 ///
-/// Factored out of [`super::ensure_loom_hooks_local_inner`], which builds
-/// `changes` from its own merge steps (hooks, env, worktree isolation, codex
-/// allowances, stale-env scrubbing, read-deny healing) and hands the finished
-/// array here to persist and report.
+/// [`super::ensure_loom_hooks_local_inner`] collects the changes from each merge step.
 pub(super) fn write_settings_local_if_changed(
     settings: &Value,
     path: &Path,

@@ -97,26 +97,3 @@ pub(super) fn merge_existing_permissions(
     let carried = carry_forward_denies(existing_deny, is_worktree);
     push_missing(new_settings, "/permissions/deny", carried);
 }
-
-/// Top-level settings keys that `generate_settings_json` does not emit and
-/// that must therefore be carried forward from the existing file, or they
-/// are silently dropped on every regeneration.
-const PRESERVED_SETTINGS_KEYS: [&str; 2] = ["enabledPlugins", "extraKnownMarketplaces"];
-
-/// Carry the `PRESERVED_SETTINGS_KEYS` loom does not own from `existing`
-/// into `new_settings` when `carry` is set. `generated always wins`: only
-/// keys `new_settings` does not already contain are filled in.
-pub(super) fn preserve_unowned_keys(new_settings: &mut Value, existing: &Value, carry: bool) {
-    let (true, Some(existing_obj), Some(new_obj)) =
-        (carry, existing.as_object(), new_settings.as_object_mut())
-    else {
-        return;
-    };
-    for key in PRESERVED_SETTINGS_KEYS {
-        if let Some(value) = existing_obj.get(key) {
-            new_obj
-                .entry(key.to_string())
-                .or_insert_with(|| value.clone());
-        }
-    }
-}

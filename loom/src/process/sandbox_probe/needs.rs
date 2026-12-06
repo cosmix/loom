@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::daemon::{socket_path_fits, SUN_PATH_MAX};
+use crate::fs::safe_read::effective_uid;
 
 use super::{loopback_bindable, path_writable, process_tree_visible, skip_unless};
 
@@ -173,11 +174,6 @@ pub fn directory_owners_visible() -> bool {
         std::fs::symlink_metadata("/")
             .is_ok_and(|root| root.uid() == 0 || root.uid() == effective_uid())
     })
-}
-
-fn effective_uid() -> u32 {
-    // SAFETY: geteuid has no preconditions and does not access caller memory.
-    unsafe { libc::geteuid() }
 }
 
 /// Skip when `/` belongs to a uid this process cannot name, which fails every test that

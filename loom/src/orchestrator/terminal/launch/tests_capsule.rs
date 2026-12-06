@@ -4,11 +4,10 @@
 //! `tests_session_settings.rs` builds.
 
 use super::tests_session_settings::{
-    checkout, read_capsule, sandbox_with, strings, write_capsule, Checkout, ALL_KINDS,
+    checkout, default_sandbox, read_capsule, strings, write_capsule, Checkout, ALL_KINDS,
 };
 use super::*;
 use crate::models::session::SessionType;
-use crate::models::stage::Implementer;
 use crate::orchestrator::terminal::launch::capsule::capsule_from;
 use std::collections::BTreeSet;
 
@@ -332,7 +331,7 @@ fn expand(templates: &[&str], checkout: &Checkout) -> BTreeSet<String> {
 fn every_kind_gets_exactly_the_section_10_write_denies_for_its_location() {
     let checkout = checkout();
     let hooks = Some(checkout.hooks_dir.as_path());
-    let sandbox = sandbox_with(vec![Implementer::Claude]);
+    let sandbox = default_sandbox();
     let locations = [
         (&checkout.repo, CHECKOUT_DENIES),
         (&checkout.worktree, WORKTREE_DENIES),
@@ -355,14 +354,9 @@ fn every_kind_gets_exactly_the_section_10_write_denies_for_its_location() {
 }
 
 #[test]
-fn the_codex_lane_capsule_keeps_its_grants_and_denies_every_plugin_entry_beside_them() {
+fn a_stage_capsule_denies_plugin_and_configuration_writes() {
     let checkout = checkout();
-    let plugins = checkout.home.join(".claude").join("plugins");
-    for dir in ["cache", "data/codex-openai-codex", "data/other"] {
-        std::fs::create_dir_all(plugins.join(dir)).unwrap();
-    }
-    std::fs::write(plugins.join("installed_plugins.json"), "{}").unwrap();
-    let sandbox = sandbox_with(vec![Implementer::Claude, Implementer::Codex]);
+    let sandbox = default_sandbox();
     let (stage, cwd) = (SessionType::Stage, &checkout.worktree);
     let hooks = Some(checkout.hooks_dir.as_path());
 
@@ -373,17 +367,13 @@ fn the_codex_lane_capsule_keeps_its_grants_and_denies_every_plugin_entry_beside_
     let deny_write = strings(&capsule, "/sandbox/filesystem/denyWrite");
     let deny = strings(&capsule, "/permissions/deny");
     for grant in ["~/.codex", "~/.claude/plugins/data/codex-openai-codex"] {
-        assert!(allow_write.contains(grant), "{grant}: {allow_write:?}");
-        let covers = |path: &String| path == grant || grant.starts_with(&format!("{path}/"));
-        assert!(!deny_write.iter().any(covers), "{grant}: {deny_write:?}");
+        assert!(!allow_write.contains(grant), "{grant}: {allow_write:?}");
     }
     for surface in [
         ".codex/hooks/**",
         ".codex/hooks.json",
         ".codex/config.toml",
-        ".claude/plugins/cache/**",
-        ".claude/plugins/data/other/**",
-        ".claude/plugins/installed_plugins.json",
+        ".claude/plugins/**",
     ] {
         let path = format!("~/{}", surface.trim_end_matches("/**"));
         assert!(deny_write.contains(&path), "{path}: {deny_write:?}");

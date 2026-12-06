@@ -1,6 +1,5 @@
 use super::policy::mandatory_deny_read;
 use super::*;
-use crate::models::stage::{Implementer, Implementers};
 use crate::plan::schema::{
     CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig, SandboxConfig,
     StageSandboxConfig, StageType,
@@ -29,18 +28,8 @@ pub(super) fn default_config() -> MergedSandboxConfig {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     }
-}
-
-/// A stage config that licenses the codex lane - the gate
-/// `preserve_unowned_keys` needs before it will carry `enabledPlugins` /
-/// `extraKnownMarketplaces` forward from an existing settings file.
-fn codex_licensed_config() -> MergedSandboxConfig {
-    let mut config = default_config();
-    config.implementers = Implementers::new(vec![Implementer::Codex]);
-    config
 }
 
 /// `allowWrite`: prefix paths then every granted package-manager cache.
@@ -50,10 +39,7 @@ fn allow_write_with_caches(prefix: &[&str]) -> Value {
     json!(expected)
 }
 
-/// [`build_settings`] for `target`, computing `is_worktree`, `state_root` and
-/// `carry_plugin_keys` the way the old file-writing entry point used to, so
-/// callers exercise the pure builder directly instead of round-tripping
-/// through a file.
+/// Resolve the worktree and state root for the settings target.
 pub(super) fn build_settings_for(
     config: &MergedSandboxConfig,
     target: &Path,
@@ -68,33 +54,10 @@ pub(super) fn build_settings_for(
             is_worktree,
             state_root,
             existing,
-            carry_plugin_keys: carries_plugin_keys(config, is_worktree),
             cwd: None,
         },
     )
     .unwrap()
-}
-
-/// Whether `build_settings` carries the plugin keys forward into the
-/// document it regenerates — the same gate `build_settings_for` computes for
-/// every caller here.
-///
-/// SECURITY: the escalation this guards against is a stage AGENT writing its
-/// own `enabledPlugins` entry into its own (agent-writable, respawn-reused)
-/// worktree settings file and having loom carry that self-grant into the
-/// next session - the same self-granted-persistence hole
-/// `merge_existing_permissions` had for `permissions.allow` (see its doc
-/// comment). That hole exists ONLY for worktree targets: the settings file is
-/// not agent-writable at the MAIN repo root, and `build_settings` regenerates
-/// the whole document from scratch, so gating there silently DELETES a
-/// legitimate main-repo plugin install (e.g. the codex marketplace) on every
-/// `loom repair --fix`.
-///
-/// So: carry these keys UNCONDITIONALLY for a non-worktree target, and only
-/// for a stage that licenses the codex lane in a worktree - a claude-only
-/// WORKTREE stage has no legitimate reason to carry either key.
-fn carries_plugin_keys(config: &MergedSandboxConfig, is_worktree: bool) -> bool {
-    !is_worktree || config.implementers.includes_codex()
 }
 
 #[test]
@@ -171,7 +134,6 @@ fn test_generate_settings_json_includes_resolved_default_mode() {
             network: NetworkConfig::default(),
             linux: LinuxConfig::default(),
             permission_mode: mode,
-            implementers: Implementers::default(),
             command_confinement: CommandConfinement::default(),
         };
         let json = generate_settings_json(&config);
@@ -218,7 +180,6 @@ fn test_generate_settings_with_filesystem() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -258,7 +219,7 @@ fn assert_filesystem_sandbox(json: &Value) {
     assert!(deny_read
         .iter()
         .any(|value| value == "~/.claude/.credentials.json"));
-    // allowWrite: plan entries then package-manager caches (claude-only).
+    // allowWrite: plan entries then package-manager caches.
     assert_eq!(fs_block["allowWrite"], allow_write_with_caches(&["src/**"]));
     let deny_write = fs_block["denyWrite"].as_array().unwrap();
     assert_eq!(deny_write.len(), 1);
@@ -282,7 +243,6 @@ fn test_generate_settings_with_network() {
         },
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -291,13 +251,12 @@ fn test_generate_settings_with_network() {
     // Network config is now in sandbox.network block
     let network = &json["sandbox"]["network"];
     let domains = network["allowedDomains"].as_array().unwrap();
-    // Claude-only stage: exactly the plan's own domains, no codex lane hosts.
     assert_eq!(domains.len(), 2);
     assert!(domains.iter().any(|d| d == "*.github.com"));
     assert!(domains.iter().any(|d| d == "api.example.com"));
     assert!(
         !domains.iter().any(|d| d == "chatgpt.com"),
-        "claude-only stage must not receive codex domains, got: {:?}",
+        "unexpected domain outside the plan, got: {:?}",
         domains
     );
     assert_eq!(network["allowLocalBinding"], true);
@@ -325,7 +284,7 @@ fn test_default_sandbox_has_no_command_exclusions() {
 fn generated_stage_settings_deny_unix_sockets_for_completion_broker_integrity() {
     let plan = SandboxConfig::default();
     let stage = StageSandboxConfig::default();
-    let config = merge_config(&plan, &stage, StageType::Standard, &Implementers::default());
+    let config = merge_config(&plan, &stage, StageType::Standard);
 
     let json = generate_settings_json(&config);
     let network = &json["sandbox"]["network"];
@@ -354,7 +313,6 @@ fn test_generate_settings_exclusions_never_get_bash_allow() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -379,7 +337,6 @@ fn test_generate_settings_includes_work_dir_read_allows() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -419,14 +376,13 @@ fn test_generate_settings_keeps_mandatory_credential_deny_when_empty() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
     let json = generate_settings_json(&config);
     assert_eq!(
         json["sandbox"]["filesystem"]["denyRead"],
-        json!(mandatory_deny_read(false))
+        json!(mandatory_deny_read())
     );
     assert!(
         !has_read_deny(&json),
@@ -451,7 +407,6 @@ fn test_generate_settings_with_all_unix_sockets() {
         },
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -478,7 +433,6 @@ fn test_deny_read_is_enforced_in_os_sandbox() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -540,7 +494,6 @@ fn test_deny_write_parent_traversal_not_in_os_sandbox() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -580,12 +533,7 @@ fn test_deny_write_parent_traversal_not_in_os_sandbox() {
 }
 
 #[test]
-fn test_generate_settings_plan_allow_write_reaches_os_sandbox_claude_only() {
-    // This is the end-to-end proof for the previously-inert lever: a plan's
-    // `filesystem.allow_write` now reaches `sandbox.filesystem.allowWrite`
-    // (the OS-enforced grant), even for a claude-only stage that never
-    // licenses the codex lane. See doc/loom/knowledge/mistakes/sandbox-and-settings.md
-    // § "A Plan's `allow_write` Cannot Grant a Subprocess OS-Level Write Access".
+fn test_generate_settings_plan_allow_write_reaches_os_sandbox() {
     let config = MergedSandboxConfig {
         enabled: true,
         auto_allow: true,
@@ -599,10 +547,8 @@ fn test_generate_settings_plan_allow_write_reaches_os_sandbox_claude_only() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(), // claude-only
         command_confinement: CommandConfinement::default(),
     };
-    assert!(!config.implementers.includes_codex());
 
     let json = generate_settings_json(&config);
 
@@ -681,7 +627,6 @@ fn test_generate_settings_emits_network_block() {
         },
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -694,12 +639,11 @@ fn test_generate_settings_emits_network_block() {
     let domains = network["allowedDomains"]
         .as_array()
         .expect("allowedDomains must be present");
-    // Claude-only stage: exactly the plan's own domains, no codex lane hosts.
     assert_eq!(domains.len(), 2);
     assert!(domains.iter().any(|d| d == "github.com"));
     assert!(
         !domains.iter().any(|d| d == "api.openai.com"),
-        "claude-only stage must not receive codex domains, got: {:?}",
+        "unexpected domain outside the plan, got: {:?}",
         domains
     );
     assert_eq!(network["allowLocalBinding"], true);
@@ -727,7 +671,7 @@ fn test_no_path_in_both_allow_and_deny() {
     ] {
         let plan = SandboxConfig::default();
         let stage = StageSandboxConfig::default();
-        let merged = merge_config(&plan, &stage, stage_type, &Implementers::default());
+        let merged = merge_config(&plan, &stage, stage_type);
         let json = generate_settings_json(&merged);
 
         let permissions = &json["permissions"];
@@ -778,7 +722,7 @@ fn every_stage_type_can_write_the_knowledge_directory() {
     ] {
         let plan = SandboxConfig::default();
         let stage = StageSandboxConfig::default();
-        let merged = merge_config(&plan, &stage, stage_type, &Implementers::default());
+        let merged = merge_config(&plan, &stage, stage_type);
         let json = generate_settings_json(&merged);
 
         assert_eq!(
@@ -837,7 +781,7 @@ fn plan_authored_knowledge_deny_write_is_dropped_and_grant_added() {
         ..SandboxConfig::default()
     };
     let stage = StageSandboxConfig::default();
-    let merged = merge_config(&plan, &stage, StageType::Standard, &Implementers::default());
+    let merged = merge_config(&plan, &stage, StageType::Standard);
 
     assert!(
         !merged
@@ -888,7 +832,6 @@ fn test_build_settings_preserves_existing_deny_but_not_allow() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -959,7 +902,6 @@ fn test_build_settings_does_not_carry_forward_existing_allow() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -1012,7 +954,6 @@ fn test_build_settings_no_existing_file() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -1062,7 +1003,6 @@ fn test_merge_existing_permissions_empty() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -1154,7 +1094,6 @@ fn test_build_settings_worktree_drops_escape_write_deny_from_edit_rule() {
         network: NetworkConfig::default(),
         linux: LinuxConfig::default(),
         permission_mode: PermissionMode::Auto,
-        implementers: Implementers::default(),
         command_confinement: CommandConfinement::default(),
     };
 
@@ -1208,249 +1147,5 @@ fn test_build_settings_scrubs_stale_knowledge_dir_deny_from_existing() {
         deny_strs.contains(&"Edit(~/.bashrc)"),
         "an unrelated inherited deny entry must still survive, migrated to \
          the enforceable spelling, got: {deny_strs:?}"
-    );
-}
-
-#[test]
-fn test_preserve_unowned_keys_carries_enabled_plugins_when_codex_licensed() {
-    // Worktree-scoped: the codex-license gate applies here.
-    let config = codex_licensed_config();
-    let existing = json!({
-        "enabledPlugins": { "codex": true }
-    });
-    let mut new_settings = json!({
-        "sandbox": { "enabled": true }
-    });
-
-    let carry = carries_plugin_keys(&config, true);
-    preserve_unowned_keys(&mut new_settings, &existing, carry);
-
-    assert_eq!(new_settings["enabledPlugins"], json!({ "codex": true }));
-}
-
-#[test]
-fn test_preserve_unowned_keys_carries_extra_known_marketplaces_when_codex_licensed() {
-    // Worktree-scoped: the codex-license gate applies here.
-    let config = codex_licensed_config();
-    let existing = json!({
-        "extraKnownMarketplaces": { "codex-marketplace": "https://example.com" }
-    });
-    let mut new_settings = json!({
-        "sandbox": { "enabled": true }
-    });
-
-    let carry = carries_plugin_keys(&config, true);
-    preserve_unowned_keys(&mut new_settings, &existing, carry);
-
-    assert_eq!(
-        new_settings["extraKnownMarketplaces"],
-        json!({ "codex-marketplace": "https://example.com" })
-    );
-}
-
-#[test]
-fn test_preserve_unowned_keys_claude_only_worktree_does_not_carry_enabled_plugins() {
-    // SECURITY: `.claude/settings.local.json` lives inside the
-    // agent-writable, respawn-reused WORKTREE, so carrying these keys
-    // forward unconditionally would let a stage agent write its own
-    // `enabledPlugins` entry and have loom carry it into the next
-    // session. A claude-only worktree stage has no legitimate reason to
-    // need either key, so the gate must block the carry-forward
-    // entirely. See the non-worktree negative control below, where the
-    // same claude-only config must NOT be gated.
-    let config = default_config(); // Implementers::default() is claude-only.
-    assert!(!config.implementers.includes_codex());
-
-    let existing = json!({
-        "enabledPlugins": { "codex": true },
-        "extraKnownMarketplaces": { "codex-marketplace": "https://example.com" }
-    });
-    let mut new_settings = json!({
-        "sandbox": { "enabled": true }
-    });
-
-    let carry = carries_plugin_keys(&config, true);
-    preserve_unowned_keys(&mut new_settings, &existing, carry);
-
-    assert!(new_settings.get("enabledPlugins").is_none());
-    assert!(new_settings.get("extraKnownMarketplaces").is_none());
-}
-
-#[test]
-fn test_preserve_unowned_keys_claude_only_non_worktree_carries_enabled_plugins() {
-    // SECURITY (the flip side of the worktree test above): the main repo
-    // root's settings.local.json is NOT agent-writable, so there is no
-    // self-grant to defend against there, and the codex-license gate
-    // must NOT apply. `loom repair --fix` writes the main repo as
-    // claude-only (`Implementers::default()`) unconditionally
-    // (`commands/repair.rs::fix_sandbox_settings`); before this fix that
-    // deleted a pre-existing codex plugin install on every run.
-    let config = default_config(); // Implementers::default() is claude-only.
-    assert!(!config.implementers.includes_codex());
-
-    let existing = json!({
-        "enabledPlugins": { "codex": true },
-        "extraKnownMarketplaces": { "codex-marketplace": "https://example.com" }
-    });
-    let mut new_settings = json!({
-        "sandbox": { "enabled": true }
-    });
-
-    let carry = carries_plugin_keys(&config, false);
-    preserve_unowned_keys(&mut new_settings, &existing, carry);
-
-    assert_eq!(
-        new_settings["enabledPlugins"],
-        json!({ "codex": true }),
-        "a non-worktree target must preserve enabledPlugins even for a \
-         claude-only config, got: {new_settings:?}"
-    );
-    assert_eq!(
-        new_settings["extraKnownMarketplaces"],
-        json!({ "codex-marketplace": "https://example.com" }),
-        "got: {new_settings:?}"
-    );
-}
-
-#[test]
-fn test_preserve_unowned_keys_noop_when_absent() {
-    let config = codex_licensed_config();
-    let existing = json!({
-        "sandbox": { "enabled": false }
-    });
-    let mut new_settings = json!({
-        "sandbox": { "enabled": true }
-    });
-
-    let carry = carries_plugin_keys(&config, true);
-    preserve_unowned_keys(&mut new_settings, &existing, carry);
-
-    assert!(new_settings.get("enabledPlugins").is_none());
-    assert!(new_settings.get("extraKnownMarketplaces").is_none());
-    assert_eq!(new_settings["sandbox"]["enabled"], true);
-}
-
-#[test]
-fn test_preserve_unowned_keys_does_not_override_generated_keys() {
-    // A stale/user `sandbox` key in the existing file must never clobber
-    // the freshly generated one - only keys ABSENT from new_settings are
-    // carried over. Codex-licensed so the gate itself isn't what's under
-    // test here.
-    let config = codex_licensed_config();
-    let existing = json!({
-        "sandbox": { "enabled": false }
-    });
-    let mut new_settings = json!({
-        "sandbox": { "enabled": true }
-    });
-
-    let carry = carries_plugin_keys(&config, true);
-    preserve_unowned_keys(&mut new_settings, &existing, carry);
-
-    assert_eq!(new_settings["sandbox"]["enabled"], true);
-}
-
-#[test]
-fn test_build_settings_round_trip_worktree_codex_licensed_preserves_enabled_plugins() {
-    // The bug this guards against: the settings builder regenerates the
-    // whole document from scratch, so a plugin enabled at local scope
-    // (enabledPlugins) used to vanish from every worktree on the next
-    // regeneration. Fixed by carrying it forward - for a WORKTREE target,
-    // only for a stage that licenses the codex lane, which is the only lane
-    // that needs it (see the claude-only worktree negative-control test
-    // below, and the non-worktree tests further down for the other half of
-    // the gate).
-    let worktree_path = Path::new("/repo/.worktrees/my-stage");
-    let existing_settings = json!({
-        "enabledPlugins": { "codex": true },
-        "extraKnownMarketplaces": { "codex-marketplace": "https://example.com" },
-        "permissions": {
-            "allow": ["Read(~/.ssh/config)"]
-        }
-    });
-
-    let config = codex_licensed_config();
-
-    let result = build_settings_for(&config, worktree_path, &existing_settings);
-
-    assert_eq!(
-        result["enabledPlugins"],
-        json!({ "codex": true }),
-        "enabledPlugins must survive settings regeneration, got: {result:?}"
-    );
-    assert_eq!(
-        result["extraKnownMarketplaces"],
-        json!({ "codex-marketplace": "https://example.com" }),
-        "extraKnownMarketplaces must survive settings regeneration, got: {result:?}"
-    );
-}
-
-#[test]
-fn test_build_settings_round_trip_claude_only_worktree_drops_enabled_plugins() {
-    // SECURITY: a claude-only WORKTREE stage must NOT carry
-    // `enabledPlugins` / `extraKnownMarketplaces` forward. Both keys live
-    // in a file the stage agent itself can write, and worktrees are
-    // reused across respawn / retry / crash recovery - an unconditional
-    // carry-forward would let a claude-only stage agent self-grant
-    // plugin enablement it was never licensed for. This is worktree-
-    // scoped on purpose: the gate must NOT apply to a non-worktree
-    // target (see the negative control immediately below), because that
-    // target is not agent-writable and has nothing to self-grant.
-    let worktree_path = Path::new("/repo/.worktrees/my-stage");
-    let existing_settings = json!({
-        "enabledPlugins": { "codex": true },
-        "extraKnownMarketplaces": { "codex-marketplace": "https://example.com" }
-    });
-
-    let config = default_config(); // Implementers::default() is claude-only.
-    assert!(!config.implementers.includes_codex());
-
-    let result = build_settings_for(&config, worktree_path, &existing_settings);
-
-    assert!(
-        result.get("enabledPlugins").is_none(),
-        "claude-only worktree stage must not carry enabledPlugins forward, got: {result:?}"
-    );
-    assert!(
-        result.get("extraKnownMarketplaces").is_none(),
-        "claude-only worktree stage must not carry extraKnownMarketplaces forward, \
-         got: {result:?}"
-    );
-}
-
-#[test]
-fn test_build_settings_round_trip_claude_only_non_worktree_preserves_enabled_plugins() {
-    // SECURITY (CRITICAL regression): the codex-license gate must apply
-    // ONLY to worktree targets. `loom repair --fix`
-    // (`commands/repair.rs::fix_sandbox_settings`) writes the MAIN repo's
-    // settings.local.json unconditionally as claude-only
-    // (`Implementers::default()`). Before this fix, gating the
-    // carry-forward on `includes_codex()` regardless of target meant
-    // `loom repair --fix` silently DELETED a legitimate codex plugin
-    // install from the main repo on every run - because the settings
-    // builder regenerates the whole document from scratch. The main repo
-    // root is not agent-writable, so there is no self-grant to defend
-    // against here.
-    let repo_root = Path::new("/repo"); // not under .worktrees - the main repo root.
-    let existing_settings = json!({
-        "enabledPlugins": { "codex": true },
-        "extraKnownMarketplaces": { "codex-marketplace": "https://example.com" }
-    });
-
-    let config = default_config(); // Implementers::default() is claude-only.
-    assert!(!config.implementers.includes_codex());
-
-    let result = build_settings_for(&config, repo_root, &existing_settings);
-
-    assert_eq!(
-        result["enabledPlugins"],
-        json!({ "codex": true }),
-        "a claude-only write to the MAIN repo must preserve a pre-existing \
-         codex plugin install (e.g. `loom repair --fix`), got: {result:?}"
-    );
-    assert_eq!(
-        result["extraKnownMarketplaces"],
-        json!({ "codex-marketplace": "https://example.com" }),
-        "got: {result:?}"
     );
 }

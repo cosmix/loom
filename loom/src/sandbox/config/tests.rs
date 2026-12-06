@@ -95,7 +95,7 @@ fn test_merge_config_stage_overrides() {
         command_confinement: None,
     };
 
-    let merged = merge_config(&plan, &stage, StageType::Standard, &Implementers::default());
+    let merged = merge_config(&plan, &stage, StageType::Standard);
 
     assert!(!merged.enabled); // Overridden
     assert!(merged.auto_allow); // From plan
@@ -123,12 +123,7 @@ fn test_merge_config_knowledge_stage() {
 
     let stage = StageSandboxConfig::default();
 
-    let merged = merge_config(
-        &plan,
-        &stage,
-        StageType::Knowledge,
-        &Implementers::default(),
-    );
+    let merged = merge_config(&plan, &stage, StageType::Knowledge);
 
     // A knowledge stage must have doc/loom/knowledge/** granted in
     // allow_write, and the plan's own (stale) deny_write entry for it
@@ -163,12 +158,7 @@ fn test_merge_config_integration_verify_stage() {
 
     let stage = StageSandboxConfig::default();
 
-    let merged = merge_config(
-        &plan,
-        &stage,
-        StageType::IntegrationVerify,
-        &Implementers::default(),
-    );
+    let merged = merge_config(&plan, &stage, StageType::IntegrationVerify);
 
     // Same grant applies to every stage type, including IntegrationVerify:
     // `loom knowledge update` runs inside the sandbox regardless of stage
@@ -209,21 +199,11 @@ fn test_merge_config_permission_mode_precedence() {
         permission_mode: Some(PermissionMode::AcceptEdits),
         ..StageSandboxConfig::default()
     };
-    let merged = merge_config(
-        &plan,
-        &stage_override,
-        StageType::Standard,
-        &Implementers::default(),
-    );
+    let merged = merge_config(&plan, &stage_override, StageType::Standard);
     assert_eq!(merged.permission_mode, PermissionMode::AcceptEdits);
 
     // No stage override: plan wins over default
-    let merged = merge_config(
-        &plan,
-        &StageSandboxConfig::default(),
-        StageType::Standard,
-        &Implementers::default(),
-    );
+    let merged = merge_config(&plan, &StageSandboxConfig::default(), StageType::Standard);
     assert_eq!(merged.permission_mode, PermissionMode::Plan);
 
     // No plan / no stage override: stage type default
@@ -232,7 +212,6 @@ fn test_merge_config_permission_mode_precedence() {
         &plan_default,
         &StageSandboxConfig::default(),
         StageType::Standard,
-        &Implementers::default(),
     );
     assert_eq!(merged.permission_mode, PermissionMode::Auto);
 
@@ -240,7 +219,6 @@ fn test_merge_config_permission_mode_precedence() {
         &plan_default,
         &StageSandboxConfig::default(),
         StageType::Knowledge,
-        &Implementers::default(),
     );
     assert_eq!(merged.permission_mode, PermissionMode::Auto);
 }
@@ -265,7 +243,6 @@ fn default_merged() -> MergedSandboxConfig {
         &SandboxConfig::default(),
         &StageSandboxConfig::default(),
         StageType::Standard,
-        &Implementers::default(),
     )
 }
 

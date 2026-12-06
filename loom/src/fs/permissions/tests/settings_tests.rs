@@ -208,98 +208,6 @@ fn test_scrub_stale_work_dir_env_noop_missing_key() {
     assert_eq!(settings["env"]["FOO"], json!("keep"));
 }
 
-const FORWARD_TILDE_ENTRY: &str = "Bash(~/.claude/hooks/loom/codex-forward.sh:*)";
-
-/// The absolute capsule entry, through the same resolver production uses;
-/// callers pin the resolver with `InstallRootsEnv::isolate` first.
-fn home_forward_entry() -> String {
-    let hooks_dir = crate::assets::install::claude_hooks_dir()
-        .expect("test environment must have a resolvable home dir");
-    format!("Bash({}:*)", hooks_dir.join("codex-forward.sh").display())
-}
-
-/// The capsule's forwarding-wrapper allow entry names the wrapper under the
-/// home directory's `.claude/hooks/loom`.
-#[test]
-#[serial]
-fn codex_forward_allow_entry_names_the_home_hooks_dir() {
-    use crate::assets::install::test_env::InstallRootsEnv;
-    use crate::fs::permissions::settings::codex_forward_home_allow_entry;
-    let temp = TempDir::new().unwrap();
-    // Canonical, because the resolver canonicalizes (macOS `/var`).
-    let home = temp.path().canonicalize().unwrap();
-    let _env = InstallRootsEnv::isolate(&home);
-    let default = format!(
-        "Bash({}/.claude/hooks/loom/codex-forward.sh:*)",
-        home.display()
-    );
-    assert_eq!(codex_forward_home_allow_entry(), Some(default));
-}
-
-#[test]
-#[serial]
-fn test_ensure_loom_permissions_omits_home_expanded_codex_forward_entry() {
-    if crate::process::sandbox_probe::skip_unless(
-        crate::process::sandbox_probe::home_dir_resolvable(),
-        "fs::permissions::tests::settings_tests::test_ensure_loom_permissions_omits_home_expanded_codex_forward_entry",
-        "the home directory is not resolvable in this sandbox",
-    ) {
-        return;
-    }
-    let isolated_home = TempDir::new().unwrap();
-    let _env = crate::assets::install::test_env::InstallRootsEnv::isolate(isolated_home.path());
-    let temp_dir = TempDir::new().unwrap();
-    let repo_root = temp_dir.path();
-    let hooks_dir = temp_dir.path().join("hooks");
-
-    ensure_loom_permissions_to(repo_root, Some(&hooks_dir)).unwrap();
-
-    let content = fs::read_to_string(repo_root.join(".claude/settings.json")).unwrap();
-    let settings: Value = serde_json::from_str(&content).unwrap();
-    let allow = settings["permissions"]["allow"].as_array().unwrap();
-
-    assert!(allow.iter().any(|v| v == FORWARD_TILDE_ENTRY));
-    let home_entry = home_forward_entry();
-    assert!(
-        !allow.iter().any(|v| v == home_entry.as_str()),
-        "home path must not leak into the committed settings: {allow:?}"
-    );
-}
-
-#[test]
-#[serial]
-fn test_ensure_loom_permissions_removes_existing_home_expanded_entry() {
-    if crate::process::sandbox_probe::skip_unless(
-        crate::process::sandbox_probe::home_dir_resolvable(),
-        "fs::permissions::tests::settings_tests::test_ensure_loom_permissions_removes_existing_home_expanded_entry",
-        "the home directory is not resolvable in this sandbox",
-    ) {
-        return;
-    }
-    let isolated_home = TempDir::new().unwrap();
-    let _env = crate::assets::install::test_env::InstallRootsEnv::isolate(isolated_home.path());
-    let temp_dir = TempDir::new().unwrap();
-    let repo_root = temp_dir.path();
-    let hooks_dir = temp_dir.path().join("hooks");
-    let home_entry = home_forward_entry();
-    let settings_path = repo_root.join(".claude/settings.json");
-    fs::create_dir_all(settings_path.parent().unwrap()).unwrap();
-    fs::write(
-        &settings_path,
-        json!({ "permissions": { "allow": ["Bash(loom *)", home_entry] } }).to_string(),
-    )
-    .unwrap();
-
-    ensure_loom_permissions_to(repo_root, Some(&hooks_dir)).unwrap();
-
-    let content = fs::read_to_string(&settings_path).unwrap();
-    let settings: Value = serde_json::from_str(&content).unwrap();
-    let allow = settings["permissions"]["allow"].as_array().unwrap();
-    assert!(!allow.iter().any(|v| v == home_forward_entry().as_str()));
-    assert!(allow.iter().any(|v| v == "Bash(loom *)"));
-    assert!(allow.iter().any(|v| v == FORWARD_TILDE_ENTRY));
-}
-
 #[test]
 fn test_scrub_identity_and_stale_work_dir_together() {
     let temp_dir = TempDir::new().unwrap();
@@ -345,8 +253,7 @@ fn test_init_path_writes_no_stripped_keys_into_settings_local() {
     let content = fs::read_to_string(&settings_local_path).unwrap();
     let settings: Value = serde_json::from_str(&content).unwrap();
 
-    // Stripped: no sandbox block (codex + package-cache allowances moved
-    // into the per-session capsule).
+    // The per-session capsule supplies sandbox grants.
     assert!(
         settings.get("sandbox").is_none(),
         "init must not write a sandbox block into settings.local.json, got: {settings}"

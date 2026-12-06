@@ -4,7 +4,7 @@
 use super::contents::{capsule_settings, CapsuleInputs};
 use crate::hooks::HookEvent;
 use crate::models::session::SessionType;
-use crate::models::stage::{Implementer, Implementers, Stage, StageType};
+pub(super) use crate::orchestrator::terminal::launch::tests_session_settings::default_sandbox as sandbox;
 use crate::plan::schema::PermissionMode;
 use crate::sandbox::control_surfaces::{session_denies, DenyInputs, SessionDenies};
 use crate::sandbox::MergedSandboxConfig;
@@ -23,35 +23,13 @@ pub(super) const HOOKS_DIR: &str = "/home/op/.claude/hooks/loom";
 /// The accepted loom binary every capsule's guard registrations run.
 pub(super) const LOOM_BIN: &str = "/opt/loom/bin/loom";
 
-/// The codex lane's `~/.claude/plugins` entries, as `codex_plugin_entries` lists them.
-const PLUGIN_ENTRIES: [&str; 2] = [
-    ".claude/plugins/cache/**",
-    ".claude/plugins/installed_plugins.json",
-];
-
-pub(super) fn sandbox(codex: bool) -> MergedSandboxConfig {
-    let lanes = if codex {
-        vec![Implementer::Claude, Implementer::Codex]
-    } else {
-        vec![Implementer::Claude]
-    };
-    crate::sandbox::merge_config(
-        &Default::default(),
-        &Stage::default().sandbox,
-        StageType::Standard,
-        &Implementers::new(lanes),
-    )
-}
-
 /// The write denies of a session in `/repo/.worktrees/s1` or the checkout.
-pub(super) fn denies(worktree_rooted: bool, codex: bool) -> SessionDenies {
-    let entries: Vec<String> = PLUGIN_ENTRIES.iter().map(|e| e.to_string()).collect();
+pub(super) fn denies(worktree_rooted: bool) -> SessionDenies {
     session_denies(&DenyInputs {
         repo_root: Path::new("/repo"),
         state_root: Path::new("/repo/.loom/work"),
         worktree: worktree_rooted.then_some(Path::new("/repo/.worktrees/s1")),
         executable_dirs: &[PathBuf::from(HOOKS_DIR)],
-        plugin_entries: codex.then_some(entries.as_slice()),
         writable_roots: &[],
     })
     .unwrap()
@@ -64,12 +42,7 @@ fn try_build(
     checkout: Option<&Value>,
     worktree_rooted: bool,
 ) -> anyhow::Result<Value> {
-    let denies = denies(worktree_rooted, config.implementers.includes_codex());
-    // `/repo/.loom/work` holds no config, so the user tier picks the lane: the
-    // legacy lane these tests pin, over the native default.
-    let user = tempfile::NamedTempFile::new()?;
-    std::fs::write(user.path(), "[codex]\nbackend = \"legacy\"\n")?;
-    let _legacy = crate::user_config::redirect_user_config(user.path().to_path_buf());
+    let denies = denies(worktree_rooted);
     capsule_settings(&CapsuleInputs {
         kind,
         sandbox: config,
@@ -106,19 +79,17 @@ pub(super) fn build(
 
 /// The capsule for `kind` from where it runs, with nothing approved.
 fn plain(kind: SessionType) -> Value {
-    build(kind, &sandbox(false), &[], None, kind == SessionType::Stage)
+    build(kind, &sandbox(), &[], None, kind == SessionType::Stage)
 }
 
-/// Every kind's capsule from both locations, with and without the codex lane.
+/// Every kind's capsule from both locations.
 fn every_capsule() -> Vec<(String, Value)> {
     let mut capsules = Vec::new();
     for kind in ALL_KINDS {
         for worktree_rooted in [true, false] {
-            for codex in [false, true] {
-                let label = format!("{kind} worktree={worktree_rooted} codex={codex}");
-                let settings = build(kind, &sandbox(codex), &[], None, worktree_rooted);
-                capsules.push((label, settings));
-            }
+            let label = format!("{kind} worktree={worktree_rooted}");
+            let settings = build(kind, &sandbox(), &[], None, worktree_rooted);
+            capsules.push((label, settings));
         }
     }
     capsules

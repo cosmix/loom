@@ -325,8 +325,7 @@ fn resolve_stage_cache(work_dir: &Path, repo_root: &Path, stage_id: &str) -> Res
 }
 
 /// Every root a session could write, over every stage in the plan (their
-/// merged `allowWrite` entries, whether any licenses the codex lane, and each
-/// stage's cache root, which the session grant writes).
+/// merged `allowWrite` entries and each stage's cache root).
 fn writable_roots(
     work_dir: &Path,
     repo_root: &Path,
@@ -339,26 +338,18 @@ fn writable_roots(
         .unwrap_or_default();
     let mut allow_write = Vec::new();
     let mut cache_roots = Vec::new();
-    let mut codex_licensed = false;
     for stage in crate::fs::stage_store::list_all_stages(work_dir).unwrap_or_default() {
         if let Ok(cache) = resolve_stage_cache(work_dir, repo_root, &stage.id) {
             cache_roots.push(cache.root().to_path_buf());
         }
-        let mut merged = crate::sandbox::merge_config(
-            &plan,
-            &stage.sandbox,
-            stage.stage_type,
-            &stage.implementers,
-        );
+        let mut merged = crate::sandbox::merge_config(&plan, &stage.sandbox, stage.stage_type);
         crate::sandbox::expand_paths(&mut merged);
-        codex_licensed |= merged.implementers.includes_codex();
         allow_write.extend(merged.filesystem.allow_write);
     }
     let tmpdir = std::env::var_os("TMPDIR").map(PathBuf::from);
     let mut roots = session_writable_roots(&WritableRootInputs {
         repo_root,
         allow_write: &allow_write,
-        codex_licensed,
         scratch_root,
         home,
         tmpdir: tmpdir.as_deref(),

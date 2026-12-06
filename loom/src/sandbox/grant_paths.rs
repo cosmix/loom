@@ -174,7 +174,6 @@ pub(super) fn push_allow_write_rules(allow: &mut Vec<Value>, config: &MergedSand
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::stage::Implementers;
     use crate::plan::schema::{
         CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig, PermissionMode,
     };
@@ -193,7 +192,6 @@ mod tests {
             network: NetworkConfig::default(),
             linux: LinuxConfig::default(),
             permission_mode: PermissionMode::Auto,
-            implementers: Implementers::default(),
             command_confinement: CommandConfinement::default(),
         }
     }

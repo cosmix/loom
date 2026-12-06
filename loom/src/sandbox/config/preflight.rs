@@ -42,7 +42,7 @@ pub(crate) fn resolve_spawn_policy(
     plan: &SandboxConfig,
     stage: &Stage,
 ) -> anyhow::Result<MergedSandboxConfig> {
-    let mut merged = merge_config(plan, &stage.sandbox, stage.stage_type, &stage.implementers);
+    let mut merged = merge_config(plan, &stage.sandbox, stage.stage_type);
     validate_config(&merged)?;
     super::expand_paths(&mut merged);
     Ok(merged)
@@ -126,7 +126,7 @@ pub(crate) fn sandbox_policy_refusals(plan: &SandboxConfig, stages: &[Stage]) ->
     stages
         .iter()
         .filter_map(|stage| {
-            let merged = merge_config(plan, &stage.sandbox, stage.stage_type, &stage.implementers);
+            let merged = merge_config(plan, &stage.sandbox, stage.stage_type);
             let error = validate_config(&merged).err()?;
             let origin = policy_origin(&stage.sandbox, &merged);
             Some(format!("stage `{}`: {error} (set by {origin})", stage.id))

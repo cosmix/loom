@@ -3,11 +3,10 @@
 
 use super::*;
 
-fn inputs(allow_write: &[String], codex_licensed: bool) -> WritableRootInputs<'_> {
+fn inputs(allow_write: &[String]) -> WritableRootInputs<'_> {
     WritableRootInputs {
         repo_root: Path::new("/repo"),
         allow_write,
-        codex_licensed,
         scratch_root: Path::new("/home/op/.cache/loom/scratch"),
         home: Some(Path::new("/home/op")),
         tmpdir: Some(Path::new("/var/tmp/op")),
@@ -22,7 +21,7 @@ fn writable_roots_cover_every_input() {
         "//abs/grant".to_string(),
         "loom/target".to_string(),
     ];
-    let roots = session_writable_roots(&inputs(&allow_write, true));
+    let roots = session_writable_roots(&inputs(&allow_write));
     for expected in [
         "/repo",
         "/srv/out",
@@ -31,8 +30,6 @@ fn writable_roots_cover_every_input() {
         "/repo/loom/target",
         "/home/op/.cargo/registry",
         "/home/op/.rustup/downloads",
-        "/home/op/.codex",
-        "/home/op/.claude/plugins/data/codex-openai-codex",
         "/home/op/.cache/loom/scratch",
         "/tmp",
         "/var/tmp/op",
@@ -45,8 +42,8 @@ fn writable_roots_cover_every_input() {
 }
 
 #[test]
-fn writable_roots_omit_the_codex_paths_unless_the_lane_is_licensed() {
-    let roots = session_writable_roots(&inputs(&[], false));
+fn writable_roots_omit_the_codex_paths() {
+    let roots = session_writable_roots(&inputs(&[]));
     assert!(!roots.contains(&PathBuf::from("/home/op/.codex")));
     assert!(roots.contains(&PathBuf::from("/home/op/.cargo/registry")));
 }
@@ -179,11 +176,10 @@ fn leaves_ordinary_rules_alone() {
 }
 
 #[test]
-fn exposes_the_executable_dirs_and_home_it_was_built_with() {
+fn exposes_the_executable_dirs_it_was_built_with() {
     let surfaces = surfaces();
     assert_eq!(
         surfaces.executable_dirs(),
         [PathBuf::from("/opt/loom-hooks")]
     );
-    assert_eq!(surfaces.home(), Some(Path::new("/home/op")));
 }

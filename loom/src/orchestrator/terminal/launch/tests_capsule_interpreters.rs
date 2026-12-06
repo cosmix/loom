@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 /// `capsule_settings` for `SessionType::Stage`, with `python_hooks` and
 /// `python3` set explicitly, everything else at its plain default.
 fn build_with_interpreters(python3: Option<&Path>, python_hooks: &[PathBuf]) -> Value {
-    let denies = denies(false, false);
+    let denies = denies(false);
     capsule_settings(&CapsuleInputs {
         kind: SessionType::Stage,
-        sandbox: &sandbox(false),
+        sandbox: &sandbox(),
         worktree_rooted: false,
         cwd: Path::new("/repo"),
         state_root: Path::new("/repo/.loom/work"),

@@ -186,7 +186,6 @@ fn writable_roots(repo: &Path, scratch_root: &Path, home: &Path) -> Vec<PathBuf>
     session_writable_roots(&WritableRootInputs {
         repo_root: repo,
         allow_write: &[],
-        codex_licensed: true,
         scratch_root,
         home: Some(home),
         tmpdir: std::env::var_os("TMPDIR").map(PathBuf::from).as_deref(),

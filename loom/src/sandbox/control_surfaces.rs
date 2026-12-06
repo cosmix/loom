@@ -2,11 +2,6 @@
 //! permission may name, and the write denies every session capsule carries
 //! (`doc/plans/PLAN-loom-state-confinement.md`, sections 10 to 12).
 //!
-//! Pure: every input is a parameter. Nothing here reads the process
-//! environment, and only `codex_plugin_entries` touches the filesystem (it
-//! lists `~/.claude/plugins` at spawn), so the per-spawn checks and the
-//! `loom run` refusals can share one answer.
-//!
 //! Accepted gap: the propagation filter reads rule TEXT only, so a rule
 //! naming a path that is itself a symlink into a control surface is not
 //! caught by it. The capsule's deny rules on the control surfaces
@@ -18,11 +13,10 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
 use super::PACKAGE_MANAGER_CACHE_WRITE_PATHS;
-use crate::codex::CODEX_SANDBOX_WRITE_PATHS;
 
 mod session_denies;
 
-pub(crate) use session_denies::{codex_plugin_entries, session_denies, DenyInputs, SessionDenies};
+pub(crate) use session_denies::{session_denies, DenyInputs, SessionDenies};
 
 /// Characters that end the literal part of a path pattern.
 const GLOB_CHARS: [char; 4] = ['*', '?', '[', '{'];
@@ -53,19 +47,16 @@ const WORD_SEPARATORS: [char; 12] = ['\'', '"', '=', ':', ';', ',', '(', ')', '<
 
 /// The control surfaces under the operator's home directory (plan section
 /// 11), relative to it, in rule form: a directory ends in `/**`, a file does
-/// not. Every capsule denies writing each one, the codex lane's hook and
-/// configuration files included even inside its `~/.codex` grant, and no
-/// propagated rule may name one. `~/.claude/plugins` is not listed: the
-/// codex lane writes inside it, so `session_denies` handles it apart. Each
-/// skill directory loom installs under `~/.codex/skills` comes from
+/// not. Capsules deny writes to these paths and to the installed skills from
 /// [`home_surfaces`].
-const HOME_SURFACES: [&str; 16] = [
+const HOME_SURFACES: [&str; 17] = [
     ".claude/hooks/**",
     ".claude/settings.json",
     ".claude/CLAUDE.md",
     ".claude.json",
     ".loom/**",
     ".claude/projects/**",
+    ".claude/plugins/**",
     ".claude/agents/**",
     ".claude/skills/**",
     ".claude/commands/**",
@@ -105,8 +96,6 @@ pub(crate) struct WritableRootInputs<'a> {
     /// Every stage's merged `allowWrite` entries, as `merge_config` and
     /// `expand_paths` leave them (relative, `~/`, `/` or `//` spellings).
     pub allow_write: &'a [String],
-    /// Whether any stage licenses the codex lane.
-    pub codex_licensed: bool,
     /// The root every session scratch directory lives under.
     pub scratch_root: &'a Path,
     /// The operator's home directory, for `~/` entries.
@@ -116,16 +105,12 @@ pub(crate) struct WritableRootInputs<'a> {
 }
 
 /// Every root a loom session could write: the repository, each stage's
-/// granted `allowWrite` directory, the package-manager caches, the codex
-/// state directories when that lane is licensed, the scratch root, `/tmp` and
-/// `$TMPDIR`. A glob entry contributes its literal directory; an entry that
+/// granted `allowWrite` directory, the package-manager caches, the scratch root,
+/// `/tmp` and `$TMPDIR`. A glob entry contributes its literal directory; an entry that
 /// climbs with `../` is never granted, so it contributes nothing.
 pub(crate) fn session_writable_roots(inputs: &WritableRootInputs<'_>) -> Vec<PathBuf> {
     let mut grants: Vec<&str> = inputs.allow_write.iter().map(String::as_str).collect();
     grants.extend(PACKAGE_MANAGER_CACHE_WRITE_PATHS);
-    if inputs.codex_licensed {
-        grants.extend(CODEX_SANDBOX_WRITE_PATHS);
-    }
     let mut roots = vec![inputs.repo_root.to_path_buf()];
     for grant in grants {
         if let Some(root) = grant_root(grant, inputs.repo_root, inputs.home) {
@@ -250,11 +235,6 @@ impl ControlSurfaces {
     /// denies writing them.
     pub(crate) fn executable_dirs(&self) -> &[PathBuf] {
         &self.executable_dirs
-    }
-
-    /// The operator's home directory, when known.
-    pub(crate) fn home(&self) -> Option<&Path> {
-        self.home.as_deref()
     }
 
     /// Whether `rule`, a `permissions.allow` entry, names a control surface.

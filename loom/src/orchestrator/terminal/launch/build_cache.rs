@@ -29,12 +29,8 @@ const LOOM_SCCACHE_ENV: &str = "LOOM_SCCACHE";
 /// absent (logged via `tracing::warn!`), never silently substituted with a
 /// PATH search.
 ///
-/// Only the PATH/candidate-list search is memoized (`OnceLock`, for the
-/// process lifetime, matching `codex::codex_lane_available` — installation
-/// state does not change while the daemon runs). The `LOOM_SCCACHE` env
-/// lookup itself is re-read on every call: it is a plain env access, not a
-/// filesystem walk, so there is nothing worth caching, and caching it would
-/// make an explicit override invisible to a later call in the same process.
+/// Cache the PATH search for the process lifetime. Read `LOOM_SCCACHE` on
+/// every call so a new override takes effect immediately.
 pub(crate) fn find_sccache_path() -> Option<PathBuf> {
     match std::env::var(LOOM_SCCACHE_ENV) {
         Ok(value) => resolve_pinned(&value),
@@ -285,7 +281,6 @@ mod tests {
             network,
             linux: Default::default(),
             permission_mode: crate::models::stage::PermissionMode::Auto,
-            implementers: Default::default(),
             command_confinement: Default::default(),
         }
     }

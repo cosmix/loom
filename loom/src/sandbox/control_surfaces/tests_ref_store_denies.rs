@@ -59,7 +59,6 @@ impl Repo {
             state_root: &self.repo.join(".loom").join("work"),
             worktree: Some(&self.worktree),
             executable_dirs: &[],
-            plugin_entries: None,
             writable_roots: &[],
         })
         .unwrap()
@@ -352,7 +351,6 @@ fn a_link_at_logs_or_packed_refs_refuses_the_capsule() {
             state_root: &repo.repo.join(".loom").join("work"),
             worktree: Some(&repo.worktree),
             executable_dirs: &[],
-            plugin_entries: None,
             writable_roots: &[],
         });
 
@@ -379,7 +377,6 @@ fn only_a_worktree_session_is_denied_the_checkouts_head_and_index() {
         state_root: &repo.repo.join(".loom").join("work"),
         worktree: None,
         executable_dirs: &[],
-        plugin_entries: None,
         writable_roots: &[],
     })
     .unwrap();

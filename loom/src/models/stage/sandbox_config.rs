@@ -73,7 +73,7 @@ pub struct FilesystemConfig {
     /// Default: ~/.ssh/**, ~/.aws/**, ~/.config/gcloud/**, ~/.gnupg/**,
     /// ~/.claude/.credentials.json, the credential files listed in
     /// `state_root::CREDENTIAL_FILE_DENY_READ_PATHS`, and the state-root secrets.
-    /// The codex credential is not a default: it depends on the stage's lanes.
+    /// Every stage session also denies reads of `~/.codex/auth.json`.
     #[serde(default = "default_deny_read")]
     pub deny_read: Vec<String>,
 

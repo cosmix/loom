@@ -9,7 +9,6 @@
 //! a path no rule can name literally refuses the spawn.
 
 use anyhow::{bail, Context, Result};
-use std::fs::DirEntry;
 use std::path::{Path, PathBuf};
 
 #[path = "session_denies_ref_store.rs"]
@@ -18,11 +17,7 @@ mod ref_store;
 use ref_store::deny_reflogs_and_packed_refs;
 
 use super::{home_surfaces, push_unique, surface_path, GLOB_CHARS};
-use crate::codex::CODEX_PLUGIN_DATA_GRANT;
 use crate::git::worktree::partition_admin_dirs;
-
-/// `~/.claude/plugins`, relative to the home directory.
-const PLUGINS_DIR: &str = ".claude/plugins";
 
 /// Where a session runs, and what else its capsule denies.
 pub(crate) struct DenyInputs<'a> {
@@ -35,14 +30,11 @@ pub(crate) struct DenyInputs<'a> {
     pub worktree: Option<&'a Path>,
     /// Every directory holding an executable loom's hooks run.
     pub executable_dirs: &'a [PathBuf],
-    /// The codex lane's `~/.claude/plugins` entries (`codex_plugin_entries`);
-    /// `None` denies the whole directory.
-    pub plugin_entries: Option<&'a [String]>,
     /// Every root a session could write
     /// (`sandbox::control_surfaces::session_writable_roots`, threaded through
     /// as `HostFacts::writable_roots`, plus every stage's cache root that
     /// `launch/host.rs::writable_roots` adds): the scratch root, each stage's
-    /// `allowWrite` grants, the package-manager and codex caches, and the
+    /// `allowWrite` grants, the package-manager caches, and the
     /// stage cache roots. An `executable_dirs` entry that is an ancestor of
     /// one is skipped, on top of `repo_root` and `worktree` below.
     pub writable_roots: &'a [PathBuf],
@@ -81,10 +73,6 @@ pub(crate) fn session_denies(inputs: &DenyInputs<'_>) -> Result<SessionDenies> {
     denies.relative(".loom");
     for surface in home_surfaces() {
         denies.home(&surface);
-    }
-    let whole_plugins_dir = [format!("{PLUGINS_DIR}/**")];
-    for surface in inputs.plugin_entries.unwrap_or(&whole_plugins_dir[..]) {
-        denies.home(surface);
     }
     deny_git_controls(&mut denies, inputs)?;
     for dir in inputs.executable_dirs {
@@ -213,7 +201,7 @@ impl SessionDenies {
 /// Whether `dir` is an ancestor of, or equal to, a root the session may
 /// already write: the repository root, the worktree (inside one), or any
 /// other entry of `writable_roots` (the scratch root, an `allowWrite` grant,
-/// a package-manager/codex cache, or a stage cache root). A `LOOM_HOOK_PATH`
+/// a package-manager cache, or a stage cache root). A `LOOM_HOOK_PATH`
 /// entry lands here on nothing more than a PATH coincidence — e.g. `~/src` on
 /// `PATH` with the repo checked out at `~/src/loom`, or `~/.cache` on `PATH`
 /// above the stage cache root `~/.cache/loom/stage-cache/<hash>` — and denying
@@ -269,48 +257,6 @@ fn literal(path: &Path) -> Result<&str> {
         );
     }
     Ok(text)
-}
-
-/// The codex lane's `~/.claude/plugins` denies, read from `home` at spawn:
-/// each entry on the way down to `CODEX_PLUGIN_DATA_GRANT` except the one the
-/// way continues through, so the grant stays writable and nothing beside it
-/// is. Each is home-relative, in rule form, sorted; a missing directory lists
-/// nothing. An entry created after the spawn is not listed, but the OS
-/// sandbox grants nothing there to create it with.
-pub(crate) fn codex_plugin_entries(home: &Path) -> Result<Vec<String>> {
-    let grant = CODEX_PLUGIN_DATA_GRANT
-        .strip_prefix("~/")
-        .and_then(|path| Path::new(path).strip_prefix(PLUGINS_DIR).ok())
-        .expect("CODEX_PLUGIN_DATA_GRANT lies under ~/.claude/plugins");
-    let mut entries = Vec::new();
-    let mut dir = PathBuf::from(PLUGINS_DIR);
-    for keep in grant.components() {
-        for entry in list_dir(&home.join(&dir))? {
-            if entry.file_name() == keep.as_os_str() {
-                continue;
-            }
-            let relative = dir.join(entry.file_name());
-            let text = literal(&relative)?;
-            entries.push(if entry.path().is_dir() {
-                format!("{text}/**")
-            } else {
-                text.to_string()
-            });
-        }
-        dir.push(keep);
-    }
-    entries.sort();
-    Ok(entries)
-}
-
-/// The entries of `dir`; none when it does not exist.
-fn list_dir(dir: &Path) -> Result<Vec<DirEntry>> {
-    let listed = match std::fs::read_dir(dir) {
-        Ok(entries) => entries.collect(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(error),
-    };
-    listed.with_context(|| format!("cannot list {}", dir.display()))
 }
 
 #[cfg(test)]

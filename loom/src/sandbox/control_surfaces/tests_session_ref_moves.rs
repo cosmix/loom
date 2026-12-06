@@ -243,7 +243,6 @@ fn a_capsule_removes_only_its_own_branch_reflog() {
         state_root: &repo.repo.join(".loom").join("work"),
         worktree: None,
         executable_dirs: &[],
-        plugin_entries: None,
         writable_roots: &[],
     })
     .unwrap();

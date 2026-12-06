@@ -7,17 +7,12 @@ use tempfile::TempDir;
 
 const NESTED: &str = "/repo/.loom/work";
 
-fn denies_for(
-    state_root: &str,
-    executable_dirs: &[PathBuf],
-    plugin_entries: Option<&[String]>,
-) -> Result<SessionDenies> {
+fn denies_for(state_root: &str, executable_dirs: &[PathBuf]) -> Result<SessionDenies> {
     session_denies(&DenyInputs {
         repo_root: Path::new("/repo"),
         state_root: Path::new(state_root),
         worktree: None,
         executable_dirs,
-        plugin_entries,
         writable_roots: &[],
     })
 }
@@ -30,75 +25,20 @@ pub(super) fn has(list: &[String], item: &str) -> bool {
 fn claude_code_temporary_directory_stays_writable() {
     // Claude Code's Bash wrapper writes its cwd file under this directory, so
     // a deny covering it makes every sandboxed command exit 1.
-    let denies = denies_for(NESTED, &[], None).unwrap();
-    for root in crate::models::forward_receipt::locator::default_task_output_roots() {
-        let root = root.to_str().unwrap();
-        for covering in ["/tmp", root] {
-            assert!(!has(&denies.deny_write, covering), "{denies:?}");
-            let rule = format!("Edit(/{covering}/**)");
-            assert!(!has(&denies.edit, &rule), "{denies:?}");
-        }
+    let denies = denies_for(NESTED, &[]).unwrap();
+    let root = format!("/tmp/claude-{}", crate::fs::safe_read::effective_uid());
+    for covering in ["/tmp", root.as_str()] {
+        assert!(!has(&denies.deny_write, covering), "{denies:?}");
+        let rule = format!("Edit(/{covering}/**)");
+        assert!(!has(&denies.edit, &rule), "{denies:?}");
     }
 }
 
 #[test]
-fn codex_plugin_entries_deny_everything_beside_the_codex_grant() {
-    let home = TempDir::new().unwrap();
-    let plugins = home.path().join(PLUGINS_DIR);
-    for dir in [
-        "cache",
-        "marketplaces",
-        "data/codex-openai-codex",
-        "data/other-plugin",
-    ] {
-        std::fs::create_dir_all(plugins.join(dir)).unwrap();
-    }
-    std::fs::write(plugins.join("installed_plugins.json"), "{}").unwrap();
-    std::fs::write(plugins.join("data").join("stray.json"), "{}").unwrap();
-
-    assert_eq!(
-        codex_plugin_entries(home.path()).unwrap(),
-        [
-            ".claude/plugins/cache/**",
-            ".claude/plugins/data/other-plugin/**",
-            ".claude/plugins/data/stray.json",
-            ".claude/plugins/installed_plugins.json",
-            ".claude/plugins/marketplaces/**",
-        ]
-    );
-}
-
-#[test]
-fn a_home_without_plugins_lists_nothing() {
-    let home = TempDir::new().unwrap();
-    assert!(codex_plugin_entries(home.path()).unwrap().is_empty());
-}
-
-#[test]
-fn plugin_entries_replace_the_whole_plugins_deny_in_both_layers() {
-    let entries = [
-        ".claude/plugins/cache/**".to_string(),
-        ".claude/plugins/installed_plugins.json".to_string(),
-    ];
-    let lane = denies_for(NESTED, &[], Some(&entries)).unwrap();
-    assert!(!has(&lane.deny_write, "~/.claude/plugins"), "{lane:?}");
-    assert!(!has(&lane.edit, "Edit(~/.claude/plugins/**)"), "{lane:?}");
-    for path in [
-        "~/.claude/plugins/cache",
-        "~/.claude/plugins/installed_plugins.json",
-    ] {
-        assert!(has(&lane.deny_write, path), "{path}: {lane:?}");
-    }
-    for rule in [
-        "Edit(~/.claude/plugins/cache/**)",
-        "Edit(~/.claude/plugins/installed_plugins.json)",
-    ] {
-        assert!(has(&lane.edit, rule), "{rule}: {lane:?}");
-    }
-
-    let claude_only = denies_for(NESTED, &[], None).unwrap();
-    assert!(has(&claude_only.deny_write, "~/.claude/plugins"));
-    assert!(has(&claude_only.edit, "Edit(~/.claude/plugins/**)"));
+fn both_layers_deny_writes_to_the_plugins_directory() {
+    let denies = denies_for(NESTED, &[]).unwrap();
+    assert!(has(&denies.deny_write, "~/.claude/plugins"));
+    assert!(has(&denies.edit, "Edit(~/.claude/plugins/**)"));
 }
 
 #[test]
@@ -108,7 +48,7 @@ fn executable_dirs_are_denied_once_in_both_layers() {
         PathBuf::from("/home/op/.local/bin"),
         PathBuf::from("/opt/hooks"),
     ];
-    let denies = denies_for(NESTED, &dirs, None).unwrap();
+    let denies = denies_for(NESTED, &dirs).unwrap();
     let count = |path: &str| denies.deny_write.iter().filter(|p| *p == path).count();
     assert_eq!(count("/opt/hooks"), 1, "{denies:?}");
     assert_eq!(count("/home/op/.local/bin"), 1, "{denies:?}");
@@ -130,7 +70,6 @@ fn an_executable_dir_that_is_an_ancestor_of_the_repo_root_is_not_denied() {
         state_root: &repo_root.join(".loom").join("work"),
         worktree: None,
         executable_dirs: &[ancestor_of_repo.clone(), unrelated.clone()],
-        plugin_entries: None,
         writable_roots: &[],
     })
     .unwrap();
@@ -161,7 +100,6 @@ fn an_executable_dir_equal_to_the_repo_root_or_an_ancestor_of_the_worktree_is_no
         state_root: &repo_root.join(".loom").join("work"),
         worktree: Some(&worktree),
         executable_dirs: &[repo_root.clone(), ancestor_of_worktree.clone()],
-        plugin_entries: None,
         writable_roots: &[],
     })
     .unwrap();
@@ -189,7 +127,6 @@ fn an_executable_dir_that_is_an_ancestor_of_the_scratch_root_is_not_denied() {
         state_root: &repo_root.join(".loom").join("work"),
         worktree: None,
         executable_dirs: &[scratch_parent.clone(), unrelated.clone()],
-        plugin_entries: None,
         writable_roots: &[scratch_root],
     })
     .unwrap();
@@ -218,7 +155,6 @@ fn an_executable_dir_that_is_an_ancestor_of_an_allow_write_grant_is_not_denied()
         state_root: &repo_root.join(".loom").join("work"),
         worktree: None,
         executable_dirs: &[grant_parent.clone(), unrelated.clone()],
-        plugin_entries: None,
         writable_roots: &[grant],
     })
     .unwrap();
@@ -254,7 +190,6 @@ fn the_writable_root_ancestor_check_compares_canonicalized_paths() {
         state_root: &repo_root.join(".loom").join("work"),
         worktree: None,
         executable_dirs: std::slice::from_ref(&real_root),
-        plugin_entries: None,
         writable_roots: &[scratch_root],
     })
     .unwrap();
@@ -273,7 +208,6 @@ fn a_path_no_rule_can_name_literally_refuses_the_spawn() {
         state_root: Path::new("/src/repo[1]/.loom/work"),
         worktree: None,
         executable_dirs: &[],
-        plugin_entries: None,
         writable_roots: &[],
     })
     .unwrap_err();

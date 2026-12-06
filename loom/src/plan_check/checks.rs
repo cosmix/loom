@@ -55,7 +55,6 @@ fn sandbox_policy_errors(metadata: &LoomMetadata) -> Vec<VerifyError> {
             &metadata.loom.sandbox,
             &stage.sandbox,
             detect_stage_type(stage),
-            &stage.implementers,
         );
         let mut messages = stage_host_path_errors(stage, &merged.filesystem.allow_write);
         if let Err(e) = crate::sandbox::validate_config(&merged) {

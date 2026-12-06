@@ -77,9 +77,7 @@ pub(crate) const CREDENTIAL_FILE_DENY_READ_PATHS: [&str; 9] = [
     "~/.cargo/credentials",
 ];
 
-/// The codex lane's credential. Denied in every capsule whose stage does not
-/// license the codex lane; a licensed stage keeps reading and refreshing the
-/// file in place.
+/// Every stage session denies reads of the Codex credential.
 pub(crate) const CODEX_AUTH_DENY_READ_PATH: &str = "~/.codex/auth.json";
 
 /// The state root's path relative to a project or worktree root.

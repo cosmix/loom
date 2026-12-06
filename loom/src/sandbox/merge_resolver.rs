@@ -21,12 +21,7 @@ use super::{merge_config, MergedSandboxConfig};
 /// `stage`'s own overrides merged over the plan's sandbox config exactly as
 /// every session spawn merges them, not yet path-expanded.
 fn merged(plan_sandbox: &SandboxConfig, stage: &Stage) -> MergedSandboxConfig {
-    merge_config(
-        plan_sandbox,
-        &stage.sandbox,
-        stage.stage_type,
-        &stage.implementers,
-    )
+    merge_config(plan_sandbox, &stage.sandbox, stage.stage_type)
 }
 
 /// The stage's sandbox config, merged from the plan snapshot and the stage's

@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use crate::fs::safe_fs;
 use crate::models::session::SessionType;
 use crate::sandbox::control_surfaces::{
-    codex_plugin_entries, session_denies, ControlSurfaces, DenyInputs, SessionDenies,
+    session_denies, ControlSurfaces, DenyInputs, SessionDenies,
 };
 use crate::sandbox::MergedSandboxConfig;
 use crate::validation::validate_id;
@@ -181,8 +181,7 @@ fn missing_hooks_reason() -> String {
 
 /// The session's write denies (`sandbox::control_surfaces::session_denies`):
 /// the verified hooks directory and every executable directory the control
-/// surfaces name, and with the codex lane the `~/.claude/plugins` entries
-/// beside its grant, listed now.
+/// surfaces name.
 fn capsule_denies(
     request: &CapsuleRequest<'_>,
     hooks_dir: &Path,
@@ -190,12 +189,6 @@ fn capsule_denies(
     state_root: &Path,
     worktree: Option<&Path>,
 ) -> Result<SessionDenies> {
-    let plugin_entries = match request.surfaces.home() {
-        Some(home) if request.sandbox.implementers.includes_codex() => {
-            Some(codex_plugin_entries(home)?)
-        }
-        _ => None,
-    };
     let mut executable_dirs = vec![hooks_dir.to_path_buf()];
     executable_dirs.extend_from_slice(request.surfaces.executable_dirs());
     session_denies(&DenyInputs {
@@ -203,15 +196,12 @@ fn capsule_denies(
         state_root,
         worktree,
         executable_dirs: &executable_dirs,
-        plugin_entries: plugin_entries.as_deref(),
         writable_roots: request.writable_roots,
     })
 }
 
-/// Read `<repo_root>/.claude/settings.local.json`, the checkout's own local
-/// settings, whose deny rules and (codex lane) plugin keys the capsule
-/// carries. A file that exists but does not parse is an error: a session must
-/// never start under a capsule that silently dropped the operator's denies.
+/// Load the checkout's local settings so the capsule inherits its deny rules.
+/// A malformed file fails the spawn to preserve the operator's restrictions.
 fn read_checkout_settings(repo_root: &Path) -> Result<Option<Value>> {
     let path = repo_root.join(".claude").join("settings.local.json");
     if !path.is_file() {

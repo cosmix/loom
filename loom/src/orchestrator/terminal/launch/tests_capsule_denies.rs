@@ -5,7 +5,7 @@
 use super::*;
 use crate::models::session::SessionType;
 use crate::orchestrator::terminal::launch::tests_session_settings::{
-    checkout, read_capsule, sandbox_with, strings, write_capsule,
+    checkout, default_sandbox, read_capsule, strings, write_capsule,
 };
 use crate::test_git::{git, TestRepo};
 
@@ -33,7 +33,7 @@ fn linked_operator_checkout_is_not_mistaken_for_a_stage_worktree() {
             ".worktrees/child",
         ],
     );
-    let sandbox = sandbox_with(vec![]);
+    let sandbox = default_sandbox();
     for (kind, cwd, admin_dir) in [
         (SessionType::Knowledge, &checkout.repo, "s1"),
         (SessionType::Stage, &checkout.worktree, "child"),
@@ -65,7 +65,7 @@ fn stage_capsule_preserves_absolute_plan_write_deny_in_both_layers() {
     let checkout = checkout();
     register_worktrees(&checkout.repo);
     let protected = checkout.worktree.join("src/protected.rs");
-    let mut sandbox = sandbox_with(vec![]);
+    let mut sandbox = default_sandbox();
     sandbox
         .filesystem
         .deny_write
@@ -118,7 +118,7 @@ fn register_worktrees(repo: &Path) {
 #[test]
 fn every_session_kind_denies_writes_to_the_state_directory() {
     let checkout = checkout();
-    let sandbox = sandbox_with(vec![]);
+    let sandbox = default_sandbox();
     let state = checkout.repo.join(".loom");
     for (kind, cwd) in kinds_with_cwd(&checkout.repo, &checkout.worktree) {
         let path = write_capsule(
@@ -153,7 +153,7 @@ fn every_session_kind_denies_writes_to_the_state_directory() {
 #[test]
 fn every_session_kind_denies_the_admin_dirs_it_does_not_own() {
     let checkout = checkout();
-    let sandbox = sandbox_with(vec![]);
+    let sandbox = default_sandbox();
     register_worktrees(&checkout.repo);
     let registry = checkout.repo.join(".git").join("worktrees");
     let judge_in_worktree = (SessionType::Adjudication, checkout.worktree.clone());
@@ -195,7 +195,7 @@ fn every_session_kind_denies_the_admin_dirs_it_does_not_own() {
 #[test]
 fn a_worktree_rooted_capsule_refuses_an_unclaimed_or_doubly_claimed_worktree() {
     let checkout = checkout();
-    let sandbox = sandbox_with(vec![]);
+    let sandbox = default_sandbox();
     register_worktrees(&checkout.repo);
     let registry = checkout.repo.join(".git").join("worktrees");
     let ghost = checkout.repo.join(".worktrees").join("ghost");

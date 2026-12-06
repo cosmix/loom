@@ -1,11 +1,10 @@
 //! Capsule contents that depend on the sandbox configuration.
 
 use super::*;
-use serial_test::serial;
 
 #[test]
 fn a_config_validate_config_refuses_is_refused_for_every_kind() {
-    let mut config = sandbox(false);
+    let mut config = sandbox();
     config.permission_mode = PermissionMode::BypassPermissions;
     for kind in ALL_KINDS {
         for worktree_rooted in [true, false] {
@@ -18,31 +17,11 @@ fn a_config_validate_config_refuses_is_refused_for_every_kind() {
     }
 }
 
-/// Reads the install roots here and again inside `build`: both pinned to one
-/// scratch home (`InstallRootsEnv`, `#[serial]`).
-#[test]
-#[serial]
-fn the_home_expanded_forward_entry_is_allowed_only_with_the_codex_lane() {
-    let home = tempfile::tempdir().unwrap();
-    let _env = crate::assets::install::test_env::InstallRootsEnv::isolate(home.path());
-    let entry = crate::fs::permissions::settings::codex_forward_home_allow_entry()
-        .expect("an isolated home resolves the hooks directory");
-    for kind in ALL_KINDS {
-        let with_codex = build(kind, &sandbox(true), &[], None, true);
-        assert_has(&with_codex, "/permissions/allow", &entry, kind);
-        let without = strings(
-            &build(kind, &sandbox(false), &[], None, true),
-            "/permissions/allow",
-        );
-        assert!(!without.contains(&entry), "{kind}: {without:?}");
-    }
-}
-
 const SPACED_HOOKS_DIR: &str = "/home/my user/.claude/hooks/loom";
 
 fn spaced_capsule(kind: SessionType, python3: Option<&Path>, python_hooks: &[PathBuf]) -> Value {
-    let config = sandbox(false);
-    let denies = denies(true, false);
+    let config = sandbox();
+    let denies = denies(true);
     capsule_settings(&CapsuleInputs {
         kind,
         sandbox: &config,

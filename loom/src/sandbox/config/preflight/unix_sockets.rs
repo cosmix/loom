@@ -45,7 +45,7 @@ pub(crate) fn unix_socket_grant_refusals(
     stages
         .iter()
         .filter(|stage| {
-            let merged = merge_config(plan, &stage.sandbox, stage.stage_type, &stage.implementers);
+            let merged = merge_config(plan, &stage.sandbox, stage.stage_type);
             grants_all_unix_sockets(&merged)
         })
         .map(|stage| {

@@ -18,7 +18,6 @@ fn settings_in(cwd: Option<&Path>, allow_write: &[String]) -> Value {
             is_worktree: true,
             state_root: None,
             existing: &json!({}),
-            carry_plugin_keys: false,
             cwd,
         },
     )

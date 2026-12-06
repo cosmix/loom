@@ -13,7 +13,6 @@ fn denies_at(repo: &Path, worktree: Option<&Path>) -> Result<SessionDenies> {
         state_root: &repo.join(".loom").join("work"),
         worktree,
         executable_dirs: &[],
-        plugin_entries: None,
         writable_roots: &[],
     })
 }

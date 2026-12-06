@@ -14,9 +14,7 @@
 //! under the root.
 //!
 //! Emitted as `sandbox.filesystem.allowWrite`: additive, tilde-expanded,
-//! OS-enforced for child processes; the one lever that reaches a subprocess
-//! (see [`crate::codex::CODEX_SANDBOX_WRITE_PATHS`] for the sibling grant this
-//! mirrors).
+//! OS-enforced for child processes.
 //!
 //! **Policy: CACHE DIRECTORIES ONLY, never a credential-bearing parent.**
 //! `~/.cargo` as a whole is NOT granted (`~/.cargo/credentials.toml` lives

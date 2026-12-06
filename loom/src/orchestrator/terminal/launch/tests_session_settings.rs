@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::models::session::SessionType;
-use crate::models::stage::{Implementer, Implementers, Stage, StageType};
+use crate::models::stage::{Stage, StageType};
 use crate::orchestrator::terminal::launch::session_settings::{
     write_capsule_file, write_session_capsule, CapsuleRequest,
 };
@@ -29,17 +29,12 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
-pub(super) fn sandbox_with(lanes: Vec<Implementer>) -> MergedSandboxConfig {
+pub(super) fn default_sandbox() -> MergedSandboxConfig {
     crate::sandbox::merge_config(
         &Default::default(),
         &Stage::default().sandbox,
         StageType::Standard,
-        &Implementers::new(lanes),
     )
-}
-
-fn default_sandbox() -> MergedSandboxConfig {
-    sandbox_with(vec![Implementer::Claude])
 }
 
 /// `target` spelled relative to the process's current directory, which this
@@ -188,12 +183,6 @@ pub(super) fn checkout() -> Checkout {
     for dir in [&worktree, &work_dir, &hooks_dir, &home] {
         std::fs::create_dir_all(dir).unwrap();
     }
-    // The capsule tests pin the legacy lane's grants; native is the default.
-    std::fs::write(
-        work_dir.join("config.toml"),
-        "[codex]\nbackend = \"legacy\"\n",
-    )
-    .unwrap();
     Checkout {
         _temp: temp,
         repo,

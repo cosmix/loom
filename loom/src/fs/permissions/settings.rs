@@ -69,25 +69,6 @@ fn require_object<'a>(value: &'a mut Value, label: &str) -> Result<&'a mut Map<S
         .ok_or_else(|| anyhow::anyhow!("{label} must be a JSON object"))
 }
 
-/// Absolute twin of `LOOM_PERMISSIONS`'s static
-/// `Bash(~/.claude/hooks/loom/codex-forward.sh:*)` allow entry, naming the
-/// wrapper in the installed hooks directory (`assets::install::claude_hooks_dir`).
-///
-/// `loom-hooks/codex-forward-guard.sh` accepts this absolute wrapper path, but
-/// Claude Code Bash allow rules do not expand `~`. The spelling embeds the
-/// home directory, so it goes in the session capsule settings
-/// (`capsule_settings`), generated at launch and never committed; it must
-/// never reach the committed `settings.json` (`merge_permissions` removes it).
-///
-/// `None` if the home directory can't be determined; callers skip the entry.
-pub(crate) fn codex_forward_home_allow_entry() -> Option<String> {
-    let hooks_dir = crate::assets::install::claude_hooks_dir()?;
-    Some(format!(
-        "Bash({}:*)",
-        hooks_dir.join("codex-forward.sh").display()
-    ))
-}
-
 /// Ensure `.claude/settings.json` has loom permissions configured
 ///
 /// This function:
@@ -135,7 +116,7 @@ fn ensure_loom_permissions_inner(
     let settings_obj = require_object(&mut settings, "settings.json")?;
 
     // Merge loom's permission grants into permissions.allow (see merge::merge_permissions).
-    let (added_permissions, removed_permissions) = merge::merge_permissions(settings_obj)?;
+    let added_permissions = merge::merge_permissions(settings_obj)?;
 
     // Install the destination before removing any owned project registrations.
     ensure_loom_hooks_local_inner(repo_root, verbose)?;
@@ -146,16 +127,11 @@ fn ensure_loom_permissions_inner(
     let attribution_added = merge::ensure_no_attribution(settings_obj);
 
     // Write back if we made any changes
-    if added_permissions > 0
-        || removed_permissions > 0
-        || migrated
-        || denies_removed
-        || attribution_added
-    {
+    if added_permissions > 0 || migrated || denies_removed || attribution_added {
         write_settings_json(&settings, &settings_path)?;
 
         if verbose {
-            report_permission_changes(added_permissions, removed_permissions, migrated);
+            report_permission_changes(added_permissions, migrated);
         }
     } else if verbose {
         println!("  Claude Code permissions already configured");
@@ -170,12 +146,9 @@ fn write_settings_json(settings: &Value, path: &Path) -> Result<()> {
     locked_write(path, &content).with_context(|| format!("Failed to write {}", path.display()))
 }
 
-fn report_permission_changes(added_permissions: usize, removed_permissions: usize, migrated: bool) {
+fn report_permission_changes(added_permissions: usize, migrated: bool) {
     if added_permissions > 0 {
         println!("  Updated .claude/settings.json with {added_permissions} loom permission(s)");
-    }
-    if removed_permissions > 0 {
-        println!("  Removed {removed_permissions} retired permission grant(s)");
     }
     if migrated {
         println!("  Removed migrated Loom hooks/env from .claude/settings.json");

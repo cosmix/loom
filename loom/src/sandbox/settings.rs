@@ -1,5 +1,4 @@
 use super::config::MergedSandboxConfig;
-use crate::codex::CodexBackend;
 use crate::fs::permissions::state_root::token_deny_paths;
 use crate::plan::schema::PermissionMode;
 use anyhow::Result;
@@ -18,7 +17,7 @@ mod inheritance;
 pub(crate) mod emit;
 pub(crate) mod policy;
 use emit::abs_rule;
-use inheritance::{merge_existing_permissions, preserve_unowned_keys};
+use inheritance::merge_existing_permissions;
 pub(crate) use policy::validate_emittable;
 
 /// Write Claude Code's `permissions.defaultMode` into a settings JSON value.
@@ -111,9 +110,6 @@ pub(crate) struct SettingsTarget<'a> {
     pub state_root: Option<&'a str>,
     /// Settings whose deny rules carry forward (`carry_forward_denies`).
     pub existing: &'a Value,
-    /// Whether `enabledPlugins` and `extraKnownMarketplaces` carry forward
-    /// from `existing` too.
-    pub carry_plugin_keys: bool,
     /// The session's working directory: `allow_write` entries naming it or a
     /// path inside it are dropped (`grant_paths::is_inside_cwd`). `None`
     /// keeps every entry.
@@ -127,21 +123,9 @@ pub(crate) struct SettingsTarget<'a> {
 /// and reads the filesystem only to resolve those entries' symlinks: the
 /// session capsule and the `build_settings_for` test helper both build
 /// through it.
-#[cfg(test)]
 pub(crate) fn build_settings(
     config: &MergedSandboxConfig,
     target: &SettingsTarget<'_>,
-) -> Result<Value> {
-    build_settings_for_backend(config, target, CodexBackend::Legacy)
-}
-
-/// [`build_settings`] for the configured codex `backend`: with
-/// [`CodexBackend::Native`] the document carries none of the legacy codex
-/// lane's grants (`policy::sandbox_settings_for`).
-pub(crate) fn build_settings_for_backend(
-    config: &MergedSandboxConfig,
-    target: &SettingsTarget<'_>,
-    backend: CodexBackend,
 ) -> Result<Value> {
     policy::validate_emittable(config)?;
     let mut config = config.clone();
@@ -154,12 +138,11 @@ pub(crate) fn build_settings_for_backend(
             .allow_write
             .retain(|entry| !super::grant_paths::is_inside_cwd(entry, cwd));
     }
-    let mut settings = settings_json_for(&config, backend);
+    let mut settings = generate_settings_json(&config);
     if let Some(state_root) = target.state_root {
         add_resolved_state_root_rules(&mut settings, state_root)?;
     }
     merge_existing_permissions(&mut settings, target.existing, target.is_worktree);
-    preserve_unowned_keys(&mut settings, target.existing, target.carry_plugin_keys);
     Ok(settings)
 }
 
@@ -223,13 +206,8 @@ pub(super) fn push_missing(
 
 /// Generate Claude Code settings JSON from sandbox config
 pub fn generate_settings_json(config: &MergedSandboxConfig) -> Value {
-    settings_json_for(config, CodexBackend::Legacy)
-}
-
-/// [`generate_settings_json`] for the configured codex `backend`.
-fn settings_json_for(config: &MergedSandboxConfig, backend: CodexBackend) -> Value {
     let mut settings = json!({});
-    settings["sandbox"] = policy::sandbox_settings_for(config, backend);
+    settings["sandbox"] = policy::sandbox_settings(config);
 
     // No `Read(...)` deny is ever emitted in the permissions block: read denial is
     // entirely the OS sandbox's job (`sandbox.filesystem.denyRead`, above) plus
@@ -339,8 +317,6 @@ fn allow_rules(config: &MergedSandboxConfig) -> Vec<Value> {
 
 #[cfg(test)]
 mod emit_contract_tests;
-#[cfg(test)]
-mod native_backend_contract_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

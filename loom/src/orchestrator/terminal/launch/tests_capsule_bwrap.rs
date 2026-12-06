@@ -10,9 +10,8 @@ use crate::fs::permissions::state_root::{
     CODEX_AUTH_DENY_READ_PATH, CREDENTIAL_FILE_DENY_READ_PATHS,
 };
 use crate::models::session::SessionType;
-use crate::models::stage::Implementer;
 use crate::orchestrator::terminal::launch::tests_session_settings::{
-    checkout, read_capsule, sandbox_with, write_capsule, Checkout,
+    checkout, default_sandbox, read_capsule, write_capsule, Checkout,
 };
 use crate::process::sandbox_probe::{confined_commands_runnable, skip_unless};
 use serde_json::Value;
@@ -146,7 +145,7 @@ fn read_probe(name: &str, path: &Path) -> String {
 }
 
 fn capsule_for(checkout: &Checkout, id: &str, kind: SessionType, cwd: &Path) -> Value {
-    let sandbox = sandbox_with(vec![Implementer::Claude]);
+    let sandbox = default_sandbox();
     let path = write_capsule(checkout, id, kind, cwd, &sandbox, Some(&checkout.hooks_dir));
     read_capsule(&path.unwrap())
 }
@@ -226,14 +225,9 @@ fn read_script(paths: &[PathBuf], control: &Path) -> String {
     script
 }
 
-/// Run the read probes in a stage capsule licensed for `lanes`.
-fn stage_reads(
-    checkout: &Checkout,
-    lanes: Vec<Implementer>,
-    script: &str,
-    at: &str,
-) -> Vec<String> {
-    let sandbox = sandbox_with(lanes);
+/// Run the read probes in a stage capsule.
+fn stage_reads(checkout: &Checkout, script: &str, at: &str) -> Vec<String> {
+    let sandbox = default_sandbox();
     let hooks = Some(checkout.hooks_dir.as_path());
     let path = write_capsule(
         checkout,
@@ -251,8 +245,7 @@ fn stage_reads(
 }
 
 /// Every credential file refuses reads (a non-zero `rc`, no bytes) while the
-/// unlisted file beside them reads its 6 bytes; a codex-licensed stage reads
-/// the codex credential.
+/// unlisted file beside them reads its 6 bytes.
 #[test]
 fn credential_files_refuse_reads_and_an_unlisted_file_does_not() {
     let test = "credential_files_refuse_reads_and_an_unlisted_file_does_not";
@@ -264,8 +257,7 @@ fn credential_files_refuse_reads_and_an_unlisted_file_does_not() {
     let (paths, control) = plant_credentials(&checkout.home);
     let script = read_script(&paths, &control);
 
-    let claude_only = format!("{test} claude");
-    let lines = stage_reads(&checkout, vec![Implementer::Claude], &script, &claude_only);
+    let lines = stage_reads(&checkout, &script, test);
     for (index, path) in paths.iter().enumerate() {
         let name = format!("c{index}");
         assert_ne!(
@@ -283,15 +275,4 @@ fn credential_files_refuse_reads_and_an_unlisted_file_does_not() {
     }
     assert_eq!(field(&lines, "control", "rc"), 0, "{lines:?}");
     assert_eq!(field(&lines, "control", "bytes"), 6, "{lines:?}");
-
-    let with_codex = format!("{test} claude+codex");
-    let lines = stage_reads(
-        &checkout,
-        vec![Implementer::Claude, Implementer::Codex],
-        &script,
-        &with_codex,
-    );
-    let codex = format!("c{}", paths.len() - 1);
-    assert_eq!(field(&lines, &codex, "rc"), 0, "{lines:?}");
-    assert_eq!(field(&lines, &codex, "bytes"), 6, "{lines:?}");
 }

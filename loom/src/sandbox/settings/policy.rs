@@ -1,6 +1,5 @@
 //! Security policy helpers for Claude settings generation.
 
-use crate::codex::{CodexBackend, CODEX_SANDBOX_DOMAINS, CODEX_SANDBOX_WRITE_PATHS};
 use crate::fs::permissions::state_root::{
     CODEX_AUTH_DENY_READ_PATH, CREDENTIAL_DENY_READ_PATHS, CREDENTIAL_FILE_DENY_READ_PATHS,
 };
@@ -9,26 +8,13 @@ use anyhow::{bail, Result};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-/// Read denies every capsule carries whatever its plan lists: the credential
-/// directories, the credential files, and the codex credential unless the stage
-/// licenses the codex lane. `models::stage::sandbox_config::default_deny_read`
-/// supplies the first two lists too, so a plan carrying the defaults adds
-/// nothing here: `deny_read_patterns` dedupes.
-pub(crate) fn mandatory_deny_read(codex_licensed: bool) -> Vec<&'static str> {
-    let codex_auth = (!codex_licensed).then_some(CODEX_AUTH_DENY_READ_PATH);
+/// Credential paths every session must deny, including the host Codex credential.
+pub(crate) fn mandatory_deny_read() -> Vec<&'static str> {
     CREDENTIAL_DENY_READ_PATHS
         .into_iter()
         .chain(CREDENTIAL_FILE_DENY_READ_PATHS)
-        .chain(codex_auth)
+        .chain([CODEX_AUTH_DENY_READ_PATH])
         .collect()
-}
-
-/// Whether the session gets the legacy codex lane's grants (its state write
-/// paths, its hosts, a readable `auth.json`): the stage licenses codex and the
-/// configured backend is `Legacy`. A native worker runs outside the session's
-/// sandbox, so with `Native` the session needs none of them.
-fn codex_granted(config: &MergedSandboxConfig, backend: CodexBackend) -> bool {
-    config.implementers.includes_codex() && backend == CodexBackend::Legacy
 }
 
 /// Reject policy that cannot be represented without a sandbox escape.
@@ -54,21 +40,13 @@ pub(crate) fn validate_emittable(config: &MergedSandboxConfig) -> Result<()> {
 /// Effective OS-level read denials. Parent traversal is handled by worktree
 /// confinement; emitting it here can resolve against the user's home directory.
 pub(super) fn deny_read_patterns(config: &MergedSandboxConfig) -> Vec<String> {
-    deny_read_patterns_for(config, CodexBackend::Legacy)
-}
-
-/// [`deny_read_patterns`] for the configured codex `backend`.
-pub(super) fn deny_read_patterns_for(
-    config: &MergedSandboxConfig,
-    backend: CodexBackend,
-) -> Vec<String> {
     let mut seen = HashSet::new();
     config
         .filesystem
         .deny_read
         .iter()
         .map(String::as_str)
-        .chain(mandatory_deny_read(codex_granted(config, backend)))
+        .chain(mandatory_deny_read())
         .map(str::trim)
         .filter(|path| !path.is_empty() && !path.contains("../"))
         .filter(|path| seen.insert((*path).to_string()))
@@ -76,15 +54,7 @@ pub(super) fn deny_read_patterns_for(
         .collect()
 }
 
-/// Build the host sandbox portion of Claude's settings for the legacy codex
-/// backend; the settings entry points call [`sandbox_settings_for`].
-#[cfg(test)]
 pub(super) fn sandbox_settings(config: &MergedSandboxConfig) -> Value {
-    sandbox_settings_for(config, CodexBackend::Legacy)
-}
-
-/// [`sandbox_settings`] for the configured codex `backend`.
-pub(super) fn sandbox_settings_for(config: &MergedSandboxConfig, backend: CodexBackend) -> Value {
     let mut sandbox = json!({ "enabled": config.enabled });
     if config.enabled {
         sandbox["failIfUnavailable"] = json!(true);
@@ -93,10 +63,10 @@ pub(super) fn sandbox_settings_for(config: &MergedSandboxConfig, backend: CodexB
     // an absent key is indistinguishable from a key the reader has not looked for.
     sandbox["autoAllowBashIfSandboxed"] = json!(config.auto_allow);
     sandbox["allowUnsandboxedCommands"] = json!(config.allow_unsandboxed_escape);
-    if let Some(network) = network_settings(config, backend) {
+    if let Some(network) = network_settings(config) {
         sandbox["network"] = network;
     }
-    if let Some(filesystem) = filesystem_settings(config, backend) {
+    if let Some(filesystem) = filesystem_settings(config) {
         sandbox["filesystem"] = filesystem;
     }
     if config.linux.enable_weaker_nested {
@@ -105,19 +75,10 @@ pub(super) fn sandbox_settings_for(config: &MergedSandboxConfig, backend: CodexB
     sandbox
 }
 
-fn network_settings(config: &MergedSandboxConfig, backend: CodexBackend) -> Option<Value> {
+fn network_settings(config: &MergedSandboxConfig) -> Option<Value> {
     let mut network = json!({});
     let mut domains = config.network.allowed_domains.clone();
     domains.extend(config.network.additional_domains.clone());
-    // The codex lane's own hosts follow the stage's licensed lanes, sparing a
-    // licensed stage a mid-run domain decision it cannot answer.
-    if codex_granted(config, backend) {
-        for domain in CODEX_SANDBOX_DOMAINS {
-            if !domains.iter().any(|existing| existing == domain) {
-                domains.push(domain.to_string());
-            }
-        }
-    }
     if !domains.is_empty() {
         network["allowedDomains"] = json!(domains);
     }
@@ -149,11 +110,8 @@ fn push_unique(into: &mut Vec<String>, path: &str) {
     }
 }
 
-/// `allowWrite`, the OS-enforced, additive write grant. Plan entries reach it
-/// directly; package-manager caches are granted to every stage
-/// (`sandbox::package_caches`); codex state directories only when the legacy codex
-/// lane is licensed (`codex_granted`).
-fn allow_write_settings(config: &MergedSandboxConfig, backend: CodexBackend) -> Vec<String> {
+/// Plan write grants followed by the package-manager caches every stage can use.
+fn allow_write_settings(config: &MergedSandboxConfig) -> Vec<String> {
     let mut allow_write: Vec<String> = Vec::new();
     for path in config
         .filesystem
@@ -171,17 +129,12 @@ fn allow_write_settings(config: &MergedSandboxConfig, backend: CodexBackend) -> 
     for path in PACKAGE_MANAGER_CACHE_WRITE_PATHS {
         push_unique(&mut allow_write, path);
     }
-    if codex_granted(config, backend) {
-        for path in CODEX_SANDBOX_WRITE_PATHS {
-            push_unique(&mut allow_write, path);
-        }
-    }
     allow_write
 }
 
-fn filesystem_settings(config: &MergedSandboxConfig, backend: CodexBackend) -> Option<Value> {
+fn filesystem_settings(config: &MergedSandboxConfig) -> Option<Value> {
     let mut filesystem = json!({});
-    let deny_read = deny_read_patterns_for(config, backend);
+    let deny_read = deny_read_patterns(config);
     if !deny_read.is_empty() {
         filesystem["denyRead"] = json!(deny_read);
     }
@@ -201,7 +154,7 @@ fn filesystem_settings(config: &MergedSandboxConfig, backend: CodexBackend) -> O
     if !deny_write.is_empty() {
         filesystem["denyWrite"] = json!(deny_write);
     }
-    let allow_write = allow_write_settings(config, backend);
+    let allow_write = allow_write_settings(config);
     if !allow_write.is_empty() {
         filesystem["allowWrite"] = json!(allow_write);
     }
@@ -215,8 +168,5 @@ const fn host_supports_deny_read() -> bool {
     cfg!(any(target_os = "macos", target_os = "linux"))
 }
 
-#[cfg(test)]
-#[path = "policy_tests.rs"]
-mod native_policy_tests;
 #[cfg(test)]
 mod tests;

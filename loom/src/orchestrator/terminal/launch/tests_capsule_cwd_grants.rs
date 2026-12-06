@@ -10,9 +10,9 @@ use std::path::Path;
 use tempfile::TempDir;
 
 fn capsule_in(cwd: &Path, worktree_rooted: bool, allow_write: &[String]) -> Value {
-    let mut config = sandbox(false);
+    let mut config = sandbox();
     config.filesystem.allow_write.extend_from_slice(allow_write);
-    let denies = denies(worktree_rooted, false);
+    let denies = denies(worktree_rooted);
     let kind = if worktree_rooted {
         SessionType::Stage
     } else {

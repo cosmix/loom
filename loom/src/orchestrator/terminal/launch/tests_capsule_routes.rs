@@ -7,9 +7,8 @@ use crate::fs::permissions::state_root::{
     CODEX_AUTH_DENY_READ_PATH, CREDENTIAL_FILE_DENY_READ_PATHS,
 };
 use crate::models::session::SessionType;
-use crate::models::stage::Implementer;
 use crate::orchestrator::terminal::launch::tests_session_settings::{
-    checkout, read_capsule, sandbox_with, strings, write_capsule, ALL_KINDS,
+    checkout, default_sandbox, read_capsule, strings, write_capsule, ALL_KINDS,
 };
 
 const DENY_RULES: &str = "/permissions/deny";
@@ -27,10 +26,10 @@ const DENIED_TOOLS: [&str; 7] = [
 type KindSets = Vec<(SessionType, std::collections::BTreeSet<String>)>;
 
 /// Every session kind's capsule list at `pointer`, at the checkout and the
-/// worktree, for a stage whose implementer lanes are `lanes`.
-fn capsule_sets(pointer: &str, lanes: Vec<Implementer>) -> KindSets {
+/// worktree.
+fn capsule_sets(pointer: &str) -> KindSets {
     let checkout = checkout();
-    let sandbox = sandbox_with(lanes);
+    let sandbox = default_sandbox();
     let hooks = checkout.hooks_dir.clone();
     let mut sets = Vec::new();
     for kind in ALL_KINDS.into_iter().chain([SessionType::Contract]) {
@@ -45,7 +44,7 @@ fn capsule_sets(pointer: &str, lanes: Vec<Implementer>) -> KindSets {
 
 /// Every session kind's `/permissions/deny`.
 fn all_deny_sets() -> KindSets {
-    capsule_sets(DENY_RULES, vec![])
+    capsule_sets(DENY_RULES)
 }
 
 #[test]
@@ -83,7 +82,7 @@ fn the_agent_team_web_and_core_tools_stay_allowed() {
 #[test]
 fn a_licensed_stage_session_keeps_the_workflow_tool() {
     let checkout = checkout();
-    let sandbox = sandbox_with(vec![]);
+    let sandbox = default_sandbox();
     let scratch_dir = checkout.scratch_root.join("route-licensed");
     let surfaces = crate::sandbox::control_surfaces::ControlSurfaces::new(
         &checkout.work_dir,
@@ -126,37 +125,12 @@ fn every_kind_denies_reading_the_credential_files_and_the_codex_auth_file() {
         .chain([CODEX_AUTH_DENY_READ_PATH])
         .collect();
     assert_eq!(entries.len(), 10, "{entries:?}");
-    for (kind, deny_read) in capsule_sets(DENY_READ, vec![Implementer::Claude]) {
+    for (kind, deny_read) in capsule_sets(DENY_READ) {
         for entry in &entries {
             assert!(
                 deny_read.contains(*entry),
                 "{kind} must deny reading {entry}: {deny_read:?}"
             );
         }
-    }
-}
-
-/// A stage that licenses the codex lane reads and refreshes `~/.codex/auth.json`
-/// in place; every other credential file stays denied.
-#[test]
-fn a_codex_licensed_stage_denies_the_credential_files_but_not_the_codex_auth_file() {
-    let lanes = vec![Implementer::Claude, Implementer::Codex];
-    for (kind, deny_read) in capsule_sets(DENY_READ, lanes) {
-        for entry in CREDENTIAL_FILE_DENY_READ_PATHS {
-            assert!(
-                deny_read.contains(entry),
-                "{kind} must deny reading {entry}: {deny_read:?}"
-            );
-        }
-        assert!(
-            !deny_read.contains(CODEX_AUTH_DENY_READ_PATH),
-            "{kind} must leave the codex auth file readable: {deny_read:?}"
-        );
-        assert!(
-            !deny_read
-                .iter()
-                .any(|entry| entry.ends_with(".codex/auth.json")),
-            "{kind} must carry no spelling of the codex auth file: {deny_read:?}"
-        );
     }
 }

@@ -8,11 +8,10 @@ use super::super::types::{
 /// Reject commands listed in `excluded_commands`: command-prefix exclusions run
 /// outside the host sandbox and cannot safely authorize extensible executors,
 /// VCS, build tools, package managers, or the loom CLI. This is the single
-/// definition shared by plan-level and stage-level sandbox validation below —
-/// it used to live in a separate `sandbox_policy` module, but that let it
-/// diverge from `crate::sandbox::settings::policy::validate_emittable`'s own
-/// (fatal, non-plan-time) rejection of the same setting. `loom plan verify`
-/// now calls `validate_emittable` directly (see `commands/plan/verify.rs`) so
+/// definition shared by plan-level and stage-level sandbox validation below.
+/// `crate::sandbox::settings::policy::validate_emittable` rejects the same
+/// setting fatally outside plan time, and `loom plan verify` calls
+/// `validate_emittable` directly (see `commands/plan/verify.rs`) so
 /// there is exactly one place this policy is expressed for the sandbox side;
 /// this function only turns it into a `ValidationError` for schema-time
 /// reporting.

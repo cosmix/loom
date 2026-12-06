@@ -1,8 +1,6 @@
-//! Contracts for the sandbox route closure: the credential files every session
-//! capsule must read-deny, and the codex credential deny that a codex-licensed
-//! stage lifts.
+//! Credential read-deny contracts for stage sessions.
 
-use loom::models::stage::{Implementer, Implementers, StageType};
+use loom::models::stage::StageType;
 use loom::plan::schema::{FilesystemConfig, SandboxConfig, StageSandboxConfig};
 use loom::sandbox::{generate_settings_json, merge_config};
 use serde_json::Value;
@@ -21,13 +19,8 @@ const CREDENTIAL_FILES: [&str; 9] = [
 
 const CODEX_AUTH: &str = "~/.codex/auth.json";
 
-fn deny_read(plan: &SandboxConfig, implementers: &Implementers) -> Vec<String> {
-    let merged = merge_config(
-        plan,
-        &StageSandboxConfig::default(),
-        StageType::Standard,
-        implementers,
-    );
+fn deny_read(plan: &SandboxConfig) -> Vec<String> {
+    let merged = merge_config(plan, &StageSandboxConfig::default(), StageType::Standard);
     let settings = generate_settings_json(&merged);
     settings
         .pointer("/sandbox/filesystem/denyRead")
@@ -53,7 +46,7 @@ fn credential_files_are_read_denied_whatever_the_plan_lists() {
         },
         ..SandboxConfig::default()
     };
-    let denied = deny_read(&plan, &Implementers::default());
+    let denied = deny_read(&plan);
     let missing: Vec<&str> = CREDENTIAL_FILES
         .iter()
         .copied()
@@ -67,17 +60,8 @@ fn credential_files_are_read_denied_whatever_the_plan_lists() {
 }
 
 #[test]
-fn codex_auth_is_read_denied_unless_the_stage_licenses_codex() {
+fn codex_auth_is_read_denied_for_every_stage() {
     let plan = SandboxConfig::default();
-    let claude_only = deny_read(&plan, &Implementers::default());
-    assert!(
-        claude_only.iter().any(|entry| entry == CODEX_AUTH),
-        "a stage without the codex lane must read-deny {CODEX_AUTH}; got {claude_only:?}"
-    );
-    let licensed = Implementers::new(vec![Implementer::Claude, Implementer::Codex]);
-    let codex_lane = deny_read(&plan, &licensed);
-    assert!(
-        !codex_lane.iter().any(|entry| entry == CODEX_AUTH),
-        "a codex-licensed stage must be able to read {CODEX_AUTH}; got {codex_lane:?}"
-    );
+    let denied = deny_read(&plan);
+    assert!(denied.iter().any(|entry| entry == CODEX_AUTH), "{denied:?}");
 }

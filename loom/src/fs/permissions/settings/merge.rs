@@ -3,18 +3,14 @@
 use anyhow::Result;
 use serde_json::{json, Map, Value};
 
-use super::{codex_forward_home_allow_entry, require_object};
+use super::require_object;
 use crate::fs::permissions::constants::LOOM_PERMISSIONS;
 
-/// Merge loom's permission grants into `settings_obj`'s `permissions.allow`
-/// array. Remove the home-expanded Codex forwarding wrapper entry, which
-/// belongs in the session capsule, then add any missing loom permissions.
-///
-/// Returns `(added_permissions, removed_permissions)`.
+/// Add the missing loom grants to `permissions.allow` and return their count.
 ///
 /// Factored out of [`super::ensure_loom_permissions_inner`], which runs this
 /// before migrating hooks, pruning read denies, and ensuring attribution.
-pub(super) fn merge_permissions(settings_obj: &mut Map<String, Value>) -> Result<(usize, usize)> {
+pub(super) fn merge_permissions(settings_obj: &mut Map<String, Value>) -> Result<usize> {
     // Get or create permissions object
     let permissions = settings_obj
         .entry("permissions")
@@ -28,13 +24,6 @@ pub(super) fn merge_permissions(settings_obj: &mut Map<String, Value>) -> Result
     let allow_arr = allow
         .as_array_mut()
         .ok_or_else(|| anyhow::anyhow!("permissions.allow must be a JSON array"))?;
-
-    let mut removed_permissions = 0;
-    if let Some(home_entry) = codex_forward_home_allow_entry() {
-        let before = allow_arr.len();
-        allow_arr.retain(|v| v.as_str() != Some(home_entry.as_str()));
-        removed_permissions += before - allow_arr.len();
-    }
 
     // Collect existing permissions as strings for deduplication
     let existing: std::collections::HashSet<String> = allow_arr
@@ -51,7 +40,7 @@ pub(super) fn merge_permissions(settings_obj: &mut Map<String, Value>) -> Result
         }
     }
 
-    Ok((added_permissions, removed_permissions))
+    Ok(added_permissions)
 }
 
 /// Turn off Claude Code's commit and PR attribution unless the repository

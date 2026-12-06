@@ -32,16 +32,16 @@ pub struct ReadDenies {
 
 /// The read denies of a session over `root` whose runtime directory is `runtime_dir`.
 ///
-/// Denied: the credential paths of `policy::mandatory_deny_read(false)` (no planning session
-/// runs codex), the planning runtime root (the parent of `runtime_dir`) canonicalized so a
-/// `LOOM_HOME` redirect is followed, `<home>/.loom/plan` when it differs, and, when the
-/// project's state root resolves, its token files and terminal history.
+/// Sessions deny the mandatory credential paths and the canonical parent of
+/// `runtime_dir`, following any `LOOM_HOME` redirect. They also deny
+/// `<home>/.loom/plan` when it differs and the token files and terminal history
+/// under the project state root when it resolves.
 ///
 /// A path that is not valid UTF-8 is refused: the planning root, the home root and the state
 /// root are resolved through symlinks, so a valid input can still reach a non-UTF-8 name, and a
 /// lossy conversion would deny a path that does not exist instead of the real one.
 pub fn read_denies(home: &Path, root: &Path, runtime_dir: &Path) -> Result<ReadDenies> {
-    let mut denied: Vec<String> = mandatory_deny_read(false)
+    let mut denied: Vec<String> = mandatory_deny_read()
         .into_iter()
         .map(str::to_owned)
         .collect();

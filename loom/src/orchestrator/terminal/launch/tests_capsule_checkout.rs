@@ -17,7 +17,7 @@ fn stage_with_checkout(config: &MergedSandboxConfig, checkout: &Value, rooted: b
 fn a_checkout_path_holding_rule_syntax_refuses_the_capsule() {
     let error = capsule_settings(&CapsuleInputs {
         kind: SessionType::Stage,
-        sandbox: &sandbox(false),
+        sandbox: &sandbox(),
         worktree_rooted: true,
         cwd: Path::new("/repo/.worktrees/s1"),
         state_root: Path::new("/repo/.loom/work"),
@@ -27,7 +27,7 @@ fn a_checkout_path_holding_rule_syntax_refuses_the_capsule() {
         scratch_dir: Path::new("/scratch/session-1"),
         approved: &[],
         checkout_settings: None,
-        denies: &denies(true, false),
+        denies: &denies(true),
         python3: None,
         python_hooks: &[],
         hidden_sockets: &[],
@@ -43,22 +43,15 @@ fn a_checkout_path_holding_rule_syntax_refuses_the_capsule() {
 }
 
 #[test]
-fn plugin_keys_follow_the_codex_license() {
+fn checkout_plugin_keys_stay_out_of_the_capsule() {
     let checkout = json!({
         "enabledPlugins": {"codex@openai-codex": true},
         "extraKnownMarketplaces": {"openai-codex": {}}
     });
     for worktree_rooted in [true, false] {
-        let licensed = stage_with_checkout(&sandbox(true), &checkout, worktree_rooted);
-        assert_eq!(licensed["enabledPlugins"], checkout["enabledPlugins"]);
-        assert_eq!(
-            licensed["extraKnownMarketplaces"],
-            checkout["extraKnownMarketplaces"]
-        );
-
-        let unlicensed = stage_with_checkout(&sandbox(false), &checkout, worktree_rooted);
-        assert!(unlicensed.get("enabledPlugins").is_none());
-        assert!(unlicensed.get("extraKnownMarketplaces").is_none());
+        let settings = stage_with_checkout(&sandbox(), &checkout, worktree_rooted);
+        assert!(settings.get("enabledPlugins").is_none());
+        assert!(settings.get("extraKnownMarketplaces").is_none());
     }
 }
 
@@ -70,7 +63,7 @@ fn the_checkouts_denies_are_carried_and_escape_rules_follow_the_location() {
         "Edit(doc/loom/knowledge/**)",
         "Edit(.worktrees/other/**)"
     ]}});
-    let mut config = sandbox(false);
+    let mut config = sandbox();
     config
         .filesystem
         .deny_write

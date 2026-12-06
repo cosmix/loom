@@ -1,4 +1,3 @@
-use crate::models::stage::Implementers;
 use crate::plan::schema::{
     CommandConfinement, FilesystemConfig, LinuxConfig, NetworkConfig, PermissionMode,
     SandboxConfig, StageSandboxConfig, StageType,
@@ -44,10 +43,6 @@ pub struct MergedSandboxConfig {
     pub linux: LinuxConfig,
     /// Resolved Claude Code permission mode (stage > plan > stage-type default).
     pub permission_mode: PermissionMode,
-    /// Agent lanes this stage may spawn implementers from. Drives lane-specific
-    /// sandbox grants (the codex lane's domains and state dirs) so a
-    /// claude-only stage is not widened for a lane it never uses.
-    pub implementers: Implementers,
     /// Resolved confinement level for plan-authored commands.
     pub command_confinement: CommandConfinement,
 }
@@ -75,7 +70,6 @@ pub fn merge_config(
     plan_config: &SandboxConfig,
     stage_config: &StageSandboxConfig,
     stage_type: StageType,
-    implementers: &Implementers,
 ) -> MergedSandboxConfig {
     let permission_mode = stage_config
         .permission_mode
@@ -106,7 +100,6 @@ pub fn merge_config(
             .clone()
             .unwrap_or_else(|| plan_config.linux.clone()),
         permission_mode,
-        implementers: implementers.clone(),
         command_confinement: stage_config
             .command_confinement
             .unwrap_or(plan_config.command_confinement),

@@ -20,14 +20,9 @@ use anyhow::{bail, Context, Result};
 /// `local` closes that leak while keeping the repository's committed
 /// `.claude/settings.json` policy in force.
 ///
-/// `user` is deliberately RETAINED, not dropped alongside `local`:
-/// `--setting-sources project` alone would also silence
-/// `~/.claude/settings.json`, which breaks a user-scope codex plugin install
-/// (`doc/loom/knowledge/architecture/codex-plugin.md` recommends `--scope
-/// user`, and its documented install command defaults to it) and
-/// `apiKeyHelper`-based authentication, plus any user `env`, model
-/// selection, statusline, or user-authored hooks. None of that is loom's to
-/// take away.
+/// Keeping the `user` scope preserves `~/.claude/settings.json` for
+/// `apiKeyHelper` authentication, environment variables, model selection,
+/// the statusline and user-authored hooks.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct SessionCapsule {
     /// `--settings <path>`: the settings file loom generated for this session.
