@@ -32,7 +32,8 @@ const EFFORT: &str = "xhigh";
 const BRIEF: &[u8] = b"brief";
 
 /// Writes `supervisor.json` like the real supervisor, then waits up to 10 s
-/// for `control/cancel.json`.
+/// for `control/cancel.json`. Reads `/proc`, so only the Linux test uses it.
+#[cfg(target_os = "linux")]
 const CLAIM_AND_WAIT: &str = r#"start=$(cut -d' ' -f22 /proc/$$/stat)
 printf '{"pid":%s,"start":"%s"}' "$$" "$start" > "$4/supervisor.json"
 i=0
