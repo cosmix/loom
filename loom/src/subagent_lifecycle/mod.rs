@@ -64,6 +64,7 @@ mod append;
 pub mod claude;
 mod claude_event;
 mod claude_files;
+pub(crate) mod claude_running;
 #[cfg(test)]
 mod lock;
 pub mod model;

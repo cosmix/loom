@@ -9,6 +9,8 @@ use crate::fs::stage_store::create_stage;
 use crate::models::session::{Session, SessionStatus};
 use crate::models::stage::Stage;
 use crate::orchestrator::monitor::{write_heartbeat, Heartbeat};
+use crate::subagent_lifecycle::claude_running::tests::{append_stop, write_start};
+use crate::subagent_lifecycle::claude_running::unpaired_start_bound;
 
 fn blocking() -> StopFacts {
     StopFacts {
@@ -19,6 +21,7 @@ fn blocking() -> StopFacts {
         worked_since_last_block: true,
         blocks_so_far: 0,
         background_tasks: 0,
+        background_notice_sent: false,
     }
 }
 
@@ -96,18 +99,17 @@ fn the_marker_round_trips_and_a_new_heartbeat_allows_another_block() {
     let dir = TempDir::new().unwrap();
     let scratch = safe_open_dirfd(dir.path()).unwrap();
     let timestamp = timestamp();
-    assert_eq!(marker_facts(&scratch, timestamp), (0, true));
+    assert_eq!(marker_facts(&scratch, timestamp), (0, true, false));
 
-    write_marker(&scratch, 2, timestamp).unwrap();
-    assert_eq!(
-        read_marker(&scratch).unwrap(),
-        Some(Marker {
-            count: 2,
-            timestamp
-        })
-    );
+    let marker = Marker {
+        count: 2,
+        timestamp,
+        background_notice_sent: true,
+    };
+    write_marker(&scratch, &marker).unwrap();
+    assert_eq!(read_marker(&scratch).unwrap(), Some(marker));
     let next = timestamp + chrono::Duration::milliseconds(1);
-    assert_eq!(marker_facts(&scratch, next), (2, true));
+    assert_eq!(marker_facts(&scratch, next), (2, true, true));
 }
 
 #[test]
@@ -117,7 +119,7 @@ fn a_symlinked_marker_counts_as_spent_even_if_its_target_is_missing() {
     symlink("absent", dir.path().join(MARKER_NAME)).unwrap();
     assert_eq!(
         marker_facts(&scratch, timestamp()),
-        (MAX_IDLE_STOP_BLOCKS, false)
+        (MAX_IDLE_STOP_BLOCKS, false, true)
     );
 }
 
@@ -126,8 +128,13 @@ fn a_marker_with_the_current_heartbeat_timestamp_prevents_another_block() {
     let dir = TempDir::new().unwrap();
     let scratch = safe_open_dirfd(dir.path()).unwrap();
     let timestamp = timestamp();
-    write_marker(&scratch, 1, timestamp).unwrap();
-    assert_eq!(marker_facts(&scratch, timestamp), (1, false));
+    let marker = Marker {
+        count: 1,
+        timestamp,
+        background_notice_sent: false,
+    };
+    write_marker(&scratch, &marker).unwrap();
+    assert_eq!(marker_facts(&scratch, timestamp), (1, false, false));
 }
 
 #[test]
@@ -137,18 +144,22 @@ fn oversized_and_malformed_markers_count_as_spent() {
     let marker = dir.path().join(MARKER_NAME);
     for bytes in [
         vec![b'0'; MAX_MARKER_BYTES + 1],
-        b"1\nnot-a-timestamp\n".to_vec(),
+        b"1\nnot-a-timestamp\n0\n".to_vec(),
+        b"1\n2026-11-24T09:12:28.456789+00:00\n".to_vec(),
+        b"1\n2026-11-24T09:12:28.456789+00:00\n2\n".to_vec(),
+        b"1\n2026-11-24T09:12:28.456789+00:00\n0\nextra\n".to_vec(),
     ] {
         fs::write(&marker, bytes).unwrap();
         assert_eq!(
             marker_facts(&scratch, timestamp()),
-            (MAX_IDLE_STOP_BLOCKS, false)
+            (MAX_IDLE_STOP_BLOCKS, false, true)
         );
     }
 }
 
 const STAGE_ID: &str = "test-stage";
 const SESSION_ID: &str = "test-session";
+const PARENT: &str = "parent-uuid-a";
 
 struct StopFixture {
     work: TempDir,
@@ -190,6 +201,13 @@ impl StopFixture {
 
     fn block(&self) -> Option<String> {
         self.block_with_tasks(0)
+    }
+
+    /// The session records a tool call: its heartbeat timestamp moves on.
+    fn new_heartbeat(&self) {
+        let mut heartbeat = read_heartbeat(&heartbeat_path(self.work.path(), STAGE_ID)).unwrap();
+        heartbeat.timestamp += chrono::Duration::milliseconds(1);
+        write_heartbeat(self.work.path(), &heartbeat).unwrap();
     }
 
     fn block_with_tasks(&self, background_tasks: u32) -> Option<String> {
@@ -354,18 +372,113 @@ fn background_task_count_reads_the_stop_payload() {
 }
 
 #[test]
-fn background_tasks_block_without_spending_the_limit() {
+fn background_tasks_block_once_per_session_without_spending_the_limit() {
     let fixture = StopFixture::new(SessionType::Stage);
-    let work = fixture.work.path();
-    let mut heartbeat = read_heartbeat(&heartbeat_path(work, STAGE_ID)).unwrap();
     let scratch = safe_open_dirfd(&fixture.scratch).unwrap();
 
     assert!(fixture.block_with_tasks(2).is_some());
-    assert_eq!(read_marker(&scratch).unwrap().unwrap().count, 0);
-    assert_eq!(fixture.block_with_tasks(2), None);
+    let marker = read_marker(&scratch).unwrap().unwrap();
+    assert_eq!((marker.count, marker.background_notice_sent), (0, true));
 
-    heartbeat.timestamp += chrono::Duration::milliseconds(1);
-    write_heartbeat(work, &heartbeat).unwrap();
+    for _ in 0..4 {
+        fixture.new_heartbeat();
+        assert_eq!(fixture.block_with_tasks(2), None);
+    }
+    assert_eq!(read_marker(&scratch).unwrap().unwrap().count, 0);
+
+    fixture.new_heartbeat();
     assert!(fixture.block().is_some());
-    assert_eq!(read_marker(&scratch).unwrap().unwrap().count, 1);
+    let marker = read_marker(&scratch).unwrap().unwrap();
+    assert_eq!((marker.count, marker.background_notice_sent), (1, true));
+}
+
+#[test]
+fn a_decision_with_a_sent_notice_lets_background_waiters_stop_only() {
+    let sent = StopFacts {
+        background_tasks: 2,
+        background_notice_sent: true,
+        ..blocking()
+    };
+    assert_eq!(decide("test-stage", &sent), None);
+    let idle = StopFacts {
+        background_tasks: 0,
+        ..sent
+    };
+    assert!(decide("test-stage", &idle).is_some());
+}
+
+fn start_agent(fixture: &StopFixture, agent: &str, age_secs: i64) {
+    let started = Utc::now() - chrono::Duration::seconds(age_secs);
+    write_start(
+        fixture.work.path(),
+        STAGE_ID,
+        SESSION_ID,
+        PARENT,
+        agent,
+        started,
+    )
+    .unwrap();
+}
+
+fn stop_agent(fixture: &StopFixture, agent: &str, age_secs: i64) {
+    let observed = Utc::now() - chrono::Duration::seconds(age_secs);
+    append_stop(
+        fixture.work.path(),
+        STAGE_ID,
+        SESSION_ID,
+        PARENT,
+        agent,
+        observed,
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_running_subagent_never_blocks_however_often_the_heartbeat_moves() {
+    let fixture = StopFixture::new(SessionType::Stage);
+    start_agent(&fixture, "agent-a", 5);
+    for _ in 0..5 {
+        fixture.new_heartbeat();
+        assert_eq!(fixture.block(), None);
+    }
+}
+
+#[test]
+fn a_stopped_subagent_lets_the_counted_block_resume_up_to_the_limit() {
+    let fixture = StopFixture::new(SessionType::Stage);
+    let scratch = safe_open_dirfd(&fixture.scratch).unwrap();
+    start_agent(&fixture, "agent-a", 20);
+    fixture.new_heartbeat();
+    assert_eq!(fixture.block(), None);
+
+    stop_agent(&fixture, "agent-a", 10);
+    for expected in 1..=MAX_IDLE_STOP_BLOCKS {
+        fixture.new_heartbeat();
+        assert!(fixture.block().is_some(), "block {expected}");
+        assert_eq!(read_marker(&scratch).unwrap().unwrap().count, expected);
+    }
+    fixture.new_heartbeat();
+    assert_eq!(fixture.block(), None);
+}
+
+#[test]
+fn a_start_past_the_bound_no_longer_holds_the_session() {
+    let fixture = StopFixture::new(SessionType::Stage);
+    let bound = unpaired_start_bound(fixture.work.path(), STAGE_ID);
+    start_agent(&fixture, "agent-a", bound.num_seconds() + 60);
+    assert!(fixture.block().is_some());
+}
+
+#[test]
+fn every_concurrent_subagent_must_stop_before_the_block_resumes() {
+    let fixture = StopFixture::new(SessionType::Stage);
+    start_agent(&fixture, "agent-a", 30);
+    start_agent(&fixture, "agent-b", 29);
+    stop_agent(&fixture, "agent-a", 10);
+    fixture.new_heartbeat();
+    assert_eq!(fixture.block(), None);
+
+    stop_agent(&fixture, "agent-b", 5);
+    fixture.new_heartbeat();
+    assert!(fixture.block().is_some());
 }

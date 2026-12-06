@@ -26,7 +26,7 @@ use super::heartbeat::Heartbeat;
 /// Three budgets, not two: the first report already costs the agent one full
 /// budget, so a session that answers once more and then goes quiet again
 /// restarts well below this line and cannot trip it.
-const STALL_ESCALATION_MULTIPLIER: u64 = 3;
+pub(crate) const STALL_ESCALATION_MULTIPLIER: u64 = 3;
 
 /// The heartbeat activity `loom hook run loom-control-complete` writes when
 /// it admits the pinned completion command. The hook spells the same string.

@@ -15,6 +15,7 @@ fn blocking() -> StopFacts {
         worked_since_last_block: true,
         blocks_so_far: 0,
         background_tasks: 0,
+        background_notice_sent: false,
     }
 }
 

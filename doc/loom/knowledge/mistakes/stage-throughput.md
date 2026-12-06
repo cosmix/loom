@@ -80,3 +80,13 @@
 **Why:** a refused note exits non-zero, which ends the chain and skips the relay hook for the whole Bash call.
 
 **Prevention:** one `loom memory` write per Bash call, and every stale-knowledge note carries `Correction:`. A loop of `resolve` calls stays within the session's 32 unconsumed relay tickets: batch under that and check `loom memory pending --strict` after.
+
+## The Idle-Stop Background Notice Re-Armed on Every Heartbeat
+
+**What happened:** An unattended stage session waiting on 8 background tasks got the idle-stop background block after every turn end. An earlier fix had made that block uncounted, which left "the heartbeat timestamp changed" as its only limiter, and every tool call and every SubagentStop refreshes the heartbeat.
+
+**Why:** The fix removed the cap without adding another limit, and it did not ask why the session counted as idle at all. `session_child_disposition` read only the lifecycle journal, which gets a Claude subagent at SubagentStop and never at start, so a running subagent left the session `NoChildren`. The test pinned the re-arming as intended behaviour.
+
+**Prevention:** When a guard is exempted from its cap, give it a replacement bound (once per session, or a flag in its marker) and test it across several heartbeat changes. Before trusting a "children quiet" fact, check that the evidence source records the child's start as well as its end.
+
+**Fix:** `subagent_lifecycle/claude_running.rs` pairs `starts.jsonl` rows with journal stop records, so an unpaired start younger than `unpaired_start_bound` makes the session `Active`. The `.idle-stop` marker carries a background-notice flag, so the background notice goes out once per session; the counted idle block and its cap are unchanged.

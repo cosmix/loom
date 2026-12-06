@@ -48,6 +48,8 @@ pub(crate) struct StopFacts {
     pub blocks_so_far: u32,
     /// Background tasks of the session the Stop payload lists as in flight.
     pub background_tasks: u32,
+    /// This session was already sent the background-task notice.
+    pub background_notice_sent: bool,
 }
 
 /// The reason to block the stop with, or `None` to let the session stop.
@@ -58,6 +60,7 @@ pub(crate) fn decide(stage_id: &str, facts: &StopFacts) -> Option<String> {
         || facts.host_job_live
         || !facts.worked_since_last_block
         || facts.blocks_so_far >= MAX_IDLE_STOP_BLOCKS
+        || (facts.background_tasks > 0 && facts.background_notice_sent)
     {
         return None;
     }
@@ -89,8 +92,7 @@ fn background_reason(stage_id: &str, tasks: u32) -> String {
     };
     format!(
         "Stage {stage_id} is still Executing and {tasks} background {noun} of this session {verb} in flight. \
-         If you are waiting on them, end your turn again: this notice is not counted and does not repeat \
-         until the session records a new heartbeat. \
+         If you are waiting on them, end your turn again: this notice is not counted and is given once per session. \
          If your work is finished or cannot continue, end in a recorded state, because this session runs \
          unattended and nobody reads a final message. \
          (1) Finish: commit, then `loom stage complete {stage_id}`. \
@@ -167,7 +169,8 @@ fn block_line(
         return None;
     }
     let timestamp = heartbeat.timestamp;
-    let (blocks_so_far, worked_since_last_block) = marker_facts(&scratch, timestamp);
+    let (blocks_so_far, worked_since_last_block, background_notice_sent) =
+        marker_facts(&scratch, timestamp);
     // `stage_work_session` returned `Some`, so both ownership facts hold.
     let facts = StopFacts {
         owns_executing_stage: true,
@@ -177,13 +180,18 @@ fn block_line(
         worked_since_last_block,
         blocks_so_far,
         background_tasks,
+        background_notice_sent,
     };
     let reason = decide(stage_id, &facts)?;
     // A block for background tasks leaves the count alone: the session is
-    // waiting, not stuck. The timestamp is still recorded, so one heartbeat
-    // never gets two blocks.
-    let count = blocks_so_far + u32::from(background_tasks == 0);
-    write_marker(&scratch, count, timestamp).ok()?;
+    // waiting, not stuck. The notice is given once, so later stops of this
+    // session wait without another block.
+    let marker = Marker {
+        count: blocks_so_far + u32::from(background_tasks == 0),
+        timestamp,
+        background_notice_sent: background_notice_sent || background_tasks > 0,
+    };
+    write_marker(&scratch, &marker).ok()?;
     Some(json!({"decision": "block", "reason": reason}).to_string())
 }
 
@@ -218,6 +226,7 @@ fn children_quiet(work_dir: &Path, stage_id: &str, session_id: &str) -> Option<b
 struct Marker {
     count: u32,
     timestamp: DateTime<Utc>,
+    background_notice_sent: bool,
 }
 
 fn read_marker(scratch: &OwnedFd) -> Result<Option<Marker>> {
@@ -235,20 +244,40 @@ fn read_marker(scratch: &OwnedFd) -> Result<Option<Marker>> {
         .next()
         .context("missing idle-stop timestamp")?
         .parse()?;
+    let background_notice_sent = match lines.next().context("missing idle-stop notice flag")? {
+        "0" => false,
+        "1" => true,
+        other => anyhow::bail!("invalid idle-stop notice flag {other:?}"),
+    };
     anyhow::ensure!(lines.next().is_none(), "extra lines in idle-stop marker");
-    Ok(Some(Marker { count, timestamp }))
+    Ok(Some(Marker {
+        count,
+        timestamp,
+        background_notice_sent,
+    }))
 }
 
-fn marker_facts(scratch: &OwnedFd, timestamp: DateTime<Utc>) -> (u32, bool) {
+/// Block count, whether the heartbeat moved since the last block, and whether
+/// the background notice was sent. An unreadable marker counts as all spent.
+fn marker_facts(scratch: &OwnedFd, timestamp: DateTime<Utc>) -> (u32, bool, bool) {
     match read_marker(scratch) {
-        Ok(None) => (0, true),
-        Ok(Some(marker)) => (marker.count, marker.timestamp != timestamp),
-        Err(_) => (MAX_IDLE_STOP_BLOCKS, false),
+        Ok(None) => (0, true, false),
+        Ok(Some(marker)) => (
+            marker.count,
+            marker.timestamp != timestamp,
+            marker.background_notice_sent,
+        ),
+        Err(_) => (MAX_IDLE_STOP_BLOCKS, false, true),
     }
 }
 
-fn write_marker(scratch: &OwnedFd, count: u32, timestamp: DateTime<Utc>) -> Result<()> {
-    let content = format!("{count}\n{}\n", timestamp.to_rfc3339());
+fn write_marker(scratch: &OwnedFd, marker: &Marker) -> Result<()> {
+    let content = format!(
+        "{}\n{}\n{}\n",
+        marker.count,
+        marker.timestamp.to_rfc3339(),
+        u8::from(marker.background_notice_sent)
+    );
     publish_in_dir(
         scratch,
         OsStr::new(MARKER_NAME),
