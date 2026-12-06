@@ -184,7 +184,7 @@ pub struct EmbeddedContext {
     pub dependency_findings: Option<String>,  // relevant findings of the accepted direct dependencies
     pub ultracode: bool,
     pub implementers: Implementers,           // Licensed lanes; order carries no routing meaning
-    pub codex_available: bool,                // codex CLI + plugin installed; resolved once at build time
+    pub codex_lane: CodexLane,               // native CLI and boundary qualification at context build
     pub subagent_timeout_secs: Option<u64>,   // Per-stage override; None emits nothing
 }
 ```

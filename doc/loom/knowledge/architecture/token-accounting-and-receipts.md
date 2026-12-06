@@ -2,7 +2,7 @@
 aliases:
 - loom usage
 - read receipts
-- forward receipts
+- native invocation records
 - subagents wait
 - worker brief
 sources:
@@ -13,16 +13,11 @@ sources:
 - loom/src/commands/usage/claude_provider.rs
 - loom/src/commands/usage/codex_provider.rs
 - loom/src/commands/usage/receipt_provider.rs
-- loom/src/commands/usage/forward_join.rs
 - loom/src/commands/usage/comparison.rs
 - loom/src/commands/usage/comparison_validation.rs
 - loom/src/models/execution_receipt.rs
 - loom/src/quota/history.rs
 - loom/src/verify/criteria/cache_contract.rs
-- loom/src/models/forward_receipt.rs
-- loom/src/commands/hook/forward_receipt.rs
-- loom/src/commands/subagents/forward_jobs_wait.rs
-- loom/src/commands/subagents/classify_forward.rs
 - loom/src/commands/hook/worker_brief.rs
 - loom/src/commands/hook/pre_compact.rs
 - loom/src/plan/schema/structural_checks/worker_table.rs
@@ -35,10 +30,12 @@ sources:
 - loom-hooks/spawn-guard.sh
 - loom-hooks/pre-compact.sh
 - loom/src/hooks/guard/discipline/poll_guard/mod.rs
-- loom-hooks/codex-forward-guard.sh
-- agents/loom-codex-forwarder.md
 - loom-hooks/_read_ledger.sh
 - loom-hooks/knowledge-orient.sh
+- loom/src/commands/usage/native_threads.rs
+- loom/src/commands/usage/codex_scope.rs
+- loom/src/native_worker/index.rs
+- loom/src/commands/subagents/wait/mod.rs
 verified: c8c167bb2dbba1c5ec65b7b9c61130873a249da2
 ---
 
@@ -48,19 +45,13 @@ verified: c8c167bb2dbba1c5ec65b7b9c61130873a249da2
 
 ## Scope and Evidence
 
-The token-accounting surface: the provider ledger behind `loom usage`, the offline comparison and
-run-evidence producer, the certified criterion cache, and two delivery lifecycles (forward
-receipt, worker brief). Every line cited here was re-read at the revision in this page's
-`verified` frontmatter. That is a source check, not a runtime proof: the open runtime question is
-in the last section. The PATH `loom` can predate these commands; the clap definitions in source
-are authoritative.
+This page covers the provider ledger behind `loom usage`, offline comparison and run evidence, the certified criterion cache, and worker brief delivery. Stage Codex attribution joins native invocation records to rollout threads. Provider execution receipts are a separate input to `loom usage --receipts-root`.
 
 ## Hook Phases
 
 | Event (hook)                                           | Delegate           | Effect                                                                                                                        |
 | ------------------------------------------------------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | PreToolUse:Read (`read-guard.sh`)                      | none (shell only)  | rule 1 line-count advice and the sibling-read advisory from `_read_ledger.sh`; no Rust delegate runs                          |
-| PostToolUse (`post-tool-use.sh`)                       | `forward-receipt`  | after a Bash call containing `codex-forward.sh task`; the PostToolUse payload arrives on stdin, no flags; bound 5 s           |
 | PostToolUse (`post-tool-use.sh`)                       | `context-ceilings` | ceiling pair, cached per session; bound 3 s                                                                                   |
 | PreToolUse:Task/Agent (`spawn-guard.sh`)               | `worker-brief`     | files the delivery record and returns the brief after the untyped-spawn gate passes; Codex-bound types are skipped; bound 5 s |
 | PreCompact (`pre-compact.sh`)                          | `pre-compact`      | stage sessions: deletes the session's prompt delivery record; bound 3 s                                                       |
@@ -69,8 +60,7 @@ are authoritative.
 Registrations: `loom/src/fs/permissions/hooks/config.rs` (global guards) and the session
 `HookEvent` set. Every delegate runs through `loom_run_bounded` and every failure is a silent
 no-op: `post-tool-use.sh` discards the delegates' stderr, so a delegate that never writes looks
-exactly like one that has nothing to write (see the forward-receipt tokenizer bug in
-[Tests That Cannot Fail](../mistakes/tests-that-cannot-fail.md) and the worker-brief bound in
+exactly like one that has nothing to write (see
 [Worker Briefs Vanished Under a Fixed Hook Bound](../mistakes/hooks-shell-portability.md#worker-briefs-vanished-under-a-fixed-hook-bound-2026-10-20)).
 
 ## Provider Ledger (`loom usage`)
@@ -112,17 +102,8 @@ clap surface is `UsageArgs` in `commands/usage/args.rs`. Rules:
   its live `.worktrees/*` slugs and the slugs of worktrees loom has since removed
   (`<slug>--worktrees-<stage>` under the Claude root; the separator keeps a sibling project
   `<slug>-other` out, `discovery.rs`).
-- **Completeness and Codex scope.** Each provider reads `measured` or `partial` with reason codes,
-  including the evidence-loss reasons for unparseable lines, unreadable session records and
-  damaged forward receipts. `fallback_coverage_rows` is a coverage count, never a reason. A Codex
-  row counts for a project only through the threads its forward receipts name, with stage and plan selection resolved from the selected project root; without readable
-  receipts the scope is `Unavailable`, and `--all` is unscoped. Scope and session-record
-  reading use only the current `.loom/work`, so a window before the last `loom init` reads 0
-  Codex tokens. Reasons, windows and the session-record read:
-  [Usage Evidence](usage-evidence.md).
-- **Forward join.** `--forward-receipts-root` must be the selected project's own state root, even
-  without `--project`, and conflicts with `--all`; it attaches forward receipts to forwarder
-  transcripts and Codex threads (`forward_join.rs`). Join failures are counted in diagnostics.
+- **Completeness and Codex scope.** Project, stage and plan selection use native invocation records to resolve eligible Codex threads. Reports mark unavailable scope, ambiguous thread ownership and missing expected threads. See [Usage Evidence](usage-evidence.md#codex-scope).
+- **State root.** `--forward-receipts-root` names the selected project's Loom state root and conflicts with `--all`.
 - **Time.** `--since` takes a duration (`7d`), an ISO date or an RFC3339 instant; `--until` is an
   inclusive RFC3339 instant (`time_range.rs`). Both bound event timestamps, not file mtimes.
 - **Run evidence** (`--run-evidence <declaration.json> --project <dir> --since <rfc3339> --until
@@ -227,75 +208,11 @@ evaluated pass is stored (`CACHE_RECORD_VERSION` 4, 4 KiB diagnostic tails); unk
 misses. The key hashes `PATH` and the resolved executable identity, so any test that asserts a hit,
 a miss or key stability must be `#[serial]` against tests that rewrite `PATH`.
 
-## Forward Receipt Lifecycle and Exact Wait Authority
-
-- **Identity.** `ForwardIdentity` (`loom/src/models/forward_receipt.rs`) is parent session,
-  agent id, tool-use id, stage id and loom session; the receipt id is the SHA-256 hex of those
-  fields under the `loom.forward-receipt.v1` tag.
-- **File.** `.loom/work/subagents/<stage>/forward-receipts.jsonl`, one JSON observation per line,
-  folded into a `ForwardReceipt`. States: `queued`, `running`, `succeeded`, `failed`, `canceled`,
-  `timed_out` (a companion job the wrapper cancelled at its own deadline), `unknown`
-  (`ForwardState`); `is_terminal()` is `succeeded`, `failed`, `canceled` or `timed_out`.
-  Backends: `companion`, `direct`.
-- **Writer.** `loom hook forward-receipt` (`loom/src/commands/hook/forward_receipt.rs`) reads the
-  PostToolUse payload on stdin (bounded at 4 MiB; `post-tool-use.sh` pipes it after a Bash call
-  containing `codex-forward.sh task`) and needs `LOOM_WORK_DIR`, `LOOM_STAGE_ID` and
-  `LOOM_SESSION_ID`. `decode_payload` (`models/forward_receipt/payload.rs`) takes the identity
-  and the wrapper's stdout markers from the payload; only forwarder subagents run forwards, so a
-  payload without `agent_id` forms no receipt, and an absent `tool_response` decodes to no result
-  and writes nothing. It recognises the forwarding call through `forward_argv`
-  (`models/forward_receipt/transcript/argv.rs`), which accepts the three forms
-  `codex-forward-guard.sh` authorizes: 8 words, 10 words (adds `--unit-id <unit>`) and the
-  12-word form `emit_authorized_input` rewrites to (adds `--invocation-id inv-<32 hex>`), with
-  word 0 checked by `is_forward_wrapper`. Every observation of one call carries the PostToolUse
-  instant as `observed_at`, an end time; `same_fact` dedupes observations on every field but `observed_at`,
-  so a hook retry appends nothing. A companion END marker with outcome
-  `timed_out` records `timed_out` with exit 124. It appends under its own sidecar lock with an
-  `O_NOFOLLOW` regular-file append, since `fs::locking` opens targets with a plain `File::open`
-  that follows symlinks. The transcript classifier in `commands/subagents/forward_jobs_transcript.rs`
-  uses the same `forward_argv` parser as receipt formation, including optional unit and invocation identities.
-  Stderr of the delegate is discarded by the shell. A damaged line in the receipts file stops all
-  receipt formation for that stage (persist refuses to append) and fails every Codex wait on it.
-- **Wait.** `loom subagents wait --receipt <64 hex> [--timeout <secs>] [--json]`
-  (`loom/src/commands/subagents/forward_jobs_wait.rs`) polls every 2 s, default timeout 300 s, and
-  never starts, cancels or retries anything. The stage comes from `LOOM_STAGE_ID`, else from a scan
-  of `subagents/*/forward-receipts.jsonl` for the id. `wait_exit_code` (`forward_jobs_wait.rs::wait_exit_code`):
-  exit 0 succeeded, 1 failed, canceled or timed out, 2 queued, running or unknown. A direct receipt
-  that has folded to Unknown settles the wait before the deadline; a companion receipt keeps polling,
-  because its printed state comes from the live job record.
-- **Direct unknown in a bound watch.** Watch binding (`wait/codex_binding.rs::receipt_matches`) refuses
-  an Unknown receipt. A watch already bound on a Running direct receipt ends with exit 5 once reconcile
-  has appended the identity's `unknown` lifecycle record (`codex_lifecycle/direct.rs::unknown_fold`,
-  admitted under the journal lock by `subagent_lifecycle/append.rs::append_all_locked`; the engine reads
-  it through `wait/evidence.rs`). A worker with no lifecycle evidence yet still holds to the deadline.
-- **Who waits.** The orchestrator, only, and only through one bound `loom subagents watch --worker
-claude:<agent-id> --worker codex:<unit-id> --timeout 3600` — one `--worker` per worker, `--session`
-  naming only the Claude parent UUID. The forwarder makes ONE foreground wrapper call; if the harness
-  backgrounds it, the forwarder makes no further tool call and ends its turn
-  (`agents/loom-codex-forwarder.md`, the background-acknowledgement rule). `codex-forward-guard.sh` authorizes only the exact
-  wrapper argv and one forward per forwarder transcript; `has_prior_forwarding_call` allows the call
-  when that transcript is missing or unreadable, so the harness writing the transcript after
-  PreToolUse cannot block every first forward. The orchestrator's doctrine
-  (`orchestrator/signals/format/codex.rs::push_codex_prompt_rules`) names one `--worker codex:<unit-id>` per forwarded
-  unit; the bare `--timeout <secs>`-only form with no `--worker` is REJECTED
-  (`loom/src/commands/subagents/mod.rs`), and `codex-companion.mjs status --all` is never used. Exit
-  2 (deadline passed) is not proof any worker died — see
-  [\Subagent Hierarchy](../patterns/subagent-hierarchy.md).
-- **Status overlay.** Correlated lifecycle evidence owns forwarder state through
-  `commands/subagents/classify/lifecycle.rs::Evidence::apply`: Succeeded becomes Done
-  immediately, Failed becomes Failed, and Cancelled becomes Cancelled, with terminal
-  reasons retained. Active and Unknown become ForwardWait and ForwardUnknown.
-  `commands/subagents/classify_forward.rs::apply_evidence` preserves these states;
-  receipt metadata remains diagnostic. The claim that lifecycle success also requires
-  a done transcript, or that lifecycle failure and cancellation collapse to ForwardFailed,
-  is incorrect: those legacy overlay mappings do not override exact lifecycle evidence.
-  A damaged receipt index remains unresolved evidence, never a partial success.
-
 ## Worker Brief Lifecycle
 
 `loom/src/commands/hook/worker_brief.rs` gives each typed Task/Agent worker a scoped retrieval
 brief. `spawn-guard.sh` runs `loom hook worker-brief` only after its untyped-spawn gate passes, and
-skips it for Codex-bound types (`loom-codex-forwarder`, `codex:*`): Codex units read the brief from
+skips it for Codex-bound types (`codex:*`): Codex units read the brief from
 loom's Codex `UserPromptSubmit` hook (`fs/permissions/codex_hooks.rs::desired_hooks`). The delegate builds
 a query from the stage, the worker description and paths the prompt declares (plus
 `StageQuery::dependency_paths`), caps the query text at `WORKER_QUERY_MAX_BYTES` (2,048, cut with
@@ -332,17 +249,6 @@ writer that joins the raw env path silently writes nothing.
 `plan/schema/structural_checks/worker_table.rs` adds advisory warnings for an optional worker table
 in a stage description (a path claimed twice, a path outside the stage's `files`). Real plan tables
 are YAML-indented and have no Markdown divider row; the parser accepts that shape.
-
-## Open Runtime Uncertainties
-
-- **Does a failed forward fire PostToolUse?** `codex-forward.sh` exits 124 on its unit deadline
-  (`loom-hooks/codex-forward.sh::run_direct`), and the receipt writer runs only from `post-tool-use.sh` on
-  PostToolUse; no PostToolUseFailure hook is registered (`fs/permissions/hooks/config.rs`). If
-  Claude Code fires only PostToolUseFailure for a Bash call that exits non-zero, neither the
-  `running` nor the `timed_out`/124 line forms (the companion `timed_out` path is reached only
-  through unit tests) and that forward's Codex rows read foreign. Receipts for successful
-  forwards form (checked through the real hook and binary at integration-verify). Needs a live
-  check by the operator; a stage session has no network.
 
 ## Read Advisories and Reread Measurement
 

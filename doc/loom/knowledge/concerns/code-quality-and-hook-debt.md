@@ -23,10 +23,7 @@ The shared no-verify doctrine is pinned across signals, `loom-hooks/_subagent-pr
 ## Hook responsibility boundaries and file sizes
 
 The Bash command guards are built into the binary
-([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run)). Three shell
-files under `loom-hooks/` exceed 400 lines: `credential-guard.sh`, `codex-forward.sh` and
-`codex-forward-guard.sh`. Refactor by responsibility while preserving shell sourcing order and
-hook registration. `loom_hook_deny_or_warn` (`_read_discipline.sh`) and
+([Built-in Guards](../architecture/hook-system.md#built-in-guards-loom-hook-run)). `loom-hooks/credential-guard.sh` exceeds 400 lines. Refactor by responsibility while preserving shell sourcing order and hook registration. `loom_hook_deny_or_warn` (`_read_discipline.sh`) and
 `loom_git_targets_scratch_only` with its helpers (`_git-command.sh`) have no caller left in
 `loom-hooks/*.sh` since their guards moved into the binary.
 
@@ -55,7 +52,7 @@ app::TuiApp` (`commands/status/ui/tui/mod.rs`, used only by `run_tui` in the sam
   `status/data/sanitize.rs::valid_stage_id` (used by `execution_models_for_stage`) rejects `.`, any `..`
   and characters outside `[A-Za-z0-9._-]`; `commands/memory/handlers/work_dir.rs::validate_stage_id` rejects only
   path separators and `..` (a lone `.` passes); the shell writers use a leading-alphanumeric regex
-  (`loom-hooks/codex-forward.sh`, `codex-forward-guard.sh`, `_read_discipline.sh`) or an explicit `.`/`..` case
+  (`loom-hooks/_read_discipline.sh`) or an explicit `.`/`..` case
   (`loom-hooks/spawn-guard.sh::record_spawn`) — see mistakes.md for the divergence history. Candidate for one
   shared helper.
 - **Model-name display normalization (strip `claude-` prefix, strip trailing `-YYYYMMDD`) is
@@ -98,21 +95,6 @@ status cannot move to `Queued` (`Completed`, `Skipped`, `WaitingForInput`, `Merg
 stage file says `Queued` is still reset and later re-promoted by `refresh_ready_status`. The stage
 file is authoritative there by design; if the stale-graph case matters, skip the force when the
 node is already terminal.
-
-## Codex Forward Guard: macOS Stage-Evidence Branches Were Never Executed
-
-`loom_stage_evidence` (`loom-hooks/_codex_forward.sh`) decides whether `codex-forward-guard.sh` enforces anything. Its Linux branches are covered by `loom-hooks/tests/codex-forward-guard-stage-evidence.sh` with real ancestry and a real `bwrap`. Its macOS branches were written and reviewed on Linux and have NOT been run. Background: [The forward guard engages only inside a loom stage](../architecture/codex-plugin.md).
-
-**To do on a Mac, before relying on the guard there:**
-
-- Run `bash loom-hooks/tests/codex-forward-guard-stage-evidence.sh` and `bash loom-hooks/tests/run-all.sh`. The Seatbelt case (guard under `/usr/bin/sandbox-exec -p '(version 1)(allow default)'` with a clean env, expects exit 2 naming `sandbox confinement (seatbelt)`) only runs on Darwin; on Linux it prints `SKIP`.
-- E2 parent walk: `_loom_parent_pid` parses `/bin/ps -o ppid= -p <pid>`. Confirm the value is a bare integer after the `read -r` trim under bash 3.2.
-- E2 environment read: `_loom_pid_env_has_stage_var` matches `LOOM_STAGE_ID=`, `LOOM_SESSION_ID=`, `LOOM_WORK_DIR=` in `/bin/ps eww -o command= -p <pid>`. Confirm `ps eww` prints the environment of the user's own `claude`/node process on the macOS versions in use (SIP and hardened-runtime processes can hide it), and that the nested-session test (an ancestor with `LOOM_STAGE_ID`, guard run under `env -i`) exits 2.
-- `/bin/ps` is setuid root and may be refused inside a Seatbelt profile. If it is, E2 yields nothing there and E3 must carry the case: check that a guard run inside the stage sandbox with a scrubbed env still exits 2 through the `sandbox-exec` refusal probe.
-- E3 probe: confirm `/usr/bin/sandbox-exec` and `/usr/bin/true` exist and that the probe SUCCEEDS (no evidence) in an ordinary unsandboxed session, so the stock Codex plugin is usable there: a `codex:codex-rescue` call in a plain session must not be blocked.
-- The Rust test `forward_guard_allows_when_no_stage_evidence_exists` (`loom/src/fs/permissions/hooks/policy_tests_stage_gate.rs`) skips only on LOOM__in its own env or `/proc/1/comm == bwrap`. Under a macOS Seatbelt with no LOOM__ it would FAIL instead of skipping; add a Seatbelt skip if that combination occurs in practice.
-
-**Known limits, all platforms:** a nested `claude` whose launcher controls its environment can set `BASH_ENV` or a config directory with no hooks, which no hook can police (sandbox policy's job); a plain session inside the user's own bubblewrap or Seatbelt wrapper counts as confined and stays blocked.
 
 ## Pinned Git Gitlink Route Is Unverified
 
@@ -177,7 +159,7 @@ A worker whose one narrow check is a lib filter never runs `tests/maintainabilit
 
 State after the hook-guards work; the guard behaviour itself is in [Hook System](../architecture/hook-system.md#what-each-changed-guard-decides).
 
-- **Blocks the ledger does not record.** `commit-guard.sh`, `credential-guard.sh`, `spawn-guard.sh`, `plans-path-guard.sh`, `stage-terminal-guard.sh` and `codex-forward-guard.sh` never call `loom_record_block`, so `loom hook blocks` undercounts them. Codex-lane hooks cannot write the ledger at all: their sandbox denies `<repo>/.loom`, and both writers return early on `LOOM_CODEX_FORWARD`. Infrastructure exits are also unrecorded in `worktree-file-guard.sh` (policy-load and `pwd` failures). The ledger records `role: main` for an unknown verdict; recording `unknown` would keep the by-rule main/subagent counts exact. A subject can still carry Unicode bidi format characters (U+202A-202E, U+2066-2069), which `char::is_control` does not replace in `blocks.rs`.
+- **Blocks the ledger does not record.** `commit-guard.sh`, `credential-guard.sh`, `spawn-guard.sh`, `plans-path-guard.sh`, and `stage-terminal-guard.sh` never call `loom_record_block`, so `loom hook blocks` undercounts them. Codex-lane hooks cannot write the ledger at all: their sandbox denies `<repo>/.loom`, and both writers return early on `LOOM_CODEX_FORWARD`. Infrastructure exits are also unrecorded in `worktree-file-guard.sh` (policy-load and `pwd` failures). The ledger records `role: main` for an unknown verdict; recording `unknown` would keep the by-rule main/subagent counts exact. A subject can still carry Unicode bidi format characters (U+202A-202E, U+2066-2069), which `char::is_control` does not replace in `blocks.rs`.
 - **A `.git` gitfile in a scratch repository retargets plain git** just as in-worktree git shares refs. The scratch exemption reads repository state at hook time and rejects words naming a `.git` component, but a script or git hook the command runs can still reach elsewhere. The exemption is best-effort; the capsule stays the write boundary. A redirected git segment (`git commit -qm x 2>&1 | tail -3`) never gets the exemption, so a subagent hits a block there.
 - **File-guard residuals.** `allow_tmpdir` refuses another session's uuid directory only at depth 2; sibling stages' temp files directly under `/tmp/claude-<uid>` stay readable to the Read tool. `allow_tmpdir` and `allow_tool_results` leave a gap between the hook's check and the harness read (a symlink swapped in by a background process); Bash already reads the target, so no capability is added, but a comment should name it. In `_containment.sh`, `~` expands to the hook's `HOME`, and a git global-option scan in `_worktree_policy.sh` and `_git-command.sh` stops at an unlisted option that takes a separate value, hiding a following `-C`.
 - **`subagent-verify-guard` gap.** `tsc --noEmit false` is read as tsc with file argument `false` and passes although tsc emits the whole project; only `tsc --noEmit false -p .` is pinned as blocked. `-p`/`--package` counts as scoped (`hooks/guard/verify/matchers/mod.rs::scoped`), so in a one-package project the main agent can run the whole suite through it.
@@ -197,7 +179,7 @@ State after the hook-guards work; the guard behaviour itself is in [Hook System]
 
 `skills/loom-orchestration/SKILL.md` Rule 6 says a coordinator is spawned as `general-purpose` with a
 `model` override, because the engineer agent types carry no Task tool. The spawn guard
-(`loom-hooks/spawn-guard.sh:223`) denies every `general-purpose` spawn inside a gated stage session,
+(the `"" | general-purpose | claude | Plan)` arm in `loom-hooks/spawn-guard.sh`) denies every `general-purpose` spawn inside a gated stage session,
 and the same skill says inside a stage untyped spawns are denied. A stage main agent therefore cannot
 spawn a 2-level coordinator as written. Decide in a follow-up plan between allowing a typed
 coordinator agent (with the Task tool) and removing the 2-level hierarchy from stage sessions.
@@ -233,7 +215,7 @@ coordinator agent (with the Task tool) and removing the 2-level hierarchy from s
 
 ## Spawn Guard and Hook Fixture Edges
 
-- A non-object `tool_input` makes the `. + {model}` merge in `spawn-guard.sh:235` fail; the hook
+- A non-object `tool_input` makes the `. + {model}` merge in the `"" | general-purpose | claude | Plan)` arm of `spawn-guard.sh` fail; the hook
   exits non-zero and fails open without the sonnet rewrite. Claude Code always sends an object.
 - `loom-hooks/tests/_fixture_base.sh:25`: `mkdir -p` in the `/tmp/claude-<uid>` branch has no
   explicit failure check, and inside a command substitution `errexit` may not propagate. Add
@@ -341,7 +323,7 @@ Reviewer suggestions with no behaviour at stake.
 - `orchestrator/core/event_handler/session_dispatch.rs`: `handle_session_silence_event` is a third dispatcher whose nested `unreachable!` arms panic if an outer pattern and an inner match drift.
 - Duplicates: `sorted_by_level` and level counts (`commands/status/render/graph.rs`, `commands/graph/tree.rs`); `push_assignment` (`signals/knowledge.rs`, `format/sections/dynamic.rs`); the file and function limit filter (`tests/maintainability/{scanner,baseline}.rs`); `native_worker/ids.rs::validate_stage_id` repeats `validate_id`'s checks to keep its error variants.
 - `native_worker/supervisor/teardown.rs::retire_mac` can be private; `commands/subagents/render.rs::append_missing_summaries` lost its summary doc; `models/stage/defaults.rs` group comments mislabel fields; `fs/work_integrity.rs` repeats the `.loom/work` display literal.
-- Test files still named for deleted modules: `commands/usage/forward_join_native_tests.rs`, `render_forward_tests.rs`, `web/src/plan/chat/offer-handlers.test.ts`.
+- The test filename `web/src/plan/chat/offer-handlers.test.ts` still names a deleted module.
 - `fs/permissions/hooks/ownership.rs` has a binding that can be one expression; `sandbox/settings.rs::generate_settings_json` has no production caller.
 - `models/stage/mod.rs` holds the status transitions that would sit better in a child file; `fs/stage_loading.rs` builds with `Default` plus `copy_shared_stage_fields!`, so a field missing from the macro silently takes its default and only the round-trip test catches it.
 - `fs/knowledge/dir.rs::refresh_index` warns "the content was written" when `sync` or `bootstrap` call it; `commands/knowledge/bootstrap/mod.rs` lost rationale comments (why a symlinked `.loom` is refused); the `INDEX.md`-exists guard in `commands/knowledge/check.rs` and `verify/completion/knowledge.rs` serves a layout that is gone.

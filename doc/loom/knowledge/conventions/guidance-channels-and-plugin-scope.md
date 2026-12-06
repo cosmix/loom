@@ -57,8 +57,7 @@ Scope decides the file: user is `~/.claude/settings.json`, project is `.claude/s
 are emitted when the installed claude advertises them). Claude Code therefore loads the user and
 project files and never the local one, so a plugin enabled at user or project scope loads in every
 session with no further condition. A plugin folder `~/.claude/skills/<name>/` that holds
-`.claude-plugin/plugin.json` is auto-enabled at user scope as `<name>@skills-dir` and still loads under
-a capsule that carries `enabledPlugins` (checked against Claude Code 2.1.295).
+`.claude-plugin/plugin.json` is auto-enabled at user scope as `<name>@skills-dir`.
 
 **What loom writes per spawn.** `write_session_capsule` (`launch/session_settings.rs`) writes the
 capsule, file mode 0600 in a 0700 directory, and `cleanup_session_settings` removes it when the
@@ -67,15 +66,7 @@ session ends. `capsule_settings` (`launch/session_settings/contents.rs`) builds 
 nothing. Spawning writes no `.claude/settings.local.json`: `install_required_hooks`
 (`orchestrator/core/stage_executor.rs`) only refuses a spawn that has no hooks directory.
 
-**What survives.** `build_settings` ends in `preserve_unowned_keys`, which copies
-`PRESERVED_SETTINGS_KEYS = ["enabledPlugins", "extraKnownMarketplaces"]` (`sandbox/settings.rs`) from
-the main checkout's `.claude/settings.local.json` (read by `read_checkout_settings`) into the capsule.
-It runs only when `SettingsTarget::carry_plugin_keys` is set, which `capsule_settings` sets from
-`implementers.includes_codex()`, and it fills only keys the generated document lacks. A local-scope
-plugin therefore reaches a session only on a stage whose `implementers` include codex. Apart from
-its `permissions.deny` rules (`merge_existing_permissions`), every other key in that file (`env`,
-custom `hooks`, ...) never reaches the capsule; see
-[Sandbox & Settings](../mistakes/sandbox-and-settings.md).
+The capsule merges the main checkout's existing permission denies through `merge_existing_permissions`. Plugin keys such as `enabledPlugins` and `extraKnownMarketplaces` are read from user and project settings. Licensing Codex adds no plugin settings to the capsule.
 
 **What still touches `.claude/settings.local.json`.** `loom init` (`ensure_loom_permissions`) and
 `loom repair --fix` (`fix_hooks_local`, which calls `ensure_loom_hooks_local`) merge loom hooks, the
@@ -83,14 +74,6 @@ agent-teams env var and `worktree.bgIsolation: "none"` into the main checkout's 
 sessions there, leaving other keys, `enabledPlugins` included, alone. `loom repair --fix` also strips
 the keys every capsule carries (`loom_written_keys_issue` in `commands/repair/settings_checks.rs`
 detects them, `strip_settings_local_loom_keys` in `sandbox/config/preflight/local_settings.rs` strips them). No loom-spawned session loads the file.
-
-Verify with a stage running; never assume:
-
-```bash
-claude plugin list --json                                # the plugin is listed as enabled, with its scope
-rg -n "enabledPlugins" .loom/work/capsules/              # main checkout: the plugin keys a live session was handed
-rg -n "enabledPlugins" .claude/settings.local.json       # main checkout: the source file those keys are copied from
-```
 
 ## Keep one contribution guide at the project root
 
@@ -102,7 +85,7 @@ The user requested all substantial user-facing 0.8.x work in the cumulative seri
 
 ## Small complete changes across executors
 
-The engineering sections in `CLAUDE.md.template` and `AGENTS.md.template` prioritize complete behavior and affected consumers, then reuse of project code, standard/platform facilities, installed dependencies and clear new code. Required validation, data-loss handling, security and accessibility remain constraints. Codex forwarding carries a compact implementation contract even without installed doctrine; Claude worker agents apply the same choices in their existing approach sections.
+The engineering sections in `CLAUDE.md.template` and `AGENTS.md.template` prioritize complete behavior and affected consumers, then reuse of project code, standard/platform facilities, installed dependencies and clear new code. Required validation, data-loss handling, security and accessibility remain constraints. Native Codex worker prompts carry the implementation contract from `native_worker/prompt.rs`. Claude worker agents apply it in their approach sections.
 
 `skills/loom-plan-writer/SKILL.md` grounds scope and reuse before decomposition, groups exploration, and defaults the canonical example to one implementation stage. The full example is in `references/plan-template.md`, read when authoring YAML; sandbox configuration/provisioning detail stays in `references/sandbox.md`. Pinned model-allocation text and stage verification/ownership boundaries remain intact.
 
@@ -123,7 +106,7 @@ A Claude Code plugin is the native way to load assets from an arbitrary director
 - Agent precedence on a name clash: managed settings > `--agents` > `.claude/agents/` > `~/.claude/agents/` > plugin agents.
 - Claude Code also auto-loads a plugin folder at `~/.claude/skills/<name>/` as `<name>@skills-dir` (used by `loom-ui`); that location is still inside `~/.claude`.
 
-What a plugin would cost: every exact match on a bare agent or skill name changes, including `REVIEWER_AGENT_TYPE` in `loom/src/verify/review/gate.rs` and `loom-hooks/subagent-stop.sh`, the `loom-codex-forwarder` checks in `loom-hooks/codex-forward-guard.sh`, signal doctrine (`Skill(skill="loom-orchestration")`, spawn-by-type lines in `orchestrator/signals/`), `CLAUDE.md.template`, the skills, and usage accounting's agent-type sections. The global rules need the separate channel above. A launch-level test must prove a loom-spawned session lists the namespaced agents and records a review round from one.
+What a plugin would cost: every exact match on a bare agent or skill name changes, including `REVIEWER_AGENT_TYPE` in `loom/src/verify/review/gate.rs` and `loom-hooks/subagent-stop.sh`, signal doctrine (`Skill(skill="loom-orchestration")`, spawn-by-type lines in `orchestrator/signals/`), `CLAUDE.md.template`, the skills, and usage accounting's agent-type sections. The global rules need the separate channel above. A launch-level test must prove a loom-spawned session lists the namespaced agents and records a review round from one.
 
 ## Implementers Do Not Verify; the Gate Is loom check
 

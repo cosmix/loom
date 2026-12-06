@@ -5,15 +5,15 @@ sources:
 - loom/src/commands/usage/transcript_merge.rs
 - loom/src/hooks/guard/discipline/poll_guard/mod.rs
 - loom/tests/integration/hooks_poll_guard_subagents.rs
-- loom-hooks/tests/codex-forward-guard-blocks-edit.sh
 - loom/src/git/runner.rs
 - loom/src/process/mod.rs
 - loom/src/process/environment.rs
 - loom/src/quota/history_store.rs
 - loom/src/commands/usage/sections/edits.rs
 - loom/src/fs/safe_read.rs
-- loom-hooks/codex-forward-guard.sh
 - CLAUDE.md.template
+- loom/src/tokens/discover.rs
+- loom/src/commands/usage/native_threads.rs
 verified: 499b09b6297aeee4896a66df3da86d00f652a618
 ---
 
@@ -42,13 +42,7 @@ Found during the plan's stages and integration-verify, verified against the tree
   per run, so a concurrent non-serial test
   that spawns a confined command could fingerprint the mutated value. Not observed failing; pass the
   allowlisted env explicitly in those fixtures.
-- **Deliberate fail-open choices.** `codex-forward-guard.sh`'s one-forward limit allows a call when
-  the forwarder transcript is missing or unreadable (the harness may not have written it yet when
-  PreToolUse fires); worker-bound brief records are never reset by compaction. Both stay until
-  runtime evidence justifies failing closed.
-- **Operator cleanup.** Knowledge-bootstrap left stray fixture state and 11 fake forward records in
-  the live `.loom/work` (recorded in [Verification Harness](../mistakes/verification-harness.md));
-  agents never edit `.loom/work` directly.
+- **Compaction preserves worker brief delivery records.** The pre-compact delegate resets the prompt record.
 
 ## Open Follow-Ups From the Efficiency-and-Acceptance Plan
 
@@ -76,18 +70,17 @@ Open items from PLAN-token-flow; the design is in [token-flow-sources](../archit
 
 ### Measurement Limits
 
-- **Codex jobs require retained correlation evidence.** `tokens/discover.rs` combines legacy receipt threads with `codex_lifecycle/token_threads.rs` validated authorization-to-companion-job discovery. It includes running and completed jobs and historical stage sessions without Claude transcripts, and deduplicates threads before rollout lookup. If the companion job record is removed and no legacy receipt names its thread, an undiscovered rollout remains absent. Arbitrary lifecycle journal thread strings are not trusted.
+- **Codex needs a recorded thread id.** Live token discovery reads threads from `native_worker::index::stage_threads`. A native invocation without an indexed thread contributes no rollout tokens.
 
 - **Numbers are a lower bound.** The tracker reads local transcripts only. Compaction and auxiliary API calls may be missing from them, and a session whose transcript is not found keeps its stage out of `stages` (the UIs show `—`).
 - **Other config homes are invisible.** Sessions under another `CLAUDE_CONFIG_DIR` or `CODEX_HOME` than the daemon's are not discovered: the daemon's environment allowlist (`daemon/server/environment.rs`) forwards `HOME` but not those two.
 - **Codex fork rollouts would double count.** A forked rollout replays its parent's history and the tracker has no fork handling, so a forked thread counts the replayed turns again.
-- **Running Codex jobs are discovered before forward receipts.** Validated companion job records provide `threadId` while the job runs. The legacy PostToolUse receipt still requires a forwarding result (`commands/hook/forward_receipt.rs::from_env`), but receipt lag does not block an authorized job with a retained companion record.
-- **A thread in two stages' receipts counts once.** `discover.rs` dedupes by path under the alphabetically first stage; if the other stage already accumulated it, its state is kept and the thread double counts across stages. Needs a thread forwarded from two stages.
+- **Duplicate thread ids across stages.** `tokens/discover.rs::all_stage_threads` keeps the first claim for each thread id. Scoped usage excludes ambiguous cross-stage claims and reports `forward-thread-ambiguous`.
 - **Flat usage can lose the time-left label.** With no history row inside the 30-minute window only the snapshot point remains, and fewer than 2 points gives no label although a slope-0 "lasts to reset" would be the better answer (`quota_points.rs`).
 
 ### Silent Degradation
 
-- **Receipt discovery failures remain silent.** Legacy receipt load errors skip receipt-only threads without a warning. Authorized companion-job discovery can still supply the same thread; previously accumulated state remains in the checkpoint.
+- **Native index reads can omit corrupt records.** `stage_threads` yields readable invocation threads. Scoped usage can diagnose incomplete native scope, while live token discovery takes the readable threads.
 - **A checkpoint over 8 MiB means a full rescan every pass.** Each Claude transcript keeps up to 4096 message ids (about 55 bytes each, around 225 KB per long transcript), so about 35 long main transcripts in one checkpoint pass `MAX_CHECKPOINT_BYTES`. The tracker sheds the id tables of idle agents and warns once; active agents' tables are never shed.
 - **A deterministic panic prints every pass.** The `catch_unwind` arm in `guarded_pass` has no test, and the default panic hook prints a line per pass, defeating `log_change`'s dedupe.
 
@@ -141,10 +134,6 @@ Open items from PLAN-token-flow; the design is in [token-flow-sources](../archit
 
 Stage-modal token metrics align values left and labels right, with a full-width sparkline below. Sparkline stretching is opt-in so other consumers retain their fixed sizing. Narrow metric containers allow labels to wrap while remaining right-aligned.
 
-## Codex Token Discovery Repair
-
-Token discovery combines legacy forward receipts with validated authorization-to-companion-job correlation in codex_lifecycle/token_threads.rs. Running and completed jobs contribute to agent, stage, model and plan totals even without a Claude transcript. Duplicate thread sources count once. Regression coverage verifies a 98,821 fresh-token Terra fixture and rejects unrelated jobs, wrong state roots and ambiguous authorizations. Companion records must remain available unless a legacy receipt names the thread.
-
 ## Model Legend Layout
 
 The by-model legend aligns swatches, model names, shares and rates in shared grid columns. Shares and rates align right. Below a container width of 26rem, the donut stacks above the full-width legend; wider containers display them side by side. Palette and token calculations are unchanged.
@@ -170,18 +159,6 @@ Verified against the tree; each gap blocks or weakens a token-saving claim that 
   resolve a plausible saving. The offline comparison therefore lets an inconclusive subscription
   verdict stand beside a supported net-total verdict and keeps only a rejected one as a veto
   ([Offline Comparison](../architecture/token-accounting-and-receipts.md#offline-comparison-loom-usage---compare)).
-- **A "Full output saved to:" notice forms no receipt.** When Claude Code replaces a Bash result
-  with that notice, the payload's stdout decodes as `Absent` (`marker.rs` needs the START marker
-  on line 0), so `forward-receipt` writes nothing; `codex-forward-result.sh` handles the notice,
-  the payload writer does not. The forward's Codex rows read foreign.
-- **A damaged receipt line disables receipt formation.** `persist` refuses to append to a file
-  with a malformed or truncated line (`commands/hook/forward_receipt.rs::persist`), every Codex
-  wait on the stage then fails, `post-tool-use.sh` discards the delegate's stderr, and there is
-  no repair step or trace file. `loom usage` reads it as `malformed-forward-receipts`.
-- **Receipts are unauthenticated.** `receipt_id` is an unkeyed SHA-256 of public identifiers
-  (`models/forward_receipt.rs::receipt_id`), so anyone able to write `forward-receipts.jsonl` can name a
-  Codex thread and have `codex_scope.rs` count its rows. Receipt integrity rests on work-dir
-  permissions.
 - **Spawn requests join Claude starts at one-second resolution.** `spawn_join.rs` stamps a spawn
   with the hook's completion time, so parallel same-type spawns straddling a second boundary may
   get swapped requested models; a single-model rule applies one model to every start even when
@@ -194,9 +171,7 @@ Verified against the tree; each gap blocks or weakens a token-saving claim that 
   session-record completeness read only the current `.loom/work`, so a window before the last
   `loom init` reads 0 Codex tokens. With no work dir the missed-transcript check cannot run and
   Claude reads `measured` with no reason, while Codex reads `codex-scope-unavailable`. An invalid
-  session file of any stage makes every `--stage` report partial. `forward_join.rs` merges the
-  receipt-load diagnostics (`unreadable_files`) into the Claude report as well, so an unreadable
-  receipts file marks Claude partial although Claude totals do not depend on receipts.
+  session file of any stage makes every `--stage` report partial.
 - **`loom plan verify --strict` lints untracked trees.** The provision lint scans untracked
   directories such as `output/`, so a stray package directory fails verification.
 
@@ -216,7 +191,6 @@ sibling-advisory wording, the `_bounded.sh` comment fix) are not listed.
 
 **Hook scripts**:
 
-- `spawn-guard.sh` writes the Codex-bound predicate twice (a `case` and a `[[ ]]`), and it is broader (`codex:*`) than `loom_codex_forwarder_verdict` in `_common.sh` (`loom-codex-forwarder | codex:codex-rescue`). Share one `CODEX_BOUND` flag and decide which names are intended; the file is 398 lines against a 400-line cap.
 - `_read_discipline.sh::loom_read_discipline_check` has no rule 2 (the numbers are 0, 0b, 1, 3, 4); the gap is deliberate and `_read_discipline.sh` carries no note saying so.
 - `post-tool-use.sh` sources `_read_ledger.sh`, which `_read_discipline.sh` already sources; `read-guard.sh` re-sources `_bounded.sh` likewise.
 - `_bounded.sh::_loom_watchdog`: the final blocking `read` depends on the write end of the pipe being closed in the watchdog. That holds today; add a comment if the structure changes.
@@ -233,32 +207,10 @@ sibling-advisory wording, the `_bounded.sh` comment fix) are not listed.
 - `loom-hooks/tests/loom-run-bounded.sh`: add a test that a caller-held fd 9 is preserved across `loom_run_bounded`.
 - `loom/src/commands/hook/tests_cli_surface.rs` placement is acceptable; `loom/src/cli/tests_web_host.rs` is the precedent if it moves.
 
-## Hook Hardening Proposals From the Delivery-Truth Plan
-
-- **BSD hook suite sits at the criterion timeout.** `LOOM_HOOK_TEST_BSD=1 run-all.sh` takes about 5.5 minutes standalone against the 300 s criterion limit, with per-test timings unchanged by the watchdog fix (171.9 s against 170.8 s). Proposal: split the suite across criteria or raise that criterion's timeout.
-- **`codex-forward-guard.sh` classifies test runs by ancestor environment.** The `bounded-stdin.py` case exits 2 instead of 0 when an ancestor process carries stage evidence, which fails in a stage's own gate; see [Hook Tests Inherit the Live Session's Environment](../mistakes/hooks-shell-portability.md).
-
 ## Unimplemented Reviewer Suggestions From the Usage-Evidence Plan
 
 Open items from the plan's reviews, all small. The implemented ones are gone from this list.
 
-- **Receipt writer.** `post-tool-use.sh` prefilters on `*"codex-forward.sh task"*`, stricter
-  than `is_forward_wrapper`: a forwarder that quotes the absolute wrapper path runs the forward
-  and forms no receipt, so its Codex rows read foreign with no partial reason (`*codex-forward.sh*`
-  would match). `is_forward_wrapper` accepts the absolute spelling only in its canonical form
-  (`claude_hooks_dir` canonicalizes) while the shell guard also accepts the unresolved
-  `$HOME` path, and `forward_argv` accepts any `[A-Za-z0-9._-]{1,64}` model and effort while the
-  guard allows a fixed list. `plain_child` in `forward_receipt.rs` checks directories with
-  `exists()` and `symlink_metadata`, then opens by path with `O_NOFOLLOW` on the last component
-  only and does not check `nlink`; a dirfd-based open like `safe_read::open_regular_no_follow`
-  would close the swap and hard-link window. `read_payload` is the fourth bounded-stdin reader
-  in `commands/hook` (`worker_brief.rs`, `review_harvest.rs`, `relay.rs`); a shared helper in
-  `hook/mod.rs` would remove the duplication.
-- **Codex scope.** `unthreaded` counts receipts observed in `[since, until]` only, so a
-  thread-less receipt observed within `MAX_FORWARD_SECS` after `until` leaves its in-window rows
-  foreign with no reason (`[since, until + MAX_FORWARD_SECS]` would cover it). No test pins the
-  inclusive bounds (a receipt at exactly `since + 600 s`, exactly `until`, exactly `since`), so a
-  `>=` to `>` mutation passes.
 - **Comparison and evidence.** `--run-evidence` does not conflict with `--windows` or `--json`,
   which it ignores. A provider the declaration assigns but that has no measured rows makes
   `accounting_provenance` unknown and excludes the pair from net-total
@@ -280,9 +232,7 @@ Open items from the plan's reviews, all small. The implemented ones are gone fro
 - **Duplicated helpers and test gaps.** `spawn_join.rs` reimplements `json_lines`,
   `stage_directories`, `plain_directory` and `MAX_LEDGER_BYTES` from `provider_data/ledger.rs`
   (a third `json_lines` lives in `status/data/execution_models.rs`), and
-  `AMBIGUOUS_MODEL` is `pub(crate)` for a file-local use. No test pins `same_fact`'s comparison of `backend` and `backend_id` (dropping either passes). No test covers `receipt_matches` or the
-  receipt side of `resolve_wait_codex_execution`, and the damaged-journal error does not name the
-  receipts path. `discovery_tests.rs` pins `<slug>-other` but not `<slug>x--worktrees-y`. No test
+  `AMBIGUOUS_MODEL` is `pub(crate)` for a file-local use. `discovery_tests.rs` pins `<slug>-other` but not `<slug>x--worktrees-y`. No test
   pins the stderr filtering of session-controlled names in `completeness.rs`, and `inline_safe`
   caps the whole enumeration diagnostic at 200 characters, which can elide a parse error tail.
 - **Replay harness.** `asset_paths()` sorts by the rendered path string, matching `check_shape`. Signals still render with the real `HOME` while worker-brief runs with an isolated one, so developer-level configuration can shift byte counts between machines.

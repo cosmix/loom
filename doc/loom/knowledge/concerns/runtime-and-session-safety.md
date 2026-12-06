@@ -196,7 +196,7 @@ The browser render of the pressure dialog, run dialog, abandon dialogs and run s
 
 ## Proposed Guards
 
-- A brief-path check for codex units: `loom-hooks/codex-forward.sh` could reject a forward prompt whose `doc/`, `src/` or `tests/` paths do not resolve from the unit's working directory, or rewrite them absolute. Twelve notes in one plan hit the recurrence recorded in [codex-worker-briefing](../mistakes/codex-worker-briefing.md).
+- Validate repo-relative file paths in native worker briefs against the stage worktree. `loom subagents start` takes an absolute path to the brief itself.
 - A `loom plan verify` warning for a stage whose description asks for a "default" change, when the named `#[default]` already holds that value at the base.
 
 ## Orchestrator and Planning-Server Follow-Ups

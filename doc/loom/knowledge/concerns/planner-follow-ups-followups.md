@@ -174,7 +174,7 @@ The in-process operator cannot pick a hook-capable binary: `plan_server/chat/mod
 
 ## Proposals
 
-- A `loom plan verify` warning or a hook that compares a forwarded codex unit's owned files with `git status`: the "succeeded, wrote nothing" failure has now happened in two plans ([mistake](../mistakes/plan-server-delivery.md#a-codex-forward-reported-success-and-wrote-no-files-2026-10-28)).
+- A `loom plan verify` check could compare a native Codex unit's expected files with its actual changes before accepting its report.
 - Briefs that add tests to an existing file should name its line count; the recurrence across plans suggests a `loom plan verify` check for stages that own a test file at or above 360 lines.
 
 ## Planning Guidance Follow-ups

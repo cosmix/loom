@@ -15,14 +15,10 @@ Related portability lessons: [The First macOS Hook Run](../mistakes/hooks-macos-
 and [macOS `proc_pidinfo` Hid Zombies](../mistakes/sessions-and-liveness.md#macos-proc_pidinfo-hid-zombies-so-an-unreaped-dead-session-read-as-alive-2026-10-13).
 Open gaps:
 
-- `run-all.sh` hides a passing test's output, so on the macOS runner a SKIP of the E3 Seatbelt case in
-  `codex-forward-guard-stage-evidence.sh` cannot be ruled out. E3 relies on macOS refusing a nested
-  profile that differs from the outer one; an identical nested profile is admitted, so the guard's
-  allow-everything probe only detects confinement by a different outer profile.
 - No hook step caps `ulimit -u`, so a runaway in a hook test kills the runner and its log, as a
   BSD-shim recursion once did to the Linux `Hook syntax` job.
 - Inside Claude Code's macOS sandbox, `ps`, `sysctl` (the boot ID), `sandbox-exec`, PTY spawn, loopback
-  bind and writes under `/var/folders` are denied, so the codex_evidence, worker_evidence, relay e2e,
+  bind and writes under `/var/folders` are denied, so the worker_evidence, relay e2e,
   PTY, credential-guard and ancestry tests fail or skip there for that reason alone. A local run is no
   evidence either way; run them outside the sandbox (the `!` prefix) or read the CI job log with
   `gh api repos/cosmix/loom/actions/jobs/<job-id>/logs`.
@@ -41,9 +37,9 @@ Open gaps:
 - `knowledge-orient-emits.sh` asserts `3 entries` but not the byte count, so dropping the padded-`wc`
   strip in `knowledge-orient.sh` survives under the shim (cosmetic).
 - Hook stdin reads use `loom_read_input` from `loom-hooks/_bounded.sh::loom_read_input`; its portable
-  `loom_run_bounded` fallback provides a deadline when GNU timeout is absent. Separate direct
-  command-execution fallbacks remain in `user-prompt-context.sh:77-86`,
-  `codex-apply-patch.sh:97-103` and `loom-relay.sh:196-204`; audit those independently.
+  `loom_run_bounded` fallback provides a deadline when GNU timeout is absent. For the relay command, `loom-relay.sh:117-122` chooses
+  `gtimeout` first and `timeout` second. If neither exists, it runs the relay command
+  without a timeout wrapper.
 - Bash 3.2 writes every here-string and here-document to a temp file. It tries `$TMPDIR`, `/tmp`,
   `/var/tmp`, `/usr/tmp`, then the current directory, and leaves an `sh-thd-*` file behind when
   killed mid-command. Only when none is writable does the redirect fail ("cannot create temp file for
@@ -160,17 +156,13 @@ completion evidence, and both sides use the same constant.
   `review_headline`: replacing `review_reason.map(review_headline)` with the raw reason passes every
   test and puts pane text back in `orchestrator.log` and the notification. Extracting a pure function
   that returns the printed line and the notification reason would make it testable.
-- **First-call stages.** A stage whose first tool call is a long foreground run is parked at one budget;
-  it needs a raised `subagent_timeout_secs`
-  ([Long Codex Runs Starve the Loom Heartbeat](native-codex-qualification.md#long-codex-runs-starve-the-loom-heartbeat)).
+- **First-call stages.** Stall handling uses the stage's idle budget. Host-observed command progress and native ownership can defer recovery. See [Heartbeat and Activity](../architecture/status-data-model.md#heartbeat-and-activity).
 
 ## Test-Code Hygiene Left As Is
 
 Small items judged low value, recorded so they are not rediscovered:
 
-- `enable_bsd_tools` in `tests/codex_evidence/fixture_runtime.rs` hand-rolls `OpenOptions` although
-  `fixture_support::write_executable` exists in the same crate; the same three-shim install loop also
-  sits in `worker_evidence/setup.rs` and `_bsd_path.sh`.
+- The BSD shim setup is repeated in `worker_evidence/setup.rs` and `_bsd_path.sh`.
 - `a_socket_path_past_the_limit_refuses_the_run` in `commands/run/daemon_child.rs` tests
   `run/mod.rs::require_socket_path_fits` and belongs in `commands/run/tests/`.
 - `verify/review/gate_hint_tests.rs` plants a FIFO at `starts.jsonl` only and hangs instead of failing
@@ -189,7 +181,6 @@ Each recurred after its lesson was recorded, so a check beats another paragraph:
   `loom plan verify` flag a plan whose negative `rg` criterion text contains the matched phrase.
 - **`loom subagents watch` exits 6 for a worker that already handed back.** It recurred in a second plan. Proposal: treat a
   recorded `SubagentHandback` as terminal evidence in the hung rule (`commands/subagents/wait/stall.rs`).
-- **`loom subagents watch --worker codex:<unit>` exits 5 after a forwarder spawn.** It recurred in at least eight stages of the planner-ui-redesign plan (help, feature-ui, kickoff-session, document-ui, reading-experience, design-foundation, and a rejected mix of `claude:` and `codex:` workers): "worker set does not resolve to one Claude parent UUID", or "expected exactly one Codex execution, found 0" for direct-backend forwards. Binding the forwarders as `claude:<agent-id>` works but exits 0 when the forwarders stop, not when the backgrounded Codex job ends. Proposal: resolve a codex unit from the forwarder's `LOOM-FORWARD` markers for direct-backend forwards, or have `loom-orchestration` say plainly to wait on the forwarders' own completion notices and verify by `git diff` ([the mistake](../mistakes/subagent-liveness-and-watch.md#loom-subagents-watch-rejects-a-codex-worker-issued-right-after-its-forwarder-spawn-and-exits-6-for-a-handed-back-worker-2026-10-06)).
 - **Reviewer rounds go unrecorded.** Six more `loom-code-reviewer` runs (design-foundation, help, reading-experience, feature-model) ended with `loom stage review status` showing 0 rounds and N stop events not harvested. Causes seen: the reviewer delivers through `SubagentHandback` even when told not to and the harness indents the report, so the `loom-review` fence is not at column zero; the daemon socket is unreachable from the stage sandbox; and a version 1 plan never records rounds at all. Proposal: let the harvest accept an indented fence, and have `loom stage review status` say when the plan is version 1.
 - **Completion started in the background.** The plan-writer gate conventions advise `run_in_background` for the
   completion command, which the broker cannot read. Proposal: drop the advice and add a `loom plan verify` note

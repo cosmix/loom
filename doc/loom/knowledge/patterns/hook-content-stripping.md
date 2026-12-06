@@ -51,7 +51,8 @@ the correct direction for a development guard.
 
 Each hook sources `_common.sh` via `source "$(dirname "$0")/_common.sh"`. The installed shell hooks own this policy.
 
-Full hook inventory (24 top-level scripts in `loom-hooks/`; 64 including `loom-hooks/tests/`):
+For the complete inventory of installed hook assets, see `LOOM_HOOKS` in
+`loom/src/fs/permissions/constants.rs`. Selected registrations and support scripts follow.
 
 - PreToolUse: worktree-isolation, commit-filter, subagent-verify-guard,
   git-add-guard, prefer-modern-tools, worktree-file-guard.sh,
@@ -68,13 +69,7 @@ Full hook inventory (24 top-level scripts in `loom-hooks/`; 64 including `loom-h
   [Target Guard](../architecture/target-guard.md)); both are embedded with `include_str!` in
   `git/hooks*.rs`, never in `LOOM_HOOKS`, and neither strips command text: git runs them, not the harness
 
-The `PreToolUse` array in `fs/permissions/hooks/config.rs` has **35 entries** — most hooks are
-registered against more than one matcher (worktree-file-guard on Edit/MultiEdit/Write/
-NotebookEdit/Read/Glob/Grep, plans-path-guard on Edit/MultiEdit/Write, codex-forward-guard on
-Bash/Edit/Write/Read/Task/Agent, stage-terminal-guard on Write/Edit/Task/Agent). Its exact length
-and the per-index order of its first sixteen entries are asserted by
-`fs/permissions/tests/hooks_tests.rs::test_hooks_config_structure`, so adding a hook means updating
-that test too.
+`fs/permissions/hooks/config.rs` registers 40 PreToolUse rows and one global PostToolUse row. One row matches one tool, so a guard can occupy several rows. `fs/permissions/tests/hooks_tests.rs` pins the count and registration structure.
 
 **Commit-filter's dual read is still load-bearing.** It matches TOKENS to decide whether a real
 `git commit` is being invoked, but scans the ORIGINAL command for attribution trailers — those

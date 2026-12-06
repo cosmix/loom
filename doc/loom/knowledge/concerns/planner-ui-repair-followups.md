@@ -53,7 +53,6 @@ Design and rules: [Summary Backends](../architecture/summary-store.md#summary-ba
 ## Process
 
 - A full `cargo test --no-fail-fast` in the main checkout ended 13:53:44 and the plan's daemon died at 13:53:05 with no shutdown logged. The cause is unconfirmed: an earlier full run stopped at the `maintainability` binary and the daemon outlived it, so the binaries after it are the lead. Ruled out: the commit, an operator `loom stop`, and `plan_handoff_operator`'s `loom stop`. Do not run the full suite in a checkout with a live daemon until a test reaching the real daemon is traced or excluded.
-- Codex forwarders ran the wrapper from `loom/` because the guard blocks a `cd` prefix; their units still wrote the right files, and the evidence trailers in the tool-result files confirm unit id and state.
 - Searches in guessed paths recurred (two workers in the repair plan, four in the redesign's session-and-wire stage). Proposal: a Bash PreToolUse warning when `rg`, `fd` or a read names a path that does not exist, pointing at `loom map --find-all` and `rg --files`.
 - One reviewer stop recorded two review rounds (2 and 3, same fingerprint, same findings), so a defect held two open ids and the re-review had to name both (`loom stage review status` listed `F-2-n` and `F-3-n` identically).
 - The redesign's integration-verify stage drafted a guidance change (run `loom check` after a review round with no findings, and state that completion reuses cached passes; [the cache](../mistakes/planner-redesign.md#tooling-slips)) and left it off the branch for the operator.

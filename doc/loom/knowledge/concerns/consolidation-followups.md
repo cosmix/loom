@@ -16,7 +16,7 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
 - `hooks/events.rs` and `telemetry/mod.rs` keep unbounded readers that follow a symlink at the log
   name; `fs/jsonl_spool.rs` `read_complete_lines` accepts a multi-link file although the appender
   refuses one.
-- `subagent_lifecycle/store.rs` and `codex_lifecycle/ledger.rs` call `symlink_metadata` then open; a
+- `subagent_lifecycle/store.rs` calls `symlink_metadata` then open; a
   file removed between the two reads as empty rather than `NotFound`.
 - `verify/criteria/confine_protected.rs` no longer lists a symlinked secret in `hidden_files`;
   confirm the old predicate also skipped one.
@@ -104,21 +104,8 @@ each copy stays are in [canonical-helpers](../patterns/canonical-helpers.md). Pa
 - `handoff/completion/content_inputs.rs:63`: a declaration climbing out of the repository no longer
   marks the in-repo file of that name as a declared input, so it can fall under a completion
   exemption where the old copy checked it. Plan decision A9 chose this.
-- `codex_lifecycle/authorization.rs:59` labels shared `job_record` validator errors "companion
-  <field>" where the file says "Codex authorization <field>". `models/forward_receipt/job_record.rs:168`
-  now applies the `..` check to companion job records (`workspaceRoot`, `request.cwd`), a deliberate
-  tightening.
 - `verify/review/prose_tests.rs:111` compares `behaviour_digest` with the `sha256_hex` it calls; a
   pinned literal digest would catch an encoding regression.
-
-## Waiting on codex forwarders
-
-`loom subagents watch` exits 5 ("expected exactly one Codex execution, found 0", or "worker set does
-not resolve to one Claude parent UUID") when armed before the codex forwarders register their
-jobs, and the mistakes files already record it eight or more times
-([subagent-liveness-and-watch](../mistakes/subagent-liveness-and-watch.md)). Proposal: the command
-retries the worker resolution for a short window after a forwarder spawn instead of exiting 5, so no
-agent has to learn the ordering.
 
 ## Git Fixture Guard Gaps
 

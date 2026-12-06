@@ -121,7 +121,7 @@ Some fields may use `tool_response` instead of `tool_result` depending on Claude
   `loom-hooks/tests/*.sh` test with its `run_test` line in the same change. A new control kind the relay guard
   should cover also goes in `loom-relay-guard`'s guarded list and its must-block cases. A new sourced helper
   needs its `LOOM_HOOKS` row, and a new registered hook moves the count pins in
-  `fs/permissions/tests/hooks_tests.rs` (PreToolUse 51, Stop 2).
+  `fs/permissions/tests/hooks_tests.rs` (PreToolUse 40, PostToolUse 1, Stop 2).
 - **Worker briefs for a wave:** shared declaration sites owned by one worker, at most about 30 files per worker, no
   `name` parameter on stage workers, `cargo fmt` by the main agent before the maintainability test. Detail:
   [verification-v2-delivery](../mistakes/verification-v2-delivery.md).
@@ -147,15 +147,11 @@ for `implementers` and `subagent_timeout_secs`:
   plan → canonical `Stage::from_definition` (`models/stage/methods.rs`) → signal
   `EmbeddedContext` (`orchestrator/signals/generate.rs`).
 
-**Model a per-stage capability as a SET, not a scalar, when more than one value can be true at
-once.** `implementer` shipped as a single enum, which silently asserted that every subagent in a
-stage came from one lane; real stages mix codex and Claude subagents. The fix was `Implementers`, a
-`#[serde(transparent)]` newtype over `Vec<Implementer>` with `Default = [Claude]`, where MEMBERSHIP
-licenses a lane and ORDER picks the default for routine work. Before adding an enum-valued stage
-field, ask whether a stage could legitimately want two of its values simultaneously — if yes, ship
-the list on day one, and gate any safety doctrine on `contains`, never on equality with the
-preferred value. Validation must then reject the two shapes a list admits and a scalar could not:
-the empty list and a repeated element.
+**Use a list for per-stage capabilities that can coexist.** `Implementers` is a
+`#[serde(transparent)]` newtype over `Vec<Implementer>` that defaults to `[Claude]`.
+Membership licenses each lane and routing is decided per unit. List order is informational.
+Use `includes_codex()` to gate Codex safety doctrine. Plan validation rejects empty lists
+and duplicate entries.
 
 **Guard the default with the `implementer_defaults` pair** — copy these two tests verbatim in shape
 for any new field (`loom/tests/integration/implementer_defaults.rs`):

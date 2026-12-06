@@ -8,10 +8,9 @@ Each provider report carries `completeness` (`commands/usage/completeness.rs::as
 or `partial` with reason codes in a fixed order: `missing-roots`, `unreadable-files`,
 `malformed-rows` (unparseable lines), `unreadable-session-records`, `missed-session-transcripts`
 (a session record names an in-window transcript the report did not read), `unknown-usage-rows`,
-`ambiguous-rows`, `codex-scope-unavailable`, `malformed-forward-receipts` (a damaged or truncated
-receipt line, Codex only: it can hide a project thread), `forward-thread-missing` and
-`forward-receipt-unthreaded`. The first four and the receipt reasons are the evidence-loss
-reasons. `fallback_coverage_rows` is a coverage count and `missing_timestamp_rows` counts every row
+`ambiguous-rows`, `codex-scope-unavailable`, `codex-file-identity-unknown`,
+`forward-thread-ambiguous`, `execution-receipt-unscoped`, `selection-unavailable`
+and `forward-thread-missing`. `fallback_coverage_rows` is a coverage count and `missing_timestamp_rows` counts every row
 type without a timestamp, so neither is a reason; a usage row without a timestamp is dropped
 without the report reading partial
 ([concern](../concerns/token-accounting-and-proof-defects.md#delivery-proof-and-quota-continuity-defects)).
@@ -33,17 +32,9 @@ Per-record diagnostics print to stderr through `inline_safe`.
 
 ## Codex Scope
 
-The Codex store is shared by every project on the machine, so a Codex row counts for a project only
-when a forward receipt of that project names its thread (`codex_scope.rs`, `CodexScope`); every
-other row is foreign and dropped. Without readable receipts the scope is `Unavailable` and the
-report reads `codex-scope-unavailable`; `--all` is unscoped. A receipt's `observed_at` is its
-PostToolUse instant, an end time, so rows are windowed by their own timestamps and a thread is
-checked for missing rows only when its receipt lies in `[since + MAX_FORWARD_SECS (600), until]`
-(`forward-thread-missing`); `forward-receipt-unthreaded` counts receipts without a thread id
-observed in `[since, until]`. `from_receipt_threads` builds a scope from receipt threads without a
-`ForwardJoin`. Scope and session-record completeness read only the current `.loom/work`;
-`loom init` archives and removes it (`commands/init/cleanup.rs::cleanup_work_directory`), so a window before the
-last init reads 0 Codex tokens.
+The shared Codex store serves every project on the machine. `commands/usage/native_threads.rs` loads each stage's invocation records through `native_worker::index`; `codex_scope.rs` selects rollout threads by project, stage or plan. An unavailable or incomplete native index yields `codex-scope-unavailable`. `--all` without stage or plan selection is unscoped. `--forward-receipts-root` names the selected project's state root.
+
+Rollout rows are windowed by event time. The missing-thread diagnostic checks selected threads whose invocation start falls in `[since + 1560s, until]`. A stage or plan selection excludes a thread claimed by more than one stage and reports `forward-thread-ambiguous`. Native scope reads the current state root.
 
 ## Run Evidence
 
@@ -106,7 +97,7 @@ open: a stage session cannot run `loom run`, and its own consumption would count
    `ambiguous-conflict`, `fallback-coverage`, `synthetic` and `unknown-usage` rows, and every
    absent dimension, go into the artifact as missing. A clone isolates Claude slugs only; Codex
    rollouts share `~/.codex/sessions`, so copy each run's rollouts out at the end of the run (they
-   are not retained), and rely on forward-receipt scoping to keep another arm's threads out.
+   are not retained), and rely on native thread scoping to keep another arm's threads out.
 7. **Produce the evidence at once.** Run `loom usage --run-evidence <declaration.json> --project
 <clone> --since <start> --until <end>` as soon as the run ends, before the next run starts in
    any clone, and keep the file: it is the run's evidence and is never produced again later,
@@ -141,7 +132,7 @@ open: a stage session cannot run `loom run`, and its own consumption would count
 - **Claude effort.** Claude Code 2.1.300 assistant lines also carry top-level `effort` and `perTurnEffort` (equal on 2342 of 2344 sampled lines; one line carried only `perTurnEffort`). A subagent's lines carry its own effort, which can differ from its parent's. The sidecar `agent-<id>.meta.json` names the model as an alias (`haiku`) and has no effort key. Loom's Session record stores neither model nor effort (`models/session/types.rs`), so the transcript is the only per-agent source.
 - **Uncached input is tiny by design.** `input_tokens` counts only what follows the last cache breakpoint: about 2 per API call in Claude Code sessions (three transcripts measured), so the web mix's "uncached input" row stays near twice the call rate while fresh tokens are mostly cache writes and output.
 - **Codex rollouts.** `~/.codex/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread_id>.jsonl`, written line by line. `event_msg` `token_count` carries cumulative `total_token_usage` and per-call `last_token_usage`. `total_tokens = input_tokens + output_tokens`, so `cached_input_tokens` and `cache_write_input_tokens` are parts of `input_tokens`. `info` null is a rate-limit ping. `turn_context.payload.model` names the model and `turn_context.payload.effort` the reasoning effort. The prolite plan reports only a weekly window (`primary.window_minutes` 10080, `secondary` null).
-- **Forward receipts.** `.loom/work/subagents/<stage>/forward-receipts.jsonl` (`loom/src/models/forward_receipt.rs`) record `codex_thread_id`; loom never passes `--ephemeral` to codex. PostToolUse writes a receipt only after the forwarder's foreground Bash call returns, so a running Codex job has no receipt (and no `codex_thread_id`) yet. Companion job records under `~/.codex/plugin-data/state/*/jobs/*.json` carry `threadId` while running.
+- **Native invocation records.** `native_worker::index::stage_threads` links the stage, unit and invocation to its rollout thread. Live token discovery uses the same index and can locate an active macOS rollout in the worker's private Codex home. Settlement reclaims the rollout to the host session store.
 
 ## Status Pipeline and Web Contract
 
@@ -160,7 +151,7 @@ open: a stage session cannot run `loom run`, and its own consumption would count
 
 ## Data Flow
 
-The daemon owns a `tokens-tracker` thread (`spawn_token_tracker`, `loom/src/tokens/tracker.rs::spawn_token_tracker`, started with the quota poller in `daemon/server/lifecycle.rs` and joined at shutdown). Every `TRACKER_INTERVAL_SECS` (5) it reads the new bytes of every transcript that belongs to a stage and publishes `.loom/work/tokens/flow.json` (a `TokenFlow`, `loom/src/tokens/model.rs`) and `checkpoint.json`, each only when a pass memo (`pass_memo.rs`, below) shows the file does not already hold it. The status collector reads `flow.json` into `StatusData.tokens`; the 1 s broadcast carries it to the TUI and the web dashboard. The tracker never runs inside the broadcaster, which only reads files (the quota-cache pattern). Source line formats and the Codex receipt lag are under Token Usage Sources above.
+The daemon owns a `tokens-tracker` thread (`spawn_token_tracker`, `loom/src/tokens/tracker.rs::spawn_token_tracker`, started with the quota poller in `daemon/server/lifecycle.rs` and joined at shutdown). Every `TRACKER_INTERVAL_SECS` (5) it reads the new bytes of every transcript that belongs to a stage and publishes `.loom/work/tokens/flow.json` (a `TokenFlow`, `loom/src/tokens/model.rs`) and `checkpoint.json`, each only when a pass memo (`pass_memo.rs`, below) shows the file does not already hold it. The status collector reads `flow.json` into `StatusData.tokens`; the 1 s broadcast carries it to the TUI and the web dashboard. The tracker never runs inside the broadcaster, which only reads files (the quota-cache pattern). See [Token Usage Sources](#token-usage-sources) for the source line formats.
 
 ## Units
 
@@ -173,7 +164,7 @@ The daemon owns a `tokens-tracker` thread (`spawn_token_tracker`, `loom/src/toke
 
 ## Tracker Pass
 
-`scan_pass` (`tracker.rs::scan_pass`) runs the pass of `scan_until` and `run_pass`: `discover` (`discover.rs`: stage session `transcript_path`s and their `<stem>/subagents/` files, then Codex rollouts named by legacy receipts or validated authorization-to-companion-job correlation; historical sessions without Claude transcripts also supply stage identities), reads each source from its checkpointed offset (`tail.rs`), accumulates (`accumulate.rs`, `claude_line.rs`, `codex_line.rs`), prunes, builds the flow (`flow_build.rs`), takes quota time left (`quota_left.rs`, `quota_points.rs`), then saves the checkpoint and publishes `flow.json` through the memo.
+`scan_pass` (`tracker.rs::scan_pass`) runs the pass of `scan_until` and `run_pass`: `discover` (`discover.rs`: stage session `transcript_path`s and their `<stem>/subagents/` files, then Codex rollouts named by the stage's native worker index; historical sessions without Claude transcripts also supply stage identities), reads each source from its checkpointed offset (`tail.rs`), accumulates (`accumulate.rs`, `claude_line.rs`, `codex_line.rs`), prunes, builds the flow (`flow_build.rs`), takes quota time left (`quota_left.rs`, `quota_points.rs`), then saves the checkpoint and publishes `flow.json` through the memo.
 
 - **Pass memo.** `PassMemo` (`pass_memo.rs`) lives in the tracker thread's `TrackerLocal` and is kept per work root, compared as the path was given: another spelling of the same directory only costs a fresh memo. It reuses nothing unless the file it stands for still carries the `FileStamp` (inode, length, mtime) the memo took, and a failed or over-cap write forgets what it would have replaced. It holds the checkpoint the last pass ended with (up to 8 MiB of JSON, held between passes), so an idle pass reads no `checkpoint.json`; `save_checkpoint` skips the write when the compact JSON hashes to that of the last save; `publish_flow` skips the write when the flow's JSON, with `observed_at` zeroed, hashes the same, the file is as the last write left it, and the last write is under `FLOW_HEARTBEAT_SECS` (60) old; `quota_left` is reused for `QUOTA_LEFT_REFRESH_SECS` (30) while the four quota files' stamps hold. The hashes are keyed per process (`HASH_KEYS`, a `RandomState`) because the hashed JSON derives from transcript text.
 - **Claude dedupe.** One API response spans several lines sharing `message.id`; the per-file table keeps the latest whole observation by timestamp, using shared `provider_data::supersedes`. Equal timestamps retain the first observation. A replacement retracts the previous usage from totals, its time bucket and model/effort attribution before adding the new vector. Older observations are ignored; the bounded table keeps the newest 4096 ids per file.

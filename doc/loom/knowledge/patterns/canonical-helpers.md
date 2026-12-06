@@ -36,7 +36,6 @@ wrapped or re-exported.
 | `host_verify/digest.rs` `head_in` | `head_commit` | runs under `DIGEST_ENV` through `read_isolated` |
 | `verify/contracts/changes.rs` `git` (read-only runner) | `git/changes.rs` `read_only` | `git` must not depend on `verify::contracts`; routing the remaining callers is open work |
 | `fs/knowledge/catalog/evidence.rs` bounded probes | `changed_names` | evidence listings carry an output cap the shared helper lacks |
-| `models/forward_receipt/locator.rs` `read_bounded_prefix` | `read_bounded` | checks effective-user ownership on the read fd and returns a prefix of a larger file |
 | `hooks/events.rs` `read_recent_events`, `telemetry` `read_events` | `read_complete_lines` | the logs have no rotation; a byte cap would turn log size into a read failure. Revisit when either log gets a retention bound |
 | `fs/locking.rs` `atomic_write_locked` | `safe_replace::open_parent` | writers run under a worktree's symlinked `.loom/work`; it routes to `cache_io::atomic_write`, which follows a symlinked parent |
 | `orchestrator/core/crash_handler.rs` `persist_blocked_crash` | `block_stage` | conditional under the stage lock and bumps `retry_count` |

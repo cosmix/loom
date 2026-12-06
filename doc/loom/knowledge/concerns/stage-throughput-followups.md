@@ -9,7 +9,7 @@
 - **`status --json` exposes `startable_since`** (`commands/subagents/native_view.rs`), an internal recovery timestamp.
 - **A turn error during the hand-off** (`machine/turns.rs`): any `turn/start` error then counts as the hand-off's refusal, a late reply to the original request included. Match the hand-off's request id.
 - **A daemon death between `Dequeued` and start**, restarted past the claim grace, settles the unit `Unknown`: a chained unit starts at most once.
-- **Fix-lane refusal is CLI only.** `fix_lane.rs` returns `Ok(None)` without a stage id or work dir, daemon admission (`inbox_drain/worker_control.rs::apply_start`) does not re-check rounds, and the legacy forwarder lane is not covered.
+- **Fix-lane refusal is CLI only.** `fix_lane.rs` returns `Ok(None)` without a stage id or work dir, daemon admission (`inbox_drain/worker_control.rs::apply_start`) does not re-check rounds.
 - **Rounds from an earlier attempt** refuse every codex start of a retried stage with no override (`loom check` has `--force`), and a re-split of a timed-out unit after a full round is refused as a fix although it is a job with no usable work.
 - **Web job chip.** `web/src/lib/codex-jobs.ts` reads running or overdue for a queued job; the TUI reads `queued`. The web view needs the same arm and a test.
 - **Wording.** "a terra unit that failed once" (`format/codex_native.rs`, `format/codex.rs`, `README.md`) can read as a fix route; "returned no usable work" would not.

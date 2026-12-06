@@ -134,7 +134,7 @@ differ where it matters. The rules, in `loom-hooks/_lifecycle.sh` unless noted:
 
 - **Padded `wc`.** BSD `wc -c` left-pads its count, so a raw value fails `^[0-9]+$`. Every `wc -c`
   site strips whitespace inline with `| tr -d "[:space:]"` before testing it (never `$(( ))`); an
-  unstripped count makes a hook skip silently, which on macOS meant no review round and a blocked codex forward.
+  unstripped count makes a hook skip silently, which can suppress a review round on macOS.
 - **`loom_lifecycle_sha256`** uses `sha256sum`, else `shasum -a 256`; `loom_lifecycle_have_sha256`
   tells the caller whether either exists, and every bare `sha256sum` goes through the helper.
 - **`loom_lifecycle_epoch`** tries the BSD form first (`loom_lifecycle_bsd_epoch`: `date -j -f`,
@@ -223,12 +223,9 @@ session's prompt delivery record; `pre-compact.sh` calls it in worktree sessions
 `knowledge-orient.sh` on SessionStart `compact` in ordinary ones),
 `reconcile-graph` (the detached, debounced source-graph self-heal), `context-ceilings` (the
 `<main>:<subagent>` pair `post-tool-use.sh` caches), `project-types`, `relay` (behind
-`loom-relay.sh`), `review-harvest` (`subagent-stop.sh`), and the receipt and brief delegates:
-`forward-receipt` (`post-tool-use.sh` pipes the PostToolUse payload to its stdin after a Bash
-call containing `codex-forward.sh task`; it takes no flags) and
+`loom-relay.sh`), `review-harvest` (`subagent-stop.sh`), and the brief delegates,
 `worker-brief` (`spawn-guard.sh`, skipped for Codex-bound spawn types) and `reviewer-brief` (`spawn-guard.sh`, only for `loom-code-reviewer` spawns; see "Reviewer Brief Hook"). The shell runs the hook-called delegates through `loom_run_bounded`
-(`_bounded.sh`): 3 s for `context-ceilings` and `pre-compact`, 5 s for `worker-brief`, `reviewer-brief` and
-`forward-receipt`, 10 s for `review-harvest`; every failure is a silent no-op.
+(`_bounded.sh`): 3 s for `context-ceilings` and `pre-compact`, 5 s for `worker-brief` and `reviewer-brief`, 10 s for `review-harvest`; every failure is a silent no-op.
 Phases and state files: [Token Accounting and Receipts](token-accounting-and-receipts.md).
 
 **`HookTarget`** (`commands/hook/target.rs`) is the one environment-to-scope
@@ -275,20 +272,17 @@ Set by the wrapper script before `exec claude` (`orchestrator/terminal/launch/wr
 
 `knowledge-orient.sh` is registered globally on `SessionStart` and points a fresh non-stage session to `doc/loom/knowledge/INDEX.md`. It exits silently inside a stage, on `compact` or `resume`, and when no index exists inside the git root.
 
-## Forwarded Codex context hooks
-
-`loom-hooks/codex-forward.sh` exports `LOOM_CODEX_FORWARD=1` before launching either the companion or direct Codex lane. With a nonempty marker, `skill-trigger.sh --codex`, `user-prompt-context.sh`, and `knowledge-orient.sh` exit 0 without output before processing input. Claude-mode skill suggestions retain their normal behavior. Guard hooks still run; the marker suppresses only these context-injecting hooks. The wrapper retains its instruction against opening skill files, while hook suppression prevents forwarded jobs from receiving injected skill/context directives.
-
 ## Pre-commit chaining and control paths
 
 `install_pre_commit_hook` (`git/hooks.rs`) installs in the directory git runs hooks from (`git/hooks/location.rs`): `.git/hooks`, or a `core.hooksPath` inside the repository, untracked and reached through no symlink. Another `core.hooksPath` is refused with its reason, unless the hook is already there, which is how an operator serves a shared one. A foreign executable hook is preserved byte-for-byte as `pre-commit.loom-original` and invoked after Loom through the installed wrapper. An earlier Loom section is replaced in place, keeping every other byte; markers that do not bound one section, a hook without an executable shebang, and a symlink whose target is missing are refused untouched. Hook control-path classification refuses existing symlink ancestors when their link and destination cannot be represented by one protected prefix.
 
 ## Spawn Guard: Untyped Spawns (`loom-hooks/spawn-guard.sh`)
 
-An untyped spawn (no `subagent_type`, or `general-purpose`, `claude`, `Plan`) would inherit the spawning session's model. The guard's case arm (`spawn-guard.sh:223`) handles it by session:
+The `"" | general-purpose | claude | Plan)` arm in `loom-hooks/spawn-guard.sh` handles
+untyped spawns. The behavior depends on whether the stage gate passes.
 
 - **Inside a live stage session** (`GATE_PASSED`: `LOOM_STAGE_ID` set and `LOOM_MAIN_AGENT_PID` a live ancestor) the spawn is denied with exit 2, whether or not a `model` was passed.
-- **Anywhere else** the spawn proceeds with a warning. When the input names no `model`, the hook rewrites it to `model: sonnet` through `updatedInput` (`spawn-guard.sh:233-236`); an explicit `model` is left alone. `LOOM_STAGE_ID` leaks into plain shells ([session-identity-env](../mistakes/session-identity-env.md)), which is why the live-ancestor test gates denial.
+- **Anywhere else** the spawn proceeds with a warning. When the input names no `model`, the hook rewrites it to `model: sonnet` through `updatedInput`. An explicit `model` takes precedence. `LOOM_STAGE_ID` leaks into plain shells ([session-identity-env](../mistakes/session-identity-env.md)), which is why the live-ancestor test gates denial.
 - `TYPED_AGENTS` names the typed alternatives. `tests/spawn-guard-*.sh` pin both arms; the sonnet rewrite case is mutation-checked.
 - A non-object `tool_input` makes the `. + {model}` merge fail, so the hook exits non-zero and fails open without the rewrite ([code-quality-and-hook-debt](../concerns/code-quality-and-hook-debt.md)).
 
@@ -339,11 +333,11 @@ Recorded guards and rules: `worktree-isolation` (the isolation rules, `policy-lo
 
 ## Built-in Guards (`loom hook run`)
 
-Nine PreToolUse guards that decide whether a Bash command runs are compiled into the binary and registered as `<absolute loom binary> hook run <name>`: `commit-filter`, `git-add-guard`, `worktree-isolation`, `subagent-verify-guard`, `loom-relay-guard`, `loom-control-complete`, `loom-control-subagents`, `poll-guard`, `prefer-modern-tools`. `codex-forward-guard.sh` and `no-preexisting-failures.sh` stay shell hooks on Bash: the first has its own strict parser, the second only matches text and advises. The shell libraries (`_parser.sh` and friends) remain for scripts that act after a command ran and cannot block it.
+Nine PreToolUse guards that decide whether a Bash command runs are compiled into the binary and registered as `<absolute loom binary> hook run <name>`: `commit-filter`, `git-add-guard`, `worktree-isolation`, `subagent-verify-guard`, `loom-relay-guard`, `loom-control-complete`, `loom-control-subagents`, `poll-guard`, `prefer-modern-tools`. `no-preexisting-failures.sh` is an advisory Bash shell hook. The shell libraries (`_parser.sh` and friends) remain for scripts that act after a command ran and cannot block it.
 
 **Layout** (`loom/src/hooks/guard/`): `registry.rs` (one `Guard { name, check, on_bad_payload, requires_env }` row per guard), `entry.rs` (payload, deadline, verdict to exit code), `context.rs` and `identity.rs` (environment, parsed command, caller classification), `paths/`, `block_ledger.rs`, `session_ledger.rs` (TSV counters byte-compatible with the shell hooks), and one group directory per concern (`git/`, `isolation/`, `verify/`, `relay/`, `finish/`, `discipline/`, `tools/`). `hooks/guard/context.rs::Context::parse` parses the command once with `parser::shell_lex`.
 
-**Registration.** `fs/permissions/hooks/config.rs` rows are `Handler::Script` or `Handler::Loom("hook run <name>")`; `fs/permissions/codex_hooks.rs` writes the Codex `hooks.json` the same way, and session capsules take the binary from `CapsuleInputs.loom_bin`. The path is the absolute path of the running binary (`hooks/loom_bin.rs::resolve`): when it cannot be resolved, install and repair fail and write nothing. A bare `loom` would resolve through the inherited `PATH`, and a registration naming a missing program exits 127, which does not block, so every guard would fail open. `ownership::is_loom_guard_command` recognises the rows loom wrote. Programs a guard runs are resolved on `LOOM_HOOK_PATH`, else `PATH`, because hooks run outside the sandbox.
+**Registration.** `fs/permissions/hooks/config.rs` rows are `Handler::Script` or `Handler::Loom("hook run <name>")`; `fs/permissions/codex_hooks.rs` writes the Codex `hooks.json` the same way, and session capsules take the binary from `CapsuleInputs.loom_bin`. The global table has 40 PreToolUse rows and one PostToolUse row (`AskUserQuestion`). Session capsules add their own event hooks. The path is the absolute path of the running binary (`hooks/loom_bin.rs::resolve`): when it cannot be resolved, install and repair fail and write nothing. A bare `loom` would resolve through the inherited `PATH`, and a registration naming a missing program exits 127, which does not block, so every guard would fail open. `ownership::is_loom_guard_command` recognises the rows loom wrote. Programs a guard runs are resolved on `LOOM_HOOK_PATH`, else `PATH`, because hooks run outside the sandbox.
 
 **Fail-closed rules.** Exit 0 allows (a warning or a pinned command rides on stdout); exit 2 blocks with `[<guard>/<rule>]` starting the first stderr line; exit 1 would not block, so no failure path uses it. Nothing in the entry logs, because a tracing line would precede the tag.
 
@@ -370,3 +364,19 @@ The three advisory guards also block on an unparsable command, so a lexer limit 
 - Arithmetic probes charge a per-scan step budget; exhausting it fails closed.
 - The guard entry builds hook JSON by hand (`block_ledger::json_object`) because `serde_json` without `preserve_order` sorts keys.
 - A shell hook's behaviour is established by running it, never by reading it; a port's differential tests compare with real bash.
+
+## Codex-Native Subset
+
+Loom installs scripts under `~/.codex/hooks/loom/` and merges its registrations into
+`~/.codex/hooks.json` (`loom/src/fs/permissions/codex_hooks.rs`), preserving other registrations.
+
+- `SessionStart` runs `knowledge-orient.sh` on startup or clear.
+- `UserPromptSubmit` runs `skill-trigger.sh --codex` and `user-prompt-context.sh`.
+- `PreToolUse` on `Bash` runs the modern-tools, commit, subagent verification, Git staging,
+  worktree and polling guards, plus `no-preexisting-failures.sh`.
+- `PreToolUse` on `apply_patch` runs `codex-apply-patch.sh pre` and `no-preexisting-failures.sh`.
+  `PostToolUse` on `apply_patch` runs `codex-apply-patch.sh post`.
+
+The stage worker uses an isolated Codex home. Its native boundary sets `LOOM_CODEX_FORWARD=1`
+(`native_worker/boundary/environment.rs`). That marker suppresses Codex skill suggestions,
+prompt context, knowledge orientation and writes to the stage's block ledger.

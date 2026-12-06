@@ -10,13 +10,15 @@
 
 ## Architecture Concerns
 
+The recovery sync can force a finished `ExecutionGraph` node back to `WaitingForDeps`. See [Code Quality and Hook Debt](concerns/code-quality-and-hook-debt.md).
+
 ### Layering Violations
 
 Lower layers import from higher ones. Each edge was checked against the tree (the HMAC helpers moved to `utils/hmac.rs`, and `git` no longer imports `orchestrator`); the full list, with the module cycles, is in [Core Abstractions](architecture/core-abstractions.md#layering-violations-known-issues).
 
 - daemon calls commands: `loom/src/daemon/server/client.rs::authorize_preface` (`fs::admin_proof::verify_and_consume_admin_proof`)
 - orchestrator calls commands: `loom/src/orchestrator/core/coherence.rs::begin_scheduling_pass` (`commands::stage::complete::strip_privileged_env_for_runtime`) and `loom/src/orchestrator/skip.rs::skip_stage` (`native_worker::gate::ensure_no_native_workers`)
-- models imports plan, git, assets and fs: `models/stage/{types,checks,methods}.rs` and `models/dispute_criterion.rs` (`plan`), `models/stage/merge_block.rs` (`git`), `models/forward_receipt/transcript/argv.rs` (`assets`), `models/stage/sandbox_config.rs` (`fs::permissions`)
+- models imports plan, git and fs: `models/stage/{types,checks,methods}.rs` and `models/dispute_criterion.rs` (`plan`), `models/stage/merge_block.rs` (`git`), `models/stage/sandbox_config.rs` (`fs::permissions`)
 
 ## Code Quality Concerns
 
@@ -33,18 +35,6 @@ Extension-to-language lookup is shared; project manifest detection still has com
 Three shell hooks exceed 400 lines and the built-in guards have known gaps. Several shell guards and the codex lane record no blocks. The scratch-repo exemption reads repository state at hook time, and several tokenizer and resolver gaps remain (backslash-newline, `function`/`coproc`, logical `..`, `HOME`). `spawn-guard.sh`'s header still describes the old `updatedInput` behaviour.
 
 → [Hook False-Positive Plan Follow-Ups](concerns/code-quality-and-hook-debt.md#hook-false-positive-plan-follow-ups)
-
-## Long Codex Runs Starve the Loom Heartbeat
-
-A foreground codex-lane run is ONE blocking Bash call, so neither `PostToolUse` nor `SubagentStop`
-can refresh the heartbeat until it returns. A stale heartbeat is acted on: a stage that had worked
-is re-queued at 3x its budget (twice at most, then parked in `NeedsHumanReview`), and a stage whose
-first tool call is a long foreground run counts as never worked and is parked at one budget.
-Mitigation is doctrine (bound the task, set `subagent_timeout_secs`), not a monitor change; raising
-the global timeout was considered and rejected. The `loom status` badge shows such a stage as `Busy`
-(open tool call) and measures silence against the same per-stage budget as the monitor.
-
-Full detail: [native-codex-qualification.md](concerns/native-codex-qualification.md#long-codex-runs-starve-the-loom-heartbeat). Native backend gaps (eight qualification checks, exposure facts, unimplemented review suggestions): [native-codex-qualification](concerns/native-codex-qualification.md).
 
 ## Automatic-Knowledge Plan Followups
 
@@ -92,7 +82,7 @@ Remaining platform/runtime questions include live macOS branch coverage, process
 
 ## Token Accounting Follow-Ups
 
-Open follow-ups from the token-accounting plans: git and bounded-runner hygiene, whether a failed forward fires PostToolUse, two fail-open guard choices, and the unimplemented reviewer suggestions of the delivery-truth and usage-evidence plans.
+Open follow-ups from the token-accounting plans: git and bounded-runner hygiene, worker-brief compaction, and the unimplemented reviewer suggestions of the delivery-truth and usage-evidence plans.
 
 → [Token Accounting Follow-Ups](concerns/token-accounting-and-proof-defects.md). Token flow limits, hardening and structure: [Token Flow Gaps](concerns/token-accounting-and-proof-defects.md#token-flow-gaps).
 
@@ -113,14 +103,6 @@ Open and fixed reviewer findings on the host-verification code, one bullet per d
 `loom pressure`'s two real-invocation smokes are manual-only, its dry-run argv is not shell-quoted so it cannot be
 pasted into a shell, and repo-root resolution is duplicated in two places. The app pressure and run-lane backlog is in
 [Handoff Follow-ups](concerns/runtime-and-session-safety.md#run-lane-backlog-server).
-
-## Execution Graph and Forward Guard Gaps
-
-`ExecutionGraph::mark_queued` refuses a finished node, but recovery sync answers that refusal by forcing the node to
-`WaitingForDeps`, so a stale in-memory graph can still reset a `Completed` node. The macOS branches of `loom_stage_evidence` (the Codex forward guard) were written on Linux and
-never run; the topic lists the checks to do on a Mac.
-
-→ [Execution Graph and Forward Guard Gaps](concerns/code-quality-and-hook-debt.md)
 
 ## Deferred Worktree Cleanup Has Two Residual Edge Cases
 
@@ -148,7 +130,7 @@ Shared package-manager caches stay session-writable, so a stage can edit an extr
 
 ## Agent Rule-Bending Hardening
 
-The OS sandbox, attached session capsule and daemon ancestry checks carry authority; hook command matching is best effort. Remaining questions concern broad git/cache/Codex write grants, native file-tool credential coverage, live enforcement probes and knowledge-result validation. The authoritative merge-stage control-path gate fails closed on a diff error; the early orchestrator filter can defer to it.
+The OS sandbox, attached session capsule and daemon ancestry checks carry authority; hook command matching is best effort. Remaining questions concern broad Git and cache write grants, native file-tool credential coverage, live enforcement probes and knowledge-result validation. The authoritative merge-stage control-path gate fails closed on a diff error; the early orchestrator filter can defer to it.
 
 → [Agent Rule-Bending Hardening](concerns/agent-rule-bending-hardening.md)
 
@@ -180,7 +162,7 @@ and a merge held by uncommitted edits in the main checkout, which waits for an o
 
 CI proves selected emitted capsule denies under bubblewrap; it does not exercise a credentialed Claude Code session or every native tool route. The srt stand-in emulates the linked-worktree common-directory grant and built-in git denies. The release checklist (`doc/sandbox-release-checklist.md`) remains the live runtime check.
 
-Open boundaries include native file-tool credential coverage in checkout-rooted sessions, broad git/common-cache/Codex grants, spawn-time sibling-directory enumeration, unmeasured tool routes, and bootstrap launches without the shared capsule. Codex AGENTS, prompts, catalog and Loom-installed skills are denied; remaining Codex state needs separate assessment. Preserve the ban on `Read(...)` permission denies and keep stage environment filtering explicit.
+Open boundaries include native file-tool credential coverage in checkout-rooted sessions, broad Git and shared cache grants, spawn-time sibling-directory enumeration, unmeasured tool routes, and bootstrap launches without the shared capsule. Stage capsules deny reads of `~/.codex/auth.json` and writes to `~/.codex/hooks/**`, `~/.codex/hooks.json`, `~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/prompts/**`, `~/.codex/loom-skill-catalog/**` and Loom-installed skill directories under `~/.codex/skills/`. Preserve the ban on `Read(...)` permission denies and keep stage environment filtering explicit.
 
 → [Sandbox and Confinement Gaps](concerns/sandbox-and-confinement-gaps.md), [Agent Rule-Bending Hardening](concerns/agent-rule-bending-hardening.md)
 
@@ -234,7 +216,7 @@ The chat plan left the live-session operator test unrun, a SHA-256 ref gap and g
 
 ## Open Items After the Helper Consolidation
 
-Symlink, FIFO and size-cap gaps in writers the consolidation left alone, remaining private-index and read-only-runner copies, process-group diagnostics, frontmatter and path edge cases, and a proposal to make `loom subagents watch` wait for codex forwarder registration. See [consolidation-followups](concerns/consolidation-followups.md). Guard gaps and leftover unisolated git calls in tests: [consolidation-followups](concerns/consolidation-followups.md).
+Symlink, FIFO and size-cap gaps in writers the consolidation left alone, remaining private-index and read-only-runner copies, process-group diagnostics, and frontmatter and path edge cases. See [consolidation-followups](concerns/consolidation-followups.md). Guard gaps and leftover unisolated git calls in tests: [consolidation-followups](concerns/consolidation-followups.md).
 
 ## Review Remediation Follow-Ups
 

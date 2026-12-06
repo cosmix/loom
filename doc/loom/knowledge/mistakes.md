@@ -246,3 +246,13 @@ The persisted main-checkout identity pinned the volume's device number, which ch
 ## Fixture-Replay Wait Summary
 
 A replay test that waits on a state the session already holds (`Idle`) passes before the bridge consumes the replayed spool line; wait on `Replay::consumed` first. → [Fixture-Replay Waits](mistakes/fixture-replay-waits.md) Shell-lexer bypasses, per-tick state never cleared and weakened tests: [Shell Command Matchers](mistakes/shell-command-matchers.md), [Remediation Delivery](mistakes/remediation-delivery.md).
+
+## Removal plan relied on signals that cannot fire
+
+**What happened**: PLAN-remove-legacy-codex-lane kept `MergedSandboxConfig.implementers` unless rustc reported it never read, and its ownership sweep grepped for `native_backend` to find callers of `start_in(..)`. rustc never warns on a `pub` field of a `pub` struct in a library crate, so the field survived as test-only state until review; a new contract test passed the argument as a literal `true` and the sweep missed it, which would have broken the Wave 1 build.
+
+**Why**: Both checks assumed a symptom (a dead-code warning, a name at the call site) that the language does not guarantee.
+
+**Prevention**: To decide whether a field or parameter is dead, list its readers with `rg` or `loom map --impact` and exclude tests; do not wait for a warning on public items. To find call sites of a function whose signature changes, search for the function name, not for an argument's name.
+
+**Fix**: The field and the `merge_config` parameter were dropped after review; the contract test was assigned to the unit that changed the signature.

@@ -111,11 +111,7 @@ recreates the log. The terminal driver prints the notes after Claude ends and na
 that wrote the review. When the family is exhausted it prints the models tried, and the last
 status flows into `should_stop`, which prints the codex log tail.
 
-Scope: `loom pressure` only. The forwarder lane (`codex-forward.sh`) validates ids against its
-own allowlists and never falls back. There is no pre-flight catalog check: the codex model
-catalog (`/model`, `models_cache.json`) is stale in both directions, listing models that fail
-and omitting models that work, so only a real run answers the question. Unavailability is not
-cached between runs, since rollout reaches accounts over time.
+Model-family fallback applies to `loom pressure`. Stage Codex workers launch the requested model. Lane availability checks cover CLI discovery and boundary qualification.
 
 Codex "Ultrafast" (for example GPT-6.2 Sol Ultrafast) is a speed mode for the same model, like
 Claude Code `/fast`; it is not a model id and never belongs in `CODEX_MODELS`.
@@ -144,7 +140,7 @@ pinned by `settings-model.test.ts`; the Codex pair is `plan.summary_codex`). The
 
 ## Planner Execution Worker Allocation
 
-For planner plans 06–11 and their linked briefs, substantial Codex execution units use `gpt-6.2-sol` with `--effort high`; routine types, fixtures, documentation and mechanical wiring may use `gpt-6.1-terra` at high effort. The planner UI redesign plan and its briefs use `gpt-6.2-sol` with `--effort high` for implementation and fix workers in its eight standard stages and integration verification. The integration-verification stage is explicitly pinned to opus; code reviewers use opus. Knowledge distillation remains single-agent. This user-selected allocation applies to execution subagents, not verification judgment. Visual stages run on Claude only (haiku, sonnet, opus; implementers load `frontend-design:frontend-design`); Codex takes only non-visual units such as Rust payloads and configuration keys, in file-sized units through `loom-codex-forwarder`. Contract tests always come from loom's Claude contract session.
+For planner plans 06–11 and their linked briefs, substantial Codex execution units use `gpt-6.2-sol` with `--effort high`; routine types, fixtures, documentation and mechanical wiring may use `gpt-6.1-terra` at high effort. The planner UI redesign plan and its briefs use `gpt-6.2-sol` with `--effort high` for substantial first implementations in its standard stages. The integration-verification stage is explicitly pinned to opus; code reviewers use opus. Knowledge distillation remains single-agent. This user-selected allocation applies to execution subagents, not verification judgment. Visual stages run on Claude only (haiku, sonnet, opus; implementers load `frontend-design:frontend-design`); Codex takes only non-visual units such as Rust payloads and configuration keys, in file-sized units through `loom subagents start --provider codex`. Contract tests always come from loom's Claude contract session.
 
 ## Exploration Is Delegated to Haiku or Sonnet
 

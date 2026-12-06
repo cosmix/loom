@@ -14,12 +14,12 @@ The full hook roster — every script in `loom-hooks/`, the event it binds to, w
 ## Token Accounting and Receipt Surfaces
 
 - `loom/src/commands/usage/mod.rs` — `loom usage` dispatch; args in `args.rs` (`UsageArgs`, `has_explicit_selection`); providers in `provider_types.rs`; the `reads` section (`sections/reads.rs`) measures rereads from transcripts
-- `loom/src/commands/usage/completeness.rs`, `codex_scope.rs`, `spawn_join.rs` — `measured`/`partial` reasons and session-record inventory, receipt-scoped Codex rows, hook spawn requests joined to Claude starts
+- `loom/src/commands/usage/completeness.rs`, `codex_scope.rs`, `spawn_join.rs` — `measured`/`partial` reasons and session-record inventory, native-thread-scoped Codex rows, hook spawn requests joined to Claude starts
 - `loom/src/commands/usage/parent_spawns.rs`, `quota.rs` — stage and requested-model attribution without a hook ledger ([Usage Evidence](architecture/usage-evidence.md#attribution-without-a-hook-ledger)); `loom usage --quota` printing the `## Model Budget` section
 - `loom/src/commands/usage/comparison.rs`, `comparison_net.rs`, `comparison_latency.rs`, `run_evidence.rs` (+ `run_evidence_stages.rs`) — `--compare`, the declared net-total rule, declared latency tolerance, and `--run-evidence` run-evidence producer
 - `loom/tests/signal_replay.rs` — signal replay harness ([Signal Generation](architecture/signal-generation.md))
 - `loom/src/verify/criteria/cache_contract.rs` — certified criterion-cache contract
-- `loom/src/models/forward_receipt.rs` (+ `payload.rs`, `transcript/argv.rs`), `loom/src/commands/hook/forward_receipt.rs` (reads the PostToolUse payload on stdin), `loom/src/commands/subagents/forward_jobs_wait.rs` — forward receipts and `loom subagents wait`
+- `loom/src/native_worker/index.rs`, `loom/src/commands/usage/native_threads.rs` — native invocation records and their Codex rollout threads
 - `loom/src/commands/hook/worker_brief.rs` (worker briefs filed at issue), `loom/src/commands/hook/pre_compact.rs` (prompt-record reset on compaction), `loom/src/quota/history.rs` — worker briefs, compaction reset, quota history
 - `loom-hooks/_read_ledger.sh`, `loom-hooks/_read_discipline.sh` — deny-once read gate, sibling-read ledger and read-guard rules ([Read Gate](architecture/read-gate.md); no Rust read-receipt path exists)
 - `loom/src/commands/ask/` (`mod.rs`, `backend.rs`, `run.rs`, `payload.rs`, `eval.rs`) — `loom ask` one-shot worker and `--eval` ([loom ask](architecture/read-gate.md))
@@ -50,9 +50,9 @@ do not guarantee, which is narrower than the word "containment" suggests.
 
 ## Owned Waits and Completion Recovery Surfaces
 
-- `commands/subagents/wait/` — `lease.rs`, `lease_fs.rs`, `engine.rs`, `identity.rs`, `codex_binding.rs`, `model.rs`, `output.rs`, `mod.rs`: the owned `loom subagents watch --worker ...` implementation. `commands/subagents/forward_jobs_wait.rs` owns `loom subagents wait --receipt ...`. See [Owned Waits](architecture/orchestrator-loop.md).
-- `subagent_lifecycle/` (top-level crate module, not under `orchestrator/monitor/`) — `store.rs` (`LifecycleIndex::outcome`, `append_locked`, `codex_event_id`), `lock.rs` (`JournalLock`/`claim_lock`). Per-worker lifecycle journal (`subagents/<stage>/lifecycle.jsonl`), consumed by `commands/subagents/classify/lifecycle.rs`.
-- `codex_lifecycle/` — `authorization.rs`, `jobs.rs`, `ledger.rs`, `reconcile.rs` (`reconcile_codex_jobs`, `companion_outcome`). Codex companion job identity/authorization and daemon reconciliation into `subagent_lifecycle`.
+- `commands/subagents/wait/` — `lease.rs`, `lease_fs.rs`, `engine.rs`, `identity.rs`, `native.rs`, `model.rs`, `output.rs`, `mod.rs`: the owned `loom subagents watch --worker ...` implementation. See [Owned Waits](architecture/orchestrator-loop.md).
+- `subagent_lifecycle/` (top-level crate module, not under `orchestrator/monitor/`) — `store.rs` (`LifecycleIndex::outcome`, `append_locked`), `lock.rs` (`JournalLock`/`claim_lock`). Per-worker lifecycle journal (`subagents/<stage>/lifecycle.jsonl`), consumed by `commands/subagents/classify/lifecycle.rs`.
+- `native_worker/index.rs` — per-invocation identity and outcome, stage disposition and rollout thread attribution.
 - `handoff/completion/` — `attest.rs` (HMAC attestation), `checkpoint.rs`, `identity.rs` (`expected_stage_commit`, `stage_head_commit`), `mod.rs`. See [Completion Recovery](architecture/daemon-owned-commits.md).
 - `models/session/methods.rs` — `Session.exit_reason: Option<SessionExitReason>`; `record_heartbeat` now takes `progress_at` first (monotonic `last_active`).
 - `loom-hooks/_lifecycle.sh` — shared lifecycle-journal/heartbeat helpers (`loom_lifecycle_refresh_heartbeat`) used by `subagent-stop.sh` and `teammate-idle.sh`; `loom_heartbeat_prior_progress_at` (in `_common.sh`) carries forward the last validated `progress_at` on an observation-only tool call.

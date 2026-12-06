@@ -4,7 +4,7 @@
 
 ## Sandbox Denial Has No End-to-End CI Canary
 
-CI proves the emitted capsule's denies against bubblewrap, not against a live Claude Code runtime. The probe `tests_capsule_denies::bwrap` (`orchestrator/terminal/launch/tests_capsule_bwrap.rs`) translates the capsule's `denyWrite` and `denyRead` lists into bubblewrap binds the way Claude Code's Linux sandbox applies them and runs shell probes inside, each refusal paired with a matched control that succeeds. One test covers the sibling administrative directories (refused) against the session's own (writable) for Stage, Merge and Knowledge capsules; the other covers the credential files (refused) against an unlisted file (readable) for a Stage capsule with and without the codex lane. CI runs it in its own step (`.github/workflows/ci.yml`, after the install step that lifts `kernel.apparmor_restrict_unprivileged_userns`) with `LOOM_TEST_REQUIRE_SANDBOX_FREE=1`, so a runner that cannot create a user namespace fails the step; elsewhere the probe skips when bubblewrap cannot start (`process/sandbox_probe.rs`).
+CI proves the emitted capsule's denies against bubblewrap, not against a live Claude Code runtime. The probe `tests_capsule_denies::bwrap` (`orchestrator/terminal/launch/tests_capsule_bwrap.rs`) translates the capsule's `denyWrite` and `denyRead` lists into bubblewrap binds the way Claude Code's Linux sandbox applies them and runs shell probes inside, each refusal paired with a matched control that succeeds. One test covers the sibling administrative directories (refused) against the session's own (writable) for Stage, Merge and Knowledge capsules; the other covers the credential files (refused) against an unlisted file (readable) for a Stage capsule. The credential probe always plants `~/.codex/auth.json` in its test home. CI runs it in its own step (`.github/workflows/ci.yml`, after the install step that lifts `kernel.apparmor_restrict_unprivileged_userns`) with `LOOM_TEST_REQUIRE_SANDBOX_FREE=1`, so a runner that cannot create a user namespace fails the step; elsewhere the probe skips when bubblewrap cannot start (`process/sandbox_probe.rs`).
 
 No CI job reaches Bash, interpreter, build-script, symlink or file-tool denial under Claude Code itself: CI has no credentialed Claude Code sandbox, so that verification is the manual release checklist `doc/sandbox-release-checklist.md` (fifteen rows, run before a release that touches the capsule and after a Claude Code upgrade). The srt harness that stands in for it outside the sandbox emulates Claude Code's linked-worktree grant and its denies (`tests_confinement_srt.rs`) and skips where `srt` is not on `PATH`, so its reordered settings are unexercised on such a host ([Agent Rule-Bending Hardening](agent-rule-bending-hardening.md), G3). No in-session canary exists; a withdrawn design for one is stage `sandbox-canary` in the deleted PLAN-sandbox-escape-hardening, recoverable with `git show e6f00616^:` plus its `doc/plans` path.
 
@@ -118,8 +118,8 @@ will not remove. `generated_settings_carry_no_read_deny_rules`
 The boundary those rules described is kept by other layers. `sandbox.filesystem.denyRead` is an OS
 list, not a permission rule: it triggers neither check and keeps Bash out of the credential
 directories, the credential files, both tokens and the completion attestation key
-(`policy::mandatory_deny_read(codex_licensed)` carries the five credential paths, the nine
-credential files and, unless the stage licenses the codex lane, `~/.codex/auth.json`, so a plan's
+(`policy::mandatory_deny_read()` carries the five credential paths, the nine
+credential files and `~/.codex/auth.json`, so a plan's
 `deny_read` cannot drop them; the lists are under "Credential Reads: Denied Files, Plain Paths and
 What Stays Readable"). `loom-hooks/credential-guard.sh`
 is a PreToolUse guard on Read, Glob, Grep, Edit, MultiEdit, Write and NotebookEdit. Its first rule
@@ -140,10 +140,6 @@ subdirectory.
 ## Locked publication and component-safe traversal
 
 `fs/locking.rs::atomic_write` opens the temporary leaf with `O_NOFOLLOW`, but `lock_parent_dir` creates and opens the parent through pathname resolution (lines 41-58), and publication re-resolves that path (lines 82-123). Parent symlinks therefore remain outside this helper's protection. The crate also has anchored component-safe filesystem helpers in `fs/safe_fs.rs`; callers do not consistently use that owner. Consolidate publication policies through the anchored helper where the target is untrusted, preserving stable locking, crash-atomic replacement and directory durability. Do not describe all crate writers as lacking component-safe traversal.
-
-## Bubblewrap Confinement Reads as Stage Evidence in Remote-Tools Mode (unconfirmed)
-
-`_loom_confinement_evidence` (`loom-hooks/_codex_forward.sh`) treats a pid namespace whose pid 1 is `bwrap` as loom stage evidence. Claude Code runs project hooks through `wrapWithSandbox` (bubblewrap with `--unshare-pid`) when this machine executes tool calls for a remote session. A reconstruction of that confinement (`bwrap --ro-bind / / --dev /dev --unshare-pid --unshare-user --cap-drop ALL --proc /proc`) made `codex-forward-guard.sh` classify the session as a stage and block the stock `codex:codex-rescue` agent ("command is not an exact forwarding-wrapper invocation"); if those payloads also lack `agent_type` and `transcript_path`, the missing-metadata check (`loom-hooks/codex-forward-guard.sh::enforce_forwarder`) would block every call. Not reproduced in a real remote session. Local interactive sessions run hooks unsandboxed and are unaffected. Deciding it means weighing the plugin's usability there against the fail-closed stage classification that confinement evidence exists for.
 
 ## Plan Files Are Not Merge-Gate Control Paths
 
@@ -170,33 +166,11 @@ repository runs a live Claude Code sandbox to catch it. The measurement a later 
 in `doc/sandbox-release-checklist.md` (section "Measurement for a later plan"; row 14 records the
 open listing).
 
-## The Codex Lane Grants All of `~/.codex`
-
-A capsule whose stage licenses codex adds `codex.rs::CODEX_SANDBOX_WRITE_PATHS` (`~/.codex` and
-`~/.claude/plugins/data/codex-openai-codex`) to `allowWrite`; inside it
-`sandbox/control_surfaces.rs::HOME_SURFACES` denies `~/.codex/hooks/**`, `~/.codex/hooks.json`,
-`~/.codex/config.toml`, `~/.codex/AGENTS.md`, `~/.codex/loom-skill-catalog/**` and
-`~/.codex/prompts/**`. `codex_skill_surfaces` also denies every Loom-installed skill directory.
-The claim that only hooks and config are denied is incorrect. The enclosing grant still
-leaves `~/.codex/rules/`, non-Loom skill directories, `~/.codex/plugins/`,
-`~/.codex/packages/` and `~/.codex/vendor_imports/` writable and potentially trusted by later
-operator Codex sessions.
-`~/.codex/auth.json`, the operator's OpenAI credential, is readable and writable. Codex runs inside
-the stage sandbox (the forwarder's Bash call starts the companion, which spawns `codex app-server`
-itself), so the outer sandbox is the only boundary for its writes.
-
-`loom-hooks/codex-forward.sh` points `CLAUDE_PLUGIN_DATA` at `~/.codex/plugin-data`, where
-host-side code reads job state and forward receipts (`models/forward_receipt/locator.rs`,
-`codex_lifecycle/authorization.rs`, `codex-forward-guard.sh`); every codex-licensed session can
-write it.
-
-The whole-directory grant remains; the additional control-surface denies narrow its exposure without closing the remaining writable paths.
-
 ## Tool Routes That Run Outside the Bash Sandbox
 
 The OS sandbox confines only what Claude Code wraps. In Claude Code 2.1.286 the binary calls `wrapWithSandbox`/`wrapWithSandboxArgv` for the Bash tool, for hooks in its "locked" (remote-execution) mode, and for one internal git invocation. Every other tool runs in, or is spawned by, the unsandboxed Claude Code process. (Verified from the binary's strings, 2026-10-01.)
 
-**Denied in every capsule.** `LSP`, `RemoteTrigger`, `CronCreate`, `PushNotification`, `Monitor` and `PowerShell` are bare tool names in the capsule's `permissions.deny` (`SESSION_TOOL_DENIES` in `orchestrator/terminal/launch/session_settings/contents.rs`, assembled by `capsule_deny_rules`), as is `Workflow` unless the session is the Stage session of an `ultracode: true` stage (`launch.rs::workflow_licensed`, the one predicate the prompt keyword and the capsule exception both read; a blanket deny would break every ultracode stage, see [the mistake](../mistakes/sandbox-and-settings.md#a-metaplan-denied-the-workflow-tool-that-ultracode-stages-run-on)). `Monitor` and `PowerShell` run a command that skips every guard hook matched on `Bash`; for an operator's own session, where no capsule applies, `codex-forward-guard.sh` is registered on both (`fs/permissions/hooks/config.rs`). Plan sessions share the list (`plan_session/sandbox/permissions.rs`). The denies have not been exercised against a live session. `--disallowedTools` is not used: it is variadic and would consume the positional prompt that follows the capsule flags (`build_claude_command`). No `Read(` entry is emitted (see the `Read(...)` section above). The live check is release checklist rows 11 and 12.
+**Denied in every capsule.** `LSP`, `RemoteTrigger`, `CronCreate`, `PushNotification`, `Monitor` and `PowerShell` are bare tool names in the capsule's `permissions.deny` (`SESSION_TOOL_DENIES` in `orchestrator/terminal/launch/session_settings/contents.rs`, assembled by `capsule_deny_rules`), as is `Workflow` unless the session is the Stage session of an `ultracode: true` stage (`launch.rs::workflow_licensed`, the one predicate the prompt keyword and the capsule exception both read; a blanket deny would break every ultracode stage, see [the mistake](../mistakes/sandbox-and-settings.md#a-metaplan-denied-the-workflow-tool-that-ultracode-stages-run-on)). `Monitor` and `PowerShell` run a command that skips every guard hook matched on `Bash`. Plan sessions share the list (`plan_session/sandbox/permissions.rs`). The denies have not been exercised against a live session. `--disallowedTools` is not used: it is variadic and would consume the positional prompt that follows the capsule flags (`build_claude_command`). No `Read(` entry is emitted (see the `Read(...)` section above). The live check is release checklist rows 11 and 12.
 
 **Still allowed.**
 
@@ -314,15 +288,15 @@ denyWrite and credential denies in force. The history of this failure is in
 
 ## Credential Reads: Denied Files, Plain Paths and What Stays Readable
 
-Every capsule's OS `denyRead` list is `sandbox/settings/policy.rs::mandatory_deny_read(codex_licensed)`, which a plan's own `deny_read` cannot shorten, plus loom's state tokens and attestation key (`deny_read_patterns`, `add_resolved_state_root_rules`). It has three parts, all in `fs/permissions/state_root.rs`:
+Every capsule's OS `denyRead` list is `sandbox/settings/policy.rs::mandatory_deny_read()`, which a plan's own `deny_read` cannot shorten, plus loom's state tokens and attestation key (`deny_read_patterns`, `add_resolved_state_root_rules`). It has three parts, all in `fs/permissions/state_root.rs`:
 
 - `CREDENTIAL_DENY_READ_PATHS`: `~/.ssh/**`, `~/.aws/**`, `~/.config/gcloud/**`, `~/.gnupg/**`, `~/.claude/.credentials.json`. `models::stage::sandbox_config::default_deny_read` supplies the same list to a plan, and `deny_read_patterns` dedupes.
 - `CREDENTIAL_FILE_DENY_READ_PATHS`: `~/.config/gh/hosts.yml`, `~/.netrc`, `~/.npmrc`, `~/.git-credentials`, `~/.docker/config.json`, `~/.kube/config`, `~/.pypirc`, `~/.cargo/credentials.toml`, `~/.cargo/credentials`. Plain paths, not globs: a glob expands to one mount per match, and a plain path costs one. Kept apart from the first list so that an operator-written `Read(...)` rule for one of these files is never mistaken for a loom-written mirror.
-- `CODEX_AUTH_DENY_READ_PATH` (`~/.codex/auth.json`), denied in every capsule whose stage does not license the codex lane; a licensed stage keeps reading and refreshing the file in place.
+- `CODEX_AUTH_DENY_READ_PATH` (`~/.codex/auth.json`) applies to every capsule.
 
 How Claude Code applies a `denyRead` entry on Linux: a file is bound from `/dev/null`, a directory is covered by a tmpfs (with `allowRead` and `allowWrite` paths re-mounted inside it), an absent path mounts nothing, and a glob is expanded into one mount per match (a warning above 256). bubblewrap mounts every non-dev bind `nodev`, so opening a read-denied file fails with EACCES (`Permission denied`); it does not read empty (measured with bubblewrap 0.11.1, also nested in a host-job-style `bwrap --unshare-all`; Claude Code 2.1.306 binds with `--ro-bind /dev/null <p>`). `npm config get`, `bun install`, `cargo build --offline` and `git credential-store get` still succeed with the credential files bound this way; the bubblewrap probe asserts a non-zero `cat` status and 0 bytes per file, with an unlisted file as the readable control ([the failed probe that assumed an empty read](../mistakes/sandbox-tooling-and-network.md)).
 
-**Still readable.** A listed file that is absent when the session spawns mounts nothing, so a session can create it and read back only what it wrote. Unlisted and therefore readable wherever they exist: `~/.docker/` and `~/.kube/` files other than the two listed, `~/.claude.json`, shell histories, browser profiles, password-manager stores, and any credential location an environment variable relocates (`DOCKER_CONFIG`, `KUBECONFIG`, `GH_CONFIG_DIR`, ...). A session of a codex-licensed stage can read `~/.codex/auth.json`. The network filter narrows exfiltration to the plan's allowed domains; it does not remove it (a registry publish to an allowed domain is one channel). The file tools of a checkout-rooted session (knowledge, adjudication) are still unchecked against the credential list: `credential-guard.sh` rule (b) reads only an operator-authored `settings.local.json` (see the `Read(...)` section above), and `worktree-file-guard.sh` confines only worktree sessions. Release checklist rows 1, 3 and 10 are the live checks.
+**Still readable.** A listed file that is absent when the session spawns mounts nothing, so a session can create it and read back only what it wrote. Unlisted and therefore readable wherever they exist: `~/.docker/` and `~/.kube/` files other than the two listed, `~/.claude.json`, shell histories, browser profiles, password-manager stores, and any credential location an environment variable relocates (`DOCKER_CONFIG`, `KUBECONFIG`, `GH_CONFIG_DIR`, ...). The network filter narrows exfiltration to the plan's allowed domains; it does not remove it (a registry publish to an allowed domain is one channel). The file tools of a checkout-rooted session (knowledge, adjudication) are still unchecked against the credential list: `credential-guard.sh` rule (b) reads only an operator-authored `settings.local.json` (see the `Read(...)` section above), and `worktree-file-guard.sh` confines only worktree sessions. Release checklist rows 1, 3 and 10 are the live checks.
 
 ## Residuals of the Sibling Administrative Directory Denies
 
@@ -361,7 +335,7 @@ Open items from the confined-test-guards work ([Tests in a Host Job](../conventi
 - **Provisioning keeps a blanket outbound allow.** Seatbelt provisioning (`confine_seatbelt.rs`) denies Unix-socket connects below the process's real `<cache base>/loom/stage-cache` and `<cache base>/loom/stage-base` (`process_cache_bases`, from `StageCache::resolve_from_process`) on top of the granted root's parent, and a missing `HOME` fails the profile instead of rendering without those denies; the blanket outbound allow remains. Other tests that render a Provision profile reach `process_cache_bases` through the ambient `HOME` and `XDG_CACHE_HOME`.
 - **srt confinement probes never run in CI.** `.github/workflows/ci.yml` installs neither `srt` nor `socat`, and the probes skip silently when a tool is missing even under `LOOM_TEST_REQUIRE_SANDBOX_FREE=1`. The skip logic is copied in `tests_confinement_srt.rs`, `tests/plan_session_confinement/srt.rs` and `tests/integration/confinement_status.rs`; one shared helper would remove the copies.
 - **Probe launcher.** `launcher.rs::first_stderr_line` reads to end after the launcher exited, stderr is piped but not drained during the wait, `kill_and_reap` kills only the launcher (the real probes exec their targets, so no grandchild survives), and `wait_for_launcher` repeats `process::owned::wait_with_deadline`'s loop. `needs.rs::plan_lock_dir` duplicates `fs/locking.rs`'s path logic, and its unix-socket probe is not memoized (two concurrent tests probing one ancestor could collide on `.lsp<pid>`).
-- **Skips that bypass `skip_unless`.** `testrun/adapters/bun_test.rs` (`bun --version` early return, and `bun_anchors_name_patterns` returning false both for "did not anchor" and "could not run") and `fs/permissions/hooks/policy_tests_stage_gate.rs:173` skip without `LOOM_TEST_REQUIRE_SANDBOX_FREE` noticing. Wrappers that call `skip_unless` on top of `confined_commands_runnable()` print two `SKIP` lines (`tests_child.rs`, `tests_child_complete.rs`, `tests_freeze.rs`). `confined_command_blocker`'s macOS branch has no unit test.
+- **Skips that bypass `skip_unless`.** `testrun/adapters/bun_test.rs` (`bun --version` early return, and `bun_anchors_name_patterns` returning false both for "did not anchor" and "could not run") skips without `LOOM_TEST_REQUIRE_SANDBOX_FREE` noticing. Wrappers that call `skip_unless` on top of `confined_commands_runnable()` print two `SKIP` lines (`tests_child.rs`, `tests_child_complete.rs`, `tests_freeze.rs`). `confined_command_blocker`'s macOS branch has no unit test.
 - **Credential and policy test strictness** (`stage_cache/contract_tests.rs`): the credential check counts a granted ancestor only inside `HOME`; the Linux read-only check matches exact source paths, not a later writable bind of an ancestor; the policy test checks the cache root is writable, not that it persists, and does not assert `policy.env` `PATH` keeps the pinned toolchain entries. `confine_provision_tests.rs:68` keys on `GOPROXY` ending in `,off`.
 - **`bun` older than 1.2.0 does not anchor `-t` patterns**, so the adapter fails closed with "did not select"; the minimum version is recorded only in a code comment.
 - **`Fixture::new` pins process-wide `HOME`** and only `test_cache_env.rs` documents that users must be `#[serial]`; a process-wide mutex in `CacheEnv::pin` would enforce it. The `tests_permission.rs` expiry bound (3 s) still races a host that stalls longer; a per-request deny-after would be deterministic.
@@ -370,7 +344,7 @@ Open items from the confined-test-guards work ([Tests in a Host Job](../conventi
 
 ## A macOS Host Job Hides the Process Table From Criteria
 
-A criterion in a macOS host job cannot find other processes through the process table. Loom's own tests that look up a stand-in that way fail there ("supervisor never appeared", "companion wait never appeared") and are guarded with `sandbox_probe::process_tree_visible()`. A project whose tests or scripts inspect processes (`ps`, `pgrep`, a process-table call) fails the same way and has no guard to reach for. The profile rule that causes it is not identified.
+A criterion in a macOS host job cannot find other processes through the process table. Loom's own tests that look up a stand-in that way fail there ("supervisor never appeared") and are guarded with `sandbox_probe::process_tree_visible()`. A project whose tests or scripts inspect processes (`ps`, `pgrep`, a process-table call) fails the same way and has no guard to reach for. The profile rule that causes it is not identified.
 
 ## The One-Line Status Does Not Show Adjudication
 
@@ -386,7 +360,7 @@ Open: Seatbelt on macOS denies by path, and whether its deny on the literal pare
 
 ## OwnedProcess::retire Signals the Group Once
 
-`process/owned.rs:135-155` sends one `kill_group` and waits only for the leader. On macOS a child forked while `killpg` runs can join the group after the signal and survive. `loom-hooks/_codex-direct.py` `_retire` re-signals until the group is empty ([mistake](../mistakes/spawn-observer-and-group-retirement-races.md)). The Rust path claims nothing about the group being empty, so a straggler can outlive it unseen. Revisit when a Rust owner of a process group must prove the group retired.
+`process/owned.rs:135-155` sends one `kill_group` and waits only for the leader. On macOS a child forked while `killpg` runs can join the group after the signal and survive. See [Group Retirement Races](../mistakes/spawn-observer-and-group-retirement-races.md). The Rust path claims nothing about the group being empty, so a straggler can outlive it unseen. Revisit when a Rust owner of a process group must prove the group retired.
 
 ## Confinement Owner Follow-Ups
 

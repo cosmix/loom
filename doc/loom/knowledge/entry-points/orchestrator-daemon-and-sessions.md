@@ -52,7 +52,6 @@
 - `orchestrator/monitor/context.rs` - `context_health(tokens, ceiling)`: Green `<60%`, Yellow `60-90%`, Red `>=90%` of the resolved absolute `context_ceiling_tokens` (not a fixed 200k window — see architecture.md "Context Budget Enforcement")
 - `orchestrator/monitor/crash_redelivery.rs` - Delivers a reported crash again until its stage has moved on, with doubling waits
 - `orchestrator/monitor/foreground.rs`, `foreground_progress.rs` - Bounded foreground work evidence, shared by stall decisions and the activity badge
-- `orchestrator/monitor/direct_worker.rs` - Host-observed progress of an authorized direct Codex worker
 
 ## Signal System
 
@@ -254,11 +253,11 @@ so the children reach the parent's private helpers via `use super::*` without wi
 
 ## Native Codex Worker Files (`loom/src/native_worker/`, `codex_backend.rs`)
 
-- `codex_backend.rs` - `CodexBackend`, `CodexLane`, `configured_backend`, `codex_lane`; the `codex.backend` key is registered in `user_config/keys.rs`.
+- `codex_backend.rs` — `codex_lane()` resolves `CodexLane::Native` or `Unavailable(reason)` from CLI discovery and boundary qualification.
 - `native_worker/index.rs` - the only read API for consumers: `stage_disposition`, `unit_state`, `stage_units`, `stage_threads`, `stages`. `store.rs` and `store_io.rs` write the record directory; `model.rs` and `ids.rs` hold the types and constants.
 - `native_worker/admission.rs` (+ `admission_brief.rs`, `admission_chain.rs` for `--after` predecessors) - daemon-side `admit_start`, `accept_message`, `accept_cancel`; called from `orchestrator/core/inbox_drain/worker_control.rs`.
 - `native_worker/runner.rs`, `runner_recover.rs`, `runner_repair.rs` and `runner_chain.rs` (the queue of chained units) - start and settle supervisors. `index_fold.rs` holds the event fold (`index::fold`); `machine/handoff.rs` holds the deadline hand-off turn.
-- `native_worker/supervisor/`, `machine/`, `protocol/` - the per-worker loop, the pure reducer and the app-server wire. `boundary/`, `proxy/`, `bridge.rs` - the bubblewrap boundary, allowlist proxy and in-boundary forwarder.
+- `native_worker/supervisor/`, `machine/`, `protocol/` - the per-worker loop, the pure reducer and the app-server wire. `boundary/`, `proxy/`, `bridge.rs` - the Linux bubblewrap and macOS Seatbelt boundaries, allowlist proxy and in-boundary forwarder.
 - `commands/subagents/native_start.rs`, `native_control.rs` and `wait/native.rs` - the CLI verbs and the wait binding; `native_worker/gate.rs` - the shared gate; `relay/payload.rs` - the `subagents:control` payload; `loom-control-subagents` - the command pin.
 
 Design and gates: [Native Codex Workers](../architecture/codex-concurrency.md).

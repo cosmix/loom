@@ -64,7 +64,7 @@ on stderr and in JSON). The CLI's `--kinds` default is `calls,references,impleme
 `imports` only when listed. An argument containing `#` is an exact id and never substring-falls-back; otherwise
 an exact name is tried, then a case-insensitive substring fallback that every view labels (`(substring matches)`,
 JSON `"match": "id"|"exact"|"substring"`). Candidate edges print as `candidate (N total)`. The agent doctrine
-templates at the repository root and `loom-hooks/codex-forward.sh` name `--outline`, `--find-all` and `--impact`
+templates at the repository root and `loom/src/native_worker/prompt.rs` name `--outline`, `--find-all` and `--impact`
 only.
 
 | Module                                           | What it owns                                                                                                                  |

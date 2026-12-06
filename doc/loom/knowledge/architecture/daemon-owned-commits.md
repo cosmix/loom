@@ -133,9 +133,7 @@ allowlist so it reads the operator's global git configuration.
 ## Session-side guards
 
 The `commit-filter` guard blocks `git commit` in a stage session from the parsed command
-(`hooks/guard/paths/git_target/command.rs::runs_commit`), not by probing option words and subcommand across segments. The scan covers the
-whole Bash command text, so a codex forward prompt that quotes `git commit` text is blocked before
-codex runs; point to the brief instead of quoting it. `RelayMode` comes from the session's env
+(`hooks/guard/paths/git_target/command.rs::runs_commit`). `RelayMode` comes from the session's env
 (`LOOM_HOOK_CONTEXT`, `LOOM_SCRATCH_DIR`), so a session that unsets them sends `loom stage commit`
 down `commit_in_process` with its own privileges: it still cannot sign, so the daemon-owned commit is
 doctrine plus a best-effort hook, not a boundary.

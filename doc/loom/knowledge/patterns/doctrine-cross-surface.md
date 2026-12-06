@@ -31,7 +31,7 @@ and `tests_doctrine_waiting.rs`, and the skill also into `tests_doctrine_v2.rs` 
 `tests_doctrine_prefixes.rs` separately pins the stable-prefix generators' byte ceilings — see
 [signal-generation.md](../architecture/signal-generation.md)), so moving either file is a COMPILE
 error and a change to either is checked against every block in one pass.
-`tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (20,466 bytes, `tests_size.rs:30`), the orchestration skill at its own `ORCHESTRATION_SKILL_MAX_BYTES` (25,492, `tests_size.rs:76`), the stable prefix at 8,192, and the standard signal boilerplate floor at 10,350.
+`tests_size.rs` caps the template at `CLAUDE_MD_TEMPLATE_MAX_BYTES` (20,301 bytes, `tests_size.rs:29`), the orchestration skill at its own `ORCHESTRATION_SKILL_MAX_BYTES` (25,278 bytes, `tests_size.rs:72`), the stable prefix at 8,192, and the standard signal boilerplate floor at 10,350.
 
 `tests_guidance_manifest.rs` is the relocation manifest for text moved out of the template or the skill. It lists each relocated item with its new home and a literal needle (`RELOCATIONS`, homes loaded with `include_str!` or the stable-prefix generator) and freezes the template's `###` headings and rule bullets (`FROZEN_LINES`): every frozen line stays in the template or appears in the manifest, so deleting guidance fails a test instead of passing silently. Move or reword a relocated item and the manifest needle changes with it. A needle must occur only in its home, or the test passes after the home loses the text.
 
@@ -119,8 +119,8 @@ is three rules and no more:
 
 - it returns `()`, never a `Result`, so no caller can accidentally make it fatal;
 - on failure it prints ONE `eprintln!` line with a stable prefix and swallows the error;
-- it is idempotent and silent on the common path — `publish_source_graph`
-  (`commands/run/checks.rs::advisory_codex_lane_preflight`) early-returns when the layer for `HEAD` already exists.
+- `advisory_source_graph_preflight` stays silent when the base snapshot check returns
+  `SnapshotAction::Reused`.
 
 Use it for derived state that IMPROVES a run but must never block one. The signature is
 the enforcement: a function that cannot return an error cannot be made load-bearing by a

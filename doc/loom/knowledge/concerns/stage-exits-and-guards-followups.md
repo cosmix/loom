@@ -71,7 +71,6 @@ Open reviewer suggestions and gotchas left by the tmux-only terminal plan and th
 - `require_tmux` runs in `commands/run/mod.rs` and `run/foreground.rs` after `prepare_repo_for_run`, which may bootstrap or commit. Calling it beside `require_jq` in `prepare_repo_for_run` would refuse before any side effect (`commands/run/checks.rs`); the foreground wiring pattern would need re-pointing.
 - The `--terminals` hint string is written twice, in `web/src/components/terminal/terminal-glyph.tsx` and `terminal-notice.tsx`; one exported constant keeps them in step.
 - `web/src/tmux-only.contract.test.tsx` copies `holderStore` from `web/src/plan/run/run-dialog.test.tsx` and repeats its no-radio assertion; a shared test helper would remove both. Its `delete raw.session_backend` (and the `backends`/`default_backend` deletes) do nothing now that the fixtures lack those keys; the strict schema parse is the real check, and a comment saying so would help.
-- `loom-hooks/tests/codex-forward-guard-stage-evidence.sh` cannot pass inside a macOS stage sandbox: its positive E2 ancestor case shells out to `/bin/ps`, which the sandbox denies, so the script exits 1 before its later cases. No acceptance criterion runs it; run it from a plain shell. Its E2 negative comment cites `codex-forward-guard.sh` for the ancestor-evidence rule, which lives in `loom-hooks/_codex_forward.sh`.
 
 **Operator recovery**
 

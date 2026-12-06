@@ -2,126 +2,23 @@
 
 > Limits
 
-## Fan-out cap: 6 (a doctrine number, not a code constant)
-
-**`CODEX_MAX_PARALLEL` is NOT a symbol in this codebase.** It was the spike's variable name and it
-survives only in these knowledge files. `loom/src/codex.rs` defines `CODEX_IMPLEMENTER_MODEL_TERRA`,
-`CODEX_IMPLEMENTER_MODEL_LUNA`, and `CODEX_IMPLEMENTER_EFFORT`; the cap of 6 is a hardcoded literal inside the signal prose emitted
-by `format_codex_implementers_section` (`orchestrator/signals/format/codex.rs`). Do not go
-looking for a constant to tune — if the cap ever needs to be tunable, add `CODEX_MAX_PARALLEL` to
-`codex.rs` and interpolate it there the way the model and effort already are.
-
-The Native backend enforces the same number in code: `MAX_ACTIVE_PER_STAGE = 6` in `native_worker/ids.rs`, checked by `admit_start` under the stage admission lock, so a seventh `loom subagents start` is refused. The forwarder-specific limits below (background mode, the `state.json` sidecar, `--resume-last`) describe the Legacy lane only; a native worker has its own record directory per invocation and is waited with `loom subagents watch --worker codex:<unit>` ([Backend and Lane Selection](#backend-and-lane-selection)).
-
-**Parallel codex subagents over DISJOINT file sets work.** Verified empirically: 6 concurrent
-`codex-companion task` runs in ONE workspace, twice consecutively — every file received its intended
-content, no unassigned file was touched, every foreground run returned complete stdout, 0 errors.
-
-6 is the highest value **tested**, not a discovered ceiling. No failure appeared at any concurrency
-from 1 to 6, so read this as "6 verified safe", not "6 is the limit".
-
-The real constraint is on **background** mode, not on parallelism — see Doctrine.
-
-## Measured
-
-2026-08-06, plugin 1.0.6, `--write --model gpt-6-luna --effort xhigh`, throwaway git repo, each task
-assigned a **different** file (disjoint sets — the case that matters for subagent fan-out).
-
-| Concurrency | Runs | File edits  | Wrong file touched | Foreground stdout | `state.json` job records                    |
-| ----------- | ---- | ----------- | ------------------ | ----------------- | ------------------------------------------- |
-| 1           | 2    | all correct | none               | intact            | intact — all 18 fields, `logFile` present   |
-| 2           | 2    | all correct | none               | intact            | field loss on 1 of 2 records                |
-| 3           | 2    | all correct | none               | intact            | field loss on 2-3 of 3 records              |
-| 6           | 2    | all correct | none               | intact            | all 6 records present, field loss on 5 of 6 |
-
-**Edits and results were correct at every concurrency tested.** The only casualty is the plugin's job
-bookkeeping.
-
-## What actually degrades: the shared state.json sidecar
-
-`scripts/lib/state.mjs`:
-
-- `updateState()` is `loadState` → mutate → `saveState` with **no lock** (state.mjs:118-122).
-- `saveState()` re-reads `previousJobs` and, for every previous job absent from the set it is about to
-  write, calls `removeJobFile(...)` and `removeFileIfExists(job.logFile)` (state.mjs:105-112) — it can
-  delete the job file and live log of a sibling it cannot see.
-- State is per workspace root (`$CLAUDE_PLUGIN_DATA/state/<slug>-<hash>/`, else
-  `os.tmpdir()/codex-companion/...`), keyed by git root, so all concurrent tasks in one worktree share
-  ONE `state.json`.
-
-`scripts/lib/job-control.mjs` is multi-job by construction and imposes no concurrency cap.
-
-Observed damage is **field-level loss, not record loss**: an `upsertJob` merge onto a stale in-memory base
-overwrites fields a sibling already committed. Worst case seen (concurrency 2) reduced a record to
-`["createdAt","updatedAt","id","phase"]`. `logFile` is the most frequent casualty. The record/log
-_deletion_ path above is real code but never fired in a successful run. The concurrency-1 control — same
-script, same repo, one process, every field intact — is what proves this is caused by concurrency and not
-by the test harness.
-
-## Why this does not block parallel fan-out
-
-The `codex:codex-rescue` wrapper returns codex's **stdout verbatim**; a foreground result never travels
-through `state.json`. So sidecar corruption costs only `/codex:status`, `/codex:result` and
-`/codex:cancel` — observability, not correctness. Edits are written by codex directly to the working tree
-and were correct in every run.
-
-This distinction is the whole verdict, and it was nearly reported the other way. The spike's pass
-condition was "correct edits AND intact job records"; those two failures have completely different
-blast radii, and letting the conjunction set the headline turned a cosmetic sidecar defect into a
-false "do not parallelize" limit. When a pass condition is `A AND B`, check whether A and B fail with
-the same consequence before reporting the conjunction as a verdict — report per-property, then judge.
-
 ## Doctrine
 
-- **Foreground fan-out over disjoint files: allowed**, up to 6 verified. This is the supported way to buy speed from codex.
-- **Background fan-out: forbidden.** Background results are retrieved through the very record that gets clobbered: the `logFile` pointer that `/codex:result` needs is the field most often lost.
-- **Avoid `--resume-last` under fan-out.** It resolves "the last job" out of the corrupted state and can attach to the wrong thread. Use fresh runs.
-- **Same-file work belongs in separate stages** (worktree isolation), never concurrent subagents in one worktree. Disjoint file sets are the precondition for everything above.
-- **Size jobs by concern and measured rates:** [Job Sizing](#job-sizing). The wrapper cancels a job still running at 1500000 ms and exits 124 with `"outcome":"timed_out"`; a timed-out job is re-split, never re-forwarded as is (see [Owned Waits](orchestrator-loop.md)). Watch for it with `loom subagents watch --worker codex:<unit>`, which exits 6 when a bound job's process is gone or its log stops growing past the stall budget.
-- **Expect an "appears hung" warning on long foreground runs.** A foreground codex call is one Bash tool call, and the heartbeat only advances on PostToolUse: see [Long Codex Runs Starve the Loom Heartbeat](../concerns/native-codex-qualification.md#long-codex-runs-starve-the-loom-heartbeat). The warning is advisory; nothing is killed or retried.
+`native_worker/ids.rs` caps each stage at six active workers and 32 queued units. Admission checks these limits under the stage admission lock. Give simultaneous workers disjoint file ownership, including across providers. Use a dependency chain for work that needs another unit's edits or verification.
 
-## Evidence status — what execution did and did NOT add
-
-Be precise about this when extending the page. The plan that SHIPPED the `implementer` lane
-(`PLAN-codex-implementer-subagents`) ran none of its own stages on it: all four `.loom/work/stages/*.md`
-carry no `implementer` key, so the lane went to merge without ever being dogfooded end to end.
-
-- Still the only multi-run evidence: the 2026-08-06 spike table above.
-- Added by integration-verify: a **single** live round trip proving the constant names a real model —
-  `codex exec -m gpt-6-luna -c model_reasoning_effort=xhigh --sandbox read-only` exited 0 and echoed
-  `model: gpt-6-luna`. Reachability, not concurrency.
-- NOT observed anywhere yet: several `codex:codex-rescue` **subagents** running concurrently inside a
-  real loom stage. The spike drove `codex-companion` directly, one level below the subagent wrapper.
-
-Do not write "as observed in execution" about parallel codex implementers until a stage actually runs
-with codex listed in `implementers`; check `.loom/work/stages/*.md` for the field before claiming runtime
-evidence.
+The main agent starts native Codex workers and launches one background `loom subagents watch --worker codex:<unit-id> --timeout 3600` with a selector for each admitted unit. Harvest each report with `loom subagents result --worker codex:<unit-id>`. The supervisor enforces the 1,500 s unit deadline. If a unit times out, harvest its partial report and split the remainder against the files on disk.
 
 ## Wave Planning for Codex-Heavy Stages
 
-Waves come from real dependencies only: order work inside a job first, and start a later wave only when a job needs another job's result on disk. Never slice a list of jobs into waves by the cap of 6. Pin every cross-job contract (marker channel, receipt path and fields, CLI shape) verbatim in each brief, so parallel jobs agree without reading each other's code.
-
-- Shared files get one writer: `loom-hooks/tests/run-all.sh` lists every hook test explicitly, and `loom/maintainability-baseline.txt` fails on stale entries.
-- A new hook helper file needs edits outside most stages' ownership (the `include_str!` registry in `loom/src/fs/permissions/constants.rs`, the run-all list), so keep shell work inside hooks the stage already owns, or grant those files.
-- After each wave: `cargo fmt`, build all targets, run the new modules' tests, re-check the 400/50 limits. Codex workers skip verification by design, and their own sandbox cannot run fixture tests under the plan's scratch root. A size-limit fix must survive `cargo fmt`: a line squeezed by hand comes back.
+Queue ordered jobs up front with `--after codex:<unit-id>` for each predecessor. The daemon starts a queued unit after its predecessors succeed and release ownership. A failed predecessor cancels its queued dependents. Include the whole chain in one owned wait and keep a single file-ownership table for independent units running in parallel.
 
 ## Job Sizing
 
-A job is one concern: the code, its consumers and its tests together, in dependency order, in one brief passed as an absolute path. Measured per file-sized change, across 491 jobs: `gpt-6.2-sol` at high effort about 3 minutes and 50,000 tokens of context, `gpt-6.1-terra` at high effort about 1 minute and 20,000 tokens, on a start of about 23,000. Limits are about 250,000 tokens of peak context and the 1500 s deadline: about 4 to 6 changes on sol, about 12 on terra.
-
-Filling a job costs Codex tokens, because every turn re-reads the context: a replay of one 24-unit stage put 4 jobs of 6 changes at about 1.8 times the Codex tokens of 24 jobs of one. Claude quota is the scarcer side, so a job's Claude cost (the orchestrator's turns on the native lane, plus a haiku forwarder of about 20,000 tokens on the legacy lane) justifies that for cohesive work. Unrelated concerns are never bundled to reach a size.
-
-## Backend and Lane Selection
-
-A stage's main agent starts a Codex worker with `loom subagents start --provider codex`; no Claude session sits between the lead and Codex. The daemon admits the request, starts one supervisor process per worker, and the supervisor runs `codex app-server` inside a bubblewrap boundary with its own pid namespace. The backend is the config key `codex.backend` (`native` default, `legacy`; `user_config/keys.rs`, per-key project tier; `codex_backend.rs::configured_backend`).
-
-`codex_backend.rs::codex_lane` returns `CodexLane::{Unavailable(reason), Legacy, Native}`. No codex executable gives `Unavailable`; `Legacy` needs the companion plugin; `Native` needs `boundary::native_backend_qualified()` (`boundary/probe.rs`; a `OnceLock` caches the answer, a failure included, for the daemon's life, so installing bwrap or fixing a macOS probe needs a daemon restart). On Linux that is bubblewrap with `--size`, a payload boundary in its own pid namespace and Codex's own sandbox starting inside it. On macOS `probe.rs::qualify_macos_from` runs three `MacHostProbes` in order and the first failure is the reason: `sandbox_exec` (`/usr/bin/sandbox-exec` exists and this process is not already inside a sandbox that forbids nesting one), `payload_boundary` (the production Seatbelt launch makes the worktree writable, a host home neither writable nor readable, and releases cleanly) and `codex_home_honoured` (the resolved Codex app-server, launched through the production boundary with a controlled `CODEX_HOME`, reports that home and keeps its sessions in it). The real probes (`probe_mac.rs`, scratch in `probe_mac_fixture.rs`) run in a hermetic scratch with deadlines and retire their whole process group. A Codex that is a script wrapper (the Homebrew `codex.js`) fails `codex_home_honoured` with `is a script`: `mounts::codex_package` refuses scripts, so the lane cannot run on it. A macOS host with no usable Codex binary or inside a stage session (nested `sandbox-exec` exits 71) reports `Unavailable`, and a host that needs the forwarder sets `codex.backend = legacy` ([qualification](../concerns/native-codex-qualification.md)). A configured native backend never turns into the legacy lane silently. The signal's launch text follows the lane (`orchestrator/signals/format/codex.rs`, `codex_native.rs`; `push_codex_intro` serves Legacy and Native, `push_codex_unavailable_fallback` an unavailable lane).
-
-Plans name the implementer (`codex`), never the mechanism; only `codex.backend` picks it, resolved at the execution layer, never from plan or signal text. `loom hook codex-backend` prints `configured_backend` for the hooks: in a live stage session with a native backend `spawn-guard.sh` denies a `loom-codex-forwarder` or `codex:*` spawn (`_spawn_policy.sh::loom_native_lane_spawn`) and `codex-forward-guard.sh` refuses any Bash call of `codex-forward.sh` (`_codex_forward.sh::loom_native_lane_forward`), both naming `loom subagents start --provider codex`; with a legacy backend `loom subagents start` refuses and names the forwarder spawn (`native_start.rs`). A missing binary or failed query keeps legacy behavior. None of these routes transparently: a hook cannot turn an Agent call into a Bash call, `loom subagents start` is lead-only while the forwarder is a subagent, and a forward's invocation id is minted only for a forwarder identity.
+Brief one cohesive concern with pinned interfaces, owned files and acceptance checks. Use Terra for routine implementation and Sol for substantial, well-specified units. Use Luna only when the user or plan requests it. Split work against the 1,500 s deadline. The stage's main agent runs verification.
 
 ## Record Store
 
-`<work_dir>/native-workers/<stage>/<invocation>/` (`native_worker/store.rs`, `store_io.rs`), directory 0700, files 0600. The boundary never mounts it and a stage session cannot write under `.loom`. It is separate from `lifecycle.jsonl` because a new `WorkerIdentity` variant would make every reader and three shell hooks reject the journal (`deny_unknown_fields`).
+`<work_dir>/native-workers/<stage>/<invocation>/` (`native_worker/store.rs`, `store_io.rs`), directory 0700, files 0600. The boundary never mounts it and a stage session cannot write under `.loom`. The invocation directory holds Codex evidence. The stage's lifecycle journal records Claude workers.
 
 | File | Writer |
 | --- | --- |
@@ -172,11 +69,11 @@ The CLI (`commands/subagents/native_start.rs`, `native_control.rs`) is `start`, 
 
 `native_worker::index::stage_disposition(work_dir, stage_id)` is stage-wide (it ignores the session id, so a worker from an earlier attempt still counts) and returns `None`, `Active(units)` or `Unverified(cause)`. `blocker(stage_id)` renders the refusal: `Active` names `loom subagents cancel`; an unproven-ownership cause (exactly `<inv-id>: processes not proven stopped`) names `loom subagents release --stage <s> --invocation <id>`; any other cause is a damaged record or stage directory (a stage-level cause starts `stage <id>:`) and the remedy is manual removal. `Unverified(String)` stays a string variant because `park.rs` matches it with `if let`.
 
-Every gate calls it, and `--force` cannot bypass any of them: `native_worker/gate.rs::ensure_no_native_workers` (called from `commit.rs`, `complete.rs` Knowledge branch, `complete_pipeline.rs`, `skip_retry.rs`, `orchestrator/skip.rs`), `orchestrator/core/stage_spawn.rs`, `inbox_drain/commit.rs`, `host_verify/submit.rs` and `apply.rs`, and `loop_recovery/park.rs`. Monitors read it too: `monitor/hung_latch.rs` (`native_held`) and `status/data/heartbeat_facts.rs`. Waits bind a `codex:<unit>` selector to the native record when one exists (`wait/native.rs::outcome_for`: `Unverified` ownership is `Unknown`, a `Queued` record is `Active` with no stall clock (the TUI job row reads `queued`, `ledger/tokens_jobs.rs::state_text`), any other non-terminal record quiet past the stall budget is `Stalled` and exits 6, `Terminal` with ownership `Held` is still `Active`). Token attribution reads `tokens/discover.rs` and `commands/usage/forward_join_receipts.rs::native_threads`, which carries each thread's `unit_id` and manifest effort onto its codex `AgentFlow`. Status reads the index twice: `status/data/execution_models.rs` lists `model/effort (requested)` per thread, and `status/data/codex_jobs.rs` turns `index::stage_jobs` (`native_worker/index_jobs.rs`) into the stage's `codex_jobs`, one entry per invocation including those that never started a thread. The web stage modal (`web/src/lib/codex-jobs.ts`, `stage-token-lanes.tsx`) and the TUI tokens pane (`ledger/tokens_jobs.rs`) render each job by unit id with its outcome and its duration against the deadline; a job without a thread gets a row with no tokens.
+Every gate calls it, and `--force` cannot bypass any of them: `native_worker/gate.rs::ensure_no_native_workers` (called from `commit.rs`, `complete.rs` Knowledge branch, `complete_pipeline.rs`, `skip_retry.rs`, `orchestrator/skip.rs`), `orchestrator/core/stage_spawn.rs`, `inbox_drain/commit.rs`, `host_verify/submit.rs` and `apply.rs`, and `loop_recovery/park.rs`. Monitors read it too: `monitor/hung_latch.rs` (`native_held`) and `status/data/heartbeat_facts.rs`. Waits bind a `codex:<unit>` selector to the native record when one exists (`wait/native.rs::outcome_for`: `Unverified` ownership is `Unknown`, a `Queued` record is `Active` with no stall clock (the TUI job row reads `queued`, `ledger/tokens_jobs.rs::state_text`), any other non-terminal record quiet past the stall budget is `Stalled` and exits 6, `Terminal` with ownership `Held` is still `Active`). Token attribution reads `tokens/discover.rs` and `commands/usage/native_threads.rs`, which use `native_worker::index` to resolve invocation threads. Status uses the loaded stage records: `status/data/execution_models.rs` lists `model/effort (requested)` per thread, and `status/data/codex_jobs.rs` turns `index::jobs_in` (`native_worker/index_jobs.rs`) into the stage's `codex_jobs`, one entry per invocation including those that never started a thread. The web stage modal (`web/src/lib/codex-jobs.ts`, `stage-token-lanes.tsx`) and the TUI tokens pane (`ledger/tokens_jobs.rs`) render each job by unit id with its outcome and its duration against the deadline; a job without a thread gets a row with no tokens.
 
 ## Session Grants
 
-`sandbox/settings/policy.rs::codex_granted` is `implementers.includes_codex() && backend == Legacy`, so a native-backend session gets no `~/.codex` write grant, no OpenAI domains and no readable `auth.json` ([Where a Session's Write Grants Come From](security-and-isolation.md#where-a-sessions-write-grants-come-from)).
+Stage capsules put `~/.codex/auth.json` in the OS read deny list and `~/.claude/plugins/**` in the control-surface write denies. Listing Codex in `implementers` adds zero grants for `~/.codex` writes, network domains or plugin settings keys. The worker supervisor owns the separate boundary and its network allowlist. See [Where a Session's Write Grants Come From](security-and-isolation.md#where-a-sessions-write-grants-come-from).
 
 ## Testing Limits
 
@@ -184,7 +81,7 @@ Acceptance runs in a confined host job with no network and no `~/.codex`, so eve
 
 ## Tracing Native Workers
 
-Search `native_worker`, `codex.backend` and `WorkerControl` when tracing the lane.
+Search for `codex_lane`, `WorkerControl` and `native_worker::index`. Trace platform launch through `native_worker/boundary/` and stage disposition through `native_worker/index.rs`.
 
 ## macOS Boundary (Seatbelt)
 
@@ -193,6 +90,14 @@ The macOS lane has no pid namespace. `boundary/macos.rs` runs the trusted bridge
 - **Profile** (`seatbelt_profile.rs`, spec in `macos_spec.rs`; it holds the boundary profile and `BASE_RULES`, while quoting and rule rendering are `os_confine::seatbelt` and bubblewrap arguments `os_confine::bwrap`). Rule order is the policy, last match wins: deny by default; runtime access; the proxy socket connect and `network-inbound` on `localhost:<port>` only, with no `network-bind` (the supervisor bound the listener); reads below the read roots; writes below the worktree, the private root's `tmp/` and `codex-home/`; the toolchain files outside the roots as the completion profile lists them (`seatbelt_host_files.rs` reuses `verify::criteria::ancestors` and `seatbelt_files`); then protected-path write denies (`.git`, `.loom`, `.claude`, `.codex` in the worktree), hidden-path denies (real Codex home, system Codex config, `.loom/work`) and read-only re-allows of the map stores below a hidden path. Every path rule names each spelling (`/var`, `/private/var`, `/tmp`, `/private/tmp`, `/System/Volumes/Data`). Profile contracts evaluate the rendered SBPL with an in-test reader (`seatbelt_profile_contract_tests.rs`), so any rule layout that has the right effect passes.
 - **Confinement proof.** The bridge confirms `sandbox_check(getpid(), NULL, 0) == 1` and `getsid(0) == getpid()`, sends `READY` over a socketpair and waits for `GO` from the supervisor (`handshake.rs`); a peer that closed gives `EINVAL` on `set_read_timeout`, reported as "the bridge exited before confirming".
 - **Private root** (`private_root.rs`). Per invocation `<stage cache>/native/<id>/{codex-home,tmp}`, created and removed with `openat`/`fstatat` walks that never follow a link and check ancestors by `lstat`. `auth.json`, its locks and the Codex agents file are copies that Codex can read but not write; Linux binds them read-write. No Codex configuration file is copied, so operator configuration never loads.
-- **Rollout reclaim** (`private_root_rollouts.rs`). Only after `verify_quiescent` proves the boundary released, regular `rollout-*.jsonl` files with one link move from the private `codex-home/sessions/` to the same relative path below the host sessions tree (`provider_data::codex_discovery::codex_root`), where token discovery reads them; same-device `rename`, else a verified copy through a `.loom-partial` file. A failed move leaves the record `Unverified` with the root kept, so recovery or an operator release retries. Native macOS rollouts therefore reach live token totals only after release ([Token Flow Sources](usage-evidence.md#token-usage-sources)). The module compiles on every OS; on Linux the macOS identity is always `None`, so nothing moves.
+- **Rollout reclaim** (`private_root_rollouts.rs`). Only after `verify_quiescent` proves the boundary released, regular `rollout-*.jsonl` files with one link move from the private `codex-home/sessions/` to the same relative path below the host sessions tree (`provider_data::codex_discovery::codex_root`), where token discovery reads them; same-device `rename`, else a verified copy through a `.loom-partial` file. A failed move leaves the record `Unverified` with the root kept, so recovery or an operator release retries. Live token discovery can also find active macOS rollouts in the invocation's private Codex home ([Token Flow Sources](usage-evidence.md#token-usage-sources)). The module compiles on every OS; on Linux the macOS identity is always `None`, so nothing moves.
 - **Process census and its limits** (`process/macos_procs.rs`, `quiescence_scan.rs`, `quiescence/mac.rs`). One `sysctl(KERN_PROC_ALL)` read gives pid, parent, group, uids, run state and start time, parsed from `kinfo_proc` at fixed offsets (size 648); `getsid` and `KERN_PROCARGS2` (the environment) are read per pid afterwards. A process belongs to the boundary when it keeps the session, the group or the `LOOM_NATIVE_BOUNDARY=<invocation id>` environment entry, or descends from one that does. A failed `getsid` or `KERN_PROCARGS2` read is `Gone` only when `is_process_alive` confirms the pid dead or a zombie; the errno alone is never trusted, so a permission failure is `Denied` and keeps the verdict `Unverified`. Known limits: a process that called `setsid`, was reparented away from every matched ancestor and overwrote its initial environment escapes the scan (it stays inside the Seatbelt profile); a setuid-exec'd process looks like another user's and its unreadable environment is ignored; `verify` always seeds by number, so a recorded session number reused by an unrelated live session gives a permanent `Unverified` until reboot; `kill_mac` signals the group only while the leader's recorded start time pins the number, then one process at a time with a start-time check before each signal, leaving one window (pid reuse between that check and the signal). Inside an agent-session sandbox `kern.bootsessionuuid` (the boot id) fails with `EPERM` and `KERN_PROCARGS2` is denied for processes the session did not start, so the census proofs read `Unverified` there and need an unconfined host.
 - **Known gaps** ([qualification concerns](../concerns/native-codex-qualification.md#macos-support)): no PTY grants (`/dev/ptmx`, file-ioctl), no writable Cargo home or stage-cache environment (Linux has `CargoScratch`), auth copies read-only so a refreshed token cannot persist, and Codex-home writes outside `sessions/` are denied.
+
+## Codex Lane Availability
+
+The native worker runner in `loom/src/native_worker/` is the Codex lane. The stage's main agent runs `loom subagents start --provider codex --unit-id <unit-id> --brief <absolute brief path> --model <tier> --effort high`. Use `xhigh` only for a unit the plan marks algorithmically hard. The daemon admits each request and starts a supervisor that runs `codex app-server` inside the platform boundary.
+
+`codex::codex_lane()` returns `CodexLane::Native` when `find_codex_path()` finds the CLI and `native_worker::boundary::native_backend_qualified()` passes. It returns `CodexLane::Unavailable(reason)` on failure. Linux probes bubblewrap and the nested Codex command sandbox. macOS probes `sandbox-exec`, the production Seatbelt payload boundary and the app-server's use of the controlled `CODEX_HOME`. Qualification is cached for the process lifetime. `loom run` reports an advisory when a stage licenses an unavailable lane. When the lane is unavailable, the stage signal routes Terra and Sol work to Sonnet and boilerplate, scaffolding and simple unit tests to Haiku.
+
+The plan's `implementers` list licenses Codex by membership. Loom's user and project settings parsers ignore an unrecognized `[codex]` section. A gated stage's `spawn-guard.sh` refuses `codex:*` plugin spawns and prints the native start command.
