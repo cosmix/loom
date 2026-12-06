@@ -19,7 +19,9 @@ use super::{
     author::Author,
     docs::{AuthorSpan, LiveDocs, LiveEvent},
 };
-use crate::planning::{discover::discover, sections::normalized_hash};
+#[cfg(test)]
+use crate::planning::discover::discover;
+use crate::planning::sections::normalized_hash;
 
 pub use attribution::TurnFiles;
 pub(super) use install::install_disk_merger;
@@ -35,11 +37,12 @@ pub struct DiskMerger {
 }
 
 impl DiskMerger {
+    #[cfg(test)]
     pub fn for_tests(docs: Arc<LiveDocs>, turns: Arc<TurnFiles>) -> Arc<Self> {
         let mut previous = Texts::new();
         if let Ok(tree) = discover(docs.disk_root()) {
-            for doc in tree.docs.into_iter().filter(|d| !d.via_symlink) {
-                let Ok(path) = doc.path.strip_prefix("doc") else {
+            for doc in tree.docs.iter().filter(|d| !d.via_symlink) {
+                let Ok(path) = doc.path.strip_prefix(tree.docs_root.path()) else {
                     continue;
                 };
                 if crate::plan_server::files::doc::is_markdown(path) {

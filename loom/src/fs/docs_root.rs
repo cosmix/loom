@@ -393,6 +393,7 @@ pub fn docs_root_remap_line(root: &DocsRoot) -> Option<String> {
 
 #[cfg(test)]
 mod contract_tests;
-
+#[cfg(test)]
+mod shell_parity_tests;
 #[cfg(test)]
 mod tests;

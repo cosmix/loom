@@ -5,8 +5,9 @@ import { projectChecklistViewSchema } from "@/plan/api/schema";
 import { fileTreeSchema } from "@/plan/api/schema-files";
 import { kickoffViewSchema } from "@/plan/api/schema-kickoff";
 import { treeAtom } from "@/plan/files/atoms";
+import { useDocsRoot } from "@/plan/files/docs-root";
 import type { PlannerHelpScene } from "@/plan/help/pinned-scene";
-import { createSampleStore, SAMPLE_STEPS } from "@/plan/help/sample";
+import { createSampleStore, samplePath, SAMPLE_STEPS } from "@/plan/help/sample";
 import { SceneRouter } from "@/plan/help/scene-router";
 import { FeatureCards } from "@/plan/home/feature-card";
 import { InvitationCard } from "@/plan/home/home";
@@ -14,62 +15,66 @@ import { StandaloneShelf } from "@/plan/home/standalone-shelf";
 import { TakingShape } from "@/plan/new/taking-shape";
 import { projectAtom } from "@/plan/state/atoms";
 
-const SAMPLE_PROJECT = projectChecklistViewSchema.parse({
-  checklists: [
-    {
-      feature: "atlas",
-      pitch: "Plan field trips, track who signed up and keep every itinerary in one place.",
-      has_product: true,
-      sections: [],
-      plans: { listed: 0, total: 0, written: 0, running: 0, done: 0 },
-      untested: 0,
-      metaplans: [],
-      plan_rows: [],
-      current: { kind: "step", number: 3 },
-      steps: SAMPLE_STEPS,
-      primary: null,
-      secondary: [],
-      items: [{ step: 2, text: "Product spec needs detail", path: null, offer: null }],
-    },
-  ],
-  standalone: [
-    {
-      slug: "fix-search",
-      title: "Fix search keyboard focus",
-      path: "doc/plans/PLAN-fix-search.md",
-      state: "written",
-      last_change: null,
-      pressure_date: null,
-      has_summary: false,
-    },
-  ],
-  moves: [],
-});
+function sampleProject() {
+  return projectChecklistViewSchema.parse({
+    checklists: [
+      {
+        feature: "atlas",
+        pitch: "Plan field trips, track who signed up and keep every itinerary in one place.",
+        has_product: true,
+        sections: [],
+        plans: { listed: 0, total: 0, written: 0, running: 0, done: 0 },
+        untested: 0,
+        metaplans: [],
+        plan_rows: [],
+        current: { kind: "step", number: 3 },
+        steps: SAMPLE_STEPS,
+        primary: null,
+        secondary: [],
+        items: [{ step: 2, text: "Product spec needs detail", path: null, offer: null }],
+      },
+    ],
+    standalone: [
+      {
+        slug: "fix-search",
+        title: "Fix search keyboard focus",
+        path: samplePath("plans/PLAN-fix-search.md"),
+        state: "written",
+        last_change: null,
+        pressure_date: null,
+        has_summary: false,
+      },
+    ],
+    moves: [],
+  });
+}
 
-const SAMPLE_TREE = fileTreeSchema.parse({
-  product: [
-    {
-      feature: "atlas",
-      misplaced: false,
-      path: "doc/product/atlas/index.md",
-      target: null,
-      title: "Atlas",
-      file_name: "index.md",
-      kind: "vision",
-      state: null,
-      locked: false,
-      gap: false,
-      pressure_date: null,
-      errors: 0,
-      blurb: "Help people find their way around a growing project.",
-      children: [],
-    },
-  ],
-  plans: [],
-  knowledge: [],
-  other: [],
-  archive: [],
-});
+function sampleTree() {
+  return fileTreeSchema.parse({
+    product: [
+      {
+        feature: "atlas",
+        misplaced: false,
+        path: samplePath("product/atlas/index.md"),
+        target: null,
+        title: "Atlas",
+        file_name: "index.md",
+        kind: "vision",
+        state: null,
+        locked: false,
+        gap: false,
+        pressure_date: null,
+        errors: 0,
+        blurb: "Help people find their way around a growing project.",
+        children: [],
+      },
+    ],
+    plans: [],
+    knowledge: [],
+    other: [],
+    archive: [],
+  });
+}
 
 const SAMPLE_KICKOFF = kickoffViewSchema.parse({
   session: "atlas-help-kickoff",
@@ -90,10 +95,11 @@ const SAMPLE_KICKOFF = kickoffViewSchema.parse({
 });
 
 export function FeaturesHomeScene() {
+  const root = useDocsRoot();
   const [store] = useState(() => {
     const sample = createSampleStore();
-    sample.set(projectAtom, SAMPLE_PROJECT);
-    sample.set(treeAtom, SAMPLE_TREE);
+    sample.set(projectAtom, sampleProject());
+    sample.set(treeAtom, sampleTree());
     return sample;
   });
 
@@ -105,7 +111,7 @@ export function FeaturesHomeScene() {
         <div data-loom-plan inert>
           <div className="home">
             <div className="home__head">
-              <p className="plan-eyebrow">doc/ in this repository</p>
+              <p className="plan-eyebrow">{root}/ in this repository</p>
               <h2 className="plan-page-title">Features</h2>
             </div>
             <FeatureCards lead={<InvitationCard empty={false} />} />
@@ -191,6 +197,6 @@ export const FEATURES_SCENES: readonly PlannerHelpScene[] = [
 ];
 
 export const FEATURES_TIPS: readonly string[] = [
-  "Nothing is written under doc/ until you say so in the kickoff conversation.",
+  "Nothing is written under {docs}/ until you say so in the kickoff conversation.",
   "Selected standalone plans move into a feature together: one conversation relocates them and fixes their references.",
 ];

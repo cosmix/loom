@@ -117,6 +117,22 @@ done
 edit s-exempt stage "$WT/src/a.rs" 1
 expect_silent "a 1-line code edit after only exempt paths"
 
+# With the loom tree under docs/, that directory is the exempt docs root and doc/
+# is an ordinary code directory.
+DWT="$TMP/dwt"
+mkdir -p "$DWT/docs/loom/knowledge" "$DWT/doc" "$DWT/.git"
+run_in_docs_wt() {
+	local session="$1" file="$2"
+	local saved="$WT"
+	WT="$DWT"
+	edit "$session" stage "$file" 25
+	WT="$saved"
+}
+run_in_docs_wt s-docs-exempt "$DWT/docs/gen.rs"
+expect_silent "non-markdown file under the docs root docs/"
+run_in_docs_wt s-docs-code "$DWT/doc/x.rs"
+expect_fires "code file under doc/ when the docs root is docs/" "25 lines across 1 file(s)"
+
 # A subagent never prints the advisory and never feeds the main ledger. The
 # first payload carries only agent_id (a main-shaped transcript), so the
 # agent_id guard alone must stop it.

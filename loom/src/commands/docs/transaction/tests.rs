@@ -13,6 +13,7 @@ fn rewrite(
         path,
         original: original.to_owned(),
         content: content.to_owned(),
+        mode: 0o644,
     }
 }
 

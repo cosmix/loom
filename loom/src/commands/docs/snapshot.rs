@@ -45,8 +45,13 @@ impl FileSnapshot {
                 _ => Ok(()),
             };
         };
-        std::fs::write(&self.path, bytes)
-            .with_context(|| format!("restoring {}", self.path.display()))?;
+        // An unchanged file is left alone: rewriting identical bytes into a
+        // read-only file would fail the rollback for no gain.
+        let unchanged = std::fs::read(&self.path).is_ok_and(|current| current == *bytes);
+        if !unchanged {
+            std::fs::write(&self.path, bytes)
+                .with_context(|| format!("restoring {}", self.path.display()))?;
+        }
         std::fs::set_permissions(&self.path, std::fs::Permissions::from_mode(*mode))
             .with_context(|| format!("restoring the mode of {}", self.path.display()))
     }

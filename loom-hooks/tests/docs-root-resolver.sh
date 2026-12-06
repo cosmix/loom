@@ -37,7 +37,7 @@ make_repo() {
 
 check_rejected_names() {
 	local v
-	for v in doc. a..b x.. .GIT a*b -x . .. ''; do
+	for v in doc. a..b x.. doc.. ... .GIT a*b -x . .. plans Product LOOM loom product ''; do
 		expect_unsafe "name rule rejects" "$v"
 	done
 }
@@ -74,6 +74,13 @@ check_docs_tree_walk() {
 	expect_root "subdirectory with a space walks up to the docs tree" docs "$(_loom_docs_root "$repo/sub dir")"
 }
 
+check_two_trees_fall_back_to_doc() {
+	local repo="$TMP/two-trees/repo"
+	make_repo "$repo"
+	mkdir -p "$repo/doc/loom/knowledge" "$repo/docs/loom/knowledge"
+	expect_root "two loom trees resolve to doc" doc "$(_loom_docs_root "$repo")"
+}
+
 check_relative_path_without_repo() {
 	local rc=0 out
 	out=$(cd "$TMP" && loom_run_bounded 5 bash -c 'source "$1"; _loom_docs_root nosuch' _ "$LIB") || rc=$?
@@ -100,6 +107,7 @@ check_non_ascii_name
 check_accepted_names
 check_symlinked_docs_loom
 check_docs_tree_walk
+check_two_trees_fall_back_to_doc
 check_relative_path_without_repo
 check_unsafe_override_ignored
 check_valid_override_wins_over_scan

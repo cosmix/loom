@@ -9,6 +9,7 @@ use crate::context::config::RetrievalConfig;
 use crate::context::lexical::field_tokens;
 use crate::context::rank::corpus::prepare_lexical;
 use crate::context::schema::KnowledgeChunk;
+use crate::fs::docs_root::DocsRoot;
 use crate::fs::knowledge::chunker::chunk_sections;
 use crate::fs::knowledge::frontmatter::Frontmatter;
 use crate::plan_server::files::texts::TextStore;
@@ -46,7 +47,8 @@ impl SearchIndex {
             .docs
             .iter()
             .filter_map(|(path, doc)| {
-                index_document(path, doc, texts).map(|chunks| (path.clone(), chunks))
+                index_document(path, doc, texts, &project.tree.docs_root)
+                    .map(|chunks| (path.clone(), chunks))
             })
             .collect();
         SearchIndex {
@@ -70,7 +72,7 @@ impl SearchIndex {
             if let Some(chunks) = project
                 .docs
                 .get(path)
-                .and_then(|doc| index_document(path, doc, texts))
+                .and_then(|doc| index_document(path, doc, texts, &project.tree.docs_root))
             {
                 documents.insert(path.clone(), chunks);
             }
@@ -155,14 +157,19 @@ fn score_chunks(
     }
 }
 
-fn index_document(path: &Path, doc: &ProjectDoc, texts: &TextStore) -> Option<Vec<IndexedChunk>> {
-    if path.starts_with("doc/loom/summaries") {
+fn index_document(
+    path: &Path,
+    doc: &ProjectDoc,
+    texts: &TextStore,
+    docs_root: &DocsRoot,
+) -> Option<Vec<IndexedChunk>> {
+    if path.starts_with(docs_root.summaries()) {
         return None;
     }
     let text = texts.current(path)?;
     let chunks = chunk_sections(path, &text.text, &Frontmatter::default());
     let places = places(&chunks, doc, &text.text);
-    let scope = scope_for(path);
+    let scope = scope_for(path, docs_root);
     Some(
         chunks
             .into_iter()
@@ -247,12 +254,12 @@ fn heading_paths(headings: &[HeadingSection]) -> Vec<Vec<String>> {
         .collect()
 }
 
-fn scope_for(path: &Path) -> Scope {
-    if path.starts_with("doc/product") {
+fn scope_for(path: &Path, docs_root: &DocsRoot) -> Scope {
+    if path.starts_with(docs_root.product()) {
         Scope::Product
-    } else if path.starts_with("doc/plans") {
+    } else if path.starts_with(docs_root.plans()) {
         Scope::Plans
-    } else if path.starts_with("doc/loom/knowledge") {
+    } else if path.starts_with(docs_root.knowledge()) {
         Scope::Knowledge
     } else {
         Scope::All

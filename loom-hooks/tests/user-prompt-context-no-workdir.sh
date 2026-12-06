@@ -41,4 +41,30 @@ if [[ -n "$OUTPUT" ]]; then
 	exit 1
 fi
 
+# From inside a repository whose loom tree lives under docs/, the upward walk
+# finds the tree, so the hook delegates to `loom`. A control repository with no
+# tree must not delegate; when it does, this temp dir sits inside a loom
+# checkout and the walk proves nothing, so the check is skipped.
+cat >"$TMP/bin/loom" <<SH
+#!/usr/bin/env bash
+touch "$TMP/invoked"
+SH
+run_in_repo() {
+	rm -f "$TMP/invoked"
+	(cd "$1" && printf '%s' "$INPUT" |
+		env -u LOOM_WORK_DIR -u LOOM_MAIN_AGENT_PID -u LOOM_WORKTREE_PATH -u LOOM_SESSION_ID -u LOOM_DOCS_ROOT \
+			PATH="$TMP/bin:/usr/bin:/bin" LOOM_BIN="$TMP/bin/loom" LOOM_STAGE_ID="test-stage" \
+			bash "$HOOK" >/dev/null) || true
+	[[ -e "$TMP/invoked" ]]
+}
+mkdir -p "$TMP/control" "$TMP/docs-repo/docs/loom/knowledge"
+(cd "$TMP/control" && git init -q)
+(cd "$TMP/docs-repo" && git init -q)
+if run_in_repo "$TMP/control"; then
+	echo "SKIP: the temp dir sits inside a loom checkout"
+elif ! run_in_repo "$TMP/docs-repo"; then
+	echo "FAIL: a docs/loom/knowledge repository was not found by the upward walk"
+	exit 1
+fi
+
 echo "PASS"

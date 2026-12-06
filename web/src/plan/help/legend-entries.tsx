@@ -5,6 +5,7 @@ import type { StepView } from "@/plan/api/schema";
 import { FoldCap } from "@/plan/concept/fold-handle";
 import { Marks } from "@/plan/concept/marks";
 import { PlanGlyph } from "@/plan/concept/plan-glyph";
+import { samplePath } from "@/plan/help/sample";
 import {
   ACTIVITY_LABELS,
   ActivityGlyph,
@@ -32,7 +33,7 @@ const STALE: OutOfDate = { reason: "source_changed", detail: null };
 
 function sampleMark(outOfDate: OutOfDate | null): Mark {
   return {
-    doc: { id: "legend", title: "Source", path: "doc/source.md", page: "legend" },
+    doc: { id: "legend", title: "Source", path: samplePath("source.md"), page: "legend" },
     colour: 1,
     out_of_date: outOfDate,
   };

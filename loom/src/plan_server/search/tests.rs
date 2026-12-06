@@ -56,6 +56,28 @@ fn scopes_include_done_and_archived_plans_and_exclude_summaries() {
 }
 
 #[test]
+fn scopes_follow_a_configured_docs_root() {
+    let (_, project, _, index) = setup(&[
+        ("docs/loom/knowledge/INDEX.md", "# Index\n"),
+        ("docs/product/index.md", "# Product\n\n## Topic\nquartz\n"),
+        ("docs/plans/DONE-p.md", "# Done\n\n## Topic\nquartz\n"),
+        (
+            "docs/loom/knowledge/topic.md",
+            "# Knowledge\n\n## Topic\nquartz\n",
+        ),
+        (
+            "docs/loom/summaries/hidden.md",
+            "# Hidden\n\n## Topic\nquartz\n",
+        ),
+    ]);
+    assert_eq!(project.tree.docs_root.name(), "docs");
+    assert_eq!(index.query("quartz", Scope::Product).hits.len(), 1);
+    assert_eq!(index.query("quartz", Scope::Plans).hits.len(), 1);
+    assert_eq!(index.query("quartz", Scope::Knowledge).hits.len(), 1);
+    assert_eq!(index.query("quartz", Scope::All).hits.len(), 3);
+}
+
+#[test]
 fn literal_matching_is_case_sensitive_and_terms_are_tokenized() {
     let (_, _, _, index) = setup(&[
         (

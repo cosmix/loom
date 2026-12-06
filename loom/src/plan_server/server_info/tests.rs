@@ -62,6 +62,55 @@ fn server_reports_project_prerequisites_and_caller() {
     server.stop().expect("stop");
 }
 
+/// A project holding `<root>/product/index.md` and an empty knowledge tree under each root.
+fn project_with_trees(roots: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for root in roots {
+        std::fs::create_dir_all(dir.path().join(root).join("loom/knowledge")).unwrap();
+        std::fs::create_dir_all(dir.path().join(root).join("product")).unwrap();
+        std::fs::write(dir.path().join(root).join("product/index.md"), "# Demo\n").unwrap();
+    }
+    dir
+}
+
+fn reported_docs_root(project: &tempfile::TempDir) -> String {
+    let config = tempfile::tempdir().unwrap();
+    let _config = redirect_user_config(config.path().join("config.toml"));
+    let server = serve(project);
+    let cookies = bootstrap(&server);
+    let response = get(&server, "/api/server", &cookies);
+    assert_eq!(status(&response), 200, "{response}");
+    let name = json_body(&response)["docs_root"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    server.stop().expect("stop");
+    name
+}
+
+#[test]
+fn server_info_reports_the_resolved_docs_root() {
+    if skip("server_info_reports_the_resolved_docs_root") {
+        return;
+    }
+    assert_eq!(reported_docs_root(&project_with_trees(&["docs"])), "docs");
+}
+
+#[test]
+fn server_info_reports_the_default_root_for_two_trees() {
+    // Two trees are a conflict, so no server starts on them: the name the context reports
+    // is the warning fallback.
+    let project = project_with_trees(&["doc", "docs"]);
+    let config = tempfile::tempdir().unwrap();
+    let _config = redirect_user_config(config.path().join("config.toml"));
+    let resolved = crate::fs::docs_root::docs_root_for(project.path());
+    assert!(resolved.is_err());
+    assert_eq!(
+        crate::plan_server::context_docs::docs_root_name(resolved),
+        "doc"
+    );
+}
+
 #[test]
 fn server_without_a_browser_cookie_records_no_presence() {
     if skip("server_without_a_browser_cookie_records_no_presence") {

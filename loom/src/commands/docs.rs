@@ -9,7 +9,11 @@ mod snapshot;
 mod transaction;
 
 #[cfg(test)]
+mod test_support;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_hardening;
 #[cfg(test)]
 mod tests_safety;
 
@@ -17,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use crate::fs::docs_root::{docs_root_for, docs_root_preference, resolve_docs_root, DocsRoot};
+use crate::fs::docs_root::{docs_root_preference, resolve_docs_root, DocsRoot};
 use crate::git::revision::toplevel;
 use snapshot::FileSnapshot;
 
@@ -83,13 +87,20 @@ pub fn docs_root_notice(repo_root: &Path, at_init: bool) -> Result<()> {
 /// the first rename; a failure after it restores the files and the tree.
 pub fn move_docs_root(repo_root: &Path, target: &str) -> Result<MoveReport> {
     let to = DocsRoot::parse(target)?;
-    let from = docs_root_for(repo_root)?;
-    refuse::check_target(&from, &to)?;
+    let preference = docs_root_preference(repo_root)?;
+    let resolution = resolve_docs_root(repo_root, preference.as_ref())?;
+    refuse::check_target(&resolution.root, &to)?;
+    refuse::check_tree_exists(&resolution, &to)?;
+    let from = resolution.root;
     refuse::check_all(repo_root, &from, &to)?;
     let rewrites = transaction::collect(repo_root, &from, &to)
         .context("reading the files loom docs move rewrites")?;
+    // The index is unchanged by the rename, but read it first so a failure
+    // refuses the move before the tree is touched.
+    let tracked = git_ops::tracked_files(repo_root, &from)
+        .context("listing the tracked files under the old root")?;
     apply(repo_root, &from, &to, &rewrites)?;
-    let staging_warning = git_ops::stage(repo_root, &from, &to);
+    let staging_warning = git_ops::stage(repo_root, &from, &to, &tracked);
     let (stale_mentions, stale_mention_count) = git_ops::stale_mentions(repo_root, &from, &to);
     Ok(MoveReport {
         from,

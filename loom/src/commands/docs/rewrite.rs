@@ -102,30 +102,31 @@ fn swap_quoted(value: &str, old: &DocsRoot, new: &DocsRoot) -> Option<String> {
     }
 }
 
-/// Rewrite a summary file's front matter: `of:` values and `cites:` keys that
-/// start with `<old>/`. The body after the closing `---` is never touched.
+/// Rewrite a summary file's front matter: `of:` values, and the keys of the
+/// `bundle:` and `cites:` maps, that start with `<old>/`. The body after the
+/// closing `---` is never touched.
 pub(super) fn summary_front(text: &str, old: &DocsRoot, new: &DocsRoot) -> Option<String> {
     let mut line_no = 0usize;
     let mut in_front = false;
-    let mut in_cites = false;
+    let mut in_map = false;
     rewrite_lines(text, |line| {
         line_no += 1;
         if line == "---" {
             in_front = line_no == 1;
-            in_cites = false;
+            in_map = false;
             return None;
         }
         if !in_front {
             return None;
         }
-        if in_cites {
+        if in_map {
             if let Some(entry) = line.strip_prefix("  ") {
                 return swap_quoted(entry, old, new).map(|swapped| format!("  {swapped}"));
             }
-            in_cites = false;
+            in_map = false;
         }
-        if line == "cites:" {
-            in_cites = true;
+        if line == "cites:" || line == "bundle:" {
+            in_map = true;
             return None;
         }
         let value = line.strip_prefix("of: ")?;

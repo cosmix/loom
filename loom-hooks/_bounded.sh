@@ -27,6 +27,9 @@ _loom_docs_root() (
    done
    if (( count == 1 )); then printf '%s\n' "$chosen"; return; fi
    if (( count == 0 )); then
+    # A symlinked <name>/loom or <name>/loom/knowledge skips that name. When doc/loom
+    # is a symlink and docs/ is real, the shell picks docs while Rust returns
+    # DocsRootError::Unsafe; harmless, because loom refuses to run in that state.
     for name in doc docs; do
      [[ -L "$dir/$name/loom" || -L "$dir/$name/loom/knowledge" ]] && continue
      if [[ -d "$dir/$name" && ! -L "$dir/$name" ]]; then fallback=$((fallback + 1)); chosen="$name"; fi
