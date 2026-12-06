@@ -3,6 +3,48 @@
 if [[ "${_LOOM_BOUNDED_LOADED:-}" == 1 ]]; then return 0; fi
 _LOOM_BOUNDED_LOADED=1
 
+_loom_docs_root_safe() {
+ local n="$1"
+ [[ ${#n} -ge 1 && ${#n} -le 255 ]] || return 1
+ case "$n" in
+ *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]* | -* | *..* | *. | . | .. | .[Gg][Ii][Tt] | .[Ll][Oo][Oo][Mm] | .[Ww][Oo][Rr][Kk][Tt][Rr][Ee][Ee][Ss] | .[Cc][Ll][Aa][Uu][Dd][Ee] | .[Cc][Oo][Dd][Ee][Xx] | [Pp][Ll][Aa][Nn][Ss] | [Pp][Rr][Oo][Dd][Uu][Cc][Tt] | [Ll][Oo][Oo][Mm]) return 1 ;;
+ esac
+ return 0
+}
+
+_loom_docs_root() (
+ local dir="$1" entry name count=0 chosen="" fallback=0
+ if _loom_docs_root_safe "${LOOM_DOCS_ROOT:-}"; then printf '%s\n' "$LOOM_DOCS_ROOT"; return; fi
+ while [[ -n "$dir" ]]; do
+  if [[ -e "$dir/.git" ]]; then
+   shopt -s nullglob dotglob
+   for entry in "$dir"/*; do
+    name=${entry##*/}
+    _loom_docs_root_safe "$name" || continue
+    if [[ -d "$entry" && ! -L "$entry" && -d "$entry/loom" && ! -L "$entry/loom" && -d "$entry/loom/knowledge" && ! -L "$entry/loom/knowledge" ]]; then
+     count=$((count + 1)); chosen="$name"
+    fi
+   done
+   if (( count == 1 )); then printf '%s\n' "$chosen"; return; fi
+   if (( count == 0 )); then
+    for name in doc docs; do
+     [[ -L "$dir/$name/loom" || -L "$dir/$name/loom/knowledge" ]] && continue
+     if [[ -d "$dir/$name" && ! -L "$dir/$name" ]]; then fallback=$((fallback + 1)); chosen="$name"; fi
+    done
+    if (( fallback == 1 )); then printf '%s\n' "$chosen"; return; fi
+   fi
+   break
+  fi
+  case "$dir" in */*) dir=${dir%/*} ;; *) break ;; esac
+ done
+ printf '%s\n' doc
+)
+
+_loom_docs_remap_line() {
+ [[ "$1" != doc ]] || return 0
+ printf "Docs root: this project keeps loom's docs under %s/. Read every doc/ path in loom skills, agents and CLAUDE.md as %s/.\n" "$1" "$1"
+}
+
 # _loom_watchdog <seconds> - the timer behind loom_run_bounded's bash
 # fallback. Its stdin is the pipe on which the starter writes the command's
 # pid, then, once the command has ended, its exit status. With no status after

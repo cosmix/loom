@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Turn } from "@/plan/api/schema-chat";
 import type { DiffTexts } from "@/plan/api/schema-files";
 import { fetchTurnDiff } from "@/plan/files/api";
+import { inDocsRoot } from "@/plan/files/docs-root";
 import { connectionEpochAtom } from "@/plan/state/atoms";
 
 /** One changed document's turn-start and turn-end text, or why they could not be fetched. */
@@ -23,12 +24,10 @@ export function useTurnTexts(turn: Turn, turnKey: string | null): TurnRow[] {
     setRows([]);
     if (!turn.open && turnKey !== null)
       void Promise.all(
-        (JSON.parse(paths) as string[])
-          .filter((path) => path.startsWith("doc/"))
-          .map(async (path): Promise<TurnRow> => {
-            const result = await fetchTurnDiff(turnKey, path);
-            return result.ok ? { path, texts: result.value } : { path, error: result.message };
-          }),
+        (JSON.parse(paths) as string[]).filter(inDocsRoot).map(async (path): Promise<TurnRow> => {
+          const result = await fetchTurnDiff(turnKey, path);
+          return result.ok ? { path, texts: result.value } : { path, error: result.message };
+        }),
       ).then((value) => {
         if (active) setRows(value);
       });

@@ -8,9 +8,10 @@ export interface SourceOptions {
 }
 
 /**
- * The feature a repository path belongs to: its vision and sections (`doc/product/<f>/…`) and its
- * metaplans and plans (`doc/plans/<f>/…`). Null for anything else, including a standalone plan
- * (`doc/plans/PLAN-x.md`, one level under plans) and a path with an empty or dot segment.
+ * The feature a repository path belongs to: its vision and sections (`<docs root>/product/<f>/…`)
+ * and its metaplans and plans (`<docs root>/plans/<f>/…`). Null for anything else, including a
+ * standalone plan (`<docs root>/plans/PLAN-x.md`, one level under plans) and a path with an
+ * empty or dot segment.
  */
 export function featureOfDocPath(repoPath: string): string | null {
   const [root, feature, ...rest] = docRel(repoPath).split("/");
@@ -26,7 +27,8 @@ function suffix(options: SourceOptions): string {
 }
 
 /**
- * `/f/<feature>/source/<repo path without doc/>`: a feature document's source, spine included.
+ * `/f/<feature>/source/<repo path without the docs root>`: a feature document's source, spine
+ * included.
  * With no feature (a path outside every feature) it is the file-mode address of the path.
  */
 export function featureSourceHref(

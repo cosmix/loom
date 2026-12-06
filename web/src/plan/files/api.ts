@@ -20,8 +20,8 @@ import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 /**
- * Callers pass repo-relative paths (`doc/...`, the form every response carries); the
- * server reads a request's `path` relative to `doc/`, so the conversion happens here.
+ * Callers pass repo-relative paths (`<docs root>/...`, the form every response carries); the
+ * server reads a request's `path` relative to the docs root, so the conversion happens here.
  */
 const docParam = (path: string): string => encodeURIComponent(docRel(path));
 

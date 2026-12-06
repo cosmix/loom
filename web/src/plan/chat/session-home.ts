@@ -17,7 +17,7 @@ function planSlug(path: string): string | null {
   return PLAN_FILE.exec(path.split("/").pop() ?? "")?.[1] ?? null;
 }
 
-/** The owner of a document, from its path under `doc/` (`planning/kinds.rs` lays them out). */
+/** The owner of a document, from its path under the docs root (`planning/kinds.rs` lays them out). */
 function screenOfDoc([root, ...rest]: string[]): Screen {
   if (root === "product") return rest.length > 1 ? { feature: rest[0], plan: null } : NO_OWNER;
   if (root !== "plans" || rest.length === 0) return NO_OWNER;

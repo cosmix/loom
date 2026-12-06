@@ -15,6 +15,7 @@ import { revealChat } from "@/plan/chat/sheet-state";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { IsolatedSentence } from "@/plan/concept/sentence-text";
 import { repoRel, toAddress } from "@/plan/files/address";
+import { docsRoot } from "@/plan/files/docs-root";
 import { FEATURE_NAME_HINT, isFeatureName } from "@/plan/new/feature-name";
 import {
   authorBlockReasonAtom,
@@ -30,22 +31,24 @@ import "./move-into-feature.css";
 
 /**
  * A misplaced document keeps the move text its offer has always sent (its feature directory is
- * under doc/product or doc/plans). Standalone plans, one or several, name doc/plans/<feature>/ as
- * the destination; several travel in ONE message so one conversation moves them together, listed
- * one per line so a file name holding ", " stays unambiguous.
+ * under <docs root>/product or <docs root>/plans). Standalone plans, one or several, name
+ * <docs root>/plans/<feature>/ as the destination; several travel in ONE message so one
+ * conversation moves them together, listed one per line so a file name holding ", " stays
+ * unambiguous.
  */
 function moveText(paths: string[], name: string, standalone: boolean): string {
+  const root = docsRoot();
   if (paths.length === 1) {
     const where = standalone
-      ? `doc/plans/${name}/`
-      : `the matching doc/product/${name}/ or doc/plans/${name}/ directory`;
+      ? `${root}/plans/${name}/`
+      : `the matching ${root}/product/${name}/ or ${root}/plans/${name}/ directory`;
     return (
       `Move ${repoRel(paths[0]!)} into the feature "${name}": ` +
       `use git mv into ${where}, keep file names, and fix every reference to it.`
     );
   }
   return (
-    `Move these plans into the feature "${name}" with git mv into doc/plans/${name}/, ` +
+    `Move these plans into the feature "${name}" with git mv into ${root}/plans/${name}/, ` +
     "keeping file names and fixing every reference to them:\n" +
     paths.map((path) => `- ${repoRel(path)}`).join("\n")
   );

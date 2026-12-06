@@ -1,3 +1,5 @@
+import { docsRoot } from "@/plan/files/docs-root";
+
 export type FileAddress = {
   path: string;
   anchor: string | null;
@@ -13,11 +15,12 @@ export type ResolvedLink =
   | { kind: "text" };
 
 export function docRel(path: string): string {
-  return path.startsWith("doc/") ? path.slice(4) : path;
+  const prefix = `${docsRoot()}/`;
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
 }
 
 export function repoRel(path: string): string {
-  return `doc/${docRel(path)}`;
+  return `${docsRoot()}/${docRel(path)}`;
 }
 
 export function decode(value: string): string | null {
@@ -72,13 +75,13 @@ export function resolveLink(fromPath: string, href: string): ResolvedLink {
     const path = decode(url.pathname);
     const anchor = url.hash ? decode(url.hash.slice(1)) : null;
     if (path === null || (url.hash && anchor === null)) return { kind: "text" };
-    // Decode before checking the boundary so encoded separators cannot escape doc/.
+    // Decode before checking the boundary so encoded separators cannot escape the docs root.
     const segments: string[] = [];
     for (const part of path.replaceAll("\\", "/").split("/")) {
       if (part === "..") segments.pop();
       else if (part && part !== ".") segments.push(part);
     }
-    if (segments[0] !== "doc" || segments.length < 2) return { kind: "outside", target: path };
+    if (segments[0] !== docsRoot() || segments.length < 2) return { kind: "outside", target: path };
     return { kind: "doc", path: segments.join("/"), anchor };
   } catch {
     return { kind: "text" };

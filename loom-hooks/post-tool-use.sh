@@ -18,6 +18,7 @@ set -euo pipefail
 umask 077
 
 source "$(dirname "$0")/_common.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_bounded.sh"
 source "$(dirname "$0")/_progress-classification.sh"
 source "$(dirname "$0")/_post-tool-heartbeat.sh"
 source "$(dirname "$0")/_read_ledger.sh"
@@ -312,11 +313,12 @@ _loom_main_edit_advisory() {
 	[[ -n "${LOOM_WORKTREE_PATH:-}" ]] || return 0
 	[[ -z "$(printf '%s' "$INPUT_JSON" | jq -r '.agent_id // empty' 2>/dev/null || true)" ]] || return 0
 
-	local path wt="${LOOM_WORKTREE_PATH%/}"
+	local path wt="${LOOM_WORKTREE_PATH%/}" root
+	root=$(_loom_docs_root "$wt")
 	path=$(printf '%s' "$TOOL_INPUT" | jq -r '.file_path // .notebook_path // empty' 2>/dev/null || true)
 	case "$path" in
 	*/../*) return 0 ;;
-	"$wt"/.loom/* | "$wt"/doc/* | *.md) return 0 ;;
+	"$wt"/.loom/* | "$wt"/"$root"/* | *.md) return 0 ;;
 	"$wt"/*) ;;
 	*) return 0 ;;
 	esac

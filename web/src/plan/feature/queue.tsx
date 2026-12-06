@@ -16,6 +16,7 @@ import {
 } from "@/plan/feature/team-model";
 import { useActiveTeam } from "@/plan/feature/use-active-team";
 import { featureHref } from "@/plan/feature/use-feature";
+import { docsRoot } from "@/plan/files/docs-root";
 import { slugNumber } from "@/plan/files/heading-parts";
 import { planSlug } from "@/plan/files/tree";
 import { OfferButton } from "@/plan/offers/offer-button";
@@ -59,7 +60,7 @@ function capitalised(word: string): string {
 
 function sectionRows(checklist: ChecklistView): QueueRow[] {
   return checklist.sections.map((section) => {
-    const path = `doc/product/${checklist.feature}/section_${section.number}.md`;
+    const path = `${docsRoot()}/product/${checklist.feature}/section_${section.number}.md`;
     const offer = checklist.items.find(
       (item) =>
         item.offer?.kind === "write_section" &&

@@ -14,6 +14,7 @@ import { ToolRow } from "@/plan/chat/tool-row";
 import { useSessionBrief } from "@/plan/chat/use-session-brief";
 import { resolveLink } from "@/plan/files/address";
 import { openDocAtom, treeAtom } from "@/plan/files/atoms";
+import { useDocsRoot } from "@/plan/files/docs-root";
 import { docPathsOf } from "@/plan/files/tree-docs";
 import { CopyButton } from "@/plan/markdown/copy-button";
 import { Markdown, parseMarkdown } from "@/plan/markdown/markdown";
@@ -22,7 +23,10 @@ import "./command-menu.css";
 
 type ItemOf<T extends Item["type"]> = Extract<Item, { type: T }>;
 type Destination = Extract<Nodes, { type: "link" | "image" | "definition" }>;
-const CHAT_PATH = "doc/README.md";
+/// The path chat markdown resolves its relative links from.
+function chatPath(root: string): string {
+  return `${root}/README.md`;
+}
 
 /**
  * A passage names an anchor, a stage or a line range. A whole document (the viewed page the
@@ -64,14 +68,14 @@ function destinationSource(node: Destination, source: string, url: string): stri
   return `[${source.slice(labelStart, labelEnd)}](<${target}>${title})`;
 }
 
-function chatSource(markdown: string): string {
+function chatSource(markdown: string, root: string): string {
   const source = visibleControls(markdown);
   const edits: Array<{ start: number; end: number; text: string }> = [];
   const visit = (node: Nodes) => {
     if (node.type === "link" || node.type === "image" || node.type === "definition") {
       // File mode resolves relative URLs from path; repo-prefixed URLs need a root slash.
-      let url = node.url.startsWith("doc/") ? `/${node.url}` : node.url;
-      const link = resolveLink(CHAT_PATH, url);
+      let url = node.url.startsWith(`${root}/`) ? `/${node.url}` : node.url;
+      const link = resolveLink(chatPath(root), url);
       if (link.kind === "external" && !/^https?:/i.test(link.href)) url = "about:blank";
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
@@ -236,14 +240,15 @@ export function AssistantProse({ markdown }: { markdown: string }): JSX.Element 
   const navigate = useNavigate();
   const tree = useAtomValue(treeAtom);
   const opened = useAtomValue(openDocAtom);
-  const paths = useMemo(() => docPathsOf(tree, CHAT_PATH), [tree]);
-  const source = useMemo(() => chatSource(withoutKickoffFence(markdown)), [markdown]);
+  const root = useDocsRoot();
+  const paths = useMemo(() => docPathsOf(tree, chatPath(root)), [tree, root]);
+  const source = useMemo(() => chatSource(withoutKickoffFence(markdown), root), [markdown, root]);
   if (source === "") return null;
   return (
     <div style={{ unicodeBidi: "plaintext", direction: "ltr" }}>
       <Markdown
         source={source}
-        path="doc/README.md"
+        path={chatPath(root)}
         sections={[]}
         headingIds={false}
         onNavigate={(address) => {

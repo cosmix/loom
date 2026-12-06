@@ -5,6 +5,7 @@ import { useNavigate } from "react-router";
 import type { ChecklistView, StandalonePlanView } from "@/plan/api/schema";
 import type { KickoffView } from "@/plan/api/schema-kickoff";
 import { toAddress } from "@/plan/files/address";
+import { docsRootPattern } from "@/plan/files/docs-root";
 import { featuresAtom, standaloneAtom } from "@/plan/state/atoms";
 
 const landed = new Set<string>();
@@ -19,16 +20,17 @@ function landingPath(
   plans: StandalonePlanView[],
 ): string | null {
   if (view.target === null) return null;
+  const root = docsRootPattern();
   if (view.shape.size === "feature") {
-    const name = /^doc\/product\/([^/]+)\/index\.md$/.exec(view.target)?.[1];
+    const name = new RegExp(`^${root}/product/([^/]+)/index\\.md$`).exec(view.target)?.[1];
     return name && features.some((feature) => feature.feature === name)
       ? `/f/${encodeURIComponent(name)}`
       : null;
   }
   if (view.shape.size !== "plan") return null;
-  const filename = /^doc\/plans\/(?:(?:IN_PROGRESS|DONE|RETIRED)-)?(PLAN-[^/]+\.md)$/.exec(
-    view.target,
-  )?.[1];
+  const filename = new RegExp(
+    `^${root}/plans/(?:(?:IN_PROGRESS|DONE|RETIRED)-)?(PLAN-[^/]+\\.md)$`,
+  ).exec(view.target)?.[1];
   if (!filename) return null;
   // Lifecycle renames retain the document's identity, including retired plans in archive/.
   const prefixes = ["", "IN_PROGRESS-", "DONE-", "RETIRED-"];

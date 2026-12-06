@@ -56,10 +56,11 @@ has_retrievable_context() {
 	if [[ -d "${LOOM_WORK_DIR:-}" ]]; then
 		return 0
 	fi
-	local dir="$PWD"
+	local dir="$PWD" root
+	root=$(_loom_docs_root "$PWD")
 	while [[ -n "$dir" ]]; do
 		if [[ -d "$dir/.loom/work" ]] ||
-			[[ -d "$dir/doc/loom/knowledge" ]] ||
+			[[ -d "$dir/$root/loom/knowledge" ]] ||
 			[[ -d "$dir/.loom/cache/context-v1" ]]; then
 			return 0
 		fi

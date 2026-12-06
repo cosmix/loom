@@ -47,19 +47,20 @@ fi
 # names like .claude/plans-archive or my.claude/plans do not false-positive.
 if [[ "$FILE_PATH" =~ (^|/)\.claude/plans(/|$) ]] ||
     [[ "$FILE_PATH" =~ (^|/)\.claude/projects/[^/]+/plans(/|$) ]]; then
-    cat >&2 <<'EOF'
+    root=$(_loom_docs_root "$PWD")
+    cat >&2 <<EOF
 
 ============================================================
   LOOM: BLOCKED - Plan targeted at a .claude/plans path
 ============================================================
 
-Plans belong in the repository: ./doc/plans/PLAN-<description>.md
+Plans belong in the repository: ./$root/plans/PLAN-<description>.md
 
 Files under ~/.claude/plans/ or ~/.claude/projects/*/plans/ are
 invisible to loom and to git - the plan would be lost.
 
 Plan mode suggests these paths by default. Override it: retry this
-Write/Edit with the same content at doc/plans/PLAN-<description>.md
+Write/Edit with the same content at $root/plans/PLAN-<description>.md
 (relative to the repository root).
 
 ============================================================

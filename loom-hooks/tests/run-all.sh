@@ -65,7 +65,7 @@ run_job() {
 	# particular splices the real PATH back in over the shim directory. The
 	# session identity variables would leak into any test that does not scrub
 	# its own.
-	env -u LOOM_HOOK_PATH -u LOOM_BIN -u LOOM_HOOK_CONTEXT \
+	env -u LOOM_HOOK_PATH -u LOOM_BIN -u LOOM_HOOK_CONTEXT -u LOOM_DOCS_ROOT \
 		-u LOOM_SCRATCH_DIR -u LOOM_SESSION_TYPE -u LOOM_STAGE_ID -u LOOM_SESSION_ID \
 		-u LOOM_WORK_DIR -u LOOM_WORKTREE_PATH -u LOOM_MAIN_AGENT_PID -u LOOM_CODEX_FORWARD \
 		${path_args[@]+"${path_args[@]}"} \
@@ -247,6 +247,9 @@ run_test "read-guard: sibling whole-file reads are advised once and recorded in 
 run_test "read-guard: out-of-stage ledgers are per session and per agent, private, and failure-silent" "$SCRIPT_DIR/read-guard-session-ledgers.sh"
 run_test "loom_run_bounded: a bash watchdog bounds the command when neither gtimeout nor timeout exists" "$SCRIPT_DIR/loom-run-bounded.sh"
 run_test "session-start: heartbeat write escapes a quoted transcript_path via jq" "$SCRIPT_DIR/session-start-heartbeat-escaping.sh"
+run_test "docs root orientation" "$SCRIPT_DIR/knowledge-orient-docs-root.sh"
+run_test "docs root resolver: name rules, walk-up, symlinked tree, bounded fallback, unsafe override" "$SCRIPT_DIR/docs-root-resolver.sh"
+run_test "docs root read exemption" "$SCRIPT_DIR/read-guard-docs-root-exempt.sh"
 run_test "knowledge-orient: emits the INDEX.md pointer on startup" "$SCRIPT_DIR/knowledge-orient-emits.sh"
 run_test "knowledge-orient: silent without an index, inside a stage, on compact, past the git root" "$SCRIPT_DIR/knowledge-orient-silent.sh"
 run_test "post-tool-use: commit reminder is tokenized - heredoc body ignored, real commits fire" "$SCRIPT_DIR/post-tool-use-commit-reminder-tokenized.sh"

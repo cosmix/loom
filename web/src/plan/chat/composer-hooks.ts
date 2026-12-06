@@ -16,6 +16,7 @@ import { docAttachment } from "@/plan/attachments/doc-attachment";
 import { attachFiles, uploadStatusAtom } from "@/plan/attachments/intake";
 import { fetchDoc } from "@/plan/files/api";
 import { treeAtom } from "@/plan/files/atoms";
+import { inKnowledge } from "@/plan/files/docs-root";
 import { treeDocs } from "@/plan/files/tree-docs";
 import { hashesAtom } from "@/plan/review/live";
 import { canAuthorAtom, isHolderAtom } from "@/plan/state/atoms";
@@ -260,7 +261,7 @@ export function useSendDraft() {
 }
 
 function attachmentLock(path: string, entries: TreeEntry[]): Attachment["locked"] {
-  if (path.startsWith("doc/loom/knowledge/")) return "knowledge";
+  if (inKnowledge(path)) return "knowledge";
   const entry = entries.find((item) => item.path === path);
   if (!entry?.locked) return null;
   if (entry.kind === "brief" || entry.kind === "brief_folder") return "brief";

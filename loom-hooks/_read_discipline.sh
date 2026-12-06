@@ -15,6 +15,8 @@ fi
 _LOOM_READ_DISCIPLINE_LOADED=1
 
 source "$(dirname "$0")/_read_ledger.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/_bounded.sh"
+LOOM_READ_DOCS_ROOT=$(_loom_docs_root "$PWD")
 
 # READ_GUARD_LINE_LIMIT - above this many lines (per `wc -l`), an unbounded
 # read of a file is redirected to `loom map --outline` instead of being
@@ -30,12 +32,14 @@ READ_GUARD_LINE_LIMIT=400
 # checks _loom_is_knowledge_index_path FIRST and exempts it outright - see
 # that function.
 _loom_is_tier1_knowledge_path() {
-	local path="$1" rest
+	local path="$1" rest pre root="$LOOM_READ_DOCS_ROOT"
 	case "$path" in
-	*doc/loom/knowledge/*) ;;
+	*/"$root"/loom/knowledge/* | "$root"/loom/knowledge/*) ;;
 	*) return 1 ;;
 	esac
-	rest="${path##*doc/loom/knowledge/}"
+	pre="/$root/loom/knowledge/"
+	rest=${path##*"$pre"}
+	[[ "$rest" != "$path" ]] || rest=${path#"$root"/loom/knowledge/}
 	case "$rest" in
 	*/*) return 1 ;;
 	*.md) return 0 ;;
@@ -49,8 +53,9 @@ _loom_is_tier1_knowledge_path() {
 # SessionStart nudge points every session at it directly - so warning on it
 # here would contradict the doctrine this hook exists to enforce.
 _loom_is_knowledge_index_path() {
+	local root="$LOOM_READ_DOCS_ROOT"
 	case "$1" in
-	*/doc/loom/knowledge/INDEX.md | doc/loom/knowledge/INDEX.md) return 0 ;;
+	*/"$root"/loom/knowledge/INDEX.md | "$root"/loom/knowledge/INDEX.md) return 0 ;;
 	esac
 	return 1
 }
@@ -223,9 +228,9 @@ _loom_is_read_gate_exempt() {
 }
 
 _loom_path_is_control_input() {
-	local path="$1" work="${LOOM_WORK_DIR:-}"
+	local path="$1" work="${LOOM_WORK_DIR:-}" root="$LOOM_READ_DOCS_ROOT"
 	case "$path" in
-	*/.loom/* | .loom/* | */doc/plans/* | doc/plans/*) return 0 ;;
+	*/.loom/* | .loom/* | */"$root"/plans/* | "$root"/plans/*) return 0 ;;
 	esac
 	work="${work%/}"
 	[[ -n "$work" && "$path" == "$work"/* ]]

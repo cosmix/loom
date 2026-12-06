@@ -1,4 +1,3 @@
-import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -15,8 +14,8 @@ import { connectPlanSocket } from "@/plan/api/socket";
 import { router } from "@/plan/router";
 import { planSocketAtom } from "@/plan/state/atoms";
 import { seedPlannerDarkTheme } from "@/plan/theme-default";
+import { store } from "@/state/store";
 
-const store = createStore();
 seedPlannerDarkTheme(store, globalThis.localStorage);
 initClient(store);
 

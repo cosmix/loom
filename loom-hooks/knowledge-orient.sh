@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # knowledge-orient.sh - Claude Code SessionStart hook (GLOBAL - every
 # repository, every session) that points a freshly started session at this
-# checkout's curated knowledge index, doc/loom/knowledge/INDEX.md.
+# checkout's curated knowledge index, <docs root>/loom/knowledge/INDEX.md
+# (doc/ by default).
 #
 # Registered globally by fs/permissions/hooks/config.rs::build, unlike
 # loom-hooks/session-start.sh which is a WORKTREE-only hook wired up at loom stage
@@ -65,11 +66,12 @@ fi
 # the repository boundary (a `.git` entry). Pure bash directory tests, no
 # subprocesses in the walk - this runs on every session start in every
 # repository on the machine, so it must stay close to free.
+root=$(_loom_docs_root "$PWD")
 INDEX_PATH=""
 dir="$PWD"
 while [[ -n "$dir" ]]; do
-	if [[ -f "$dir/doc/loom/knowledge/INDEX.md" ]]; then
-		INDEX_PATH="$dir/doc/loom/knowledge/INDEX.md"
+	if [[ -f "$dir/$root/loom/knowledge/INDEX.md" ]]; then
+		INDEX_PATH="$dir/$root/loom/knowledge/INDEX.md"
 		break
 	fi
 	if [[ -e "$dir/.git" ]]; then
@@ -90,7 +92,9 @@ BYTES=$(wc -c 2>/dev/null <"$INDEX_PATH" | tr -d '[:space:]')
 ROWS=$(grep -c '^| \[' "$INDEX_PATH" 2>/dev/null || true)
 [[ -n "$ROWS" ]] || ROWS=0
 
-CTX="KNOWLEDGE-FIRST: this repository keeps curated knowledge under doc/loom/knowledge/ (INDEX.md: ${ROWS} entries, ${BYTES} bytes). Before exploring the tree, read ${INDEX_PATH}, then only the sections it points to: the section for your area in a tier-1 summary, and the tier-2 topics your task touches. Pull a specific question with loom knowledge context --query \"...\" --budget-tokens <n> (the matching sections come back quoted). Ask the source graph before opening files: loom map --outline <file>, loom map --find-all <symbol>, loom map --impact <symbol|path>."
+CTX="KNOWLEDGE-FIRST: this repository keeps curated knowledge under $root/loom/knowledge/ (INDEX.md: ${ROWS} entries, ${BYTES} bytes). Before exploring the tree, read ${INDEX_PATH}, then only the sections it points to: the section for your area in a tier-1 summary, and the tier-2 topics your task touches. Pull a specific question with loom knowledge context --query \"...\" --budget-tokens <n> (the matching sections come back quoted). Ask the source graph before opening files: loom map --outline <file>, loom map --find-all <symbol>, loom map --impact <symbol|path>."
+
+if [[ "$root" != doc ]]; then CTX="$CTX $(_loom_docs_remap_line "$root")"; fi
 
 jq -nc --arg ctx "$CTX" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}}'
 exit 0
