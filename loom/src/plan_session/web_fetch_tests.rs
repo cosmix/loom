@@ -257,3 +257,24 @@ fn the_policy_refuses_an_unknown_field_on_the_wire() {
         serde_json::from_value(json!({"mode": "listed", "domains": ["docs.rs"]})).unwrap();
     assert_eq!(parsed, policy(FetchMode::Listed, &["docs.rs"]));
 }
+
+#[test]
+fn only_refuses_local_and_unreadable_hosts_even_with_a_grant() {
+    let list = policy(FetchMode::Only, &["docs.rs"]);
+    for url in [
+        "http://localhost/",
+        "https://intranet/",
+        "https://127.0.0.1/",
+        "not a url",
+    ] {
+        for granted in [false, true] {
+            let rule = list.rule(&fetch(url), granted);
+            assert_eq!(rule, Some(FetchRule::Only), "{url} granted={granted}");
+        }
+    }
+    let (_, settled) = list.settle(&fetch("https://evil.com/"), true).unwrap();
+    assert_eq!(
+        (settled.rule, settled.matched),
+        (Some(FetchRule::Only), None)
+    );
+}

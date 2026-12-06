@@ -65,7 +65,7 @@ function renderGroup(holder = true, hosted = false) {
 
 const radio = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
 
-it("shows the four modes with the saved one chosen", async () => {
+it("shows the five modes with the saved one chosen", async () => {
   stubServer({ mode: "always", domains: [] });
   renderGroup();
 
@@ -77,26 +77,60 @@ it("shows the four modes with the saved one chosen", async () => {
   const names = within(group)
     .getAllByRole("radio")
     .map((input) => input.getAttribute("value"));
-  expect(names).toEqual(["ask", "listed", "always", "never"]);
+  expect(names).toEqual(["ask", "listed", "only", "always", "never"]);
   expect(radio("Always allow").checked).toBe(true);
   expect(radio("Never").getAttribute("aria-describedby")).toBeTruthy();
 });
 
 it.each([
-  ["listed", "Allow listed domains"],
-  ["never", "Never"],
-] as const)("test_fetch_policy_is_read_only_when_hosted (%s)", async (mode, title) => {
+  ["listed", "Allow listed domains", true],
+  ["only", "Only listed domains", true],
+  ["ask", "Ask every time", false],
+  ["never", "Never", false],
+] as const)("test_fetch_policy_is_read_only_when_hosted (%s)", async (mode, title, showsHosts) => {
   const posts = stubServer({ mode, domains: ["docs.rs"] });
   renderGroup(true, true);
 
-  expect(await screen.findByRole("heading", { name: "Set by your operator" })).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", { name: "Chosen by whoever runs this planner" }),
+  ).toBeTruthy();
   expect(screen.getByText(title)).toBeTruthy();
-  const list = screen.getByRole("list", { name: "Listed domains" });
-  expect(within(list).getByText("docs.rs")).toBeTruthy();
+  const list = screen.queryByRole("list", { name: "Listed domains" });
+  expect(list !== null).toBe(showsHosts);
+  if (list) expect(within(list).getByText("docs.rs")).toBeTruthy();
   expect(screen.queryAllByRole("radio")).toEqual([]);
   expect(screen.queryAllByRole("textbox")).toEqual([]);
-  expect(screen.queryAllByRole("button")).toEqual([]);
+  // The only buttons are the two commands' copy buttons.
+  expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Copy command",
+    "Copy command",
+  ]);
   expect(posts).toEqual([]);
+});
+
+it("a hosted planner names the commands the operator runs and copies one", async () => {
+  stubServer({ mode: "ask", domains: [] });
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  renderGroup(true, true);
+
+  await screen.findByText("To change this, the operator runs");
+  const mode = screen.getByText(/loom config --key plan\.web_fetch_mode/);
+  expect(mode.textContent).toBe(
+    "loom config --key plan.web_fetch_mode <ask|listed|only|always|never>",
+  );
+  expect(screen.getByText(/loom config --key plan\.web_fetch_hosts/)).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: "Copy command" })[0]!);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(mode.textContent));
+});
+
+it("the holder lists hosts under Only listed domains too", async () => {
+  stubServer({ mode: "ask", domains: [] });
+  renderGroup();
+
+  fireEvent.click(await screen.findByRole("radio", { name: "Only listed domains" }));
+  await screen.findByText("No domains listed yet");
+  expect(radio("Only listed domains").checked).toBe(true);
 });
 
 it("the holder picks a mode and edits the list, each change saved on the server", async () => {

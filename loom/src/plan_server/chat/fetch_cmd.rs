@@ -24,7 +24,7 @@ pub(super) fn allow_session(ctx: &PlanContext, conn: &ConnCtx, request_id: &str)
 /// then every open fetch card the rules now cover is answered, this one included.
 pub(super) fn allow_host(ctx: &PlanContext, conn: &ConnCtx, request_id: &str) -> Outcome {
     if ctx.is_hosted() {
-        return Err("Set by your operator.".to_owned());
+        return Err("Chosen by whoever runs this planner.".to_owned());
     }
     let settings = settings(ctx);
     on_chat(

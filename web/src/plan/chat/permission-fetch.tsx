@@ -1,7 +1,8 @@
-import { useStore } from "jotai/react";
+import { useAtomValue, useStore } from "jotai/react";
 import { useId, type JSX } from "react";
 
 import type { CommandResult, FetchView, Item } from "@/plan/api/schema-chat";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { allowFetchHost, allowSessionFetches, sendChatCommand } from "./commands";
 import { Untrusted } from "./visible-controls";
@@ -23,6 +24,8 @@ export function fetchOutcome(fetch: FetchView): string | null {
       return `Fetch allowed: ${fetch.url} · allowed for this session`;
     case "never":
       return `Fetch refused: ${fetch.url} · Web fetches are turned off in Settings.`;
+    case "only":
+      return `Fetch refused: ${fetch.url} · ${fetch.host ?? "that address"} is not one of the listed domains.`;
     case null:
       return null;
   }
@@ -32,6 +35,7 @@ export function fetchOutcome(fetch: FetchView): string | null {
  * The fetch card's two secondary choices beside Allow and Deny: allow this session's fetches
  * until it ends, or list the host (the server reads it from the request) and allow it from now
  * on. Listing a host in Ask mode moves Settings to Allow listed domains, so the entry applies.
+ * A hosted planner offers the session grant only.
  */
 export function FetchChoices({
   item,
@@ -48,7 +52,9 @@ export function FetchChoices({
 }): JSX.Element {
   const store = useStore();
   const explained = useId();
-  const host = chat === undefined && fetch.listable ? fetch.host : null;
+  // A hosted planner's list belongs to its operator (`loom config`), so the card never edits it.
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const host = chat === undefined && fetch.listable && !hosted ? fetch.host : null;
   const allow = () =>
     chat === undefined
       ? allowSessionFetches(store, item.request_id)

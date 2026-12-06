@@ -11,7 +11,7 @@ use super::session::{Request, Session};
 use super::{Bridge, BridgeConfig, BridgeError};
 use crate::plan_session::model::{DenyReason, FetchRule, FetchView};
 use crate::plan_session::permission::{Answer, Behavior};
-use crate::plan_session::web_fetch::{FetchPolicy, TURNED_OFF};
+use crate::plan_session::web_fetch::{FetchPolicy, ONLY_LISTED, TURNED_OFF};
 
 const NOT_A_FETCH: &str = "only a web fetch can be allowed this way";
 const NO_HOST: &str = "this fetch names no host that can be listed";
@@ -111,7 +111,7 @@ impl Session {
         (rule, settled): (FetchRule, FetchView),
         step: &mut Step,
     ) {
-        let answer = rule_answer(rule);
+        let answer = rule_answer(rule, &settled);
         request.fetch = Some(settled);
         request.open = false;
         let (status, reason) = shown_status(&answer);
@@ -153,18 +153,24 @@ impl Session {
             })
             .collect();
         for (request_id, rule, settled) in due {
+            let answer = rule_answer(rule, &settled);
             if let Some(request) = self.flow.requests.by_id.get_mut(&request_id) {
                 request.fetch = Some(settled);
             }
-            self.answer(&request_id, rule_answer(rule), false, step);
+            self.answer(&request_id, answer, false, step);
         }
     }
 }
 
-/// Never denies with the Settings message; every other rule allows.
-fn rule_answer(rule: FetchRule) -> Answer {
+/// Never and Only deny with the Settings reason; every other rule allows. `fetch` is the
+/// request as the rule settled it, for the host the Only refusal names.
+pub(super) fn rule_answer(rule: FetchRule, fetch: &FetchView) -> Answer {
     match rule {
         FetchRule::Never => deny_answer(DenyReason::Settings, TURNED_OFF),
+        FetchRule::Only => {
+            let host = fetch.host.as_deref().unwrap_or("that address");
+            deny_answer(DenyReason::Settings, &ONLY_LISTED.replace("{host}", host))
+        }
         FetchRule::Always | FetchRule::Listed | FetchRule::Session => Answer {
             behavior: Behavior::Allow,
             message: None,

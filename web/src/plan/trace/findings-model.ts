@@ -192,7 +192,7 @@ export function stateReason(entry: TraceFinding, state: CardState): string | nul
     case "unverified":
       return "No quote checked against the documents yet";
     case "stale":
-      return "The quote is no longer in the passage it is about";
+      return "The quote no longer matches the passage it is about";
     case "unaddressed":
     case "dismissed":
       return detail;

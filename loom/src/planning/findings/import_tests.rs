@@ -163,3 +163,30 @@ fn import_skips_a_reworded_repeat_and_anything_the_ledger_already_settled() {
         0
     );
 }
+#[test]
+fn imported_title_cuts_multibyte_text_at_a_word() {
+    let text = format!("{} extra words that exceed the limit", "δοκιμή ".repeat(12));
+    let result = super::import::imported_title(&text);
+    assert_eq!(result, format!("{}…", "δοκιμή ".repeat(11).trim_end()));
+}
+
+#[test]
+fn imported_title_measures_the_collapsed_text_before_cutting() {
+    let text = "ab  ".repeat(25);
+    let result = super::import::imported_title(&text);
+    assert_eq!(result, "ab ".repeat(25).trim_end());
+}
+
+#[test]
+fn imported_title_keeps_a_word_that_ends_exactly_at_the_limit() {
+    let text = format!("{}word more words", "word ".repeat(15));
+    let result = super::import::imported_title(&text);
+    assert_eq!(result, format!("{}…", "word ".repeat(15) + "word"));
+}
+
+#[test]
+fn imported_title_drops_a_word_that_crosses_the_limit() {
+    let text = format!("{}wordxy more", "word ".repeat(15));
+    let result = super::import::imported_title(&text);
+    assert_eq!(result, format!("{}…", "word ".repeat(15).trim_end()));
+}

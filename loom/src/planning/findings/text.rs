@@ -5,7 +5,7 @@ use crate::fs::knowledge::splice::strip_closing_sequence;
 use crate::utils::text::single_line;
 
 /// The longest title, in characters.
-const TITLE_CHARS: usize = 80;
+pub(super) const TITLE_CHARS: usize = 80;
 /// The longest dismissal reason, in characters.
 const REASON_CHARS: usize = 200;
 /// The title of a finding whose text leaves nothing to title it with.

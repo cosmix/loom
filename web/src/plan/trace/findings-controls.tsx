@@ -2,6 +2,8 @@ import { useAtomValue, useStore } from "jotai/react";
 import { RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import type { ApiResult } from "@/plan/api/client";
+import type { SaveResult } from "@/plan/api/schema-files";
 import type { TraceFinding, TraceView } from "@/plan/api/schema-trace";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { authorBlockReasonAtom } from "@/plan/state/atoms";
@@ -34,13 +36,13 @@ export interface Context {
 
 const DISMISS_LABEL = "Dismiss";
 const REOPEN_LABEL = "Reopen";
-const ADDRESSING = "The address run is working on these findings";
+export const ADDRESSING = "The address run is working on these findings";
 
 /**
  * The reason field and its confirm. The field takes focus when the form opens; the confirm stays
  * blocked until the page holds the ledger's hash, the reason has text, and no change is in flight.
  */
-function DismissForm(props: {
+export function DismissForm(props: {
   busy: boolean;
   ledger: LedgerHash;
   onConfirm: (reason: string) => void;
@@ -87,19 +89,21 @@ function DismissForm(props: {
   );
 }
 
-/** Sets one finding's status; `set` resolves true when the ledger accepted the change. */
-function useSetStatus(
+/**
+ * Sends a status change of one finding or of a selection; `set` resolves true when the ledger
+ * accepted it. `send` gets the ledger hash the page holds.
+ */
+export function useSetStatus(
   feature: string,
-  id: string,
   ledger: LedgerHash,
   setFailure: (failure: string | null) => void,
 ) {
   const store = useStore();
   const [busy, setBusy] = useState(false);
-  const set = async (status: StatusChange): Promise<boolean> => {
+  const set = async (send: (hash: string) => Promise<ApiResult<SaveResult>>): Promise<boolean> => {
     if (ledger.hash === null) return false;
     setBusy(true);
-    const result = await setFindingStatus(feature, id, ledger.hash, status);
+    const result = await send(ledger.hash);
     setBusy(false);
     const failed = failureOf(result);
     setFailure(failed);
@@ -120,14 +124,16 @@ export function Reopen(props: Context & { entry: TraceFinding; onReopened: () =>
   const roleForFeature = useAtomValue(roleForFeatureAtom);
   const [failure, setFailure] = useState<string | null>(null);
   const authorBlock = useAtomValue(authorBlockReasonAtom);
-  const { busy, set } = useSetStatus(feature, entry.finding.id, ledger, setFailure);
+  const { busy, set } = useSetStatus(feature, ledger, setFailure);
   const reason =
     authorBlock ??
     ledgerBlock(ledger) ??
     (addressing ? ADDRESSING : null) ??
     (busy ? "Reopening the finding" : null);
   const reopen = async () => {
-    if (reason === null && (await set({ kind: "open", detail: null }))) onReopened();
+    const open: StatusChange = { kind: "open", detail: null };
+    const send = (hash: string) => setFindingStatus(feature, entry.finding.id, hash, open);
+    if (reason === null && (await set(send))) onReopened();
   };
   if (!canEditRole(roleForFeature(feature))) return null;
   return (
@@ -179,10 +185,11 @@ function DismissAction(props: DismissProps) {
     setOpen(false);
     onDismissed();
   };
-  const { busy, set } = useSetStatus(feature, entry.finding.id, ledger, setFailure);
+  const { busy, set } = useSetStatus(feature, ledger, setFailure);
   // A refused change keeps the reason in the form.
   const dismiss = async (reason: string) => {
-    if (await set({ kind: "dismissed", detail: reason })) dismissed();
+    const status: StatusChange = { kind: "dismissed", detail: reason };
+    if (await set((hash) => setFindingStatus(feature, entry.finding.id, hash, status))) dismissed();
   };
   return (
     <div className="maps-actions" ref={opener}>

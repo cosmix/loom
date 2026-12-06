@@ -14,6 +14,8 @@ import {
   type Lane,
   type LaneKey,
 } from "./findings-model";
+import { SELECTABLE_LANES, type Selection } from "./findings-selection";
+import { PickBox } from "./findings-select";
 
 import "./findings-board.css";
 
@@ -33,7 +35,7 @@ export const LANE_TEXT: Record<LaneKey, LaneText> = {
   verify: {
     name: "To verify",
     step: "Step 1",
-    note: "No quote checked yet, or the quoted text has changed. A review of the feature verifies them.",
+    note: "Nobody has checked these yet. Most come from a finished run's code review and have no quote or severity. Verify them with Claude, or dismiss the ones that do not matter.",
     none: "Every finding has a checked quote.",
   },
   decide: {
@@ -57,8 +59,10 @@ export const LANE_TEXT: Record<LaneKey, LaneText> = {
 };
 
 /** One finding on the board: a press opens it. The `li` carries the address `#finding-<id>`. */
-function Card(props: Context & { entry: TraceFinding; onOpen: (id: string) => void }) {
-  const { entry, trace, feature, addressing, onOpen } = props;
+function Card(
+  props: Context & { entry: TraceFinding; onOpen: (id: string) => void; selection?: Selection },
+) {
+  const { entry, trace, feature, addressing, onOpen, selection } = props;
   const { finding } = entry;
   const state = cardState(entry, addressing);
   const reason = stateReason(entry, state);
@@ -66,7 +70,20 @@ function Card(props: Context & { entry: TraceFinding; onOpen: (id: string) => vo
   const spare = entry.about.length - 1;
   const source = findingSource(finding.source, feature);
   return (
-    <li id={`finding-${finding.id}`} className="findings-card" data-state={state}>
+    <li
+      id={`finding-${finding.id}`}
+      className="findings-card"
+      data-state={state}
+      data-pick={selection ? "" : undefined}
+      data-selected={selection?.has(finding.id) ? "" : undefined}
+    >
+      {selection && (
+        <PickBox
+          name={`Select ${finding.id}`}
+          checked={selection.has(finding.id)}
+          onChange={(on) => selection.set([finding.id], on)}
+        />
+      )}
       <button type="button" aria-haspopup="dialog" onClick={() => onOpen(finding.id)}>
         <span className="findings-card__top">
           <span className="findings-id">
@@ -101,10 +118,33 @@ function Card(props: Context & { entry: TraceFinding; onOpen: (id: string) => vo
   );
 }
 
+/** The lane's own "select all" row: ticked when every card is, half when only some are. */
+function SelectLane({ lane, selection }: { lane: Lane; selection: Selection }) {
+  const ids = lane.entries.map(({ finding }) => finding.id);
+  const ticked = ids.filter((id) => selection.has(id)).length;
+  return (
+    <div className="findings-lane__pick">
+      <PickBox
+        checked={ticked === ids.length}
+        mixed={ticked > 0 && ticked < ids.length}
+        onChange={(on) => selection.set(ids, on)}
+      >
+        Select all in {LANE_TEXT[lane.key].name}
+      </PickBox>
+    </div>
+  );
+}
+
 function LaneColumn(
-  props: Context & { lane: Lane; onOpen: (id: string) => void; action: ReactNode },
+  props: Context & {
+    lane: Lane;
+    onOpen: (id: string) => void;
+    action: ReactNode;
+    selection?: Selection;
+  },
 ) {
-  const { lane, action, onOpen, ...rest } = props;
+  const { lane, action, onOpen, selection, ...rest } = props;
+  const pick = SELECTABLE_LANES.includes(lane.key) ? selection : undefined;
   const text = LANE_TEXT[lane.key];
   const heading = useId();
   return (
@@ -122,10 +162,11 @@ function LaneColumn(
         <p>{text.note}</p>
         <div className="findings-lane__action">{action}</div>
       </header>
+      {pick && lane.entries.length > 0 && <SelectLane lane={lane} selection={pick} />}
       {lane.entries.length > 0 ? (
         <ul className="findings-lane__cards">
           {lane.entries.map((entry) => (
-            <Card key={entry.finding.id} entry={entry} onOpen={onOpen} {...rest} />
+            <Card key={entry.finding.id} entry={entry} onOpen={onOpen} selection={pick} {...rest} />
           ))}
         </ul>
       ) : (
@@ -139,7 +180,7 @@ function LaneColumn(
 }
 
 /**
- * The four lanes. `actions` are the lane-owned controls (Review the feature under To verify,
+ * The four lanes. `actions` are the lane-owned controls (Verify with Claude under To verify,
  * Address the findings under Yours to decide), drawn by the page that owns those offers.
  */
 export function Board(
@@ -147,6 +188,8 @@ export function Board(
     lanes: Lane[];
     onOpen: (id: string) => void;
     actions: Partial<Record<LaneKey, ReactNode>>;
+    /** Present when the reader can dismiss; the lanes that wait on the reader then take ticks. */
+    selection?: Selection;
   },
 ) {
   const { lanes, actions, ...rest } = props;

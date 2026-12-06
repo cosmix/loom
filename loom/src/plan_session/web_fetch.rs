@@ -1,8 +1,9 @@
 //! The standing rules that answer a `WebFetch` permission request without a card: the project's
 //! fetch policy (Settings: a mode and a domain allowlist) and a session's own grant.
 //!
-//! Precedence, first match wins: Never denies; Always allows; Listed allows a host on the list;
-//! the session's grant allows; anything else shows the card. A URL whose host cannot be read,
+//! Precedence, first match wins: Never denies; Only allows a host on the list and refuses every
+//! other without a card, the session's grant included; Always allows; Listed allows a host on the
+//! list; the session's grant allows; anything else shows the card. A URL whose host cannot be read,
 //! is an IP address, `localhost` (or under it) or a single label is never on the list and is
 //! never allowed by Always or the session's grant: a fetch runs in Claude Code's own process,
 //! outside the sandbox, where such a name reaches cloud metadata endpoints and local services,
@@ -22,6 +23,9 @@ use crate::web_server::http::MAX_BODY_BYTES;
 pub const FETCH_TOOL: &str = "WebFetch";
 /// The deny message of a fetch the Never mode answers.
 pub const TURNED_OFF: &str = "Web fetches are turned off in Settings.";
+/// The deny message of a fetch the Only mode refuses; `{host}` is the refused host.
+pub const ONLY_LISTED: &str =
+    "Web fetches are limited to the listed domains, and {host} is not one of them.";
 /// At most this many allowlist entries.
 pub const MAX_DOMAINS: usize = 100;
 /// The most a policy can serialize to. `POST /api/web-fetch` takes a JSON body of at most
@@ -45,6 +49,9 @@ pub enum FetchMode {
     Ask,
     /// A fetch of a listed host is allowed; any other shows a card.
     Listed,
+    /// A fetch of a listed host is allowed; any other is refused without a card, a session
+    /// grant included.
+    Only,
     /// Every fetch is allowed.
     Always,
     /// Every fetch is denied, a session grant included.
@@ -102,6 +109,8 @@ impl FetchPolicy {
         let open = fetch.host.as_deref().is_some_and(|host| !local_name(host));
         match self.mode {
             FetchMode::Never => return Some(FetchRule::Never),
+            FetchMode::Only if self.lists(fetch.host.as_deref()) => return Some(FetchRule::Listed),
+            FetchMode::Only => return Some(FetchRule::Only),
             FetchMode::Always if open => return Some(FetchRule::Always),
             FetchMode::Listed if self.lists(fetch.host.as_deref()) => {
                 return Some(FetchRule::Listed)
@@ -123,7 +132,7 @@ impl FetchPolicy {
     }
 
     /// The policy with `host` listed, and the Ask mode moved to Listed so the entry takes
-    /// effect; Listed, Always and Never keep their mode. A host that would grow the list past
+    /// effect; Listed, Only, Always and Never keep their mode. A host that would grow the list past
     /// `MAX_DOMAINS` or `MAX_POLICY_BYTES` is refused, as in `validated`.
     pub fn with_host(&self, host: &str) -> Result<FetchPolicy, String> {
         let mut entries = self.domains.clone();

@@ -24,8 +24,8 @@ import "./findings-sheet.css";
 const NEXT: Record<CardState, string> = {
   open: "The next address run takes this finding unless you dismiss it.",
   addressing: "The address run is working on this finding.",
-  unverified: "A review of the feature checks the quote, or drops the finding.",
-  stale: "A review of the feature checks the quote against the passage again.",
+  unverified: "Verify with Claude checks the quote against the documents, or drops the finding.",
+  stale: "Verify with Claude checks the quote against the passage again.",
   unaddressed: "The address run could not fix it. Reopen it and the next run tries again.",
   addressed: "A team fixed this in the documents; the Changed pills name where.",
   dismissed: "You set this aside. Reopen it to put it back in the next address run.",
@@ -66,8 +66,8 @@ function Evidence(props: Context & { entry: TraceFinding }) {
       <figure className="findings-evidence" data-missing="true">
         <figcaption>No evidence yet</figcaption>
         <blockquote>
-          No quote has been checked against the documents. A review of the feature finds one or
-          drops the finding.
+          No quote has been checked against the documents. Verify with Claude finds one or drops the
+          finding.
         </blockquote>
       </figure>
     );
@@ -128,21 +128,26 @@ function Meta(props: Context & { entry: TraceFinding; state: CardState }) {
   );
 }
 
-/** The actions each state offers; a quiet link opens the first passage where the mock draws one. */
+/**
+ * The actions each state offers; a quiet link opens the first passage the finding is about, in
+ * every state but the ones the reader has already settled.
+ */
 function Foot(props: Context & { entry: TraceFinding; state: CardState; settled: () => void }) {
   const { entry, state, settled, ...rest } = props;
   const waits = state === "open" || state === "addressing";
   const first = entry.about[0];
-  const passage = (waits || state === "addressed" || state === "duplicate") && first && (
-    <Link
-      className="plan-button"
-      data-look="quiet"
-      to={featureSourceHref(rest.feature, first.path, { anchor: first.anchor })}
-    >
-      <ArrowUpRight aria-hidden="true" />
-      Open the passage
-    </Link>
-  );
+  const unchecked = state === "unverified" || state === "stale";
+  const passage = (waits || unchecked || state === "addressed" || state === "duplicate") &&
+    first && (
+      <Link
+        className="plan-button"
+        data-look="quiet"
+        to={featureSourceHref(rest.feature, first.path, { anchor: first.anchor })}
+      >
+        <ArrowUpRight aria-hidden="true" />
+        Open the passage
+      </Link>
+    );
   let controls: ReactNode = null;
   if (waits || state === "unverified" || state === "stale") {
     controls = <Actions {...rest} entry={entry} onDismissed={settled} />;

@@ -196,3 +196,48 @@ fn status_rules() {
     assert!(ok(FindingKindView::Dismissed, Some("")).is_err());
     assert!(ok(FindingKindView::Dismissed, None).is_err());
 }
+
+#[test]
+fn bulk_updates_are_atomic_and_validate_ids_and_hash() {
+    if skip("bulk_updates_are_atomic_and_validate_ids_and_hash") {
+        return;
+    }
+    let text = format!(
+        "{TEXT}\n## F-2 Other\n\nAbout: section_01#one\nStatus: open\n\nAnother finding.\n"
+    );
+    let dir = demo(&[(LEDGER, &text)]);
+    let server = serve(&dir);
+    let cookies = bootstrap(&server);
+    let send = |ids: Vec<String>, hash: &str| {
+        let body = json!({"feature":"demo", "ids":ids, "hash":hash,
+            "status":{"kind":"dismissed", "detail":"no longer needed"}});
+        post_json(
+            &server,
+            "/api/findings/status-many",
+            &cookies,
+            &body.to_string(),
+        )
+    };
+    let hash = normalized_hash(&text);
+    for ids in [
+        vec!["F-1".into(), "F-9".into()],
+        vec!["F-1".into(), "F-1".into()],
+        (0..201).map(|i| format!("F-{i}")).collect(),
+    ] {
+        let response = send(ids, &hash);
+        assert_eq!(status(&response), 400, "{response}");
+        assert_eq!(read(&dir, LEDGER), text);
+    }
+    let stale = send(vec!["F-1".into()], "stale");
+    assert_eq!(status(&stale), 409, "{stale}");
+    assert_eq!(read(&dir, LEDGER), text);
+    let response = send(vec!["F-1".into(), "F-2".into()], &hash);
+    assert_eq!(status(&response), 200, "{response}");
+    assert_eq!(
+        read(&dir, LEDGER)
+            .matches("Status: dismissed: no longer needed")
+            .count(),
+        2
+    );
+    server.stop().unwrap();
+}

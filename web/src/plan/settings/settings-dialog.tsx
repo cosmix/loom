@@ -6,6 +6,7 @@ import {
   SlidersHorizontalIcon,
   TypeIcon,
 } from "lucide-react";
+import { useAtomValue } from "jotai";
 import { useId, useRef, useState, type ReactElement } from "react";
 
 import {
@@ -15,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { ReadingPane } from "./reading-sections";
 import { AppearancePane, NotificationsPane, SummariesPane } from "./settings-sections";
 import { panelId, SettingsRail, tabId, type RailPane } from "./settings-rail";
@@ -51,6 +53,7 @@ export function SettingsDialog({
   const returnFocus = useRef<HTMLElement | null>(null);
   const [current, setCurrent] = useState<PaneId>("appearance");
   const idBase = useId();
+  const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
   const Pane = PANES[current];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -69,8 +72,10 @@ export function SettingsDialog({
           <SlidersHorizontalIcon aria-hidden="true" />
           <DialogTitle className="ps-title">Settings</DialogTitle>
           <DialogDescription className="sr-only">
-            Personal settings are saved in this browser. Web fetch settings are saved in loom's
-            configuration.
+            Personal settings are saved in this browser.{" "}
+            {hosted
+              ? "Web fetch settings are chosen by whoever runs this planner."
+              : "Web fetch settings are saved in loom's configuration."}
           </DialogDescription>
         </DialogHeader>
         <div className="ps-shell">

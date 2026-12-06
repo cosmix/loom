@@ -148,6 +148,12 @@ fn test_read_configured_after_save_and_with_invalid_values() {
     let grown = read_configured(dir.path()).unwrap();
     assert_eq!(grown.mode, FetchMode::Never, "listing a host changed Never");
     assert_eq!(grown.domains, ["docs.rs", "api.example.com"]);
+    fs::write(&user, "[plan]\nweb_fetch_mode = \"only\"\n").unwrap();
+    assert_eq!(read_configured(dir.path()).unwrap().mode, FetchMode::Only);
+    let only = FetchPolicy::validated(FetchMode::Only, &["docs.rs".to_owned()]).unwrap();
+    let fresh = WebFetchSettings::load(dir.path(), read_configured(dir.path()).unwrap());
+    fresh.replace(only.clone(), 0).unwrap();
+    assert_eq!(read_configured(dir.path()).unwrap(), only);
     for (field, invalid) in [
         ("web_fetch_mode", "nevr"),
         ("web_fetch_hosts", "*.example.com"),
