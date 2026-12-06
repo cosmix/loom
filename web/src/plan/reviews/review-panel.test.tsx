@@ -86,9 +86,12 @@ it("test_keep_socket_panel_when_the_initial_read_returns_late", async () => {
   const params = new URLSearchParams({ feature, doc: path });
   expect(fetchPanel).toHaveBeenCalledWith(`/api/reviews?${params}`, expect.anything());
   expect(screen.getByRole("button", { name: "Request review" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Reviews" })).toBeTruthy();
   act(() => store.set(applyReviewsMessageAtom, message));
   await act(async () => reply(Response.json({ ...panel, reviewers: [] })));
   expect(screen.getByRole("button", { name: /0 of 3 approved · 1 stale/ })).toBeTruthy();
+  // Asking again stays in reach once reviewers exist.
+  expect(screen.getByRole("button", { name: "Request review" })).toBeTruthy();
 });
 
 it("test_hide_review_summary_in_solo_mode", () => {

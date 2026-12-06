@@ -9,6 +9,8 @@ pub mod restart;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]
+mod file_attach_contract_tests;
+#[cfg(test)]
 mod turn_tests;
 
 mod deliver;

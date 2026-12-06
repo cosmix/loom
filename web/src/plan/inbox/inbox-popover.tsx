@@ -6,6 +6,7 @@ import type { InboxItemView } from "@/plan/api/schema-inbox";
 import { PopoverContent } from "@/plan/header/popover";
 import { ActionError } from "@/plan/ui/action-error";
 
+import { InboxEmpty, InboxLede, InboxNoMatch } from "./inbox-empty";
 import { InboxFilters, initialFilters, matches } from "./inbox-filters";
 import { InboxItem } from "./inbox-item";
 import { itemHref } from "./item-href";
@@ -142,6 +143,7 @@ function InboxContent(props: ContentProps) {
   const { busy, failure, mark } = useInboxRead(items, revision);
   const [filters, setFilters] = useState(initialFilters);
   const closingForPlace = useRef(false);
+  const firstFilter = useRef<HTMLSelectElement>(null);
   const onOpen = useOpenItem(
     {
       ...props,
@@ -162,19 +164,30 @@ function InboxContent(props: ContentProps) {
       onCloseAutoFocus={(event) => {
         if (closingForPlace.current) event.preventDefault();
       }}
-      className="w-[28rem] max-h-[min(32rem,var(--radix-popover-content-available-height))] gap-2 overflow-y-auto"
+      className="w-[min(28rem,calc(100vw-1rem))] max-h-[min(32rem,var(--radix-popover-content-available-height))] gap-2 overflow-y-auto"
     >
       <InboxActions
         busy={busy}
         hasUnread={items?.some((item) => item.unread) ?? false}
         markAll={() => void mark(null)}
       />
-      <InboxFilters items={items ?? []} {...{ filters, setFilters }} />
+      <InboxLede />
+      {items?.length ? (
+        <InboxFilters items={items} first={firstFilter} {...{ filters, setFilters }} />
+      ) : null}
       {problem && <InboxProblem {...problem} busy={busy} mutation={failure !== undefined} />}
       {!items && !problem && <p role="status">Loading inbox…</p>}
-      {items && matching.length === 0 && (
-        <p role="status">{items.length === 0 ? "Your inbox is empty." : "No matching items."}</p>
-      )}
+      {items?.length === 0 && <InboxEmpty />}
+      {items?.length && matching.length === 0 ? (
+        <InboxNoMatch
+          clear={() => {
+            setFilters(initialFilters);
+            // The button unmounts with the empty result; this popover is not modal, so focus
+            // would fall to the page.
+            firstFilter.current?.focus();
+          }}
+        />
+      ) : null}
       <ItemGroups
         items={matching}
         busy={busy}

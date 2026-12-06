@@ -11,7 +11,7 @@ pub use views::{
 use crate::plan_server::hosted::identity::PersonId;
 use serde::{Deserialize, Serialize};
 
-use crate::plan_session::attachments::{AttachmentInput, DocumentAttachmentInput};
+use crate::plan_session::attachments::AttachmentInput;
 use crate::plan_session::model::{ChatDelta, ChatSnapshot};
 use crate::plan_session::scope::KickoffSize;
 
@@ -89,7 +89,7 @@ pub enum ChatCommand {
         offer: Option<String>,
         client_id: String,
         text: String,
-        attachments: Vec<DocumentAttachmentInput>,
+        attachments: Vec<AttachmentInput>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         threads: Vec<ThreadRef>,
         to_claude: bool,

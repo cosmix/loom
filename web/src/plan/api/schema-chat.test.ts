@@ -296,11 +296,19 @@ describe("hosted chat wire", () => {
     expect(roomCommandSchema.parse(withDocument)).toEqual(withDocument);
   });
 
-  it("rejects uploads on Post", () => {
+  it("preserves uploads on Post", () => {
+    const withUpload = {
+      ...post,
+      attachments: [{ kind: "file", id: "upload", name: "notes.txt" }],
+    };
+    expect(roomCommandSchema.parse(withUpload)).toEqual(withUpload);
+  });
+
+  it("rejects an attachment of an unknown kind on Post", () => {
     expect(
       roomCommandSchema.safeParse({
         ...post,
-        attachments: [{ kind: "file", id: "upload", name: "notes.txt" }],
+        attachments: [{ kind: "link", id: "upload", name: "notes.txt" }],
       }).success,
     ).toBe(false);
   });

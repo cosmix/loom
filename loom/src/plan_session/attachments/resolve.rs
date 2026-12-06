@@ -13,22 +13,9 @@ use crate::planning::summary::write::read_summary;
 use super::parse::is_sentence_id;
 use super::stored;
 use super::{
-    Attachment, AttachmentError, AttachmentInput, AttachmentKind, DocumentAttachmentInput,
-    FileAttachmentInput, FileMeta, LockedTag, MAX_QUOTE_BYTES,
+    Attachment, AttachmentError, AttachmentKind, DocumentAttachmentInput, FileAttachmentInput,
+    FileMeta, LockedTag, MAX_QUOTE_BYTES,
 };
-
-/// Resolve one attachment a browser sent: a document against `project`, an uploaded file
-/// against the store in `attachments`.
-pub fn resolve_input(
-    project: &Project,
-    attachments: &Path,
-    input: AttachmentInput,
-) -> Result<Attachment, AttachmentError> {
-    match input {
-        AttachmentInput::File(file) => resolve_file(attachments, file),
-        AttachmentInput::Document(document) => resolve(project, document),
-    }
-}
 
 /// The attachment of a stored file. The id is the only thing taken from the browser: it must be
 /// 16 lowercase hex characters naming a stored file, and the returned `path` is that file's

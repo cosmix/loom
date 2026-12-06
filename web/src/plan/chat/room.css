@@ -83,47 +83,298 @@
   padding: var(--space-2);
 }
 
-.chat-room-field {
-  position: relative;
-  flex: 1;
-  min-width: 0;
+/* ── The composer (room-composer.tsx) ──────────────────────────────────────── */
+
+/* The chat's bordered box (chat-composer.css) with the tools on a row of their own under the text:
+ * Attach, the to Claude switch and a worded Send do not fit beside a line of text in a 20rem
+ * panel. Its floor (chat-column.css) is the solo box's plus that row. The box is no container:
+ * a container is the containing block of the `position: fixed` mention list inside it
+ * (room-mentions.tsx), which would then be placed and clipped in the box's coordinates. */
+.chat-composer-box.chat-room-box {
+  --chat-line-floor: 40px;
+  min-height: calc(52px + var(--chat-line-floor) + var(--space-1));
+  padding-inline-end: 10px;
 }
 
-.chat-room-field textarea {
-  width: 100%;
+.chat-composer-box.chat-room-box:has(> .chat-composer-attached:not(:empty)) {
+  min-height: calc(52px + var(--chat-line-floor) + var(--chat-attached-floor) + 2 * var(--space-1));
 }
 
+/* Attach sits on the text's start edge (its glyph, not its hover wash), Send on the end edge. */
+/* The tools row is the size container, so Attach can drop its word when the row runs out of
+ * width. The mention list is not inside it. */
+.chat-room-tools {
+  gap: 6px;
+  margin-inline-start: -8px;
+  container: chat-room-tools / inline-size;
+}
+
+.chat-room-tools > :last-child {
+  margin-inline-start: auto;
+}
+
+.chat-room-tools .chat-room-attach {
+  gap: 6px;
+  padding: 0 var(--space-2);
+}
+
+/* With the switch on the row, a row under 16.75rem (a box of 16.25rem of content, and the row's
+ * 8px outdent) has no room for Attach's word. */
+@container chat-room-tools (max-width: 16.75rem) {
+  .chat-room-tools:has(.chat-room-toggle) .chat-room-attach {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .chat-room-tools:has(.chat-room-toggle) .chat-room-attach-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* The to Claude switch: a native checkbox in the switch role, drawn as a track and a thumb. Off,
+ * a hollow track in the muted ink; on, the accent fill with the thumb at its end, so the state is
+ * a position and a fill together, never a hue alone. */
 .chat-room-toggle {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--space-2) 0 6px;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: var(--type-body);
+  font-weight: 500;
   white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.chat-room-toggle:hover,
+.chat-room-toggle:has(input:checked) {
+  color: var(--foreground);
+}
+
+.chat-room-toggle:hover {
+  background: var(--muted);
+}
+
+.chat-room-toggle input {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--muted-foreground);
+  border-radius: 999px;
+  background: transparent;
+  appearance: none;
+  cursor: inherit;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+.chat-room-toggle input::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 120ms;
+}
+
+.chat-room-toggle input:checked {
+  border-color: var(--accent-ink);
+  background: var(--primary);
+}
+
+.chat-room-toggle input:checked::before {
+  background: var(--primary-foreground);
+  transform: translateX(12px);
+}
+
+.chat-room-toggle input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.chat-room-toggle:has(input:disabled) {
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: not-allowed;
+}
+
+.chat-room-toggle input:disabled {
+  opacity: 0.5;
+}
+
+/* ── The Attach menu and the document list (room-attach.tsx) ───────────────── */
+
+/* Both float over the panel from the Attach button: popover surfaces, as the roles menu is. A
+ * choice is its glyph, its name and, under the name, what it takes or why it is off. */
+.chat-room-attach-menu {
+  z-index: 51;
+  box-sizing: border-box;
+  width: 18rem;
+  max-width: calc(100vw - 2rem);
+  padding: var(--space-1);
+  border: 1px solid var(--popover-border);
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--plan-shadow), var(--popover-lift);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: var(--leading-ui);
+}
+
+.chat-room-attach-choice {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 1px var(--space-2);
+  padding: var(--space-2);
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chat-room-attach-choice svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+}
+
+.chat-room-attach-note {
+  grid-column: 2;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 400;
+}
+
+.chat-room-attach-choice[data-highlighted] {
+  outline: none;
+  background: var(--muted);
+}
+
+/* Off: the glyph and the name dim; the note is the reason and stays at full strength. */
+.chat-room-attach-choice[data-disabled] > :not(.chat-room-attach-note) {
+  opacity: 0.5;
+}
+
+.chat-room-documents {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+}
+
+.chat-room-documents-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--corner-control);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.chat-room-documents-search::placeholder {
+  color: var(--muted-foreground);
+}
+
+.chat-room-documents-search:focus-visible,
+.chat-room-document:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-room-documents ul {
+  max-height: min(18rem, var(--radix-popover-content-available-height, 18rem) - 6rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.chat-room-document {
+  display: grid;
+  width: 100%;
+  gap: 1px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--corner-control);
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.chat-room-document:hover {
+  background: var(--muted);
+}
+
+.chat-room-document[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.chat-room-document-path {
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 400;
+}
+
+.chat-room-documents-note {
+  margin: 0;
+  color: var(--muted-foreground);
   font-size: var(--type-ui);
 }
 
-.chat-room-attach {
-  max-width: 8rem;
-  text-overflow: ellipsis;
+.chat-room-documents-note:empty {
+  display: none;
 }
 
+/* The mention list floats over the composer box at a measured, fixed place (room-mentions.tsx):
+ * a popover surface. The text box keeps the focus, so the active option is washed and draws no
+ * ring of its own. */
 .chat-room-mentions {
-  position: absolute;
+  position: fixed;
   z-index: 1;
-  inset-inline: 0;
-  bottom: 100%;
   display: grid;
-  max-height: 12rem;
+  box-sizing: border-box;
+  max-height: min(12rem, var(--chat-room-mentions-room, 12rem));
+  padding: var(--space-1);
   overflow: auto;
-  border: 1px solid var(--hairline);
-  border-radius: var(--corner-control);
+  border: 1px solid var(--popover-border);
+  border-radius: 10px;
   background: var(--popover);
   color: var(--popover-foreground);
+  box-shadow: var(--plan-shadow), var(--popover-lift);
 }
 
 .chat-room-mentions button {
   padding: var(--space-1) var(--space-2);
+  border-radius: 6px;
   text-align: start;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
 .chat-room-mentions button:hover,
@@ -141,4 +392,12 @@
 .chat-room-status:empty,
 .chat-room-typing:empty {
   margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-room-toggle,
+  .chat-room-toggle input,
+  .chat-room-toggle input::before {
+    transition: none;
+  }
 }

@@ -2,6 +2,7 @@ import { useAtomValue } from "jotai";
 
 import { RoomComposer } from "./room-composer";
 import { RoomControls } from "./room-controls";
+import { RoomGuide } from "./room-guide";
 import { roomSnapshotAtom, selectRoomAtom } from "./room-model";
 import { RoomTranscript } from "./room-transcript";
 import { canStartChatHereAtom } from "./session-home";
@@ -16,6 +17,7 @@ export default function RoomContent({ feature }: { feature: string }) {
     <>
       {open && <RoomTranscript key={`transcript:${open.chat.id}`} room={open} />}
       {!open && selected && <p role="status">Opening chat…</p>}
+      {!open && selected === null && <RoomGuide canStart={canStart} />}
       {(open || (selected === null && canStart)) && (
         <div className="chat-composer font-sans" key={`composer:${open?.chat.id ?? feature}`}>
           {open && <RoomControls room={open} />}

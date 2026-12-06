@@ -12,7 +12,7 @@ use super::release::give_back;
 use super::{controls, draft_cmd, draft_continue, kickoff_cmd, ChatState};
 use crate::plan_server::authoring::{Refusal, Take};
 use crate::plan_server::context::PlanContext;
-use crate::plan_server::hosted::identity::Person;
+use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::chat::{ChatCommand, ChatFrame, CommandResult};
 use crate::plan_server::wire::message::PlanMessage;
@@ -184,7 +184,7 @@ fn start(
     // No session exists yet: its command list is still loading (B-D2).
     let loading = CommandTable::loading();
     let message = typed
-        .then(|| checked_against(ctx, &text, inputs, &loading))
+        .then(|| checked_against(ctx, sender(conn), &text, inputs, &loading))
         .transpose()?;
     let bridge = bridge(ctx)?;
     let state = ctx.services().chat_state();
@@ -198,6 +198,11 @@ fn start(
     started.map(|_| Vec::new())
 }
 
+/// The person a command's attachments resolve for; hosted, files resolve only for their uploader.
+pub(super) fn sender(conn: &ConnCtx) -> Option<&PersonId> {
+    conn.person.as_deref().map(|person| &person.id)
+}
+
 /// A send to the running chat, or the first message of a new one.
 fn send(
     ctx: &Arc<PlanContext>,
@@ -207,7 +212,8 @@ fn send(
 ) -> Outcome {
     refuse_new_work(ctx)?;
     let bridge = bridge(ctx)?;
-    let message = checked(ctx, bridge.chat_session_id().as_deref(), text, inputs)?;
+    let session = bridge.chat_session_id();
+    let message = checked(ctx, sender(conn), session.as_deref(), text, inputs)?;
     let state = ctx.services().chat_state();
     // Only a send that may start the chat waits behind a start; under the lock the second
     // look sees the chat that start opened. A chat that ends after the first look refuses

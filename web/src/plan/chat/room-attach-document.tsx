@@ -1,59 +1,143 @@
-import { atom, useAtom, useAtomValue, useStore } from "jotai";
-import { useMemo } from "react";
+import { useAtomValue, useSetAtom } from "jotai";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { apiGet } from "@/plan/api/client";
+import { docViewSchema, type TreeEntry } from "@/plan/api/schema-files";
 import { addAttachmentAtom } from "@/plan/attachments";
 import { docAttachment } from "@/plan/attachments/doc-attachment";
-import { fetchDoc } from "@/plan/files/api";
+import { docRel } from "@/plan/files/address";
 import { treeAtom } from "@/plan/files/atoms";
 import { treeDocs } from "@/plan/files/tree-docs";
-import { draftAtom, MAX_ATTACHMENTS } from "./drafts";
+import { BusyText } from "@/plan/ui/busy-text";
 import { Untrusted, visibleControls } from "./visible-controls";
 
-export function RoomAttachDocument() {
-  const store = useStore();
+type ProjectDocument = TreeEntry & { path: string };
+
+function useProjectDocuments(): ProjectDocument[] {
   const tree = useAtomValue(treeAtom);
-  const draft = useAtomValue(draftAtom);
-  const stateAtom = useMemo(() => atom<{ busy: boolean; error?: string }>({ busy: false }), []);
-  const [state, setState] = useAtom(stateAtom);
-  const paths = tree
-    ? treeDocs(tree).flatMap(({ path, gap, kind }) =>
-        path && !gap && kind !== "feature" && !kind.endsWith("_folder") ? [path] : [],
-      )
-    : [];
-  const attach = async (path: string) => {
-    setState({ busy: true });
-    const result = await fetchDoc(path);
-    if (result.ok) {
-      store.set(addAttachmentAtom, docAttachment(result.value));
-      setState({ busy: false });
-    } else {
-      setState({ busy: false, error: result.message });
-    }
-  };
-  if (!paths.length) return null;
+  if (!tree) return [];
+  return treeDocs(tree).filter(
+    (entry): entry is ProjectDocument =>
+      !!entry.path && !entry.gap && entry.kind !== "feature" && !entry.kind.endsWith("_folder"),
+  );
+}
+
+function matches(entry: ProjectDocument, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = `${entry.title} ${entry.path}`.toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+function DocumentRow({
+  entry,
+  busy,
+  onPick,
+}: {
+  entry: ProjectDocument;
+  busy: boolean;
+  onPick: (entry: ProjectDocument) => void;
+}) {
+  const id = useId();
   return (
-    <div>
-      <select
-        aria-label="Attach a document"
-        className="plan-button chat-room-attach"
-        value=""
-        disabled={state.busy || draft.attachments.length >= MAX_ATTACHMENTS}
-        onChange={(event) => {
-          if (event.currentTarget.value) void attach(event.currentTarget.value);
-        }}
+    <li>
+      <button
+        type="button"
+        className="chat-room-document"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-path`}
+        aria-disabled={busy || undefined}
+        onClick={() => onPick(entry)}
       >
-        <option value="">{state.busy ? "Attaching…" : "Attach a document"}</option>
-        {paths.map((path) => (
-          <option key={path} value={path}>
-            {visibleControls(path)}
-          </option>
+        <span id={`${id}-title`}>
+          <Untrusted text={entry.title} />
+        </span>
+        <span id={`${id}-path`} className="chat-room-document-path font-mono">
+          <Untrusted text={entry.path} />
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Fetches the picked document and adds it to the draft as a chip, then calls `onDone`. Closing the
+ * picker (it unmounts) aborts a fetch still in flight, so a document the reader gave up on never
+ * turns up as a chip. Local, not `fetchDoc`: that one takes no abort signal (files/api.ts).
+ */
+function usePick(onDone: () => void) {
+  const add = useSetAtom(addAttachmentAtom);
+  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const pick = async (entry: ProjectDocument) => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setState({ busy: true });
+    const result = await apiGet(
+      `/api/doc?path=${encodeURIComponent(docRel(entry.path))}`,
+      docViewSchema,
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
+    request.current = null;
+    if (!result.ok) {
+      setState({ busy: false, error: result.message });
+      return;
+    }
+    add(docAttachment(result.value));
+    setState({ busy: false });
+    onDone();
+  };
+  return { ...state, pick: (entry: ProjectDocument) => void pick(entry) };
+}
+
+/**
+ * The project's documents as a list narrowed by what is typed: a title or a path, every word of
+ * it. Enter in the search field picks the first match.
+ */
+export function RoomDocumentPicker({ onDone }: { onDone: () => void }) {
+  const documents = useProjectDocuments();
+  const [query, setQuery] = useState("");
+  const { busy, error, pick } = usePick(onDone);
+  const shown = documents.filter((entry) => matches(entry, query));
+  return (
+    <div className="chat-room-documents">
+      <input
+        type="search"
+        className="chat-room-documents-search"
+        aria-label="Search project documents"
+        placeholder="Search by title or path"
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing || !shown[0]) return;
+          event.preventDefault();
+          pick(shown[0]);
+        }}
+      />
+      <ul aria-label="Project documents" aria-busy={busy}>
+        {shown.map((entry) => (
+          <DocumentRow key={entry.path} entry={entry} busy={busy} onPick={pick} />
         ))}
-      </select>
-      {state.error && (
-        <p role="status">
-          <Untrusted text={state.error} />
+      </ul>
+      {shown.length === 0 && (
+        <p className="chat-room-documents-note">
+          {documents.length === 0
+            ? "This project has no documents to attach yet."
+            : `No document matches “${visibleControls(query.trim())}”.`}
         </p>
       )}
+      <p role="status" className="chat-room-documents-note">
+        {busy && <BusyText>Attaching…</BusyText>}
+        {error && (
+          <>
+            Could not attach the document: <Untrusted text={error} />
+          </>
+        )}
+      </p>
     </div>
   );
 }

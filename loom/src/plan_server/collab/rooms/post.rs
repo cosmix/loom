@@ -14,10 +14,11 @@ use crate::plan_server::hosted::access::{Action, FeatureRole};
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::records::{people, Records};
+use crate::plan_server::uploads;
 use crate::plan_server::wire::chat::{MessageView, RoomFrame, ThreadRef};
 use crate::plan_server::wire::hosted::PersonView;
 use crate::plan_session::attachments::{
-    format_message, resolve, Attachment, DocumentAttachmentInput, MAX_ATTACHMENTS,
+    format_message, Attachment, AttachmentInput, AttachmentKind, MAX_ATTACHMENTS,
 };
 use crate::plan_session::input::{check_delivered, sanitize, InputRefusal};
 
@@ -30,7 +31,7 @@ pub(super) struct Post {
     pub offer: Option<String>,
     pub client_id: String,
     pub text: String,
-    pub attachments: Vec<DocumentAttachmentInput>,
+    pub attachments: Vec<AttachmentInput>,
     pub threads: Vec<ThreadRef>,
     pub to_claude: bool,
     pub mentions: Vec<PersonId>,
@@ -81,7 +82,12 @@ fn mentioned(store: &Records, text: &str, picked: &[PersonId]) -> Result<Vec<Per
 
 impl Post {
     /// `authorize` has already refused threads from anyone below Editor, by the session's role.
-    fn attachments(&mut self, ctx: &PlanContext, store: &Records) -> Result<Vec<Attachment>> {
+    fn attachments(
+        &mut self,
+        ctx: &PlanContext,
+        store: &Records,
+        author: &PersonId,
+    ) -> Result<Vec<Attachment>> {
         ensure!(
             self.attachments.len() <= MAX_ATTACHMENTS,
             InputRefusal::TooManyAttachments
@@ -90,9 +96,17 @@ impl Post {
         let mut attachments = self
             .attachments
             .drain(..)
-            .map(|input| resolve(&project, input))
+            .map(|input| uploads::resolve_for(ctx, &project, input, Some(author)))
             .collect::<Result<Vec<_>, _>>()?;
         if !self.threads.is_empty() {
+            // A file's quote is never delivered (format_message), so a thread appended to it
+            // would be accepted and silently never reach Claude.
+            ensure!(
+                self.threads.iter().all(|reference| attachments
+                    .get(reference.attachment)
+                    .is_none_or(|a| a.kind != AttachmentKind::File)),
+                thread_lines::PostRefusal::InvalidAttachment
+            );
             store.read(|db| {
                 thread_lines::append_authorized(db, &self.feature, &mut attachments, &self.threads)
             })?;
@@ -108,7 +122,7 @@ impl Post {
         grant: &Authorized,
         chat: Option<&ChatRecord>,
     ) -> Result<NewMessage> {
-        let attachments = self.attachments(ctx, store)?;
+        let attachments = self.attachments(ctx, store, &person.id)?;
         let text = sanitize(&self.text);
         let (to_claude, note) = match &grant.addressing {
             Addressing::ToClaude => (true, None),

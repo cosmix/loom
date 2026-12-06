@@ -1,6 +1,6 @@
 import { z } from "@/api/zod";
 import {
-  attachmentInputSchema,
+  anyAttachmentInputSchema,
   attachmentSchema,
   chatDeltaSchema,
   chatSnapshotSchema,
@@ -182,7 +182,7 @@ export const roomCommandSchemas = [
     offer: z.string().nullish(),
     client_id: z.string(),
     text: z.string(),
-    attachments: z.array(z.lazy(() => attachmentInputSchema)),
+    attachments: z.array(z.lazy(() => anyAttachmentInputSchema)),
     threads: z
       .array(z.strictObject({ attachment: z.number().int().min(0), thread: z.string() }))
       .optional(),

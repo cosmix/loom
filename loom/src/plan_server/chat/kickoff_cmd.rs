@@ -98,6 +98,7 @@ fn arm_and_send(
     let docs_root = ctx.docs_root().map_err(|error| format!("{error:#}"))?;
     let message = checked(
         ctx,
+        creator.map(|person| &person.id),
         Some(id),
         &confirmation(size, name, &docs_root),
         Vec::new(),

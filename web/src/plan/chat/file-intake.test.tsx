@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import hello from "@/plan/api/fixtures/hello.json";
 import { pendingAttachmentsAtom, uploadStatusAtom } from "@/plan/attachments";
+import { featureRolesAtom, roleFeatureAtom } from "@/plan/members/role-atoms";
 import { authoringAtom, connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { useFileIntake } from "./composer-hooks";
 import { draftAtom, MAX_ATTACHMENTS } from "./drafts";
@@ -191,4 +192,28 @@ it("uploads nothing when this browser cannot author", () => {
 
   expect(fetchMock).not.toHaveBeenCalled();
   expect(store.get(uploadStatusAtom).problems).toHaveLength(1);
+});
+
+const HOSTED = { open: false, may_create: false, needs_nickname: false, email_identifies: true };
+
+it("on a hosted planner a role that cannot edit is told so, and an editor uploads", async () => {
+  const fetchMock = answer();
+  const store = holderStore();
+  store.set(serverInfoAtom, { ...hello.server, read_only: [], hosted: HOSTED });
+  store.set(authoringAtom, { holder: null });
+  store.set(roleFeatureAtom, "demo");
+  store.set(featureRolesAtom, new Map([["demo", "commenter"]]));
+  const { box } = mount(store);
+
+  fireEvent.drop(box, { dataTransfer: { files: [png()], types: ["Files"] } });
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(store.get(uploadStatusAtom).problems).toEqual([
+    "Your role in this feature does not allow this.",
+  ]);
+
+  store.set(featureRolesAtom, new Map([["demo", "editor"]]));
+  fireEvent.drop(box, { dataTransfer: { files: [png()], types: ["Files"] } });
+  await waitFor(() =>
+    expect(store.get(pendingAttachmentsAtom)).toEqual([{ kind: "file", ...stored }]),
+  );
 });

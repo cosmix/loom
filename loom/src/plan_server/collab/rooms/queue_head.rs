@@ -11,14 +11,16 @@ use super::records::{
 };
 use super::worker::now;
 use crate::plan_session::{
-    attachments::{format_message, Attachment},
+    attachments::{format_message, without_file_paths, Attachment},
     model::Item,
 };
 
 pub(super) struct Head {
     pub chat: ChatRecord,
     pub message: MessageRow,
+    /// What Claude receives: the attachment block names each file's absolute path.
     pub text: String,
+    /// The chips of the sent item every room member sees: never a file's path.
     pub attachments: Vec<Attachment>,
 }
 
@@ -100,7 +102,8 @@ fn compose_head(
         Delivery::Block(block) => format_message(&block, &attachments),
         Delivery::TooLong => return Ok(None),
     };
-    Ok(Some((text, attachments)))
+    // The bridge broadcasts these chips in the sent item and the turn records them.
+    Ok(Some((text, without_file_paths(attachments))))
 }
 
 pub(super) fn reserve(

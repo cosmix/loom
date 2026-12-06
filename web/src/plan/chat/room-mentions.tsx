@@ -1,5 +1,14 @@
 import { atom, useAtom } from "jotai";
-import { useEffect, useId, useMemo, type KeyboardEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 
 import { apiGet } from "@/plan/api/client";
 import { peopleViewSchema, type PersonView } from "@/plan/api/schema";
@@ -104,10 +113,54 @@ export function useRoomMentions(
   };
 }
 
-export function MentionList({ menu }: { menu: ReturnType<typeof useRoomMentions> }) {
-  if (menu.entries.length === 0) return null;
+type Mentions = ReturnType<typeof useRoomMentions>;
+
+/** Space kept between the list and the box it hangs over, and the viewport's top. */
+const GAP = 4;
+
+/** The list's place; the custom property is the room over the box, which caps its height. */
+type MentionPlace = CSSProperties & { "--chat-room-mentions-room": string };
+
+/**
+ * Where the list goes: over the composer box, as wide as it. The box clips what it holds and the
+ * composer scrolls (chat-column.css), so the list is `position: fixed` and measured: after every
+ * commit, because the box grows with its text, and on any scroll or resize.
+ */
+function useOverBox(field: RefObject<HTMLElement | null>): MentionPlace | null {
+  const [place, setPlace] = useState<MentionPlace | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const box = field.current?.closest(".chat-composer-box")?.getBoundingClientRect();
+      if (!box) return;
+      const next: MentionPlace = {
+        left: box.left,
+        width: box.width,
+        bottom: window.innerHeight - box.top + GAP,
+        "--chat-room-mentions-room": `${Math.max(0, box.top - 2 * GAP)}px`,
+      };
+      setPlace((held) => (JSON.stringify(held) === JSON.stringify(next) ? held : next));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    document.addEventListener("scroll", measure, true);
+    return () => {
+      window.removeEventListener("resize", measure);
+      document.removeEventListener("scroll", measure, true);
+    };
+  });
+  return place;
+}
+
+function PlacedMentions({ menu, field }: { menu: Mentions; field: RefObject<HTMLElement | null> }) {
+  const place = useOverBox(field);
   return (
-    <div id={menu.id} role="listbox" aria-label="Mentions" className="chat-room-mentions">
+    <div
+      id={menu.id}
+      role="listbox"
+      aria-label="Mentions"
+      className="chat-room-mentions"
+      style={place ?? { visibility: "hidden" }}
+    >
       {menu.entries.map((entry, index) => (
         <button
           key={entry.kind === "claude" ? "claude" : `person:${entry.person.id}`}
@@ -130,4 +183,15 @@ export function MentionList({ menu }: { menu: ReturnType<typeof useRoomMentions>
       ))}
     </div>
   );
+}
+
+/** The people (and, for an editor, Claude) an `@` in the text can name; `field` is the text box. */
+export function MentionList({
+  menu,
+  field,
+}: {
+  menu: Mentions;
+  field: RefObject<HTMLElement | null>;
+}) {
+  return menu.entries.length === 0 ? null : <PlacedMentions menu={menu} field={field} />;
 }

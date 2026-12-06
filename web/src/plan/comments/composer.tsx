@@ -7,6 +7,9 @@ import { peopleViewSchema, type PersonView } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { ActionError } from "@/plan/ui/action-error";
 
+/** How to reach someone from a comment: a mention lands in their inbox. */
+const MENTION_HINT = "Write @name to notify someone.";
+
 type Mention = { start: number; end: number; query: string };
 
 function mentionAt(body: string, start: number, end: number): Mention | null {
@@ -122,6 +125,7 @@ function CommentInput({
         value={field.body}
         rows={4}
         readOnly={busy}
+        placeholder={MENTION_HINT}
         className="w-full rounded-md border border-input bg-background p-2 text-sm"
         aria-invalid={tooLong || undefined}
         aria-describedby={tooLong ? `${id}-limit` : undefined}

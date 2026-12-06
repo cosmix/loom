@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::dispatch::{bridge, launch, take_authoring, ChatOwner, Outcome};
+use super::dispatch::{bridge, launch, sender, take_authoring, ChatOwner, Outcome};
 use super::draft_cmd::{known_draft, writable, SIZE_MISMATCH};
 use super::drafts::{self, Draft, Seed};
 use super::kickoff_cmd::{check_creation, confirmation, drop_reservation, record_owner};
@@ -14,11 +14,13 @@ use super::release::give_back;
 use super::ChatState;
 use crate::fs::docs_root::DocsRoot;
 use crate::plan_server::context::PlanContext;
+use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::hosted::membership::creation::CANNOT_CREATE;
 use crate::plan_server::ids::ConnCtx;
+use crate::plan_server::uploads;
 use crate::plan_server::wire::kickoff::KickoffView;
 use crate::plan_server::wire::message::PlanMessage;
-use crate::plan_session::attachments::{format_message, resolve_input, AttachmentInput};
+use crate::plan_session::attachments::{format_message, AttachmentInput};
 use crate::plan_session::bridge::{Bridge, EndCause, EndMode};
 use crate::plan_session::scope::{KickoffGrant, KickoffSize};
 use crate::planning::guidance::{continuation_message, DraftContinuation};
@@ -48,7 +50,7 @@ fn continue_draft(
     state: &Arc<ChatState>,
     draft: &Draft,
 ) -> Result<String, String> {
-    let (inputs, unavailable, attachment_bytes) = available(ctx, &draft.attachments);
+    let (inputs, unavailable, attachment_bytes) = available(ctx, sender(conn), &draft.attachments);
     let offer = match draft.size {
         KickoffSize::Feature => "kickoff",
         KickoffSize::Plan => "kickoff-small",
@@ -69,7 +71,7 @@ fn continue_draft(
     } else {
         bridge.chat_session_id()
     };
-    let message = checked(ctx, current.as_deref(), &text, inputs.clone())?;
+    let message = checked(ctx, sender(conn), current.as_deref(), &text, inputs.clone())?;
     let mut owner = ChatOwner::default();
     owner.resume = grant.cloned();
     owner.reserve_feature = needs_creation;
@@ -239,15 +241,17 @@ fn continuation(
 
 /// The inputs that still resolve, the names of those that do not (a stored file that was
 /// swept, a document that was removed: one missing attachment must not refuse the rest), and the
-/// bytes the attachment block of the resolved ones adds to a message.
+/// bytes the attachment block of the resolved ones adds to a message. Hosted, a file resolves only
+/// for the person continuing who uploaded it.
 fn available(
     ctx: &PlanContext,
+    person: Option<&PersonId>,
     inputs: &[AttachmentInput],
 ) -> (Vec<AttachmentInput>, Vec<String>, usize) {
     let project = ctx.project();
     let (mut kept, mut missing, mut resolved) = (Vec::new(), Vec::new(), Vec::new());
     for input in inputs {
-        match resolve_input(&project, &ctx.runtime().attachments, input.clone()) {
+        match uploads::resolve_for(ctx, &project, input.clone(), person) {
             Ok(attachment) => {
                 kept.push(input.clone());
                 resolved.push(attachment);
