@@ -859,6 +859,8 @@ loom target status                                                           # A
 loom target accept --to <commit>                                             # Accept the target's current tip after review; refuses inside a loom session
 loom update
 loom config [-k <key> [<value> [--project]] | --list | --print]              # Read or write loom's configuration; bare in a terminal it opens the settings screen (see Configuration)
+loom docs show                                                               # The docs root in force, the step that chose it and the docs.root preference (see Docs root)
+loom docs move <root>                                                        # Rename the docs tree to another top-level directory and stage the move; never commits (see Docs root)
 loom install-assets [--skills core|all]  # Install loom's agents, skills, commands, hooks and doctrine files into ~/.claude and ~/.codex; see Install script below for what --skills core|all installs where
 loom completions [<shell>] [--install]
 ```
@@ -932,13 +934,31 @@ The keys, with their built-in defaults:
 | `models.code_reviewer_model`       | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
 | `models.code_reviewer_effort`      | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 | `models.contract_writer_model`     | `opus`        | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
+| `docs.root`                        | `doc`         | one directory name, see [Docs root](#docs-root)                          | per key       |
 | `models.contract_writer_effort`    | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
 
-"Whole section" means a project `[context]` section replaces the user tier's section outright, so a key it omits takes the built-in. "Per key" means a project `[pressure]`, `[planning]`, or `[models]` section overrides only the keys it names and the rest fall through to the user file. The `pressure.*` keys are explained under [Primary Commands](#primary-commands), the `models.*` keys under [Model Allocation](#model-allocation).
+"Whole section" means a project `[context]` section replaces the user tier's section outright, so a key it omits takes the built-in. "Per key" means a project `[pressure]`, `[planning]`, `[models]`, or `[docs]` section overrides only the keys it names and the rest fall through to the user file. The `pressure.*` keys are explained under [Primary Commands](#primary-commands), the `models.*` keys under [Model Allocation](#model-allocation).
 
 `plan.sandbox` decides whether the planning sessions (the authoring chat, summary runs and pressure runs) run under Claude Code's OS sandbox. Set it to `false` and the sandbox is dropped for them: their shell commands can write anywhere you can and reach the network, and bubblewrap and socat are no longer required on the host. The permission rules and the guard hook that screens file tools stay in force. The plan server reads it once when it starts, so a change applies from the next `loom plan` start.
 
 `plan.web_fetch_mode` and `plan.web_fetch_hosts` hold the planner's web fetch policy, and `plan.summaries_auto` its automatic summary rebuilds; Settings in the planner edits them in solo mode; the dashboard's settings dialog does not show them. The other `plan.*` keys in the [Hosted Planner](#hosted-planner) settings apply only to hosted mode.
+
+### Docs root
+
+Loom keeps plans, product docs, the knowledge base and summaries under one first-level directory, `doc/` by default. `docs.root` renames it for a project whose convention is `docs/`. The value is one directory name of ASCII letters, digits, `.`, `_` and `-`; it may not start with `-`, contain `..`, end with `.`, or be `.git`, `.loom`, `.worktrees`, `.claude`, `.codex`, `plans`, `product` or `loom`. Set it with `loom config -k docs.root docs` (user file) or add `--project` (the project file exists only between `loom init` and `loom init --clean`).
+
+A loom tree already in the repository wins over the setting, because the tree is committed and the setting is not. Loom picks the root in this order:
+
+1. The one first-level directory holding `<root>/loom/knowledge`. Two such directories are an error that names both.
+2. The `docs.root` setting, when that directory exists.
+3. With no setting, the one existing `doc/` or `docs/` directory (`loom init` prints a note when it adopts one).
+4. The `docs.root` setting, or `doc`.
+
+A root, `<root>/loom` or `<root>/loom/knowledge` that is a symlink or a file is refused. `loom docs show` prints the root, the step that chose it and the setting; when a tree wins over a different setting it also prints the `loom docs move` command that reconciles them. `loom init` and `loom run` print the same line.
+
+`loom docs move <root>` renames an existing tree and stages the result without committing. It refuses, before changing anything, when the target is invalid, equals the current root (or differs only by letter case), or when the current root holds no loom tree. It also refuses inside a linked worktree, while the daemon or a planner server runs, while a plan is in progress (`loom clean` first), while `.worktrees/` holds anything, when git shows uncommitted changes under either root or in `.gitignore`, when the target is a symlink or a file, or when an entry of the old root already exists in the target. The move rewrites `.gitignore` patterns, `[retrieval] prose_roots` in `.loom/config.toml`, the `of:`, `bundle:` and `cites:` paths in summary front matter, the `target-guard.refs` knowledge allowance, and stale knowledge rules in `.claude/settings.local.json`; a failure after the rename puts every file and the tree back. It then lists up to 20 tracked files that still mention the old root, which it does not rewrite. Commit the move before `loom run`, since stage worktrees are cut from HEAD, then run `loom knowledge sync`.
+
+Agents read the root from `LOOM_DOCS_ROOT`, which loom exports to its sessions; hooks outside a loom session find it from the directory layout. Skills, agents and `CLAUDE.md` keep the literal `doc/`: when the root is not `doc`, loom adds a one-line remap to session context and to every signal.
 
 ### Read gate
 
@@ -981,7 +1001,7 @@ Limits:
 
 ### Web Dashboard Settings
 
-The dashboard header has a settings button; opening it (or navigating to `?settings=1`) edits loom's configuration in place, so the browser's back button closes the dialog. Each row shows all three tiers — built-in, user, project — side by side as table columns, or as one card per row below 700px wide. The dashboard edits thirty-five base configuration keys across `update`, `context`, `pressure`, `models`, and `plan`: `update.check` / `update.check_interval_hours` (loom's self-update check), `context.ceiling_tokens` (see [Plan-Level Context Fields](#plan-level-context-fields)), the six `pressure.*` model and effort picks described under [Primary Commands](#primary-commands) plus `pressure.rounds`, the thirteen `models.*` model and effort picks described under [Model Allocation](#model-allocation), and the eleven `plan.*` model, effort and summary-backend keys plus `plan.sandbox`. `loom config --list` prints every key with its current value and origin, including the hosted planner keys. Every control here writes immediately on change, one key at a time; there is no separate Save step, and validation errors from the server surface next to the control that triggered them.
+The dashboard header has a settings button; opening it (or navigating to `?settings=1`) edits loom's configuration in place, so the browser's back button closes the dialog. Each row shows all three tiers — built-in, user, project — side by side as table columns, or as one card per row below 700px wide. The dashboard edits thirty-six base configuration keys across `update`, `context`, `pressure`, `models`, `plan`, and `docs`: `update.check` / `update.check_interval_hours` (loom's self-update check), `context.ceiling_tokens` (see [Plan-Level Context Fields](#plan-level-context-fields)), the six `pressure.*` model and effort picks described under [Primary Commands](#primary-commands) plus `pressure.rounds`, the thirteen `models.*` model and effort picks described under [Model Allocation](#model-allocation), and the eleven `plan.*` model, effort and summary-backend keys plus `plan.sandbox`, and `docs.root` (see [Docs root](#docs-root); its row shows a note when the project's tree and the setting disagree). `loom config --list` prints every key with its current value and origin, including the hosted planner keys. Every control here writes immediately on change, one key at a time; there is no separate Save step, and validation errors from the server surface next to the control that triggered them.
 
 Above that config table sits a **dashboard** section that never touches those files — two preferences kept entirely in the browser's `localStorage`: a theme picker (Ledger, Harbor, Aubergine, Graphite, Midnight, Obsidian, Indigo Night, each drawn as a miniature of the stage graph in that theme's own colors) and a desktop-notification switch that raises an OS notification when a stage needs a human, needs a handoff, or the whole run finishes. The section renders even when `/api/config` is unreachable, and stays visible under any filter that matches it. Desktop notifications need a secure context — `https`, `localhost`, or a loopback address — so the switch disables itself and explains why when the dashboard is served over plain HTTP to a non-loopback host.
 

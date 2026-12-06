@@ -222,7 +222,7 @@ escape). Verify any future "bypass" against the OLD pattern before calling it a 
 
 ## Bash: `'\\'` in a `case` Pattern Never Matches a Lone Backslash (2026-08-11)
 
-**What happened:** `parse_shell_words` in `loom-hooks/codex-forward-guard.sh` used `'\\')` as the
+**What happened:** `parse_shell_words` in loom-hooks/codex-forward-guard.sh used `'\\')` as the
 `case` arm meant to catch a backslash, in three places. In a `case` pattern a quoted string has
 its metacharacters disabled, so `'\\'` is the literal **two-character** string `\\` and can never
 match the single backslash the parser iterates over. Both the `escape` and `double_escape` states
@@ -241,8 +241,8 @@ fall-through arm produces plausible output. When adding a state, assert the stat
 entered (parse a known input and check the **parsed words**, not just the exit code) — a
 pass/fail exit code cannot distinguish "handled correctly" from "never reached".
 
-**Fix:** three patterns in `loom-hooks/codex-forward-guard.sh`; round-trip cases (apostrophe idiom,
-`\$`, `\"`, `\\`, trailing lone backslash) in `loom-hooks/tests/codex-forward-guard-quoting.sh`, which
+**Fix:** three patterns in loom-hooks/codex-forward-guard.sh; round-trip cases (apostrophe idiom,
+`\$`, `\"`, `\\`, trailing lone backslash) in loom-hooks/tests/codex-forward-guard-quoting.sh, which
 asserts the parsed word content, not merely the hook's exit code.
 
 ## Lexical Hooks Blocked Legitimate Work and Were Routed Around

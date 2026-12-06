@@ -66,7 +66,7 @@ Repeatable failure modes: plan-authoring notes frozen as architecture facts, `[U
 
 ## Codex Lane Rogue Wrapper (2026-08-07)
 
-A `codex:codex-rescue` spawn received a codex prompt and implemented all 26 edits itself on sonnet instead of forwarding — plugin agents' `tools:` field is ignored by design. Now pinned by `loom-hooks/codex-forward-guard.sh` + the `loom-codex-forwarder` agent + the evidence-trailer rule. Systemic since (2026-09-13, four stages): a forward that outruns the 600 s Bash call is still running, and its forwarder must make no further call. → [Codex Lane Rogue Wrapper](mistakes/codex-lane-rogue-wrapper.md)
+A `codex:codex-rescue` spawn received a codex prompt and implemented all 26 edits itself on sonnet instead of forwarding — plugin agents' `tools:` field is ignored by design. Now pinned by loom-hooks/codex-forward-guard.sh + the `loom-codex-forwarder` agent + the evidence-trailer rule. Systemic since (2026-09-13, four stages): a forward that outruns the 600 s Bash call is still running, and its forwarder must make no further call. → [Codex Lane Rogue Wrapper](mistakes/codex-lane-rogue-wrapper.md)
 
 ## tmux Backend: Silent Spawn Failures and Layout Traps (2026-08-08) [DETAILED]
 
@@ -91,20 +91,6 @@ A test whose _name_ states a property is not evidence the property is pinned. De
 Five workers fanning the ledger TUI out by file each reimplemented cell-padding and truncation independently against a status set that includes a wide glyph. Also: a frozen accumulator rendered as a live clock in `loom status --live`'s TIME column.
 
 → [Ledger TUI Rendering](mistakes/ledger-tui-rendering.md)
-
-## Web Dashboard Server
-
-Concurrency bugs, a cross-worker field-semantics bug, a browser-vs-jsdom gotcha, and chart bands
-in state tones by rank, from `loom/src/commands/status/web/` and `web/`.
-
-→ [Web Dashboard Server](mistakes/web-dashboard-server.md)
-
-## Web Terminal
-
-PTY fd leak and backpressure lessons in the terminal bridge, the bounded input queue, and viewer
-scrolling that must page through `{scroll:{pages}}` for both wheel and touch.
-
-→ [Web Terminal](mistakes/web-terminal.md)
 
 ## Pre-Commit Partial-Staging Guard: Design Decisions and Edge Cases (2026-09-12)
 
@@ -133,10 +119,8 @@ Review rounds recorded twice or counted per message, a re-review after every sma
 Ten incidents: merge cleanup that destroyed the evidence it needed, a tracked `<file>.tmp` symlink redirecting a locked write, a broker fallback the client could never reach, two daemons on one `.loom/work/`, the adjudication deadlock, status-broadcast eviction, live-state pollution from the tests of one stage, spurious waiting-for-input, an unbounded walk up the filesystem, and parallel worktrees sharing derived state.
 
 → [Runtime and Daemon Incident History](mistakes/parallel-worktree-shared-state.md)
-
-A `println!` on a server background thread panicked on a closed stdout and failed the plan load; server output ignores write errors, and tests keep draining a piped child's stdout. → [Closed-Pipe Panics](mistakes/closed-pipe-panics.md)
-
-A process-wide spawn observer captured a parallel test's confined spawns (`#[serial]` does not isolate global state), and one `killpg` SIGKILL missed a child forked during it on macOS. → [Spawn Observer and Group Retirement Races](mistakes/spawn-observer-and-group-retirement-races.md)
+→ [Closed-Pipe Panics](mistakes/closed-pipe-panics.md): a `println!` on a closed stdout panicked a server thread; tests drain piped stdout.
+→ [Spawn Observer and Group Retirement Races](mistakes/spawn-observer-and-group-retirement-races.md): a process-wide observer captured a parallel test's spawns; one `killpg` missed a fork on macOS.
 
 ## Design and Boundary Lessons
 
@@ -249,10 +233,18 @@ A replay test that waits on a state the session already holds (`Idle`) passes be
 
 ## Removal plan relied on signals that cannot fire
 
-**What happened**: PLAN-remove-legacy-codex-lane kept `MergedSandboxConfig.implementers` unless rustc reported it never read, and its ownership sweep grepped for `native_backend` to find callers of `start_in(..)`. rustc never warns on a `pub` field of a `pub` struct in a library crate, so the field survived as test-only state until review; a new contract test passed the argument as a literal `true` and the sweep missed it, which would have broken the Wave 1 build.
+A removal plan kept a field unless rustc reported it unread and located callers by an argument's name; rustc never warns on a `pub` field of a `pub` library struct, so test-only state survived until review. List readers with `rg` or `loom map --impact` and search for the function name.
 
-**Why**: Both checks assumed a symptom (a dead-code warning, a name at the call site) that the language does not guarantee.
+→ [Visibility and Reachability](mistakes/visibility-and-reachability.md)
 
-**Prevention**: To decide whether a field or parameter is dead, list its readers with `rg` or `loom map --impact` and exclude tests; do not wait for a warning on public items. To find call sites of a function whose signature changes, search for the function name, not for an argument's name.
+## Docs Root Delivery
 
-**Fix**: The field and the `merge_config` parameter were dropped after review; the contract test was assigned to the unit that changed the signature.
+Slips from the docs-root plan: compiler-driven edits on nested calls, `rustfmt <file>` rewriting frozen child modules, git calls wrapped in scripts to dodge a hook, unverified codex reports, a fix worker skipping the maintainability suite, an invalid printed CLI form, an unlisted spawner, `LOOM_BIN` bypassing hook stubs, and three unsafe edges of `loom docs move` found by probes (symlinked summary directory, `bundle:` keys, a non-tree root).
+
+→ [Docs Root Delivery](mistakes/docs-root-delivery.md)
+
+## Web Dashboard Server and Terminal
+
+Dashboard server concurrency bugs, a cross-worker field-semantics bug, a browser-vs-jsdom gotcha and rank-toned chart bands; PTY fd leak, backpressure, the bounded input queue and paged viewer scrolling in the terminal bridge.
+
+→ [Web Dashboard Server](mistakes/web-dashboard-server.md), [Web Terminal](mistakes/web-terminal.md)

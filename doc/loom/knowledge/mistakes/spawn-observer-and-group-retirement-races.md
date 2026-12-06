@@ -14,13 +14,13 @@
 
 ## One killpg SIGKILL did not retire a group with a fork in flight
 
-**What happened:** the hook test "direct Codex: retire descendants after leader exit" failed on macOS CI with `state: unknown`, exit 125 and `ownership_retained: True`. `_retire` in `loom-hooks/_codex-direct.py` sent one SIGKILL to the group while the leader was forking a grandchild. The grandchild joined the group after the signal went out, was reparented to launchd, and was never tracked. The group stayed non-empty until the deadline.
+**What happened:** the hook test "direct Codex: retire descendants after leader exit" failed on macOS CI with `state: unknown`, exit 125 and `ownership_retained: True`. `_retire` in loom-hooks/_codex-direct.py sent one SIGKILL to the group while the leader was forking a grandchild. The grandchild joined the group after the signal went out, was reparented to launchd, and was never tracked. The group stayed non-empty until the deadline.
 
 **Why:** on macOS a child forked during `killpg` can join the group after the signal and outlive it. Retirement treated one signal as final and only waited.
 
 **Prevention:** a retirement loop re-signals the group while the probe still finds members, until the deadline. The group id cannot be reused while it has members. Success still needs an empty group.
 
-**Fix:** `_retire` re-signals the group and the living tracked pids on every pass. Regression test: `run_missed_member_case` in `loom-hooks/tests/codex-direct-lifecycle.py`. Rust `OwnedProcess::retire` (`process/owned.rs`) still sends one `kill_group`; see [concerns](../concerns/sandbox-and-confinement-gaps.md).
+**Fix:** `_retire` re-signals the group and the living tracked pids on every pass. Regression test: `run_missed_member_case` in loom-hooks/tests/codex-direct-lifecycle.py. Rust `OwnedProcess::retire` (`process/owned.rs`) still sends one `kill_group`; see [concerns](../concerns/sandbox-and-confinement-gaps.md).
 
 ## A serial test replaced PATH under a parallel test's confined spawn
 

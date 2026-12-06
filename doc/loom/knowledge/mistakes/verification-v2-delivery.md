@@ -304,7 +304,7 @@ tests parent, `rg` the name in sibling files that glob-import `super::*`.
 
 **What happened:** integration-verify noted that a `nix::unistd::geteuid` compile error in `loom/src/tokens/tracker_tests.rs` was pre-existing at HEAD, from a `git status` run once at the start. The file had an uncommitted 127-line change in the working tree that added the line.
 
-**Prevention:** run `git status` and `git diff <file>` immediately before recording a claim about build state, and attribute a compile error to a file only after the diff. The call is now `libc::geteuid()` in `unsafe` with a SAFETY comment, as `locator.rs` does.
+**Prevention:** run `git status` and `git diff <file>` immediately before recording a claim about build state, and attribute a compile error to a file only after the diff. The call is now `libc::geteuid()` in `unsafe` with a SAFETY comment, as locator.rs does.
 
 ## A Label Taken From a Brief Read as a Contradiction
 

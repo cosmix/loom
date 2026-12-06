@@ -166,8 +166,8 @@ noise: c2-front succeeded in direct mode under the same denials.
 
 **Why:** forwarders run from the orchestrator's cwd, not the worktree root. The parallelism was first blamed for the
 supervisor failure; a later identical failure in `planning-sandbox` (2026-10-28, forwarder `a553c87ffd6ab3091`) showed the
-real cause: codex printed over 64 KiB of command output in one `item.completed` event, `_codex_direct_events.py` marked
-the stream invalid, the supervisor returned `unknown`/125 with ownership released, and `codex-forward.sh` accepted only
+real cause: codex printed over 64 KiB of command output in one `item.completed` event, _codex_direct_events.py marked
+the stream invalid, the supervisor returned `unknown`/125 with ownership released, and codex-forward.sh accepted only
 `unknown:125:true`. c8 and c9 were not re-examined, but nothing ties the failure to concurrency.
 
 **Prevention:** spawn forwarders with the worktree root as cwd. After a wrapper exit 1, read the written files and run

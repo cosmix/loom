@@ -27,7 +27,7 @@ of the companion state directory exposed it.
 
 **Prevention:**
 
-- `loom-hooks/codex-forward-guard.sh` (PreToolUse) blocks every tool call except the exact
+- loom-hooks/codex-forward-guard.sh (PreToolUse) blocks every tool call except the exact
   `~/.claude/hooks/loom/codex-forward.sh task ...` wrapper invocation
   (`is_exact_forward_command`), keyed primarily on payload `agent_type`
   (`loom-codex-forwarder` | `codex:codex-rescue`), with the `LOOM-CODEX-FORWARD-ONLY`
@@ -70,7 +70,7 @@ there, so `loom repair --fix` cannot help and re-running it changes nothing.
 
 **Root cause and the fix loom ships.** The companion derives its state root from an env var:
 `stateRoot = $CLAUDE_PLUGIN_DATA/state` (plugin 1.0.6, `scripts/lib/state.mjs:9,41-42`), falling
-back to `os.tmpdir()/codex-companion` when the var is empty. `loom-hooks/codex-forward.sh` now probes
+back to `os.tmpdir()/codex-companion` when the var is empty. loom-hooks/codex-forward.sh now probes
 whether `$CLAUDE_PLUGIN_DATA/state` is creatable and, only when it is not, redirects
 `CLAUDE_PLUGIN_DATA` to `~/.codex/plugin-data` — inside the `~/.codex` grant this lane already
 has. Machines where the default works are untouched, so the plugin's own `/codex:status` and
@@ -116,7 +116,7 @@ as no evidence below the model. Detection rule: a codex report that reaches the 
 `sandbox_apply` or zero file changes is this failure, and it is the wrapper's job, never a settings
 or `loom repair --fix` matter.
 
-**Fix:** `loom-hooks/codex-forward.sh` probes for a nested Seatbelt and switches to a direct `codex exec
+**Fix:** loom-hooks/codex-forward.sh probes for a nested Seatbelt and switches to a direct `codex exec
 --sandbox danger-full-access`; details in [Codex Plugin](../architecture/codex-plugin.md) under the
 2026-09-02 macOS section.
 
@@ -141,8 +141,8 @@ lagged the worktree fix until merge.
 
 **Prevention:**
 
-- In the tree now: `codex-forward-guard.sh` allows one forward per forwarder transcript, and
-  `agents/loom-codex-forwarder.md` (the background-acknowledgement rule) says a backgrounded forwarder makes no further tool call
+- In the tree now: codex-forward-guard.sh allows one forward per forwarder transcript, and
+  agents/loom-codex-forwarder.md (the background-acknowledgement rule) says a backgrounded forwarder makes no further tool call
   and ends its turn. The orchestrator alone recovers the result, through
   `loom subagents wait --receipt <id>` or the named task output. Lifecycle:
   [Token Accounting and Receipts](../architecture/token-accounting-and-receipts.md).
@@ -190,7 +190,7 @@ lagged the worktree fix until merge.
 
 **What happened:** In a downstream project on 2026-10-23, two `loom-codex-forwarder` units ran gpt-5.6-terra and succeeded, but `loom status` and the web dashboard never showed `gpt-5.6-terra (requested)` for the stage, which earlier runs did. The daemon log repeated `Codex lifecycle evidence is unknown ... reading companion directory ~/.codex/plugin-data/state/<stage-id>-<hash>/jobs` every 5 s.
 
-**Why:** Commit 27a62e80 (2026-10-21) made `loom-hooks/codex-forward.sh` choose `mode=direct` (`codex exec --sandbox danger-full-access` through `_codex-direct.py`) when the outer sandbox refuses a nested bubblewrap, which is the Linux stage sandbox. Direct mode creates no companion job under the plugin-data state root. `codex_lifecycle::reconcile_codex_jobs` locates evidence only in companion job directories, so every direct forward is Unknown, `lifecycle.jsonl` is never written, and `status/data/execution_models.rs` `correlated_requested_model` drops the model because `has_correlated_lifecycle` is false. The forward receipts (`subagents/<stage>/forward-receipts.jsonl`, `backend_id` plus `running`/`succeeded`) held the evidence all along.
+**Why:** Commit 27a62e80 (2026-10-21) made loom-hooks/codex-forward.sh choose `mode=direct` (`codex exec --sandbox danger-full-access` through _codex-direct.py) when the outer sandbox refuses a nested bubblewrap, which is the Linux stage sandbox. Direct mode creates no companion job under the plugin-data state root. `codex_lifecycle::reconcile_codex_jobs` locates evidence only in companion job directories, so every direct forward is Unknown, `lifecycle.jsonl` is never written, and `status/data/execution_models.rs` `correlated_requested_model` drops the model because `has_correlated_lifecycle` is false. The forward receipts (`subagents/<stage>/forward-receipts.jsonl`, `backend_id` plus `running`/`succeeded`) held the evidence all along.
 
 **Prevention:** A new execution mode for a forwarded worker must be traced through every reader of the old mode's evidence: `codex_lifecycle` reconcile, `loom subagents watch` codex binding and stall detection, token discovery, and status. A test that runs the forwarder in each mode and asserts the stage's `execution_models` closes it.
 

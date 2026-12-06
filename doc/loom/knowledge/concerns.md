@@ -229,3 +229,9 @@ The stage-exits plan's out-of-scope decisions with their revisit conditions, two
 ## Verification Gate Bugs
 
 Three open bugs that park a finished stage: `human-review --approve` keeps the spent dispute budget; aggregated wiring at integration-verify fails on patterns a later reviewed fix renamed, one dispute each; the leftover-file scan flags gitignored build temporaries. Details: [verification-gate-bugs](concerns/verification-gate-bugs.md). Open items in codex chains, the verdict wait, gates and guards: [Stage Throughput Follow-Ups](concerns/stage-throughput-followups.md).
+
+## Docs Root Follow-Ups
+
+Open items after the docs-root plan: validation-only callers that pass the default root, `Offer`'s `Serialize`, a doubled root resolution in the plan-session write check, a duplicated knowledge-dir matcher, `FileSnapshot` following symlinks, unwritten tests and one duplicated style string.
+
+→ [Docs Root Follow-Ups](concerns/docs-root-followups.md)

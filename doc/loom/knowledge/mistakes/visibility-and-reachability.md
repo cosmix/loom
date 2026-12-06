@@ -139,3 +139,13 @@ same `cfg`. Before adding a re-export, `rg` its path to list consumers and their
 
 **Fix:** the re-export is split, `caller_is_inside_session` unconditional and `peer_pid` under
 `#[cfg(target_os = "macos")]`.
+
+## Removal plan relied on signals that cannot fire
+
+**What happened**: PLAN-remove-legacy-codex-lane kept `MergedSandboxConfig.implementers` unless rustc reported it never read, and its ownership sweep grepped for `native_backend` to find callers of `start_in(..)`. rustc never warns on a `pub` field of a `pub` struct in a library crate, so the field survived as test-only state until review; a new contract test passed the argument as a literal `true` and the sweep missed it, which would have broken the Wave 1 build.
+
+**Why**: Both checks assumed a symptom (a dead-code warning, a name at the call site) that the language does not guarantee.
+
+**Prevention**: To decide whether a field or parameter is dead, list its readers with `rg` or `loom map --impact` and exclude tests; do not wait for a warning on public items. To find call sites of a function whose signature changes, search for the function name, not for an argument's name.
+
+**Fix**: The field and the `merge_config` parameter were dropped after review; the contract test was assigned to the unit that changed the signature.

@@ -19,7 +19,7 @@ Related: test module paths are part of the filter. The delivery unit tests live 
 
 ## Verify a Delegation Before Rejecting It
 
-The installed `codex-forward.sh` did not emit the evidence trailer the codex doctrine says
+The installed codex-forward.sh did not emit the evidence trailer the codex doctrine says
 to require, and treating that absence as proof the wrapper self-implemented would have been
 wrong. Confirm a forward two other ways: the stdout carries the codex thread transcript
 (`[codex] Starting Codex task thread.`, `[codex] Applying N file change(s).`), and a job

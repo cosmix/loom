@@ -8,13 +8,13 @@
 
 | File | Description | Lines |
 | --- | --- | --- |
-| [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 246 |
+| [architecture.md](architecture.md) | High-level component relationships, data flow, module dependencies | 250 |
 | [entry-points.md](entry-points.md) | Key files agents should read first | 95 |
-| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 200 |
-| [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 235 |
-| [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 258 |
+| [patterns.md](patterns.md) | Architectural patterns discovered in the codebase | 204 |
+| [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 239 |
+| [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 231 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 237 |
 
 ## Tier 2 — Topics
 
@@ -34,6 +34,7 @@
 | [core-abstractions](architecture/core-abstractions.md) | Graph | 225 |
 | [daemon-owned-commits](architecture/daemon-owned-commits.md) | How a completed/parked/stalled session's disposition is proven trustworthy, and… | 183 |
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
+| [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, docs.root, hook/web delivery, loom docs move | 52 |
 | [execution-containment](architecture/execution-containment.md) |  | 346 |
 | [hook-system](architecture/hook-system.md) |  | 382 |
 | [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
@@ -142,6 +143,7 @@
 | [detached-spawn-in-tests](mistakes/detached-spawn-in-tests.md) |  | 95 |
 | [dev-install](mistakes/dev-install.md) | Daemon | 68 |
 | [dispute-guards-delivery](mistakes/dispute-guards-delivery.md) | host-job hangs, parallel worker collisions, scaffold wording, hook quirks | 141 |
+| [docs-root-delivery](mistakes/docs-root-delivery.md) | Docs root slips: scripted edits, rustfmt, hook dodges, probe-found move bugs | 62 |
 | [doctrine-and-acceptance](mistakes/doctrine-and-acceptance.md) |  | 392 |
 | [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Waiting on a state a replayed session already holds races the bridge | 11 |
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
@@ -179,7 +181,7 @@
 | [review-continuation-verification](mistakes/review-continuation-verification.md) | Repair | 331 |
 | [review-final-wave](mistakes/review-final-wave.md) |  | 200 |
 | [review-integration-verification](mistakes/review-integration-verification.md) |  | 311 |
-| [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs | 123 |
+| [review-remediation-stage-practice](mistakes/review-remediation-stage-practice.md) | Stage-practice mistakes: scratch rm, cwd, fmt, gate timing, briefs | 133 |
 | [review-tracker](mistakes/review-tracker.md) |  | 363 |
 | [sandbox-and-settings](mistakes/sandbox-and-settings.md) |  | 391 |
 | [sandbox-protected-hooks-dir](mistakes/sandbox-protected-hooks-dir.md) | Sandbox-protected hooks/ dir, inert Write() rules, hook preflight denylist | 111 |
@@ -197,7 +199,7 @@
 | [store-without-consumer](mistakes/store-without-consumer.md) | Unread | 104 |
 | [subagent-briefing](mistakes/subagent-briefing.md) |  | 394 |
 | [subagent-liveness-and-watch](mistakes/subagent-liveness-and-watch.md) |  | 387 |
-| [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 407 |
+| [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 399 |
 | [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 396 |
 | [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) |  | 398 |
 | [testing-and-lint](mistakes/testing-and-lint.md) |  | 397 |
@@ -207,7 +209,7 @@
 | [untrusted-value-boundaries](mistakes/untrusted-value-boundaries.md) | Trust | 252 |
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
-| [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 141 |
+| [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
 | [web-dashboard](mistakes/web-dashboard.md) | UI | 211 |
 | [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 288 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
@@ -222,6 +224,7 @@
 | [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 323 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
+| [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 18 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 95 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |

@@ -366,7 +366,7 @@ Review rounds are counted per reviewer and per stage. A gate runs once per tree,
 **What happened:** Asked to rename gpt-5.6-terra to gpt-6.1-terra, the agent re-added gpt-5.6-terra to `CODEX_MODELS` and the forwarding-hook allowlists as an older-terra fallback, copying the sol pair (gpt-6.1-sol and gpt-6-sol). The user did not want it.
 **Why:** The agent treated the sol fallback pair as a rule that every family keeps its previous version.
 **Prevention:** A model rename replaces the id. Keep the old id as a fallback only when the user asks for one, and ask before adding it.
-**Fix:** Removed gpt-5.6-terra from `loom/src/codex.rs` `CODEX_MODELS` and from the allowlists in `loom-hooks/codex-forward.sh`, `codex-forward-guard.sh` and `codex-forward-result.sh`.
+**Fix:** Removed gpt-5.6-terra from `loom/src/codex.rs` `CODEX_MODELS` and from the allowlists in loom-hooks/codex-forward.sh, codex-forward-guard.sh and codex-forward-result.sh.
 
 ## The Main Agent Asked the User About a Decided Dispute and a Plain Fix (2026-10-28)
 
@@ -396,12 +396,4 @@ Review rounds are counted per reviewer and per stage. A gate runs once per tree,
 **Prevention**: Delete with `rm` and rename with `mv`; a subagent never runs a git command that writes the index.
 **Fix**: The subagent unstaged with `git reset -q -- <paths>` at once; nothing stayed staged.
 
-## Doctrine-Wide Agent-Type Change Briefed to Sonnet
-
-**What happened:** adding a new agent type (agent file, subagent preamble carve-out, nesting checks in the identity and commit guards, CLAUDE.md.template within its byte ceiling, plan-writer and orchestration skills) was delegated to a `loom-software-engineer` (sonnet). The owner stopped it and asked for opus at effort high.
-
-**Why:** the brief was treated as a list of file edits, but the change sets delegation doctrine that every later session reads, and it touches guard behaviour where a wrong carve-out loosens a subagent restriction. Tests cover little of the doctrine prose.
-
-**Prevention:** changes to agent types, delegation policy, the subagent preamble or CLAUDE.md.template go to `loom-senior-software-engineer` at effort high.
-
-**Fix:** respawned the same brief on `loom-senior-software-engineer` at effort high.
+Doctrine changes briefed to too low a tier: [Doctrine-Wide Agent-Type Change Briefed to Sonnet](review-remediation-stage-practice.md#doctrine-wide-agent-type-change-briefed-to-sonnet).

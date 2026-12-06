@@ -198,7 +198,7 @@ Three mechanics not covered by the existing "fails on shrinkage too" entry above
 
 **What happened:** measurement-and-cache accepted codex's "399 lines" for
 `quota/history_tests.rs`; rustfmt made it 472. job-lifecycle briefed a 330-line ceiling, and
-rustfmt expanded `commands/hook/forward_receipt.rs` from 325 to 561 lines. proof-and-regression saw
+rustfmt expanded commands/hook/forward_receipt.rs from 325 to 561 lines. proof-and-regression saw
 rustfmt put a 3-field struct pattern on 5 lines and push a 49-line function past 50.
 context-admission swapped one call for one call in the baselined `plan/schema/validation.rs`, but
 the longer name wrapped onto three lines (1285 to 1287); a codex size-fix unit then padded the
@@ -226,9 +226,9 @@ after formatting; and a brief that states the baseline number as the goal invite
 
 ## `tests_doctrine.rs` Pins the Wrapper's Companion argv Order (2026-09-13)
 
-`loom/src/orchestrator/signals/tests_doctrine.rs::codex_navigation_kit_wrapper_carries_and_delivers_the_preamble` asserts that `loom-hooks/codex-forward.sh`
+`loom/src/orchestrator/signals/tests_doctrine.rs::codex_navigation_kit_wrapper_carries_and_delivers_the_preamble` asserts that loom-hooks/codex-forward.sh
 contains the literal `task "$task"`; the wrapper launches the companion as
-`node "$companion" task "$task" --background --json --write` (`codex-forward.sh::run_direct`). A rewrite
+`node "$companion" task "$task" --background --json --write` (codex-forward.sh::run_direct). A rewrite
 that moves the flags before the positional task still delivers the preamble but fails
 `orchestrator::signals`. Keep the positional task directly after the subcommand, and put this pin
 in any brief that changes the wrapper's launch argv.

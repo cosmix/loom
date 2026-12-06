@@ -145,9 +145,9 @@ A hook test run from a stage session inherits `LOOM_WORK_DIR`, `LOOM_SESSION_ID`
   through the ambient `TMPDIR`, and a test that reused one `FakeHome` for four `run_hook` calls saw seeds 1-3
   filtered to empty output by the dedupe. Any test that calls the hook more than once with an overlapping skill
   set uses a fresh `FakeHome` per call or expects the dedupe;
-- the Rust twin: `policy_tests_stage_gate.rs::skip_reason` checked only the test process's env and
+- the Rust twin: policy_tests_stage_gate.rs::skip_reason checked only the test process's env and
   `/proc/1/comm`, so inside a stage shell it skipped but under `loom stage complete` (env cleared, an ancestor
-  pid still carrying `LOOM_*`) it ran and failed, because `codex-forward-guard.sh` classifies the session from
+  pid still carrying `LOOM_*`) it ran and failed, because codex-forward-guard.sh classifies the session from
   ANCESTOR environ. A "no stage evidence" test skips on every evidence source the guard itself uses
   (`ancestor_stage_evidence_reason`, commit `bd901ddf`).
 
@@ -280,13 +280,13 @@ command that can fail; write to a scratch file and `mv` on success.
 
 ## A Failed Input Redirect Printed to Hook Stderr Despite 2>/dev/null
 
-**What happened:** `forward_guard_allows_when_no_stage_evidence_exists` failed on stderr output: `_codex_forward.sh` walks ancestor PIDs and reads `/proc/<pid>/environ` with `done <"/proc/$pid/environ" 2>/dev/null`. For a same-user process that blocks reading its environment (`systemd --user`), `[[ -r ]]` passes but the open fails with EACCES, and bash printed `Permission denied` to the hook's stderr. Eleven sites across seven hooks had the same order.
+**What happened:** `forward_guard_allows_when_no_stage_evidence_exists` failed on stderr output: _codex_forward.sh walks ancestor PIDs and reads `/proc/<pid>/environ` with `done <"/proc/$pid/environ" 2>/dev/null`. For a same-user process that blocks reading its environment (`systemd --user`), `[[ -r ]]` passes but the open fails with EACCES, and bash printed `Permission denied` to the hook's stderr. Eleven sites across seven hooks had the same order.
 
 **Why:** bash applies redirections left to right, so a failed input open is reported before the later `2>/dev/null` takes effect. The failure depends on the machine's process tree (an affected ancestor within the guard's 12-step walk), so it passed elsewhere.
 
 **Prevention:** write `2>/dev/null` before the input redirect (`cmd 2>/dev/null <file`). `</dev/null 2>/dev/null` is safe because opening /dev/null cannot fail. This search prints nothing when the class is gone: `rg -n '(^|[^<0-9&])<[^<(&=]\S*\s+([^|;]*\s)?2>\s*/dev/null' loom-hooks | rg -v '</dev/null'`.
 
-**Fix:** every site reordered; `_codex_forward.sh` carries a comment at the first one.
+**Fix:** every site reordered; _codex_forward.sh carries a comment at the first one.
 
 ## A Caller Variable Named `run` Is Shadowed by `loom_token_sep` (2026-11-17)
 
