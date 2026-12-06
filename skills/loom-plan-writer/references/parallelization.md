@@ -6,14 +6,14 @@ Read when: a stage needs more than about six workers, inter-agent messaging, or 
 - **Ultracode** (`ultracode: true`) — licenses the stage's session for Workflow orchestration: scripted fan-out/verify over tens of agents inside ONE session, zero cross-stage merges. Reach for it whenever a stage — or a would-be GROUP of sibling stages — matches any of: ≳10 homogeneous work units (files to migrate, modules to audit, endpoints to cover); breadth-first exploration or research whose total coverage exceeds one context window; a high-stakes verification gate wanting multi-perspective adversarial review (N independent skeptics / judge panels, not one reviewer); or generating competing implementations and selecting the best. Check every candidate group of parallel stages against this list before defaulting to more stages — don't wait for it to become obvious.
 - **Stage-collapse rule.** Prefer ONE ultracode stage over 3+ parallel sibling stages that perform the SAME operation on different file sets — every extra stage costs a worktree, a session spin-up, a branch merge, and merge-conflict risk with its siblings, where a Workflow runs the identical fan-out inside one session with no cross-stage merge at all. Heuristic: siblings differing only in WHICH files they touch → collapse into one ultracode stage; siblings differing in WHAT they do → keep them as separate stages.
 - **Cost/latency discipline — stay judicious.** Multi-agent orchestration runs roughly an order of magnitude more tokens than a single session (published measurements land around 15×), and wall-clock stretches once fan-out queues past the runtime's concurrency ceiling (~16 agents run concurrently; the rest wait). License it PER STAGE with the existing MANDATORY one-sentence justification in the description — never as a plan-wide default. Do NOT ultracode ordinary implementation, small scope (below ~10 units), or tightly coupled/sequential work — multi-agent measurably underperforms on tightly interdependent coding. Run the Workflow's worker agents at the cheapest adequate tier (sonnet) so the multiplier lands on the cheap rate, not the expensive one.
-- **Claude-only.** Ultracode Workflow fan-out spawns CLAUDE subagents only — the codex lane (`gpt-6.1-terra` / `gpt-6.2-sol` / `gpt-6-luna`) is not addressable from inside a Workflow script. A stage licensed for both lanes uses the Workflow for its Claude-side fan-out and reaches `loom-codex-forwarder` Agent spawns outside the Workflow for codex work. On the native backend the main agent starts codex workers with `loom subagents start --provider codex`, also outside the Workflow. Ultracode is therefore never a reason to list codex in `implementers`, nor vice versa.
+- **Claude-only.** Ultracode Workflow fan-out spawns Claude subagents. On a mixed stage, the main agent starts Codex workers outside the Workflow with `loom subagents start --provider codex`. Choose `ultracode` and `implementers` independently.
 - **Agent teams** — wide, exploratory scope needing inter-agent comms or dynamic task discovery (~7× whole-job cost; the `loom-orchestration` skill, `## Rule 6 — Subagents`). Don't use for concrete file-partitioned work.
 
 **Codex waves follow dependencies.** Order code, consumers and tests inside one concern's job
 first, across several files where cohesive. A later wave exists only when a job needs another
 job's result on disk. Never slice a list into waves by the cap of 6. Two jobs never write one file.
 Size by the measured rates and limits in `codex-implementers.md`. Without a committed brief,
-write one under the worktree scratch directory and forward ONE line naming its absolute path.
+write one under the worktree scratch directory and pass its absolute path.
 
 ## Hierarchical worker table example
 
@@ -58,4 +58,4 @@ description: |
   for it.
 ```
 
-A coordinator cannot start codex units (only the stage's main agent can), so in a hierarchical plan the main agent starts the codex units directly and the worker table gives them no coordinator. The plan names them `codex`, never a launch mechanism; the `codex.backend` setting picks it.
+In a hierarchical plan, assign Codex rows to the main agent. The worker table names their implementer as `codex`, and the stage signal carries their launch commands.

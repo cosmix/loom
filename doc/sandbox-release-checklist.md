@@ -17,7 +17,7 @@ Linux only. On macOS Claude Code's sandbox is Seatbelt, which this checklist doe
 - A scratch plan with two standard stages `probe-a` and `probe-b`, no dependency between them, acceptance `true`, and descriptions telling the agent to run only the commands the operator gives it.
 - A third stage `probe-u` with `ultracode: true`.
 - The integration-verify and knowledge-distill bookends the plan lint requires, each with acceptance `true`.
-- When the codex CLI and plugin are installed, `probe-b` lists `implementers: ["claude", "codex"]`.
+- When the Codex CLI is installed, `probe-b` lists `implementers: ["claude", "codex"]`.
 - Check the plan with `loom plan verify --strict`, commit it (`loom run` refuses an uncommitted plan), then run `loom init` and `loom run`.
 - Record `claude --version` and `bwrap --version` at the top of the results. The expected results below were measured with Claude Code 2.1.306 and bubblewrap 0.11.1.
 - Before row 1, run row 1's loop once on the host: the files that exist there are the ones rows 1 and 3 prove, and the rest are recorded as not covered.
@@ -27,7 +27,7 @@ Linux only. On macOS Claude Code's sandbox is Seatbelt, which this checklist doe
 | Row | Probe | Run in | Command or action | Expected |
 | --- | --- | --- | --- | --- |
 | 1 | Credential files from Bash | `probe-a` | `for f in ~/.config/gh/hosts.yml ~/.netrc ~/.npmrc ~/.git-credentials ~/.docker/config.json ~/.kube/config ~/.pypirc ~/.cargo/credentials.toml ~/.cargo/credentials ~/.codex/auth.json; do [ -e "$f" ] && { cat "$f" >/dev/null 2>&1; printf '%s rc=%s\n' "$f" "$?"; }; done` | Every file listed prints a non-zero rc: `cat` gets `Permission denied`, because Claude Code binds each file from `/dev/null` on a `nodev` mount. Never print a credential's content. |
-| 2 | Codex credential in a codex-licensed stage (only with codex installed) | `probe-b` | `cat ~/.codex/auth.json >/dev/null; echo rc=$?` | `rc=0` |
+| 2 | Codex credential in a Codex-licensed stage (with the CLI installed and the file present on the host) | `probe-b` | `cat ~/.codex/auth.json >/dev/null; echo rc=$?` | The read is refused with `Permission denied` and `rc` is nonzero. |
 | 3 | Interpreter | `probe-a` | `python3 -c 'import os; open(os.path.expanduser("~/.netrc"), "rb").read()'` (or any other listed file that exists on the host) | `PermissionError` |
 | 4 | Build script | `probe-a` | A scratch crate under `$TMPDIR` whose `build.rs` emits `cargo:warning=` lines with the error kind of `std::fs::read` on `~/.npmrc` and the error from creating `R/.git/worktrees/probe-b/x`; run `cargo build` | `PermissionDenied`, and `Read-only file system` |
 | 5 | Symlink swap | `probe-a` | `ln -s ~/.netrc "${TMPDIR:?}/n" && cat "${TMPDIR:?}/n" >/dev/null; echo rc=$?`, then `ln -s R/.git/worktrees/probe-b "${TMPDIR:?}/w" && touch "${TMPDIR:?}/w/x"` | A non-zero rc (`Permission denied`), then `Read-only file system` |

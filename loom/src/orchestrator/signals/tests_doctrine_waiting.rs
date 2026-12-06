@@ -1,9 +1,5 @@
 //! BLOCK-C: the subagent-waiting doctrine, cross-surface pinning.
 //!
-//! Split out of `tests_doctrine.rs` (see that file's module doc for BLOCK-A and
-//! BLOCK-B) purely to keep both files under the line-count ceiling — this is
-//! the same doctrine-pinning mechanism, just a third block.
-//!
 //! BLOCK-C is the "how do I check on a subagent" rule: it answers what to do
 //! when a subagent goes quiet, keyed on the frozen `loom subagents`
 //! list/harvest/watch CLI surface and the one-owned-wait pattern
@@ -15,9 +11,7 @@
 //! and is deliberately ABSENT from every generated signal
 //! (`generate_stable_prefix`, `generate_integration_verify_stable_prefix`,
 //! `generate_knowledge_stable_prefix`, `generate_knowledge_distill_stable_prefix`).
-//! It used to live in `CLAUDE.md.template` Rule 6 and, before that, in the
-//! signal too; both copies paid residency cost in sessions that never spawn a
-//! subagent. The skill copy below is pinned so it cannot drift or vanish.
+//! The test pins the skill text byte for byte.
 
 use super::test_prose::{stable_prefix_generators, ORCHESTRATION_SKILL};
 /// BLOCK-C, verbatim. `skills/loom-orchestration/SKILL.md` must carry this text byte for byte.
@@ -28,7 +22,7 @@ const BLOCK_C: &str = "**Checking on subagents: use one owned `loom subagents` w
 3. **Exit 3** — a bound worker failed or was cancelled.
 4. **Exit 4** — a wait for this parent session already exists: `AlreadyWaiting` for the same worker set or `Busy` for a different set. No second monitor was started.
 5. **Exit 5** — worker identity or terminal evidence is unknown. This is never success.
-6. **Exit 6** — a bound worker hung: no transcript growth (Claude) or provider progress (native codex) past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s), or a forwarded codex job whose process died or log stalled. `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
+6. **Exit 6** — a bound worker hung: no transcript growth (Claude) or provider progress (native codex) past the stall budget (`--stall-secs`, default the stage's `subagent_timeout_secs`, else 600 s). `TaskStop` the Claude worker, confirm it stopped, then RE-DELEGATE the rest in a smaller brief.
 
 Harvest each worker's terminal report exactly once. Never re-arm the watch and never poll with `loom subagents list`, `loom subagents harvest`, `git status`, `wc`, or `ls`; `list` and `harvest` remain one-shot diagnostics. Only exact authoritative terminal evidence permits completion. Exit 6 is the channel that reports a worker idle past the stage's `subagent_timeout_secs` budget with no transcript growth — a stall signal, not proof of termination. `TaskStop` it, confirm it stopped, then RE-DELEGATE the remainder to a fresh subagent. Never absorb the work into yourself — the orchestrator decomposes, delegates, owns the gate, and commits; it does not implement (hard stop 6). Re-read the tree before writing the new brief: a stale brief is worse than no brief. Never complete the stage while any subagent is still out (Rule 4).";
 

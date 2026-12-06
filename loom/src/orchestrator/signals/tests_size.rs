@@ -24,10 +24,9 @@ use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL};
 /// `CLAUDE.md.template` is pasted into every session's context on every spawn,
 /// across every stage, in every plan. Rules 3 and 3b live in the hooks that
 /// print them (`tests_guidance_manifest.rs` lists every relocation). The
-/// ceiling equals the actual size (20,466 bytes), so any addition fails here:
-/// trim the template or move the text to its home instead of raising the
-/// ceiling. The model-allocation plan authorized the one raise, to 20,500 bytes.
-const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 20_466;
+/// ceiling equals the actual size (20,301 bytes), so any addition needs an
+/// offsetting trim or relocation.
+const CLAUDE_MD_TEMPLATE_MAX_BYTES: usize = 20_301;
 
 /// The KV-cache-stable prefix pasted into the first message of every fresh
 /// session spawned for a standard stage.
@@ -68,12 +67,9 @@ const PLAN_OVERVIEW_MAX_BYTES: usize = 4_096;
 
 /// Every stage main session loads `skills/loom-orchestration/SKILL.md`, so its
 /// bytes are paid on every later request of that session. The ceiling equals
-/// the actual size (25,492 bytes), so any addition fails here. The
-/// stage-throughput plan authorized a raise to 25,500 bytes: the orchestrator's
-/// session-start rule (knowledge index, graph lookups, exploration delegated to
-/// Explore at effort high), the codex fix lane, and the static-check, chain,
-/// scoped-review and verdict rules all live only here.
-const ORCHESTRATION_SKILL_MAX_BYTES: usize = 25_492;
+/// the actual size (25,278 bytes), so any addition needs an offsetting trim
+/// or relocation.
+const ORCHESTRATION_SKILL_MAX_BYTES: usize = 25_278;
 
 #[test]
 fn claude_md_template_stays_under_its_size_ceiling() {

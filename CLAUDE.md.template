@@ -93,7 +93,7 @@ Commits follow Conventional Commits: `type(scope): description`, type `feat` `fi
 
 ### 5. SUBAGENT RESTRICTIONS
 
-Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely and test their code and module when confident it is ready or fixed; never the full suite. The main agent runs full suites only through `loom check`; fixes select `--criterion <n>`. Integration-verify orchestrators and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. `loom-hooks/spawn-guard.sh` prepends `loom-hooks/_subagent-preamble.txt` to typed spawns that lack it; never paste it. Codex uses `loom-hooks/codex-forward.sh`.
+Subagents code and report; the main agent fixes and owns git (hard stop 3). They compile freely and test their code and module when confident it is ready or fixed; never the full suite. The main agent runs full suites only through `loom check`; fixes select `--criterion <n>`. Integration-verify orchestrators and reviewers may run the full suite through `loom check integration-verify [--criterion <n>]`; never a bare runner. `loom-hooks/spawn-guard.sh` prepends `loom-hooks/_subagent-preamble.txt` to typed spawns that lack it; never paste it. Codex workers use their own preamble.
 
 ### 6. SUBAGENTS
 
@@ -116,11 +116,11 @@ Check skills and agents first; the prompt-submit hook names matches and how to i
 | `loom-code-reviewer` | — | Read-only code/security/architecture review |
 | `Explore` | — | Codebase exploration past one lookup, at `effort: high`; `model: haiku` to locate, sonnet to read behaviour |
 | `loom-advisor` | Fable | Read-only diagnosis after an opus implementer failed at effort high; rare — receives full detail, returns a diagnosis and next step, writes nothing |
-| `loom-codex-forwarder` | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6-luna only on explicit request | Stages listing codex in `implementers` whose signal names the forwarder (natively the main agent runs `loom subagents start --provider codex`); state `--model <tier> --effort high` (`xhigh` only for a unit the plan marks algorithmically hard); foreground, never verifies; one concern per job, cohesive files, within the 1500 s deadline; brief by absolute path; overruns re-split against the partial tree, never re-forward as is; codex writes first implementations only, so fixes go to a Claude worker |
+| Native Codex worker | gpt-6.1-terra; gpt-6.2-sol for substantial units; gpt-6-luna only on explicit request | On stages listing codex in `implementers`, the main agent runs `loom subagents start --provider codex` with `--model <tier> --effort high` (`xhigh` only for a unit the plan marks algorithmically hard); one concern per job within the 1500 s deadline; brief by absolute path; re-split overruns against the partial tree; the main agent verifies; codex writes first implementations only, so fixes go to a Claude worker |
 
 Fable-tier work has no pinned agent type; pass the model override at spawn.
 
-Outside a loom stage `loom-codex-forwarder` is blocked; when the Codex plugin is installed (the `codex:codex-rescue` agent type is listed), delegate codex work to that agent or `/codex:rescue`. Pick the lane per piece: codex for straightforward, well-specified implementation when licensed and quota allows. A signal's `Routing:` line directs the choice, never overriding `implementers`, the codex-unavailable instruction or this rule's tier.
+Outside a loom stage, when the Codex plugin is installed, delegate codex work to `codex:codex-rescue` or `/codex:rescue`. Pick the lane per piece: codex for straightforward, well-specified implementation when licensed and quota allows. A signal's `Routing:` line directs the choice, never overriding `implementers`, the codex-unavailable instruction or this rule's tier.
 
 Delegation (full policy: `loom-orchestration`) costs tokens times model tier: the main agent makes a change itself only when it is at most 20 lines in at most 2 files already read, proven by one command, and a fable main session delegates even those. Everything else goes to as few subagents as possible at the cheapest capable tier, escalating one tier only after a failed attempt.
 

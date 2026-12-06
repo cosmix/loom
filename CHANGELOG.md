@@ -14,7 +14,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
-- **The native terminal backend** — loom no longer opens a terminal-emulator window per session. The `--backend` flag on `loom init` and `loom run`, the init backend prompt, the `terminal.backend` key (`loom config`, dashboard Settings), the planner Run dialog's backend choice and `LOOM_TERMINAL` are gone; a leftover `[terminal]` section in a config file is ignored. `codex.backend`, `plan.summary_backend` and `loom ask --backend` are unchanged.
+- **The native terminal backend** — loom no longer opens a terminal-emulator window per session. The `--backend` flag on `loom init` and `loom run`, the init backend prompt, the `terminal.backend` key (`loom config`, dashboard Settings), the planner Run dialog's backend choice and `LOOM_TERMINAL` are gone; a leftover `[terminal]` section in a config file is ignored.
+- **The legacy Codex execution lane**. Stages run Codex through `loom subagents start --provider codex`. Loom ignores `codex.backend` in both user and project settings, so a stale `[codex] backend = "legacy"` uses native workers when the host qualifies. Every stage session denies reads of `~/.codex/auth.json` and writes anywhere under `~/.claude/plugins/**`. Licensing Codex adds no `~/.codex` write grants or Codex network domains.
+  - Removed `loom subagents wait --receipt` and the hidden commands `loom hook forward-receipt` and `loom hook codex-backend`.
+  - Asset installation prunes the obsolete forwarder agent. For the six old hook scripts under `~/.claude/hooks/loom/` and `~/.codex/hooks/loom/`, `loom repair` reports only obsolete settings registrations. `loom repair --fix` or the next settings write clears those registrations and leaves the files on disk. Existing repository settings can retain the inert `Bash(~/.claude/hooks/loom/codex-forward.sh:*)` allow entry.
+  - A complete line containing `"kind": "codex"` in `.loom/work/subagents/<stage>/lifecycle.jsonl` makes that stage's journal read as corrupt. Delete the file to clear the error.
 
 ## [1.3.x] - 2026-10-22
 

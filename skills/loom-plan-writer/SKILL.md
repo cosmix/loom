@@ -178,7 +178,7 @@ at once; waves follow real dependencies, never that cap, and a job that needs on
 worktree scratch directory first. Quote applicable skill rules there: declared skills are for Claude
 workers, and Codex opens no skill files. Codex runs no fixture-backed tests and touches no git or `.loom/`. Codex writes first implementations only: a failing test, failed criterion or review finding in code codex wrote goes to a Claude fix worker, never back to codex. Codex also fits a bounded exploratory piece inside the files it owns, using the navigation kit. Claude fits open-ended exploration, fixture-backed test convergence, UI design and debugging.
 Mixed stages list both lanes (order is informational); list codex on a stage with a straightforward, well-specified piece, `["claude"]` otherwise. Run `loom usage --quota` before choosing lanes. Check availability and ask the user ONCE to confirm
-a per-stage lane recommendation with one-line reasons; if unavailable, say so and plan on Claude. A plan names `codex` as the implementer and never the mechanism: descriptions say "start N codex units" and wave tables say `codex`, with no agent type, plugin command or Bash timeout. The `codex.backend` setting (default `native`) picks the launch and the stage signal carries its commands.
+a per-stage lane recommendation with one-line reasons; if unavailable, say so and plan on Claude. Descriptions say "start N codex units" and wave tables say `codex`. The stage signal carries the launch commands.
 Model selection, anchors, brief-path restrictions and checks: `references/codex-implementers.md`.
 
 ### Context ceiling (`context_ceiling_tokens`)
@@ -230,7 +230,7 @@ Each worker's brief is written to `doc/plans/briefs/<plan-slug>/<stage-id>/<work
 
 `Worker | Role | Tier | Files owned | Shared context | Brief path`
 
-Territories are DISJOINT; workers NEVER spawn subagents; the orchestrator spawns every worker BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Execution → `loom-software-engineer` (pins sonnet), or HAIKU (loom-software-developer) for extremely simple or highly detailed pieces, or `loom-codex-forwarder` for a codex unit (Tier `codex terra` or `codex sol`; `codex luna` only on request; on the native backend the main agent starts it with `loom subagents start --provider codex` instead of spawning it); judgment → `loom-senior-software-engineer`.
+Territories are DISJOINT. Workers NEVER spawn subagents. The orchestrator spawns Claude workers BY AGENT TYPE, ALL in ONE message, each with a short fixed prompt plus `Your brief: <path>. Read it in full before anything else.` Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` (haiku) for extremely simple or highly detailed pieces, and `loom-senior-software-engineer` for judgment. The main agent starts Codex units with `loom subagents start --provider codex`. Use tier `codex terra` or `codex sol`, with `codex luna` only on request.
 
 **A `Files owned` cell holds paths only.** `loom plan verify` parses the table: it splits the cell on `,` and `;`, strips one trailing `(annotation)` and backticks, and treats every remaining string as a path. Prose in the cell becomes a bogus path that warns as outside the stage's `files:`; a row with the wrong column count makes the whole table claim nothing. It also warns when two workers claim one path, and when four or more rows each own exactly one path (group them).
 

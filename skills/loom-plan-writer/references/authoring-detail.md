@@ -63,7 +63,7 @@ declared-skill rules: Codex opens no skill files. Keep a concern's code, consume
 together in dependency order, spanning several files where cohesive. Waves follow dependencies
 on another job's result on disk; never slice jobs into waves by the cap of 6.
 
-Match agent type to work: execution → `loom-software-engineer` (pins sonnet), `loom-software-developer` for extremely simple or highly detailed pieces, or a codex unit on a stage licensed for codex (`codex-implementers.md`; the plan names `codex`, and the `codex.backend` setting picks how the main agent launches it); judgment → `loom-senior-software-engineer`.
+Use `loom-software-engineer` (sonnet) for execution, `loom-software-developer` for extremely simple or highly detailed pieces, and `loom-senior-software-engineer` for judgment. On a stage that licenses Codex, the main agent starts its units using the commands in the stage signal. See [Codex Implementers and Lane Choice](codex-implementers.md).
 
 ## Section 6 — Prose promises
 
