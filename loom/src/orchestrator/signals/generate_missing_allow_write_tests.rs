@@ -85,8 +85,9 @@ fn summary_inherits_plan_and_respects_network_override() {
     let mut plan = SandboxConfig::default();
     plan.filesystem.deny_read = vec!["secret/**".into()];
     plan.filesystem.deny_write = vec!["protected/**".into()];
-    plan.filesystem.allow_write = vec!["output/**".into()];
-    plan.network.allowed_domains = vec!["example.com".into()];
+    plan.filesystem.allow_write = vec!["output/**".into(), "../../escape/**".into()];
+    let domain = crate::codex::CODEX_SANDBOX_DOMAINS[0];
+    plan.network.allowed_domains = vec![domain.into()];
     plan.excluded_commands = vec!["tool".into()];
     write_plan_sandbox(&work, &plan).unwrap();
     let mut stage = stage_with_sandbox(StageSandboxConfig::default());
@@ -94,35 +95,10 @@ fn summary_inherits_plan_and_respects_network_override() {
     assert_eq!(summary.deny_read, ["secret/**"]);
     assert_eq!(summary.deny_write, ["protected/**"]);
     assert_eq!(summary.allow_write, ["output/**"]);
-    assert_eq!(summary.allowed_domains, ["example.com"]);
+    assert_eq!(summary.allowed_domains, [domain]);
     assert_eq!(summary.excluded_commands, ["tool"]);
     stage.sandbox.network = Some(Default::default());
     assert!(build_sandbox_summary(&stage, &work)
         .allowed_domains
         .is_empty());
-}
-
-#[test]
-fn summary_matches_launcher_grants_for_a_codex_stage_and_escaping_paths() {
-    use crate::codex::{CODEX_SANDBOX_DOMAINS, CODEX_SANDBOX_WRITE_PATHS};
-    use crate::models::stage::{Implementer, Implementers};
-
-    let temp = TempDir::new().unwrap();
-    let work = init_work(&temp);
-    let mut plan = SandboxConfig::default();
-    plan.filesystem.allow_write = vec!["output/**".into(), "../../escape/**".into()];
-    plan.network.allowed_domains = vec![CODEX_SANDBOX_DOMAINS[0].into()];
-    write_plan_sandbox(&work, &plan).unwrap();
-    let mut stage = stage_with_sandbox(StageSandboxConfig::default());
-
-    let claude_only = build_sandbox_summary(&stage, &work);
-    assert_eq!(claude_only.allow_write, ["output/**"]);
-    assert_eq!(claude_only.allowed_domains, [CODEX_SANDBOX_DOMAINS[0]]);
-
-    stage.implementers = Implementers::new(vec![Implementer::Codex]);
-    let codex = build_sandbox_summary(&stage, &work);
-    assert_eq!(codex.allowed_domains, CODEX_SANDBOX_DOMAINS);
-    for path in CODEX_SANDBOX_WRITE_PATHS {
-        assert!(codex.allow_write.iter().any(|granted| granted == path));
-    }
 }

@@ -14,16 +14,17 @@ const HARD_UNIT_SENTENCE: &str =
 fn the_codex_section_states_effort_high() {
     assert_eq!(CODEX_IMPLEMENTER_EFFORT, "high");
     let implementers = Implementers::new(vec![Implementer::Codex]);
-    for (name, lane) in [("native", CodexLane::Native), ("legacy", CodexLane::Legacy)] {
-        let section = collapse_whitespace(&format_codex_implementers_section(&implementers, &lane));
-        assert!(
-            section.contains("--effort high"),
-            "the {name} codex section lacks `--effort high`"
-        );
-        let rest = section.replace(HARD_UNIT_SENTENCE, "");
-        assert!(
-            !rest.contains("xhigh"),
-            "the {name} codex section names xhigh outside the hard-unit sentence"
-        );
-    }
+    let section = collapse_whitespace(&format_codex_implementers_section(
+        &implementers,
+        &CodexLane::Native,
+    ));
+    assert!(
+        section.contains("--effort high"),
+        "the codex section lacks `--effort high`"
+    );
+    let rest = section.replace(HARD_UNIT_SENTENCE, "");
+    assert!(
+        !rest.contains("xhigh"),
+        "the codex section names xhigh outside the hard-unit sentence"
+    );
 }

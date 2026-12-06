@@ -331,7 +331,6 @@ fn assert_default_value(key: &keys::KeySpec, value: &str) {
     match key.name {
         "update.check" => assert_eq!(value, "true"),
         "update.check_interval_hours" => assert_eq!(value, "24"),
-        "codex.backend" => assert_eq!(value, "native"),
         "context.ceiling_tokens" => {
             assert_eq!(value, DEFAULT_CONTEXT_CEILING_TOKENS.to_string())
         }
@@ -385,4 +384,24 @@ fn plan_keys_parse_a_set_value_and_reject_an_unknown_variant() {
         format!("{error:#}").contains("plan.overview_model"),
         "{error:#}"
     );
+}
+
+#[test]
+fn registry_has_no_codex_section() {
+    assert!(keys::KEYS.iter().all(|key| !key.name.starts_with("codex.")));
+}
+
+#[test]
+fn stale_codex_section_is_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(
+        &path,
+        "[codex]\nbackend = \"legacy\"\n[update]\ncheck = false\n",
+    )
+    .unwrap();
+    let _redirect = redirect_user_config(path);
+    let config = UserConfig::load_strict().unwrap();
+    assert!(!config.update_check());
+    assert!(!config.to_toml_string().contains("[codex]"));
 }

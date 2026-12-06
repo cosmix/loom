@@ -33,7 +33,7 @@ use super::cache::{
 use super::format::format_codex_implementers_section;
 use super::test_prose::{CLAUDE_MD_TEMPLATE, ORCHESTRATION_SKILL, PLAN_WRITER_SKILL};
 use crate::codex::CodexLane;
-use crate::fs::permissions::constants::{HOOK_CODEX_FORWARD, HOOK_SUBAGENT_PREAMBLE};
+use crate::fs::permissions::constants::HOOK_SUBAGENT_PREAMBLE;
 use crate::hooks::guard::verify::subagent_verify::SUBAGENT_VERIFY_MESSAGE;
 use crate::models::stage::{Implementer, Implementers};
 
@@ -235,148 +235,22 @@ fn block_d_agrees_across_every_surface() {
     }
 }
 
-/// The forwarder's agent definition, read from the repo copy `install.sh`
-/// installs. Shared by the two pins below.
-fn forwarder_definition() -> String {
-    agent_definitions()
-        .into_iter()
-        .find(|(label, _)| label == "agents/loom-codex-forwarder.md")
-        .map(|(_, text)| text)
-        .expect(
-            "agents/loom-codex-forwarder.md must exist - the signal doctrine \
-             spawns codex work by that agent type",
-        )
-}
-
-/// What the orchestrator harvests is the forwarder's LAST message. Two
-/// forwarders relayed the wrapper output through `SendMessage` and closed their
-/// turn with a one-line summary (2026-09-02), so the evidence trailer never
-/// reached the harvest at all. `codex-forward-guard.sh` is now registered for
-/// `SendMessage` as well; this pins the instruction that keeps a forwarder from
-/// reaching for it in the first place.
+/// The signal names the navigation kit included in each native worker's prompt.
 #[test]
-fn codex_forwarder_report_is_its_final_message() {
-    let forwarder = forwarder_definition();
-    for needle in ["Your final message IS the report.", "SendMessage"] {
-        assert!(
-            forwarder.contains(needle),
-            "agents/loom-codex-forwarder.md must state {needle:?} - a relayed \
-             report loses the evidence trailer the orchestrator checks"
-        );
-    }
-}
+fn codex_navigation_kit_signal_doctrine_names_the_kit() {
+    let implementers = Implementers::new(vec![Implementer::Codex]);
+    let content = format_codex_implementers_section(&implementers, &CodexLane::Native);
 
-#[test]
-fn codex_forward_sentinel_agrees_across_surfaces() {
-    use crate::codex::CODEX_FORWARD_SENTINEL;
-    use crate::fs::permissions::constants::HOOK_CODEX_FORWARD_GUARD;
-
-    // The guard and both model-facing surfaces must describe one protocol.
-    assert!(
-        HOOK_CODEX_FORWARD_GUARD.contains(CODEX_FORWARD_SENTINEL),
-        "loom-hooks/codex-forward-guard.sh must grep for CODEX_FORWARD_SENTINEL \
-         ({CODEX_FORWARD_SENTINEL}); a hook keyed on a drifted token enforces \
-         nothing"
-    );
-
-    let forwarder = forwarder_definition();
-    let doctrine = format_codex_implementers_section(
-        &Implementers::new(vec![Implementer::Codex]),
-        &CodexLane::Legacy,
-    );
-    for needle in [
-        CODEX_FORWARD_SENTINEL,
-        "codex-forward.sh",
-        "--write --unit-id <unit>",
-        "`job:`, then `unit:`, then `invocation:`",
-        "never supplies `--invocation-id`",
-    ] {
-        for (label, text) in [
-            ("forwarder agent", forwarder.as_str()),
-            ("signal", doctrine.as_str()),
-        ] {
-            assert!(text.contains(needle), "{label} must mention {needle:?}");
-        }
-    }
-
-    // The playbook surfaces route codex work through the forwarder, never the
-    // plugin wrapper directly (observed implementing instead, 2026-08-07).
-    for (label, text) in [
-        ("CLAUDE.md.template", CLAUDE_MD_TEMPLATE),
-        ("skills/loom-orchestration/SKILL.md", ORCHESTRATION_SKILL),
-        ("skills/loom-plan-writer/SKILL.md", PLAN_WRITER_SKILL),
-    ] {
-        assert!(
-            text.contains("loom-codex-forwarder"),
-            "{label} must route codex work through loom-codex-forwarder"
-        );
-    }
-}
-
-/// Pins the forwarding wrapper's navigation-kit preamble: the WRAPPER half of
-/// the pair completed by [`codex_navigation_kit_signal_doctrine_names_the_kit`].
-/// Pins the preamble text, its composition and hand-off, and the exact-identity
-/// fields the updated wrapper must preserve.
-#[test]
-fn codex_navigation_kit_wrapper_carries_and_delivers_the_preamble() {
     for needle in [
         "loom map --find-all",
         "loom map --outline",
         "loom map --impact",
-        "loom knowledge context",
-        "NEVER run git",
-        ".loom/work/",
-        "--unit-id",
-        "print_evidence 124 \"$job_id\" timed_out",
-        "\"outcome\":\"timed_out\"",
-        "unit:",
-        "invocation:",
+        "loom knowledge context --query",
+        "AGENTS.md",
     ] {
         assert!(
-            HOOK_CODEX_FORWARD.contains(needle),
-            "loom-hooks/codex-forward.sh must still carry {needle:?} - the signal \
-             doctrine promises this wrapper contract"
-        );
-    }
-
-    // The needles above pin the preamble TEXT only. A wrapper can keep every
-    // word of it and still never deliver it: the composition that splices the
-    // preamble onto the caller's prompt, and the hand-off that passes the
-    // composed value - not the bare prompt - to the companion runtime, are
-    // separate lines neither needle touches. Pin those too.
-    assert!(
-        HOOK_CODEX_FORWARD.contains("task=\"${preamble}"),
-        "loom-hooks/codex-forward.sh must still compose the preamble onto the task \
-         via `task=\"${{preamble}}...` - the navigation kit only reaches codex \
-         if the wrapper actually splices it onto the caller's prompt, not \
-         merely if the preamble text still sits in the file"
-    );
-    assert!(
-        HOOK_CODEX_FORWARD.contains("task \"$task\""),
-        "loom-hooks/codex-forward.sh must still hand the COMPOSED `$task` - not the \
-         bare `$prompt` - to the companion runtime: reverting `task \"$task\"` \
-         to `task \"$prompt\"` silently drops the navigation kit from every \
-         codex prompt while the preamble text stays in the file and every \
-         needle above still matches"
-    );
-}
-
-/// The SIGNAL half of the pair completed by
-/// [`codex_navigation_kit_wrapper_carries_and_delivers_the_preamble`]: the signal must name
-/// the kit the wrapper already gives codex (`loom map`/`loom knowledge context` anchors, the
-/// AGENTS.md instruction), or an orchestrator would start re-pasting it.
-#[test]
-fn codex_navigation_kit_signal_doctrine_names_the_kit() {
-    let implementers = Implementers::new(vec![Implementer::Codex]);
-    let content = format_codex_implementers_section(&implementers, &CodexLane::Legacy);
-
-    for needle in ["loom map --find-all", "loom map --impact", "AGENTS.md"] {
-        assert!(
             content.contains(needle),
-            "the codex-implementers signal section must reference {needle:?} - \
-             it tells the orchestrator the wrapper already equips codex with \
-             the navigation kit, so the doctrine text must name the kit it is \
-             pointing to, not just assert one exists"
+            "the Codex Implementers section must name {needle:?}"
         );
     }
 }

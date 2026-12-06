@@ -87,7 +87,6 @@ pub(super) fn gets_worker_pack(transcript: &Transcript) -> bool {
     };
     transcript.role == Role::Worker
         && !transcript.reads.is_empty()
-        && spawn.subagent_type != "loom-codex-forwarder"
         && !spawn.subagent_type.starts_with("codex:")
 }
 

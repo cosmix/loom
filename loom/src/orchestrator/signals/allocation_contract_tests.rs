@@ -81,12 +81,14 @@ fn both_review_surfaces_carry_the_frontend_rules() {
 fn codex_section_names_the_sol_spawn_form() {
     assert_eq!(CODEX_IMPLEMENTER_MODEL_SOL, "gpt-6.2-sol");
     let implementers = Implementers::new(vec![Implementer::Codex, Implementer::Claude]);
-    let section = format_codex_implementers_section(&implementers, &CodexLane::Legacy);
-    let sol_form =
-        format!("--model {CODEX_IMPLEMENTER_MODEL_SOL} --effort {CODEX_IMPLEMENTER_EFFORT}");
+    let section = format_codex_implementers_section(&implementers, &CodexLane::Native);
+    let start_form = format!(
+        "loom subagents start --provider codex --unit-id <unit-id> --brief <absolute brief path> --model <model> --effort {CODEX_IMPLEMENTER_EFFORT}"
+    );
+    let sol_option =
+        format!("`--model {CODEX_IMPLEMENTER_MODEL_SOL}` for a substantial well-specified unit");
     assert!(
-        section.contains(&sol_form),
-        "the available-case `## Codex Implementers` section must give the sol spawn form \
-         {sol_form:?}; got:\n{section}"
+        section.contains(&start_form) && section.contains(&sol_option),
+        "the Codex Implementers section must give the native start command and the sol tier rule:\n{section}"
     );
 }

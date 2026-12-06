@@ -119,18 +119,8 @@ fn repair_fixes_a_stale_knowledge_directory_deny() {
         .any(|issue| issue.description.contains("Stale knowledge-directory deny")));
 }
 
-/// The same stale deny inside a worktree's own settings file must also be
-/// detected and fixed — each worktree carries its own
-/// `.claude/settings.local.json`, independent of the main repo's. Unlike the
-/// main repo, the worktree fix must be a SCALPEL, not a regeneration: a
-/// worktree's settings file is the sandbox of a possibly live stage session
-/// and can legitimately differ from the default (a codex-licensed stage's
-/// `~/.codex` grant, a plan's own `allow_write` entry). This seeds the file
-/// with both stale deny forms PLUS an unrelated `permissions.allow` entry
-/// and a distinctive `sandbox.filesystem.allowWrite` path that
-/// `SandboxConfig::default()` would never produce, and asserts both survive
-/// the fix — proving the fix strips only the offending deny entries rather
-/// than regenerating the file from scratch.
+/// Worktree repair strips stale knowledge denies while preserving a plan's
+/// permission and filesystem grants for the build cache.
 #[test]
 #[serial_test::serial]
 fn repair_fixes_a_stale_knowledge_directory_deny_in_a_worktree() {
@@ -141,7 +131,7 @@ fn repair_fixes_a_stale_knowledge_directory_deny_in_a_worktree() {
         worktree_claude_dir.join("settings.local.json"),
         serde_json::json!({
             "permissions": {
-                "allow": ["Edit(~/.codex/**)"],
+                "allow": ["Edit(~/build-cache/**)"],
                 "deny": [
                     "Edit(doc/loom/knowledge/**)",
                     "Write(doc/loom/knowledge/**)"
@@ -149,7 +139,7 @@ fn repair_fixes_a_stale_knowledge_directory_deny_in_a_worktree() {
             },
             "sandbox": {
                 "filesystem": {
-                    "allowWrite": ["~/.codex"]
+                    "allowWrite": ["~/build-cache"]
                 }
             }
         })
@@ -180,17 +170,17 @@ fn repair_fixes_a_stale_knowledge_directory_deny_in_a_worktree() {
         "neither stale deny form may survive the fix, got: {deny:?}"
     );
 
-    // The unrelated codex allowances must survive untouched — a scalpel, not
-    // a regeneration from `SandboxConfig::default()` (which carries neither).
+    // The plan grants this directory through both settings layers.
+    // Regenerating default settings would discard both grants.
     assert_eq!(
         fixed["permissions"]["allow"],
-        serde_json::json!(["Edit(~/.codex/**)"]),
+        serde_json::json!(["Edit(~/build-cache/**)"]),
         "an unrelated permissions.allow entry must survive the fix, got: {:?}",
         fixed["permissions"]["allow"]
     );
     assert_eq!(
         fixed["sandbox"]["filesystem"]["allowWrite"],
-        serde_json::json!(["~/.codex"]),
+        serde_json::json!(["~/build-cache"]),
         "the stage's own sandbox.filesystem.allowWrite must survive the fix, got: {:?}",
         fixed["sandbox"]["filesystem"]["allowWrite"]
     );

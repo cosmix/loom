@@ -1,63 +1,5 @@
 use super::*;
 
-#[test]
-fn missing_config_lacks_exclusion_and_ensure_creates_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.toml");
-    assert!(!codex_config_excludes_slash_tmp(&path));
-    assert!(ensure_codex_config_excludes_slash_tmp(&path).unwrap());
-    assert!(codex_config_excludes_slash_tmp(&path));
-    // Idempotent: a second ensure changes nothing.
-    assert!(!ensure_codex_config_excludes_slash_tmp(&path).unwrap());
-}
-
-#[test]
-fn ensure_preserves_comments_and_unrelated_keys() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.toml");
-    std::fs::write(
-        &path,
-        "# user comment\nmodel = \"gpt-6.2-sol\"\n\n[mcp_servers.vnkt]\nurl = \"https://vnkt.org/mcp\"\n",
-    )
-    .unwrap();
-    assert!(ensure_codex_config_excludes_slash_tmp(&path).unwrap());
-    let written = std::fs::read_to_string(&path).unwrap();
-    assert!(written.contains("# user comment"));
-    assert!(written.contains("model = \"gpt-6.2-sol\""));
-    assert!(written.contains("[mcp_servers.vnkt]"));
-    assert!(codex_config_excludes_slash_tmp(&path));
-}
-
-#[test]
-fn explicit_false_is_detected_and_flipped() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.toml");
-    std::fs::write(
-        &path,
-        "[sandbox_workspace_write]\nnetwork_access = true\nexclude_slash_tmp = false\n",
-    )
-    .unwrap();
-    assert!(!codex_config_excludes_slash_tmp(&path));
-    assert!(ensure_codex_config_excludes_slash_tmp(&path).unwrap());
-    let written = std::fs::read_to_string(&path).unwrap();
-    assert!(written.contains("network_access = true"));
-    assert!(codex_config_excludes_slash_tmp(&path));
-}
-
-#[test]
-fn unparseable_config_is_never_rewritten() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("config.toml");
-    std::fs::write(&path, "not [ valid toml").unwrap();
-    let err = ensure_codex_config_excludes_slash_tmp(&path).unwrap_err();
-    assert!(err.to_string().contains("unparseable"));
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap(),
-        "not [ valid toml",
-        "a file loom cannot parse must be left untouched"
-    );
-}
-
 /// A synthetic list with multi-member families; the real [`CODEX_MODELS`] has
 /// one member per family.
 const SYNTHETIC: &[&str] = &[
@@ -155,85 +97,18 @@ fn codex_model_candidates_parse_rejects_ids_outside_the_shape() {
     assert_eq!(parse_codex_model("claude-6-sol"), None);
     assert_eq!(parse_codex_model("gpt-6.2-sol"), Some((vec![6, 2], "sol")));
 }
-#[test]
-fn companion_preflight_requires_the_supported_regular_file() {
-    use std::os::unix::fs::symlink;
-
-    let home = tempfile::tempdir().unwrap();
-    let root = home.path().join(".claude/plugins/cache/openai-codex/codex");
-    let supported = root
-        .join(super::companion_version().unwrap())
-        .join("scripts/codex-companion.mjs");
-    let unsupported = root.join("99.0.0/scripts/codex-companion.mjs");
-    assert!(!super::codex_companion_installed_in(home.path()));
-    std::fs::create_dir_all(unsupported.parent().unwrap()).unwrap();
-    std::fs::write(&unsupported, "other").unwrap();
-    assert!(!super::codex_companion_installed_in(home.path()));
-    std::fs::create_dir_all(supported.parent().unwrap()).unwrap();
-    symlink(&unsupported, &supported).unwrap();
-    assert!(!super::codex_companion_installed_in(home.path()));
-    std::fs::remove_file(&supported).unwrap();
-    std::fs::write(&supported, "supported").unwrap();
-    assert!(super::codex_companion_installed_in(home.path()));
-    std::fs::remove_file(unsupported).unwrap();
-    assert!(super::codex_companion_installed_in(home.path()));
-}
 
 #[test]
-fn lane_selection_respects_backend_and_qualification() {
+fn lane_requires_the_cli_and_a_qualified_boundary() {
     use super::backend::lane_from;
     assert_eq!(
-        lane_from(CodexBackend::Legacy, true, Ok(()), || panic!(
-            "unexpected probe"
-        )),
-        CodexLane::Legacy
-    );
-    assert_eq!(
-        lane_from(
-            CodexBackend::Legacy,
-            true,
-            Err("missing plugin".into()),
-            || panic!("unexpected probe"),
-        ),
-        CodexLane::Unavailable("missing plugin".into())
-    );
-    assert_eq!(
-        lane_from(CodexBackend::Native, false, Ok(()), || panic!(
-            "unexpected probe"
-        )),
+        lane_from(false, false),
         CodexLane::Unavailable(CODEX_CLI_MISSING.into())
     );
     assert_eq!(
-        lane_from(
-            CodexBackend::Native,
-            true,
-            Err("missing plugin".into()),
-            || Ok(()),
-        ),
-        CodexLane::Native
+        lane_from(false, true),
+        CodexLane::Unavailable(CODEX_CLI_MISSING.into())
     );
-    assert_eq!(
-        lane_from(CodexBackend::Native, true, Ok(()), || Err(
-            "no pid namespace".into()
-        )),
-        CodexLane::Unavailable("no pid namespace".into())
-    );
-}
-
-#[test]
-fn configured_backend_resolves_project_and_user_tiers() {
-    let dir = tempfile::tempdir().unwrap();
-    let workspace = dir.path().join("workspace");
-    std::fs::create_dir(&workspace).unwrap();
-    assert_eq!(configured_backend(&workspace), CodexBackend::Native);
-    let config = workspace.join("config.toml");
-    std::fs::write(&config, "[codex]\nbackend = \"legacy\"\n").unwrap();
-    assert_eq!(configured_backend(&workspace), CodexBackend::Legacy);
-    let user = dir.path().join("user.toml");
-    std::fs::write(&user, "[codex]\nbackend = \"legacy\"\n").unwrap();
-    let _redirect = crate::user_config::redirect_user_config(user);
-    std::fs::write(&config, "[codex]\nbackend = \"bogus\"\n").unwrap();
-    assert_eq!(configured_backend(&workspace), CodexBackend::Legacy);
-    std::fs::write(&config, "[codex]\nbackend = \"native\"\n").unwrap();
-    assert_eq!(configured_backend(&workspace), CodexBackend::Native);
+    assert!(matches!(lane_from(true, false), CodexLane::Unavailable(_)));
+    assert_eq!(lane_from(true, true), CodexLane::Native);
 }

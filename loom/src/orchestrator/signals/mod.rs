@@ -68,9 +68,6 @@ mod tests_dependency_harness;
 mod tests_size;
 
 #[cfg(test)]
-#[path = "tests_codex_lane.rs"]
-mod tests_codex_lane;
-#[cfg(test)]
 #[path = "tests_doctrine.rs"]
 mod tests_doctrine;
 #[cfg(test)]

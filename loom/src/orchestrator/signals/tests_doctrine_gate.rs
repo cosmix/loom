@@ -10,7 +10,7 @@ use super::test_prose::{
     ORCHESTRATION_SKILL,
 };
 use super::v2_section::append_v2_section;
-use crate::codex::limits::{UNIT_DEADLINE_MS, WRAPPER_WAIT_MS};
+use crate::codex::limits::UNIT_DEADLINE_MS;
 use crate::fs::permissions::constants::HOOK_SUBAGENT_PREAMBLE;
 use crate::models::stage::{Stage, StageType};
 
@@ -129,10 +129,10 @@ fn codex_job_doctrine_pins_sizing_and_brief_handoff() {
 
     let text = format_codex_implementers_section(
         &Implementers::new(vec![Implementer::Codex]),
-        &crate::codex::CodexLane::Legacy,
+        &crate::codex::CodexLane::Native,
     );
+    let text = collapse_whitespace(&text);
     let unit_deadline = UNIT_DEADLINE_MS.to_string();
-    let wrapper_wait = WRAPPER_WAIT_MS.to_string();
     for needle in [
         "ONE CONCERN",
         "250,000",
@@ -141,13 +141,10 @@ fn codex_job_doctrine_pins_sizing_and_brief_handoff() {
         "50,000",
         "20,000",
         unit_deadline.as_str(),
-        wrapper_wait.as_str(),
         "only for a unit the plan marks as algorithmically hard",
-        "absolute path",
-        "never retypes the brief",
-        "LOOM_CODEX_FORWARD=1",
-        "context-injecting hooks stay silent while guard hooks still run",
-        "Never slice jobs into waves by the cap of 6",
+        "pass its absolute path to `--brief`",
+        "Loom copies the file at admission",
+        "Never slice units into waves by the cap of 6",
     ] {
         assert!(text.contains(needle), "codex doctrine lost {needle:?}");
     }

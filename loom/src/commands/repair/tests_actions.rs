@@ -232,23 +232,6 @@ fn detected_read_denies_dispatch_by_action_and_preserve_operator_rules() {
 }
 
 #[test]
-fn codex_config_action_retains_detected_path_after_wording_changes() {
-    let root = tempfile::tempdir().unwrap();
-    let config_path = root.path().join("config.toml");
-    std::fs::write(&config_path, "[sandbox_workspace_write]\n").unwrap();
-
-    let mut issue = settings_checks::codex_slash_tmp_issue_for(Some(&config_path)).unwrap();
-    assert_eq!(
-        issue.action,
-        RepairAction::CodexSlashTmp(config_path.clone())
-    );
-    issue.description = "Changed diagnostic wording".into();
-    assert!(fix_issue(root.path(), &issue).unwrap());
-    assert!(crate::codex::codex_config_excludes_slash_tmp(&config_path));
-    assert!(settings_checks::codex_slash_tmp_issue_for(Some(&config_path)).is_none());
-}
-
-#[test]
 fn damaged_workspace_shapes_select_their_own_actions() {
     let root = tempfile::tempdir().unwrap();
     let nested = root.path().join(".loom");

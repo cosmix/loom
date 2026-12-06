@@ -3,15 +3,14 @@
 //! Surfaces checked, each whitespace-normalized, lowercased and stripped of `> ` quote prefixes:
 //! BLOCK-B, the orchestration SKILL.md copy, the plan-writer SKILL.md, the plan-writer
 //! `codex-implementers.md` reference, and the Codex Implementers section a mixed-lane stage
-//! signal embeds for the native and the legacy lane. The section is formatted for each lane
-//! directly: lane selection depends on the host (native qualifies on Linux only, legacy needs the
-//! Codex plugin installed), so a generated signal differs per machine.
+//! signal embeds for the native lane. The test passes `CodexLane::Native` directly to
+//! the formatter so it can check the launch guidance on any host.
 //!
 //! Every surface must license bounded exploration ("bounded explor…", tied to "owned" files or
 //! files "it owns") and keep open-ended exploration and debugging with Claude. BLOCK-B, its
-//! orchestration copy, the reference and both signals enumerate the full reserved list:
+//! orchestration copy, the reference and the signal enumerate the full reserved list:
 //! unknown-cause debugging, failing-test convergence (or iteration on failing tests),
-//! verification, review and planning. The reference and both signals also name the "navigation
+//! verification, review and planning. The reference and the signal also name the "navigation
 //! kit". No surface may keep the old blanket reservation or hand debugging to Codex.
 
 use crate::codex::CodexLane;
@@ -49,13 +48,10 @@ fn block_b() -> &'static str {
     &body[open..open + close]
 }
 
-/// The Codex Implementers section of a mixed claude+codex stage for each lane: (native, legacy).
-fn signals() -> (String, String) {
+/// The Codex Implementers section of a mixed stage with native Codex available.
+fn native_signal() -> String {
     let mixed = Implementers::new(vec![Implementer::Claude, Implementer::Codex]);
-    (
-        format_codex_implementers_section(&mixed, &CodexLane::Native),
-        format_codex_implementers_section(&mixed, &CodexLane::Legacy),
-    )
+    format_codex_implementers_section(&mixed, &CodexLane::Native)
 }
 
 fn assert_has(name: &str, text: &str, phrase: &str) {
@@ -101,7 +97,7 @@ const OLD_WORDING: [&str; 7] = [
 
 #[test]
 fn codex_may_take_bounded_exploration_and_debugging_stays_with_claude() {
-    let (native, legacy) = signals();
+    let native = native_signal();
     // (name, text, enumerates Claude's full reserved list, names the navigation kit)
     let surfaces = [
         ("BLOCK_B", block_b(), true, false),
@@ -109,7 +105,6 @@ fn codex_may_take_bounded_exploration_and_debugging_stays_with_claude() {
         ("plan-writer SKILL.md", PLAN_WRITER_SKILL, false, false),
         ("codex-implementers.md", CODEX_REFERENCE, true, true),
         ("native signal", native.as_str(), true, true),
-        ("legacy signal", legacy.as_str(), true, true),
     ];
     for (name, raw, full, kit) in surfaces {
         let text = normalize(raw);

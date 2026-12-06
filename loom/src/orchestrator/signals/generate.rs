@@ -275,7 +275,7 @@ fn build_signal_context(
 }
 
 /// Project the display summary from the effective launcher configuration: the
-/// stage's overrides merged over the plan, plus the licensed codex lane's grants.
+/// stage's overrides merged over the plan.
 pub(super) fn build_sandbox_summary(stage: &Stage, work_dir: &Path) -> SandboxSummary {
     let merged = crate::sandbox::stage_sandbox(work_dir, stage);
     let mut expanded = merged.clone();
@@ -284,7 +284,7 @@ pub(super) fn build_sandbox_summary(stage: &Stage, work_dir: &Path) -> SandboxSu
         &expanded.filesystem.allow_write,
         dirs::home_dir().as_deref(),
     );
-    let mut allow_write: Vec<String> = merged
+    let allow_write = merged
         .filesystem
         .allow_write
         .iter()
@@ -299,10 +299,6 @@ pub(super) fn build_sandbox_summary(stage: &Stage, work_dir: &Path) -> SandboxSu
         .collect();
     let mut allowed_domains = merged.network.allowed_domains.clone();
     allowed_domains.extend(merged.network.additional_domains.clone());
-    if merged.implementers.includes_codex() {
-        extend_unique(&mut allowed_domains, &crate::codex::CODEX_SANDBOX_DOMAINS);
-        extend_unique(&mut allow_write, &crate::codex::CODEX_SANDBOX_WRITE_PATHS);
-    }
 
     SandboxSummary {
         enabled: merged.enabled,
@@ -313,14 +309,6 @@ pub(super) fn build_sandbox_summary(stage: &Stage, work_dir: &Path) -> SandboxSu
         allowed_domains,
         unix_sockets_allowed: crate::sandbox::grants_all_unix_sockets(&merged),
         excluded_commands: merged.excluded_commands.clone(),
-    }
-}
-
-fn extend_unique(into: &mut Vec<String>, values: &[&str]) {
-    for value in values {
-        if !into.iter().any(|existing| existing == value) {
-            into.push((*value).to_string());
-        }
     }
 }
 

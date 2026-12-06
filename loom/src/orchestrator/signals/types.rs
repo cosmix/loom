@@ -11,7 +11,7 @@ use crate::skills::{SkillIndex, SkillMatch};
 
 /// Display projection of the effective sandbox configuration the launcher uses.
 /// `allow_write` omits the knowledge grant, which serves only the knowledge CLI.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SandboxSummary {
     /// Whether sandboxing is enabled
     pub enabled: bool,
@@ -77,9 +77,8 @@ pub struct EmbeddedContext {
     pub ultracode: bool,
     /// Which agent lanes this stage may spawn subagents from, in preference order
     pub implementers: Implementers,
-    /// Which Codex launch instructions this machine supports, resolved once at
-    /// context-build time by `crate::codex::codex_lane`. Selects the Codex
-    /// Implementers text; the formatters never probe the machine themselves.
+    /// Native Codex availability from `crate::codex::codex_lane()` at context
+    /// build time. The formatters use it to render launch or fallback guidance.
     pub codex_lane: CodexLane,
     /// Fresh provider quota and routing guidance for this signal.
     pub model_budget: Option<String>,

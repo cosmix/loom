@@ -304,17 +304,8 @@ const BASE_KEYS: &[KeySpec] = &[
     },
 ];
 
-const CODEX_BACKEND_KEY: KeySpec = KeySpec {
-    name: "codex.backend",
-    section: "codex",
-    field: "backend",
-    kind: ValueKind::Enum(super::codex::CODEX_BACKENDS),
-    help:
-        "Codex worker lane for stage leads: native workers or legacy forwarders (default: native)",
-};
-
-const fn all_keys() -> [KeySpec; BASE_KEYS.len() + HOSTED_KEYS.len() + 1] {
-    let mut keys = [BASE_KEYS[0]; BASE_KEYS.len() + HOSTED_KEYS.len() + 1];
+const fn all_keys() -> [KeySpec; BASE_KEYS.len() + HOSTED_KEYS.len()] {
+    let mut keys = [BASE_KEYS[0]; BASE_KEYS.len() + HOSTED_KEYS.len()];
     let mut index = 0;
     while index < BASE_KEYS.len() {
         keys[index] = BASE_KEYS[index];
@@ -326,7 +317,6 @@ const fn all_keys() -> [KeySpec; BASE_KEYS.len() + HOSTED_KEYS.len() + 1] {
         index += 1;
         hosted_index += 1;
     }
-    keys[index] = CODEX_BACKEND_KEY;
     keys
 }
 

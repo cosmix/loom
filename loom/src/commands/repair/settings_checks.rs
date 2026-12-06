@@ -1,5 +1,4 @@
-//! Repair checks over `.claude/settings.json`, `.claude/settings.local.json`,
-//! and the codex CLI's own `~/.codex/config.toml`.
+//! Repair checks for `.claude/settings.json` and `.claude/settings.local.json`.
 
 use std::path::Path;
 
@@ -29,7 +28,6 @@ pub(super) fn check(repo_root: &Path) -> Vec<DetectedIssue> {
         });
     }
 
-    issues.extend(codex_slash_tmp_issue(repo_root));
     issues.extend(hook_scripts_issue());
     issues.extend(jq_missing_issue());
     issues.extend(identity_drift_issues(repo_root));
@@ -176,53 +174,6 @@ fn loom_written_keys_issue(repo_root: &Path) -> Option<DetectedIssue> {
         ),
         fix_description: "Strip them; every session's capsule carries them now".to_string(),
     })
-}
-
-/// Codex's own workspace-write sandbox must exclude /tmp. On Linux the codex
-/// CLI wraps every exec in its own bubblewrap sandbox and masks `.git` under
-/// every writable root; with `/tmp` among the default roots, bwrap must
-/// create the missing `/tmp/.git` mountpoint, which the outer stage sandbox's
-/// read-only `/tmp` refuses — every forward dies with `bwrap: Can't mkdir
-/// /tmp/.git: Read-only file system` before the model runs a single command.
-/// Only checked when the lane is installed; the config is irrelevant without
-/// it. See `crate::codex` for the full story.
-fn codex_slash_tmp_issue(repo_root: &Path) -> Option<DetectedIssue> {
-    let work_dir = crate::fs::work_dir::WorkDir::new(repo_root)
-        .ok()?
-        .root()
-        .to_path_buf();
-    if cfg!(target_os = "linux")
-        && matches!(
-            crate::codex::codex_lane(&work_dir),
-            crate::codex::CodexLane::Legacy
-        )
-    {
-        return codex_slash_tmp_issue_for(crate::codex::codex_config_path().as_deref());
-    }
-    None
-}
-
-pub(super) fn codex_slash_tmp_issue_for(config_path: Option<&Path>) -> Option<DetectedIssue> {
-    let config_path = config_path?;
-    if crate::codex::codex_config_excludes_slash_tmp(config_path) {
-        return None;
-    }
-    Some(DetectedIssue {
-        action: RepairAction::CodexSlashTmp(config_path.to_path_buf()),
-        severity: Severity::Warning,
-        description: "codex workspace-write sandbox claims /tmp \
-             (sandbox_workspace_write.exclude_slash_tmp not set in ~/.codex/config.toml)"
-            .to_string(),
-        fix_description:
-            "Set sandbox_workspace_write.exclude_slash_tmp = true in ~/.codex/config.toml"
-                .to_string(),
-    })
-}
-
-/// Set `sandbox_workspace_write.exclude_slash_tmp = true` in `~/.codex/config.toml`.
-pub(super) fn fix_codex_slash_tmp(config_path: &Path) -> anyhow::Result<bool> {
-    crate::codex::ensure_codex_config_excludes_slash_tmp(config_path)?;
-    Ok(true)
 }
 
 /// Configure hooks and env in settings.local.json

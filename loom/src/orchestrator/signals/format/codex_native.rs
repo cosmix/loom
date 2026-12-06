@@ -1,9 +1,6 @@
-//! Native-lane text of the Codex Implementers section.
+//! Native worker guidance for the Codex Implementers section.
 //!
-//! On the native lane the stage's main agent launches Codex workers itself with
-//! `loom subagents start`; no forwarder exists. The intro, the lane-scope bullet,
-//! the verification bullet and the watch exit meanings are shared with the
-//! legacy text (private items of the parent module).
+//! The stage's main agent launches Codex workers with `loom subagents start`.
 
 use super::{
     push_codex_intro, push_codex_scope_bullet, push_codex_verification_bullet,
@@ -31,9 +28,8 @@ pub(super) fn push_native_doctrine(content: &mut String, implementers: &Implemen
 /// Push the lane statement, the start command form and the start verdict.
 fn push_start_bullets(content: &mut String) {
     content.push_str(concat!(
-        "- THIS STAGE'S CODEX LANE IS NATIVE. You start each Codex unit yourself with `loom subagents start`;\n",
-        "  no forwarder exists on this lane, so never spawn `loom-codex-forwarder` or the plugin's\n",
-        "  `codex:codex-rescue`. Only YOU, the stage's main agent, can run `loom subagents start`,\n",
+        "- THIS STAGE'S CODEX LANE IS NATIVE. You start each Codex unit yourself with `loom subagents start`.\n",
+        "  Never spawn the plugin's `codex:codex-rescue`. Only YOU, the stage's main agent, can run `loom subagents start`,\n",
         "  `loom subagents message` and `loom subagents cancel`: a ticket from a subagent is refused, so\n",
         "  never hand these commands to a coordinator.\n",
     ));
@@ -72,7 +68,7 @@ fn push_start_bullets(content: &mut String) {
     ));
 }
 
-/// Push the one-watch-per-wave rule with the shared exit-code meanings.
+/// Push the one-watch-per-wave rule and exit-code meanings.
 fn push_wait_bullet(content: &mut String) {
     content.push_str(concat!(
         "- WAIT with ONE background `loom subagents watch --worker codex:<unit-id> --timeout 3600` for the WHOLE\n",
@@ -166,10 +162,10 @@ fn push_brief_and_blast_bullets(content: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::super::format_codex_implementers_section;
-    use crate::codex::limits::{UNIT_DEADLINE_MS, WRAPPER_WAIT_MS};
+    use crate::codex::limits::UNIT_DEADLINE_MS;
     use crate::codex::{
-        CodexLane, CODEX_FORWARD_SENTINEL, CODEX_IMPLEMENTER_MODEL_LUNA,
-        CODEX_IMPLEMENTER_MODEL_SOL, CODEX_IMPLEMENTER_MODEL_TERRA,
+        CodexLane, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_SOL,
+        CODEX_IMPLEMENTER_MODEL_TERRA,
     };
     use crate::models::stage::{Implementer, Implementers};
     use crate::native_worker::ids::{MAX_ACTIVE_PER_STAGE, NATIVE_DEADLINE_SECS};
@@ -224,20 +220,10 @@ mod tests {
     }
 
     #[test]
-    fn native_text_has_no_forwarder_spawn() {
+    fn native_text_reserves_worker_launch_for_the_main_agent() {
         let text = collapse_whitespace(&native_text(&codex_only()));
-        let wrapper_wait = WRAPPER_WAIT_MS.to_string();
-        for forbidden in [
-            "subagent_type",
-            "codex-forward.sh",
-            CODEX_FORWARD_SENTINEL,
-            wrapper_wait.as_str(),
-            "--resume-last",
-            "--write --unit-id",
-        ] {
-            assert!(!text.contains(forbidden), "native text has {forbidden:?}");
-        }
-        assert!(text.contains("never spawn `loom-codex-forwarder`"));
+        assert!(text.contains("Never spawn the plugin's `codex:codex-rescue`"));
+        assert!(text.contains("Only YOU, the stage's main agent, can run `loom subagents start`"));
     }
 
     #[test]
@@ -260,7 +246,7 @@ mod tests {
     }
 
     #[test]
-    fn native_text_follows_the_shared_intro() {
+    fn native_intro_explains_mixed_lane_routing() {
         let mixed = Implementers::new(vec![Implementer::Codex, Implementer::Claude]);
         assert!(native_text(&mixed).contains("PER SUBAGENT"));
         assert!(!native_text(&codex_only()).contains("PER SUBAGENT"));

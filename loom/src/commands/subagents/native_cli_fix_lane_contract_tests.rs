@@ -64,7 +64,7 @@ impl Harness {
     fn start(&mut self, unit: &str) -> i32 {
         let args = self.start_args(unit);
         let mut sink = VecSink::default();
-        start_in(args, &self.site, true, &mut self.err, &mut sink).unwrap()
+        start_in(args, &self.site, &mut self.err, &mut sink).unwrap()
     }
 
     fn tickets(&self) -> usize {

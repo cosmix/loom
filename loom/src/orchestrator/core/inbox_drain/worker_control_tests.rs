@@ -1,8 +1,5 @@
 //! Worker control decoding, ownership, locking and ledger notes.
 
-use std::path::Path;
-
-use crate::codex::CodexBackend;
 use crate::fs::stage_admission;
 use crate::fs::stage_store::update_stage;
 use crate::models::session::{Session, SessionStatus, SessionType};
@@ -12,7 +9,7 @@ use crate::native_worker::store;
 use crate::relay::{decode_payload, AgentRole, RequestKind, RequestPayload, WorkerControlPayload};
 
 use super::test_support::{entry_for, fixture, seed_native_invocation, Fixture, STAGE};
-use super::worker_control::apply_with_backend;
+use super::worker_control::apply_worker_control;
 use super::Settle;
 
 fn owned_stage() -> (Fixture, Session) {
@@ -51,13 +48,8 @@ fn message_payload(invocation_id: &str, message_id: &str) -> WorkerControlPayloa
     }
 }
 
-fn apply(
-    fx: &Fixture,
-    record: &Session,
-    payload: WorkerControlPayload,
-    backend: fn(&Path) -> CodexBackend,
-) -> Settle {
-    apply_with_backend(&fx.host(true), STAGE, record, payload, backend)
+fn apply(fx: &Fixture, record: &Session, payload: WorkerControlPayload) -> Settle {
+    apply_worker_control(&fx.host(true), STAGE, record, payload)
 }
 
 fn refused(settled: Settle) -> String {
@@ -65,10 +57,6 @@ fn refused(settled: Settle) -> String {
         Settle::Refused(reason) => reason,
         other => panic!("expected refusal, got {other:?}"),
     }
-}
-
-fn unexpected_backend(_: &Path) -> CodexBackend {
-    panic!("this control must not read the Codex backend")
 }
 
 #[test]
@@ -82,18 +70,6 @@ fn a_subagent_control_is_refused_before_payload_decode() {
 }
 
 #[test]
-fn start_with_legacy_backend_is_refused_naming_the_key() {
-    let (fx, record) = owned_stage();
-    let reason = refused(apply(&fx, &record, start_payload(), |_| {
-        CodexBackend::Legacy
-    }));
-    assert_eq!(
-        reason,
-        "codex.backend is legacy; native Codex workers need codex.backend = native"
-    );
-}
-
-#[test]
 fn a_held_stage_lock_refuses_and_asks_to_repeat() {
     let (fx, record) = owned_stage();
     let invocation_id = seed_native_invocation(&fx, "unit-a");
@@ -103,7 +79,7 @@ fn a_held_stage_lock_refuses_and_asks_to_repeat() {
         message_payload(&invocation_id, "message-a"),
         cancel_payload(&invocation_id),
     ] {
-        let reason = refused(apply(&fx, &record, payload, unexpected_backend));
+        let reason = refused(apply(&fx, &record, payload));
         assert_eq!(
             reason,
             format!(
@@ -125,7 +101,7 @@ fn a_session_that_does_not_own_the_stage_is_refused() {
     })
     .unwrap();
     let _lock = stage_admission::lock(&fx.work_dir, STAGE).unwrap();
-    let reason = refused(apply(&fx, &record, start_payload(), unexpected_backend));
+    let reason = refused(apply(&fx, &record, start_payload()));
     assert_eq!(
         reason,
         format!(
@@ -160,9 +136,7 @@ fn prepared_start(fx: &Fixture) -> WorkerControlPayload {
 fn start_admits_then_repeats() {
     let (fx, record) = owned_stage();
     let payload = prepared_start(&fx);
-    let Settle::Applied(Some(note)) =
-        apply(&fx, &record, payload.clone(), |_| CodexBackend::Native)
-    else {
+    let Settle::Applied(Some(note)) = apply(&fx, &record, payload.clone()) else {
         panic!("a valid native start must be admitted");
     };
     let invocation_id = note
@@ -175,7 +149,7 @@ fn start_admits_then_repeats() {
         record.id
     );
     assert_eq!(
-        apply(&fx, &record, payload, |_| CodexBackend::Native),
+        apply(&fx, &record, payload),
         Settle::Applied(Some(format!(
             "native worker unit-a already admitted as {invocation_id}"
         )))
@@ -196,9 +170,8 @@ fn queued_start_ledger_note() {
     else {
         unreachable!("prepared_start builds a Start");
     };
-    let native = |_: &Path| CodexBackend::Native;
     assert!(matches!(
-        apply(&fx, &record, first, native),
+        apply(&fx, &record, first),
         Settle::Applied(Some(_))
     ));
     let chained = WorkerControlPayload::Start {
@@ -209,7 +182,7 @@ fn queued_start_ledger_note() {
         effort,
         after: vec!["unit-a".into()],
     };
-    let Settle::Applied(Some(note)) = apply(&fx, &record, chained, native) else {
+    let Settle::Applied(Some(note)) = apply(&fx, &record, chained) else {
         panic!("a chained start must be admitted");
     };
     let rest = note
@@ -225,24 +198,19 @@ fn message_and_cancel_notes_match_common_md() {
     let message_id = "message-a";
     let message = message_payload(&invocation_id, message_id);
     assert_eq!(
-        apply(&fx, &record, message.clone(), unexpected_backend),
+        apply(&fx, &record, message.clone()),
         Settle::Applied(Some(format!(
             "message {message_id} accepted for {invocation_id}"
         )))
     );
     assert_eq!(
-        apply(&fx, &record, message, unexpected_backend),
+        apply(&fx, &record, message),
         Settle::Applied(Some(format!(
             "message {message_id} accepted for {invocation_id}"
         )))
     );
     assert_eq!(
-        apply(
-            &fx,
-            &record,
-            cancel_payload(&invocation_id),
-            unexpected_backend
-        ),
+        apply(&fx, &record, cancel_payload(&invocation_id),),
         Settle::Applied(Some(format!("cancel requested for {invocation_id}")))
     );
     let dir = store::invocation_dir(&fx.work_dir, STAGE, &invocation_id);
@@ -257,24 +225,12 @@ fn message_and_cancel_notes_match_common_md() {
 }
 
 #[test]
-fn cancel_after_the_backend_became_legacy_still_applies() {
-    let (fx, record) = owned_stage();
-    let invocation_id = seed_native_invocation(&fx, "unit-a");
-    assert_eq!(
-        apply(&fx, &record, cancel_payload(&invocation_id), |_| {
-            CodexBackend::Legacy
-        }),
-        Settle::Applied(Some(format!("cancel requested for {invocation_id}")))
-    );
-}
-
-#[test]
 fn a_start_for_a_stage_that_left_execution_is_refused() {
     let fx = fixture();
     let record = fx.record(SessionType::Stage, SessionStatus::Running);
     fx.stage(StageStatus::Blocked, Some(&record.id));
     let payload = prepared_start(&fx);
-    let reason = refused(apply(&fx, &record, payload, unexpected_backend));
+    let reason = refused(apply(&fx, &record, payload));
     assert!(reason.contains("Blocked"), "{reason}");
     assert!(reason.contains("not Executing"), "{reason}");
     assert!(!store::stage_dir(&fx.work_dir, STAGE).exists());
@@ -287,12 +243,7 @@ fn a_cancel_still_applies_after_execution_ended() {
     let invocation_id = seed_native_invocation(&fx, "unit-a");
     fx.stage(StageStatus::Blocked, Some(&record.id));
     assert_eq!(
-        apply(
-            &fx,
-            &record,
-            cancel_payload(&invocation_id),
-            unexpected_backend
-        ),
+        apply(&fx, &record, cancel_payload(&invocation_id),),
         Settle::Applied(Some(format!("cancel requested for {invocation_id}")))
     );
 }

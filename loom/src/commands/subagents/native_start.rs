@@ -8,8 +8,7 @@ use anyhow::{bail, Context, Result};
 
 use super::native_args::{parse_worker, refuse, MessageArgs, StartArgs};
 use crate::{
-    codex::{configured_backend, CodexBackend, CODEX_EFFORTS, CODEX_MODELS},
-    commands::common::resolve_work_dir,
+    codex::{CODEX_EFFORTS, CODEX_MODELS},
     native_worker::ids::{
         validate_invocation_id, validate_message_id, validate_unit_id, MAX_BRIEF_BYTES,
         MAX_MESSAGE_BYTES, MAX_PREDECESSORS,
@@ -29,18 +28,12 @@ pub(super) struct Site {
 pub(super) fn run_start(args: StartArgs) -> Result<i32> {
     let relay_mode = mode(&EnvSnapshot::from_process_env());
     let cwd = std::env::current_dir()?;
-    // An inaccessible host config is left for the daemon to validate.
-    let native_backend = resolve_work_dir()
-        .and_then(|dir| Ok(dir.root().canonicalize()?))
-        .map(|dir| configured_backend(&dir) == CodexBackend::Native)
-        .unwrap_or(true);
     start_in(
         args,
         &Site {
             mode: relay_mode,
             cwd,
         },
-        native_backend,
         &mut std::io::stderr(),
         &mut StdSink::default(),
     )
@@ -49,7 +42,6 @@ pub(super) fn run_start(args: StartArgs) -> Result<i32> {
 pub(super) fn start_in(
     args: StartArgs,
     site: &Site,
-    native_backend: bool,
     err: &mut dyn Write,
     sink: &mut dyn RelaySink,
 ) -> Result<i32> {
@@ -60,7 +52,7 @@ pub(super) fn start_in(
     if let Some(reason) = super::fix_lane::refusal(context)? {
         return Ok(refuse(err, "start", &reason));
     }
-    let payload = match start_payload(args, native_backend) {
+    let payload = match start_payload(args) {
         Ok(payload) => payload,
         Err(error) => return Ok(refuse(err, "start", &format!("{error:#}"))),
     };
@@ -74,7 +66,7 @@ pub(super) fn start_in(
     )
 }
 
-fn start_payload(args: StartArgs, native_backend: bool) -> Result<WorkerControlPayload> {
+fn start_payload(args: StartArgs) -> Result<WorkerControlPayload> {
     validate_unit_id(&args.unit).context("invalid --unit-id")?;
     let after = predecessor_units(&args.after, &args.unit)?;
     if !CODEX_MODELS.contains(&args.model.as_str()) {
@@ -82,13 +74,6 @@ fn start_payload(args: StartArgs, native_backend: bool) -> Result<WorkerControlP
     }
     if !CODEX_EFFORTS.contains(&args.effort.as_str()) {
         bail!("unknown --effort '{}'", args.effort);
-    }
-    if !native_backend {
-        bail!(
-            "codex.backend is legacy, so this unit runs through a `loom-codex-forwarder` subagent \
-             spawned as the stage signal's Codex Implementers section describes; `loom subagents \
-             start` runs only when codex.backend is native"
-        );
     }
     if !args.brief.is_absolute() {
         bail!("--brief must be an absolute path");

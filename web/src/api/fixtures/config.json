@@ -763,28 +763,6 @@
         "value": true,
         "source": "default"
       }
-    },
-    {
-      "name": "codex.backend",
-      "help": "Codex worker lane for stage leads: native workers or legacy forwarders (default: native)",
-      "kind": {
-        "type": "enum",
-        "variants": ["legacy", "native"]
-      },
-      "scopes": ["user", "project"],
-      "default": "native",
-      "user": {
-        "value": "native",
-        "set": false
-      },
-      "project": {
-        "value": "native",
-        "set": false
-      },
-      "effective": {
-        "value": "native",
-        "source": "default"
-      }
     }
   ]
 }

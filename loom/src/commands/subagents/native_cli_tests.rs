@@ -39,7 +39,6 @@ impl RelaySink for VecSink {
 struct Harness {
     fixture: RelayFixture,
     site: Site,
-    native_backend: bool,
     session: bool,
     out: Vec<u8>,
     err: Vec<u8>,
@@ -57,7 +56,6 @@ impl Harness {
         Self {
             fixture,
             site,
-            native_backend: true,
             session: true,
             out: vec![],
             err: vec![],
@@ -81,9 +79,7 @@ impl Harness {
         let root = self.root();
         let (out, err, sink) = (&mut self.out, &mut self.err, &mut self.sink);
         match command {
-            SubagentsCommand::Start(a) => {
-                native_start::start_in(a, &self.site, self.native_backend, err, sink)
-            }
+            SubagentsCommand::Start(a) => native_start::start_in(a, &self.site, err, sink),
             SubagentsCommand::Message(a) => native_start::message_in(a, &self.site, err, sink),
             SubagentsCommand::Cancel(a) => native_control::cancel_in(
                 a,
@@ -230,16 +226,6 @@ start_refusal!(unknown_model, "--model", |h, a| {
 start_refusal!(unknown_effort, "--effort", |h, a| {
     a.effort = "unknown".into();
 });
-#[test]
-fn legacy_backend() {
-    let mut h = Harness::new();
-    let mut a = h.start_args();
-    h.native_backend = false;
-    a.unit = "unit".into();
-    assert_eq!(h.run(SubagentsCommand::Start(a)), EXIT_REFUSED);
-    h.refused("codex.backend");
-    assert!(String::from_utf8_lossy(&h.err).contains("loom-codex-forwarder"));
-}
 start_refusal!(relative_brief, "--brief", |h, a| {
     a.brief = "brief.md".into();
 });
@@ -368,7 +354,7 @@ fn failed_wait_hint_does_not_fail_an_emitted_request() {
     let mut h = Harness::new();
     let mut err: &mut [u8] = &mut [];
     assert_eq!(
-        native_start::start_in(h.start_args(), &h.site, true, &mut err, &mut h.sink).unwrap(),
+        native_start::start_in(h.start_args(), &h.site, &mut err, &mut h.sink).unwrap(),
         0
     );
     h.payload();

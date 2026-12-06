@@ -16,9 +16,7 @@ pub enum Implementer {
     /// attempt), fable only for visual/UI design or very hard algorithmic design).
     #[default]
     Claude,
-    /// The codex implementation lane: spawned as `loom-codex-forwarder`, a
-    /// loom-owned shim over the codex plugin's companion runtime (never the
-    /// plugin's `codex:codex-rescue` directly).
+    /// Native Codex workers launched with `loom subagents start --provider codex`.
     Codex,
 }
 
@@ -44,8 +42,8 @@ impl std::fmt::Display for Implementer {
 /// Serialized transparently as a YAML sequence (`["codex", "claude"]`), so a
 /// stage declares lanes the same way it declares any other list. An omitted
 /// key defaults to `["claude"]`: the Claude lane is the harness the session
-/// already runs in, so it needs no opt-in. Codex does — it needs a plugin, and
-/// it needs the safety doctrine that [`Implementers::includes_codex`] gates.
+/// already runs in, so it needs no opt-in. Codex requires a CLI installation,
+/// a qualified native boundary and the doctrine [`Implementers::includes_codex`] gates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Implementers(Vec<Implementer>);

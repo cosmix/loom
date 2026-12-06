@@ -2,7 +2,6 @@
 
 use std::path::Path;
 
-use crate::codex::{configured_backend, CodexBackend};
 use crate::fs::stage_admission::lock_for_daemon;
 use crate::models::session::Session;
 use crate::models::stage::{Stage, StageStatus};
@@ -20,21 +19,6 @@ pub(super) fn apply_worker_control(
     stage_id: &str,
     record: &Session,
     payload: WorkerControlPayload,
-) -> Settle {
-    apply_with_backend(host, stage_id, record, payload, configured_backend)
-}
-
-/// `backend` is injected so tests need no config files. Only the configured
-/// backend is read here: qualification (bubblewrap probe, up to 10 s) must not
-/// run on the poll thread under the admission lock, and the supervisor's
-/// preflight (`native_worker::supervisor::preflight`) settles an unqualified
-/// host as a failed worker before anything is spawned.
-pub(super) fn apply_with_backend(
-    host: &dyn InboxHost,
-    stage_id: &str,
-    record: &Session,
-    payload: WorkerControlPayload,
-    backend: fn(&Path) -> CodexBackend,
 ) -> Settle {
     let work_dir = host.work_dir();
     if let Err(reason) = checked_stage(work_dir, stage_id, record, &payload) {
@@ -74,7 +58,6 @@ pub(super) fn apply_with_backend(
                 effort,
                 after,
             },
-            backend,
         ),
         other => apply_running(work_dir, stage_id, record, other),
     })
@@ -112,13 +95,7 @@ fn apply_start(
     stage: &Stage,
     record: &Session,
     request: &StartRequest,
-    backend: fn(&Path) -> CodexBackend,
 ) -> Result<String, String> {
-    if backend(work_dir) != CodexBackend::Native {
-        return Err(
-            "codex.backend is legacy; native Codex workers need codex.backend = native".into(),
-        );
-    }
     let unit = &request.unit_id;
     match admit_start(work_dir, stage, &record.id, request)? {
         AdmissionOutcome::Admitted { invocation_id } if !request.after.is_empty() => {

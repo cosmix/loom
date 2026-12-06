@@ -1,19 +1,15 @@
 //! Signal compression and caching tests
 
-use std::{fs, path::Path};
+use std::fs;
 use tempfile::TempDir;
 
-use crate::codex::limits::{UNIT_DEADLINE_MS, WRAPPER_WAIT_MS};
-use crate::codex::{
-    CODEX_FORWARD_SENTINEL, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_TERRA,
-};
+use crate::codex::limits::UNIT_DEADLINE_MS;
+use crate::codex::{CodexLane, CODEX_IMPLEMENTER_MODEL_LUNA, CODEX_IMPLEMENTER_MODEL_TERRA};
 use crate::models::stage::{Implementer, Implementers, StageType};
 
 use super::super::cache::{compute_hash, generate_stable_prefix, SignalMetrics};
-use super::super::format::{
-    format_codex_implementers_section, format_signal_content, format_signal_with_metrics,
-};
-use super::super::generate::generate_signal_with_metrics;
+use super::super::format::{format_signal_content, format_signal_with_metrics};
+use super::super::generate::{build_embedded_context_with_stage, generate_signal_with_metrics};
 use super::super::types::EmbeddedContext;
 use super::tests_brief::sample_context_pack;
 use super::{create_test_session, create_test_stage, create_test_worktree};
@@ -284,166 +280,92 @@ fn test_signal_ultracode_section_gated() {
     assert!(content.contains("Workflow tool"));
 }
 
-fn generated_signal(
-    work_dir: &Path,
-    implementers: Option<Implementers>,
-    session_id: Option<&str>,
-) -> String {
-    let mut session = create_test_session();
-    if let Some(session_id) = session_id {
-        session.id = session_id.to_string();
-    }
+fn signal_with_implementers(implementers: Implementers, codex_lane: CodexLane) -> String {
     let mut stage = create_test_stage();
-    if let Some(implementers) = implementers {
-        stage.implementers = implementers;
+    stage.implementers = implementers.clone();
+    let context = EmbeddedContext {
+        implementers,
+        codex_lane,
+        ..EmbeddedContext::default()
+    };
+    format_signal_content(
+        &create_test_session(),
+        &stage,
+        &create_test_worktree(),
+        &[],
+        None,
+        None,
+        &context,
+    )
+}
+
+#[test]
+fn signal_context_resolves_native_codex_lane() {
+    let temp_dir = TempDir::new().unwrap();
+    let work_dir = temp_dir.path().join(".loom").join("work");
+    fs::create_dir_all(&work_dir).unwrap();
+
+    let context = build_embedded_context_with_stage(&work_dir, None, None);
+    let expected = crate::codex::codex_lane();
+    if let CodexLane::Unavailable(reason) = &expected {
+        assert!(!reason.is_empty());
     }
-    let worktree = create_test_worktree();
-    let (signal_path, _) =
-        generate_signal_with_metrics(&session, &stage, &worktree, &[], None, None, work_dir)
-            .unwrap();
-    fs::read_to_string(signal_path).unwrap()
+    assert_eq!(context.codex_lane, expected);
 }
 
 #[test]
 fn test_signal_codex_implementers_section_gated() {
-    let temp_dir = TempDir::new().unwrap();
-    // The forwarder doctrine below is the legacy lane's; native is the default.
-    let work_dir = crate::orchestrator::signals::tests_codex_lane::legacy_state_dir(&temp_dir);
-
-    let content = generated_signal(&work_dir, None, None);
+    let content = signal_with_implementers(Implementers::default(), CodexLane::Native);
     assert!(!content.contains("## Codex Implementers"));
 
-    let content = generated_signal(
-        &work_dir,
-        Some(Implementers::new(vec![Implementer::Codex])),
-        Some("session-codex"),
-    );
-    assert!(content.contains("## Codex Implementers"));
-    // From here on the section body depends on whether codex is actually
-    // installed on the machine running the tests: the pipeline resolves
-    // availability at context-build time, and generate_signal_with_metrics
-    // offers no injection point. Both branch BODIES are pinned
-    // deterministically by the direct-call tests; this pipeline test asserts
-    // the branch matching this machine is the one that was routed to.
-    if crate::codex::codex_lane_available() {
-        assert!(content.contains("subagent_type: \"loom-codex-forwarder\""));
-        // The sentinel the codex-forward-guard hook keys on must be mandated here,
-        // interpolated from the same constant the hook is pinned against.
-        assert!(content.contains(crate::codex::CODEX_FORWARD_SENTINEL));
-        for needle in [
-            "LOOM-CODEX-EVIDENCE",
-            "--write --unit-id <unit>",
-            "`job:`, then `unit:`, then `invocation:`",
-            "`state: timed_out`",
-        ] {
-            assert!(
-                content.contains(needle),
-                "codex doctrine must contain {needle:?}"
-            );
-        }
-        assert!(content.contains(CODEX_IMPLEMENTER_MODEL_TERRA));
-        assert!(content.contains(CODEX_IMPLEMENTER_MODEL_LUNA));
-
-        // Blast-radius restrictions. Codex runs workspace-write with approval
-        // policy "never", so these two are the only thing standing between it and
-        // shared state: `.loom/work/` is a symlink out of the worktree, and loom's
-        // hooks never see commands codex runs inside its own session.
-        assert!(
-            content.contains(".loom/work/"),
-            "the codex block must warn off .loom/work/ - a write through that symlink \
-             escapes worktree isolation into state shared with every stage"
-        );
-        assert!(
-            content.contains("git status --short"),
-            "the codex block must tell the orchestrator to diff-check after each \
-             run; no hook covers codex's own shell commands"
-        );
-
-        #[rustfmt::skip] let needles = [WRAPPER_WAIT_MS.to_string(), UNIT_DEADLINE_MS.to_string(), "timed_out".to_string(), "6 when a bound worker is hung".to_string()];
-        assert!(
-            needles.iter().all(|needle| content.contains(needle)),
-            "the codex block must tell the orchestrator to state an explicit Bash \
-             timeout, distinguish it from the wrapper's exact snapshot wait, and \
-             cover the timed_out/hung-worker exit path"
-        );
-        assert!(content.contains("naming one `--worker codex:<unit-id>` for each forwarded"));
-        assert!(
-            content.contains("doc/loom/knowledge/"),
-            "the codex block must tell the orchestrator to forbid the knowledge \
-             sweep: a shell-only agent pages the whole base before starting"
-        );
-    } else {
-        assert!(
-            content.contains("UNAVAILABLE"),
-            "without codex installed the pipeline must emit the fallback block"
-        );
-        assert!(
-            !content.contains(crate::codex::CODEX_FORWARD_SENTINEL),
-            "the fallback block must not license spawning loom-codex-forwarder"
-        );
+    let codex_only = Implementers::new(vec![Implementer::Codex]);
+    let content = signal_with_implementers(codex_only, CodexLane::Native);
+    let deadline = format!("{UNIT_DEADLINE_MS} ms deadline");
+    for needle in [
+        "## Codex Implementers",
+        "loom subagents start --provider codex",
+        "loom subagents watch --worker codex:<unit-id> --timeout 3600",
+        "`TIMED OUT:",
+        "6 when a bound worker is hung",
+        ".loom/work/",
+        "git status --short",
+        "doc/loom/knowledge/",
+        CODEX_IMPLEMENTER_MODEL_TERRA,
+        CODEX_IMPLEMENTER_MODEL_LUNA,
+        deadline.as_str(),
+    ] {
+        assert!(content.contains(needle), "Codex signal lacks {needle:?}");
     }
 
-    // Mixed stage: codex is licensed but NOT listed first. The doctrine must still
-    // appear — this is the case an `implementer == Codex` equality gate silently
-    // dropped, leaving a stage that can spawn codex agents with none of the
-    // rules for them — and it must tell the orchestrator to choose per subagent
-    // rather than read one listed lane as a whole-stage mode.
-    let content = generated_signal(
-        &work_dir,
-        Some(Implementers::new(vec![
-            Implementer::Claude,
-            Implementer::Codex,
-        ])),
-        Some("session-mixed"),
-    );
-    assert!(
-        content.contains("## Codex Implementers"),
-        "a mixed stage must carry the codex doctrine even when codex is secondary"
-    );
-    if crate::codex::codex_lane_available() {
-        assert!(
-            content.contains("claude, codex"),
-            "the block must name every licensed lane, in preference order"
-        );
-        assert!(
-            content.contains("PER SUBAGENT"),
-            "a mixed stage must be told the lane is a per-subagent choice, not a \
-             whole-stage mode"
-        );
-        assert!(
-            content.contains("MIXED FAN-OUT"),
-            "a mixed stage must get the cross-lane file-ownership rule"
-        );
-    } else {
-        assert!(
-            content.contains("UNAVAILABLE"),
-            "without codex installed a mixed stage must get the fallback block too"
-        );
+    // Codex needs the same guidance when it appears second in the stage's list.
+    let mixed = Implementers::new(vec![Implementer::Claude, Implementer::Codex]);
+    let content = signal_with_implementers(mixed, CodexLane::Native);
+    for needle in [
+        "## Codex Implementers",
+        "claude, codex",
+        "PER SUBAGENT",
+        "codex and Claude units may share a wave",
+        "DISJOINT file set",
+    ] {
+        assert!(content.contains(needle), "mixed signal lacks {needle:?}");
     }
 }
 
 #[test]
 fn test_codex_implementers_section_unavailable_falls_back_to_sonnet() {
-    // Unit-tests the `CodexLane::Unavailable` branch directly rather than through
-    // the signal pipeline, whose call sites resolve the lane from the machine's
-    // codex install - keeping this test independent of where it runs.
-    let implementers = Implementers::new(vec![Implementer::Codex]);
-    let unavailable = crate::codex::CodexLane::Unavailable(String::new());
-    let content = format_codex_implementers_section(&implementers, &unavailable);
-
-    assert!(content.contains("## Codex Implementers"));
-    assert!(
-        content.contains("UNAVAILABLE"),
-        "the fallback block must say the lane is unavailable on this machine"
-    );
-    assert!(
-        content.contains("loom-software-engineer"),
-        "the fallback block must route codex-tier work to a Claude lane instead"
-    );
-    assert!(
-        !content.contains(CODEX_FORWARD_SENTINEL),
-        "the fallback block must not license spawning loom-codex-forwarder"
-    );
+    let reason = "no qualified native boundary";
+    for implementers in [
+        Implementers::new(vec![Implementer::Codex]),
+        Implementers::new(vec![Implementer::Claude, Implementer::Codex]),
+    ] {
+        let content =
+            signal_with_implementers(implementers, CodexLane::Unavailable(reason.to_string()));
+        assert!(content.contains("## Codex Implementers"));
+        assert!(content.contains("UNAVAILABLE"));
+        assert!(content.contains(reason));
+        assert!(content.contains("sonnet (`loom-software-engineer`)"));
+        assert!(!content.contains("loom subagents start --provider codex"));
+    }
 }
 
 #[test]
@@ -583,21 +505,16 @@ fn test_recovery_signal_carries_codex_implementers_section() {
         None,
         1,
     );
-    // The formatter is pure: availability arrives via EmbeddedContext, so this
-    // test pins the full-doctrine branch regardless of the machine's install.
+    // Inject availability into the recovery formatter.
     let embedded = EmbeddedContext {
-        codex_lane: crate::codex::CodexLane::Legacy,
+        codex_lane: CodexLane::Native,
         ..EmbeddedContext::default()
     };
 
-    // Default (claude) stage: no codex doctrine, exactly as before this lane existed.
     let stage = create_test_stage();
     let signal = format_recovery_signal(&content, &stage, &embedded);
     assert!(!signal.contains("## Codex Implementers"));
 
-    // Codex stage: the recovery signal is built OUTSIDE the semi-stable path, so
-    // without an explicit emit here a resumed stage would lose the whole lane's
-    // rules while the stable prefix still points at them.
     let mut codex_stage = create_test_stage();
     codex_stage.implementers = Implementers::new(vec![Implementer::Codex]);
     let signal = format_recovery_signal(&content, &codex_stage, &embedded);
@@ -605,16 +522,12 @@ fn test_recovery_signal_carries_codex_implementers_section() {
         signal.contains("## Codex Implementers"),
         "a recovered codex stage must still receive the codex doctrine"
     );
-    assert!(signal.contains("subagent_type: \"loom-codex-forwarder\""));
-    assert!(signal.contains(crate::codex::CODEX_FORWARD_SENTINEL));
-    assert!(signal.contains("FOREGROUND"));
+    assert!(signal.contains("loom subagents start --provider codex"));
+    assert!(signal.contains("loom subagents watch --worker codex:<unit-id> --timeout 3600"));
     assert!(signal.contains(CODEX_IMPLEMENTER_MODEL_TERRA));
     assert!(signal.contains(CODEX_IMPLEMENTER_MODEL_LUNA));
 
-    // A MIXED stage recovers with the doctrine too. The gate is "codex is
-    // licensed", not "codex is first-listed" — a stage that lists claude
-    // first but may still spawn one codex agent needs the blast-radius rules
-    // just as much, and this is the case a `== Codex` equality check dropped.
+    // A mixed stage receives the same guidance when Codex is listed second.
     let mut mixed_stage = create_test_stage();
     mixed_stage.implementers = Implementers::new(vec![Implementer::Claude, Implementer::Codex]);
     let signal = format_recovery_signal(&content, &mixed_stage, &embedded);

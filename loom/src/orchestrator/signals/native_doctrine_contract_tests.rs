@@ -1,9 +1,7 @@
 //! Contract tests for the native codex lane's Codex Implementers signal text.
 //!
-//! `format_codex_implementers_section` selects its text from a resolved
-//! [`CodexLane`]: the native lane launches workers through `loom subagents`,
-//! the legacy lane keeps the forwarder spawn rules, and an unqualified native
-//! backend is UNAVAILABLE with its reason, never a silent legacy fallback.
+//! The formatter uses the resolved lane to give native launch instructions
+//! or explain why Codex is unavailable.
 
 use super::format::format_codex_implementers_section;
 use crate::codex::CodexLane;
@@ -14,7 +12,7 @@ fn mixed_implementers() -> Implementers {
 }
 
 #[test]
-fn native_lane_signal_names_start_and_no_forwarder() {
+fn native_lane_signal_names_start_and_watch() {
     let implementers = mixed_implementers();
 
     let native = format_codex_implementers_section(&implementers, &CodexLane::Native);
@@ -30,17 +28,10 @@ fn native_lane_signal_names_start_and_no_forwarder() {
         !native.contains("subagent_type"),
         "native text must not tell the agent to spawn by subagent_type:\n{native}"
     );
-
-    let legacy = format_codex_implementers_section(&implementers, &CodexLane::Legacy);
-    assert!(
-        legacy.contains("loom-codex-forwarder"),
-        "legacy text must keep the forwarder spawn rules:\n{legacy}"
-    );
-    assert_ne!(native, legacy, "the lane must select different text");
 }
 
 #[test]
-fn unqualified_native_backend_is_unavailable_not_legacy() {
+fn unqualified_native_boundary_reports_unavailability() {
     let reason = "bubblewrap cannot create a pid namespace";
     let lane = CodexLane::Unavailable(reason.to_string());
 
@@ -59,6 +50,6 @@ fn unqualified_native_backend_is_unavailable_not_legacy() {
     );
     assert!(
         !text.contains("subagent_type"),
-        "unavailable text must not fall back to forwarder spawns:\n{text}"
+        "unavailable text must omit agent spawn instructions:\n{text}"
     );
 }
