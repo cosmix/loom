@@ -51,19 +51,19 @@ async function footer() {
   return within(await screen.findByRole("contentinfo"));
 }
 
-it("the footer shows Claude limits and says Codex limits are unavailable", async () => {
+it("the footer shows Claude limits and a no-reading group for Codex", async () => {
   stubPanel({ ...panelFixture, quota: { ...panelFixture.quota, codex: null } });
   const inside = await footer();
 
   expect(await inside.findByRole("img", { name: /^claude 5h window/ })).toBeTruthy();
-  expect(await inside.findByText("Codex limits unavailable")).toBeTruthy();
+  expect(await inside.findByRole("img", { name: "Codex limits: no reading" })).toBeTruthy();
 });
 
-it("the footer shows no unavailable note when both providers report", async () => {
+it("the footer shows no no-reading group when both providers report", async () => {
   stubPanel(panelFixture);
   const inside = await footer();
 
   expect(await inside.findByRole("img", { name: /^claude 5h window/ })).toBeTruthy();
   expect(await inside.findByRole("img", { name: /^codex 7d window/ })).toBeTruthy();
-  expect(inside.queryByText(/limits unavailable/)).toBeNull();
+  expect(inside.queryByRole("img", { name: /limits: no reading/ })).toBeNull();
 });

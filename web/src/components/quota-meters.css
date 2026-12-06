@@ -16,6 +16,69 @@
 .quota-provider-label {
   white-space: nowrap;
 }
+
+/* A provider with no reading: the live gauge's geometry with nothing in it. The usage
+   bar is an empty track under a low-contrast diagonal hatch, the hairline is dashed. */
+.quota-ghost-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+  border-radius: 999px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.quota-ghost-mark::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.quota-ghost-bar {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      color-mix(in oklab, var(--muted-foreground) 45%, transparent) 0 1px,
+      transparent 1px 4px
+    ),
+    color-mix(in oklab, var(--muted-foreground) 10%, transparent);
+}
+.quota-ghost-hairline {
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--muted-foreground) 50%, transparent) 0 3px,
+    transparent 3px 6px
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quota-ghost-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--muted-foreground) 30%, transparent),
+      transparent
+    );
+    transform: translateX(-100%);
+    animation: quota-ghost-sweep 4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+}
+@keyframes quota-ghost-sweep {
+  0%,
+  35% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 @container (max-width: 1100px) {
   .quota-detail {
     display: none;

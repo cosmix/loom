@@ -2,15 +2,17 @@ import { cn } from "cn";
 import { TriangleAlertIcon } from "lucide-react";
 
 import type { ProviderQuota, QuotaLeft, QuotaSnapshot, WindowKind } from "@/api/schema";
+import { GhostProviderGroup } from "@/components/quota-ghost";
 import { toneClass } from "@/components/state-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatStamp, type Tone } from "@/lib/format";
 import {
   ageText,
   displayPercent,
-  providerRows,
+  PROVIDERS,
   quotaHealth,
   resetText,
+  WINDOW_KINDS,
   windowLabel,
   windowOf,
   type ProviderName,
@@ -25,7 +27,6 @@ const HEALTH_TONE: Record<QuotaHealth, Tone> = {
   red: "blocked",
 };
 
-const WINDOW_KINDS: readonly WindowKind[] = ["five-hour", "seven-day"];
 const WINDOW_SECS: Record<WindowKind, number> = { "five-hour": 18000, "seven-day": 604800 };
 
 function localTime(epochSecs: number): string {
@@ -37,6 +38,7 @@ function localTime(epochSecs: number): string {
 /// that fills in the health tone over a hairline that drains as the window's
 /// reset approaches — with the percent and countdown printed beside it, so a
 /// window that reports later drops into place without moving its neighbours.
+/// A provider with no reading at all is drawn as a ghost group of the same size.
 export function QuotaMeters({
   snapshot,
   quotaLeft = [],
@@ -48,20 +50,23 @@ export function QuotaMeters({
   nowSecs: number;
   className?: string;
 }) {
-  const rows = providerRows(snapshot);
-  if (rows.length === 0) return null;
   return (
     <div className={cn("quota-meters", className)}>
       <div className="quota-providers">
-        {rows.map(([provider, quota]) => (
-          <ProviderGroup
-            key={provider}
-            provider={provider}
-            quota={quota}
-            left={quotaLeft.find((entry) => entry.provider === provider)}
-            nowSecs={nowSecs}
-          />
-        ))}
+        {PROVIDERS.map(({ name, label }) => {
+          const quota = snapshot[name];
+          return quota === null ? (
+            <GhostProviderGroup key={name} provider={name} label={label} />
+          ) : (
+            <ProviderGroup
+              key={name}
+              provider={name}
+              quota={quota}
+              left={quotaLeft.find((entry) => entry.provider === name)}
+              nowSecs={nowSecs}
+            />
+          );
+        })}
       </div>
     </div>
   );
@@ -204,7 +209,8 @@ function QuotaGauge({
   );
 }
 
-/// The provider's last poll error, clipped in the bar and complete on hover.
+/// The provider's last poll error as a small warning chip, clipped in the bar and
+/// complete on hover.
 function QuotaError({ text }: { text: string }) {
   return (
     <Tooltip>
@@ -212,12 +218,12 @@ function QuotaError({ text }: { text: string }) {
         <span
           tabIndex={0}
           className={cn(
-            "quota-error inline-block max-w-40 truncate rounded-sm text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+            "quota-error inline-flex max-w-40 items-center gap-1 rounded-full bg-(--tone)/10 px-2 py-px text-[11px] ring-1 ring-(--tone)/30 ring-inset outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
             toneClass("warning"),
           )}
         >
-          <TriangleAlertIcon aria-hidden="true" className="mr-1 inline-block size-3 align-middle" />
-          {text}
+          <TriangleAlertIcon aria-hidden="true" className="size-3 shrink-0" />
+          <span className="truncate">{text}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" align="start" className="max-w-sm">

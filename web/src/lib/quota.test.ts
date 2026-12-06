@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProviderQuota, QuotaSnapshot } from "@/api/schema";
+import type { ProviderQuota } from "@/api/schema";
 import {
   ageText,
   displayPercent,
   formatReset,
-  providerRows,
   quotaHealth,
   resetText,
   windowLabel,
@@ -78,24 +77,6 @@ describe("quota helpers", () => {
   ])("shows the reading age for %i seconds as %s", (age, expected) => {
     const nowSecs = 1788523200;
     expect(ageText(nowSecs - age, nowSecs)).toBe(expected);
-  });
-
-  it("orders the providers that have data", () => {
-    const snapshot: QuotaSnapshot = { claude: claudeQuota, codex: codexQuota };
-    expect(providerRows(snapshot)).toEqual([
-      ["claude", claudeQuota],
-      ["codex", codexQuota],
-    ]);
-  });
-
-  it("drops a provider with no data", () => {
-    const snapshot: QuotaSnapshot = { claude: claudeQuota, codex: null };
-    expect(providerRows(snapshot)).toEqual([["claude", claudeQuota]]);
-  });
-
-  it("returns no rows when neither provider has data", () => {
-    const snapshot: QuotaSnapshot = { claude: null, codex: null };
-    expect(providerRows(snapshot)).toEqual([]);
   });
 
   it("finds the window of the requested kind", () => {
