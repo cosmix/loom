@@ -15,7 +15,8 @@ mod tests_store;
 
 use std::sync::Arc;
 
-use super::chat::SessionAccess;
+use super::chat::{running_ids, SessionAccess};
+use super::collab::rooms::room_for_session;
 use super::context::PlanContext;
 use super::gate::media_type;
 use super::hosted::access::{denied_response, AccessDenied, Action, FeatureRole, RouteAccess};
@@ -129,14 +130,22 @@ pub(super) fn resolve_for(
     }
 }
 
+fn only_room_sessions(ctx: &PlanContext) -> bool {
+    running_ids(ctx)
+        .iter()
+        .all(|id| room_for_session(ctx, id).is_some())
+}
+
 fn check_upload_access<'a>(req: &'a ApiRequest<'_>) -> Result<&'a Person, AccessDenied> {
     let person = req.person.as_deref().ok_or(AccessDenied::NotFound)?;
-    // A running session the person may address grants the upload. Its refusal only means no
-    // such session (a room session is never selected without a chat id): the role checks below
-    // still decide, so an editor uploads while Claude is in a room.
-    let running = SessionAccess::running(req.ctx, person, Some((Action::AddressClaude, false)));
-    if matches!(running, Ok(Some(_))) {
-        return Ok(person);
+    // A running session the person may address grants the upload. A refusal stands, except when
+    // every running session is a room's (a room session is never selected without a chat id, so
+    // its refusal only means no such session): the role checks below then decide, so an editor
+    // uploads while Claude is in a room.
+    match SessionAccess::running(req.ctx, person, Some((Action::AddressClaude, false))) {
+        Ok(Some(_)) => return Ok(person),
+        Err(why) if !only_room_sessions(req.ctx) => return Err(why),
+        _ => {}
     }
     if creation::may_create(req.ctx, person) {
         return Ok(person);
