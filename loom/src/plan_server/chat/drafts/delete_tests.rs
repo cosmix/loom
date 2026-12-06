@@ -112,6 +112,28 @@ fn remove_deletes_plan_and_bundle_only() {
 }
 
 #[test]
+fn remove_refuses_a_committed_bundle_under_an_uncommitted_document() {
+    let dir = project();
+    TestRepo::builder().no_seed().init_in(dir.path());
+    let kept = touch(dir.path(), "doc/plans/briefs/demo-work/w1.md");
+    git(
+        dir.path(),
+        &["add", "--", "doc/plans/briefs/demo-work/w1.md"],
+    );
+    git(dir.path(), &["commit", "-q", "-m", "bundle"]);
+    let plan = touch(dir.path(), PLAN);
+
+    let refused = remove_written(dir.path(), PLAN).unwrap_err();
+
+    assert!(refused.contains("is committed"), "{refused}");
+    assert!(
+        refused.contains(BUNDLE),
+        "names the committed path: {refused}"
+    );
+    assert!(plan.exists() && kept.exists(), "nothing was removed");
+}
+
+#[test]
 fn remove_with_nothing_written_removes_nothing() {
     let dir = project();
     let other = touch(dir.path(), "doc/plans/PLAN-other.md");

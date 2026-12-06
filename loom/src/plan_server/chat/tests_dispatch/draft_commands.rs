@@ -16,6 +16,7 @@ use super::kickoff::{block, confirm, ready_proposal};
 use super::{fixture, record_guidance, refused};
 use crate::plan_server::authoring::Refusal;
 use crate::plan_session::scope::{self, KickoffGrant, KickoffSize, SessionScope};
+use crate::test_git::{git, TestRepo};
 
 const UNKNOWN: &str = "There is no such unfinished kickoff";
 const PLAN: &str = "doc/plans/PLAN-demo-work.md";
@@ -214,6 +215,33 @@ fn discard_that_would_leave_written_files_behind_is_refused() {
 
     assert_eq!(f.command(&tab, discard_files_cmd(OLD, true)), ok_result());
     assert!(!draft_file(&f, OLD).exists() && !document.exists());
+}
+
+/// The document is only on disk, but a file of its bundle is committed: Delete for good refuses
+/// (it never unlinks committed work), so a plain discard must let the draft go, files staying.
+#[test]
+fn discard_of_a_draft_with_a_committed_file_removes_only_the_draft() {
+    let f = fixture(false);
+    let tab = f.connect(&browser());
+    let root = f.ctx.root();
+    TestRepo::builder().no_seed().init_in(root);
+    let brief = "doc/plans/briefs/demo-work/a.md";
+    fs::create_dir_all(root.join(brief).parent().unwrap()).unwrap();
+    fs::write(root.join(brief), "# Brief\n").unwrap();
+    git(root, &["add", "--", brief]);
+    git(root, &["commit", "-q", "-m", "brief"]);
+    let document = plan_draft(&f, true);
+
+    let deleting = f.command(&tab, discard_files_cmd(OLD, true));
+    assert_eq!(
+        deleting,
+        refused("doc/plans/briefs/demo-work is committed; it cannot be deleted here.")
+    );
+    assert!(draft_file(&f, OLD).exists() && document.exists());
+
+    assert_eq!(f.command(&tab, discard_files_cmd(OLD, false)), ok_result());
+    assert!(!draft_file(&f, OLD).exists());
+    assert!(document.exists() && root.join(brief).exists());
 }
 
 #[test]

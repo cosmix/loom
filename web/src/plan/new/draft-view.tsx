@@ -151,7 +151,7 @@ function isFolder(path: string): boolean {
   return !path.endsWith(".md");
 }
 
-/** The files a confirmed delete removes, with a note when git history still holds some. */
+/** The files a draft wrote, with a note when git history still holds some. */
 function WrittenFiles({ written, committed }: { written: string[]; committed: boolean }) {
   return (
     <>
@@ -177,7 +177,9 @@ function WrittenFiles({ written, committed }: { written: string[]; committed: bo
 
 /**
  * The in-page confirm (never a browser dialog). A draft that wrote nothing is discarded as the
- * draft file alone; one that wrote files lists them and asks before deleting them too.
+ * draft file alone; one that wrote files lists them and asks before deleting them too. When git
+ * history holds some of them the server never deletes them (Delete for good refuses), so the
+ * confirm offers the draft alone and says the files stay.
  */
 function DiscardConfirm({
   written,
@@ -192,10 +194,15 @@ function DiscardConfirm({
   onDiscard: (deleteFiles: boolean) => void;
   onKeep: () => void;
 }) {
-  const deleting = written.length > 0;
+  const deleting = written.length > 0 && !committed;
   const group = useRef<HTMLDivElement>(null);
   // Focus lands in the confirm when it opens; Escape closes it like Keep it (DESIGN.md, Focus).
   useEffect(() => group.current?.focus(), []);
+  const question = deleting
+    ? "Delete this draft and the files it wrote?"
+    : committed
+      ? "Discard this draft? The files it wrote are committed and stay."
+      : "Discard this draft? It cannot be brought back.";
   return (
     <div
       ref={group}
@@ -209,14 +216,10 @@ function DiscardConfirm({
         onKeep();
       }}
     >
-      <p>
-        {deleting
-          ? "Delete this draft and the files it wrote?"
-          : "Discard this draft? It cannot be brought back."}
-      </p>
-      {deleting && <WrittenFiles written={written} committed={committed} />}
+      <p>{question}</p>
+      {written.length > 0 && <WrittenFiles written={written} committed={committed} />}
       <DisabledReason reason={reason} onClick={() => onDiscard(deleting)}>
-        {deleting ? "Delete for good" : "Discard for good"}
+        {deleting ? "Delete for good" : committed ? "Discard the draft" : "Discard for good"}
       </DisabledReason>
       <DisabledReason reason={null} look="quiet" onClick={onKeep}>
         Keep it
@@ -281,7 +284,7 @@ function DraftActions({ detail }: { detail: KickoffDraftDetail }) {
             Continue this draft
           </DisabledReason>
           <DisabledReason reason={reason} look="quiet" onClick={() => setConfirming(true)}>
-            {written.length > 0 ? "Delete" : "Discard"}
+            {written.length > 0 && !committed ? "Delete" : "Discard"}
           </DisabledReason>
         </>
       )}

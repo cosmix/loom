@@ -77,6 +77,7 @@ pub(in crate::plan_server::chat) fn remove_written(
     // Every path is looked up before anything goes, so a symlinked directory refuses the whole
     // delete instead of stopping it halfway.
     let found = existing(&dirfd, &grant)?;
+    refuse_committed(root, &found)?;
     let feature_dir_present =
         grant.size == KickoffSize::Feature && present(&dirfd, &grant.feature_dir)?;
     let fd = dirfd.as_raw_fd();
@@ -101,6 +102,15 @@ pub(in crate::plan_server::chat) fn remove_written(
         }
     }
     Ok(removed)
+}
+
+/// Refuse when HEAD holds any of the grant's existing paths, the document or the bundle:
+/// "Delete for good" never unlinks committed work.
+fn refuse_committed(root: &Path, found: &[String]) -> Result<(), String> {
+    match found.iter().find(|path| held_by_head(root, path)) {
+        Some(path) => Err(format!("{path} is committed; it cannot be deleted here.")),
+        None => Ok(()),
+    }
 }
 
 /// Remove the plan's bundle. A `loom run` that renamed the document between the lookup and its
@@ -227,7 +237,7 @@ fn present(dirfd: &OwnedFd, relpath: &Path) -> Result<bool, String> {
 }
 
 /// Whether HEAD holds `path`. No HEAD, or a git that fails, reads as not held.
-fn held_by_head(root: &Path, path: &str) -> bool {
+pub(super) fn held_by_head(root: &Path, path: &str) -> bool {
     let held = format!("HEAD:./{path}");
     run_git(&["cat-file", "-e", &held], root).is_ok_and(|output| output.status.success())
 }

@@ -252,7 +252,7 @@ it("an ending session of another draft leaves the notice as it was", () => {
 
 it("a draft that wrote files offers Delete, lists them and sends delete_files: true", async () => {
   const written = ["doc/plans/PLAN-microvm.md", "doc/plans/features/microvm/vision.md"];
-  served = { status: 200, body: { ...detail, written, committed: true } };
+  served = { status: 200, body: { ...detail, written, committed: false } };
   const { socket, router } = mount(`?session=${ID}`);
   expect(await screen.findByRole("heading", { name: "microvm-test-env" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
@@ -263,9 +263,7 @@ it("a draft that wrote files offers Delete, lists them and sends delete_files: t
   for (const path of written) {
     expect(confirm.getByText(path).closest("ul")?.classList.contains("font-mono")).toBe(true);
   }
-  expect(
-    confirm.getByText("Some of these files are committed; git history still has them."),
-  ).toBeTruthy();
+  expect(confirm.queryByText(/git history still has them/)).toBeNull();
 
   fireEvent.click(confirm.getByRole("button", { name: "Keep it" }));
   expect(socket.send).not.toHaveBeenCalled();
@@ -273,6 +271,32 @@ it("a draft that wrote files offers Delete, lists them and sends delete_files: t
   fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
   expect(socket.send).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ command: "discard_kickoff", session: ID, delete_files: true }),
+  );
+  await act(async () => socket.result());
+  await waitFor(() => expect(router.state.location.search).toBe(""));
+});
+
+it("a draft with a committed file lists the files, says they stay and discards the draft alone", async () => {
+  const written = ["doc/plans/PLAN-microvm.md", "doc/plans/briefs/microvm"];
+  served = { status: 200, body: { ...detail, written, committed: true } };
+  const { socket, router } = mount(`?session=${ID}`);
+  expect(await screen.findByRole("heading", { name: "microvm-test-env" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  const confirm = within(screen.getByRole("group", { name: "Confirm discard" }));
+  expect(
+    confirm.getByText("Discard this draft? The files it wrote are committed and stay."),
+  ).toBeTruthy();
+  expect(confirm.getByText(written[0]!)).toBeTruthy();
+  expect(
+    confirm.getByText("Some of these files are committed; git history still has them."),
+  ).toBeTruthy();
+  expect(confirm.queryByRole("button", { name: "Delete for good" })).toBeNull();
+
+  fireEvent.click(confirm.getByRole("button", { name: "Discard the draft" }));
+  expect(socket.send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ command: "discard_kickoff", session: ID, delete_files: false }),
   );
   await act(async () => socket.result());
   await waitFor(() => expect(router.state.location.search).toBe(""));

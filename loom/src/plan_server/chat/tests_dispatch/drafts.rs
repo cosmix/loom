@@ -20,6 +20,7 @@ use crate::plan_session::bridge::host::LaunchSpec;
 use crate::plan_session::bridge::{EndCause, EndMode};
 use crate::plan_session::model::SessionState;
 use crate::plan_session::scope::KickoffSize;
+use crate::test_git::{git, TestRepo};
 
 pub(super) const OLD: &str = "11111111-1111-4111-8111-111111111111";
 
@@ -379,4 +380,24 @@ fn a_continued_draft_carries_its_name_size_and_attachments() {
         kickoff["shape"]["name"], "my-plan",
         "Taking shape starts filled"
     );
+}
+
+#[test]
+fn unfinished_feature_with_uncommitted_target_stays() {
+    let f = fixture(false);
+    let target = "doc/product/fresh/index.md";
+    // A real repository with a HEAD that lacks the target: the target is genuinely uncommitted,
+    // not merely unreadable by a failing git.
+    TestRepo::builder().no_seed().init_in(f.ctx.root());
+    fs::write(f.ctx.root().join("README.md"), "# Unrelated\n").unwrap();
+    git(f.ctx.root(), &["add", "--", "README.md"]);
+    git(f.ctx.root(), &["commit", "-q", "-m", "unrelated"]);
+    let document = f.ctx.root().join(target);
+    fs::create_dir_all(document.parent().unwrap()).unwrap();
+    fs::write(document, "# Fresh\n").unwrap();
+    write_draft(&f, OLD, json!({"target": target}));
+
+    let listed = drafts::list(&f.ctx, &ChatState::default());
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].session, OLD);
 }
