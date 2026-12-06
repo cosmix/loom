@@ -156,9 +156,8 @@ export default async function (h) {
     const pages = { alice, bo, disconnect, shot };
     offline = true;
     await editWhileOffline(h, pages);
-    await recoverAfterReload(h, pages, async () => {
-      await alice.context().setOffline(false);
-      offline = false;
-    });
+    // `offline` stays set: a request made while offline can report its
+    // ERR_INTERNET_DISCONNECTED after the network returns, and only offline mode emits it.
+    await recoverAfterReload(h, pages, () => alice.context().setOffline(false));
   });
 }

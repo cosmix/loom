@@ -589,8 +589,12 @@ jobs:
       - name: Install bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
-      - name: Install tmux
-        run: sudo apt-get update && sudo apt-get install -y tmux
+      # Journeys with the fake Claude run the planner with plan.sandbox on, which
+      # needs bubblewrap, socat and unprivileged user namespaces.
+      - name: Install tmux and planner sandbox prerequisites
+        run: |
+          sudo apt-get update && sudo apt-get install -y tmux bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Install web dependencies
         working-directory: web
