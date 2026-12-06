@@ -21,10 +21,8 @@ skill, not a direct slash command). `loom/src/skills/install_layout.rs` reads th
 `assets::install::install_all` performs non-destructive asset placement during installation and
 self-update.
 
-**Both new modules are genuinely new files, not extensions of `index.rs`/`self_update/mod.rs`.**
-Keeping them separate files holds each under the size limit.
-`index.rs` itself only widened two visibility keywords
-(`add_skill`/`parse_skill_file` -> `pub(super)`), which is net-zero on lines.
+**Both modules are separate files from `index.rs`/`self_update/mod.rs`**, which holds each under
+the size limit. `index.rs` keeps `add_skill`/`parse_skill_file` private.
 
 ### Why Most Skills Live Outside `~/.claude/skills`
 
@@ -94,7 +92,7 @@ catalogued, not core, so it costs nothing resident.
 
 ## Component Architecture (loom/src/skills/)
 
-Loads skill metadata from SKILL.md files across the two roots above, builds an inverted index of trigger keywords, and matches stage descriptions against it. Components: `types.rs` (`SkillMetadata`, `SkillMatch`), `matcher.rs` (keyword matching, phrase match = 2pts, word match = 1pt, threshold 2.0), `index.rs` (`SkillIndex`, `load_from_directory`, `match_skills` — visibility of `add_skill`/`parse_skill_file` widened to `pub(super)` for the catalog loader, otherwise unchanged), `index_catalog.rs` (the compiled-in core manifest via `include_str!` of `skills/core-skills.txt`, the two-root loader `load_with_catalog`, and `skill_invocation()` which renders the correct invocation form), `install_layout.rs` (reads the saved skill layout only). Embedded `assets::install::install_all` performs non-destructive asset placement during installation and self-update. Up to 5 skill recommendations are embedded in agent signals.
+Loads skill metadata from SKILL.md files across the two roots above, builds an inverted index of trigger keywords, and matches stage descriptions against it. Components: `types.rs` (`SkillMetadata`, `SkillMatch`), `matcher.rs` (keyword matching, phrase match = 2pts, word match = 1pt, threshold 2.0), `index.rs` (`SkillIndex`, `load_from_directory`, `match_skills`; `add_skill`/`parse_skill_file` are private, and a file that fails to parse or a duplicate name is reported on stderr once per process through `warn_once`), `index_catalog.rs` (the compiled-in core manifest via `include_str!` of `skills/core-skills.txt`, the two-root loader `load_with_catalog`, and `skill_invocation()` which renders the correct invocation form), `install_layout.rs` (reads the saved skill layout only). Embedded `assets::install::install_all` performs non-destructive asset placement during installation and self-update. Up to 5 skill recommendations are embedded in agent signals.
 
 Map Module (`loom/src/map/`): automated codebase analysis that populates knowledge files. Detectors: project type, dependencies, entry points, structure, conventions, concerns. Features: `--deep` (3-level depth + concerns), `--focus` (filter entry points), `--overwrite`. CLI: `loom map`.
 
