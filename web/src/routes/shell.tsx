@@ -49,7 +49,9 @@ export function Shell() {
     <TooltipProvider delayDuration={250}>
       <div className="flex h-dvh flex-col" inert={locked}>
         <Header onOpenHelp={() => !locked && setHelpOpen(true)} />
-        <main className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
+        {/* `relative` makes main the containing block of absolutely positioned descendants
+            (`sr-only` text among them), so they scroll inside it instead of stretching the page. */}
+        <main className="relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
           <ErrorBoundary resetKey={pathname}>
             <Outlet />
           </ErrorBoundary>

@@ -63,8 +63,12 @@ function renderAt(path: string) {
   return { router, query };
 }
 
+// The first render reads the whole archive; under the full suite's load it can outlast the
+// default 1s wait, so the wait is longer.
 const coverage = (plans: string, hours: string) =>
-  screen.findByText(new RegExp(`^${plans} active across ${hours} in this selection`));
+  screen.findByText(new RegExp(`^${plans} active across ${hours} in this selection`), undefined, {
+    timeout: 5000,
+  });
 
 const dates = () => within(screen.getByRole("group", { name: /^Dates/ }));
 

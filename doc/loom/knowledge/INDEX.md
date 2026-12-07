@@ -46,9 +46,9 @@
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, committed guard, per-session upload staging | 24 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
 | [planner-findings-selection-and-import](architecture/planner-findings-selection-and-import.md) | Bulk dismiss route and board selection, verify button, imported titles | 21 |
-| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 187 |
+| [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 192 |
 | [planner-live-collaboration](architecture/planner-live-collaboration.md) | Hosted live co-editing, disk merge, writer, versions, presence | 97 |
-| [planner-presence-and-people](architecture/planner-presence-and-people.md) | Colours, pointer wire, replay, follow across features, people UI | 35 |
+| [planner-presence-and-people](architecture/planner-presence-and-people.md) | Colours, pointer wire, replay, follow across features, people UI | 46 |
 | [planner-room-panel-and-inbox-ui](architecture/planner-room-panel-and-inbox-ui.md) | Room composer, guide, inbox empty state, review entry in the heading | 26 |
 | [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 193 |
 | [planner-web-shell](architecture/planner-web-shell.md) | Shell | 160 |
@@ -153,7 +153,7 @@
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 319 |
 | [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 47 |
-| [hosted-foundation-delivery](mistakes/hosted-foundation-delivery.md) | Hosted mode build: no-op web gates, contract cwd, session writes, after_stage | 124 |
+| [hosted-foundation-delivery](mistakes/hosted-foundation-delivery.md) | Hosted mode build: no-op web gates, contract cwd, session writes, after_stage | 134 |
 | [knowledge-base-drift](mistakes/knowledge-base-drift.md) |  | 286 |
 | [knowledge-cli-invariants](mistakes/knowledge-cli-invariants.md) | Rules | 241 |
 | [knowledge-write-channel](mistakes/knowledge-write-channel.md) | Writes | 156 |
@@ -178,7 +178,7 @@
 | [planner-redesign](mistakes/planner-redesign.md) |  | 101 |
 | [planner-review-fixes](mistakes/planner-review-fixes.md) |  | 149 |
 | [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Two-mode streams, plan moves, fix lanes, lost timeouts, lazy-boundary tests | 93 |
-| [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 235 |
+| [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 245 |
 | [planning-sandbox-delivery](mistakes/planning-sandbox-delivery.md) |  | 98 |
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
 | [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 17 |
@@ -216,7 +216,7 @@
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
 | [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
-| [web-dashboard](mistakes/web-dashboard.md) | UI | 211 |
+| [web-dashboard](mistakes/web-dashboard.md) | UI | 221 |
 | [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 288 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
 | [writer-reader-address](mistakes/writer-reader-address.md) | Keys | 115 |

@@ -65,24 +65,28 @@ function HeatGrid({ view }: { view: StatsView }) {
 }
 
 function BusiestTable({ cells }: { cells: Cell[] }) {
+  // A table box ignores `overflow: hidden`, so `sr-only` on the table itself lets the caption and
+  // rows escape the 1px clip and stretch the page; the wrapper div does the clipping.
   return (
-    <table className="sr-only">
-      <caption>Busiest hours in the selection</caption>
-      <thead>
-        <tr>
-          <th scope="col">Weekday and hour</th>
-          <th scope="col">Agent time</th>
-        </tr>
-      </thead>
-      <tbody>
-        {cells.map((cell) => (
-          <tr key={cellName(cell)}>
-            <th scope="row">{cellName(cell)}</th>
-            <td>{formatSpan(cell.secs)}</td>
+    <div className="sr-only">
+      <table>
+        <caption>Busiest hours in the selection</caption>
+        <thead>
+          <tr>
+            <th scope="col">Weekday and hour</th>
+            <th scope="col">Agent time</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {cells.map((cell) => (
+            <tr key={cellName(cell)}>
+              <th scope="row">{cellName(cell)}</th>
+              <td>{formatSpan(cell.secs)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
