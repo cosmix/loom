@@ -15,7 +15,7 @@ Product contract: `doc/product/planner-collaboration/section_05.md`, `section_06
 
 | Path under `plan_server/` | Owns |
 | --- | --- |
-| `collab/rooms/` | rooms: posting, the queue, the room worker, prompts, presence, restart, the room block |
+| `collab/rooms/` | rooms: posting, addressing, the queue, the room worker, prompts, presence, restart, the room block, the viewed page (`viewed.rs`) |
 | `collab/comments/` | threads, anchors, suggestions, summary placement, the anchor follower |
 | `collab/reviews/` | requests, answers, staleness, the panel and the settle preview |
 | `collab/inbox/` | item derivation, read state, last seen, the inbox worker |
@@ -47,7 +47,10 @@ row's `feature` and every stored text copied from another document as well as `d
   them; hosted `Send` is refused and `Start` serves only kickoffs and standalone plans.
 - **Posting.** A message is stored with its sequence number, then pushed and acknowledged with
   `Accepted { client_id, id }`. `UNIQUE (chat, author, client_id)` and, for a post that starts a
-  chat, `UNIQUE (feature, started_by, start_client_id)` make Resend safe. A mention
+  chat, `UNIQUE (feature, started_by, start_client_id)` make Resend safe. `Post.viewed` (`wire/chat.rs`) is the document the sender has open, apart from
+  `attachments`: `post/page.rs` keeps it only as a whole source document that fits the delivery
+  budget beside the message and follows no slash command, and the row stores it in
+  `chat_messages.viewed_json` (`set_message_viewed`). A mention
   (`post/mention.rs`) is the longest display name that follows an `@`, matched without case
   among people with a role on the feature: one bearer is mentioned whether or not the composer
   picked them, several bearers need a pick.
@@ -57,11 +60,12 @@ row's `feature` and every stored text copied from another document as well as `d
   cannot race a hand-off; `Bridge::withdraw` runs before the records write.
 - **Room block** (`compose.rs`). The delivered text is a fenced `loom-room` block holding a JSON
   array of `{from, to_claude, text}` for the messages since Claude's last turn, then the addressed
-  message's attachments. Authors come from the records and texts are JSON-escaped. Oldest lines
+  message's attachments and the viewed page when it carries one ([the viewed page](#the-viewed-page)). Authors come from the records and texts are JSON-escaped. Oldest lines
   drop first, replaced by `{"omitted": n}`; the cap is the bridge's 100,000 bytes less the
   attachment block and any offer opening (`opening.rs::OpeningBudget`). A slash command is
   delivered bare. `planning/guidance/text/common_brief.md` tells Claude only `from` names a
-  speaker. `@claude` counts as a whole word (`address.rs`), and only editors and owners address Claude.
+  speaker. `@claude` counts as a whole word (`address.rs`), and only editors and owners address Claude
+  ([routing](#opening-message-routing)).
 - **Prompts** (`prompts.rs::answerer`). The asker answers while their connection has the room
   open; another editor or owner in the room answers only once the asker has left. A prompt
   raised for an absent asker gets `raised_at`, which is what makes it an inbox item.
@@ -215,4 +219,8 @@ tree has:
 
 ## Opening message routing
 
-Claude answers a room message only when it says `@claude` as a whole word or is a slash command; that holds for the message that starts a chat too. There is no "to Claude" toggle and `Post` carries no addressed flag. A chat started without `@claude` opens with Claude idle and no session; the first addressed message launches it. Contract: `doc/product/planner-collaboration/section_05.md`, Starting a chat and Talking and addressing Claude.
+`@claude` as a whole word, a slash command and an offer opening always reach Claude (`address.rs::classify`). An untagged message from an editor or owner also reaches Claude when its sender is in conversation with Claude (`Standing::WithClaude`), Claude is available, and the text names no other `@name` (`names_someone`). `in_conversation` holds when the chat does not exist yet, or nobody else has written in it (returned and withdrawn messages ignored), or the latest standing message is the sender's own message to Claude. `post.rs::standing` reads that from the rows; while a chat wraps up it answers `AmongPeople`, so an untagged message goes to people. `authorize` also demotes `WithClaude` to `AmongPeople` while `refuse_claude` refuses (Claude unavailable on the planner), so a person alone in a chat can still post untagged; an explicit `@claude` or slash command is refused with the reason. A commenter's untagged message stays a people message, and a commenter or viewer who tags Claude is told only editors and owners can. The client mirrors the rule (`web/src/plan/chat/room-address.ts`: `inConversation`, `address`) for the composer's wording. There is no "to Claude" toggle and `Post` carries no addressed flag. The message that starts a chat reaches Claude unless it names another `@name`. Contract: `doc/product/planner-collaboration/section_05.md`, Starting a chat and Talking and addressing Claude.
+
+## The viewed page
+
+The document the sender has open travels as `Post.viewed`, apart from the attachments the sender chose. `viewed.rs::Carried` (`carried()` for one message) derives from the rows which message carries the page: a message carries it unless the latest earlier standing message that offered the same path has the same quote and went to the same session, or is still queued ahead of it (returned and withdrawn messages gave Claude nothing). So a session is given a page once, and again when the text changed or the session was replaced. `queue_head.rs::compose_head` appends the carried page to the delivered attachments and `views.rs` draws it as the transcript chip, so the prompt and the chips every member sees agree. Explicit attachments are always sent.
