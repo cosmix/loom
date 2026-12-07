@@ -218,7 +218,7 @@
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
 | [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
 | [web-dashboard](mistakes/web-dashboard.md) | UI | 241 |
-| [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 288 |
+| [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 298 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
 | [writer-reader-address](mistakes/writer-reader-address.md) | Keys | 115 |
 

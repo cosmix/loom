@@ -286,3 +286,13 @@ the spawn fails; the other candidates stay as listed.
 **Prevention:** A PTY and the emulator that draws it must agree on size; treat a change to who may resize as a two-sided change (bridge and page) and ship both or neither. Before acting on a review finding, search the mistakes files for the same behaviour. When a brief names a consequence and marks it out of scope, the consequence is a release blocker for that change, not a follow-up.
 
 **Fix:** `bridge.rs::apply_client_frame` applies `Resize` in both modes again; `tests_bridge/liveness.rs::a_viewer_resize_reaches_the_pty` pins it. Gating it again needs the page to render at a server-reported size first (architecture/web-terminal.md, "View mode").
+
+## A wire-schema change shipped without a rebuilt web/dist, so the hosted planner reconnected every second
+
+**What happened:** commit 68418c39d added optional `l`/`c` steps to the live-presence `Colour` on both the server (`plan_server/wire/live_presence.rs`) and `web/src/plan/api/schema-live-presence.ts`, but `web/dist` was not rebuilt. The embedded bundle still parsed `colour` as `strictObject({hue})`, so every presence frame carrying a non-default step failed `socketMessageSchema` (zod `custom`, path `[]`, from the live-frame `.refine`). `PlanSocketConnection.receive` then called `resync()`, the hello reset the backoff to 1 s, and the 'Planner unavailable' dialog opened and closed every second.
+
+**Why:** `web/dist` is embedded at compile time; a commit that changes a wire schema on both sides is only consistent once the bundle is rebuilt and committed with it. The plan-level form of this mistake is in [plan authoring](plan-authoring.md).
+
+**Prevention:** any commit that touches `web/src/plan/api/schema*.ts` or a `plan_server/wire` type rebuilds `web/dist` (`cd web && bun run build`) and commits it in the same change.
+
+**Fix:** `web/dist` rebuilt from the current `web/src`.
