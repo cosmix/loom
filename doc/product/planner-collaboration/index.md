@@ -1,6 +1,6 @@
 # Planner Collaboration — Product Vision
 
-Settled: 8d49a282593d
+Settled: 7b96facfc807
 
 Teammates on their own machines plan a feature together in one hosted planner: they see each other,
 edit the same documents at once, talk to each other and to Claude in shared chats, and review and
