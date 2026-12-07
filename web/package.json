@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node scripts/bundle-check.mjs",
+    "build": "tsc -b && vite build && node scripts/bundle-check.mjs && node scripts/source-hash.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "oxlint --deny-warnings",
