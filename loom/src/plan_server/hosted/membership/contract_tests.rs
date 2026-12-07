@@ -33,8 +33,8 @@ use crate::plan_server::prereq::ReadOnly;
 use crate::plan_server::records::people::upsert_person;
 use crate::plan_server::records::{schema, Records};
 use crate::plan_server::tests::support::{
-    connect_ws_as, get_as, json_body, post_as, read_until, serve_hosted, serve_hosted_with, skip,
-    status, Socket,
+    connect_ws_as, cookie_header, get, get_as, json_body, post_as, post_json as post_with_cookie,
+    read_until, serve_hosted, serve_hosted_with, skip, status, Socket,
 };
 use crate::plan_server::RunningServer;
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under, server_runtime_paths};
@@ -868,5 +868,115 @@ fn unowned_feature_run_by_superowners() {
     grant(&server, "ada", "beta", "bo", "owner");
     let saved = save_as(&server, "bo", BETA_VISION, "# Beta\n\nEdited by bo.\n");
     assert_eq!(status(&saved), 200, "its owner edits it: {saved}");
+    stop(server);
+}
+
+// ---- the @ list of people ---------------------------------------------------------------
+
+fn people_named(response: &str) -> Vec<String> {
+    json_body(response)["people"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no people in {response}"))
+        .iter()
+        .map(|person| person["id"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn people_list_serves_a_viewer_with_no_grant() {
+    if skip("people_list_serves_a_viewer_with_no_grant") {
+        return;
+    }
+    let (_repo, server) = serve_fixture(true, Some("ada"));
+    for person in ["ada", "bo"] {
+        assert_eq!(status(&get_as(&server, person, "/api/server")), 200);
+    }
+    assert_eq!(
+        grants_on(&server, "alpha"),
+        Vec::<Vec<String>>::new(),
+        "bo holds no grant on alpha"
+    );
+    let all = get_as(&server, "bo", "/api/people?q=");
+    assert_eq!(status(&all), 200, "{all}");
+    assert_eq!(people_named(&all), ["ada", "bo"], "{all}");
+    let some = get_as(&server, "bo", "/api/people?q=b");
+    assert_eq!(people_named(&some), ["bo"], "{some}");
+    let unknown = get(&server, "/api/people?q=", "");
+    assert_eq!(status(&unknown), 401, "no identity, no list: {unknown}");
+    stop(server);
+}
+
+#[test]
+fn people_list_on_an_open_planner_is_not_a_failure() {
+    if skip("people_list_on_an_open_planner_is_not_a_failure") {
+        return;
+    }
+    let repo = fixture_repo(true);
+    let mut config = config_for(repo.path(), None);
+    config.provider = None;
+    let server = serve_hosted(config);
+    let cookies = cookie_header(&get(&server, "/api/server", ""));
+    let before = get(&server, "/api/people?q=", &cookies);
+    assert_eq!(status(&before), 200, "{before}");
+    assert!(people_named(&before).is_empty(), "{before}");
+
+    let named = post_with_cookie(&server, "/api/nickname", &cookies, r#"{"nickname":"Ada"}"#);
+    assert_eq!(status(&named), 200, "{named}");
+    let after = get(&server, "/api/people?q=a", &cookies);
+    assert_eq!(status(&after), 200, "{after}");
+    assert_eq!(people_named(&after).len(), 1, "{after}");
+    assert_eq!(json_body(&after)["people"][0]["display_name"], "Ada");
+    let secret = person_cookie(&cookies);
+    assert!(
+        !after.contains(secret),
+        "the people list leaks a cookie: {after}"
+    );
+    let me = get(&server, "/api/me", &cookies);
+    assert!(!me.contains(secret), "/api/me leaks the cookie: {me}");
+    assert_eq!(json_body(&me)["person"]["id"], people_named(&after)[0]);
+    stop(server);
+}
+
+/// The value of the open planner's person cookie in a `Cookie` header.
+fn person_cookie(cookies: &str) -> &str {
+    cookies
+        .split("; ")
+        .find_map(|pair| pair.strip_prefix("loom_plan_visitor_")?.split_once('='))
+        .map(|(_, value)| value)
+        .expect("a person cookie")
+}
+
+#[test]
+fn a_public_open_id_does_not_admit_its_owner() {
+    if skip("a_public_open_id_does_not_admit_its_owner") {
+        return;
+    }
+    let repo = fixture_repo(true);
+    let mut config = config_for(repo.path(), None);
+    config.provider = None;
+    let server = serve_hosted(config);
+    let ada = cookie_header(&get(&server, "/api/server", ""));
+    let named = post_with_cookie(&server, "/api/nickname", &ada, r#"{"nickname":"Ada"}"#);
+    assert_eq!(status(&named), 200, "{named}");
+    let listed = get(&server, "/api/people?q=", &ada);
+    let ada_id = people_named(&listed)[0].clone();
+    let digest = ada_id.strip_prefix("nick:").expect("an open id");
+
+    let port = server.local.port();
+    let stranger = cookie_header(&get(&server, "/api/server", ""));
+    let browser: Vec<&str> = stranger
+        .split("; ")
+        .filter(|pair| !pair.starts_with("loom_plan_visitor_"))
+        .collect();
+    for forged in [ada_id.as_str(), digest, &digest[..32]] {
+        let cookie = format!("{}; loom_plan_visitor_{port}={forged}", browser.join("; "));
+        let me = get(&server, "/api/me", &cookie);
+        assert_eq!(status(&me), 200, "{me}");
+        assert_ne!(
+            json_body(&me)["person"]["id"],
+            ada_id.as_str(),
+            "{forged} admitted as Ada"
+        );
+    }
     stop(server);
 }

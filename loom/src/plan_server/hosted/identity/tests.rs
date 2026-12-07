@@ -284,7 +284,7 @@ fn test_host_and_origin_checked_before_open_cookie() {
     );
     request.origin = Some("https://planner.example".into());
     let id = "0123456789abcdef0123456789abcdef";
-    request.cookie = Some(format!("loom_plan_person_0={id}"));
+    request.cookie = Some(format!("loom_plan_visitor_0={id}"));
     assert_eq!(
         gate.admit(&request, peer(), false),
         Ok(Identified::OpenVisitor {

@@ -115,8 +115,8 @@ fn open_person(
     cookie: Option<String>,
     admitted: &mut Admitted,
 ) -> anyhow::Result<Person> {
-    let id = match cookie {
-        Some(id) => id,
+    let cookie = match cookie {
+        Some(cookie) => cookie,
         None => {
             // IdentityGate reads the person cookie at the configured port.
             let secure = hosted
@@ -124,12 +124,12 @@ fn open_person(
                 .public_url
                 .as_ref()
                 .is_some_and(|url| url.scheme() == "https");
-            let (id, value) = open::mint_cookie(hosted.config.listen.port(), secure)?;
+            let (cookie, value) = open::mint_cookie(hosted.config.listen.port(), secure)?;
             admitted.set_cookies.push(value);
-            id
+            cookie
         }
     };
-    let id = PersonId(format!("nick:{id}"));
+    let id = open::person_id(&hosted.records, &cookie)?;
     Ok(
         people::get(&hosted.records, &id)?.unwrap_or_else(|| Person {
             id,
@@ -257,7 +257,7 @@ mod tests {
         assert_eq!(status(&response), 200, "{response}");
         let person = set_cookies(&response)
             .into_iter()
-            .find(|cookie| cookie.starts_with("loom_plan_person_"));
+            .find(|cookie| cookie.starts_with("loom_plan_visitor_"));
         person.expect("a minted person cookie")
     }
 

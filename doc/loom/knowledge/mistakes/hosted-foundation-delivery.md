@@ -122,3 +122,13 @@ refused on the review gate because the base had moved.
 separate check, and expect to need a fresh review round after a base move.
 
 **Fix:** the stage ran the review round and completed.
+
+## The Open Planner's Public Person Id Embedded the Session Cookie
+
+**What happened:** on an open planner (hosted, no identity provider), `open_person` (`loom/src/plan_server/hosted/admit.rs`) built the person id as `nick:` plus the raw HttpOnly session cookie. That id went to other users in presence frames, live-doc awareness and authorship. A change that let `/api/people` list open-planner visitors made every nicknamed visitor's cookie enumerable. Anyone who read an id could set the cookie and act as that person.
+
+**Why:** the cookie was the only per-visitor value at hand, and the id was treated as an internal key. It was public data, though: every frame that names a person carries it.
+
+**Prevention:** a public identifier is never a bearer credential or reversible from one. Derive it with a keyed one-way function, and review every endpoint that lists ids with that in mind.
+
+**Fix:** the open-planner id is a keyed hash of the cookie, under a per-server secret.
