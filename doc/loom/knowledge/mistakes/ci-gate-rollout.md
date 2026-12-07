@@ -92,3 +92,10 @@
 **Prevention:** poll per-job state (`gh run view <id> --json jobs`) and act on the first failed job; fetch its log through `gh api repos/{owner}/{repo}/actions/jobs/<job-id>/logs`, since `gh run view --log-failed` refuses while the run is in progress.
 
 **Fix:** switched to per-job polling and fetched failed job logs through the API.
+
+## Nightly history load run never passed its reindex wait
+
+**What happened:** the nightly `Measure live history` step (`web/scripts/live-load/history.mjs`) timed out after 900 s waiting for the startup reindex of 10,000 seeded 1 MB versions. 2026-12-07 was the first nightly that ran the job at all.
+**Why:** the lane was added without running the default fixture size. The reindex spawned four git processes per version, re-read the previous blob, hashed every row and diffed whole 1 MB texts. A later profile showed that once spawns were gone, sha256 and the diff in unoptimized debug dependencies dominated, so "debug and release take the same time" had only meant spawns dominated.
+**Prevention:** a seeded load run waits on progress (newest row moving) with a cap set from a measured rate, and reports how far it got. Re-profile each phase after every optimization step.
+**Fix:** one `git cat-file --batch` per reindex (`git::runner::cat_file`), text carried forward per path, only the row that becomes `live_last_versions` hashed, line counts over the trimmed middle. 10,000 versions reindex in about 7.5 s on a debug build.

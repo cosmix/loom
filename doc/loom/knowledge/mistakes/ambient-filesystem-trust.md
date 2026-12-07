@@ -184,3 +184,17 @@ which this bound was added to fix.
 **Prevention:** a test that feeds a path to a hook picks a fixture root the hook treats as ordinary: no `claude` component and no `/.loom/` component. Reproduce a dry-run failure at the dry run location, a HEAD worktree under `.loom/dry-run/` with its own target directory, never under `/tmp`. The dry-run report carries no test output; the checkout is deleted when the run ends, so copy a log out of `.loom/dry-run/*/checkout/loom/` while the run is live.
 
 **Fix:** `temp_dir_no_claude` in `loom/tests/hook_false_positive_contracts/support.rs` takes the first of `CARGO_TARGET_TMPDIR` and `std::env::temp_dir()` that `confuses_hooks` accepts.
+
+## Symlink-free path checks refused macOS system links
+
+**What happened:** `reject_symlink_components` (`loom/src/subagent_lifecycle/claude_files.rs`) refused every symlinked path component, so every Claude evidence path under `$TMPDIR` (`/var -> /private/var`) failed on macOS with "unsafe Claude evidence: symlinked path: /var". The first fix resolved an admitted root-owned link with `fs::canonicalize`, which followed user-owned links inside the target unchecked.
+**Why:** Linux tempdirs have no symlinked ancestor, and the tests canonicalized only part of their fixtures, so the gap never showed outside the macOS nightly.
+**Prevention:** an ancestor-symlink check admits a link only when root owns it and its parent directory, and the parent is not group- or world-writable; it resolves each hop with `read_link` through the same check (hop cap 40). The final component is never followed.
+**Fix:** `resolve_allowed_links` with the `is_system_link` policy; tests in `subagent_lifecycle/tests_paths.rs` inject the policy.
+
+## SQLite NOFOLLOW refuses a symlinked ancestor
+
+**What happened:** `records_tests::test_backup_chooses_distinct_private_copies_in_same_second` failed on macOS with SQLite code 1550 (`SQLITE_CANTOPEN_SYMLINK`) for a backup under `/var/folders/...`.
+**Why:** `SQLITE_OPEN_NOFOLLOW`, inherited by `VACUUM INTO`, rejects any symlinked ancestor. Production `Records::open` canonicalizes the directory; the test passed the raw tempdir.
+**Prevention:** tests pass the same canonical directory production uses.
+**Fix:** the test canonicalizes `dir.path()`.

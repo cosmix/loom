@@ -15,3 +15,17 @@
 **Why:** the test read one WebSocket message per 250 ms tick. A macOS PTY read returns 1 KiB against up to 16 KiB on Linux, so the 300 KiB transfer was about 300 messages (75 s) on macOS and 19 on Linux.
 **Prevention:** pace a slow reader by bytes per tick, never by messages or frames; frame size follows the platform's PTY read size.
 **Fix:** `commands/status/web/terminal/tests_bridge/liveness.rs::take_tick` reads up to 16 KiB per tick.
+
+## Dead unix sockets and late flock release on macOS
+
+**What happened:** tests that made a dead socket with `drop(UnixListener::bind(..))` saw it still accept on macOS (viewer ownership could not be verified), and `verdict_wait` saw its dropped lease still `Held`.
+**Why:** macOS std sets close-on-exec only after `socket(2)`/`open(2)` return; a child forked concurrently by another test inherits the listener or the flock until it execs. Linux sets `SOCK_CLOEXEC`/`O_CLOEXEC` atomically.
+**Prevention:** a socket nothing listens on comes from `tmux::tests_dead_socket::leave_dead_socket` (bind without listen); a probe right after dropping a lock polls (`assert_lease_free`).
+**Fix:** both helpers, used at every call site that probes for a listener or the lease.
+
+## Rejected connections reset on macOS
+
+**What happened:** `socket_edges` tests read `Connection reset by peer` instead of the 503 from `reject_unavailable`.
+**Why:** the server reads only bytes already arrived, writes the 503 and closes; unread request bytes make the close an RST, and macOS drops the queued 503 while Linux delivers it.
+**Prevention:** a test of a reject-and-close path treats `ConnectionReset`/`BrokenPipe` as answered-and-closed or retries.
+**Fix:** `request_at_the_cap` retries; the trickler test counts a reset as answered.
