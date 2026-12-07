@@ -25,7 +25,8 @@ function useGlide(x: number, y: number, jump: boolean, sample: PointerSample) {
   const aimed = useRef<{ x: number; y: number; sample: PointerSample } | null>(null);
   useLayoutEffect(() => {
     glide.current ??= createGlide((px, py) => {
-      marker.current!.style.transform = `translate(${px}px, ${py}px)`;
+      // A frame can land after the marker unmounts and before the effect cleanup stops the glide.
+      if (marker.current) marker.current.style.transform = `translate(${px}px, ${py}px)`;
     });
     const previous = aimed.current;
     aimed.current = { x, y, sample };
