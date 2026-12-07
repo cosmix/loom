@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: 810445e7820a stub c82c00632c35
+Settled: 7ac4232719d0 stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -84,16 +84,17 @@ a non-zero exit and one line per problem naming the flag or key. A hosted planne
 everyone or let in someone it should not.
 
 Hosted mode runs on the platforms loom runs on, as solo mode does: Linux and macOS are to be
-supported, and Windows through WSL is best effort. Windows itself is not supported, by loom or by
-either mode. Hosted mode starts the same way on each platform, with no refusal and no platform
+supported. WSL counts as Linux: hosted mode under WSL works as far as WSL behaves as Linux does,
+and where WSL deviates from Linux the deviation is not supported and nothing is built or tested to
+work around it. (Decided with the user: WSL is Linux.) Windows itself is not supported, by loom or
+by either mode. Hosted mode starts the same way on each platform, with no refusal and no platform
 warning, so a small team can run a hosted planner on a teammate's workstation as well as on a VM,
 in a container or in Kubernetes. On every platform it behaves as Kubernetes expects of a
 workload: health and readiness checks, logs on standard output and a graceful stop on SIGTERM
 ([section 09](section_09.md#operating-the-process)). Supported means tested on that platform and
-covered by the operator guide; best effort means problems found on WSL are fixed, but WSL does not
-block a release. The first hosted plans built and tested hosted mode on Linux only; macOS counts
-as supported once the
-[cross-platform plan](../../plans/planner-collaboration/index.md#4-hosted-mode-on-macos-and-wsl-plan-hosted-cross-platformmd)
+covered by the operator guide. The first hosted plans built and tested hosted mode on Linux only;
+macOS counts as supported once the
+[cross-platform plan](../../plans/planner-collaboration/index.md#4-hosted-mode-on-macos-plan-hosted-cross-platformmd)
 has shown hosted mode works there and fixed what does not.
 
 ## What an operator configures

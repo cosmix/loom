@@ -1,6 +1,6 @@
 # Planner Collaboration — Metaplan
 
-Settled: 081ff6feaef3
+Settled: 242def28769f
 
 This metaplan cuts the [planner-collaboration vision](../../product/planner-collaboration/index.md)
 into loom plans. The goal is a hosted mode of `loom plan`: teammates on their own machines sign in
@@ -118,7 +118,7 @@ JSON files, and has no database and no CRDT library.
 ## Plan map
 
 Three plans, run one after another, and a fourth, added after they finished, that takes hosted
-mode to macOS and WSL. (Decided with the user: as few plans as possible.) Loom runs
+mode to macOS. (Decided with the user: as few plans as possible.) Loom runs
 the stages inside a plan in parallel wherever they do not depend on each other, so parallel work
 comes from each plan's stage graph, not from the number of plans; each stage is its own session,
 so a larger plan does not crowd any one agent's context. The plans are cut where a later plan is
@@ -135,7 +135,7 @@ better written after the earlier one has landed:
 | 1 | Hosted foundation | 01, 02, 09 (operation) | — |
 | 2 | Live collaboration | 04, 03, 07 | 1 |
 | 3 | Chat rooms, reviews and inbox | 05, 06, 08, 09 (Claude sessions, commits) | 1, 2 |
-| 4 | Hosted mode on macOS and WSL | 01 (platforms) | 1, 2, 3 |
+| 4 | Hosted mode on macOS | 01 (platforms) | 1, 2, 3 |
 
 Tests of the quality targets are built with the parts they measure: plan 1 builds a harness that
 starts the built binary with `--hosted` behind a small trusted-header identity proxy and drives
@@ -355,10 +355,12 @@ follow section 04's matching rule and fall back to "passage removed" rather than
 wrong words. The 200 ms target for a prompt reaching the pill and the 2-second target for inbox
 items need a push path, not polling of the records.
 
-## 4. Hosted mode on macOS and WSL (`PLAN-hosted-cross-platform.md`)
+## 4. Hosted mode on macOS (`PLAN-hosted-cross-platform.md`)
 
-Makes hosted mode work, and proves it works, on macOS, and makes it work on WSL as best effort:
-the platforms loom runs on besides Linux. Windows itself is out of scope, since loom does not
+Makes hosted mode work, and proves it works, on macOS, the platform loom runs on besides Linux.
+WSL is treated as Linux: the plan does no WSL-specific audit, fixes, tests or guide text, and a
+way WSL deviates from Linux is not supported. (Decided with the user: WSL is Linux; if it deviates
+from Linux, loom does not support it.) Windows itself is out of scope, since loom does not
 support it. Plans 1 to 3 built and tested hosted mode on Linux only, so nothing yet shows it
 starts, serves and stops correctly elsewhere. (Decided with the user: the spec states the target;
 hosted mode is not called supported on a platform until it has been tested there.) Its parts:
@@ -367,13 +369,12 @@ hosted mode is not called supported on a platform until it has been tested there
   graceful stop, the listen address and port fallback, paths of the planner's data and the
   repository, file locking and watching, the Claude session sandbox and its prerequisites, and
   tmux handling for concurrent chat sessions.
-- **Fixes.** Make each difference behave as sections 01 and 09 describe on macOS and WSL.
+- **Fixes.** Make each difference behave as sections 01 and 09 describe on macOS.
 - **Tests.** Run the hosted harness of plans 1 to 3 (the identity proxy, several browser contexts
   as different people, the chat, comment, review and restart journeys) on macOS in CI beside
-  Linux, as a required check. On WSL the harness runs where CI can provide it and does not gate a
-  merge, since WSL is best effort. Load runs stay nightly on Linux only, since their latency
+  Linux, as a required check. Load runs stay nightly on Linux only, since their latency
   thresholds are set for that environment.
-- **Operator guide.** Add starting a hosted planner on a macOS or WSL workstation.
+- **Operator guide.** Add starting a hosted planner on a macOS workstation.
 
 Covers: section_01#starting-a-hosted-planner
 
@@ -383,8 +384,7 @@ Implements the platform paragraph of
 Depends on plans 1, 2 and 3, all done. Nothing depends on it.
 
 Risks: CI runners for macOS may lack what the harness needs (browsers, tmux, the sandbox's
-prerequisites); macOS stays unsupported until the harness runs there. WSL may have no CI runner
-at all; then WSL fixes come from the audit and from reported problems only.
+prerequisites); macOS stays unsupported until the harness runs there.
 
 ## Spec work outside these plans
 
@@ -394,4 +394,15 @@ mentions this feature yet. That is a refinement of the feat-planner product spec
 
 ## Open questions
 
-None.
+- **Plan 4's `Implements:` scope.** Should plan 4 implement only
+  `section_01#starting-a-hosted-planner` (its platform paragraph), as the entry's `Covers:` line
+  says, or also name section 09's `operating-the-process`, `stopping` and
+  `restart-and-recovery` headings, since the macOS runs prove those behaviours there?
+  Recommendation: keep only `section_01#starting-a-hosted-planner`, because plans 1 to 3 already
+  implement section 09 and plan 4 only shows those behaviours hold on macOS.
+- **How often the macOS hosted journeys run in CI.** macOS runner minutes cost more than Linux
+  ones. Options: (a) on every push and pull request as a required check, as this entry says;
+  (b) required, but only when Rust, web or hosted harness files change, using the `changes` filter
+  the Linux `hosted-journeys` job already uses; (c) nightly only, not gating a merge.
+  Recommendation: (b), because it keeps macOS a gated, supported platform without paying for
+  runs on changes that cannot affect hosted mode.

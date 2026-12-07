@@ -99,3 +99,29 @@
 **Why:** the lane was added without running the default fixture size. The reindex spawned four git processes per version, re-read the previous blob, hashed every row and diffed whole 1 MB texts. A later profile showed that once spawns were gone, sha256 and the diff in unoptimized debug dependencies dominated, so "debug and release take the same time" had only meant spawns dominated.
 **Prevention:** a seeded load run waits on progress (newest row moving) with a cap set from a measured rate, and reports how far it got. Re-profile each phase after every optimization step.
 **Fix:** one `git cat-file --batch` per reindex (`git::runner::cat_file`), text carried forward per path, only the row that becomes `live_last_versions` hashed, line counts over the trimmed middle. 10,000 versions reindex in about 7.5 s on a debug build.
+
+## A path-filtered log line read as the branch head
+
+**What happened:** while fixing CI after a push, `git log --oneline origin/main -1 -- <path>` and `git log --oneline -3` ran in one command; the path-filtered line (an old commit) was read as the head of local main, and a fix worktree was based on it.
+**Why:** two logs printed back to back with no separator, and only the first line was checked.
+**Prevention:** read a branch head with `git rev-parse <branch>` or a separate `git log -1 <branch>`; check a base with `git merge-base --is-ancestor <pushed> <base>` before building on it.
+**Fix:** the worktree was moved to the real head before anything was committed.
+
+## Bundle stamped from a dirty tree
+
+**What happened:** a `chore(web): rebuild the bundle` commit stamped `web/dist/.source-hash` from a working tree holding uncommitted and untracked `web/src` files, so CI's "committed bundle is current" check failed on the pushed commit although the built assets were identical.
+**Why:** `web/scripts/source-hash.mjs` hashes `git ls-files --cached --others`, so untracked sources enter the stamp.
+**Prevention:** build the bundle that gets committed from a clean checkout of the commit (a detached worktree) whenever other work is uncommitted.
+**Fix:** restamped from a clean worktree.
+
+## A run-level CI watch hid failed jobs
+
+**What happened:** a status report said jobs were still running when they had already failed, because the watcher waited on the run as a whole and reported only at the end.
+**Prevention:** report CI progress from per-job state (`gh run view <id> --json jobs`), never from a run-level watch.
+
+## A path checkout overwrote another session's uncommitted files
+
+**What happened:** after committing journey fixes in a detached worktree and moving main to it, `git checkout main -- web/scripts/hosted` ran in the shared checkout to sync it. Another session had uncommitted edits to eight of those files; the status line printed just before showed them, but the `&&` chain ran the checkout anyway and overwrote them. Later, a guarded fast-forward (`merge-base --is-ancestor && update-ref && ...`) was followed by `; git push origin main`: the guard failed because the other session had committed, and the push still ran, publishing that session's commits without the fix.
+**Why:** a status check or guard inside a command chain does not stop steps joined with `;`, and the sync assumed paths and branch were as they had been minutes earlier.
+**Prevention:** sync a shared checkout one file at a time, guarded by `git diff --quiet HEAD -- <file>`, never `checkout`/`restore` a directory another session edits, and push the verified commit by sha (`git push origin <sha>:refs/heads/main`) inside the same `if` as its guard.
+**Fix:** the overwritten edits were rebuilt by replaying that session's recorded edit script and three-way merging (`git merge-file`); the fix was cherry-picked onto the new head and pushed by sha.
