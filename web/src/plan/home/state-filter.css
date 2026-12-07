@@ -6,6 +6,9 @@
    drop to 35% while any is pressed. The first column starts on the shelf's edge, the search field
    ends the row (ui/DESIGN.md). */
 .state-ruler {
+  /* A 28px control beside the columns hangs this far under their foot, so its words share the
+     columns' label line: half of what the control is taller than that line. */
+  --control-drop: calc((var(--type-ui) * var(--leading-ui) - var(--control-height)) / 2);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -22,14 +25,13 @@
   min-width: 0;
 }
 
-/* "Show all" is a 24px button: its text sits 3px above the columns' label line, so it drops by
-   that much and the two read on one line. 3px is that measured offset, under the smallest spacing
-   step (--space-1, 4px). */
+/* "Show all" is a button of the app's one scale, as tall as the search field that ends the row. */
 .state-ruler__groups > div:not(.state-group) {
-  margin-bottom: -3px;
+  margin-bottom: var(--control-drop);
 }
 
-/* A column is as wide as the wider of its threads and its label. */
+/* A column is as wide as the wider of its threads and its label, and never wider than the row: a
+   long group's threads wrap inside it. */
 .state-group {
   --rule: var(--border);
   display: inline-flex;
@@ -37,6 +39,7 @@
   align-items: stretch;
   gap: var(--space-1);
   min-width: 0;
+  max-width: 100%;
   color: var(--muted-foreground);
   font-size: var(--type-ui);
   font-weight: 500;
@@ -82,10 +85,22 @@ button.state-group:focus-visible {
   white-space: nowrap;
 }
 
-.state-group__label > svg {
+.state-group__label svg {
   width: 14px;
   height: 14px;
   flex: none;
+}
+
+/* A written group's pressure-tested count, the key to its solid threads: the flask and the figure
+   after a hairline, at one weight so pressing the group does not move it. */
+.state-group__tested {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-1);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--border);
+  font-weight: 500;
 }
 
 /* The text is set twice in one cell, the copy hidden and at the pressed weight, so the column keeps
@@ -119,6 +134,7 @@ button.state-group:focus-visible {
   flex: 0 1 18rem;
   min-width: 0;
   height: var(--control-height);
+  margin-bottom: var(--control-drop);
   margin-inline-start: auto;
   padding: 0 var(--space-2);
   border: 1px solid var(--border);
@@ -141,6 +157,7 @@ button.state-group:focus-visible {
 @container (max-width: 48rem) {
   .shelf-filter {
     flex-basis: 100%;
+    margin-bottom: 0;
     margin-inline-start: 0;
   }
 }

@@ -1,39 +1,62 @@
-/* One state group's threads: a 6px mark per standalone plan standing on a 2px baseline rule that
-   spans the group's width. The group (state-filter.css) sets --rule; height says open or closed
-   work, fill says run or not run, so the state reads without hue, and the tone class on a thread
-   repeats it in colour (a written plan takes --foreground; ui/DESIGN.md, Status). No box, no
-   shadow: marks and a rule on the page ground. Dimming is the group's and the ruler's
-   (state-filter.css), which skip the one thread a hovered row names. */
+/* One state group's threads: a mark per standalone plan above the group's 2px rule. Every mark in
+   every group has one size and one pitch, so a group's length is its count and two groups compare
+   by eye; a group too long for its line wraps into rows of the same pitch. The state is the mark's
+   colour (its tone class; a written plan takes --foreground) and the glyph and word under the rule
+   (ui/DESIGN.md, Status); fill says only whether a written plan is pressure-tested. The group (state-filter.css) sets --rule and does the dimming, which
+   skips the one thread a hovered row names. No box, no shadow. */
 .threads {
+  /* 4px marks 2px apart: under the smallest spacing step (--space-1) on purpose, so 80 plans stay
+     one line of a desktop section. */
+  --thread-width: 4px;
+  --thread-gap: 2px;
+  --thread-edge: 1px;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
-  /* Half a thread's width, under the smallest spacing step (--space-1, 4px): the marks read as
-     separate ones and a 30-thread group stays short. */
-  gap: 3px;
+  gap: var(--thread-gap);
   box-sizing: border-box;
-  min-height: 30px;
+  padding-bottom: var(--space-1);
   border-bottom: 2px solid var(--rule, var(--border));
   color: var(--foreground);
   transition: border-color 120ms;
 }
 
+/* At a fractional screen scale or browser zoom (125%, 110%) a 4px mark and a 2px gap are not whole
+   device pixels, and the browser snaps each mark's edges on its own: equal marks come out a device
+   pixel apart in width and gap. Rounding each length up to whole device pixels (--device-px,
+   lib/device-pixel.ts) keeps every mark and gap identical. */
+@supports (width: round(up, 1px, 1px)) {
+  .threads {
+    --thread-width: round(up, 4px, var(--device-px, 1px));
+    --thread-gap: round(up, 2px, var(--device-px, 1px));
+    --thread-edge: round(up, 1px, var(--device-px, 1px));
+  }
+}
+
 .thread {
   flex: none;
-  width: 6px;
-  height: 14px;
-  border-radius: 1.5px;
+  width: var(--thread-width);
+  height: var(--space-4);
+  border-radius: 1px;
   background: currentColor;
   transition: opacity 120ms;
 }
 
-.thread[data-open] {
-  height: 28px;
+/* A written plan not yet pressure-tested: hollow, a 1px inset edge in the thread's own colour and
+   the size of every other mark. The tested ones are solid and lead the group. */
+.thread[data-untested] {
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--thread-edge) currentColor;
 }
 
-/* Not run: hollow, a 1px inset edge in the thread's own colour. */
-.thread:not([data-ran]) {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px currentColor;
+/* The plans past the cap, as a figure on the marks' line. */
+.threads__more {
+  margin-inline-start: var(--thread-gap);
+  color: var(--muted-foreground);
+  font-size: var(--type-fine);
+  font-weight: 500;
+  line-height: var(--space-4);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

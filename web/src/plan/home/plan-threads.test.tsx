@@ -32,26 +32,58 @@ it("draws one thread per plan, hidden from assistive technology, with no stop", 
   expect(strip.querySelector("button, a, [tabindex], [title]")).toBeNull();
 });
 
-it("tells open from closed by height and run from not run by fill, with the state's tone", () => {
-  const shape = (state: PlanState) => {
+it("draws every state's thread as the same mark, told apart by the state's tone alone", () => {
+  const mark = (state: PlanState) => {
     const { container } = draw([plan(state, state)], state);
     const thread = container.querySelector(".thread")!;
-    return { thread, shape: [thread.hasAttribute("data-open"), thread.hasAttribute("data-ran")] };
+    return { names: [...thread.classList], attributes: thread.getAttributeNames().sort() };
   };
 
-  expect(shape("running").shape).toEqual([true, true]);
-  expect(shape("written").shape).toEqual([true, false]);
-  expect(shape("done").shape).toEqual([false, true]);
-  expect(shape("retired").shape).toEqual([false, false]);
-  expect(shape("running").thread.classList.contains("tone-executing")).toBe(true);
-  expect(shape("done").thread.classList.contains("tone-completed")).toBe(true);
-  expect(shape("retired").thread.classList.contains("tone-dimmed")).toBe(true);
-  expect([...shape("written").thread.classList].some((name) => name.startsWith("tone-"))).toBe(
-    false,
-  );
+  expect(mark("running").names).toEqual(["thread", "tone-executing"]);
+  expect(mark("written").names).toEqual(["thread"]);
+  expect(mark("done").names).toEqual(["thread", "tone-completed"]);
+  expect(mark("retired").names).toEqual(["thread", "tone-dimmed"]);
+  for (const state of ["running", "done", "retired"] as const) {
+    expect(mark(state).attributes).toEqual(["class", "data-slug"]);
+  }
+  // The fixture's written plan has no pressure-test record.
+  expect(mark("written").attributes).toEqual(["class", "data-slug", "data-untested"]);
 });
 
-it("stops a group at the cap", () => {
+it("draws a written group's pressure-tested plans first and solid, the untested hollow", () => {
+  const plans = [
+    plan("new", "written", 2),
+    { ...plan("tested", "written", 1), pressure_date: "2026-11-05" },
+    plan("old", "written"),
+  ];
+
+  const { container } = draw(plans, "written");
+
+  expect(
+    threads(container).map((thread) => [
+      thread.getAttribute("data-slug"),
+      thread.hasAttribute("data-untested"),
+    ]),
+  ).toEqual([
+    ["tested", false],
+    ["new", true],
+    ["old", true],
+  ]);
+});
+
+it("marks no other state's threads untested", () => {
+  const { container } = draw([plan("a", "done")], "done");
+
+  expect(container.querySelector("[data-untested]")).toBeNull();
+});
+
+it("draws no figure after a group inside the cap", () => {
+  const { container } = draw([plan("a", "done")], "done");
+
+  expect(container.querySelector(".threads__more")).toBeNull();
+});
+
+it("stops a group at the cap and counts the rest", () => {
   const many = Array.from({ length: THREAD_CAP + 7 }, (_, index) =>
     plan(`w${index}`, "written", index),
   );
@@ -60,6 +92,7 @@ it("stops a group at the cap", () => {
   const { container } = draw(group!.plans, "written");
 
   expect(threads(container)).toHaveLength(THREAD_CAP);
+  expect(container.querySelector(".threads__more")?.textContent).toBe("+7");
   // The newest are the ones drawn.
   expect(threads(container)[0]!.getAttribute("data-slug")).toBe(`w${THREAD_CAP + 6}`);
 });

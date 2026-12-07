@@ -130,6 +130,18 @@ it("test_empty_inbox_lists_what_arrives_and_how_to_reach_someone", async () => {
   expect(within(popover).queryByRole("combobox")).toBeNull();
 });
 
+it("test_list_region_scrolls_and_the_popover_is_capped_by_the_available_height", async () => {
+  mount([item("Demo mention")]);
+  await screen.findByText("Demo mention");
+  const popover = screen.getByRole("dialog", { name: "Inbox" });
+  expect(popover.classList.contains("overflow-y-auto")).toBe(false);
+  expect(popover.classList.contains("max-h-(--radix-popover-content-available-height)")).toBe(true);
+  const scroll = popover.querySelector<HTMLElement>("[data-slot='inbox-scroll']")!;
+  expect(scroll.classList.contains("overflow-y-auto")).toBe(true);
+  expect(within(scroll).getByRole("list", { name: "Inbox items" })).toBeTruthy();
+  expect(scroll.contains(screen.getByRole("heading", { name: "Inbox" }))).toBe(false);
+});
+
 it("test_filtered_empty_list_clears_its_filters", async () => {
   mount([item("Demo mention")]);
   await screen.findByText("Demo mention");

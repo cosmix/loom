@@ -143,23 +143,40 @@
    section's dots sit 2px apart and sections 7px apart, so the groups read before the count. A
    section longer than the well's width wraps too, so no spec overflows the spine. */
 [data-loom-plan] .plan-spine__instrument-strip {
+  --dot-size: 5px;
+  --dot-gap: 2px;
+  --dot-ring: 1.25px;
+  --section-gap: 7px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1) 7px;
+  gap: var(--space-1) var(--section-gap);
   margin: 9px 0 0 calc(14px + var(--space-2));
+}
+
+/* At a fractional screen scale or browser zoom these lengths are not whole device pixels, and the
+   browser snaps each dot's edges on its own: equal dots come out a device pixel apart in size and
+   gap. Rounding each up to whole device pixels (--device-px, lib/device-pixel.ts) keeps every dot
+   and gap identical. */
+@supports (width: round(up, 1px, 1px)) {
+  [data-loom-plan] .plan-spine__instrument-strip {
+    --dot-size: round(up, 5px, var(--device-px, 1px));
+    --dot-gap: round(up, 2px, var(--device-px, 1px));
+    --dot-ring: round(up, 1.25px, var(--device-px, 1px));
+    --section-gap: round(up, 7px, var(--device-px, 1px));
+  }
 }
 
 [data-loom-plan] .plan-spine__instrument-section {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--dot-gap);
 }
 
 [data-loom-plan] .plan-spine__instrument-dot {
   display: block;
-  width: 5px;
-  height: 5px;
+  width: var(--dot-size);
+  height: var(--dot-size);
   border-radius: 50%;
 }
 
@@ -170,7 +187,7 @@
 }
 
 [data-loom-plan] .plan-spine__instrument-dot[data-dot="uncovered"] {
-  box-shadow: inset 0 0 0 1.25px var(--tone-warning);
+  box-shadow: inset 0 0 0 var(--dot-ring) var(--tone-warning);
 }
 
 [data-loom-plan] .plan-spine__instrument-dot[data-dot="open"] {
@@ -178,7 +195,7 @@
 }
 
 [data-loom-plan] .plan-spine__instrument-dot[data-dot="decided"] {
-  box-shadow: inset 0 0 0 1.25px var(--muted-foreground);
+  box-shadow: inset 0 0 0 var(--dot-ring) var(--muted-foreground);
 }
 
 /* The footnote: the chrome face, upright, at the spine's 13px floor; its section numbers and

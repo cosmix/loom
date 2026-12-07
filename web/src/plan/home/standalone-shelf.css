@@ -128,6 +128,30 @@
   overflow-wrap: anywhere;
 }
 
+/* The section's one action stands beside a --type-page title, so it takes the 32px state button
+   of an overview's ledger (concept/header-ledger.css): the body step on --card inside the --border
+   edge, with a 16px glyph. */
+.shelf__actions .plan-button {
+  height: 32px;
+  gap: 6px;
+  padding: 0 12px;
+  background: var(--card);
+  font-size: var(--type-body);
+}
+
+.shelf__actions .plan-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.shelf__actions .plan-button:hover {
+  background: var(--muted);
+}
+
+.shelf__actions .plan-button:is([aria-disabled="true"], :disabled):hover {
+  background: var(--card);
+}
+
 /* An empty shelf's one sentence. */
 .shelf__empty {
   max-width: 60ch;

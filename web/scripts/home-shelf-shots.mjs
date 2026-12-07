@@ -3,10 +3,11 @@
 // mid and narrow in a light and a dark theme, and a state group hovered and keyboard-focused (wide
 // only). It also checks that the title's left edge is the section's, and exits 1 when it is not.
 //
-// Usage: bun web/scripts/home-shelf-shots.mjs <out-dir> [--browser=firefox] [--themes=ledger,graphite]
+// Usage: bun web/scripts/home-shelf-shots.mjs <out-dir> [--browser=firefox] [--themes=ledger,graphite] [--scale=1.25]
 // Vite serves `web/src`; the REST routes answer from `src/plan/api/fixtures`
 // (`chat-layout-kit.mjs`). The viewports are tall so the whole section stands above the footer.
-// `--cases=open,selected` shoots only those. Exit 1 on a page error.
+// `--cases=open,selected` shoots only those; `--scale=1.25` shoots at that device pixel ratio, where
+// the state threads have to stay equal in width and gap. Exit 1 on a page error.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -60,6 +61,24 @@ const PLANS = [
   pressure_date,
   has_summary: state !== "retired",
 }));
+
+/** A long list: 11 written (4 pressure-tested), 72 done, 1 retired. */
+const row = (slug, state, index, pressure_date = null) => ({
+  slug,
+  path: `doc/plans/PLAN-${slug}.md`,
+  state,
+  title: slug.replaceAll("-", " "),
+  last_change: ago(index + 1),
+  pressure_date,
+  has_summary: state !== "retired",
+});
+const CROWD = [
+  ...Array.from({ length: 11 }, (_, index) =>
+    row(`written-${index}`, "written", index, index % 3 === 0 ? "2026-12-01" : null),
+  ),
+  ...Array.from({ length: 72 }, (_, index) => row(`done-${index}`, "done", 20 + index)),
+  row("retired-0", "retired", 200),
+];
 
 const THEMES = {
   ledger: { scheme: "light", light: "ledger", dark: "gray" },
@@ -125,6 +144,12 @@ const CASES = [
       await page.keyboard.press("Shift");
       await page.focus('.state-ruler button[data-state="running"]');
     },
+  },
+  { name: "crowd", plans: CROWD, act: async () => {} },
+  {
+    name: "crowd-filtered",
+    plans: CROWD,
+    act: (page) => page.click('.state-ruler button[data-state="written"]'),
   },
   { name: "few", plans: PLANS.slice(1, 4), act: open },
   { name: "empty", plans: [], act: async () => {} },
@@ -199,9 +224,11 @@ const REST = {
 async function mock(page, origin, plans) {
   await page.route(
     (url) => !url.pathname.startsWith("/api/"),
-    (route) =>
+    // Fetched and fulfilled, so the address stays the route's: Firefox shows a continued request's
+    // new URL, and the router then has no such page.
+    async (route) =>
       route.request().resourceType() === "document"
-        ? route.continue({ url: `${origin}/plan.html` })
+        ? route.fulfill({ response: await route.fetch({ url: `${origin}/plan.html` }) })
         : route.fallback(),
   );
   await page.route(
@@ -221,9 +248,13 @@ async function mock(page, origin, plans) {
   );
 }
 
-async function shoot(browser, origin, outDir, { scenario, viewport, themeName }) {
+async function shoot(browser, origin, outDir, { scenario, viewport, themeName, scale }) {
   const theme = THEMES[themeName];
-  const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+  const context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+    deviceScaleFactor: scale,
+  });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -241,7 +272,10 @@ async function shoot(browser, origin, outDir, { scenario, viewport, themeName })
   // A second navigation entry, so Home does not redirect into the fixture's one feature.
   await page.goto(`${origin}/files`, { waitUntil: "load" });
   await page.goto(`${origin}/`, { waitUntil: "load" });
-  await page.waitForSelector(".shelf");
+  // A page that never draws the section says why: its errors, and where it ended up.
+  await page.waitForSelector(".shelf").catch((error) => {
+    throw new Error(`no .shelf at ${page.url()}: ${errors.join("; ") || error.message}`);
+  });
   await page.evaluate(() => document.fonts.ready);
   await scenario.act(page);
   await settle(page);
@@ -280,6 +314,7 @@ async function main() {
   if (!outDir) throw new Error("usage: home-shelf-shots.mjs <out-dir> [--browser=] [--themes=]");
   mkdirSync(outDir, { recursive: true });
   const themes = flag("themes", "ledger,graphite").split(",");
+  const scale = Number(flag("scale", "1"));
   const only = flag("cases", "");
   const cases = only === "" ? CASES : CASES.filter((entry) => only.split(",").includes(entry.name));
   const planner = await startPlanner();
@@ -295,6 +330,7 @@ async function main() {
             scenario,
             viewport,
             themeName,
+            scale,
           });
           console.log(shot.file, JSON.stringify(shot.edges));
           for (const error of shot.errors) console.error(`  page error: ${error}`);

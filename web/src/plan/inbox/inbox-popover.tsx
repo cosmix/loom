@@ -171,7 +171,7 @@ function InboxContent(props: ContentProps) {
       onCloseAutoFocus={(event) => {
         if (closingForPlace.current) event.preventDefault();
       }}
-      className="w-[min(28rem,calc(100vw-2rem))] max-h-[min(32rem,var(--radix-popover-content-available-height))] gap-2 overflow-y-auto"
+      className="w-[min(28rem,calc(100vw-2rem))] max-h-(--radix-popover-content-available-height) gap-2"
     >
       <InboxActions
         busy={busy}
@@ -182,25 +182,29 @@ function InboxContent(props: ContentProps) {
       {items?.length ? (
         <InboxFilters items={items} first={firstFilter} {...{ filters, setFilters }} />
       ) : null}
-      {problem && <InboxProblem {...problem} busy={busy} mutation={failure !== undefined} />}
-      {!items && !problem && <p role="status">Loading inbox…</p>}
-      {items?.length === 0 && <InboxEmpty />}
-      {items?.length && matching.length === 0 ? (
-        <InboxNoMatch
-          clear={() => {
-            setFilters(initialFilters);
-            // The button unmounts with the empty result; this popover is not modal, so focus
-            // would fall to the page.
-            firstFilter.current?.focus();
-          }}
+      {/* The popover is only as tall as its content, up to the space the viewport leaves it.
+          Past that cap only this region scrolls, so the heading and filters stay in view. */}
+      <div data-slot="inbox-scroll" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+        {problem && <InboxProblem {...problem} busy={busy} mutation={failure !== undefined} />}
+        {!items && !problem && <p role="status">Loading inbox…</p>}
+        {items?.length === 0 && <InboxEmpty />}
+        {items?.length && matching.length === 0 ? (
+          <InboxNoMatch
+            clear={() => {
+              setFilters(initialFilters);
+              // The button unmounts with the empty result; this popover is not modal, so focus
+              // would fall to the page.
+              firstFilter.current?.focus();
+            }}
+          />
+        ) : null}
+        <ItemGroups
+          items={matching}
+          busy={busy}
+          onOpen={onOpen}
+          onMarkUnread={(key) => void mark({ keys: [key], read: false })}
         />
-      ) : null}
-      <ItemGroups
-        items={matching}
-        busy={busy}
-        onOpen={onOpen}
-        onMarkUnread={(key) => void mark({ keys: [key], read: false })}
-      />
+      </div>
     </PopoverContent>
   );
 }

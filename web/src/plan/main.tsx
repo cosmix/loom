@@ -8,6 +8,7 @@ import "@fontsource-variable/piazzolla";
 import "@fontsource-variable/source-serif-4";
 import "@/index.css";
 import "@/plan/plan.css";
+import { watchDevicePixel } from "@/lib/device-pixel";
 import { ThemeProvider } from "@/aurora-ui/theme/ThemeProvider";
 import { initClient } from "@/plan/api/client";
 import { connectPlanSocket } from "@/plan/api/socket";
@@ -17,6 +18,7 @@ import { seedPlannerDarkTheme } from "@/plan/theme-default";
 import { store } from "@/state/store";
 
 seedPlannerDarkTheme(store, globalThis.localStorage);
+watchDevicePixel();
 initClient(store);
 
 // Handle held for the app's lifetime: this SPA's root never unmounts, so

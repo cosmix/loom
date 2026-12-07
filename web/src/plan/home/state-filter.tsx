@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
 
 import type { StandalonePlanView } from "@/plan/api/schema";
-import { GroupThreads, hasThread } from "@/plan/home/plan-threads";
+import { GroupThreads, hasThread, isTested } from "@/plan/home/plan-threads";
 import {
   activeStates,
   STATE_TONE,
@@ -12,18 +12,21 @@ import {
   type ThreadGroup,
 } from "@/plan/home/standalone-order";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { PLAN_STATE_WORD_GLYPHS } from "@/plan/ui/glyphs";
+import { OTHER_GLYPHS, PLAN_STATE_WORD_GLYPHS } from "@/plan/ui/glyphs";
 
 import "./state-filter.css";
 
 /**
  * One state's column: its threads on the baseline rule, and under the rule the glyph, the count and
  * the state word. The text is set twice in one grid cell, the second copy hidden and at the pressed
- * weight, so pressing a group never moves its neighbours.
+ * weight, so pressing a group never moves its neighbours. A written group with pressure-tested
+ * plans adds their count after the flask, the solid threads' key.
  */
 function GroupBody({ group, hot }: { group: ThreadGroup; hot: string | null }) {
   const { state, plans } = group;
   const Glyph = PLAN_STATE_WORD_GLYPHS[state];
+  const Flask = OTHER_GLYPHS.pressureTested;
+  const tested = state === "written" ? plans.filter(isTested).length : 0;
   return (
     <>
       <GroupThreads state={state} plans={plans} hot={hot} />
@@ -34,6 +37,15 @@ function GroupBody({ group, hot }: { group: ThreadGroup; hot: string | null }) {
             <span className="state-group__count">{plans.length}</span> {state}
           </span>
         </span>
+        {tested > 0 && (
+          <span className="state-group__tested">
+            <Flask aria-hidden="true" className="tone-completed" />
+            <span>
+              <span className="state-group__count">{tested}</span>{" "}
+              <span className="sr-only">pressure-</span>tested
+            </span>
+          </span>
+        )}
       </span>
     </>
   );
@@ -115,7 +127,7 @@ export function StateInstrument(props: StateInstrumentProps) {
         <div role="group" aria-label="Filter by state" className="state-ruler__groups">
           {columns}
           {picked.size > 0 && (
-            <DisabledReason reason={null} look="quiet" size="sm" onClick={onAll}>
+            <DisabledReason reason={null} onClick={onAll}>
               Show all
             </DisabledReason>
           )}
