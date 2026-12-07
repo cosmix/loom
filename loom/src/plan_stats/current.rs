@@ -14,7 +14,7 @@ use anyhow::{Context, Result};
 
 use super::identity;
 use super::record::{PlanStatsRecord, MAX_RECORD_BYTES};
-use super::sanitize::{has_known_names, sanitize};
+use super::sanitize::{is_displayable, sanitize};
 use crate::fs::cache_io;
 use crate::fs::safe_read::read_bounded_at;
 use crate::fs::stage_store::list_all_stages;
@@ -43,11 +43,11 @@ pub fn remove_current(work_dir: &Path) -> Result<()> {
 /// The current copy, neutralized for display, when it is the initialized run's and the plan
 /// is finished (every stage completed or skipped). `None` for anything else: absent,
 /// unreadable, over the bound, wrong schema, another run's, a stage type, status or lane the
-/// build never writes, or a plan with a stage in play.
+/// build never writes, a time outside the years 0 to 9999, or a plan with a stage in play.
 pub fn read_current(work_dir: &Path) -> Option<PlanStatsRecord> {
     let mut record = read_file(work_dir)?;
     let run = identity::read(work_dir).ok().flatten()?;
-    if record.plan_id != run.plan_id() || !has_known_names(&record) || !plan_is_finished(work_dir) {
+    if record.plan_id != run.plan_id() || !is_displayable(&record) || !plan_is_finished(work_dir) {
         return None;
     }
     sanitize(&mut record);

@@ -6,6 +6,7 @@ use std::path::Path;
 use super::broadcast::{self, Broadcaster};
 use super::config_api;
 use super::router::DashboardRouter;
+use super::statistics_api;
 use super::terminal::{serve_history, HISTORY_PREFIX};
 use crate::web_server::access::{AccessPolicy, OriginRequirement};
 use crate::web_server::assets;
@@ -24,6 +25,10 @@ pub(super) enum Route {
     Api,
     /// The read/write config surface — the one route that accepts `POST`.
     Config,
+    /// The cross-project statistics dataset.
+    Statistics,
+    /// One archived plan record; the handler reads its id from the path.
+    StatisticsPlan,
     Asset {
         body: &'static [u8],
         mime: &'static str,
@@ -40,7 +45,6 @@ pub(super) fn dispatch(
     body_prefix: Vec<u8>,
     conn: &ConnInfo<'_>,
 ) {
-    let broadcaster = &router.broadcaster;
     let (base, policy, local) = (router.base.as_path(), conn.policy, conn.local);
     // Routed before the method gate so `POST` opens for `/api/config` and
     // nothing else: every other path answers a `POST` with the same 405 it
@@ -51,7 +55,7 @@ pub(super) fn dispatch(
         return serve_history(stream, head, base, router.lane.as_ref(), policy, local);
     }
     match head.method.as_str() {
-        "GET" | "HEAD" => handle_route(stream, head, route, broadcaster, base, policy, local),
+        "GET" | "HEAD" => handle_route(stream, head, route, router, conn),
         "POST" if route == Route::Config => {
             config_api::handle_post(stream, head, body_prefix, base, conn)
         }
@@ -63,14 +67,18 @@ fn handle_route(
     stream: &mut TcpStream,
     head: &RequestHead,
     route: Route,
-    broadcaster: &Broadcaster,
-    base: &Path,
-    policy: &AccessPolicy,
-    local: SocketAddr,
+    router: &DashboardRouter,
+    conn: &ConnInfo<'_>,
 ) {
+    let (base, policy, local) = (router.base.as_path(), conn.policy, conn.local);
+    let stats_home = router.stats_home.as_deref();
     match route {
-        Route::Api => serve_api(stream, head, broadcaster, base, policy, local),
+        Route::Api => serve_api(stream, head, &router.broadcaster, base, policy, local),
         Route::Config => config_api::serve_get(stream, head, base, policy, local),
+        Route::Statistics => statistics_api::serve(stream, head, stats_home, policy, local),
+        Route::StatisticsPlan => {
+            statistics_api::serve_plan(stream, head, stats_home, policy, local)
+        }
         Route::Asset { body, mime } => respond(stream, head, 200, mime, body),
         Route::Missing => respond(stream, head, 404, "text/plain; charset=utf-8", b"not found"),
         Route::Spa => serve_index(stream, head),
@@ -155,6 +163,10 @@ pub(super) fn route(path: &str) -> Route {
         Route::Api
     } else if path == "/api/config" {
         Route::Config
+    } else if path == "/api/statistics" {
+        Route::Statistics
+    } else if path.starts_with(statistics_api::PLAN_PREFIX) {
+        Route::StatisticsPlan
     } else if path.starts_with("/assets/") || path.starts_with("/api/") || path.starts_with("/ws/")
     {
         Route::Missing

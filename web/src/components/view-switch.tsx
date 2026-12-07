@@ -1,13 +1,14 @@
 import { cn } from "cn";
-import { Rows3Icon, WorkflowIcon } from "lucide-react";
+import { ChartColumnIcon, Rows3Icon, WorkflowIcon } from "lucide-react";
 import { NavLink } from "react-router";
 
 const VIEWS = [
   { to: "/", label: "graph", Icon: WorkflowIcon, end: true },
   { to: "/ledger", label: "ledger", Icon: Rows3Icon, end: false },
+  { to: "/statistics", label: "statistics", Icon: ChartColumnIcon, end: false },
 ] as const;
 
-/// Graph or ledger, as a segmented control in the header.
+/// Graph, ledger or statistics, as a segmented control in the header.
 export function ViewSwitch() {
   return (
     <nav aria-label="view" className="view-switch">

@@ -20,8 +20,9 @@
 //! remote address, or a wildcard (`0.0.0.0`/`::`) reachable from anywhere,
 //! even when a particular client happens to arrive over loopback - runs
 //! under `web_server::access::AccessPolicy`'s remote posture instead:
-//! viewing stays open to anyone who can reach the listener, `/api/config`
-//! writes additionally require a cookie minted from a process token printed
+//! viewing this run stays open to anyone who can reach the listener,
+//! `/api/config` writes and the cross-project `/api/statistics` reads
+//! additionally require a cookie minted from a process token printed
 //! once at startup, `Host` and `Origin` must name the connection's own
 //! accepted socket address exactly, and HTTP carries the token and every
 //! snapshot unencrypted. See `web_server::access` for the resolved policy and
@@ -86,6 +87,9 @@ mod router;
 #[cfg(test)]
 mod schema_parity;
 mod startup;
+mod statistics_api;
+#[cfg(test)]
+mod statistics_contract_tests;
 mod terminal;
 #[cfg(test)]
 mod tests;
@@ -132,6 +136,9 @@ pub struct ServeOptions {
     /// `Some(token)` when the bound listener is not loopback. Must equal
     /// `terminal_token` when both are set.
     pub dashboard_token: Option<String>,
+    /// The loom user directory the statistics routes read; `None` resolves it
+    /// per request.
+    pub stats_home: Option<PathBuf>,
 }
 
 /// The terminal lane configuration resolved from the listener's actual port.
@@ -185,6 +192,7 @@ pub fn execute(port: Option<u16>, terminals: bool, host: IpAddr) -> Result<()> {
         ServeOptions {
             dashboard_token: remote.then(|| process_token.clone()).flatten(),
             terminal_token: terminal_lane.map(|lane| lane.token),
+            stats_home: None,
         },
     )
 }
@@ -260,7 +268,12 @@ fn serve_with(
         .terminal_token
         .map(|token| TerminalLane::from_token(token, local.port()));
     let broadcaster = broadcast::Broadcaster::spawn(base.clone(), running.clone(), lane.is_some());
-    let router = Arc::new(DashboardRouter::new(broadcaster, base, lane));
+    let router = Arc::new(DashboardRouter::new(
+        broadcaster,
+        base,
+        lane,
+        options.stats_home,
+    ));
     let config = ServeConfig {
         policy,
         limits,

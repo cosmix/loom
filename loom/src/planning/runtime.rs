@@ -91,12 +91,42 @@ impl RuntimePaths {
     }
 }
 
+/// Hex digits of the root's hash that end a project key.
+const KEY_HASH_LEN: usize = 12;
+
 /// The stable key of a project: `<sanitised dir name>-<12 hex of sha256(canonical root)>`.
 pub fn project_key(root: &Path) -> Result<String> {
-    let canonical = root
-        .canonicalize()
-        .with_context(|| format!("canonicalising project root {}", root.display()))?;
-    let name: String = canonical
+    let canonical = canonical_root(root)?;
+    let name = sanitised_name(&canonical);
+    let hash = body_hash(canonical.as_os_str().as_encoded_bytes());
+    let hex = hash.strip_prefix("sha256:").unwrap_or(&hash);
+    Ok(format!("{name}-{}", &hex[..KEY_HASH_LEN]))
+}
+
+/// The sanitised directory name `project_key` starts with.
+pub fn project_name(root: &Path) -> Result<String> {
+    Ok(sanitised_name(&canonical_root(root)?))
+}
+
+/// A project key without its trailing `-<12 lowercase hex>`; the key itself when it has none.
+pub fn project_name_of_key(key: &str) -> &str {
+    let is_hash = |tail: &str| {
+        tail.len() == KEY_HASH_LEN && tail.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    match key.rsplit_once('-') {
+        Some((name, tail)) if is_hash(tail) => name,
+        _ => key,
+    }
+}
+
+fn canonical_root(root: &Path) -> Result<PathBuf> {
+    root.canonicalize()
+        .with_context(|| format!("canonicalising project root {}", root.display()))
+}
+
+/// The directory name of `canonical`, every character outside `[A-Za-z0-9._-]` as `_`.
+fn sanitised_name(canonical: &Path) -> String {
+    canonical
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -108,10 +138,7 @@ pub fn project_key(root: &Path) -> Result<String> {
                 '_'
             }
         })
-        .collect();
-    let hash = body_hash(canonical.as_os_str().as_encoded_bytes());
-    let hex = hash.strip_prefix("sha256:").unwrap_or(&hash);
-    Ok(format!("{name}-{}", &hex[..12]))
+        .collect()
 }
 
 /// Runtime paths for `root` under `loom_dir`, ignoring the environment.
@@ -287,4 +314,37 @@ pub fn server_runtime_paths(root: &Path) -> Result<(RuntimePaths, Option<OsStrin
     let ignored = std::env::var_os(STATE_VAR);
     let paths = runtime_paths_from(None, None, &loom_user_dir()?, root)?;
     Ok((paths, ignored))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_project_name_is_the_start_of_the_project_key() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("my repo+x");
+        std::fs::create_dir(&root).unwrap();
+        let name = project_name(&root).unwrap();
+        let key = project_key(&root).unwrap();
+        assert_eq!(name, "my_repo_x");
+        assert_eq!(key.len(), name.len() + 1 + KEY_HASH_LEN);
+        assert!(key.starts_with(&format!("{name}-")), "{key}");
+        assert_eq!(project_name_of_key(&key), name);
+        assert!(project_name(&temp.path().join("absent")).is_err());
+    }
+
+    #[test]
+    fn only_one_trailing_hash_is_cut_from_a_key() {
+        for (key, name) in [
+            ("cafe-0123456789ab-0123456789ab", "cafe-0123456789ab"),
+            ("alpha-0123456789ab", "alpha"),
+            ("alpha", "alpha"),
+            ("alpha-0123456789AB", "alpha-0123456789AB"),
+            ("alpha-0123456789a", "alpha-0123456789a"),
+            ("alpha-0123456789abc", "alpha-0123456789abc"),
+        ] {
+            assert_eq!(project_name_of_key(key), name, "{key}");
+        }
+    }
 }

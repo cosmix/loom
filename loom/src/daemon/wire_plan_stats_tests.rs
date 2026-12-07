@@ -21,6 +21,7 @@ fn record() -> PlanStatsRecord {
         schema_version: 1,
         plan_id: "20261121T080000Z-plan-demo-0b8f5d2e-4c1a-4a57-9f6e-2d7c1b3a9e10".to_string(),
         plan_name: "Demo plan".to_string(),
+        project: None,
         started_at: start,
         ended_at: start + chrono::Duration::seconds(60),
         wall_secs: 60,

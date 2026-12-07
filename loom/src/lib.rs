@@ -12,6 +12,7 @@ pub mod context;
 pub mod daemon;
 pub mod fs;
 pub mod git;
+mod global_stats;
 pub mod handoff;
 pub mod hooks;
 pub mod host_verify;

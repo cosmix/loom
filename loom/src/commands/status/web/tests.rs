@@ -38,6 +38,8 @@ mod remote;
 mod socket;
 #[path = "tests/socket_edges.rs"]
 mod socket_edges;
+#[path = "tests/statistics.rs"]
+mod statistics;
 
 /// Build a fresh `.loom/work` directory for a test server.
 pub(super) fn workspace() -> (TempDir, PathBuf) {

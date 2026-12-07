@@ -68,6 +68,7 @@ fn record(extra: usize) -> PlanStatsRecord {
         schema_version: 1,
         plan_id: "20261121T090000Z-demo-0b8f5d2e".to_string(),
         plan_name: "Open GitHub Issues".to_string(),
+        project: None,
         started_at: at(0),
         ended_at: at(PLAN_MINUTES),
         wall_secs: PLAN_MINUTES * 60,
