@@ -223,3 +223,13 @@
 **Prevention:** Never put a transform (or filter, perspective, will-change: transform) on a state of an element whose absolute pseudo-element stretches past it as a hit area; give the press a wash instead.
 
 **Fix:** `trace-settle.css` sets `transform: none` on `.trace-menu__item .plan-button:active` and deepens the wash; `trace/settle-menu-press.test.tsx` pins the rule in the sheet text.
+
+## Web Source Committed Without Rebuilding the Embedded Bundle
+
+**What happened:** a planner layout fix was committed with source, tests and docs only. The installed binary embeds the tracked `web/dist`, so the running planner kept the old layout after a reinstall, and the user found it.
+
+**Why:** vitest and typecheck run on the source, and passing them was taken as proof of the shipped page. The bundle convention was not looked up before committing.
+
+**Prevention:** a change under `web/src` is not done until `bun run build` has run in `web/` and the changed `web/dist` files are in the commit.
+
+**Fix:** rebuilt `web/dist` and committed it.

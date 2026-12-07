@@ -178,7 +178,7 @@
 | [planner-redesign](mistakes/planner-redesign.md) |  | 101 |
 | [planner-review-fixes](mistakes/planner-review-fixes.md) |  | 149 |
 | [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Two-mode streams, plan moves, fix lanes, lost timeouts, lazy-boundary tests | 93 |
-| [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 225 |
+| [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 235 |
 | [planning-sandbox-delivery](mistakes/planning-sandbox-delivery.md) |  | 98 |
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
 | [redesign-briefs](mistakes/redesign-briefs.md) | Redesigns that tuned a broken mechanism or ignored an earlier implementation | 17 |
