@@ -47,6 +47,9 @@ pub struct MessageRow {
     pub at: String,
     pub bridge_item: Option<String>,
     pub bridge_session: Option<String>,
+    /// The page the author was reading, offered to Claude with the message. Whether it is
+    /// delivered is `viewed::Carried`'s call: a session is given an unchanged page once.
+    pub viewed_json: Option<String>,
 }
 
 impl MessageRow {
@@ -68,6 +71,7 @@ impl MessageRow {
             at: row.get("at")?,
             bridge_item: row.get("bridge_item")?,
             bridge_session: row.get("bridge_session")?,
+            viewed_json: row.get("viewed_json")?,
         })
     }
 }
@@ -148,6 +152,15 @@ pub fn set_message_state(
         )
         .context("set chat message state")?;
     ensure!(changed == 1, "message {id} not found in chat {chat}");
+    Ok(())
+}
+
+pub fn set_message_viewed(tx: &Transaction<'_>, id: &str, viewed_json: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE chat_messages SET viewed_json = ?2 WHERE id = ?1",
+        params![id, viewed_json],
+    )
+    .context("store the message's viewed page")?;
     Ok(())
 }
 

@@ -252,8 +252,11 @@ it("chat rooms a message with no acknowledgement within 5 seconds shows Not sent
   const idle = roomOf([PRIYA], { turns: [], messages: [], prompts: [] });
   const { fake, chat } = await sitIn({ you: PRIYA, role: "editor", room: idle });
   vi.useFakeTimers();
+  // Priya is alone in this chat, where untagged words go to Claude: naming Cass keeps the
+  // message one for the people, which the transcript draws as soon as it is accepted.
+  const words = "@Cass hello";
 
-  fireEvent.change(composerOf(chat) as HTMLTextAreaElement, { target: { value: "hello" } });
+  fireEvent.change(composerOf(chat) as HTMLTextAreaElement, { target: { value: words } });
   fireEvent.click(chat.getByRole("button", { name: "Send" }));
   const [first] = postsSent(fake);
   expect(postsSent(fake)).toHaveLength(1);
@@ -269,11 +272,11 @@ it("chat rooms a message with no acknowledgement within 5 seconds shows Not sent
   const sent = postsSent(fake);
   expect(sent).toHaveLength(2);
   expect(sent[1].client_id).toBe(clientId);
-  expect(sent[1].text).toBe("hello");
+  expect(sent[1].text).toBe(words);
 
   fake.receive(accepted(clientId, "m-hello"));
   expect(chat.queryByText("Not sent")).toBeNull();
-  expect(chat.getAllByText("hello")).toHaveLength(1);
+  expect(chat.getAllByText(words)).toHaveLength(1);
 
   vi.useRealTimers();
   const viewer = await sitIn({ you: VIC, role: "viewer", room: idle });

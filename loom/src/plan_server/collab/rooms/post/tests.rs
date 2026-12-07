@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use super::*;
 
 mod files;
+mod page;
 
 fn opening(post: &Post, person: &PersonView) -> (NewChat, NewMessage) {
     let start = NewChat {
@@ -31,6 +32,14 @@ fn opening(post: &Post, person: &PersonView) -> (NewChat, NewMessage) {
     (start, message)
 }
 
+/// A message that offers Claude no viewed page.
+fn plain(message: &NewMessage) -> Prepared {
+    Prepared {
+        message: message.clone(),
+        page: None,
+    }
+}
+
 fn hello() -> (Post, PersonView) {
     let post = Post {
         chat: None,
@@ -42,6 +51,7 @@ fn hello() -> (Post, PersonView) {
         attachments: vec![],
         threads: Vec::new(),
         mentions: vec![],
+        viewed: None,
     };
     let person = PersonView {
         id: "ada".into(),
@@ -59,7 +69,7 @@ fn test_repeated_start_acknowledges_original_after_chat_ends() -> Result<()> {
     let (post, person) = hello();
     let (start, message) = opening(&post, &person);
     let send =
-        || store.write(|tx| store_post(tx, &post, Some(&start), message.clone(), person.clone()));
+        || store.write(|tx| store_post(tx, &post, Some(&start), plain(&message), person.clone()));
     let Stored::New(first) = send()? else {
         bail!("first post already existed")
     };
@@ -81,7 +91,7 @@ fn test_store_post_stamps_message_at_commit() -> Result<()> {
     let (start, message) = opening(&post, &person);
     let before_commit = Utc::now();
     let Stored::New(stored) =
-        store.write(|tx| store_post(tx, &post, Some(&start), message, person))?
+        store.write(|tx| store_post(tx, &post, Some(&start), plain(&message), person))?
     else {
         bail!("first post already existed")
     };
@@ -101,13 +111,13 @@ fn test_wrapping_up_chat_refuses_only_addressed_posts() -> Result<()> {
     store.write(|tx| records::set_chat_state(tx, &chat, ChatState::WrappingUp))?;
     post.chat = Some(chat.clone());
     message.chat = chat.clone();
-    let addressed = store.write(|tx| store_post(tx, &post, None, message.clone(), person.clone()));
+    let addressed = store.write(|tx| store_post(tx, &post, None, plain(&message), person.clone()));
     let refusal = addressed.err().map(|e| e.root_cause().to_string());
     assert_eq!(refusal.as_deref(), Some("This chat is ending"));
     message.to_claude = false;
     message.state = MessageState::Posted;
     let Stored::New(posted) =
-        store.write(|tx| store_post(tx, &post, None, message.clone(), person.clone()))?
+        store.write(|tx| store_post(tx, &post, None, plain(&message), person.clone()))?
     else {
         bail!("a people-only post was taken for a repeat")
     };
@@ -115,7 +125,7 @@ fn test_wrapping_up_chat_refuses_only_addressed_posts() -> Result<()> {
     store.write(|tx| records::end_chat(tx, &chat, None, "later", "holder"))?;
     post.client_id = "two".into();
     message.client_id = "two".into();
-    let ended = store.write(|tx| store_post(tx, &post, None, message, person));
+    let ended = store.write(|tx| store_post(tx, &post, None, plain(&message), person));
     let refusal = ended.err().map(|e| e.root_cause().to_string());
     assert_eq!(refusal.as_deref(), Some("This chat has ended"));
     Ok(())

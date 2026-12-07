@@ -1,6 +1,7 @@
 /* ── The room's composer (room-content.tsx, room-controls.tsx, room-composer.tsx) ────────────
  * The foot of the panel while a chat is open or about to start: what is going on above the box
- * (who is typing, what is queued, Stop), the box, and the fine line under it. The parts set their
+ * (who is typing, what is queued), the box with its tools (Attach, Stop for everyone, Send), and
+ * the fine line under it. The parts set their
  * own space below themselves, so a part with nothing to say takes no room and leaves no gap. */
 
 .chat-composer.chat-room-composer {
@@ -90,12 +91,10 @@
   gap: var(--space-1);
 }
 
-.chat-room-stop {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  padding-inline: var(--space-2);
+/* A reader with no composer has Stop for everyone here, at the end edge where the box's Send would
+ * be (room-stop.tsx). */
+.chat-room-controls > .chat-room-stop {
+  align-self: flex-end;
 }
 
 .chat-room-stop > p {
@@ -135,6 +134,35 @@
 .chat-room-tools .chat-room-attach {
   gap: 6px;
   padding: 0 var(--space-2);
+}
+
+/* Stop for everyone stands right before Send, a hearth pill of Send's height (room-stop.tsx): the
+ * free space falls before it, so the two end the row together. */
+.chat-room-tools > .chat-room-stop {
+  margin-inline-start: auto;
+}
+
+.chat-room-tools > .chat-room-stop + * {
+  margin-inline-start: 0;
+}
+
+.chat-room-stop .plan-button {
+  gap: 6px;
+}
+
+/* A row under 17rem (the docked panel at its narrowest) has no room for Stop's word between
+ * Attach and "Ask Claude": the square stands alone, round as the solo composer's Stop is, and the
+ * button keeps its name. */
+@container chat-room-tools (max-width: 17rem) {
+  .chat-room-tools .chat-room-stop .plan-button {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .chat-room-tools .chat-room-stop-word {
+    display: none;
+  }
 }
 
 /* A row under 13rem (a sheet on the narrowest phone) has no room for Attach's word beside "Ask

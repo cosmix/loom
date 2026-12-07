@@ -78,7 +78,8 @@ export function ChatListEmpty({ feature }: { feature: string }) {
       <div className="chat-list-empty-stop">
         <ClaudeAvatar feature={feature} />
         <p>
-          Claude answers when a message says <strong>@claude</strong>.
+          Claude answers your messages. In talk between people, <strong>@claude</strong> asks
+          Claude.
         </p>
       </div>
       <div className="chat-list-empty-next">

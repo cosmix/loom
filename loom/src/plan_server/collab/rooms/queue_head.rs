@@ -9,6 +9,7 @@ use super::records::{
     chat, messages, queued, set_message_state, turns, ChatRecord, ChatState, MessageRow,
     MessageState,
 };
+use super::viewed;
 use super::worker::now;
 use crate::plan_session::{
     attachments::{format_message, without_file_paths, Attachment},
@@ -94,7 +95,8 @@ fn compose_head(
     opening: &OpeningBudget,
 ) -> Result<Option<(String, Vec<Attachment>)>> {
     let lines = history(db, chat, message)?;
-    let attachments: Vec<Attachment> = serde_json::from_str(&message.attachments_json)?;
+    let mut attachments: Vec<Attachment> = serde_json::from_str(&message.attachments_json)?;
+    attachments.extend(viewed::carried(db, chat, message)?);
     let block = format_message("", &attachments);
     let block = block.strip_prefix("\n\n").unwrap_or(&block);
     let text = match opening.delivery(&lines, &line(db, message)?, block) {

@@ -5,7 +5,7 @@
 use serde_json::Value;
 use tempfile::TempDir;
 
-use super::address::{classify, Addressing};
+use super::address::{classify, Addressing, Standing};
 use super::compose::{conversation_block, delivery, Delivery, RoomLine};
 use super::post::mentions;
 use super::prompts::{answerer, Answerer};
@@ -141,22 +141,28 @@ fn a_commenter_mention_of_claude_reaches_people_only() {
     use FeatureRole::{Commenter, Editor};
     let refused = Some(Some(COMMENTER_NOTE));
     let quiet = Some(None);
+    let (people, offer, with_claude) =
+        (Standing::AmongPeople, Standing::Offer, Standing::WithClaude);
     let cases = [
-        ("@claude rewrite this", false, Commenter, refused),
-        ("/compact", false, Commenter, refused),
-        ("hello", true, Commenter, refused),
-        ("@claude rewrite this", false, Editor, None),
-        ("/compact", false, Editor, None),
-        ("@dana look", false, Editor, quiet),
-        ("please look @claude", false, Editor, None),
-        ("mail@claude.dev", false, Editor, quiet),
+        ("@claude rewrite this", people, Commenter, refused),
+        ("/compact", people, Commenter, refused),
+        ("hello", offer, Commenter, refused),
+        ("hello", with_claude, Commenter, quiet),
+        ("@claude rewrite this", people, Editor, None),
+        ("/compact", people, Editor, None),
+        ("@dana look", people, Editor, quiet),
+        ("@dana look", with_claude, Editor, quiet),
+        ("hello", people, Editor, quiet),
+        ("hello", with_claude, Editor, None),
+        ("please look @claude", people, Editor, None),
+        ("mail@claude.dev", people, Editor, quiet),
     ];
-    for (text, opens_with_claude, role, want) in cases {
-        let got = people_note(classify(text, opens_with_claude, role));
+    for (text, standing, role, want) in cases {
+        let got = people_note(classify(text, standing, role));
         assert_eq!(
             got.as_ref().map(Option::as_deref),
             want,
-            "classify({text:?}, {opens_with_claude}, {role:?})"
+            "classify({text:?}, {standing:?}, {role:?})"
         );
     }
 }

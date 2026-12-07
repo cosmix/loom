@@ -115,7 +115,7 @@ it.each(["editor", "owner"] as const)(
       target: { value: "Review this feature" },
     });
     await act(async () => {
-      fireEvent.click(chat.getByRole("button", { name: "Send" }));
+      fireEvent.click(chat.getByRole("button", { name: /^(?:Send|Ask Claude)$/ }));
       expect(h.send).toHaveBeenCalledWith(
         expect.objectContaining({
           command: "post",

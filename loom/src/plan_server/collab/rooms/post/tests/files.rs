@@ -8,7 +8,7 @@ use crate::plan_server::collab::rooms::{post::*, refusal, test_host};
 use crate::plan_server::ids::BrowserId;
 use crate::plan_session::attachments::AttachmentError;
 
-fn seed_room(ctx: &PlanContext, author: &Person) -> Arc<Records> {
+pub(super) fn seed_room(ctx: &PlanContext, author: &Person) -> Arc<Records> {
     let store = Records::of(ctx).unwrap();
     let (post, _) = hello();
     let (start, _) = opening(&post, &PersonView::from(author));

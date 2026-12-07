@@ -40,7 +40,22 @@ const room: RoomSnapshot = {
     ended_by: null,
     ended_at: null,
   },
-  messages: [],
+  // Priya has written here, so Dana's untagged words are talk between people.
+  messages: [
+    {
+      chat: "room",
+      id: "hello",
+      seq: 1,
+      author: priya,
+      text: "Morning",
+      attachments: [],
+      to_claude: false,
+      note: null,
+      state: "posted",
+      turn: null,
+      at,
+    },
+  ],
   queue: [],
   turns: [],
   prompts: [],
@@ -182,6 +197,28 @@ it("refills each returned message once and only for its author", async () => {
   expect(panel.getByRole("log").textContent).not.toContain("My queued text");
 });
 
+it("draws Stop for everyone among the box's tools right before Send", async () => {
+  const { panel } = await mount();
+  const stop = panel.getByRole("button", { name: "Stop for everyone" });
+  const tools = stop.closest(".chat-room-tools");
+  expect(tools).not.toBeNull();
+  expect(stop.getAttribute("data-shape")).toBe("pill");
+  expect(stop.textContent).toBe("Stop");
+  const names = within(tools as HTMLElement)
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+  expect(names.slice(-2)).toEqual(["Stop for everyone", "Send"]);
+  expect(panel.getAllByRole("button", { name: "Stop for everyone" })).toHaveLength(1);
+});
+
+it("keeps Stop for everyone above the box's place for a reader with no composer", async () => {
+  const { store, panel } = await mount();
+  act(() => store.set(featureRolesAtom, new Map([["demo", "viewer"]])));
+  const stop = panel.getByRole("button", { name: "Stop for everyone" });
+  expect(stop.closest(".chat-room-tools")).toBeNull();
+  expect(stop.closest(".chat-room-controls")).not.toBeNull();
+});
+
 it("refuses only messages addressed to Claude while the room wraps up", async () => {
   const { fake, box, panel } = await mount({
     ...room,
@@ -206,7 +243,7 @@ it("refuses only messages addressed to Claude while the room wraps up", async ()
 
 const PLACEHOLDER = "Message everyone here. @claude asks Claude, @name mentions a person";
 
-it("has no to Claude switch and one placeholder, whoever writes", async () => {
+it("has no to Claude switch and one placeholder among people, whoever writes", async () => {
   const { store, panel, box } = await mount();
   expect(panel.queryByRole("switch")).toBeNull();
   expect(panel.queryByRole("checkbox")).toBeNull();
@@ -219,7 +256,7 @@ it("has no to Claude switch and one placeholder, whoever writes", async () => {
 
 const WILL_ANSWER = "Claude will answer in this chat";
 
-it("shows that Claude will answer only while the words say @claude", async () => {
+it("shows among people that Claude will answer only while the words say @claude", async () => {
   const { panel, box } = await mount();
   fireEvent.change(box, { target: { value: "Thanks everyone" } });
   expect(panel.getByRole("button", { name: "Send" })).toBeTruthy();
@@ -240,6 +277,37 @@ it("shows that Claude will answer only while the words say @claude", async () =>
   }
   fireEvent.change(box, { target: { value: "/compact" } });
   expect(panel.getByRole("button", { name: "Ask Claude" })).toBeTruthy();
+});
+
+const TO_CLAUDE = "Message Claude. @name writes to a person instead";
+
+it("asks Claude without @claude while nobody else has written in the chat", async () => {
+  const { fake, panel, box } = await mount({ ...room, messages: [] });
+  expect(box.placeholder).toBe(TO_CLAUDE);
+  fireEvent.change(box, { target: { value: "tidy section 3" } });
+  expect(panel.getByRole("button", { name: "Ask Claude" })).toBeTruthy();
+  expect(panel.getByText(WILL_ANSWER)).toBeTruthy();
+
+  // Naming a person turns the same draft into talk between people.
+  fireEvent.change(box, { target: { value: "@Priya tidy section 3" } });
+  expect(panel.getByRole("button", { name: "Send" })).toBeTruthy();
+  expect(panel.queryByText(WILL_ANSWER)).toBeNull();
+
+  fireEvent.change(box, { target: { value: "tidy section 3" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  const post = fake.sent.find((message) => message.type === "chat" && message.command === "post");
+  expect(post).toMatchObject({ chat: "room", text: "tidy section 3" });
+});
+
+it("asks Claude without @claude right after the writer's own request, until someone else writes", async () => {
+  const mine = { ...room.messages[0], id: "ask", seq: 2, author: dana, to_claude: true };
+  const { store, panel, box } = await mount({ ...room, messages: [...room.messages, mine] });
+  fireEvent.change(box, { target: { value: "and make it shorter" } });
+  expect(panel.getByRole("button", { name: "Ask Claude" })).toBeTruthy();
+  const theirs = { ...room.messages[0], id: "wait", seq: 3 };
+  act(() => store.set(roomSnapshotAtom, { ...room, messages: [...room.messages, mine, theirs] }));
+  expect(panel.getByRole("button", { name: "Send" })).toBeTruthy();
+  expect(panel.queryByText(WILL_ANSWER)).toBeNull();
 });
 
 it("never tells a commenter that Claude will answer", async () => {

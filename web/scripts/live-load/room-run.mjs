@@ -104,7 +104,11 @@ export async function roomRequest(client, command, match, signal) {
   }
 }
 
-/** Claude answers only a text that says `@claude`; the command has no addressing flag. */
+/**
+ * The command has no addressing flag: the room reads the words. The load texts open with
+ * `@everyone`, and a text that names someone other than Claude is talk between people, so no
+ * post here starts a turn.
+ */
 function postCommand({ chat, text }) {
   return {
     type: "chat",
@@ -200,7 +204,7 @@ async function sendPosts({ clients, people, chat, seconds, deliveries, signal })
     if (next >= end || performance.now() >= end) break;
     const index = due.indexOf(next);
     const person = people[index];
-    const text = `Room load message ${++sequence} from ${person}`;
+    const text = `@everyone Room load message ${++sequence} from ${person}`;
     const command = postCommand({ chat, text });
     const at = performance.now();
     clients[index].sendJson(command);
@@ -215,8 +219,12 @@ async function sendPosts({ clients, people, chat, seconds, deliveries, signal })
 
 async function prepareRoom(clients, signal) {
   const [editor] = clients;
-  // Without @claude the opening message starts an idle chat, so there is no turn to wait for.
-  const { chat } = await postRoom(editor, { chat: null, text: "Room load setup" }, signal);
+  // An opening that names people starts an idle chat, so there is no turn to wait for.
+  const { chat } = await postRoom(
+    editor,
+    { chat: null, text: "@everyone Room load setup" },
+    signal,
+  );
   await Promise.all(clients.slice(1).map((client) => openRoom(client, chat, signal)));
   return chat;
 }

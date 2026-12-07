@@ -20,7 +20,8 @@ import { contextWish } from "./context-attach";
 import { draftAtom } from "./drafts";
 import { messageProblem } from "./message-problem";
 import { sessionAtom } from "./model";
-import { CONTROLS } from "./model-identity";
+import { roomSnapshotAtom } from "./room-model";
+import { address, inConversation } from "./room-address";
 import { roomDraft, roomDraftsAtom, roomTargetKey, type RoomTarget } from "./room-drafts";
 import { ROOM_START_ROLE_NOTE } from "./room-offer";
 import { pickedMentionIds } from "@/plan/mentions/mention-text";
@@ -29,25 +30,6 @@ import { roomPostAttemptsAtom, sendRoomPost, type RoomPost } from "./room-posts"
 type Reader = Pick<Store, "get">;
 
 const preparingAtom = atom<ReadonlySet<string>>(new Set<string>());
-
-const CLAUDE_MENTION = /(?<![\p{L}\p{N}\p{M}_@])@claude(?![\p{L}\p{N}\p{M}_@]|\.[\p{L}\p{N}_])/giu;
-
-/**
- * Whether the words address Claude: an editor's or owner's message that says @claude as a whole
- * word, or is a slash command. Nothing else does, a chat's first message included. `clean` is what
- * Claude is sent.
- */
-function address(text: string, canAddress: boolean) {
-  const clean = text.replace(CONTROLS, "");
-  const addressed =
-    canAddress && (text.search(CLAUDE_MENTION) !== -1 || clean.trimStart().startsWith("/"));
-  return { addressed, clean: addressed ? clean.replace(CLAUDE_MENTION, "") : clean };
-}
-
-/** Whether Claude will answer `text` once sent: what the composer shows before Send is pressed. */
-export function addressesClaude(text: string, canAddress: boolean): boolean {
-  return address(text, canAddress).addressed;
-}
 
 function postBlock(
   store: Reader,
@@ -97,10 +79,16 @@ function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
   const { attachmentFields, shown } = attachmentsOf(attached);
   const docs = attachmentFields.attachments;
   const canAddress = canEditRole(store.get(roleForFeatureAtom)(target.feature));
-  const { addressed, clean } = address(draft.text, canAddress);
-  const commands = commandsForSend(store.get(sessionAtom), store.get(commandsAtom));
+  const you = store.get(youAtom);
+  const room = store.get(roomSnapshotAtom);
+  const said = room !== null && room.chat.id === chat?.id ? room.messages : [];
+  // Only an explicit address reaches a Claude that is unavailable (and meets `postBlock`).
+  const claudeAvailable = !store.get(serverInfoAtom)?.read_only.length;
+  const withClaude =
+    claudeAvailable && inConversation(chat, said, you?.person?.id ?? you?.public_id);
   // Slash commands from a commenter are ordinary people messages.
-  const slash = addressed && clean.trimStart().startsWith("/");
+  const { addressed, slash, clean } = address(draft.text, canAddress, withClaude);
+  const commands = commandsForSend(store.get(sessionAtom), store.get(commandsAtom));
   const withDocuments = (attachments: typeof docs) =>
     messageProblem(slash ? clean : draft.text, attachments.map(asDelivered), commands, slash);
   const reason =
@@ -116,7 +104,8 @@ function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
     addressed,
     reason,
     withDocuments,
-    clean,
+    slash,
+    withClaude: canAddress && withClaude,
   };
 }
 
@@ -129,13 +118,10 @@ async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget)
   if (chat === null && pendingOpening(store, target.feature)) return;
   store.set(preparingAtom, (all) => new Set(all).add(key));
   try {
-    const wish =
-      current.addressed && !current.clean.trimStart().startsWith("/") ? contextWish(store) : null;
-    const viewed = wish && !wish.held ? await fetchContext(wish.path) : null;
-    const attachment = viewed && quoteFits(viewed) ? toAttachmentInput(viewed) : null;
+    const wish = current.addressed && !current.slash ? contextWish(store) : null;
+    const page = wish && !wish.held ? await fetchContext(wish.path) : null;
+    const viewed = page && quoteFits(page) ? toAttachmentInput(page) : null;
     const { attachments } = current.attachmentFields;
-    // Appending context preserves the indexes of the drafted attachments.
-    const withViewed = attachment ? [...attachments, attachment] : attachments;
     const post: RoomPost = {
       ...target,
       command: "post",
@@ -144,7 +130,9 @@ async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget)
       client_id: newId(),
       text: current.draft.text,
       ...current.attachmentFields,
-      attachments: current.withDocuments(withViewed) ? attachments : withViewed,
+      // The page being read is offered apart from the attachments: the room gives a session an
+      // unchanged page once, and a page nobody attached must not cost the send.
+      ...(viewed && !current.withDocuments([...attachments, viewed]) ? { viewed } : {}),
       mentions: pickedMentionIds(current.draft.text, current.draft.mentions),
     };
     store.set(roomDraftsAtom, target, (draft) =>
@@ -177,11 +165,18 @@ export function useRoomSend(chat: ChatRow | null, target: RoomTarget) {
   const preparing = useAtomValue(preparingAtom);
   const attempts = useAtomValue(roomPostAttemptsAtom);
   const { feature, chat: chatId } = target;
-  const reasonAtom = useMemo(
-    () => atom((get) => prepare({ get }, chat, { feature, chat: chatId }).reason),
+  const preparedAtom = useMemo(
+    () =>
+      atom((get) => {
+        const { reason, addressed, withClaude } = prepare({ get }, chat, {
+          feature,
+          chat: chatId,
+        });
+        return { reason, addressed, withClaude };
+      }),
     [chat, feature, chatId],
   );
-  const reason = useAtomValue(reasonAtom);
+  const { reason, addressed, withClaude } = useAtomValue(preparedAtom);
   const blocked =
     preparing.has(roomTargetKey(target)) ||
     (chat === null && pendingOpening(store, target.feature));
@@ -191,6 +186,10 @@ export function useRoomSend(chat: ChatRow | null, target: RoomTarget) {
   );
   return {
     reason: blocked ? "Sending" : reason,
+    /** Whether Claude will answer the draft once sent: what the composer says before Send. */
+    asks: addressed,
+    /** Whether an untagged message that names no one goes to Claude: the empty box says so. */
+    withClaude,
     send: () => void postDraft(store, chat, target),
     failed,
     resendReason: (addressed: boolean) =>

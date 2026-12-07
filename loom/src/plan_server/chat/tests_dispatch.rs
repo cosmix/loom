@@ -401,6 +401,7 @@ fn test_solo_post_is_refused_with_its_client_id() {
         attachments: Vec::new(),
         threads: Vec::new(),
         mentions: Vec::new(),
+        viewed: None,
     };
     assert_eq!(f.command(&tab, post), refused("the chat is not available"));
     assert!(f.bridge.sessions().is_empty());

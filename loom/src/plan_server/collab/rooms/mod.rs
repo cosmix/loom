@@ -28,6 +28,7 @@ mod refusal;
 pub(crate) mod room;
 mod room_commands;
 mod thread_lines;
+mod viewed;
 mod views;
 mod worker;
 
@@ -60,6 +61,7 @@ pub fn handle(
             attachments,
             threads,
             mentions,
+            viewed,
         } => post_and_hand_off(
             ctx,
             conn,
@@ -74,6 +76,7 @@ pub fn handle(
                 attachments,
                 threads,
                 mentions,
+                viewed,
             },
         ),
         ChatCommand::Open { chat } => room::open(ctx, conn, person, &chat).map(|()| None),

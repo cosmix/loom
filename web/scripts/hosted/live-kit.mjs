@@ -57,8 +57,9 @@ export async function showChatList(page) {
 }
 
 /**
- * The chat composer's send button. It reads "Ask Claude" while the words address Claude
- * (@claude first, or a slash command) and "Send" for a message to the people in the chat.
+ * The chat composer's send button. It reads "Ask Claude" while the message is for Claude
+ * (it says @claude, is a slash command, or continues the sender's conversation with Claude) and
+ * "Send" for a message to the people in the chat.
  */
 export const sendButton = (chat) => chat.getByRole("button", { name: /^(?:Send|Ask Claude)$/ });
 

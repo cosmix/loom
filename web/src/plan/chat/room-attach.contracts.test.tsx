@@ -104,7 +104,8 @@ it("room_composer_sends_dropped_file", async () => {
     for (let tick = 0; tick < 5; tick += 1) await new Promise((done) => setTimeout(done, 0));
   });
   fireEvent.change(box, { target: { value: "hello" } });
-  fireEvent.click(panel.getByRole("button", { name: "Send" }));
+  // Dana is alone in this chat, so Send reads "Ask Claude".
+  fireEvent.click(panel.getByRole("button", { name: /^(?:Send|Ask Claude)$/ }));
   await waitFor(() => {
     const posts = fake.sent.filter(
       (message) => message.type === "chat" && message.command === "post",

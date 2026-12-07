@@ -41,7 +41,8 @@ fn test_list_row_follows_the_latest_person_message() {
 fn test_snapshot_chat_row_carries_the_last_message_too() {
     let f = Fixture::new();
     room(&f.ctx, "alpha", "r1");
-    f.role("ada", "editor");
+    // A commenter's words are for the people: an editor alone in a chat is talking to Claude.
+    f.role("ada", "commenter");
     let ada = Tab::new(&f.ctx, "ada");
     ada.send(&f.ctx, post(Some("r1"), "c1", "Hello there", false));
     let snapshot = ada.open(&f.ctx, "r1");

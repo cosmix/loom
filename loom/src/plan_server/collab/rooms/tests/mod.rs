@@ -28,7 +28,8 @@ fn room(ctx: &PlanContext, feature: &str, id: &str) {
         .unwrap();
 }
 
-/// `claude` addresses Claude the only way a message can: by saying `@claude`.
+/// `claude` addresses Claude outright, by saying `@claude`. Without it the room decides: an
+/// editor alone in the chat, or following their own request, is still talking to Claude.
 fn post(chat: Option<&str>, client: &str, text: &str, claude: bool) -> Value {
     let text = if claude {
         format!("@claude {text}")

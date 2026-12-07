@@ -6,6 +6,7 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::excerpt::message_excerpt;
 use super::records::{self, ChatRecord, ChatState, MessageRow, MessageState, TurnOutcome, TurnRow};
+use super::viewed::Carried;
 use crate::plan_server::wire::chat::{
     ChatRow, LastMessage, MessageView, PromptView, QueuedView, RoomSnapshot, TurnView,
 };
@@ -106,16 +107,23 @@ fn later(a: &str, b: &str) -> bool {
     }
 }
 
-pub(super) fn message(row: MessageRow, author: PersonView) -> Result<MessageView> {
+/// `page` is the viewed page the message carries to Claude (`viewed::Carried`), drawn after
+/// the attachments its author added.
+pub(super) fn message(
+    row: MessageRow,
+    author: PersonView,
+    page: Option<Attachment>,
+) -> Result<MessageView> {
+    let mut attachments: Vec<Attachment> =
+        serde_json::from_str(&row.attachments_json).context("read room attachments")?;
+    attachments.extend(page);
     Ok(MessageView {
         id: row.id,
         chat: row.chat,
         seq: row.seq,
         author,
         text: row.text,
-        attachments: without_file_paths(
-            serde_json::from_str(&row.attachments_json).context("read room attachments")?,
-        ),
+        attachments: without_file_paths(attachments),
         to_claude: row.to_claude,
         note: row.note,
         state: row.state,
@@ -204,11 +212,13 @@ fn prompts(db: &Connection, chat: &str) -> Result<Vec<PromptView>> {
 pub(super) fn snapshot(tx: &Connection, chat_id: &str) -> Result<(RoomSnapshot, Option<String>)> {
     let record = records::chat(tx, chat_id)?.context("No feature here.")?;
     let session = record.session.clone();
+    let mut pages = Carried::new(session.as_deref());
     let messages = records::messages(tx, chat_id)?
         .into_iter()
         .map(|row| {
             let author = profile(tx, &row.author.0)?;
-            message(row, author)
+            let page = pages.next(&row)?;
+            message(row, author, page)
         })
         .collect::<Result<Vec<_>>>()?;
     let turns = records::turns(tx, chat_id)?

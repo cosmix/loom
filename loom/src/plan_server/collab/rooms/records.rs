@@ -14,8 +14,8 @@ pub use chats::{
     NewChat,
 };
 pub use messages::{
-    insert_message, last_counted_message, messages, queued, set_message_state, MessageRow,
-    MessageState, NewMessage,
+    insert_message, last_counted_message, messages, queued, set_message_state, set_message_viewed,
+    MessageRow, MessageState, NewMessage,
 };
 pub use prompts::{answer_prompt, insert_prompt, open_prompts, NewPrompt, PromptAnswer, PromptRow};
 pub use returned::{insert_returned, take_returned, ReturnedRow};
@@ -34,7 +34,8 @@ pub const SCHEMA: SchemaPart = SchemaPart {
             seq INTEGER NOT NULL, author TEXT NOT NULL, client_id TEXT NOT NULL, text TEXT NOT NULL,
             attachments_json TEXT NOT NULL, to_claude INTEGER NOT NULL, mentions_json TEXT NOT NULL,
             note TEXT, state TEXT NOT NULL, turn TEXT, at TEXT NOT NULL, bridge_item TEXT,
-            bridge_session TEXT, UNIQUE (chat, author, client_id), UNIQUE (chat, seq));
+            bridge_session TEXT, viewed_json TEXT, UNIQUE (chat, author, client_id),
+            UNIQUE (chat, seq));
         CREATE TABLE chat_turns (id TEXT PRIMARY KEY, chat TEXT NOT NULL, feature TEXT NOT NULL,
             asker TEXT NOT NULL, message TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT,
             outcome TEXT NOT NULL, stopped_by TEXT, items_json TEXT NOT NULL, turn_key TEXT);

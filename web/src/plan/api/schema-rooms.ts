@@ -1,6 +1,7 @@
 import { z } from "@/api/zod";
 import {
   anyAttachmentInputSchema,
+  attachmentInputSchema,
   attachmentSchema,
   chatDeltaSchema,
   chatSnapshotSchema,
@@ -199,6 +200,8 @@ export const roomCommandSchemas = [
       .array(z.strictObject({ attachment: z.number().int().min(0), thread: z.string() }))
       .optional(),
     mentions: z.array(z.string()).optional(),
+    /** The page being read, offered to Claude; the room delivers it once per session. */
+    viewed: z.lazy(() => attachmentInputSchema).optional(),
   }),
 ] as const;
 

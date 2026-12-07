@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-use super::address::{classify, Addressing};
+use super::address::{classify, Addressing, Standing};
 use super::compose::{continuation, conversation_block, delivery, Delivery, RoomLine};
 use super::oplog::{ended_event, started_event};
 use super::prompts::{answerer, record_answer, Answerer};
@@ -156,11 +156,14 @@ fn test_continuation_keeps_recent_messages_and_final_replies_after_restart() {
 fn test_classify_checks_whole_mention_and_role() {
     for text in ["(@Claude), help", "please look @claude", "\u{feff}/compact"] {
         for role in [Editor, Owner] {
-            assert_eq!(classify(text, false, role), Addressing::ToClaude);
+            assert_eq!(
+                classify(text, Standing::AmongPeople, role),
+                Addressing::ToClaude
+            );
         }
         for role in [Viewer, Commenter] {
             assert_eq!(
-                classify(text, false, role),
+                classify(text, Standing::AmongPeople, role),
                 Addressing::ToPeople {
                     note: Some("Only editors and owners can address Claude.".to_owned()),
                 }
@@ -169,7 +172,7 @@ fn test_classify_checks_whole_mention_and_role() {
     }
     for text in ["@claudette", "mail@claude.dev", "@claude_team", "α@claude"] {
         assert_eq!(
-            classify(text, false, Owner),
+            classify(text, Standing::AmongPeople, Owner),
             Addressing::ToPeople { note: None }
         );
     }

@@ -349,20 +349,18 @@ it("writes one person's messages in a row as one entry, and a question to Claude
 });
 
 // The list, its rows, New chat and the way back are pinned in chat-list.test.tsx.
-it("writes a chat's first message under the same words as every other", async () => {
+it("writes a chat's first message to Claude, with no switch", async () => {
   const { store } = seat("editor");
   // The route's feature is one the project lists, so a first message may start a chat on it.
   const checklists = hello.checklists.map((item) => checklistViewSchema.parse(item));
   act(() => store.set(projectAtom, { checklists, standalone: [], moves: [] }));
   fireEvent.click(await screen.findByRole("button", { name: "New chat" }));
   const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
-  // Nothing under the box says the message will reach Claude.
-  expect(box.placeholder).toBe(
-    "Message everyone here. @claude asks Claude, @name mentions a person",
-  );
+  // A chat that does not exist yet has one person in it: its first message is for Claude.
+  expect(box.placeholder).toBe("Message Claude. @name writes to a person instead");
   expect(screen.queryByRole("switch")).toBeNull();
   expect(screen.queryByText(/Sending starts a chat/)).toBeNull();
-  expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Ask Claude" })).toBeTruthy();
 });
 
 it("shows the chat in the list's place when one opens by any route", async () => {

@@ -113,10 +113,10 @@ fn concurrent_posts(a: &mut Tab, b: &mut Tab) {
     thread::scope(|s| {
         s.spawn(|| {
             ready.wait();
-            a.send(post(Some("r1"), "a1", "from A", false));
+            a.send(post(Some("r1"), "a1", "@bo from A", false));
         });
         ready.wait();
-        b.send(post(Some("r2"), "b1", "from B", false));
+        b.send(post(Some("r2"), "b1", "@ada from B", false));
     });
 }
 
@@ -152,8 +152,8 @@ fn hosted_room_round_trip() {
     let first = a.accepted("a1");
     let second = b.accepted("b1");
     let expected = [
-        ("r1", "from A", &first["id"]),
-        ("r2", "from B", &second["id"]),
+        ("r1", "@bo from A", &first["id"]),
+        ("r2", "@ada from B", &second["id"]),
     ];
     // Fence each socket after both posts have been acknowledged.
     a.open("r1");
@@ -168,8 +168,8 @@ fn hosted_room_round_trip() {
     let snapshot = b.open("r1");
     assert_eq!(snapshot.messages.len(), 1);
     assert_eq!(snapshot.messages[0].id, first["id"].as_str().unwrap());
-    assert_eq!(snapshot.messages[0].text, "from A");
-    a.send(post(Some("r1"), "a1", "replacement", false));
+    assert_eq!(snapshot.messages[0].text, "@bo from A");
+    a.send(post(Some("r1"), "a1", "@bo replacement", false));
     assert_eq!(a.accepted("a1"), first);
     a.open("r1");
     assert_eq!(b.open("r1").messages, snapshot.messages);

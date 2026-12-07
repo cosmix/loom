@@ -515,7 +515,7 @@ describe("a feature with no chat yet", () => {
         "Chats here are shared with everyone on this feature. @name brings a person in.",
       );
       expect(empty.getByText(/^Claude answers/).textContent).toBe(
-        "Claude answers when a message says @claude.",
+        "Claude answers your messages. In talk between people, @claude asks Claude.",
       );
       expect(bar().getByRole("button", { name: "Collapse chat" })).toBeTruthy();
       expect(screen.queryByText("Loading chats…")).toBeNull();

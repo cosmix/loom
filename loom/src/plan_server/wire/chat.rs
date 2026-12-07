@@ -11,7 +11,7 @@ pub use views::{
 use crate::plan_server::hosted::identity::PersonId;
 use serde::{Deserialize, Serialize};
 
-use crate::plan_session::attachments::AttachmentInput;
+use crate::plan_session::attachments::{AttachmentInput, DocumentAttachmentInput};
 use crate::plan_session::model::{ChatDelta, ChatSnapshot};
 use crate::plan_session::scope::KickoffSize;
 
@@ -94,6 +94,10 @@ pub enum ChatCommand {
         threads: Vec<ThreadRef>,
         #[serde(default)]
         mentions: Vec<PersonId>,
+        /// The page the author is reading, offered to Claude with a message that addresses
+        /// it. The room delivers it once per session while its text is unchanged.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        viewed: Option<Box<DocumentAttachmentInput>>,
     },
     Reclaim {
         chat: String,

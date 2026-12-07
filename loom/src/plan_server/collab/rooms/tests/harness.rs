@@ -25,13 +25,21 @@ use crate::plan_server::{
     prereq::ReadOnly,
     records::{schema, Records},
     tests::support::project,
-    wire::message::ClientMessage,
+    wire::{
+        message::ClientMessage,
+        server::{MissingPrereq, PrereqKind},
+    },
     ws::dispatch::dispatch,
 };
 use crate::plan_session::{bridge::Bridge, spool::append_event};
 use crate::planning::runtime::{create_runtime_dir, runtime_paths_under};
 
 pub(super) fn context(root: &Path, hosted: bool) -> Arc<PlanContext> {
+    context_checked(root, hosted, ReadOnly::from_problems(Vec::new()))
+}
+
+/// A context whose host prerequisites came out as `read_only`.
+fn context_checked(root: &Path, hosted: bool, read_only: ReadOnly) -> Arc<PlanContext> {
     let runtime = runtime_paths_under(&root.join("runtime"), root).unwrap();
     create_runtime_dir(&runtime).unwrap();
     let mut config = HostedConfig::for_tests(root.to_owned());
@@ -43,8 +51,7 @@ pub(super) fn context(root: &Path, hosted: bool) -> Arc<PlanContext> {
     };
     let ctx =
         PlanContext::unloaded(root.into(), runtime.clone(), bind, Default::default()).unwrap();
-    ctx.load_project(ReadOnly::from_problems(Vec::new()))
-        .unwrap();
+    ctx.load_project(read_only).unwrap();
     if hosted {
         let records = Records::open(&runtime.dir, &schema::all_parts()).unwrap();
         assert!(ctx
@@ -92,13 +99,35 @@ impl Fixture {
         })
     }
 
+    /// A planner where Claude is unavailable: every host prerequisite check failed.
+    pub fn without_claude() -> Self {
+        let problems = vec![MissingPrereq {
+            what: PrereqKind::Claude,
+            message: "Claude is not installed".into(),
+            fix: "install Claude".into(),
+        }];
+        let read_only = ReadOnly::from_problems(problems);
+        Self::install_in(project_with_alpha(), None, read_only, |_| {
+            Arc::new(FixedGuidance)
+        })
+    }
+
     pub(super) fn install_config(
         tmp: TempDir,
         timeout: Option<Duration>,
         guidance: impl FnOnce(&PlanContext) -> Arc<dyn GuidanceProvider>,
     ) -> Self {
+        Self::install_in(tmp, timeout, ReadOnly::from_problems(Vec::new()), guidance)
+    }
+
+    fn install_in(
+        tmp: TempDir,
+        timeout: Option<Duration>,
+        read_only: ReadOnly,
+        guidance: impl FnOnce(&PlanContext) -> Arc<dyn GuidanceProvider>,
+    ) -> Self {
         let config = crate::user_config::redirect_user_config(tmp.path().join("config.toml"));
-        let ctx = context(tmp.path(), true);
+        let ctx = context_checked(tmp.path(), true, read_only);
         crate::plan_server::hosted::access::FrameFilter::install_if_hosted(&ctx);
         ctx.services().set_text_store(Default::default());
         let host = Arc::new(Host::default());

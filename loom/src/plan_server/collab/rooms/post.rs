@@ -3,10 +3,10 @@
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
-use super::address::{classify, Addressing};
+use super::address::{classify, in_conversation, Addressing, Standing};
 use super::compose::RoomLine;
 use super::records::{self, ChatRecord, ChatState, MessageState, NewChat, NewMessage};
-use super::{room, thread_lines, views};
+use super::{room, thread_lines, viewed, views};
 use crate::plan_server::collab::inbox;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{Action, FeatureRole};
@@ -17,12 +17,14 @@ use crate::plan_server::uploads;
 use crate::plan_server::wire::chat::{MessageView, RoomFrame, ThreadRef};
 use crate::plan_server::wire::hosted::PersonView;
 use crate::plan_session::attachments::{
-    format_message, Attachment, AttachmentInput, AttachmentKind, MAX_ATTACHMENTS,
+    format_message, Attachment, AttachmentInput, AttachmentKind, DocumentAttachmentInput,
+    MAX_ATTACHMENTS,
 };
 use crate::plan_session::input::{check_delivered, sanitize, InputRefusal};
 
 mod budget;
 mod mention;
+mod page;
 
 pub(super) use mention::mentioned;
 pub use mention::mentions;
@@ -37,6 +39,13 @@ pub(super) struct Post {
     pub attachments: Vec<AttachmentInput>,
     pub threads: Vec<ThreadRef>,
     pub mentions: Vec<PersonId>,
+    pub viewed: Option<Box<DocumentAttachmentInput>>,
+}
+
+/// A validated message and the viewed page it offers Claude, as stored JSON.
+struct Prepared {
+    message: NewMessage,
+    page: Option<String>,
 }
 
 impl Post {
@@ -73,6 +82,15 @@ impl Post {
         Ok(attachments)
     }
 
+    /// An offer opening may say nothing; any other message needs words or an attachment.
+    fn refuse_empty(&self, text: &str, attachments: &[Attachment]) -> Result<()> {
+        let offer_only = self.chat.is_none() && self.offer.is_some() && text.is_empty();
+        if text.trim().is_empty() && attachments.is_empty() && !offer_only {
+            bail!(InputRefusal::Empty);
+        }
+        Ok(())
+    }
+
     fn prepare(
         &mut self,
         ctx: &PlanContext,
@@ -80,29 +98,27 @@ impl Post {
         person: &Person,
         grant: &Authorized,
         chat: Option<&ChatRecord>,
-    ) -> Result<NewMessage> {
+    ) -> Result<Prepared> {
         let attachments = self.attachments(ctx, store, &person.id)?;
         let text = sanitize(&self.text);
         let (to_claude, note) = match &grant.addressing {
             Addressing::ToClaude => (true, None),
             Addressing::ToPeople { note } => (false, note.clone()),
         };
-        let offer_only = self.chat.is_none() && self.offer.is_some() && text.is_empty();
-        if text.trim().is_empty() && attachments.is_empty() && !offer_only {
-            bail!(InputRefusal::Empty);
-        }
-        if to_claude {
+        self.refuse_empty(&text, &attachments)?;
+        let page = if to_claude {
             let line = RoomLine {
                 from: person.display_name.clone(),
                 to_claude,
                 text: text.clone(),
             };
-            self.check_budget(ctx, chat, &line, &attachments)?;
+            self.sized_for_claude(ctx, chat, &line, &attachments)?
         } else {
             check_delivered(&format_message(&text, &attachments))?;
-        }
+            None
+        };
         let picked = mentioned(ctx, store, &self.feature, &text, &self.mentions)?;
-        Ok(NewMessage {
+        let message = NewMessage {
             chat: self.chat.clone().unwrap_or_default(),
             feature: self.feature.clone(),
             author: person.id.clone(),
@@ -120,7 +136,8 @@ impl Post {
             },
             // store_post stamps it under the records lock.
             at: String::new(),
-        })
+        };
+        Ok(Prepared { message, page })
     }
 }
 
@@ -147,9 +164,10 @@ fn store_post(
     tx: &Transaction<'_>,
     post: &Post,
     start: Option<&NewChat>,
-    mut message: NewMessage,
+    prepared: Prepared,
     author: PersonView,
 ) -> Result<Stored> {
+    let Prepared { mut message, page } = prepared;
     if let Some((chat, id)) = accepted(tx, post, &message.author)? {
         return Ok(Stored::Repeat(chat, id));
     }
@@ -168,12 +186,17 @@ fn store_post(
         "This chat is ending"
     );
     ensure!(chat.state != ChatState::Ended, "This chat has ended");
-    message.feature = chat.feature;
+    message.feature.clone_from(&chat.feature);
     // Stamped under the records lock, so stamp order equals commit order and an inbox read
     // mark taken while this post was validated cannot cover it.
     message.at = chrono::Utc::now().to_rfc3339();
-    let row = records::insert_message(tx, &message)?;
-    Ok(Stored::New(Box::new(views::message(row, author)?)))
+    let mut row = records::insert_message(tx, &message)?;
+    if let Some(page) = page {
+        records::set_message_viewed(tx, &row.id, &page)?;
+        row.viewed_json = Some(page);
+    }
+    let carried = viewed::carried(tx, &chat, &row)?;
+    Ok(Stored::New(Box::new(views::message(row, author, carried)?)))
 }
 
 pub(super) fn acknowledge(
@@ -200,7 +223,44 @@ struct Authorized {
     start: Option<NewChat>,
 }
 
-fn authorize(ctx: &PlanContext, person: &Person, post: &Post, now: &str) -> Result<Authorized> {
+/// What the room says about the post before its words are read (`address::Standing`).
+fn standing(
+    store: &Records,
+    person: &Person,
+    post: &Post,
+    chat: Option<&ChatRecord>,
+) -> Result<Standing> {
+    let Some(chat) = chat else {
+        // A new chat has one person in it: its opening is for Claude, as an offer's is.
+        return Ok(if post.offer.is_some() {
+            Standing::Offer
+        } else {
+            Standing::WithClaude
+        });
+    };
+    // While a chat wraps up Claude takes no messages, so an untagged one is for the people.
+    if chat.state == ChatState::WrappingUp {
+        return Ok(Standing::AmongPeople);
+    }
+    let rows = store.read(|db| records::messages(db, &chat.id))?;
+    let said = rows
+        .iter()
+        .filter(|row| !matches!(row.state, MessageState::Returned | MessageState::Withdrawn))
+        .map(|row| (&row.author, row.to_claude));
+    Ok(if in_conversation(said, &person.id) {
+        Standing::WithClaude
+    } else {
+        Standing::AmongPeople
+    })
+}
+
+fn authorize(
+    ctx: &PlanContext,
+    store: &Records,
+    person: &Person,
+    post: &Post,
+    chat: Option<&ChatRecord>,
+) -> Result<Authorized> {
     let role = ctx
         .access()
         .role_of(person, &post.feature)
@@ -209,13 +269,17 @@ fn authorize(ctx: &PlanContext, person: &Person, post: &Post, now: &str) -> Resu
         post.threads.is_empty() || role >= FeatureRole::Editor,
         thread_lines::PostRefusal::RoleTooLow
     );
-    // An offer opening starts its chat with Claude by design; any other message addresses
-    // Claude only by saying so.
-    let opens_with_claude = post.chat.is_none() && post.offer.is_some();
-    let addressing = classify(&post.text, opens_with_claude, role);
+    let standing = match standing(store, person, post, chat)? {
+        // Nobody can answer, so an untagged message is for the people. An explicit address
+        // still meets `refuse_claude` below.
+        Standing::WithClaude if ctx.refuse_claude().is_err() => Standing::AmongPeople,
+        other => other,
+    };
+    let addressing = classify(&post.text, standing, role);
     let start = if post.chat.is_none() {
         room::require(ctx, person, &post.feature, Action::StartChat)?;
-        Some(post.start(ctx, person, now)?)
+        let now = chrono::Utc::now().to_rfc3339();
+        Some(post.start(ctx, person, &now)?)
     } else {
         None
     };
@@ -280,13 +344,12 @@ pub(super) fn post(
         acknowledge(ctx, conn, chat, id, post.client_id);
         return Ok(None);
     }
-    let now = chrono::Utc::now().to_rfc3339();
-    let grant = authorize(ctx, person, &post, &now)?;
-    let message = post.prepare(ctx, &store, person, &grant, existing.as_ref())?;
+    let grant = authorize(ctx, &store, person, &post, existing.as_ref())?;
+    let prepared = post.prepare(ctx, &store, person, &grant, existing.as_ref())?;
     ctx.refuse_if_stopping().map_err(anyhow::Error::msg)?;
     let start = grant.start.as_ref();
-    let mentions = message.mentions_json.clone();
-    let stored = store.write(|tx| store_post(tx, &post, start, message, person.into()))?;
+    let mentions = prepared.message.mentions_json.clone();
+    let stored = store.write(|tx| store_post(tx, &post, start, prepared, person.into()))?;
     match stored {
         Stored::New(message) => {
             read_by_present(ctx, &store, &message, &mentions);

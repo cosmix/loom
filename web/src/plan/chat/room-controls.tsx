@@ -3,18 +3,15 @@ import { useEffect } from "react";
 
 import type { RoomSnapshot } from "@/plan/api/schema-rooms";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import {
-  connectionPhaseAtom,
-  hostedStoppingReasonAtom,
-  planSocketAtom,
-  youAtom,
-} from "@/plan/state/atoms";
+import { connectionPhaseAtom, planSocketAtom, youAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { useRoomAction } from "./room-actions";
+import { useRoomComposerShown } from "./room-composer";
 import { forgetGiven } from "./context-attach";
 import { refillRoomDraftAtom } from "./room-drafts";
 import { roomStoppedAtom } from "./room-model";
 import { RoomAvatar } from "./room-people";
+import { RoomStop } from "./room-stop";
 import { RoomTypingLine } from "./room-typing";
 import { Untrusted } from "./visible-controls";
 
@@ -104,32 +101,6 @@ function RoomQueue({ room }: { room: RoomSnapshot }) {
   );
 }
 
-function RoomStop({ chat }: { chat: RoomSnapshot["chat"] }) {
-  const action = useRoomAction();
-  const stopping = useAtomValue(hostedStoppingReasonAtom);
-  const phase = useAtomValue(connectionPhaseAtom);
-  if (chat.state !== "working" && chat.state !== "needs_answer") return null;
-  const reason =
-    stopping ??
-    (phase !== "open" ? "Not connected" : action.busy ? "Stopping the current turn" : null);
-  return (
-    <div className="chat-room-stop">
-      <DisabledReason
-        reason={reason}
-        size="sm"
-        onClick={() => void action.run({ command: "interrupt", chat: chat.id })}
-      >
-        Stop for everyone
-      </DisabledReason>
-      {action.error && (
-        <p role="status" className="plan-fine">
-          <Untrusted text={action.error} />
-        </p>
-      )}
-    </div>
-  );
-}
-
 function useReturnRefill(room: RoomSnapshot): void {
   const store = useStore();
   const person = useAtomValue(youAtom)?.person?.id;
@@ -143,6 +114,8 @@ function useReturnRefill(room: RoomSnapshot): void {
 export function RoomControls({ room }: { room: RoomSnapshot }) {
   const recentStop = useAtomValue(roomStoppedAtom);
   const namedInTurn = room.turns.at(-1)?.stopped_by?.id === recentStop?.by.id;
+  // Stop stands among the composer's tools; a reader with no composer still gets it, here.
+  const composer = useRoomComposerShown(room.chat, room.chat.feature);
   useReturnRefill(room);
   return (
     <div className="chat-room-controls">
@@ -166,7 +139,7 @@ export function RoomControls({ room }: { room: RoomSnapshot }) {
         )}
       </div>
       <RoomQueue room={room} />
-      <RoomStop chat={room.chat} />
+      {!composer && <RoomStop chat={room.chat} />}
     </div>
   );
 }

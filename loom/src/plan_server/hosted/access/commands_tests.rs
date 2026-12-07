@@ -260,6 +260,7 @@ fn post(chat: Option<String>) -> ChatCommand {
         attachments: vec![],
         threads: Vec::new(),
         mentions: vec![],
+        viewed: None,
     }
 }
 

@@ -16,12 +16,17 @@ import { ContextLine } from "./context-line";
 import { draftAtom } from "./drafts";
 import { roomDraft, roomDraftsAtom, type RoomTarget } from "./room-drafts";
 import { RoomAttach } from "./room-attach";
-import { addressesClaude, useRoomSend } from "./room-send";
+import { useRoomSend } from "./room-send";
+import { RoomStop } from "./room-stop";
 import { reportRoomTyping } from "./room-typing";
 import { Untrusted } from "./visible-controls";
 
 const KEYS = "Enter to send · Shift+Enter for a new line";
-const PLACEHOLDER = "Message everyone here. @claude asks Claude, @name mentions a person";
+/** The empty box says who an untagged message is for (`useRoomSend`'s `withClaude`) and how to choose. */
+const PLACEHOLDER = {
+  claude: "Message Claude. @name writes to a person instead",
+  people: "Message everyone here. @claude asks Claude, @name mentions a person",
+};
 const CLAUDE_WILL_ANSWER = "Claude will answer in this chat";
 
 type Submission = ReturnType<typeof useRoomSend>;
@@ -73,7 +78,7 @@ function RoomMessageBox({ chat, canAddress, target, submission, foot }: RoomBoxP
       <textarea
         ref={field}
         aria-label="Message"
-        placeholder={PLACEHOLDER}
+        placeholder={submission.withClaude ? PLACEHOLDER.claude : PLACEHOLDER.people}
         aria-describedby={foot}
         {...mentions.fieldProps}
         className="chat-composer-field font-sans"
@@ -121,7 +126,7 @@ function RoomRetries({ submission }: { submission: Submission }) {
 
 /**
  * The fine lines under the box. The first is Send's reason while it is blocked; else, when the
- * words address Claude, that Claude will answer; else the keys. Then what the message shares.
+ * message is for Claude, that Claude will answer; else the keys. Then what the message shares.
  */
 function RoomFoot({ id, reason, asks }: { id: string; reason: string | null; asks: boolean }) {
   const sharesFiles = useAtomValue(draftAtom).attachments.some((item) => item.kind === "file");
@@ -141,18 +146,22 @@ function RoomFoot({ id, reason, asks }: { id: string; reason: string | null; ask
 }
 
 /**
- * The tools under the text: Attach at the start and Send at the end. Send says what pressing it
- * does: "Ask Claude" once the words address Claude (`asks`), "Send" for a message to the people
+ * The tools under the text: Attach at the start and Send at the end, with Stop for everyone right
+ * before Send while the chat's turn runs. Send says what pressing it
+ * does: "Ask Claude" when the message is for Claude (`asks`: it says `@claude`, is a slash
+ * command, or continues the sender's conversation with Claude), "Send" for a message to the people
  * here. Its reason, when blocked, is the foot line.
  */
 function RoomTools({
+  chat,
   submission,
   foot,
   asks,
-}: Pick<RoomBoxProps, "submission" | "foot"> & { asks: boolean }) {
+}: Pick<RoomBoxProps, "chat" | "submission" | "foot"> & { asks: boolean }) {
   return (
     <div className="chat-composer-actions chat-room-tools">
       <RoomAttach />
+      {chat && <RoomStop chat={chat} />}
       <DisabledReason
         reason={submission.reason}
         reasonId={foot}
@@ -172,11 +181,10 @@ function RoomTools({
  * attach" covers it from inside while a file is dragged over it.
  */
 function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
-  const { text } = roomDraft(useAtomValue(roomDraftsAtom), target);
   const submission = useRoomSend(chat, target);
   const { dragging, ...intake } = useFileIntake();
   const foot = useId();
-  const asks = addressesClaude(text, canAddress);
+  const { asks } = submission;
   return (
     <div className="chat-composer-input">
       <div
@@ -195,7 +203,7 @@ function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
           submission={submission}
           foot={foot}
         />
-        <RoomTools submission={submission} foot={foot} asks={asks} />
+        <RoomTools chat={chat} submission={submission} foot={foot} asks={asks} />
         {dragging && (
           <p className="chat-drop-target">
             <Paperclip size={16} aria-hidden="true" />
@@ -209,12 +217,20 @@ function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
   );
 }
 
-export function RoomComposer({ chat, feature }: { chat: ChatRow | null; feature: string }) {
+/** Whether the reader gets a composer here: a hosted chat that has not ended, for a role that may post. */
+export function useRoomComposerShown(chat: ChatRow | null, feature: string): boolean {
   const hosted = useAtomValue(serverInfoAtom)?.hosted;
   const role = useAtomValue(roleForFeatureAtom)(feature);
-  const canAddress = canEditRole(role);
-  if (!hosted || chat?.state === "ended" || !(canAddress || (chat && role === "commenter")))
-    return null;
+  return (
+    Boolean(hosted) &&
+    chat?.state !== "ended" &&
+    (canEditRole(role) || (chat !== null && role === "commenter"))
+  );
+}
+
+export function RoomComposer({ chat, feature }: { chat: ChatRow | null; feature: string }) {
+  const canAddress = canEditRole(useAtomValue(roleForFeatureAtom)(feature));
+  if (!useRoomComposerShown(chat, feature)) return null;
   return (
     <RoomComposerInput
       chat={chat}

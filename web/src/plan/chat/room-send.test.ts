@@ -3,16 +3,25 @@ import { createStore, Provider } from "jotai";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChatRow } from "@/plan/api/schema-rooms";
+import type { ChatRow, MessageView } from "@/plan/api/schema-rooms";
+import { sourceAttachment } from "@/plan/attachments/source-attachment";
 import { connectionAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import { fetchContext } from "./composer-hooks";
 import { draftAtom } from "./drafts";
 import { roomDraftsAtom, type RoomTarget } from "./room-drafts";
+import { roomSnapshotAtom } from "./room-model";
 import { sendRoomPost } from "./room-posts";
 import { useRoomSend } from "./room-send";
+import { viewedDocumentAtom } from "./viewed-document";
 
 vi.mock("./room-posts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./room-posts")>()),
   sendRoomPost: vi.fn(),
+}));
+
+vi.mock("./composer-hooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./composer-hooks")>()),
+  fetchContext: vi.fn(),
 }));
 
 const me = { public_id: "me", name: "Me" };
@@ -32,8 +41,31 @@ const chat: ChatRow = {
   ended_at: null,
 };
 
-/** A hosted store with `text` typed into the room draft. */
-function roomStore(text: string) {
+/** A message in the room: by someone else and for the people, unless `over` says otherwise. */
+function said(id: string, over: Partial<MessageView> = {}): MessageView {
+  return {
+    chat: chat.id,
+    id,
+    seq: 1,
+    author: { id: "priya", display_name: "Priya" },
+    text: "Morning",
+    attachments: [],
+    to_claude: false,
+    note: null,
+    state: "posted",
+    turn: null,
+    at: chat.started_at,
+    ...over,
+  };
+}
+
+const mine = { author: { id: "me", display_name: "Me" } };
+
+/**
+ * A hosted store with `text` typed into the room draft. `messages` is what the open room holds:
+ * by default one from someone else, so untagged words are talk between people.
+ */
+function roomStore(text: string, messages: MessageView[] = [said("hello")]) {
   const store = createStore();
   store.set(serverInfoAtom, {
     project: "p",
@@ -48,6 +80,14 @@ function roomStore(text: string) {
   store.set(youAtom, me);
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
   store.set(roomDraftsAtom, target, () => ({ text, mentions: [] }));
+  store.set(roomSnapshotAtom, {
+    chat,
+    messages,
+    turns: [],
+    queue: [],
+    prompts: [],
+    returned: [],
+  });
   return store;
 }
 
@@ -93,8 +133,56 @@ describe("room send addressing", () => {
     expect(post).not.toHaveProperty("to_claude");
   });
 
+  it.each<[string, MessageView[], boolean]>([
+    ["nobody else has written", [], true],
+    ["only the sender has written", [said("a", mine)], true],
+    ["the sender just asked Claude", [said("a"), said("b", { ...mine, to_claude: true })], true],
+    ["someone else wrote last", [said("a", { ...mine, to_claude: true }), said("b")], false],
+    ["the sender last wrote to people", [said("a"), said("b", mine)], false],
+    [
+      "the other message was returned",
+      [said("a", { ...mine, to_claude: true }), said("b", { state: "returned" })],
+      true,
+    ],
+  ])("untagged words when %s address Claude: %s", async (_when, messages, expected) => {
+    const { addressed } = await sendFrom(roomStore("and make it shorter", messages));
+    expect(addressed).toBe(expected);
+  });
+
+  it("untagged words that name a person are for the people, even alone in the chat", async () => {
+    const { addressed } = await sendFrom(roomStore("@Priya take a look", []));
+    expect(addressed).toBe(false);
+  });
+
+  it("untagged words in a chat that wraps up are for the people", async () => {
+    const store = roomStore("a note for later", []);
+    const { addressed } = await sendFrom(store, { ...chat, state: "wrapping_up" });
+    expect(addressed).toBe(false);
+  });
+
+  it("untagged words are for the people while Claude is unavailable, and @claude is blocked", async () => {
+    const unavailable = (text: string) => {
+      const store = roomStore(text, []);
+      const info = store.get(serverInfoAtom);
+      if (!info) throw new Error("server info is set");
+      const read_only = [{ what: "claude" as const, message: "Claude is not available", fix: "" }];
+      store.set(serverInfoAtom, { ...info, read_only });
+      return store;
+    };
+    const { addressed } = await sendFrom(unavailable("and make it shorter"));
+    expect(addressed).toBe(false);
+
+    vi.mocked(sendRoomPost).mockClear();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(Provider, { store: unavailable("@claude hi") }, children);
+    const { result } = renderHook(() => useRoomSend(chat, target), { wrapper });
+    expect(result.current.reason).toBe("Claude is not available");
+    expect(result.current.withClaude).toBe(false);
+  });
+
   it.each([
-    ["Shall we start on section 2?", false],
+    ["Shall we start on section 2?", true],
+    ["@Priya shall we start on section 2?", false],
     ["@claude start on section 2", true],
   ])("a chat's first message %j addresses Claude: %s", async (text, expected) => {
     const first: RoomTarget = { feature: "plan", chat: null };
@@ -135,6 +223,27 @@ describe("room send attachments", () => {
     expect(shown.map((item) => item.kind)).toEqual(["source", "file"]);
     expect(shown[1].file).toEqual(file);
     expect(store.get(draftAtom).attachments).toEqual([]);
+  });
+
+  it("offers the page being read apart from the attachments, and only to Claude", async () => {
+    const path = "doc/product/plan/section_05.md";
+    vi.mocked(fetchContext).mockResolvedValue(sourceAttachment(path, "The page", { hash: "h" }));
+    const reading = (text: string) => {
+      const store = roomStore(text);
+      store.set(viewedDocumentAtom, { kind: "section", path, name: "section_05" });
+      store.set(draftAtom, { text: "", attachments: [passage] });
+      return store;
+    };
+    const asked = await sendFrom(reading("@claude what does this mean?"));
+    expect(asked.post.viewed).toMatchObject({ kind: "source", path, quote: "The page" });
+    expect(asked.post.attachments).toEqual([
+      expect.objectContaining({ quote: "A quoted passage" }),
+    ]);
+    expect(asked.shown.map((item) => item.quote)).toEqual(["A quoted passage"]);
+
+    vi.mocked(sendRoomPost).mockClear();
+    const told = await sendFrom(reading("Thanks everyone"));
+    expect(told.post).not.toHaveProperty("viewed");
   });
 
   it("posts a file with no words", async () => {

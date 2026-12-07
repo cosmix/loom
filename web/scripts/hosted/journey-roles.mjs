@@ -57,7 +57,7 @@ async function concludeFixtureChat(page) {
   const before = planSockets();
   await startFirstChat(page);
   const composer = chat(page).locator("textarea");
-  // Only a message that addresses Claude starts a turn, and so a fake Claude chat socket.
+  // A message for Claude starts a turn, and so a fake Claude chat socket.
   await composer.fill("@claude Read the fixture vision.");
   await sendButton(chat(page)).click();
   const sockets = await until(
@@ -81,11 +81,12 @@ async function checkRoleControls(page, role, shot) {
   const owner = role === "owner";
   const canEdit = role === "editor" || owner;
 
-  // A person who has not opened the chat sees its state only in the chat list, which files a
-  // concluded chat (ended, stopped or finished) under its "Ended" group.
+  // A person who has not opened the chat sees its state only in the chat list.
   await showChatList(page);
   await chat(page)
-    .getByRole("heading", { name: /^Ended \d+$/ })
+    .getByText(/^(Ended|Stopped|Finished by the planner)$/)
+    .locator("visible=true")
+    .first()
     .waitFor();
   await assertControl(edit(page), canEdit, `${role} Edit`);
   await assertControl(button(page, "Mark settled"), owner, `${role} Mark settled`);

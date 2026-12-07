@@ -1,5 +1,6 @@
-//! Who a message addresses: Claude answers only `@claude` or a slash command, and a chat
-//! started without either exists with Claude idle.
+//! Who a message addresses: `@claude` and a slash command always reach Claude, an untagged
+//! message does while its sender is in conversation with Claude, and talk between people
+//! leaves Claude idle.
 
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -29,8 +30,10 @@ fn rows(f: &Fixture, chat: &str) -> Vec<MessageRow> {
     f.store.read(|db| messages(db, chat)).unwrap()
 }
 
+/// A chat opened with words for a person: naming someone other than Claude is talk
+/// between people.
 fn start_unaddressed(f: &Fixture, ada: &Tab) -> ChatRecord {
-    ada.send(&f.ctx, post(None, "first", "thinking out loud", false));
+    ada.send(&f.ctx, post(None, "first", "@bo thinking out loud", false));
     ada.frame(|frame| frame["room"] == "accepted");
     only_chat(f)
 }
@@ -61,7 +64,7 @@ fn mentioned(f: &Fixture, chat: &str) -> Vec<String> {
 
 #[test]
 #[serial_test::serial]
-fn test_start_without_claude_creates_an_idle_chat_with_a_people_message() {
+fn test_start_for_a_person_creates_an_idle_chat_with_a_people_message() {
     let f = Fixture::new();
     let ada = editor(&f, "ada");
     let chat = start_unaddressed(&f, &ada);
@@ -120,27 +123,104 @@ fn test_first_addressed_message_launches_a_session_carrying_the_earlier_messages
     assert!(opening.contains("now Claude, summarize"), "{opening}");
 }
 
+fn to_claude(f: &Fixture, chat: &str) -> Vec<bool> {
+    rows(f, chat).iter().map(|row| row.to_claude).collect()
+}
+
+fn say(f: &Fixture, tab: &Tab, chat: &str, client: &str, text: &str) {
+    tab.send(&f.ctx, post(Some(chat), client, text, false));
+    tab.frame(|frame| frame["room"] == "accepted" && frame["client_id"] == client);
+}
+
 #[test]
 #[serial_test::serial]
-fn test_a_post_without_claude_never_queues_a_turn() {
+fn test_an_untagged_opening_asks_claude() {
+    let f = Fixture::new();
+    let ada = editor(&f, "ada");
+    ada.send(&f.ctx, post(None, "first", "outline the glossary", false));
+    ada.frame(|frame| frame["room"] == "accepted");
+    let chat = only_chat(&f);
+    let row = rows(&f, &chat.id).remove(0);
+    assert!(row.to_claude);
+    assert_eq!(row.text, "outline the glossary");
+    until(|| only_chat(&f).session.is_some());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_talk_between_people_never_queues_a_turn() {
     let f = Fixture::new();
     know(&f, "bo", "bo");
     let ada = editor(&f, "ada");
+    let bo = editor(&f, "bo");
     let chat = start_unaddressed(&f, &ada);
-    let busy: Vec<Value> = vec![
-        json!({"command":"post","chat":chat.id,"feature":"alpha","client_id":"a",
-            "text":"@bo take a look","attachments":[],"mentions":["bo"]}),
-        json!({"command":"post","chat":chat.id,"feature":"alpha","plan":null,"offer":null,
-            "client_id":"b","text":"claudette is not Claude","attachments":[],"threads":[]}),
-    ];
-    for command in busy {
-        ada.send(&f.ctx, command);
-        ada.frame(|frame| frame["room"] == "accepted");
-    }
+    say(&f, &bo, &chat.id, "a", "claudette is not Claude");
+    say(
+        &f,
+        &ada,
+        &chat.id,
+        "b",
+        "agreed, and neither is mail@claude.dev",
+    );
+    say(&f, &bo, &chat.id, "c", "@ada take a look");
     assert!(f.store.read(|db| queued(db, &chat.id)).unwrap().is_empty());
-    assert!(rows(&f, &chat.id).iter().all(|row| !row.to_claude));
+    assert_eq!(to_claude(&f, &chat.id), [false; 4]);
     assert_eq!(only_chat(&f).session, None);
     assert!(f.bridge.sessions().is_empty());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_a_follow_up_asks_claude_until_someone_else_speaks() {
+    let f = Fixture::new();
+    let ada = editor(&f, "ada");
+    let bo = editor(&f, "bo");
+    room(&f.ctx, "alpha", "room");
+    say(&f, &bo, "room", "a", "@ada shall we start?");
+    ada.send(&f.ctx, post(Some("room"), "b", "summarize section 2", true));
+    ada.frame(|frame| frame["room"] == "accepted" && frame["client_id"] == "b");
+    say(&f, &ada, "room", "c", "and make it shorter");
+    say(&f, &bo, "room", "d", "wait for me");
+    say(&f, &ada, "room", "e", "fine");
+    assert_eq!(
+        to_claude(&f, "room"),
+        [false, true, true, false, false],
+        "only Ada's request and her follow-up reach Claude"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_an_untagged_message_in_a_chat_that_wraps_up_is_for_the_people() {
+    let f = Fixture::new();
+    let ada = editor(&f, "ada");
+    room(&f.ctx, "alpha", "room");
+    f.store
+        .write(|tx| set_chat_state(tx, "room", ChatState::WrappingUp))
+        .unwrap();
+    say(&f, &ada, "room", "a", "a note for whoever reads this later");
+    assert_eq!(to_claude(&f, "room"), [false]);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_an_untagged_message_is_for_the_people_while_claude_is_unavailable() {
+    let f = Fixture::without_claude();
+    let ada = editor(&f, "ada");
+    ada.send(&f.ctx, post(None, "first", "outline the glossary", false));
+    ada.frame(|frame| frame["room"] == "accepted");
+    let chat = only_chat(&f);
+    assert_eq!(chat.state, ChatState::Idle);
+    say(&f, &ada, &chat.id, "second", "and the index");
+    assert_eq!(to_claude(&f, &chat.id), [false, false]);
+    assert!(f.bridge.sessions().is_empty());
+    ada.send(
+        &f.ctx,
+        post(Some(&chat.id), "third", "@claude both, please", false),
+    );
+    let refused = ada.frame(|frame| frame["frame"] == "result");
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(to_claude(&f, &chat.id), [false, false]);
 }
 
 #[test]

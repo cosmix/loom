@@ -934,6 +934,7 @@ fn start_test_room(f: &Fixture, tab: &Tab) -> String {
             attachments: Vec::new(),
             threads: Vec::new(),
             mentions: Vec::new(),
+            viewed: None,
         },
     );
     wait_for("the room session", || {
