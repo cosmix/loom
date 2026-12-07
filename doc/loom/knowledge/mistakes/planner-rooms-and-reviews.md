@@ -91,3 +91,33 @@
 **Prevention:** probe commit paths through existing filtered tests or report them unconfirmed. Pure functions are reachable from a scratch crate that depends on `loom` by path, which builds offline in about a minute.
 
 **Fix:** the probe reported the commit paths unconfirmed.
+
+## Follow Compared a Bridge Session Id With a Room Id
+
+**What happened:** a person following another was never taken into the hosted chat the other started, and a follower who clicked the chat in the list had the panel collapsed and the selection cleared, ending on the empty guide.
+
+**Why:** person-follow and Go to were written for solo sessions. The followed tab published `panelSessionAtom`'s id, which for a room becomes the bridge session id after the first session delta; the follower compared it with its own projected id (the room id) and collapsed the panel on a mismatch. Nothing set `selectRoomAtom`, and a list-row click did not count as the follower's own action. No test covered a hosted room id, and the two-browser journeys had never run.
+
+**Prevention:** code that names a chat across browsers names the room (`openChatIdAtom`, `selectRoomAtom`), never the bridge session. A feature that mirrors one person's view on another's screen gets a test with two stores for every place kind, hosted rooms included. A follower selects only a known room (`isKnownRoom`).
+
+**Fix:** `web/src/plan/live/follow.tsx` `applyHostedChat`, `follow-publish.ts`, `follow-input.ts`, `person-actions.ts` `openRoom`, `presence-sender.ts`; tests in `follow.test.tsx` and `person-actions.test.tsx`.
+
+## A Chat's First Message Always Went to Claude
+
+**What happened:** an opening message written to a colleague (`@name what do you think?`) started a Claude turn. The "to Claude" toggle could not prevent it, because it existed only inside an open chat, and the mentioned colleague saw nothing but an inbox count.
+
+**Why:** the product contract defined a chat as a Claude session, so the start path forced the addressed flag, and addressing had two controls (a toggle and `@claude`) with different reach. A mention had no presence in the chat UI itself.
+
+**Prevention:** one way to address Claude, read from the message text on the server (`rooms/address.rs`), with no client flag. A rule that holds inside a chat holds for the message that starts it. An event that calls a person into a place shows where that place is entered (the chat button badge, the list row, the notice), and the inbox is the record of it.
+
+**Fix:** `ChatCommand::Post` lost `to_claude`; `rooms/post.rs` starts an idle chat when the text does not address Claude; the web composer has no toggle; `chat_mentions` in the inbox summary feeds the badge, row and notice.
+
+## A Followed Pointer Was Drawn Against a Layout It Was Not Measured In
+
+**What happened:** when a followed person opened or folded a summary, their pointer jumped on followers' screens, then glided back on the next mouse move.
+
+**Why:** a pointer sample is a fraction of its text block's box. Opening a run changes that box's height; the leader sampled only on pointer move and scroll, so the follower re-laid out the old fractions against the new height.
+
+**Prevention:** a position sent as a fraction of an element is re-measured whenever that element's layout changes, and a receiver that knows its layout changed hides the sample until a fresh one arrives.
+
+**Fix:** `pointer-input.ts` re-measures on layout change; `pointer-receive.ts` stamps samples with a layout epoch and `pointers.tsx` hides the followed person's stale sample for at most `LAYOUT_SETTLE_MS`. A sample measured before the change that arrives after it is still drawn once; closing that needs a layout id on the wire.

@@ -51,7 +51,7 @@
 | [planner-live-collaboration](architecture/planner-live-collaboration.md) | Hosted live co-editing, disk merge, writer, versions, presence | 97 |
 | [planner-presence-and-people](architecture/planner-presence-and-people.md) | Colours, pointer wire, replay, follow across features, people UI | 48 |
 | [planner-room-panel-and-inbox-ui](architecture/planner-room-panel-and-inbox-ui.md) | Room composer, guide, inbox empty state, review entry in the heading | 26 |
-| [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 193 |
+| [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 208 |
 | [planner-web-shell](architecture/planner-web-shell.md) | Shell | 160 |
 | [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
 | [planning-session-bridge](architecture/planning-session-bridge.md) |  | 372 |
@@ -118,7 +118,7 @@
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 153 |
-| [plan-web](conventions/plan-web.md) |  | 235 |
+| [plan-web](conventions/plan-web.md) |  | 236 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 74 |
 
@@ -178,7 +178,7 @@
 | [planner-polish](mistakes/planner-polish.md) | Polish | 165 |
 | [planner-redesign](mistakes/planner-redesign.md) |  | 101 |
 | [planner-review-fixes](mistakes/planner-review-fixes.md) |  | 149 |
-| [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Two-mode streams, plan moves, fix lanes, lost timeouts, lazy-boundary tests | 93 |
+| [planner-rooms-and-reviews](mistakes/planner-rooms-and-reviews.md) | Two-mode streams, plan moves, fix lanes, lost timeouts, lazy-boundary tests | 123 |
 | [planner-ui-repair](mistakes/planner-ui-repair.md) | Repair | 245 |
 | [planning-sandbox-delivery](mistakes/planning-sandbox-delivery.md) |  | 98 |
 | [pre-commit-hardening](mistakes/pre-commit-hardening.md) |  | 93 |
@@ -217,7 +217,7 @@
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
 | [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
-| [web-dashboard](mistakes/web-dashboard.md) | UI | 241 |
+| [web-dashboard](mistakes/web-dashboard.md) | UI | 251 |
 | [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 298 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
 | [writer-reader-address](mistakes/writer-reader-address.md) | Keys | 115 |
@@ -241,7 +241,7 @@
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 116 |
 | [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 221 |
-| [planner-hosted-review-followups](concerns/planner-hosted-review-followups.md) | Open items: presence, findings board, drafts, sandbox limits | 35 |
+| [planner-hosted-review-followups](concerns/planner-hosted-review-followups.md) | Open items: presence, findings board, drafts, sandbox limits | 34 |
 | [planner-live-collaboration-followups](concerns/planner-live-collaboration-followups.md) | Open items of hosted live co-editing, versions and presence | 69 |
 | [planner-rooms-and-reviews-followups](concerns/planner-rooms-and-reviews-followups.md) | Rooms, reviews, inbox: unrun checks and open review suggestions | 115 |
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 215 |

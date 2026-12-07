@@ -45,8 +45,10 @@ row's `feature` and every stored text copied from another document as well as `d
   them; hosted `Send` is refused and `Start` serves only kickoffs and standalone plans.
 - **Posting.** A message is stored with its sequence number, then pushed and acknowledged with
   `Accepted { client_id, id }`. `UNIQUE (chat, author, client_id)` and, for a post that starts a
-  chat, `UNIQUE (feature, started_by, start_client_id)` make Resend safe. Mentions are person ids
-  the composer picked, kept only when that person's display name follows an `@`.
+  chat, `UNIQUE (feature, started_by, start_client_id)` make Resend safe. A mention
+  (`post/mention.rs`) is the longest display name that follows an `@`, matched without case
+  among people with a role on the feature: one bearer is mentioned whether or not the composer
+  picked them, several bearers need a pick.
 - **Queue.** The room owns it; the bridge gets one addressed message at a time, when the room's
   session is idle. One worker (`loom-plan-rooms`, 1 s tick) does hand-off, turn rows, item writes
   (at most every 2 s) and prompt raising. Stop, Withdraw and Reclaim run on that worker, so they
@@ -157,6 +159,15 @@ feature's own directories, and recomputes that list at execution.
   rule; the client never computes one.
 - Writers whose timestamps feed derivation stamp them inside their `Records::write` closure, and a
   read mark takes `now` before its derive snapshot, so an event committed in between stays unread.
+- **Chat mentions.** The summary (frame and `/api/inbox`) carries `chat_mentions`: one entry per
+  chat with unread mentions of the person (`inbox/chat_mentions.rs`). `Open` marks that chat's
+  group read (`read::mark_chat_read`), and a mention posted while the person has the room open
+  with a live connection (`room::reading`, which excludes the 30 s leave grace) is read on
+  arrival. The web client feeds `chatMentionsAtom` from it (`inbox/state.ts`); the chat button
+  badge, list rows and the notice follow that atom, and `chat/mention-arrival.ts` opens the chat
+  for a person whose panel is idle or raises the notice.
+- `chats.last_message_at` advances on a person's message and on a finished turn that holds a
+  reply (`records/turns.rs::has_reply`); an asker-only turn leaves it.
 - A claimed pending grant's `role_log` row counts only while `role_grants` still holds that role.
 - Configured superowners have no `levels` row: ask `levels::level_of_id` or `derive::superowners`.
 - **Last seen.** `seen_features` marks a person's first `GET /api/seen` of a feature, which
@@ -191,3 +202,7 @@ tree has:
   and `live-load/room-run.mjs` cannot start in a stage session (read-only
   `/tmp/loom-plan-locks-<uid>`). Unmeasured limits:
   [follow-ups](../concerns/planner-rooms-and-reviews-followups.md#not-yet-run-outside-the-sandbox).
+
+## Opening message routing
+
+Claude answers a room message only when it says `@claude` as a whole word or is a slash command; that holds for the message that starts a chat too. There is no "to Claude" toggle and `Post` carries no addressed flag. A chat started without `@claude` opens with Claude idle and no session; the first addressed message launches it. Contract: `doc/product/planner-collaboration/section_05.md`, Starting a chat and Talking and addressing Claude.
