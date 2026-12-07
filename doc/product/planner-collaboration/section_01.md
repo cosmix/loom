@@ -1,6 +1,6 @@
 # 01 — Modes, deployment and identity
 
-Settled: a23b18cf5e09 stub c82c00632c35
+Settled: 810445e7820a stub c82c00632c35
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
@@ -21,7 +21,9 @@ The planner runs in one of two modes, supported equally:
   default, a printed URL carrying a per-process token, the browser opened for the user, browsers
   naming themselves, one authoring browser at a time, and `--host` with its plain-HTTP warning.
   Nothing in this feature adds to it. The one removal is the Share control in the header; the
-  printed URL still opens the planner in any browser.
+  printed URL still opens the planner in any browser. Solo `--host` stays unchanged alongside
+  hosted mode: its per-process token gates access, which an open hosted planner does not, and
+  it serves a person sharing their own session without running a hosted planner.
 - **Hosted mode** is a planner the system runs on a VM, in a container or in Kubernetes, normally
   behind the organisation's sign-in provider, or as a quick open setup without one
   ([Hosting without a sign-in provider](#hosting-without-a-sign-in-provider)). Teammates reach it
@@ -81,10 +83,18 @@ or a repository the planner cannot use ([section 09](section_09.md#the-repositor
 a non-zero exit and one line per problem naming the flag or key. A hosted planner that started half-configured would either refuse
 everyone or let in someone it should not.
 
-Hosted mode is supported on Linux, the platform VMs, containers and Kubernetes nodes run, and it
-behaves as Kubernetes expects of a workload: health and readiness checks, logs on standard output
-and a graceful stop on SIGTERM ([section 09](section_09.md#operating-the-process)). Solo mode
-keeps the platforms it has today.
+Hosted mode runs on the platforms loom runs on, as solo mode does: Linux and macOS are to be
+supported, and Windows through WSL is best effort. Windows itself is not supported, by loom or by
+either mode. Hosted mode starts the same way on each platform, with no refusal and no platform
+warning, so a small team can run a hosted planner on a teammate's workstation as well as on a VM,
+in a container or in Kubernetes. On every platform it behaves as Kubernetes expects of a
+workload: health and readiness checks, logs on standard output and a graceful stop on SIGTERM
+([section 09](section_09.md#operating-the-process)). Supported means tested on that platform and
+covered by the operator guide; best effort means problems found on WSL are fixed, but WSL does not
+block a release. The first hosted plans built and tested hosted mode on Linux only; macOS counts
+as supported once the
+[cross-platform plan](../../plans/planner-collaboration/index.md#4-hosted-mode-on-macos-and-wsl-plan-hosted-cross-platformmd)
+has shown hosted mode works there and fixed what does not.
 
 ## What an operator configures
 
@@ -319,21 +329,7 @@ that apply only to hosted mode say so.
 
 ## Open questions
 
-- **Does solo mode keep `--host` now that an open hosted planner exists?** Solo mode with
-  `--host` gives full access to anyone holding the tokenized URL, with no collaboration
-  behaviours and plain HTTP only. An open hosted planner gives every collaboration behaviour
-  but lets in anyone who can reach it. Options: keep solo `--host` unchanged; or remove it and
-  point people at `--hosted`, which needs a revision of feat-planner sections
-  [02](../feat-planner/section_02.md) and [12](../feat-planner/section_12.md). Recommendation:
-  keep it. It already exists, its token is the one gate an open hosted planner lacks, and it
-  works on macOS and Windows, where hosted mode is not supported.
-- **What does `loom plan --hosted` do on macOS or Windows?** Hosted mode is supported on Linux
-  only ([Starting a hosted planner](#starting-a-hosted-planner)). This section does not say
-  whether it refuses to start elsewhere. Options: refuse to start, with one line naming
-  the platform; or start on any platform solo mode supports, with a warning at start that
-  hosted mode is supported on Linux only. Recommendation: start with the warning, so a small
-  team can run an open planner on a teammate's Mac. Supported still means Linux only: tested,
-  documented and covered by the operator guide.
+None.
 
 ## Out of scope for this section
 
