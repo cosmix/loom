@@ -4,6 +4,8 @@ import { Dialog } from "radix-ui";
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
+import { presenceByFeatureAtom, presenceRouteFeatureAtom } from "@/plan/live/presence-atoms";
 import { presentPeopleAtom } from "@/plan/members/presence";
 
 import { MentionList } from "./mention-list";
@@ -81,7 +83,34 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   getDefaultStore().set(presentPeopleAtom, new Set());
+  getDefaultStore().set(presenceByFeatureAtom, new Map());
+  getDefaultStore().set(presenceRouteFeatureAtom, undefined);
 });
+
+function presence(person: string, name: string, claude = false): LivePresenceEntry {
+  return {
+    person,
+    name,
+    claude,
+    colour: { hue: 40 },
+    location: { kind: "page", label: "Vision" },
+    away: false,
+    role: "editor",
+    slot: 1,
+    sharing: true,
+  };
+}
+
+/** The presence list for `alpha`, the tab's feature, as the server pushes it, with their ids marked here. */
+function present(...entries: LivePresenceEntry[]) {
+  const store = getDefaultStore();
+  store.set(presenceRouteFeatureAtom, "alpha");
+  store.set(presenceByFeatureAtom, new Map([["alpha", entries]]));
+  store.set(
+    presentPeopleAtom,
+    new Set(entries.filter((entry) => !entry.claude).map((entry) => entry.person)),
+  );
+}
 
 it("opens at once on a bare @ and lists everyone, Claude first, with who is here now", async () => {
   getDefaultStore().set(presentPeopleAtom, new Set(["cy"]));
@@ -214,4 +243,58 @@ it("says so when the people could not be read", async () => {
   const box = mountField(false);
   type(box, "@");
   expect(await screen.findByText("Could not look up people")).toBeTruthy();
+});
+
+it("lists the people present beside the lookup's, once each, and not Claude's presence twice", async () => {
+  present(presence("cy", "Cy Young"), presence("dot", "Dot Fenn"), presence("", "Claude", true));
+  const box = mountField();
+  type(box, "@");
+  expect(await rows(5)).toEqual([
+    "Claude · ask in this chat",
+    "Cy Young · here now",
+    "Dot Fenn · here now",
+    "Ada Lovelace · ada@example.test",
+    "Bo Reyes · bo@example.test",
+  ]);
+});
+
+it("lists the people present when the lookup finds no one, as on an open planner", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ people: [] })),
+  );
+  present(presence("nick:1", "Dot Fenn"));
+  const box = mountField(false);
+  type(box, "@do");
+  expect(await rows()).toEqual(["Dot Fenn · here now"]);
+  expect(screen.queryByText("Could not look up people")).toBeNull();
+  press(box, "Enter");
+  expect(box.value).toBe("@Dot Fenn ");
+});
+
+it("leaves out a present person with no name, and people present in another feature", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ people: [] })),
+  );
+  present(presence("nick:1", ""), presence("dot", "Dot Fenn"));
+  getDefaultStore().set(
+    presenceByFeatureAtom,
+    (previous) => new Map([...previous, ["beta", [presence("eve", "Eve Hart")]]]),
+  );
+  const box = mountField(false);
+  type(box, "@");
+  expect(await rows()).toEqual(["Dot Fenn · here now"]);
+});
+
+it("keeps the people present in the list when the lookup fails, and says it failed", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}", { status: 500 })),
+  );
+  present(presence("dot", "Dot Fenn"));
+  const box = mountField(false);
+  type(box, "@");
+  expect(await screen.findByText("Could not look up people")).toBeTruthy();
+  expect(listed()).toEqual(["Dot Fenn · here now"]);
 });

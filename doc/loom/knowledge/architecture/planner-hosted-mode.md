@@ -33,8 +33,13 @@ Code: `plan_server/hosted/` (config, check, identity, access, membership, oplog,
 `identity::IdentityGate::admit` checks in order: `Host` against a pinned `plan.public_url` (trusted
 `X-Forwarded-Host` first), `Origin` on POST and WebSocket upgrades, then the identity.
 
-- **Open** (no provider): cookie `loom_plan_person_<port>` (a year, `Secure` when the pinned URL is
-  https), person id `nick:<hex>`, nickname on the `people` row. Everyone is an owner of every feature.
+- **Open** (no provider): cookie `loom_plan_visitor_<port>` (a year, `Secure` when the pinned URL is
+  https; 32 hex digits). The person id is `nick:` plus 64 hex digits of HMAC-SHA256(cookie) under a
+  per-server key (`hosted/identity/open.rs` `person_id`; key in the records part `open_identity`,
+  table `open_identity_key`, minted once with `INSERT OR IGNORE`), so a public id never reveals or
+  passes as the bearer cookie ([mistake](../mistakes/hosted-foundation-delivery.md#the-open-planners-public-person-id-embedded-the-session-cookie)).
+  Nickname on the `people` row. Everyone is an owner of every feature. `/api/people` serves every
+  mode: an empty list in solo, 401 with a provider and no signed-in person, else the `people` table.
 - **Assertion** (`pomerium` by default): a JWT in the assertion header, ES256, RS256 or EdDSA,
   `exp` required, `aud` the public origin's host (Pomerium: `iss` too); keys from a JWKS URL or file,
   refetched on an unknown `kid` and reloaded after 10 minutes. With neither a pin nor trusted

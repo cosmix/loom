@@ -205,8 +205,15 @@
   gap: var(--space-2);
 }
 
-.plan-header-controls > * {
+.plan-header-controls > *,
+.plan-presence-slot > * {
   flex-shrink: 0;
+}
+
+/* The hosted presence bar draws its banner and avatars here from one mount above the breakpoint
+   split; the slot adds no box, so they sit in the cluster's row like its other controls. */
+.plan-presence-slot {
+  display: contents;
 }
 
 /* An icon-only button is square at the control height. */

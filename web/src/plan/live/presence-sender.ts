@@ -124,49 +124,73 @@ function useChatTitle(panel: Element | null): string {
 type CurrentPlace = { route: string; location: LiveLocation };
 type Socket = NonNullable<ReturnType<typeof getPlanSocket>>;
 
+/**
+ * Reports input at most every `INPUT_INTERVAL`, which marks the tab as the one in use: the server
+ * relays followers the view of that tab only. So the first input after the window lost focus, as
+ * a wheel over a window beside the focused one, is reported at once, and so is a join while the
+ * window has focus (`claim`), or a reconnecting idle tab could take the view from it.
+ */
 function watchInput(store: Store, feature: string, publish: (input?: boolean) => boolean) {
   let lastSent = -Infinity;
-  let away = false;
-  let returned = false;
-  const readAway = () => {
-    const person = store.get(youAtom)?.person?.id ?? store.get(serverInfoAtom)?.you.person?.id;
-    const entries = store.get(presenceByFeatureAtom).get(feature);
-    away = entries?.find((entry) => entry.person === person)?.away ?? false;
-    if (!away) returned = false;
-  };
-  readAway();
-  const offPresence = store.sub(presenceByFeatureAtom, readAway);
+  let claimed = false;
+  const presence = watchAway(store, feature);
   const reportInput = (now: number) => {
-    if (publish(true)) {
-      lastSent = now;
-      returned = away;
-    }
+    if (!publish(true)) return false;
+    lastSent = now;
+    presence.returned = presence.away;
+    claimed = true;
+    return true;
   };
-  const onInput = () => {
+  const onInput = (event: Event) => {
     if (document.hidden) return;
     const now = Date.now();
-    if (now - lastSent < INPUT_INTERVAL && !(away && !returned)) return;
+    // Moving the mouse across a window is no sign of using it.
+    const claim = !claimed && event.type !== "pointermove";
+    const returning = presence.away && !presence.returned;
+    if (!claim && now - lastSent < INPUT_INTERVAL && !returning) return;
     reportInput(now);
   };
   const onFocus = (event: FocusEvent) => {
     if (event.target === event.currentTarget && !document.hidden) reportInput(Date.now());
   };
+  const onBlur = (event: FocusEvent) => {
+    if (event.target === event.currentTarget) claimed = false;
+  };
   const onVisibility = () => {
-    if (document.hidden) publish();
-    else reportInput(Date.now());
+    if (!document.hidden) return reportInput(Date.now());
+    claimed = false;
+    publish();
   };
+  const listening = new AbortController();
+  const options = { capture: true, signal: listening.signal };
   // Promote this tab before the follow publisher can send a view from it.
-  window.addEventListener("focus", onFocus, true);
-  document.addEventListener("visibilitychange", onVisibility, true);
+  window.addEventListener("focus", onFocus, options);
+  window.addEventListener("blur", onBlur, options);
+  document.addEventListener("visibilitychange", onVisibility, options);
   for (const event of INPUT_EVENTS) {
-    window.addEventListener(event, onInput, { capture: true, passive: true });
+    window.addEventListener(event, onInput, { ...options, passive: true });
   }
-  return () => {
-    offPresence();
-    window.removeEventListener("focus", onFocus, true);
-    document.removeEventListener("visibilitychange", onVisibility, true);
-    for (const event of INPUT_EVENTS) window.removeEventListener(event, onInput, true);
+  return {
+    claim: () => !document.hidden && document.hasFocus() && reportInput(Date.now()),
+    dispose() {
+      presence.off();
+      listening.abort();
+    },
   };
+}
+
+/** Whether the server shows this tab's person away, and whether input since has said they are back. */
+function watchAway(store: Store, feature: string) {
+  const state = { away: false, returned: false, off: () => {} };
+  const read = () => {
+    const person = store.get(youAtom)?.person?.id ?? store.get(serverInfoAtom)?.you.person?.id;
+    const entries = store.get(presenceByFeatureAtom).get(feature);
+    state.away = entries?.find((entry) => entry.person === person)?.away ?? false;
+    if (!state.away) state.returned = false;
+  };
+  read();
+  state.off = store.sub(presenceByFeatureAtom, read);
+  return state;
 }
 
 function replayFollow(store: Store): void {
@@ -216,24 +240,47 @@ function attachSender(
     if (!joined) publishShare(store);
     return true;
   };
-  const offInput = watchInput(store, feature, publish);
-  const offShare = store.sub(shareMyPointerAtom, () => {
-    if (lastHere !== undefined) publishShare(store);
-  });
-  const offHello = socket.subscribe("hello", () => publish());
-  const offResync = socket.onResync(() => {
-    store.set(anchorsByFeatureAtom, new Map());
-    lastHere = undefined;
-    if (publish()) replayFollow(store);
+  const input = watchInput(store, feature, publish);
+  // A join from the focused window is input: it is the tab in use.
+  const update = () => (lastHere === undefined && input.claim()) || publish();
+  const offRepublish = watchRepublish(store, socket, update, {
+    joined: () => lastHere !== undefined,
+    forget: () => {
+      lastHere = undefined;
+    },
   });
   return {
-    publish,
+    publish: update,
     dispose() {
-      offInput();
-      offShare();
-      offHello();
-      offResync();
+      input.dispose();
+      offRepublish();
     },
+  };
+}
+
+/**
+ * Sends the pointer preference again when it changes after the join, and `here` again on the
+ * server's `hello` and after a resync (which forgets the join and replays the follow).
+ */
+function watchRepublish(
+  store: Store,
+  socket: Socket,
+  update: () => boolean,
+  join: { joined: () => boolean; forget: () => void },
+) {
+  const offShare = store.sub(shareMyPointerAtom, () => {
+    if (join.joined()) publishShare(store);
+  });
+  const offHello = socket.subscribe("hello", update);
+  const offResync = socket.onResync(() => {
+    store.set(anchorsByFeatureAtom, new Map());
+    join.forget();
+    if (update()) replayFollow(store);
+  });
+  return () => {
+    offShare();
+    offHello();
+    offResync();
   };
 }
 

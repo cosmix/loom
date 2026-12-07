@@ -65,9 +65,9 @@ function HeatGrid({ view }: { view: StatsView }) {
 }
 
 function BusiestTable({ cells }: { cells: Cell[] }) {
+  // A table box ignores `overflow: hidden`, so `sr-only` on the table itself lets the caption and
+  // rows escape the 1px clip and stretch the page; the wrapper div does the clipping.
   return (
-    // The wrapper carries `sr-only`: on a table the clip and the 1px box land on the table grid
-    // box while `position` lands on the wrapper box, so the caption would stay visible.
     <div className="sr-only">
       <table>
         <caption>Busiest hours in the selection</caption>

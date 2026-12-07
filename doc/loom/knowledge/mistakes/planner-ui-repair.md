@@ -223,3 +223,23 @@
 **Prevention:** Never put a transform (or filter, perspective, will-change: transform) on a state of an element whose absolute pseudo-element stretches past it as a hit area; give the press a wash instead.
 
 **Fix:** `trace-settle.css` sets `transform: none` on `.trace-menu__item .plan-button:active` and deepens the wash; `trace/settle-menu-press.test.tsx` pins the rule in the sheet text.
+
+## Web Source Committed Without Rebuilding the Embedded Bundle
+
+**What happened:** a planner layout fix was committed with source, tests and docs only. The installed binary embeds the tracked `web/dist`, so the running planner kept the old layout after a reinstall, and the user found it.
+
+**Why:** vitest and typecheck run on the source, and passing them was taken as proof of the shipped page. The bundle convention was not looked up before committing.
+
+**Prevention:** a change under `web/src` is not done until `bun run build` has run in `web/` and the changed `web/dist` files are in the commit.
+
+**Fix:** rebuilt `web/dist` and committed it.
+
+## A Header Breakpoint Remount Ended Every Follow
+
+**What happened:** following stopped on its own, and with it the mirroring of opened paragraphs and scroll. The leader stopped publishing views, and the follower's target was cleared.
+
+**Why:** `header/header.tsx` mounted separate wide and narrow `HeaderPresence` trees. Crossing 1024px unmounted one. Its cleanup nulled `presenceRouteFeatureAtom`, which ran `clearPresenceOnNavigation` and wiped `followTargetAtom` and `followersAtom`, and `useLeaveOnExit` sent `leave`, which removed the server's follow edges. The server does not resend an unchanged follower count, so the leader stayed silent. A jsdom two-tab test with a fixed viewport could not see it.
+
+**Prevention:** lifecycle state (presence, follow, socket joins) lives in a mount that layout never replaces. Responsive variants portal their markup and do not remount the owner. A test resizes across every breakpoint a stateful component spans.
+
+**Fix:** one `HeaderPresence` mount portals into a wide or narrow slot (`header-follow.test.tsx` covers the crossing).

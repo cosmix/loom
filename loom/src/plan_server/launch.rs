@@ -239,10 +239,13 @@ mod tests {
         let set_cookie = response.headers()["Set-Cookie"].to_str().unwrap();
         let (pair, _) = set_cookie.split_once(';').unwrap();
         let id = pair
-            .strip_prefix(&format!("loom_plan_person_{port}="))
+            .strip_prefix(&format!("loom_plan_visitor_{port}="))
             .unwrap();
         let me = get(&server, "/api/me", &format!("{cookie}; {pair}"));
-        assert_eq!(json_body(&me)["person"]["id"], format!("nick:{id}"));
+        let records = server.ctx.hosted().unwrap().records.clone();
+        let expected = crate::plan_server::hosted::identity::open::person_id(&records, id).unwrap();
+        assert_eq!(json_body(&me)["person"]["id"], expected.0);
+        assert!(!me.contains(id), "/api/me leaks the person cookie: {me}");
         drop(socket);
         let drains = server.ctx.shutdown().begin(|_| {});
         server.stop_when_drained(drains).unwrap();

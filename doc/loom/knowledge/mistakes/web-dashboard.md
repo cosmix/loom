@@ -209,3 +209,13 @@
 **Why:** status.plan_stats is the finished-plan record; its presence alone makes routes/shell.tsx render PlanOverviewDialog, whatever the stage states say.
 **Prevention:** for an in-progress plan, serve snapshot.json or strip status.plan_stats.
 **Fix:** delete status.plan_stats before sending the full frame.
+
+## The Statistics Page Scrolled the Whole Shell Because an sr-only Table Escaped Main
+
+**What happened:** on the dashboard statistics page the whole document scrolled. The footer with the quota meters rode up into the middle of the viewport, and the 'Busiest hours in the selection' caption showed near the bottom.
+
+**Why:** `ActivityHeat` put Tailwind's `sr-only` (`position: absolute`, 1px, `overflow: hidden`) on a `<table>`. A table box ignores `overflow: hidden`, so the caption escaped the clip. The shell's scrolling `<main>` (`web/src/routes/shell.tsx`) was not positioned either, so the absolute box took the page as its containing block. Its static position sat about 4000px down inside main's scrolled content, which stretched the document past the `h-dvh` shell.
+
+**Prevention:** a scroll container whose descendants may be absolutely positioned gets `position: relative`. Put `sr-only` on a block wrapper, never on a table. Check layout bugs in a real browser: jsdom computes no layout.
+
+**Fix:** `<main>` in `web/src/routes/shell.tsx` is `relative`, and `BusiestTable` (`web/src/components/statistics/activity-heat.tsx`) wraps its table in an `sr-only` div. Verified in Chromium: document scrollHeight equals the viewport, and the footer stays at the bottom.

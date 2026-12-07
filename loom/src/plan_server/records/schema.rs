@@ -12,6 +12,7 @@ pub fn all_parts() -> Vec<SchemaPart> {
     use crate::plan_server::hosted::membership::{level_store, store};
     vec![
         super::people::SCHEMA,
+        crate::plan_server::hosted::identity::open::SCHEMA,
         store::SCHEMA,
         level_store::SCHEMA,
         crate::plan_server::live::disk::receipts::SCHEMA,

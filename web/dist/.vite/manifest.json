@@ -483,22 +483,6 @@
       "assets/help-shortcuts.css"
     ]
   },
-  "_level-row.js": {
-    "file": "assets/level-row.js",
-    "name": "level-row",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_visible-controls.js",
-      "_atomWithStorage.js",
-      "_users.js",
-      "_button.js",
-      "_doc-model.js",
-      "_use-media-query.js",
-      "_tree-docs.js",
-      "_doc-mark.js"
-    ]
-  },
   "_maps.css": {
     "file": "assets/maps.css",
     "src": "_maps.css"
@@ -559,14 +543,45 @@
     "file": "assets/person-avatar.js",
     "name": "person-avatar",
     "imports": [
-      "_react.js",
       "_atomWithStorage.js",
-      "_provider.js",
       "_visible-controls.js",
-      "_level-row.js"
+      "_person-place.js",
+      "_provider.js",
+      "_react.js"
     ],
     "css": [
       "assets/person-avatar.css"
+    ]
+  },
+  "_person-place.css": {
+    "file": "assets/person-place.css",
+    "src": "_person-place.css"
+  },
+  "_person-place.js": {
+    "file": "assets/person-place.js",
+    "name": "person-place",
+    "imports": [
+      "_rolldown-runtime.js",
+      "_react.js",
+      "_zod.js",
+      "_atomWithStorage.js",
+      "_store.js",
+      "_zod2.js",
+      "_provider.js",
+      "_button.js",
+      "_doc-mark.js",
+      "_use-media-query.js",
+      "_users.js",
+      "_doc-model.js",
+      "_visible-controls.js",
+      "_markdown.js"
+    ],
+    "dynamicImports": [
+      "src/plan/editor/codemirror.ts",
+      "node_modules/mermaid/dist/mermaid.core.mjs"
+    ],
+    "css": [
+      "assets/person-place.css"
     ]
   },
   "_provider.js": {
@@ -609,7 +624,7 @@
       "_store.js",
       "plan.html",
       "_heading-parts.js",
-      "_level-row.js",
+      "_person-place.js",
       "_doc-heading.js"
     ],
     "css": [
@@ -696,35 +711,6 @@
       "assets/trace-gate.css"
     ]
   },
-  "_tree-docs.css": {
-    "file": "assets/tree-docs.css",
-    "src": "_tree-docs.css"
-  },
-  "_tree-docs.js": {
-    "file": "assets/tree-docs.js",
-    "name": "tree-docs",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_zod.js",
-      "_atomWithStorage.js",
-      "_store.js",
-      "_zod2.js",
-      "_provider.js",
-      "_button.js",
-      "_doc-mark.js",
-      "_use-media-query.js",
-      "_visible-controls.js",
-      "_markdown.js"
-    ],
-    "dynamicImports": [
-      "src/plan/editor/codemirror.ts",
-      "node_modules/mermaid/dist/mermaid.core.mjs"
-    ],
-    "css": [
-      "assets/tree-docs.css"
-    ]
-  },
   "_use-media-query.js": {
     "file": "assets/use-media-query.js",
     "name": "use-media-query",
@@ -754,7 +740,7 @@
       "_doc-mark.js",
       "_use-media-query.js",
       "_page-offer.js",
-      "_tree-docs.js",
+      "_person-place.js",
       "_doc-model.js",
       "_visible-controls.js",
       "_api.js",
@@ -2034,7 +2020,7 @@
       "_visible-controls.js",
       "_zod2.js",
       "_provider.js",
-      "_tree-docs.js",
+      "_person-place.js",
       "_heading-parts.js",
       "_use-mentions.js",
       "_button.js",
@@ -2049,7 +2035,6 @@
       "_dist.js",
       "_person-avatar.js",
       "_flow.js",
-      "_level-row.js",
       "_users.js"
     ],
     "dynamicImports": [
@@ -2105,7 +2090,7 @@
       "_doc-model.js",
       "_doc-mark.js",
       "_button.js",
-      "_tree-docs.js",
+      "_person-place.js",
       "_provider.js",
       "_zod.js",
       "_page-offer.js",
@@ -2123,7 +2108,7 @@
       "_use-media-query.js",
       "_provider.js",
       "plan.html",
-      "_tree-docs.js",
+      "_person-place.js",
       "_button.js",
       "_visible-controls.js",
       "_doc-mark.js",
@@ -2155,7 +2140,7 @@
       "_visible-controls.js",
       "_react.js",
       "_router.js",
-      "_tree-docs.js",
+      "_person-place.js",
       "_provider.js",
       "_doc-model.js",
       "plan.html",

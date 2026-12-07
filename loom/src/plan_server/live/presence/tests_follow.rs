@@ -166,3 +166,30 @@ fn test_follow_notices_reply_again_and_update_counts_for_new_tabs_and_names() {
         [reply(BO, None), count(&[ADA, EXTRA], &[])]
     );
 }
+
+/// A reconnect rejoins every tab of the person, in no particular order: the tab in use rejoins
+/// with input, and an idle tab joining after it without input must not take the view from it.
+#[test]
+fn test_a_tab_joining_without_input_leaves_the_view_with_the_tab_in_use() {
+    let (registry, _) = group();
+    let ada = person("ada");
+    registry.follow(BO, &ada);
+    registry.here(EXTRA, &ada, FEATURE, page(), false, false);
+    assert_eq!(
+        registry.relay_view(ADA, b"view").map(|(to, _)| to),
+        Some(vec![BO])
+    );
+    assert!(registry.relay_view(EXTRA, b"view").is_none());
+
+    registry.leave(ADA);
+    registry.leave(EXTRA);
+    registry.here(ConnId(7), &ada, FEATURE, page(), false, true);
+    registry.here(ConnId(8), &ada, FEATURE, page(), false, false);
+    assert!(registry.relay_view(ConnId(7), b"view").is_some());
+    assert!(registry.relay_view(ConnId(8), b"view").is_none());
+
+    // Input in the idle tab makes it the one in use.
+    registry.here(ConnId(8), &ada, FEATURE, page(), false, true);
+    assert!(registry.relay_view(ConnId(8), b"view").is_some());
+    assert!(registry.relay_view(ConnId(7), b"view").is_none());
+}

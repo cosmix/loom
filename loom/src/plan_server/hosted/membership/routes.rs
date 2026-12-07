@@ -83,11 +83,17 @@ fn list(req: &ApiRequest<'_>) -> ApiResponse {
     }
 }
 
+/// Everyone who has opened the planner, by name or email prefix. Mentioning someone is a viewer
+/// action: no role, provider or project-wide grant is needed, only the identity the request was
+/// admitted under. A solo planner has no one on record and answers an empty list; an open planner
+/// lists only the visitors who chose a nickname. The client adds whoever is present.
 fn suggest(req: &ApiRequest<'_>) -> ApiResponse {
-    let (hosted, _) = match super::signed_in(req) {
-        Ok(identity) => identity,
-        Err(response) => return response,
+    let Some(hosted) = req.ctx.hosted() else {
+        return ApiResponse::json(200, &PeopleView { people: Vec::new() });
     };
+    if hosted.config.provider.is_some() && req.person.is_none() {
+        return ApiResponse::error(401, "not_signed_in", "You are not signed in.");
+    }
     let query = req.query.get("q").unwrap_or_default();
     match people::suggest(&hosted.records, query, 10) {
         Ok(matches) => ApiResponse::json(
