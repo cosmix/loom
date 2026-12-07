@@ -395,6 +395,7 @@
       "_provider.js",
       "_dist.js",
       "_button.js",
+      "_doc-mark.js",
       "_use-media-query.js",
       "_visible-controls.js"
     ],
@@ -447,20 +448,20 @@
     "name": "heading-parts",
     "imports": [
       "_rolldown-runtime.js",
-      "_react.js",
-      "_zod.js",
       "_atomWithStorage.js",
-      "_store.js",
-      "_router.js",
-      "_zod2.js",
-      "_provider.js",
-      "_dist.js",
       "_button.js",
-      "_doc-mark.js",
-      "_use-media-query.js",
-      "_doc-heading.js",
+      "_store.js",
+      "_react.js",
+      "_provider.js",
+      "_zod2.js",
       "_doc-model.js",
-      "_visible-controls.js"
+      "_visible-controls.js",
+      "_doc-mark.js",
+      "_zod.js",
+      "_dist.js",
+      "_use-media-query.js",
+      "_router.js",
+      "_doc-heading.js"
     ],
     "css": [
       "assets/heading-parts.css"
@@ -530,8 +531,8 @@
       "_zod2.js",
       "_provider.js",
       "_button.js",
-      "_users.js",
       "_doc-model.js",
+      "_users.js",
       "_visible-controls.js"
     ]
   },
@@ -571,8 +572,8 @@
       "_button.js",
       "_doc-mark.js",
       "_use-media-query.js",
-      "_users.js",
       "_doc-model.js",
+      "_users.js",
       "_visible-controls.js",
       "_markdown.js"
     ],
@@ -623,7 +624,6 @@
       "_doc-model.js",
       "_store.js",
       "plan.html",
-      "_heading-parts.js",
       "_person-place.js",
       "_doc-heading.js"
     ],
@@ -704,8 +704,8 @@
       "_provider.js",
       "plan.html",
       "_heading-parts.js",
-      "_doc-heading.js",
-      "_doc-model.js"
+      "_doc-model.js",
+      "_doc-heading.js"
     ],
     "css": [
       "assets/trace-gate.css"
@@ -740,8 +740,8 @@
       "_doc-mark.js",
       "_use-media-query.js",
       "_page-offer.js",
-      "_person-place.js",
       "_doc-model.js",
+      "_person-place.js",
       "_visible-controls.js",
       "_api.js",
       "_coverage-model.js",
@@ -2021,12 +2021,12 @@
       "_zod2.js",
       "_provider.js",
       "_person-place.js",
-      "_heading-parts.js",
+      "_doc-model.js",
       "_use-mentions.js",
       "_button.js",
       "_api.js",
-      "_doc-model.js",
       "_zod.js",
+      "_heading-parts.js",
       "_doc-mark.js",
       "_page-offer.js",
       "_doc-heading.js",
@@ -2083,18 +2083,22 @@
     "imports": [
       "_rolldown-runtime.js",
       "_atomWithStorage.js",
+      "_doc-model.js",
       "plan.html",
       "_react.js",
       "_use-mentions.js",
       "_visible-controls.js",
-      "_doc-model.js",
+      "_provider.js",
       "_doc-mark.js",
       "_button.js",
       "_person-place.js",
-      "_provider.js",
       "_zod.js",
       "_page-offer.js",
-      "_store.js"
+      "_store.js",
+      "_users.js"
+    ],
+    "css": [
+      "assets/room-content.css"
     ]
   },
   "src/plan/comments/hosted-margin.tsx": {
@@ -2174,6 +2178,7 @@
       "_page-offer.js",
       "_findings-cards.js",
       "_coverage-marks.js",
+      "_person-place.js",
       "_person-avatar.js"
     ],
     "css": [
@@ -2197,8 +2202,7 @@
       "_react.js",
       "_store.js",
       "_doc-model.js",
-      "_review-panel.js",
-      "_heading-parts.js"
+      "_review-panel.js"
     ]
   },
   "src/plan/reviews/commit-changes-dialog.tsx": {
@@ -2231,6 +2235,7 @@
       "_visible-controls.js",
       "_heading-parts.js",
       "_doc-heading.js",
+      "_doc-model.js",
       "_review-panel.js",
       "_provider.js"
     ]
@@ -2294,7 +2299,6 @@
       "_page-offer.js",
       "_doc-model.js",
       "_visible-controls.js",
-      "_heading-parts.js",
       "_findings-cards.js",
       "_button.js",
       "_store.js",
