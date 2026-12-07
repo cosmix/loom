@@ -35,7 +35,7 @@ const CONFIRM_TITLE = "Settle with open items?";
 
 type Flow = ReturnType<typeof useSettle>;
 
-/** The confirmation of an `unresolved` answer, else the menu the button opened. */
+/** The confirmation of a settle with something open, else the menu the button opened. */
 function SettlePanel(props: {
   feature: string;
   doc: TraceDoc;
@@ -53,7 +53,7 @@ function SettlePanel(props: {
         path={doc.path}
         myCalls={hosted ? doc.my_calls : phase.myCalls}
         openQuestions={hosted ? doc.open_questions : phase.openQuestions}
-        hosted={hosted}
+        preview={phase.preview}
         blocked={blocked}
         onConfirm={() => menu.run(flow.confirm)}
         onCancel={flow.dismiss}
@@ -194,7 +194,7 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
         <SettleSurface
           open={menu.open}
           narrow={narrow}
-          label={settleSurfaceLabel(doc, confirming, hosted)}
+          label={confirming ? CONFIRM_TITLE : settleWords(doc.settle, doc.role).button}
           showTitle={confirming}
           onClose={menu.close}
           returnFocus={menu.focusButton}
@@ -213,11 +213,6 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
       <SettleAside flow={flow} reason={reason} reasonId={reasonId} />
     </>
   );
-}
-
-function settleSurfaceLabel(doc: TraceDoc, confirming: boolean, hosted: boolean): string {
-  if (!confirming) return settleWords(doc.settle, doc.role).button;
-  return hosted ? "Settle document?" : CONFIRM_TITLE;
 }
 
 /**

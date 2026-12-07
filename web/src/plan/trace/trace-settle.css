@@ -9,7 +9,7 @@
    It never leaves the viewport: its height is the room Radix measures on its side, less 2px so
    a rounding never reads as a collision. Before Radix has measured, the 18rem fallback lets it
    open under the button whenever that much room is free there; with less, Radix flips it above.
-   The confirmation's points scroll inside it (below), so the title, the counts and the buttons
+   The confirmation's groups scroll inside it (below), so the title, the lede and the buttons
    stay in view. With less room than the parts that do not shrink (a phone held sideways), the
    surface itself scrolls, so Settle anyway and Not yet are always reachable. */
 .trace-surface[data-loom-plan]:not([data-sheet]) {
@@ -20,7 +20,7 @@
 }
 
 /* The menu and the confirmation give up height inside the capped popover or sheet; only the
-   menu's items and the confirmation's points scroll. */
+   menu's items and the confirmation's groups scroll. */
 .trace-surface[data-loom-plan] > :is(.trace-menu, .trace-confirm) {
   min-height: 0;
 }
@@ -41,7 +41,7 @@
 }
 
 /* Below 760px the same content rises from the foot as a sheet, at most 85% of the viewport; as in
-   the popover, the points scroll inside it and the buttons stay at its foot, and the sheet itself
+   the popover, the groups scroll inside it and the buttons stay at its foot, and the sheet itself
    scrolls when even the parts that do not shrink overflow it. */
 .trace-sheet[data-sheet] {
   display: flex;
@@ -154,12 +154,16 @@
   line-height: var(--leading-ui);
 }
 
-/* The confirmation: the counts, a muted lede, each open point as its glyph in a --muted disc
-   beside a quote in the reading face and where it is, then Settle anyway and Not yet. */
+/* The confirmation, shown only when a settle leaves something open: a muted lede, then what is
+   open in groups, then Settle anyway and Not yet. A hosted document leads with the server's
+   warnings (amber triangle lines) and a Reviews group, a row per reviewer with the state at the
+   row's end and a row for open threads; In the text quotes each My call and open question. Every
+   row is a glyph in a 24px --muted disc and its words; a group is a --type-ui muted label over its
+   rows, and a hairline parts two groups. No box inside the popover. */
 [data-loom-plan] .trace-confirm {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -167,35 +171,140 @@
   flex: none;
 }
 
-[data-loom-plan] :is(.trace-confirm__counts, .trace-confirm__lede, .trace-confirm__more) {
+[data-loom-plan] .trace-confirm :is(p, h3, ul) {
   margin: 0;
-}
-
-[data-loom-plan] .trace-confirm__counts {
-  color: var(--foreground);
-  font-size: var(--type-title);
-  font-weight: 500;
-  line-height: var(--leading-ui);
+  padding: 0;
+  list-style: none;
 }
 
 [data-loom-plan] .trace-confirm__lede {
   color: var(--muted-foreground);
   font-size: var(--type-body);
   line-height: var(--leading-body);
+  text-wrap: pretty;
 }
 
-/* The one part that gives up height: it scrolls inside the surface. Its 4px inset (taken back by
-   the margin) keeps the links' focus rings inside the scroll box's clip. */
-[data-loom-plan] .trace-confirm > .trace-confirm__points {
-  display: grid;
+/* The one part that gives up height: the groups scroll inside the surface while the title, the
+   lede and the buttons stay in view. Its 4px inset (taken back by the margin) keeps the links'
+   focus rings inside the scroll box's clip. */
+[data-loom-plan] .trace-confirm > .trace-confirm__body {
+  display: flex;
   flex: 0 1 auto;
+  flex-direction: column;
   gap: var(--space-4);
   min-height: 0;
   margin: 0 calc(-1 * var(--space-1));
   padding: var(--space-1);
   overflow-y: auto;
   overscroll-behavior: contain;
-  list-style: none;
+}
+
+[data-loom-plan] .trace-confirm__body > * {
+  flex: none;
+}
+
+[data-loom-plan] .trace-confirm__body:empty {
+  display: none;
+}
+
+[data-loom-plan] .trace-confirm__warnings {
+  display: grid;
+  gap: var(--space-2);
+}
+
+[data-loom-plan] .trace-confirm__warnings > li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+  color: var(--foreground);
+  font-size: var(--type-body);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+/* The triangle sits in the discs' column, centred on the first line. */
+[data-loom-plan] .trace-confirm__warnings svg {
+  width: 16px;
+  height: 16px;
+  margin-top: calc((var(--type-body) * var(--leading-body) - 16px) / 2);
+  justify-self: center;
+  color: var(--tone-warning);
+}
+
+[data-loom-plan] .trace-confirm__group {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+[data-loom-plan] .trace-confirm__group + .trace-confirm__group,
+[data-loom-plan] .trace-confirm__warnings + .trace-confirm__group {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--hairline);
+}
+
+[data-loom-plan] .trace-confirm__label {
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+  line-height: var(--leading-ui);
+}
+
+[data-loom-plan] .trace-confirm__reviews {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* A reviewer: the state's glyph in its tone, the name, and the state's words at the row's end,
+   under the name when the two do not fit one line. */
+[data-loom-plan] .trace-confirm__review {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+  font-size: var(--type-body);
+  line-height: var(--leading-ui);
+}
+
+[data-loom-plan] .trace-confirm__who {
+  min-width: 0;
+  color: var(--foreground);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .trace-confirm__state {
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  text-align: end;
+}
+
+[data-loom-plan] .trace-confirm__review[data-tone="warning"] .trace-confirm__icon {
+  color: var(--tone-warning);
+}
+
+[data-loom-plan] .trace-confirm__review[data-tone="warning"] .trace-confirm__state {
+  color: var(--foreground);
+}
+
+[data-loom-plan] .trace-confirm__review[data-tone="completed"] .trace-confirm__icon {
+  color: var(--tone-completed);
+}
+
+[data-loom-plan] .trace-confirm__failure {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  color: var(--foreground);
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+}
+
+[data-loom-plan] .trace-confirm__points {
+  display: grid;
+  gap: var(--space-4);
 }
 
 [data-loom-plan] .trace-confirm__point {
@@ -208,7 +317,6 @@
 
 [data-loom-plan] .trace-confirm__icon {
   display: inline-flex;
-  grid-row: span 2;
   align-items: center;
   justify-content: center;
   width: 24px;
@@ -220,6 +328,10 @@
 
 [data-loom-plan] .trace-confirm__point[data-kind="question"] .trace-confirm__icon {
   color: var(--tone-warning);
+}
+
+[data-loom-plan] .trace-confirm__point .trace-confirm__icon {
+  grid-row: span 2;
 }
 
 [data-loom-plan] .trace-confirm__icon > svg {
@@ -256,11 +368,13 @@
   padding-inline-start: calc(24px + var(--space-3));
 }
 
+/* A hairline over the buttons: the groups above may be cut by their scroll box. */
 [data-loom-plan] .trace-confirm__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--hairline);
 }
 
 [data-loom-plan] .trace-confirm__actions > .plan-button {

@@ -149,13 +149,14 @@ async function renewApproval(h, { owner, writer, commenter, shot }) {
 
 async function settleDocument(h, { owner, shot }) {
   await button(owner, "Mark settled").click();
-  const confirm = dialog(owner, "Settle document?");
-  await text(confirm, "Bo · Stale approval").waitFor();
-  await text(confirm, "Carol · Approved").waitFor();
-  await text(confirm, "0 open threads").waitFor();
+  const confirm = dialog(owner, "Settle with open items?");
+  const reviewer = (name, state) =>
+    confirm.getByRole("listitem").filter({ hasText: name }).filter({ hasText: state });
+  await reviewer("Bo", "Stale approval").waitFor();
+  await reviewer("Carol", "Approved").waitFor();
   await measureArrival(
     "Settle commit",
-    () => button(confirm, "Mark settled").click(),
+    () => button(confirm, "Settle anyway").click(),
     (timeout) => owner.locator('.trace-settle-button[data-phase="committed"]').waitFor({ timeout }),
   );
 

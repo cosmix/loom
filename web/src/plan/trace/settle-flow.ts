@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { z } from "@/api/zod";
 import { apiPost, type ApiResult } from "@/plan/api/client";
+import type { SettlePreview } from "@/plan/api/schema-reviews";
 import {
   settleAllResultSchema,
   settleResultSchema,
@@ -20,6 +21,7 @@ import { keepReviewPanel, reviewPanelIn } from "@/plan/reviews/state";
 import type { Store } from "@/state/store";
 
 import { useCommitNote } from "./settle-note";
+import { fetchSettlePreview, previewAsks } from "./settle-preview";
 import { loadTrace } from "./state";
 
 /** The route's other refusals that carry a body in 409 or 422 (`stale` while the trace trails). */
@@ -33,8 +35,8 @@ const settleAnswerSchema = z.union([settleResultSchema, unresolvedSchema, refusa
 type SettleAnswer = z.infer<typeof settleAnswerSchema>;
 
 /**
- * Where the button stands: at rest, working, released late, asking to confirm open points, or
- * telling why not. Working lasts from the press until the trace shows the document's state
+ * Where the button stands: at rest, working, released late, asking to confirm open points (with a
+ * hosted document's review `preview`), or telling why not. Working lasts from the press until the trace shows the document's state
  * changed and the opened document's hash moved off `pressHash` (a press then posts the new hash):
  * `saved` is the hash the write answered, null until then; `from` is the state the press found,
  * `clear` an unsettle. `late` is a written line released after `SETTLE_WAIT_MS` with the trace
@@ -50,7 +52,7 @@ export type SettlePhase =
       pressHash: string;
     }
   | { kind: "late"; from: SettleState }
-  | { kind: "confirm"; myCalls: number; openQuestions: number }
+  | { kind: "confirm"; myCalls: number; openQuestions: number; preview?: ApiResult<SettlePreview> }
   | { kind: "notice"; message: string };
 
 const CONFLICT_NOTICE =
@@ -91,6 +93,8 @@ export function postSettleAll(
   if (confirm) query.set("confirm", "1");
   return apiPost(`/api/settle-all?${query}`, "", settleAllResultSchema, { contentType: "text" });
 }
+
+type Working = Extract<SettlePhase, { kind: "working" }>;
 
 /** What an answer came to: a written line and its commit, or the phase it leaves the button in. */
 type Answered =
@@ -165,7 +169,8 @@ function useWorkingEnds(
  * The settle flow of one document. `state` is its settle state as the trace shows it now and
  * `hash` the opened document's hash: a press keeps the button working until both have moved on
  * (the written line arrived, so the next press posts the new hash); an answer other than saved
- * ends the wait, and so does `SETTLE_WAIT_MS`. A second press while working is ignored at once,
+ * ends the wait, and so does `SETTLE_WAIT_MS`. A hosted settle with nothing open posts at once,
+ * like a local one; the confirmation is only for a settle that leaves something open. A second press while working is ignored at once,
  * before any re-render could disable the button. The commit runs after the answer; its `note`
  * outlives the wait.
  */
@@ -184,13 +189,16 @@ export function useSettle(feature: string, doc: TraceDoc, hash: string, hosted: 
     (phase.kind === "late" || (phase.kind === "working" && phase.saved !== null)) &&
     state !== phase.from;
   useReloadReviews(feature, path, hosted && written);
-  const send = async (flags: { clear: boolean; confirm: boolean }): Promise<boolean> => {
-    if (busy.current) return false;
+  const claim = (clear: boolean) => {
+    if (busy.current) return null;
     busy.current = true;
-    const working = { kind: "working", clear: flags.clear, from: state, pressHash: hash } as const;
-    setPhase({ ...working, saved: null });
-    commit.expect(flags.clear);
-    const next = answered(await postSettle(path, hash, flags));
+    const working = { kind: "working", clear, saved: null, from: state, pressHash: hash } as const;
+    setPhase(working);
+    return working;
+  };
+  const post = async (working: Working, confirm: boolean): Promise<boolean> => {
+    commit.expect(working.clear);
+    const next = answered(await postSettle(path, hash, { clear: working.clear, confirm }));
     if (next.saved === false) {
       if (next.moved !== null) reload(store, feature, path, next.moved);
       commit.cancel();
@@ -202,16 +210,25 @@ export function useSettle(feature: string, doc: TraceDoc, hash: string, hosted: 
     commit.started(next.commit);
     return true;
   };
+  const send = async (flags: { clear: boolean; confirm: boolean }): Promise<boolean> => {
+    const working = claim(flags.clear);
+    return working ? post(working, flags.confirm) : false;
+  };
+  // A hosted press reads the reviews first, the button working meanwhile: with nothing open there
+  // and in the text it settles at once; otherwise the confirmation opens on what it found.
+  const settleHosted = async (): Promise<boolean> => {
+    const working = claim(false);
+    if (!working) return false;
+    const preview = await fetchSettlePreview(feature, path);
+    const { my_calls: myCalls, open_questions: openQuestions } = doc;
+    if (!previewAsks(preview) && myCalls + openQuestions === 0) return post(working, true);
+    rest({ kind: "confirm", myCalls, openQuestions, preview });
+    return false;
+  };
   return {
     phase,
     note: commit.note,
-    settle: async () => {
-      if (!hosted) return send({ clear: false, confirm: false });
-      if (!busy.current) {
-        setPhase({ kind: "confirm", myCalls: doc.my_calls, openQuestions: doc.open_questions });
-      }
-      return false;
-    },
+    settle: () => (hosted ? settleHosted() : send({ clear: false, confirm: false })),
     confirm: () => send({ clear: false, confirm: true }),
     unsettle: () => send({ clear: true, confirm: false }),
     endCommitted: commit.endCommitted,

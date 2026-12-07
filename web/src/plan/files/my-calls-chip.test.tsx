@@ -184,7 +184,7 @@ it("a vision's summary page follows its open questions and shows none at zero", 
   const store = authorStore();
   store.set(openQuestionsAtom, { [VISION]: 0 });
   showVision(store);
-  await screen.findByText(/still open/);
+  await screen.findByText(/in the text/);
   expect(screen.queryByRole("link", { name: /open question|My call/ })).toBeNull();
 
   act(() => store.set(openQuestionsAtom, { [VISION]: 2 }));

@@ -1,10 +1,10 @@
 import { Flag } from "lucide-react";
-import { useEffect, useState, type JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
-import { apiGet, type ApiResult } from "@/plan/api/client";
-import { settlePreviewSchema, type SettlePreview } from "@/plan/api/schema-reviews";
+import type { ApiResult } from "@/plan/api/client";
+import type { SettlePreview } from "@/plan/api/schema-reviews";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { useKeptDoc } from "@/plan/concept/passage-doc";
 import { featureSourceHref } from "@/plan/feature/source-href";
@@ -12,6 +12,13 @@ import { OTHER_GLYPHS } from "@/plan/ui/glyphs";
 import { plural } from "@/plan/ui/plural";
 
 import { settlePoints, type SettlePoint } from "./doc-model";
+import {
+  PreviewFailure,
+  PreviewReviews,
+  PreviewWarnings,
+  previewAsks,
+  useSettlePreview,
+} from "./settle-preview";
 
 /** The most quotes the confirmation lists; the counts above them still say how many there are. */
 const MAX_POINTS = 6;
@@ -110,7 +117,6 @@ function ConfirmPoints(props: {
 function ConfirmActions(props: {
   onConfirm: () => void;
   onCancel: () => void;
-  hosted?: boolean;
   disabled?: boolean;
 }): JSX.Element {
   return (
@@ -123,7 +129,7 @@ function ConfirmActions(props: {
         onClick={props.onConfirm}
         disabled={props.disabled}
       >
-        {props.hosted ? "Mark settled" : "Settle anyway"}
+        Settle anyway
       </Button>
       <Button
         type="button"
@@ -145,22 +151,44 @@ type ConfirmProps = {
   openQuestions: number;
   onConfirm: () => void;
   onCancel: () => void;
-  hosted?: boolean;
+  /** A hosted document's reviews, as the press loaded them; absent on a local server. */
+  preview?: ApiResult<SettlePreview>;
   blocked?: boolean;
 };
 
+/** The My calls and open questions the text holds: their counts over each one quoted. */
 function OpenItems({ feature, path, myCalls, openQuestions, onCancel }: ConfirmProps) {
   const { doc } = useKeptDoc(path);
   const points = doc ? settlePoints(doc) : [];
+  if (myCalls === 0 && openQuestions === 0) return null;
   return (
-    <>
-      <p className="trace-confirm__counts">{pointsText(myCalls, openQuestions)} still open.</p>
-      <p className="trace-confirm__lede">
-        Settling says you agree with the document as it stands. These stay in the text; settle again
-        once they are resolved.
-      </p>
+    <section className="trace-confirm__group" aria-label="In the text">
+      <h3 className="trace-confirm__label">{pointsText(myCalls, openQuestions)} in the text</h3>
       <ConfirmPoints points={points} feature={feature} path={path} onNavigate={onCancel} />
-    </>
+    </section>
+  );
+}
+
+/** The panel's frame: the lede, the groups (the part that scrolls), then the two buttons. */
+function ConfirmFrame(props: {
+  children: ReactNode;
+  disabled?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}): JSX.Element {
+  return (
+    <div className="trace-confirm">
+      <p className="trace-confirm__lede">
+        Settling says you agree with the document as it stands. What is listed here stays as it is;
+        settle again once it is resolved.
+      </p>
+      <div className="trace-confirm__body">{props.children}</div>
+      <ConfirmActions
+        onConfirm={props.onConfirm}
+        onCancel={props.onCancel}
+        disabled={props.disabled}
+      />
+    </div>
   );
 }
 
@@ -197,75 +225,47 @@ export function SettlementReviews({
   );
 }
 
-function useSettlePreview(feature: string, path: string) {
-  const [preview, setPreview] = useState<ApiResult<SettlePreview>>();
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    const query = new URLSearchParams({ feature, doc: path });
-    void apiGet(
-      `/api/reviews/settle-preview?${query}`,
-      settlePreviewSchema,
-      controller.signal,
-    ).then((result) => {
-      if (!controller.signal.aborted) setPreview(result);
-    });
-    return () => controller.abort();
-  }, [feature, path, attempt]);
-  return {
-    preview,
-    retry: () => {
-      setPreview(undefined);
-      setAttempt((previous) => previous + 1);
-    },
-  };
-}
-
-function HostedConfirmation(props: ConfirmProps): JSX.Element {
-  const { preview, retry } = useSettlePreview(props.feature, props.path);
+function HostedConfirmation(
+  props: ConfirmProps & { preview: ApiResult<SettlePreview> },
+): JSX.Element {
+  const { preview, retry } = useSettlePreview(props.feature, props.path, props.preview);
+  // A retried preview that comes back clear leaves the text's own points, or nothing to ask.
+  const clear = preview?.ok && !previewAsks(preview) && props.myCalls + props.openQuestions === 0;
   return (
-    <div className="trace-confirm">
-      <p role="status" className={preview ? "sr-only" : undefined}>
-        {!preview ? "Loading settle preview…" : preview.ok && "Settle preview loaded."}
+    <ConfirmFrame
+      disabled={!preview?.ok || props.blocked}
+      onConfirm={props.onConfirm}
+      onCancel={props.onCancel}
+    >
+      <p role="status" className={preview && !clear ? "sr-only" : "trace-confirm__lede"}>
+        {!preview && "Loading settle preview…"}
+        {preview?.ok && (clear ? "Nothing is open in the reviews." : "Settle preview loaded.")}
       </p>
-      {preview?.ok && (
-        <div className="space-y-2">
-          <SettlementReviews {...preview.value} />
-          {preview.value.warnings.length > 0 && (
-            <ul className="list-disc space-y-1 pl-5">
-              {preview.value.warnings.map((warning) => (
-                <li key={warning}>
-                  <Untrusted text={warning} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-      {preview?.ok === false && (
-        <div>
-          <p role="alert">
-            Could not load settle preview. <Untrusted text={preview.message} />
-          </p>
-          <Button type="button" className="plan-button" data-look="secondary" onClick={retry}>
-            Retry
-          </Button>
-        </div>
-      )}
-      {(props.myCalls > 0 || props.openQuestions > 0) && <OpenItems {...props} />}
-      <ConfirmActions {...props} disabled={!preview?.ok || props.blocked} />
-    </div>
+      {preview?.ok && <PreviewWarnings warnings={preview.value.warnings} />}
+      {preview?.ok === false && <PreviewFailure message={preview.message} onRetry={retry} />}
+      {preview?.ok && <PreviewReviews preview={preview.value} />}
+      <OpenItems {...props} />
+    </ConfirmFrame>
   );
 }
 
+/**
+ * What a settle asks before it writes, shown only when something is open: a hosted document's
+ * review warnings, reviewers and open threads, and the My calls and open questions in the text.
+ */
 export function SettleConfirm(props: ConfirmProps): JSX.Element {
-  if (props.hosted) {
-    return <HostedConfirmation key={JSON.stringify([props.feature, props.path])} {...props} />;
+  if (props.preview) {
+    return (
+      <HostedConfirmation
+        key={JSON.stringify([props.feature, props.path])}
+        {...props}
+        preview={props.preview}
+      />
+    );
   }
   return (
-    <div className="trace-confirm">
+    <ConfirmFrame onConfirm={props.onConfirm} onCancel={props.onCancel}>
       <OpenItems {...props} />
-      <ConfirmActions onConfirm={props.onConfirm} onCancel={props.onCancel} />
-    </div>
+    </ConfirmFrame>
   );
 }
