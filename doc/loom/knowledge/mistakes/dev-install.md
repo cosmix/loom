@@ -66,3 +66,10 @@
 **Prevention:** every recovery path that keeps a live session whose record is `Spawning` must finish the launch from the pid file: PID, worktree path, `Running`, saved. Restarting the daemon mid-spawn is a normal event (dev-install, `loom update`, crashes), not an edge case.
 
 **Fix:** stage and contract recovery share the resolver's launch completion and persist the completed record; regression test in `orchestrator/core/recovery_sync_tests.rs`.
+
+## Plan-verify check read as a reason to install
+
+**What happened:** after fixing a `loom plan verify` lint in the tree, the agent started `dev-install.sh` so the PATH binary would carry the fix for the plan's re-verification. The operator stopped it during the compile; nothing was installed and no loom process was stopped.
+**Why:** a stale personal note said to use `dev-install.sh` for binary installs, and the agent took needing the new binary as permission to install it.
+**Prevention:** the agent never runs `dev-install.sh`. It finishes the work, checks a tree change with `loom/target/debug/loom` from the build when it must, and tells the operator when to install.
+**Fix:** the install was stopped and the note corrected.

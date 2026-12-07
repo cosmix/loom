@@ -237,3 +237,7 @@ judgment derived from a review, to codex; codex takes implementation units only.
 ## Docs Root in New Code
 
 New production code never spells `doc/` for loom's own tree: it resolves the root (`docs_root_for(repo_root)`) or takes a `&DocsRoot` and builds paths with `plans()`, `knowledge()`, `summaries()` and `prefix()`. Code with no repo root and no config access matches the root-agnostic shape with `names_knowledge_dir`. A change that adds `Path::new("doc")` or a `doc/` glob is a defect; static agent text (templates, skills, pinned preambles) is the only place the literal stays. See [Docs Root](architecture/docs-root.md).
+
+## Web commands run through bun
+
+Run web tooling through bun from `web/`: `bun run test [paths]`, `bun run typecheck`, `bun run lint`, `bun run format`, `bun run format:check`, and `bunx <tool>` for anything without a script (`bunx vite build`, `bunx markdownlint-cli2`). Never `node`, `node --test` or `node_modules/.bin/<tool>` in plans, briefs, acceptance criteria or ad-hoc commands; the operator corrected this.
