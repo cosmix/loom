@@ -239,3 +239,13 @@
 **Prevention:** apply a display rule at the one shared formatter and give the fix worker the full list of renderers of the value. Derive a "what is missing" list from the same slice set as the widest figure that uses it, and keep the rule for selection totals separate.
 
 **Fix:** `lib/statistics/breakdown.ts::unpricedModels` over every eligible slice; `components/statistics/format.ts` `selectionText` and `measureText`.
+
+## A Worker Brief Without the Formatter Name Got Prettier Again
+
+**What happened:** a worker fixing the hosted See what changed control formatted its files with `bunx prettier`, which reflowed objects and calls to 80 columns across every touched file; it reverted the damage by hand and restored one helper from HEAD. This repeats [the earlier prettier run](#web-checks-run-with-guessed-tools-instead-of-the-documented-ones).
+
+**Why:** the brief listed `bun run typecheck` and `bun run lint` and named no formatter, so the worker reached for the common one.
+
+**Prevention:** every brief for work under `web/` names the formatter and its check in the verify list: `web/node_modules/.bin/oxfmt <paths>` and `bun run format:check`, with the words "never prettier or eslint".
+
+**Fix:** the worker reformatted with oxfmt; `oxfmt --check` on the touched folders is clean.
