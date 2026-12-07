@@ -1,7 +1,6 @@
 import { SearchIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 
-import { Logo } from "@/components/logo";
 import { DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import type { HelpSearch } from "@/plan/help/help-search";
@@ -30,7 +29,6 @@ export function TopicNavigation({
   return (
     <aside className="planner-help-sidebar">
       <header className="planner-help-brand">
-        <Logo className="planner-help-logo" />
         <DialogTitle className="font-display">Help</DialogTitle>
       </header>
       <TopicSearch search={search} onSearch={onSearch} />

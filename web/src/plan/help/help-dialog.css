@@ -32,16 +32,7 @@
 }
 
 .planner-help .planner-help-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   padding: 0 8px 14px;
-}
-
-.planner-help .planner-help-logo {
-  width: auto;
-  height: 18px;
-  color: var(--logo);
 }
 
 .planner-help .planner-help-brand h2 {
@@ -187,6 +178,12 @@
 .planner-help .planner-help-search:focus-within {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* The search takes focus when the dialog opens. Its resting edge steps aside while the ring is
+ * drawn, so the field shows one outline, not an edge with a ring floating off it. */
+.planner-help .planner-help-search:focus-within {
+  border-color: transparent;
 }
 
 .planner-help .planner-help-article:focus-visible {

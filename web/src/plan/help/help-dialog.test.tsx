@@ -320,6 +320,22 @@ it("does not scroll or take focus while a phone reader types a search", () => {
   expect(document.activeElement).toBe(search);
 });
 
+it("titles the topic list with the word Help alone, no wordmark", () => {
+  show();
+  const sidebar = screen.getByRole("dialog", { name: "Help" }).querySelector("aside");
+
+  expect(sidebar?.querySelector("header svg, header img")).toBeNull();
+  expect(within(sidebar as HTMLElement).queryByRole("img", { name: "loom" })).toBeNull();
+});
+
+it("draws the focused search as one outline: the ring replaces the resting edge", () => {
+  const css = readFileSync(join(import.meta.dirname, "help-dialog.css"), "utf8");
+  const focused = css.match(/\.planner-help-search:focus-within\s*\{([^}]*)\}/g) ?? [];
+
+  expect(focused.join("")).toMatch(/outline:\s*2px solid var\(--ring\)/);
+  expect(focused.join("")).toMatch(/border-color:\s*transparent/);
+});
+
 it("keeps the dialog's phone styles scrolling as a whole", () => {
   const css = readFileSync(join(import.meta.dirname, "help-dialog.css"), "utf8");
   const phoneRules = css.slice(css.indexOf("@media (max-width: 767px)"));
