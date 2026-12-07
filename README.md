@@ -33,7 +33,7 @@ Loom is for engineers who would rather spend their own judgment than someone els
 - **Contained by default** — sessions run in a filesystem and network sandbox and cannot write loom's own state, hooks, or config. ([Sandbox Configuration](#sandbox-configuration))
 - **Expensive models only where judgment is needed** — the orchestrator plans and commits, one `loom check` is the gate; implementation goes to the cheapest subagent that can do the piece, Claude or Codex. ([Model Allocation](#model-allocation))
 - **Survives crashes and context limits** — all state is plain files. The daemon spots dead and hung sessions and retries them, and a handoff is written before a session runs out of context. ([Crash recovery and liveness](#crash-recovery-and-liveness))
-- **Watch it live, steer when you want** — `loom status --live` is a dashboard in your terminal. `loom status --web` is the same run in a browser: the plan as a dependency graph, a ledger of every stage, and terminals you can watch read-only or take over. ([Primary Commands](#primary-commands), [Web Dashboard](#web-dashboard))
+- **Watch it live, steer when you want** — `loom status --live` is a dashboard in your terminal. `loom status --web` is the same run in a browser: the plan as a dependency graph, a ledger of every stage, usage statistics across all your projects, and terminals you can watch read-only or take over. ([Primary Commands](#primary-commands), [Web Dashboard](#web-dashboard))
 
 ## Quick Start
 
@@ -690,7 +690,7 @@ A run that finishes all its rounds appends one line to a `## Pressure tests` sec
 
 **Finished plan.** When every stage is done, the daemon counts the run's last token usage, archives one statistics record under `~/.loom/stats/plans/<plan id>.json` (kept by `loom clean`; `LOOM_HOME` moves it) and the live view switches to a PLAN COMPLETE screen: wall and execution time, token totals, a per-stage phase timeline (contract, executing, adjudication, retry, waiting) and a per-model table. Scroll it with the arrow keys (or `j` and `k`); `q` leaves. After the daemon exits, `loom status --live` shows the saved report from the top. The web dashboard shows the same report as a dialog over the shell, with the timeline described in text for screen readers.
 
-`loom status --web [PORT] [--host HOST] [--terminals]` serves the same ledger in the browser, alongside a dependency-graph view of the plan — see [Web Dashboard](#web-dashboard).
+`loom status --web [PORT] [--host HOST] [--terminals]` serves the same ledger in the browser, alongside a dependency-graph view of the plan and a statistics view over every finished plan on the machine — see [Web Dashboard](#web-dashboard).
 
 ### Plan Commands
 
@@ -974,7 +974,9 @@ To turn it off, set `read_gate = false` under `[hooks]` in `.loom/work/config.to
 loom status --web [PORT] [--host HOST] [--terminals]
 ```
 
-The dashboard binds to `127.0.0.1` by default and serves the live ledger over a WebSocket in the browser; see [Web Dashboard Remote Access](#web-dashboard-remote-access) for `--host`. Two views share the same data: the graph draws the plan as a dependency graph colored by stage state, and `/ledger` puts one row per stage in a table with the same columns as `loom status --live`. Both carry a "needs attention" panel naming the stages that need a person, with a suggested command for each.
+The dashboard binds to `127.0.0.1` by default and serves the live ledger over a WebSocket in the browser; see [Web Dashboard Remote Access](#web-dashboard-remote-access) for `--host`. It has three views. Two show the current run from the same data: the graph draws the plan as a dependency graph colored by stage state, and `/ledger` puts one row per stage in a table with the same columns as `loom status --live`. Both carry a "needs attention" panel naming the stages that need a person, with a suggested command for each.
+
+The third, `/statistics`, covers every project on the machine. It reads what loom keeps under `~/.loom` (`LOOM_HOME` moves it): the archive of finished plans, the quota history and the planner's summary costs. Pick days, weekdays, hours, projects and a lane, and every figure follows: activity per day, agent time and parallelism, tokens by model and kind, time per stage phase, subscription headroom, and each plan with its breakdown. The selection is kept in the URL. Cost is shown at rates you enter, which stay in the browser; loom ships no price table. The archive records tokens per stage, so token figures for part of a plan are estimates. Running plans appear only once they finish.
 
 A daemon poller checks Claude and Codex quota roughly every 180 seconds; whenever either has data, the dashboard's sticky footer shows a percent bar and reset countdown for each, the same meter drawn above the legend in `loom status --live`.
 
@@ -990,7 +992,7 @@ loom status --web --host ::             # every interface, IPv6
 
 `--host` accepts an IPv4/IPv6 literal or the exact alias `localhost`; it rejects DNS names, URLs, and anything carrying its own port (`--web` already owns the port). Left unset it binds `127.0.0.1`, which keeps the dashboard's original behavior exactly.
 
-Any bind that is not loopback — a concrete address or a wildcard (`0.0.0.0`/`::`) — turns on remote mode: loom mints one process token and prints a URL containing it at startup. Every route then requires a cookie exchanged for that token by opening the printed URL once; a wrong or missing token gets refused. Each request's `Host` must name the connection's own accepted socket address exactly, and a supplied `Origin` must match it too, so a DNS name, wrong port, or a proxy that rewrites `Host` all get refused.
+Any bind that is not loopback — a concrete address or a wildcard (`0.0.0.0`/`::`) — turns on remote mode: loom mints one process token and prints a URL containing it at startup. Opening the printed URL once exchanges the token for a cookie; a wrong token gets refused. The cookie is required to change settings, to use terminals and to read the statistics view, which names every project and plan on the machine. The current run's views (graph, ledger, status and the settings listing) are readable by anyone who can reach the address. Each request's `Host` must name the connection's own accepted socket address exactly, and a supplied `Origin` must match it too, so a DNS name, wrong port, or a proxy that rewrites `Host` all get refused.
 
 Limits:
 
