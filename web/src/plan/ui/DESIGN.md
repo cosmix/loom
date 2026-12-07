@@ -190,7 +190,7 @@ A hosted planner draws people (`live/people.css`, `people-card.css`, `person-ava
 
 ## Page rhythm
 
-Eyebrow, page title, `--space-5`, then content. Sections follow at `--space-6` with a `.plan-section-title`. Rows sit on hairlines at 36px minimum height. The chrome never competes with the reading column: the spine and the chat panel are set in `--muted-foreground`, with the current item in `--foreground`, at the sidebar sizes under Type (rows at `--type-body`, their counts, ids and notes at `--type-ui`; the chat's chrome at `--type-body`, its prose at 16px). The spine keeps its 18rem column at that size; a row's state is its leading glyph, so its name has the row's width. At 390px nothing scrolls sideways. Chrome stays at `--type-ui` or larger, except `--type-fine` text and the mono ids, numbers and paths set at that size outside the two sidebars. The server banners (remote bind, read-only, stopping) form a band under the page row and above the footer: they arrive with the hello frame, after first paint, and a band above the page would push it down. The open-planner warning is the exception: a `HazardHeader` in the warning tone above the header, with its toned title and no dismiss control.
+Eyebrow, page title, `--space-5`, then content. Sections follow at `--space-6` with a `.plan-section-title`. Rows sit on hairlines at 36px minimum height. The chrome never competes with the reading column: the spine and the chat panel are set in `--muted-foreground`, with the current item in `--foreground`, at the sidebar sizes under Type (rows at `--type-body`, their counts, ids and notes at `--type-ui`; the chat's chrome at `--type-body`, its prose at 16px). The spine keeps its 18rem column at that size; a row's state is its leading glyph, so its name has the row's width. At 390px nothing scrolls sideways. Chrome stays at `--type-ui` or larger, except `--type-fine` text and the mono ids, numbers and paths set at that size outside the two sidebars. Every warning bar (open planner, plain HTTP, read-only, stopping, chat connection) is an aurora-ui warning `HazardHeader`. The shell's bars sit directly under the app header with no dismiss control; no warning bar renders above the header or at the foot of the page.
 
 From 1100px every queue row shares one state column and one action column; narrower, the side wraps under the name.
 
@@ -259,6 +259,6 @@ Drawn from the screens before this system:
 - Do not tint a surface with the accent, or draw a gradient behind a card.
 - Do not draw a six-segment coloured progress bar on a card; write the counts (Home's strip of step marks, under Surfaces, is glyphs beside a written count).
 - Do not set two mono paths in a row under a title; one, truncated, is enough.
-- Do not set a banner in two lines of toned text; one line, glyph toned, text in `--foreground`. The open-planner warning is the exception: its hazard header tones the title.
+- Do not set a banner in two lines of toned text: the `HazardHeader` title is the toned line, and any detail below it is in `--foreground`.
 - Do not hatch or stripe a panel to show read-only; dim the control and state the reason.
 - Do not cast a shadow on an in-page card or restyle a button from a wrapper (`[&_button]:`, `.x button`); pass `look`.

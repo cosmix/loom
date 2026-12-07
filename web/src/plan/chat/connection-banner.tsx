@@ -1,6 +1,7 @@
 import { atom, useAtomValue } from "jotai";
 import { useEffect, useState, type JSX } from "react";
 
+import { HazardHeader } from "@/aurora-ui/feedback/HazardPanel";
 import {
   authoringAtom,
   connectionAtom,
@@ -60,9 +61,7 @@ export function ConnectionBanner(): JSX.Element | null {
   if (!banner) return null;
   return (
     <div role="status" className="chat-connection-banner" aria-atomic="true">
-      <p>
-        <span aria-hidden="true">△</span> {banner.message}
-      </p>
+      <HazardHeader tone="warning" title={banner.message} />
       {banner.holder && (
         <p>
           If this browser stays disconnected for 10 minutes, the session writes its notes and ends.

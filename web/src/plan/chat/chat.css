@@ -46,12 +46,12 @@
 
 .chat-connection-banner {
   flex-shrink: 0;
-  padding: 0 var(--space-4) var(--space-2);
   overflow-wrap: anywhere;
 }
 
-.chat-connection-banner p + p {
-  margin-block-start: var(--space-1);
+/* The hazard header spans the column; only the holder sentence below it is inset. */
+.chat-connection-banner > p {
+  padding: var(--space-2) var(--space-4);
 }
 
 .chat-last-update {

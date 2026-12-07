@@ -7,12 +7,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import serverInfoFixture from "@/plan/api/fixtures/server-info.json";
 import { serverInfoSchema } from "@/plan/api/schema";
-import { Banners, OpenPlannerWarning } from "@/plan/header/banners";
+import { Banners } from "@/plan/header/banners";
 import { serverInfoAtom, stoppingAtom } from "@/plan/state/atoms";
 
 afterEach(cleanup);
 
 const OPEN_PLANNER_TEXT = "Open planner: anyone with this address can join under any name.";
+const HOSTED_READ_ONLY_TEXT =
+  "Claude is not available on this planner. Contact your administrator.";
 
 function renderBanners(
   setup: (store: ReturnType<typeof createStore>) => void,
@@ -109,27 +111,29 @@ describe("Banners", () => {
     );
   });
 
-  it("test_warns_about_the_open_planner_above_the_header_without_a_dismiss_control", () => {
-    renderBanners(
-      (store) => store.set(serverInfoAtom, openPlannerInfo(true)),
-      <OpenPlannerWarning />,
-    );
+  it("test_warns_about_the_open_planner_without_a_dismiss_control", () => {
+    renderBanners((store) => store.set(serverInfoAtom, openPlannerInfo(true)));
     const status = screen.getByRole("status");
     expect(status.textContent).toBe(OPEN_PLANNER_TEXT);
     expect(status.querySelector(".hazard-warning")).not.toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("test_keeps_the_open_planner_text_out_of_the_bottom_banners", () => {
-    renderBanners((store) => store.set(serverInfoAtom, openPlannerInfo(true)));
-    expect(screen.queryByText(OPEN_PLANNER_TEXT)).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
+  it("shows the open-planner warning first when several bars show", () => {
+    renderBanners((store) =>
+      store.set(serverInfoAtom, {
+        ...openPlannerInfo(true),
+        read_only: [{ what: "claude", message: "Server diagnostic", fix: "Server fix" }],
+        stopping: true,
+      }),
+    );
+    const bars = screen.getAllByRole("status").map((bar) => bar.textContent?.trim());
+    expect(bars).toEqual([OPEN_PLANNER_TEXT, HOSTED_READ_ONLY_TEXT, "The planner is restarting"]);
   });
 
   it("test_renders_no_open_planner_warning_for_a_closed_hosted_planner", () => {
-    const { container } = renderBanners(
-      (store) => store.set(serverInfoAtom, openPlannerInfo(false)),
-      <OpenPlannerWarning />,
+    const { container } = renderBanners((store) =>
+      store.set(serverInfoAtom, openPlannerInfo(false)),
     );
     expect(container.innerHTML).toBe("");
   });

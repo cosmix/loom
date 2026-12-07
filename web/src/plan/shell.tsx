@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { isTyping } from "@/lib/is-typing";
 import { PlannerConnectionDialog } from "@/plan/connection-dialog";
 import { Dock } from "@/plan/dock";
-import { Banners, OpenPlannerWarning } from "@/plan/header/banners";
+import { Banners } from "@/plan/header/banners";
 import { PlanHeader } from "@/plan/header/header";
 import { NicknameDialog } from "@/plan/hosted/nickname-dialog";
 import { SignedOut } from "@/plan/hosted/signed-out";
@@ -50,8 +50,8 @@ function useHelpKey() {
 }
 
 /**
- * Open-planner warning, header, routed page, dock, banners and footer; a 401 replaces all of it
- * with the sign-in notice.
+ * Header, warning bars, routed page, dock and footer; a 401 replaces all of it with the sign-in
+ * notice.
  */
 export function PlanShell() {
   const signedOut = useAtomValue(signedOutAtom);
@@ -81,11 +81,11 @@ function PlannerContent() {
   const { pathname } = useLocation();
   return (
     <>
-      <OpenPlannerWarning />
       <PlanHeader
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
       />
+      <Banners />
       <div className="relative flex min-h-0 flex-1">
         {/* Positioned: the page's sr-only text and other absolute content takes <main> as
             its containing block and is clipped by its scroll, never the page's. */}
@@ -101,7 +101,6 @@ function PlannerContent() {
           </OptionalChunk>
         )}
       </div>
-      <Banners />
       <PlanFooter />
       <SummaryFeedHost />
       <OptionalChunk>

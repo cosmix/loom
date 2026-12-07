@@ -6,11 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import checklistFixture from "@/plan/api/fixtures/checklist.json";
-import { checklistViewSchema } from "@/plan/api/schema";
+import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
+import { checklistViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import { Dock, hasChatPanel } from "@/plan/dock";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
 import { PlanShell } from "@/plan/shell";
-import { checklistAtom, connectionAtom, unauthorizedAtom } from "@/plan/state/atoms";
+import {
+  checklistAtom,
+  connectionAtom,
+  serverInfoAtom,
+  stoppingAtom,
+  unauthorizedAtom,
+} from "@/plan/state/atoms";
 
 vi.mock("@/plan/header/header", () => ({
   PlanHeader: ({
@@ -20,14 +27,14 @@ vi.mock("@/plan/header/header", () => ({
     onOpenSettings: () => void;
     onOpenHelp: () => void;
   }) => (
-    <>
+    <header className="plan-header">
       <button type="button" onClick={onOpenSettings}>
         Settings
       </button>
       <button type="button" onClick={onOpenHelp}>
         Help
       </button>
-    </>
+    </header>
   ),
 }));
 
@@ -169,5 +176,35 @@ describe("PlanShell", () => {
       </Tooltip>,
     );
     expect(screen.getByText("hover me")).toBeTruthy();
+  });
+
+  it("draws the open-planner warning under the app header, outside the page", () => {
+    store.set(
+      serverInfoAtom,
+      serverInfoSchema.parse({
+        ...hostedInfoFixture,
+        read_only: [],
+        hosted: { ...hostedInfoFixture.hosted, open: true },
+      }),
+    );
+    renderShell();
+    const header = document.querySelector("header");
+    const warning = screen.getByText(
+      "Open planner: anyone with this address can join under any name.",
+    );
+    expect(header).not.toBeNull();
+    expect(header!.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(warning.closest("main")).toBeNull();
+  });
+
+  it("draws the stopping bar under the app header, before the page", () => {
+    store.set(stoppingAtom, true);
+    renderShell();
+    const header = document.querySelector("header");
+    const main = document.querySelector("main");
+    const bar = screen.getByText("loom plan is stopping.");
+    expect(header!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(main!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
+    expect(bar.closest("main")).toBeNull();
   });
 });

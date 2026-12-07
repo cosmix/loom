@@ -1,5 +1,4 @@
 import { useAtomValue } from "jotai/react";
-import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { HazardHeader } from "@/aurora-ui/feedback/HazardPanel";
@@ -9,19 +8,22 @@ import { serverInfoAtom, stoppingAtom } from "@/plan/state/atoms";
 const HOSTED_READ_ONLY_MESSAGE =
   "Claude is not available on this planner. Contact your administrator.";
 
-function Banner({ children }: { children: ReactNode }) {
+const PLAIN_HTTP_MESSAGE =
+  "This server is plain HTTP. Anyone who can see the traffic can read the link and every document.";
+
+/**
+ * One warning bar: the aurora-ui warning header, with optional detail below it in --foreground.
+ * The header carries the tone, so the detail never repeats it.
+ */
+function Warning({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    // One line at desktop, wrapping on a phone: the glyph carries the tone, the words stay in
-    // --foreground (ui/DESIGN.md, Do not).
-    <div
-      role="status"
-      className="flex items-start gap-2 border-t border-hairline px-(--page-gutter) py-2 text-[13px] leading-[1.35] font-medium text-foreground"
-    >
-      <TriangleAlertIcon
-        className="mt-px size-3.5 shrink-0 text-(--tone-warning)"
-        aria-hidden="true"
-      />
-      <p className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</p>
+    <div role="status" className="shrink-0">
+      <HazardHeader tone="warning" title={title} />
+      {children && (
+        <p className="px-4 py-2 sm:px-5 text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
+          {children}
+        </p>
+      )}
     </div>
   );
 }
@@ -32,10 +34,10 @@ function withoutTrailingStop(message: string): string {
 }
 
 /**
- * The open-planner warning is the one notice above the header, see OpenPlannerWarning.
- * The shell draws the other banners under the page so the server's hello frame doesn't shift the
- * page after it has painted. Hosted read-only snapshots carry one message about Claude
- * availability.
+ * Every warning bar on the planner, drawn directly under the app header in this order: open
+ * planner, plain HTTP, read-only, stopping. Each bar is an aurora-ui warning header and has no
+ * dismiss control. A hosted read-only snapshot carries one message about Claude availability, so
+ * its bar uses the fixed hosted copy.
  */
 export function Banners() {
   const server = useAtomValue(serverInfoAtom);
@@ -43,19 +45,16 @@ export function Banners() {
   const stopping = useAtomValue(stoppingAtom) || server?.stopping === true;
   return (
     <>
-      {server?.remote && !hosted && (
-        <Banner>
-          This server is plain HTTP. Anyone who can see the traffic can read the link and every
-          document.
-        </Banner>
+      {hosted?.open && (
+        <Warning title="Open planner: anyone with this address can join under any name." />
       )}
+      {server?.remote && !hosted && <Warning title={PLAIN_HTTP_MESSAGE} />}
       {server &&
         server.read_only.length > 0 &&
         (hosted ? (
-          <Banner>{HOSTED_READ_ONLY_MESSAGE}</Banner>
+          <Warning title={HOSTED_READ_ONLY_MESSAGE} />
         ) : (
-          <Banner>
-            loom plan is read-only.{" "}
+          <Warning title="loom plan is read-only.">
             {server.read_only.map((problem) => (
               <span key={problem.what}>
                 <Untrusted
@@ -63,28 +62,11 @@ export function Banners() {
                 />{" "}
               </span>
             ))}
-          </Banner>
+          </Warning>
         ))}
       {stopping && (
-        <Banner>{hosted ? "The planner is restarting" : "loom plan is stopping."}</Banner>
+        <Warning title={hosted ? "The planner is restarting" : "loom plan is stopping."} />
       )}
     </>
-  );
-}
-
-/**
- * Warns above the header while a hosted planner is open to anyone with the address. It has no
- * dismiss control: the warning stays for as long as the planner is open.
- */
-export function OpenPlannerWarning() {
-  const server = useAtomValue(serverInfoAtom);
-  if (!server?.hosted?.open) return null;
-  return (
-    <div role="status" className="shrink-0">
-      <HazardHeader
-        tone="warning"
-        title="Open planner: anyone with this address can join under any name."
-      />
-    </div>
   );
 }
