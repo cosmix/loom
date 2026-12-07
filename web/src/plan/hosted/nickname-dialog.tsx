@@ -1,7 +1,6 @@
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai/react";
 import { useId, useState, type FormEvent } from "react";
 
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { apiPost } from "@/plan/api/client";
 import { youSchema } from "@/plan/api/schema";
@@ -14,6 +13,7 @@ import {
 import { NO_COLOUR, PersonTag, RingedAvatar } from "@/plan/live/person-avatar";
 import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
+import { DisabledReason } from "@/plan/ui/disabled-reason";
 
 import "./nickname-dialog.css";
 
@@ -29,6 +29,8 @@ export function NicknameDialog() {
   return <NicknameForm required={required} initialName={initialName} />;
 }
 
+const NICKNAME_RULE = `1 to ${MAX_NAME_CHARS} characters.`;
+
 /** The server counts characters, not UTF-16 units, so the count here does too. */
 function characters(text: string): number {
   return Array.from(text).length;
@@ -43,8 +45,7 @@ function useNicknameForm(initialName: string) {
   const length = characters(nickname);
   const canSave = !saving && length > 0 && length <= MAX_NAME_CHARS;
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save() {
     if (!canSave) return;
     setSaving(true);
     setError(null);
@@ -107,7 +108,7 @@ function NicknameField({ form, ruleId }: { form: Form; ruleId: string }) {
         className="nickname-field"
       />
       <p id={ruleId} className="nickname-rule">
-        <span>1 to {MAX_NAME_CHARS} characters.</span>
+        <span>{NICKNAME_RULE}</span>
         <span
           className="nickname-count"
           data-over={form.length > MAX_NAME_CHARS || undefined}
@@ -149,18 +150,27 @@ function NicknameForm({ required, initialName }: { required: boolean; initialNam
           Everyone with the link to this planner sees you by this name.
         </DialogDescription>
         <Preview nickname={form.nickname} />
-        <form onSubmit={form.save} className="nickname-form">
+        <form
+          onSubmit={(event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault();
+            void form.save();
+          }}
+          className="nickname-form"
+        >
           <NicknameField form={form} ruleId={ruleId} />
           {form.error !== null && <ActionError message={form.error} />}
-          <Button
-            type="submit"
-            disabled={!form.canSave}
-            aria-describedby={ruleId}
-            data-look="primary"
-            className="plan-button nickname-save"
-          >
-            {form.saving ? "Saving…" : "Save"}
-          </Button>
+          <div className="nickname-actions">
+            {/* The rule above describes the button while it waits; it is drawn once, by the field. */}
+            <DisabledReason
+              reason={form.canSave || form.saving ? null : NICKNAME_RULE}
+              reasonId={ruleId}
+              busy={form.saving}
+              look="primary"
+              onClick={() => void form.save()}
+            >
+              {form.saving ? "Saving…" : "Save"}
+            </DisabledReason>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

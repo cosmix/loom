@@ -16,6 +16,12 @@ export function InboxAnnouncement() {
   );
 }
 
+/**
+ * Inside the header's More menu (`announce` off) the trigger sits above the menu's own padding, so
+ * the default 6px gap would draw the inbox over the menu's lower edge; this one clears it.
+ */
+const OVERFLOW_GAP = 18;
+
 export function InboxControl({
   announce = true,
   onNavigate,
@@ -46,6 +52,7 @@ export function InboxControl({
       {announce && <InboxAnnouncement />}
       {open && (
         <InboxPopover
+          sideOffset={announce ? undefined : OVERFLOW_GAP}
           onNavigate={(focusPlace) => {
             setOpen(false);
             onNavigate?.(focusPlace);

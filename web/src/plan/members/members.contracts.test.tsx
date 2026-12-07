@@ -355,7 +355,7 @@ async function openAccount(hosted: Record<string, unknown>, mayManage: boolean) 
   });
   stubApi({ "/api/server": () => info, "/api/levels": () => view });
   renderShell(hostedStore(info), "/");
-  fireEvent.click(await screen.findByRole("button", { name: "Account menu" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Account menu/ }));
   return screen.findByRole("dialog", { name: "Account" });
 }
 

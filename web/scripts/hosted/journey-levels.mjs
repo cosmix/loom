@@ -10,7 +10,7 @@ const startCard = (page) => page.getByText("Start a conversation", { exact: true
 const address = (root, id) => root.getByText(`${id}@example.com`, { exact: true });
 
 async function openPeople(page) {
-  await button(page, "Account menu").click();
+  await button(page, /Account menu/).click();
   const account = page.getByRole("dialog", { name: "Account", exact: true });
   await button(account, "People")
     .or(account.getByRole("menuitem", { name: "People" }))

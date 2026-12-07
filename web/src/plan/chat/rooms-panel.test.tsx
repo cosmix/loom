@@ -293,11 +293,8 @@ it("leaves the Chats list closed with a chat open or with no chat to join", () =
     store.set(roomListsAtom, new Map([[row.feature, []]]));
   });
   expect(chatsList().open).toBe(false);
-  expect(
-    within(chatsList()).getByText(
-      "No chats yet. Everyone on this feature can read and join the chats here.",
-    ),
-  ).toBeTruthy();
+  expect(within(chatsList()).getByText("No chats yet.")).toBeTruthy();
+  expect(chatsList().textContent).not.toContain("Everyone on this feature");
 });
 
 it("says how chats here reach people and Claude, with one New chat button in the head", async () => {
@@ -309,7 +306,9 @@ it("says how chats here reach people and Claude, with one New chat button in the
     await screen.findByRole("region", { name: "Chat with the people on this feature" }),
   );
   const said = guide.getByRole("list").textContent;
-  expect(said).toContain("Everyone on this feature can read and join the chats here.");
+  expect(said).toContain(
+    "Everyone on this feature can read the chats here; commenters and above can write in them.",
+  );
   expect(said).toContain(
     "Your first message starts a chat with Claude. In an open chat, Claude answers only when to Claude is on, or when you write @claude.",
   );

@@ -14,6 +14,7 @@ import type { Store } from "@/state/store";
 import {
   anchorsByFeatureAtom,
   followTargetAtom,
+  pendingFollowAtom,
   presenceByFeatureAtom,
   presenceRouteFeatureAtom,
   shareMyPointerAtom,
@@ -28,7 +29,11 @@ const EDITOR = "[data-edit-mode]";
 export function sendPresence(store: Store, command: PresenceCommand): boolean {
   if (!store.get(serverInfoAtom)?.hosted) return false;
   const socket = getPlanSocket(store) ?? store.get(planSocketAtom);
-  return socket?.send(command) ?? false;
+  const sent = socket?.send(command) ?? false;
+  if (sent && command.type === "live_presence" && command.command === "follow") {
+    store.set(pendingFollowAtom, { target: command.target });
+  }
+  return sent;
 }
 
 function pageLabel(pathname: string): string {

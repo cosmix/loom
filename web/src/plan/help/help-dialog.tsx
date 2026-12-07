@@ -140,6 +140,7 @@ function TopicContent({ topic, titleId }: { topic: PlannerHelpTopic; titleId: st
           notes={scene.notes}
           scale={scene.scale}
           panel={scene.panel}
+          fit={scene.fit}
         >
           <scene.Scene />
         </PinnedScene>

@@ -41,8 +41,15 @@ function show({
       <PersonMenu />
     </Provider>,
   );
-  return { info, store, trigger: screen.getByRole("button", { name: "Account menu" }) };
+  return { info, store, trigger: screen.getByRole("button", { name: /Account menu/ }) };
 }
+
+it("test_trigger_name_keeps_the_visible_name_first", () => {
+  const { trigger } = show();
+  // WCAG 2.5.3: the accessible name starts with the label a sighted person reads.
+  expect(trigger.getAttribute("aria-label")).toBe("Ada Lovelace, Account menu");
+  expect(trigger.textContent).toContain("Ada Lovelace");
+});
 
 it("test_avatar_shows_initials_when_absent", () => {
   const { trigger } = show({ avatar: null });
@@ -74,7 +81,9 @@ it("test_account_menu_opens_nickname_dialog_when_open_planner", async () => {
   expect(within(account).queryByRole("button", { name: "People" })).toBeNull();
   expect(store.get(nicknameDialogOpenAtom)).toBe(false);
 
-  fireEvent.click(within(account).getByRole("button", { name: "Change nickname" }));
+  const change = within(account).getByRole("button", { name: "Change nickname" });
+  expect(change.getAttribute("aria-haspopup")).toBe("dialog");
+  fireEvent.click(change);
 
   expect(store.get(nicknameDialogOpenAtom)).toBe(true);
   expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();

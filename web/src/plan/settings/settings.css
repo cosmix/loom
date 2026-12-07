@@ -106,6 +106,23 @@
   font-weight: 600;
 }
 
+/* On a phone the rail would leave the pane about 170px: it becomes a row of tabs above the pane,
+   scrolling sideways if the tabs outgrow it. 480px is the planner's phone breakpoint. */
+@media (max-width: 480px) {
+  .ps-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .ps-rail {
+    flex-direction: row;
+    padding: var(--space-2) var(--space-3);
+    overflow: auto hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+}
+
 .ps-tab:focus-visible,
 .ps-pane:focus-visible {
   outline: 2px solid var(--ring);
@@ -144,7 +161,6 @@
   gap: 6px;
   font-size: var(--type-fine);
   color: var(--muted-foreground);
-  white-space: nowrap;
 }
 
 .ps-scope svg {

@@ -26,6 +26,8 @@ export interface PlannerHelpScene {
   scale?: number;
   /** A chat-panel-width scene: the lifted stage hugs the panel and centres, freeing the gutters. */
   panel?: boolean;
+  /** A scene narrower than a phone's dialog: its canvas shrinks to the dialog instead of scrolling. */
+  fit?: boolean;
 }
 
 interface PinnedSceneProps {
@@ -34,6 +36,7 @@ interface PinnedSceneProps {
   notes: readonly SceneNote[];
   scale?: number;
   panel?: boolean;
+  fit?: boolean;
   children: ReactNode;
 }
 
@@ -242,6 +245,7 @@ export function PinnedScene({
   notes,
   scale = 1,
   panel = false,
+  fit = false,
   children,
 }: PinnedSceneProps): JSX.Element {
   const titleId = useId();
@@ -260,7 +264,12 @@ export function PinnedScene({
         role="region"
         aria-label={`${title} preview`}
       >
-        <div ref={canvas} className="planner-help-scene__canvas" style={{ padding: CANVAS_MARGIN }}>
+        <div
+          ref={canvas}
+          className="planner-help-scene__canvas"
+          data-fit={fit || undefined}
+          style={{ padding: CANVAS_MARGIN }}
+        >
           <div className="planner-help-scene__frame" style={{ height: measured.height }}>
             <div
               ref={stage}

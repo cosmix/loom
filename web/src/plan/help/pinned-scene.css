@@ -64,6 +64,11 @@
   background: var(--muted);
 }
 
+/* A scene that fits a phone's dialog by itself shrinks the canvas to it instead of scrolling. */
+.planner-help-scene .planner-help-scene__canvas[data-fit] {
+  min-width: 0;
+}
+
 .planner-help-scene .planner-help-scene__frame {
   position: relative;
 }

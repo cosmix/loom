@@ -7,6 +7,7 @@ import { PersonTag, RingedAvatar } from "@/plan/live/person-avatar";
 import { PlaceLine } from "@/plan/live/presence-card";
 
 import "@/plan/live/people-card.css";
+import "./together-help.css";
 
 // The Working together topic: what a hosted planner adds for people who share it. The person card
 // is drawn from the people UI's own parts; the chat composer, the request picker and the inbox sit
@@ -17,7 +18,7 @@ const BO = { id: "help-bo", display_name: "Bo", avatar: null } as const;
 /** A person's card as the header's avatar menu draws it, with the menu's three actions. */
 export function PersonCardScene(): JSX.Element {
   return (
-    <div data-loom-plan inert className="p-4">
+    <div data-loom-plan inert className="together-card-scene">
       <div className="people-card" data-slot="popover-content">
         <div className="people-card-head">
           <PersonTag
@@ -52,6 +53,7 @@ export const TOGETHER_SCENES: readonly PlannerHelpScene[] = [
   {
     title: "A person's card",
     Scene: PersonCardScene,
+    fit: true,
     notes: [
       {
         target: ".people-card-head",
@@ -111,7 +113,7 @@ const POINTERS: readonly Definition[] = [
 const CHATS: readonly Definition[] = [
   [
     "Shared chats",
-    "Everyone on a feature can read and join its chats. The Chats list opens one and New chat starts one; your first message starts a chat with Claude.",
+    "Everyone on a feature can read its chats, and commenters and above can write in them. The Chats list opens one and New chat starts one; your first message starts a chat with Claude.",
   ],
   [
     "to Claude",
@@ -134,7 +136,7 @@ const REVIEWS: readonly Definition[] = [
   ],
   [
     "Request review",
-    "A button in the heading of a document that can be settled. It lists the people who have opened this planner; pick reviewers, add a note and send.",
+    "An owner's button in the heading of a document that can be settled. It lists the people who have opened this planner; pick reviewers, add a note and send.",
   ],
   [
     "Answering",
@@ -179,5 +181,5 @@ export function TogetherHelp(): JSX.Element {
 
 export const TOGETHER_TIPS: readonly string[] = [
   "Turn Share my pointer off when you do not want to be watched; the switch shows its state without opening Settings.",
-  "An empty inbox lists what arrives there and how to reach someone else with @name or Request review.",
+  "An empty inbox lists what arrives there and how to reach someone else with @name; an owner can also request a review.",
 ];

@@ -76,7 +76,7 @@ it.each([true, false])("test_header_account_menu_when_hosted_at_wide_%s", async 
   show("/f/demo", wide, info.project, info);
   if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
 
-  const trigger = screen.getByRole("button", { name: "Account menu" });
+  const trigger = screen.getByRole("button", { name: /Account menu/ });
   expect(within(trigger).getByText("Ada")).toBeTruthy();
   const avatar = trigger.querySelector("img");
   expect(avatar?.getAttribute("src")).toBe(hostedInfoFixture.you.person.avatar);
@@ -96,7 +96,7 @@ it.each([true, false])("test_header_omits_account_and_share_when_solo_at_wide_%s
   show("/f/demo", wide);
   if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
 
-  expect(screen.queryByRole("button", { name: "Account menu" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Account menu/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
 });
 
@@ -107,7 +107,7 @@ it("test_change_nickname_closes_more_in_narrow_header", async () => {
   });
   const { store } = show("/f/demo", false, info.project, info);
   fireEvent.click(screen.getByRole("button", { name: "More" }));
-  fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+  fireEvent.click(screen.getByRole("button", { name: /Account menu/ }));
   const account = await screen.findByRole("dialog", { name: "Account" });
 
   fireEvent.click(within(account).getByRole("button", { name: "Change nickname" }));
@@ -351,7 +351,7 @@ it.each([true, false])("test_header_chooses_hosted_presence_at_wide_%s", async (
   if (!wide) fireEvent.click(screen.getByRole("button", { name: "More" }));
   expect(screen.queryByRole("button", { name: /^People here:/ })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+  fireEvent.click(screen.getByRole("button", { name: /Account menu/ }));
   const account = await screen.findByRole("dialog", { name: "Account" });
   for (const name of ["Share my pointer", "Show others' pointers"]) {
     expect(within(account).getByRole("switch", { name })).toBeTruthy();

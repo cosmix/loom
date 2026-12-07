@@ -79,7 +79,7 @@ function Card(
     >
       {selection && (
         <PickBox
-          name={`Select ${finding.id}`}
+          name={`Select ${finding.id}: ${finding.title}`}
           checked={selection.has(finding.id)}
           onChange={(on) => selection.set([finding.id], on)}
         />

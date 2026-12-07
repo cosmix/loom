@@ -2,7 +2,7 @@ import type { TraceView } from "@/plan/api/schema-trace";
 import type { SpineChild } from "@/plan/feature/spine-model";
 import { featureHref } from "@/plan/feature/use-feature";
 import { buildCoverage } from "@/plan/trace/coverage-model";
-import { groupFindings, openCount, shortRun } from "@/plan/trace/findings-model";
+import { cardState, groupFindings, laneOf, openCount, shortRun } from "@/plan/trace/findings-model";
 
 // The spine's two instruments: the ledgers read over a group's documents. Coverage closes the
 // Product spec group and Findings the Plans group; each well carries its figures from the trace,
@@ -30,11 +30,13 @@ export interface CoverageReading {
 
 /**
  * The Findings well's reading: what still waits for a decision, what is decided (a finding whose status is
- * no longer open: addressed, unaddressed or dismissed), and the groups the Findings page draws, newest run first.
+ * no longer open: addressed, unaddressed or dismissed), the open ones whose quote nobody has checked yet
+ * (the page's To verify lane), and the groups the Findings page draws, newest run first.
  */
 export interface FindingsReading {
   open: number;
   decided: number;
+  unverified: number;
   sources: FindingsSource[];
 }
 
@@ -78,6 +80,8 @@ function findingsReading(trace: TraceView, feature: string): FindingsReading {
   return {
     open,
     decided: trace.findings.filter(({ finding }) => finding.status.kind !== "open").length,
+    unverified: trace.findings.filter((entry) => laneOf(cardState(entry, false)) === "verify")
+      .length,
     sources: groupFindings(trace.findings).map((group) => ({
       run: group.run === null ? null : shortRun(group.run, feature),
     })),

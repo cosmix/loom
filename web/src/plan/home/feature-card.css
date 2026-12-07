@@ -1,6 +1,5 @@
-/* One grid holds the feature cards, three across at the 80rem page and one across on a phone. Home
- * renders the invitation as a band above the cards; `lead` (`.card-grid__lead`) is for the help
- * scene, which heads the grid with the invitation across every track. */
+/* One grid holds the feature cards, three across at the 80rem page and one across on a phone. The
+ * invitation is a band above the grid, never an item of it. */
 .card-grid {
   container-type: inline-size;
   display: grid;
@@ -10,11 +9,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.card-grid__lead {
-  grid-column: 1 / -1;
-  min-width: 0;
 }
 
 /* A card is the planner's one surface standing on the page: a hairline edge, no shadow, and a

@@ -103,8 +103,8 @@ export function FeaturesHomeScene() {
     return sample;
   });
 
-  // HomeRoute fetches the tree on mount, so this scene lays out what it renders: the invitation
-  // beside the cards as production does, then the shelf.
+  // HomeRoute fetches the tree on mount, so this scene lays out what it renders in Home's order:
+  // the invitation band above the cards, then the shelf.
   return (
     <Provider store={store}>
       <SceneRouter initialEntries={["/"]}>
@@ -114,7 +114,8 @@ export function FeaturesHomeScene() {
               <p className="plan-eyebrow">{root}/ in this repository</p>
               <h2 className="plan-page-title">Features</h2>
             </div>
-            <FeatureCards lead={<InvitationCard empty={false} />} />
+            <InvitationCard empty={false} />
+            <FeatureCards />
             <StandaloneShelf defaultOpen />
           </div>
         </div>

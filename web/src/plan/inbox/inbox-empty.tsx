@@ -65,8 +65,7 @@ export function InboxEmpty() {
       </ul>
       <p className="inbox-reach">
         To reach someone else, write <span className="inbox-reach__term">@name</span> in a chat or a
-        comment, or use <span className="inbox-reach__term">Request review</span> on a plan or
-        section.
+        comment. An owner can also request a review on a plan or section.
       </p>
     </div>
   );

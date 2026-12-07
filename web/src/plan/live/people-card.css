@@ -1,12 +1,14 @@
 /*
  * The floating parts of the people UI (presence-card.tsx, presence-bar.tsx): the hover summary,
  * the person card menu and the full list behind "+N". Each carries data-slot="popover-content",
- * so the raised-surface rule remaps --muted and --hairline onto the popover's own fill.
+ * so the raised-surface rule remaps --muted and --hairline onto the popover's own fill. Lengths sit
+ * on the scales of ui/design.css; the raw ones left have no token: 1px rules, 2px gaps and rings,
+ * the 34px menu row and the 44px roster row (touch target).
  */
 
 .people-tooltip {
   z-index: 51;
-  max-width: min(18rem, calc(100vw - 2rem));
+  max-width: min(18rem, calc(100vw - 2 * var(--space-4)));
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--popover-border);
   border-radius: var(--corner-surface);
@@ -30,7 +32,7 @@
 
 .people-card {
   z-index: 51;
-  width: min(18rem, calc(100vw - 2rem));
+  width: min(18rem, calc(100vw - 2 * var(--space-4)));
   max-height: var(--radix-dropdown-menu-content-available-height);
   overflow-y: auto;
   padding: var(--space-1);
@@ -73,8 +75,8 @@
 
 .people-card-item > svg {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: var(--space-4);
+  height: var(--space-4);
   color: var(--muted-foreground);
 }
 
@@ -93,7 +95,7 @@
 }
 
 .people-roster {
-  width: min(20rem, calc(100vw - 2rem));
+  width: min(20rem, calc(100vw - 2 * var(--space-4)));
   max-height: var(--radix-popover-content-available-height);
   overflow-y: auto;
   gap: var(--space-1);
@@ -144,7 +146,7 @@ button.people-roster-row:focus-visible {
 @keyframes people-rise {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(calc(-1 * var(--space-1)));
   }
 }
 

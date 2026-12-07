@@ -322,7 +322,7 @@ async function checkRoleChanges({ dana, sam, ravi, watched }) {
 
 async function checkLevelChange({ dana, priya }) {
   const before = await api(priya, "/api/inbox");
-  await button(dana, "Account menu").click();
+  await button(dana, /Account menu/).click();
   await button(dialog(dana, "Account"), "People").click();
   await button(dialog(dana, "People"), "Change level for Priya (priya@example.com)").click();
   await dana.getByRole("menuitem", { name: "Owner", exact: true }).click();

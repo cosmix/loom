@@ -5,7 +5,7 @@ import { useRef, useState, type Ref, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { HostedView, PersonView } from "@/plan/api/schema";
-import { Untrusted } from "@/plan/chat/visible-controls";
+import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { NO_COLOUR, PersonTag, RingedAvatar } from "@/plan/live/person-avatar";
 import { personColour, presenceByFeatureAtom } from "@/plan/live/presence-atoms";
@@ -51,7 +51,7 @@ function AccountTrigger({
         variant="ghost"
         data-look="quiet"
         className="plan-button people-account-trigger"
-        aria-label="Account menu"
+        aria-label={`${visibleControls(person.display_name)}, Account menu`}
       >
         <RingedAvatar person={person} colour={colour ?? NO_COLOUR} size={28} />
         <span className="max-w-28 truncate">
@@ -98,7 +98,7 @@ function AccountActions({ hosted, onAction }: { hosted: HostedView; onAction: ()
       variant="ghost"
       data-look="quiet"
       className="plan-button people-account-action"
-      aria-haspopup={hosted.open ? undefined : "dialog"}
+      aria-haspopup="dialog"
       onClick={onAction}
     >
       {hosted.open ? <PenLine aria-hidden="true" /> : <Users aria-hidden="true" />}

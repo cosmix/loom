@@ -16,7 +16,6 @@ import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { composeAfterAtom, focusComposerAtom } from "./composer-hooks";
 import { roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "./room-model";
-import { CHATS_SHARED } from "./room-guide";
 import { ROOM_START_ROLE_NOTE } from "./room-offer";
 import { RoomPeople } from "./room-people";
 import { canStartChatHereAtom } from "./session-home";
@@ -95,9 +94,10 @@ function newestFirst(left: ChatRow, right: ChatRow): number {
   );
 }
 
-const NO_CHATS = `No chats yet. ${CHATS_SHARED}`;
+// What a chat here is stays in the room guide (`CHATS_SHARED`), which says it once.
+const NO_CHATS = "No chats yet.";
 
-/** The feature's chats, live ones first; with none, what a chat started here would be. */
+/** The feature's chats, live ones first; with none, a line saying so. */
 function ChatRows({
   chats,
   loaded,

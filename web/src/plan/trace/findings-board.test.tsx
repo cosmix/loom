@@ -227,7 +227,7 @@ describe("ticking findings to dismiss together", () => {
     });
     renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
     const verify = await screen.findByRole("region", { name: /^To verify/ });
-    fireEvent.click(within(verify).getByRole("checkbox", { name: "Select F-4" }));
+    fireEvent.click(within(verify).getByRole("checkbox", { name: "Select F-4: Title of F-4" }));
     fireEvent.click(await screen.findByRole("button", { name: "Dismiss 1 selected" }));
     const dialog = await screen.findByRole("dialog", { name: "Dismiss 1 finding" });
     fireEvent.change(within(dialog).getByLabelText(/reason/i), { target: { value: "noise" } });
@@ -236,9 +236,13 @@ describe("ticking findings to dismiss together", () => {
     fireEvent.click(confirm);
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(/file changed/);
     expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ feature: "atlas", hash: "sha256:a", ids: ["F-4"] });
     expect((within(dialog).getByLabelText(/reason/i) as HTMLInputElement).value).toBe("noise");
-    // Radix hides the page behind the dialog from the accessibility tree.
-    expect(screen.getByRole("region", { name: "Selected findings", hidden: true })).toBeTruthy();
+    // The bar stays mounted behind the dialog; Radix hides the page from the accessibility tree,
+    // and a hidden region has no computed name, so it is found by its label attribute.
+    const bar = document.querySelector('[role="region"][aria-label="Selected findings"]');
+    expect(bar?.textContent).toContain("1 selected");
+    expect(bar?.getAttribute("aria-hidden")).toBe("true");
   });
 });
 
@@ -255,7 +259,8 @@ describe("the To verify lane", () => {
     for (const id of ["F-4", "F-5"]) {
       fireEvent.click(await screen.findByRole("button", { name: new RegExp(`Title of ${id}`) }));
       const dialog = await screen.findByRole("dialog", { name: `Title of ${id}` });
-      expect(within(dialog).getByRole("link", { name: "Open the passage" })).toBeTruthy();
+      const passage = within(dialog).getByRole("link", { name: "Open the passage" });
+      expect(passage.getAttribute("href")).toBe("/f/atlas/source/product/demo/section_01.md#two");
       fireEvent.keyDown(dialog, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     }
@@ -294,7 +299,9 @@ describe("the dismiss dialog after the ledger moved", () => {
   async function tick(ids: string[]): Promise<void> {
     const verify = await screen.findByRole("region", { name: /^To verify/ });
     for (const id of ids)
-      fireEvent.click(within(verify).getByRole("checkbox", { name: `Select ${id}` }));
+      fireEvent.click(
+        within(verify).getByRole("checkbox", { name: `Select ${id}: Title of ${id}` }),
+      );
   }
 
   async function confirmWith(dialog: HTMLElement, reason: string): Promise<void> {
@@ -339,12 +346,22 @@ describe("the dismiss dialog after the ledger moved", () => {
 });
 
 describe("the selection's announcements and the verify line", () => {
-  it("announces the count in a polite live region", async () => {
+  it("announces the count in a polite live region that was mounted before the first tick", async () => {
     renderPage(<FindingsPage />, "/f/atlas/findings", atlas({}));
     const verify = await screen.findByRole("region", { name: /^To verify/ });
+    const before = [...document.querySelectorAll('[aria-live="polite"]')];
     fireEvent.click(within(verify).getByRole("checkbox", { name: "Select all in To verify" }));
     const bar = screen.getByRole("region", { name: "Selected findings" });
-    expect(within(bar).getByText("2 selected").getAttribute("aria-live")).toBe("polite");
+    const live = [...document.querySelectorAll('[aria-live="polite"]')].filter(
+      (region) => region.textContent === "2 selected",
+    );
+    expect(live).toHaveLength(1);
+    expect(before).toContain(live[0]);
+    expect(bar.contains(live[0]!)).toBe(false);
+    // The bar's own count is plain text, so it is not announced a second time.
+    expect(within(bar).getByText("2 selected").closest("[aria-live]")).toBeNull();
+    fireEvent.click(within(bar).getByRole("button", { name: "Clear selection" }));
+    expect(live[0]!.textContent).toBe("");
   });
 
   it("does not explain the missing review offer when no finding waits to be verified", async () => {

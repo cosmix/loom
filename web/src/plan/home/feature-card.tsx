@@ -1,6 +1,6 @@
 import { CircleCheckBig } from "lucide-react";
 import { useAtomValue } from "jotai/react";
-import { useId, useMemo, type ReactNode } from "react";
+import { useId, useMemo } from "react";
 import { Link } from "react-router";
 
 import type { ChecklistView } from "@/plan/api/schema";
@@ -152,18 +152,16 @@ function Progress({ checklist, summaryId }: { checklist: ChecklistView; summaryI
 }
 
 /**
- * The list is the grid. Home renders the invitation as a band above the cards; `lead` renders as
- * the grid's first item, across the whole row, and is used by the help scene. Features come in
- * reading order (`byAttention`): running work first, finished work last.
+ * The list is the grid. The invitation is a band above it, not an item of it (Home, and the help
+ * scene). Features come in reading order (`byAttention`): running work first, finished work last.
  */
-export function FeatureCards({ lead }: { lead?: ReactNode }) {
+export function FeatureCards() {
   const features = useAtomValue(featuresAtom);
   const ordered = useMemo(() => byAttention(features), [features]);
   if (ordered.length === 0) return null;
 
   return (
     <ul aria-label="Features" className="card-grid">
-      {lead && <li className="card-grid__lead">{lead}</li>}
       {ordered.map((checklist) => (
         <li key={checklist.feature} className="min-w-0">
           <FeatureCard checklist={checklist} />

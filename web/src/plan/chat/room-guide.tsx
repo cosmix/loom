@@ -1,7 +1,8 @@
 import { useId } from "react";
 
 /** What every chat here is, said once: the guide's first point and the empty list's note. */
-export const CHATS_SHARED = "Everyone on this feature can read and join the chats here.";
+export const CHATS_SHARED =
+  "Everyone on this feature can read the chats here; commenters and above can write in them.";
 
 /**
  * The hosted panel while no chat is open: who reads a chat here, when Claude answers and how to

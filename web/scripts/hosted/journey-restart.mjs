@@ -67,7 +67,7 @@ async function reconnect(page, h, document) {
     "the scroll position should be preserved",
   );
 
-  await page.getByRole("button", { name: "Account menu", exact: true }).click(remaining());
+  await page.getByRole("button", { name: /Account menu/ }).click(remaining());
   await page
     .getByRole("dialog", { name: "Account", exact: true })
     .getByText(NICKNAME, { exact: true })

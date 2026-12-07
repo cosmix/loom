@@ -72,7 +72,7 @@ function PeopleStack({ feature, entries, ownId }: PeopleProps) {
         const label = presenceLabel(entry, checklist);
         const avatar = <StackAvatar feature={feature} entry={entry} size={32} />;
         return (
-          <li key={entry.person} aria-label={label} className="people-stack-item">
+          <li key={entry.person} className="people-stack-item">
             {entry.person === ownId ? (
               <PersonTooltip content={<PersonSummary feature={feature} entry={entry} />}>
                 <span className="people-stack-person" role="img" aria-label={label} tabIndex={0}>
@@ -158,7 +158,8 @@ function PeopleRoster({ feature, entries, ownId, hidden }: PeopleProps & { hidde
           {entries.map((entry) => {
             const label = presenceLabel(entry, checklist);
             return (
-              <li key={entry.person} aria-label={label}>
+              // Your own row has no trigger to carry the label, so the row keeps it.
+              <li key={entry.person} aria-label={entry.person === ownId ? label : undefined}>
                 <RosterRow
                   feature={feature}
                   entry={entry}
@@ -174,16 +175,21 @@ function PeopleRoster({ feature, entries, ownId, hidden }: PeopleProps & { hidde
   );
 }
 
-/** "2 following": how many people follow you here, their names on focus and hover. */
+/**
+ * "2 following": how many people follow you here. The names are in the text for assistive
+ * technology and in a tooltip on hover and focus; the count takes focus only so that the tooltip
+ * reaches a keyboard (it has no role: there is nothing to operate).
+ */
 function Followers() {
   const { count, names } = useAtomValue(followersAtom);
   if (!count) return null;
-  const label = [`${count} following`, ...names.map(visibleControls)].join(", ");
+  const listed = names.map(visibleControls).join(", ");
   return (
     <PersonTooltip content={<Untrusted text={names.join(", ")} />}>
-      <span className="people-followers" role="group" aria-label={label} tabIndex={0}>
+      <span className="people-followers" tabIndex={0}>
         <Eye aria-hidden="true" />
         {count} following
+        {listed !== "" && <span className="sr-only">: {listed}</span>}
       </span>
     </PersonTooltip>
   );

@@ -69,7 +69,7 @@ describe("Overflow", () => {
     const more = screen.getByRole("button", { name: "More" });
     fireEvent.click(more);
     const menu = await screen.findByRole("dialog", { name: "More" });
-    fireEvent.click(within(menu).getByRole("button", { name: "Account menu" }));
+    fireEvent.click(within(menu).getByRole("button", { name: /Account menu/ }));
     const account = await screen.findByRole("dialog", { name: "Account" });
     fireEvent.click(within(account).getByRole("button", { name: "Change nickname" }));
 
