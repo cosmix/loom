@@ -247,7 +247,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run == 'true' && github.event_name != 'pull_request' && (inputs.jobs == '' || inputs.jobs == 'all' || inputs.jobs == 'live-load')
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # About 10 minutes of build and runs besides history, whose fixture and reindex of
+    # 10,000 versions take under 4 (history.mjs caps the reindex at 2); headroom for a
+    # cold cargo build.
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

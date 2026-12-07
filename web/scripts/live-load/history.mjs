@@ -10,7 +10,13 @@ const FEATURE = "live-history-fixture";
 const DOC = `product/${FEATURE}/index.md`;
 const PAGE_SIZE = 50;
 const DOC_BYTES = 1_000_000;
-const REINDEX_MS = 15 * 60 * 1000;
+// A debug build reindexes 10,000 1 MB versions in about 8 s on a workstation. The cap
+// allows a runner several times slower, with 2x headroom on top; the run fails sooner
+// when the newest row stops moving.
+const REINDEX_MS = 2 * 60 * 1000;
+const REINDEX_STALL_MS = 60 * 1000;
+// The fixture stamps version N with made_at FIXTURE_EPOCH_MS + N.
+const FIXTURE_EPOCH_MS = 1_700_000_000_000;
 const REQUEST_MS = 30_000;
 const READY_MS = 60_000;
 
@@ -90,24 +96,42 @@ async function restartReady(h, signal) {
   }
 }
 
+// Reindex inserts oldest first, so the newest row is the last version rowed so far.
+function reindexProgress(rows, versions) {
+  const newest = rows[0];
+  if (newest === undefined) return { id: undefined, text: `none of ${versions} versions rowed` };
+  const reached = newest.made_at - FIXTURE_EPOCH_MS;
+  return { id: newest.id, text: `newest row is version ${reached} of ${versions}` };
+}
+
 async function waitForReindex(request, versions, tip, signal) {
+  const started = performance.now();
   const deadline = AbortSignal.timeout(REINDEX_MS);
   const waiting = AbortSignal.any([signal, deadline]);
   const expected = Math.min(versions, PAGE_SIZE);
-  let count = 0;
+  let progress = reindexProgress([], versions);
+  let movedAt = started;
   try {
     while (true) {
       const { body } = await request("", { path: DOC }, waiting);
       const rows = historyPage(body);
-      count = rows.length;
-      // Reindex inserts oldest first. Seeing the tip means the whole chain has been visited.
+      // Seeing the tip means the whole chain has been visited.
       if (rows[0]?.id === tip) {
-        if (count < expected) {
+        if (rows.length < expected) {
           throw new Error(
-            `Startup reindex returned a short timeline: expected ${expected} rows, got ${count}`,
+            `Startup reindex returned a short timeline: expected ${expected} rows, got ${rows.length}`,
           );
         }
-        return;
+        return (performance.now() - started) / 1000;
+      }
+      const now = performance.now();
+      const next = reindexProgress(rows, versions);
+      if (next.id !== progress.id) movedAt = now;
+      progress = next;
+      if (now - movedAt > REINDEX_STALL_MS) {
+        throw new Error(
+          `Startup reindex stalled for ${REINDEX_STALL_MS / 1000}s before tip ${tip}: ${progress.text}`,
+        );
       }
       await delay(500, undefined, { signal: waiting });
     }
@@ -115,7 +139,7 @@ async function waitForReindex(request, versions, tip, signal) {
     signal.throwIfAborted();
     if (!deadline.aborted) throw error;
     throw new Error(
-      `Startup reindex timed out after ${REINDEX_MS / 1000}s waiting for ${expected} rows and tip ${tip} (${count} rows last seen)`,
+      `Startup reindex timed out after ${REINDEX_MS / 1000}s waiting for tip ${tip}: ${progress.text}`,
       { cause: error },
     );
   }
@@ -195,7 +219,7 @@ async function runHistory({ h, args, signal, measurements, details }) {
 
   await restartReady(h, signal);
   const request = historyClient(h, signal);
-  await waitForReindex(request, versions, tip, signal);
+  details.reindex_seconds = await waitForReindex(request, versions, tip, signal);
   details.reindexed_rows = await verifyFeatureCount(request, versions);
 
   await restartReady(h, signal);

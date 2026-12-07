@@ -74,9 +74,13 @@ pub(crate) fn subcommand<'a>(args: &[&'a str]) -> Option<&'a str> {
     args.get(subcommand_index(args)).copied()
 }
 
+mod cat_file;
+#[cfg(test)]
+mod cat_file_tests;
 mod pinned;
 mod planted_links;
 mod stream;
+pub(crate) use cat_file::{BatchObject, CatFileBatch};
 pub use pinned::{run_git_pinned, run_git_pinned_checked};
 pub(crate) use pinned::{run_git_pinned_within, REPO_REDIRECT_ENV};
 use planted_links::refuse_links_in_discovered_git_dir;

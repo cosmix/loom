@@ -1,4 +1,5 @@
 mod branch;
+mod recovery;
 mod refs;
 
 use std::ffi::OsStr;
@@ -11,12 +12,13 @@ use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
 use super::{Author, EditCause, PersonId, Scope, VersionId, VersionKind};
-use crate::fs::docs_root::docs_root_for;
+use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::git::runner::run_git_with_env;
 use crate::plan_server::files::doc::MAX_EDIT_BYTES;
 use crate::planning::paths::check_relpath_syntax;
 
 pub(super) use branch::{branch_commits, owns_branch_commit};
+pub(super) use recovery::RecoveryReader;
 
 pub(super) use refs::{keep_scope_tip, ref_for, scope_from_ref};
 
@@ -54,10 +56,11 @@ enum StoredAuthor {
 }
 
 fn path_in_tree(root: &Path, rel: &Path) -> Result<String> {
-    let path = check_relpath_syntax(
-        rel.to_str().context("non-UTF-8 document path")?,
-        &docs_root_for(root)?,
-    )?;
+    path_in_docs(&docs_root_for(root)?, rel)
+}
+
+fn path_in_docs(docs: &DocsRoot, rel: &Path) -> Result<String> {
+    let path = check_relpath_syntax(rel.to_str().context("non-UTF-8 document path")?, docs)?;
     Ok(path.to_str().context("non-UTF-8 document path")?.to_owned())
 }
 
@@ -65,12 +68,12 @@ fn message(meta: &VersionMeta) -> Result<String> {
     Ok(format!("{MESSAGE_PREFIX}{}", serde_json::to_string(meta)?))
 }
 
-fn parse_message(root: &Path, text: &str) -> Result<VersionMeta> {
+fn parse_message(docs: &DocsRoot, text: &str) -> Result<VersionMeta> {
     let json = text
         .strip_prefix(MESSAGE_PREFIX)
         .context("unknown version commit format")?;
     let meta: VersionMeta = serde_json::from_str(json)?;
-    path_in_tree(root, &meta.path)?;
+    path_in_docs(docs, &meta.path)?;
     Ok(meta)
 }
 
@@ -145,7 +148,7 @@ impl Publisher<'_> {
         } else {
             success(self.run(&["read-tree", "--empty"])?)?;
         }
-        let recovery = format!("removed/{}", self.path);
+        let recovery = removed_path(&self.path);
         let (remove, add) = if self.removed {
             (&self.path, &recovery)
         } else {
@@ -279,11 +282,12 @@ pub(super) fn blob_text(root: &Path, commit: &VersionId, rel: &Path) -> Result<S
 
 /// A Removed version omits <root>/<rel> but retains the event's final bytes for restore.
 pub(super) fn removed_text(root: &Path, commit: &VersionId, rel: &Path) -> Result<String> {
-    read_blob(
-        root,
-        commit,
-        &format!("removed/{}", path_in_tree(root, rel)?),
-    )
+    read_blob(root, commit, &removed_path(&path_in_tree(root, rel)?))
+}
+
+/// Where a Removed version keeps the document's final bytes.
+fn removed_path(path: &str) -> String {
+    format!("removed/{path}")
 }
 
 #[cfg(test)]
@@ -306,6 +310,7 @@ pub(super) fn walk_versions_until(
     mut stop: impl FnMut(&VersionId) -> Result<bool>,
     mut visit: impl FnMut(&VersionId, VersionMeta) -> Result<()>,
 ) -> Result<()> {
+    let docs = docs_root_for(root)?;
     let mut next = tip(root, &ref_for(root, scope)?)?;
     let batch = format!("--max-count={LOG_BATCH}");
     while let Some(start) = next.take() {
@@ -334,7 +339,7 @@ pub(super) fn walk_versions_until(
                 .next()
                 .map(|p| oid(p).map(|p| VersionId(p.to_owned())))
                 .transpose()?;
-            visit(&commit, parse_message(root, msg)?)?;
+            visit(&commit, parse_message(&docs, msg)?)?;
         }
     }
     Ok(())

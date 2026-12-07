@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use super::super::{Author, AuthorSpan, Credit, CreditRole, EditCause, VersionId, VersionKind};
-use crate::plan_server::live::text::diff::Hunk;
 
 pub(in super::super) fn kind_author(kind: &VersionKind) -> Author {
     match kind {
@@ -51,34 +50,6 @@ pub(in super::super) fn credits(kind: &VersionKind, runs: &[AuthorSpan]) -> Vec<
         _ => (),
     }
     result
-}
-
-// Count each affected line once even when the word diff splits it into several hunks.
-// A line survives if a single equal region maps it to a whole line on the new side.
-pub(in super::super) fn line_counts(old: &str, new: &str, changes: &[Hunk]) -> (u32, u32) {
-    let mut changes = changes.iter().peekable();
-    let (mut old_end, mut new_end) = (0, 0);
-    let (mut start, mut old_lines, mut kept) = (0, 0, 0);
-    for line in old.split_inclusive('\n') {
-        old_lines += 1;
-        let end = start + line.len();
-        while let Some(h) = changes.next_if(|h| h.old.end <= start) {
-            old_end = h.old.end;
-            new_end = h.new.end;
-        }
-        if changes.peek().is_none_or(|h| h.old.start >= end) {
-            let at = new_end + (start - old_end);
-            let aligned = at == 0 || new.as_bytes()[at - 1] == b'\n';
-            if aligned && (line.ends_with('\n') || at + line.len() == new.len()) {
-                kept += 1;
-            }
-        }
-        start = end;
-    }
-    (
-        new.split_inclusive('\n').count() as u32 - kept,
-        old_lines - kept,
-    )
 }
 
 fn standalone(kind: &VersionKind) -> bool {

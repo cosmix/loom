@@ -1,7 +1,6 @@
 use super::git::{VersionMeta, REF_ROOT};
 use super::*;
 use crate::git::runner::run_git_checked_bytes;
-use crate::plan_server::live::text::diff::hunks;
 use std::collections::HashMap;
 
 impl Versions {
@@ -39,36 +38,61 @@ impl Versions {
                 Ok(())
             },
         )?;
-        let mut previous: HashMap<PathBuf, VersionRow> = HashMap::new();
-        for (id, meta) in commits.into_iter().rev() {
+        if commits.is_empty() {
+            return Ok(());
+        }
+        let mut reader = git::RecoveryReader::start(&self.root)?;
+        let last = last_per_path(&commits);
+        // Per path, the row live publication would diff against, `store::last`'s greatest
+        // `made_at`, with its text: carried forward so no blob is read twice, and seeded
+        // from the store as a resumed run starts.
+        let mut previous: HashMap<PathBuf, (VersionRow, String)> = HashMap::new();
+        for ((id, meta), last) in commits.into_iter().zip(last).rev() {
             let path = meta.path.clone();
             let before = match previous.remove(&path) {
-                Some(row) => Some(row),
-                None => store::by_path(&self.records, &path, 0, 1)?.pop(),
+                Some(entry) => Some(entry),
+                None => self.indexed_before(&path)?,
             };
-            let row = self.recover_row(scope, id, meta, before.as_ref())?;
-            previous.insert(path, row);
+            let removed = matches!(
+                meta.kind,
+                VersionKind::Edit {
+                    cause: EditCause::Removed
+                }
+            );
+            let text = reader.text(&id, &meta.path, removed)?;
+            let recovered = Recovered { id, meta, last };
+            let row = self.recover_row(scope, recovered, &text, before.as_ref())?;
+            let newest = match before {
+                Some(before) if before.0.made_at > row.made_at => before,
+                _ => (row, text),
+            };
+            previous.insert(path, newest);
         }
         Ok(())
+    }
+
+    fn indexed_before(&self, path: &Path) -> Result<Option<(VersionRow, String)>> {
+        let Some(row) = store::by_path(&self.records, path, 0, 1)?.pop() else {
+            return Ok(None);
+        };
+        let text = self.text_at(&row.path, &row.id)?;
+        Ok(Some((row, text)))
     }
 
     fn recover_row(
         &self,
         scope: &Scope,
-        id: VersionId,
-        meta: VersionMeta,
-        previous: Option<&VersionRow>,
+        Recovered { id, meta, last }: Recovered,
+        text: &str,
+        previous: Option<&(VersionRow, String)>,
     ) -> Result<VersionRow> {
-        let text = self.recovery_text(&id, &meta)?;
-        let old = match previous {
-            Some(row) => self.text_at(&row.path, &row.id)?,
-            None => String::new(),
-        };
+        let old = previous.map_or("", |(_, old)| old.as_str());
+        let previous = previous.map(|(row, _)| row);
         let runs = [AuthorSpan {
             len: text.len(),
             author: meta.author,
         }];
-        let (added, removed) = publish::line_counts(&old, &text, &hunks(&old, &text));
+        let (added, removed) = publish::line_counts(old, text);
         let group = publish::burst_group(
             previous.map(|r| (&r.group, r.made_at, &r.kind)),
             &id,
@@ -87,21 +111,9 @@ impl Versions {
             removed,
             commit: None,
         };
-        self.insert_recovered(scope, &row, &runs, &text, previous)?;
+        let hash = last.then(|| disk_io::revision(text));
+        self.insert_recovered(scope, &row, &runs, hash.as_deref(), previous)?;
         Ok(row)
-    }
-
-    fn recovery_text(&self, id: &VersionId, meta: &VersionMeta) -> Result<String> {
-        if matches!(
-            meta.kind,
-            VersionKind::Edit {
-                cause: EditCause::Removed
-            }
-        ) {
-            git::removed_text(&self.root, id, &meta.path)
-        } else {
-            git::blob_text(&self.root, id, &meta.path)
-        }
     }
 
     fn insert_recovered(
@@ -109,7 +121,7 @@ impl Versions {
         scope: &Scope,
         row: &VersionRow,
         runs: &[AuthorSpan],
-        text: &str,
+        hash: Option<&str>,
         previous: Option<&VersionRow>,
     ) -> Result<()> {
         let start;
@@ -128,9 +140,9 @@ impl Versions {
             scope,
             row,
             runs,
-            &disk_io::revision(text),
+            hash.unwrap_or_default(),
             endpoint,
-            true,
+            hash.is_some(),
         )
     }
 
@@ -156,3 +168,31 @@ impl Versions {
         Ok(previous.map(|r| r.id.clone()))
     }
 }
+
+/// Per path, the commit `live_last_versions` would end at if every row moved it in turn:
+/// the greatest `made_at`, a tie going to the newer commit. Only that row moves it and
+/// needs a text hash; a kill before it leaves it unindexed, so the next start redoes it.
+fn last_per_path(newest_first: &[(VersionId, VersionMeta)]) -> Vec<bool> {
+    let mut best: HashMap<&Path, (usize, u64)> = HashMap::new();
+    for (at, (_, meta)) in newest_first.iter().enumerate().rev() {
+        let entry = best.entry(&meta.path).or_insert((at, meta.made_at));
+        if meta.made_at >= entry.1 {
+            *entry = (at, meta.made_at);
+        }
+    }
+    let mut last = vec![false; newest_first.len()];
+    for (at, _) in best.into_values() {
+        last[at] = true;
+    }
+    last
+}
+
+/// One unindexed commit; `last` marks the one [`last_per_path`] chose for its path.
+struct Recovered {
+    id: VersionId,
+    meta: VersionMeta,
+    last: bool,
+}
+
+#[cfg(test)]
+mod tests;

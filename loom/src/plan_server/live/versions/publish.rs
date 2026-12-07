@@ -1,3 +1,4 @@
+mod counts;
 mod summary;
 
 use super::git::VersionMeta;
@@ -5,7 +6,8 @@ use super::*;
 use crate::plan_server::live::docs::LiveEvent;
 use crate::plan_server::live::text::diff::{hunks, Hunk};
 
-pub(super) use summary::{burst_group, credits, kind_author, line_counts};
+pub(super) use counts::line_counts;
+pub(super) use summary::{burst_group, credits, kind_author};
 
 pub(super) enum Runs {
     Live(Vec<AuthorSpan>),
@@ -26,7 +28,6 @@ struct PreparedVersion {
     meta: VersionMeta,
     runs: Vec<AuthorSpan>,
     old: String,
-    changes: Vec<Hunk>,
 }
 
 impl Versions {
@@ -205,12 +206,7 @@ impl Versions {
             author,
             made_at,
         };
-        Ok(PreparedVersion {
-            meta,
-            runs,
-            old,
-            changes,
-        })
+        Ok(PreparedVersion { meta, runs, old })
     }
 
     fn group_for(
@@ -241,19 +237,14 @@ impl Versions {
         hash: &str,
         endpoint: Option<(String, Option<VersionId>)>,
     ) -> Result<VersionId> {
-        let PreparedVersion {
-            meta,
-            runs,
-            old,
-            changes,
-        } = prepared;
+        let PreparedVersion { meta, runs, old } = prepared;
         let id = git::commit_version(&self.root, scope, &meta, text)?;
         #[cfg(test)]
         ensure!(
             !VersionFault::stopped(&meta.path),
             "interrupted after version ref update"
         );
-        let (added, removed) = line_counts(&old, text, &changes);
+        let (added, removed) = line_counts(&old, text);
         let row = VersionRow {
             group: self.group_for(last, &id, &meta)?,
             people: credits(&meta.kind, &runs),

@@ -9,7 +9,7 @@ fn test_word_hunks_on_one_line_count_once() {
         ("one", "one\n", (1, 1)),
         ("abc\n", "", (0, 1)),
     ] {
-        assert_eq!(line_counts(old, new, &hunks(old, new)), counts);
+        assert_eq!(line_counts(old, new), counts);
     }
 }
 

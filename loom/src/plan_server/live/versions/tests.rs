@@ -166,6 +166,41 @@ fn save_turn(v: &Versions, turn: &str) -> Result<(VersionId, VersionId)> {
 }
 
 #[test]
+fn test_reindex_resumes_rows_a_kill_left_out_with_counts_and_last_hash() -> Result<()> {
+    // `VersionFault` is process-wide: this path is used by no other test.
+    const RESUMED: &str = "product/f/resumed.md";
+    let repo = repo();
+    let dir = TempDir::new()?;
+    let v = Versions::for_tests(repo.path(), db(&dir)?);
+    let path = Path::new(RESUMED);
+    let file = repo.path().join("doc").join(RESUMED);
+    std::fs::write(&file, "one\ntwo\nthree\n")?;
+    v.make(path, pause())?.context("expected a version")?;
+    VersionFault::stop_after_ref(path);
+    for text in [
+        "one\n2\nthree\nfour",
+        "zero\none\n2\nthree\nfour\n",
+        "zero\n",
+    ] {
+        std::fs::write(&file, text)?;
+        let stopped = v.make(path, pause());
+        assert!(stopped.is_err(), "{stopped:?}");
+    }
+    VersionFault::clear(path);
+    v.reindex_refs()?;
+    let rows = v.timeline(path, Page::default())?;
+    let counts: Vec<_> = rows.iter().map(|row| (row.added, row.removed)).collect();
+    assert_eq!(counts, [(0, 4), (2, 1), (2, 1), (3, 0)]);
+    assert_eq!(v.text_at(path, &rows[0].id)?, "zero\n");
+    assert_eq!(
+        v.make(path, pause())?,
+        None,
+        "the newest row carries the text hash"
+    );
+    Ok(())
+}
+
+#[test]
 fn test_reindex_rebuilds_groups_hashes_and_durable_endpoints_once() -> Result<()> {
     let repo = repo();
     let dir = TempDir::new()?;
@@ -496,4 +531,56 @@ fn test_a_deleted_brief_resolves_to_its_plan_under_a_configured_docs_root() {
         .unwrap();
 
     assert_eq!(scope, Some(Scope::Plan("x".into())));
+}
+
+#[test]
+fn test_reindex_counts_lines_as_live_publication_does() -> Result<()> {
+    let repo = repo();
+    let dir = TempDir::new()?;
+    let v = Versions::for_tests(repo.path(), db(&dir)?);
+    let path = Path::new(DOC);
+    save(&v, "X\nX\nA\nA\nA\n", pause())?;
+    save(&v, "X\nA\nA\nA\nX\n", pause())?;
+    let fresh = TempDir::new()?;
+    let rebuilt = Versions::for_tests(repo.path(), db(&fresh)?);
+    rebuilt.reindex_refs()?;
+    let counts = |v: &Versions| -> Result<Vec<_>> {
+        let rows = v.timeline(path, Page::default())?;
+        Ok(rows
+            .iter()
+            .map(|r| (r.id.clone(), r.added, r.removed))
+            .collect())
+    };
+    assert_eq!(counts(&rebuilt)?, counts(&v)?);
+    Ok(())
+}
+
+#[test]
+fn test_resumed_and_whole_reindex_diff_against_the_greatest_made_at() -> Result<()> {
+    let repo = repo();
+    let scope = Scope::Feature("f".into());
+    let at = |made_at, text: &str| {
+        let meta = git::VersionMeta {
+            path: DOC.into(),
+            kind: pause(),
+            author: Author::Repository,
+            made_at,
+        };
+        git::commit_version(repo.path(), &scope, &meta, text)
+    };
+    at(100, "a\n")?;
+    at(50, "a\nb\nc\n")?;
+    let dir = TempDir::new()?;
+    let resumed = Versions::for_tests(repo.path(), db(&dir)?);
+    resumed.reindex_refs()?;
+    let tip = at(200, "a\nd\n")?;
+    resumed.reindex_refs()?;
+    let fresh = TempDir::new()?;
+    let whole = Versions::for_tests(repo.path(), db(&fresh)?);
+    whole.reindex_refs()?;
+    for v in [&resumed, &whole] {
+        let row = store::by_id(&v.records, &tip)?.context("tip indexed")?;
+        assert_eq!((row.added, row.removed), (1, 0), "diffed against \"a\\n\"");
+    }
+    Ok(())
 }
