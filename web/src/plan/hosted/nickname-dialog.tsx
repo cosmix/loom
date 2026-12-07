@@ -10,6 +10,7 @@ import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 
+import { useStoredNickname } from "./nickname-check";
 import { NicknamePreview } from "./nickname-preview";
 
 import "./nickname-dialog.css";
@@ -64,9 +65,14 @@ function useNicknameForm(initialName: string) {
 
 type Form = ReturnType<typeof useNicknameForm>;
 
-/** The field, the length rule it is described by, and a live count of characters. */
-function NicknameField({ form, ruleId }: { form: Form; ruleId: string }) {
+/**
+ * The field, the length rule it is described by, a live count of characters, and the numbered
+ * name you will appear as when someone else holds the one typed.
+ */
+function NicknameField({ form, ruleId, stored }: { form: Form; ruleId: string; stored: string }) {
   const nicknameId = useId();
+  const takenId = useId();
+  const taken = stored !== form.nickname;
   return (
     <>
       <label htmlFor={nicknameId} className="nickname-label">
@@ -79,7 +85,7 @@ function NicknameField({ form, ruleId }: { form: Form; ruleId: string }) {
         readOnly={form.saving}
         autoComplete="nickname"
         spellCheck={false}
-        aria-describedby={ruleId}
+        aria-describedby={taken ? `${ruleId} ${takenId}` : ruleId}
         className="nickname-field"
       />
       <p id={ruleId} className="nickname-rule">
@@ -92,6 +98,11 @@ function NicknameField({ form, ruleId }: { form: Form; ruleId: string }) {
           {form.length}/{MAX_NAME_CHARS}
         </span>
       </p>
+      {taken && (
+        <p id={takenId} className="nickname-taken">
+          {form.nickname} is taken here. You will appear as {stored}.
+        </p>
+      )}
     </>
   );
 }
@@ -101,6 +112,7 @@ function NicknameForm({ required, initialName }: { required: boolean; initialNam
   const [returnFocus, setReturnFocus] = useAtom(nicknameReturnFocusAtom);
   const ruleId = useId();
   const form = useNicknameForm(initialName);
+  const stored = useStoredNickname(form.nickname, initialName);
   const dismissible = !required && !form.saving;
   return (
     <Dialog
@@ -124,7 +136,7 @@ function NicknameForm({ required, initialName }: { required: boolean; initialNam
         <DialogDescription>
           Everyone with the link to this planner sees you by this name.
         </DialogDescription>
-        <NicknamePreview nickname={form.nickname} />
+        <NicknamePreview nickname={stored} />
         <form
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
@@ -132,7 +144,7 @@ function NicknameForm({ required, initialName }: { required: boolean; initialNam
           }}
           className="nickname-form"
         >
-          <NicknameField form={form} ruleId={ruleId} />
+          <NicknameField form={form} ruleId={ruleId} stored={stored} />
           {form.error !== null && <ActionError message={form.error} />}
           <div className="nickname-actions">
             {/* The rule above describes the button while it waits; it is drawn once, by the field. */}

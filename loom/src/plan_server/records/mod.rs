@@ -17,6 +17,7 @@ use super::hosted::identity::Person;
 use super::hosted::oplog::{self, OpEvent};
 
 pub mod deletion;
+pub mod nicknames;
 pub mod people;
 pub mod schema;
 
@@ -227,6 +228,8 @@ fn backup_path(dir: &Path, now: DateTime<Utc>) -> Result<PathBuf> {
 mod contract_tests;
 #[cfg(test)]
 mod deletion_tests;
+#[cfg(test)]
+mod nicknames_tests;
 #[cfg(test)]
 mod people_tests;
 #[cfg(test)]

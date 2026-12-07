@@ -183,8 +183,13 @@ planner. It is the irresponsible choice, offered on purpose for small trusted te
 
 - Anyone who can open the public URL gets in. On first visit a browser asks for a nickname, as
   solo mode's browsers name themselves; the nickname and a browser cookie are the person's
-  identity. A person may change their nickname from the person menu. Nothing stops two people
-  picking the same nickname or one person picking another's.
+  identity. A person may change their nickname from the person menu. Nicknames are unique on
+  the planner, compared ignoring case and surrounding spaces: a name someone else holds is saved
+  with the next free number ("Dana" becomes "Dana 2", then "Dana 3"), so the same person in two
+  browsers appears as "Dana" and "Dana 2". The first holder keeps the bare name, a number typed
+  onto a held name counts on from it ("Dana 2" typed while "Dana" and "Dana 2" are held is "Dana
+  3"), the name is shortened to keep the number within 32 characters, and a rename frees the old
+  name. Nothing stops one person picking a name nobody holds that looks like another's.
 - The planner prints a warning at start, in the operator log: "WARNING: no sign-in provider.
   Anyone who can reach this planner can join under any name and edit every feature. Set
   --provider to require sign-in." Every page shows a banner that cannot be dismissed: "Open
@@ -197,7 +202,9 @@ planner. It is the irresponsible choice, offered on purpose for small trusted te
   copy cannot back a permission, so enforcing roles on it would mislead.
 - The person menu shows "Change nickname" and no "Sign out". The nickname dialog (also the first
   visit's "Choose a nickname") takes 1 to 32 characters and shows a preview of the name tag the
-  others will see: the avatar in the person's colour ring and the name as typed.
+  others will see: the avatar in the person's colour and the name that will be saved. When
+  someone else holds the typed name, the dialog says so and shows the numbered name ("Dana is
+  taken here. You will appear as Dana 2."), and the preview takes that name's colour.
 
 The rest of this section describes a planner with a provider; where a rule depends on the
 provider, it does not apply to an open planner.

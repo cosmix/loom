@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError};
 use anyhow::{Context, Result};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::types::Type;
-use rusqlite::{params, OptionalExtension, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use super::{run_hooks, Hook, Records, SchemaPart};
 use crate::plan_server::context::PlanContext;
@@ -29,36 +29,39 @@ const BY_ID: &str = "SELECT id, display_name, email, avatar, groups_json FROM pe
 
 /// Returns true for a new person or a change to the stored email address.
 pub fn upsert_person(records: &Records, person: &Person, now: DateTime<Utc>) -> Result<bool> {
+    records.write(|tx| upsert_in(tx, person, now))
+}
+
+/// [`upsert_person`] inside a caller's transaction.
+pub(super) fn upsert_in(conn: &Connection, person: &Person, now: DateTime<Utc>) -> Result<bool> {
     let groups = serde_json::to_string(&person.groups).context("encode person groups")?;
     let seen = now.to_rfc3339_opts(SecondsFormat::Nanos, true);
-    records.write(|tx| {
-        let previous_email: Option<Option<String>> = tx
-            .query_row(
-                "SELECT email FROM people WHERE id = ?1",
-                [&person.id.0],
-                |row| row.get(0),
-            )
-            .optional()
-            .context("read previous person email")?;
-        tx.execute(
-            "INSERT INTO people (id, display_name, email, avatar, groups_json, first_seen, last_seen)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-             ON CONFLICT(id) DO UPDATE SET
-                 display_name = excluded.display_name, email = excluded.email,
-                 avatar = excluded.avatar, groups_json = excluded.groups_json,
-                 last_seen = excluded.last_seen",
-            params![
-                person.id.0,
-                person.display_name,
-                person.email,
-                person.avatar,
-                groups,
-                seen,
-            ],
+    let previous_email: Option<Option<String>> = conn
+        .query_row(
+            "SELECT email FROM people WHERE id = ?1",
+            [&person.id.0],
+            |row| row.get(0),
         )
-        .context("upsert person profile")?;
-        Ok::<_, anyhow::Error>(previous_email.as_ref() != Some(&person.email))
-    })
+        .optional()
+        .context("read previous person email")?;
+    conn.execute(
+        "INSERT INTO people (id, display_name, email, avatar, groups_json, first_seen, last_seen)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+         ON CONFLICT(id) DO UPDATE SET
+             display_name = excluded.display_name, email = excluded.email,
+             avatar = excluded.avatar, groups_json = excluded.groups_json,
+             last_seen = excluded.last_seen",
+        params![
+            person.id.0,
+            person.display_name,
+            person.email,
+            person.avatar,
+            groups,
+            seen,
+        ],
+    )
+    .context("upsert person profile")?;
+    Ok(previous_email.as_ref() != Some(&person.email))
 }
 
 pub fn get(records: &Records, id: &PersonId) -> Result<Option<Person>> {

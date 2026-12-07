@@ -7,6 +7,7 @@ use sha2::Sha256;
 
 use super::{Person, PersonId};
 use crate::plan_server::ids::BrowserId;
+use crate::plan_server::records::nicknames::MAX_NICKNAME_CHARS;
 use crate::plan_server::records::{Records, SchemaPart};
 use crate::validation::lower_hex;
 use crate::web_server::token::{self, cookie_token};
@@ -74,7 +75,7 @@ pub fn nickname_person(id: &PersonId, nickname: &str) -> Result<Person, &'static
         return Err("A nickname cannot contain control characters.");
     }
     let nickname = nickname.trim();
-    if !(1..=32).contains(&nickname.chars().count()) {
+    if !(1..=MAX_NICKNAME_CHARS).contains(&nickname.chars().count()) {
         return Err("Enter a nickname between 1 and 32 characters.");
     }
     Ok(Person {

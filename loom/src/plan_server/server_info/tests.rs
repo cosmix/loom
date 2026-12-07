@@ -269,3 +269,96 @@ fn test_nickname_is_missing_outside_the_open_planner() {
         assert_eq!(json_body(&response)["error"], "not_found");
     }
 }
+
+fn serve_open() -> RunningServer {
+    let project = project();
+    let mut config = HostedConfig::for_tests(project.path().to_path_buf());
+    config.provider = None;
+    let server = serve_hosted(config);
+    server.ctx.services().keep(std::sync::Arc::new(project));
+    server
+}
+
+fn new_visitor(server: &RunningServer) -> String {
+    cookie_header(&get(server, "/api/server", ""))
+}
+
+/// The display name a nickname save stores and answers with.
+fn saved(server: &RunningServer, cookies: &str, nickname: &str) -> String {
+    let body = json!({ "nickname": nickname }).to_string();
+    let response = post_json(server, NICKNAME, cookies, &body);
+    assert_eq!(status(&response), 200, "{response}");
+    json_body(&response)["person"]["display_name"]
+        .as_str()
+        .expect("a stored name")
+        .to_owned()
+}
+
+#[test]
+fn test_a_nickname_someone_else_holds_is_saved_and_answered_numbered() {
+    if skip("test_a_nickname_someone_else_holds_is_saved_and_answered_numbered") {
+        return;
+    }
+    let server = serve_open();
+    let (ada, bo, cy) = (
+        new_visitor(&server),
+        new_visitor(&server),
+        new_visitor(&server),
+    );
+    let named = [
+        saved(&server, &ada, "Ada"),
+        saved(&server, &bo, "  ADA "),
+        saved(&server, &cy, "Ada 2"),
+        saved(&server, &ada, "Ada"),
+    ];
+    let me = json_body(&get(&server, "/api/me", &bo));
+    stop_hosted(server);
+
+    assert_eq!(named, ["Ada", "ADA 2", "Ada 3", "Ada"]);
+    assert_eq!(me["person"]["display_name"], "ADA 2", "{me}");
+}
+
+#[test]
+fn test_the_nickname_check_answers_the_name_a_save_would_store() {
+    if skip("test_the_nickname_check_answers_the_name_a_save_would_store") {
+        return;
+    }
+    let server = serve_open();
+    let (ada, bo) = (new_visitor(&server), new_visitor(&server));
+    saved(&server, &ada, "Ada");
+    let check =
+        |cookies: &str, name: &str| get(&server, &format!("{NICKNAME}?name={name}"), cookies);
+    let held = check(&bo, "Ada");
+    let own = check(&ada, "ada");
+    let free = check(&bo, "Bo");
+    let bad = check(&bo, "%20");
+    let unchanged = json_body(&get(&server, "/api/me", &bo));
+    stop_hosted(server);
+
+    assert_eq!(status(&held), 200, "{held}");
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../web/src/plan/api/fixtures/nickname-check.json"
+    ))
+    .unwrap();
+    assert_eq!(json_body(&held), fixture);
+    assert_eq!(json_body(&own), json!({ "name": "ada" }));
+    assert_eq!(json_body(&free), json!({ "name": "Bo" }));
+    assert_eq!(status(&bad), 400, "{bad}");
+    assert_eq!(json_body(&bad)["error"], "bad_nickname");
+    assert_eq!(
+        unchanged["person"]["display_name"], "",
+        "a check saves nothing"
+    );
+}
+
+#[test]
+fn test_the_nickname_check_is_missing_outside_the_open_planner() {
+    if skip("test_the_nickname_check_is_missing_outside_the_open_planner") {
+        return;
+    }
+    let project = project();
+    let server = serve_hosted(HostedConfig::for_tests(project.path().to_path_buf()));
+    let response = get_as(&server, "ada", &format!("{NICKNAME}?name=Ada"));
+    stop_hosted(server);
+    assert_eq!(status(&response), 404, "{response}");
+}

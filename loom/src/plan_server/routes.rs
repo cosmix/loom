@@ -214,8 +214,10 @@ mod tests {
             }
             let open = matches!(
                 (route.method, route.path),
-                (Method::Get, "/api/server" | "/api/me" | "/api/web-fetch")
-                    | (Method::Post, "/api/nickname")
+                (
+                    Method::Get,
+                    "/api/server" | "/api/me" | "/api/web-fetch" | "/api/nickname"
+                ) | (Method::Post, "/api/nickname")
             );
             assert_eq!(route.access == RouteAccess::Open, open, "{}", route.path);
         }

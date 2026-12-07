@@ -83,6 +83,14 @@
   line-height: var(--leading-ui);
 }
 
+/* Someone else holds the typed name: the numbered name you will appear as instead. */
+.nickname-taken {
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
 .nickname-count {
   font-variant-numeric: tabular-nums;
 }

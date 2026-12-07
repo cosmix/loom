@@ -79,7 +79,7 @@ export const TOGETHER_SCENES: readonly PlannerHelpScene[] = [
 const PEOPLE: readonly Definition[] = [
   [
     "Nickname",
-    "On an open planner you choose a nickname the first time, and everyone with the link sees you by it. Change nickname in your avatar's menu renames you.",
+    "On an open planner you choose a nickname the first time, and everyone with the link sees you by it. Nicknames are unique here: a name someone else holds gets the next free number, and the dialog shows it before you save (Dana becomes Dana 2). Change nickname in your avatar's menu renames you.",
   ],
   [
     "Colours",

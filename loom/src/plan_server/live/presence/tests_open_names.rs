@@ -202,3 +202,23 @@ fn a_here_that_read_the_old_profile_does_not_undo_a_saved_nickname() {
     assert_eq!(names, ["New"]);
     let _ = server.stop();
 }
+
+#[test]
+fn a_second_person_saving_a_held_nickname_is_listed_numbered() {
+    if skip("a_second_person_saving_a_held_nickname_is_listed_numbered") {
+        return;
+    }
+    let server = serve_open();
+    let (ada_cookies, _) = visitor(&server);
+    name(&server, &ada_cookies, "Dana");
+    let mut ada_socket = open(&server, &ada_cookies);
+    here(&mut ada_socket, "product/alpha/index.md");
+    let (bo_cookies, bo) = visitor(&server);
+    name(&server, &bo_cookies, "dana");
+    let mut bo_socket = open(&server, &bo_cookies);
+    here(&mut bo_socket, "product/alpha/index.md");
+
+    let seen = name_in_list(&mut ada_socket, &bo, "dana 2");
+    assert_eq!(seen, "dana 2", "the later holder is told apart by a number");
+    let _ = server.stop();
+}

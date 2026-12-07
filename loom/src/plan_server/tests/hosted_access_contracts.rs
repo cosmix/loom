@@ -299,6 +299,8 @@ fn readable_routes() -> Vec<&'static str> {
         "/api/feature/changes",
         // A snapshot requires the version ID of a recorded settle.
         "/api/reviews/snapshot",
+        // The nickname check answers 404 off an open planner; these tests sign people in.
+        "/api/nickname",
     ];
     all_routes()
         .iter()

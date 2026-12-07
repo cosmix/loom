@@ -284,3 +284,25 @@ fn test_a_mention_to_someone_whose_socket_just_dropped_stays_unread() {
     let pushed = summary(&bo);
     assert_eq!(pushed["unread"], 1, "{pushed}");
 }
+
+#[test]
+#[serial_test::serial]
+fn test_a_numbered_name_mentions_its_bearer_and_not_the_bare_name() {
+    let f = Fixture::new();
+    know(&f, "d1", "Dana");
+    know(&f, "d2", "Dana 2");
+    let ada = editor(&f, "ada");
+    room(&f.ctx, "alpha", "room");
+    ada.send(
+        &f.ctx,
+        post(Some("room"), "m1", "over to @Dana 2, thanks", false),
+    );
+    ada.frame(|frame| frame["room"] == "accepted");
+    assert_eq!(mentioned(&f, "room"), ["d2"]);
+    ada.send(
+        &f.ctx,
+        post(Some("room"), "m2", "and @dana 20 means Dana", false),
+    );
+    ada.frame(|frame| frame["room"] == "accepted");
+    assert_eq!(mentioned(&f, "room"), ["d1", "d2"]);
+}

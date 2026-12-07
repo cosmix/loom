@@ -107,6 +107,8 @@ export const youSchema = z.strictObject({
   name: z.string(),
   person: personViewSchema.nullish(),
 });
+/** `GET /api/nickname?name=`: the name a save of that nickname would store now. */
+export const nicknameCheckSchema = z.strictObject({ name: z.string() });
 export const hostedViewSchema = z.strictObject({
   open: z.boolean(),
   sign_out_url: z.string().nullish(),

@@ -3,10 +3,12 @@ import { createStore, Provider } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { initClient } from "@/plan/api/client";
+import nicknameCheck from "@/plan/api/fixtures/nickname-check.json";
 import colours from "@/plan/api/fixtures/presence-colours.json";
 import hostedInfo from "@/plan/api/fixtures/server-info-hosted.json";
-import { serverInfoSchema } from "@/plan/api/schema";
+import { nicknameCheckSchema, serverInfoSchema } from "@/plan/api/schema";
 import { nicknameDialogOpenAtom, PersonMenu } from "@/plan/header/person-menu";
+import { NICKNAME_CHECK_DELAY_MS } from "@/plan/hosted/nickname-check";
 import { NicknameDialog } from "@/plan/hosted/nickname-dialog";
 import { assignColour } from "@/plan/live/colour-assign";
 import darkTokens from "@/aurora-ui/shared/styles/tokens-dark.css?raw";
@@ -78,10 +80,14 @@ it("test_shows_a_bad_nickname_message_and_clears_the_request_after_retry", async
     name: "River",
     person: { ...hostedInfo.you.person, display_name: "River" },
   };
-  const fetchMock = vi
+  const saves = vi
     .fn()
     .mockResolvedValueOnce(Response.json({ error: "bad_nickname", message }, { status: 400 }))
     .mockResolvedValueOnce(Response.json(you));
+  // The name check the field makes while typing is answered apart from the saves.
+  const fetchMock = vi.fn((_path: string, init?: RequestInit) =>
+    init?.method === "POST" ? saves() : Promise.resolve(Response.json({ name: "River" })),
+  );
   vi.stubGlobal("fetch", fetchMock);
   const store = mount(false);
   act(() => store.set(nicknameDialogOpenAtom, true));
@@ -391,4 +397,114 @@ it("test_the_preview_announces_nothing_while_typing", () => {
   expect(
     dialog.querySelector(".nickname-preview .live-presence-avatar")?.getAttribute("aria-hidden"),
   ).toBe("true");
+});
+
+/** A server where `held` names belong to others: the check and the save number a held name. */
+function serverHolding(held: readonly string[]) {
+  const stored = (name: string) => {
+    const keys = new Set(held.map((n) => n.toLowerCase()));
+    if (!keys.has(name.toLowerCase())) return name;
+    let number = 2;
+    while (keys.has(`${name} ${number}`.toLowerCase())) number += 1;
+    return `${name} ${number}`;
+  };
+  const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      const { nickname } = JSON.parse(String(init.body)) as { nickname: string };
+      const name = stored(nickname);
+      return Promise.resolve(
+        Response.json({ ...hostedInfo.you, name, person: { id: OWN, display_name: name } }),
+      );
+    }
+    const asked = new URL(path, "http://planner.test").searchParams.get("name") ?? "";
+    return Promise.resolve(Response.json({ name: stored(asked) }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+it("test_a_held_name_shows_the_numbered_name_you_will_appear_as_in_its_colour", async () => {
+  const fetchMock = serverHolding(["Ada", "Bo", "Cy"]);
+  const { store, input } = mountInFeature([]);
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(input, { target: { value: " Ada " } });
+
+  const note = await screen.findByText("Ada is taken here. You will appear as Ada 2.");
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/nickname?name=Ada",
+    expect.objectContaining({ method: "GET" }),
+  );
+  expect(input.getAttribute("aria-describedby")?.split(" ")).toContain(note.id);
+  expect(within(dialog).getByText("Ada 2")).toBeTruthy();
+  // The colour previewed is the numbered name's, which hashes apart from the bare name's.
+  const numbered = hueColour(assignColour([], "Ada 2"));
+  expect(numbered).not.toBe(hueColour({ hue: 163 }));
+  expect(ring(dialog).colour).toBe(numbered);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/nickname",
+    expect.objectContaining({ body: '{"nickname":"Ada"}' }),
+  );
+  expect(store.get(youAtom)?.person?.display_name).toBe("Ada 2");
+});
+
+it("test_a_free_name_shows_no_taken_line_and_the_preview_follows_the_newest_answer", async () => {
+  serverHolding(["Ada"]);
+  const { input } = mountInFeature([]);
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(input, { target: { value: "Ada" } });
+  await screen.findByText("Ada is taken here. You will appear as Ada 2.");
+  fireEvent.change(input, { target: { value: "Ana" } });
+  expect(within(dialog).queryByText(/is taken here/)).toBeNull();
+  expect(within(dialog).getByText("Ana")).toBeTruthy();
+  await new Promise((resolve) => setTimeout(resolve, NICKNAME_CHECK_DELAY_MS + 50));
+  expect(within(dialog).queryByText(/is taken here/)).toBeNull();
+  expect(ring(dialog).colour).toBe(hueColour(assignColour([], "Ana")));
+});
+
+it("test_an_older_answer_that_arrives_after_newer_typing_is_never_shown", async () => {
+  const answers = new Map<string, (response: Response) => void>();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((path: string) => {
+      const asked = new URL(path, "http://planner.test").searchParams.get("name") ?? "";
+      return new Promise<Response>((resolve) => answers.set(asked, resolve));
+    }),
+  );
+  const { input } = mountInFeature([]);
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(input, { target: { value: "Ada" } });
+  await waitFor(() => expect(answers.has("Ada")).toBe(true));
+  fireEvent.change(input, { target: { value: "Ana" } });
+  await waitFor(() => expect(answers.has("Ana")).toBe(true));
+
+  // The check for "Ada" answers last, after the field already holds "Ana".
+  answers.get("Ana")!(Response.json({ name: "Ana" }));
+  answers.get("Ada")!(Response.json({ name: "Ada 2" }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(within(dialog).queryByText(/is taken here/)).toBeNull();
+  expect(within(dialog).queryByText("Ada 2")).toBeNull();
+  expect(within(dialog).getByText("Ana")).toBeTruthy();
+  expect(ring(dialog).colour).toBe(hueColour(assignColour([], "Ana")));
+});
+
+it("test_your_own_name_is_never_checked_and_never_numbered", async () => {
+  const fetchMock = serverHolding(["River"]);
+  const store = mount(false);
+  act(() => {
+    store.set(youAtom, { ...hostedInfo.you, person: { id: OWN, display_name: "River" } });
+    store.set(nicknameDialogOpenAtom, true);
+  });
+  const dialog = screen.getByRole("dialog", { name: "Change nickname" });
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: " river " } });
+  await new Promise((resolve) => setTimeout(resolve, NICKNAME_CHECK_DELAY_MS + 50));
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(within(dialog).queryByText(/is taken here/)).toBeNull();
+});
+
+it("test_the_check_fixture_the_server_answers_parses", () => {
+  // The server's test answers this fixture for a held name (server_info/tests.rs).
+  expect(nicknameCheckSchema.parse(nicknameCheck)).toEqual({ name: "Ada 2" });
 });
