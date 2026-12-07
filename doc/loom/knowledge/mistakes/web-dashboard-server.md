@@ -295,4 +295,4 @@ the spawn fails; the other candidates stay as listed.
 
 **Prevention:** any commit that touches `web/src/plan/api/schema*.ts` or a `plan_server/wire` type rebuilds `web/dist` (`cd web && bun run build`) and commits it in the same change.
 
-**Fix:** `web/dist` rebuilt from the current `web/src`.
+**Fix:** `web/dist` rebuilt from the current `web/src`. Since notes alone kept failing, `bun run build` now stamps `web/dist/.source-hash` (`web/scripts/source-hash.mjs`) and `loom/tests/web_bundle_fresh.rs` fails `cargo test`, and so every `loom check` gate, when the web inputs no longer match the stamp.
