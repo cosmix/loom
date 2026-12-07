@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { nicknameDialogOpenAtom, PersonMenu } from "@/plan/header/person-menu";
+import { hueColour } from "@/plan/live/hue";
 import {
   handlePresenceList,
   presenceRouteFeatureAtom,
@@ -203,12 +204,12 @@ it("test_avatar_wears_your_colour_only_where_you_are_present", () => {
           slot: 1,
           sharing: true,
           claude: false,
-          colour: { index: 9 },
+          colour: { hue: 300 },
           location: { kind: "page", label: "Vision" },
           away: false,
         },
       ],
     });
   });
-  expect(ring()).toBe("var(--live-colour-9)");
+  expect(ring()).toBe(hueColour(300));
 });

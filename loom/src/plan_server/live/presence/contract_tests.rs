@@ -8,12 +8,11 @@
 //! sender's `slot_of(feature, person)` as u16 little-endian followed by that payload, with the
 //! anchor id rewritten to the feature-wide id. Offsets below 128 keep the varint one byte.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::colours::{self, MIN_COLOUR_DISTANCE, PALETTE_HSB};
-use super::{Colour, FollowTarget, Location, PresenceRegistry};
+use super::colours::{self, MIN_HUE_DISTANCE};
+use super::{FollowTarget, Location, PresenceRegistry};
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::ids::ConnId;
 
@@ -47,10 +46,11 @@ fn doc(path: &str) -> Location {
     Location::document(path, false)
 }
 
-/// A pointer at `offset` (below 128) in the document the sender's anchor `anchor` names.
+/// The mouse at the top left of the block starting at `offset` (below 128) in the document
+/// the sender's anchor `anchor` names.
 fn pointer(anchor: u16, offset: u8) -> Vec<u8> {
     let [lo, hi] = anchor.to_le_bytes();
-    vec![0, lo, hi, offset]
+    vec![0, lo, hi, offset, 0, 0, 0, 0]
 }
 
 /// The anchor id a relayed pointer payload carries, after the two slot bytes and the kind.
@@ -103,58 +103,101 @@ fn presence_survives_a_reload_within_grace() {
     );
 }
 
-/// FNV-1a 32-bit, the hash both the server and the web palette use for a person's colour.
-fn fnv1a32(bytes: &[u8]) -> u32 {
-    bytes.iter().fold(0x811c_9dc5_u32, |hash, byte| {
-        (hash ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
-    })
-}
-
-/// The hashed palette index: 1 + fnv1a32(id) % (len - 1); index 0 is Claude's.
-fn hashed(id: &str) -> u8 {
-    let persons = PALETTE_HSB.len() as u32 - 1;
-    u8::try_from(1 + fnv1a32(id.as_bytes()) % persons).expect("a palette index")
-}
-
-fn too_close(a: u8, b: u8) -> bool {
-    a == b || colours::distance(Colour { index: a }, Colour { index: b }) < MIN_COLOUR_DISTANCE
-}
-
-#[test]
-fn close_colours_are_pushed_apart() {
-    let ids: Vec<String> = (0..1000).map(|i| format!("p{i}")).collect();
-    let (first, second) = ids
-        .iter()
+/// Two ids among `p0..p999` whose names hash to hues closer than the minimum distance, and far
+/// enough from Claude's hue that only the other person's presence can move them.
+fn names_with_close_hues() -> (String, String) {
+    let ids: Vec<String> = (0..1000)
+        .map(|i| format!("p{i}"))
+        .filter(|id| {
+            colours::hue_distance(colours::hue_of(id), colours::CLAUDE.hue) >= 2 * MIN_HUE_DISTANCE
+        })
+        .collect();
+    ids.iter()
         .enumerate()
         .find_map(|(i, a)| {
             ids[i + 1..]
                 .iter()
-                .find(|b| too_close(hashed(a), hashed(b)))
-                .map(|b| (a, b))
+                .find(|b| {
+                    let apart = colours::hue_distance(colours::hue_of(a), colours::hue_of(b));
+                    apart < MIN_HUE_DISTANCE
+                })
+                .map(|b| (a.clone(), b.clone()))
         })
-        .expect("two ids among p0..p999 whose hashed colours are too close");
+        .expect("two ids among p0..p999 whose hashed hues are too close")
+}
 
-    let present = [(
-        person(first),
-        Colour {
-            index: hashed(first),
-        },
-    )];
-    let given = colours::assign(&present, &person(second));
+#[test]
+fn close_colours_are_pushed_apart() {
+    let (first, second) = names_with_close_hues();
+    let held = colours::assign(&[], &first);
+    assert_eq!(held.hue, colours::hue_of(&first));
+    let given = colours::assign(&[held], &second);
     assert!(
-        colours::distance(
-            Colour {
-                index: hashed(first)
-            },
-            given
-        ) >= MIN_COLOUR_DISTANCE,
-        "{second} was given a colour too close to {first}'s"
+        colours::hue_distance(held.hue, given.hue) >= MIN_HUE_DISTANCE,
+        "{second} was given a hue too close to {first}'s"
     );
-    let alone = colours::assign(&[], &person(second));
+    let alone = colours::assign(&[], &second);
     assert_eq!(
-        alone.index,
-        hashed(second),
-        "with nobody present a person gets their hashed colour"
+        alone.hue,
+        colours::hue_of(&second),
+        "with nobody present a person gets the hue their name hashes to"
+    );
+}
+
+#[test]
+fn a_new_display_name_takes_a_new_colour_and_leaves_everyone_else_alone() {
+    let (first, second) = names_with_close_hues();
+    let (registry, _clock) = registry();
+    let (ada, bo) = (person("ada"), person("bo"));
+    registry.join(ConnId(1), &ada, F, doc(PAGE));
+    registry.set_profile(ConnId(1), &first, None);
+    registry.join(ConnId(2), &bo, F, doc(PAGE));
+    registry.set_profile(ConnId(2), &second, None);
+    let hue = |who: &PersonId| registry.colour_of(F, who).hue;
+    assert_eq!(hue(&ada), colours::hue_of(&first));
+    assert!(colours::hue_distance(hue(&ada), hue(&bo)) >= MIN_HUE_DISTANCE);
+
+    let before = hue(&ada);
+    let held = hue(&bo);
+    registry.set_profile(ConnId(2), &second.to_uppercase(), None);
+    assert_eq!(
+        hue(&bo),
+        held,
+        "a name that differs only in case keeps its colour"
+    );
+    registry.set_profile(ConnId(2), "someone else entirely", None);
+    assert_eq!(hue(&ada), before, "another person's colour never moves");
+    assert!(colours::hue_distance(hue(&ada), hue(&bo)) >= MIN_HUE_DISTANCE);
+}
+
+#[test]
+fn closing_the_tab_that_named_a_person_recolours_them_for_the_name_that_remains() {
+    let (first, second) = names_with_close_hues();
+    let (registry, _clock) = registry();
+    let (ada, bo) = (person("ada"), person("bo"));
+    registry.join(ConnId(1), &bo, F, doc(PAGE));
+    registry.set_profile(ConnId(1), &first, None);
+    registry.join(ConnId(2), &ada, F, doc(PAGE));
+    registry.set_profile(ConnId(2), &second, None);
+    let shifted = registry.colour_of(F, &ada);
+    assert_ne!(
+        shifted.hue,
+        colours::hue_of(&second),
+        "bo holds a close hue"
+    );
+
+    registry.join(ConnId(3), &ada, F, doc(PAGE));
+    registry.set_profile(ConnId(3), "someone else entirely", None);
+    assert_eq!(
+        registry.colour_of(F, &ada).hue,
+        colours::hue_of("someone else entirely")
+    );
+
+    registry.leave(ConnId(3));
+    assert_eq!(
+        registry.colour_of(F, &ada),
+        shifted,
+        "the name shown is {second} again, so the colour is the one it was given before"
     );
 }
 
@@ -291,44 +334,5 @@ fn pointer_anchors_resolve_at_every_receiver() {
     assert!(
         registry.relay_pointer(ConnId(1), &pointer(77, 1)).is_none(),
         "a pointer naming an unregistered anchor is dropped"
-    );
-}
-
-fn web_palette_hsb() -> Vec<(f32, f32, f32)> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/src/plan/live/palette.json");
-    let text = std::fs::read_to_string(&path).expect("read web/src/plan/live/palette.json");
-    let entries: Vec<serde_json::Value> = serde_json::from_str(&text).expect("a JSON array");
-    entries
-        .iter()
-        .enumerate()
-        .map(|(i, entry)| {
-            assert_eq!(entry["index"], i, "palette.json entries in index order");
-            let hsb = |n: usize| entry["hsb"][n].as_f64().expect("an hsb number") as f32;
-            (hsb(0), hsb(1), hsb(2))
-        })
-        .collect()
-}
-
-#[test]
-fn twenty_people_get_distinct_colours() {
-    let mut present: Vec<(PersonId, Colour)> = Vec::new();
-    for i in 0..20 {
-        let newcomer = person(&format!("p{i}"));
-        let colour = colours::assign(&present, &newcomer);
-        present.push((newcomer, colour));
-    }
-    let indices: Vec<u8> = present.iter().map(|(_, colour)| colour.index).collect();
-    for (i, a) in indices.iter().enumerate() {
-        for b in &indices[i + 1..] {
-            assert_ne!(a, b, "two of twenty people share a colour: {indices:?}");
-            let gap = colours::distance(Colour { index: *a }, Colour { index: *b });
-            assert!(gap >= MIN_COLOUR_DISTANCE, "{a} and {b} are {gap} apart");
-        }
-    }
-    assert_eq!(PALETTE_HSB.len(), 24, "the palette has 24 entries");
-    assert_eq!(
-        PALETTE_HSB.to_vec(),
-        web_palette_hsb(),
-        "the Rust palette drifted from web/src/plan/live/palette.json"
     );
 }

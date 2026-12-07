@@ -35,7 +35,7 @@
       "entries": [
         {
           "person": "p-bo",
-          "colour": { "index": 4 },
+          "colour": { "hue": 207 },
           "location": {
             "kind": "document",
             "path": "product/alpha/section_04.md",
@@ -53,7 +53,7 @@
         },
         {
           "person": "p-cy",
-          "colour": { "index": 5 },
+          "colour": { "hue": 128 },
           "location": { "kind": "page", "label": "Product overview" },
           "away": false,
           "name": "Cy",
@@ -64,7 +64,7 @@
         },
         {
           "person": "",
-          "colour": { "index": 0 },
+          "colour": { "hue": 41 },
           "location": { "kind": "chat", "id": "chat-6", "name": "Draft section 06" },
           "away": false,
           "name": "Claude",

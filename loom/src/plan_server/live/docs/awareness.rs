@@ -9,7 +9,7 @@ use yrs::sync::AwarenessUpdate;
 use yrs::updates::{decoder::Decode, encoder::Encode};
 use yrs::{ClientID, StickyIndex};
 
-pub(super) type ColourSource = Arc<dyn Fn(&str, &PersonId) -> u8 + Send + Sync>;
+pub(super) type ColourSource = Arc<dyn Fn(&str, &PersonId) -> u16 + Send + Sync>;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -23,7 +23,8 @@ impl LiveDocs {
         *lock(&self.colours) = source;
     }
 
-    pub(super) fn colour(&self, path: &Path, peer: &Peer) -> u8 {
+    /// The hue of this peer's cursor, in degrees on the OKLCH wheel.
+    pub(super) fn colour(&self, path: &Path, peer: &Peer) -> u16 {
         let target = self.target_of(path);
         let feature = match &target {
             Target::Feature(name) => name.as_str(),
@@ -166,7 +167,7 @@ impl LiveDocs {
         peer: &Peer,
         channel: u16,
         bytes: &[u8],
-        colour: u8,
+        hue: u16,
     ) -> Option<Vec<u8>> {
         let sub = entry
             .subscribers
@@ -174,9 +175,9 @@ impl LiveDocs {
             .find(|s| s.peer == *peer && s.channel == channel)?;
         let (id, mut announced) = announcement(bytes, sub)?;
         let user = json!({
-            "id": peer.person.0, "name": sub.display_name, "colourIndex": colour,
-            "color": format!("var(--live-colour-{colour})"),
-            "colorLight": format!("color-mix(in oklch, var(--live-colour-{colour}) 25%, transparent)")
+            "id": peer.person.0, "name": sub.display_name, "colourHue": hue,
+            "color": format!("oklch(var(--live-l) var(--live-c) {hue})"),
+            "colorLight": format!("color-mix(in oklch, oklch(var(--live-l) var(--live-c) {hue}) 25%, transparent)")
         });
         announced.json = sanitize(&announced.json, user)?;
         let present = announced.json.as_ref() != "null";

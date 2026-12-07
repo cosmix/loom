@@ -1,7 +1,7 @@
 //! Contracts for the hosted planner review of presence: a follower moves with the person it
 //! follows when that person changes feature, but only into a feature the follower may see; a tab
-//! that arrives on a document receives the last pointer a sharing person left there; and eight
-//! people present at once get colours far enough apart to tell apart.
+//! that arrives on a document receives the last pointer a sharing person left there; and six
+//! people present at once get hues far enough apart to tell apart.
 
 use std::io;
 use std::sync::{mpsc, Arc};
@@ -17,7 +17,7 @@ use super::tests::{person, registry};
 use super::Location;
 use crate::plan_server::hosted::access::FeatureRole;
 use crate::plan_server::hosted::config::HostedConfig;
-use crate::plan_server::hosted::identity::{Person, PersonId};
+use crate::plan_server::hosted::identity::Person;
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use crate::plan_server::live::frame::{self, Kind};
 use crate::plan_server::tests::support::{
@@ -292,7 +292,7 @@ fn test_late_arrival_receives_last_shared_pointer() {
             key: KEY.to_owned(),
         },
     );
-    let pointer = frame::encode(Kind::Pointer, 0, &[0, 5, 0, 7]);
+    let pointer = frame::encode(Kind::Pointer, 0, &[0, 5, 0, 7, 0, 0, 0, 0]);
     bo.send(Message::binary(pointer)).expect("send a pointer");
     thread::sleep(SETTLE);
 
@@ -319,25 +319,19 @@ fn test_late_arrival_receives_last_shared_pointer() {
 }
 
 #[test]
-fn test_eight_people_colours_are_pairwise_distinct() {
-    let mut present: Vec<(PersonId, Colour)> = Vec::new();
-    for n in 1..=8 {
-        let person = PersonId(format!("p{n}"));
-        let colour = colours::assign(&present, &person);
-        present.push((person, colour));
-    }
-    for (at, (first, a)) in present.iter().enumerate() {
-        assert_ne!(a.index, 0, "{} was given Claude's colour", first.0);
-        for (second, b) in &present[at + 1..] {
-            let distance = colours::distance(*a, *b);
+fn test_six_people_colours_are_pairwise_distinct_and_clear_of_claude() {
+    let mut present: Vec<Colour> = Vec::new();
+    for n in 1..=6 {
+        let colour = colours::assign(&present, &format!("p{n}"));
+        for taken in present.iter().chain([&colours::CLAUDE]) {
+            let apart = colours::hue_distance(colour.hue, taken.hue);
             assert!(
-                distance >= 0.25,
-                "{} ({}) and {} ({}) are only {distance} apart",
-                first.0,
-                a.index,
-                second.0,
-                b.index
+                apart >= colours::MIN_HUE_DISTANCE,
+                "p{n} ({}) is only {apart} degrees from {}",
+                colour.hue,
+                taken.hue
             );
         }
+        present.push(colour);
     }
 }

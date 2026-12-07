@@ -33,7 +33,7 @@ const locationSchema = z.discriminatedUnion("kind", [
 ]);
 const entrySchema = z.strictObject({
   person: z.string(),
-  colour: z.strictObject({ index: z.number().int().min(0).max(0xff) }),
+  colour: z.strictObject({ hue: z.number().int().min(0).max(359) }),
   location: locationSchema,
   away: z.boolean(),
   name: z.string(),

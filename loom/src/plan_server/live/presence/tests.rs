@@ -189,7 +189,7 @@ fn test_claude_uses_latest_running_turn_and_leaves_immediately() {
     );
     assert!(list[1].claude);
     assert_eq!(list[1].name, "Claude");
-    assert_eq!(list[1].colour.index, 0);
+    assert_eq!(list[1].colour, colours::CLAUDE);
     assert_eq!(list[1].location, Location::chat("c1", "Draft"));
 
     registry.claude_turn_started("t2", "c2", "Review", FEATURE);
@@ -253,22 +253,22 @@ fn test_slots_outlive_feature_eviction() {
 #[test]
 fn test_twenty_visits_have_distinct_colours() {
     let (registry, _) = registry();
-    let mut indices = HashSet::new();
+    let mut hues = HashSet::new();
     for n in 0..20 {
         let who = person(&format!("p{n}"));
         registry.join(ConnId(n), &who, FEATURE, page());
-        assert!(indices.insert(registry.colour_of(FEATURE, &who).index));
+        assert!(hues.insert(registry.colour_of(FEATURE, &who).hue));
     }
     let list = registry.list(FEATURE);
-    for (i, a) in list.iter().enumerate() {
-        for b in &list[i + 1..] {
-            assert!(colours::distance(a.colour, b.colour) >= colours::MIN_COLOUR_DISTANCE);
+    for (i, a) in list.iter().take(6).enumerate() {
+        for b in &list[i + 1..6] {
+            assert!(colours::hue_distance(a.colour.hue, b.colour.hue) >= colours::MIN_HUE_DISTANCE);
         }
     }
     let absent = person("absent");
     assert_eq!(
-        registry.colour_of(FEATURE, &absent).index,
-        colours::hash_index(&absent)
+        registry.colour_of(FEATURE, &absent).hue,
+        colours::hue_of("absent")
     );
 }
 

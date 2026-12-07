@@ -35,6 +35,7 @@ import { onPage, pointerRegistry, remotePointers, type RemotePointer } from "./p
 import { senderFor } from "./pointer-sender";
 import {
   personColour,
+  personInk,
   presenceByFeatureAtom,
   presenceRouteFeatureAtom,
   shareMyPointerAtom,
@@ -96,7 +97,7 @@ type OverlayPointer = RemotePointer | CursorPointer;
 type Positioned = { pointer: OverlayPointer; layout: PointerLayout };
 type Geometry = { origin: { x: number; y: number }; positions: Positioned[] };
 
-/** Where `pointer` shows. A reader's selection is its own range, apart from the caret marker. */
+/** Where `pointer` shows. A reader's selection is its own range, apart from the mouse marker. */
 function placeOf(
   element: HTMLElement,
   bounds: ReturnType<typeof visibleBounds>,
@@ -107,7 +108,7 @@ function placeOf(
     "cursor" in pointer
       ? cursorTarget(element, view, pointer)
       : targetFor(element, view, pointer.sample);
-  const position = target && layoutPointer(element, bounds, target);
+  const position = target && layoutPointer(element, bounds, target, pointer.sample.at);
   if (!position || "cursor" in pointer) return position;
   const range = pointer.selection && targetFor(element, view, pointer.selection);
   const marked = range && layoutPointer(element, bounds, range);
@@ -187,6 +188,7 @@ function OtherPointers(props: {
             sample={pointer.sample}
             name={cursor?.user.name ?? entry.name ?? entry.person}
             colour={personColour(feature, pointer.person)}
+            ink={personInk(feature, pointer.person)}
             selectionColour={cursor?.user.colorLight}
             reducedMotion={reducedMotion}
             origin={geometry.origin}

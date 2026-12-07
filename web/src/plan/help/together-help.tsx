@@ -3,6 +3,7 @@ import type { JSX } from "react";
 
 import { Definitions, type Definition } from "@/plan/help/definitions";
 import type { PlannerHelpScene } from "@/plan/help/pinned-scene";
+import { hueColour } from "@/plan/live/hue";
 import { PersonTag, RingedAvatar } from "@/plan/live/person-avatar";
 import { PlaceLine } from "@/plan/live/presence-card";
 
@@ -22,7 +23,7 @@ export function PersonCardScene(): JSX.Element {
       <div className="people-card" data-slot="popover-content">
         <div className="people-card-head">
           <PersonTag
-            avatar={<RingedAvatar person={BO} colour="var(--live-colour-3)" size={44} />}
+            avatar={<RingedAvatar person={BO} colour={hueColour(120)} size={44} />}
             name="Bo"
           >
             <span className="people-facts">

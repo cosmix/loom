@@ -1,12 +1,13 @@
+import { useAtomValue } from "jotai/react";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { PersonView } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { PersonAvatar } from "@/plan/members/level-row";
 
-import { personColour } from "./presence-atoms";
+import { CLAUDE_COLOUR } from "./hue";
+import { personColour, presenceByFeatureAtom } from "./presence-atoms";
 
-// presence.css holds the --live-colour-N palette the rings read.
 import "./presence.css";
 import "./people.css";
 
@@ -83,10 +84,12 @@ export function PresenceAvatar({
   away?: boolean;
 }) {
   const claude = personId === "";
+  // personColour reads the store without subscribing; this makes the ring follow a recolour.
+  useAtomValue(presenceByFeatureAtom);
   return (
     <RingedAvatar
       person={{ id: personId, display_name: name, avatar }}
-      colour={claude ? "var(--live-colour-0)" : personColour(feature, personId)}
+      colour={claude ? CLAUDE_COLOUR : personColour(feature, personId, name)}
       size={size}
       claude={claude}
       away={away}

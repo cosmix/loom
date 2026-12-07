@@ -110,7 +110,7 @@ fn test_anchors_registered_after_each_feature_change_resolve_there() {
         registry.here(ADA, &ada, feature, at.clone(), false, true);
         registry.register_anchor(ADA, 1, key);
         let (to, relayed) = registry
-            .relay_pointer(ADA, &[0, 1, 0, 4])
+            .relay_pointer(ADA, &[0, 1, 0, 4, 0, 0, 0, 0])
             .expect("the pointer resolves in the feature just entered");
         assert_eq!(to, [reader], "{feature}");
         let wide = u16::from_le_bytes([relayed[3], relayed[4]]);

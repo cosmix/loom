@@ -4,14 +4,14 @@ import type { Store } from "@/state/store";
 
 import { decodeFrame, FrameKind } from "./frames";
 import { overviewOf, type ReadingAnchor } from "./pointer-anchors";
-import { decodeRelayedPointer, type PointerSample } from "./pointer-frames";
+import { decodeRelayedPointer, type MouseSample, type PointerSample } from "./pointer-frames";
 import {
   anchorsByFeatureAtom,
   presenceByFeatureAtom,
   presenceRouteFeatureAtom,
 } from "./presence-atoms";
 
-/** What a sharer's pointer shows: the caret marker, and a selection when one is held. */
+/** What a sharer's pointer shows: the mouse marker, and a selection when one is held. */
 export type RemotePointer = {
   person: string;
   slot: number;
@@ -20,7 +20,7 @@ export type RemotePointer = {
 };
 
 type Socket = NonNullable<ReturnType<typeof getPlanSocket>>;
-type Held = { caret?: PointerSample; selection?: PointerSample };
+type Held = { mouse?: MouseSample; selection?: PointerSample };
 type Holds = ReadonlyMap<number, Held>;
 
 const HIDE_MS = 30_000;
@@ -42,9 +42,9 @@ export function onPage(entry: LivePresenceEntry, view: ReadingAnchor, you?: stri
   );
 }
 
-/** A selection nobody else sees as a caret still needs a marker: the end the sharer is moving. */
-function markerOf({ caret, selection }: Held): PointerSample | undefined {
-  if (caret) return caret;
+/** A selection with no mouse position still needs a marker: the end the sharer is moving. */
+function markerOf({ mouse, selection }: Held): PointerSample | undefined {
+  if (mouse) return mouse;
   if (!selection) return undefined;
   return { kind: selection.kind, key: selection.key, offset: selection.selectionEnd! };
 }
@@ -75,7 +75,7 @@ function createRegistry(store: Store, socket: Socket) {
     const key = timerKey(feature, slot);
     clearTimeout(timers.get(key));
     timers.delete(key);
-    if (held && (held.caret || held.selection)) {
+    if (held && (held.mouse || held.selection)) {
       next.set(slot, held);
       timers.set(
         key,
@@ -102,8 +102,8 @@ function createRegistry(store: Store, socket: Socket) {
     const key = store.get(anchorsByFeatureAtom).get(feature)?.get(record.anchor);
     if (!key) return;
     if (record.type === "pointer") {
-      const caret = { kind: record.kind, key, offset: record.offset };
-      return set(feature, record.slot, { ...held, caret });
+      const mouse = { kind: record.kind, key, offset: record.offset, at: record.at };
+      return set(feature, record.slot, { ...held, mouse });
     }
     // Equal ends clear the selection.
     const selection =

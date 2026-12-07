@@ -24,7 +24,7 @@ function setup(hosted: boolean) {
     slot: i + 1,
     sharing: false,
     claude: false,
-    colour: { index: i + 1 },
+    colour: { hue: (i + 1) * 40 },
     away: name === "Bo",
     location: {
       kind: "document",

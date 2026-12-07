@@ -34,7 +34,7 @@ const entry = (away: boolean) => ({
   slot: 1,
   sharing: false,
   claude: false,
-  colour: { index: 4 },
+  colour: { hue: 207 },
   location: overview,
   away,
 });

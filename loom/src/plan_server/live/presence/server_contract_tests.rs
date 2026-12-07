@@ -124,7 +124,7 @@ fn presence_list_reaches_a_second_socket() {
         seen.iter().any(ada_listed_in_alpha),
         "bo got no PresenceList for alpha holding ada within 2 s: {seen:?}"
     );
-    let pointer = frame::encode(Kind::Pointer, 0, &[0, 5, 0, 7]);
+    let pointer = frame::encode(Kind::Pointer, 0, &[0, 5, 0, 7, 0, 0, 0, 0]);
     ada.send(Message::binary(pointer)).expect("send a pointer");
     let seen = watch(&mut bo, Instant::now() + WITHIN, |s| *s == Seen::Pointer);
     assert!(

@@ -7,16 +7,14 @@ use super::registry::{Feature, State};
 use super::Location;
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::ids::ConnId;
-
-/// The one-byte pointer payload saying the sender's pointer left the text.
-pub(super) const GONE: u8 = 3;
+use crate::plan_server::live::frame::POINTER_GONE;
 
 /// Recipients and the stamped payload (`[slot u16 LE] ++ payload`) to send them.
 pub(super) type Relay = (Vec<ConnId>, Vec<u8>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sample {
-    Caret(u16),
+    Mouse(u16),
     Selection { local: u16, empty: bool },
     Gone,
 }
@@ -29,8 +27,8 @@ struct Kept {
     stamped: Vec<u8>,
 }
 
-/// What a person's viewers show, page by page: the client holds one caret and one selection
-/// per person, so each page keeps the last caret and the last selection relayed to it from any
+/// What a person's viewers show, page by page: the client holds one mouse position and one selection
+/// per person, so each page keeps the last mouse position and the last selection relayed to it from any
 /// of the person's tabs. A gone frame clears both on the page it reaches, so whatever hides a
 /// pointer from a page's viewers forgets everything kept for that page.
 #[derive(Default)]
@@ -50,7 +48,7 @@ impl Shared {
     ) {
         let selection = match sample {
             Sample::Gone => return self.forget_page(&location),
-            Sample::Caret(_) => false,
+            Sample::Mouse(_) => false,
             Sample::Selection { .. } => true,
         };
         self.kept
@@ -115,7 +113,7 @@ impl State {
         let visit = feature.person_mut(person)?;
         let page = visit.shared.forget(conn)?;
         let [lo, hi] = visit.entry.slot.to_le_bytes();
-        let gone = vec![lo, hi, GONE];
+        let gone = vec![lo, hi, POINTER_GONE];
         let recipients = viewers(feature, person, &page);
         (!recipients.is_empty()).then_some((recipients, gone))
     }

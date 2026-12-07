@@ -33,7 +33,6 @@ const SECTION_TEXT =
 // The avatar's label: name, role, the place's title as the planner names it (the vision's table
 // gives section 01 its name), then ", away since ..." once the person is idle.
 const ALICE_IN_SECTION = /^Alice, Editor, Section 01: Scope(?:, away.*)?$/;
-const BO_IN_SECTION = /^Bo, Editor, Section 01: Scope(?:, away.*)?$/;
 const BO_IN_VISION = /^Bo, Editor, Vision(?:, away.*)?$/;
 const CAROL_IN_VISION = /^Carol, Viewer, Vision(?:, away.*)?$/;
 const PEOPLE = { name: "People here", exact: true };
@@ -56,10 +55,11 @@ function prepareDocuments(h) {
 
 async function assertRoster(page) {
   const people = page.getByRole("list", PEOPLE);
-  for (const label of [ALICE_IN_SECTION, BO_IN_SECTION, CAROL_IN_VISION]) {
+  // The stack shows the others; your own avatar is the account menu.
+  for (const label of [ALICE_IN_SECTION, CAROL_IN_VISION]) {
     await presenceAvatar(page, label).waitFor();
   }
-  assert.equal(await people.getByRole("listitem").count(), 3, "Expected three people in alpha");
+  assert.equal(await people.getByRole("listitem").count(), 2, "Expected the two others in alpha");
 }
 
 async function choosePresenceAction(page, person, location, action) {
@@ -70,44 +70,39 @@ async function choosePresenceAction(page, person, location, action) {
     .click();
 }
 
-function wordBounds(page) {
+/** The box of the paragraph holding the word: the block a pointer over it is measured in. */
+function paragraphBounds(page) {
   return word(page).evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const { left, right, top, bottom } = range.getBoundingClientRect();
-    return { left, right, top, bottom };
+    const { left, top, width, height } = element.closest("p").getBoundingClientRect();
+    return { left, top, width, height };
   });
-}
-
-function isOnWord(bounds, { x, y }, margin = 0) {
-  return (
-    x >= bounds.left - margin &&
-    x <= bounds.right + margin &&
-    y >= bounds.top - margin &&
-    y <= bounds.bottom + margin
-  );
 }
 
 async function checkPointer({ alice, bo, shot }) {
   await alice.bringToFront();
   await word(alice).scrollIntoViewIfNeeded();
   await word(bo).scrollIntoViewIfNeeded();
-  const narrow = await wordBounds(alice);
-  const wide = await wordBounds(bo);
-  const input = { x: (narrow.left + narrow.right) / 2, y: (narrow.top + narrow.bottom) / 2 };
-  assert.ok(!isOnWord(wide, input, 2), "The word must occupy different coordinates in each window");
+  const narrow = await paragraphBounds(alice);
+  const wide = await paragraphBounds(bo);
+  assert.notEqual(narrow.width, wide.width, "The paragraph must wrap differently in each window");
+  // A third of the way across and two thirds down the paragraph, in Alice's narrow window.
+  const input = { x: narrow.left + narrow.width / 3, y: narrow.top + (narrow.height * 2) / 3 };
+  const expected = { x: wide.left + wide.width / 3, y: wide.top + (wide.height * 2) / 3 };
 
   const marker = bo.locator(".live-pointer-marker:not([data-direction])").filter({
     has: bo.locator(".live-pointer-name").filter({ hasText: /^Alice$/ }),
   });
   await alice.mouse.move(input.x, input.y);
   await marker.waitFor();
-  await until("Alice's pointer reaches the same word in Bo's window", async () => {
-    const box = await marker.boundingBox();
-    return box && isOnWord(wide, box, 2);
-  });
+  await until(
+    "Alice's pointer reaches the same place in the paragraph in Bo's window",
+    async () => {
+      const box = await marker.boundingBox();
+      return box && Math.abs(box.x - expected.x) <= 2 && Math.abs(box.y - expected.y) <= 2;
+    },
+  );
   await shot(alice, "narrow-pointer-source");
-  await shot(bo, "wide-pointer-on-same-word");
+  await shot(bo, "wide-pointer-at-same-place");
 }
 
 function checkpoint(page) {

@@ -16,8 +16,14 @@ import {
   encodeSelection,
   SAMPLE_INTERVAL_MS,
 } from "./pointer-frames";
+import { PLAYBACK_DELAY_MS } from "./pointer-motion";
 import { pointerRegistry, onPage } from "./pointer-receive";
-import { handlePresenceList, presenceRouteFeatureAtom } from "./presence-atoms";
+import {
+  handlePresenceList,
+  personColour,
+  personInk,
+  presenceRouteFeatureAtom,
+} from "./presence-atoms";
 import { PointerOverlay } from "./pointers";
 
 const FEATURE = "alpha";
@@ -25,7 +31,7 @@ const PATH = "product/alpha/index.md";
 const BO = {
   person: "p-bo",
   name: "Bo",
-  colour: { index: 4 },
+  colour: { hue: 120 },
   location: { kind: "document", path: PATH, editing: false },
   away: false,
   role: "editor",
@@ -33,7 +39,7 @@ const BO = {
   sharing: true,
   claude: false,
 } as const;
-const ME = { ...BO, person: "ada", name: "Ada", colour: { index: 1 }, slot: 1 } as const;
+const ME = { ...BO, person: "ada", name: "Ada", colour: { hue: 30 }, slot: 1 } as const;
 
 afterEach(() => {
   cleanup();
@@ -92,7 +98,14 @@ function setup(caretAt = { x: 30, y: 30 }) {
   return { store, socket, receive, mount, at };
 }
 
-const caret = (offset: number) => encodePointer({ kind: AnchorKind.Document, anchor: 1, offset });
+/** The mouse at `x`, `y` of the reading block's 200px box, which starts 10px in. */
+const mouse = (x: number, y: number) =>
+  encodePointer({
+    kind: AnchorKind.Document,
+    anchor: 1,
+    offset: 0,
+    at: { x: x / 200, y: y / 200 },
+  });
 const marker = () => document.querySelector<HTMLElement>(".live-pointer-marker");
 const at = (element: HTMLElement | null) => {
   const [x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/
@@ -105,7 +118,7 @@ it("test_a_pointer_that_arrived_before_the_overlay_mounted_is_shown_on_mount", (
   const { store, socket, receive, mount } = setup();
   // The registry exists as soon as the socket does; the reading surface mounts later.
   pointerRegistry(store, socket.socket);
-  receive(caret(1));
+  receive(mouse(20, 30));
   expect(marker()).toBeNull();
   mount();
   expect(marker()).not.toBeNull();
@@ -115,7 +128,7 @@ it("test_a_pointer_that_arrived_before_the_overlay_mounted_is_shown_on_mount", (
 it("test_a_pointer_survives_the_overlay_remounting", () => {
   const { receive, mount } = setup();
   const first = mount();
-  receive(caret(1));
+  receive(mouse(20, 30));
   expect(marker()).not.toBeNull();
   first.unmount();
   mount();
@@ -125,7 +138,7 @@ it("test_a_pointer_survives_the_overlay_remounting", () => {
 it("test_gone_hides_the_pointer_and_its_selection_at_once", () => {
   const { receive, mount } = setup();
   mount();
-  receive(caret(1));
+  receive(mouse(20, 30));
   receive(encodeSelection({ kind: AnchorKind.Document, anchor: 1, start: 0, end: 5 }));
   expect(marker()).not.toBeNull();
   expect(document.querySelectorAll(".live-pointer-selection").length).toBeGreaterThan(0);
@@ -134,17 +147,17 @@ it("test_gone_hides_the_pointer_and_its_selection_at_once", () => {
   expect(document.querySelectorAll(".live-pointer-selection")).toHaveLength(0);
 });
 
-it("test_a_selection_is_drawn_apart_from_the_caret_and_an_empty_range_clears_it", () => {
-  const { receive, mount, at: where } = setup();
+it("test_a_selection_is_drawn_apart_from_the_mouse_and_an_empty_range_clears_it", () => {
+  const { receive, mount } = setup();
   mount();
-  receive(caret(8));
+  receive(mouse(20, 30));
   receive(encodeSelection({ kind: AnchorKind.Document, anchor: 1, start: 0, end: 5 }));
+  // The layer starts 10px in like the block, so the marker shows at the mouse's block offset.
   expect(at(marker())).toEqual({ x: 20, y: 30 });
   expect(document.querySelectorAll(".live-pointer-selection").length).toBeGreaterThan(0);
-  where.x = 90;
   receive(encodeSelection({ kind: AnchorKind.Document, anchor: 1, start: 3, end: 3 }));
   expect(document.querySelectorAll(".live-pointer-selection")).toHaveLength(0);
-  expect(marker()).not.toBeNull();
+  expect(at(marker())).toEqual({ x: 20, y: 30 });
 });
 
 it("test_a_selection_alone_still_shows_the_sharer_at_its_moving_end", () => {
@@ -154,56 +167,74 @@ it("test_a_selection_alone_still_shows_the_sharer_at_its_moving_end", () => {
   expect(marker()).not.toBeNull();
 });
 
-it("test_the_pointer_glides_at_constant_speed_over_one_sample_interval", () => {
-  const { receive, mount, at: where } = setup();
-  mount();
-  receive(caret(1));
-  const start = at(marker()).x;
-  where.x = 130;
-  receive(caret(2));
-  // Frames land every 16 ms: three of them cover 48 of the 50 ms, each a third of the way
-  // further than the last. An ease-out would shrink every step.
-  const xs = [start];
-  for (let frame = 0; frame < 3; frame++) {
+/** The marker's x at each animation frame over `ms`. */
+function frames(ms: number): number[] {
+  const xs: number[] = [];
+  for (let time = 0; time < ms; time += 16) {
     act(() => vi.advanceTimersByTime(16));
     xs.push(at(marker()).x);
   }
-  const steps = xs.slice(1).map((x, i) => x - xs[i]);
-  steps.forEach((step) => expect(step).toBeCloseTo(32, 0));
-  act(() => vi.advanceTimersByTime(SAMPLE_INTERVAL_MS));
-  expect(at(marker()).x).toBe(start + 100);
+  return xs;
+}
+
+it("test_the_pointer_plays_samples_back_one_interval_late_without_jumping", () => {
+  const { receive, mount } = setup();
+  mount();
+  receive(mouse(20, 30));
+  expect(at(marker()).x).toBe(20);
+  receive(mouse(120, 30));
+  // Nothing jumps on arrival: the marker sets off from where it shows.
+  expect(at(marker()).x).toBe(20);
+  const xs = frames(PLAYBACK_DELAY_MS + 32);
+  const steps = xs.map((x, i) => x - (xs[i - 1] ?? 20));
+  steps.forEach((step) => expect(step).toBeGreaterThanOrEqual(0));
+  expect(Math.max(...steps)).toBeLessThan(25);
+  expect(xs.at(-1)).toBe(120);
+});
+
+it("test_a_steady_8_hz_stream_moves_the_pointer_at_a_steady_speed", () => {
+  const { receive, mount } = setup();
+  mount();
+  receive(mouse(0, 30));
+  const xs: number[] = [];
+  for (let sample = 1; sample <= 6; sample++) {
+    receive(mouse(sample * 25, 30));
+    xs.push(...frames(SAMPLE_INTERVAL_MS));
+  }
+  // Once the first segment has played, every frame covers about 25px per 125ms: 3.2px.
+  const steps = xs.slice(16).map((x, i) => x - xs[15 + i]);
+  steps.forEach((step) => expect(step).toBeCloseTo(3.2, 0));
 });
 
 it("test_a_sample_arriving_mid_glide_continues_from_the_displayed_position", () => {
-  const { receive, mount, at: where } = setup();
+  const { receive, mount } = setup();
   mount();
-  receive(caret(1));
-  const start = at(marker()).x;
-  where.x = 130;
-  receive(caret(2));
-  act(() => vi.advanceTimersByTime(20));
+  receive(mouse(20, 30));
+  receive(mouse(120, 30));
+  frames(PLAYBACK_DELAY_MS / 2);
   const mid = at(marker()).x;
-  expect(mid).toBeGreaterThan(start);
-  expect(mid).toBeLessThan(start + 100);
-  where.x = 30;
-  receive(caret(3));
-  // Heading back: the first frame moves from `mid`, it does not jump to either end first.
-  act(() => vi.advanceTimersByTime(16));
-  const next = at(marker()).x;
-  expect(next).toBeLessThan(mid);
-  expect(next).toBeGreaterThan(start);
+  expect(mid).toBeGreaterThan(20);
+  expect(mid).toBeLessThan(120);
+  receive(mouse(20, 30));
+  // Heading back: the marker finishes the queued path first and turns, never jumping to
+  // either end (a jump would be the whole 100px in one frame).
+  const xs = [mid, ...frames(3 * PLAYBACK_DELAY_MS)];
+  const steps = xs.slice(1).map((x, i) => Math.abs(x - xs[i]));
+  expect(Math.max(...steps)).toBeLessThan(40);
+  expect(Math.max(...xs)).toBeLessThan(140);
+  expect(xs.at(-1)).toBe(20);
 });
 
 it("test_the_name_chip_uses_the_person_colour_and_its_ink", () => {
   const { receive, mount } = setup();
   mount();
-  receive(caret(1));
+  receive(mouse(20, 30));
   const chip = screen.getByText("Bo").closest<HTMLElement>(".live-pointer-name")!;
   expect(chip.style.background).toBe("var(--pointer-colour)");
   expect(chip.style.color).toBe("var(--pointer-ink)");
   const wrapper = chip.closest(".live-pointer-marker")!.parentElement!;
-  expect(wrapper.style.getPropertyValue("--pointer-colour")).toBe("var(--live-colour-4)");
-  expect(wrapper.style.getPropertyValue("--pointer-ink")).toBe("var(--live-colour-ink-4)");
+  expect(wrapper.style.getPropertyValue("--pointer-colour")).toBe(personColour(FEATURE, BO.person));
+  expect(wrapper.style.getPropertyValue("--pointer-ink")).toBe(personInk(FEATURE, BO.person));
 });
 
 it("test_a_follow_navigation_within_one_feature_keeps_the_overlay_mounted", () => {

@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use super::colours::name_key;
 use super::replay::Shared;
 use super::{Colour, Location};
 use crate::plan_server::hosted::identity::PersonId;
@@ -59,6 +60,8 @@ pub(super) struct Visit {
     pub shared: Shared,
     // Joins and input promote a tab even when the clock has not advanced.
     tabs: Vec<Tab>,
+    /// The normalised display name `entry.colour` was chosen for.
+    coloured_for: String,
     last_input: Instant,
     left_at: Option<Instant>,
     away_since: Option<Instant>,
@@ -91,11 +94,22 @@ impl Visit {
                 claude,
             },
             shared: Shared::default(),
+            coloured_for: name_key(person.0.as_str()),
             tabs: Vec::new(),
             last_input: now,
             left_at: None,
             away_since: None,
         }
+    }
+
+    /// Whether the display name has changed since `entry.colour` was chosen.
+    pub fn colour_is_stale(&self) -> bool {
+        name_key(&self.entry.name) != self.coloured_for
+    }
+
+    pub fn set_colour(&mut self, colour: Colour) {
+        self.entry.colour = colour;
+        self.coloured_for = name_key(&self.entry.name);
     }
 
     pub fn connections(&self) -> impl DoubleEndedIterator<Item = ConnId> + '_ {

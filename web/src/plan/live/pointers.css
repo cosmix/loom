@@ -22,13 +22,15 @@
   color: var(--pointer-colour);
 }
 
+/* The arrow's tip sits 3px into its 18px icon; pull it back so the tip is the mouse position. */
 .live-pointer-marker > svg {
   display: block;
+  margin: -3px 0 0 -3px;
   filter: drop-shadow(0 0 1px var(--background));
 }
 
-/* The label is a chip filled with the person's colour, ink from the palette pairing (both set
-   inline), and stays for as long as the pointer shows. */
+/* The label is a chip filled with the person's colour, ink from the theme
+   token pair for its hue (both set inline), and stays for as long as the pointer shows. */
 .live-pointer-name,
 .live-pointer-edge {
   border-radius: var(--corner-control);

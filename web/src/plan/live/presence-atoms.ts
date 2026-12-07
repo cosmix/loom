@@ -7,7 +7,7 @@ import { presentPeopleAtom } from "@/plan/members/presence";
 import { roleFeatureAtom } from "@/plan/members/role-atoms";
 import type { Store } from "@/state/store";
 
-import { colourOf, hashIndex, PALETTE } from "./palette";
+import { hueColour, hueInk, hueOfId, hueOfName } from "./hue";
 
 import { sendPresence } from "./presence-sender";
 
@@ -49,6 +49,8 @@ const currentFeatureAtom = atom((get) => {
 const watching = new WeakSet<Store>();
 // The planner tab uses one store, including for synchronous colour lookups.
 let colourStore: WeakRef<Store> | undefined;
+// The hue the server last gave each person, for people who have left (history, old comments).
+const lastHues = new Map<string, number>();
 
 function retainFeature<Value>(entries: ReadonlyMap<string, Value>, feature: string | null) {
   return new Map([...entries].filter(([key]) => key === feature));
@@ -82,6 +84,9 @@ export function handlePresenceList(store: Store, msg: LivePresenceMessage): void
       colourStore = new WeakRef(store);
       const people = new Map(msg.entries.map((entry) => [entry.person, entry]));
       store.set(presenceByFeatureAtom, new Map([[feature, [...people.values()]]]));
+      for (const { person, claude, colour } of people.values()) {
+        if (!claude) lastHues.set(person, colour.hue);
+      }
       const ids = new Set<string>();
       for (const { person, claude } of people.values()) {
         if (person && !claude) ids.add(person);
@@ -126,12 +131,26 @@ function resumeMovedFollow(store: Store, feature: string): void {
   sendPresence(store, { type: "live_presence", command: "follow", target: move.target });
 }
 
-export function personColour(feature: string, personId: string, theme?: "light" | "dark"): string {
+/**
+ * The hue the server gave the person, else the last one it gave them, else the one their display
+ * name hashes to (what the server starts from), else the one their id hashes to.
+ */
+function personHue(feature: string, personId: string, name?: string): number {
   const entries = colourStore?.deref()?.get(presenceByFeatureAtom).get(feature);
-  const index =
-    entries?.find(({ person }) => person === personId)?.colour.index ?? hashIndex(personId);
-  if (theme) return colourOf(index, theme);
-  // Match colourOf's wrapping for indices beyond the currently defined palette.
-  const cssIndex = index < PALETTE.length ? index : 1 + ((index - 1) % (PALETTE.length - 1));
-  return `var(--live-colour-${cssIndex})`;
+  const entry = entries?.find(({ person }) => person === personId);
+  const fallback = name === undefined ? hueOfId(personId) : hueOfName(name);
+  return entry?.colour.hue ?? lastHues.get(personId) ?? fallback;
+}
+
+/**
+ * The CSS colour of a person on a feature: the one the server gave them while they are there.
+ * Pass the display name where the caller has it, for someone the server has no colour for.
+ */
+export function personColour(feature: string, personId: string, name?: string): string {
+  return hueColour(personHue(feature, personId, name));
+}
+
+/** The text colour for a chip filled with `personColour(feature, personId, name)`. */
+export function personInk(feature: string, personId: string, name?: string): string {
+  return hueInk(personHue(feature, personId, name));
 }

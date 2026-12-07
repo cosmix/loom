@@ -28,7 +28,7 @@ fn test_relay_pointer_announces_rewritten_anchor_once() {
         registry.join(conn, &person(name), FEATURE, doc);
     }
     registry.register_anchor(sender, 5, "doc:product/alpha/index.md");
-    let payload = [0, 5, 0, 7];
+    let payload = [0, 5, 0, 7, 0, 0, 0, 0];
     let relay_pointer = || {
         relay(
             &hub,
@@ -52,7 +52,7 @@ fn test_relay_pointer_announces_rewritten_anchor_once() {
     let (kind, channel, stamped) = frame::decode(&bytes.bytes).unwrap();
     assert_eq!(
         (kind, channel, &stamped[2..]),
-        (frame::Kind::Pointer, 0, &[0, 0, 0, 7][..])
+        (frame::Kind::Pointer, 0, &[0, 0, 0, 7, 0, 0, 0, 0][..])
     );
     relay_pointer();
     assert!(pointers.try_recv().is_ok());
@@ -91,13 +91,14 @@ fn test_replacing_announced_id_invalidates_queued_pointer() {
             payload,
         )
     };
-    // A selection and a caret queue apart; a second caret would replace the first in place.
-    send(&[0, 7, 0, 1, 2]);
+    // A selection and a mouse position queue apart; a second one would replace the first.
+    send(&[0x10, 7, 0, 1, 2]);
     registry.register_anchor(sender, 7, "replacement");
-    send(&[0, 7, 0, 1]);
+    send(&[0, 7, 0, 1, 0, 0, 0, 0]);
     let first = pointers.try_recv().unwrap();
     let second = pointers.try_recv().unwrap();
-    assert_eq!(first.bytes[..8], second.bytes[..8]);
+    // Both carry the same wide anchor after the frame header, slot and tag.
+    assert_eq!(first.bytes[6..8], second.bytes[6..8]);
     assert!(!first.current());
     assert!(second.current());
 }

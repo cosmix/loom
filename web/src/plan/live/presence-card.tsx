@@ -84,7 +84,7 @@ export function PersonTooltip({ children, content }: { children: ReactNode; cont
   );
 }
 
-export function PersonSummary({ feature, entry }: { feature: string; entry: LivePresenceEntry }) {
+function PersonSummary({ feature, entry }: { feature: string; entry: LivePresenceEntry }) {
   const place = placeOf(entry.location, useChecklist(feature));
   return (
     <span className="people-summary">

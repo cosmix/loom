@@ -10,12 +10,13 @@ import { createSourceEditor } from "@/plan/editor/codemirror";
 
 import { applyAnchor, loadEditorLookup } from "./follow-scroll";
 import { encodeFrame, FrameKind } from "./frames";
+import { hueColour, hueInk } from "./hue";
 import { followTargetAtom, presenceByFeatureAtom, showOthersPointersAtom } from "./presence-atoms";
 import { hostedClient, serverDoc } from "./provider-test-client";
 import type { LiveDocHandle } from "./provider";
 
 const PATH = "product/alpha/index.md";
-const USER = { id: "p-bo", name: "Bo Lee", color: "red", colorLight: "pink" };
+const USER = { id: "p-bo", name: "Bo Lee", color: "red", colorLight: "pink", colourHue: 207 };
 const cleanups: (() => void)[] = [];
 
 afterEach(() => {
@@ -70,7 +71,7 @@ function fixture(readOnly = false, mode: "source" | "preview" = "source") {
   return { store, view, move, caret: () => host.querySelector<HTMLElement>(".cm-ySelectionCaret") };
 }
 
-it("test_cursor_flag_fades_and_returns_on_movement", async () => {
+it("test_cursor_flag_keeps_its_name_on_a_chip_in_the_person_colour", async () => {
   vi.useFakeTimers();
   const { caret, move, store, view } = fixture();
   store.set(showOthersPointersAtom, false);
@@ -79,13 +80,47 @@ it("test_cursor_flag_fades_and_returns_on_movement", async () => {
   expect(caret()?.getAttribute("aria-hidden")).toBe("true");
   expect(caret()?.textContent).toContain(USER.name);
   expect(view.contentDOM.querySelector(".cm-ySelection")?.textContent).toBe("ir");
-  await vi.advanceTimersByTimeAsync(2999);
+  await vi.advanceTimersByTimeAsync(60_000);
+  const flag = caret()!.querySelector<HTMLElement>(".cm-ySelectionInfo")!;
+  expect(flag.textContent).toBe(USER.name);
   expect(caret()?.hasAttribute("data-faded")).toBe(false);
-  await vi.advanceTimersByTimeAsync(1);
-  expect(caret()?.hasAttribute("data-faded")).toBe(true);
-  move(4);
+  expect(caret()?.style.getPropertyValue("--live-caret")).toBe(USER.color);
+  // The server's hue picks the ink that reads on the chip.
+  expect(caret()?.style.getPropertyValue("--live-caret-ink")).toBe(hueInk(USER.colourHue));
+  // The chip is filled with the caret's colour ("red") and never faded.
+  const { backgroundColor, opacity } = getComputedStyle(flag);
+  expect([backgroundColor, opacity]).toEqual(["rgb(255, 0, 0)", "1"]);
+});
+
+it("test_caret_takes_the_colour_presence_gives_the_person_now", async () => {
+  const { caret, move, store } = fixture();
+  move(3);
   await Promise.resolve();
-  expect(caret()?.hasAttribute("data-faded")).toBe(false);
+  expect(caret()?.style.getPropertyValue("--live-caret")).toBe(USER.color);
+  store.set(
+    presenceByFeatureAtom,
+    new Map([
+      [
+        "alpha",
+        [
+          {
+            person: USER.id,
+            name: "Bo Lee",
+            role: "editor",
+            slot: 1,
+            sharing: false,
+            claude: false,
+            colour: { hue: 12 },
+            away: false,
+            location: { kind: "document", path: PATH, editing: true },
+          },
+        ],
+      ],
+    ]),
+  );
+  await Promise.resolve();
+  expect(caret()?.style.getPropertyValue("--live-caret")).toBe(hueColour(12));
+  expect(caret()?.style.getPropertyValue("--live-caret-ink")).toBe(hueInk(12));
 });
 
 it("test_presence_away_dims_an_existing_cursor", async () => {
@@ -106,7 +141,7 @@ it("test_presence_away_dims_an_existing_cursor", async () => {
             slot: 1,
             sharing: false,
             claude: false,
-            colour: { index: 4 },
+            colour: { hue: 207 },
             away: true,
             location: { kind: "document", path: PATH, editing: true },
           },

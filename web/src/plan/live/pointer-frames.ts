@@ -2,23 +2,62 @@ import { FrameKind, encodeFrame } from "./frames";
 
 export const AnchorKind = { Document: 0, Concept: 1, Diff: 2 } as const;
 export type AnchorKind = (typeof AnchorKind)[keyof typeof AnchorKind];
-/** A caret at `offset`; a selection from `offset` to `selectionEnd` (equal ends clear it). */
-export type PointerPosition = { kind: AnchorKind; offset: number; selectionEnd?: number };
+/**
+ * A point inside the box of the block whose text starts at the anchor offset, as fractions of
+ * the box's width and height; values outside 0..1 lie beside the box.
+ */
+export type BoxPoint = { x: number; y: number };
+/**
+ * With `at`, the mouse at `at` in the block starting at `offset`; without it, a caret at
+ * `offset`; a selection from `offset` to `selectionEnd` (equal ends clear it).
+ */
+export type PointerPosition = {
+  kind: AnchorKind;
+  offset: number;
+  selectionEnd?: number;
+  at?: BoxPoint;
+};
 export type PointerSample = PointerPosition & { key: string };
+/** Where the mouse is: inside or beside the block whose text starts at `offset`. */
+export type MouseSample = PointerSample & { at: BoxPoint };
 
 type Anchored = { kind: AnchorKind; anchor: number };
-type CaretRecord = Anchored & { offset: number };
+type MouseRecord = Anchored & { offset: number; at: BoxPoint };
 type SelectionRecord = Anchored & { start: number; end: number };
 export type RelayedPointer =
-  | ({ type: "pointer"; slot: number } & CaretRecord)
+  | ({ type: "pointer"; slot: number } & MouseRecord)
   | ({ type: "selection"; slot: number } & SelectionRecord)
   | { type: "gone"; slot: number };
 
 const MAX_PAYLOAD = 24;
 const MAX_LOCAL_ANCHORS = 256;
 const GONE = 3;
-/** 20 Hz: the receiver glides over exactly one interval, so the two must agree. */
-export const SAMPLE_INTERVAL_MS = 50;
+/** The tag bit that marks a selection record; a pointer record's tag is the bare anchor kind. */
+const SELECTION = 0x10;
+/** Box fractions travel as i16 thousandths: three decimals, up to 32 boxes beside the anchor. */
+const BOX_SCALE = 1000;
+/**
+ * 8 Hz. Smooth motion comes from the receiver, which plays the samples back one interval late
+ * along a curve through them, so a higher rate would only cost bandwidth.
+ */
+export const SAMPLE_INTERVAL_MS = 125;
+
+const isKind = (value: number): value is AnchorKind =>
+  value === AnchorKind.Document || value === AnchorKind.Concept || value === AnchorKind.Diff;
+
+function boxUnits(fraction: number): number {
+  if (!Number.isFinite(fraction)) throw new RangeError("Invalid pointer position");
+  return Math.min(0x7fff, Math.max(-0x8000, Math.round(fraction * BOX_SCALE)));
+}
+
+function appendBoxPoint(bytes: number[], { x, y }: BoxPoint): void {
+  for (const units of [boxUnits(x), boxUnits(y)]) bytes.push(units & 255, (units >> 8) & 255);
+}
+
+function readBoxPoint(bytes: Uint8Array, start: number): BoxPoint {
+  const view = new DataView(bytes.buffer, bytes.byteOffset + start, 4);
+  return { x: view.getInt16(0, true) / BOX_SCALE, y: view.getInt16(2, true) / BOX_SCALE };
+}
 
 function appendVarint(bytes: number[], value: number): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("Invalid pointer offset");
@@ -42,35 +81,42 @@ function readVarint(bytes: Uint8Array, start: number): [number, number] | null {
   return null;
 }
 
-function anchored({ kind, anchor }: Anchored, ...offsets: number[]): Uint8Array {
+function anchored(tag: number, anchor: number, ...offsets: number[]): number[] {
   if (!Number.isInteger(anchor) || anchor < 0 || anchor > 0xffff) {
     throw new RangeError("Invalid pointer anchor");
   }
-  const bytes = [kind, anchor & 255, anchor >>> 8];
+  const bytes = [tag, anchor & 255, anchor >>> 8];
   for (const offset of offsets) appendVarint(bytes, offset);
-  return Uint8Array.from(bytes);
+  return bytes;
 }
 
-export const encodePointer = (record: CaretRecord): Uint8Array => anchored(record, record.offset);
+/** `[kind, anchor u16 LE, block offset uvarint, x i16 LE, y i16 LE]`: the mouse in a block. */
+export function encodePointer(record: MouseRecord): Uint8Array {
+  const bytes = anchored(record.kind, record.anchor, record.offset);
+  appendBoxPoint(bytes, record.at);
+  return Uint8Array.from(bytes);
+}
+/** `[0x10 | kind, anchor u16 LE, start uvarint, end uvarint]`: a text range. */
 export const encodeSelection = (record: SelectionRecord): Uint8Array =>
-  anchored(record, record.start, record.end);
-/** The pointer left the text: every viewer hides it, selection included. */
+  Uint8Array.from(anchored(SELECTION | record.kind, record.anchor, record.start, record.end));
+/** The pointer left the document: every viewer hides it, selection included. */
 export const encodeGone = (): Uint8Array => Uint8Array.of(GONE);
 
 /** Decode the payload after the binary frame header. The relay prepends the sender's slot. */
 export function decodeRelayedPointer(bytes: Uint8Array): RelayedPointer | null {
-  if (bytes.length === 3 && bytes[2] === GONE) {
-    return { type: "gone", slot: bytes[0] + bytes[1] * 256 };
-  }
+  const slot = bytes[0] + bytes[1] * 256;
+  if (bytes.length === 3 && bytes[2] === GONE) return { type: "gone", slot };
   if (bytes.length < 6 || bytes.length > MAX_PAYLOAD + 2) return null;
-  const kind = bytes[2];
-  if (kind !== AnchorKind.Document && kind !== AnchorKind.Concept && kind !== AnchorKind.Diff) {
-    return null;
-  }
+  const tag = bytes[2];
+  const kind = tag & ~SELECTION;
   const first = readVarint(bytes, 5);
-  if (!first) return null;
-  const record = { kind, slot: bytes[0] + bytes[1] * 256, anchor: bytes[3] + bytes[4] * 256 };
-  if (first[1] === bytes.length) return { type: "pointer", ...record, offset: first[0] };
+  if (!isKind(kind) || !first) return null;
+  const record = { kind, slot, anchor: bytes[3] + bytes[4] * 256 };
+  if (tag === kind) {
+    return first[1] + 4 === bytes.length
+      ? { type: "pointer", ...record, offset: first[0], at: readBoxPoint(bytes, first[1]) }
+      : null;
+  }
   const second = readVarint(bytes, first[1]);
   return second?.[1] === bytes.length
     ? { type: "selection", ...record, start: first[0], end: second[0] }
@@ -85,7 +131,7 @@ type Transport = {
   send: (frame: Uint8Array) => boolean;
 };
 export type PointerMessage =
-  | { type: "caret"; sample: PointerSample }
+  | { type: "mouse"; sample: MouseSample }
   | { type: "selection"; sample: PointerSample }
   | { type: "gone" };
 type Update = { owner: symbol; feature: string; message: PointerMessage };
@@ -97,16 +143,20 @@ function sameMessage(a: PointerMessage | undefined, b: PointerMessage): boolean 
     a.sample.key === b.sample.key &&
     a.sample.kind === b.sample.kind &&
     a.sample.offset === b.sample.offset &&
-    a.sample.selectionEnd === b.sample.selectionEnd
+    a.sample.selectionEnd === b.sample.selectionEnd &&
+    a.sample.at?.x === b.sample.at?.x &&
+    a.sample.at?.y === b.sample.at?.y
   );
 }
 
 function payloadOf(message: PointerMessage, anchor: number): Uint8Array {
   if (message.type === "gone") return encodeGone();
+  if (message.type === "mouse") {
+    const { kind, offset, at } = message.sample;
+    return encodePointer({ kind, anchor, offset, at });
+  }
   const { kind, offset, selectionEnd } = message.sample;
-  return message.type === "caret"
-    ? encodePointer({ kind, anchor, offset })
-    : encodeSelection({ kind, anchor, start: offset, end: selectionEnd ?? offset });
+  return encodeSelection({ kind, anchor, start: offset, end: selectionEnd ?? offset });
 }
 
 type Anchors = ReturnType<typeof anchorTable>;
@@ -218,7 +268,7 @@ function messageLane(transport: Transport, anchors: Anchors) {
  */
 export function createPointerSender(transport: Transport) {
   const anchors = anchorTable(transport.register);
-  const caret = messageLane(transport, anchors);
+  const mouse = messageLane(transport, anchors);
   const selection = messageLane(transport, anchors);
   let currentFeature: string | undefined;
   const enter = (feature: string) => {
@@ -227,9 +277,9 @@ export function createPointerSender(transport: Transport) {
     anchors.reset();
   };
   return {
-    offer(owner: symbol, feature: string, sample: PointerSample) {
+    offer(owner: symbol, feature: string, sample: MouseSample) {
       enter(feature);
-      caret.offer({ owner, feature, message: { type: "caret", sample } });
+      mouse.offer({ owner, feature, message: { type: "mouse", sample } });
     },
     /** A selection is its own range; `null` clears the one sent before. */
     offerSelection(owner: symbol, feature: string, sample: PointerSample | null) {
@@ -240,23 +290,23 @@ export function createPointerSender(transport: Transport) {
       if (message) selection.offer({ owner, feature, message });
       else selection.clear();
     },
-    /** The pointer left the text; viewers hide it and its selection at once. */
+    /** The pointer left the document; viewers hide it and its selection at once. */
     gone(owner: symbol, feature: string) {
       enter(feature);
       selection.clear();
-      caret.offer({ owner, feature, message: { type: "gone" } });
+      mouse.offer({ owner, feature, message: { type: "gone" } });
     },
     kick() {
-      caret.kick();
+      mouse.kick();
       selection.kick();
     },
     clear(owner?: symbol) {
-      caret.clear(owner);
+      mouse.clear(owner);
       selection.clear(owner);
     },
     resync() {
       anchors.reset();
-      caret.resync();
+      mouse.resync();
       selection.resync();
     },
   };

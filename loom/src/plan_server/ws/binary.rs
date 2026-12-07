@@ -4,11 +4,13 @@ use std::collections::HashMap;
 use std::sync::{mpsc, Arc, Mutex, Weak};
 
 use super::{lock, ConnId, PlanHub, BINARY_QUEUE_DEPTH};
-use crate::plan_server::live::frame::{self, Kind, POINTER_GONE};
+use crate::plan_server::live::frame::{
+    self, Kind, POINTER_GONE, POINTER_MOUSE_TAGS, POINTER_SELECTION_TAGS,
+};
 
 const POINTER_QUEUE_DEPTH: usize = 32;
 
-/// What a pointer frame replaces: a sender's caret and "gone" samples replace each other, its
+/// What a pointer frame replaces: a sender's mouse and "gone" samples replace each other, its
 /// selections replace each other, and a gone sample withdraws its queued selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Class {
@@ -227,13 +229,10 @@ fn pointer_key(stamped: &[u8]) -> Option<(Key, bool)> {
     if sample == [POINTER_GONE] {
         return Some(((slot, Class::Pointer), true));
     }
-    let [0..=2, _, _, offsets @ ..] = sample else {
-        return None;
-    };
-    // The registry relays canonical uvarints only: one final byte below 0x80 per offset.
-    match offsets.iter().filter(|byte| **byte < 0x80).count() {
-        1 => Some(((slot, Class::Pointer), false)),
-        2 => Some(((slot, Class::Selection), false)),
+    // The registry relays validated samples only, so the tag alone names the class.
+    match sample.first()? {
+        tag if POINTER_MOUSE_TAGS.contains(tag) => Some(((slot, Class::Pointer), false)),
+        tag if POINTER_SELECTION_TAGS.contains(tag) => Some(((slot, Class::Selection), false)),
         _ => None,
     }
 }
@@ -283,11 +282,11 @@ mod tests {
         let (conn, _) = open(&hub);
         let presence = hub.register_presence(conn);
         let sent = [
-            pointer(1, &[0, 5, 0, 7]),
-            pointer(2, &[0, 5, 0, 1]),
-            pointer(1, &[0, 5, 0, 2, 9]),
-            pointer(1, &[0, 5, 0, 8]),
-            pointer(1, &[0, 5, 0, 3, 4]),
+            pointer(1, &[0, 5, 0, 7, 0, 0, 0, 0]),
+            pointer(2, &[0, 5, 0, 1, 0, 0, 0, 0]),
+            pointer(1, &[0x10, 5, 0, 2, 9]),
+            pointer(1, &[0, 5, 0, 8, 0, 0, 0, 0]),
+            pointer(1, &[0x10, 5, 0, 3, 4]),
             pointer(2, &[POINTER_GONE]),
         ];
         for frame in &sent {
@@ -318,8 +317,8 @@ mod tests {
         let presence = hub.register_presence(conn);
         let gone = pointer(1, &[POINTER_GONE]);
         for frame in [
-            pointer(1, &[0, 5, 0, 7]),
-            pointer(1, &[1, 5, 0, 2, 9]),
+            pointer(1, &[0, 5, 0, 7, 0, 0, 0, 0]),
+            pointer(1, &[0x11, 5, 0, 2, 9]),
             gone.clone(),
         ] {
             hub.send_binary_to_conns(&[conn], frame);
@@ -327,10 +326,10 @@ mod tests {
         assert_eq!(drain(&presence), std::slice::from_ref(&gone));
 
         // A selection queued after the gone is newer than it and is delivered after it.
-        let other = pointer(2, &[0, 5, 0, 1]);
-        let fresh = pointer(1, &[1, 5, 0, 3, 4]);
+        let other = pointer(2, &[0, 5, 0, 1, 0, 0, 0, 0]);
+        let fresh = pointer(1, &[0x11, 5, 0, 3, 4]);
         for frame in [
-            pointer(1, &[1, 5, 0, 2, 9]),
+            pointer(1, &[0x11, 5, 0, 2, 9]),
             other.clone(),
             gone.clone(),
             fresh.clone(),
@@ -346,8 +345,8 @@ mod tests {
         let (conn, _) = open(&hub);
         let presence = hub.register_presence(conn);
         let gone = pointer(3, &[POINTER_GONE]);
-        hub.send_binary_to_conns(&[conn], pointer(4, &[0, 5, 0, 7]));
-        hub.send_binary_to_conns(&[conn], pointer(3, &[0, 5, 0, 7]));
+        hub.send_binary_to_conns(&[conn], pointer(4, &[0, 5, 0, 7, 0, 0, 0, 0]));
+        hub.send_binary_to_conns(&[conn], pointer(3, &[0, 5, 0, 7, 0, 0, 0, 0]));
         hub.send_binary_to_conns(&[conn], gone.clone());
         hub.anchors_changed(conn);
         assert_eq!(drain(&presence), [gone]);
@@ -359,16 +358,16 @@ mod tests {
         let (conn, _) = open(&hub);
         let presence = hub.register_presence(conn);
         for slot in 0..POINTER_QUEUE_DEPTH as u16 + 4 {
-            hub.send_binary_to_conns(&[conn], pointer(slot, &[0, 5, 0, 1]));
+            hub.send_binary_to_conns(&[conn], pointer(slot, &[0, 5, 0, 1, 0, 0, 0, 0]));
         }
-        let newest = pointer(0, &[0, 5, 0, 99]);
+        let newest = pointer(0, &[0, 5, 0, 99, 0, 0, 0, 0]);
         hub.send_binary_to_conns(&[conn], newest.clone());
         let delivered: Vec<_> = presence.pointers.try_iter().map(|f| f.bytes).collect();
         assert_eq!(delivered.len(), POINTER_QUEUE_DEPTH);
         assert_eq!(delivered[0], newest);
         // A sender dropped while the queue was full is queued again once there is room.
         let late = POINTER_QUEUE_DEPTH as u16 + 1;
-        hub.send_binary_to_conns(&[conn], pointer(late, &[0, 5, 0, 2]));
+        hub.send_binary_to_conns(&[conn], pointer(late, &[0, 5, 0, 2, 0, 0, 0, 0]));
         assert_eq!(presence.pointers.try_iter().count(), 1);
     }
 }

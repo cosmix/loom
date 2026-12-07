@@ -14,14 +14,10 @@ import { ISOLATED_LTR, visibleControls } from "@/plan/chat/visible-controls";
 import { featureOfDocPath } from "@/plan/feature/source-href";
 import type { Store } from "@/state/store";
 
-import {
-  CURSOR_FADE_MS,
-  observeCursors,
-  publishSelection,
-  type RemoteCursor,
-} from "./cursor-awareness";
+import { observeCursors, publishSelection, type RemoteCursor } from "./cursor-awareness";
+import { CLAUDE_COLOUR, hueColour, hueInk, hueTint } from "./hue";
 import { resolveRange } from "./notices";
-import { followTargetAtom, presenceByFeatureAtom } from "./presence-atoms";
+import { followTargetAtom, personInk, presenceByFeatureAtom } from "./presence-atoms";
 import { ORIGIN_LOCAL, type LiveDocHandle } from "./provider";
 
 // yCollab's undo commands call Yjs directly, bypassing CodeMirror's read-only checks.
@@ -49,12 +45,12 @@ const passageTheme = EditorView.baseTheme({
     textUnderlineOffset: "0.2em",
   },
   ".cm-live-flash": {
-    backgroundColor: "color-mix(in oklch, var(--live-colour-0) 28%, transparent)",
+    backgroundColor: `color-mix(in oklch, ${CLAUDE_COLOUR} 28%, transparent)`,
     animation: "cm-live-flash-fade 3s ease-out",
   },
   "@keyframes cm-live-flash-fade": {
-    from: { backgroundColor: "color-mix(in oklch, var(--live-colour-0) 55%, transparent)" },
-    to: { backgroundColor: "color-mix(in oklch, var(--live-colour-0) 28%, transparent)" },
+    from: { backgroundColor: `color-mix(in oklch, ${CLAUDE_COLOUR} 55%, transparent)` },
+    to: { backgroundColor: `color-mix(in oklch, ${CLAUDE_COLOUR} 28%, transparent)` },
   },
   "@media (prefers-reduced-motion: reduce)": {
     ".cm-live-flash": { animation: "none" },
@@ -127,36 +123,32 @@ const cursorTheme = [
       userSelect: "none",
     },
     ".cm-ySelectionCaret[data-away]": { opacity: "0.45" },
+    // The name stays for as long as the caret shows, on a chip filled with the person's colour.
     ".cm-ySelectionCaret > .cm-ySelectionInfo": {
       ...ISOLATED_LTR,
-      color: "var(--foreground)",
-      backgroundColor: "var(--background)",
-      border: "1px solid var(--live-caret)",
-      borderRadius: "3px",
+      color: "var(--live-caret-ink)",
+      backgroundColor: "var(--live-caret)",
+      border: "none",
+      borderRadius: "var(--corner-control)",
       padding: "1px 4px",
       opacity: "1",
-      transition: "opacity 180ms ease-out",
     },
-    ".cm-ySelectionCaret[data-faded] > .cm-ySelectionInfo": { opacity: "0" },
     ".cm-ySelection, .cm-yLineSelection": { backgroundColor: "var(--live-selection)" },
     ".cm-ySelection[data-away], .cm-yLineSelection[data-away]": {
       backgroundColor: "color-mix(in oklch, var(--live-selection) 45%, transparent)",
-    },
-    "@media (prefers-reduced-motion: reduce)": {
-      ".cm-ySelectionCaret > .cm-ySelectionInfo": { transition: "none" },
     },
   }),
 ];
 
 class RemoteCaret extends WidgetType {
   readonly cursor: RemoteCursor;
-  readonly faded: boolean;
+  readonly ink: string;
   readonly away: boolean;
 
-  constructor(cursor: RemoteCursor, faded: boolean, away: boolean) {
+  constructor(cursor: RemoteCursor, ink: string, away: boolean) {
     super();
     this.cursor = cursor;
-    this.faded = faded;
+    this.ink = ink;
     this.away = away;
   }
 
@@ -165,7 +157,7 @@ class RemoteCaret extends WidgetType {
       this.cursor.client === other.cursor.client &&
       this.cursor.user.name === other.cursor.user.name &&
       this.cursor.user.color === other.cursor.user.color &&
-      this.faded === other.faded &&
+      this.ink === other.ink &&
       this.away === other.away
     );
   }
@@ -185,8 +177,8 @@ class RemoteCaret extends WidgetType {
 
   updateDOM(caret: HTMLElement): boolean {
     caret.toggleAttribute("data-away", this.away);
-    caret.toggleAttribute("data-faded", this.faded);
     caret.style.setProperty("--live-caret", this.cursor.user.color);
+    caret.style.setProperty("--live-caret-ink", this.ink);
     caret.querySelector(".cm-ySelectionInfo")!.textContent = visibleControls(this.cursor.user.name);
     return true;
   }
@@ -212,14 +204,12 @@ function drawnCaret(view: EditorView, head: number, side = 1) {
 function cursorDecorations(
   view: EditorView,
   cursor: RemoteCursor,
-  faded: boolean,
+  ink: string,
   away: boolean,
 ): Range<Decoration>[] {
   const { anchor, head, user } = cursor;
   const { pos, side } = drawnCaret(view, head, head > anchor ? -1 : 1);
-  const caret = Decoration.widget({ side, widget: new RemoteCaret(cursor, faded, away) }).range(
-    pos,
-  );
+  const caret = Decoration.widget({ side, widget: new RemoteCaret(cursor, ink, away) }).range(pos);
   if (anchor === head) return [caret];
   // The tint is purely visual. Keep the underlying document text in the accessibility tree.
   const mark = Decoration.mark({
@@ -236,6 +226,11 @@ const followLock = Prec.highest([EditorState.readOnly.of(true), EditorView.edita
 
 const cursorViews = new WeakMap<EditorView, CursorView>();
 
+function withHue(cursor: RemoteCursor, hue: number): RemoteCursor {
+  const user = { ...cursor.user, hue, color: hueColour(hue), colorLight: hueTint(hue) };
+  return { ...cursor, user };
+}
+
 class CursorView {
   decorations = Decoration.none;
   private readonly view: EditorView;
@@ -245,7 +240,6 @@ class CursorView {
   private readonly feature: string | null;
   private readonly observer;
   private readonly unsubscribe: (() => void)[];
-  private timer: ReturnType<typeof setTimeout> | undefined;
   private queued = false;
   private active = true;
   private centred: { client: number; pos: number } | undefined;
@@ -306,23 +300,27 @@ class CursorView {
     this.view.dispatch({ effects });
   }
 
+  /** The ink for the caret's name chip: the pair of the hue the server gave the caret. */
+  private inkOf({ user }: RemoteCursor): string {
+    return user.hue === undefined
+      ? personInk(this.feature ?? "", user.id, user.name)
+      : hueInk(user.hue);
+  }
+
   private refresh() {
-    clearTimeout(this.timer);
-    const now = Date.now();
     const length = this.view.state.doc.length;
-    const entries = this.feature && this.store?.get(presenceByFeatureAtom).get(this.feature);
-    const away = new Set(
-      (entries || []).filter((entry) => entry.away).map((entry) => entry.person),
-    );
-    let next = Infinity;
-    const ranges = this.observer.read().flatMap((cursor) => {
-      if (cursor.anchor > length || cursor.head > length) return [];
-      const expires = cursor.activeAt + CURSOR_FADE_MS;
-      if (expires > now) next = Math.min(next, expires);
-      return cursorDecorations(this.view, cursor, expires <= now, away.has(cursor.user.id));
+    const entries =
+      (this.feature && this.store?.get(presenceByFeatureAtom).get(this.feature)) || [];
+    const away = new Set(entries.filter((entry) => entry.away).map((entry) => entry.person));
+    const ranges = this.observer.read().flatMap((read) => {
+      if (read.anchor > length || read.head > length) return [];
+      // The colour in the awareness state is the one stamped when the caret was announced; the
+      // person's colour now, after a rename, is the one in presence.
+      const hue = entries.find((entry) => entry.person === read.user.id)?.colour.hue;
+      const cursor = hue === undefined ? read : withHue(read, hue);
+      return cursorDecorations(this.view, cursor, this.inkOf(cursor), away.has(cursor.user.id));
     });
     this.decorations = Decoration.set(ranges, true);
-    if (next !== Infinity) this.timer = setTimeout(this.schedule, next - now);
   }
 
   update(update: ViewUpdate) {
@@ -336,7 +334,6 @@ class CursorView {
   destroy() {
     cursorViews.delete(this.view);
     this.active = false;
-    clearTimeout(this.timer);
     this.observer.close();
     for (const stop of this.unsubscribe) stop();
     publishSelection(this.handle, null);

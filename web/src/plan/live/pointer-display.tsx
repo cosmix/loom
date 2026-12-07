@@ -1,53 +1,39 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MousePointer2 } from "lucide-react";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { Untrusted } from "@/plan/chat/visible-controls";
 
-import { SAMPLE_INTERVAL_MS, type PointerSample } from "./pointer-frames";
+import type { PointerSample } from "./pointer-frames";
 import type { PointerLayout } from "./pointer-layout";
+import { createGlide } from "./pointer-motion";
 
 const ARROWS = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight };
 
-/** The name chip: the person's colour with the ink the palette pairs with it. */
+/** The name chip: filled with the person's colour, in the ink that reads on it. */
 const CHIP_STYLE: CSSProperties = {
   background: "var(--pointer-colour)",
   color: "var(--pointer-ink)",
 };
 
-/** The ink that reads on `colour`, which is a `var(--live-colour-N)` reference. */
-function inkOf(colour: string): string {
-  return colour.replace("--live-colour-", "--live-colour-ink-");
-}
-
+/**
+ * Springs the marker toward each new sample. A relayout with the same sample (scroll, resize)
+ * moved the document under the marker, so the marker moves with it instead of gliding there.
+ */
 function useGlide(x: number, y: number, jump: boolean, sample: PointerSample) {
   const marker = useRef<HTMLDivElement>(null);
-  const lastSample = useRef<PointerSample | null>(null);
-  const shown = useRef<{ x: number; y: number } | null>(null);
+  const glide = useRef<ReturnType<typeof createGlide> | null>(null);
+  const aimed = useRef<{ x: number; y: number; sample: PointerSample } | null>(null);
   useLayoutEffect(() => {
-    const element = marker.current!;
-    const place = (px: number, py: number) => {
-      shown.current = { x: px, y: py };
-      element.style.transform = `translate(${px}px, ${py}px)`;
-    };
-    const start = shown.current;
-    const moved = lastSample.current !== sample;
-    lastSample.current = sample;
-    if (jump || !start || !moved || (start.x === x && start.y === y)) {
-      place(x, y);
-      return;
-    }
-    let frame: number;
-    const startAt = performance.now();
-    const move = (now: number) => {
-      // Constant speed over exactly one sample interval: the next sample takes over from where
-      // the marker is, so a steady stream reads as one continuous motion, never stop and go.
-      const progress = Math.min(1, Math.max(0, (now - startAt) / SAMPLE_INTERVAL_MS));
-      place(start.x + (x - start.x) * progress, start.y + (y - start.y) * progress);
-      if (progress < 1) frame = requestAnimationFrame(move);
-    };
-    frame = requestAnimationFrame(move);
-    return () => cancelAnimationFrame(frame);
+    glide.current ??= createGlide((px, py) => {
+      marker.current!.style.transform = `translate(${px}px, ${py}px)`;
+    });
+    const previous = aimed.current;
+    aimed.current = { x, y, sample };
+    if (jump || !previous) glide.current.jump(x, y);
+    else if (previous.sample === sample) glide.current.shift(x - previous.x, y - previous.y);
+    else glide.current.aim(x, y);
   }, [x, y, jump, sample]);
+  useEffect(() => () => glide.current?.stop(), []);
   return marker;
 }
 
@@ -56,6 +42,7 @@ type PointerDisplayProps = {
   sample: PointerSample;
   name: string;
   colour: string;
+  ink: string;
   selectionColour?: string;
   reducedMotion: boolean;
   origin: { x: number; y: number };
@@ -66,6 +53,7 @@ export function PointerDisplay({
   sample,
   name,
   colour,
+  ink,
   selectionColour,
   reducedMotion,
   origin,
@@ -79,7 +67,7 @@ export function PointerDisplay({
   );
   const Arrow = direction && ARROWS[direction];
   return (
-    <div style={{ "--pointer-colour": colour, "--pointer-ink": inkOf(colour) } as CSSProperties}>
+    <div style={{ "--pointer-colour": colour, "--pointer-ink": ink } as CSSProperties}>
       {selection.map(({ left, top, right, bottom }, index) => (
         <div
           key={index}

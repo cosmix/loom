@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 
 import { Untrusted } from "@/plan/chat/visible-controls";
 import type { DiffBlock } from "@/plan/diff/block-diff";
+import { CLAUDE_COLOUR } from "@/plan/live/hue";
 import { personColour } from "@/plan/live/presence-atoms";
 
 import type { AuthorView, Passage } from "./api";
@@ -36,7 +37,7 @@ function credit(author: AuthorView, feature: string) {
     case "person":
       return { name: author.name, colour: personColour(feature, author.id) };
     case "claude":
-      return { name: "Claude", colour: "var(--live-colour-0)" };
+      return { name: "Claude", colour: CLAUDE_COLOUR };
     case "suggestion":
       return {
         name: `Suggested by ${author.suggester.name}, accepted by ${author.accepted_by.name}`,

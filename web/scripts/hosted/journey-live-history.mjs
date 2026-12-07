@@ -6,6 +6,7 @@ import {
   grantRole,
   liveOptions,
   openEditor,
+  ownAvatar,
   presenceAvatar,
   readSavedFile,
   selectLineEnd,
@@ -118,10 +119,8 @@ async function checkTimeline(h, { alice, shot }, { first, second, repository }) 
   return panel;
 }
 
-function avatarColour(page, name) {
-  return presenceAvatar(page, new RegExp(`^${name},`)).evaluate((avatar) =>
-    avatar.style.getPropertyValue("--presence-avatar-colour"),
-  );
+function ringColour(avatar) {
+  return avatar.evaluate((element) => element.style.getPropertyValue("--presence-avatar-colour"));
 }
 
 async function checkPassage(page, text, writer, expectedColour) {
@@ -151,8 +150,12 @@ async function compareVersions({ alice, shot }, panel, { base, repository }) {
   await alice.locator(".diff-rendered").waitFor();
 
   const passages = [
-    { text: ALICE_CHANGE, writer: "Alice", colour: await avatarColour(alice, "Alice") },
-    { text: BO_CHANGE, writer: "Bo", colour: await avatarColour(alice, "Bo") },
+    { text: ALICE_CHANGE, writer: "Alice", colour: await ringColour(ownAvatar(alice, "Alice")) },
+    {
+      text: BO_CHANGE,
+      writer: "Bo",
+      colour: await ringColour(presenceAvatar(alice, new RegExp("^Bo,"))),
+    },
     { text: REPO_CHANGE, writer: "Repository", colour: "var(--muted-foreground)" },
   ];
   const colours = new Set();

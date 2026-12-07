@@ -2,9 +2,8 @@ import * as Y from "yjs";
 
 import type { LiveDocHandle } from "./provider";
 
-export const CURSOR_FADE_MS = 3_000;
-
-type User = { id: string; name: string; color: string; colorLight: string };
+/** The awareness user the server stamps on each peer; `hue` is the hue of `color`. */
+type User = { id: string; name: string; color: string; colorLight: string; hue?: number };
 type Selection = { anchor: Y.RelativePosition; head: Y.RelativePosition };
 
 export type RemoteCursor = {
@@ -22,7 +21,7 @@ function selectionAt(state: Record<string, unknown> | undefined): Selection | un
 }
 
 function userAt(state: Record<string, unknown> | undefined): User | undefined {
-  const user = state?.user as Partial<User> | undefined;
+  const user = state?.user as (Partial<User> & { colourHue?: unknown }) | undefined;
   if (
     !user ||
     typeof user.id !== "string" ||
@@ -32,7 +31,9 @@ function userAt(state: Record<string, unknown> | undefined): User | undefined {
     typeof user.colorLight !== "string"
   )
     return undefined;
-  return { id: user.id, name: user.name, color: user.color, colorLight: user.colorLight };
+  const { id, name, color, colorLight, colourHue } = user;
+  const hue = typeof colourHue === "number" && Number.isFinite(colourHue) ? colourHue : undefined;
+  return { id, name, color, colorLight, ...(hue === undefined ? {} : { hue }) };
 }
 
 function sameSelection(a: Selection | undefined, b: Selection): boolean {

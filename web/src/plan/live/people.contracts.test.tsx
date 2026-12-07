@@ -31,7 +31,7 @@ function person(id: string, name: string, slot: number): LivePresenceEntry {
     slot,
     sharing: false,
     claude: false,
-    colour: { index: slot },
+    colour: { hue: slot * 40 },
     location: { kind: "document", path: PATH, editing: false },
     away: false,
   };

@@ -21,7 +21,7 @@ const BO = {
   slot: 10,
   sharing: false,
   claude: false,
-  colour: { index: 4 },
+  colour: { hue: 207 },
   location: { kind: "page", label: "Product overview" },
   away: false,
 };

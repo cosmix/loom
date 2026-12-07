@@ -87,7 +87,7 @@ describe("presence", () => {
   function presenceList(feature: string, people: string[]): Message {
     const entries = people.map((person, index) => ({
       person,
-      colour: { index: index + 1 },
+      colour: { hue: (index + 1) * 40 },
       location: { kind: "document", path: `product/${feature}/index.md`, editing: false },
       away: false,
     }));

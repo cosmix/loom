@@ -1,14 +1,17 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use super::replay::{viewers, Relay, Sample, GONE};
+use super::replay::{viewers, Relay, Sample};
 use super::{Location, PresenceRegistry};
 use crate::plan_server::ids::ConnId;
+use crate::plan_server::live::frame::{POINTER_GONE, POINTER_MOUSE_TAGS, POINTER_SELECTION_TAGS};
 
 const MAX_KEY_BYTES: usize = 512;
 const MAX_LOCAL_ANCHORS: usize = 256;
 const MAX_FEATURE_ANCHORS: usize = 4096;
 const MAX_POINTER_BYTES: usize = 24;
+/// The mouse's x and y in its block's box, i16 LE thousandths each; the relay passes them on.
+const BOX_POINT_BYTES: usize = 4;
 const MAX_VIEW_BYTES: usize = 8 * 1024;
 
 #[derive(Default)]
@@ -134,7 +137,7 @@ impl PresenceRegistry {
         let feature = state.features.get_mut(&member.feature)?;
         let anchor = match sample {
             Sample::Gone => None,
-            Sample::Caret(local) | Sample::Selection { local, .. } => {
+            Sample::Mouse(local) | Sample::Selection { local, .. } => {
                 let wide = *member.anchors.ids.get(&local)?;
                 Some((wide, feature.anchors.keys.get(usize::from(wide))?.clone()))
             }
@@ -216,32 +219,38 @@ pub(super) fn stamp(slot: u16, payload: &[u8]) -> Vec<u8> {
     relayed
 }
 
-/// Parse a pointer payload: `[kind 0..=2, anchor u16 LE, offset]` is the caret,
-/// `[kind, anchor, start, end]` a selection (start == end clears it), and `[GONE]` says the
-/// pointer left the text. Offsets are canonical uvarints, so equal bytes mean equal offsets.
+/// Parse a pointer payload. `[kind 0..=2, anchor u16 LE, block offset, x i16 LE, y i16 LE]`
+/// is the mouse at a point of the block whose text starts at the offset, `[SELECTION | kind,
+/// anchor, start, end]` a selection (start == end clears it), and `[POINTER_GONE]` says the pointer
+/// left the document. Offsets are canonical uvarints, so equal bytes mean equal offsets.
 fn pointer_sample(payload: &[u8]) -> Option<Sample> {
-    if payload == [GONE] {
+    if payload == [POINTER_GONE] {
         return Some(Sample::Gone);
     }
     if payload.len() > MAX_POINTER_BYTES {
         return None;
     }
-    let [0..=2, lo, hi, offsets @ ..] = payload else {
+    let [tag, lo, hi, offsets @ ..] = payload else {
         return None;
     };
     let local = u16::from_le_bytes([*lo, *hi]);
-    let end = skip_uvarint(offsets)?;
-    if end.is_empty() {
-        return Some(Sample::Caret(local));
+    let rest = skip_uvarint(offsets)?;
+    match tag {
+        _ if POINTER_MOUSE_TAGS.contains(tag) => {
+            (rest.len() == BOX_POINT_BYTES).then_some(Sample::Mouse(local))
+        }
+        _ if POINTER_SELECTION_TAGS.contains(tag) => {
+            if !skip_uvarint(rest)?.is_empty() {
+                return None;
+            }
+            let start = &offsets[..offsets.len() - rest.len()];
+            Some(Sample::Selection {
+                local,
+                empty: start == rest,
+            })
+        }
+        _ => None,
     }
-    if !skip_uvarint(end)?.is_empty() {
-        return None;
-    }
-    let start = &offsets[..offsets.len() - end.len()];
-    Some(Sample::Selection {
-        local,
-        empty: start == end,
-    })
 }
 
 fn skip_uvarint(bytes: &[u8]) -> Option<&[u8]> {

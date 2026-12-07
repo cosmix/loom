@@ -1,4 +1,6 @@
 import type { Target, TextPoint } from "./pointer-anchors";
+import { blockOf } from "./pointer-box";
+import type { BoxPoint } from "./pointer-frames";
 
 export type Direction = "up" | "down" | "left" | "right";
 type Bounds = Pick<DOMRect, "top" | "right" | "bottom" | "left">;
@@ -127,23 +129,41 @@ function inset(value: number, start: number, end: number): number {
   return Math.min(Math.max(value, start + margin), end - margin);
 }
 
+type Spot = { x: number; y: number; scroll: () => void };
+
+/** The client point a target shows at: the mouse in its block, a caret, or a folded part. */
+function spotOf(root: HTMLElement, target: Target, at?: BoxPoint): Spot | null {
+  if ("folded" in target) {
+    const rect = target.folded.getBoundingClientRect();
+    if (rect.height <= 0) return null;
+    const scroll = elementScrollTarget(target.folded);
+    return { x: rect.left, y: rect.top + rect.height / 2, scroll };
+  }
+  if (at) {
+    const box = blockOf(target.point.node, root);
+    const rect = box.getBoundingClientRect();
+    if (rect.width <= 0 && rect.height <= 0) return null;
+    const [x, y] = [rect.left + at.x * rect.width, rect.top + at.y * rect.height];
+    return { x, y, scroll: elementScrollTarget(box) };
+  }
+  const rect = caretRect(root.ownerDocument, target.point);
+  const owner = target.point.node.parentElement;
+  if (!rect || !owner || rect.height <= 0) return null;
+  const scroll = elementScrollTarget(owner, target.point);
+  return { x: rect.left, y: rect.top + rect.height / 2, scroll };
+}
+
 export function layoutPointer(
   root: HTMLElement,
   bounds: Bounds,
   target: Target,
+  at?: BoxPoint,
 ): PointerLayout | null {
   if (bounds.left >= bounds.right || bounds.top >= bounds.bottom) return null;
-  const folded = "folded" in target ? target.folded : undefined;
-  const rect =
-    "point" in target
-      ? caretRect(root.ownerDocument, target.point)
-      : folded!.getBoundingClientRect();
-  const scrollTarget = "point" in target ? target.point.node.parentElement : folded;
-  if (!rect || !scrollTarget || rect.height <= 0) return null;
-  const x = rect.left;
-  const y = rect.top + rect.height / 2;
-  const direction = edgeDirection(bounds, x, y) ?? (folded ? "down" : undefined);
-  const scroll = elementScrollTarget(scrollTarget, "point" in target ? target.point : undefined);
+  const spot = spotOf(root, target, at);
+  if (!spot) return null;
+  const { x, y, scroll } = spot;
+  const direction = edgeDirection(bounds, x, y) ?? ("folded" in target ? "down" : undefined);
   const edgeX = inset(x, bounds.left, bounds.right);
   const alignRight = edgeX > (bounds.left + bounds.right) / 2;
   const selection =

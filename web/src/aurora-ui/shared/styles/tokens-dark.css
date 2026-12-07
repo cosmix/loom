@@ -14,6 +14,12 @@
 .dark {
   --hazard-warning: oklch(0.78 0.14 80);
   --hazard-error: oklch(0.65 0.21 25);
+  /* A person's colour is oklch(var(--live-l) var(--live-c) <hue>), see tokens-light.css. The dark
+     themes share a lighter mid-tone and a near-black ink; every variant inherits them. */
+  --live-l: 0.76;
+  --live-c: 0.13;
+  --live-ink-l: 0.15;
+  --live-ink-c: 0.03;
 }
 
 /* ── Dark variant: aubergine (hue 325) ─────────────────────────────────── */

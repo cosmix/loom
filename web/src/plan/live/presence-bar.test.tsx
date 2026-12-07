@@ -13,6 +13,7 @@ import { featureRolesAtom } from "@/plan/members/role-atoms";
 import { planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
+import { CLAUDE_COLOUR, hueColour } from "./hue";
 import { followTargetAtom, handlePresenceList } from "./presence-atoms";
 import { PresenceBar } from "./presence-bar";
 
@@ -33,7 +34,7 @@ function person(
     slot: 1,
     sharing: false,
     claude: false,
-    colour: { index: 4 },
+    colour: { hue: 207 },
     location: { kind: "document", path: PATH, editing: false },
     away: false,
     ...patch,
@@ -94,21 +95,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("test_stack_collapses_past_its_room_and_the_full_list_reaches_everyone", () => {
+it("test_stack_collapses_past_its_room_and_the_full_list_reaches_everyone_else", () => {
   const others = Array.from({ length: 9 }, (_, i) => person(`peer-${i}`, `Peer ${i}`));
   setup([others[0]!, person("ada", "Ada"), ...others.slice(1)]);
-  const names = ["Ada", ...others.map(({ name }) => name)].map(
-    (name) => `${name}, Editor, ${PLACE}`,
-  );
+  const names = others.map(({ name }) => `${name}, Editor, ${PLACE}`);
 
-  // The cluster holds three places: two avatars, then the count of the rest.
+  // The cluster holds three places: two avatars, then the count of the rest. You are in neither.
   expect(labels(screen.getByRole("list", { name: "People here" }))).toEqual(names.slice(0, 2));
-  fireEvent.click(screen.getByRole("button", { name: /^\+8 more people/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^\+7 more people/ }));
   const roster = screen.getByRole("dialog", { name: "All people here" });
+  expect(within(roster).getByText("9 others here")).toBeTruthy();
   expect(labels(roster)).toEqual(names);
 
   // Someone only the full list shows still opens their card from it.
-  fireEvent.click(within(roster).getByRole("button", { name: names[9]! }));
+  fireEvent.click(within(roster).getByRole("button", { name: names[8]! }));
   expect(screen.getByRole("menu", { name: "Actions for Peer 8" })).toBeTruthy();
 });
 
@@ -124,7 +124,7 @@ it("test_avatar_wears_the_server_colour_as_a_ring_and_dashes_when_away", () => {
   setup([
     person("bo", "Bo", {
       role: "commenter",
-      colour: { index: 7 },
+      colour: { hue: 128 },
       location: { kind: "document", path: PATH, editing: true },
       away: true,
       away_since_ms: away,
@@ -133,7 +133,7 @@ it("test_avatar_wears_the_server_colour_as_a_ring_and_dashes_when_away", () => {
   const name = `Bo, Commenter, ${PLACE} (editing), away since 14:02`;
   const item = screen.getByRole("button", { name }).closest("li")!;
   const avatar = item.querySelector<HTMLElement>(".live-presence-avatar")!;
-  expect(avatar.style.getPropertyValue("--presence-avatar-colour")).toBe("var(--live-colour-7)");
+  expect(avatar.style.getPropertyValue("--presence-avatar-colour")).toBe(hueColour(128));
   expect(avatar.style.getPropertyValue("--people-ring")).toBe("2px");
   expect(avatar.hasAttribute("data-away")).toBe(true);
 
@@ -213,7 +213,7 @@ it("test_claude_uses_the_logo_and_can_be_visited", () => {
   setup([
     person("", "Ignored", {
       claude: true,
-      colour: { index: 0 },
+      colour: { hue: 41 },
       location: { kind: "page", label: "Vision" },
     }),
   ]);
@@ -221,7 +221,7 @@ it("test_claude_uses_the_logo_and_can_be_visited", () => {
   const logo = claude.querySelector("svg");
   expect(logo?.querySelector("path")).toBeTruthy();
   expect(logo?.parentElement?.style.getPropertyValue("--presence-avatar-colour")).toBe(
-    "var(--live-colour-0)",
+    CLAUDE_COLOUR,
   );
   fireEvent.click(claude);
   const actions = within(screen.getByRole("menu", { name: "Actions for Claude" }));
@@ -230,16 +230,21 @@ it("test_claude_uses_the_logo_and_can_be_visited", () => {
   expect(screen.getByTestId("route").textContent).toBe("/f/alpha/vision");
 });
 
-it("test_own_avatar_names_you_without_a_menu", () => {
+it("test_you_appear_once_in_the_header_and_not_in_the_stack", () => {
   setup([person("ada", "Ada"), person("bo", "Bo")]);
-  const own = screen.getByRole("img", { name: /^Ada,/ }).closest("li")!;
-  expect(own.hasAttribute("aria-label")).toBe(false);
-  expect(within(own).queryByRole("button")).toBeNull();
-  expect(within(own).getByRole("img", { name: `Ada, Editor, ${PLACE}` }).tabIndex).toBe(0);
+  const stack = screen.getByRole("list", { name: "People here" });
+  expect(labels(stack)).toEqual([`Bo, Editor, ${PLACE}`]);
+  expect(screen.queryByRole("img", { name: /^Ada,/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Ada,/ })).toBeNull();
+});
+
+it("test_the_bar_is_empty_when_nobody_else_is_here", () => {
+  setup([person("ada", "Ada")]);
+  expect(screen.queryByRole("list", { name: "People here" })).toBeNull();
 });
 
 it("test_followers_names_show_when_the_count_is_focused", () => {
-  const { store } = setup([person("ada", "Ada")]);
+  const { store } = setup([person("ada", "Ada"), person("bo", "Bo")]);
   act(() =>
     handlePresenceList(store, {
       type: TYPE,
@@ -270,7 +275,6 @@ it("test_tooltips_stay_visual_so_nobody_is_announced_twice", () => {
   );
   const focused = [
     screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` }),
-    screen.getByRole("img", { name: `Ada, Editor, ${PLACE}` }),
     screen.getByText("1 following"),
   ];
   for (const element of focused) {

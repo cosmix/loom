@@ -4,7 +4,8 @@ use crate::plan_server::hosted::access::FeatureRole;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Colour {
-    pub index: u8,
+    /// Degrees on the OKLCH wheel, 0 to 359. The web theme tokens supply lightness and chroma.
+    pub hue: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

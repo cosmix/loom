@@ -9,7 +9,7 @@ import { roleFeatureAtom } from "@/plan/members/role-atoms";
 import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
-import { colourOf, hashIndex } from "./palette";
+import { hueColour, hueInk, hueOfId, hueOfName } from "./hue";
 import { toggleFollow } from "./person-actions";
 import {
   anchorsByFeatureAtom,
@@ -18,6 +18,7 @@ import {
   followTargetAtom,
   handlePresenceList,
   personColour,
+  personInk,
   presenceByFeatureAtom,
   presenceRouteFeatureAtom,
 } from "./presence-atoms";
@@ -30,7 +31,7 @@ function entry(person: string, index: number, away = false): LivePresenceEntry {
     slot: index,
     sharing: false,
     claude: false,
-    colour: { index },
+    colour: { hue: index * 50 },
     location: { kind: "page", label: "Product overview" },
     away,
   };
@@ -95,9 +96,14 @@ it("test_presence_lists_scope_role_marks_and_keep_away_people", () => {
   });
   expect(store.get(presentPeopleAtom)).toEqual(new Set([ada.person]));
   expect(store.get(presenceByFeatureAtom).get("alpha")).toEqual([ada, claude]);
-  expect(personColour("alpha", ada.person)).toBe("var(--live-colour-4)");
-  expect(personColour("alpha", ada.person, "dark")).toBe(colourOf(4, "dark"));
-  expect(personColour("beta", ada.person, "light")).toBe(colourOf(hashIndex(ada.person), "light"));
+  expect(personColour("alpha", ada.person)).toBe(hueColour(ada.colour.hue));
+  expect(personInk("alpha", ada.person)).toBe(hueInk(ada.colour.hue));
+  // Away from the feature the hue the server last gave them stands; a stranger's comes from the id.
+  expect(personColour("beta", ada.person)).toBe(hueColour(ada.colour.hue));
+  expect(personColour("beta", "stranger")).toBe(hueColour(hueOfId("stranger")));
+  // With the name at hand, someone unknown gets the hue the server would start from.
+  expect(personColour("beta", "stranger", " Bo Lee ")).toBe(hueColour(hueOfName("bo lee")));
+  expect(personInk("beta", "stranger", "BO LEE")).toBe(hueInk(hueOfName("bo lee")));
 
   store.set(roleFeatureAtom, null);
   expect(store.get(presentPeopleAtom).size).toBe(0);

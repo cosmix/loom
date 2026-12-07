@@ -1,17 +1,6 @@
-import type { PointerSample } from "./pointer-frames";
 import { sampleAt, type ReadingAnchor, type TextPoint } from "./pointer-anchors";
-
-type Caret = { offsetNode: Node; offset: number };
-
-function caretAt(root: HTMLElement, x: number, y: number): TextPoint | null {
-  const doc = root.ownerDocument as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => Caret | null;
-  };
-  const caret = doc.caretPositionFromPoint?.(x, y);
-  if (caret) return { node: caret.offsetNode, offset: caret.offset };
-  const range = doc.caretRangeFromPoint?.(x, y);
-  return range ? { node: range.startContainer, offset: range.startOffset } : null;
-}
+import { mouseSampleAt } from "./pointer-box";
+import { SAMPLE_INTERVAL_MS, type MouseSample, type PointerSample } from "./pointer-frames";
 
 function selectionBoundary(root: HTMLElement, view: ReadingAnchor, point: TextPoint) {
   const sample = sampleAt(root, view, point);
@@ -51,39 +40,83 @@ function selectionAt(root: HTMLElement, view: ReadingAnchor): PointerSample | nu
 type Sinks = {
   /** The selection under this view, or `null` once it is gone. */
   selection?: (sample: PointerSample | null) => void;
-  /** The pointer left the document or is over a part without text. */
+  /** The pointer left the document, the tab was hidden, or the document has no text. */
   gone?: () => void;
 };
 
 /**
- * Offer the caret under the pointer, always: a selection never stands in for it. The selection
- * goes to `sinks.selection` as its own range whenever it changes.
+ * Offer where the mouse is over the document, always: a selection never stands in for it. The
+ * position is re-measured when the document scrolls under a still mouse. The selection goes to
+ * `sinks.selection` as its own range whenever it changes. Measuring reads layout, so a moving
+ * mouse is measured once per sample interval (at once, then once more for where it came to
+ * rest), the rate the sender transmits at, not on every pointer event.
  */
 export function trackPointer(
   root: HTMLElement,
   readView: () => ReadingAnchor,
-  offer: (sample: PointerSample) => void,
+  offer: (sample: MouseSample) => void,
   sinks: Sinks = {},
 ): () => void {
-  const move = (event: PointerEvent) => {
-    if (event.pointerType === "touch") return;
-    const view = readView();
-    const point = caretAt(root, event.clientX, event.clientY);
-    const sample = point && sampleAt(root, view, point);
+  const doc = root.ownerDocument;
+  let mouse: { x: number; y: number } | null = null;
+  const place = (x: number, y: number, hit: Element) => {
+    const sample = mouseSampleAt(root, readView(), x, y, hit);
     if (sample) offer(sample);
     else sinks.gone?.();
-    sinks.selection?.(selectionAt(root, view));
+  };
+  let measuredAt = -Infinity;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stopTimer = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const measure = (hit: Element) => {
+    stopTimer();
+    measuredAt = performance.now();
+    if (!mouse) return;
+    place(mouse.x, mouse.y, hit);
+    sinks.selection?.(selectionAt(root, readView()));
+  };
+  const move = (event: PointerEvent) => {
+    if (event.pointerType === "touch") return;
+    mouse = { x: event.clientX, y: event.clientY };
+    const wait = measuredAt + SAMPLE_INTERVAL_MS - performance.now();
+    if (wait <= 0) return measure(event.target instanceof Element ? event.target : root);
+    // The element under a mouse that moved on is read when the measure runs.
+    timer ??= setTimeout(
+      () => measure((mouse && doc.elementFromPoint?.(mouse.x, mouse.y)) || root),
+      Math.ceil(wait),
+    );
+  };
+  const scrolled = () => {
+    if (!mouse) return;
+    const hit = doc.elementFromPoint?.(mouse.x, mouse.y);
+    if (hit && root.contains(hit)) place(mouse.x, mouse.y, hit);
+  };
+  const leave = (event: PointerEvent) => {
+    if (event.pointerType === "touch") return;
+    mouse = null;
+    stopTimer();
+    sinks.gone?.();
+  };
+  const hidden = () => {
+    if (doc.visibilityState !== "hidden") return;
+    mouse = null;
+    stopTimer();
+    sinks.gone?.();
   };
   const selectionChanged = () => sinks.selection?.(selectionAt(root, readView()));
-  const leave = (event: PointerEvent) => {
-    if (event.pointerType !== "touch") sinks.gone?.();
-  };
   root.addEventListener("pointermove", move, { passive: true });
   root.addEventListener("pointerleave", leave);
-  root.ownerDocument.addEventListener("selectionchange", selectionChanged);
+  doc.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  doc.addEventListener("visibilitychange", hidden);
+  doc.addEventListener("selectionchange", selectionChanged);
   return () => {
+    stopTimer();
     root.removeEventListener("pointermove", move);
     root.removeEventListener("pointerleave", leave);
-    root.ownerDocument.removeEventListener("selectionchange", selectionChanged);
+    doc.removeEventListener("scroll", scrolled, true);
+    doc.removeEventListener("visibilitychange", hidden);
+    doc.removeEventListener("selectionchange", selectionChanged);
   };
 }

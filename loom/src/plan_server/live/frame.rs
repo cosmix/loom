@@ -9,8 +9,12 @@ pub enum Kind {
     View = 3,
 }
 
-/// The whole pointer payload of a "gone" sample: the sender's pointer left the text.
+/// The whole pointer payload of a "gone" sample: the sender's pointer left the document.
 pub const POINTER_GONE: u8 = 3;
+/// The first byte of a pointer payload: the bare anchor kind (`0..=2`) tags the mouse position,
+/// the selection bit `0x10` over the kind tags a selection.
+pub const POINTER_MOUSE_TAGS: std::ops::RangeInclusive<u8> = 0..=2;
+pub const POINTER_SELECTION_TAGS: std::ops::RangeInclusive<u8> = 0x10..=0x12;
 
 pub fn encode(kind: Kind, channel: u16, payload: &[u8]) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(3 + payload.len());

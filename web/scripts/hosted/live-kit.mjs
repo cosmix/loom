@@ -66,7 +66,14 @@ export function visitDocument(h, page, path = SECTION, feature = FEATURE) {
 export function presenceAvatar(page, name) {
   return page
     .getByRole("list", { name: "People here", exact: true })
-    .getByRole("listitem", { name })
+    .getByRole("button", { name })
+    .locator(".live-presence-avatar");
+}
+
+/** Your own avatar: the account menu's trigger, the one place the header shows you. */
+export function ownAvatar(page, name) {
+  return page
+    .getByRole("button", { name: `${name}, Account menu`, exact: true })
     .locator(".live-presence-avatar");
 }
 

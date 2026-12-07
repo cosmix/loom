@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Passage } from "@/plan/history/api";
+import { CLAUDE_COLOUR } from "@/plan/live/hue";
 import { personColour } from "@/plan/live/presence-atoms";
 
 import { DiffView } from "./diff-view";
@@ -38,7 +39,7 @@ it("places identity colours on the correct blocks after non-ASCII text", async (
   expect(adaMark.style.getPropertyValue("--history-author-colour")).toBe(
     personColour("demo", "ada"),
   );
-  expect(claudeMark.style.getPropertyValue("--history-author-colour")).toBe("var(--live-colour-0)");
+  expect(claudeMark.style.getPropertyValue("--history-author-colour")).toBe(CLAUDE_COLOUR);
   fireEvent.pointerEnter(adaMark.parentElement!);
   expect(screen.getByRole("tooltip").textContent).toBe("Ada");
   fireEvent.pointerLeave(adaMark.parentElement!);

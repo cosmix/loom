@@ -9,6 +9,7 @@ mod follow;
 mod install;
 mod moves;
 mod pointer;
+mod recolour;
 mod registry;
 mod replay;
 #[cfg(test)]

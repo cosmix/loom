@@ -39,11 +39,15 @@ fn stamped(slot: u16, sample: &[u8]) -> Vec<u8> {
 #[test]
 fn test_late_arrival_gets_the_last_pointer_shared_with_nobody_watching() {
     let (registry, slot) = ada_alone();
-    assert!(registry.relay_pointer(ADA, &[0, 5, 0, 7]).is_none());
-    assert!(registry.relay_pointer(ADA, &[0, 5, 0, 9]).is_none());
+    assert!(registry
+        .relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0])
+        .is_none());
+    assert!(registry
+        .relay_pointer(ADA, &[0, 5, 0, 9, 0, 0, 0, 0])
+        .is_none());
     assert!(arrive(&registry, CY, "cy", other_doc()).is_empty());
     let replay = arrive(&registry, BO, "bo", doc());
-    assert_eq!(replay, [stamped(slot, &[0, 0, 0, 9])]);
+    assert_eq!(replay, [stamped(slot, &[0, 0, 0, 9, 0, 0, 0, 0])]);
     assert_eq!(registry.take_unseen_anchors(BO), [(0, KEY.to_owned())]);
     assert!(
         arrive(&registry, BO, "bo", doc()).is_empty(),
@@ -77,7 +81,9 @@ fn test_late_document_sample_after_a_move_off_the_document_is_dropped() {
             registry.join(BO, &person("bo"), FEATURE, viewer.clone());
             registry.here(ADA, &person("ada"), FEATURE, away.clone(), false, true);
             assert!(
-                registry.relay_pointer(ADA, &[0, 6, 0, 7]).is_none(),
+                registry
+                    .relay_pointer(ADA, &[0, 6, 0, 7, 0, 0, 0, 0])
+                    .is_none(),
                 "{key} on {away:?}"
             );
             assert!(
@@ -91,7 +97,7 @@ fn test_late_document_sample_after_a_move_off_the_document_is_dropped() {
     registry.join(BO, &person("bo"), FEATURE, summary.clone());
     registry.here(ADA, &person("ada"), FEATURE, summary, false, true);
     let (to, _) = registry
-        .relay_pointer(ADA, &[0, 5, 0, 7])
+        .relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0])
         .expect("a summary of the same document takes its samples");
     assert_eq!(to, [BO]);
 }
@@ -99,20 +105,23 @@ fn test_late_document_sample_after_a_move_off_the_document_is_dropped() {
 #[test]
 fn test_selection_is_kept_beside_the_pointer_and_an_empty_one_clears_it() {
     let (registry, slot) = ada_alone();
-    registry.relay_pointer(ADA, &[0, 5, 0, 7]);
-    registry.relay_pointer(ADA, &[1, 5, 0, 2, 9]);
+    registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
+    registry.relay_pointer(ADA, &[0x11, 5, 0, 2, 9]);
     assert_eq!(
         arrive(&registry, BO, "bo", doc()),
         [
-            stamped(slot, &[0, 0, 0, 7]),
-            stamped(slot, &[1, 0, 0, 2, 9])
+            stamped(slot, &[0, 0, 0, 7, 0, 0, 0, 0]),
+            stamped(slot, &[0x11, 0, 0, 2, 9])
         ]
     );
-    let (to, cleared) = registry.relay_pointer(ADA, &[1, 5, 0, 4, 4]).unwrap();
-    assert_eq!((to, cleared), (vec![BO], stamped(slot, &[1, 0, 0, 4, 4])));
+    let (to, cleared) = registry.relay_pointer(ADA, &[0x11, 5, 0, 4, 4]).unwrap();
+    assert_eq!(
+        (to, cleared),
+        (vec![BO], stamped(slot, &[0x11, 0, 0, 4, 4]))
+    );
     assert_eq!(
         arrive(&registry, CY, "cy", doc()),
-        [stamped(slot, &[0, 0, 0, 7])]
+        [stamped(slot, &[0, 0, 0, 7, 0, 0, 0, 0])]
     );
 }
 
@@ -120,8 +129,8 @@ fn test_selection_is_kept_beside_the_pointer_and_an_empty_one_clears_it() {
 fn test_gone_is_relayed_and_forgets_the_shared_pointer() {
     let (registry, slot) = ada_alone();
     arrive(&registry, BO, "bo", doc());
-    registry.relay_pointer(ADA, &[0, 5, 0, 7]);
-    registry.relay_pointer(ADA, &[1, 5, 0, 2, 9]);
+    registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
+    registry.relay_pointer(ADA, &[0x11, 5, 0, 2, 9]);
     let (to, gone) = registry.relay_pointer(ADA, &[POINTER_GONE]).unwrap();
     assert_eq!((to, gone), (vec![BO], stamped(slot, &[POINTER_GONE])));
     assert!(arrive(&registry, CY, "cy", doc()).is_empty());
@@ -134,7 +143,7 @@ fn test_gone_is_relayed_and_forgets_the_shared_pointer() {
 fn test_share_off_hides_the_pointer_and_stops_every_replay() {
     let (registry, slot) = ada_alone();
     arrive(&registry, BO, "bo", doc());
-    registry.relay_pointer(ADA, &[0, 5, 0, 7]);
+    registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
     let gone = registry.set_share_pointer(ADA, false);
     assert_eq!(gone, Some((vec![BO], stamped(slot, &[POINTER_GONE]))));
     assert!(arrive(&registry, CY, "cy", doc()).is_empty());
@@ -146,14 +155,14 @@ fn test_share_off_hides_the_pointer_and_stops_every_replay() {
 fn test_leaving_the_page_or_the_socket_hides_the_pointer_at_once() {
     let (registry, slot) = ada_alone();
     arrive(&registry, BO, "bo", doc());
-    registry.relay_pointer(ADA, &[0, 5, 0, 7]);
+    registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
     let moved = registry.here(ADA, &person("ada"), FEATURE, other_doc(), false, true);
     assert_eq!(moved.gone, Some((vec![BO], stamped(slot, &[POINTER_GONE]))));
     assert!(arrive(&registry, CY, "cy", doc()).is_empty());
 
     registry.here(ADA, &person("ada"), FEATURE, doc(), false, true);
     registry.register_anchor(ADA, 5, KEY);
-    registry.relay_pointer(ADA, &[0, 5, 0, 7]);
+    registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
     let editing = Location::document("product/alpha/index.md", true);
     let moved = registry.here(ADA, &person("ada"), FEATURE, editing, false, true);
     assert!(
@@ -186,14 +195,23 @@ fn test_share_off_in_one_tab_hides_its_pointer_after_another_tab_relayed_elsewhe
     let (registry, slot) = ada_in_two_tabs(other_doc());
     arrive(&registry, BO, "bo", doc());
     arrive(&registry, CY, "cy", other_doc());
-    assert_eq!(registry.relay_pointer(ADA, &[0, 5, 0, 7]).unwrap().0, [BO]);
     assert_eq!(
-        registry.relay_pointer(ADA_2, &[0, 5, 0, 3]).unwrap().0,
+        registry
+            .relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0])
+            .unwrap()
+            .0,
+        [BO]
+    );
+    assert_eq!(
+        registry
+            .relay_pointer(ADA_2, &[0, 5, 0, 3, 0, 0, 0, 0])
+            .unwrap()
+            .0,
         [CY]
     );
     assert_eq!(
         arrive(&registry, ConnId(4), "dee", doc()),
-        [stamped(slot, &[0, 0, 0, 7])],
+        [stamped(slot, &[0, 0, 0, 7, 0, 0, 0, 0])],
         "a newcomer sees what Bo sees"
     );
     let gone = registry.set_share_pointer(ADA, false);
@@ -204,7 +222,7 @@ fn test_share_off_in_one_tab_hides_its_pointer_after_another_tab_relayed_elsewhe
     assert!(arrive(&registry, ConnId(5), "eve", doc()).is_empty());
     assert_eq!(
         arrive(&registry, ConnId(6), "fay", other_doc()),
-        [stamped(slot, &[0, 1, 0, 3])],
+        [stamped(slot, &[0, 1, 0, 3, 0, 0, 0, 0])],
         "the tab still sharing keeps its pointer"
     );
 }
@@ -213,8 +231,8 @@ fn test_share_off_in_one_tab_hides_its_pointer_after_another_tab_relayed_elsewhe
 fn test_gone_from_one_tab_forgets_the_pointer_its_viewers_stop_showing() {
     let (registry, slot) = ada_in_two_tabs(doc());
     arrive(&registry, BO, "bo", doc());
-    registry.relay_pointer(ADA_2, &[0, 5, 0, 3]);
-    registry.relay_pointer(ADA_2, &[1, 5, 0, 2, 9]);
+    registry.relay_pointer(ADA_2, &[0, 5, 0, 3, 0, 0, 0, 0]);
+    registry.relay_pointer(ADA_2, &[0x11, 5, 0, 2, 9]);
     let (to, gone) = registry.relay_pointer(ADA, &[POINTER_GONE]).unwrap();
     assert_eq!((to, gone), (vec![BO], stamped(slot, &[POINTER_GONE])));
     assert!(
@@ -227,14 +245,14 @@ fn test_gone_from_one_tab_forgets_the_pointer_its_viewers_stop_showing() {
 fn test_gone_on_one_page_keeps_the_pointer_another_tab_shares_elsewhere() {
     let (registry, slot) = ada_in_two_tabs(other_doc());
     arrive(&registry, BO, "bo", doc());
-    registry.relay_pointer(ADA_2, &[0, 5, 0, 3]);
+    registry.relay_pointer(ADA_2, &[0, 5, 0, 3, 0, 0, 0, 0]);
     assert_eq!(
         registry.relay_pointer(ADA, &[POINTER_GONE]).unwrap().0,
         [BO]
     );
     assert_eq!(
         arrive(&registry, CY, "cy", other_doc()),
-        [stamped(slot, &[0, 1, 0, 3])]
+        [stamped(slot, &[0, 1, 0, 3, 0, 0, 0, 0])]
     );
     assert!(
         registry.leave(ADA).is_none(),
@@ -247,7 +265,9 @@ fn test_a_sample_anchored_to_the_previous_document_is_neither_relayed_nor_kept()
     let (registry, _) = ada_alone();
     arrive(&registry, BO, "bo", other_doc());
     registry.here(ADA, &person("ada"), FEATURE, other_doc(), false, true);
-    assert!(registry.relay_pointer(ADA, &[0, 5, 0, 7]).is_none());
+    assert!(registry
+        .relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0])
+        .is_none());
     assert!(arrive(&registry, CY, "cy", other_doc()).is_empty());
 }
 
@@ -266,8 +286,11 @@ fn test_samples_relay_beside_an_open_chat_and_in_summary_mode() {
     };
     arrive(&registry, BO, "bo", doc());
     registry.here(ADA, &person("ada"), FEATURE, beside_chat, false, true);
-    let relayed = registry.relay_pointer(ADA, &[0, 5, 0, 7]);
-    assert_eq!(relayed, Some((vec![BO], stamped(slot, &[0, 0, 0, 7]))));
+    let relayed = registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
+    assert_eq!(
+        relayed,
+        Some((vec![BO], stamped(slot, &[0, 0, 0, 7, 0, 0, 0, 0])))
+    );
 
     let summary = Location::Document {
         path: "product/alpha/index.md".into(),
@@ -278,14 +301,20 @@ fn test_samples_relay_beside_an_open_chat_and_in_summary_mode() {
     arrive(&registry, CY, "cy", summary.clone());
     registry.here(ADA, &person("ada"), FEATURE, summary, false, true);
     registry.register_anchor(ADA, 6, "concept:product/alpha/section_02.md#s1");
-    assert_eq!(registry.relay_pointer(ADA, &[0, 6, 0, 1]).unwrap().0, [CY]);
+    assert_eq!(
+        registry
+            .relay_pointer(ADA, &[0, 6, 0, 1, 0, 0, 0, 0])
+            .unwrap()
+            .0,
+        [CY]
+    );
 }
 
 #[test]
 fn test_moving_to_another_feature_hides_the_pointer_in_the_old_one() {
     let (registry, slot) = ada_alone();
     arrive(&registry, BO, "bo", doc());
-    registry.relay_pointer(ADA, &[0, 5, 0, 7]);
+    registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
     let moved = registry.here(ADA, &person("ada"), "beta", doc(), false, true);
     assert_eq!(moved.gone, Some((vec![BO], stamped(slot, &[POINTER_GONE]))));
     assert!(moved.replay.is_empty());

@@ -3,11 +3,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use super::claude::Turn;
-use super::colours::{assign, hash_index};
+use super::colours::{self, assign, hue_of};
 use super::entry::{self, Report, Visit, MAX_LABEL_BYTES, MAX_PATH_BYTES};
 use super::follow::{FollowState, FollowTarget};
 use super::moves::Moved;
 use super::pointer::{AnchorTable, TabAnchors};
+use super::recolour::held_colours;
 use super::replay::Relay;
 use super::{Colour, Location, PresenceEntry};
 use crate::plan_server::hosted::identity::PersonId;
@@ -127,16 +128,19 @@ impl PresenceRegistry {
         });
     }
 
+    /// Record the tab's display name and avatar. A new name takes a new colour.
     pub fn set_profile(&self, conn: ConnId, name: &str, avatar: Option<&str>) {
         if name.len() > MAX_LABEL_BYTES {
             return;
         }
-        self.lock().update_visit(conn, |visit| {
+        let mut state = self.lock();
+        state.update_visit(conn, |visit| {
             let avatar = avatar
                 .filter(|url| url.len() <= MAX_PATH_BYTES)
                 .map(str::to_owned);
             visit.set_profile(conn, name.to_owned(), avatar)
         });
+        state.recolour(conn);
     }
 
     pub fn list(&self, feature: &str) -> Vec<PresenceEntry> {
@@ -160,7 +164,7 @@ impl PresenceRegistry {
     pub fn colour_of(&self, feature: &str, person: &PersonId) -> Colour {
         self.lock().visit(feature, person).map_or_else(
             || Colour {
-                index: hash_index(person),
+                hue: hue_of(&person.0),
             },
             |visit| visit.entry.colour,
         )
@@ -287,14 +291,9 @@ impl State {
         self.dirty.insert(feature.to_owned());
         let visits = &mut self.features.entry(feature.to_owned()).or_default().visits;
         let colour = if person.0.is_empty() {
-            Colour { index: 0 }
+            colours::CLAUDE
         } else {
-            let present = visits
-                .iter()
-                .filter(|visit| !visit.entry.claude)
-                .map(|visit| (visit.entry.person.clone(), visit.entry.colour))
-                .collect::<Vec<_>>();
-            assign(&present, person)
+            assign(&held_colours(visits, None), &person.0)
         };
         let slot = next_slot(&mut self.next_slot, visits);
         let index = visits.len();
@@ -311,8 +310,10 @@ impl State {
             .visit_mut(&member.feature, &member.person)
             .is_some_and(|visit| visit.leave(conn, now))
         {
-            self.dirty.insert(member.feature);
+            self.dirty.insert(member.feature.clone());
         }
+        // The shown name may now be another tab's.
+        self.recolour_person(&member.feature, &member.person);
     }
 
     pub(super) fn update_visit(&mut self, conn: ConnId, update: impl FnOnce(&mut Visit) -> bool) {

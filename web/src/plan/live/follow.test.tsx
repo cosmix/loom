@@ -19,6 +19,7 @@ import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { FollowController } from "./follow";
 import { decodeFrame, encodeFrame, FrameKind } from "./frames";
 import type { FollowView } from "./follow-wire";
+import { hueColour } from "./hue";
 import { followTargetAtom, handlePresenceList, presenceRouteFeatureAtom } from "./presence-atoms";
 
 const FEATURE = "alpha";
@@ -60,7 +61,7 @@ function setup() {
       role: "editor" as const,
       sharing: false,
       claude: false,
-      colour: { index: index + 1 },
+      colour: { hue: (index + 1) * 40 },
       away: false,
       location: { kind: "page", label: "Product overview" },
     })),
@@ -166,8 +167,8 @@ it("test_follow_banner_takes_the_followed_persons_colour", () => {
   const { follow } = setup();
   follow("cy");
   const banner = document.querySelector<HTMLElement>(".live-follow");
-  // Cy carries colour index 2 in the presence list; the follower, Ada, is not in it.
-  expect(banner?.style.getPropertyValue("--follow-colour")).toBe("var(--live-colour-2)");
+  // Cy carries hue 80 in the presence list; the follower, Ada, is not in it.
+  expect(banner?.style.getPropertyValue("--follow-colour")).toBe(hueColour(80));
 });
 
 it("test_applies_target_route_and_programmatic_scroll_keeps_following", async () => {

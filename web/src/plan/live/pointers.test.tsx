@@ -37,7 +37,7 @@ const DOC = docViewSchema.parse({
 const ENTRY = {
   person: "p-bo",
   name: "Bo Lee",
-  colour: { index: 4 },
+  colour: { hue: 120 },
   location: { kind: "document", path: PATH, editing: false },
   away: false,
   role: "editor",
@@ -47,7 +47,7 @@ const ENTRY = {
 } as const;
 
 // The signed-in person of the hosted fixture: the server has the tab once this entry is listed.
-const ME = { ...ENTRY, person: "ada", name: "Ada", colour: { index: 1 }, slot: 1 } as const;
+const ME = { ...ENTRY, person: "ada", name: "Ada", colour: { hue: 30 }, slot: 1 } as const;
 
 function ReadingView({ live }: { live: boolean }) {
   const root = useRef<HTMLDivElement>(null);
@@ -107,8 +107,11 @@ function setup({ hosted = true, reducedMotion = false, live = false } = {}) {
   );
   const rects = vi.fn(() => [new DOMRect(30, 30, 0, 20)]);
   Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: rects });
-  const relay = (offset: number, id = 1) => {
-    const bytes = encodePointer({ kind: AnchorKind.Document, anchor: id, offset });
+  /** The mouse at fractions `x`, `y` of the reading block, whose box is mocked at 10,10 200x200. */
+  const relay = (x: number, y: number, id = 1) => {
+    // The block's text starts at its run's source offset: 2 in the live view.
+    const offset = live ? 2 : 0;
+    const bytes = encodePointer({ kind: AnchorKind.Document, anchor: id, offset, at: { x, y } });
     socket.receiveBinary(
       encodeFrame(FrameKind.Pointer, 0, Uint8Array.of(2, 0, ...bytes)).buffer as ArrayBuffer,
     );
@@ -145,33 +148,33 @@ afterEach(() => {
 
 it("test_pointer_label_stays_and_the_pointer_expires_after_stillness", () => {
   const { relay } = setup();
-  relay(1);
+  relay(0.1, 0.1);
   act(() => vi.advanceTimersByTime(29_999));
   expectLabelShown();
   expect(name()?.textContent).toBe("Bo Lee");
-  relay(2);
+  relay(0.2, 0.1);
   act(() => vi.advanceTimersByTime(29_999));
   expect(marker()).not.toBeNull();
   act(() => vi.advanceTimersByTime(1));
   expect(marker()).toBeNull();
 });
 
-it("test_edge_marker_points_toward_offscreen_text_and_scrolls_on_click", () => {
-  const { relay, rects } = setup();
-  rects.mockReturnValue([new DOMRect(50, 260, 0, 20)]);
-  relay(1);
+it("test_edge_marker_points_toward_an_offscreen_pointer_and_scrolls_on_click", () => {
+  const { relay } = setup();
+  // Below the visible part of the reading block.
+  relay(0.2, 1.5);
   expect(marker()?.dataset.direction).toBe("down");
   const edge = marker()!.querySelector("button")!;
   expect(edge.textContent).toBe("Bo Lee");
-  const text = screen.getByText("Alpha Beta");
-  text.scrollIntoView = vi.fn();
+  const block = screen.getByTestId("reading");
+  block.scrollIntoView = vi.fn();
   fireEvent.click(edge);
-  expect(text.scrollIntoView).toHaveBeenCalledOnce();
+  expect(block.scrollIntoView).toHaveBeenCalledOnce();
 });
 
 it("test_pointer_visibility_toggle_hides_the_overlay", () => {
   const { relay, store } = setup();
-  relay(1);
+  relay(0.1, 0.1);
   expect(layer()?.getAttribute("aria-hidden")).toBe("true");
   act(() => store.set(showOthersPointersAtom, false));
   expect(layer()).toBeNull();
@@ -180,17 +183,16 @@ it("test_pointer_visibility_toggle_hides_the_overlay", () => {
 });
 
 it("test_reduced_motion_jumps_to_each_new_position", () => {
-  const { relay, rects } = setup({ reducedMotion: true });
-  relay(1);
+  const { relay } = setup({ reducedMotion: true });
+  relay(0.1, 0.15);
   expect(marker()?.style.transform).toBe("translate(30px, 40px)");
-  rects.mockReturnValue([new DOMRect(60, 70, 0, 20)]);
-  relay(2);
+  relay(0.25, 0.35);
   expect(marker()?.style.transform).toBe("translate(60px, 80px)");
 });
 
 it("test_solo_mode_renders_no_overlay_and_sends_nothing", () => {
   const { relay, socket } = setup({ hosted: false, live: true });
-  relay(1);
+  relay(0.1, 0.1);
   fireEvent.pointerMove(screen.getByTestId("reading"));
   expect(layer()).toBeNull();
   expect(socket.send).not.toHaveBeenCalled();
@@ -234,10 +236,11 @@ it("test_rendered_cursor_resolves_the_live_source_offset_and_yields_to_a_reading
     const node = screen.getByText("Alpha Beta").firstChild;
     expect(setStart).toHaveBeenCalledWith(node, 6);
     expect(marker()).not.toBeNull();
-    setStart.mockClear();
-    relay(3);
-    expect(setStart).toHaveBeenCalledWith(node, 1);
+    // A reading pointer of the same person takes the one marker, at its mouse position.
+    relay(0.25, 0.35);
     expect(document.querySelectorAll(".live-pointer-marker")).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(marker()?.style.transform).toBe("translate(60px, 80px)");
     cleanup();
     expect(socket.send).toHaveBeenCalledWith({ type: "live", command: "close", channel: 4 });
   } finally {
@@ -264,9 +267,9 @@ it("test_rendered_cursor_keeps_its_label_and_expires_without_another_awareness_u
 
 it("test_unknown_anchors_are_ignored_and_private_pointers_are_removed", () => {
   const { relay, roster } = setup();
-  relay(1, 2);
+  relay(0.1, 0.1, 2);
   expect(marker()).toBeNull();
-  relay(1);
+  relay(0.1, 0.1);
   expect(marker()).not.toBeNull();
   act(() => roster([{ ...ENTRY, sharing: false }]));
   expect(marker()).toBeNull();
@@ -294,6 +297,6 @@ it("test_reading_selection_sends_both_utf16_endpoints_as_its_own_range", () => {
   const result = decodeFrame(socket.sendBinary.mock.calls.at(-1)![0]);
   expect(result?.kind).toBe(FrameKind.Pointer);
   // A range in its own frame: the pointer is not replaced by the selection's end.
-  expect(result && [...result.payload]).toEqual([0, 1, 0, 1, 5]);
+  expect(result && [...result.payload]).toEqual([0x10, 1, 0, 1, 5]);
   selection.removeAllRanges();
 });

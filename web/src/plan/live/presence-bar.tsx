@@ -12,13 +12,7 @@ import { FollowController } from "./follow";
 import { PersonTag, PresenceAvatar } from "./person-avatar";
 import { placeOf, presenceLabel, presenceName } from "./person-place";
 import { followersAtom, presenceByFeatureAtom } from "./presence-atoms";
-import {
-  PresenceCard,
-  PersonSummary,
-  PersonTooltip,
-  PlaceLine,
-  useChecklist,
-} from "./presence-card";
+import { PresenceCard, PersonTooltip, PlaceLine, useChecklist } from "./presence-card";
 import { usePresenceSender } from "./presence-sender";
 
 export { PresenceAvatar } from "./person-avatar";
@@ -36,10 +30,10 @@ function useStackLimit(placement: Placement): number {
   return wide ? 5 : 3;
 }
 
+/** Everyone here but you: your own avatar is the account menu in the header (`PersonMenu`). */
 type PeopleProps = {
   feature: string;
   entries: readonly LivePresenceEntry[];
-  ownId: string | undefined;
 };
 
 function StackAvatar({
@@ -63,69 +57,38 @@ function StackAvatar({
   );
 }
 
-/** The avatars in the header: each opens its person's card; your own shows who you are here. */
-function PeopleStack({ feature, entries, ownId }: PeopleProps) {
+/** The avatars in the header: each opens its person's card. */
+function PeopleStack({ feature, entries }: PeopleProps) {
   const checklist = useChecklist(feature);
   return (
     <ul role="list" aria-label="People here" className="people-stack">
-      {entries.map((entry) => {
-        const label = presenceLabel(entry, checklist);
-        const avatar = <StackAvatar feature={feature} entry={entry} size={32} />;
-        return (
-          <li key={entry.person} className="people-stack-item">
-            {entry.person === ownId ? (
-              <PersonTooltip content={<PersonSummary feature={feature} entry={entry} />}>
-                <span className="people-stack-person" role="img" aria-label={label} tabIndex={0}>
-                  {avatar}
-                </span>
-              </PersonTooltip>
-            ) : (
-              <PresenceCard
-                feature={feature}
-                entry={entry}
-                label={label}
-                className="people-stack-person"
-              >
-                {avatar}
-              </PresenceCard>
-            )}
-          </li>
-        );
-      })}
+      {entries.map((entry) => (
+        <li key={entry.person} className="people-stack-item">
+          <PresenceCard
+            feature={feature}
+            entry={entry}
+            label={presenceLabel(entry, checklist)}
+            className="people-stack-person"
+          >
+            <StackAvatar feature={feature} entry={entry} size={32} />
+          </PresenceCard>
+        </li>
+      ))}
     </ul>
   );
 }
 
-/** One row of the full list: avatar, name and place; a row for someone else opens their card. */
+/** One row of the full list: avatar, name and place; a row opens the person's card. */
 function RosterRow({
   feature,
   entry,
-  own,
   label,
 }: {
   feature: string;
   entry: LivePresenceEntry;
-  own: boolean;
   label: string;
 }) {
   const place = placeOf(entry.location, useChecklist(feature));
-  const name = own ? (
-    <>
-      <Untrusted text={presenceName(entry)} /> (you)
-    </>
-  ) : (
-    presenceName(entry)
-  );
-  const tag = (
-    <PersonTag
-      size="row"
-      avatar={<StackAvatar feature={feature} entry={entry} size={28} />}
-      name={name}
-    >
-      <PlaceLine place={place} />
-    </PersonTag>
-  );
-  if (own) return <span className="people-roster-row">{tag}</span>;
   return (
     <PresenceCard
       feature={feature}
@@ -134,12 +97,18 @@ function RosterRow({
       className="people-roster-row"
       summary={false}
     >
-      {tag}
+      <PersonTag
+        size="row"
+        avatar={<StackAvatar feature={feature} entry={entry} size={28} />}
+        name={presenceName(entry)}
+      >
+        <PlaceLine place={place} />
+      </PersonTag>
     </PresenceCard>
   );
 }
 
-function PeopleRoster({ feature, entries, ownId, hidden }: PeopleProps & { hidden: number }) {
+function PeopleRoster({ feature, entries, hidden }: PeopleProps & { hidden: number }) {
   const checklist = useChecklist(feature);
   return (
     <Popover>
@@ -153,22 +122,13 @@ function PeopleRoster({ feature, entries, ownId, hidden }: PeopleProps & { hidde
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label="All people here" className="people-roster" align="end">
-        <p className="people-roster-head">{entries.length} people here</p>
+        <p className="people-roster-head">{entries.length} others here</p>
         <ul role="list" aria-label="Everyone here" className="people-roster-list">
-          {entries.map((entry) => {
-            const label = presenceLabel(entry, checklist);
-            return (
-              // Your own row has no trigger to carry the label, so the row keeps it.
-              <li key={entry.person} aria-label={entry.person === ownId ? label : undefined}>
-                <RosterRow
-                  feature={feature}
-                  entry={entry}
-                  own={entry.person === ownId}
-                  label={label}
-                />
-              </li>
-            );
-          })}
+          {entries.map((entry) => (
+            <li key={entry.person}>
+              <RosterRow feature={feature} entry={entry} label={presenceLabel(entry, checklist)} />
+            </li>
+          ))}
         </ul>
       </PopoverContent>
     </Popover>
@@ -210,8 +170,7 @@ export function PresenceBar({
   if (!info?.hosted) return null;
 
   const entries = (feature === null ? undefined : byFeature.get(feature)) ?? [];
-  const own = entries.find((entry) => entry.person === you?.id);
-  const ordered = own ? [own, ...entries.filter((entry) => entry !== own)] : entries;
+  const ordered = entries.filter((entry) => entry.person !== you?.id);
   const shown = ordered.length > limit ? ordered.slice(0, limit - 1) : ordered;
 
   return (
@@ -219,11 +178,10 @@ export function PresenceBar({
       <FollowController feature={feature} ownId={you?.id} />
       {feature !== null && ordered.length > 0 && (
         <div className="people-bar" data-placement={placement}>
-          <PeopleStack feature={feature} ownId={you?.id} entries={shown} />
+          <PeopleStack feature={feature} entries={shown} />
           {shown.length < ordered.length && (
             <PeopleRoster
               feature={feature}
-              ownId={you?.id}
               entries={ordered}
               hidden={ordered.length - shown.length}
             />
