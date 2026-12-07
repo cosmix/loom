@@ -90,6 +90,16 @@ declare it in `skills:` and carry a `UI WORK:` description line telling every ag
 reviewer to load it, with one design brief quoted into all worker and codex briefs. It is
 catalogued, not core, so it costs nothing resident.
 
+The skill is a core `SKILL.md` plus `references/`. `SKILL.md` is read in full and carries every
+per-task rule: surface mode, the three-directions step, the design brief, composition, type, color,
+atmosphere, craft, tells, states, motion, refinement passes and verification. The references hold
+catalogs and snippets read on demand (`directions.md`, `surfaces.md`, `motion.md`,
+`motion-recipes.md`, `css-toolbox.md`, `css-surfaces.md`, `review.md`), each under the 400-line
+read-guard limit because the `SKILL.md` exemption does not cover them. The build embeds every file
+under a `loom-*` skill directory, so a new reference needs no wiring;
+`assets/tests/skill_references.rs` fails when `SKILL.md` names a reference that is not embedded or
+an embedded reference goes unnamed.
+
 ## Component Architecture (loom/src/skills/)
 
 Loads skill metadata from SKILL.md files across the two roots above, builds an inverted index of trigger keywords, and matches stage descriptions against it. Components: `types.rs` (`SkillMetadata`, `SkillMatch`), `matcher.rs` (keyword matching, phrase match = 2pts, word match = 1pt, threshold 2.0), `index.rs` (`SkillIndex`, `load_from_directory`, `match_skills`; `add_skill`/`parse_skill_file` are private, and a file that fails to parse or a duplicate name is reported on stderr once per process through `warn_once`), `index_catalog.rs` (the compiled-in core manifest via `include_str!` of `skills/core-skills.txt`, the two-root loader `load_with_catalog`, and `skill_invocation()` which renders the correct invocation form), `install_layout.rs` (reads the saved skill layout only). Embedded `assets::install::install_all` performs non-destructive asset placement during installation and self-update. Up to 5 skill recommendations are embedded in agent signals.
@@ -161,3 +171,12 @@ register tests from the top-level `CMakeLists.txt` (cpp). `languages::skill_for(
 Two traps when reviewing skill text: a proof `rg` for a defect pattern also matches legitimate example commands in the
 Tooling tables (scope it to the adapter section), and reviewers flagged correct library behaviour as defects
 (see `mistakes/verification-v2-delivery.md`).
+
+## Frontend Design Skill Source Priority
+
+`loom-frontend-design` merges several published design skills: the upstream `frontend-design`
+plugin skill and its vendor's other design guidance (the aesthetics cookbook prompts, the artifact
+design guide), plus community skills (impeccable, taste-skill, ui-ux-pro-max, the interface
+guidelines). Where two sources contradict, the operator decides the case; an edit that brings in
+guidance from another source lists each disagreement with the upstream skill and asks before
+resolving it. The skill text itself names no vendor.
