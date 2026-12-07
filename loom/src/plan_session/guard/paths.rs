@@ -139,8 +139,13 @@ impl ReadRules {
     /// denies with that reason.
     pub(super) fn new(policy: &GuardPolicy) -> Result<Self, String> {
         let home = &policy.home;
-        let reads = read_denies(home, &policy.project_root, &policy.runtime_dir)
-            .map_err(|error| format!("cannot compute the read denies: {error:#}"))?;
+        let reads = read_denies(
+            home,
+            &policy.project_root,
+            &policy.runtime_dir,
+            &policy.session_dir,
+        )
+        .map_err(|error| format!("cannot compute the read denies: {error:#}"))?;
         let state_root = resolve_state_root(&policy.project_root);
         let mut denied = Vec::new();
         for entry in &reads.denied {

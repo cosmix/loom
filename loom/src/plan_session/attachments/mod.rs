@@ -4,6 +4,7 @@ mod format;
 mod parse;
 mod pasted;
 mod resolve;
+mod staged;
 pub mod stored;
 #[cfg(test)]
 mod tests;
@@ -11,7 +12,8 @@ mod tests;
 pub use format::format_message;
 pub use parse::{parse_message, parse_unwrapped};
 pub use pasted::unwrap_pasted;
-pub use resolve::{resolve, resolve_file, without_file_paths};
+pub use resolve::{resolve, resolve_file, resolve_located, without_file_paths};
+pub use staged::{create_session_files, session_files, stage_files};
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

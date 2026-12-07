@@ -10,13 +10,6 @@
       "_doc-model.js"
     ]
   },
-  "_arrow-up.js": {
-    "file": "assets/arrow-up.js",
-    "name": "arrow-up",
-    "imports": [
-      "_button.js"
-    ]
-  },
   "_button.js": {
     "file": "assets/button.js",
     "name": "button",
@@ -79,7 +72,7 @@
     "imports": [
       "_chunk-QDWOWVBQ.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist3.js",
+      "_dist.js",
       "_flow.js"
     ]
   },
@@ -223,7 +216,7 @@
       "_chunk-QDWOWVBQ.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist3.js",
+      "_dist.js",
       "_flow.js"
     ]
   },
@@ -300,18 +293,6 @@
     "file": "assets/cm-view.js",
     "name": "cm-view"
   },
-  "_commands.js": {
-    "file": "assets/commands.js",
-    "name": "commands",
-    "imports": [
-      "_react.js",
-      "_visible-bidi.js",
-      "_quota-meters.js",
-      "_zod.js",
-      "_provider.js",
-      "_visible-controls.js"
-    ]
-  },
   "_coverage-marks.js": {
     "file": "assets/coverage-marks.js",
     "name": "coverage-marks",
@@ -320,7 +301,7 @@
       "_doc-mark.js",
       "_coverage-model.js",
       "_doc-model.js",
-      "_settle-glyph.js",
+      "plan.html",
       "_react.js"
     ],
     "css": [
@@ -331,47 +312,13 @@
     "file": "assets/coverage-model.js",
     "name": "coverage-model",
     "imports": [
-      "_doc-model.js",
-      "_provider.js"
-    ]
-  },
-  "_cursor-awareness.js": {
-    "file": "assets/cursor-awareness.js",
-    "name": "cursor-awareness",
-    "imports": [
-      "_provider.js"
+      "_provider.js",
+      "_doc-model.js"
     ]
   },
   "_cytoscape.esm.js": {
     "file": "assets/cytoscape.esm.js",
     "name": "cytoscape.esm"
-  },
-  "_diff-view.css": {
-    "file": "assets/diff-view.css",
-    "src": "_diff-view.css"
-  },
-  "_diff-view.js": {
-    "file": "assets/diff-view.js",
-    "name": "diff-view",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_quota-meters.js",
-      "_tree-docs.js",
-      "_button.js",
-      "_visible-controls.js",
-      "_provider.js",
-      "_load-state.js",
-      "_store.js",
-      "_router.js",
-      "_doc-model.js",
-      "_diff.js",
-      "_cursor-awareness.js",
-      "_arrow-up.js"
-    ],
-    "css": [
-      "assets/diff-view.css"
-    ]
   },
   "_diff.css": {
     "file": "assets/diff.css",
@@ -389,25 +336,6 @@
   },
   "_dist.js": {
     "file": "assets/dist.js",
-    "name": "dist",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_button.js"
-    ]
-  },
-  "_dist2.js": {
-    "file": "assets/dist2.js",
-    "name": "dist",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_button.js",
-      "_dist.js"
-    ]
-  },
-  "_dist3.js": {
-    "file": "assets/dist3.js",
     "name": "dist",
     "imports": [
       "_rolldown-runtime.js"
@@ -466,26 +394,11 @@
       "_zod.js",
       "_provider.js",
       "_button.js",
-      "_dist.js",
+      "_use-media-query.js",
       "_visible-controls.js"
     ],
     "css": [
       "assets/doc-model.css"
-    ]
-  },
-  "_feature-mark.css": {
-    "file": "assets/feature-mark.css",
-    "src": "_feature-mark.css"
-  },
-  "_feature-mark.js": {
-    "file": "assets/feature-mark.js",
-    "name": "feature-mark",
-    "imports": [
-      "_heading-parts.js",
-      "_react.js"
-    ],
-    "css": [
-      "assets/feature-mark.css"
     ]
   },
   "_findings-cards.css": {
@@ -500,7 +413,14 @@
       "_button.js",
       "_react.js",
       "_visible-controls.js",
-      "_doc-model.js"
+      "_doc-model.js",
+      "_provider.js",
+      "_store.js",
+      "_quota-meters.js",
+      "_doc-mark.js",
+      "_rotate-ccw.js",
+      "_api.js",
+      "plan.html"
     ],
     "css": [
       "assets/findings-cards.css"
@@ -541,7 +461,7 @@
       "_visible-controls.js",
       "_doc-mark.js",
       "_visible-bidi.js",
-      "_dist.js",
+      "_use-media-query.js",
       "_router.js",
       "_doc-heading.js"
     ],
@@ -567,34 +487,20 @@
       "assets/help-shortcuts.css"
     ]
   },
-  "_items.css": {
-    "file": "assets/items.css",
-    "src": "_items.css"
-  },
-  "_items.js": {
-    "file": "assets/items.js",
-    "name": "items",
+  "_level-row.js": {
+    "file": "assets/level-row.js",
+    "name": "level-row",
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
-      "_button.js",
       "_react.js",
-      "_router.js",
-      "_tree-docs.js",
-      "_provider.js",
-      "_zod.js",
-      "_doc-model.js",
-      "_doc-mark.js",
-      "_commands.js",
-      "_presence-bar.js",
-      "_api.js",
       "_visible-controls.js",
-      "_visible-bidi.js",
-      "_triangle-exclamation-point.js",
-      "_quota-meters.js"
-    ],
-    "css": [
-      "assets/items.css"
+      "_store.js",
+      "_users.js",
+      "_button.js",
+      "_doc-model.js",
+      "_use-media-query.js",
+      "_tree-docs.js",
+      "_doc-mark.js"
     ]
   },
   "_load-state.css": {
@@ -618,27 +524,6 @@
   "_maps.css": {
     "file": "assets/maps.css",
     "src": "_maps.css"
-  },
-  "_margin-threads.js": {
-    "file": "assets/margin-threads.js",
-    "name": "margin-threads",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_quota-meters.js",
-      "_provider.js",
-      "_button.js",
-      "_doc-mark.js",
-      "_items.js",
-      "_tree-docs.js",
-      "_doc-model.js",
-      "_visible-controls.js",
-      "_presence-bar.js",
-      "_diff.js",
-      "_focus-return.js"
-    ]
   },
   "_markdown.js": {
     "file": "assets/markdown.js",
@@ -676,11 +561,33 @@
     "file": "assets/page-offer.js",
     "name": "page-offer",
     "imports": [
-      "_doc-model.js",
-      "_button.js",
+      "_react.js",
+      "_visible-bidi.js",
       "_store.js",
+      "_quota-meters.js",
+      "_zod.js",
+      "_provider.js",
+      "_button.js",
+      "_users.js",
+      "_doc-model.js",
+      "_visible-controls.js"
+    ]
+  },
+  "_person-avatar.css": {
+    "file": "assets/person-avatar.css",
+    "src": "_person-avatar.css"
+  },
+  "_person-avatar.js": {
+    "file": "assets/person-avatar.js",
+    "name": "person-avatar",
+    "imports": [
+      "_react.js",
+      "_provider.js",
       "_visible-controls.js",
-      "_react.js"
+      "_level-row.js"
+    ],
+    "css": [
+      "assets/person-avatar.css"
     ]
   },
   "_presence-bar.css": {
@@ -692,23 +599,23 @@
     "name": "presence-bar",
     "imports": [
       "_rolldown-runtime.js",
-      "_triangle-exclamation-point.js",
+      "_react.js",
+      "_visible-bidi.js",
       "_store.js",
       "_quota-meters.js",
-      "_dist2.js",
-      "_visible-controls.js",
-      "_doc-model.js",
-      "_zod.js",
-      "_react.js",
-      "_page-offer.js",
-      "_button.js",
-      "_dist.js",
-      "_tree-docs.js",
-      "_doc-mark.js",
       "_router.js",
+      "_zod.js",
       "_provider.js",
-      "_visible-bidi.js",
-      "_coverage-model.js"
+      "_button.js",
+      "_doc-mark.js",
+      "_use-media-query.js",
+      "_page-offer.js",
+      "_tree-docs.js",
+      "_doc-model.js",
+      "_visible-controls.js",
+      "_api.js",
+      "_coverage-model.js",
+      "_person-avatar.js"
     ],
     "css": [
       "assets/presence-bar.css"
@@ -738,10 +645,9 @@
       "_rolldown-runtime.js",
       "_react.js",
       "_store.js",
-      "_triangle-exclamation-point.js",
       "_router.js",
       "_button.js",
-      "_dist2.js",
+      "_use-media-query.js",
       "_flow.js"
     ],
     "css": [
@@ -778,6 +684,10 @@
       "_rolldown-runtime.js"
     ]
   },
+  "_review-panel.css": {
+    "file": "assets/review-panel.css",
+    "src": "_review-panel.css"
+  },
   "_review-panel.js": {
     "file": "assets/review-panel.js",
     "name": "review-panel",
@@ -791,8 +701,13 @@
       "_doc-mark.js",
       "_doc-model.js",
       "_quota-meters.js",
-      "_diff-view.js",
-      "_load-state.js"
+      "plan.html",
+      "_load-state.js",
+      "_level-row.js",
+      "_doc-heading.js"
+    ],
+    "css": [
+      "assets/review-panel.css"
     ]
   },
   "_rolldown-runtime.js": {
@@ -818,48 +733,6 @@
       "_react.js"
     ]
   },
-  "_sentence-text.js": {
-    "file": "assets/sentence-text.js",
-    "name": "sentence-text",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_router.js",
-      "_zod.js",
-      "_provider.js",
-      "_button.js",
-      "_doc-mark.js",
-      "_load-state.js",
-      "_tree-docs.js",
-      "_doc-model.js",
-      "_visible-controls.js",
-      "_api.js",
-      "_markdown.js"
-    ]
-  },
-  "_settle-glyph.js": {
-    "file": "assets/settle-glyph.js",
-    "name": "settle-glyph",
-    "imports": [
-      "_react.js",
-      "_button.js",
-      "_doc-model.js"
-    ]
-  },
-  "_state.js": {
-    "file": "assets/state.js",
-    "name": "state",
-    "imports": [
-      "_rolldown-runtime.js",
-      "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_visible-controls.js",
-      "_provider.js"
-    ]
-  },
   "_store.js": {
     "file": "assets/store.js",
     "name": "store",
@@ -881,11 +754,11 @@
       "_react.js",
       "_store.js",
       "_provider.js",
+      "plan.html",
       "_heading-parts.js",
       "_load-state.js",
       "_doc-heading.js",
-      "_doc-model.js",
-      "_state.js"
+      "_doc-model.js"
     ],
     "css": [
       "assets/trace-gate.css"
@@ -912,8 +785,7 @@
       "_provider.js",
       "_button.js",
       "_doc-mark.js",
-      "_dist.js",
-      "_doc-model.js",
+      "_use-media-query.js",
       "_visible-controls.js",
       "_markdown.js"
     ],
@@ -925,11 +797,19 @@
       "assets/tree-docs.css"
     ]
   },
-  "_triangle-exclamation-point.js": {
-    "file": "assets/triangle-exclamation-point.js",
-    "name": "triangle-exclamation-point",
+  "_use-media-query.js": {
+    "file": "assets/use-media-query.js",
+    "name": "use-media-query",
     "imports": [
-      "_store.js",
+      "_rolldown-runtime.js",
+      "_react.js",
+      "_button.js"
+    ]
+  },
+  "_users.js": {
+    "file": "assets/users.js",
+    "name": "users",
+    "imports": [
       "_button.js"
     ]
   },
@@ -966,13 +846,12 @@
       "_router.js",
       "_quota-meters.js",
       "_visible-bidi.js",
-      "_button.js",
       "_zod.js",
-      "_triangle-exclamation-point.js",
+      "_button.js",
       "_help-shortcuts.js",
+      "_use-media-query.js",
       "_rotate-ccw.js",
-      "_flow.js",
-      "_dist.js"
+      "_flow.js"
     ],
     "dynamicImports": [
       "node_modules/@xterm/xterm/lib/xterm.mjs",
@@ -1690,7 +1569,7 @@
       "_chunk-QDWOWVBQ.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist3.js",
+      "_dist.js",
       "_flow.js"
     ]
   },
@@ -1946,7 +1825,7 @@
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
       "_flow.js",
-      "_dist3.js"
+      "_dist.js"
     ]
   },
   "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-2Q2CQKSF.mjs": {
@@ -2192,8 +2071,8 @@
       "_router.js",
       "_quota-meters.js",
       "_visible-controls.js",
-      "_provider.js",
       "_zod.js",
+      "_provider.js",
       "_tree-docs.js",
       "_load-state.js",
       "_presence-bar.js",
@@ -2205,21 +2084,14 @@
       "_doc-mark.js",
       "_page-offer.js",
       "_doc-heading.js",
-      "_diff-view.js",
-      "_sentence-text.js",
-      "_commands.js",
-      "_items.js",
-      "_triangle-exclamation-point.js",
-      "_state.js",
-      "_settle-glyph.js",
-      "_focus-return.js",
+      "_use-media-query.js",
       "_diff.js",
-      "_margin-threads.js",
-      "_feature-mark.js",
       "_markdown.js",
+      "_focus-return.js",
+      "_person-avatar.js",
       "_flow.js",
-      "_dist.js",
-      "_arrow-up.js"
+      "_level-row.js",
+      "_users.js"
     ],
     "dynamicImports": [
       "src/plan/reviews/review-summary.tsx",
@@ -2268,19 +2140,18 @@
     "imports": [
       "_rolldown-runtime.js",
       "_store.js",
-      "_arrow-up.js",
+      "plan.html",
       "_react.js",
       "_visible-controls.js",
       "_doc-model.js",
-      "_items.js",
-      "plan.html",
+      "_presence-bar.js",
       "_visible-bidi.js",
-      "_triangle-exclamation-point.js",
+      "_quota-meters.js",
       "_provider.js",
+      "_doc-mark.js",
+      "_button.js",
       "_tree-docs.js",
-      "_api.js",
-      "_commands.js",
-      "_quota-meters.js"
+      "_page-offer.js"
     ]
   },
   "src/plan/comments/hosted-margin.tsx": {
@@ -2291,11 +2162,10 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_quota-meters.js",
+      "_use-media-query.js",
       "_provider.js",
       "plan.html",
       "_tree-docs.js",
-      "_margin-threads.js",
       "_button.js",
       "_visible-controls.js",
       "_doc-mark.js",
@@ -2314,7 +2184,7 @@
       "_cm-view.js",
       "_provider.js",
       "_visible-controls.js",
-      "_cursor-awareness.js"
+      "plan.html"
     ]
   },
   "src/plan/editor/edit-mode.tsx": {
@@ -2335,7 +2205,6 @@
       "_diff.js",
       "_api.js",
       "_button.js",
-      "_diff-view.js",
       "_quota-meters.js"
     ]
   },
@@ -2350,19 +2219,21 @@
       "_help-shortcuts.js",
       "_react.js",
       "_quota-meters.js",
+      "_use-media-query.js",
       "_provider.js",
       "_button.js",
       "_doc-mark.js",
       "_heading-parts.js",
+      "_presence-bar.js",
+      "_users.js",
       "plan.html",
-      "_items.js",
       "_visible-controls.js",
       "_router.js",
       "_doc-model.js",
-      "_commands.js",
+      "_page-offer.js",
       "_findings-cards.js",
       "_coverage-marks.js",
-      "_presence-bar.js"
+      "_person-avatar.js"
     ],
     "css": [
       "assets/help-dialog.css",
@@ -2385,7 +2256,6 @@
       "_button.js",
       "_react.js",
       "_quota-meters.js",
-      "_margin-threads.js",
       "_doc-model.js",
       "_diff.js",
       "_review-panel.js",
@@ -2445,7 +2315,6 @@
       "_doc-model.js",
       "_load-state.js",
       "_visible-controls.js",
-      "_triangle-exclamation-point.js",
       "_api.js",
       "_doc-heading.js"
     ]
@@ -2465,7 +2334,6 @@
       "_coverage-model.js",
       "_quota-meters.js",
       "plan.html",
-      "_sentence-text.js",
       "_doc-model.js",
       "_trace-gate.js"
     ],
@@ -2487,16 +2355,11 @@
       "plan.html",
       "_page-offer.js",
       "_doc-model.js",
+      "_visible-controls.js",
       "_load-state.js",
       "_findings-cards.js",
       "_button.js",
       "_quota-meters.js",
-      "_visible-controls.js",
-      "_commands.js",
-      "_rotate-ccw.js",
-      "_doc-mark.js",
-      "_api.js",
-      "_state.js",
       "_trace-gate.js"
     ],
     "css": [

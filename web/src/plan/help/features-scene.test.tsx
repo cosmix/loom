@@ -85,7 +85,7 @@ it("anchors each kickoff note to the section its text names", () => {
   expect(headings).toEqual(["Name", "Problem", "Settled decisions", "Open questions", "Sections"]);
 });
 
-it("draws the invitation beside the feature cards and pins it first", () => {
+it("draws the invitation above the feature cards and pins it first", () => {
   const { container } = render(<FeaturesHomeScene />);
   const scene = within(container);
 
@@ -98,7 +98,11 @@ it("draws the invitation beside the feature cards and pins it first", () => {
     "The invitation starts a conversation about a new feature or a standalone plan.",
   );
   expect(container.querySelectorAll(invitation?.target as string)).toHaveLength(1);
-  expect(container.querySelector(".card-grid__lead .invitation")).not.toBeNull();
+  // Home's order: the band comes before the grid and is not an item of it.
+  const band = container.querySelector("section.invitation")!;
+  const grid = container.querySelector("ul.card-grid")!;
+  expect(band.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(grid.contains(band)).toBe(false);
 });
 
 it("shows nothing of the host's server state in the kickoff scene", () => {

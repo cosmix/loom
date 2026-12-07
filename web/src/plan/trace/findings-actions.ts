@@ -18,7 +18,10 @@ export function ledgerPath(feature: string): string {
   return `${docsRoot()}/plans/${feature}/findings.md`;
 }
 
-/** The most findings one `status-many` request takes. */
+/**
+ * The most findings one `status-many` request takes. It matches the id limit of the server's route
+ * (`loom/src/plan_server/trace/status_many_route.rs`); change both together.
+ */
 export const BULK_MAX = 200;
 
 /** The longest dismissal reason the route takes. */

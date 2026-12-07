@@ -124,7 +124,8 @@ function DismissSelected(
 
 /**
  * The bar under the board while findings are selected: how many, Dismiss them, or clear the
- * selection. It stays in view while the lanes scroll.
+ * selection. It stays in view while the lanes scroll; a card that takes focus scrolls clear of it
+ * (`findings-select.css`).
  */
 export function SelectionBar(props: Context & { selection: Selection }) {
   const { selection, ...context } = props;
@@ -142,11 +143,14 @@ export function SelectionBar(props: Context & { selection: Selection }) {
   };
   return (
     <>
+      {/* Mounted before the first tick, so "1 selected" is announced: a live region that appears
+          with its text is not. The bar's own count is plain text, so it is not read twice. */}
+      <span className="sr-only" aria-live="polite">
+        {count > 0 ? `${count} selected` : ""}
+      </span>
       {count > 0 && (
         <div className="findings-bar" role="region" aria-label="Selected findings">
-          <span className="findings-bar__count" aria-live="polite">
-            {count} selected
-          </span>
+          <span className="findings-bar__count">{count} selected</span>
           <DisabledReason look="secondary" reason={blocked} reasonPlacement="inline" onClick={ask}>
             <X aria-hidden="true" />
             Dismiss {count} selected

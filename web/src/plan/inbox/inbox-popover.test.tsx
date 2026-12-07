@@ -124,7 +124,7 @@ it("test_empty_inbox_lists_what_arrives_and_how_to_reach_someone", async () => {
   for (const row of within(arrivals).getAllByRole("listitem"))
     expect(row.querySelector("svg[aria-hidden='true']")).not.toBeNull();
   expect(popover.textContent).toMatch(/@name in a chat or a comment/);
-  expect(popover.textContent).toMatch(/Request review on a plan or section/);
+  expect(popover.textContent).toMatch(/An owner can also request a review on a plan or section/);
   // Filters over an empty inbox filter nothing, so they wait for the first item.
   expect(within(popover).queryByRole("combobox")).toBeNull();
 });

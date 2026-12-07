@@ -49,7 +49,7 @@ pub(crate) use access::{retained_room, session_access, SessionAccess};
 pub use dispatch::dispatch;
 pub(crate) use dispatch::refuse;
 pub use drafts::routes;
-pub(in crate::plan_server) use drafts::starter_of;
+pub(in crate::plan_server) use drafts::{held_by_head, starter_of};
 pub(crate) use write_grant::refresh as refresh_write_grant;
 
 use std::collections::HashMap;

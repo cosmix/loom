@@ -12,7 +12,11 @@ import { InboxItem } from "./inbox-item";
 import { itemHref } from "./item-href";
 import { useInboxList, useInboxRead } from "./use-inbox-list";
 
-type Props = { onNavigate: (focusPlace: boolean) => void };
+type Props = {
+  onNavigate: (focusPlace: boolean) => void;
+  /** Gap under the trigger; a trigger inside another popover passes one that clears its box. */
+  sideOffset?: number;
+};
 type ContentProps = Props & { navigate: (href: string) => void };
 
 function useOpenItem(
@@ -161,10 +165,13 @@ function InboxContent(props: ContentProps) {
       data-loom-plan
       aria-label="Inbox"
       align="end"
+      // A phone's popover keeps a gap to both viewport edges; without it Radix shifts the box flush.
+      collisionPadding={16}
+      sideOffset={props.sideOffset}
       onCloseAutoFocus={(event) => {
         if (closingForPlace.current) event.preventDefault();
       }}
-      className="w-[min(28rem,calc(100vw-1rem))] max-h-[min(32rem,var(--radix-popover-content-available-height))] gap-2 overflow-y-auto"
+      className="w-[min(28rem,calc(100vw-2rem))] max-h-[min(32rem,var(--radix-popover-content-available-height))] gap-2 overflow-y-auto"
     >
       <InboxActions
         busy={busy}

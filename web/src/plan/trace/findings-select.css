@@ -72,7 +72,14 @@
 
 /* ── Bar ───────────────────────────────────────────────────────────────────── */
 
-/* It rides the foot of the viewport while the lanes scroll under it. */
+/* It rides the foot of the viewport while the lanes scroll under it. It sits in the flow after the
+   last lane, so the end of the board is never under it, and a card or box that takes focus scrolls
+   clear of it: the clearance covers the bar at its tallest (two lines on a phone) and its offset. */
+[data-loom-plan] .maps-findings:has(.findings-bar) .findings-card > button,
+[data-loom-plan] .maps-findings:has(.findings-bar) .findings-pick input {
+  scroll-margin-bottom: 8rem;
+}
+
 [data-loom-plan] .findings-bar {
   position: sticky;
   bottom: var(--space-4);

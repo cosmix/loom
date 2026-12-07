@@ -10,6 +10,7 @@ import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 
 import { colourOf, hashIndex } from "./palette";
+import { toggleFollow } from "./person-actions";
 import {
   anchorsByFeatureAtom,
   followersAtom,
@@ -196,6 +197,31 @@ it("keeps the follow through the move and follows again once the new presence li
   expect(store.get(followMoveAtom)).toBeNull();
   handlePresenceList(store, list);
   expect(sent).toHaveLength(1);
+});
+
+it("ignores the old target's move while a request to follow someone else is unanswered", () => {
+  const { store, sent, moved } = followingBo();
+  toggleFollow(store, "p-cy");
+  expect(sent).toEqual([{ type: TYPE, command: "follow", target: "p-cy" }]);
+  handlePresenceList(store, moved);
+  expect(store.get(followMoveAtom)).toBeNull();
+
+  handlePresenceList(store, { type: TYPE, event: "follow", feature: "alpha", target: "p-cy" });
+  handlePresenceList(store, moved);
+  expect(store.get(followMoveAtom)).toBeNull();
+  expect(store.get(followTargetAtom)).toBe("p-cy");
+  handlePresenceList(store, { ...moved, target: "p-cy" });
+  expect(store.get(followMoveAtom)).toEqual({ target: "p-cy", feature: "beta" });
+});
+
+it("takes a move of the person a pending follow request names", () => {
+  const { store, sent, moved } = followingBo();
+  handlePresenceList(store, moved);
+  store.set(presenceRouteFeatureAtom, "beta");
+  handlePresenceList(store, { type: TYPE, event: "presence_list", feature: "beta", entries: [] });
+  expect(sent).toEqual([{ type: TYPE, command: "follow", target: "p-bo" }]);
+  handlePresenceList(store, { ...moved, feature: "beta", to_feature: "gamma" });
+  expect(store.get(followMoveAtom)).toEqual({ target: "p-bo", feature: "gamma" });
 });
 
 it("ends the follow without a move when the server clears it", () => {

@@ -75,10 +75,18 @@ function setup(entries: LivePresenceEntry[], placement?: "cluster" | "row") {
   return { store, ...fake };
 }
 
+/**
+ * The name of each row: its trigger carries it, so the row repeats none (a row with no trigger,
+ * your own in the full list, is labelled itself).
+ */
 const labels = (root: HTMLElement) =>
   within(root)
     .getAllByRole("listitem")
-    .map((item) => item.getAttribute("aria-label"));
+    .map((item) => {
+      const own = item.getAttribute("aria-label");
+      if (item.querySelector("button, [role=img]")) expect(own).toBeNull();
+      return own ?? item.querySelector("[aria-label]")?.getAttribute("aria-label") ?? null;
+    });
 
 afterEach(() => {
   cleanup();
@@ -123,7 +131,7 @@ it("test_avatar_wears_the_server_colour_as_a_ring_and_dashes_when_away", () => {
     }),
   ]);
   const name = `Bo, Commenter, ${PLACE} (editing), away since 14:02`;
-  const item = screen.getByRole("listitem", { name });
+  const item = screen.getByRole("button", { name }).closest("li")!;
   const avatar = item.querySelector<HTMLElement>(".live-presence-avatar")!;
   expect(avatar.style.getPropertyValue("--presence-avatar-colour")).toBe("var(--live-colour-7)");
   expect(avatar.style.getPropertyValue("--people-ring")).toBe("2px");
@@ -224,7 +232,8 @@ it("test_claude_uses_the_logo_and_can_be_visited", () => {
 
 it("test_own_avatar_names_you_without_a_menu", () => {
   setup([person("ada", "Ada"), person("bo", "Bo")]);
-  const own = screen.getByRole("listitem", { name: /^Ada,/ });
+  const own = screen.getByRole("img", { name: /^Ada,/ }).closest("li")!;
+  expect(own.hasAttribute("aria-label")).toBe(false);
   expect(within(own).queryByRole("button")).toBeNull();
   expect(within(own).getByRole("img", { name: `Ada, Editor, ${PLACE}` }).tabIndex).toBe(0);
 });
@@ -240,8 +249,11 @@ it("test_followers_names_show_when_the_count_is_focused", () => {
       names: ["Bo", "Cy"],
     }),
   );
-  expect(screen.getByRole("group", { name: "2 following, Bo, Cy" })).toBeTruthy();
-  act(() => screen.getByText("2 following").focus());
+  const followers = screen.getByText("2 following");
+  expect(followers.textContent).toBe("2 following: Bo, Cy");
+  expect(followers.hasAttribute("role")).toBe(false);
+  expect(followers.hasAttribute("aria-label")).toBe(false);
+  act(() => followers.focus());
   expect(screen.getByRole("tooltip").textContent).toBe("Bo, Cy");
 });
 
@@ -259,7 +271,7 @@ it("test_tooltips_stay_visual_so_nobody_is_announced_twice", () => {
   const focused = [
     screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` }),
     screen.getByRole("img", { name: `Ada, Editor, ${PLACE}` }),
-    screen.getByRole("group", { name: "1 following, Bo" }),
+    screen.getByText("1 following"),
   ];
   for (const element of focused) {
     act(() => element.focus());

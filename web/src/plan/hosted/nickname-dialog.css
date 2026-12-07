@@ -67,8 +67,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.plan-button.nickname-save {
-  justify-self: end;
+.nickname-actions {
+  display: flex;
+  justify-content: flex-end;
   margin-top: var(--space-2);
 }
 

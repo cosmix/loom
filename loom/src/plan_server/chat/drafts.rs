@@ -26,6 +26,7 @@ use anyhow::Result;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 
+pub(in crate::plan_server) use self::delete::held_by_head;
 pub(super) use self::delete::{remove_written, target_size, written};
 pub use self::handlers::routes;
 use self::store::{Files, DIR};

@@ -102,8 +102,8 @@ it.each([
   expect(screen.queryAllByRole("textbox")).toEqual([]);
   // The only buttons are the two commands' copy buttons.
   expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Copy command",
-    "Copy command",
+    "Copy loom config --key plan.web_fetch_mode <ask|listed|only|always|never>",
+    expect.stringMatching(/^Copy loom config --key plan\.web_fetch_hosts /),
   ]);
   expect(posts).toEqual([]);
 });
@@ -120,7 +120,7 @@ it("a hosted planner names the commands the operator runs and copies one", async
     "loom config --key plan.web_fetch_mode <ask|listed|only|always|never>",
   );
   expect(screen.getByText(/loom config --key plan\.web_fetch_hosts/)).toBeTruthy();
-  fireEvent.click(screen.getAllByRole("button", { name: "Copy command" })[0]!);
+  fireEvent.click(screen.getAllByRole("button", { name: /^Copy loom config/ })[0]!);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(mode.textContent));
 });
 

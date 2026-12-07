@@ -280,21 +280,29 @@ describe("FeatureCards", () => {
     expect(within(list).getByRole("link", { name: "beta" }).getAttribute("href")).toBe("/f/beta");
   });
 
-  it("renders the lead node as the first list item, and no empty item without one", () => {
-    renderHome(<FeatureCards lead={<p>Lead card</p>} />, {
-      features: [checklist("alpha")],
-    });
+  it("lists one item per feature and nothing else", () => {
+    renderHome(<FeatureCards />, { features: [checklist("alpha"), checklist("beta")] });
 
     const items = [...screen.getByRole("list", { name: "Features" }).children];
     expect(items).toHaveLength(2);
-    expect(within(items[0] as HTMLElement).getByText("Lead card")).toBeTruthy();
-    expect(within(items[1] as HTMLElement).getByRole("link", { name: "alpha" })).toBeTruthy();
+    expect(within(items[0] as HTMLElement).getByRole("link", { name: "alpha" })).toBeTruthy();
+    expect(within(items[1] as HTMLElement).getByRole("link", { name: "beta" })).toBeTruthy();
   });
 
-  it("adds no extra list item without a lead", () => {
-    renderHome(<FeatureCards />, { features: [checklist("alpha")] });
+  it("sits after a band drawn before it, which is not an item of the grid", () => {
+    renderHome(
+      <>
+        <p>Band</p>
+        <FeatureCards />
+      </>,
+      { features: [checklist("alpha")] },
+    );
 
-    expect(screen.getByRole("list", { name: "Features" }).children).toHaveLength(1);
+    const grid = screen.getByRole("list", { name: "Features" });
+    const band = screen.getByText("Band");
+    expect(band.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(grid.contains(band)).toBe(false);
+    expect(grid.children).toHaveLength(1);
   });
 
   it("orders running work first and finished work last, keeping the server's order otherwise", () => {

@@ -47,7 +47,7 @@ it("test_requires_a_nickname_and_saves_trimmed_input", async () => {
   const input = within(dialog).getByRole<HTMLInputElement>("textbox", { name: "Nickname" });
   const save = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Save" });
   expect(input.maxLength).toBe(-1);
-  expect(save.disabled).toBe(true);
+  expect(save.getAttribute("aria-disabled")).toBe("true");
   expect(within(dialog).queryByRole("button", { name: "Close" })).toBeNull();
   fireEvent.keyDown(input, { key: "Escape" });
   expect(dialog.isConnected).toBe(true);
@@ -121,15 +121,31 @@ it("test_preview_follows_the_field_and_save_waits_for_a_valid_nickname", () => {
   expect(dialog.getByText("Your nickname")).toBeTruthy();
 
   fireEvent.change(input, { target: { value: "   " } });
-  expect(save.disabled).toBe(true);
+  expect(save.getAttribute("aria-disabled")).toBe("true");
 
   fireEvent.change(input, { target: { value: "  River Reader " } });
-  expect(save.disabled).toBe(false);
+  expect(save.getAttribute("aria-disabled")).toBeNull();
   expect(dialog.getByText("River Reader")).toBeTruthy();
   expect(dialog.getByText("12/32")).toBeTruthy();
 
   fireEvent.change(input, { target: { value: "x".repeat(33) } });
-  expect(save.disabled).toBe(true);
+  expect(save.getAttribute("aria-disabled")).toBe("true");
+});
+
+it("test_a_blocked_save_stays_focusable_is_described_by_the_rule_and_posts_nothing", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  mount(true);
+  const dialog = within(screen.getByRole("dialog", { name: "Choose a nickname" }));
+  const save = dialog.getByRole<HTMLButtonElement>("button", { name: "Save" });
+
+  expect(save.hasAttribute("disabled")).toBe(false);
+  expect(document.getElementById(save.getAttribute("aria-describedby")!)?.textContent).toContain(
+    "1 to 32 characters.",
+  );
+  fireEvent.click(save);
+  fireEvent.submit(save.closest("form")!);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 it("test_required_prompt_offers_one_field_and_one_button", () => {
@@ -149,11 +165,11 @@ it("test_counts_characters_of_the_trimmed_name_not_utf16_units", () => {
   // 32 emoji are 64 UTF-16 units and the surrounding spaces do not count: still a valid name.
   fireEvent.change(input, { target: { value: ` ${"\u{1F600}".repeat(32)} ` } });
   expect(input.value.length).toBe(66);
-  expect(save.disabled).toBe(false);
+  expect(save.getAttribute("aria-disabled")).toBeNull();
   expect(dialog.getByText("32/32")).toBeTruthy();
 
   fireEvent.change(input, { target: { value: "\u{1F600}".repeat(33) } });
-  expect(save.disabled).toBe(true);
+  expect(save.getAttribute("aria-disabled")).toBe("true");
   expect(dialog.getByText("33/32").getAttribute("data-over")).toBe("true");
   const rule = document.getElementById(save.getAttribute("aria-describedby")!);
   expect(rule?.textContent).toContain("1 to 32 characters.");
@@ -161,7 +177,7 @@ it("test_counts_characters_of_the_trimmed_name_not_utf16_units", () => {
 
 async function openFromAccountMenu() {
   const store = mount(false, true, true);
-  const trigger = screen.getByRole("button", { name: "Account menu" });
+  const trigger = screen.getByRole("button", { name: /, Account menu$/ });
   act(() => trigger.focus());
   fireEvent.click(trigger);
   const account = await screen.findByRole("dialog", { name: "Account" });

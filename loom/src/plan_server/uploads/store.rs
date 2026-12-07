@@ -10,7 +10,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -23,10 +23,10 @@ use crate::fs::safe_read::{is_regular_no_follow, read_bounded};
 use crate::fs::safe_replace::{is_publish_temp, publish_in_dir};
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_session::attachments::stored::{
-    self, extension, sidecar_name, Sidecar, ID_LEN, MEDIA_TYPES,
+    self, extension, sidecar_name, HasSidecar, Sidecar, ID_LEN, MEDIA_TYPES,
 };
 use crate::plan_session::attachments::{
-    resolve_file, Attachment, AttachmentError, FileAttachmentInput, FileMeta,
+    resolve_located, Attachment, AttachmentError, FileAttachmentInput, FileMeta,
 };
 use crate::planning::runtime::ATTACHMENTS_DIR;
 
@@ -39,9 +39,6 @@ pub(super) const KEEP_SECONDS: u64 = 30 * 24 * 60 * 60;
 /// Mode of every stored file and sidecar.
 const FILE_MODE: u32 = 0o600;
 
-// Keep the same read bound as the session's sidecar reader.
-const SIDECAR_MAX: usize = 4096;
-
 #[derive(Serialize, Deserialize)]
 struct UploadSidecar {
     #[serde(flatten)]
@@ -50,19 +47,9 @@ struct UploadSidecar {
     uploader: Option<PersonId>,
 }
 
-impl UploadSidecar {
-    fn read(dir: &Path, id: &str) -> Option<Self> {
-        if !stored::valid_id(id) {
-            return None;
-        }
-        let json = read_bounded(dir, Path::new(&sidecar_name(id)), SIDECAR_MAX).ok()?;
-        serde_json::from_slice(&json).ok()
-    }
-
-    fn locate(dir: &Path, id: &str) -> Option<(PathBuf, Self)> {
-        let sidecar = Self::read(dir, id)?;
-        let path = stored::data_path(dir, id, &sidecar.file.media_type)?;
-        is_regular_no_follow(&path).then_some((path, sidecar))
+impl HasSidecar for UploadSidecar {
+    fn sidecar(&self) -> &Sidecar {
+        &self.file
     }
 }
 
@@ -128,7 +115,7 @@ pub(super) fn put_within(
     let dir = runtime_dir.join(ATTACHMENTS_DIR);
     let dirfd = safe_open_dirfd(&dir)?;
     let id = upload_id(body, uploader);
-    let existing = UploadSidecar::locate(&dir, &id);
+    let existing = stored::locate_as::<UploadSidecar>(&dir, &id);
     let data_name = format!("{id}.{ext}");
     let reusable = match &existing {
         Some((path, meta)) => {
@@ -230,12 +217,12 @@ pub(in crate::plan_server) fn resolve_owned(
     person: &PersonId,
 ) -> Result<Attachment, AttachmentError> {
     let _lock = lock();
-    if !UploadSidecar::read(dir, &input.id)
-        .is_some_and(|meta| meta.uploader.as_ref() == Some(person))
-    {
-        return Err(AttachmentError::UnknownFile(input.id));
+    match stored::locate_as::<UploadSidecar>(dir, &input.id) {
+        Some((path, meta)) if meta.uploader.as_ref() == Some(person) => {
+            resolve_located(&path, meta.file, input.id)
+        }
+        _ => Err(AttachmentError::UnknownFile(input.id)),
     }
-    resolve_file(dir, input)
 }
 
 /// Refresh the `stored_at` of the stored file `id` under `runtime_dir` to now, so a file that an
@@ -248,7 +235,7 @@ pub(crate) fn touch(runtime_dir: &Path, id: &str) -> io::Result<bool> {
 pub(super) fn touch_at(runtime_dir: &Path, id: &str, now: u64) -> io::Result<bool> {
     let _lock = lock();
     let dir = runtime_dir.join(ATTACHMENTS_DIR);
-    let Some((_, mut sidecar)) = UploadSidecar::locate(&dir, id) else {
+    let Some((_, mut sidecar)) = stored::locate_as::<UploadSidecar>(&dir, id) else {
         return Ok(false);
     };
     sidecar.file.stored_at = now;

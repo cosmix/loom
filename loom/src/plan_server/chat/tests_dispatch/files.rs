@@ -8,7 +8,7 @@ use super::{attachment, opening, refused, send, Fixture};
 use crate::plan_server::wire::chat::ChatCommand;
 use crate::plan_session::attachments::stored::Sidecar;
 use crate::plan_session::attachments::{
-    AttachmentError, AttachmentInput, AttachmentKind, FileAttachmentInput, FileTag,
+    session_files, AttachmentError, AttachmentInput, AttachmentKind, FileAttachmentInput, FileTag,
 };
 use crate::plan_session::input::InputRefusal;
 use crate::plan_session::model::Item;
@@ -46,7 +46,7 @@ pub(super) fn store_file(f: &Fixture) -> String {
 fn a_file_is_delivered_by_path_and_the_chip_carries_no_path() {
     let f = super::fixture(false);
     let tab = f.connect(&browser());
-    let path = store_file(&f);
+    let stored = store_file(&f);
     let cmd = ChatCommand::Start {
         client_id: Some("c1".into()),
         offer: None,
@@ -60,6 +60,10 @@ fn a_file_is_delivered_by_path_and_the_chip_carries_no_path() {
     let id = super::wait_for("the typed chat", || f.bridge.chat_session_id());
     let s = f.launched(&id);
     let item = opening(&f, &s);
+    // The session reads its own staged copy; the shared store is outside its sandbox.
+    let staged = session_files(&f.ctx.runtime().sessions.join(&id)).join(format!("{ID}.png"));
+    assert_eq!(fs::read(&staged).unwrap(), fs::read(&stored).unwrap());
+    let path = staged.display();
 
     let expected = format!(
         "Look at this\n\n<loom-attachments>\n[1] file {path} (image/png, 4 bytes) \

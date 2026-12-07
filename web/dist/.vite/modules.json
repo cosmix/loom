@@ -21,9 +21,6 @@
   "node_modules/cytoscape-fcose/node_modules/cose-base/node_modules/layout-base/layout-base.js",
   "node_modules/mermaid/dist/chunks/mermaid.core/architectureDiagram-CSQXQB3N.mjs"
  ],
- "assets/arrow-up.js": [
-  "node_modules/lucide-react/dist/esm/icons/arrow-up.mjs"
- ],
  "assets/blockDiagram-BEDRHYPZ.js": [
   "node_modules/es-toolkit/dist/compat/object/clone.mjs",
   "node_modules/es-toolkit/dist/compat/predicate/isArray.mjs",
@@ -290,11 +287,6 @@
   "src/plan/editor/view-handle.ts",
   "src/plan/live/editor-binding.ts"
  ],
- "assets/commands.js": [
-  "src/plan/api/schema-session-brief.ts",
-  "src/plan/chat/commands.ts",
-  "src/plan/concept/marks.tsx"
- ],
  "assets/commit-changes-dialog.js": [
   "src/plan/reviews/commit-changes-dialog.tsx"
  ],
@@ -313,9 +305,6 @@
  "assets/coverage-page.js": [
   "src/plan/trace/coverage-page.tsx",
   "src/plan/trace/coverage-rows.tsx"
- ],
- "assets/cursor-awareness.js": [
-  "src/plan/live/cursor-awareness.ts"
  ],
  "assets/cynefin-EF2NZ3EQ.js": [],
  "assets/cynefinDiagram-NJNITYFG.js": [
@@ -462,52 +451,12 @@
  "assets/diagram-YR4HJLHV.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/diagram-YR4HJLHV.mjs"
  ],
- "assets/diff-view.js": [
-  "node_modules/lucide-react/dist/esm/icons/arrow-down.mjs",
-  "node_modules/lucide-react/dist/esm/icons/ellipsis.mjs",
-  "src/plan/diff/block-diff.ts",
-  "src/plan/diff/definitions.ts",
-  "src/plan/diff/diff-provenance.ts",
-  "src/plan/diff/diff-view.tsx",
-  "src/plan/diff/rendered-diff.tsx",
-  "src/plan/editor/editor-provenance.ts",
-  "src/plan/editor/selection-attachment.ts",
-  "src/plan/history/passage-blocks.ts",
-  "src/plan/history/passage-marks.tsx",
-  "src/plan/live/follow-live-doc.ts",
-  "src/plan/live/pointer-anchors.ts",
-  "src/plan/live/pointer-cursors.ts",
-  "src/plan/live/pointer-diff.ts",
-  "src/plan/live/pointer-display.tsx",
-  "src/plan/live/pointer-frames.ts",
-  "src/plan/live/pointer-input.ts",
-  "src/plan/live/pointer-layout.ts",
-  "src/plan/live/pointer-receive.ts",
-  "src/plan/live/pointer-sender.ts",
-  "src/plan/live/pointers.tsx",
-  "src/plan/ui/segmented-toggle.tsx"
- ],
  "assets/diff.js": [
   "src/plan/diff/word-diff.ts",
   "src/plan/files/plan/source-offset.ts",
   "src/plan/files/plan/split.ts"
  ],
  "assets/dist.js": [
-  "node_modules/@floating-ui/core/dist/floating-ui.core.mjs",
-  "node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs",
-  "node_modules/@floating-ui/react-dom/dist/floating-ui.react-dom.mjs",
-  "node_modules/@floating-ui/utils/dist/floating-ui.utils.dom.mjs",
-  "node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs",
-  "node_modules/@radix-ui/react-arrow/dist/index.mjs",
-  "node_modules/@radix-ui/react-popper/dist/index.mjs",
-  "node_modules/@radix-ui/react-use-size/dist/index.mjs",
-  "node_modules/lucide-react/dist/esm/icons/chevron-down.mjs"
- ],
- "assets/dist2.js": [
-  "node_modules/@radix-ui/react-tooltip/dist/index.mjs",
-  "node_modules/@radix-ui/react-visually-hidden/dist/index.mjs"
- ],
- "assets/dist3.js": [
   "node_modules/@braintree/sanitize-url/dist/constants.js",
   "node_modules/@braintree/sanitize-url/dist/index.js"
  ],
@@ -550,7 +499,6 @@
  "assets/doc-model.js": [
   "node_modules/@radix-ui/react-popover/dist/index.mjs",
   "src/plan/chat/pressure/use-pressure.ts",
-  "src/plan/concept/passages.ts",
   "src/plan/feature/checklist-offers.ts",
   "src/plan/feature/use-feature.ts",
   "src/plan/files/atoms.ts",
@@ -600,20 +548,21 @@
   "node_modules/mermaid/dist/chunks/mermaid.core/erDiagram-GT5GOJPG.mjs"
  ],
  "assets/eventmodeling-K75KTNOO.js": [],
- "assets/feature-mark.js": [
-  "src/plan/home/feature-mark.tsx"
- ],
  "assets/findings-cards.js": [
+  "src/plan/trace/findings-actions.ts",
   "src/plan/trace/findings-cards.tsx",
-  "src/plan/trace/findings-marks.tsx"
+  "src/plan/trace/findings-controls.tsx",
+  "src/plan/trace/findings-marks.tsx",
+  "src/plan/trace/findings-select.tsx",
+  "src/plan/trace/findings-selection.ts",
+  "src/plan/trace/ledger-hash.ts"
  ],
  "assets/findings-page.js": [
   "node_modules/lucide-react/dist/esm/icons/arrow-up-right.mjs",
-  "src/plan/trace/findings-actions.ts",
-  "src/plan/trace/findings-controls.tsx",
   "src/plan/trace/findings-page.tsx",
+  "src/plan/trace/findings-sheet.css",
   "src/plan/trace/findings-sheet.tsx",
-  "src/plan/trace/ledger-hash.ts"
+  "src/plan/trace/findings-verify.tsx"
  ],
  "assets/flow.js": [
   "node_modules/@dagrejs/dagre/dist/dagre.esm.js",
@@ -860,9 +809,10 @@
  ],
  "assets/help-dialog.js": [
   "node_modules/lucide-react/dist/esm/icons/compass.mjs",
-  "node_modules/lucide-react/dist/esm/icons/messages-square.mjs",
   "node_modules/lucide-react/dist/esm/icons/scroll-text.mjs",
   "src/plan/help/chat-scene.tsx",
+  "src/plan/help/chat-tips.ts",
+  "src/plan/help/definitions.tsx",
   "src/plan/help/features-scene.tsx",
   "src/plan/help/finding-specimen.tsx",
   "src/plan/help/getting-around-scene.tsx",
@@ -881,6 +831,7 @@
   "src/plan/help/sample.ts",
   "src/plan/help/scene-router.tsx",
   "src/plan/help/shortcuts.tsx",
+  "src/plan/help/together-help.tsx",
   "src/plan/help/topics.ts"
  ],
  "assets/help-shortcuts.js": [
@@ -1030,36 +981,6 @@
  "assets/ishikawaDiagram-S3EKX5GW.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/ishikawaDiagram-S3EKX5GW.mjs"
  ],
- "assets/items.js": [
-  "node_modules/lucide-react/dist/esm/icons/bot.mjs",
-  "node_modules/lucide-react/dist/esm/icons/file-image.mjs",
-  "node_modules/lucide-react/dist/esm/icons/pencil.mjs",
-  "node_modules/lucide-react/dist/esm/icons/square-slash.mjs",
-  "node_modules/lucide-react/dist/esm/icons/wrench.mjs",
-  "src/plan/chat/background-fold.ts",
-  "src/plan/chat/background-tasks.ts",
-  "src/plan/chat/chip-label.ts",
-  "src/plan/chat/chip-mark.tsx",
-  "src/plan/chat/chip-remove.tsx",
-  "src/plan/chat/chips.tsx",
-  "src/plan/chat/composer-gate.ts",
-  "src/plan/chat/drafts.ts",
-  "src/plan/chat/error-line.tsx",
-  "src/plan/chat/file-chip.tsx",
-  "src/plan/chat/items.tsx",
-  "src/plan/chat/kickoff-fence.ts",
-  "src/plan/chat/pending-draft.ts",
-  "src/plan/chat/permission-card.tsx",
-  "src/plan/chat/permission-fetch.tsx",
-  "src/plan/chat/pressure/steps.ts",
-  "src/plan/chat/resend-control.tsx",
-  "src/plan/chat/tool-row.tsx",
-  "src/plan/chat/turn-footer-plans.tsx",
-  "src/plan/chat/turn-footer-rebuilt.tsx",
-  "src/plan/chat/use-session-brief.ts",
-  "src/plan/chat/use-turn-sections.ts",
-  "src/plan/ui/format-bytes.ts"
- ],
  "assets/journeyDiagram-POQNLL5X.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/journeyDiagram-POQNLL5X.mjs"
  ],
@@ -1069,20 +990,17 @@
  "assets/katex.js": [
   "node_modules/katex/dist/katex.mjs"
  ],
+ "assets/level-row.js": [
+  "src/plan/header/name-prompt.tsx",
+  "src/plan/header/presence.tsx",
+  "src/plan/members/change-menu.tsx",
+  "src/plan/members/level-row.tsx"
+ ],
  "assets/load-state.js": [
   "node_modules/lucide-react/dist/esm/icons/inbox.mjs",
   "src/plan/ui/load-state.tsx"
  ],
  "assets/maps.js": [],
- "assets/margin-threads.js": [
-  "src/plan/comments/composer.tsx",
-  "src/plan/comments/margin-threads.ts",
-  "src/plan/comments/suggestion-dialog.tsx",
-  "src/plan/comments/suggestion.tsx",
-  "src/plan/comments/thread-action.ts",
-  "src/plan/comments/thread-to-chat.tsx",
-  "src/plan/comments/thread.tsx"
- ],
  "assets/markdown.js": [
   "node_modules/ccount/index.js",
   "node_modules/decode-named-character-reference/index.dom.js",
@@ -1197,7 +1115,9 @@
  "assets/packet-JDAUHWVQ.js": [],
  "assets/page-offer.js": [
   "node_modules/lucide-react/dist/esm/icons/footprints.mjs",
-  "node_modules/lucide-react/dist/esm/icons/users.mjs",
+  "src/plan/api/schema-session-brief.ts",
+  "src/plan/chat/commands.ts",
+  "src/plan/concept/marks.tsx",
   "src/plan/feature/pace.tsx",
   "src/plan/feature/page-offer.ts",
   "src/plan/feature/steps.ts",
@@ -1206,15 +1126,24 @@
  "assets/pegDiagram-D4NLKWP3.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/pegDiagram-D4NLKWP3.mjs"
  ],
+ "assets/person-avatar.js": [
+  "src/plan/live/person-avatar.tsx",
+  "src/plan/live/person-place.ts",
+  "src/plan/members/role-row.tsx"
+ ],
  "assets/pie-XZMESJXO.js": [],
  "assets/pieDiagram-36ENHN4W.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/pieDiagram-36ENHN4W.mjs"
  ],
  "assets/plan.js": [
   "node_modules/@fontsource-variable/literata/index.css",
+  "node_modules/lucide-react/dist/esm/icons/arrow-down.mjs",
+  "node_modules/lucide-react/dist/esm/icons/arrow-up.mjs",
   "node_modules/lucide-react/dist/esm/icons/arrows-from-axis-dashed-horizontal.mjs",
   "node_modules/lucide-react/dist/esm/icons/arrows-to-axis-dashed-horizontal.mjs",
-  "node_modules/lucide-react/dist/esm/icons/at-sign.mjs",
+  "node_modules/lucide-react/dist/esm/icons/badge-check.mjs",
+  "node_modules/lucide-react/dist/esm/icons/badge-exclamation-point.mjs",
+  "node_modules/lucide-react/dist/esm/icons/badge.mjs",
   "node_modules/lucide-react/dist/esm/icons/bell.mjs",
   "node_modules/lucide-react/dist/esm/icons/chart-column.mjs",
   "node_modules/lucide-react/dist/esm/icons/chevron-left.mjs",
@@ -1223,16 +1152,22 @@
   "node_modules/lucide-react/dist/esm/icons/clipboard-check.mjs",
   "node_modules/lucide-react/dist/esm/icons/clipboard-paste.mjs",
   "node_modules/lucide-react/dist/esm/icons/contrast.mjs",
+  "node_modules/lucide-react/dist/esm/icons/ellipsis.mjs",
   "node_modules/lucide-react/dist/esm/icons/equal.mjs",
   "node_modules/lucide-react/dist/esm/icons/feather.mjs",
+  "node_modules/lucide-react/dist/esm/icons/file-diff.mjs",
+  "node_modules/lucide-react/dist/esm/icons/folder-input.mjs",
   "node_modules/lucide-react/dist/esm/icons/folder.mjs",
   "node_modules/lucide-react/dist/esm/icons/globe.mjs",
   "node_modules/lucide-react/dist/esm/icons/list-plus.mjs",
+  "node_modules/lucide-react/dist/esm/icons/log-out.mjs",
   "node_modules/lucide-react/dist/esm/icons/menu.mjs",
   "node_modules/lucide-react/dist/esm/icons/message-circle.mjs",
   "node_modules/lucide-react/dist/esm/icons/message-square.mjs",
   "node_modules/lucide-react/dist/esm/icons/panel-right-close.mjs",
   "node_modules/lucide-react/dist/esm/icons/paperclip.mjs",
+  "node_modules/lucide-react/dist/esm/icons/pen-line.mjs",
+  "node_modules/lucide-react/dist/esm/icons/plus.mjs",
   "node_modules/lucide-react/dist/esm/icons/shield-check.mjs",
   "node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs",
   "node_modules/lucide-react/dist/esm/icons/shield.mjs",
@@ -1241,7 +1176,6 @@
   "node_modules/lucide-react/dist/esm/icons/type.mjs",
   "src/lib/open-dialog.ts",
   "src/plan/api/schema-web-fetch.ts",
-  "src/plan/attachments/doc-attachment.ts",
   "src/plan/chat/announcer.tsx",
   "src/plan/chat/attach-document.tsx",
   "src/plan/chat/attention.ts",
@@ -1254,17 +1188,14 @@
   "src/plan/chat/command-menu.tsx",
   "src/plan/chat/composer-concluded.tsx",
   "src/plan/chat/composer-foot.tsx",
-  "src/plan/chat/composer-hooks.ts",
   "src/plan/chat/composer.tsx",
   "src/plan/chat/connection-banner.tsx",
-  "src/plan/chat/context-attach.ts",
   "src/plan/chat/context-line.tsx",
   "src/plan/chat/context-prompts.tsx",
   "src/plan/chat/end-chat.tsx",
   "src/plan/chat/failure-notice.tsx",
   "src/plan/chat/fetch-grant-line.tsx",
   "src/plan/chat/line-diff.ts",
-  "src/plan/chat/message-problem.ts",
   "src/plan/chat/offer-error.ts",
   "src/plan/chat/offer-flow.ts",
   "src/plan/chat/panel-collapse.tsx",
@@ -1303,9 +1234,16 @@
   "src/plan/comments/comment-count.tsx",
   "src/plan/comments/comment-margin.tsx",
   "src/plan/comments/comment-sheet.tsx",
+  "src/plan/comments/composer.tsx",
   "src/plan/comments/document-comments.tsx",
   "src/plan/comments/feature-comments.tsx",
   "src/plan/comments/filters.tsx",
+  "src/plan/comments/margin-threads.ts",
+  "src/plan/comments/suggestion-dialog.tsx",
+  "src/plan/comments/suggestion.tsx",
+  "src/plan/comments/thread-action.ts",
+  "src/plan/comments/thread-to-chat.tsx",
+  "src/plan/comments/thread.tsx",
   "src/plan/concept/announce.tsx",
   "src/plan/concept/column-actions.ts",
   "src/plan/concept/column-focus.ts",
@@ -1333,6 +1271,7 @@
   "src/plan/concept/run.tsx",
   "src/plan/concept/same-passage.ts",
   "src/plan/concept/selection.ts",
+  "src/plan/concept/sentence-text.tsx",
   "src/plan/concept/sentence-threads.tsx",
   "src/plan/concept/sentence.tsx",
   "src/plan/concept/summary-comment-composer.tsx",
@@ -1340,9 +1279,16 @@
   "src/plan/concept/summary-comment-state.tsx",
   "src/plan/concept/summary-thread-list.tsx",
   "src/plan/connection-dialog.tsx",
+  "src/plan/diff/block-diff.ts",
+  "src/plan/diff/definitions.ts",
   "src/plan/diff/diff-page.tsx",
+  "src/plan/diff/diff-provenance.ts",
+  "src/plan/diff/diff-view.tsx",
+  "src/plan/diff/rendered-diff.tsx",
   "src/plan/dock.tsx",
+  "src/plan/editor/editor-provenance.ts",
   "src/plan/editor/request-edit.ts",
+  "src/plan/editor/selection-attachment.ts",
   "src/plan/feature/document-page.tsx",
   "src/plan/feature/draft-team-panel.tsx",
   "src/plan/feature/feature-layout.tsx",
@@ -1394,11 +1340,14 @@
   "src/plan/header/header.tsx",
   "src/plan/header/overflow.tsx",
   "src/plan/header/person-menu.tsx",
+  "src/plan/header/pointer-switches.tsx",
   "src/plan/header/tabs.tsx",
   "src/plan/header/use-activities.ts",
   "src/plan/history/document-history.ts",
   "src/plan/history/history-page.tsx",
   "src/plan/history/paging.tsx",
+  "src/plan/history/passage-blocks.ts",
+  "src/plan/history/passage-marks.tsx",
   "src/plan/history/restore-dialog.tsx",
   "src/plan/history/selection.tsx",
   "src/plan/history/timeline.tsx",
@@ -1407,6 +1356,7 @@
   "src/plan/home/attention.ts",
   "src/plan/home/drafts-shelf.tsx",
   "src/plan/home/feature-card.tsx",
+  "src/plan/home/feature-mark.tsx",
   "src/plan/home/feature-status.tsx",
   "src/plan/home/home.tsx",
   "src/plan/home/move-into-feature.tsx",
@@ -1420,12 +1370,22 @@
   "src/plan/hosted/signed-out.tsx",
   "src/plan/hosted/use-identity-refresh.ts",
   "src/plan/inbox/inbox-control.tsx",
+  "src/plan/inbox/inbox-empty.tsx",
   "src/plan/inbox/inbox-filters.tsx",
   "src/plan/inbox/inbox-item.tsx",
   "src/plan/inbox/inbox-popover.tsx",
   "src/plan/inbox/item-href.ts",
   "src/plan/inbox/use-inbox-list.ts",
+  "src/plan/live/cursor-awareness.ts",
+  "src/plan/live/follow-live-doc.ts",
   "src/plan/live/keep-place.ts",
+  "src/plan/live/pointer-cursors.ts",
+  "src/plan/live/pointer-diff.ts",
+  "src/plan/live/pointer-display.tsx",
+  "src/plan/live/pointer-input.ts",
+  "src/plan/live/pointer-layout.ts",
+  "src/plan/live/pointer-sender.ts",
+  "src/plan/live/pointers.tsx",
   "src/plan/live/tree-avatars.tsx",
   "src/plan/live/use-live-text.ts",
   "src/plan/main.tsx",
@@ -1451,9 +1411,13 @@
   "src/plan/new/taking-shape.tsx",
   "src/plan/new/write-kickoff.tsx",
   "src/plan/review/built-marker.tsx",
+  "src/plan/review/changed-since-data.ts",
+  "src/plan/review/changed-since-parts.tsx",
   "src/plan/review/changed-since.tsx",
   "src/plan/review/changes-page.tsx",
+  "src/plan/review/checkpoint.ts",
   "src/plan/review/open-questions.tsx",
+  "src/plan/review/seen-text.ts",
   "src/plan/review/send-to-author.tsx",
   "src/plan/router.tsx",
   "src/plan/run/dashboard-button.tsx",
@@ -1499,37 +1463,75 @@
   "src/plan/trace/settle-confirm.tsx",
   "src/plan/trace/settle-control.tsx",
   "src/plan/trace/settle-flow.ts",
+  "src/plan/trace/settle-glyph.tsx",
   "src/plan/trace/settle-menu.tsx",
   "src/plan/trace/settle-note.ts",
   "src/plan/trace/settled-changes.tsx",
   "src/plan/trace/spine-head.tsx",
+  "src/plan/trace/state.ts",
   "src/plan/trace/stub-text.ts",
   "src/plan/ui/busy-text.tsx",
   "src/plan/ui/doodle.tsx",
   "src/plan/ui/optional-chunk.tsx",
+  "src/plan/ui/segmented-toggle.tsx",
   "src/plan/unauthorized.tsx"
  ],
  "assets/presence-bar.js": [
+  "node_modules/lucide-react/dist/esm/icons/at-sign.mjs",
+  "node_modules/lucide-react/dist/esm/icons/bot.mjs",
+  "node_modules/lucide-react/dist/esm/icons/eye-off.mjs",
+  "node_modules/lucide-react/dist/esm/icons/eye.mjs",
+  "node_modules/lucide-react/dist/esm/icons/file-image.mjs",
+  "node_modules/lucide-react/dist/esm/icons/layout-grid.mjs",
+  "node_modules/lucide-react/dist/esm/icons/messages-square.mjs",
+  "node_modules/lucide-react/dist/esm/icons/navigation.mjs",
+  "node_modules/lucide-react/dist/esm/icons/pencil.mjs",
+  "node_modules/lucide-react/dist/esm/icons/square-slash.mjs",
+  "node_modules/lucide-react/dist/esm/icons/wrench.mjs",
+  "src/plan/attachments/doc-attachment.ts",
+  "src/plan/chat/background-fold.ts",
+  "src/plan/chat/background-tasks.ts",
+  "src/plan/chat/chip-label.ts",
+  "src/plan/chat/chip-mark.tsx",
+  "src/plan/chat/chip-remove.tsx",
+  "src/plan/chat/chips.tsx",
+  "src/plan/chat/composer-gate.ts",
+  "src/plan/chat/composer-hooks.ts",
+  "src/plan/chat/context-attach.ts",
+  "src/plan/chat/drafts.ts",
+  "src/plan/chat/error-line.tsx",
+  "src/plan/chat/file-chip.tsx",
+  "src/plan/chat/items.tsx",
+  "src/plan/chat/kickoff-fence.ts",
+  "src/plan/chat/message-problem.ts",
+  "src/plan/chat/pending-draft.ts",
+  "src/plan/chat/permission-card.tsx",
+  "src/plan/chat/permission-fetch.tsx",
+  "src/plan/chat/pressure/steps.ts",
+  "src/plan/chat/resend-control.tsx",
+  "src/plan/chat/room-drafts.ts",
+  "src/plan/chat/tool-row.tsx",
+  "src/plan/chat/turn-footer-plans.tsx",
+  "src/plan/chat/turn-footer-rebuilt.tsx",
+  "src/plan/chat/use-session-brief.ts",
+  "src/plan/chat/use-turn-sections.ts",
   "src/plan/concept/cited-pages.ts",
   "src/plan/concept/column-model.ts",
   "src/plan/concept/page-state.ts",
   "src/plan/concept/view-state.ts",
   "src/plan/feature/spine-instruments.ts",
   "src/plan/feature/spine-model.ts",
-  "src/plan/header/name-prompt.tsx",
-  "src/plan/header/presence.tsx",
   "src/plan/live/follow-concept.tsx",
   "src/plan/live/follow-input.ts",
   "src/plan/live/follow-publish.ts",
   "src/plan/live/follow-scroll.ts",
   "src/plan/live/follow-wire.ts",
   "src/plan/live/follow.tsx",
+  "src/plan/live/person-actions.ts",
   "src/plan/live/presence-bar.tsx",
   "src/plan/live/presence-card.tsx",
-  "src/plan/members/change-menu.tsx",
-  "src/plan/members/level-row.tsx",
-  "src/plan/members/role-row.tsx",
-  "src/plan/new/kickoff-state.ts"
+  "src/plan/new/kickoff-state.ts",
+  "src/plan/ui/format-bytes.ts"
  ],
  "assets/provider.js": [
   "node_modules/jotai/dist/vanilla/utils/unwrap.js",
@@ -1604,6 +1606,12 @@
   "src/plan/chat/viewed-document.ts",
   "src/plan/comments/api.ts",
   "src/plan/comments/state.ts",
+  "src/plan/concept/carry-notes.ts",
+  "src/plan/concept/cited-lookup.ts",
+  "src/plan/concept/column-context.ts",
+  "src/plan/concept/fragments.ts",
+  "src/plan/concept/open-state.ts",
+  "src/plan/concept/passages.ts",
   "src/plan/diff/open-diff.ts",
   "src/plan/feature/source-href.ts",
   "src/plan/files/address.ts",
@@ -1619,9 +1627,13 @@
   "src/plan/live/offline-store.ts",
   "src/plan/live/palette.json",
   "src/plan/live/palette.ts",
+  "src/plan/live/pointer-anchors.ts",
+  "src/plan/live/pointer-frames.ts",
+  "src/plan/live/pointer-receive.ts",
   "src/plan/live/presence-atoms.ts",
   "src/plan/live/presence-sender.ts",
   "src/plan/live/provider.ts",
+  "src/plan/live/source-map.ts",
   "src/plan/live/status.tsx",
   "src/plan/markdown/context.ts",
   "src/plan/members/presence.ts",
@@ -1636,6 +1648,9 @@
   "node_modules/mermaid/dist/chunks/mermaid.core/quadrantDiagram-ZQUDMS73.mjs"
  ],
  "assets/quota-meters.js": [
+  "node_modules/@radix-ui/react-tooltip/dist/index.mjs",
+  "node_modules/@radix-ui/react-visually-hidden/dist/index.mjs",
+  "node_modules/jotai/dist/react/useAtom.js",
   "node_modules/lucide-react/dist/esm/icons/arrow-left.mjs",
   "node_modules/lucide-react/dist/esm/icons/arrow-right.mjs",
   "node_modules/lucide-react/dist/esm/icons/ban.mjs",
@@ -1664,6 +1679,7 @@
   "node_modules/lucide-react/dist/esm/icons/square-terminal.mjs",
   "node_modules/lucide-react/dist/esm/icons/sun.mjs",
   "node_modules/lucide-react/dist/esm/icons/terminal.mjs",
+  "node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs",
   "node_modules/lucide-react/dist/esm/icons/zap.mjs",
   "src/api/fixtures/statuses.json",
   "src/aurora-ui/feedback/BusyRoundel.tsx",
@@ -1694,7 +1710,6 @@
   "src/lib/quota.ts",
   "src/lib/states.ts",
   "src/lib/tokens.ts",
-  "src/lib/use-media-query.ts",
   "src/routes/error.tsx",
   "src/state/notifications.ts"
  ],
@@ -1736,12 +1751,14 @@
  ],
  "assets/rolldown-runtime.js": [],
  "assets/room-content.js": [
+  "node_modules/lucide-react/dist/esm/icons/upload.mjs",
   "src/plan/chat/room-actions.ts",
   "src/plan/chat/room-attach-document.tsx",
+  "src/plan/chat/room-attach.tsx",
   "src/plan/chat/room-composer.tsx",
   "src/plan/chat/room-content.tsx",
   "src/plan/chat/room-controls.tsx",
-  "src/plan/chat/room-drafts.ts",
+  "src/plan/chat/room-guide.tsx",
   "src/plan/chat/room-mentions.tsx",
   "src/plan/chat/room-permission.tsx",
   "src/plan/chat/room-send.ts",
@@ -1781,30 +1798,11 @@
  "assets/sankeyDiagram-FBCJTAIF.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/sankeyDiagram-FBCJTAIF.mjs"
  ],
- "assets/sentence-text.js": [
-  "node_modules/lucide-react/dist/esm/icons/pen-line.mjs",
-  "node_modules/lucide-react/dist/esm/icons/plus.mjs",
-  "src/plan/concept/sentence-text.tsx",
-  "src/plan/review/changed-since-data.ts",
-  "src/plan/review/changed-since-parts.tsx",
-  "src/plan/review/checkpoint.ts",
-  "src/plan/review/seen-text.ts"
- ],
  "assets/sequenceDiagram-3LA2ROMG.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/sequenceDiagram-3LA2ROMG.mjs"
  ],
- "assets/settle-glyph.js": [
-  "node_modules/lucide-react/dist/esm/icons/badge-check.mjs",
-  "node_modules/lucide-react/dist/esm/icons/badge-exclamation-point.mjs",
-  "node_modules/lucide-react/dist/esm/icons/badge.mjs",
-  "node_modules/lucide-react/dist/esm/icons/file-diff.mjs",
-  "src/plan/trace/settle-glyph.tsx"
- ],
  "assets/sizeCapture-2Q2CQKSF.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-2Q2CQKSF.mjs"
- ],
- "assets/state.js": [
-  "src/plan/trace/state.ts"
  ],
  "assets/stateDiagram-v2-XZFR63ZJ.js": [
   "node_modules/mermaid/dist/chunks/mermaid.core/stateDiagram-v2-XZFR63ZJ.mjs"
@@ -1859,14 +1857,8 @@
   "src/plan/attachments/upload.ts",
   "src/plan/attachments/use-selection-attachment.ts",
   "src/plan/attachments/view-provenance.ts",
-  "src/plan/concept/carry-notes.ts",
-  "src/plan/concept/cited-lookup.ts",
-  "src/plan/concept/column-context.ts",
-  "src/plan/concept/fragments.ts",
-  "src/plan/concept/open-state.ts",
   "src/plan/editor/load.ts",
   "src/plan/files/tree-docs.ts",
-  "src/plan/live/source-map.ts",
   "src/plan/markdown/code-block.tsx",
   "src/plan/markdown/covers-block.tsx",
   "src/plan/markdown/covers.ts",
@@ -1882,9 +1874,17 @@
  ],
  "assets/treeView-D4JQ5SDB.js": [],
  "assets/treemap-SAJKECNS.js": [],
- "assets/triangle-exclamation-point.js": [
-  "node_modules/jotai/dist/react/useAtom.js",
-  "node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs"
+ "assets/use-media-query.js": [
+  "node_modules/@floating-ui/core/dist/floating-ui.core.mjs",
+  "node_modules/@floating-ui/dom/dist/floating-ui.dom.mjs",
+  "node_modules/@floating-ui/react-dom/dist/floating-ui.react-dom.mjs",
+  "node_modules/@floating-ui/utils/dist/floating-ui.utils.dom.mjs",
+  "node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs",
+  "node_modules/@radix-ui/react-arrow/dist/index.mjs",
+  "node_modules/@radix-ui/react-popper/dist/index.mjs",
+  "node_modules/@radix-ui/react-use-size/dist/index.mjs",
+  "node_modules/lucide-react/dist/esm/icons/chevron-down.mjs",
+  "src/lib/use-media-query.ts"
  ],
  "assets/usecaseDiagram-RDK6N6HP.js": [
   "node_modules/@chevrotain/gast/lib/src/helpers.js",
@@ -1933,6 +1933,9 @@
   "node_modules/chevrotain/lib/src/scan/tokens.js",
   "node_modules/chevrotain/lib/src/scan/tokens_public.js",
   "node_modules/mermaid/dist/chunks/mermaid.core/usecaseDiagram-RDK6N6HP.mjs"
+ ],
+ "assets/users.js": [
+  "node_modules/lucide-react/dist/esm/icons/users.mjs"
  ],
  "assets/vennDiagram-SHRQU5PJ.js": [
   "node_modules/@upsetjs/venn.js/build/venn.esm.js",

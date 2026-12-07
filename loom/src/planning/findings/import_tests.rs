@@ -190,3 +190,36 @@ fn imported_title_drops_a_word_that_crosses_the_limit() {
     let result = super::import::imported_title(&text);
     assert_eq!(result, format!("{}…", "word ".repeat(15).trim_end()));
 }
+
+/// The `## F-1` heading line the import wrote for a single imported finding.
+fn imported_heading(text: &str) -> String {
+    let (_temp, root) = project();
+    import_review(&root, Path::new(PLAN), &review(&[text], &[])).unwrap();
+    let ledger = ledger_text(&root);
+    ledger
+        .lines()
+        .find_map(|line| line.strip_prefix("## F-1 "))
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn imported_heading_keeps_its_ellipsis_for_text_without_a_space() {
+    let heading = imported_heading(&"a".repeat(100));
+    assert!(heading.ends_with('…'), "{heading}");
+    assert!(heading.chars().count() <= 80, "{heading}");
+}
+
+#[test]
+fn imported_heading_keeps_its_ellipsis_when_words_end_at_the_limit() {
+    let heading = imported_heading(&format!("{}words more words", "word ".repeat(15)));
+    assert!(heading.ends_with('…'), "{heading}");
+    assert!(heading.chars().count() <= 80, "{heading}");
+}
+
+#[test]
+fn imported_title_hard_cuts_when_the_first_word_is_short_of_a_title() {
+    let text = format!("ab {}", "c".repeat(100));
+    let result = super::import::imported_title(&text);
+    assert_eq!(result, format!("ab {}…", "c".repeat(76)));
+}

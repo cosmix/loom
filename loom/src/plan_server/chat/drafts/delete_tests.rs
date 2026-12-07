@@ -133,6 +133,47 @@ fn remove_refuses_a_committed_bundle_under_an_uncommitted_document() {
     assert!(plan.exists() && kept.exists(), "nothing was removed");
 }
 
+/// A git that cannot read the repository never reads as "not committed": the delete is refused
+/// and the file stays.
+#[test]
+fn remove_refuses_when_git_cannot_tell_what_is_committed() {
+    let dir = project();
+    let plan = touch(dir.path(), PLAN);
+    // A `.git` naming a directory that does not exist: git finds a repository it cannot open.
+    fs::write(
+        dir.path().join(".git"),
+        "gitdir: /nonexistent/loom-test-repo\n",
+    )
+    .unwrap();
+
+    let refused = remove_written(dir.path(), PLAN).unwrap_err();
+
+    assert!(refused.contains("Cannot tell whether"), "{refused}");
+    assert!(refused.contains(PLAN), "names the path: {refused}");
+    assert!(plan.exists(), "nothing was removed");
+    assert!(written(dir.path(), PLAN).is_err());
+}
+
+/// HEAD's tree names the document even when its blob is gone, so it still reads as committed.
+#[test]
+fn a_committed_document_whose_blob_is_pruned_still_refuses_the_delete() {
+    let dir = project();
+    TestRepo::builder().no_seed().init_in(dir.path());
+    let plan = touch(dir.path(), PLAN);
+    git(dir.path(), &["add", "--", PLAN]);
+    git(dir.path(), &["commit", "-q", "-m", "plan"]);
+    let blob = git(dir.path(), &["rev-parse", &format!("HEAD:./{PLAN}")]);
+    let object = dir
+        .path()
+        .join(format!(".git/objects/{}/{}", &blob[..2], &blob[2..]));
+    fs::remove_file(object).unwrap();
+
+    let refused = remove_written(dir.path(), PLAN).unwrap_err();
+
+    assert!(refused.contains("is committed"), "{refused}");
+    assert!(plan.exists(), "nothing was removed");
+}
+
 #[test]
 fn remove_with_nothing_written_removes_nothing() {
     let dir = project();

@@ -107,6 +107,7 @@ fn here(
     }
     let follows = send_moved(ctx.hub(), registry, conn, feature, moved);
     drop(delivery);
+    // It resolves access unlocked, then takes the delivery lock again to send.
     send_follow_moves(ctx, follows);
     if entered {
         publish_list(ctx, live, registry, feature, &[conn]);

@@ -54,7 +54,7 @@ pub(in crate::plan_server::chat) fn written(root: &Path, target: &str) -> Result
     let grant = grant_of(target, &docs_root_of(root)?)?;
     let dirfd = open_root(root)?;
     let paths = existing(&dirfd, &grant)?;
-    let committed = paths.iter().any(|path| held_by_head(root, path));
+    let committed = committed_of(root, &paths)?.is_some();
     let granted = KickoffGrant {
         size: grant.size,
         name: grant.name,
@@ -105,12 +105,29 @@ pub(in crate::plan_server::chat) fn remove_written(
 }
 
 /// Refuse when HEAD holds any of the grant's existing paths, the document or the bundle:
-/// "Delete for good" never unlinks committed work.
+/// "Delete for good" never unlinks committed work, nor work git cannot vouch for.
 fn refuse_committed(root: &Path, found: &[String]) -> Result<(), String> {
-    match found.iter().find(|path| held_by_head(root, path)) {
+    match committed_of(root, found)? {
         Some(path) => Err(format!("{path} is committed; it cannot be deleted here.")),
         None => Ok(()),
     }
+}
+
+/// The first of `paths` HEAD holds. Err when git cannot tell for one of them.
+fn committed_of<'a>(root: &Path, paths: &'a [String]) -> Result<Option<&'a String>, String> {
+    for path in paths {
+        match held_by_head(root, Path::new(path)) {
+            Ok(true) => return Ok(Some(path)),
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!("cannot tell whether {path} is committed: {error:#}");
+                return Err(format!(
+                    "Cannot tell whether {path} is committed; it cannot be deleted here."
+                ));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// Remove the plan's bundle. A `loom run` that renamed the document between the lookup and its
@@ -236,10 +253,31 @@ fn present(dirfd: &OwnedFd, relpath: &Path) -> Result<bool, String> {
     }
 }
 
-/// Whether HEAD holds `path`. No HEAD, or a git that fails, reads as not held.
-pub(super) fn held_by_head(root: &Path, path: &str) -> bool {
-    let held = format!("HEAD:./{path}");
-    run_git(&["cat-file", "-e", &held], root).is_ok_and(|output| output.status.success())
+/// Whether HEAD holds `path`, relative to the repository root `root`. A root with no `.git` at
+/// or above it is in no repository and an unborn HEAD holds nothing: both answer `false`. A git
+/// that cannot run or cannot read the repository is an error, which a caller guarding committed
+/// work refuses on. The tree entry is resolved without reading the blob, so a pruned object still
+/// reads as held.
+pub(in crate::plan_server) fn held_by_head(root: &Path, path: &Path) -> anyhow::Result<bool> {
+    if !root
+        .ancestors()
+        .any(|dir| dir.join(".git").symlink_metadata().is_ok())
+    {
+        return Ok(false);
+    }
+    let spec = format!("HEAD:./{}", path.display());
+    let output = run_git(&["rev-parse", "--verify", "--quiet", &spec], root)?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        // `--verify --quiet` exits 1, silently, for a name that does not resolve: no such entry
+        // in HEAD's tree, or no HEAD yet. A fatal error exits 128.
+        Some(1) => Ok(false),
+        _ => anyhow::bail!(
+            "git cannot read HEAD in {}: {}",
+            root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+    }
 }
 
 fn refusal(path: &Path, error: anyhow::Error) -> String {

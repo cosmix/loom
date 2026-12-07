@@ -11,7 +11,7 @@ use crate::planning::summary::store::validate_id;
 use crate::planning::summary::write::read_summary;
 
 use super::parse::is_sentence_id;
-use super::stored;
+use super::stored::{self, Sidecar};
 use super::{
     Attachment, AttachmentError, AttachmentKind, DocumentAttachmentInput, FileAttachmentInput,
     FileMeta, LockedTag, MAX_QUOTE_BYTES,
@@ -25,12 +25,21 @@ pub fn resolve_file(
     attachments: &Path,
     input: FileAttachmentInput,
 ) -> Result<Attachment, AttachmentError> {
-    let unknown = || AttachmentError::UnknownFile(input.id.clone());
-    let (path, sidecar) = stored::locate(attachments, &input.id).ok_or_else(unknown)?;
-    let path = path
-        .to_str()
-        .filter(|text| !has_control(text))
-        .ok_or_else(unknown)?;
+    let (path, sidecar) = stored::locate(attachments, &input.id)
+        .ok_or_else(|| AttachmentError::UnknownFile(input.id.clone()))?;
+    resolve_located(&path, sidecar, input.id)
+}
+
+/// [`resolve_file`] for a caller that already located the stored file `id` (its data `path` and
+/// `sidecar`, from [`stored::locate`] or [`stored::locate_as`]), so the sidecar is read once.
+pub fn resolve_located(
+    path: &Path,
+    sidecar: Sidecar,
+    id: String,
+) -> Result<Attachment, AttachmentError> {
+    let Some(path) = path.to_str().filter(|text| !has_control(text)) else {
+        return Err(AttachmentError::UnknownFile(id));
+    };
     let name = stored::clean_name(&sidecar.name);
     Ok(Attachment {
         kind: AttachmentKind::File,
@@ -44,7 +53,7 @@ pub fn resolve_file(
         changed_since_selected: false,
         locked: None,
         file: Some(FileMeta {
-            id: input.id.clone(),
+            id,
             name,
             media_type: sidecar.media_type,
             bytes: sidecar.bytes,

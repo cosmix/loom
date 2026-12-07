@@ -7,6 +7,7 @@ mod support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use loom::plan_session::attachments::session_files;
 use loom::plan_session::kind::SessionKind;
 use loom::plan_session::sandbox::assert_planning_settings;
 use serde_json::json;
@@ -266,15 +267,26 @@ fn guard_denies_reads_of_the_runtime_lock_and_allows_drafts() {
 fn guard_allows_reads_of_attachments_and_denies_writes() {
     let f = Fixture::new();
     f.sandbox(&SessionKind::Authoring);
-    let upload = f.runtime.attachments.join("0123456789abcdef.png");
-    fs::create_dir_all(&f.runtime.attachments).unwrap();
+    let staged = session_files(f.session.path());
+    let upload = staged.join("0123456789abcdef.png");
+    fs::create_dir_all(&staged).unwrap();
     fs::write(&upload, "x").unwrap();
     let read = f.guard("Read", file_input(&upload));
-    assert_eq!(read, None, "attachments are an allowRead carve-out");
+    assert_eq!(read, None, "the session's own staged files are readable");
     let write = f.guard("Write", file_input(&upload));
     assert_denied(&write, "a write to an attachment");
-    let fresh = f.guard("Write", file_input(&f.runtime.attachments.join("new.png")));
+    let fresh = f.guard("Write", file_input(&staged.join("new.png")));
     assert_denied(&fresh, "a new file in the attachments directory");
+    let shared = f.runtime.attachments.join("fedcba9876543210.png");
+    fs::create_dir_all(&f.runtime.attachments).unwrap();
+    fs::write(&shared, "x").unwrap();
+    let shared_read = f.guard("Read", file_input(&shared));
+    assert_denied(&shared_read, "a read of the shared upload store");
+    let shared_grep = f.guard(
+        "Grep",
+        json!({ "pattern": "x", "path": f.runtime.attachments }),
+    );
+    assert_denied(&shared_grep, "a grep of the shared upload store");
     let settings = f.settings(&SessionKind::Authoring);
     let allow_write = list(&settings, "/sandbox/filesystem/allowWrite");
     assert!(

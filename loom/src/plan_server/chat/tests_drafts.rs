@@ -395,3 +395,41 @@ fn a_draft_file_without_a_size_is_skipped_and_left_in_place() {
     assert!(sessions(&f).is_empty());
     assert!(path.exists());
 }
+
+/// The project root as a git repository whose `HEAD` holds `committed` and nothing else.
+fn repository_with(f: &Fixture, committed: &str) {
+    use crate::test_git::{git, TestRepo};
+    let root = f.ctx.root();
+    TestRepo::builder().no_seed().init_in(root);
+    let path = root.join(committed);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "# committed\n").unwrap();
+    git(root, &["add", "--", committed]);
+    git(root, &["commit", "-q", "-m", "committed work"]);
+}
+
+#[test]
+fn the_start_clears_a_crashed_draft_flag_so_a_committed_target_lands() {
+    let f = Fixture::new(false);
+    let committed = "doc/product/alpha/index.md";
+    repository_with(&f, committed);
+    let recent = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let patch = json!({"live": true, "target": committed, "updated_at": recent});
+    let crashed = put_draft(&f, SESSION, patch);
+    let patch = json!({"live": true, "target": "doc/product/beta/index.md", "updated_at": recent});
+    let open = put_draft(&f, OTHER, patch);
+
+    let mut before = sessions(&f);
+    before.sort_unstable();
+    assert_eq!(
+        before,
+        [SESSION, OTHER],
+        "a stored live flag keeps a committed draft listed"
+    );
+    drafts::sweep(&f.ctx);
+
+    let stored: Value = serde_json::from_slice(&fs::read(&open).unwrap()).unwrap();
+    assert_eq!(stored["live"], false, "the flag is cleared on the file");
+    assert_eq!(sessions(&f), [OTHER], "the committed target's draft lands");
+    assert!(!crashed.exists(), "the landed draft's file goes");
+}

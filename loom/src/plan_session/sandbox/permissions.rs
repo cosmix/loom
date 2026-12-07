@@ -24,6 +24,7 @@ use crate::fs::safe_read::EntryKind;
 use crate::orchestrator::terminal::launch::session_settings::contents::{
     SESSION_TOOL_DENIES, WORKFLOW_TOOL,
 };
+use crate::plan_session::attachments::session_files;
 use crate::plan_session::kind::SessionKind;
 use crate::plan_session::scope::SessionScope;
 use crate::planning::paths::LockReason;
@@ -210,7 +211,11 @@ fn runtime_rules(build: &Build<'_>) -> Result<Vec<String>> {
         abs_rule("Edit", &rt.drafts, "/**")?,
         abs_rule("Read", &rt.drafts, "/**")?,
         abs_rule("Read", &rt.claims, "/**")?,
-        abs_rule("Read", &rt.attachments, "/**")?,
+        abs_rule(
+            "Read",
+            &session_files(build.inputs.session_dir.path()),
+            "/**",
+        )?,
     ])
 }
 

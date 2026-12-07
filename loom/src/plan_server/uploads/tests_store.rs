@@ -119,6 +119,28 @@ fn identical_uploads_keep_each_persons_name_and_owner_after_touch() {
 }
 
 #[test]
+fn an_upload_sidecar_with_a_media_type_outside_the_allow_list_is_not_located() {
+    let rt = runtime();
+    let ada = PersonId("ada".into());
+    let id = stored(put(rt.path(), "a.png", "image/png", &PNG, Some(&ada), 100));
+    let sidecar = store_dir(&rt).join(format!("{id}.json"));
+    let raw = fs::read_to_string(&sidecar).unwrap();
+    fs::write(&sidecar, raw.replace("image/png", "application/x-sh")).unwrap();
+    assert!(raw.contains("image/png"));
+
+    assert!(!touch_at(rt.path(), &id, 200).unwrap());
+    let input = FileAttachmentInput {
+        kind: FileTag::File,
+        id: id.clone(),
+        name: "a.png".into(),
+    };
+    assert_eq!(
+        resolve_owned(&store_dir(&rt), input, &ada),
+        Err(AttachmentError::UnknownFile(id))
+    );
+}
+
+#[test]
 fn a_hosted_id_collision_cannot_claim_different_bytes() {
     let rt = runtime();
     let ada = PersonId("ada".into());

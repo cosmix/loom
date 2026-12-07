@@ -23,6 +23,9 @@ use crate::planning::sections::github_slug;
 use crate::planning::trace::settle::short_hash;
 use crate::utils::text::single_line;
 
+/// The shortest whole-word prefix an imported title is cut to; shorter ones are cut hard.
+const MIN_WORD_PREFIX: usize = 8;
+
 /// The mode of a ledger this module creates.
 const NEW_LEDGER_MODE: u32 = 0o644;
 /// The title line of a new ledger.
@@ -155,16 +158,26 @@ fn append(existing: Option<&str>, plan: &Plan, candidates: &[Candidate]) -> (Str
 }
 
 /// A title for imported review text: the whole collapsed line when it fits, else whole words
-/// up to [`TITLE_CHARS`] characters followed by an ellipsis (a hard cut when no space fits).
+/// followed by an ellipsis. The text before the ellipsis is at most `TITLE_CHARS - 1` characters,
+/// so the ellipsis survives the cut [`title`] applies when the entry is written. A hard cut
+/// replaces the word cut when no space fits or the whole-word prefix would be shorter than
+/// [`MIN_WORD_PREFIX`] characters.
 pub(super) fn imported_title(text: &str) -> String {
     let flat = single_line(text);
-    let Some((cut, _)) = flat.char_indices().nth(TITLE_CHARS) else {
+    if flat.chars().count() <= TITLE_CHARS {
         return title(&flat);
-    };
+    }
+    let cut = flat
+        .char_indices()
+        .nth(TITLE_CHARS - 1)
+        .map_or(flat.len(), |(at, _)| at);
     let end = if flat[cut..].starts_with(' ') {
         cut
     } else {
-        flat[..cut].rfind(' ').unwrap_or(cut)
+        flat[..cut]
+            .rfind(' ')
+            .filter(|&at| flat[..at].chars().count() >= MIN_WORD_PREFIX)
+            .unwrap_or(cut)
     };
     format!("{}…", title(&flat[..end]))
 }

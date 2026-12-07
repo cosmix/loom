@@ -1,0 +1,11 @@
+/* The person card scene: the card is centred on the stage and gives way to a phone's width. The
+   menu's own `.people-card` is `min(18rem, 100vw - 2rem)`, which here would outgrow the stage. */
+.together-card-scene {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.together-card-scene .people-card {
+  width: min(18rem, 100%);
+}

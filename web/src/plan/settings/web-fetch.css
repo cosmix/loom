@@ -183,7 +183,15 @@
   border-right: 1px solid var(--hairline);
 }
 
-.ps-hosts li:nth-last-child(-n + 2) {
+/* A lone last host takes the whole row: no rule down an empty second column. */
+.ps-hosts li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  border-right: 0;
+}
+
+/* The last row has no rule under it: the last host, and its row mate when the count is even. */
+.ps-hosts li:last-child,
+.ps-hosts li:nth-last-child(2):nth-child(odd) {
   border-bottom: 0;
 }
 
@@ -313,6 +321,7 @@
 /* One operator command with its copy button (a hosted planner's policy is changed from a shell). */
 .ps-command {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -325,5 +334,8 @@
   min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--type-ui);
-  overflow-wrap: anywhere;
+  /* A command is one line the operator copies whole: it scrolls sideways and never breaks inside a
+     token (a break after "-" would read as two flags). */
+  white-space: nowrap;
+  overflow-x: auto;
 }

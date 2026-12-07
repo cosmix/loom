@@ -13,9 +13,10 @@ use crate::plan_session::attachments::{
 };
 use crate::planning::project::Project;
 
-const ID: &str = "0123456789abcdef";
+pub(super) const ID: &str = "0123456789abcdef";
 
-fn store(name: &str) -> TempDir {
+/// An upload store holding one PNG, `ID`, whose sidecar names it `name`.
+pub(super) fn store(name: &str) -> TempDir {
     let dir = TempDir::new().unwrap();
     fs::write(
         dir.path().join(format!("{ID}.png")),
@@ -49,7 +50,7 @@ fn input(id: &str) -> FileAttachmentInput {
     }
 }
 
-fn resolved(dir: &Path) -> Attachment {
+pub(super) fn resolved(dir: &Path) -> Attachment {
     resolve_file(dir, input(ID)).unwrap()
 }
 

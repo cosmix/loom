@@ -14,7 +14,7 @@ use super::session::{Phase, Session};
 use super::{guard, Bridge, BridgeError, SendOutcome};
 use crate::fs::safe_read::{is_not_found, read_bounded};
 use crate::fs::safe_replace::replace_private;
-use crate::plan_session::attachments::{parse_unwrapped, Attachment};
+use crate::plan_session::attachments::{parse_unwrapped, stage_files, Attachment};
 use crate::plan_session::input::{check_delivered, sanitize};
 use crate::plan_session::kind::SessionDir;
 
@@ -79,7 +79,8 @@ impl Session {
 
 impl Bridge {
     /// `text` is the formatted message (attachment block included); `attachments` its chips.
-    /// The message is on disk before it is accepted: a failed save refuses it.
+    /// The message is on disk before it is accepted: a failed save refuses it. Its attached
+    /// files are staged into the session's own directory first, the only uploads it may read.
     pub fn send(
         &self,
         id: &str,
@@ -87,7 +88,6 @@ impl Bridge {
         attachments: Vec<Attachment>,
     ) -> Result<SendOutcome, BridgeError> {
         let text = sanitize(&text);
-        check_delivered(&text).map_err(BridgeError::Input)?;
         let io = guard(&self.pending_io);
         let (dir, mut prospective) = {
             let inner = self.lock();
@@ -97,6 +97,9 @@ impl Bridge {
             }
             (session.dir.clone(), session.pending_texts())
         };
+        let text = stage_files(&text, &self.config.runtime.attachments, dir.path())
+            .map_err(|error| BridgeError::Io(format!("{error:#}")))?;
+        check_delivered(&text).map_err(BridgeError::Input)?;
         prospective.push(parse_unwrapped(&text).0);
         if let Err(error) = write_pending(&dir, &prospective) {
             let why = format!("the message could not be saved: {error:#}");

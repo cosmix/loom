@@ -18,6 +18,7 @@ use crate::fs::docs_root::{docs_root_for, DocsRoot};
 use crate::fs::safe_fs::{
     safe_create_dir_all_in_workdir, safe_create_new_dir_in_workdir, safe_open_dirfd,
 };
+use crate::plan_session::attachments::stage_files;
 use crate::plan_session::input::{check_delivered, sanitize};
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::model::{ChatDelta, Failure, FailureKind, Origin};
@@ -129,7 +130,12 @@ impl Bridge {
     ) -> Result<LaunchGuidance, BridgeError> {
         create_session_dir(&self.config.runtime.dir, dir)
             .map_err(|error| BridgeError::Io(format!("{error:#}")))?;
-        let guidance = guidance(dir).map_err(|error| BridgeError::Refused(format!("{error:#}")))?;
+        let mut guidance =
+            guidance(dir).map_err(|error| BridgeError::Refused(format!("{error:#}")))?;
+        // The opening's attached files, staged like a sent message's (`Bridge::send`).
+        let store = &self.config.runtime.attachments;
+        guidance.opening_message = stage_files(&guidance.opening_message, store, dir.path())
+            .map_err(|error| BridgeError::Io(format!("{error:#}")))?;
         if guidance.opening_on_argv {
             let docs = docs_root_for(&self.config.project_root)
                 .map_err(|error| BridgeError::Refused(format!("{error:#}")))?;

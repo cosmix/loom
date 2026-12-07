@@ -9,7 +9,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use super::{levels, publish_change, store, MembershipChange, MembershipChangeKind, RoleSubject};
-use crate::git::runner::run_git;
+use crate::plan_server::chat::held_by_head;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::FeatureRole;
 use crate::plan_server::hosted::identity::{Person, PersonId};
@@ -277,10 +277,7 @@ fn finish_added(
     document: &Path,
     pending: Pending,
 ) -> Result<()> {
-    let spec = format!("HEAD:./{}", document.display());
-    let restored = run_git(&["cat-file", "-e", &spec], ctx.root())?
-        .status
-        .success();
+    let restored = held_by_head(ctx.root(), document)?;
     let Some(cleared) = records.write(|tx| settle(tx, &pending, restored))? else {
         return Ok(());
     };

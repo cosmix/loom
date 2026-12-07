@@ -26,6 +26,12 @@ export const followTargetAtom = atom<string | null>(null);
  * new feature arrives.
  */
 export const followMoveAtom = atom<{ target: string; feature: string } | null>(null);
+/**
+ * The target of a follow request the server has not answered yet (`null` inside it: an unfollow),
+ * `null` when none is waiting. A `follow_moved` frame for the person followed before that request
+ * can still arrive; it is ignored, or the tab would navigate to and follow the old target again.
+ */
+export const pendingFollowAtom = atom<{ target: string | null } | null>(null);
 const NO_FOLLOWERS = { count: 0, names: [] };
 export const followersAtom = atom<{ count: number; names: readonly string[] }>(NO_FOLLOWERS);
 
@@ -62,6 +68,7 @@ function clearPresenceOnNavigation(store: Store) {
       store.set(followMoveAtom, null);
     }
     store.set(followersAtom, NO_FOLLOWERS);
+    store.set(pendingFollowAtom, null);
   });
 }
 
@@ -96,13 +103,17 @@ export function handlePresenceList(store: Store, msg: LivePresenceMessage): void
     case "follow":
       if (!current) break;
       store.set(followTargetAtom, msg.target);
+      store.set(pendingFollowAtom, null);
       if (msg.target === null) store.set(followMoveAtom, null);
       break;
-    case "follow_moved":
-      if (current && msg.target === store.get(followTargetAtom)) {
+    case "follow_moved": {
+      const asked = store.get(pendingFollowAtom);
+      const superseded = asked !== null && asked.target !== msg.target;
+      if (current && !superseded && msg.target === store.get(followTargetAtom)) {
         store.set(followMoveAtom, { target: msg.target, feature: msg.to_feature });
       }
       break;
+    }
   }
 }
 

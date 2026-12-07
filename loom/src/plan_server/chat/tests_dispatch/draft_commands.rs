@@ -6,7 +6,9 @@ use std::fs;
 use serde_json::json;
 
 use super::super::drafts;
-use super::super::tests::{browser, ok_result, wait_for, wait_until, Fixture};
+use super::super::tests::{
+    browser, confirm_feature, hosted_kickoff, ok_result, wait_for, wait_until, Fixture,
+};
 use super::super::ChatState;
 use super::drafts::{
     continue_cmd, discard_cmd, discard_files_cmd, draft_file, end_now, idle, set_aside_cmd,
@@ -15,6 +17,9 @@ use super::drafts::{
 use super::kickoff::{block, confirm, ready_proposal};
 use super::{fixture, record_guidance, refused};
 use crate::plan_server::authoring::Refusal;
+use crate::plan_server::hosted::identity::PersonId;
+use crate::plan_server::hosted::membership::creation;
+use crate::plan_session::bridge::{EndCause, EndMode};
 use crate::plan_session::scope::{self, KickoffGrant, KickoffSize, SessionScope};
 use crate::test_git::{git, TestRepo};
 
@@ -242,6 +247,40 @@ fn discard_of_a_draft_with_a_committed_file_removes_only_the_draft() {
     assert_eq!(f.command(&tab, discard_files_cmd(OLD, false)), ok_result());
     assert!(!draft_file(&f, OLD).exists());
     assert!(document.exists() && root.join(brief).exists());
+}
+
+/// A hosted discard that deletes files is refused before anything is released: the feature
+/// reservation stays, so a later plain discard can still release it. The refusal here is the
+/// feature directory being a symlink (a committed target would have landed the draft, which
+/// is then no unfinished kickoff at all).
+#[test]
+fn a_refused_delete_keeps_the_feature_reservation() {
+    let (f, tab, s) = hosted_kickoff("ada");
+    assert_eq!(confirm_feature(&f, &tab, "fresh"), ok_result());
+    f.bridge
+        .end(&s.id, EndMode::Teardown, EndCause::Caller)
+        .unwrap();
+    wait_until("the kickoff to end", || !f.ended(&s.id).is_empty());
+    let root = f.ctx.root();
+    let target = scope::kickoff_target(KickoffSize::Feature, "fresh", &f.ctx.docs_root().unwrap());
+    let document = target.document.to_str().unwrap().to_owned();
+    let elsewhere = root.join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, root.join(target.document.parent().unwrap())).unwrap();
+    write_draft(&f, &s.id, json!({"size": "feature", "target": document}));
+    let ada = Some(PersonId("ada".into()));
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), ada);
+
+    let deleting = f.command(&tab, discard_files_cmd(&s.id, true));
+    assert_eq!(deleting["ok"], false, "{deleting}");
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), ada);
+    assert!(draft_file(&f, &s.id).exists());
+
+    assert_eq!(
+        f.command(&tab, discard_files_cmd(&s.id, false)),
+        ok_result()
+    );
+    assert_eq!(creation::pending_of(&f.ctx, "fresh"), None);
 }
 
 #[test]

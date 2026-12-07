@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use super::tests_kinds::Fixture;
+use crate::plan_session::attachments::session_files;
 use crate::plan_session::kind::SessionKind;
 use crate::plan_session::scope::{KickoffScope, KickoffSize, SessionScope};
 use crate::planning::runtime::RuntimePaths;
@@ -67,7 +68,7 @@ pub(super) fn expected_common_for(f: &Fixture, kind: &SessionKind) -> Value {
                 "denyRead": expected_read_denies(&f.root, &f.home, &f.runtime),
                 "allowRead": [
                     f.runtime.drafts, f.runtime.claims, f.runtime.summaries_lock,
-                    f.runtime.attachments
+                    session_files(f.session.path())
                 ]
             }
         },
@@ -84,7 +85,12 @@ pub(super) fn expected_common_for(f: &Fixture, kind: &SessionKind) -> Value {
     })
 }
 
-pub(super) fn expected_filesystem(root: &Path, home: &Path, rt: &RuntimePaths) -> Value {
+pub(super) fn expected_filesystem(
+    root: &Path,
+    home: &Path,
+    rt: &RuntimePaths,
+    session: &Path,
+) -> Value {
     json!({
         "denyWrite": [
             root.join(".claude"), root.join(".git"), root.join(".loom"),
@@ -94,7 +100,7 @@ pub(super) fn expected_filesystem(root: &Path, home: &Path, rt: &RuntimePaths) -
         ],
         "allowWrite": [rt.claims, rt.drafts, rt.summaries_lock],
         "denyRead": expected_read_denies(root, home, rt),
-        "allowRead": [rt.drafts, rt.claims, rt.summaries_lock, rt.attachments],
+        "allowRead": [rt.drafts, rt.claims, rt.summaries_lock, session_files(session)],
     })
 }
 
@@ -111,7 +117,7 @@ pub(super) fn expected_edit_asks(root: &Path) -> [String; 6] {
     ]
 }
 
-pub(super) fn expected_permissions(root: &Path, rt: &RuntimePaths) -> Value {
+pub(super) fn expected_permissions(root: &Path, rt: &RuntimePaths, session: &Path) -> Value {
     let asks = expected_edit_asks(root);
     let root = root.display();
     json!({
@@ -125,7 +131,7 @@ pub(super) fn expected_permissions(root: &Path, rt: &RuntimePaths) -> Value {
             format!("Edit(/{}/**)", rt.drafts.display()),
             format!("Read(/{}/**)", rt.drafts.display()),
             format!("Read(/{}/**)", rt.claims.display()),
-            format!("Read(/{}/**)", rt.attachments.display()),
+            format!("Read(/{}/**)", session_files(session).display()),
             "Bash(loom knowledge *)", "Bash(loom plan summary *)",
             "Bash(loom plan verify *)", "Bash(loom plan check*)", "Bash(loom map *)",
             "WebSearch",

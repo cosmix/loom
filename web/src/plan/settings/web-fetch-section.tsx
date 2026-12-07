@@ -83,7 +83,7 @@ function CommandRow({ command }: { command: string }): ReactElement {
       <code ref={code}>{command}</code>
       <CopyButton
         text={command}
-        label="Copy command"
+        label={`Copy ${command}`}
         icon={CopyIcon}
         onFailed={() => selectContents(code.current)}
       />

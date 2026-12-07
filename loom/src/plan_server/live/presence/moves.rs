@@ -69,6 +69,7 @@ impl State {
             }
             moved.gone = self.forget_shared(&before.feature, &before.person, conn);
             if let Some((feature, _)) = after.as_ref().filter(|(f, _)| *f != before.feature) {
+                // Followers move with the person's most recent visible tab (else the most recent).
                 if before.preferred {
                     moved.follows = self.move_followers(before, feature);
                 }

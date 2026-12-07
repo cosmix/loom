@@ -13,7 +13,12 @@ describe("the Findings instrument", () => {
     // F-1 is open from the run of `first`; F-2 is dismissed with no run review (Reviews).
     expect(instrumentOf("findings", "demo", trace)).toEqual({
       id: "findings",
-      reading: { open: 1, decided: 1, sources: [{ run: "first" }, { run: null }] },
+      reading: {
+        open: 1,
+        decided: 1,
+        unverified: 0,
+        sources: [{ run: "first" }, { run: null }],
+      },
     });
 
     trace.findings[1]!.finding.source = "REVIEW-DONE-PLAN-demo-02-second.md#open-findings";
@@ -39,6 +44,22 @@ describe("the Findings instrument", () => {
     },
   );
 
+  it.each(["unverified", "stale"] as const)(
+    "counts an open %s finding as waiting to be verified",
+    (kind) => {
+      const trace = fixture();
+      trace.findings[0]!.check = { kind, duplicate_of: null };
+      expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({ unverified: 1 });
+    },
+  );
+
+  it("leaves a duplicate and a decided unverified finding out of the verify count", () => {
+    const trace = fixture();
+    trace.findings[0]!.check = { kind: "duplicate", duplicate_of: "F-2" };
+    trace.findings[1]!.check = { kind: "unverified", duplicate_of: null };
+    expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({ unverified: 0 });
+  });
+
   it.each(["addressed", "unaddressed", "dismissed"] as const)(
     "counts a %s finding as decided",
     (kind) => {
@@ -57,6 +78,7 @@ describe("the Findings instrument", () => {
     expect(instrumentOf("findings", "demo", trace).reading).toEqual({
       open: 0,
       decided: 0,
+      unverified: 0,
       sources: [],
     });
   });
