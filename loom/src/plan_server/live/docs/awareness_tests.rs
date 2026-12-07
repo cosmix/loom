@@ -45,7 +45,7 @@ fn test_awareness_fanout_uses_authenticated_profile_and_relative_cursor() -> Res
     let receive = docs.open(&observer, PATH).expect("open observer").channel;
     docs.set_colour_source(Arc::new(|feature, person| {
         assert_eq!((feature, person.0.as_str()), ("f", "writer"));
-        207
+        Colour::at_default(207)
     }));
     let pos = serde_json::json!({ "tname": "text", "assoc": 0 });
     let cursor = serde_json::json!({ "anchor": pos, "head": pos });
@@ -68,9 +68,9 @@ fn test_awareness_fanout_uses_authenticated_profile_and_relative_cursor() -> Res
     assert_eq!(
         stamped,
         serde_json::json!({
-            "cursor": cursor, "user": {"id":"writer", "name":"writer", "colourHue":207,
-                "color":"oklch(var(--live-l) var(--live-c) 207)",
-                "colorLight":"color-mix(in oklch, oklch(var(--live-l) var(--live-c) 207) 25%, transparent)"}
+            "cursor": cursor, "user": {"id":"writer", "name":"writer", "colour":{"hue":207},
+                "color":"oklch(var(--live-l-1) var(--live-c-1) 207)",
+                "colorLight":"color-mix(in oklch, oklch(var(--live-l-1) var(--live-c-1) 207) 25%, transparent)"}
         })
     );
     Ok(())

@@ -323,13 +323,13 @@ fn test_six_people_colours_are_pairwise_distinct_and_clear_of_claude() {
     let mut present: Vec<Colour> = Vec::new();
     for n in 1..=6 {
         let colour = colours::assign(&present, &format!("p{n}"));
+        // Colours are apart in OKLab, not by hue alone: two near hues at opposite lightness and
+        // chroma steps are far apart.
         for taken in present.iter().chain([&colours::CLAUDE]) {
-            let apart = colours::hue_distance(colour.hue, taken.hue);
+            let apart = colours::distance(colour, *taken);
             assert!(
-                apart >= colours::MIN_HUE_DISTANCE,
-                "p{n} ({}) is only {apart} degrees from {}",
-                colour.hue,
-                taken.hue
+                apart >= colours::MIN_DISTANCE,
+                "p{n} ({colour:?}) is only {apart} from {taken:?}"
             );
         }
         present.push(colour);

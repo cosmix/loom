@@ -3,7 +3,6 @@ import { useMemo } from "react";
 
 import type { Turn } from "@/plan/api/schema-chat";
 import type { MessageView, RoomSnapshot, TurnView } from "@/plan/api/schema-rooms";
-import { personColour } from "@/plan/live/presence-atoms";
 import { Chip, useOpenChip } from "./chips";
 import { FileChip } from "./file-chip";
 import { MessagePassages } from "./items";
@@ -43,7 +42,7 @@ function RoomMessage({ message, feature }: { message: MessageView; feature: stri
   const { author, attachments, to_claude, text, note } = message;
   return (
     <article className="chat-room-message" data-to-claude={to_claude || undefined}>
-      <div className="chat-room-message-author" style={{ color: personColour(feature, author.id) }}>
+      <div className="chat-room-message-author">
         <RoomAvatar person={author} feature={feature} />
         <strong>
           <Untrusted text={author.display_name} />

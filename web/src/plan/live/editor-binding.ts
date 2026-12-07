@@ -11,6 +11,7 @@ import { yCollab, yRemoteSelectionsTheme, yUndoManagerKeymap } from "y-codemirro
 import { UndoManager } from "yjs";
 
 import { ISOLATED_LTR, visibleControls } from "@/plan/chat/visible-controls";
+import type { Colour } from "@/plan/api/schema-live-presence";
 import { featureOfDocPath } from "@/plan/feature/source-href";
 import type { Store } from "@/state/store";
 
@@ -226,8 +227,8 @@ const followLock = Prec.highest([EditorState.readOnly.of(true), EditorView.edita
 
 const cursorViews = new WeakMap<EditorView, CursorView>();
 
-function withHue(cursor: RemoteCursor, hue: number): RemoteCursor {
-  const user = { ...cursor.user, hue, color: hueColour(hue), colorLight: hueTint(hue) };
+function withColour(cursor: RemoteCursor, colour: Colour): RemoteCursor {
+  const user = { ...cursor.user, colour, color: hueColour(colour), colorLight: hueTint(colour) };
   return { ...cursor, user };
 }
 
@@ -300,11 +301,11 @@ class CursorView {
     this.view.dispatch({ effects });
   }
 
-  /** The ink for the caret's name chip: the pair of the hue the server gave the caret. */
+  /** The ink for the caret's name chip: the pair of the colour the server gave the caret. */
   private inkOf({ user }: RemoteCursor): string {
-    return user.hue === undefined
+    return user.colour === undefined
       ? personInk(this.feature ?? "", user.id, user.name)
-      : hueInk(user.hue);
+      : hueInk(user.colour);
   }
 
   private refresh() {
@@ -316,8 +317,8 @@ class CursorView {
       if (read.anchor > length || read.head > length) return [];
       // The colour in the awareness state is the one stamped when the caret was announced; the
       // person's colour now, after a rename, is the one in presence.
-      const hue = entries.find((entry) => entry.person === read.user.id)?.colour.hue;
-      const cursor = hue === undefined ? read : withHue(read, hue);
+      const colour = entries.find((entry) => entry.person === read.user.id)?.colour;
+      const cursor = colour === undefined ? read : withColour(read, colour);
       return cursorDecorations(this.view, cursor, this.inkOf(cursor), away.has(cursor.user.id));
     });
     this.decorations = Decoration.set(ranges, true);

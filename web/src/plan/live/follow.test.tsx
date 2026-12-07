@@ -168,7 +168,7 @@ it("test_follow_banner_takes_the_followed_persons_colour", () => {
   follow("cy");
   const banner = document.querySelector<HTMLElement>(".live-follow");
   // Cy carries hue 80 in the presence list; the follower, Ada, is not in it.
-  expect(banner?.style.getPropertyValue("--follow-colour")).toBe(hueColour(80));
+  expect(banner?.style.getPropertyValue("--follow-colour")).toBe(hueColour({ hue: 80 }));
 });
 
 it("test_applies_target_route_and_programmatic_scroll_keeps_following", async () => {

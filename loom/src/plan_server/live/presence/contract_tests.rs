@@ -11,8 +11,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::colours::{self, MIN_HUE_DISTANCE};
-use super::{FollowTarget, Location, PresenceRegistry};
+use super::colours::{self, MIN_DISTANCE};
+use super::{Colour, FollowTarget, Location, PresenceRegistry};
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::ids::ConnId;
 
@@ -103,24 +103,24 @@ fn presence_survives_a_reload_within_grace() {
     );
 }
 
-/// Two ids among `p0..p999` whose names hash to hues closer than the minimum distance, and far
-/// enough from Claude's hue that only the other person's presence can move them.
+/// The default-step colour a name hashes to.
+fn hashed(name: &str) -> Colour {
+    Colour::at_default(colours::hue_of(name))
+}
+
+/// Two ids among `p0..p999` whose names hash to colours closer than `MIN_DISTANCE`, and far enough
+/// from Claude's colour that only the other person's presence can move them.
 fn names_with_close_hues() -> (String, String) {
     let ids: Vec<String> = (0..1000)
         .map(|i| format!("p{i}"))
-        .filter(|id| {
-            colours::hue_distance(colours::hue_of(id), colours::CLAUDE.hue) >= 2 * MIN_HUE_DISTANCE
-        })
+        .filter(|id| colours::distance(hashed(id), colours::CLAUDE) >= 2 * MIN_DISTANCE)
         .collect();
     ids.iter()
         .enumerate()
         .find_map(|(i, a)| {
             ids[i + 1..]
                 .iter()
-                .find(|b| {
-                    let apart = colours::hue_distance(colours::hue_of(a), colours::hue_of(b));
-                    apart < MIN_HUE_DISTANCE
-                })
+                .find(|b| colours::distance(hashed(a), hashed(b)) < MIN_DISTANCE)
                 .map(|b| (a.clone(), b.clone()))
         })
         .expect("two ids among p0..p999 whose hashed hues are too close")
@@ -133,8 +133,8 @@ fn close_colours_are_pushed_apart() {
     assert_eq!(held.hue, colours::hue_of(&first));
     let given = colours::assign(&[held], &second);
     assert!(
-        colours::hue_distance(held.hue, given.hue) >= MIN_HUE_DISTANCE,
-        "{second} was given a hue too close to {first}'s"
+        colours::distance(held, given) >= MIN_DISTANCE,
+        "{second} was given a colour too close to {first}'s"
     );
     let alone = colours::assign(&[], &second);
     assert_eq!(
@@ -155,7 +155,9 @@ fn a_new_display_name_takes_a_new_colour_and_leaves_everyone_else_alone() {
     registry.set_profile(ConnId(2), &second, None);
     let hue = |who: &PersonId| registry.colour_of(F, who).hue;
     assert_eq!(hue(&ada), colours::hue_of(&first));
-    assert!(colours::hue_distance(hue(&ada), hue(&bo)) >= MIN_HUE_DISTANCE);
+    assert!(
+        colours::distance(registry.colour_of(F, &ada), registry.colour_of(F, &bo)) >= MIN_DISTANCE
+    );
 
     let before = hue(&ada);
     let held = hue(&bo);
@@ -167,7 +169,9 @@ fn a_new_display_name_takes_a_new_colour_and_leaves_everyone_else_alone() {
     );
     registry.set_profile(ConnId(2), "someone else entirely", None);
     assert_eq!(hue(&ada), before, "another person's colour never moves");
-    assert!(colours::hue_distance(hue(&ada), hue(&bo)) >= MIN_HUE_DISTANCE);
+    assert!(
+        colours::distance(registry.colour_of(F, &ada), registry.colour_of(F, &bo)) >= MIN_DISTANCE
+    );
 }
 
 #[test]

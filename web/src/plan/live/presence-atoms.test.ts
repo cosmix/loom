@@ -31,7 +31,7 @@ function entry(person: string, index: number, away = false): LivePresenceEntry {
     slot: index,
     sharing: false,
     claude: false,
-    colour: { hue: index * 50 },
+    colour: { hue: index * 50, l: 2, c: 0 },
     location: { kind: "page", label: "Product overview" },
     away,
   };
@@ -96,14 +96,17 @@ it("test_presence_lists_scope_role_marks_and_keep_away_people", () => {
   });
   expect(store.get(presentPeopleAtom)).toEqual(new Set([ada.person]));
   expect(store.get(presenceByFeatureAtom).get("alpha")).toEqual([ada, claude]);
-  expect(personColour("alpha", ada.person)).toBe(hueColour(ada.colour.hue));
-  expect(personInk("alpha", ada.person)).toBe(hueInk(ada.colour.hue));
-  // Away from the feature the hue the server last gave them stands; a stranger's comes from the id.
-  expect(personColour("beta", ada.person)).toBe(hueColour(ada.colour.hue));
-  expect(personColour("beta", "stranger")).toBe(hueColour(hueOfId("stranger")));
-  // With the name at hand, someone unknown gets the hue the server would start from.
-  expect(personColour("beta", "stranger", " Bo Lee ")).toBe(hueColour(hueOfName("bo lee")));
-  expect(personInk("beta", "stranger", "BO LEE")).toBe(hueInk(hueOfName("bo lee")));
+  expect(personColour("alpha", ada.person)).toBe(hueColour(ada.colour));
+  expect(personInk("alpha", ada.person)).toBe(hueInk(ada.colour));
+  // Away from the feature the colour the server last gave them stands; a stranger's comes from
+  // the id, at the default steps.
+  expect(personColour("beta", ada.person)).toBe(hueColour(ada.colour));
+  expect(personColour("beta", "stranger")).toBe(hueColour({ hue: hueOfId("stranger") }));
+  // With the name at hand, someone unknown gets the colour the server would start from.
+  expect(personColour("beta", "stranger", " Bo Lee ")).toBe(
+    hueColour({ hue: hueOfName("bo lee") }),
+  );
+  expect(personInk("beta", "stranger", "BO LEE")).toBe(hueInk({ hue: hueOfName("bo lee") }));
 
   store.set(roleFeatureAtom, null);
   expect(store.get(presentPeopleAtom).size).toBe(0);

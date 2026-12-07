@@ -41,7 +41,7 @@ it("test_a_standalone_avatar_follows_a_recolour_from_the_server", () => {
     container
       .querySelector<HTMLElement>(".live-presence-avatar")!
       .style.getPropertyValue("--presence-avatar-colour");
-  expect(ring()).toBe(hueColour(120));
+  expect(ring()).toBe(hueColour({ hue: 120 }));
   act(() => send(300));
-  expect(ring()).toBe(hueColour(300));
+  expect(ring()).toBe(hueColour({ hue: 300 }));
 });

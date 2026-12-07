@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -253,16 +252,18 @@ fn test_slots_outlive_feature_eviction() {
 #[test]
 fn test_twenty_visits_have_distinct_colours() {
     let (registry, _) = registry();
-    let mut hues = HashSet::new();
+    let mut seen = Vec::new();
     for n in 0..20 {
         let who = person(&format!("p{n}"));
         registry.join(ConnId(n), &who, FEATURE, page());
-        assert!(hues.insert(registry.colour_of(FEATURE, &who).hue));
+        let colour = registry.colour_of(FEATURE, &who);
+        assert!(!seen.contains(&colour), "p{n} repeats a colour");
+        seen.push(colour);
     }
     let list = registry.list(FEATURE);
     for (i, a) in list.iter().take(6).enumerate() {
         for b in &list[i + 1..6] {
-            assert!(colours::hue_distance(a.colour.hue, b.colour.hue) >= colours::MIN_HUE_DISTANCE);
+            assert!(colours::distance(a.colour, b.colour) >= colours::MIN_DISTANCE);
         }
     }
     let absent = person("absent");

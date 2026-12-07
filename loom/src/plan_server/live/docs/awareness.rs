@@ -1,5 +1,6 @@
 use super::*;
 use crate::plan_server::live::frame::Kind;
+use crate::plan_server::live::presence::colours;
 use crate::plan_server::records::people;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -9,7 +10,7 @@ use yrs::sync::AwarenessUpdate;
 use yrs::updates::{decoder::Decode, encoder::Encode};
 use yrs::{ClientID, StickyIndex};
 
-pub(super) type ColourSource = Arc<dyn Fn(&str, &PersonId) -> u16 + Send + Sync>;
+pub(super) type ColourSource = Arc<dyn Fn(&str, &PersonId) -> Colour + Send + Sync>;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -23,8 +24,8 @@ impl LiveDocs {
         *lock(&self.colours) = source;
     }
 
-    /// The hue of this peer's cursor, in degrees on the OKLCH wheel.
-    pub(super) fn colour(&self, path: &Path, peer: &Peer) -> u16 {
+    /// The colour of this peer's cursor.
+    pub(super) fn colour(&self, path: &Path, peer: &Peer) -> Colour {
         let target = self.target_of(path);
         let feature = match &target {
             Target::Feature(name) => name.as_str(),
@@ -167,7 +168,7 @@ impl LiveDocs {
         peer: &Peer,
         channel: u16,
         bytes: &[u8],
-        hue: u16,
+        colour: Colour,
     ) -> Option<Vec<u8>> {
         let sub = entry
             .subscribers
@@ -175,9 +176,8 @@ impl LiveDocs {
             .find(|s| s.peer == *peer && s.channel == channel)?;
         let (id, mut announced) = announcement(bytes, sub)?;
         let user = json!({
-            "id": peer.person.0, "name": sub.display_name, "colourHue": hue,
-            "color": format!("oklch(var(--live-l) var(--live-c) {hue})"),
-            "colorLight": format!("color-mix(in oklch, oklch(var(--live-l) var(--live-c) {hue}) 25%, transparent)")
+            "id": peer.person.0, "name": sub.display_name, "colour": colour,
+            "color": colours::css(colour), "colorLight": colours::css_tint(colour)
         });
         announced.json = sanitize(&announced.json, user)?;
         let present = announced.json.as_ref() != "null";

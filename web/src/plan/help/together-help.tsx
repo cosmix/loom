@@ -23,7 +23,7 @@ export function PersonCardScene(): JSX.Element {
       <div className="people-card" data-slot="popover-content">
         <div className="people-card-head">
           <PersonTag
-            avatar={<RingedAvatar person={BO} colour={hueColour(120)} size={44} />}
+            avatar={<RingedAvatar person={BO} colour={hueColour({ hue: 120 })} size={44} />}
             name="Bo"
           >
             <span className="people-facts">

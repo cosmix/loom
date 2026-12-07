@@ -56,11 +56,16 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.85 0.012 70);
   --sidebar-ring: oklch(0.708 0 0);
-  /* A person's colour is oklch(var(--live-l) var(--live-c) <hue>): the hue is theirs, the rest is
-     the theme's (plan/live/hue.ts). Every light theme reads at about 4:1 on its own surfaces, so
-     only the ground differs between them, and the ink is a tint of the same hue. */
-  --live-l: 0.52;
-  --live-c: 0.14;
+  /* A person's colour is oklch(var(--live-l-<l>) var(--live-c-<c>) <hue>): the hue and the two
+     steps are theirs, the values behind the steps are the theme's (plan/live/hue.ts). White ink
+     only clears 4.5:1 up to about L 0.52 at chroma 0.14, so 0.52 is the lightest step and 0.45
+     the default. Every step reads at 3:1 or more on every light surface, so only the ground
+     differs between themes. The ink is a tint of the same hue, one pair for every step. */
+  --live-l-0: 0.38;
+  --live-l-1: 0.45;
+  --live-l-2: 0.52;
+  --live-c-0: 0.08;
+  --live-c-1: 0.14;
   --live-ink-l: 0.985;
   --live-ink-c: 0.012;
 }

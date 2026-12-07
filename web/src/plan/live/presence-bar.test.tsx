@@ -124,7 +124,7 @@ it("test_avatar_wears_the_server_colour_as_a_ring_and_dashes_when_away", () => {
   setup([
     person("bo", "Bo", {
       role: "commenter",
-      colour: { hue: 128 },
+      colour: { hue: 128, l: 2, c: 0 },
       location: { kind: "document", path: PATH, editing: true },
       away: true,
       away_since_ms: away,
@@ -133,7 +133,9 @@ it("test_avatar_wears_the_server_colour_as_a_ring_and_dashes_when_away", () => {
   const name = `Bo, Commenter, ${PLACE} (editing), away since 14:02`;
   const item = screen.getByRole("button", { name }).closest("li")!;
   const avatar = item.querySelector<HTMLElement>(".live-presence-avatar")!;
-  expect(avatar.style.getPropertyValue("--presence-avatar-colour")).toBe(hueColour(128));
+  expect(avatar.style.getPropertyValue("--presence-avatar-colour")).toBe(
+    hueColour({ hue: 128, l: 2, c: 0 }),
+  );
   expect(avatar.style.getPropertyValue("--people-ring")).toBe("2px");
   expect(avatar.hasAttribute("data-away")).toBe(true);
 

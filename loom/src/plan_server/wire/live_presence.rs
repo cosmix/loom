@@ -2,10 +2,87 @@ use serde::{Deserialize, Serialize};
 
 use crate::plan_server::hosted::access::FeatureRole;
 
+/// A person's colour: a point in OKLCH, as a hue plus a lightness step and a chroma step. The web
+/// theme tokens turn the steps into lightness and chroma values per theme.
+///
+/// The steps index `presence::colours`' distance table, so deserialising rejects any step or hue
+/// outside the ranges the web's `colourSchema` allows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawColour")]
 pub struct Colour {
-    /// Degrees on the OKLCH wheel, 0 to 359. The web theme tokens supply lightness and chroma.
+    /// Degrees on the OKLCH wheel, 0 to 359.
     pub hue: u16,
+    /// Lightness step, 0 (darkest) to 2 (lightest). Absent on the wire means `DEFAULT_L`.
+    #[serde(skip_serializing_if = "Colour::is_default_l")]
+    pub l: u8,
+    /// Chroma step, 0 (lower) to 1 (higher). Absent on the wire means `DEFAULT_C`.
+    #[serde(skip_serializing_if = "Colour::is_default_c")]
+    pub c: u8,
+}
+
+/// The unchecked wire form of a `Colour`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawColour {
+    hue: u16,
+    #[serde(default = "Colour::default_l")]
+    l: u8,
+    #[serde(default = "Colour::default_c")]
+    c: u8,
+}
+
+impl TryFrom<RawColour> for Colour {
+    type Error = String;
+
+    fn try_from(raw: RawColour) -> Result<Self, String> {
+        if raw.hue > Self::MAX_HUE {
+            return Err(format!("colour hue {} is above {}", raw.hue, Self::MAX_HUE));
+        }
+        if raw.l > Self::MAX_L {
+            return Err(format!("colour l {} is above {}", raw.l, Self::MAX_L));
+        }
+        if raw.c > Self::MAX_C {
+            return Err(format!("colour c {} is above {}", raw.c, Self::MAX_C));
+        }
+        Ok(Self {
+            hue: raw.hue,
+            l: raw.l,
+            c: raw.c,
+        })
+    }
+}
+
+impl Colour {
+    pub const MAX_HUE: u16 = 359;
+    pub const MAX_L: u8 = 2;
+    pub const MAX_C: u8 = 1;
+    pub const DEFAULT_L: u8 = 1;
+    pub const DEFAULT_C: u8 = 1;
+
+    /// The colour at `hue` with the default lightness and chroma steps.
+    pub const fn at_default(hue: u16) -> Self {
+        Self {
+            hue,
+            l: Self::DEFAULT_L,
+            c: Self::DEFAULT_C,
+        }
+    }
+
+    fn default_l() -> u8 {
+        Self::DEFAULT_L
+    }
+
+    fn default_c() -> u8 {
+        Self::DEFAULT_C
+    }
+
+    fn is_default_l(l: &u8) -> bool {
+        *l == Self::DEFAULT_L
+    }
+
+    fn is_default_c(c: &u8) -> bool {
+        *c == Self::DEFAULT_C
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

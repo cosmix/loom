@@ -35,7 +35,7 @@ use crate::plan_server::files::{doc, texts::TextStore};
 use crate::plan_server::hosted::access::{Action, FeatureRole, Target};
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::ids::ConnId;
-use crate::plan_server::live::presence::colours::hue_of;
+use crate::plan_server::live::presence::colours::{hue_of, Colour};
 use crate::plan_server::live::{author::Author, merge};
 use crate::planning::sections::normalized_hash;
 use outbound::Outbound;
@@ -218,7 +218,7 @@ impl LiveDocs {
             written_hashes: Mutex::default(),
             writer: RwLock::default(),
             awareness: Mutex::default(),
-            colours: Mutex::new(Arc::new(|_, person| hue_of(&person.0))),
+            colours: Mutex::new(Arc::new(|_, person| Colour::at_default(hue_of(&person.0)))),
             acks: Default::default(),
         }
     }

@@ -53,7 +53,7 @@
         },
         {
           "person": "p-cy",
-          "colour": { "hue": 128 },
+          "colour": { "hue": 128, "l": 2, "c": 0 },
           "location": { "kind": "page", "label": "Product overview" },
           "away": false,
           "name": "Cy",

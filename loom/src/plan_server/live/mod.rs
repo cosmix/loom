@@ -68,7 +68,7 @@ fn install_live_docs(ctx: &Arc<PlanContext>) {
     if let Some(registry) = install_presence(ctx, &live) {
         live.docs
             .set_colour_source(Arc::new(move |feature, person| {
-                registry.colour_of(feature, person).hue
+                registry.colour_of(feature, person)
             }));
     }
     disk::receipts::prune(ctx);

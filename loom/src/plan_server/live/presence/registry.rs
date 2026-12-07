@@ -163,9 +163,7 @@ impl PresenceRegistry {
 
     pub fn colour_of(&self, feature: &str, person: &PersonId) -> Colour {
         self.lock().visit(feature, person).map_or_else(
-            || Colour {
-                hue: hue_of(&person.0),
-            },
+            || Colour::at_default(hue_of(&person.0)),
             |visit| visit.entry.colour,
         )
     }

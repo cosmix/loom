@@ -211,5 +211,5 @@ it("test_avatar_wears_your_colour_only_where_you_are_present", () => {
       ],
     });
   });
-  expect(ring()).toBe(hueColour(300));
+  expect(ring()).toBe(hueColour({ hue: 300 }));
 });

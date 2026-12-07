@@ -38,7 +38,7 @@ it("test_socket_routes_all_live_presence_events", async () => {
         slot: 1,
         sharing: false,
         claude: false,
-        colour: { hue: 207 },
+        colour: { hue: 207, l: 0 },
         location: { kind: "page", label: "Plans" },
         away: false,
       },

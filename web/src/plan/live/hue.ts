@@ -1,10 +1,18 @@
+import type { Colour } from "@/plan/api/schema-live-presence";
+
 /**
- * A person's colour is a hue on the OKLCH wheel. The server picks it from their display name and
- * the hues others on the feature already hold (`loom/src/plan_server/live/presence/colours.rs`);
- * lightness and chroma come from the theme tokens `--live-l` and `--live-c`, ink from
- * `--live-ink-l` and `--live-ink-c`, so every theme gets a mid-lightness, clearly saturated
- * colour that its own ink reads on.
+ * A person's colour is a hue on the OKLCH wheel plus a lightness step (0 darkest, 2 lightest) and
+ * a chroma step (0 lower, 1 higher). The server picks all three from their display name and the
+ * colours others on the feature already hold, moving a colour that sits too near another apart
+ * (`loom/src/plan_server/live/presence/colours.rs`). The values behind the steps come from the
+ * theme tokens `--live-l-<l>` and `--live-c-<c>`, the ink from `--live-ink-l` and
+ * `--live-ink-c`, so every theme gets a colour its own ink reads on. A step the server omits
+ * is the default one.
  */
+
+/** The lightness and chroma step of a colour that carries none. */
+export const DEFAULT_L = 1;
+export const DEFAULT_C = 1;
 
 /** Claude's reserved hue; the server gives Claude the same one. */
 export const CLAUDE_HUE = 41;
@@ -30,18 +38,18 @@ export function hueOfName(name: string): number {
   return fnv1a32(name.trim().toLowerCase()) % 360;
 }
 
-export function hueColour(hue: number): string {
-  return `oklch(var(--live-l) var(--live-c) ${hue})`;
+export function hueColour({ hue, l = DEFAULT_L, c = DEFAULT_C }: Colour): string {
+  return `oklch(var(--live-l-${l}) var(--live-c-${c}) ${hue})`;
 }
 
-/** The pale fill of a selection in `hueColour(hue)`, as the server stamps it on a caret. */
-export function hueTint(hue: number): string {
-  return `color-mix(in oklch, ${hueColour(hue)} 25%, transparent)`;
+/** The pale fill of a selection in `hueColour(colour)`, as the server stamps it on a caret. */
+export function hueTint(colour: Colour): string {
+  return `color-mix(in oklch, ${hueColour(colour)} 25%, transparent)`;
 }
 
-/** The text colour for a chip filled with `hueColour(hue)`. */
-export function hueInk(hue: number): string {
+/** The text colour for a chip filled with `hueColour(colour)`. */
+export function hueInk({ hue }: Colour): string {
   return `oklch(var(--live-ink-l) var(--live-ink-c) ${hue})`;
 }
 
-export const CLAUDE_COLOUR = hueColour(CLAUDE_HUE);
+export const CLAUDE_COLOUR = hueColour({ hue: CLAUDE_HUE });

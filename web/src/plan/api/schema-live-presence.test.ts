@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import presence from "./fixtures/live-presence.json";
-import { livePresenceMessageSchema, presenceCommandSchema } from "./schema-live-presence";
+import {
+  colourSchema,
+  livePresenceMessageSchema,
+  presenceCommandSchema,
+} from "./schema-live-presence";
 
 describe("live presence wire schemas", () => {
   it("test_parse_presence_command_fixtures", () => {
@@ -27,6 +31,26 @@ describe("live presence wire schemas", () => {
       const entries = [rest];
       expect(livePresenceMessageSchema.safeParse({ ...frame, entries }).success).toBe(false);
     }
+  });
+
+  it("test_parse_a_stepped_colour_and_reject_steps_out_of_range", () => {
+    for (const colour of [{ hue: 207 }, { hue: 128, l: 2, c: 0 }, { hue: 0, l: 0, c: 1 }]) {
+      expect(colourSchema.parse(colour)).toEqual(colour);
+    }
+    for (const colour of [
+      { hue: 207, l: 3 },
+      { hue: 207, l: -1 },
+      { hue: 207, c: 2 },
+      { hue: 207, l: 0.5 },
+      { hue: 360 },
+      { hue: 207, extra: 1 },
+    ]) {
+      expect(colourSchema.safeParse(colour).success).toBe(false);
+    }
+    const frame = presence.messages[0]!;
+    const entry = (frame as { entries: Record<string, unknown>[] }).entries[0]!;
+    const entries = [{ ...entry, colour: { hue: 207, l: 3 } }];
+    expect(livePresenceMessageSchema.safeParse({ ...frame, entries }).success).toBe(false);
   });
 
   it("test_parse_here_with_summary_location", () => {

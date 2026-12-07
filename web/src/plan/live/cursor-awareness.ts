@@ -1,9 +1,11 @@
 import * as Y from "yjs";
 
+import { type Colour, colourSchema } from "@/plan/api/schema-live-presence";
+
 import type { LiveDocHandle } from "./provider";
 
-/** The awareness user the server stamps on each peer; `hue` is the hue of `color`. */
-type User = { id: string; name: string; color: string; colorLight: string; hue?: number };
+/** The awareness user the server stamps on each peer; `colour` is the colour behind `color`. */
+type User = { id: string; name: string; color: string; colorLight: string; colour?: Colour };
 type Selection = { anchor: Y.RelativePosition; head: Y.RelativePosition };
 
 export type RemoteCursor = {
@@ -21,7 +23,7 @@ function selectionAt(state: Record<string, unknown> | undefined): Selection | un
 }
 
 function userAt(state: Record<string, unknown> | undefined): User | undefined {
-  const user = state?.user as (Partial<User> & { colourHue?: unknown }) | undefined;
+  const user = state?.user as (Partial<Omit<User, "colour">> & { colour?: unknown }) | undefined;
   if (
     !user ||
     typeof user.id !== "string" ||
@@ -31,9 +33,9 @@ function userAt(state: Record<string, unknown> | undefined): User | undefined {
     typeof user.colorLight !== "string"
   )
     return undefined;
-  const { id, name, color, colorLight, colourHue } = user;
-  const hue = typeof colourHue === "number" && Number.isFinite(colourHue) ? colourHue : undefined;
-  return { id, name, color, colorLight, ...(hue === undefined ? {} : { hue }) };
+  const { id, name, color, colorLight } = user;
+  const colour = colourSchema.safeParse(user.colour);
+  return { id, name, color, colorLight, ...(colour.success ? { colour: colour.data } : {}) };
 }
 
 function sameSelection(a: Selection | undefined, b: Selection): boolean {

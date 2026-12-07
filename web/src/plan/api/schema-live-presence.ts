@@ -31,9 +31,20 @@ const locationSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("chat"), id: z.string(), name: z.string() }),
 ]);
+/**
+ * A person's colour: the hue, the lightness step (0 darkest, 2 lightest) and the chroma step (0
+ * lower, 1 higher). The server omits a step that is the default one (`l` 1, `c` 1).
+ */
+export const colourSchema = z.strictObject({
+  hue: z.number().int().min(0).max(359),
+  l: z.number().int().min(0).max(2).optional(),
+  c: z.number().int().min(0).max(1).optional(),
+});
+export type Colour = z.infer<typeof colourSchema>;
+
 const entrySchema = z.strictObject({
   person: z.string(),
-  colour: z.strictObject({ hue: z.number().int().min(0).max(359) }),
+  colour: colourSchema,
   location: locationSchema,
   away: z.boolean(),
   name: z.string(),

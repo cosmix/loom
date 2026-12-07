@@ -1,7 +1,11 @@
 import { atom } from "jotai/vanilla";
 
 import { z } from "@/api/zod";
-import type { LivePresenceEntry, LivePresenceMessage } from "@/plan/api/schema-live-presence";
+import type {
+  Colour,
+  LivePresenceEntry,
+  LivePresenceMessage,
+} from "@/plan/api/schema-live-presence";
 import { projectPref } from "@/plan/chat/prefs";
 import { presentPeopleAtom } from "@/plan/members/presence";
 import { roleFeatureAtom } from "@/plan/members/role-atoms";
@@ -57,8 +61,8 @@ export const presenceHereAtom = atom((get) => {
 const watching = new WeakSet<Store>();
 // The planner tab uses one store, including for synchronous colour lookups.
 let colourStore: WeakRef<Store> | undefined;
-// The hue the server last gave each person, for people who have left (history, old comments).
-const lastHues = new Map<string, number>();
+// The colour the server last gave each person, for people who have left (history, old comments).
+const lastColours = new Map<string, Colour>();
 
 function retainFeature<Value>(entries: ReadonlyMap<string, Value>, feature: string | null) {
   return new Map([...entries].filter(([key]) => key === feature));
@@ -93,7 +97,7 @@ export function handlePresenceList(store: Store, msg: LivePresenceMessage): void
       const people = new Map(msg.entries.map((entry) => [entry.person, entry]));
       store.set(presenceByFeatureAtom, new Map([[feature, [...people.values()]]]));
       for (const { person, claude, colour } of people.values()) {
-        if (!claude) lastHues.set(person, colour.hue);
+        if (!claude) lastColours.set(person, colour);
       }
       const ids = new Set<string>();
       for (const { person, claude } of people.values()) {
@@ -140,14 +144,15 @@ function resumeMovedFollow(store: Store, feature: string): void {
 }
 
 /**
- * The hue the server gave the person, else the last one it gave them, else the one their display
- * name hashes to (what the server starts from), else the one their id hashes to.
+ * The colour the server gave the person, else the last one it gave them, else the default-step
+ * colour of the hue their display name hashes to (what the server starts from), else of the hue
+ * their id hashes to.
  */
-function personHue(feature: string, personId: string, name?: string): number {
+function colourOf(feature: string, personId: string, name?: string): Colour {
   const entries = colourStore?.deref()?.get(presenceByFeatureAtom).get(feature);
   const entry = entries?.find(({ person }) => person === personId);
-  const fallback = name === undefined ? hueOfId(personId) : hueOfName(name);
-  return entry?.colour.hue ?? lastHues.get(personId) ?? fallback;
+  const fallback = { hue: name === undefined ? hueOfId(personId) : hueOfName(name) };
+  return entry?.colour ?? lastColours.get(personId) ?? fallback;
 }
 
 /**
@@ -155,10 +160,10 @@ function personHue(feature: string, personId: string, name?: string): number {
  * Pass the display name where the caller has it, for someone the server has no colour for.
  */
 export function personColour(feature: string, personId: string, name?: string): string {
-  return hueColour(personHue(feature, personId, name));
+  return hueColour(colourOf(feature, personId, name));
 }
 
 /** The text colour for a chip filled with `personColour(feature, personId, name)`. */
 export function personInk(feature: string, personId: string, name?: string): string {
-  return hueInk(personHue(feature, personId, name));
+  return hueInk(colourOf(feature, personId, name));
 }

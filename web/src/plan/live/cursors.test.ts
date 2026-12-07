@@ -16,7 +16,13 @@ import { hostedClient, serverDoc } from "./provider-test-client";
 import type { LiveDocHandle } from "./provider";
 
 const PATH = "product/alpha/index.md";
-const USER = { id: "p-bo", name: "Bo Lee", color: "red", colorLight: "pink", colourHue: 207 };
+const USER = {
+  id: "p-bo",
+  name: "Bo Lee",
+  color: "red",
+  colorLight: "pink",
+  colour: { hue: 207, l: 2 },
+};
 const cleanups: (() => void)[] = [];
 
 afterEach(() => {
@@ -85,8 +91,8 @@ it("test_cursor_flag_keeps_its_name_on_a_chip_in_the_person_colour", async () =>
   expect(flag.textContent).toBe(USER.name);
   expect(caret()?.hasAttribute("data-faded")).toBe(false);
   expect(caret()?.style.getPropertyValue("--live-caret")).toBe(USER.color);
-  // The server's hue picks the ink that reads on the chip.
-  expect(caret()?.style.getPropertyValue("--live-caret-ink")).toBe(hueInk(USER.colourHue));
+  // The server's colour picks the ink that reads on the chip.
+  expect(caret()?.style.getPropertyValue("--live-caret-ink")).toBe(hueInk(USER.colour));
   // The chip is filled with the caret's colour ("red") and never faded.
   const { backgroundColor, opacity } = getComputedStyle(flag);
   expect([backgroundColor, opacity]).toEqual(["rgb(255, 0, 0)", "1"]);
@@ -110,7 +116,7 @@ it("test_caret_takes_the_colour_presence_gives_the_person_now", async () => {
             slot: 1,
             sharing: false,
             claude: false,
-            colour: { hue: 12 },
+            colour: { hue: 12, l: 0, c: 0 },
             away: false,
             location: { kind: "document", path: PATH, editing: true },
           },
@@ -119,8 +125,8 @@ it("test_caret_takes_the_colour_presence_gives_the_person_now", async () => {
     ]),
   );
   await Promise.resolve();
-  expect(caret()?.style.getPropertyValue("--live-caret")).toBe(hueColour(12));
-  expect(caret()?.style.getPropertyValue("--live-caret-ink")).toBe(hueInk(12));
+  expect(caret()?.style.getPropertyValue("--live-caret")).toBe(hueColour({ hue: 12, l: 0, c: 0 }));
+  expect(caret()?.style.getPropertyValue("--live-caret-ink")).toBe(hueInk({ hue: 12, l: 0, c: 0 }));
 });
 
 it("test_presence_away_dims_an_existing_cursor", async () => {
