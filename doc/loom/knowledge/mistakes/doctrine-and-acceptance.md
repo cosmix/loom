@@ -390,3 +390,10 @@ put the doc edits in the implementation brief.
 **Prevention:** For the Brig proposal, compare Linux with Apple Silicon macOS; do not treat Intel Mac support as an adoption requirement.
 
 **Fix:** Scope the brig-support proposal and its platform evaluation to Linux and Apple Silicon macOS.
+
+## A feasibility answer offered a plan before the research was finished
+
+**What happened:** Asked whether loom's assets could ship as Claude Code and Codex plugins, the main agent answered from one knowledge section and a `codex plugin --help` run, said the Codex side was unverified, and still recommended an approach and offered to write a plan.
+**Why:** The knowledge section covered Claude Code only and was written against an older CLI version; the unknowns (what a Codex plugin can bundle, the install footprint, the current loom inventory) were listed as caveats instead of being researched.
+**Prevention:** A feasibility question is answered only after every unknown it names is researched: current vendor docs for each runtime, plus an inventory of the affected tree. Give no recommendation and no offer of a plan while an unknown that could change the answer is open.
+**Fix:** The research was delegated (Claude Code plugin facts, Codex plugin facts, loom install inventory) before any recommendation.
