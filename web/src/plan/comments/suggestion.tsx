@@ -1,5 +1,6 @@
 import { useAtomValue } from "jotai/react";
-import { useMemo, useRef, useState } from "react";
+import { Check, X } from "lucide-react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import type {
@@ -167,19 +168,95 @@ function SuggestionAnswer({ suggestion }: { suggestion: SuggestionView }) {
   );
 }
 
+/** Accept (when this person may apply it here) and Reject. */
+function SuggestionDecision({
+  suggestion,
+  action,
+  mayAccept,
+  busy,
+  trigger,
+  accept,
+}: {
+  suggestion: SuggestionView;
+  action: ReturnType<typeof useThreadAction>;
+  mayAccept: boolean;
+  busy: boolean;
+  trigger: RefObject<HTMLButtonElement | null>;
+  accept: () => void;
+}) {
+  return (
+    <div className="comment-suggestion__actions">
+      {mayAccept && (
+        <Button
+          ref={trigger}
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={accept}
+        >
+          <Check aria-hidden="true" />
+          Accept
+        </Button>
+      )}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={busy}
+        onClick={() =>
+          void action.run(() => rejectSuggestion(suggestion.id), "Suggestion rejected")
+        }
+      >
+        <X aria-hidden="true" />
+        Reject
+      </Button>
+    </div>
+  );
+}
+
+/** What became of an accept, announced where focus can land after the dialog closes. */
+function AcceptStatus({
+  suggestion,
+  accept,
+}: {
+  suggestion: SuggestionView;
+  accept: ReturnType<typeof useAccept>;
+}) {
+  return (
+    <>
+      <p
+        role="status"
+        tabIndex={-1}
+        ref={accept.statusRef}
+        className="text-muted-foreground empty:sr-only"
+      >
+        {accept.outcome
+          ? outcomes[accept.outcome]
+          : suggestion.state === "accepting"
+            ? "Applying suggestion…"
+            : ""}
+      </p>
+      {accept.error && !accept.confirmation && <ActionError message={accept.error} />}
+    </>
+  );
+}
+
+type SuggestionProps = {
+  suggestion: SuggestionView;
+  thread: ThreadView;
+  canDecide: boolean;
+  action: ReturnType<typeof useThreadAction>;
+  passageText?: string;
+};
+
 export function CommentSuggestion({
   suggestion,
   thread,
   canDecide,
   action,
   passageText,
-}: {
-  suggestion: SuggestionView;
-  thread: ThreadView;
-  canDecide: boolean;
-  action: ReturnType<typeof useThreadAction>;
-  passageText?: string;
-}) {
+}: SuggestionProps) {
   const accept = useAccept(suggestion);
   const trigger = useRef<HTMLButtonElement>(null);
   const locked = useLocked(thread.doc_path);
@@ -195,47 +272,19 @@ export function CommentSuggestion({
   const before = pending ? (passageText ?? suggestion.against_text) : suggestion.against_text;
   const restoreFocus = () => returnFocusTo(trigger.current ?? accept.statusRef.current);
   return (
-    <div className="grid gap-2">
+    <div className="comment-suggestion">
       <SuggestionDiff before={before} after={suggestion.replacement} path={thread.doc_path} />
       <SuggestionAnswer suggestion={suggestion} />
-      <p
-        role="status"
-        tabIndex={-1}
-        ref={accept.statusRef}
-        className="text-muted-foreground empty:sr-only"
-      >
-        {accept.outcome
-          ? outcomes[accept.outcome]
-          : suggestion.state === "accepting"
-            ? "Applying suggestion…"
-            : ""}
-      </p>
-      {accept.error && !accept.confirmation && <ActionError message={accept.error} />}
+      <AcceptStatus suggestion={suggestion} accept={accept} />
       {canDecide && pending && (
-        <div className="flex flex-wrap gap-1">
-          {mayAccept && (
-            <Button
-              ref={trigger}
-              type="button"
-              size="sm"
-              disabled={busy}
-              onClick={() => void accept.submit()}
-            >
-              Accept
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              void action.run(() => rejectSuggestion(suggestion.id), "Suggestion rejected")
-            }
-          >
-            Reject
-          </Button>
-        </div>
+        <SuggestionDecision
+          suggestion={suggestion}
+          action={action}
+          mayAccept={mayAccept}
+          busy={busy}
+          trigger={trigger}
+          accept={() => void accept.submit()}
+        />
       )}
       {mayAccept && accept.confirmation && (
         <SuggestionDialog

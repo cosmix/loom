@@ -19,7 +19,7 @@ it("test_insert_selected_persons_display_name_at_mention", async () => {
   render(<CommentComposer label="Reply" submitLabel="Post" onCancel={() => {}} onSubmit={post} />);
   const input = screen.getByRole("textbox", { name: "Reply" });
   fireEvent.change(input, { target: { value: "Hello @Bo", selectionStart: 9, selectionEnd: 9 } });
-  fireEvent.click(await screen.findByRole("button", { name: "Bo Reyes" }));
+  fireEvent.click(await screen.findByRole("option", { name: /^Bo Reyes/ }));
   expect(fetch).toHaveBeenCalledWith("/api/people?q=Bo", expect.anything());
   expect((input as HTMLTextAreaElement).value).toBe("Hello @Bo Reyes ");
   expect(document.activeElement).toBe(input);

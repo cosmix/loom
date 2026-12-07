@@ -1,0 +1,84 @@
+/*
+ * The comments panel with no threads (`comments-empty.tsx`): the compact LoadState, how a thread
+ * starts, each way led by its control's glyph, and under one hairline how @name reaches someone.
+ */
+
+/* ── Empty ────────────────────────────────────────────────────────────────── */
+
+.comments-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-2);
+}
+
+.comments-ways {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.comments-way {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: 2px;
+}
+
+.comments-way__glyph {
+  grid-row: span 2;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+
+.comments-way__name {
+  font-size: var(--type-ui);
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.comments-way__detail {
+  grid-column: 2;
+  font-size: var(--type-ui);
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.comments-reach {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hairline);
+  font-size: var(--type-ui);
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+
+.comments-reach > svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.comments-reach__term {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.comments-no-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.comments-no-match > .plan-empty {
+  margin: 0;
+}

@@ -67,7 +67,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("test_filter_feature_threads_by_status_mentions_and_creator_in_activity_order", async () => {
+it("test_filter_feature_threads_by_status_mentions_and_creator_in_document_order", async () => {
   const newer = thread("Newest", 27, { created_by: other, doc_path: counts[1].doc_path });
   const older = thread("Older", 24);
   const resolved = thread("Already resolved", 26, {
@@ -83,17 +83,21 @@ it("test_filter_feature_threads_by_status_mentions_and_creator_in_activity_order
   expect(fetch).toHaveBeenCalledWith("/api/comments?feature=alpha", expect.anything());
   const button = screen.getByRole("button", { name: "Comments" });
   fireEvent.click(button);
-  const panel = within(screen.getByRole("dialog", { name: "Feature comments" }));
-  const newest = await panel.findByText("Newest");
-  expect(panel.getAllByRole("article")[0].contains(newest)).toBe(true);
+  const panel = within(screen.getByRole("dialog", { name: "Comments" }));
+  await panel.findByText("Newest");
+  const status = within(panel.getByRole("group", { name: "Status" }));
+  // Grouped by document, in path order: section_01's thread before section_02's.
+  const [first, second] = panel.getAllByRole("article");
+  expect(first.contains(panel.getByText("Older"))).toBe(true);
+  expect(second.contains(panel.getByText("Newest"))).toBe(true);
   expect(panel.queryByText("Already resolved")).toBeNull();
 
-  fireEvent.change(panel.getByLabelText("Status"), { target: { value: "resolved" } });
+  fireEvent.click(status.getByRole("button", { name: "Resolved" }));
   expect(panel.getByText("Already resolved")).toBeTruthy();
   expect(panel.getByText("Document removed")).toBeTruthy();
   expect(panel.queryByText("Older")).toBeNull();
 
-  fireEvent.change(panel.getByLabelText("Status"), { target: { value: "all" } });
+  fireEvent.click(status.getByRole("button", { name: "All" }));
   expect(panel.getAllByRole("article")).toHaveLength(3);
   act(() =>
     store.set(applyCommentsMessageAtom, {
@@ -118,7 +122,9 @@ it("test_filter_feature_threads_by_status_mentions_and_creator_in_activity_order
       id: resolved.id,
     }),
   );
-  expect(panel.getByText("No matching threads")).toBeTruthy();
+  expect(panel.getByText("No matching threads.")).toBeTruthy();
+  fireEvent.click(panel.getByRole("button", { name: "Show all threads" }));
+  expect(panel.getAllByRole("article")).toHaveLength(2);
   fireEvent.click(panel.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(document.activeElement).toBe(button));
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -155,7 +161,9 @@ it("test_filter_document_panel_keeps_only_threads_on_this_document", async () =>
   fireEvent.click(await screen.findByRole("button", { name: "1 open comment" }));
   const panel = within(screen.getByRole("complementary", { name: "Comments" }));
   expect(panel.getByText("This document")).toBeTruthy();
-  fireEvent.change(panel.getByLabelText("Status"), { target: { value: "resolved" } });
+  fireEvent.click(
+    within(panel.getByRole("group", { name: "Status" })).getByRole("button", { name: "Resolved" }),
+  );
   expect(panel.getAllByRole("article")).toHaveLength(1);
   expect(panel.getByText("Resolved here")).toBeTruthy();
   expect(panel.queryByText("Another document")).toBeNull();

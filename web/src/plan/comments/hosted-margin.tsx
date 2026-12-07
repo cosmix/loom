@@ -175,6 +175,7 @@ function MarginBody({
       <CommentsPanel
         threads={margin.shown}
         path={path}
+        canComment={canComment}
         focused={active?.kind === "threads" && !!active.ids}
         loading={margin.comments.loading}
         error={margin.comments.error}

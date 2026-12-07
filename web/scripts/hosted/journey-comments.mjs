@@ -90,7 +90,8 @@ function seedSummary(h) {
 
 async function startPassageComment(commenter, writer) {
   await openCount(writer, 0).click();
-  await text(panel(writer), "No matching threads").waitFor();
+  // No threads at all: the empty state's figure and title, then how a thread starts.
+  await panel(writer).getByRole("status").filter({ hasText: "No comments yet." }).waitFor();
   await text(renderedDocument(commenter), PASSAGE).evaluate((element) => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -242,7 +243,7 @@ async function removeAndResolve({ writer, reader, commenter }) {
     (timeout) => button(thread(commenter), "Resolve").waitFor({ timeout }),
   );
   await openCount(reader, 1).click();
-  await panel(reader).getByRole("combobox", { name: "Status", exact: true }).selectOption("all");
+  await button(panel(reader).getByRole("group", { name: "Status", exact: true }), "All").click();
   await selectLineEnd(writer, SUGGESTION, SUGGESTION.length);
   await measureArrival(
     "Passage removal",

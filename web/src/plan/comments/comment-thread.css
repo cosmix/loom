@@ -1,0 +1,256 @@
+/*
+ * One comment thread (DESIGN.md, Comments): each comment an avatar in its own column beside the
+ * name, the age and the words; the thread's actions quiet under its last comment; a reply being
+ * written is the thread's next comment. Nothing inside draws a box but an input.
+ */
+
+/* The passage, in the document's own face: the thing the threads under it are about. */
+.comments-quote {
+  margin: 0;
+  padding: 2px 0 2px var(--space-3);
+  border-left: 2px solid var(--border);
+  font-family: var(--font-reading);
+  font-size: var(--type-title);
+  line-height: var(--reading-line, 1.6);
+  color: var(--foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.comments-quote[data-size="small"] {
+  font-size: var(--type-ui);
+  color: var(--muted-foreground);
+}
+
+/* ── A thread ─────────────────────────────────────────────────────────────── */
+
+.comments-thread {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.comments-thread__comments {
+  gap: var(--space-4);
+}
+
+.comments-thread__fact {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--type-ui);
+  color: var(--muted-foreground);
+}
+
+.comments-thread__fact > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.comments-thread__quotes {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.comments-thread__label {
+  margin: 0;
+  font-size: var(--type-fine);
+  color: var(--muted-foreground);
+}
+
+/* The thread's actions hang under the words, in the body's column. */
+.comments-thread__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-1)) 0 0 calc(20px + var(--space-3) - var(--space-2));
+}
+
+.comments-thread__actions:empty {
+  display: none;
+}
+
+/* ── A comment ────────────────────────────────────────────────────────────── */
+
+/* The avatar in its own column; the name, the age and the words beside it. The 20px face draws
+   its ring outside its box, which the column gap and the row's top space leave room for. */
+.comment {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  min-width: 0;
+}
+
+.comment__avatar {
+  grid-row: span 2;
+  padding-top: 2px;
+}
+
+.comment__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-width: 0;
+  min-height: 24px;
+}
+
+.comment__name {
+  font-size: var(--type-ui);
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--foreground);
+}
+
+.comment__time {
+  font-size: var(--type-fine);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.comment__own {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  align-self: center;
+  color: var(--muted-foreground);
+}
+
+.comment__body {
+  display: grid;
+  grid-column: 2;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+  color: var(--foreground);
+}
+
+.comment__body .md {
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+}
+
+.comment__body .md > * + * {
+  margin-top: 0.5em;
+}
+
+.comment__deleted {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+/* The reply being written sits in the thread as the next comment, under the writer's avatar. */
+.comment[data-composer] .comment__avatar {
+  grid-row: 1;
+  padding-top: calc(var(--type-ui) * var(--leading-ui) + var(--space-1) + 2px);
+}
+
+.comment[data-composer] .comment__body {
+  grid-row: 1;
+}
+
+/* ── A suggested edit ─────────────────────────────────────────────────────── */
+
+.comment-suggestion {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.comment-suggestion .diff-view {
+  --diff-gutter: var(--space-5);
+  gap: 2px;
+}
+
+.comment-suggestion .diff-side .md {
+  font-family: var(--font-reading);
+  font-size: var(--type-body);
+  line-height: var(--reading-line, 1.6);
+}
+
+.comment-suggestion p {
+  margin: 0;
+  font-size: var(--type-ui);
+}
+
+.comment-suggestion__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* ── The composer ─────────────────────────────────────────────────────────── */
+
+.comment-composer {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.comment-composer__field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.comment-composer__label {
+  font-size: var(--type-ui);
+  font-weight: 500;
+  line-height: var(--leading-ui);
+  color: var(--muted-foreground);
+}
+
+.comment-composer__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--corner-control);
+  background: var(--background);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+  color: var(--foreground);
+  resize: vertical;
+}
+
+.comment-composer__input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.comment-composer__input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.comment-composer__replacement {
+  font-family: var(--font-reading);
+}
+
+.comment-composer__check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  font-size: var(--type-ui);
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.comment-composer__limit {
+  margin: 0;
+  font-size: var(--type-ui);
+  color: var(--destructive);
+}
+
+.comment-composer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}

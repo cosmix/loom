@@ -1,101 +1,27 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { apiGet } from "@/plan/api/client";
 import { COMMENT_BODY_LIMIT } from "@/plan/api/schema-comments";
-import { peopleViewSchema, type PersonView } from "@/plan/api/schema";
-import { Untrusted } from "@/plan/chat/visible-controls";
-import { ActionError } from "@/plan/ui/action-error";
+import { MentionList } from "@/plan/mentions/mention-list";
+import { useMentions } from "@/plan/mentions/use-mentions";
+
+import "./comment-thread.css";
 
 /** How to reach someone from a comment: a mention lands in their inbox. */
 const MENTION_HINT = "Write @name to notify someone.";
 
-type Mention = { start: number; end: number; query: string };
-
-function mentionAt(body: string, start: number, end: number): Mention | null {
-  if (start !== end) return null;
-  const match = /(?:^|[^\p{L}\p{N}_@])@([^\n@]{0,80})$/u.exec(body.slice(0, end));
-  if (!match) return null;
-  const query = match[1]!;
-  return { start: end - query.length - 1, end, query: query.trim() };
-}
-
-function MentionList({
-  query,
-  onChoose,
-}: {
-  query: string;
-  onChoose: (person: PersonView) => void;
-}) {
-  const [results, setResults] = useState<{ people: PersonView[]; error?: string }>();
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      const result = await apiGet(
-        `/api/people?${new URLSearchParams({ q: query })}`,
-        peopleViewSchema,
-        controller.signal,
-      );
-      if (!controller.signal.aborted) {
-        setResults(result.ok ? result.value : { people: [], error: result.message });
-      }
-    }, 150);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query]);
-  return (
-    <div aria-label="Mention suggestions" role="group">
-      <span className="sr-only" role="status">
-        {results ? `${results.people.length} people found` : "Looking up people"}
-      </span>
-      {results?.error && <ActionError message={results.error} title="Could not look up people" />}
-      {results?.people.length ? (
-        <ul className="max-h-40 overflow-auto rounded-md border border-hairline">
-          {results.people.map((person) => (
-            <li key={person.id}>
-              <Button type="button" variant="ghost" size="sm" onClick={() => onChoose(person)}>
-                <Untrusted text={person.display_name} />
-                {person.email && <Untrusted text={person.email} />}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function useCommentInput(initialBody: string) {
+function useCommentInput(initialBody: string, busy: boolean) {
   const [body, setBody] = useState(initialBody);
-  const [mention, setMention] = useState<Mention | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const restoreCaret = useRef<number | null>(null);
-  const clearMention = () => setMention(null);
   useEffect(() => input.current?.focus(), []);
-  useLayoutEffect(() => {
-    if (restoreCaret.current === null) return;
-    const caret = restoreCaret.current;
-    restoreCaret.current = null;
-    input.current?.focus();
-    input.current?.setSelectionRange(caret, caret);
-  }, [body, mention]);
-
-  const choose = (person: PersonView) => {
-    if (!mention) return;
-    const prefix = `${body.slice(0, mention.start)}@${person.display_name} `;
-    restoreCaret.current = prefix.length;
-    setBody(prefix + body.slice(mention.end));
-    clearMention();
-  };
-
-  function update(target: HTMLTextAreaElement) {
-    setBody(target.value);
-    setMention(mentionAt(target.value, target.selectionStart, target.selectionEnd));
-  }
-
-  return { body, mention, input, choose, update, clearMention };
+  const mentions = useMentions({
+    field: input,
+    text: body,
+    claude: false,
+    disabled: busy,
+    onPick: setBody,
+  });
+  return { body, input, mentions, change: setBody };
 }
 
 function CommentInput({
@@ -111,39 +37,30 @@ function CommentInput({
   busy: boolean;
   tooLong: boolean;
 }) {
+  const { mentions } = field;
   return (
-    <div
-      className="grid gap-1"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) field.clearMention();
-      }}
-    >
-      <label htmlFor={id}>{label}</label>
+    <div className="comment-composer__field">
+      <label htmlFor={id} className="comment-composer__label">
+        {label}
+      </label>
       <textarea
         id={id}
         ref={field.input}
         value={field.body}
-        rows={4}
+        rows={3}
         readOnly={busy}
         placeholder={MENTION_HINT}
-        className="w-full rounded-md border border-input bg-background p-2 text-sm"
+        className="comment-composer__input"
         aria-invalid={tooLong || undefined}
         aria-describedby={tooLong ? `${id}-limit` : undefined}
-        onChange={(event) => field.update(event.currentTarget)}
-        onSelect={(event) => {
-          if (field.mention) field.update(event.currentTarget);
+        {...mentions.fieldProps}
+        onChange={(event) => {
+          field.change(event.currentTarget.value);
+          mentions.sync(event.currentTarget);
         }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") field.clearMention();
-        }}
+        onKeyDown={mentions.onKeyDown}
       />
-      {field.mention && !busy && (
-        <MentionList
-          key={field.mention.query}
-          query={field.mention.query}
-          onChoose={field.choose}
-        />
-      )}
+      {!busy && <MentionList menu={mentions} />}
     </div>
   );
 }
@@ -170,8 +87,8 @@ function ReplacementInput({
   busy: boolean;
 }) {
   return (
-    <div className="grid gap-1">
-      <label className="flex items-center gap-2">
+    <div className="comment-composer__field">
+      <label className="comment-composer__check">
         <input
           type="checkbox"
           checked={replacement !== undefined}
@@ -182,16 +99,21 @@ function ReplacementInput({
       </label>
       {replacement !== undefined && (
         <>
-          <label htmlFor={id}>Replacement text</label>
+          <label htmlFor={id} className="comment-composer__label">
+            Replacement text
+          </label>
           <textarea
             id={id}
-            rows={4}
+            rows={3}
             value={replacement}
             readOnly={busy}
-            className="w-full rounded-md border border-input bg-background p-2 text-sm"
+            className="comment-composer__input comment-composer__replacement"
+            aria-describedby={`${id}-hint`}
             onChange={(event) => update(event.currentTarget.value)}
           />
-          <p className="text-muted-foreground">Leave empty to remove the passage.</p>
+          <p id={`${id}-hint`} className="plan-fine">
+            Leave empty to remove the passage.
+          </p>
         </>
       )}
     </div>
@@ -208,13 +130,21 @@ export function CommentComposer({
   onCancel,
 }: CommentComposerProps) {
   const id = useId();
-  const field = useCommentInput(initialBody);
+  const field = useCommentInput(initialBody, busy);
   const [replacement, setReplacement] = useState<string>();
   const tooLong = Array.from(field.body).length > COMMENT_BODY_LIMIT;
   const canSubmit = !busy && !tooLong && field.body.trim() !== "";
   return (
     <form
-      className="grid gap-2"
+      className="comment-composer"
+      data-comment-composer=""
+      // A list of mentions takes its own Escape (and stops it); otherwise Escape cancels the
+      // composer and the sheet around it stays open for another Escape to close.
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        event.stopPropagation();
+        if (!busy) onCancel();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (canSubmit) {
@@ -225,7 +155,7 @@ export function CommentComposer({
     >
       <CommentInput field={field} id={id} label={label} busy={busy} tooLong={tooLong} />
       {tooLong && (
-        <p id={`${id}-limit`} role="status">
+        <p id={`${id}-limit`} role="status" className="comment-composer__limit">
           A comment can contain at most 10,000 characters.
         </p>
       )}
@@ -237,12 +167,12 @@ export function CommentComposer({
           busy={busy}
         />
       )}
-      <div className="flex flex-wrap gap-1">
-        <Button type="submit" size="sm" disabled={!canSubmit}>
-          {submitLabel}
-        </Button>
+      <div className="comment-composer__actions">
         <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
           Cancel
+        </Button>
+        <Button type="submit" size="sm" disabled={!canSubmit}>
+          {submitLabel}
         </Button>
       </div>
     </form>

@@ -8,6 +8,7 @@ import type { ThreadView } from "@/plan/api/schema-comments";
 import type { DocView } from "@/plan/api/schema-files";
 import { CommentsPanel } from "@/plan/comments/document-comments";
 import { useMarginThreads } from "@/plan/comments/margin-threads";
+import { useCommentAccess } from "@/plan/comments/thread";
 import { openDocAtom } from "@/plan/files/atoms";
 import { planRecordOffset } from "@/plan/files/plan/source-offset";
 import { roleForFeatureAtom } from "@/plan/members/role-atoms";
@@ -67,6 +68,7 @@ export function InboxThreadPlace({
   onClose,
 }: DocumentPlace & { thread: string }) {
   const comments = useMarginThreads(feature, path);
+  const { canComment } = useCommentAccess(feature);
   const thread = comments.threads.find((thread) => thread.id === id);
   const open = useAtomValue(openDocAtom);
   useShowPassage(open?.doc.path === path ? open.doc : undefined, thread);
@@ -93,6 +95,7 @@ export function InboxThreadPlace({
       </div>
       <CommentsPanel
         focused
+        canComment={canComment}
         path={path}
         threads={thread ? [thread] : []}
         loading={comments.loading}

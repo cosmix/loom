@@ -1,14 +1,17 @@
 import { MessageSquare } from "lucide-react";
 
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { HEADING_BUTTON } from "@/plan/ui/doc-heading";
 
+import { CommentSheetContent } from "./comment-sheet";
 import { CommentsPanel } from "./document-comments";
 import { useFeatureComments, useLoadComments } from "./state";
+import { useCommentAccess } from "./thread";
 
 function FeatureThreadList({ feature }: { feature: string }) {
   const comments = useFeatureComments(feature);
-  return <CommentsPanel {...comments} />;
+  const { canComment } = useCommentAccess(feature);
+  return <CommentsPanel {...comments} canComment={canComment} />;
 }
 
 export function FeatureComments({ feature }: { feature: string }) {
@@ -22,14 +25,15 @@ export function FeatureComments({ feature }: { feature: string }) {
           Comments
         </button>
       </DialogTrigger>
-      <DialogContent
-        data-loom-plan
-        aria-describedby={undefined}
-        className="max-h-[85dvh] overflow-y-auto sm:max-w-xl"
+      <CommentSheetContent
+        description={
+          <>
+            Every document in <span className="comments-sheet__feature">{feature}</span>
+          </>
+        }
       >
-        <DialogTitle>Feature comments</DialogTitle>
         <FeatureThreadList feature={feature} />
-      </DialogContent>
+      </CommentSheetContent>
     </Dialog>
   );
 }

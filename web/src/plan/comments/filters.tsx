@@ -1,4 +1,7 @@
+import { AtSign, UserRound, type LucideIcon } from "lucide-react";
+
 import type { ThreadView } from "@/plan/api/schema-comments";
+import { SegmentedToggle } from "@/plan/ui/segmented-toggle";
 
 type ThreadStateFilter = ThreadView["state"] | "all";
 
@@ -13,6 +16,12 @@ export const initialThreadFilters: ThreadFilters = {
   mentionsMe: false,
   mine: false,
 };
+
+const STATES = [
+  { value: "open", label: "Open" },
+  { value: "resolved", label: "Resolved" },
+  { value: "all", label: "All" },
+] as const;
 
 export function filterThreads(
   threads: ThreadView[],
@@ -31,6 +40,32 @@ export function filterThreads(
   });
 }
 
+/** A checkbox drawn as a quiet chip: its glyph and word, filled while it is on. */
+function FilterChip({
+  icon: Icon,
+  label,
+  checked,
+  onChange,
+}: {
+  icon: LucideIcon;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="comments-chip">
+      <input
+        type="checkbox"
+        className="sr-only"
+        checked={checked}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+      />
+      <Icon aria-hidden="true" />
+      {label}
+    </label>
+  );
+}
+
 export function CommentFilters({
   filters,
   onChange,
@@ -41,47 +76,30 @@ export function CommentFilters({
   signedIn: boolean;
 }) {
   return (
-    <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-      <legend className="sr-only">Filter comments</legend>
-      <label className="flex items-center gap-1">
-        Status
-        <select
-          className="rounded border border-hairline bg-background px-1 py-0.5"
-          value={filters.state}
-          onChange={(event) => {
-            const state = event.currentTarget.value;
-            if (state === "open" || state === "resolved" || state === "all") {
-              onChange({ ...filters, state });
-            }
-          }}
-        >
-          <option value="open">Open</option>
-          <option value="resolved">Resolved</option>
-          <option value="all">All</option>
-        </select>
-      </label>
+    <div className="comments-filters">
+      <SegmentedToggle
+        label="Status"
+        options={STATES}
+        value={filters.state}
+        onChange={(state) => onChange({ ...filters, state })}
+      />
       {signedIn && (
-        <>
-          <label className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={filters.mentionsMe}
-              onChange={(event) =>
-                onChange({ ...filters, mentionsMe: event.currentTarget.checked })
-              }
-            />
-            Mentions me
-          </label>
-          <label className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={filters.mine}
-              onChange={(event) => onChange({ ...filters, mine: event.currentTarget.checked })}
-            />
-            Mine
-          </label>
-        </>
+        <fieldset className="comments-filters__people">
+          <legend className="sr-only">Show only</legend>
+          <FilterChip
+            icon={AtSign}
+            label="Mentions me"
+            checked={filters.mentionsMe}
+            onChange={(mentionsMe) => onChange({ ...filters, mentionsMe })}
+          />
+          <FilterChip
+            icon={UserRound}
+            label="Mine"
+            checked={filters.mine}
+            onChange={(mine) => onChange({ ...filters, mine })}
+          />
+        </fieldset>
       )}
-    </fieldset>
+    </div>
   );
 }
