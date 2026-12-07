@@ -99,7 +99,8 @@ async function checkParallelRooms(h, { person, shot }) {
   const second = await preparePage(h, person, OWNER, "product/alpha/section_01.md");
   await newRoom(second.page);
   await post(bo, "@claude Review the glossary heading.");
-  await line(cass, "Bo asked").waitFor();
+  // A turn names whose message it answers; Cass sees Bo's turn begin in the shared room.
+  await line(cass, "replying to Bo").waitFor();
   await stop(bo).waitFor();
   await post(second.page, "@claude Open an independent scope room.");
   await stop(second.page).waitFor();

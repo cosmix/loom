@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { parseArgs } from "node:util";
+import { parseArgs, stripVTControlCharacters } from "node:util";
 import { startHosted, stopHostedRuns } from "./harness.mjs";
 
 function selectJourneys(args) {
@@ -24,8 +24,20 @@ function selectJourneys(args) {
   return [...new Set(selected)];
 }
 
+/**
+ * One line naming what failed. A Playwright timeout also reports the locator it was waiting for
+ * (the first call-log line) and the journey line that awaited it, which the message alone omits.
+ * A wrapped error (`new Error(label, { cause })`) adds the cause's own description.
+ */
 function failureMessage(error) {
-  return String(error instanceof Error ? error.message : error).split(/\r?\n/, 1)[0];
+  if (!(error instanceof Error))
+    return stripVTControlCharacters(String(error)).split(/\r?\n/, 1)[0];
+  const [head, ...rest] = stripVTControlCharacters(error.message).split(/\r?\n/);
+  const waiting = rest.find((line) => /waiting for|intercepts pointer/.test(line));
+  const frame = (error.stack ?? "").match(/([^\s()]*\/journey-[^\s():]+:\d+)(?::\d+)?\)?/)?.[1];
+  const parts = [head, waiting?.trim(), frame && `at ${frame.split("/").pop()}`];
+  if (error.cause !== undefined) parts.push(`caused by ${failureMessage(error.cause)}`);
+  return parts.filter(Boolean).join(" ");
 }
 
 async function runJourney(name) {

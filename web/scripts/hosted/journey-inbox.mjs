@@ -107,6 +107,9 @@ async function setup(h, person) {
   await text(chat(dana), READY).waitFor({ timeout: 30_000 });
   assert.ok(watched.room?.id, "Dana received the room snapshot");
   await joinRoom(sam, watched.room);
+  // A watched, idle panel opens a chat that mentions its reader by itself, and opening a chat
+  // reads its mentions. Both Priya tabs stay on a new chat so each mention arrives unread.
+  await Promise.all([priya, mirror].map((page) => leaveIdle(page, watched.room)));
   return { dana, sam, priya, mirror, ravi, watched };
 }
 
@@ -115,6 +118,13 @@ async function joinRoom(page, room) {
   const list = chat(page).getByRole("list", { name: "Feature chats" });
   await list.getByRole("button").filter({ hasText: room.name }).click();
   await text(chat(page), READY).waitFor();
+}
+
+async function leaveIdle(page, room) {
+  const list = chat(page).getByRole("list", { name: "Feature chats" });
+  await list.getByRole("button").filter({ hasText: room.name }).waitFor();
+  await button(chat(page), "New chat").click();
+  await box(page).waitFor();
 }
 
 async function prepareMention(page, name, excerpt) {
@@ -278,11 +288,12 @@ async function checkSharedRead({ priya, mirror }) {
   await inbox(mirror).click();
   await button(item(mirror, excerpt).locator(".."), "Mark unread").waitFor();
   await mirror.keyboard.press("Escape");
+  // Leave the chat the mention link opened: Priya is present in no chat but the asking tab's, and
+  // the next mentions must arrive unread rather than open it.
+  await button(chat(priya), "New chat").click();
 }
 
 async function sampleMoreMentions(pages, samples) {
-  // Leave the room opened by the mention link before listening for the next inbox updates.
-  await button(chat(pages.priya), "New chat").click();
   await Promise.all(readers(pages).map((page) => inbox(page).click()));
   for (let index = 5; index <= SAMPLES; index += 1) {
     await readAll(pages.priya);
@@ -293,6 +304,10 @@ async function sampleMoreMentions(pages, samples) {
 }
 
 async function checkRoleChanges({ dana, sam, ravi, watched }) {
+  // Sam reads the chat open, which would read the mention as it arrives. A commenter has no new
+  // chat to wait on, so the closed panel keeps the mention unread (it raises a notice instead of
+  // opening the chat); the inbox link below opens the panel again.
+  await button(chat(sam), "Collapse chat").click();
   await prepareMention(dana, "Sam", SAM_NOTE);
   await send(dana);
   await count(sam, 1).waitFor();
@@ -394,8 +409,9 @@ export default async function journey(h) {
     const prompts = [[], []];
     await checkMentions(pages, mentions);
     await checkReview(pages);
-    for (let index = 1; index <= SAMPLES; index += 1) await checkPrompt(h, pages, index, prompts);
+    // Before the prompts: the asking tab opens the chat, and opening it reads Priya's mentions.
     await checkSharedRead(pages);
+    for (let index = 1; index <= SAMPLES; index += 1) await checkPrompt(h, pages, index, prompts);
     await sampleMoreMentions(pages, mentions);
     await checkRoleChanges(pages);
     await checkLevelChange(pages);

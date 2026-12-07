@@ -244,7 +244,10 @@ async function removeAndResolve({ writer, reader, commenter }) {
   );
   await openCount(reader, 1).click();
   await button(panel(reader).getByRole("group", { name: "Status", exact: true }), "All").click();
-  await selectLineEnd(writer, SUGGESTION, SUGGESTION.length);
+  // The editor wraps the sentence beside the open panel, and End stops at the wrapped line's
+  // visual end, so selecting back from it leaves part of the passage. A triple click takes the
+  // whole line.
+  await editor(writer).getByText(SUGGESTION, { exact: true }).click({ clickCount: 3 });
   await measureArrival(
     "Passage removal",
     () => writer.keyboard.press("Backspace"),
