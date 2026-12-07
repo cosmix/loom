@@ -1,6 +1,6 @@
 # 06 — Comments, reviews and approvals
 
-Settled: 5bbf27c52d73 stub 2131347fe560
+Settled: 675323b275ef stub 2131347fe560
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
