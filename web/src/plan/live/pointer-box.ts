@@ -1,5 +1,5 @@
-import { sampleAt, type ReadingAnchor, type TextPoint } from "./pointer-anchors";
-import type { MouseSample, PointerSample } from "./pointer-frames";
+import { sampleAt, targetFor, type ReadingAnchor, type TextPoint } from "./pointer-anchors";
+import type { MouseSample } from "./pointer-frames";
 
 /** The elements whose text an anchor can name, by reading mode. */
 const TEXT_OWNERS = {
@@ -9,7 +9,6 @@ const TEXT_OWNERS = {
 } as const;
 
 type Caret = { offsetNode: Node; offset: number };
-type Anchor = { sample: PointerSample; box: Element };
 
 export function caretAt(root: HTMLElement, x: number, y: number): TextPoint | null {
   const doc = root.ownerDocument as Document & {
@@ -21,40 +20,11 @@ export function caretAt(root: HTMLElement, x: number, y: number): TextPoint | nu
   return range ? { node: range.startContainer, offset: range.startOffset } : null;
 }
 
-const isInline = (element: Element) =>
-  /^(inline|contents)$/.test(getComputedStyle(element).display);
-
-/**
- * The box a pointer position is measured against: the nearest element around `node` that lays
- * out as a box, never above `root`. Sender and receiver both call it on the same anchored text
- * node, so they measure against the same block even when their widths wrap it differently.
- */
-export function blockOf(node: Node, root: Element): Element {
-  let element = node instanceof Element ? node : node.parentElement;
-  while (element && element !== root && root.contains(element) && isInline(element)) {
-    element = element.parentElement;
-  }
-  return element && root.contains(element) ? element : root;
-}
-
 function firstText(owner: Element): Text | null {
   const walker = owner.ownerDocument.createTreeWalker(owner, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.textContent) return node as Text;
-  }
-  return null;
-}
-
-/** The first anchorable text at or after `owner`'s start inside `block`, and the box it names. */
-function anchorFrom(root: HTMLElement, view: ReadingAnchor, block: Element): Anchor | null {
-  const selector = TEXT_OWNERS[view.mode];
-  const owners = block.matches(selector) ? [block] : [];
-  owners.push(...block.querySelectorAll(selector));
-  for (const owner of owners) {
-    const text = firstText(owner);
-    const sample = text && sampleAt(root, view, { node: text, offset: 0 });
-    // The block start is the anchor, so the receiver finds the same box from the offset alone.
-    if (sample) return { sample, box: blockOf(text, root) };
+    // Whitespace between elements has no box to measure from.
+    if (node.textContent?.trim()) return node as Text;
   }
   return null;
 }
@@ -86,12 +56,65 @@ function ownerAt(root: HTMLElement, view: ReadingAnchor, x: number, y: number, h
   return owner && root.contains(owner) ? owner : nearestOwner(root, view, x, y);
 }
 
-const fraction = (offset: number, size: number) => (size > 0 ? offset / size : 0);
+const clamp = (value: number, low: number, high: number) =>
+  Math.min(Math.max(value, low), Math.max(low, high));
+
+function textCaret(root: HTMLElement, view: ReadingAnchor, x: number, y: number) {
+  const caret = caretAt(root, x, y);
+  const text = caret?.node.nodeType === Node.TEXT_NODE && sampleAt(root, view, caret);
+  return text ? caret : null;
+}
 
 /**
- * The mouse at client `x`, `y` as a point in the box of a nearby block, anchored on that block's
- * first text. Over whitespace, margins and images it measures against the nearest text, so the
- * position stays defined anywhere over the document.
+ * The anchorable text position under the mouse. Over margins, gaps and images, the position in
+ * the nearest text owner closest to the mouse, or that owner's first character.
+ */
+function pointNear(root: HTMLElement, view: ReadingAnchor, x: number, y: number, hit: Element) {
+  const under = textCaret(root, view, x, y);
+  if (under) return under;
+  const owner = ownerAt(root, view, x, y, hit);
+  if (!owner) return null;
+  const box = owner.getBoundingClientRect();
+  const inside = textCaret(
+    root,
+    view,
+    clamp(x, box.left, box.right - 1),
+    clamp(y, box.top, box.bottom - 1),
+  );
+  if (inside && owner.contains(inside.node)) return inside;
+  const text = firstText(owner);
+  return text && { node: text, offset: 0 };
+}
+
+/** Where a mouse position is measured from: a character's top left, in its line's height. */
+export type TextOrigin = { left: number; top: number; unit: number };
+
+function characterRect(doc: Document, node: Node, start: number): DOMRect | undefined {
+  const range = doc.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, start + 1);
+  const rect = range.getClientRects?.()[0];
+  return rect && rect.height > 0 ? rect : undefined;
+}
+
+/**
+ * The origin of the character at `point`: its top left, or the right edge of the character
+ * before it at the end of a text node. Sender and receiver both measure from the same text
+ * offset in units of its height, so the mouse lands on the same word however each wraps,
+ * zooms or folds the document around it.
+ */
+export function textOrigin(doc: Document, { node, offset }: TextPoint): TextOrigin | null {
+  const length = node.nodeType === Node.TEXT_NODE ? node.textContent!.length : 0;
+  const after = offset < length ? characterRect(doc, node, offset) : undefined;
+  if (after) return { left: after.left, top: after.top, unit: after.height };
+  const before = offset > 0 && offset <= length ? characterRect(doc, node, offset - 1) : undefined;
+  return before ? { left: before.right, top: before.top, unit: before.height } : null;
+}
+
+/**
+ * The mouse at client `x`, `y` as a text position and the mouse's place beside its character.
+ * Over whitespace, margins and images it measures from the nearest text, so the position stays
+ * defined anywhere over the document.
  */
 export function mouseSampleAt(
   root: HTMLElement,
@@ -100,10 +123,13 @@ export function mouseSampleAt(
   y: number,
   hit: Element,
 ): MouseSample | null {
-  const owner = ownerAt(root, view, x, y, hit);
-  const anchor = owner && anchorFrom(root, view, blockOf(owner, root));
-  if (!anchor) return null;
-  const box = anchor.box.getBoundingClientRect();
-  const at = { x: fraction(x - box.left, box.width), y: fraction(y - box.top, box.height) };
-  return { ...anchor.sample, at };
+  const point = pointNear(root, view, x, y, hit);
+  const sample = point && sampleAt(root, view, point);
+  if (!sample) return null;
+  // Measure from the text the receiver resolves the sample to, not the caret the browser gave.
+  const target = targetFor(root, view, sample);
+  const origin = textOrigin(root.ownerDocument, target && "point" in target ? target.point : point);
+  if (!origin) return null;
+  const at = { x: (x - origin.left) / origin.unit, y: (y - origin.top) / origin.unit };
+  return { ...sample, at };
 }

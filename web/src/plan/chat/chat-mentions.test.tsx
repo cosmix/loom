@@ -40,6 +40,9 @@ const chat = (id: string, name: string): ChatRow => ({
   started_by: dana,
   started_at: at,
   last_message_at: at,
+  last_message: null,
+  ended_by: null,
+  ended_at: null,
 });
 const wording = chat("wording", "Viewer role wording");
 const review = chat("review", "Section 05 review");
@@ -128,9 +131,8 @@ describe("the Chat button", () => {
   it("wears the feature's mention count and says it in its name", () => {
     seat();
     expect(trigger().getAttribute("aria-label")).toBe("Collapse chat, 3 mentions");
-    const badge = trigger().querySelector(".chat-mention-count")!;
-    expect(badge.textContent).toBe("3");
-    expect(badge.getAttribute("aria-hidden")).toBe("true");
+    const counts = trigger().querySelectorAll(".plan-count");
+    expect([...counts].map((count) => count.textContent)).toEqual(["@3"]);
   });
 
   it("says one mention in the singular and nothing with none", () => {
@@ -138,14 +140,14 @@ describe("the Chat button", () => {
     expect(trigger().getAttribute("aria-label")).toBe("Collapse chat, 1 mention");
     act(() => store.set(chatMentionsAtom, []));
     expect(trigger().getAttribute("aria-label")).toBe("Collapse chat");
-    expect(trigger().querySelector(".chat-mention-count")).toBeNull();
+    expect(trigger().querySelector(".plan-count")).toBeNull();
   });
 });
 
 describe("the Chats list", () => {
-  it("marks a chat that mentions the reader with who did and how often, and no other row", () => {
+  it("marks a chat that mentions the reader with who did and how often, and no other row", async () => {
     seat();
-    const rows = within(screen.getByRole("list", { name: "Feature chats" })).getAllByRole(
+    const rows = within(await screen.findByRole("list", { name: "Feature chats" })).getAllByRole(
       "listitem",
     );
     const byTitle = (title: string) => rows.find((row) => row.textContent?.includes(title))!;
@@ -153,20 +155,24 @@ describe("the Chats list", () => {
     expect(marked.hasAttribute("data-mentioned")).toBe(true);
     expect(within(marked).getByText("Salata mentioned you")).toBeTruthy();
     expect(within(marked).getByText("2 mentions")).toBeTruthy();
-    // The mention stands where the state would: a plain row says its state there.
-    expect(within(marked).queryByText("Idle")).toBeNull();
+    // The mention is a line of its own under what every row says.
+    expect(within(marked).getByText("Started by Dana")).toBeTruthy();
     expect(within(byTitle("Glossary pass")).getByText("Ada and Bo mentioned you")).toBeTruthy();
     const plain = byTitle("Viewer role wording");
     expect(plain.hasAttribute("data-mentioned")).toBe(false);
-    expect(within(plain).getByText("Idle")).toBeTruthy();
+    expect(within(plain).getByText("Started by Dana")).toBeTruthy();
     expect(within(plain).queryByText(/mentioned you/)).toBeNull();
+    // The chats that mention the reader lead the list, the newest mention first.
+    expect(rows.map((row) => row.querySelector("strong")!.textContent)).toEqual([
+      "Section 05 review",
+      "Glossary pass",
+      "Viewer role wording",
+    ]);
   });
 
-  it("keeps a line for each unseen mention when it folds over an open chat, and opens that chat", async () => {
+  it("keeps a line for each unseen mention under an open chat's head, and opens that chat", async () => {
     const { store, fake } = seat(MENTIONS, room(wording));
     await screen.findByRole("log");
-    const details = document.querySelector("details")!;
-    expect(details.open).toBe(false);
     const lines = within(screen.getByRole("list", { name: "Chats that mention you" }));
     const line = lines.getByRole("button", { name: /Salata mentioned you in Section 05 review/ });
     expect(within(line).getByText("2 mentions")).toBeTruthy();

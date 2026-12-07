@@ -246,3 +246,35 @@ fn test_assigning_to_a_crowd_of_two_hundred_is_fast() {
     // Debug builds run it in about a millisecond; the bound leaves room for a loaded CI machine.
     assert!(took < std::time::Duration::from_millis(50), "took {took:?}");
 }
+
+#[derive(serde::Deserialize)]
+struct FixtureCase {
+    name: String,
+    present: Vec<Colour>,
+    colour: Colour,
+}
+
+#[derive(serde::Deserialize)]
+struct Fixture {
+    cases: Vec<FixtureCase>,
+}
+
+/// The web client previews a name's colour with its own `assignColour`; both read this file, so
+/// neither can drift from the other (`web/src/plan/live/colour-assign.test.ts`).
+#[test]
+fn test_assign_matches_the_fixture_the_web_client_is_tested_against() {
+    let fixture: Fixture = serde_json::from_str(include_str!(
+        "../../../../../web/src/plan/api/fixtures/presence-colours.json"
+    ))
+    .unwrap();
+    assert!(fixture.cases.len() > 40);
+    for case in fixture.cases {
+        assert_eq!(
+            assign(&case.present, &case.name),
+            case.colour,
+            "name {:?} among {:?}",
+            case.name,
+            case.present
+        );
+    }
+}

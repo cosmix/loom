@@ -14,23 +14,30 @@ pub(super) type Relay = (Vec<ConnId>, Vec<u8>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sample {
-    Mouse(u16),
-    Selection { local: u16, empty: bool },
+    Mouse,
+    Selection {
+        empty: bool,
+    },
+    /// The mouse left the document; the selection stays.
+    Left,
     Gone,
 }
+
+/// A feature-wide anchor id and the key it named when the sample was relayed.
+pub(super) type WideAnchor = (u16, Arc<str>);
 
 struct Kept {
     conn: ConnId,
     location: Location,
     selection: bool,
-    anchor: (u16, Arc<str>),
+    anchors: Vec<WideAnchor>,
     stamped: Vec<u8>,
 }
 
 /// What a person's viewers show, page by page: the client holds one mouse position and one selection
 /// per person, so each page keeps the last mouse position and the last selection relayed to it from any
-/// of the person's tabs. A gone frame clears both on the page it reaches, so whatever hides a
-/// pointer from a page's viewers forgets everything kept for that page.
+/// of the person's tabs. A left frame forgets the mouse position, and a gone frame both, on the page
+/// it reaches, so whatever hides a pointer from a page's viewers forgets what was kept of it there.
 #[derive(Default)]
 pub(super) struct Shared {
     kept: Vec<Kept>,
@@ -43,26 +50,26 @@ impl Shared {
         conn: ConnId,
         sample: Sample,
         location: Location,
-        anchor: Option<(u16, Arc<str>)>,
+        anchors: Vec<WideAnchor>,
         stamped: &[u8],
     ) {
         let selection = match sample {
             Sample::Gone => return self.forget_page(&location),
-            Sample::Mouse(_) => false,
+            Sample::Mouse | Sample::Left => false,
             Sample::Selection { .. } => true,
         };
         self.kept
             .retain(|kept| kept.selection != selection || !kept.location.same_page(&location));
-        // An empty selection only clears the kept one.
-        let empty = matches!(sample, Sample::Selection { empty: true, .. });
-        let Some(anchor) = anchor.filter(|_| !empty) else {
+        // A left sample and an empty selection only clear the kept one.
+        if matches!(sample, Sample::Left | Sample::Selection { empty: true }) || anchors.is_empty()
+        {
             return;
-        };
+        }
         self.kept.push(Kept {
             conn,
             location,
             selection,
-            anchor,
+            anchors,
             stamped: stamped.to_vec(),
         });
     }
@@ -139,12 +146,13 @@ impl State {
             .filter(|visit| visit.entry.person != member.person)
         {
             for kept in visit.shared.kept() {
-                // The tab must still share from the page, and the anchor still mean its key.
+                // The tab must still share from the page, and each anchor still mean its key.
                 let sharing = visit
                     .shared_pointer_location(kept.conn)
                     .is_some_and(|location| location.same_page(&kept.location));
-                let (wide, key) = &kept.anchor;
-                if sharing && kept.location.same_page(page) && feature.anchors.names(*wide, key) {
+                let named =
+                    (kept.anchors.iter()).all(|(wide, key)| feature.anchors.names(*wide, key));
+                if sharing && kept.location.same_page(page) && named {
                     frames.push(kept.stamped.clone());
                 }
             }

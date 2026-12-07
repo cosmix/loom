@@ -1,6 +1,6 @@
-import { AtSign } from "lucide-react";
+import { AtSign, PenLine } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { useNow } from "@/components/hooks/use-now";
 import type { ChatRow } from "@/plan/api/schema-rooms";
 import { modifiedLabel } from "@/plan/home/standalone-order";
 import { mentionCountWords, mentionedBy, type ChatMention } from "./chat-mentions";
@@ -26,8 +26,7 @@ export function MentionCount({ count }: { count: number }) {
  * When a chat last had a message (else when it started): "3 h ago" within a week, a date after
  * it, and the full date and time as the tooltip, with which of the two it is.
  */
-function RowTime({ row }: { row: ChatRow }) {
-  const now = useNow(60_000);
+function RowTime({ row, now }: { row: ChatRow; now: number }) {
   const at = row.last_message_at ?? row.started_at;
   const label = modifiedLabel(at, now);
   return (
@@ -41,28 +40,109 @@ function RowTime({ row }: { row: ChatRow }) {
   );
 }
 
+const listed = new Intl.ListFormat("en", { style: "long", type: "conjunction" });
+
 /**
- * One chat as a row to scan: its title and time over its state and people. A chat that mentions
- * the reader says who did in the second line, with the count at its end, in place of the state:
- * that is what the reader acts on. Who started it is in the row's tooltip.
+ * The quiet line of a row with no state to say: who ended an ended chat, else who spoke last and
+ * what they said ("Dana: Can we split it?", "Claude: Done, see section 2"), else who started it.
+ * A message of attachments only says what was sent, since it has no words.
+ */
+export function quietLine(row: ChatRow): string {
+  if (row.state === "ended" && row.ended_by) return "Ended by " + row.ended_by.display_name;
+  const said = row.last_message;
+  if (said) {
+    const who = said.by_claude ? "Claude" : (said.author?.display_name ?? "Someone");
+    if (said.excerpt) return `${who}: ${said.excerpt}`;
+    if (said.attachment) return `${who} sent a ${said.attachment === "file" ? "file" : "passage"}`;
+  }
+  return "Started by " + row.started_by.display_name;
+}
+
+/**
+ * What a row says under its title. A state with something to say is said (Working, Needs an
+ * answer); an idle chat says its quiet line instead, and so does an ended one in the Ended group,
+ * whose heading has said the state. The people in the chat now stand at the line's end, and are
+ * named for a screen reader, whose row has no chat head beside it to name them.
+ */
+function RowStatus({ row, grouped }: { row: ChatRow; grouped: boolean }) {
+  const quiet = row.state === "idle" || (row.state === "ended" && grouped);
+  const names = row.people.map((person) => visibleControls(person.display_name));
+  return (
+    <span className="chat-room-row-line chat-room-row-status">
+      {quiet ? (
+        <span className="chat-room-row-by">
+          <Untrusted text={quietLine(row)} />
+        </span>
+      ) : (
+        <RoomStateLabel state={row.state} />
+      )}
+      <RoomPeople people={row.people} feature={row.feature} decorative />
+      {names.length > 0 && <span className="sr-only">Here now: {listed.format(names)}</span>}
+    </span>
+  );
+}
+
+/** Who mentioned the reader in a chat, and how often: the strongest mark a row carries. */
+function MentionSignal({ mention }: { mention: ChatMention }) {
+  return (
+    <span className="chat-room-row-line chat-room-row-signal" data-signal="mention">
+      <AtSign aria-hidden="true" />
+      <span className="chat-room-mention-words">
+        <Untrusted text={mentionedBy(mention.by)} />
+      </span>
+      <MentionCount count={mention.count} />
+    </span>
+  );
+}
+
+/** The reader's unsent words in a chat, on one line: what they left off writing. */
+export function DraftLine({ text }: { text: string }) {
+  return (
+    <span className="chat-room-row-line chat-room-row-signal" data-signal="draft">
+      <PenLine aria-hidden="true" />
+      <span className="chat-room-row-draft">
+        <strong>Draft</strong> <Untrusted text={text.replace(/\s+/g, " ").trim()} />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * One chat as a row to choose by. The title, on two lines when it needs them, with the time of
+ * its last message; under it the state or the last thing said, and the people in it now. Then what
+ * concerns the reader alone, each on a line of its own: who mentioned them, with the count, and
+ * the words they left unsent. `last` marks the chat the reader came back from, which keeps the
+ * wash. Who started the chat is the row's tooltip too, for a row whose second line is something
+ * else: a state, or what was said last.
  */
 export function ChatListRow({
   row,
-  selected,
+  now,
   mention,
+  draft,
+  last,
+  grouped = false,
   open,
 }: {
   row: ChatRow;
-  selected: boolean;
+  now: number;
   mention: ChatMention | undefined;
+  draft: string;
+  last: boolean;
+  grouped?: boolean;
   open: () => void;
 }) {
   return (
-    <li className="chat-room-row" data-state={row.state} data-mentioned={mention ? "" : undefined}>
+    <li
+      className="chat-room-row"
+      data-state={row.state}
+      data-mentioned={mention ? "" : undefined}
+      data-last={last ? "" : undefined}
+    >
       <button
         type="button"
         className="chat-room-row-choice"
-        aria-current={selected || undefined}
+        data-chat-row={row.id}
         title={"Started by " + visibleControls(row.started_by.display_name)}
         onClick={open}
       >
@@ -70,49 +150,41 @@ export function ChatListRow({
           <strong className="chat-room-row-title">
             <Untrusted text={row.name} />
           </strong>
-          <RowTime row={row} />
+          <RowTime row={row} now={now} />
         </span>
-        {mention ? (
-          <span className="chat-room-row-line">
-            <span className="chat-room-mention-words">
-              <AtSign aria-hidden="true" />
-              <Untrusted text={mentionedBy(mention.by)} />
-            </span>
-            <MentionCount count={mention.count} />
-          </span>
-        ) : (
-          <span className="chat-room-row-line">
-            <RoomStateLabel state={row.state} />
-            <RoomPeople people={row.people} feature={row.feature} decorative />
-          </span>
-        )}
+        <RowStatus row={row} grouped={grouped} />
+        {mention && <MentionSignal mention={mention} />}
+        {draft.trim() !== "" && <DraftLine text={draft} />}
       </button>
     </li>
   );
 }
 
 /**
- * A chat that mentions the reader, as the one line the folded list keeps for it: who mentioned
- * them and where, with the count. Pressing it opens that chat.
+ * A row that is no chat of the list, in the rows' own anatomy: the session shown on this feature
+ * (a pressure run, a kickoff), or the new chat the reader has begun to write.
  */
-export function MentionLine({ mention, open }: { mention: ChatMention; open: () => void }) {
-  const words = mentionedBy(mention.by);
+export function PlaceRow({
+  title,
+  children,
+  open,
+  rowId,
+}: {
+  title: string;
+  children: ReactNode;
+  open: () => void;
+  /** What `lastRoomAtom` holds once the reader has left this row's view, so Back finds the row. */
+  rowId?: string;
+}) {
   return (
-    <li>
-      <button
-        type="button"
-        className="chat-room-mention-line"
-        title={visibleControls(`${words} in ${mention.title}`)}
-        onClick={open}
-      >
-        <AtSign aria-hidden="true" />
-        <span className="chat-room-mention-text">
-          <Untrusted text={words} /> in{" "}
-          <strong>
-            <Untrusted text={mention.title} />
+    <li className="chat-room-row">
+      <button type="button" className="chat-room-row-choice" data-chat-row={rowId} onClick={open}>
+        <span className="chat-room-row-line">
+          <strong className="chat-room-row-title">
+            <Untrusted text={title} />
           </strong>
         </span>
-        <MentionCount count={mention.count} />
+        {children}
       </button>
     </li>
   );

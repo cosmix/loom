@@ -5,11 +5,11 @@ import { createStore, Provider } from "jotai";
 import { useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { PlannerHelpDialog } from "@/plan/help/help-dialog";
+import { NARROW_HELP, PlannerHelpDialog } from "@/plan/help/help-dialog";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
 
 vi.mock("@/plan/help/topics", async () => {
-  const { BookOpenIcon, CompassIcon } = await import("lucide-react");
+  const { BookOpenIcon, CompassIcon, KeyboardIcon } = await import("lucide-react");
   return {
     PLANNER_HELP_TOPICS: [
       {
@@ -17,7 +17,6 @@ vi.mock("@/plan/help/topics", async () => {
         label: "Getting around",
         description: "Planner navigation",
         Icon: CompassIcon,
-        hue: 1,
         intro: "Find your way through the planner.",
         scenes: [
           {
@@ -39,29 +38,27 @@ vi.mock("@/plan/help/topics", async () => {
         label: "Reading summaries",
         description: "Passage guide",
         Icon: BookOpenIcon,
-        hue: 2,
         intro: "Follow excerpts back to the source.",
         scenes: [],
         Body: () => <p>Reading details</p>,
+      },
+      {
+        id: "keys",
+        label: "Shortcuts",
+        description: "Keyboard guide",
+        Icon: KeyboardIcon,
+        intro: "Keys for the planner.",
+        scenes: [],
+        Body: () => <p>Key details</p>,
       },
     ],
   };
 });
 
 vi.mock("@/plan/help/pinned-scene", () => ({
-  PinnedScene: ({
-    number,
-    title,
-    children,
-  }: {
-    number: number;
-    title: string;
-    children: ReactNode;
-  }) => (
+  PinnedScene: ({ title, children }: { title: string; children: ReactNode }) => (
     <section>
-      <h3>
-        Scene {number}: {title}
-      </h3>
+      <h3>Scene: {title}</h3>
       {children}
     </section>
   ),
@@ -84,6 +81,27 @@ function topicNav() {
   return within(screen.getByRole("navigation", { name: "Help topics" }));
 }
 
+function row(name: RegExp) {
+  return topicNav().getByRole("button", { name });
+}
+
+function current() {
+  return topicNav()
+    .getAllByRole("button")
+    .filter((button) => button.getAttribute("aria-current") === "page")
+    .map((button) => button.textContent);
+}
+
+function sheet(name: string) {
+  return readFileSync(join(import.meta.dirname, name), "utf8");
+}
+
+/** The declarations of the first rule whose selector is exactly `selector`. */
+function rule(css: string, selector: string) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return css.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+}
+
 function HelpLauncher() {
   const [open, setOpen] = useState(false);
   return (
@@ -96,14 +114,14 @@ function HelpLauncher() {
   );
 }
 
-it("renders the dialog title, first topic, scene and tips", () => {
+it("renders the dialog title, first topic, scene, tips and its place in the guide", () => {
   show();
 
   expect(screen.getByRole("dialog", { name: "Help" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Getting around" })).toBeTruthy();
-  expect(screen.getByText("Topic 1 of 2")).toBeTruthy();
+  expect(screen.getByText("Topic 1 of 3")).toBeTruthy();
   expect(screen.getByText("Find your way through the planner.")).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Scene 1: The planner header" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Scene: The planner header" })).toBeTruthy();
   expect(screen.getByText("Header preview")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Good to know" })).toBeTruthy();
   expect(screen.getByText("Your work is saved as you go.")).toBeTruthy();
@@ -113,7 +131,7 @@ it("renders the dialog title, first topic, scene and tips", () => {
   expect(screen.getByPlaceholderText("Search help")).toBeTruthy();
 });
 
-it("applies reading preferences to the portalled dialog content", () => {
+it("applies reading preferences and the wide layout to the portalled dialog content", () => {
   const store = createStore();
   store.set(readingFaceAtom, "literata");
   store.set(readingSizeAtom, 21);
@@ -128,24 +146,81 @@ it("applies reading preferences to the portalled dialog content", () => {
   expect(dialog.hasAttribute("data-loom-plan")).toBe(true);
   expect(dialog.getAttribute("data-reading-face")).toBe("literata");
   expect(dialog.getAttribute("data-reading-size")).toBe("21");
+  expect(dialog.getAttribute("data-layout")).toBe("wide");
 });
 
-it("switches topics through nav buttons and marks only the current topic", () => {
+it("switches topics through the rail and marks only the current topic", () => {
   show();
-  const first = topicNav().getByRole("button", { name: /Getting around/ });
-  const second = topicNav().getByRole("button", { name: /Reading summaries/ });
-  expect(first.getAttribute("aria-current")).toBe("page");
-  expect(second.hasAttribute("aria-current")).toBe(false);
+  expect(current()).toEqual(["Getting around"]);
 
-  fireEvent.click(second);
+  fireEvent.click(row(/Reading summaries/));
 
   expect(screen.getByRole("heading", { name: "Reading summaries" })).toBeTruthy();
-  expect(screen.getByText("Topic 2 of 2")).toBeTruthy();
+  expect(screen.getByText("Topic 2 of 3")).toBeTruthy();
   expect(screen.getByText("Follow excerpts back to the source.")).toBeTruthy();
   expect(screen.getByText("Reading details")).toBeTruthy();
-  expect(second.getAttribute("aria-current")).toBe("page");
-  expect(first.hasAttribute("aria-current")).toBe(false);
+  expect(current()).toEqual(["Reading summaries"]);
   expect(screen.queryByText("Header preview")).toBeNull();
+});
+
+it("draws a rail row as its label alone, with the description as its hover text", () => {
+  show();
+  const reading = row(/Reading summaries/);
+
+  expect(reading.textContent).toBe("Reading summaries");
+  expect(reading.getAttribute("title")).toBe("Passage guide");
+  expect(topicNav().queryByText("Passage guide")).toBeNull();
+});
+
+it("keeps the rail rows to one Tab stop, the current topic's", () => {
+  show();
+  const stops = () =>
+    topicNav()
+      .getAllByRole("button")
+      .filter((button) => button.tabIndex === 0)
+      .map((button) => button.textContent);
+  expect(stops()).toEqual(["Getting around"]);
+
+  fireEvent.click(row(/Shortcuts/));
+
+  expect(stops()).toEqual(["Shortcuts"]);
+});
+
+it("moves through the topics with the arrow keys, Home and End, wrapping at the ends", () => {
+  show();
+  const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+  row(/Getting around/).focus();
+
+  press("ArrowDown");
+  expect(document.activeElement).toBe(row(/Reading summaries/));
+  expect(current()).toEqual(["Reading summaries"]);
+  expect(screen.getByRole("heading", { name: "Reading summaries" })).toBeTruthy();
+
+  press("End");
+  expect(document.activeElement).toBe(row(/Shortcuts/));
+  expect(current()).toEqual(["Shortcuts"]);
+
+  press("ArrowDown");
+  expect(document.activeElement).toBe(row(/Getting around/));
+  expect(current()).toEqual(["Getting around"]);
+
+  press("ArrowUp");
+  expect(document.activeElement).toBe(row(/Shortcuts/));
+
+  press("Home");
+  expect(document.activeElement).toBe(row(/Getting around/));
+  expect(screen.getByRole("heading", { name: "Getting around" })).toBeTruthy();
+});
+
+it("leaves an arrow key pressed with a modifier to the browser", () => {
+  show();
+  const first = row(/Getting around/);
+  first.focus();
+
+  fireEvent.keyDown(first, { key: "ArrowDown", altKey: true });
+
+  expect(document.activeElement).toBe(first);
+  expect(current()).toEqual(["Getting around"]);
 });
 
 it.each(["rEaDiNg", "PASSAGE GUIDE", "excerpts"])(
@@ -156,13 +231,10 @@ it.each(["rEaDiNg", "PASSAGE GUIDE", "excerpts"])(
     fireEvent.change(search, { target: { value: query } });
 
     expect(topicNav().getAllByRole("button")).toHaveLength(1);
-    expect(
-      topicNav()
-        .getByRole("button", { name: /Reading summaries/ })
-        .getAttribute("aria-current"),
-    ).toBe("page");
+    expect(current()).toEqual(["Reading summaries"]);
+    expect(row(/Reading summaries/).tabIndex).toBe(0);
     expect(screen.getByRole("heading", { name: "Reading summaries" })).toBeTruthy();
-    expect(screen.getByText("Topic 2 of 2")).toBeTruthy();
+    expect(screen.getByText("Topic 2 of 3")).toBeTruthy();
   },
 );
 
@@ -178,13 +250,13 @@ it("shows the empty state and restores topics with Clear search", () => {
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
 
   expect(search.value).toBe("");
-  expect(topicNav().getAllByRole("button")).toHaveLength(2);
+  expect(topicNav().getAllByRole("button")).toHaveLength(3);
   expect(screen.getByRole("heading", { name: "Getting around" })).toBeTruthy();
 });
 
 it("focuses search with / outside text fields", () => {
   const { search } = show();
-  const button = topicNav().getByRole("button", { name: /Getting around/ });
+  const button = row(/Getting around/);
   button.focus();
 
   fireEvent.keyDown(button, { key: "/" });
@@ -201,6 +273,26 @@ it("leaves / available to a text field", () => {
 
   expect(document.activeElement).toBe(field);
   expect(document.activeElement).not.toBe(search);
+});
+
+it("steps from the search down to the matching rows, and opens the first match on Enter", () => {
+  const { search } = show();
+  search.focus();
+  fireEvent.change(search, { target: { value: "guide" } });
+  expect(current()).toEqual(["Reading summaries"]);
+
+  fireEvent.keyDown(search, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(row(/Reading summaries/));
+
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(row(/Shortcuts/));
+  expect(current()).toEqual(["Shortcuts"]);
+
+  search.focus();
+  fireEvent.change(search, { target: { value: "keyboard" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeTruthy();
+  expect(search.value).toBe("keyboard");
 });
 
 it("clears a focused search on Escape before closing the dialog", () => {
@@ -224,29 +316,26 @@ it("moves with next and previous cards and hides unavailable ends", () => {
   expect(screen.queryByRole("button", { name: /^Previous topic:/ })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Next topic: Reading summaries" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next topic: Shortcuts" }));
 
-  expect(screen.getByRole("heading", { name: "Reading summaries" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Next topic:/ })).toBeNull();
 
-  fireEvent.click(screen.getByRole("button", { name: "Previous topic: Getting around" }));
+  fireEvent.click(screen.getByRole("button", { name: "Previous topic: Reading summaries" }));
 
-  expect(screen.getByRole("heading", { name: "Getting around" })).toBeTruthy();
-  expect(
-    topicNav()
-      .getByRole("button", { name: /Getting around/ })
-      .getAttribute("aria-current"),
-  ).toBe("page");
+  expect(screen.getByRole("heading", { name: "Reading summaries" })).toBeTruthy();
+  expect(current()).toEqual(["Reading summaries"]);
 });
 
 it("lets the pager leave the current search results", () => {
   const { search } = show();
-  fireEvent.change(search, { target: { value: "planner" } });
+  fireEvent.change(search, { target: { value: "planner navigation" } });
 
   fireEvent.click(screen.getByRole("button", { name: "Next topic: Reading summaries" }));
 
   expect(search.value).toBe("");
-  expect(screen.getByText("Topic 2 of 2")).toBeTruthy();
-  expect(topicNav().getAllByRole("button")).toHaveLength(2);
+  expect(screen.getByText("Topic 2 of 3")).toBeTruthy();
+  expect(topicNav().getAllByRole("button")).toHaveLength(3);
 });
 
 it("resets article scrolling when selecting another topic", () => {
@@ -254,14 +343,42 @@ it("resets article scrolling when selecting another topic", () => {
   const article = screen.getByRole("article");
   article.scrollTop = 180;
 
-  fireEvent.click(topicNav().getByRole("button", { name: /Reading summaries/ }));
+  fireEvent.click(row(/Reading summaries/));
 
   expect(article.scrollTop).toBe(0);
 });
 
-function phone() {
+it("titles the rail with the word Help alone, no wordmark", () => {
+  show();
+  const rail = screen.getByRole("dialog", { name: "Help" }).querySelector("aside");
+
+  const title = within(rail as HTMLElement).getByRole("heading", { name: "Help" });
+
+  expect(title.textContent).toBe("Help");
+  // The search glyph is the header's only drawing: none stands in or beside the title.
+  expect(rail?.querySelector("header > svg, header > img, header h2 svg")).toBeNull();
+  expect(within(rail as HTMLElement).queryByRole("img", { name: "loom" })).toBeNull();
+});
+
+it("starts focus on the current topic's row and returns it to the opener", async () => {
+  render(<HelpLauncher />);
+  const opener = screen.getByRole("button", { name: "Open help" });
+  opener.focus();
+  fireEvent.click(opener);
+
+  await waitFor(() => expect(document.activeElement).toBe(row(/Getting around/)));
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+});
+
+// ── The narrow dialog: the topic list, and a topic opened over it ────────────
+
+function narrow() {
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-    matches: query === "(max-width: 767px)",
+    matches: query === NARROW_HELP,
     media: query,
     onchange: null,
     addListener() {},
@@ -270,102 +387,158 @@ function phone() {
     removeEventListener() {},
     dispatchEvent: () => true,
   }));
-  const scrollIntoView = vi.fn();
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
-    configurable: true,
-    value: scrollIntoView,
-  });
-  return scrollIntoView;
 }
 
-afterEach(() => {
-  Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-});
+const back = () => screen.getByRole("button", { name: "All topics" });
 
-// The dialog scrolls as a whole on a phone: the list, then the current topic below it.
-it("shows the topic list and the first topic together on phones", () => {
-  phone();
+it("opens a narrow dialog on the topic list alone, each row with its description", () => {
+  narrow();
   show();
 
-  expect(topicNav().getAllByRole("button")).toHaveLength(2);
-  expect(screen.getByRole("article")).toBeTruthy();
-  expect(screen.getByText("Topic 1 of 2")).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Help" }).getAttribute("data-layout")).toBe("narrow");
+  expect(topicNav().getAllByRole("button")).toHaveLength(3);
+  expect(topicNav().getByText("Passage guide")).toBeTruthy();
+  expect(row(/Reading summaries/).hasAttribute("title")).toBe(false);
+  expect(current()).toEqual([]);
+  expect(screen.queryByRole("article")).toBeNull();
   expect(screen.queryByRole("button", { name: "All topics" })).toBeNull();
 });
 
-it("scrolls a chosen topic into view on phones and focuses its article", () => {
-  const scrollIntoView = phone();
+it("opens a topic over the list in a narrow dialog and focuses its article", () => {
+  narrow();
   show();
-  expect(scrollIntoView).not.toHaveBeenCalled();
 
-  fireEvent.click(topicNav().getByRole("button", { name: /Reading summaries/ }));
+  fireEvent.click(row(/Reading summaries/));
 
-  const article = screen.getByRole("article");
-  expect(article).toBe(document.activeElement);
-  expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  expect(scrollIntoView.mock.contexts[0]).toBe(article);
-  expect(screen.getByText("Topic 2 of 2")).toBeTruthy();
-  expect(topicNav().getAllByRole("button")).toHaveLength(2);
+  const article = screen.getByRole("article", { name: "Reading summaries" });
+  expect(document.activeElement).toBe(article);
+  expect(screen.getByText("Topic 2 of 3")).toBeTruthy();
+  expect(screen.queryByRole("navigation", { name: "Help topics" })).toBeNull();
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(back()).toBeTruthy();
 });
 
-it("does not scroll or take focus while a phone reader types a search", () => {
-  const scrollIntoView = phone();
+it("goes back to the list with focus on the row of the topic just left", () => {
+  narrow();
+  show();
+  fireEvent.click(row(/Reading summaries/));
+
+  fireEvent.click(back());
+
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(topicNav().getAllByRole("button")).toHaveLength(3);
+  expect(document.activeElement).toBe(row(/Reading summaries/));
+  expect(current()).toEqual([]);
+});
+
+it("moves focus through a narrow list with the arrow keys without opening a topic", () => {
+  narrow();
+  show();
+  row(/Getting around/).focus();
+
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+
+  expect(document.activeElement).toBe(row(/Reading summaries/));
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+it("keeps a narrow dialog on the topic while the pager moves, and focuses each one", () => {
+  narrow();
+  show();
+  fireEvent.click(row(/Getting around/));
+
+  fireEvent.click(screen.getByRole("button", { name: "Next topic: Reading summaries" }));
+
+  expect(document.activeElement).toBe(screen.getByRole("article", { name: "Reading summaries" }));
+  expect(back()).toBeTruthy();
+});
+
+it("shows the empty search in the narrow list, under the search field", () => {
+  narrow();
+  const { search } = show();
+
+  fireEvent.change(search, { target: { value: "nothing matches" } });
+
+  expect(screen.getByRole("status").textContent).toBe("No topics match your search.");
+  expect(document.activeElement).not.toBe(screen.queryByRole("article"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+
+  expect(topicNav().getAllByRole("button")).toHaveLength(3);
+});
+
+it("does not take focus while a narrow reader types a search", () => {
+  narrow();
   const { search } = show();
   search.focus();
 
   fireEvent.change(search, { target: { value: "passage" } });
 
-  expect(screen.getByText("Topic 2 of 2")).toBeTruthy();
-  expect(scrollIntoView).not.toHaveBeenCalled();
+  expect(topicNav().getAllByRole("button")).toHaveLength(1);
   expect(document.activeElement).toBe(search);
+  expect(screen.queryByRole("article")).toBeNull();
 });
 
-it("titles the topic list with the word Help alone, no wordmark", () => {
-  show();
-  const sidebar = screen.getByRole("dialog", { name: "Help" }).querySelector("aside");
+// ── Stylesheet contracts ────────────────────────────────────────────────────
 
-  expect(sidebar?.querySelector("header svg, header img")).toBeNull();
-  expect(within(sidebar as HTMLElement).queryByRole("img", { name: "loom" })).toBeNull();
+it("runs a topic row edge to edge across the rail: no inset, no corners", () => {
+  const css = sheet("help-dialog.css");
+  const topic = rule(css, ".planner-help .planner-help-topic");
+  const nav = rule(css, ".planner-help .planner-help-nav");
+  const rail = rule(css, ".planner-help .planner-help-rail");
+
+  expect(topic).toMatch(/width:\s*100%;/);
+  expect(topic).not.toMatch(/border-radius|margin/);
+  // Only block padding: an inline one would hold the rows off the rail's edges.
+  expect(nav).toMatch(/padding-block:/);
+  expect(nav).not.toMatch(/padding(-inline)?:/);
+  expect(rail).not.toMatch(/padding|gap/);
+});
+
+it("marks the current topic with the muted wash at 600, and no edge marker", () => {
+  const css = sheet("help-dialog.css");
+  const selected = rule(css, '.planner-help .planner-help-topic[aria-current="page"]');
+
+  expect(selected).toMatch(/background:\s*var\(--muted\);/);
+  expect(selected).toMatch(/font-weight:\s*600;/);
+  expect(selected).not.toMatch(/border|box-shadow|--primary/);
 });
 
 it("draws the focused search as one outline: the ring replaces the resting edge", () => {
-  const css = readFileSync(join(import.meta.dirname, "help-dialog.css"), "utf8");
+  const css = sheet("help-dialog.css");
   const focused = css.match(/\.planner-help-search:focus-within\s*\{([^}]*)\}/g) ?? [];
 
   expect(focused.join("")).toMatch(/outline:\s*2px solid var\(--ring\)/);
   expect(focused.join("")).toMatch(/border-color:\s*transparent/);
 });
 
-it("keeps the dialog's phone styles scrolling as a whole", () => {
-  const css = readFileSync(join(import.meta.dirname, "help-dialog.css"), "utf8");
-  const phoneRules = css.slice(css.indexOf("@media (max-width: 767px)"));
+it("insets the focus ring of the rows and the article, which fill scroll boxes", () => {
+  const row = rule(sheet("help-dialog.css"), ".planner-help .planner-help-topic:focus-visible");
+  const article = rule(
+    sheet("help-dialog-topic.css"),
+    ".planner-help .planner-help-article:focus-visible",
+  );
 
-  expect(phoneRules).toMatch(/\.planner-help\s*\{[^}]*overflow-y:\s*auto;/);
-  expect(phoneRules).toMatch(/\.planner-help-article\s*\{[^}]*overflow:\s*visible;/);
-  expect(phoneRules).not.toContain("grid-template-rows");
+  for (const ring of [row, article]) {
+    expect(ring).toMatch(/outline:\s*2px solid var\(--ring\);/);
+    expect(ring).toMatch(/outline-offset:\s*-2px;/);
+  }
 });
 
-it("keeps Close in reach on a phone while the dialog scrolls", () => {
-  const css = readFileSync(join(import.meta.dirname, "help-dialog.css"), "utf8");
-  const phoneRules = css.slice(css.indexOf("@media (max-width: 767px)"));
-  const close = phoneRules.match(/\[data-slot="dialog-close"\]\s*\{([^}]*)\}/)?.[1] ?? "";
+it("scrolls the rail's rows and the article separately and contains their overscroll", () => {
+  const nav = rule(sheet("help-dialog.css"), ".planner-help .planner-help-nav");
+  const article = rule(sheet("help-dialog-topic.css"), ".planner-help .planner-help-article");
 
-  expect(close).toMatch(/position:\s*sticky;/);
-  expect(close).toMatch(/top:\s*8px;/);
-  expect(close).toMatch(/order:\s*-1;/);
-  expect(close).toMatch(/background:\s*var\(--background\);/);
-  expect(phoneRules).toMatch(/\.planner-help\s*\{[^}]*flex-direction:\s*column;/);
+  for (const scroller of [nav, article]) {
+    expect(scroller).toMatch(/overflow-y:\s*auto;/);
+    expect(scroller).toMatch(/overscroll-behavior:\s*contain;/);
+  }
+  expect(rule(sheet("help-dialog.css"), ".planner-help")).toMatch(/overflow:\s*hidden;/);
 });
 
-it("returns focus to its opener without a Radix trigger", async () => {
-  render(<HelpLauncher />);
-  const opener = screen.getByRole("button", { name: "Open help" });
-  opener.focus();
-  fireEvent.click(opener);
-  expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
-
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(opener));
+it("takes the layout from data-layout alone: no stylesheet repeats the breakpoint", () => {
+  for (const name of ["help-dialog.css", "help-dialog-topic.css"]) {
+    expect(sheet(name), name).not.toMatch(/@media[^{]*(max|min)-width/);
+  }
+  expect(NARROW_HELP).toBe("(max-width: 879px)");
 });

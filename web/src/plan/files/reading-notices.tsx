@@ -1,11 +1,10 @@
-import { Link } from "react-router";
-
 import { HazardPanel } from "@/aurora-ui/feedback/HazardPanel";
 import { Button } from "@/components/ui/button";
 import type { DocView } from "@/plan/api/schema-files";
 import { openDiff, openHistoryDiff } from "@/plan/diff/open-diff";
 import type { StaleRefresh } from "@/plan/files/open-doc";
 import type { DocumentHistory } from "@/plan/history/document-history";
+import { StatusNote, StatusNoteAction } from "@/plan/ui/status-note";
 
 function StaleNotice({ refresh }: { refresh: StaleRefresh }) {
   return (
@@ -46,16 +45,16 @@ export function Notices({
     <>
       {refresh && <StaleNotice refresh={refresh} />}
       {previous?.path === doc.path && (
-        <p className="px-6 pb-4 text-[13px] text-muted-foreground">
-          <Link to={comparison} className="underline">
-            changed just now
-          </Link>
-        </p>
+        <div className="px-6 pb-4">
+          <StatusNote action={<StatusNoteAction to={comparison}>Compare</StatusNoteAction>}>
+            Changed just now
+          </StatusNote>
+        </div>
       )}
       {missingAnchor && (
-        <p className="px-6 pb-4 text-[13px] text-muted-foreground">
-          Section #{anchor} is not in this document any more
-        </p>
+        <div className="px-6 pb-4">
+          <StatusNote>Section #{anchor} is not in this document any more</StatusNote>
+        </div>
       )}
     </>
   );

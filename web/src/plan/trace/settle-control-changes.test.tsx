@@ -24,7 +24,7 @@ const COMPARISON = {
   passages: [],
   contributors: [],
 };
-const DIALOG = { name: "Changed after demo-first was built" };
+const DIALOG = { name: "Changed since demo-first was built" };
 
 /** The opened document's save hash, which the page sets when `/api/doc` answers. */
 const hashAtom = atom<string | null>(null);

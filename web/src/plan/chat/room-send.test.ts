@@ -27,6 +27,9 @@ const chat: ChatRow = {
   started_by: { id: "me", display_name: "Me" },
   started_at: "2026-01-01T00:00:00Z",
   last_message_at: null,
+  last_message: null,
+  ended_by: null,
+  ended_at: null,
 };
 
 /** A hosted store with `text` typed into the room draft. */

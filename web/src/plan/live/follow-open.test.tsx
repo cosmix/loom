@@ -89,7 +89,11 @@ function followedSession() {
   const follower = tab(DETAIL, "main");
   const feature = { type: "live_presence", feature: FEATURE } as const;
   act(() =>
-    handlePresenceList(leader.store, { ...feature, event: "following", count: 1, names: ["Ada"] }),
+    handlePresenceList(leader.store, {
+      ...feature,
+      event: "following",
+      followers: [{ person: "ada", name: "Ada" }],
+    }),
   );
   act(() => handlePresenceList(follower.store, { ...feature, event: "follow", target: "bo" }));
   const deliver = async () => {
@@ -180,7 +184,11 @@ it("test_a_leader_scroll_in_the_concept_column_moves_the_follower", async () => 
   const leader = tab(OVERVIEW, "main");
   const feature = { type: "live_presence", feature: FEATURE } as const;
   act(() =>
-    handlePresenceList(leader.store, { ...feature, event: "following", count: 1, names: ["Ada"] }),
+    handlePresenceList(leader.store, {
+      ...feature,
+      event: "following",
+      followers: [{ person: "ada", name: "Ada" }],
+    }),
   );
   await leader.root.findByText(/Second sentence/);
   const page = layOut(leader.container.querySelector("main")!);

@@ -58,7 +58,14 @@ const viewSchema = z.object({
   mode: z.enum(["concept", "file"]),
   editor: z.boolean(),
   chat: id.nullable(),
+  // The first text in the leader's view; null at the top of the page.
   anchor: anchor.nullable(),
+  // The last text in the leader's view; null (or absent) where it is not known: the editor, an
+  // empty page.
+  end: anchor.nullable().default(null),
+  // The line the leader points at, or else the end of their selection, while it is in their
+  // view; null (or absent) when there is none.
+  focus: anchor.nullable().default(null),
   // A full snapshot of open sites. Any site omitted from it is folded.
   open: z.array(z.tuple([id, id.nullable()])).optional(),
 });

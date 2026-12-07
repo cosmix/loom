@@ -5,7 +5,6 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import checklistFixture from "@/plan/api/fixtures/checklist.json";
 import { checklistViewSchema } from "@/plan/api/schema";
-import type { ConceptPage } from "@/plan/api/schema-concept";
 import { projectAtom } from "@/plan/state/atoms";
 
 import { PageHeading } from "./page-heading";
@@ -16,11 +15,6 @@ vi.mock("./open-all", async (importOriginal) => ({
   useOpenAll: () => vi.fn(),
 }));
 vi.mock("./page-header-extras", () => ({
-  PageHeaderExtras: ({ page }: { page: ConceptPage }) => (
-    <div role="group" aria-label="Header extras">
-      {page.key}
-    </div>
-  ),
   SummaryAction: () => <span>Summary action</span>,
   SummaryDetail: () => <span>Summary detail</span>,
 }));

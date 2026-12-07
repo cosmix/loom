@@ -15,6 +15,15 @@ it("names every person once in the head's group", () => {
   expect(group.querySelectorAll(".people-avatar")).toHaveLength(5);
 });
 
+it("labels a person with no name Unnamed, never by their id", () => {
+  const unnamed = { id: "nick:0123", display_name: "" };
+  const view = render(<RoomPeople people={[people[0], unnamed]} feature="demo" />);
+  const group = view.container.querySelector("[role='group']");
+  expect(group?.getAttribute("aria-label")).toBe("People in this chat, Ada, Unnamed");
+  expect(view.container.querySelector("[title='Unnamed']")).not.toBeNull();
+  expect(view.container.innerHTML).not.toContain("nick:");
+});
+
 it("ends a decorative stack in a count when a row would hold too many", () => {
   const view = render(<RoomPeople people={people} feature="demo" decorative />);
   expect(view.container.querySelectorAll(".people-avatar")).toHaveLength(3);

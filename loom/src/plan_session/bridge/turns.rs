@@ -52,12 +52,13 @@ impl Session {
     /// Open (or adopt) a turn, pin it, announce it.
     pub(super) fn begin_turn(&mut self, at: DateTime<Utc>, step: &mut Step) {
         if self.flow.turn.id.is_some() {
-            self.end_turn(step);
+            self.end_turn_at(Some(at), step);
         }
         let (turn, deltas) = self.mapper.begin_turn(at);
         self.emit(deltas, step);
         self.flow.turn.pressed = false;
         self.flow.ending.closing_stopped = false;
+        self.flow.ending.stopped_turn = None;
         step.effects.push(Effect::BeginPins { turn: turn.clone() });
         let (id, turn_id) = (self.id.clone(), turn.clone());
         let delivery = self.flow.turn.confirmed.take();
@@ -73,8 +74,14 @@ impl Session {
     /// Close the mapper's open turn; a started turn also gets its pins ended and, after them,
     /// `finish_turn`. A turn already ended is not ended again (px-state-03).
     pub(super) fn end_turn(&mut self, step: &mut Step) {
+        self.end_turn_at(None, step);
+    }
+
+    /// `end_turn` with the time of the evidence that ended the turn: the mapper still places
+    /// a transcript record stamped before it in this turn when it is read later.
+    pub(super) fn end_turn_at(&mut self, at: Option<DateTime<Utc>>, step: &mut Step) {
         self.flow.turn.slot_required = false;
-        let deltas = self.mapper.end_turn();
+        let deltas = self.mapper.end_turn(at);
         self.emit(deltas, step);
         if let Some(turn) = self.flow.turn.id.take() {
             step.effects.push(Effect::EndPins { turn });

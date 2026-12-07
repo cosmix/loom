@@ -198,6 +198,52 @@ fn test_queue_hands_off_three_authors_in_post_order() {
     }
 }
 
+/// A turn row names the one addressed message handed off for it, whoever else spoke in the room
+/// block and whoever is queued behind it: the web draws the turn under exactly that message.
+#[test]
+#[serial_test::serial]
+fn test_each_turn_row_names_the_message_handed_off_for_it() {
+    let f = Fixture::new();
+    room(&f.ctx, "alpha", "room");
+    let [ada, bo] = ["ada", "bo"].map(|who| {
+        f.role(who, "editor");
+        Tab::new(&f.ctx, who)
+    });
+    let session = f.working(&ada, "room");
+    bo.send(&f.ctx, post(Some("room"), "chatter", "chatter", false));
+    for (tab, text) in [(&ada, "first"), (&bo, "second")] {
+        tab.send(&f.ctx, post(Some("room"), text, text, true));
+        tab.frame(|v| v["room"] == "accepted" && v["client_id"] == text);
+    }
+    let message_of = |text: &str| {
+        let rows = f.store.read(|db| messages(db, "room")).unwrap();
+        let wanted = format!("@claude {text}");
+        rows.into_iter().find(|row| row.text == wanted).unwrap()
+    };
+    for (index, (text, asker)) in [("first", "ada"), ("second", "bo")].into_iter().enumerate() {
+        f.event(&session, "Stop", json!({}));
+        until(|| f.host.0.lock().unwrap().len() >= index + 2);
+        let paste = f.host.0.lock().unwrap()[index + 1].clone();
+        assert!(
+            paste.contains(&format!("\"text\":\"@claude {text}\"")),
+            "{paste}"
+        );
+        assert_eq!(paste.contains("@claude second"), index == 1, "{paste}");
+        f.event(&session, "UserPromptSubmit", json!({"prompt":paste}));
+        until(|| f.store.read(|db| turns(db, "room")).unwrap().len() == index + 2);
+        let rows = f.store.read(|db| turns(db, "room")).unwrap();
+        let row = rows.last().unwrap();
+        let message = message_of(text);
+        assert_eq!(
+            (&row.message, &row.asker.0),
+            (&message.id, &asker.to_owned())
+        );
+        assert_eq!(message.turn.as_deref(), Some(row.id.as_str()));
+        let behind = message_of("second");
+        assert_eq!(behind.turn.is_some(), index == 1, "{behind:?}");
+    }
+}
+
 fn pasted_followup(f: &Fixture) -> (String, Tab) {
     room(&f.ctx, "alpha", "room");
     let ada = Tab::new(&f.ctx, "ada");

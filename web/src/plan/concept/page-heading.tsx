@@ -34,6 +34,7 @@ import {
 } from "@/plan/files/heading-parts";
 import { HeadingActions, usePressureActive } from "@/plan/files/doc-heading-view";
 import { LockNotice } from "@/plan/files/lock-notice";
+import { useBuiltChips } from "@/plan/review/built-marker";
 import { PressureTestAction, PressureTestDetail } from "@/plan/run/plan-run-actions";
 import { useTraceChips } from "@/plan/trace/heading-chips";
 import { withoutNumber } from "@/plan/trace/model";
@@ -52,7 +53,7 @@ import { LedgerRows } from "./header-ledger";
 import { PageSummariesRow, summaryInLedger } from "./overview-summaries";
 import { hasOpenable, useAllOpen, useFoldAll, useOpenAll } from "./open-all";
 import { useKeptDoc } from "./passage-doc";
-import { PageHeaderExtras, SummaryAction, SummaryDetail } from "./page-header-extras";
+import { SummaryAction, SummaryDetail } from "./page-header-extras";
 
 const RUN_NOTICE =
   "This plan is running. `loom run` works from the committed copy, so the app keeps it read-only.";
@@ -164,8 +165,8 @@ function PlanPressure(props: { page: ConceptPage; active: boolean }): JSX.Elemen
 }
 
 /**
- * The status row's chips (the summary's state with its Rebuild, a section's coverage, the open
- * questions, a plan's state), then the facts: what the document implements and the plans that
+ * The status row's chips (the summary's state with its Rebuild, a section's coverage and its
+ * build notes, the open questions, a plan's state), then the facts: what the document implements and the plans that
  * build it. The settle state and a written plan's pressure state are the buttons of the state row,
  * not chips. A feature plan's pressure record has a card of its own under the heading
  * (`PlanExtras`), so only a standalone plan past written keeps its test date as a chip.
@@ -345,6 +346,7 @@ function PageHeadingOf(props: {
   const questions = [...useOpenQuestionChips(page.path, true), ...calls];
   const document = tracedDocument(page);
   const trace = useTraceChips(document?.feature ?? null, document?.path ?? null);
+  const built = useBuiltChips(page);
   const rebuilding = isRebuilding(page);
   const run = usePressureRun();
   const pressureActive = page.path !== null && run?.plan === page.path && run.ended === null;
@@ -379,14 +381,13 @@ function PageHeadingOf(props: {
             {hasOpenable(page) && <OpenAllButton page={page} />}
           </ToolbarGroup>
         }
-        chips={pageChips(page, rebuilding, { questions, trace })}
+        chips={pageChips(page, rebuilding, { questions, trace: [...trace, ...built] })}
       >
         <LedgerRows>
           {summaryInLedger(page) && <PageSummariesRow page={page} />}
           {ledger}
         </LedgerRows>
         {notice && <LockNotice notice={notice} />}
-        <PageHeaderExtras page={page} />
       </DocHeading>
       <TracePlan page={page} />
     </>

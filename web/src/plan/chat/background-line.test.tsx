@@ -56,7 +56,7 @@ const deliver = (...frames: Obj[]): void =>
 const text = (element: Element | null): string =>
   (element?.textContent ?? "").replace(/\s+/g, " ").trim();
 
-/** The sheet below 1280px: the head inside a Radix dialog, which closes on Escape. */
+/** The sheet: the head inside a Radix dialog, which closes on Escape. */
 function Sheet({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (

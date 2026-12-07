@@ -107,11 +107,15 @@ function setup({ hosted = true, reducedMotion = false, live = false } = {}) {
   );
   const rects = vi.fn(() => [new DOMRect(30, 30, 0, 20)]);
   Object.defineProperty(Range.prototype, "getClientRects", { configurable: true, value: rects });
-  /** The mouse at fractions `x`, `y` of the reading block, whose box is mocked at 10,10 200x200. */
+  /**
+   * The mouse at fractions `x`, `y` of the reading box, mocked at 10,10 200x200, sent as line
+   * heights from the anchored character, whose rect is mocked at 30,30 and 20px tall.
+   */
   const relay = (x: number, y: number, id = 1) => {
-    // The block's text starts at its run's source offset: 2 in the live view.
+    // The text starts at its run's source offset: 2 in the live view.
     const offset = live ? 2 : 0;
-    const bytes = encodePointer({ kind: AnchorKind.Document, anchor: id, offset, at: { x, y } });
+    const at = { x: (10 + 200 * x - 30) / 20, y: (10 + 200 * y - 30) / 20 };
+    const bytes = encodePointer({ kind: AnchorKind.Document, anchor: id, offset, at });
     socket.receiveBinary(
       encodeFrame(FrameKind.Pointer, 0, Uint8Array.of(2, 0, ...bytes)).buffer as ArrayBuffer,
     );
@@ -161,15 +165,16 @@ it("test_pointer_label_stays_and_the_pointer_expires_after_stillness", () => {
 
 it("test_edge_marker_points_toward_an_offscreen_pointer_and_scrolls_on_click", () => {
   const { relay } = setup();
-  // Below the visible part of the reading block.
+  // Below the visible part of the reading box.
   relay(0.2, 1.5);
   expect(marker()?.dataset.direction).toBe("down");
   const edge = marker()!.querySelector("button")!;
   expect(edge.textContent).toBe("Bo Lee");
-  const block = screen.getByTestId("reading");
-  block.scrollIntoView = vi.fn();
+  // The edge scrolls to the text the pointer names.
+  const text = screen.getByText("Alpha Beta");
+  text.scrollIntoView = vi.fn();
   fireEvent.click(edge);
-  expect(block.scrollIntoView).toHaveBeenCalledOnce();
+  expect(text.scrollIntoView).toHaveBeenCalledOnce();
 });
 
 it("test_pointer_visibility_toggle_hides_the_overlay", () => {
@@ -297,6 +302,6 @@ it("test_reading_selection_sends_both_utf16_endpoints_as_its_own_range", () => {
   const result = decodeFrame(socket.sendBinary.mock.calls.at(-1)![0]);
   expect(result?.kind).toBe(FrameKind.Pointer);
   // A range in its own frame: the pointer is not replaced by the selection's end.
-  expect(result && [...result.payload]).toEqual([0x10, 1, 0, 1, 5]);
+  expect(result && [...result.payload]).toEqual([0x10, 1, 0, 1, 1, 0, 5]);
   selection.removeAllRanges();
 });

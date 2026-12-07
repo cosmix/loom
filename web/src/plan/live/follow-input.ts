@@ -1,7 +1,13 @@
+import { OWN_CHOICE } from "@/plan/chat/room-nav";
+
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 const FORM_FIELD = "input, textarea, select, [contenteditable]:not([contenteditable=false])";
-const TEXT =
-  "main :is(.md, .concept-column, .cm-content, pre, .diff-rendered), .chat-transcript, .chat-room-list, [data-chat-sheet-trigger], [data-chat-collapse]";
+const TEXT = `main :is(.md, .concept-column, .cm-content, pre, .diff-rendered), .chat-transcript, .${OWN_CHOICE}, [data-chat-sheet-trigger], [data-chat-collapse]`;
+/**
+ * Where a scroll key moves the focus or a caret rather than the page: a chat row, a form field
+ * (not the document editor, whose text is the page being read), a menu, a list box or a dialog.
+ */
+const KEY_OWNERS = `.${OWN_CHOICE}, input, textarea, select, [contenteditable]:not([contenteditable=false], .cm-content), [role=menu], [role=listbox], [role=dialog]`;
 
 function scrollbar(event: PointerEvent): boolean {
   if (!(event.target instanceof HTMLElement) || event.button !== 0) return false;
@@ -49,7 +55,7 @@ export function watchFollowInput(stop: () => boolean): () => void {
         (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey);
       if (
         typing ||
-        SCROLL_KEYS.has(event.key) ||
+        (SCROLL_KEYS.has(event.key) && !target?.closest(KEY_OWNERS)) ||
         (target?.closest(FORM_FIELD) && (event.key === "Backspace" || event.key === "Delete"))
       )
         stop();

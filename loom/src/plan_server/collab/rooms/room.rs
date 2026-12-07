@@ -1,6 +1,6 @@
 //! Connection membership is local to this planner. Snapshot contents come from its records.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -152,6 +152,23 @@ pub(super) fn join(ctx: &PlanContext, conn: ConnId, chat: &str, person: &Person)
         typing_changed(ctx, &old.chat);
     }
     people_changed(ctx, chat);
+}
+
+/// Show `person`'s new profile in the rooms they have open. A member keeps the profile its socket
+/// had when it joined, so a nickname picked or changed later reaches the room only here.
+pub(crate) fn profile_changed(ctx: &PlanContext, person: &Person) {
+    let chats: BTreeSet<String> = members(ctx)
+        .values_mut()
+        .filter(|member| member.person.id == person.id.0)
+        .map(|member| {
+            member.person = person.into();
+            member.chat.clone()
+        })
+        .collect();
+    for chat in chats {
+        people_changed(ctx, &chat);
+        typing_changed(ctx, &chat);
+    }
 }
 
 pub(super) fn require(

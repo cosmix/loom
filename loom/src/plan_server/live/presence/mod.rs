@@ -24,7 +24,11 @@ mod tests_follow;
 #[cfg(test)]
 mod tests_follow_delivery;
 #[cfg(test)]
+mod tests_follow_names;
+#[cfg(test)]
 mod tests_moves;
+#[cfg(test)]
+mod tests_open_names;
 #[cfg(test)]
 mod tests_pointer;
 #[cfg(test)]
@@ -39,5 +43,5 @@ pub use entry::PresenceEntry;
 pub use follow::{FollowNotice, FollowTarget};
 pub(super) use install::install_presence;
 pub use registry::PresenceRegistry;
-pub(in crate::plan_server) use service::dispatch_presence;
 pub(super) use service::on_binary;
+pub(in crate::plan_server) use service::{dispatch_presence, profile_changed};

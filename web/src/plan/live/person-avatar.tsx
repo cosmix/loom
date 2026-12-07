@@ -32,7 +32,9 @@ const RING_INSIDE_FROM = 28;
  * A person's avatar wearing their colour: initials or picture, a gap, then a ring in the colour.
  * From 28px `size` is the whole ring's diameter. Smaller avatars (a comment, a history row, the
  * file tree) keep `size` for the face and draw the ring and gap outside it, with a negative margin
- * so the layout box stays `size`; they need 4px of free space on every side.
+ * so the layout box stays `size`; they need 4px of free space on every side. Given an `ink`, the
+ * face is filled solid with `colour` and the initials are drawn in `ink` (the nickname preview);
+ * without one the face is the tint every roster avatar wears.
  */
 export function RingedAvatar({
   person,
@@ -40,12 +42,14 @@ export function RingedAvatar({
   size = 24,
   claude = false,
   away = false,
+  ink,
 }: {
   person: PersonView;
   colour: string;
   size?: number;
   claude?: boolean;
   away?: boolean;
+  ink?: string;
 }) {
   const bleed = size < RING_INSIDE_FROM ? 2 * RING : 0;
   const style = {
@@ -53,6 +57,7 @@ export function RingedAvatar({
     "--presence-avatar-colour": colour,
     "--people-ring": `${RING}px`,
     "--people-bleed": `${-bleed}px`,
+    ...(ink && { "--presence-avatar-ink": ink }),
   } as CSSProperties;
   return (
     <span
@@ -60,6 +65,7 @@ export function RingedAvatar({
       style={style}
       data-away={away || undefined}
       data-claude={claude || undefined}
+      data-filled={ink ? "" : undefined}
       aria-hidden="true"
     >
       {claude ? <ClaudeMark /> : <PersonAvatar key={person.avatar} person={person} />}

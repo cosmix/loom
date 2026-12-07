@@ -11,9 +11,12 @@ mod contract_tests;
 #[cfg(test)]
 mod file_attach_contract_tests;
 #[cfg(test)]
+mod last_message_tests;
+#[cfg(test)]
 mod turn_tests;
 
 mod deliver;
+mod excerpt;
 mod finish;
 mod list;
 mod local_delivery;

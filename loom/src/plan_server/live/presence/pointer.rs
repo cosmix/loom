@@ -1,17 +1,20 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use super::replay::{viewers, Relay, Sample};
+use super::replay::{viewers, Relay, Sample, WideAnchor};
 use super::{Location, PresenceRegistry};
 use crate::plan_server::ids::ConnId;
-use crate::plan_server::live::frame::{POINTER_GONE, POINTER_MOUSE_TAGS, POINTER_SELECTION_TAGS};
+use crate::plan_server::live::frame::{
+    POINTER_GONE, POINTER_LEFT, POINTER_MOUSE_TAGS, POINTER_SELECTION_TAGS,
+};
 
 const MAX_KEY_BYTES: usize = 512;
 const MAX_LOCAL_ANCHORS: usize = 256;
 const MAX_FEATURE_ANCHORS: usize = 4096;
 const MAX_POINTER_BYTES: usize = 24;
-/// The mouse's x and y in its block's box, i16 LE thousandths each; the relay passes them on.
-const BOX_POINT_BYTES: usize = 4;
+/// The mouse's x and y beside the anchored character, i16 LE hundredths of its line height each;
+/// the relay passes them on.
+const LINE_POINT_BYTES: usize = 4;
 const MAX_VIEW_BYTES: usize = 8 * 1024;
 
 #[derive(Default)]
@@ -130,34 +133,30 @@ impl PresenceRegistry {
 
     /// Stamp and rewrite a pointer sample, keep it for late arrivals, and name its viewers.
     pub fn relay_pointer(&self, conn: ConnId, payload: &[u8]) -> Option<Relay> {
-        let sample = pointer_sample(payload)?;
+        let Parsed { sample, locals } = pointer_sample(payload)?;
         let mut state = self.lock();
         let state = &mut *state;
         let member = state.connections.get(&conn)?;
         let feature = state.features.get_mut(&member.feature)?;
-        let anchor = match sample {
-            Sample::Gone => None,
-            Sample::Mouse(local) | Sample::Selection { local, .. } => {
-                let wide = *member.anchors.ids.get(&local)?;
-                Some((wide, feature.anchors.keys.get(usize::from(wide))?.clone()))
-            }
-        };
+        let mut anchors: Vec<WideAnchor> = Vec::with_capacity(locals.len());
+        for (_, local) in &locals {
+            let wide = *member.anchors.ids.get(local)?;
+            anchors.push((wide, feature.anchors.keys.get(usize::from(wide))?.clone()));
+        }
         let sender = feature.person_mut(&member.person)?;
         let location = sender.shared_pointer_location(conn)?.clone();
-        if anchor
-            .as_ref()
-            .is_some_and(|(_, key)| !anchored_on(key, &location))
-        {
+        if anchors.iter().any(|(_, key)| !anchored_on(key, &location)) {
             // Sent before the tab's last `Here` moved it to another document.
             return None;
         }
         let mut relayed = stamp(sender.entry.slot, payload);
-        if let Some((wide, _)) = &anchor {
-            relayed[3..5].copy_from_slice(&wide.to_le_bytes());
+        for ((at, _), (wide, _)) in locals.iter().zip(&anchors) {
+            // The stamp puts the slot's two bytes before the payload.
+            relayed[at + 2..at + 4].copy_from_slice(&wide.to_le_bytes());
         }
         sender
             .shared
-            .record(conn, sample, location.clone(), anchor, &relayed);
+            .record(conn, sample, location.clone(), anchors, &relayed);
         let recipients = viewers(feature, &member.person, &location);
         (!recipients.is_empty()).then_some((recipients, relayed))
     }
@@ -219,38 +218,64 @@ pub(super) fn stamp(slot: u16, payload: &[u8]) -> Vec<u8> {
     relayed
 }
 
-/// Parse a pointer payload. `[kind 0..=2, anchor u16 LE, block offset, x i16 LE, y i16 LE]`
-/// is the mouse at a point of the block whose text starts at the offset, `[SELECTION | kind,
-/// anchor, start, end]` a selection (start == end clears it), and `[POINTER_GONE]` says the pointer
-/// left the document. Offsets are canonical uvarints, so equal bytes mean equal offsets.
-fn pointer_sample(payload: &[u8]) -> Option<Sample> {
-    if payload == [POINTER_GONE] {
-        return Some(Sample::Gone);
+/// A parsed pointer payload: its class and each local anchor id it names, with the index of
+/// that id's two bytes in the payload.
+struct Parsed {
+    sample: Sample,
+    locals: Vec<(usize, u16)>,
+}
+
+/// Parse a pointer payload. `[kind 0..=2, anchor u16 LE, offset, x i16 LE, y i16 LE]` is the
+/// mouse beside the character at the offset; `[SELECTION | kind, start anchor, start offset, end
+/// anchor, end offset]` a selection from one text position to another, under the same anchor or
+/// two (equal ends clear it); `[POINTER_LEFT]` says the mouse left the document, keeping the
+/// selection; and `[POINTER_GONE]` hides both. Offsets are canonical uvarints, so equal bytes mean
+/// equal positions.
+fn pointer_sample(payload: &[u8]) -> Option<Parsed> {
+    let bare = |sample| {
+        Some(Parsed {
+            sample,
+            locals: Vec::new(),
+        })
+    };
+    match payload {
+        [POINTER_GONE] => return bare(Sample::Gone),
+        [POINTER_LEFT] => return bare(Sample::Left),
+        _ if payload.len() > MAX_POINTER_BYTES => return None,
+        _ => {}
     }
-    if payload.len() > MAX_POINTER_BYTES {
-        return None;
-    }
-    let [tag, lo, hi, offsets @ ..] = payload else {
+    let [tag, positions @ ..] = payload else {
         return None;
     };
-    let local = u16::from_le_bytes([*lo, *hi]);
-    let rest = skip_uvarint(offsets)?;
-    match tag {
-        _ if POINTER_MOUSE_TAGS.contains(tag) => {
-            (rest.len() == BOX_POINT_BYTES).then_some(Sample::Mouse(local))
-        }
-        _ if POINTER_SELECTION_TAGS.contains(tag) => {
-            if !skip_uvarint(rest)?.is_empty() {
-                return None;
-            }
-            let start = &offsets[..offsets.len() - rest.len()];
-            Some(Sample::Selection {
-                local,
-                empty: start == rest,
-            })
-        }
-        _ => None,
+    let (start, rest) = text_position(positions)?;
+    if POINTER_MOUSE_TAGS.contains(tag) {
+        return (rest.len() == LINE_POINT_BYTES).then(|| Parsed {
+            sample: Sample::Mouse,
+            locals: vec![(1, start)],
+        });
     }
+    if !POINTER_SELECTION_TAGS.contains(tag) {
+        return None;
+    }
+    let (end, tail) = text_position(rest)?;
+    if !tail.is_empty() {
+        return None;
+    }
+    let split = payload.len() - rest.len();
+    Some(Parsed {
+        sample: Sample::Selection {
+            empty: payload[1..split] == *rest,
+        },
+        locals: vec![(1, start), (split, end)],
+    })
+}
+
+/// `[anchor u16 LE, offset uvarint]`: the local anchor id and the bytes after the offset.
+fn text_position(bytes: &[u8]) -> Option<(u16, &[u8])> {
+    let [lo, hi, offset @ ..] = bytes else {
+        return None;
+    };
+    Some((u16::from_le_bytes([*lo, *hi]), skip_uvarint(offset)?))
 }
 
 fn skip_uvarint(bytes: &[u8]) -> Option<&[u8]> {

@@ -22,6 +22,15 @@ const row = {
   started_by: person,
   started_at: at,
   last_message_at: at,
+  last_message: {
+    author: person,
+    by_claude: false,
+    excerpt: "Tidy this section",
+    attachment: null,
+    at,
+  },
+  ended_by: null,
+  ended_at: null,
 };
 const message = {
   id: "m1",
@@ -120,6 +129,34 @@ describe("room wire", () => {
     expect(roomFrameSchema.safeParse({ room: "snapshot", snapshot: room }).success).toBe(false);
     expect(
       roomFrameSchema.safeParse({ room: "prompt", ...prompt, card: { type: "text" } }).success,
+    ).toBe(false);
+  });
+});
+
+describe("a chat row's last line", () => {
+  const listed = (chat: object) => ({ room: "list", feature: row.feature, chats: [chat] });
+
+  it("test_parse_a_claude_reply_a_wordless_attachment_and_an_ender", () => {
+    const reply = { author: null, by_claude: true, excerpt: "Done.", attachment: null, at };
+    const sent = { author: person, by_claude: false, excerpt: "", attachment: "file", at };
+    for (const last_message of [reply, sent, null]) {
+      const frame = listed({ ...row, last_message, ended_by: person, ended_at: at });
+      expect(roomFrameSchema.parse(frame)).toEqual(frame);
+    }
+  });
+
+  it("test_reject_a_last_line_with_a_missing_or_unknown_part", () => {
+    const last = row.last_message;
+    expect(
+      roomFrameSchema.safeParse(listed({ ...row, last_message: { ...last, extra: 1 } })).success,
+    ).toBe(false);
+    expect(
+      roomFrameSchema.safeParse(listed({ ...row, last_message: { ...last, attachment: "video" } }))
+        .success,
+    ).toBe(false);
+    expect(
+      roomFrameSchema.safeParse(listed({ ...row, last_message: { ...last, author: undefined } }))
+        .success,
     ).toBe(false);
   });
 });

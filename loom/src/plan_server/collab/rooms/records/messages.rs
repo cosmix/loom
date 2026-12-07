@@ -161,6 +161,23 @@ pub fn messages(conn: &Connection, chat: &str) -> Result<Vec<MessageRow>> {
     .context("list chat messages")
 }
 
+/// The latest message the chat's people can read as said: posted to people, or delivered to
+/// Claude and in a turn. Queued, waiting, withdrawn and returned messages are not.
+pub fn last_counted_message(conn: &Connection, chat: &str) -> Result<Option<MessageRow>> {
+    conn.query_row(
+        "SELECT * FROM chat_messages WHERE chat = ?1 AND state IN (?2, ?3)
+         AND NOT (turn IS NULL AND bridge_session IS NOT NULL) ORDER BY seq DESC LIMIT 1",
+        params![
+            chat,
+            MessageState::Posted.as_str(),
+            MessageState::Delivered.as_str()
+        ],
+        MessageRow::read,
+    )
+    .optional()
+    .context("read chat's last message")
+}
+
 pub fn queued(conn: &Connection, chat: &str) -> Result<Vec<MessageRow>> {
     select_rows(
         conn,

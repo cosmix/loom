@@ -67,7 +67,7 @@ function titleAndBody(path: string, comparison: Comparison): { title: ReactNode;
     };
   }
   return {
-    title: <Untrusted text={`Changed after ${comparison.slug} was built`} />,
+    title: <Untrusted text={`Changed since ${comparison.slug} was built`} />,
     body: (
       <>
         <DialogDescription>

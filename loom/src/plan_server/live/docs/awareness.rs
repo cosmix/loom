@@ -47,7 +47,7 @@ impl LiveDocs {
                 .map(|p| p.display_name),
             Outbound::Tapped(_) => None,
         }
-        .unwrap_or_else(|| peer.person.0.clone())
+        .unwrap_or_else(|| people::UNNAMED.into())
     }
 
     pub fn drop_awareness(&self, person: &PersonId) {

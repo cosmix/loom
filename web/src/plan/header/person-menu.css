@@ -1,11 +1,31 @@
 /*
  * Your own avatar's menu (person-menu.tsx): a name tag wearing your colour, what you can do about
- * yourself, and the pointer switches. Three groups on the popover, divided by hairlines.
+ * yourself (menu rows, header-menu.css), and the pointer switches. Three groups on the popover, divided
+ * by hairlines.
  */
 
-.plan-button.people-account-trigger {
+/* The trigger leads with your avatar at the control height, flush with the control's start, so
+   that end of the control is round as the avatar is; folded, the avatar is the whole control. */
+.plan-header-button.people-account-trigger {
   gap: var(--space-2);
   padding-inline-start: 0;
+  border-start-start-radius: 999px;
+  border-end-start-radius: 999px;
+}
+
+.plan-header-button.people-account-trigger[data-folded] {
+  padding: 0;
+  border-radius: 999px;
+}
+
+.people-account-trigger > span:not(.people-avatar) {
+  max-width: 7rem;
+}
+
+/* As a row of the More menu it is a row like the others (header-menu.css). */
+.plan-menu .plan-header-button.people-account-trigger {
+  padding-inline-start: var(--space-2);
+  border-radius: var(--corner-control);
 }
 
 .people-account {
@@ -28,20 +48,6 @@
   padding: 0 0 var(--space-2);
   border-bottom: 1px solid var(--hairline);
   list-style: none;
-}
-
-.plan-button.people-account-action {
-  width: 100%;
-  height: 34px;
-  justify-content: flex-start;
-  gap: var(--space-2);
-  padding-inline: var(--space-2);
-  font-size: var(--type-body);
-}
-
-.plan-button.people-account-action > svg {
-  width: 16px;
-  height: 16px;
 }
 
 .people-account-pointers {

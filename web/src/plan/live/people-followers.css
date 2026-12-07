@@ -1,0 +1,123 @@
+/*
+ * Who follows you (presence-followers.tsx): a quiet control in the presence bar after the avatars of
+ * the people here, holding an eye, up to two small faces ringed in the followers' colours and, past
+ * two, a count. The words ("following you") are the accessible name and the list's title, never
+ * drawn in the chip, which has to fit the cluster beside a dozen controls. States are the header's
+ * (DESIGN.md, Header): no edge at rest, `--muted` on hover and focus, the focus ring. Hover and
+ * focus open the list in the people tooltip (people-card.css). The raw lengths left have no token:
+ * the 28px face in the list (the whole ring, see RingedAvatar) and the overlap.
+ */
+
+.people-followers {
+  display: inline-flex;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--control-height);
+  align-items: center;
+  gap: 6px;
+  padding-inline: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--corner-control);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.people-followers > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.people-followers:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .people-followers:hover {
+    --people-ground: var(--muted);
+    background: var(--muted);
+    color: var(--foreground);
+  }
+}
+
+.people-followers-stack {
+  display: flex;
+  align-items: center;
+}
+
+.people-followers-face {
+  display: flex;
+  flex: none;
+  animation: people-follower-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* A face's ring is drawn outside its 16px box (RingedAvatar): 2px between the boxes leaves the
+   rings overlapping by 6px, as the stack's do, and the ground cuts each from the next. */
+.people-followers-face + .people-followers-face {
+  margin-inline-start: 2px;
+}
+
+.people-followers-face .people-avatar {
+  background: var(--people-ground);
+  box-shadow: 0 0 0 2px var(--people-ground);
+}
+
+/* The count of the followers past the faces, in the control's own word style. */
+.people-followers-more {
+  margin-inline-start: var(--space-2);
+}
+
+/* ── The list in the tooltip ─────────────────────────────────────────────── */
+
+.people-followers-head {
+  margin: 0 0 var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+}
+
+.people-followers-list {
+  display: grid;
+  gap: var(--space-2);
+  max-height: min(20rem, var(--radix-tooltip-content-available-height, 20rem));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* Under the names, in line with them: past the 28px face and the tag's gap. */
+.people-followers-rest {
+  padding-inline-start: calc(28px + var(--space-2));
+  color: var(--muted-foreground);
+}
+
+.people-followers-verb {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+/* A face fades in; the control keeps its width, which the header fold measures (fold.ts). */
+@keyframes people-follower-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .people-followers-face {
+    animation: none;
+  }
+
+  .people-followers {
+    transition: none;
+  }
+}

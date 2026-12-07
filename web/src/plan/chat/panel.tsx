@@ -1,10 +1,10 @@
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { Dialog } from "radix-ui";
 import {
-  lazy,
   useEffect,
   useId,
   useRef,
+  type CSSProperties,
   type JSX,
   type KeyboardEvent,
   type PointerEvent,
@@ -16,7 +16,6 @@ import { useReviewLive } from "@/plan/review/live";
 import { registerSendToAuthor } from "@/plan/review/send-to-author";
 import { readingFaceAtom, readingSizeAtom } from "@/plan/settings/preferences";
 import { canAuthorAtom } from "@/plan/state/atoms";
-import { OptionalChunk } from "@/plan/ui/optional-chunk";
 import { AnnouncerRegions, ChatAnnouncer } from "./announcer";
 import { useAttention } from "./attention";
 import { BriefDialogHost } from "./brief-dialog";
@@ -29,12 +28,20 @@ import { offerErrorAtom } from "./offer-error";
 import { createOfferStarter, registerAuthoringOffers } from "./offer-flow";
 import { useCollapseFocus } from "./panel-collapse";
 import { PanelHead } from "./panel-head";
+import {
+  maxShownRem,
+  PANEL_DEFAULT_REM,
+  PANEL_MIN_REM,
+  PANEL_VARS,
+  shownRem,
+  useViewportRem,
+} from "./panel-width";
 import { panelWidthAtom } from "./prefs";
 import { PressureFeed } from "./pressure/pressure-feed";
 import { usePressureRun } from "./pressure/use-pressure";
-import { selectRoomAtom } from "./room-model";
 import { chooseRoomOffer, RoomOfferHost, RoomOfferStatus } from "./room-offer";
-import { roomFeatureAtom, useRoomPanel } from "./room-panel-state";
+import { RoomContentChunk } from "./room-chunk";
+import { roomFeatureAtom, roomViewAtom, useRoomPanel } from "./room-panel-state";
 import { ScreenSync } from "./screen-sync";
 import { canStartChatHereAtom, elsewhereSessionAtom, sessionHereAtom } from "./session-home";
 import { CHAT_PANEL_ID, chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
@@ -46,10 +53,6 @@ import { Transcript } from "./transcript";
 import { Untrusted } from "./visible-controls";
 import "./chat.css";
 import "./chat-surface.css";
-
-// The room's transcript and composer are a separate chunk: solo never mounts them, and they kept
-// plan.js over vite's 500 kB chunk warning. Revisit if the room panel must paint before it loads.
-const RoomContent = lazy(() => import("./room-content"));
 
 /** The chat socket and attention watcher for routes that mount no ChatPanel, which owns them there. */
 function ChatConnection(): null {
@@ -163,22 +166,34 @@ function useResizeDrag(width: number, setWidth: (width: number) => void) {
 }
 
 function ResizeHandle() {
-  const [width, setWidth] = useAtom(panelWidthAtom);
-  const handlers = useResizeDrag(width, setWidth);
-  // A drag stores fractional rem; the announced value is a whole number.
-  const rem = Math.round(width);
+  const [preferred, setPreferred] = useAtom(panelWidthAtom);
+  const viewport = useViewportRem();
+  const max = maxShownRem(viewport);
+  const shown = shownRem(preferred, viewport);
+  // The reader sets what they see: a drag past what the window allows keeps the most it allows,
+  // and a step that changes nothing on screen stores nothing.
+  const setShown = (width: number) => {
+    const next = Math.min(width, max);
+    if (next !== shown) setPreferred(next);
+  };
+  const handlers = useResizeDrag(shown, setShown);
+  // A drag stores fractional rem; the announced values are whole numbers.
+  const valueMax = Math.round(max);
+  const rem = Math.min(Math.round(shown), valueMax);
   return (
     <div
       role="separator"
       aria-label="Resize chat"
       aria-orientation="vertical"
       tabIndex={0}
-      aria-valuemin={20}
-      aria-valuemax={40}
+      aria-valuemin={PANEL_MIN_REM}
+      aria-valuemax={valueMax}
       aria-valuenow={rem}
       aria-valuetext={`${rem} rem`}
+      title="Drag to resize, double-click for the default width"
       className="chat-resize-handle"
       style={{ touchAction: "none" }}
+      onDoubleClick={() => setPreferred(PANEL_DEFAULT_REM)}
       {...handlers}
     />
   );
@@ -277,9 +292,7 @@ function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean })
         <ConnectionBanner />
       </div>
       {dim && <p className="chat-last-update">{dim}</p>}
-      <OptionalChunk>
-        <RoomContent feature={feature} />
-      </OptionalChunk>
+      <RoomContentChunk feature={feature} />
     </>
   );
 }
@@ -287,9 +300,8 @@ function HostedRoomBody({ feature, sheet }: { feature: string; sheet: boolean })
 function PanelBody({ sheet }: { sheet: boolean }) {
   const here = useAtomValue(sessionHereAtom);
   const feature = useAtomValue(roomFeatureAtom);
-  const selection = useAtomValue(selectRoomAtom);
-  const shown = useAtomValue(shownSessionAtom);
-  if (feature !== null && (selection !== null || !here || shown === null)) {
+  const view = useAtomValue(roomViewAtom);
+  if (feature !== null && view !== "session") {
     return <HostedRoomBody sheet={sheet} feature={feature} />;
   }
   return here ? <SessionBody sheet={sheet} /> : <ElsewhereBody sheet={sheet} />;
@@ -309,7 +321,8 @@ function ChatSheet() {
           data-loom-plan
           data-reading-face={face}
           data-reading-size={String(size)}
-          className="chat-sheet fixed inset-y-0 right-0 z-50 max-w-2xl outline-none"
+          className="chat-sheet fixed inset-y-0 right-0 z-50 outline-none"
+          style={PANEL_VARS}
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             const trigger = document.querySelector<HTMLButtonElement>("[data-chat-sheet-trigger]");
@@ -332,9 +345,10 @@ function ChatSheet() {
 }
 
 /**
- * The side panel from 1280px. Collapsed, it stays mounted and `hidden`, so the socket, the drafts
- * and the transcript survive while nothing in it can take focus or be read; the page's
- * ChatAnnouncer keeps announcing, and the header's Chat button expands it.
+ * The side panel where the window has the room (panel-width.ts). Collapsed, it stays mounted and
+ * `hidden`, so the socket, the drafts and the transcript survive while nothing in it can take
+ * focus or be read; the page's ChatAnnouncer keeps announcing, and the header's Chat button
+ * expands it.
  */
 function DockedPanel() {
   const width = useAtomValue(panelWidthAtom);
@@ -348,7 +362,8 @@ function DockedPanel() {
       aria-label="Chat"
       className="chat-panel"
       hidden={collapsed}
-      style={{ width: `${width}rem`, flexShrink: 0 }}
+      data-docked=""
+      style={{ ...PANEL_VARS, "--chat-preferred": `${width}rem` } as CSSProperties}
     >
       <ResizeHandle />
       <PanelBody sheet={false} />

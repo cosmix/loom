@@ -1,7 +1,7 @@
 use super::tests::{person, registry, FEATURE};
 use super::{Location, PresenceRegistry};
 use crate::plan_server::ids::ConnId;
-use crate::plan_server::live::frame::POINTER_GONE;
+use crate::plan_server::live::frame::{POINTER_GONE, POINTER_LEFT};
 use crate::plan_server::wire::live_presence::ChatRef;
 
 const ADA: ConnId = ConnId(1);
@@ -106,18 +106,20 @@ fn test_late_document_sample_after_a_move_off_the_document_is_dropped() {
 fn test_selection_is_kept_beside_the_pointer_and_an_empty_one_clears_it() {
     let (registry, slot) = ada_alone();
     registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
-    registry.relay_pointer(ADA, &[0x11, 5, 0, 2, 9]);
+    registry.relay_pointer(ADA, &[0x11, 5, 0, 2, 5, 0, 9]);
     assert_eq!(
         arrive(&registry, BO, "bo", doc()),
         [
             stamped(slot, &[0, 0, 0, 7, 0, 0, 0, 0]),
-            stamped(slot, &[0x11, 0, 0, 2, 9])
+            stamped(slot, &[0x11, 0, 0, 2, 0, 0, 9])
         ]
     );
-    let (to, cleared) = registry.relay_pointer(ADA, &[0x11, 5, 0, 4, 4]).unwrap();
+    let (to, cleared) = registry
+        .relay_pointer(ADA, &[0x11, 5, 0, 4, 5, 0, 4])
+        .unwrap();
     assert_eq!(
         (to, cleared),
-        (vec![BO], stamped(slot, &[0x11, 0, 0, 4, 4]))
+        (vec![BO], stamped(slot, &[0x11, 0, 0, 4, 0, 0, 4]))
     );
     assert_eq!(
         arrive(&registry, CY, "cy", doc()),
@@ -130,11 +132,11 @@ fn test_gone_is_relayed_and_forgets_the_shared_pointer() {
     let (registry, slot) = ada_alone();
     arrive(&registry, BO, "bo", doc());
     registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
-    registry.relay_pointer(ADA, &[0x11, 5, 0, 2, 9]);
+    registry.relay_pointer(ADA, &[0x11, 5, 0, 2, 5, 0, 9]);
     let (to, gone) = registry.relay_pointer(ADA, &[POINTER_GONE]).unwrap();
     assert_eq!((to, gone), (vec![BO], stamped(slot, &[POINTER_GONE])));
     assert!(arrive(&registry, CY, "cy", doc()).is_empty());
-    for bad in [&[POINTER_GONE, 0][..], &[POINTER_GONE, 5, 0, 0], &[4]] {
+    for bad in [&[POINTER_GONE, 0][..], &[POINTER_GONE, 5, 0, 0], &[5]] {
         assert!(registry.relay_pointer(ADA, bad).is_none(), "{bad:?}");
     }
 }
@@ -228,11 +230,27 @@ fn test_share_off_in_one_tab_hides_its_pointer_after_another_tab_relayed_elsewhe
 }
 
 #[test]
+fn test_left_is_relayed_and_forgets_only_the_mouse() {
+    let (registry, slot) = ada_alone();
+    arrive(&registry, BO, "bo", doc());
+    registry.relay_pointer(ADA, &[0, 5, 0, 7, 0, 0, 0, 0]);
+    registry.relay_pointer(ADA, &[0x11, 5, 0, 2, 5, 0, 9]);
+    let (to, left) = registry.relay_pointer(ADA, &[POINTER_LEFT]).unwrap();
+    assert_eq!((to, left), (vec![BO], stamped(slot, &[POINTER_LEFT])));
+    assert_eq!(
+        arrive(&registry, CY, "cy", doc()),
+        [stamped(slot, &[0x11, 0, 0, 2, 0, 0, 9])],
+        "a newcomer sees the selection the person still holds, with no mouse"
+    );
+    assert!(registry.relay_pointer(ADA, &[POINTER_LEFT, 0]).is_none());
+}
+
+#[test]
 fn test_gone_from_one_tab_forgets_the_pointer_its_viewers_stop_showing() {
     let (registry, slot) = ada_in_two_tabs(doc());
     arrive(&registry, BO, "bo", doc());
     registry.relay_pointer(ADA_2, &[0, 5, 0, 3, 0, 0, 0, 0]);
-    registry.relay_pointer(ADA_2, &[0x11, 5, 0, 2, 9]);
+    registry.relay_pointer(ADA_2, &[0x11, 5, 0, 2, 5, 0, 9]);
     let (to, gone) = registry.relay_pointer(ADA, &[POINTER_GONE]).unwrap();
     assert_eq!((to, gone), (vec![BO], stamped(slot, &[POINTER_GONE])));
     assert!(

@@ -48,6 +48,47 @@ type PointerDisplayProps = {
   origin: { x: number; y: number };
 };
 
+type MarkerProps = Pick<
+  PointerDisplayProps,
+  "layout" | "sample" | "name" | "reducedMotion" | "origin"
+>;
+
+function Marker({ layout, sample, name, reducedMotion, origin }: MarkerProps) {
+  const { direction, alignRight, maxWidth, scroll } = layout;
+  const marker = useGlide(
+    layout.x - origin.x,
+    layout.y - origin.y,
+    reducedMotion || !!direction,
+    sample,
+  );
+  const Arrow = direction && ARROWS[direction];
+  return (
+    <div ref={marker} className="live-pointer-marker" data-direction={direction}>
+      {Arrow ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="live-pointer-edge"
+          data-align-right={alignRight || undefined}
+          style={{ ...CHIP_STYLE, "--pointer-edge-width": `${maxWidth}px` } as CSSProperties}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={scroll}
+        >
+          <Arrow size={14} aria-hidden="true" />
+          <Untrusted text={name} />
+        </button>
+      ) : (
+        <>
+          <MousePointer2 size={18} fill="currentColor" stroke="currentColor" aria-hidden="true" />
+          <span className="live-pointer-name" style={CHIP_STYLE}>
+            <Untrusted text={name} />
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function PointerDisplay({
   layout,
   sample,
@@ -58,17 +99,9 @@ export function PointerDisplay({
   reducedMotion,
   origin,
 }: PointerDisplayProps) {
-  const { direction, alignRight, maxWidth, scroll, selection } = layout;
-  const marker = useGlide(
-    layout.x - origin.x,
-    layout.y - origin.y,
-    reducedMotion || !!direction,
-    sample,
-  );
-  const Arrow = direction && ARROWS[direction];
   return (
     <div style={{ "--pointer-colour": colour, "--pointer-ink": ink } as CSSProperties}>
-      {selection.map(({ left, top, right, bottom }, index) => (
+      {layout.selection.map(({ left, top, right, bottom }, index) => (
         <div
           key={index}
           className="live-pointer-selection"
@@ -81,29 +114,7 @@ export function PointerDisplay({
           }}
         />
       ))}
-      <div ref={marker} className="live-pointer-marker" data-direction={direction}>
-        {Arrow ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            className="live-pointer-edge"
-            data-align-right={alignRight || undefined}
-            style={{ ...CHIP_STYLE, "--pointer-edge-width": `${maxWidth}px` } as CSSProperties}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={scroll}
-          >
-            <Arrow size={14} aria-hidden="true" />
-            <Untrusted text={name} />
-          </button>
-        ) : (
-          <>
-            <MousePointer2 size={18} fill="currentColor" stroke="currentColor" aria-hidden="true" />
-            <span className="live-pointer-name" style={CHIP_STYLE}>
-              <Untrusted text={name} />
-            </span>
-          </>
-        )}
-      </div>
+      {!layout.markerless && <Marker {...{ layout, sample, name, reducedMotion, origin }} />}
     </div>
   );
 }

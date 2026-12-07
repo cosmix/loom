@@ -1,10 +1,23 @@
 //! The transcript mapper: transcript records to chat model items, incrementally.
 //!
-//! Turn placement: a record joins the turn that already holds its `message.id` (a tool result,
-//! the turn of its tool call); anything else joins the open turn, and with no open turn it
-//! opens one implicitly, which the next `begin_turn` adopts. A record of a new message that
-//! arrives after `end_turn` therefore opens a turn: the bridge drains the transcript before it
-//! applies a Stop.
+//! Turn placement follows the transcript's own order, because the hooks that open and close
+//! turns race the transcript: Claude Code can write a turn's last assistant records after its
+//! Stop hook ran, and the bridge may read them after it applied that Stop, or after the next
+//! prompt opened a turn. The rules:
+//!
+//! - A record joins the turn that already holds its `message.id` (a tool result, the turn of
+//!   its tool call).
+//! - A prompt record (what a person or the bridge submitted) joins the open turn, else opens
+//!   one implicitly, and becomes the anchor: the turn the transcript is in. A record of work
+//!   Claude Code starts itself (a task notification) keeps the open turn as the anchor, and
+//!   clears it when no turn is open.
+//! - Any other main record stamped no later than the anchor turn's end is a late record of
+//!   that turn and joins it, closed or not, whatever turn is open now (`record_turn`). A
+//!   later record joins the open turn, else opens one implicitly, and moves the anchor.
+//! - `begin_turn` adopts an open implicit turn only when no record in it predates the turn's
+//!   start: one opened by the prompt's own record or by work Claude Code started itself.
+//!   An implicit turn holding older records (a session resumed mid-turn, records with no
+//!   prompt before them) is closed, and the prompt starts its own turn.
 
 mod commands;
 #[cfg(test)]
@@ -26,6 +39,8 @@ mod stop_contract_tests;
 mod tests;
 #[cfg(test)]
 mod tests_commands;
+#[cfg(test)]
+mod tests_late;
 #[cfg(test)]
 mod tests_opening;
 #[cfg(test)]
@@ -107,6 +122,10 @@ struct TurnState {
     implicit: bool,
     /// Validated before display truncation; replaced by every main assistant text item.
     done_fence: Option<Result<bool, &'static str>>,
+    /// The time of the evidence that closed the turn (a Stop, an interrupt, the next turn).
+    ended_at: Option<DateTime<Utc>>,
+    /// The earliest stamp of a main record placed by `record_turn` (no prompt record).
+    first_record: Option<DateTime<Utc>>,
 }
 
 /// Maps one session's transcripts into turns and the deltas that publish them.
@@ -115,6 +134,8 @@ pub struct Mapper {
     turns: Vec<Turn>,
     state: Vec<TurnState>,
     open: Option<usize>,
+    /// The turn of the latest main record placed by position: where a late record belongs.
+    anchor: Option<usize>,
     /// Record uuids seen, main and subagent alike.
     seen: HashSet<String>,
     /// `message.id` to the turn that counts its usage.
@@ -140,6 +161,7 @@ impl Mapper {
             turns: Vec::new(),
             state: Vec::new(),
             open: None,
+            anchor: None,
             seen: HashSet::new(),
             messages: HashMap::new(),
             tools: HashMap::new(),
@@ -163,27 +185,29 @@ impl Mapper {
         self.closing = Some(match_key(&text));
     }
 
-    /// Opens turn `t<n>` at a UserPromptSubmit, or adopts the turn a record already opened
-    /// implicitly (the record arrived first); returns its id. Never opens two turns for one
-    /// prompt.
+    /// Opens turn `t<n>` at `at` (a prompt, or work Claude Code started itself), or adopts the
+    /// implicit turn the prompt's own records opened first; returns its id. Never opens two
+    /// turns for one prompt, and never adopts records from before `at`.
     pub fn begin_turn(&mut self, at: DateTime<Utc>) -> (String, Vec<ChatDelta>) {
         let mut deltas = Vec::new();
         if let Some(turn) = self.open {
-            if self.state[turn].implicit {
-                self.state[turn].implicit = false;
+            let state = &mut self.state[turn];
+            if state.implicit && state.first_record.is_none_or(|first| first >= at) {
+                state.implicit = false;
                 return (self.turns[turn].id.clone(), deltas);
             }
-            self.close(turn, &mut deltas);
+            self.close(turn, Some(at), &mut deltas);
         }
         let turn = self.open_new(at, false, &mut deltas);
         (self.turns[turn].id.clone(), deltas)
     }
 
-    /// Closes the open turn (Stop); nothing when no turn is open.
-    pub fn end_turn(&mut self) -> Vec<ChatDelta> {
+    /// Closes the open turn at `at`, the Stop's time; nothing when no turn is open. Records the
+    /// transcript holds before the Stop still join the turn when they are read later.
+    pub fn end_turn(&mut self, at: Option<DateTime<Utc>>) -> Vec<ChatDelta> {
         let mut deltas = Vec::new();
         if let Some(turn) = self.open {
-            self.close(turn, &mut deltas);
+            self.close(turn, at, &mut deltas);
         }
         deltas
     }
@@ -317,7 +341,12 @@ impl Mapper {
             }
             Kind::Interrupt => self.interrupt(uuid, at, out),
             Kind::Human(text) => self.human(uuid, at, &text, out),
-            Kind::SelfStarted => mark(out, |at| RecordMark::SelfStartedTurn { at }),
+            Kind::SelfStarted => {
+                // Work Claude Code starts itself: inside an open turn it belongs to that turn;
+                // with none open, what follows belongs to the turn it opens.
+                self.anchor = self.open;
+                mark(out, |at| RecordMark::SelfStartedTurn { at });
+            }
             Kind::TurnDuration(ms) => self.turn_duration(ms, &mut out.deltas),
             Kind::Compacted => {
                 let text = "Context compacted".to_owned();

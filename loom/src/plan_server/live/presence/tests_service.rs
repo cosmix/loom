@@ -92,7 +92,7 @@ fn test_replacing_announced_id_invalidates_queued_pointer() {
         )
     };
     // A selection and a mouse position queue apart; a second one would replace the first.
-    send(&[0x10, 7, 0, 1, 2]);
+    send(&[0x10, 7, 0, 1, 7, 0, 2]);
     registry.register_anchor(sender, 7, "replacement");
     send(&[0, 7, 0, 1, 0, 0, 0, 0]);
     let first = pointers.try_recv().unwrap();

@@ -66,7 +66,7 @@ describe("EditMode", () => {
     editor.focus();
     act(() => store.set(docChangedAtom, { [doc.path]: "sha256:elsewhere" }));
     const line = await screen.findByText(/Changed on disk/);
-    expect(line.getAttribute("role")).toBe("note");
+    expect(line.closest('[role="note"]')).not.toBeNull();
     expect(document.activeElement).toBe(editor);
     expect(screen.getByRole("button", { name: "Compare" })).toBeTruthy();
   });

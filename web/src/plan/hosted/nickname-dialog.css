@@ -1,7 +1,8 @@
 /*
- * The nickname dialog: a preview of your name tag as the others see it, then the field, its rule
- * and count, and Save. The preview sits on the dialog's own well (--background inside a raised
- * surface), so it reads as a sample, not as a second card.
+ * The nickname dialog: a preview of your name tag (in the colour you will wear), then the field,
+ * its rule and count, and Save. The preview sits on the dialog's own well (--background inside a
+ * raised surface), so it reads as a sample, not as a second card. The avatar's face is filled
+ * with that colour (people.css `data-filled`).
  */
 
 .nickname-dialog {
@@ -13,6 +14,25 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--corner-surface);
   background: var(--background);
+}
+
+/* The ring, the face's fill and the initials' ink follow the name as it is typed. The avatar's
+   box is fixed, so a new initial or colour never moves the dialog. */
+.nickname-preview .live-presence-avatar.people-avatar {
+  transition: border-color 140ms ease-out;
+}
+
+.nickname-preview .live-presence-avatar.people-avatar > .plan-avatar {
+  transition:
+    background-color 140ms ease-out,
+    color 140ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nickname-preview .live-presence-avatar.people-avatar,
+  .nickname-preview .live-presence-avatar.people-avatar > .plan-avatar {
+    transition: none;
+  }
 }
 
 .nickname-preview-empty {

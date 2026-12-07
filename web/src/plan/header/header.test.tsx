@@ -331,7 +331,7 @@ it.each([true, false])("keeps the app bar to one row at wide=%s", (wide) => {
   // Logo, identity and the controls cluster are the row's only three cells.
   expect([...bar.children].map((cell) => cell.className)).toEqual([
     "plan-logo-link",
-    "plan-identity",
+    "plan-place",
     "plan-header-controls header-controls",
   ]);
 });

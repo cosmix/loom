@@ -85,8 +85,10 @@
       "type": "live_presence",
       "event": "following",
       "feature": "alpha",
-      "count": 2,
-      "names": ["Bo Lee", "Cy"]
+      "followers": [
+        { "person": "p-bo", "name": "Bo Lee" },
+        { "person": "p-cy", "name": "" }
+      ]
     },
     { "type": "live_presence", "event": "follow", "feature": "alpha", "target": "p-bo" },
     { "type": "live_presence", "event": "follow", "feature": "alpha", "target": null },

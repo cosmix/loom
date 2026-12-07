@@ -181,7 +181,7 @@ function acceptStart(start: ChatCommand): void {
 beforeEach(() => {
   localStorage.clear();
   stubServer();
-  // Wide viewport: the panel is a docked region at lg and above, a sheet below.
+  // Wide viewport: the panel docks from 81rem, and is a sheet below.
   const value = (media: string) => ({ ...NARROW_MEDIA(media), matches: /min-width/.test(media) });
   Object.defineProperty(window, "matchMedia", { configurable: true, value });
 });

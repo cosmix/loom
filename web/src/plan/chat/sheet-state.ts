@@ -3,12 +3,13 @@ import { useEffect } from "react";
 
 import { z } from "@/api/zod";
 import type { Store } from "@/state/store";
+import { DOCK_FROM_REM } from "./panel-width";
 import { projectPref } from "./prefs";
 
-/** The width at which the panel is a side rail; below it the panel is the sheet. */
-export const DESKTOP = "(min-width: 1280px)";
+/** The windows wide enough to dock the panel beside the document (panel-width.ts); below it the panel is the sheet. */
+export const DESKTOP = `(min-width: ${DOCK_FROM_REM}rem)`;
 
-/** Whether the chat sheet (the panel below 1280px) is open. */
+/** Whether the chat sheet (the panel where it does not dock) is open. */
 export const chatSheetOpenAtom = atom(false);
 
 /** The user's own collapse choice for the side panel, stored per project (safeStorage). */
@@ -21,9 +22,9 @@ const collapsedPrefAtom = projectPref("panel-collapsed", false, z.boolean());
 const diffCollapseAtom = atom<true | null>(null);
 
 /**
- * Whether the side panel (from 1280px) is collapsed. Writing it is the user's choice: it is
+ * Whether the docked side panel is collapsed. Writing it is the user's choice: it is
  * stored and ends a diff view's hold, so a panel the user expands over a diff stays expanded.
- * The sheet below 1280px ignores it.
+ * The sheet ignores it.
  */
 export const chatCollapsedAtom = atom(
   (get) => get(diffCollapseAtom) ?? get(collapsedPrefAtom),
@@ -37,8 +38,8 @@ export const chatCollapsedAtom = atom(
 export const CHAT_PANEL_ID = "chat-panel";
 
 /**
- * Shows the chat: from 1280px it expands a collapsed side panel, and below it opens the sheet.
- * Setting the sheet atom at desktop width would open an unasked sheet after a resize.
+ * Shows the chat: where the panel docks it expands a collapsed side panel, and elsewhere it opens the sheet.
+ * Setting the sheet atom where the panel docks would open an unasked sheet after a resize.
  */
 export function revealChat(store: Store): void {
   if (!window.matchMedia(DESKTOP).matches) store.set(chatSheetOpenAtom, true);

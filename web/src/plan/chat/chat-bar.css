@@ -1,0 +1,120 @@
+/* ── The bar (chat-bar.tsx) ──────────────────────────────────────────────────────────────────
+ * The first line of a feature's panel, the same in every view, so its controls never move: the
+ * way back to the chats (or the view's title) at the start, New chat and the panel's own control
+ * at the end, the panel's control always in the corner. One line of 32px hearth controls. Part
+ * of the panel's top (chat-column.css): rigid, never scrolled away. */
+
+.chat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-3) var(--chat-gutter) 0;
+}
+
+/* The corner control is drawn 32px and answers 44px: its target reaches 6px past it, into the
+ * bar's padding and the gap beside it, and never over New chat. */
+.chat-bar .chat-head-button {
+  position: relative;
+  margin-inline-end: calc(-1 * var(--space-1));
+}
+
+.chat-bar .chat-head-button::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+
+/* The view's title, when the bar has nowhere to go back to: the list's "Chats" with their count,
+ * the first chat's "New chat". It is the panel's one line at the page size, so the list reads as
+ * a view with a name and its rows' titles stand a clear step under it. It takes the focus when
+ * what the reader left has gone. */
+.chat-bar-title {
+  flex: 1 1 0;
+  min-height: 32px;
+  font-size: var(--type-page);
+  line-height: 32px;
+}
+
+.chat-bar-title:focus-visible {
+  border-radius: var(--corner-control);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.chat-bar-count {
+  margin-inline-start: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--type-title);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Chats: a quiet pill whose chevron hangs in the gutter, so its word stands on the panel's text
+ * edge. A mention waiting in another chat puts the accent count after the word. */
+.chat-bar-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  height: 32px;
+  margin-inline-start: calc(-1 * var(--space-3));
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: var(--type-body);
+  font-weight: 500;
+  line-height: var(--leading-ui);
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+
+.chat-bar-back > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.chat-bar-back > .chat-mention-count {
+  margin-inline-start: var(--space-1);
+}
+
+.chat-bar-back:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-bar-back:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+}
+
+.chat-bar-new {
+  display: inline-flex;
+}
+
+/* Why New chat is blocked: a fine line of its own under the bar, at the end where the button is. */
+.chat-bar-reason {
+  flex: 1 0 100%;
+  margin: var(--space-1) 0 0;
+  text-align: end;
+}
+
+/* Under the bar a head starts closer: the bar has given the panel its top space. */
+.chat-bar + .chat-head {
+  padding-block-start: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-bar-back {
+    transition: none;
+  }
+}

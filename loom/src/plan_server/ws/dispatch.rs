@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::check_command;
+use crate::plan_server::hosted::admit::with_current_profile;
 use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::wire::live::{LiveCommand, LiveMessage};
 use crate::plan_server::wire::live_writing::WritingCommand;
@@ -17,8 +18,11 @@ use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
 use crate::plan_server::wire::review::ReviewMessage;
 use crate::plan_server::wire::server::Refused;
 
-/// Handle one client message from `conn`. One arm per [`ClientMessage`] variant.
+/// Handle one client message from `conn`. One arm per [`ClientMessage`] variant. An open
+/// visitor's message acts under their stored nickname, not the one their socket opened with.
 pub fn dispatch(ctx: &Arc<PlanContext>, conn: &ConnCtx, msg: ClientMessage) {
+    let current = with_current_profile(ctx, conn);
+    let conn = current.as_ref().unwrap_or(conn);
     if ctx.is_hosted() {
         if let Err(reason) = check_command(ctx, conn, &msg) {
             refuse(ctx, conn, &msg, reason);

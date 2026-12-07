@@ -7,6 +7,7 @@ import {
   grantRole,
   openEditor,
   selectLineEnd,
+  showChatList,
   visitDocument,
   withLiveJourney,
 } from "./live-kit.mjs";
@@ -107,7 +108,7 @@ async function setup(h, person) {
 }
 
 async function joinRoom(page, room) {
-  await text(chat(page), "Chats").click();
+  await showChatList(page);
   const list = chat(page).getByRole("list", { name: "Feature chats" });
   await list.getByRole("button").filter({ hasText: room.name }).click();
   await text(chat(page), READY).waitFor();

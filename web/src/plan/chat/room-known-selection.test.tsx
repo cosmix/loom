@@ -29,6 +29,9 @@ const row: ChatRow = {
   started_by: dana,
   started_at: at,
   last_message_at: at,
+  last_message: null,
+  ended_by: null,
+  ended_at: null,
 };
 const snapshot = (chat: ChatRow): RoomSnapshot => ({
   chat,

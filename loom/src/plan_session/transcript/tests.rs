@@ -155,10 +155,10 @@ fn simple_turn_opens_implicitly_and_fills_both_durations() {
 
     let adopted = mapper.begin_turn(at(0));
     assert_eq!(adopted, ("t1".to_owned(), Vec::new()));
-    let closed = mapper.end_turn();
+    let closed = mapper.end_turn(None);
     let closing = matches!(&closed[..], [ChatDelta::TurnUpdated { open: false, .. }]);
     assert!(closing, "{closed:?}");
-    assert!(mapper.end_turn().is_empty());
+    assert!(mapper.end_turn(None).is_empty());
     assert_eq!(mapper.open_turn(), None);
     let (next, deltas) = mapper.begin_turn(at(6));
     assert_eq!((next.as_str(), mapper.open_turn()), ("t2", Some("t2")));
@@ -266,7 +266,7 @@ fn interrupt_closes_the_turn_and_leaves_pending_tools_not_finished() {
     let interrupted = RecordMark::Interrupted { at: at(5) };
     assert!(out.marks.contains(&interrupted), "{:?}", out.marks);
     assert!(
-        mapper.end_turn().is_empty(),
+        mapper.end_turn(None).is_empty(),
         "the interrupt already ended the turn"
     );
     assert!(mapper.interrupted_since(at(4)) && !mapper.interrupted_since(at(5)));

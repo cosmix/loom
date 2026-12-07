@@ -1,0 +1,540 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider } from "jotai";
+import { MemoryRouter } from "react-router";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+import fixture from "@/plan/api/fixtures/chat-snapshot.json";
+import hello from "@/plan/api/fixtures/hello.json";
+import { checklistViewSchema } from "@/plan/api/schema";
+import { chatSnapshotSchema } from "@/plan/api/schema-chat";
+import type { ChatRow, RoomSnapshot } from "@/plan/api/schema-rooms";
+import { watchFollowInput } from "@/plan/live/follow-input";
+import { featureRolesAtom, type FeatureRole } from "@/plan/members/role-atoms";
+import { planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { fakePlanSocket } from "@/test/fake-plan-socket";
+import { orderChats } from "./chat-list";
+import { chatMentionsAtom, type ChatMention } from "./chat-mentions";
+import { focusComposerAtom } from "./composer-hooks";
+import { ChatPanel, ChatRegistrations } from "./panel";
+import { installPanelLifecycle, media, storeFor } from "./panel-test-kit";
+import { roomDraftsAtom } from "./room-drafts";
+import { applySessionFrame, roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "./room-model";
+import { roomViewAtom } from "./room-panel-state";
+import { chatSheetOpenAtom } from "./sheet-state";
+
+// Cached before the tests run so a lazy boundary resolves on the next microtask.
+beforeAll(async () => {
+  await import("./room-content");
+});
+
+installPanelLifecycle();
+
+const dana = { id: "dana", display_name: "Dana" };
+const eli = { id: "eli", display_name: "Eli" };
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+const chat = (id: string, name: string, state: ChatRow["state"], hours: number): ChatRow => ({
+  id,
+  feature: "demo",
+  name,
+  offer: null,
+  state,
+  people: state === "ended" ? [] : [dana, eli],
+  started_by: dana,
+  started_at: hoursAgo(hours + 1),
+  last_message_at: hoursAgo(hours),
+  last_message: null,
+  ended_by: null,
+  ended_at: null,
+});
+const said = (
+  row: ChatRow,
+  last: Partial<NonNullable<ChatRow["last_message"]>>,
+  extra: Partial<ChatRow> = {},
+): ChatRow => ({
+  ...row,
+  last_message: {
+    author: eli,
+    by_claude: false,
+    excerpt: "Can we split the second stage?",
+    attachment: null,
+    at: row.last_message_at!,
+    ...last,
+  },
+  ...extra,
+});
+const working = chat("working", "Section 05 review", "working", 1);
+const idle = chat("idle", "Viewer role wording", "idle", 3);
+const waiting = chat("waiting", "Glossary pass", "needs_answer", 5);
+const ended = chat("ended", "Plan kickoff", "ended", 2);
+const ROWS = [ended, waiting, idle, working];
+const room = (row: ChatRow): RoomSnapshot => ({
+  chat: row,
+  messages: [],
+  turns: [],
+  queue: [],
+  prompts: [],
+  returned: [],
+});
+const mention = (row: ChatRow, count: number, by: string[], hours = 0): ChatMention => ({
+  feature: row.feature,
+  chat: row.id,
+  title: row.name,
+  count,
+  by,
+  at: hoursAgo(hours),
+});
+
+type Seat = { role?: FeatureRole; rows?: ChatRow[]; mentions?: ChatMention[]; sheet?: boolean };
+
+function seat({ role = "editor", rows = ROWS, mentions = [], sheet = false }: Seat = {}) {
+  const store = storeFor();
+  store.set(serverInfoAtom, {
+    ...store.get(serverInfoAtom)!,
+    hosted: { open: false, may_create: false, needs_nickname: false, email_identifies: true },
+  });
+  // The route's feature is one the project lists, so an editor may start a chat on it.
+  const checklists = hello.checklists.map((item) => checklistViewSchema.parse(item));
+  store.set(projectAtom, { checklists, standalone: [], moves: [] });
+  store.set(featureRolesAtom, new Map([["demo", role]]));
+  store.set(roomListsAtom, new Map([["demo", rows]]));
+  store.set(chatMentionsAtom, mentions);
+  if (sheet) {
+    media(false);
+    store.set(chatSheetOpenAtom, true);
+  }
+  const fake = fakePlanSocket();
+  store.set(planSocketAtom, fake.socket);
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={["/f/demo"]}>
+        <ChatRegistrations />
+        <ChatPanel />
+      </MemoryRouter>
+    </Provider>,
+  );
+  return { store, fake };
+}
+
+const list = async () => within(await screen.findByRole("list", { name: "Feature chats" }));
+const rowOf = (row: ChatRow) =>
+  document.querySelector<HTMLButtonElement>(`[data-chat-row="${row.id}"]`)!;
+const bar = () => within(document.querySelector<HTMLElement>(".chat-bar")!);
+const headings = () => screen.getAllByRole("heading").map((heading) => heading.textContent);
+
+describe("the order of the rows", () => {
+  it("puts the chats that mention the reader first, newest mention first", () => {
+    const mentions = [mention(ended, 1, ["Eli"], 1), mention(idle, 2, ["Dana"], 2)];
+    const { live, ended: tail } = orderChats(ROWS, mentions);
+    expect(live.map((row) => row.id)).toEqual(["ended", "idle", "working", "waiting"]);
+    expect(tail).toEqual([]);
+  });
+
+  it("lists live chats by their last message and ended ones in a group after them", async () => {
+    seat();
+    const rows = (await list()).getAllByRole("button");
+    expect(rows.map((row) => row.dataset.chatRow)).toEqual(["working", "idle", "waiting", "ended"]);
+    const group = screen.getByRole("list", { name: "Ended 1" });
+    expect(within(group).getAllByRole("button")).toEqual([rowOf(ended)]);
+  });
+});
+
+describe("the list view", () => {
+  it("is the panel with no chat open: its title, the rows, and no box under them", async () => {
+    const { store } = seat();
+    await list();
+    expect(store.get(roomViewAtom)).toBe("list");
+    expect(headings()).toEqual(["Chats 4", "Ended 1"]);
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "About chats here" })).toBeNull();
+  });
+
+  it("says a chat's state when it has something to say, and who started it otherwise", async () => {
+    seat();
+    await list();
+    expect(within(rowOf(working)).getByText("Working")).toBeTruthy();
+    expect(rowOf(working).textContent).not.toContain("Started by");
+    expect(within(rowOf(waiting)).getByText("Needs an answer")).toBeTruthy();
+    // Idle says nothing; the Ended heading has said the group's state.
+    expect(within(rowOf(idle)).getByText("Started by Dana")).toBeTruthy();
+    expect(rowOf(idle).textContent).not.toContain("Idle");
+    expect(within(rowOf(ended)).getByText("Started by Dana")).toBeTruthy();
+    expect(rowOf(ended).textContent).not.toContain("Ended");
+  });
+
+  it("says who spoke last and what, on the line that would say who started the chat", async () => {
+    seat({ rows: [said(idle, {}), said(working, { by_claude: true, author: null })] });
+    await list();
+    const quiet = rowOf(idle).querySelector(".chat-room-row-by")!;
+    expect(quiet.textContent).toBe("Eli: Can we split the second stage?");
+    expect(rowOf(idle).textContent).not.toContain("Started by");
+    // The starter stays in the tooltip, and a state keeps its words in place of the line.
+    expect(rowOf(idle).getAttribute("title")).toBe("Started by Dana");
+    expect(rowOf(working).querySelector(".chat-room-row-by")).toBeNull();
+    expect(within(rowOf(working)).getByText("Working")).toBeTruthy();
+  });
+
+  it("names Claude's reply, and says what was sent when a message has no words", async () => {
+    const reply = said(idle, { by_claude: true, author: null, excerpt: "Done: see section 2." });
+    const file = said(waiting, { excerpt: "", attachment: "file" }, { state: "idle" });
+    const passage = said(working, { excerpt: "", attachment: "source" }, { state: "idle" });
+    const nothing = said(ended, { excerpt: "", attachment: null }, { state: "idle" });
+    seat({ rows: [reply, file, passage, nothing] });
+    await list();
+    const line = (row: ChatRow) => rowOf(row).querySelector(".chat-room-row-by")!.textContent;
+    expect(line(reply)).toBe("Claude: Done: see section 2.");
+    expect(line(file)).toBe("Eli sent a file");
+    expect(line(passage)).toBe("Eli sent a passage");
+    expect(line(nothing)).toBe("Started by Dana");
+  });
+
+  it("says who ended an ended chat when it is known, else what was said last", async () => {
+    const byEli = said(ended, {}, { ended_by: eli, ended_at: hoursAgo(2) });
+    const byItself = said({ ...ended, id: "alone", name: "Alone" }, {});
+    seat({ rows: [byEli, byItself] });
+    await list();
+    expect(rowOf(byEli).querySelector(".chat-room-row-by")!.textContent).toBe("Ended by Eli");
+    expect(rowOf(byItself).querySelector(".chat-room-row-by")!.textContent).toBe(
+      "Eli: Can we split the second stage?",
+    );
+  });
+
+  it("keeps the mention and the draft lines above the last message", async () => {
+    const row = said(idle, {});
+    const { store } = seat({ rows: [row], mentions: [mention(row, 1, ["Salata"])] });
+    await list();
+    act(() =>
+      store.set(roomDraftsAtom, { feature: "demo", chat: row.id }, (draft) => ({
+        ...draft,
+        text: "my unsent words",
+      })),
+    );
+    const lines = [...rowOf(row).querySelectorAll(".chat-room-row-line")];
+    expect(lines.map((line) => line.getAttribute("data-signal") ?? "text")).toEqual([
+      "text",
+      "text",
+      "mention",
+      "draft",
+    ]);
+  });
+
+  it("gives a row its last activity and names the people in it once, for a screen reader", async () => {
+    seat();
+    await list();
+    const time = rowOf(idle).querySelector("time")!;
+    expect(time.textContent).toBe("3 h ago");
+    expect(time.getAttribute("title")).toMatch(/^Last message: /);
+    expect(rowOf(idle).getAttribute("title")).toBe("Started by Dana");
+    expect(within(rowOf(idle)).getByText("Here now: Dana and Eli")).toBeTruthy();
+    // The avatars are drawn for sight: the row holds no second group that names the people.
+    expect(rowOf(idle).querySelector('[role="group"]')).toBeNull();
+    expect(rowOf(ended).textContent).not.toContain("Here now");
+  });
+
+  it("marks the chat that mentions the reader with who did and how often, above the others", async () => {
+    seat({ mentions: [mention(idle, 2, ["Salata"])] });
+    const rows = (await list()).getAllByRole("button");
+    expect(rows[0]).toBe(rowOf(idle));
+    const marked = rowOf(idle).closest("li")!;
+    expect(marked.hasAttribute("data-mentioned")).toBe(true);
+    expect(within(marked).getByText("Salata mentioned you")).toBeTruthy();
+    expect(within(marked).getByText("2 mentions")).toBeTruthy();
+    // The mention is a line of its own: the row still says who started the chat.
+    expect(within(marked).getByText("Started by Dana")).toBeTruthy();
+    expect(rowOf(working).closest("li")!.hasAttribute("data-mentioned")).toBe(false);
+    expect(within(rowOf(working)).queryByText(/mentioned you/)).toBeNull();
+  });
+
+  it("shows the reader's unsent words on the chat they were written in", async () => {
+    const { store } = seat();
+    await list();
+    expect(screen.queryByText("Draft")).toBeNull();
+    act(() =>
+      store.set(roomDraftsAtom, { feature: "demo", chat: idle.id }, (draft) => ({
+        ...draft,
+        text: "The viewer role\nshould see resolved threads",
+      })),
+    );
+    const line = within(rowOf(idle)).getByText("Draft").parentElement!;
+    expect(line.textContent).toBe("Draft The viewer role should see resolved threads");
+    expect(within(rowOf(working)).queryByText("Draft")).toBeNull();
+  });
+
+  it("keeps a row for the new chat the reader began to write, which leads back to it", async () => {
+    const { store } = seat();
+    await list();
+    act(() =>
+      store.set(roomDraftsAtom, { feature: "demo", chat: null }, (draft) => ({
+        ...draft,
+        text: "Should plans inherit reviewers?",
+      })),
+    );
+    const begun = (await list()).getAllByRole("button")[0];
+    expect(begun.textContent).toBe("New chatDraft Should plans inherit reviewers?");
+    fireEvent.click(begun);
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    expect(box.value).toBe("Should plans inherit reviewers?");
+  });
+
+  it("moves between the rows with the arrow keys, Home and End", async () => {
+    seat();
+    const rows = (await list()).getAllByRole("button");
+    rows[0].focus();
+    fireEvent.keyDown(rows[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[1]);
+    fireEvent.keyDown(rows[1], { key: "End" });
+    expect(document.activeElement).toBe(rows[3]);
+    fireEvent.keyDown(rows[3], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[3]);
+    fireEvent.keyDown(rows[3], { key: "Home" });
+    expect(document.activeElement).toBe(rows[0]);
+  });
+
+  it("says the chats are loading until the feature's list arrives", async () => {
+    const { store } = seat();
+    act(() => store.set(roomListsAtom, new Map()));
+    expect(await screen.findByText("Loading chats…")).toBeTruthy();
+    expect(screen.queryByText("No chats yet")).toBeNull();
+  });
+});
+
+describe("going into a chat and back", () => {
+  it("opens the chat a row names and moves the focus to its title", async () => {
+    const { store, fake } = seat();
+    await list();
+    fireEvent.click(rowOf(idle));
+    expect(fake.sent).toContainEqual({ type: "chat", command: "open", chat: idle.id });
+    expect(store.get(roomViewAtom)).toBe("chat");
+    const title = screen.getByRole("heading", { name: idle.name });
+    expect(document.activeElement).toBe(title);
+    expect(screen.queryByRole("list", { name: "Feature chats" })).toBeNull();
+  });
+
+  it("goes back to the list, to the row of the chat it left, which keeps the wash", async () => {
+    const { store } = seat();
+    await list();
+    fireEvent.click(rowOf(idle));
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.click(bar().getByRole("button", { name: "Back to chats" }));
+    expect(store.get(selectRoomAtom)).toBeNull();
+    await list();
+    expect(document.activeElement).toBe(rowOf(idle));
+    expect(rowOf(idle).closest("li")!.hasAttribute("data-last")).toBe(true);
+    expect(rowOf(working).closest("li")!.hasAttribute("data-last")).toBe(false);
+  });
+
+  it("leaves the focus alone when a chat opens by another route than the reader's press", async () => {
+    const { store } = seat();
+    const rows = (await list()).getAllByRole("button");
+    rows[0].focus();
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: idle.name }));
+  });
+
+  it("counts the mentions waiting in other chats on the way back, and lists them", async () => {
+    const mentions = [mention(working, 2, ["Salata"], 1), mention(waiting, 1, ["Ada", "Bo"], 2)];
+    const { store } = seat({ mentions });
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("textbox", { name: "Message" });
+    const back = bar().getByRole("button", { name: "Back to chats, 3 mentions in other chats" });
+    expect(back.querySelector(".chat-mention-count")!.textContent).toBe("3");
+    const lines = within(screen.getByRole("list", { name: "Chats that mention you" }));
+    expect(lines.getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(
+      lines.getByRole("button", { name: /Salata mentioned you in Section 05 review/ }),
+    );
+    expect(store.get(selectRoomAtom)).toBe(working.id);
+    // The chat on screen has no line and is not counted: its mentions are in its transcript.
+    expect(
+      bar().getByRole("button", { name: "Back to chats, 1 mention in other chats" }),
+    ).toBeTruthy();
+  });
+});
+
+describe("a session that is no chat of the list", () => {
+  it("keeps the panel until the reader asks for the chats, where it has a row to return by", async () => {
+    const { store } = seat();
+    await list();
+    const parsed = chatSnapshotSchema.parse(fixture);
+    const session = { ...parsed.session!, feature: "demo", name: "Write section 06" };
+    const snapshot = { ...parsed, session, previous: null };
+    act(() =>
+      applySessionFrame(
+        store,
+        { frame: "session_snapshot", session_id: session.id, snapshot },
+        (state) => state,
+      ),
+    );
+    expect(store.get(roomViewAtom)).toBe("session");
+    // The session is not one of the chats, so the way to them is not a way back.
+    fireEvent.click(bar().getByRole("button", { name: "Chats" }));
+    expect(store.get(roomViewAtom)).toBe("list");
+    const first = (await list()).getAllByRole("button")[0];
+    // The row says what the head says: the session's name from the first paint, while its brief
+    // request loads, never "Chat" in between (the request has no server here, so it ends in an
+    // error and the name stands).
+    expect(first.querySelector("strong")!.textContent).toBe("Write section 06");
+    await waitFor(() =>
+      expect(first.querySelector("strong")!.textContent).toBe("Write section 06"),
+    );
+    fireEvent.click(first);
+    expect(store.get(roomViewAtom)).toBe("session");
+  });
+
+  it("returns the focus to the session's row, never to New chat", async () => {
+    const { store } = seat();
+    await list();
+    const parsed = chatSnapshotSchema.parse(fixture);
+    const session = { ...parsed.session!, feature: "demo", name: "Write section 06" };
+    act(() =>
+      applySessionFrame(
+        store,
+        {
+          frame: "session_snapshot",
+          session_id: session.id,
+          snapshot: { ...parsed, session, previous: null },
+        },
+        (state) => state,
+      ),
+    );
+    fireEvent.click(bar().getByRole("button", { name: "Chats" }));
+    await list();
+    expect(document.activeElement).not.toBe(bar().getByRole("button", { name: "New chat" }));
+    expect(document.activeElement?.getAttribute("data-chat-row")).toBe(session.id);
+  });
+});
+
+describe("New chat", () => {
+  it("stands in the bar of the list and of a chat, for an editor", async () => {
+    const { store } = seat();
+    await list();
+    expect(bar().getByRole("button", { name: "New chat" })).toBeTruthy();
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(bar().getByRole("button", { name: "New chat" })).toBeTruthy();
+  });
+
+  it("opens a new chat on the box, under its own title, with the guide above the box", async () => {
+    const { store } = seat();
+    await list();
+    fireEvent.click(bar().getByRole("button", { name: "New chat" }));
+    expect(store.get(roomViewAtom)).toBe("new");
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(document.activeElement).toBe(box);
+    expect(headings()).toEqual(["New chat"]);
+    const guide = within(screen.getByRole("region", { name: "About chats here" }));
+    expect(guide.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Your first message starts the chat. Everyone on this feature can read it.",
+      "Claude answers only messages that say @claude.",
+      "@name notifies a person and opens the chat for them.",
+    ]);
+    // The view is the new chat: its bar offers the way back and no second New chat.
+    expect(bar().queryByRole("button", { name: "New chat" })).toBeNull();
+    fireEvent.click(bar().getByRole("button", { name: "Back to chats" }));
+    await list();
+    expect(document.activeElement).toBe(bar().getByRole("button", { name: "New chat" }));
+  });
+
+  it("is the panel itself on a feature with no chat yet, with nowhere to go back to", async () => {
+    const { store } = seat({ rows: [] });
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(store.get(roomViewAtom)).toBe("new");
+    expect(headings()).toEqual(["New chat"]);
+    expect(bar().queryByRole("button", { name: /chats/ })).toBeNull();
+    expect(document.activeElement).not.toBe(box);
+  });
+
+  it("takes the request for the box from the list, as the c key and Mention in chat make it", async () => {
+    const { store } = seat();
+    await list();
+    act(() => store.set(focusComposerAtom, true));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(store.get(roomViewAtom)).toBe("new");
+    expect(document.activeElement).toBe(box);
+  });
+
+  it.each<FeatureRole>(["commenter", "viewer"])(
+    "is absent for a %s, who is told who starts chats",
+    async (role) => {
+      const { store } = seat({ role });
+      await list();
+      expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+      expect(screen.getByText("Editors and owners start chats")).toBeTruthy();
+      // A request for the box has no box to land in: it ends here.
+      act(() => store.set(focusComposerAtom, true));
+      expect(store.get(focusComposerAtom)).toBe(false);
+      expect(store.get(roomViewAtom)).toBe("list");
+      act(() => store.set(roomSnapshotAtom, room(idle)));
+      await screen.findByRole("log");
+      expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+    },
+  );
+
+  it.each<FeatureRole>(["commenter", "viewer"])(
+    "leaves a %s the list on a feature with no chat, which says who starts one",
+    async (role) => {
+      const { store } = seat({ role, rows: [] });
+      expect(await screen.findByText("No chats yet")).toBeTruthy();
+      expect(store.get(roomViewAtom)).toBe("list");
+      expect(headings()).toContain("Chats");
+      expect(screen.getAllByText("Editors and owners start chats")).toHaveLength(1);
+      expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    },
+  );
+});
+
+describe("the panel's own control", () => {
+  const corner = () => bar().getAllByRole("button").at(-1)!;
+
+  it("is Collapse chat in the bar's corner in every view, named in its tooltip too", async () => {
+    const { store } = seat();
+    await list();
+    const collapse = bar().getByRole("button", { name: "Collapse chat" });
+    expect(corner()).toBe(collapse);
+    expect(collapse.getAttribute("title")).toBe("Collapse chat");
+    expect(collapse.hasAttribute("data-chat-collapse")).toBe(true);
+    fireEvent.click(bar().getByRole("button", { name: "New chat" }));
+    expect(corner().getAttribute("aria-label")).toBe("Collapse chat");
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("log");
+    expect(corner().getAttribute("aria-label")).toBe("Collapse chat");
+  });
+
+  it("is Close chat in the same corner of the narrow screen's sheet", async () => {
+    const { store } = seat({ sheet: true });
+    await list();
+    expect(corner().getAttribute("aria-label")).toBe("Close chat");
+    expect(bar().queryByRole("button", { name: "Collapse chat" })).toBeNull();
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("log");
+    fireEvent.click(corner());
+    expect(store.get(chatSheetOpenAtom)).toBe(false);
+  });
+});
+
+describe("a follower's own choice of chat", () => {
+  it("ends the follow from every control that changes the chat on screen", async () => {
+    const stop = vi.fn(() => true);
+    const unwatch = watchFollowInput(stop);
+    const mentions = [working, waiting, ended].map((row, at) => mention(row, 1, ["Eli"], at));
+    const { store } = seat({ mentions });
+    await list();
+    const pressed = (control: HTMLElement) => {
+      stop.mockClear();
+      fireEvent.click(control);
+      return stop.mock.calls.length;
+    };
+    expect(pressed(rowOf(idle))).toBe(1);
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("log");
+    const lines = () => within(screen.getByRole("list", { name: "Chats that mention you" }));
+    expect(pressed(lines().getByRole("button", { name: "1 more chat mentions you" }))).toBe(1);
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("log");
+    expect(pressed(lines().getAllByRole("button")[0])).toBe(1);
+    expect(pressed(bar().getByRole("button", { name: /^Back to chats/ }))).toBe(1);
+    expect(pressed(bar().getByRole("button", { name: "New chat" }))).toBe(1);
+    unwatch();
+  });
+});

@@ -232,7 +232,7 @@ async function open(page, url, errors) {
 }
 
 /**
- * The header's activity popover, shot before the chat opens: below 1280px the chat is a modal
+ * The header's activity popover, shot before the chat opens: where the panel does not dock (under 81rem) the chat is a modal
  * sheet over the header. The popover may already stand open on arrival (a rebuild question opens
  * it), so the pill is pressed only when it is closed, and Escape puts it away afterwards.
  */
@@ -257,7 +257,7 @@ async function shootActivity(page, file, errors) {
   );
 }
 
-/** The chat panel: docked from 1280px, else the sheet the header's Chat button opens. */
+/** The chat panel: docked from 81rem, else the sheet the header's Chat button opens. */
 async function openPanel(page, errors) {
   const panel = page.locator(PANEL);
   await step(errors, "the chat panel never showed", async () => {

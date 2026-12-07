@@ -98,17 +98,75 @@ it("drag clamps to 20 and 40rem and persists", () => {
   ).toBe("40");
 });
 
-it("separator arrow keys resize", () => {
+it("separator arrow keys resize in 1rem steps from the width shown", () => {
   const { store } = mount();
   const separator = screen.getByRole("separator", { name: "Resize chat" });
-  fireEvent.keyDown(separator, { key: "ArrowLeft" });
-  expect(store.get(panelWidthAtom)).toBe(22.25);
-  expect(separator.getAttribute("aria-valuenow")).toBe("22");
+  expect(separator.getAttribute("aria-valuenow")).toBe("40");
   fireEvent.keyDown(separator, { key: "ArrowRight" });
-  expect(store.get(panelWidthAtom)).toBe(21.25);
-  act(() => store.set(panelWidthAtom, 40));
+  expect(store.get(panelWidthAtom)).toBe(39);
+  expect(separator.getAttribute("aria-valuenow")).toBe("39");
   fireEvent.keyDown(separator, { key: "ArrowLeft" });
   expect(store.get(panelWidthAtom)).toBe(40);
+  fireEvent.keyDown(separator, { key: "ArrowLeft" });
+  expect(store.get(panelWidthAtom)).toBe(40);
+});
+
+it("the panel's width is the preferred width, held between the minimum and what the window leaves", () => {
+  const { store } = mount();
+  const aside = screen.getByRole("complementary", { name: "Chat" });
+  expect(aside.style.getPropertyValue("--chat-preferred")).toBe("40rem");
+  expect(aside.style.getPropertyValue("--chat-min")).toBe("20rem");
+  expect(aside.style.getPropertyValue("--chat-doc-min")).toBe("61rem");
+  act(() => store.set(panelWidthAtom, 32));
+  expect(aside.style.getPropertyValue("--chat-preferred")).toBe("32rem");
+  expect(chatCss).toMatch(
+    /\.chat-panel\[data-docked\] \{[^}]*width: clamp\(var\(--chat-min\), calc\(100vw - var\(--chat-doc-min\)\), var\(--chat-preferred\)\)/,
+  );
+});
+
+it("a window that cannot spare the width caps what the handle describes and stores", () => {
+  pointerSetup();
+  vi.stubGlobal("innerWidth", 1440);
+  const { store } = mount();
+  const separator = screen.getByRole("separator", { name: "Resize chat" });
+  Object.assign(separator, {
+    setPointerCapture: vi.fn(),
+    hasPointerCapture: () => true,
+    releasePointerCapture: vi.fn(),
+  });
+  // 1440px is 90rem; the document keeps 61rem, so the panel shows 29rem of the 40rem it prefers.
+  expect(store.get(panelWidthAtom)).toBe(40);
+  expect(separator.getAttribute("aria-valuemin")).toBe("20");
+  expect(separator.getAttribute("aria-valuemax")).toBe("29");
+  expect(separator.getAttribute("aria-valuenow")).toBe("29");
+  fireEvent.keyDown(separator, { key: "ArrowLeft" });
+  expect(store.get(panelWidthAtom)).toBe(40);
+  fireEvent.pointerDown(separator, { button: 0, clientX: 500 });
+  fireEvent.pointerMove(separator, { clientX: -5000 });
+  fireEvent.pointerUp(separator, { clientX: -5000 });
+  expect(store.get(panelWidthAtom)).toBe(40);
+  fireEvent.keyDown(separator, { key: "ArrowRight" });
+  expect(store.get(panelWidthAtom)).toBe(28);
+  fireEvent.pointerDown(separator, { button: 0, clientX: 500 });
+  fireEvent.pointerMove(separator, { clientX: -5000 });
+  fireEvent.pointerUp(separator, { clientX: -5000 });
+  expect(store.get(panelWidthAtom)).toBe(29);
+  act(() => {
+    vi.stubGlobal("innerWidth", 1920);
+    window.dispatchEvent(new Event("resize"));
+  });
+  expect(separator.getAttribute("aria-valuemax")).toBe("40");
+  expect(separator.getAttribute("aria-valuenow")).toBe("29");
+});
+
+it("double-clicking the handle returns to the default width", () => {
+  const { store } = mount();
+  const separator = screen.getByRole("separator", { name: "Resize chat" });
+  act(() => store.set(panelWidthAtom, 24));
+  expect(separator.getAttribute("aria-valuenow")).toBe("24");
+  fireEvent.doubleClick(separator);
+  expect(store.get(panelWidthAtom)).toBe(40);
+  expect(separator.getAttribute("aria-valuenow")).toBe("40");
 });
 
 it("New chat after a pressure run draws the empty headline alone, with no pressure head over it", () => {
@@ -123,7 +181,7 @@ it("New chat after a pressure run draws the empty headline alone, with no pressu
   expect(within(panel).queryByText("Run header")).toBeNull();
 });
 
-it("sheet below lg", () => {
+it("a window too narrow to dock the panel gets the sheet", () => {
   media(false);
   const { store } = mount();
   expect(screen.queryByRole("complementary", { name: "Chat" })).toBeNull();

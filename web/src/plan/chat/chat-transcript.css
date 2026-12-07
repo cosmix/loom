@@ -196,12 +196,19 @@
 
 /* ── The assistant's prose ─────────────────────────────────────────────────── */
 
-/* The assistant's prose at the reply's full width, two sizes over the chrome. */
+/* The assistant's prose in the panel's full width, two sizes over the chrome. */
 .chat-assistant-text .md {
   max-width: 100%;
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.55;
+}
+
+/* In a 40rem panel a line would run past 80 characters, so the prose keeps about 72: 36em, as the
+ * face's characters average half an em (`ch` is the wider zero here, which would cap nothing).
+ * Tables and code blocks take the full width. */
+.chat-assistant-text .md > :not(pre, table, .md-table-scroll, .md-code) {
+  max-width: 36em;
 }
 
 .chat-assistant-text .md :is(code, pre, kbd) {

@@ -37,6 +37,14 @@
   background: color-mix(in oklch, var(--presence-avatar-colour) 24%, var(--card));
 }
 
+/* A filled avatar (the nickname preview) shows the colour as the pointer name chips do: the face
+   is the colour itself and the initials take the theme's ink for it (--live-ink-l and -c at the
+   hue, 4.5:1 on every fill in every theme). The header stack and the roster never set it. */
+.live-presence-avatar.people-avatar[data-filled] > .plan-avatar {
+  color: var(--presence-avatar-ink);
+  background: var(--presence-avatar-colour);
+}
+
 .people-claude {
   width: 66%;
   color: var(--presence-avatar-colour);
@@ -165,7 +173,6 @@
   display: inline-flex;
   border-radius: 50%;
   cursor: pointer;
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 span.people-stack-person {
@@ -177,23 +184,31 @@ span.people-stack-person {
   box-shadow: 0 0 0 2px var(--people-ground);
 }
 
-button.people-stack-person:hover,
+/* Hover and open fill the person's disc with the quiet control's wash, as the header's other
+   controls do (DESIGN.md, Header). Only a button has one: a span is not a control. */
+@media (hover: hover) and (pointer: fine) {
+  button.people-stack-person:hover {
+    --people-ground: var(--muted);
+  }
+}
+
 button.people-stack-person[data-state="open"] {
-  transform: translateY(-2px);
+  --people-ground: var(--muted);
 }
 
 .people-stack-person:focus-visible,
-.people-more:focus-visible,
-.people-followers:focus-visible {
+.people-more:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
+/* The "+N" circle: the control's height, drawn as the solo stack's (header.css, .plan-avatar-more). */
 .people-more {
   position: relative;
   display: inline-grid;
-  width: 32px;
-  height: 32px;
+  box-sizing: border-box;
+  width: var(--control-height);
+  height: var(--control-height);
   margin-inline-start: -6px;
   place-items: center;
   border: 1px solid var(--border);
@@ -208,28 +223,14 @@ button.people-stack-person[data-state="open"] {
   transition: background-color 120ms;
 }
 
-.people-more:hover,
 .people-more[aria-expanded="true"] {
   background: var(--muted);
 }
 
-.people-followers {
-  display: inline-flex;
-  height: var(--control-height);
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
-  border-radius: var(--corner-control);
-  color: var(--muted-foreground);
-  font-size: var(--type-ui);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.people-followers > svg {
-  width: 14px;
-  height: 14px;
+@media (hover: hover) and (pointer: fine) {
+  .people-more:hover {
+    background: var(--muted);
+  }
 }
 
 /* ── The file tree ────────────────────────────────────────────────────────── */
@@ -269,13 +270,7 @@ button.people-stack-person[data-state="open"] {
     animation: none;
   }
 
-  .people-stack-person,
   .people-more {
     transition: none;
-  }
-
-  button.people-stack-person:hover,
-  button.people-stack-person[data-state="open"] {
-    transform: none;
   }
 }

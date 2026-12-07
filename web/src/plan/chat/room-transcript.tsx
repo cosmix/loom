@@ -5,6 +5,7 @@ import type { Turn } from "@/plan/api/schema-chat";
 import type { RoomSnapshot, TurnView } from "@/plan/api/schema-rooms";
 import { turnsAtom } from "./model";
 import { continuesEntry, RoomMessage } from "./room-message";
+import { arrange } from "./room-order";
 import { RoomPermission } from "./room-permission";
 import { acknowledgedMessages, roomPostAttemptsAtom } from "./room-posts";
 import { ClaudeAvatar } from "./room-people";
@@ -68,22 +69,22 @@ function RoomReply({ turn, room }: { turn: Turn; room: RoomSnapshot }) {
 
 function RoomConversation({ room, live }: { room: RoomSnapshot; live: Turn[] }) {
   const attempts = useAtomValue(roomPostAttemptsAtom);
-  const byMessage = new Map(room.turns.map((turn) => [turn.message, turn]));
-  const knownMessages = new Set(room.messages.map((message) => message.id));
   const acknowledged = acknowledgedMessages(attempts, room.chat.id, room.messages);
   const messages = [...room.messages, ...acknowledged]
     .filter(({ state }) => state === "posted" || state === "delivered")
     .sort((a, b) => a.seq - b.seq);
+  const entries = arrange(messages, room.turns);
   return (
     <>
-      {messages.map((message, index) => {
-        const turn = byMessage.get(message.id);
-        const previous = messages[index - 1];
-        const continues = continuesEntry(
-          previous,
-          previous !== undefined && byMessage.has(previous.id),
-          message,
-        );
+      {entries.map((entry, index) => {
+        if (entry.kind === "turn") {
+          return <RoomTurn key={entry.turn.id} view={entry.turn} room={room} />;
+        }
+        const { message, turn } = entry;
+        // Nothing of Claude's stands between two messages that read as one entry.
+        const before = entries[index - 1];
+        const previous = before?.kind === "message" ? before : undefined;
+        const continues = continuesEntry(previous?.message, previous?.turn !== undefined, message);
         return (
           // inbox/room-place.tsx finds a message by its place among these wrappers.
           <div className="chat-turn" data-continues={continues || undefined} key={message.id}>
@@ -92,11 +93,6 @@ function RoomConversation({ room, live }: { room: RoomSnapshot; live: Turn[] }) 
           </div>
         );
       })}
-      {room.turns
-        .filter((turn) => !knownMessages.has(turn.message))
-        .map((turn) => (
-          <RoomTurn key={turn.id} view={turn} room={room} />
-        ))}
       {live.map((turn) => (
         <section key={turn.id} className="chat-turn chat-room-turn" aria-label="Claude turn">
           <TurnHead feature={room.chat.feature} asker={null} />

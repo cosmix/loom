@@ -1,0 +1,137 @@
+import { useAtomValue, useSetAtom } from "jotai";
+import { ChevronLeft, SquarePen, X } from "lucide-react";
+import { useId } from "react";
+
+import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { DisabledReason } from "@/plan/ui/disabled-reason";
+import { chatMentionsAtom, mentionCountWords, unseenMentions } from "./chat-mentions";
+import { CollapseChatButton } from "./panel-collapse";
+import { selectRoomAtom } from "./room-model";
+import { OWN_CHOICE, useRoomNav } from "./room-nav";
+import { canStartChatHereAtom } from "./session-home";
+import { chatSheetOpenAtom } from "./sheet-state";
+import "./chat-bar.css";
+
+/** The panel's own control, in the bar's end corner: Close chat in the sheet, Collapse chat docked. */
+export function CloseControl({ sheet }: { sheet: boolean }) {
+  const setOpen = useSetAtom(chatSheetOpenAtom);
+  if (!sheet) return <CollapseChatButton />;
+  return (
+    <button
+      type="button"
+      className="chat-head-button"
+      aria-label="Close chat"
+      title="Close chat"
+      onClick={() => setOpen(false)}
+    >
+      <X size={18} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Whether New chat is offered: to a person who may start a chat here, on a server that takes one. */
+export function useMayStartChat(): boolean {
+  const canStart = useAtomValue(canStartChatHereAtom);
+  const readOnly = (useAtomValue(serverInfoAtom)?.read_only.length ?? 0) > 0;
+  return canStart && !readOnly;
+}
+
+/**
+ * The way to the feature's chats from anywhere else in the panel. It wears the count of the
+ * mentions waiting in the other chats, the pill the header's Chat button wears, so a mention is
+ * in sight from inside any chat.
+ */
+function ChatsButton({ feature, name }: { feature: string; name: string }) {
+  const nav = useRoomNav();
+  const seen = useAtomValue(selectRoomAtom);
+  const count = unseenMentions(useAtomValue(chatMentionsAtom), feature, seen).reduce(
+    (sum, mention) => sum + mention.count,
+    0,
+  );
+  return (
+    <button
+      type="button"
+      className="chat-bar-back"
+      aria-label={count > 0 ? `${name}, ${mentionCountWords(count)} in other chats` : name}
+      onClick={nav.list}
+    >
+      <ChevronLeft aria-hidden="true" />
+      Chats
+      {count > 0 && (
+        <span className="chat-mention-count" data-at="" aria-hidden="true">
+          {count}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/**
+ * New chat, the bar's one worded action. Blocked (the planner is restarting), it stays in place
+ * and names its reason, which the bar draws on a line of its own (`reasonId`).
+ */
+function NewChatPill({ reason, reasonId }: { reason: string | null; reasonId: string }) {
+  const nav = useRoomNav();
+  return (
+    <span className="chat-bar-new">
+      <DisabledReason
+        reason={reason}
+        reasonId={reasonId}
+        onClick={nav.startNew}
+        look="secondary"
+        shape="pill"
+      >
+        <SquarePen aria-hidden="true" /> New chat
+      </DisabledReason>
+    </span>
+  );
+}
+
+/**
+ * The first line of a feature's panel, the same in every view: at its start the way back to the
+ * chats, or the view's title when there is nowhere to go back to (`title`: the list itself, with
+ * the `count` of its chats, or the first chat of a feature); at its end New chat, for a person who
+ * may start one, and the panel's own control in the corner. `back` names the Chats button ("Back
+ * to chats"; "Chats" from a session, which is not one of them). A blocked New chat says why on a
+ * line under the bar.
+ */
+export function ChatBar({
+  feature,
+  sheet,
+  back,
+  title,
+  count = 0,
+  newChat = false,
+}: {
+  feature: string;
+  sheet: boolean;
+  back?: string;
+  title?: string;
+  count?: number;
+  newChat?: boolean;
+}) {
+  const reason = useId();
+  const offered = useMayStartChat() && newChat;
+  const stopping = useAtomValue(hostedStoppingReasonAtom);
+  return (
+    <div className={`chat-bar ${OWN_CHOICE}`}>
+      {back !== undefined ? (
+        <ChatsButton feature={feature} name={back} />
+      ) : (
+        <h2 className="chat-head-title chat-bar-title" tabIndex={-1} data-chat-heading>
+          {title}
+          {count > 0 && <span className="chat-bar-count"> {count}</span>}
+        </h2>
+      )}
+      <div className="chat-head-side">
+        {offered && <NewChatPill reason={stopping} reasonId={reason} />}
+        <CloseControl sheet={sheet} />
+      </div>
+      {offered && stopping && (
+        <p id={reason} className="plan-fine chat-bar-reason">
+          {stopping}
+        </p>
+      )}
+    </div>
+  );
+}

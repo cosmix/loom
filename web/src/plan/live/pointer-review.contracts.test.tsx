@@ -1,5 +1,5 @@
-// Contracts for the shared reading pointer: it is the sharer's mouse, anchored to the nearest
-// text block so it stays defined over gaps and margins; a selection never replaces its
+// Contracts for the shared reading pointer: it is the sharer's mouse, anchored to the text under
+// it or the nearest text so it stays defined over gaps and margins; a selection never replaces its
 // position; and a still pointer keeps its name label visible on a chip in the person's colour.
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
@@ -15,6 +15,7 @@ import { encodeFrame, FrameKind } from "./frames";
 import type { ReadingAnchor } from "./pointer-anchors";
 import { AnchorKind, encodePointer, SAMPLE_INTERVAL_MS } from "./pointer-frames";
 import { trackPointer } from "./pointer-input";
+import { layOutText } from "./pointer-text-harness";
 import { handlePresenceList, personColour, presenceRouteFeatureAtom } from "./presence-atoms";
 import { PointerOverlay } from "./pointers";
 
@@ -52,7 +53,8 @@ it("test_pointermove_over_a_selection_sends_the_mouse_position_not_the_selection
     </div>,
   );
   const root = screen.getByTestId("reading");
-  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 200, 100));
+  // Ten pixels a character on 20px lines: "Beta" spans x 70 to 110.
+  layOutText(root, { left: 10, top: 10, width: 200, char: 10, line: 20 });
   const text = screen.getByText("Alpha Beta").firstChild!;
   const view: ReadingAnchor = { mode: "document", path: PATH, column: null };
   const range = document.createRange();
@@ -63,23 +65,26 @@ it("test_pointermove_over_a_selection_sends_the_mouse_position_not_the_selection
   const offer = vi.fn();
   const selection = vi.fn();
   const untrack = trackPointer(root, () => view, offer, { selection });
-  // The mouse rests over "Beta", away from the selection that ends after "Alpha".
+  // The mouse rests over the "e" of "Beta", away from the selection that ends after "Alpha".
   fireEvent.pointerMove(screen.getByText("Alpha Beta"), {
-    clientX: 160,
-    clientY: 35,
+    clientX: 82,
+    clientY: 15,
     pointerType: "mouse",
   });
   untrack();
-  // The block's start anchors the mouse; where it is inside the block's box travels apart.
+  // The text under the mouse anchors it; where it is beside that character travels apart, in
+  // line heights from the character's top left.
   expect(offer).toHaveBeenLastCalledWith({
     kind: AnchorKind.Document,
     key: KEY,
-    offset: 0,
-    at: { x: 0.75, y: 0.25 },
+    offset: 7,
+    at: { x: 0.1, y: 0.25 },
   });
-  expect(selection).toHaveBeenLastCalledWith(
-    expect.objectContaining({ offset: 0, selectionEnd: 5 }),
-  );
+  expect(selection).toHaveBeenLastCalledWith({
+    kind: AnchorKind.Document,
+    start: { key: KEY, offset: 0 },
+    end: { key: KEY, offset: 5 },
+  });
 });
 
 it("test_pointer_over_a_gap_between_blocks_stays_anchored_to_the_nearest_text", () => {
@@ -95,31 +100,27 @@ it("test_pointer_over_a_gap_between_blocks_stays_anchored_to_the_nearest_text", 
     </div>,
   );
   const root = screen.getByTestId("reading");
-  const [first, second] = root.querySelectorAll("p");
-  vi.spyOn(first, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 20));
-  vi.spyOn(second, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 60, 100, 20));
-  for (const [span, top] of [
-    [screen.getByText("First"), 0],
-    [screen.getByText("Second"), 60],
-  ] as const) {
-    vi.spyOn(span, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 40, 20));
-  }
+  // "First" on the line at y 0, "Second" on the line at y 20.
+  layOutText(root, { left: 0, top: 0, width: 100, char: 8, line: 20 });
   const view: ReadingAnchor = { mode: "document", path: PATH, column: null };
   const offer = vi.fn();
-  const gone = vi.fn();
-  const untrack = trackPointer(root, () => view, offer, { gone });
-  // Over the gap, nearer the second paragraph: no text under the mouse, and still shown.
+  const [left, gone] = [vi.fn(), vi.fn()];
+  const untrack = trackPointer(root, () => view, offer, { left, gone });
+  // Below the text, nearer the second paragraph: no text under the mouse, and still shown.
   fireEvent.pointerMove(screen.getByTestId("gap"), {
-    clientX: 50,
+    clientX: 52,
     clientY: 50,
     pointerType: "mouse",
   });
-  expect(gone).not.toHaveBeenCalled();
+  expect(left).not.toHaveBeenCalled();
+  // The position in "Second" nearest the mouse anchors it: after its "d", which ends at x 48.
   expect(offer).toHaveBeenLastCalledWith(
-    expect.objectContaining({ offset: 20, at: { x: 0.5, y: -0.5 } }),
+    expect.objectContaining({ offset: 26, at: { x: 0.2, y: 1.5 } }),
   );
   fireEvent.pointerLeave(root, { pointerType: "mouse" });
-  expect(gone).toHaveBeenCalledOnce();
+  // Leaving hides the mouse marker only; whatever the reader selected stays shown.
+  expect(left).toHaveBeenCalledOnce();
+  expect(gone).not.toHaveBeenCalled();
   untrack();
 });
 
@@ -147,9 +148,7 @@ function receiveBoPointer() {
       <ReadingView />
     </Provider>,
   );
-  vi.spyOn(screen.getByTestId("reading"), "getBoundingClientRect").mockReturnValue(
-    new DOMRect(10, 10, 200, 200),
-  );
+  layOutText(screen.getByTestId("reading"), { left: 10, top: 10, width: 200, char: 10, line: 20 });
   const at = { x: 0.1, y: 0.1 };
   const pointer = encodePointer({ kind: AnchorKind.Document, anchor: 1, offset: 0, at });
   const relayed = Uint8Array.of(BO.slot, 0, ...pointer);
@@ -197,7 +196,11 @@ it("test_a_moving_mouse_is_measured_once_per_sample_interval_and_once_more_at_re
     </div>,
   );
   const root = screen.getByTestId("reading");
-  const box = vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
+  layOutText(root, { left: 0, top: 0, width: 200, char: 10, line: 20 });
+  const caret = vi.spyOn(
+    document as Document & { caretPositionFromPoint: () => unknown },
+    "caretPositionFromPoint",
+  );
   const view: ReadingAnchor = { mode: "document", path: PATH, column: null };
   const offer = vi.fn();
   const untrack = trackPointer(root, () => view, offer);
@@ -206,14 +209,17 @@ it("test_a_moving_mouse_is_measured_once_per_sample_interval_and_once_more_at_re
     fireEvent.pointerMove(span, { clientX: x, clientY: 10, pointerType: "mouse" });
 
   move(10);
-  const measured = box.mock.calls.length;
+  const measured = caret.mock.calls.length;
   expect(offer).toHaveBeenCalledTimes(1);
   for (const x of [20, 30, 40]) move(x);
-  expect(box.mock.calls.length).toBe(measured);
+  expect(caret.mock.calls.length).toBe(measured);
   expect(offer).toHaveBeenCalledTimes(1);
 
   vi.advanceTimersByTime(SAMPLE_INTERVAL_MS);
   expect(offer).toHaveBeenCalledTimes(2);
-  expect(offer).toHaveBeenLastCalledWith(expect.objectContaining({ at: { x: 0.2, y: 0.1 } }));
+  // At rest over the "a" at x 40: beside its left edge, half a line down.
+  expect(offer).toHaveBeenLastCalledWith(
+    expect.objectContaining({ offset: 4, at: { x: 0, y: 0.5 } }),
+  );
   untrack();
 });

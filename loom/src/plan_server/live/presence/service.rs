@@ -8,6 +8,7 @@ use super::deliver::{announce_anchors, send_anchors, send_follow_moves, send_mov
 use super::{entry, Location, PresenceEntry, PresenceRegistry};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{Action, FeatureRole, Target};
+use crate::plan_server::hosted::admit::stored_profile;
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::ids::{ConnCtx, ConnId};
 use crate::plan_server::records::people;
@@ -81,6 +82,26 @@ pub(in crate::plan_server) fn dispatch_presence(
     }
 }
 
+/// Show `person`'s new profile on every tab of theirs. A tab's `Here` carries the profile its
+/// socket was admitted with, so a nickname picked or changed later reaches presence only here;
+/// the features it changes are published on the next tick.
+pub(in crate::plan_server) fn profile_changed(ctx: &PlanContext, person: &Person) {
+    let Some(live) = ctx.services().live() else {
+        return;
+    };
+    let Some(registry) = live.presence.get() else {
+        return;
+    };
+    let _delivery = lock_delivery(&live);
+    let tabs: Vec<ConnId> = (registry.lock().connections.iter())
+        .filter(|(_, member)| member.person == person.id)
+        .map(|(conn, _)| *conn)
+        .collect();
+    for conn in tabs {
+        registry.set_profile(conn, &person.display_name, person.avatar.as_deref());
+    }
+}
+
 /// Apply a tab's `Here`, then send what it changed: the anchors and presence list of a feature
 /// it entered, the pointer it left, the pointers on its new page, and its followers' moves.
 fn here(
@@ -93,6 +114,12 @@ fn here(
     (location, hidden, input): (Location, bool, bool),
 ) {
     let delivery = lock_delivery(live);
+    // `person` was read before this lock: a nickname saved since has run `profile_changed`
+    // already, so the stored profile is read again under the lock the rename takes. Lock order:
+    // the delivery lock, then the records mutex for this read; the nickname save drops the
+    // records mutex before `profile_changed` takes the delivery lock, so the two never invert.
+    let stored = stored_profile(ctx, person);
+    let person = stored.as_ref().unwrap_or(person);
     let previous = registry.feature_of(conn);
     let moved = registry.here(conn, &person.id, feature, location, hidden, input);
     let joined = registry.feature_of(conn).as_deref() == Some(feature);

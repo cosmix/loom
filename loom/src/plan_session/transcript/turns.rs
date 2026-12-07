@@ -29,6 +29,29 @@ impl Mapper {
         }
     }
 
+    /// The turn a main transcript record with no `message.id` or tool home joins. A record
+    /// stamped no later than the end of the turn the transcript is in (`anchor`) is that turn's
+    /// late record: Claude Code can flush a turn's last records after its Stop hook ran, and
+    /// even after the next prompt opened a turn. Any other record joins the open turn, else an
+    /// implicit one. The chosen turn becomes the anchor.
+    pub(super) fn record_turn(
+        &mut self,
+        at: Option<DateTime<Utc>>,
+        deltas: &mut Vec<ChatDelta>,
+    ) -> usize {
+        let late = self.anchor.filter(|&anchor| {
+            let ended = self.state[anchor].ended_at;
+            self.open != Some(anchor) && at.zip(ended).is_some_and(|(at, ended)| at <= ended)
+        });
+        let turn = late.unwrap_or_else(|| self.turn_for(at, deltas));
+        if let Some(at) = at {
+            let first = &mut self.state[turn].first_record;
+            *first = Some(first.map_or(at, |first| first.min(at)));
+        }
+        self.anchor = Some(turn);
+        turn
+    }
+
     /// The open turn, else the last one; `None` before any turn.
     pub(super) fn current_or_last(&self) -> Option<usize> {
         self.open.or(self.turns.len().checked_sub(1))
@@ -62,9 +85,16 @@ impl Mapper {
         index
     }
 
-    pub(super) fn close(&mut self, turn: usize, deltas: &mut Vec<ChatDelta>) {
+    /// Closes `turn` at `at`, the time of the evidence that ended it (none when unknown).
+    pub(super) fn close(
+        &mut self,
+        turn: usize,
+        at: Option<DateTime<Utc>>,
+        deltas: &mut Vec<ChatDelta>,
+    ) {
         self.turns[turn].open = false;
         self.state[turn].implicit = false;
+        self.state[turn].ended_at = at;
         if self.open == Some(turn) {
             self.open = None;
         }
@@ -94,8 +124,9 @@ impl Mapper {
         vec![self.turn_updated(index)]
     }
 
+    /// Claude Code writes the duration after the turn's records, so it belongs to their turn.
     pub(super) fn turn_duration(&mut self, ms: u64, deltas: &mut Vec<ChatDelta>) {
-        if let Some(turn) = self.current_or_last() {
+        if let Some(turn) = self.anchor.or_else(|| self.current_or_last()) {
             self.turns[turn].duration_ms = Some(ms);
             deltas.push(self.turn_updated(turn));
         }
@@ -124,7 +155,7 @@ impl Mapper {
         text: String,
         deltas: &mut Vec<ChatDelta>,
     ) {
-        let turn = self.turn_for(at, deltas);
+        let turn = self.record_turn(at, deltas);
         let id = format!("n-{uuid}");
         self.push_item(turn, Item::Notice { id, kind, text }, deltas);
     }

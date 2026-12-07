@@ -4,7 +4,7 @@ use super::registry::{Membership, State};
 use super::PresenceRegistry;
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::ids::ConnId;
-use crate::plan_server::wire::live_presence::LivePresenceMessage;
+use crate::plan_server::wire::live_presence::{FollowerView, LivePresenceMessage};
 
 pub type FollowTarget = Option<PersonId>;
 
@@ -18,7 +18,7 @@ type Presenter = (String, PersonId);
 
 #[derive(Default)]
 struct Followers {
-    names: Vec<String>,
+    people: Vec<FollowerView>,
     recipients: Vec<ConnId>,
 }
 
@@ -41,13 +41,9 @@ impl PresenceRegistry {
             .filter(|front| *front != person);
         if let Some(front) = front {
             // Move existing followers to the front, keeping every stored edge one hop long.
-            for follower in state.connections.values_mut() {
-                if follows(follower, &feature, &person) {
-                    follower.following = Some(front.clone());
-                    follower.follow_reply = true;
-                }
-            }
-            state.set_following(conn, Some(front));
+            // `conn` follows `front` first: it began, and its followers follow through it.
+            state.set_following(conn, Some(front.clone()));
+            state.retarget_followers(&feature, &person, &front);
         }
         let member = state.connections.get_mut(&conn)?;
         member.follow_reply = true;
@@ -99,9 +95,27 @@ impl State {
     }
 
     fn set_following(&mut self, conn: ConnId, target: FollowTarget) {
+        let seq = self.follow_seq + 1;
         if let Some(member) = self.connections.get_mut(&conn) {
+            if target.is_some() && member.following != target {
+                member.followed_at = seq;
+                self.follow_seq = seq;
+            }
             member.following = target;
             member.follow_reply = true;
+        }
+    }
+
+    /// Move every follower of `from` to `to`. Each begins following `to` now, so it is listed
+    /// after those who followed `to` earlier, and the movers keep their order among themselves.
+    fn retarget_followers(&mut self, feature: &str, from: &PersonId, to: &PersonId) {
+        let mut moved: Vec<_> = self
+            .followers_of(feature, from)
+            .map(|conn| (self.connections[&conn].followed_at, conn))
+            .collect();
+        moved.sort_unstable_by_key(|&(followed_at, conn)| (followed_at, conn.0));
+        for (_, conn) in moved {
+            self.set_following(conn, Some(to.clone()));
         }
     }
 
@@ -189,11 +203,11 @@ impl FollowState {
             followers.recipients = presenter_tabs(state, feature, person);
             let mut recipients = followers.recipients.clone();
             if let Some(previous) = self.presenters.remove(&(feature.clone(), person.clone())) {
-                if previous.names == followers.names {
+                if previous.people == followers.people {
                     recipients.retain(|conn| !previous.recipients.contains(conn));
                 }
             }
-            push_count(notices, recipients, feature, &followers.names);
+            push_count(notices, recipients, feature, &followers.people);
         }
         for (feature, person) in self.presenters.keys() {
             push_count(
@@ -213,15 +227,22 @@ fn follower_counts(state: &State) -> BTreeMap<Presenter, Followers> {
         .iter()
         .filter_map(|(conn, member)| Some((conn, member, member.following.as_ref()?)))
         .collect();
-    connections.sort_unstable_by_key(|(conn, ..)| conn.0);
+    connections.sort_unstable_by_key(|(conn, member, _)| (member.followed_at, conn.0));
     let mut counts = BTreeMap::<_, Followers>::new();
     for (_, member, target) in connections {
-        if let Some(visit) = state.visit(&member.feature, &member.person) {
-            counts
-                .entry((member.feature.clone(), target.clone()))
-                .or_default()
-                .names
-                .push(visit.entry.name.clone());
+        let Some(visit) = state.visit(&member.feature, &member.person) else {
+            continue;
+        };
+        let people = &mut counts
+            .entry((member.feature.clone(), target.clone()))
+            .or_default()
+            .people;
+        // A person with several tabs following counts once, at their earliest follow.
+        if people.iter().all(|seen| seen.person != member.person.0) {
+            people.push(FollowerView {
+                person: member.person.0.clone(),
+                name: visit.entry.name.clone(),
+            });
         }
     }
     counts
@@ -251,15 +272,14 @@ fn push_count(
     notices: &mut Vec<FollowNotice>,
     recipients: Vec<ConnId>,
     feature: &str,
-    names: &[String],
+    followers: &[FollowerView],
 ) {
     if !recipients.is_empty() {
         notices.push(FollowNotice {
             recipients,
             message: LivePresenceMessage::Following {
                 feature: feature.to_owned(),
-                count: names.len(),
-                names: names.to_vec(),
+                followers: followers.to_vec(),
             },
         });
     }

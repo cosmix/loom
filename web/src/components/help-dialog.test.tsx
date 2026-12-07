@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -97,5 +99,22 @@ describe("help guide", () => {
     expect(screen.getByRole("heading", { name: "Getting started" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("runs a topic row end to end across the rail: no inline inset, no corners", () => {
+    const css = readFileSync(join(import.meta.dirname, "help.css"), "utf8");
+    const rule = (selector: string) =>
+      css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.[\]]/g, "\\$&")} \\{([^}]*)\\}`))?.[1] ??
+      "";
+    const link = rule(".help-topic-link");
+
+    expect(rule(".help-nav")).toMatch(/padding:\s*25px 0;/);
+    expect(link).toMatch(/width:\s*100%;/);
+    expect(link).not.toMatch(/border-radius|margin/);
+    expect(rule(".help-topic-link[aria-current]")).toMatch(/background:\s*var\(--highlight\);/);
+    // The phone's rail keeps the rows on the dialog's edges too.
+    expect(css).toMatch(/\.help-nav \{\s*width: 100%;\s*border-right: 0;\s*padding: 20px 0;/);
+    // Inset, as the rows fill a scroll box.
+    expect(rule(".help-topic-link:focus-visible")).toMatch(/outline-offset:\s*-2px;/);
   });
 });

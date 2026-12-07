@@ -3,10 +3,17 @@ import { createStore, Provider } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { initClient } from "@/plan/api/client";
+import colours from "@/plan/api/fixtures/presence-colours.json";
 import hostedInfo from "@/plan/api/fixtures/server-info-hosted.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { nicknameDialogOpenAtom, PersonMenu } from "@/plan/header/person-menu";
 import { NicknameDialog } from "@/plan/hosted/nickname-dialog";
+import { assignColour } from "@/plan/live/colour-assign";
+import darkTokens from "@/aurora-ui/shared/styles/tokens-dark.css?raw";
+import lightTokens from "@/aurora-ui/shared/styles/tokens-light.css?raw";
+import { contrast, parseOklch } from "@/aurora-ui/shared/styles/oklch-contrast";
+import { hueColour, hueInk } from "@/plan/live/hue";
+import { presenceByFeatureAtom, presenceRouteFeatureAtom } from "@/plan/live/presence-atoms";
 import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 
 function mount(needsNickname: boolean, open = true, withMenu = false) {
@@ -204,4 +211,184 @@ it("test_save_returns_focus_to_the_account_menu_trigger", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+const OWN = "visitor-1";
+
+function rosterEntry(person: string, colour: { hue: number; l?: number; c?: number }, name = "") {
+  return {
+    person,
+    colour,
+    location: { kind: "page" as const, label: "Plan" },
+    away: false,
+    name,
+    role: "editor" as const,
+    slot: 1,
+    sharing: true,
+    claude: false,
+  };
+}
+
+/** A tab in feature `f` with the given colours held by others, and the visitor not yet named. */
+function mountInFeature(others: readonly { hue: number; l: number; c: number }[]) {
+  const store = mount(true);
+  act(() => {
+    store.set(youAtom, { ...hostedInfo.you, person: { id: OWN, display_name: "" } });
+    store.set(presenceRouteFeatureAtom, "f");
+    store.set(
+      presenceByFeatureAtom,
+      new Map([["f", others.map((colour, at) => rosterEntry(`other-${at}`, colour))]]),
+    );
+  });
+  const dialog = within(screen.getByRole("dialog", { name: "Choose a nickname" }));
+  return {
+    store,
+    dialog,
+    input: dialog.getByRole<HTMLInputElement>("textbox", { name: "Nickname" }),
+  };
+}
+
+function ring(root: HTMLElement) {
+  const avatar = root.querySelector<HTMLElement>(".nickname-preview .live-presence-avatar")!;
+  return {
+    colour: avatar.style.getPropertyValue("--presence-avatar-colour"),
+    ink: avatar.style.getPropertyValue("--presence-avatar-ink"),
+    filled: avatar.hasAttribute("data-filled"),
+    initials: avatar.textContent,
+    hidden: avatar.getAttribute("aria-hidden"),
+  };
+}
+
+it("test_the_preview_ring_takes_the_colour_of_the_typed_name_and_neutral_when_empty", () => {
+  const { input } = mountInFeature([]);
+  const dialog = screen.getByRole("dialog");
+  expect(ring(dialog)).toEqual({
+    colour: "var(--muted-foreground)",
+    ink: "",
+    filled: false,
+    initials: "?",
+    hidden: "true",
+  });
+
+  fireEvent.change(input, { target: { value: "Ada" } });
+  expect(ring(dialog)).toMatchObject({ colour: hueColour({ hue: 163 }), initials: "A" });
+  fireEvent.change(input, { target: { value: "  ADA " } });
+  expect(ring(dialog).colour).toBe(hueColour({ hue: 163 }));
+  fireEvent.change(input, { target: { value: "Bo Lee" } });
+  expect(ring(dialog)).toMatchObject({ colour: hueColour({ hue: 288 }), initials: "BL" });
+  fireEvent.change(input, { target: { value: "   " } });
+  expect(ring(dialog)).toMatchObject({ colour: "var(--muted-foreground)", initials: "?" });
+});
+
+it("test_the_preview_face_is_filled_with_the_typed_names_colour_and_ink", () => {
+  const { input } = mountInFeature([]);
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(input, { target: { value: "Ada" } });
+  expect(ring(dialog)).toMatchObject({
+    filled: true,
+    colour: hueColour({ hue: 163 }),
+    ink: hueInk({ hue: 163 }),
+  });
+  fireEvent.change(input, { target: { value: "Bo Lee" } });
+  expect(ring(dialog)).toMatchObject({
+    filled: true,
+    colour: hueColour({ hue: 288 }),
+    ink: hueInk({ hue: 288 }),
+  });
+  fireEvent.change(input, { target: { value: "" } });
+  expect(ring(dialog)).toMatchObject({ filled: false, ink: "" });
+});
+
+/** `var(--name)` in a colour string, resolved from a token file (the shared rule is declared first). */
+function resolve(colour: string, tokens: string): string {
+  return colour.replace(/var\(--([\w-]+)\)/g, (_, name: string) => {
+    const value = tokens.match(new RegExp(`--${name}:\\s*([\\d.]+);`))?.[1];
+    if (!value) throw new Error(`--${name} is not declared`);
+    return value;
+  });
+}
+
+it.each([
+  ["light", lightTokens],
+  ["dark", darkTokens],
+])(
+  "test_the_preview_ink_reads_on_every_colour_the_assigner_can_give_in_%s_themes",
+  (name, tokens) => {
+    let worst = { ratio: Infinity, at: "" };
+    for (let hue = 0; hue < 360; hue += 1) {
+      for (const l of [0, 1, 2]) {
+        for (const c of [0, 1]) {
+          const colour = { hue, l, c };
+          const ratio = contrast(
+            parseOklch(resolve(hueInk(colour), tokens)),
+            parseOklch(resolve(hueColour(colour), tokens)),
+          );
+          if (ratio < worst.ratio) worst = { ratio, at: `hue ${hue} l ${l} c ${c}` };
+        }
+      }
+    }
+    expect(worst.ratio, `${name} themes, worst at ${worst.at}`).toBeGreaterThanOrEqual(4.5);
+  },
+);
+
+it("test_the_preview_colour_is_the_roster_colour_the_server_assigns_in_the_fixture", () => {
+  for (const { name, present, colour } of colours.cases.filter((c) => c.present.length > 0)) {
+    const { input } = mountInFeature(present);
+    fireEvent.change(input, { target: { value: name } });
+    expect(ring(screen.getByRole("dialog")).colour, name).toBe(hueColour(colour));
+    cleanup();
+  }
+});
+
+it("test_the_preview_is_the_roster_colour_after_saving", async () => {
+  const present = [
+    { hue: 233, l: 1, c: 1 },
+    { hue: 240, l: 1, c: 1 },
+  ];
+  const saved = { ...hostedInfo.you, person: { id: OWN, display_name: "River" } };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(saved)));
+  const { store, input } = mountInFeature(present);
+  fireEvent.change(input, { target: { value: " River " } });
+  const previewed = ring(screen.getByRole("dialog")).colour;
+  expect(previewed).toBe(hueColour(assignColour(present, "River")));
+  // River hashes next to both others, so the roster moves it off its hashed hue.
+  expect(previewed).not.toBe(hueColour({ hue: 233 }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  // The server answers the saved name with the colour assigned among the others.
+  const roster = [
+    ...present.map((c, at) => rosterEntry(`other-${at}`, c)),
+    rosterEntry(OWN, assignColour(present, "River"), "River"),
+  ];
+  act(() => store.set(presenceByFeatureAtom, new Map([["f", roster]])));
+  expect(hueColour(roster[2]!.colour)).toBe(previewed);
+});
+
+it("test_renaming_to_the_same_name_in_other_case_keeps_the_colour_the_roster_holds", () => {
+  const store = mount(false);
+  const held = { hue: 12, l: 2, c: 0 };
+  act(() => {
+    store.set(youAtom, { ...hostedInfo.you, person: { id: OWN, display_name: "River" } });
+    store.set(presenceRouteFeatureAtom, "f");
+    store.set(presenceByFeatureAtom, new Map([["f", [rosterEntry(OWN, held, "River")]]]));
+    store.set(nicknameDialogOpenAtom, true);
+  });
+  const dialog = screen.getByRole("dialog", { name: "Change nickname" });
+  const input = within(dialog).getByRole<HTMLInputElement>("textbox", { name: "Nickname" });
+  expect(ring(dialog).colour).toBe(hueColour(held));
+  fireEvent.change(input, { target: { value: " river" } });
+  expect(ring(dialog).colour).toBe(hueColour(held));
+  fireEvent.change(input, { target: { value: "Rivers" } });
+  expect(ring(dialog).colour).toBe(hueColour(assignColour([], "Rivers")));
+});
+
+it("test_the_preview_announces_nothing_while_typing", () => {
+  const { input } = mountInFeature([]);
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(input, { target: { value: "Ada" } });
+  expect(dialog.querySelectorAll("[aria-live], [role=status], [role=alert]")).toHaveLength(0);
+  expect(
+    dialog.querySelector(".nickname-preview .live-presence-avatar")?.getAttribute("aria-hidden"),
+  ).toBe("true");
 });

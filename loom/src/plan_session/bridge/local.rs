@@ -269,7 +269,7 @@ impl Session {
         if local.busy {
             let idle = synthetic("Notification", json!({"notification_type": "idle_prompt"}));
             self.machine.apply(Input::Spool(&idle));
-            self.on_idle(false, step);
+            self.on_idle(false, idle.received_at, step);
         } else if self.flow.turn.id.is_none() {
             self.end_turn(step);
         }

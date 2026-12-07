@@ -35,6 +35,8 @@
   --corner-surface: 10px;
   --control-height: 28px;
   --control-height-sm: 24px;
+  /* A row of a menu: taller than a control, for a 16px glyph beside a `--type-body` word. */
+  --menu-row-height: 34px;
 
   /* A rail: the line that joins the stops of one sequence (a pressure run's steps, a question and
      Claude's answer to it). The text colour at a quarter, so it names no status. */
@@ -78,8 +80,7 @@
   color: var(--muted-foreground);
 }
 
-/* The small uppercase line over a page title. The header sizes its own copy through
-   `.plan-identity` (header.css). */
+/* The small uppercase line over a page title. */
 .plan-eyebrow {
   margin: 0;
   color: var(--muted-foreground);
@@ -181,6 +182,29 @@
   width: 14px;
   height: 14px;
   flex: none;
+}
+
+/* A count that waits on the reader (`ui/count.tsx`; DESIGN.md, Header): unread, decisions,
+   mentions. A 16px accent pill after the control's word, inside the control's line box, so it
+   never changes the control's height. A count that only describes a state is a number in the
+   label instead ("2 in progress"). */
+.plan-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: var(--type-fine);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Shell ────────────────────────────────────────────────────────────────── */

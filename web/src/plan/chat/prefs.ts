@@ -3,11 +3,10 @@ import { atomWithStorage } from "jotai/utils";
 
 import { z } from "@/api/zod";
 import { serverInfoAtom } from "@/plan/state/atoms";
+import { PANEL_DEFAULT_REM, PANEL_MAX_REM, PANEL_MIN_REM } from "./panel-width";
 import { storageKey, validatedStorage } from "./storage";
 
-const MIN_WIDTH = 20;
-const MAX_WIDTH = 40;
-const DEFAULT_WIDTH = 21.25;
+const clampWidth = (width: number) => Math.min(PANEL_MAX_REM, Math.max(PANEL_MIN_REM, width));
 
 type Update<Value> = Value | ((previous: Value) => Value);
 
@@ -42,21 +41,16 @@ export function projectPref<Value>(name: string, fallback: Value, schema: z.ZodT
   );
 }
 
-// A stored width outside the range is clamped; anything that is not a number reads as the default.
-const widthAtom = projectPref(
-  "panel-width",
-  DEFAULT_WIDTH,
-  z.number().transform((width) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width))),
-);
+// The width the reader dragged the panel to, in rem. A stored width outside the range is clamped;
+// anything that is not a number reads as the default. The panel shows less when the window cannot
+// spare the width (panel-width.ts); this stays what the reader chose.
+const widthAtom = projectPref("panel-width", PANEL_DEFAULT_REM, z.number().transform(clampWidth));
 
 export const panelWidthAtom = atom(
   (get) => get(widthAtom),
   (get, set, update: Update<number>) => {
     const width = typeof update === "function" ? update(get(widthAtom)) : update;
-    set(
-      widthAtom,
-      Number.isFinite(width) ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)) : DEFAULT_WIDTH,
-    );
+    set(widthAtom, Number.isFinite(width) ? clampWidth(width) : PANEL_DEFAULT_REM);
   },
 );
 

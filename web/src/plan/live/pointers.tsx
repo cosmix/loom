@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { DocView } from "@/plan/api/schema-files";
+import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
 import { getPlanSocket } from "@/plan/api/socket";
 import { ColumnContext } from "@/plan/concept/column-context";
 import { openRunsAtom } from "@/plan/concept/view-state";
@@ -31,11 +32,13 @@ import { presenceName } from "./person-place";
 import { trackPointer } from "./pointer-input";
 import {
   layoutPointer,
+  selectionBoxes,
   visibleBounds,
   watchPointerLayout,
   type PointerLayout,
 } from "./pointer-layout";
 import { onPage, pointerRegistry, remotePointers, type RemotePointer } from "./pointer-receive";
+import { selectionTarget } from "./pointer-selection";
 import { senderFor } from "./pointer-sender";
 import {
   followTargetAtom,
@@ -75,6 +78,7 @@ function useSharing(socket: Socket, feature: string, root: Props["root"], view: 
       (sample) => sender.offer(owner, feature, sample),
       {
         selection: (sample) => sender.offerSelection(owner, feature, sample),
+        left: () => sender.left(owner, feature),
         gone: () => sender.gone(owner, feature),
       },
     );
@@ -99,8 +103,9 @@ const openSet = (store: Store, page: string) =>
     .join("\n");
 
 /**
- * A run opening or folding resizes the blocks a mouse sample's fractions refer to. Tell the
- * registry when the open set of `page` changes, whoever changed it.
+ * A run opening or folding moves the text under a still mouse, so a mouse sample sent before
+ * names text the sharer no longer points at. Tell the registry when the open set of `page`
+ * changes, whoever changed it.
  */
 function useLayoutChanges(registry: ReturnType<typeof pointerRegistry>, page: string | null) {
   const store = useStore();
@@ -124,10 +129,11 @@ function useOthers(socket: Socket, feature: string, page: string | null) {
   const floor = useSyncExternalStore(registry.subscribe, () => (page ? registry.floor(page) : 0));
   const entries = useAtomValue(presenceByFeatureAtom).get(feature);
   const followed = useAtomValue(followTargetAtom);
-  // Only the person being followed has the viewer's layout: their runs open and fold here as
-  // they do for them, so their fractions are exact and a stale one is wrong. Anyone else's
-  // fractions refer to a layout this viewer never shared, and the viewer's own click moves the
-  // text under the marker as it moves under any marker; hiding it would only make it flicker.
+  // Only the person being followed has the viewer's runs: they open and fold here as they do for
+  // them, so the text under their still mouse changes here too, and the held sample would ride
+  // with the old text until their next sample. Anyone else's runs are their own; the viewer's
+  // own click moves the text under the marker as it moves under any marker, and the marker
+  // stays on that text, so hiding it would only make it flicker.
   const stale = useCallback(
     (person: string, epoch: number) => person === followed && epoch <= floor,
     [followed, floor],
@@ -139,22 +145,29 @@ type OverlayPointer = RemotePointer | CursorPointer;
 type Positioned = { pointer: OverlayPointer; layout: PointerLayout };
 type Geometry = { origin: { x: number; y: number }; positions: Positioned[] };
 
-/** Where `pointer` shows. A reader's selection is its own range, apart from the mouse marker. */
+/**
+ * Where `pointer` shows. A reader's selection is its own range, apart from the mouse marker, and
+ * shows without the marker when the mouse position is out of date, gone or has no place here.
+ */
 function placeOf(
   element: HTMLElement,
   bounds: ReturnType<typeof visibleBounds>,
   view: ReadingAnchor,
   pointer: OverlayPointer,
 ): PointerLayout | null {
-  const target =
-    "cursor" in pointer
-      ? cursorTarget(element, view, pointer)
-      : targetFor(element, view, pointer.sample);
+  if ("cursor" in pointer) {
+    const target = cursorTarget(element, view, pointer);
+    return target && layoutPointer(element, bounds, target, pointer.sample.at);
+  }
+  const range = pointer.selection && selectionTarget(element, view, pointer.selection);
+  const selection = range ? selectionBoxes(element, bounds, range) : [];
+  const target = pointer.markerless ? null : targetFor(element, view, pointer.sample);
   const position = target && layoutPointer(element, bounds, target, pointer.sample.at);
-  if (!position || "cursor" in pointer) return position;
-  const range = pointer.selection && targetFor(element, view, pointer.selection);
-  const marked = range && layoutPointer(element, bounds, range);
-  return { ...position, selection: marked ? marked.selection : [] };
+  if (position) return { ...position, selection };
+  const [first] = selection;
+  return first
+    ? { x: first.left, y: first.top, scroll: () => {}, selection, markerless: true }
+    : null;
 }
 
 function useGeometry(root: Props["root"], pointers: OverlayPointer[], view: ReadingAnchor) {
@@ -185,6 +198,28 @@ function useGeometry(root: Props["root"], pointers: OverlayPointer[], view: Read
   return { layer, geometry };
 }
 
+/** The pointers of people who share here, on the page `view` shows; a cursor is shown wherever it is. */
+function visiblePointers(
+  pointers: OverlayPointer[],
+  entries: readonly LivePresenceEntry[] | undefined,
+  view: ReadingAnchor,
+  you: string | undefined,
+): OverlayPointer[] {
+  return pointers.filter((pointer) => {
+    const entry = entries?.find(({ person }) => person === pointer.person);
+    if (
+      !entry ||
+      !entry.person ||
+      entry.person === you ||
+      entry.sharing === false ||
+      entry.claude
+    ) {
+      return false;
+    }
+    return "cursor" in pointer || onPage(entry, view, you);
+  });
+}
+
 function OtherPointers(props: {
   root: Props["root"];
   view: ReadingAnchor;
@@ -196,19 +231,7 @@ function OtherPointers(props: {
   const you = useAtomValue(youAtom)?.person?.id;
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const visible = useMemo(
-    () =>
-      pointers.filter((pointer) => {
-        const entry = entries?.find(({ person }) => person === pointer.person);
-        if (
-          !entry ||
-          !entry.person ||
-          entry.person === you ||
-          entry.sharing === false ||
-          entry.claude
-        )
-          return false;
-        return "cursor" in pointer || onPage(entry, view, you);
-      }),
+    () => visiblePointers(pointers, entries, view, you),
     [pointers, entries, you, view],
   );
   const { layer, geometry } = useGeometry(root, visible, view);

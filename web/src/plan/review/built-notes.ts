@@ -33,14 +33,18 @@ const hashesVersion = atom((get) => JSON.stringify(get(hashesAtom)));
 // Never pruned: one small entry per section path visited in this tab; revisit if entries grow larger.
 const entries = new Map<string, Entry>();
 
+/** A page that is no product section: nothing is asked and nothing ever answers. */
+const NO_SECTION: Entry = { attempt: atom(0), loaded: atom<Loaded | null>(null) };
+
 /**
- * The one request of a section's build notes, whoever reads them: the marker under the heading and
- * the heading's See what changed share it. Asked again when any document's hash or the head
+ * The one request of a section's build notes, whoever reads them: the heading's status notes and
+ * its See what changed share it. Asked again when any document's hash or the head
  * changes (`hashesVersion`), on a reconnect and on `retry`. The last answer
  * stays while the next is on its way (resetting it would flash a placeholder and move the page
  * header under the reader).
  */
-function entryOf(section: string): Entry {
+function entryOf(section: string | null): Entry {
+  if (section === null) return NO_SECTION;
   const held = entries.get(section);
   if (held) return held;
   const attempt = atom(0);
@@ -57,9 +61,12 @@ function entryOf(section: string): Entry {
 
 /**
  * The build notes of one product section (`/api/built`), null until the first answer; `retry` asks
- * again from scratch.
+ * again from scratch. A null `section` (a page that is not one) asks nothing and stays null.
  */
-export function useBuiltNotes(section: string): { load: BuiltLoad | null; retry: () => void } {
+export function useBuiltNotes(section: string | null): {
+  load: BuiltLoad | null;
+  retry: () => void;
+} {
   const { attempt, loaded } = entryOf(section);
   const asked = useAtomValue(attempt);
   const answer = useAtomValue(loaded);

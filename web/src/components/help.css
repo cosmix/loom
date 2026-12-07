@@ -35,17 +35,18 @@
   min-height: 0;
 }
 
-/* Topic index */
+/* Topic index. The rail has no inline padding: a topic row spans it from the dialog's left edge
+   to the rail's right one, so the current topic's fill and a hovered row's wash run end to end. */
 .help-nav {
   width: 245px;
   flex-shrink: 0;
   overflow-y: auto;
-  padding: 25px 12px;
+  padding: 25px 0;
   background: color-mix(in oklch, var(--muted) 35%, transparent);
   border-right: 1px solid var(--border);
 }
 .help-nav-caption {
-  padding: 0 12px 14px;
+  padding: 0 24px 14px;
   font-size: 10px;
 }
 .help-topic-link {
@@ -54,9 +55,7 @@
   gap: 10px;
   width: 100%;
   min-height: 42px;
-  padding: 10px 12px;
-  margin-bottom: 3px;
-  border-radius: 7px;
+  padding: 10px 24px;
   text-align: left;
   font-size: 13px;
   font-weight: 500;
@@ -273,10 +272,14 @@
   margin: 10px 14px 0;
   min-height: 40px;
 }
-.help-topic-link:focus-visible,
 .help-pager button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+/* Inset: the rows fill the rail's scroll box, which would clip a ring drawn outside them. */
+.help-topic-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 .help-article:focus-visible {
   outline: 2px solid var(--ring);
@@ -316,7 +319,7 @@
   .help-nav {
     width: 100%;
     border-right: 0;
-    padding: 20px 12px;
+    padding: 20px 0;
   }
   .help-topic-link {
     min-height: 46px;

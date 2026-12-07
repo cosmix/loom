@@ -6,6 +6,7 @@ import { useRef, useState, type Ref, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import type { HostedView, PersonView } from "@/plan/api/schema";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
+import { HeaderButton } from "@/plan/header/header-buttons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { NO_COLOUR, PersonTag, RingedAvatar } from "@/plan/live/person-avatar";
 import { personColour, presenceByFeatureAtom } from "@/plan/live/presence-atoms";
@@ -38,26 +39,28 @@ function AccountTrigger({
   person,
   colour,
   buttonRef,
+  folded,
+  row,
 }: {
   person: PersonView;
   colour: string | null;
   buttonRef: Ref<HTMLButtonElement>;
+  folded: boolean;
+  row: boolean;
 }) {
+  const name = `${visibleControls(person.display_name)}, Account menu`;
   return (
     <PopoverTrigger asChild>
-      <Button
+      <HeaderButton
         ref={buttonRef}
-        type="button"
-        variant="ghost"
-        data-look="quiet"
-        className="plan-button people-account-trigger"
-        aria-label={`${visibleControls(person.display_name)}, Account menu`}
-      >
-        <RingedAvatar person={person} colour={colour ?? NO_COLOUR} size={28} />
-        <span className="max-w-28 truncate">
-          <Untrusted text={person.display_name} />
-        </span>
-      </Button>
+        className="people-account-trigger"
+        aria-label={name}
+        tip={name}
+        // A menu row's avatar stands in the 16px glyph column, its ring in the row's padding.
+        lead={<RingedAvatar person={person} colour={colour ?? NO_COLOUR} size={row ? 16 : 28} />}
+        label={<Untrusted text={person.display_name} />}
+        folded={folded}
+      />
     </PopoverTrigger>
   );
 }
@@ -97,7 +100,7 @@ function AccountActions({ hosted, onAction }: { hosted: HostedView; onAction: ()
       type="button"
       variant="ghost"
       data-look="quiet"
-      className="plan-button people-account-action"
+      className="plan-button plan-menu-row"
       aria-haspopup="dialog"
       onClick={onAction}
     >
@@ -112,12 +115,7 @@ function AccountActions({ hosted, onAction }: { hosted: HostedView; onAction: ()
     <ul className="people-account-actions">
       <li>{action}</li>
       <li>
-        <Button
-          asChild
-          variant="ghost"
-          data-look="quiet"
-          className="plan-button people-account-action"
-        >
+        <Button asChild variant="ghost" data-look="quiet" className="plan-button plan-menu-row">
           <a href={hosted.sign_out_url}>
             <LogOut aria-hidden="true" />
             Sign out
@@ -128,60 +126,99 @@ function AccountActions({ hosted, onAction }: { hosted: HostedView; onAction: ()
   );
 }
 
-/**
- * Your own avatar's menu: who you are here and in which colour, renaming yourself (open mode) or
- * the people list (signed-in mode), and the two pointer switches with their state at rest.
- */
-export function PersonMenu({
-  onChangeNickname,
-  returnFocus,
-}: {
+/** The menu's popover: who you are, what you can do about it, and the pointer switches. */
+function AccountPanel(props: {
+  person: PersonView;
+  colour: string | null;
+  hosted: HostedView;
+  onAction: () => void;
+  /** Set once an action hands the focus to its own dialog, which the popover must not undo. */
+  handedOff: RefObject<boolean>;
+}) {
+  const { person, colour, hosted, onAction, handedOff } = props;
+  return (
+    <PopoverContent
+      data-loom-plan
+      aria-label="Account"
+      className="people-account"
+      onCloseAutoFocus={(event) => {
+        if (handedOff.current) event.preventDefault();
+        handedOff.current = false;
+      }}
+    >
+      <AccountIdentity person={person} colour={colour} open={hosted.open} />
+      <AccountActions hosted={hosted} onAction={onAction} />
+      <PointerSwitches />
+    </PopoverContent>
+  );
+}
+
+type PersonMenuProps = {
+  /** The avatar alone, with the name as its tooltip (DESIGN.md, Header). */
+  folded?: boolean;
+  /** Drawn as a row of the More menu. */
+  row?: boolean;
   onChangeNickname?: () => void;
   /** Where focus returns after the nickname dialog when this menu's own trigger is gone (the narrow overflow menu). */
   returnFocus?: RefObject<HTMLElement | null>;
-}) {
-  const server = useAtomValue(serverInfoAtom);
-  const you = useAtomValue(youAtom) ?? server?.you;
-  const colour = useOwnColour(you?.person?.id);
+};
+
+/**
+ * The menu's state and its one action. Open mode renames you; signed-in mode opens the people
+ * list. Either dialog takes focus itself and returns it to the trigger (or `returnFocus`) when it
+ * closes, so the popover must not focus the trigger on its way out (`handedOff`).
+ */
+function useAccountMenu(
+  openMode: boolean,
+  { onChangeNickname, returnFocus }: Pick<PersonMenuProps, "onChangeNickname" | "returnFocus">,
+) {
   const setNicknameDialogOpen = useSetAtom(nicknameDialogOpenAtom);
   const setReturnFocus = useSetAtom(nicknameReturnFocusAtom);
   const [open, setOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const handedOff = useRef(false);
-  if (!server?.hosted || !you?.person) return null;
-
-  // Open mode renames you; signed-in mode opens the people list. Either dialog takes focus
-  // itself and returns it to the trigger (or `returnFocus`) when it closes, so the popover must
-  // not focus the trigger on its way out.
   const act = () => {
     handedOff.current = true;
     setOpen(false);
-    if (!server.hosted?.open) setPeopleOpen(true);
+    if (!openMode) setPeopleOpen(true);
     else {
       setReturnFocus(returnFocus ?? trigger);
       onChangeNickname?.();
       setNicknameDialogOpen(true);
     }
   };
+  return { open, setOpen, peopleOpen, setPeopleOpen, trigger, handedOff, act };
+}
 
+/**
+ * Your own avatar's menu: who you are here and in which colour, renaming yourself (open mode) or
+ * the people list (signed-in mode), and the two pointer switches with their state at rest.
+ */
+export function PersonMenu({ folded = false, row = false, ...nav }: PersonMenuProps) {
+  const server = useAtomValue(serverInfoAtom);
+  const you = useAtomValue(youAtom) ?? server?.you;
+  const colour = useOwnColour(you?.person?.id);
+  const menu = useAccountMenu(server?.hosted?.open === true, nav);
+  if (!server?.hosted || !you?.person) return null;
+  const { open, setOpen, peopleOpen, setPeopleOpen, trigger, handedOff, act } = menu;
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <AccountTrigger person={you.person} colour={colour} buttonRef={trigger} />
-        <PopoverContent
-          data-loom-plan
-          aria-label="Account"
-          className="people-account"
-          onCloseAutoFocus={(event) => {
-            if (handedOff.current) event.preventDefault();
-            handedOff.current = false;
-          }}
-        >
-          <AccountIdentity person={you.person} colour={colour} open={server.hosted.open} />
-          <AccountActions hosted={server.hosted} onAction={act} />
-          <PointerSwitches />
-        </PopoverContent>
+        <AccountTrigger
+          person={you.person}
+          colour={colour}
+          buttonRef={trigger}
+          folded={folded}
+          row={row}
+        />
+        <AccountPanel
+          person={you.person}
+          colour={colour}
+          hosted={server.hosted}
+          onAction={act}
+          handedOff={handedOff}
+        />
       </Popover>
       {peopleOpen && !server.hosted.open && (
         <PeopleDialog

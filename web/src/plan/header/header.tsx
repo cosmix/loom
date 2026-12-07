@@ -2,19 +2,24 @@ import { useAtomValue } from "jotai/react";
 import { useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
-import { ThemeToggle } from "@/aurora-ui/theme/ThemeToggle";
 import { Logo } from "@/components/logo";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { screenOfPath } from "@/plan/chat/session-home";
 import { HeaderExtras } from "@/plan/header-extras";
 import { ActivityPill } from "@/plan/header/activity";
 import { Identity } from "@/plan/header/feature-switcher";
-import { HelpButton, SettingsButton } from "@/plan/header/header-buttons";
+import {
+  useHeaderFold,
+  usePeopleRow,
+  usePeopleWidth,
+  WIDE_QUERY,
+  type Fold,
+} from "@/plan/header/fold";
+import { HeaderTips, HelpButton, SettingsButton, ThemeButton } from "@/plan/header/header-buttons";
 import { useResendStoredName } from "@/plan/header/name-prompt";
 import { Overflow } from "@/plan/header/overflow";
 import { PersonMenu } from "@/plan/header/person-menu";
 import { Presence } from "@/plan/header/presence";
-import { Tabs } from "@/plan/header/tabs";
 import { InboxControl } from "@/plan/inbox/inbox-control";
 import { PresenceBar } from "@/plan/live/presence-bar";
 import { RolesButton } from "@/plan/members/roles-button";
@@ -23,9 +28,7 @@ import { useMembershipEvents } from "@/plan/members/use-membership-events";
 import { featuresAtom, serverInfoAtom } from "@/plan/state/atoms";
 
 import "./header.css";
-
-/** Below this the hosted presence bar gets its own row and the secondary controls move to More. */
-const WIDE_QUERY = "(min-width: 1024px)";
+import "./header-menu.css";
 
 type HeaderActions = { onOpenSettings: () => void; onOpenHelp: () => void };
 
@@ -49,18 +52,18 @@ function useHeaderRoles() {
 }
 
 /**
- * One mount for the whole header: the tab's presence and follow live as long as it does, so the
- * breakpoint only moves where the bar is drawn (the cluster's slot or the narrow row).
+ * One mount for the whole header: the tab's presence and follow live as long as it does, so a
+ * breakpoint only moves where the bar is drawn (the cluster's slot or the row under the app bar).
  */
-function HeaderPresence({ narrow, slots }: { narrow: boolean; slots: PresenceSlots }) {
+function HeaderPresence({ row, slots }: { row: boolean; slots: PresenceSlots }) {
   const { pathname } = useLocation();
   const { feature } = screenOfPath(pathname);
   const features = useAtomValue(featuresAtom);
   return (
     <PresenceBar
       feature={features.some((item) => item.feature === feature) ? feature : null}
-      placement={narrow ? "row" : "cluster"}
-      container={narrow ? slots.row : slots.cluster}
+      placement={row ? "row" : "cluster"}
+      container={row ? slots.row : slots.cluster}
     />
   );
 }
@@ -73,24 +76,64 @@ function usePresenceSlots() {
   return { slots: { cluster, row }, setCluster, setRow };
 }
 
-function HeaderControls({
-  narrow,
+type ClusterProps = HeaderActions & {
+  sample: boolean;
+  hosted: boolean;
+  peopleRow: boolean;
+  presenceSlot: (element: HTMLElement | null) => void;
+};
+
+/**
+ * The cluster's groups in the bar (DESIGN.md, Header): the people here, then your own things.
+ * Each word folds to its glyph at the step `fold.ts` names.
+ */
+function BarGroups({
+  fold,
+  roles,
   sample,
   hosted,
+  peopleRow,
   presenceSlot,
   onOpenSettings,
   onOpenHelp,
-}: HeaderActions & {
-  narrow: boolean;
-  sample: boolean;
-  hosted: boolean;
-  presenceSlot: (element: HTMLElement | null) => void;
-}) {
+}: ClusterProps & { fold: Fold; roles: ReturnType<typeof useHeaderRoles> }) {
+  return (
+    <>
+      <div className="plan-header-group" data-group="people">
+        {hosted ? (
+          !sample && !peopleRow && <span className="plan-presence-slot" ref={presenceSlot} />
+        ) : (
+          <Presence />
+        )}
+        {roles.open && <RolesButton onClick={roles.open} ref={roles.trigger} folded={fold >= 2} />}
+      </div>
+      <div className="plan-header-group" data-group="mine">
+        {hosted && <InboxControl folded={fold >= 3} />}
+        <PersonMenu folded={fold >= 2} />
+        <ThemeButton />
+        <SettingsButton onClick={onOpenSettings} folded={fold >= 1} />
+        <HelpButton onClick={onOpenHelp} folded={fold >= 1} />
+      </div>
+    </>
+  );
+}
+
+function HeaderControls({
+  narrow,
+  peopleWidth,
+  ...cluster
+}: ClusterProps & { narrow: boolean; peopleWidth: number }) {
+  const { sample, hosted, onOpenSettings, onOpenHelp } = cluster;
   const roles = useHeaderRoles();
+  const fold = useHeaderFold(hosted, peopleWidth);
   const { open } = roles;
   return (
-    <div className="plan-header-controls header-controls">
-      <ActivityPill compact={narrow} sample={sample} />
+    <div
+      className="plan-header-controls header-controls"
+      data-fold={narrow ? undefined : fold}
+      data-narrow={narrow ? "" : undefined}
+    >
+      <ActivityPill compact={narrow || fold >= 3} sample={sample} />
       {narrow ? (
         <Overflow
           hosted={hosted}
@@ -99,20 +142,7 @@ function HeaderControls({
           roles={open ? { open, trigger: roles.trigger } : undefined}
         />
       ) : (
-        <>
-          {hosted && <InboxControl />}
-          <Tabs />
-          {hosted ? (
-            !sample && <span className="plan-presence-slot" ref={presenceSlot} />
-          ) : (
-            <Presence />
-          )}
-          {open && <RolesButton onClick={open} ref={roles.trigger} />}
-          <PersonMenu />
-          <ThemeToggle />
-          <SettingsButton onClick={onOpenSettings} />
-          <HelpButton onClick={onOpenHelp} />
-        </>
+        <BarGroups {...cluster} fold={fold} roles={roles} />
       )}
       {/* Last, at the right edge, where the chat panel opens. It shows only where the dock mounts a sheet or the panel is collapsed. */}
       {!sample && <HeaderExtras />}
@@ -127,6 +157,28 @@ function HeaderControls({
   );
 }
 
+function LogoLink() {
+  return (
+    <Link
+      to="/"
+      className="plan-logo-link"
+      aria-label="Loom planner home"
+      aria-description="Feature Planner beta"
+    >
+      <Logo className="plan-logo" />
+      <span className="plan-product-mark">
+        <span className="plan-product-name">
+          <span>Feature</span>
+          <strong>Planner</strong>
+        </span>
+        <span className="plan-beta" aria-hidden="true">
+          β
+        </span>
+      </span>
+    </Link>
+  );
+}
+
 /**
  * `sample` leaves out the controls that fetch and subscribe to live state (activity rows, summary
  * rebuilds, chat), for Help scenes that draw the header over seeded atoms.
@@ -137,8 +189,10 @@ export function PlanHeader({
   sample = false,
 }: HeaderActions & { sample?: boolean }) {
   const narrow = !useMediaQuery(WIDE_QUERY);
+  const peopleRow = usePeopleRow(narrow);
   const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
   const presence = usePresenceSlots();
+  const peopleWidth = usePeopleWidth(presence.slots.cluster);
   useResendStoredName();
   useMembershipEvents();
 
@@ -146,36 +200,26 @@ export function PlanHeader({
     <header className="plan-header">
       <div className="mx-auto w-full max-w-[1920px]">
         <div className="plan-appbar">
-          <Link
-            to="/"
-            className="plan-logo-link"
-            aria-label="Loom planner home"
-            aria-description="Feature Planner beta"
-          >
-            <Logo className="plan-logo" />
-            <span className="plan-product-mark">
-              <span className="plan-product-name">
-                <span>Feature</span>
-                <strong>Planner</strong>
-              </span>
-              <span className="plan-beta" aria-hidden="true">
-                β
-              </span>
-            </span>
-          </Link>
-          <Identity />
-          <HeaderControls
-            narrow={narrow}
-            sample={sample}
-            hosted={hosted}
-            presenceSlot={presence.setCluster}
-            onOpenSettings={onOpenSettings}
-            onOpenHelp={onOpenHelp}
-          />
+          <LogoLink />
+          <Identity views={!narrow} />
+          <HeaderTips>
+            <HeaderControls
+              narrow={narrow}
+              sample={sample}
+              hosted={hosted}
+              peopleRow={peopleRow}
+              peopleWidth={peopleWidth}
+              presenceSlot={presence.setCluster}
+              onOpenSettings={onOpenSettings}
+              onOpenHelp={onOpenHelp}
+            />
+          </HeaderTips>
         </div>
-        {narrow && hosted && !sample && <div className="plan-people-row" ref={presence.setRow} />}
+        {peopleRow && hosted && !sample && (
+          <div className="plan-people-row" ref={presence.setRow} />
+        )}
       </div>
-      {hosted && !sample && <HeaderPresence narrow={narrow} slots={presence.slots} />}
+      {hosted && !sample && <HeaderPresence row={peopleRow} slots={presence.slots} />}
     </header>
   );
 }

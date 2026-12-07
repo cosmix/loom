@@ -1,4 +1,5 @@
 import type { PersonView } from "@/plan/api/schema-person";
+import { personName } from "@/plan/live/person-place";
 import { PresenceAvatar } from "@/plan/live/presence-bar";
 import { visibleControls } from "./visible-controls";
 
@@ -18,7 +19,7 @@ export function RoomAvatar({
   feature: string;
   size?: number;
 }) {
-  const name = visibleControls(person.display_name);
+  const name = visibleControls(personName(person.display_name));
   return (
     <span className="chat-room-avatar" title={name}>
       <PresenceAvatar
@@ -89,7 +90,7 @@ export function RoomPeople({
       role="group"
       aria-label={[
         "People in this chat",
-        ...people.map((person) => visibleControls(person.display_name)),
+        ...people.map((person) => visibleControls(personName(person.display_name))),
       ].join(", ")}
     >
       {stack}

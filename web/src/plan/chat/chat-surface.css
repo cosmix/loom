@@ -205,27 +205,6 @@
   outline-offset: 2px;
 }
 
-/* The decisions-waiting count on the header's Chat button: a small pill that stays inside the
-   button's line box, so the count never changes its height. It reads as the accent. */
-.chat-permission-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 var(--space-1);
-  border-radius: 999px;
-  font-size: var(--type-fine);
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.chat-permission-badge {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
 /* ── Empty state (panel.tsx) ───────────────────────────────────────── */
 
 /* Before any message: a headline and a line, bottom-aligned above the composer and its prompt
@@ -256,12 +235,8 @@
   color: var(--muted-foreground);
 }
 
-/* A hosted panel with no chat open (room-guide.tsx): the greeting above with three sentences under
- * it. The words that name a control or something to type are in the foreground ink. */
-.chat-room-guide .chat-empty-title {
-  max-width: 16ch;
-}
-
+/* The new chat's guide (room-guide.tsx): three short sentences above the box. The words that name a
+ * control or something to type are in the foreground ink. */
 .chat-room-guide-points {
   display: grid;
   gap: var(--space-2);

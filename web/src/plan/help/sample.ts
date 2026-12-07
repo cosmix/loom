@@ -58,7 +58,7 @@ export function createSampleStore(): ReturnType<typeof createStore> {
   return store;
 }
 
-/** The chat panel's default width and fill, so a panel scene lays out as it does in the dock. */
+/** A chat panel's fill at a width that fits the help dialog, so a panel scene lays out as it does in the dock. */
 export const PANEL_LOOK = "w-[21.25rem] max-w-full rounded-[10px] border border-hairline bg-card";
 
 export function ignoreAction(): void {}

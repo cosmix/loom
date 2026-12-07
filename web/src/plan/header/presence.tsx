@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 
 import type { HolderView, PresenceEntry } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
+import { HeaderButton } from "@/plan/header/header-buttons";
 import { NamePrompt } from "@/plan/header/name-prompt";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { authoringAtom, presenceAtom, youAtom } from "@/plan/state/atoms";
@@ -108,21 +109,31 @@ function PresenceRow({
   );
 }
 
-export function Presence() {
+/** `worded` is the More menu's row: the stack, then "People here". The bar draws the stack alone. */
+export function Presence({ worded = false }: { worded?: boolean }) {
   const presence = useAtomValue(presenceAtom);
   const you = useAtomValue(youAtom);
   const holder = useAtomValue(authoringAtom)?.holder ?? null;
   const entries = presence?.entries ?? [];
+  const stack = (
+    <span className="plan-avatars-stack">
+      <AvatarStack entries={entries} />
+    </span>
+  );
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        <HeaderButton
           className="plan-avatars"
           aria-label={`People here: ${entries.length}`}
+          icon={worded ? UsersIcon : undefined}
+          lead={worded ? undefined : stack}
+          label="People here"
+          tip={`People here: ${entries.length}`}
+          folded={!worded}
         >
-          <AvatarStack entries={entries} />
-        </button>
+          {worded && stack}
+        </HeaderButton>
       </PopoverTrigger>
       <PopoverContent aria-label="People here">
         <NamePrompt />

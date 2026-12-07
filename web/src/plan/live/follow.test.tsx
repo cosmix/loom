@@ -95,8 +95,7 @@ function setup() {
         type: "live_presence",
         event: "following",
         feature: FEATURE,
-        count,
-        names: [],
+        followers: Array.from({ length: count }, (_, i) => ({ person: `p-${i}`, name: "" })),
       }),
     );
   }
@@ -265,6 +264,32 @@ it("test_publishes_changes_only_while_visible_and_followed_at_eight_hz", async (
   fireEvent.scroll(document.querySelector("main")!);
   act(() => vi.advanceTimersByTime(250));
   expect(sendBinary).toHaveBeenCalledTimes(3);
+});
+
+it("test_a_page_read_that_keeps_failing_is_logged_once_and_the_next_change_retries", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const query = document.querySelector.bind(document);
+  let lookups = 0;
+  const reading = vi.spyOn(document, "querySelector").mockImplementation((selector: string) => {
+    // The first editor lookup is the publisher's setup; every one after it is a view read.
+    if (selector.startsWith("main ") && lookups++ > 0) throw new Error("selection moved");
+    return query(selector);
+  });
+  const { viewers, sendBinary } = setup();
+  viewers(1);
+  fireEvent.scroll(document.querySelector("main")!);
+  act(() => vi.advanceTimersByTime(250));
+  fireEvent.scroll(document.querySelector("main")!);
+  act(() => vi.advanceTimersByTime(250));
+  expect(sendBinary).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn.mock.calls[0]![0]).toContain("follow view");
+  reading.mockImplementation(query);
+  fireEvent.scroll(document.querySelector("main")!);
+  act(() => vi.advanceTimersByTime(250));
+  expect(sendBinary).toHaveBeenCalledTimes(1);
 });
 
 it("test_applies_scroll_from_a_document_source_offset", async () => {
@@ -483,4 +508,61 @@ it("test_hosted_follower_who_trails_a_person_into_another_feature_lands_in_their
   await waitFor(() => expect(store.get(selectRoomAtom)).toBe("beta-room"));
   expect(store.get(chatSheetOpenAtom)).toBe(true);
   expect(store.get(followTargetAtom)).toBe("bo");
+});
+
+it.each([
+  ["a chat row", '<div class="chat-room-list"><button type="button" id="own">Row</button></div>'],
+  ["a text field", '<input id="own" />'],
+  ["a text area", '<textarea id="own"></textarea>'],
+  ["a menu item", '<div role="menu"><button role="menuitem" id="own">Item</button></div>'],
+  ["a list box option", '<div role="listbox"><div role="option" id="own">One</div></div>'],
+  ["a dialog", '<div role="dialog"><button type="button" id="own">Close</button></div>'],
+])("test_moving_focus_with_arrow_keys_in_%s_keeps_the_follow", (_where, html) => {
+  const { store, follow } = setup();
+  follow();
+  document.body.insertAdjacentHTML("beforeend", html);
+  const own = document.getElementById("own")!;
+  for (const key of ["ArrowUp", "ArrowDown", "Home", "End", "PageDown"]) {
+    fireEvent.keyDown(own, { key });
+  }
+  expect(store.get(followTargetAtom)).toBe("bo");
+  own.remove();
+  fireEvent.keyDown(document.body, { key: "ArrowDown" });
+  expect(store.get(followTargetAtom)).toBeNull();
+});
+
+it("test_typing_in_a_text_field_still_ends_the_follow", () => {
+  const { store, follow } = setup();
+  follow();
+  document.body.insertAdjacentHTML("beforeend", '<input id="own" />');
+  fireEvent.keyDown(document.getElementById("own")!, { key: "a" });
+  expect(store.get(followTargetAtom)).toBeNull();
+});
+
+function dropRoster(store: ReturnType<typeof createStore>) {
+  act(() =>
+    handlePresenceList(store, {
+      type: "live_presence",
+      event: "presence_list",
+      feature: FEATURE,
+      entries: [],
+    }),
+  );
+}
+
+it("test_the_banner_keeps_the_followed_persons_name_when_their_roster_row_goes", () => {
+  const { store, follow } = setup();
+  follow("bo");
+  expect(screen.getByRole("status", { name: "" }).textContent).toBe("Following Bo");
+  dropRoster(store);
+  expect(store.get(followTargetAtom)).toBe("bo");
+  expect(screen.getByRole("status", { name: "" }).textContent).toBe("Following Bo");
+});
+
+it("test_the_banner_never_shows_a_person_id_for_someone_the_roster_never_held", () => {
+  const { store, follow } = setup();
+  follow("nick:9f3a");
+  expect(screen.getByRole("status", { name: "" }).textContent).toBe("Following Unnamed");
+  dropRoster(store);
+  expect(screen.getByRole("status", { name: "" }).textContent).toBe("Following Unnamed");
 });

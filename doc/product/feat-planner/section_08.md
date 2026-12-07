@@ -43,15 +43,18 @@ position live in the browser.
 └────────────────────────────────────────────────┘
 ```
 
-- **Width.** 21.25rem by default, resizable by dragging its left edge between 20rem and 40rem. The
-  width is kept in the browser's local storage. (My call.)
-- **Always shown.** At 1280px and wider the panel is a fixed column beside the reading column on
+- **Width.** 40rem when the window has the room, resizable by dragging its left edge between
+  20rem and 40rem (a double-click returns to 40rem). The reading column and the spine keep 61rem,
+  and the panel takes what is left of the window, never under 20rem: 29rem at 1440px, 35rem at
+  1536px, 40rem from 1616px. The width the reader chose is kept in the browser's local storage.
+  (My call.)
+- **Always shown.** From 81rem (1296px) the panel is a column beside the reading column on
   every route that has a chat panel (not Home and not `/new`), so the reading column keeps about
-  40rem beside the 18rem spine. The panel cannot be collapsed. (My call: a reader who wants to
+  36rem beside the 18rem spine at the least. The panel cannot be collapsed. (My call: a reader who wants to
   discuss a passage should never have to find the panel first.)
-- **Narrow screens.** Below 1280px the panel leaves the layout and becomes a sheet over the
-  reading column, opened from the header's Chat button, which carries the state glyph and the
-  permission badge. The button shows on every route that has a chat panel; at 1280px and wider it
+- **Narrow screens.** Under 81rem the panel leaves the layout and becomes a sheet over the
+  reading column (at most 40rem wide, with a strip of the page left visible), opened from the header's Chat button, which carries the state glyph and the
+  permission badge. The button shows on every route that has a chat panel; where the panel docks it
   toggles the side panel instead (pressed while the panel is open). Selecting "Add to chat" in the reading column (sections 05, 06) adds the
   chip without opening the sheet; the button shows the attachment count. (My call: on a phone
   the reader collects passages first and writes once.)

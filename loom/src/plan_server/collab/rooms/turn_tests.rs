@@ -130,6 +130,9 @@ fn test_continuation_keeps_recent_messages_and_final_replies_after_restart() {
         },
         started_at: "2026-12-05T10:00:00Z".to_owned(),
         last_message_at: None,
+        last_message: None,
+        ended_by: None,
+        ended_at: None,
     };
     let history = [
         line("Dana", false, &"a".repeat(MAX_DELIVERED_BYTES)),

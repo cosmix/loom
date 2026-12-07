@@ -11,12 +11,13 @@ vi.mock("./open-all", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./open-all")>()),
   useOpenAll: () => openAll,
 }));
+vi.mock("@/plan/review/built-marker", () => ({
+  useBuiltChips: (page: ConceptPage) =>
+    page.key === "demo/product/section_09"
+      ? [{ key: "built", label: "Build note", control: <span>Build note of {page.key}</span> }]
+      : [],
+}));
 vi.mock("./page-header-extras", () => ({
-  PageHeaderExtras: ({ page }: { page: ConceptPage }) => (
-    <div role="group" aria-label="Header extras">
-      {page.key}
-    </div>
-  ),
   SummaryAction: () => <span>Summary action</span>,
   SummaryDetail: () => <span>Summary detail</span>,
 }));
@@ -382,12 +383,13 @@ it.each([
   expect(container.querySelector("svg.lucide-list-checks")).toBeNull();
 });
 
-it("mounts PageHeaderExtras inside the heading with the same page", () => {
-  show({ key: "demo/engineering/my-plan" });
+it("draws the page's build notes as rows of the heading's Status list", () => {
+  show({ key: "demo/product/section_09" });
 
-  const extras = screen.getByRole("group", { name: "Header extras" });
-  expect(extras.textContent).toBe("demo/engineering/my-plan");
-  expect(extras.closest("header")).not.toBeNull();
+  const status = screen.getByRole("list", { name: "Status" });
+  const note = within(status).getByText("Build note of demo/product/section_09");
+  expect(note.closest("li")?.parentElement).toBe(status);
+  expect(status.closest("header")).not.toBeNull();
 });
 
 it.each([

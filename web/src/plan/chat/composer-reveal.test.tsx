@@ -33,7 +33,7 @@ it("c at desktop width focuses the composer and leaves the sheet closed", () => 
   expect(store.get(chatSheetOpenAtom)).toBe(false);
 });
 
-it("c below 1280px opens the sheet", () => {
+it("c opens the sheet where the panel does not dock", () => {
   width(false);
   const store = press();
   expect(store.get(chatSheetOpenAtom)).toBe(true);

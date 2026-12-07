@@ -191,6 +191,14 @@ pub struct PresenceEntryView {
     pub claude: bool,
 }
 
+/// A person following the recipient: the id the presence list names them by, and their current
+/// display name, empty while they have none.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FollowerView {
+    pub person: String,
+    pub name: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LivePresenceMessage {
@@ -202,10 +210,11 @@ pub enum LivePresenceMessage {
         feature: String,
         anchors: Vec<(u16, String)>,
     },
+    /// Who follows the recipient in `feature`: one entry per person however many tabs follow,
+    /// the earliest follow first.
     Following {
         feature: String,
-        count: usize,
-        names: Vec<String>,
+        followers: Vec<FollowerView>,
     },
     Follow {
         feature: String,

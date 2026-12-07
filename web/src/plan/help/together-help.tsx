@@ -87,7 +87,7 @@ const PEOPLE: readonly Definition[] = [
   ],
   [
     "Who is here",
-    "The header shows the people on the feature you are in; the +N button lists everyone.",
+    "The header shows the people on the feature you are in; the +N button lists everyone. An eye with a few faces beside them means people follow you; hover it for their names.",
   ],
   ["Away", "A dashed ring means the person has stepped away."],
 ];
@@ -170,7 +170,7 @@ const ACCESS: readonly Definition[] = [
 
 export function TogetherHelp(): JSX.Element {
   return (
-    <div className="space-y-7 font-sans">
+    <div className="space-y-8 font-sans">
       <Definitions title="People" items={PEOPLE} />
       <Definitions title="Pointers and following" items={POINTERS} />
       <Definitions title="Chats and files" items={CHATS} />

@@ -105,6 +105,9 @@ fn nickname(req: &ApiRequest<'_>) -> ApiResponse {
             return ApiResponse::error(500, "internal", "the nickname could not be saved");
         }
     }
+    // The person's open sockets were admitted with the profile they had then.
+    super::live::profile_changed(req.ctx, &person);
+    super::collab::rooms::room::profile_changed(req.ctx, &person);
     let info = req.ctx.server_info(
         req.browser,
         req.public_id,

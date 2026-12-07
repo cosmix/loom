@@ -30,6 +30,7 @@ impl Mapper {
             .and_then(|id| self.messages.get(id).copied());
         let turn = match spawner.as_ref().map(|(turn, _)| *turn).or(known) {
             Some(turn) => turn,
+            None if sub.is_none() => self.record_turn(at, deltas),
             None => self.turn_for(at, deltas),
         };
         let mut nested = 0u32;
@@ -164,7 +165,7 @@ impl Mapper {
             }
         }
         if self.open == Some(turn) {
-            self.close(turn, &mut out.deltas);
+            self.close(turn, at, &mut out.deltas);
         }
     }
 

@@ -1,27 +1,27 @@
-import { UsersIcon } from "lucide-react";
+import { UserCog } from "lucide-react";
 import type { Ref } from "react";
 
-import { Button } from "@/components/ui/button";
+import { HeaderButton } from "@/plan/header/header-buttons";
 
 export function RolesButton({
   onClick,
   ref,
+  folded,
 }: {
   onClick: () => void;
   ref?: Ref<HTMLButtonElement>;
+  /** Glyph alone, with "Roles" as its tooltip (DESIGN.md, Header). */
+  folded?: boolean;
 }) {
   return (
-    <Button
+    <HeaderButton
       ref={ref}
-      type="button"
-      variant="ghost"
-      data-look="quiet"
-      className="plan-button"
+      icon={UserCog}
+      label="Roles"
+      aria-label="Roles"
       aria-haspopup="dialog"
+      folded={folded}
       onClick={onClick}
-    >
-      <UsersIcon aria-hidden="true" />
-      Roles
-    </Button>
+    />
   );
 }

@@ -33,9 +33,18 @@ export function hueOfId(id: string): number {
   return fnv1a32(id) % 360;
 }
 
+/**
+ * A display name as colours see it: case and surrounding whitespace do not matter. The server
+ * trims by Unicode White_Space (`name_key`), which is not what `String.trim` strips (it also
+ * strips U+FEFF and leaves U+0085), so the trim here is the same property.
+ */
+export function nameKey(name: string): string {
+  return name.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "").toLowerCase();
+}
+
 /** The hue a display name hashes to, as the server starts from: case and padding do not matter. */
 export function hueOfName(name: string): number {
-  return fnv1a32(name.trim().toLowerCase()) % 360;
+  return fnv1a32(nameKey(name)) % 360;
 }
 
 export function hueColour({ hue, l = DEFAULT_L, c = DEFAULT_C }: Colour): string {

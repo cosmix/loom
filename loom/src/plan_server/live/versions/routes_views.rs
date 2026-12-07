@@ -26,7 +26,7 @@ impl<'a> Authors<'a> {
             self.ctx
                 .hosted()
                 .and_then(|hosted| people::get(&hosted.records, id).ok().flatten())
-                .map_or_else(|| id.0.clone(), |person| person.display_name)
+                .map_or_else(|| people::UNNAMED.into(), |person| person.display_name)
         });
         history::Person {
             id: id.0.clone(),

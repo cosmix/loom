@@ -9,8 +9,11 @@ pub enum Kind {
     View = 3,
 }
 
-/// The whole pointer payload of a "gone" sample: the sender's pointer left the document.
+/// The whole pointer payload of a "gone" sample: the sender's pointer and selection stop showing.
 pub const POINTER_GONE: u8 = 3;
+/// The whole pointer payload of a "left" sample: the sender's mouse left the document; the
+/// selection stays.
+pub const POINTER_LEFT: u8 = 4;
 /// The first byte of a pointer payload: the bare anchor kind (`0..=2`) tags the mouse position,
 /// the selection bit `0x10` over the kind tags a selection.
 pub const POINTER_MOUSE_TAGS: std::ops::RangeInclusive<u8> = 0..=2;

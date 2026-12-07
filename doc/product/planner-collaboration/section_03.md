@@ -110,7 +110,19 @@ present person sees the **pointers** of everyone else viewing the same page.
   opens and folds concept mode on their own
   ([feat-planner section 05](../feat-planner/section_05.md#several-viewers)).
 - Text a person selects in a reading view shows to others as a light tint in their colour,
-  because people point at passages by selecting them while they talk.
+  because people point at passages by selecting them while they talk. The tint covers the same
+  characters at any width, across sentences, paragraphs and list items, and only text: marks,
+  chips and images between the ends stay untinted. In concept mode a selection end inside a
+  sentence you have folded starts or stops the tint at that folded sentence, a selection wholly
+  inside folded text tints the open sentence that holds it, and the sentences of a summary you
+  opened between the ends are not tinted, since the person did not select them. A selection
+  that starts or ends over an image or a gap starts or ends at the nearest selected text.
+- A selection stays shown for as long as the text stays selected in the person's browser,
+  whether or not their mouse is over the document: their pointer leaving the document hides
+  the arrow and keeps the tint, and a selection with no arrow shows as the tint alone. It hides
+  when the person clears or collapses it, moves to another page or reading mode, turns
+  **Share my pointer** off, hides their tab (it shows again when the tab is visible), or leaves.
+  A person who opens the page later sees the selections others hold.
 - Pointers move smoothly: a moving pointer is sampled 20 times a second, and the other person's
   view moves the arrow at a constant speed across each 50 ms between samples, so a steady
   movement reads as one motion without stops. A person whose chat panel is open beside a
@@ -153,6 +165,17 @@ document. This reverses feat-planner's "no follow mode" for hosted mode.
 - The follower sees what the followed person points at and, when they edit, their cursor kept in
   view. A follower who may edit is not put into editing mode: they see the editor read-only, with
   the followed person's cursor centred, until they stop following.
+- Windows differ in height and width, so "the same scroll position" means the same text, by this
+  rule. The first text in the followed person's view goes to the top of the follower's view,
+  under the follower's own toolbars and banner. When everything down to the last text in the
+  followed person's view fits in the follower's view, that is all: a taller follower sees the
+  same text and more below it, and a quiet line in the followed person's colour marks where
+  their view ends. When it does not fit (a shorter window, or a narrower one where the text wraps
+  onto more lines), the follower's view moves down only as far as it takes to keep in view the
+  line the followed person points at, or else the end of the text they selected, and never past
+  the end of their view. With nothing pointed at or selected, the tops stay aligned. The rule
+  holds again whenever the follower's window changes size or text loads above, and every move is
+  instant, with no animation.
 - A banner in the follower's colour frame reads "Following Dana" with **Stop**. Following stops
   when the follower presses Stop or Escape, scrolls, clicks into the text, types, or opens another
   place, and when the followed person leaves the feature altogether (closes the tab or goes to
@@ -161,8 +184,10 @@ document. This reverses feat-planner's "no follow mode" for hosted mode.
   opens that feature at the place the followed person is, and the follow continues, with the
   banner still reading "Following Dana". When the follower may not see the feature the person
   moved to, the follow ends instead.
-- The followed person sees "2 following" beside their own avatar, with the followers' names on
-  hover, so they know they are presenting.
+- The followed person sees who follows them beside the avatars of the people present: the
+  followers' avatars in their own colours, and on hover each follower by name, so they know they
+  are presenting. A person counts once however many tabs follow, in the order they began; a
+  follower with no name yet is shown as "Someone".
 - Following someone who is themselves following leads to the person at the front of the chain.
 - Following never shows a follower anything their role hides. Every member may read every
   document and chat of the feature ([section 02](section_02.md)), so in practice the follower

@@ -312,7 +312,21 @@ that apply only to hosted mode say so.
 
 ## Open questions
 
-None.
+- **Does solo mode keep `--host` now that an open hosted planner exists?** Solo mode with
+  `--host` gives full access to anyone holding the tokenized URL, with no collaboration
+  behaviours and plain HTTP only. An open hosted planner gives every collaboration behaviour
+  but lets in anyone who can reach it. Options: keep solo `--host` unchanged; or remove it and
+  point people at `--hosted`, which needs a revision of feat-planner sections
+  [02](../feat-planner/section_02.md) and [12](../feat-planner/section_12.md). Recommendation:
+  keep it. It already exists, its token is the one gate an open hosted planner lacks, and it
+  works on macOS and Windows, where hosted mode is not supported.
+- **What does `loom plan --hosted` do on macOS or Windows?** Hosted mode is supported on Linux
+  only ([Starting a hosted planner](#starting-a-hosted-planner)). This section does not say
+  whether it refuses to start elsewhere. Options: refuse to start, with one line naming
+  the platform; or start on any platform solo mode supports, with a warning at start that
+  hosted mode is supported on Linux only. Recommendation: start with the warning, so a small
+  team can run an open planner on a teammate's Mac. Supported still means Linux only: tested,
+  documented and covered by the operator guide.
 
 ## Out of scope for this section
 

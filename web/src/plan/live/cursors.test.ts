@@ -8,7 +8,7 @@ import * as Y from "yjs";
 
 import { createSourceEditor } from "@/plan/editor/codemirror";
 
-import { applyAnchor, loadEditorLookup } from "./follow-scroll";
+import { applyView, loadEditorLookup } from "./follow-scroll";
 import { encodeFrame, FrameKind } from "./frames";
 import { hueColour, hueInk } from "./hue";
 import { followTargetAtom, presenceByFeatureAtom, showOthersPointersAtom } from "./presence-atoms";
@@ -242,18 +242,24 @@ it("test_hosted_cursor_takes_precedence_over_the_follow_view_anchor", async () =
   await Promise.resolve();
   const scroll = vi.spyOn(EditorView, "scrollIntoView");
   cleanups.push(() => scroll.mockRestore());
-  expect(applyAnchor({ scope: null, offset: 4 }, true)).toBe(true);
+  expect(applyView({ anchor: { scope: null, offset: 4 }, end: null, focus: null }, true)).toBe(
+    true,
+  );
   expect(scroll).toHaveBeenLastCalledWith(4, { y: "start" });
 
   move(8);
   await Promise.resolve();
   expect(scroll).toHaveBeenLastCalledWith(8, { y: "center" });
   scroll.mockClear();
-  expect(applyAnchor({ scope: null, offset: 0 }, true)).toBe(true);
+  expect(applyView({ anchor: { scope: null, offset: 0 }, end: null, focus: null }, true)).toBe(
+    true,
+  );
   expect(scroll).not.toHaveBeenCalled();
 
   move(null);
   await Promise.resolve();
-  expect(applyAnchor({ scope: null, offset: 0 }, true)).toBe(true);
+  expect(applyView({ anchor: { scope: null, offset: 0 }, end: null, focus: null }, true)).toBe(
+    true,
+  );
   expect(scroll).toHaveBeenCalledWith(0, { y: "start" });
 });

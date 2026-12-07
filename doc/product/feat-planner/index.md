@@ -120,8 +120,9 @@ A feature page has one header row above three columns:
   the header breadcrumb. Help opens a guide of topics, in this order: Getting around, Reading
   summaries, Features, Chat and sessions, Working together, Pressure tests and runs, Coverage,
   Findings and the legend with the keyboard shortcuts. Working together covers a hosted planner
-  (nicknames, people and colours, pointers, following, shared chats and "to Claude", attachments,
-  comments and mentions, review requests, the inbox, history, roles and the operator's web fetch
+  (nicknames, people and colours, pointers, following, shared chats (Claude answers a message
+  that says @claude), attachments, comments and mentions, review requests, the inbox, history,
+  roles and the operator's web fetch
   policy); the other topics describe the solo planner and point to it where a hosted planner
   differs: Home's order and its unfinished conversations, shared chats, the findings board and the
   five web fetch modes.
@@ -140,7 +141,7 @@ A feature page has one header row above three columns:
   source, or the overview or document being read in concept mode, expanding in place as described
   above. Each overview sentence carries small colour marks, one per document it draws on, in that
   document's colour; a mark drawn dashed means that summary is out of date and being rebuilt.
-- **Chat panel**, a fixed column on the right at 1280px and wider (resizable, 20 to 40rem) and
+- **Chat panel**, a column on the right from 81rem (1296px) wide (40rem when there is room, resizable, 20 to 40rem) and
   a sheet behind the header's Chat button below that; the same button collapses and expands the column. It shows the current
   session's conversation. It knows which
   document the reader is viewing, shows it as a context line, offers prompts that fit it, and

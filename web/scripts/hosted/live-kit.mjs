@@ -44,14 +44,16 @@ export async function grantRole(h, id, role, feature = FEATURE) {
   await h.grant(feature, id, role);
 }
 
-/** Opens the chat panel's "Chats" disclosure (a details element) when it is shown and closed. */
+/**
+ * Shows the chat panel's list of chats. A panel on a chat, a session or the new chat has the bar's
+ * back button ("Back to chats", or "Chats" from a session; it may add the mentions waiting in
+ * other chats to its name); the list itself has no such button and heads the panel as "Chats".
+ */
 export async function showChatList(page) {
   const chat = page.getByRole("complementary", { name: "Chat", exact: true });
-  const summary = page.locator("summary", { hasText: /^Chats$/ });
-  const details = chat.locator("details", { has: summary });
-  if (!(await details.isVisible())) return;
-  if (await details.evaluate((node) => node.open)) return;
-  await details.locator("summary").click();
+  const back = chat.getByRole("button", { name: /^(?:Back to chats|Chats)(?:,|$)/ });
+  if (await back.isVisible()) await back.click();
+  await chat.getByRole("heading", { name: /^Chats(?: \d+)?$/ }).waitFor();
 }
 
 export function documentPath(path = SECTION, feature = FEATURE) {

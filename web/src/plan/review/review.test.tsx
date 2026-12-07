@@ -252,37 +252,44 @@ it("dots on key chip and tree entry", () => {
   expect(screen.queryByRole("img", { name: "changed since you looked" })).toBeNull();
 });
 
-it("marker is words under the heading with nothing to press", async () => {
+it("build note is a row of the heading's Status list and fetches no comparison until asked", async () => {
   replies[builtUrl] = { notes: [changedAfter] };
   mount(<PageHeading page={page} />);
-  const marker = await screen.findByText("Changed after feat-review was built");
-  expect(marker.closest("a, button")).toBeNull();
-  expect(screen.queryByRole("link", { name: /was built/ })).toBeNull();
+  const note = await screen.findByRole("note");
+  expect(note.textContent).toMatch(/^Changed since feat-review was built on /);
+  expect(note.closest("li")?.parentElement).toBe(screen.getByRole("list", { name: "Status" }));
+  expect(within(note).queryByRole("button", { name: "Compare" })).toBeNull();
   expect(fetchMock).not.toHaveBeenCalledWith(
     expect.stringContaining("/api/at-commit"),
     expect.anything(),
   );
 });
 
-it("marker tooltip states limits", async () => {
+it("build note explanation opens on a press, never on hover, and states the limits", async () => {
   replies[builtUrl] = { notes: [changedAfter] };
   mount(<PageHeading page={page} />);
-  const marker = await screen.findByText("Changed after feat-review was built");
-  fireEvent.focus(marker);
-  const tooltip = await screen.findByRole("tooltip");
-  expect(tooltip.textContent).toMatch(
+  const note = await screen.findByRole("note");
+  fireEvent.focus(within(note).getByRole("button", { name: "What this means" }));
+  // The tooltip only names the button; the explanation is not in it.
+  expect((await screen.findByRole("tooltip")).textContent).toBe("What this means");
+  expect(note.querySelector("[title]")).toBeNull();
+
+  fireEvent.click(within(note).getByRole("button", { name: "What this means" }));
+
+  const explanation = await screen.findByRole("dialog", { name: "What this means" });
+  expect(explanation.textContent).toMatch(
     /loom run again.*regenerates its review.*moves the build date later/,
   );
-  expect(tooltip.textContent).toContain("A done plan without a review shows no marker");
+  expect(explanation.textContent).toContain("A done plan without a review never shows this note");
 });
 
 it("running note", async () => {
   replies[builtUrl] = { notes: [{ kind: "running", slug: "feat-running" }] };
   mount(<PageHeading page={page} />);
   const note = await screen.findByRole("note");
-  expect(note.textContent).toContain("This plan is running; changes here do not reach it");
-  expect(note.textContent).toContain("feat-running");
+  expect(note.textContent).toContain("feat-running is running; changes here do not reach it");
   expect(within(note).queryByRole("link")).toBeNull();
+  expect(within(note).queryByRole("button", { name: "Compare" })).toBeNull();
 });
 
 it("help keys hold the Anywhere group", () => {

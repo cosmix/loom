@@ -56,7 +56,7 @@ export function ChatGlyph() {
   // An idle chat, or no chat, is a plain chat glyph: the activity glyph means work in progress.
   return (
     <span role="img" aria-label={label} className="inline-flex">
-      <MessageSquare size={16} aria-hidden="true" />
+      <MessageSquare size={14} aria-hidden="true" />
     </span>
   );
 }

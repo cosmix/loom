@@ -39,7 +39,8 @@ const PEOPLE = { name: "People here", exact: true };
 const word = (page) => renderedDocument(page).getByText(WORD, { exact: true });
 const following = (page, name = "Alice") =>
   page.getByRole("status").filter({ hasText: new RegExp(`^Following ${name}$`) });
-const followers = (page) => page.getByRole("group", { name: "1 following, Carol", exact: true });
+const followers = (page) =>
+  page.getByRole("group", { name: "Carol is following you", exact: true });
 
 function prepareDocuments(h) {
   writeDocument(h, SECTION_TEXT);
@@ -70,11 +71,11 @@ async function choosePresenceAction(page, person, location, action) {
     .click();
 }
 
-/** The box of the paragraph holding the word: the block a pointer over it is measured in. */
-function paragraphBounds(page) {
+/** The word's box and its paragraph's left edge: the paragraph wraps by the window's width. */
+function wordBounds(page) {
   return word(page).evaluate((element) => {
-    const { left, top, width, height } = element.closest("p").getBoundingClientRect();
-    return { left, top, width, height };
+    const { left, top } = element.getBoundingClientRect();
+    return { left, top, from: left - element.closest("p").getBoundingClientRect().left };
   });
 }
 
@@ -82,27 +83,107 @@ async function checkPointer({ alice, bo, shot }) {
   await alice.bringToFront();
   await word(alice).scrollIntoViewIfNeeded();
   await word(bo).scrollIntoViewIfNeeded();
-  const narrow = await paragraphBounds(alice);
-  const wide = await paragraphBounds(bo);
-  assert.notEqual(narrow.width, wide.width, "The paragraph must wrap differently in each window");
-  // A third of the way across and two thirds down the paragraph, in Alice's narrow window.
-  const input = { x: narrow.left + narrow.width / 3, y: narrow.top + (narrow.height * 2) / 3 };
-  const expected = { x: wide.left + wide.width / 3, y: wide.top + (wide.height * 2) / 3 };
+  const narrow = await wordBounds(alice);
+  const wide = await wordBounds(bo);
+  assert.notEqual(narrow.from, wide.from, "The paragraph must wrap differently in each window");
+  // Over the word in Alice's narrow window: the marker must point at the same letter in Bo's.
+  const input = { x: narrow.left + 13, y: narrow.top + 6 };
+  const expected = { x: wide.left + 13, y: wide.top + 6 };
 
   const marker = bo.locator(".live-pointer-marker:not([data-direction])").filter({
     has: bo.locator(".live-pointer-name").filter({ hasText: /^Alice$/ }),
   });
   await alice.mouse.move(input.x, input.y);
   await marker.waitFor();
-  await until(
-    "Alice's pointer reaches the same place in the paragraph in Bo's window",
-    async () => {
-      const box = await marker.boundingBox();
-      return box && Math.abs(box.x - expected.x) <= 2 && Math.abs(box.y - expected.y) <= 2;
-    },
-  );
+  await until("Alice's pointer reaches the same word in Bo's window", async () => {
+    const box = await marker.boundingBox();
+    return box && Math.abs(box.x - expected.x) <= 2 && Math.abs(box.y - expected.y) <= 2;
+  });
   await shot(alice, "narrow-pointer-source");
-  await shot(bo, "wide-pointer-at-same-place");
+  await shot(bo, "wide-pointer-on-same-word");
+}
+
+/**
+ * Select, or with `measure` only measure, the text from the fifth character of the section's
+ * opening sentence into the word: across a sentence end and into the bold word. Returns the
+ * text's boxes, joined along each line, in client pixels.
+ */
+function spanText(page, measure) {
+  return renderedDocument(page).evaluate(
+    (root, [target, measureOnly]) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const texts = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node);
+      const start = texts.find((node) => node.data.includes("expedition"));
+      const end = texts.find((node) => node.data === target);
+      const range = document.createRange();
+      range.setStart(start, 4);
+      range.setEnd(end, 5);
+      if (!measureOnly) document.getSelection().addRange(range);
+      const lines = [];
+      for (const node of texts.filter((text) => range.intersectsNode(text))) {
+        const part = document.createRange();
+        part.setStart(node, node === start ? 4 : 0);
+        part.setEnd(node, node === end ? 5 : node.length);
+        for (const rect of part.getClientRects()) {
+          const line = lines.find((box) => Math.abs(box.top - rect.top) < 1);
+          if (line) line.right = Math.max(line.right, rect.right);
+          else lines.push({ left: rect.left, top: rect.top, right: rect.right });
+        }
+      }
+      return lines.sort((a, b) => a.top - b.top);
+    },
+    [WORD, measure],
+  );
+}
+
+/** The selection tint boxes on `page`, joined along each line, top to bottom. */
+function tintLines(page) {
+  return page.evaluate(() => {
+    const lines = [];
+    for (const piece of document.querySelectorAll(".live-pointer-selection")) {
+      const rect = piece.getBoundingClientRect();
+      const line = lines.find((box) => Math.abs(box.top - rect.top) < 1);
+      if (line) line.right = Math.max(line.right, rect.right);
+      else lines.push({ left: rect.left, top: rect.top, right: rect.right });
+    }
+    return lines.sort((a, b) => a.top - b.top);
+  });
+}
+
+const sameLines = (a, b) =>
+  a.length === b.length &&
+  a.every(
+    (line, index) =>
+      Math.abs(line.left - b[index].left) <= 1 &&
+      Math.abs(line.top - b[index].top) <= 1 &&
+      Math.abs(line.right - b[index].right) <= 1,
+  );
+
+async function checkSelection({ alice, bo, shot }) {
+  await alice.bringToFront();
+  for (const page of [alice, bo]) {
+    await word(page).evaluate((element) =>
+      element.closest("p").scrollIntoView({ block: "center" }),
+    );
+  }
+  const selected = await spanText(alice, false);
+  assert.ok(selected.length > 1, "The selection must wrap in Alice's narrow window");
+  const expected = await spanText(bo, true);
+  await until("Alice's selection tints the same text in Bo's wider window", async () =>
+    sameLines(await tintLines(bo), expected),
+  );
+  await shot(bo, "wide-selection-on-same-text");
+
+  // The mouse leaves the document: Bo stops seeing it, and still sees the selection.
+  const marker = bo.locator(".live-pointer-marker").filter({ hasText: /^Alice$/ });
+  await alice.mouse.move(2, 2);
+  await marker.waitFor({ state: "hidden" });
+  assert.ok(sameLines(await tintLines(bo), expected), "The tint must stay once the mouse leaves");
+  await shot(bo, "selection-stays-after-mouse-leaves");
+
+  await alice.evaluate(() => document.getSelection().removeAllRanges());
+  await until("A cleared selection leaves no tint", async () => (await tintLines(bo)).length === 0);
 }
 
 function checkpoint(page) {
@@ -203,6 +284,7 @@ export default async function (h) {
 
     const pages = { alice, bo, carol, shot };
     await checkPointer(pages);
+    await checkSelection(pages);
     await checkFollowScroll(h, pages);
     await checkFollowNavigation(h, pages);
     await checkFollowAcrossFeatures(h, pages);

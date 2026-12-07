@@ -1,44 +1,32 @@
-import { AtSign, SquarePen, Users } from "lucide-react";
-import { useId } from "react";
+import { AtSign, MessageSquare, Users } from "lucide-react";
 
-/** What every chat here is, said once: the guide's first point. */
-export const CHATS_SHARED =
-  "Everyone on this feature can read the chats here; commenters and above can write in them.";
+import "./room-guide.css";
 
 /**
- * The hosted panel while no chat is open: who reads a chat here, when Claude answers and how to
- * bring a person in, above the box the first message is written in. It stands in the transcript's
- * place, as the solo panel's greeting does, and its title is the panel's one heading then, so it is
- * the focus fallback a head's title is elsewhere (`data-chat-heading`). `canStart`: an editor or
- * owner, whose first message starts a chat; the point's glyph is New chat's, the control that puts
- * the caret in the box.
+ * The new chat before its first message: what starts it and who reads it, when Claude answers and
+ * how to bring a person in, three short points above the box, where the solo panel's greeting
+ * stands.
+ * Only a person who may start a chat sees it (room-panel-state.ts, `roomViewAtom`); the head
+ * above it is titled "New chat", so the guide has no heading of its own.
  */
-export function RoomGuide({ canStart }: { canStart: boolean }) {
-  const heading = useId();
+export function RoomGuide() {
   return (
-    <section className="chat-empty chat-room-guide" aria-labelledby={heading}>
-      <h3 id={heading} className="chat-empty-title" tabIndex={-1} data-chat-heading>
-        Chat with the people on this feature
-      </h3>
+    <section className="chat-empty chat-room-guide" aria-label="About chats here">
       <ul className="chat-room-guide-points">
         <li>
           <Users aria-hidden="true" />
-          <span>{CHATS_SHARED}</span>
+          <span>Your first message starts the chat. Everyone on this feature can read it.</span>
         </li>
-        {canStart && (
-          <li>
-            <SquarePen aria-hidden="true" />
-            <span>
-              Your first message starts a chat. Claude answers only when a message says{" "}
-              <strong>@claude</strong>.
-            </span>
-          </li>
-        )}
+        <li>
+          <MessageSquare aria-hidden="true" />
+          <span>
+            Claude answers only messages that say <strong>@claude</strong>.
+          </span>
+        </li>
         <li>
           <AtSign aria-hidden="true" />
           <span>
-            <strong>@name</strong> brings a person in: they are notified and the chat opens for
-            them.
+            <strong>@name</strong> notifies a person and opens the chat for them.
           </span>
         </li>
       </ul>

@@ -205,7 +205,7 @@ function shownBody(frames) {
 /**
  * Open `route` with the chat showing `scenario` (a name in `SCENARIOS`, or frames of the same
  * shape) and the saved draft in the composer; `draft: null` leaves the composer empty. On a panel
- * route below 1280px the chat is a sheet, opened here from the header's Chat button. `storage`
+ * route below 1296px (81rem) the chat is a sheet, opened here from the header's Chat button. `storage`
  * seeds more of localStorage (a theme), `rest` answers more routes, each from the request URL,
  * and `hello` replaces fields of the hello frame (the project's plans).
  */
@@ -226,7 +226,7 @@ export async function openChat(
   }, Object.entries(seeded));
   await mockServer(page, origin, frames, { rest, hello });
   await page.goto(origin + route, { waitUntil: "load" });
-  if (route !== KICKOFF && viewport.width < 1280) await page.click("[data-chat-sheet-trigger]");
+  if (route !== KICKOFF && viewport.width < 1296) await page.click("[data-chat-sheet-trigger]");
   // An ended run's composer is the ended line, with no field to wait for.
   if (!frames.run?.ended) await page.waitForSelector(`${COLUMN} .chat-composer-field`);
   await page.waitForSelector(shownBody(frames));

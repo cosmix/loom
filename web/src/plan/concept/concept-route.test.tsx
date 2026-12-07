@@ -29,12 +29,12 @@ import {
 import { conceptPageAtom } from "./page-state";
 
 const extras = vi.hoisted(() => ({
-  header: vi.fn(() => null),
   chip: vi.fn(() => null),
   action: vi.fn(() => null),
 }));
+// The build notes fetch their own data; these tests are about the page and its key.
+vi.mock("@/plan/review/built-marker", () => ({ useBuiltChips: () => [] }));
 vi.mock("./page-header-extras", () => ({
-  PageHeaderExtras: extras.header,
   SummaryAction: extras.action,
   SummaryDetail: () => null,
 }));
@@ -61,7 +61,6 @@ beforeEach(() => {
   docs = {};
   failing = false;
   fetched.length = 0;
-  extras.header.mockClear();
   extras.chip.mockClear();
   extras.action.mockClear();
   window.sessionStorage.clear();
@@ -291,11 +290,10 @@ describe("wiring", () => {
     expect(conceptPageLabel("/f/demo/product/a%2Fb")).toBeNull();
     expect(conceptPageLabel("/files/doc/x.md")).toBeNull();
   });
-  it("PageHeaderExtras and SummaryAction mounted on a summary page, which draws no key", async () => {
+  it("SummaryAction mounted on a summary page, which draws no key", async () => {
     serveOverview();
     renderAt("/f/demo/product/section_01");
     await screen.findByRole("heading", { level: 1, name: "Planning" });
-    expect(extras.header).toHaveBeenCalled();
     expect(extras.action).toHaveBeenCalled();
     expect(extras.chip).not.toHaveBeenCalled();
   });

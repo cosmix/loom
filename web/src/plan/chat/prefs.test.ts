@@ -25,14 +25,14 @@ afterEach(() => {
 
 it("persists the width per project", () => {
   const store = readyStore();
-  expect(store.get(panelWidthAtom)).toBe(21.25);
+  expect(store.get(panelWidthAtom)).toBe(40);
   store.set(panelWidthAtom, 32);
   expect(localStorage.getItem(storageKey("prefs-test", "panel-width"))).toBe("32");
   const reloaded = readyStore();
   const unsubWidth = reloaded.sub(panelWidthAtom, () => {});
   expect(reloaded.get(panelWidthAtom)).toBe(32);
   unsubWidth();
-  expect(readyStore("another-project").get(panelWidthAtom)).toBe(21.25);
+  expect(readyStore("another-project").get(panelWidthAtom)).toBe(40);
 });
 
 it("clamps width updates to 20–40 rem", () => {
@@ -56,9 +56,9 @@ it.each([
   ["a width above the range", "1000", 40],
   ["a width below the range", "3", 20],
   ["a width in the range", "30", 30],
-  ["a string width", '"wide"', 21.25],
-  ["invalid JSON", "{", 21.25],
-  ["null", "null", 21.25],
+  ["a string width", '"wide"', 40],
+  ["invalid JSON", "{", 40],
+  ["null", "null", 40],
 ])("reads %s (stored %s) as %d", (_label, stored, expected) => {
   localStorage.setItem(storageKey("prefs-bad-width", "panel-width"), stored);
   const store = readyStore("prefs-bad-width");

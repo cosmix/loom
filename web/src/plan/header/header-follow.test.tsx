@@ -84,7 +84,11 @@ function hostedHeader() {
       entries: [person("ada", "Ada", 1), person("bo", "Bo", 2), person("cy", "Cy", 3)],
     });
     handlePresenceList(store, { ...frame, event: "follow", target: "bo" });
-    handlePresenceList(store, { ...frame, event: "following", count: 1, names: ["Cy"] });
+    handlePresenceList(store, {
+      ...frame,
+      event: "following",
+      followers: [{ person: "cy", name: "Cy" }],
+    });
   });
   return { store, fake, resize };
 }
@@ -94,7 +98,9 @@ const leaves = (sent: readonly { type: string; command?: string }[]) =>
 
 /** Where the bar is drawn: the app bar's cluster or the narrow header's own row. */
 const drawnIn = () =>
-  screen.getByText("1 following").closest(".plan-people-row, .plan-header-controls");
+  screen
+    .getByRole("group", { name: "Cy is following you" })
+    .closest(".plan-people-row, .plan-header-controls");
 
 it("test_follow_and_followers_survive_the_header_crossing_its_breakpoint", () => {
   const { store, fake, resize } = hostedHeader();

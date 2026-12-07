@@ -30,6 +30,7 @@ it("test_socket_routes_all_live_presence_events", async () => {
     const socket = FakeWebSocket.last!;
     socket.open();
     const frame = { type: "live_presence", feature: "alpha" };
+    const adaFollows = { followers: [{ person: "ada", name: "Ada" }] };
     const entries = [
       {
         person: "ada",
@@ -47,8 +48,8 @@ it("test_socket_routes_all_live_presence_events", async () => {
     expect(store.get(presenceByFeatureAtom).get("alpha")).toEqual(entries);
     socket.receiveJson({ ...frame, event: "anchors", anchors: [[2, "doc:a.md"]] });
     expect(store.get(anchorsByFeatureAtom).get("alpha")?.get(2)).toBe("doc:a.md");
-    socket.receiveJson({ ...frame, event: "following", count: 1, names: ["Ada"] });
-    expect(store.get(followersAtom)).toEqual({ count: 1, names: ["Ada"] });
+    socket.receiveJson({ ...frame, event: "following", ...adaFollows });
+    expect(store.get(followersAtom)).toEqual({ count: 1, followers: adaFollows.followers });
     socket.receiveJson({ ...frame, event: "follow", target: "ada" });
     expect(store.get(followTargetAtom)).toBe("ada");
     socket.receiveJson({ ...frame, event: "follow_moved", target: "ada", to_feature: "beta" });

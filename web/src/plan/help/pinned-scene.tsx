@@ -31,7 +31,6 @@ export interface PlannerHelpScene {
 }
 
 interface PinnedSceneProps {
-  number: number;
   title: string;
   notes: readonly SceneNote[];
   scale?: number;
@@ -218,18 +217,9 @@ function SceneNotes({
   );
 }
 
-function SceneHeader({
-  number,
-  title,
-  titleId,
-}: {
-  number: number;
-  title: string;
-  titleId: string;
-}) {
+function SceneHeader({ title, titleId }: { title: string; titleId: string }) {
   return (
     <header className="planner-help-scene__header">
-      <span className="planner-help-scene__label">Scene {number}</span>
       <h3 id={titleId}>{title}</h3>
       <span className="planner-help-scene__hint">
         <MousePointer2Icon aria-hidden="true" />
@@ -240,7 +230,6 @@ function SceneHeader({
 }
 
 export function PinnedScene({
-  number,
   title,
   notes,
   scale = 1,
@@ -257,7 +246,7 @@ export function PinnedScene({
   const active = hovered ?? focused;
   return (
     <section className="planner-help-scene" aria-labelledby={titleId}>
-      <SceneHeader number={number} title={title} titleId={titleId} />
+      <SceneHeader title={title} titleId={titleId} />
       <div
         className="planner-help-scene__scroll"
         tabIndex={0}

@@ -147,7 +147,7 @@ export function BackgroundLine({
     if (!open) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing || event.target !== button.current) return;
-      // Taken at the window and stopped there: below 1280px the head sits in the sheet's dialog,
+      // Taken at the window and stopped there: as a sheet the head sits in the sheet's dialog,
       // which listens for Escape on the document in the capture phase, ahead of any React
       // handler, and would close with the list. Focus is on the disclosure and stays there.
       event.preventDefault();

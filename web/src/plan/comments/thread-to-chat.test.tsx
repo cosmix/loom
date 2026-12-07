@@ -32,6 +32,9 @@ const chat: ChatRow = {
   started_by: thread.created_by,
   started_at: thread.created_at,
   last_message_at: thread.created_at,
+  last_message: null,
+  ended_by: null,
+  ended_at: null,
 };
 
 installPanelLifecycle();

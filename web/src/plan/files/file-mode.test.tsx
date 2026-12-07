@@ -163,7 +163,7 @@ describe("reading column", () => {
     scrolled.mockReset();
     act(() => store.set(docChangedAtom, { [DOC_PATH]: "h2" }));
     await screen.findByText("new");
-    const link = screen.getByRole("link", { name: "changed just now" });
+    const link = screen.getByRole("link", { name: "Compare", description: "Changed just now" });
     expect(link.getAttribute("href")).toBe("/files/product/demo/section_01.md?diff=open");
     expect(fetchDoc).toHaveBeenCalledTimes(2);
     await waitFor(() =>

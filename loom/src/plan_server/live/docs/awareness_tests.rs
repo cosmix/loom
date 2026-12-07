@@ -68,7 +68,7 @@ fn test_awareness_fanout_uses_authenticated_profile_and_relative_cursor() -> Res
     assert_eq!(
         stamped,
         serde_json::json!({
-            "cursor": cursor, "user": {"id":"writer", "name":"writer", "colour":{"hue":207},
+            "cursor": cursor, "user": {"id":"writer", "name":"Unnamed", "colour":{"hue":207},
                 "color":"oklch(var(--live-l-1) var(--live-c-1) 207)",
                 "colorLight":"color-mix(in oklch, oklch(var(--live-l-1) var(--live-c-1) 207) 25%, transparent)"}
         })

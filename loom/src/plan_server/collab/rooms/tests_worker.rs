@@ -86,3 +86,37 @@ fn test_stop_after_commit_before_send_withdraws_without_paste() -> Result<()> {
     assert_eq!(*host.0.lock().unwrap(), ["next"]);
     Ok(())
 }
+
+#[test]
+#[serial_test::serial]
+fn test_a_nickname_picked_after_joining_reaches_the_room() -> Result<()> {
+    let (tmp, ctx, bridge, _host) = fixture()?;
+    let _config = crate::user_config::redirect_user_config(tmp.path().join("config.toml"));
+    let session = idle(&ctx, &bridge)?;
+    let store = Records::of(&ctx).unwrap();
+    // A first visit's socket joins before its person has picked a nickname.
+    let unnamed = Person {
+        id: PersonId("nick:ada".into()),
+        display_name: String::new(),
+        email: None,
+        avatar: None,
+        groups: Vec::new(),
+    };
+    let mut conn = ctx.conn_ctx(BrowserId::mint()?);
+    conn.person = Some(Arc::new(unnamed.clone()));
+    let _frames = ctx.hub().register(&conn);
+    let row = seed(&store, &session, &unnamed.id)?;
+    room::join(&ctx, conn.id, &row.chat, &unnamed);
+
+    let named = Person {
+        display_name: "Ada".into(),
+        ..unnamed
+    };
+    room::profile_changed(&ctx, &named);
+    let names: Vec<_> = room::people(&ctx, &row.chat)
+        .into_iter()
+        .map(|person| person.display_name)
+        .collect();
+    assert_eq!(names, ["Ada"]);
+    Ok(())
+}

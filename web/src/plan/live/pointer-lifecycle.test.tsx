@@ -12,6 +12,7 @@ import { encodeFrame, FrameKind } from "./frames";
 import {
   AnchorKind,
   encodeGone,
+  encodeLeft,
   encodePointer,
   encodeSelection,
   SAMPLE_INTERVAL_MS,
@@ -98,15 +99,26 @@ function setup(caretAt = { x: 30, y: 30 }) {
   return { store, socket, receive, mount, at };
 }
 
-/** The mouse at `x`, `y` of the reading block's 200px box, which starts 10px in. */
+/**
+ * The mouse at `x`, `y` of the reading box, which starts 10px in: measured from the anchored
+ * character's top left at 30,30, in its 20px line height.
+ */
 const mouse = (x: number, y: number) =>
   encodePointer({
     kind: AnchorKind.Document,
     anchor: 1,
     offset: 0,
-    at: { x: x / 200, y: y / 200 },
+    at: { x: (x - 20) / 20, y: (y - 20) / 20 },
+  });
+/** Bo's selection of `start` to `end` in the document; equal ends clear it. */
+const range = (start: number, end: number) =>
+  encodeSelection({
+    kind: AnchorKind.Document,
+    start: { anchor: 1, offset: start },
+    end: { anchor: 1, offset: end },
   });
 const marker = () => document.querySelector<HTMLElement>(".live-pointer-marker");
+const tints = () => document.querySelectorAll(".live-pointer-selection");
 const at = (element: HTMLElement | null) => {
   const [x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/
     .exec(element?.style.transform ?? "")!
@@ -135,36 +147,58 @@ it("test_a_pointer_survives_the_overlay_remounting", () => {
   expect(marker()).not.toBeNull();
 });
 
+it("test_the_mouse_leaving_hides_the_marker_and_keeps_the_selection_shown", () => {
+  const { receive, mount } = setup();
+  mount();
+  receive(mouse(20, 30));
+  receive(range(0, 5));
+  expect(marker()).not.toBeNull();
+  receive(encodeLeft());
+  expect(marker()).toBeNull();
+  expect(tints().length).toBeGreaterThan(0);
+});
+
 it("test_gone_hides_the_pointer_and_its_selection_at_once", () => {
   const { receive, mount } = setup();
   mount();
   receive(mouse(20, 30));
-  receive(encodeSelection({ kind: AnchorKind.Document, anchor: 1, start: 0, end: 5 }));
-  expect(marker()).not.toBeNull();
-  expect(document.querySelectorAll(".live-pointer-selection").length).toBeGreaterThan(0);
+  receive(range(0, 5));
   receive(encodeGone());
   expect(marker()).toBeNull();
-  expect(document.querySelectorAll(".live-pointer-selection")).toHaveLength(0);
+  expect(tints()).toHaveLength(0);
+});
+
+it("test_a_selection_alone_stays_past_the_still_pointer_hold", () => {
+  const { receive, mount } = setup();
+  mount();
+  receive(mouse(20, 30));
+  receive(range(0, 5));
+  act(() => vi.advanceTimersByTime(30_000));
+  expect(marker()).toBeNull();
+  expect(tints().length).toBeGreaterThan(0);
+  act(() => vi.advanceTimersByTime(600_000));
+  expect(tints().length).toBeGreaterThan(0);
 });
 
 it("test_a_selection_is_drawn_apart_from_the_mouse_and_an_empty_range_clears_it", () => {
   const { receive, mount } = setup();
   mount();
   receive(mouse(20, 30));
-  receive(encodeSelection({ kind: AnchorKind.Document, anchor: 1, start: 0, end: 5 }));
+  receive(range(0, 5));
   // The layer starts 10px in like the block, so the marker shows at the mouse's block offset.
   expect(at(marker())).toEqual({ x: 20, y: 30 });
-  expect(document.querySelectorAll(".live-pointer-selection").length).toBeGreaterThan(0);
-  receive(encodeSelection({ kind: AnchorKind.Document, anchor: 1, start: 3, end: 3 }));
-  expect(document.querySelectorAll(".live-pointer-selection")).toHaveLength(0);
+  expect(tints().length).toBeGreaterThan(0);
+  receive(range(3, 3));
+  expect(tints()).toHaveLength(0);
   expect(at(marker())).toEqual({ x: 20, y: 30 });
 });
 
-it("test_a_selection_alone_still_shows_the_sharer_at_its_moving_end", () => {
+it("test_a_selection_alone_shows_as_its_tint_with_no_marker", () => {
   const { receive, mount } = setup();
   mount();
-  receive(encodeSelection({ kind: AnchorKind.Document, anchor: 1, start: 0, end: 5 }));
-  expect(marker()).not.toBeNull();
+  receive(range(0, 5));
+  expect(marker()).toBeNull();
+  expect(tints().length).toBeGreaterThan(0);
 });
 
 /** The marker's x at each animation frame over `ms`. */
@@ -237,14 +271,14 @@ it("test_the_name_chip_uses_the_person_colour_and_its_ink", () => {
   expect(wrapper.style.getPropertyValue("--pointer-ink")).toBe(personInk(FEATURE, BO.person));
 });
 
-it("test_a_pointer_with_no_display_name_shows_the_person_id", () => {
+it("test_a_pointer_with_no_display_name_says_unnamed_and_never_the_person_id", () => {
   const { store, receive, mount } = setup();
   const frame = { type: "live_presence", feature: FEATURE, event: "presence_list" } as const;
   handlePresenceList(store, { ...frame, entries: [ME, { ...BO, name: "" }] });
   mount();
   receive(mouse(20, 30));
   const chip = document.querySelector<HTMLElement>(".live-pointer-name")!;
-  expect(chip.textContent).toBe(BO.person);
+  expect(chip.textContent).toBe("Unnamed");
 });
 
 it("test_a_follow_navigation_within_one_feature_keeps_the_overlay_mounted", () => {

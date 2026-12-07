@@ -74,7 +74,9 @@ impl Mapper {
         let clean = match_key(&text);
         let origin = self.take_origin(&clean);
         let mut sent = self.take_server_items(&clean, &mut out.deltas);
+        // A prompt starts work: never a late record of the turn before it.
         let turn = self.turn_for(at, &mut out.deltas);
+        self.anchor = Some(turn);
         let id = format!("u-{uuid}");
         let items = match (sent.pop(), sent.pop()) {
             (Some(typed), Some(guidance)) => {

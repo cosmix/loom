@@ -66,7 +66,7 @@ function Example({
   scale?: number;
 }) {
   return (
-    <PinnedScene number={2} title="Plan controls" notes={sceneNotes} scale={scale}>
+    <PinnedScene title="Plan controls" notes={sceneNotes} scale={scale}>
       <button className="identity control" data-x="48" data-y="20" data-width="80">
         Sample name
       </button>
@@ -101,9 +101,9 @@ afterEach(() => {
 });
 
 describe("PinnedScene", () => {
-  it("renders its scene number, title, hint and accessible ordered notes", () => {
+  it("renders its title, hint and accessible ordered notes, with no scene number", () => {
     const { container } = render(<Example />);
-    expect(screen.getByText("Scene 2")).toBeTruthy();
+    expect(screen.queryByText(/^Scene \d/)).toBeNull();
     expect(screen.getByRole("heading", { name: "Plan controls" })).toBeTruthy();
     expect(screen.getByText("Hover a note to find it")).toBeTruthy();
     expect(screen.getByRole("list").tagName).toBe("OL");
@@ -261,7 +261,7 @@ describe("PinnedScene", () => {
     plain.unmount();
 
     const { container } = render(
-      <PinnedScene number={1} title="Panel" notes={notes} panel>
+      <PinnedScene title="Panel" notes={notes} panel>
         <button className="identity" data-x="48" data-y="20" data-width="80" />
       </PinnedScene>,
     );
@@ -282,7 +282,7 @@ describe("PinnedScene", () => {
     });
     try {
       const { container } = render(
-        <PinnedScene number={1} title="Text" notes={[notes[0]!]}>
+        <PinnedScene title="Text" notes={[notes[0]!]}>
           <p>A line of text over the control.</p>
           <button className="identity control" data-x="48" data-y="20" data-width="80">
             Sample name

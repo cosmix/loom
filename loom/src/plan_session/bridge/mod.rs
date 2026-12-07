@@ -85,6 +85,8 @@ mod tests_fetches;
 #[cfg(test)]
 mod tests_guards;
 #[cfg(test)]
+mod tests_late_records;
+#[cfg(test)]
 mod tests_lifecycle;
 #[cfg(test)]
 mod tests_match_key;

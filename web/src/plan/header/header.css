@@ -1,25 +1,27 @@
 /*
- * Planner app bar: one row of logo, identity and the right cluster. A feature's progress lives in
- * the spine (feature/spine.tsx), not here. Type, space and buttons follow ui/DESIGN.md. Unlayered
- * on purpose: these rules override the dashboard's `@layer components` `.view-switch` /
- * `.view-tab` look, whose 40px touch sizing would otherwise apply.
+ * Planner app bar: one row of logo, place and the right cluster. A feature's progress lives in
+ * the spine (feature/spine.tsx), not here. Every control is one quiet `.plan-button`
+ * (`HeaderButton`, header-buttons.tsx): the rules are ui/DESIGN.md's, Header. Unlayered, so they
+ * outrank the utilities the shared Button and Badge carry.
  */
 
 /* The dashboard's wash (components/header.tsx: `bg-linear-to-b from-card to-background`), so the
-   two headers read as one product: a deliberate DESIGN.md exception (Surfaces). */
+   two headers read as one product: a deliberate DESIGN.md exception (Surfaces). The bar never
+   scrolls sideways: a cluster wider than its fold was measured for is cut at the page's edge. */
 .plan-header {
   min-width: 0;
   flex-shrink: 0;
+  overflow-x: clip;
   border-bottom: 1px solid var(--hairline);
   background: linear-gradient(to bottom, var(--card), var(--background));
 }
 
 /* The dashboard's spacing: 16px block padding, equal above and below, so every column centres on
    the logo's centre line and the 56px logo keeps 16px to the bottom border from 1024px. The
-   identity column gives way first; the cluster never wraps. */
+   cluster keeps its whole width and the place gives way, down to five characters of its name. */
 .plan-appbar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(min-content, 1fr) max-content;
   align-items: center;
   gap: var(--space-5);
   padding: var(--space-4) var(--page-gutter);
@@ -29,7 +31,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  border-radius: var(--corner-control);
   color: var(--foreground);
+}
+
+.plan-logo-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .plan-product-mark {
@@ -89,201 +97,216 @@
   }
 }
 
+/* ── The control ──────────────────────────────────────────────────────────── */
+
+/* A control keeps its width; only the place's name gives way (`.plan-switcher`). */
+.plan-header-button,
+.plan-views .plan-button {
+  flex: none;
+}
+
+/* Glyph alone: square at the control height, and as wide as a count beside the glyph needs. */
+.plan-header-button[data-folded] {
+  min-width: var(--control-height);
+  padding: 0 6px;
+}
+
+/* The current view is filled as an open control is, so "where you are" reads at rest. In a menu
+   the wash is the hover's, so the current row ends in a check instead. */
+.plan-header .plan-views .plan-button[aria-current="page"] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+/* A control holding a count has something for the reader: its word takes the text's colour. */
+.plan-header-controls .plan-button:has(> .plan-count) {
+  color: var(--foreground);
+}
+
+/* Phone widths and coarse pointers get 40px targets, the dashboard header's touch rule. */
+@media (max-width: 639.98px), (pointer: coarse) {
+  .plan-header .plan-button,
+  .plan-menu .plan-button,
+  .plan-menu-row {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* ── Where you are: the feature switcher and the views ────────────────────── */
+
+.plan-place {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .plan-identity {
   display: flex;
   min-width: 0;
 }
 
-.plan-switcher {
-  display: grid;
-  min-width: 0;
-  width: min(100%, 16rem);
-  height: 46px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--corner-control);
-  background: var(--card);
-  text-align: left;
-  color: var(--foreground);
-  cursor: pointer;
-  transition: background-color 120ms;
-}
-
-.plan-switcher:hover,
-.plan-switcher[aria-expanded="true"] {
-  background: var(--muted);
-}
-
-.plan-switcher:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.plan-switcher-row {
+/* The views are quiet links like the cluster's controls, with no track around them. */
+.plan-views {
   display: flex;
-  min-width: 0;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* The place's name is the bar's one title; the control around it is the quiet control. */
+.plan-header .plan-switcher {
+  flex: 0 1 auto;
+  max-width: 16rem;
+  gap: 6px;
+  color: var(--foreground);
 }
 
 .plan-switcher-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 5ch;
   font-size: var(--type-title);
-  line-height: 1.3;
   font-weight: 600;
   letter-spacing: -0.01em;
-}
-
-/* The menu's chevron: muted at rest, the text's colour while the surface is hovered or open. */
-.plan-switcher-chevron {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--muted-foreground);
-  transition: color 120ms;
-}
-
-.plan-switcher:hover .plan-switcher-chevron,
-.plan-switcher[aria-expanded="true"] .plan-switcher-chevron {
-  color: var(--foreground);
-}
-
-.plan-switcher-menu {
-  display: grid;
-  gap: 1px;
-  max-height: min(60vh, 24rem);
-  overflow-y: auto;
-}
-
-.plan-switcher-item {
-  display: flex;
-  min-width: 0;
-  min-height: 32px;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: 0 var(--space-2);
-  border-radius: var(--corner-control);
-  font-size: var(--type-ui);
-  font-weight: 500;
-  color: var(--foreground);
-  text-decoration: none;
-}
-
-.plan-switcher-item:hover,
-.plan-switcher-item:focus-visible {
-  background: var(--muted);
-}
-
-.plan-switcher-item:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-.plan-switcher-slug {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
-.plan-switcher-item > svg {
-  width: 14px;
-  height: 14px;
+.plan-switcher > svg {
   flex: none;
+  color: var(--muted-foreground);
 }
 
+/* ── The cluster ──────────────────────────────────────────────────────────── */
+
+/* Groups by job (the work here, the people, your own things, then Chat at the edge its panel
+   opens from), told apart by space alone: a step between controls, three between groups. */
 .plan-header-controls {
   display: flex;
-  min-width: 0;
   align-items: center;
   justify-content: flex-end;
+  gap: var(--space-5);
+}
+
+.plan-header-controls[data-fold="2"],
+.plan-header-controls[data-fold="3"] {
+  gap: var(--space-4);
+}
+
+.plan-header-controls[data-narrow] {
   gap: var(--space-2);
 }
 
-.plan-header-controls > *,
-.plan-presence-slot > * {
-  flex-shrink: 0;
+.plan-header-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A group with nothing drawn in it (nobody else here and no Roles) takes no room. */
+.plan-header-group:not(:has(> :not(.plan-presence-slot:empty))) {
+  display: none;
 }
 
 /* The hosted presence bar draws its banner and avatars here from one mount above the breakpoint
-   split; the slot adds no box, so they sit in the cluster's row like its other controls. */
+   split. The slot is a box of its own, so `usePeopleWidth` (fold.ts) can measure the stack. */
 .plan-presence-slot {
-  display: contents;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-/* An icon-only button is square at the control height. */
-.plan-header .plan-button[data-size="icon-sm"] {
-  width: var(--control-height);
+.plan-presence-slot:empty {
+  display: none;
+}
+
+/* The activity pill. Status is the glyph and the word (Status): the word is muted while idle and
+   takes the text's colour while anything is listed; only the glyph takes a tone. */
+.plan-button.activity-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A lone row's title is the pill's word: it is cut past this, and the popover says it whole. */
+.activity-pill > span {
+  max-width: 8rem;
+}
+
+.plan-button.activity-pill[data-tone] {
+  color: var(--foreground);
+}
+
+.activity-pill .activity-pill__idle {
+  color: var(--tone-completed);
+}
+
+.activity-pill[data-tone="completed"] .activity-glyph {
+  color: var(--tone-completed);
+}
+
+.activity-pill[data-tone="warning"] .activity-glyph {
+  color: var(--tone-warning);
+}
+
+/* ── People in a solo planner ─────────────────────────────────────────────── */
+
+/* The stack is one control, at most three avatars and a "+N" circle, drawn as the hosted stack
+   is (People): each avatar a 2px ring in its own colour around a gap and the initials, overlapped
+   by 6px and cut from the next by a ring of what it stands on. The control is round, as what
+   leads it is. */
+.plan-header-button.plan-avatars[data-folded] {
   padding: 0;
-}
-
-/* Registered views: a hairline-edged track the control height tall, as the dashboard's view switch
-   is, with the current view filled in --muted and set in --foreground at 600 (a DESIGN.md
-   exception, Surfaces). The track keeps the cluster's one centre line. */
-.plan-view-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: var(--control-height);
-  padding: 1px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--corner-control);
-  background: transparent;
-  box-shadow: none;
-}
-
-.plan-view-switch .view-tab {
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
-  border-radius: calc(var(--corner-control) - 2px);
-  background: transparent;
-  box-shadow: none;
-  font-size: var(--type-ui);
-  font-weight: 500;
-  line-height: 1;
-  color: var(--muted-foreground);
-  transition:
-    background-color 120ms,
-    color 120ms;
-}
-
-.plan-view-switch .view-tab:hover {
-  color: var(--foreground);
-}
-
-.plan-view-switch .view-tab.is-active {
-  background: var(--muted);
-  color: var(--foreground);
-  font-weight: 600;
-  box-shadow: none;
-}
-
-.plan-view-switch .view-tab:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-/* Presence: a stack of initials, at most three plus a "+N" circle. */
-.plan-avatars {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   border-radius: 999px;
 }
 
-.plan-avatars:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+.plan-avatars-stack {
+  --stack-ground: color-mix(in oklch, var(--card) 50%, var(--background));
+  display: inline-flex;
+  flex: none;
+  align-items: center;
 }
 
+.plan-button:where(:hover, [aria-expanded="true"]) > .plan-avatars-stack {
+  --stack-ground: var(--muted);
+}
+
+.plan-avatars-stack > .plan-avatar {
+  --avatar-colour: oklch(var(--live-l-1) var(--live-c-1) var(--avatar-hue, 260));
+  box-sizing: border-box;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 2px;
+  border: 2px solid var(--avatar-colour);
+  background: color-mix(in oklch, var(--avatar-colour) 24%, var(--card)) content-box;
+  box-shadow: 0 0 0 2px var(--stack-ground);
+  color: var(--foreground);
+  font-size: var(--type-fine);
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.plan-avatars-stack > .plan-avatar + .plan-avatar {
+  margin-inline-start: -6px;
+}
+
+/* Who holds the authoring lock: the accent ring, said in words in the list the stack opens. */
+.plan-avatars-stack > .plan-avatar[data-holder] {
+  --avatar-colour: var(--accent-ink);
+}
+
+.plan-avatars-stack > .plan-avatar-more {
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--stack-ground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-avatars-stack > .plan-avatar-more > svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The shared avatar face (members/level-row.tsx, live/person-avatar.tsx): initials on a hue. */
 .plan-avatar {
   display: inline-grid;
   width: 26px;
@@ -297,53 +320,19 @@
   background: oklch(0.82 0.11 var(--avatar-hue, 260));
 }
 
-.plan-avatar[data-holder] {
-  box-shadow: 0 0 0 2px var(--ring);
-}
-
 .plan-avatar-more {
   background: var(--muted);
   color: var(--muted-foreground);
 }
 
-/* Below 1024px the hosted people stack takes its own row under the app bar, on the page gutter. */
+/* Under 1280px (1024px in a solo planner, which has no row) the hosted people stack takes its own
+   row under the app bar, on the page gutter. */
 .plan-people-row {
   padding: 0 var(--page-gutter) var(--space-3);
 }
 
 .plan-people-row:empty {
   display: none;
-}
-
-/* The overflow menu stacks the view links over a wrapping row of the remaining controls. */
-.plan-overflow {
-  width: auto;
-  gap: var(--space-2);
-}
-
-.plan-overflow .plan-view-switch {
-  align-self: flex-start;
-}
-
-.plan-overflow-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* Between 1024px and 1280px the cluster is tight: Settings and Help keep their name and lose the
-   visible label. Revisit when the cluster sheds a control. */
-@media (min-width: 1024px) and (max-width: 1279.98px) {
-  .plan-header-controls .plan-button[aria-label="Settings"] > span,
-  .plan-header-controls .plan-button[aria-label="Help"] > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 /* Give the product mark its own row when the feature switcher would be squeezed. */
@@ -354,11 +343,11 @@
   }
 
   .plan-appbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(min-content, 1fr) max-content;
     gap: var(--space-3);
   }
 
-  .plan-header-controls {
+  .plan-header-controls[data-narrow] {
     gap: var(--space-1);
   }
 }

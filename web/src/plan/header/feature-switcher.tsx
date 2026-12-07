@@ -3,9 +3,11 @@ import { Check } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
+import { Button } from "@/components/ui/button";
 import { featureOfKey, pageKeyOfPath } from "@/plan/api/page-key";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
+import { Tabs } from "@/plan/header/tabs";
 import { featuresAtom } from "@/plan/state/atoms";
 import { OTHER_GLYPHS } from "@/plan/ui/glyphs";
 import { LoadState } from "@/plan/ui/load-state";
@@ -50,11 +52,11 @@ function FeatureLinks({
     <nav aria-label="Feature navigation" className="plan-switcher-menu" onKeyDown={moveFocus}>
       <Link
         to="/"
-        className="plan-switcher-item"
+        className="plan-menu-row"
         onClick={onSelect}
         aria-current={home ? "page" : undefined}
       >
-        Home
+        <span>Home</span>
         {home && <Check aria-hidden="true" />}
       </Link>
       {features.length === 0 && <LoadState state="empty" size="compact" title="No features yet." />}
@@ -63,7 +65,7 @@ function FeatureLinks({
           key={feature}
           to={`/f/${encodeURIComponent(feature)}`}
           aria-current={feature === currentFeature ? "true" : undefined}
-          className="plan-switcher-item"
+          className="plan-menu-row"
           onClick={onSelect}
         >
           <span className="plan-switcher-slug font-mono">
@@ -85,28 +87,28 @@ export function FeatureSwitcher() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          data-look="quiet"
           aria-label={
             feature === undefined
               ? `${visibleControls(title)}, switch feature`
               : `Switch feature, current: ${visibleControls(feature)}`
           }
-          className="plan-switcher"
+          className="plan-button plan-switcher"
         >
-          <span className="plan-switcher-row">
-            <span className="plan-switcher-title">
-              <Untrusted text={title} />
-            </span>
-            <SwitcherIcon className="plan-switcher-chevron" aria-hidden="true" />
+          <span className="plan-switcher-title">
+            <Untrusted text={title} />
           </span>
-        </button>
+          <SwitcherIcon aria-hidden="true" />
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         ref={contentRef}
         aria-label="Switch feature"
         align="start"
-        className="w-64 gap-1 p-1.5"
+        className="plan-menu w-64"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           const menu = contentRef.current;
@@ -122,11 +124,17 @@ export function FeatureSwitcher() {
   );
 }
 
-/** The app bar's identity cell. */
-export function Identity() {
+/**
+ * The app bar's place cell, where you are: the feature switcher, then the registered views while
+ * the bar has room for them (the More menu holds them below that).
+ */
+export function Identity({ views }: { views: boolean }) {
   return (
-    <div className="plan-identity">
-      <FeatureSwitcher />
+    <div className="plan-place">
+      <div className="plan-identity">
+        <FeatureSwitcher />
+      </div>
+      {views && <Tabs />}
     </div>
   );
 }

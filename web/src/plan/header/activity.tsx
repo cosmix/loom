@@ -1,5 +1,5 @@
 import { useAtomValue } from "jotai/react";
-import { ChevronDown, ChevronUp, CircleCheck } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { useState, type JSX, type ReactNode, type Ref } from "react";
 
 import { BusyRoundel } from "@/aurora-ui/feedback/BusyRoundel";
@@ -24,14 +24,9 @@ import { LoadState } from "@/plan/ui/load-state";
 
 import "./activity.css";
 import { ActivityList, RunLine, type LiveRows } from "./activity-rows";
+import { HeaderButton } from "./header-buttons";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { inProgress, mostUrgent, useActivities, type Activity } from "./use-activities";
-
-/**
- * The floating shadow every popover carries (`PopoverContent`): the halo and near drop over the
- * longer drop, both tokens in plan.css.
- */
-const POPOVER_SHADOW = "var(--plan-shadow), var(--popover-lift)";
 
 /** What `useQuestionPopover` returns; a sample pill supplies only the open state. */
 interface PopoverControl {
@@ -63,47 +58,21 @@ function pillLead(activities: Activity[]): Activity | null {
   return mostUrgent(inProgress(activities)) ?? mostUrgent(activities);
 }
 
-function PillBody({
-  activities,
-  compact,
-  open,
-  yourTurn,
-}: {
-  activities: Activity[];
-  compact: boolean;
-  open: boolean;
-  yourTurn: boolean;
-}): JSX.Element {
-  const counted = inProgress(activities);
+/** The pill's words: "your turn", the count of work in progress, the one row's title, or "Idle". */
+function pillWords(activities: Activity[], yourTurn: boolean): string {
+  if (yourTurn) return "your turn";
+  const counted = inProgress(activities).length;
+  if (counted > 0) return `${counted} in progress`;
+  return pillLead(activities)?.title ?? "Idle";
+}
+
+/** The pill's accessible name, and its tooltip while it is the glyph alone. */
+function pillName(activities: Activity[], yourTurn: boolean): string {
+  if (yourTurn) return "your turn";
   const urgent = pillLead(activities);
-  const Chevron = open ? ChevronUp : ChevronDown;
-  return (
-    <>
-      {yourTurn ? (
-        <>
-          <PillGlyph kind="permission" />
-          <span>your turn</span>
-        </>
-      ) : urgent ? (
-        <>
-          <PillGlyph kind={urgent.kind} />
-          {counted.length > 0 ? (
-            <span className="tabular-nums">
-              {compact ? counted.length : `${counted.length} in progress`}
-            </span>
-          ) : (
-            !compact && <span>{urgent.title}</span>
-          )}
-        </>
-      ) : (
-        <>
-          <CircleCheck aria-hidden="true" className="activity-pill__idle" />
-          {!compact && <span>Idle</span>}
-        </>
-      )}
-      {!compact && <Chevron aria-hidden="true" className="activity-pill__chevron" />}
-    </>
-  );
+  if (!urgent) return "Activity: idle";
+  const counted = inProgress(activities).length;
+  return counted > 0 ? `${counted} in progress: ${ACTIVITY_LABELS[urgent.kind]}` : urgent.title;
 }
 
 /**
@@ -127,29 +96,33 @@ function Pill({
 }): JSX.Element {
   const urgent = pillLead(activities);
   const counted = inProgress(activities).length;
-  const activityLabel = urgent
-    ? counted > 0
-      ? `${counted} in progress: ${ACTIVITY_LABELS[urgent.kind]}`
-      : urgent.title
-    : "Activity: idle";
+  const name = pillName(activities, yourTurn);
   const tone = yourTurn ? ACTIVITY_TONES.permission : urgent && ACTIVITY_TONES[urgent.kind];
+  const kind = yourTurn ? "permission" : urgent?.kind;
+  // Compact is the glyph alone, with the count of work in progress as a bare number after it: a
+  // count that describes a state is a number, never a pill (DESIGN.md, Header).
+  const folded = compact && !yourTurn;
 
   return (
     <Popover open={control.open} onOpenChange={control.onOpenChange}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        <HeaderButton
           className="activity-pill"
           data-tone={tone}
-          aria-label={yourTurn ? "your turn" : activityLabel}
+          aria-label={name}
+          lead={
+            kind ? (
+              <PillGlyph kind={kind} />
+            ) : (
+              <CircleCheck aria-hidden="true" className="activity-pill__idle" />
+            )
+          }
+          label={pillWords(activities, yourTurn)}
+          folded={folded}
+          tip={name}
         >
-          <PillBody
-            activities={activities}
-            compact={compact}
-            open={control.open}
-            yourTurn={yourTurn}
-          />
-        </button>
+          {folded && counted > 0 && <span>{counted}</span>}
+        </HeaderButton>
       </PopoverTrigger>
       <PillContent control={control} activities={activities} live={live} footer={footer} />
     </Popover>
@@ -174,8 +147,7 @@ function PillContent({
       align="end"
       sideOffset={8}
       collisionPadding={16}
-      className="activity-popover max-h-[80vh] w-[min(380px,92vw)] max-w-none gap-0 overflow-hidden rounded-[12px] border border-border bg-card p-1 font-sans ring-0"
-      style={{ boxShadow: POPOVER_SHADOW }}
+      className="activity-popover max-h-[80vh] w-[min(380px,92vw)] max-w-none gap-0 overflow-hidden p-1 font-sans"
       onOpenAutoFocus={control.onOpenAutoFocus}
       onCloseAutoFocus={control.onCloseAutoFocus}
     >

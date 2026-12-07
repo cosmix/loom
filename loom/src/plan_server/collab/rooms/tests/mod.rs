@@ -44,4 +44,6 @@ mod files;
 mod harness;
 
 mod isolation;
+mod last_line;
+mod late_items;
 mod recovery_delivery;

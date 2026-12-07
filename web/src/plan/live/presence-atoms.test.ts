@@ -155,8 +155,7 @@ it("test_presence_events_merge_anchors_and_scope_follow_state", () => {
     type: "live_presence",
     event: "following",
     feature: "alpha",
-    count: 1,
-    names: ["Ada"],
+    followers: [{ person: "ada", name: "Ada" }],
   });
   handlePresenceList(store, {
     type: "live_presence",
@@ -170,11 +169,14 @@ it("test_presence_events_merge_anchors_and_scope_follow_state", () => {
     feature: "beta",
     target: null,
   });
-  expect(store.get(followersAtom)).toEqual({ count: 1, names: ["Ada"] });
+  expect(store.get(followersAtom)).toEqual({
+    count: 1,
+    followers: [{ person: "ada", name: "Ada" }],
+  });
   expect(store.get(followTargetAtom)).toBe("p-bo");
   store.set(roleFeatureAtom, "beta");
   expect(store.get(followTargetAtom)).toBeNull();
-  expect(store.get(followersAtom)).toEqual({ count: 0, names: [] });
+  expect(store.get(followersAtom)).toEqual({ count: 0, followers: [] });
 });
 
 const TYPE = "live_presence" as const;

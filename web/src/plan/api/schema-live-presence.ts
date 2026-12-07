@@ -71,6 +71,9 @@ export const presenceCommandSchema = z.discriminatedUnion("command", [
   z.strictObject({ ...livePresence, command: z.literal("follow"), target: z.string().nullable() }),
 ]);
 
+/** A person following you: the id the roster names them by, and their name (blank until chosen). */
+const followerSchema = z.strictObject({ person: z.string(), name: z.string() });
+
 export const livePresenceMessageSchema = z.discriminatedUnion("event", [
   z.strictObject({
     ...livePresence,
@@ -88,8 +91,7 @@ export const livePresenceMessageSchema = z.discriminatedUnion("event", [
     ...livePresence,
     event: z.literal("following"),
     feature: z.string(),
-    count: z.number().int().min(0),
-    names: z.array(z.string()),
+    followers: z.array(followerSchema),
   }),
   z.strictObject({
     ...livePresence,
@@ -107,6 +109,7 @@ export const livePresenceMessageSchema = z.discriminatedUnion("event", [
 ]);
 
 export type LiveLocation = z.infer<typeof locationSchema>;
+export type LiveFollower = z.infer<typeof followerSchema>;
 export type LivePresenceEntry = z.infer<typeof entrySchema>;
 export type PresenceCommand = z.infer<typeof presenceCommandSchema>;
 export type LivePresenceMessage = z.infer<typeof livePresenceMessageSchema>;

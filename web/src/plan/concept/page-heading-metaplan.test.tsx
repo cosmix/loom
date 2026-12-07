@@ -14,11 +14,6 @@ vi.mock("./open-all", async (importOriginal) => ({
   useOpenAll: () => openAll,
 }));
 vi.mock("./page-header-extras", () => ({
-  PageHeaderExtras: ({ page }: { page: ConceptPage }) => (
-    <div role="group" aria-label="Header extras">
-      {page.key}
-    </div>
-  ),
   SummaryAction: () => <span>Summary action</span>,
   SummaryDetail: () => null,
 }));

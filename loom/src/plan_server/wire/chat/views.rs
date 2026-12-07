@@ -7,7 +7,7 @@ use crate::plan_server::collab::rooms::records::{
 };
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::wire::hosted::PersonView;
-use crate::plan_session::attachments::Attachment;
+use crate::plan_session::attachments::{Attachment, AttachmentKind};
 use crate::plan_session::model::{Item, Turn};
 
 // Use the records' spelling and validation for the same states on the wire.
@@ -43,6 +43,27 @@ pub struct ChatRow {
     pub started_by: PersonView,
     pub started_at: String,
     pub last_message_at: Option<String>,
+    /// What was said last, for the list's quiet line; absent in a chat nobody has spoken in.
+    pub last_message: Option<LastMessage>,
+    /// Who ended an ended chat: absent when the chat ended by itself.
+    pub ended_by: Option<PersonView>,
+    pub ended_at: Option<String>,
+}
+
+/// The latest spoken line of a chat: a person's message to the room, or Claude's final reply
+/// of its latest turn that has words. Queued, withdrawn and returned messages are not said.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LastMessage {
+    /// The person who spoke; absent when Claude did.
+    pub author: Option<PersonView>,
+    pub by_claude: bool,
+    /// One line of plain text, cut at 140 characters with `…`. Empty for a message of
+    /// attachments only; see `attachment`.
+    pub excerpt: String,
+    /// The kind of the message's first attachment, so the list can say what was sent when
+    /// there are no words.
+    pub attachment: Option<AttachmentKind>,
+    pub at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

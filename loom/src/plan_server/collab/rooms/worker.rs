@@ -303,7 +303,7 @@ impl Worker {
         for (session, turn) in due {
             // One turn's failed write must not hold back the others or the prompt raise.
             // The turn stays dirty, so the next tick retries it.
-            match self.write_items(&session, &turn) {
+            match self.store_items(ctx, &session, &turn) {
                 Ok(()) => {
                     self.dirty.remove(&(session, turn));
                 }

@@ -5,23 +5,60 @@ use super::{EndCause, EndMode};
 use crate::plan_session::kind::SessionKind;
 
 impl Session {
+    /// At a main Stop: end the chat when the turn's last text already holds a done fence.
+    /// Claude Code often writes that text after the Stop, so a turn not ended here is
+    /// remembered for `late_agent_end`.
     pub(super) fn agent_end(&mut self) {
         if self.kind != SessionKind::Authoring || self.flow.ending.plan.is_some() {
             return;
         }
-        let Some(turn) = self.flow.turn.id.as_deref() else {
+        let Some(turn) = self.flow.turn.id.clone() else {
             return;
         };
-        match self.mapper.turn_done(turn) {
-            Ok(true)
-                if self.flow.delivery.queue.is_empty()
-                    && self.flow.delivery.delivering.is_none() =>
-            {
-                self.plan_end(EndMode::FinalWrite, EndCause::Agent, None);
+        if !self.check_done_fence(&turn) {
+            self.flow.ending.stopped_turn = Some(turn);
+        }
+    }
+
+    /// After a transcript line: the stopped turn's text may have been read now. Once no turn is
+    /// open, a valid done fence on it ends the chat exactly once; the next prompt forgets the
+    /// turn (`begin_turn`), so a late text never ends the chat under a newer turn.
+    pub(super) fn late_agent_end(&mut self) {
+        let mapper_open = self.mapper.turns().last().is_some_and(|turn| turn.open);
+        if self.flow.turn.id.is_some() || mapper_open {
+            return;
+        }
+        let Some(turn) = self.flow.ending.stopped_turn.clone() else {
+            return;
+        };
+        let planned = self.flow.ending.plan.is_some();
+        if self.check_done_fence(&turn) {
+            self.flow.ending.stopped_turn = None;
+            if !planned && self.flow.ending.plan.is_some() {
+                // The Stop that would latch the close has passed: latch it here.
+                self.flow.ending.closing_stopped = self.closing_done();
+                self.check_close();
             }
-            Ok(_) => {}
-            Err(reason) => tracing::warn!(session = %self.id, %turn, %reason,
-                "ignoring invalid loom-done fence"),
+        }
+    }
+
+    /// Plans the end when `turn` declares itself done. Returns whether the turn is settled: the
+    /// fence was valid (whether or not a queued or delivering message cancelled the end) or
+    /// invalid; a turn with no fence yet is not.
+    fn check_done_fence(&mut self, turn: &str) -> bool {
+        match self.mapper.turn_done(turn) {
+            Ok(true) => {
+                if self.flow.delivery.queue.is_empty() && self.flow.delivery.delivering.is_none() {
+                    self.plan_end(EndMode::FinalWrite, EndCause::Agent, None);
+                }
+                true
+            }
+            Ok(false) => false,
+            Err(reason) => {
+                tracing::warn!(session = %self.id, %turn, %reason,
+                    "ignoring invalid loom-done fence");
+                true
+            }
         }
     }
 }
@@ -50,7 +87,7 @@ mod tests {
         assert_eq!(mapper.turn_done(&turn), Ok(true));
         reply(&mut mapper, "later", "One question remains.");
         assert_eq!(mapper.turn_done(&turn), Ok(false));
-        mapper.end_turn();
+        mapper.end_turn(None);
         let (next, _) = mapper.begin_turn(Utc::now());
         assert_eq!(mapper.turn_done(&next), Ok(false));
     }

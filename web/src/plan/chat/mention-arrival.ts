@@ -7,6 +7,7 @@ import { chatMentionsAtom, raiseMentionNotice, type ChatMention } from "./chat-m
 import { draftAtom } from "./drafts";
 import { roomDraft, roomDraftsAtom } from "./room-drafts";
 import { selectRoomAtom } from "./room-model";
+import { roomViewAtom } from "./room-panel-state";
 import { screenAtom } from "./screen";
 import { panelSessionAtom } from "./session-home";
 import { chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
@@ -71,7 +72,7 @@ function sheetOpen(store: Store): boolean {
 
 /**
  * A watched, idle, open chat panel on the mention's feature opens the chat by itself: no chat
- * chosen, no solo, kickoff or concluded session shown, nothing being typed. Anything else (a typed
+ * chosen, no new chat opened, no solo, kickoff or concluded session shown, nothing being typed. Anything else (a typed
  * draft, another chat or session being read, a closed panel, another feature, a view mirrored from
  * the followed person, a tab nobody is looking at) gets the notice, except while the chat sheet of
  * a narrow screen is open: the notice would sit behind its overlay, and the panel's own "Chats
@@ -83,6 +84,8 @@ function open(store: Store, mention: ChatMention): void {
     store.get(screenAtom)?.feature === mention.feature &&
     panelVisible(store) &&
     store.get(selectRoomAtom) === null &&
+    // The new chat the reader just opened is a choice, though its box is still empty.
+    store.get(roomViewAtom) !== "new" &&
     store.get(panelSessionAtom) === null &&
     store.get(followTargetAtom) === null &&
     !composing(store, mention.feature);

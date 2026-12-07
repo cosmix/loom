@@ -41,6 +41,9 @@ pub struct ChatRecord {
     pub ended_at: Option<String>,
     pub end_cause: Option<String>,
     pub last_message_at: Option<String>,
+    /// When the latest reply with text ended, and its excerpt: see `turns::replied`.
+    pub last_reply_at: Option<String>,
+    pub last_reply_excerpt: Option<String>,
     pub start_client_id: Option<String>,
 }
 
@@ -60,6 +63,8 @@ impl ChatRecord {
             ended_at: row.get("ended_at")?,
             end_cause: row.get("end_cause")?,
             last_message_at: row.get("last_message_at")?,
+            last_reply_at: row.get("last_reply_at")?,
+            last_reply_excerpt: row.get("last_reply_excerpt")?,
             start_client_id: row.get("start_client_id")?,
         })
     }

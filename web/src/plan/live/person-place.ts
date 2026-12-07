@@ -13,8 +13,19 @@ const CLOCK = new Intl.DateTimeFormat(undefined, {
 /** Where a person is: what they are doing there, and the title of the place. */
 export type Place = { kind: LiveLocation["kind"]; doing: string; title: string };
 
+/**
+ * The label of a person the server has no name for: an open planner's visitor before they pick a
+ * nickname. A person id is never shown: on an open planner it is a long hash nobody can read.
+ */
+export const UNNAMED = "Unnamed";
+
+/** A person's display name, or {@link UNNAMED} when it is blank. */
+export function personName(name: string): string {
+  return !name || name.trim() === "" ? UNNAMED : name;
+}
+
 export function presenceName(entry: LivePresenceEntry): string {
-  return entry.claude || entry.person === "" ? "Claude" : entry.name || entry.person;
+  return entry.claude || entry.person === "" ? "Claude" : personName(entry.name);
 }
 
 /**

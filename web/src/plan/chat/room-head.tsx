@@ -1,24 +1,38 @@
 import { useAtomValue, useStore } from "jotai";
+import { useEffect, useRef } from "react";
 
 import type { ChatRow } from "@/plan/api/schema-rooms";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { sendChatCommand } from "./commands";
 import { offerErrorAtom } from "./offer-error";
 import { roomEndedAtom, selectRoomAtom } from "./room-model";
+import { roomFocusAtom } from "./room-panel-state";
 import { RoomPeople } from "./room-people";
 import { RoomStateLabel } from "./room-state";
 import { Untrusted, visibleControls } from "./visible-controls";
+import "./room-head.css";
 
 /**
- * The open chat's head, in two rows of the panel's header (room-head.css): the title with End chat
- * at its end, then the state and the people. The header is the grid; this block hands its parts
- * over to it.
+ * The open chat's head, under the panel's bar (room-head.css): the title, on two lines when it
+ * needs them, then one quiet line of who is here, the state when it has something to say, and
+ * End chat at its end. The title takes the focus when the reader opened the chat themselves
+ * (`roomFocusAtom`), so a keyboard and a screen reader land on what was opened.
  */
 export function RoomHead({ chat }: { chat: ChatRow }) {
+  const store = useStore();
   const ended = useAtomValue(roomEndedAtom);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const request = store.get(roomFocusAtom);
+    // Only the chat the reader asked for takes the focus: another one opened since does not.
+    if (typeof request !== "object" || request?.chat !== chat.id) return;
+    store.set(roomFocusAtom, null);
+    title.current?.focus();
+  }, [store, chat.id]);
   return (
-    <div className="chat-head-text chat-room-head">
+    <header className="chat-head chat-room-head">
       <h2
+        ref={title}
         className="chat-head-title"
         tabIndex={-1}
         data-chat-heading
@@ -27,6 +41,7 @@ export function RoomHead({ chat }: { chat: ChatRow }) {
         <Untrusted text={chat.name} />
       </h2>
       <div className="chat-room-head-meta">
+        <RoomPeople feature={chat.feature} people={chat.people} />
         <div role="status" className="chat-room-head-state">
           {chat.state === "ended" && ended?.by ? (
             <Untrusted text={"Ended by " + ended.by.display_name} />
@@ -34,16 +49,16 @@ export function RoomHead({ chat }: { chat: ChatRow }) {
             <RoomStateLabel state={chat.state} />
           )}
         </div>
-        <RoomPeople feature={chat.feature} people={chat.people} />
+        <EndRoomButton chat={chat} />
       </div>
-    </div>
+    </header>
   );
 }
 
 const END_CONFIRM =
   "End this chat? Claude will write its open questions into the documents before it stops.";
 
-export function EndRoomButton({ chat }: { chat: ChatRow }) {
+function EndRoomButton({ chat }: { chat: ChatRow }) {
   const store = useStore();
   const canEnd = canEditRole(useAtomValue(roleForFeatureAtom)(chat.feature));
   if (!canEnd || chat.state === "ended" || chat.state === "wrapping_up") return null;
@@ -59,7 +74,7 @@ export function EndRoomButton({ chat }: { chat: ChatRow }) {
   return (
     <button
       type="button"
-      className="plan-button"
+      className="plan-button chat-room-end"
       data-look="quiet"
       data-size="sm"
       onClick={() => void end()}

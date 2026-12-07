@@ -1,0 +1,84 @@
+/*
+ * The header's menus (ui/DESIGN.md, Header): the feature switcher's list, the More menu and the
+ * account menu's actions share one row. Unlayered, as header.css is.
+ */
+
+/* A popover that is a list of things to choose: the switcher's features, the More menu. */
+.plan-menu {
+  gap: 2px;
+  padding: 6px;
+}
+
+.plan-switcher-menu {
+  display: grid;
+  gap: 2px;
+  max-height: min(60vh, 24rem);
+  overflow-y: auto;
+}
+
+/* One row of a menu: a 16px glyph, the word, and what ends the row (a count, the current
+   place's check). The account menu's actions and a control inside the More menu are this row. */
+.plan-menu-row,
+.plan-button.plan-menu-row,
+.plan-menu .plan-button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: var(--menu-row-height);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--corner-control);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--type-body);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.plan-menu-row:hover,
+.plan-menu-row:focus-visible,
+.plan-menu .plan-button:hover,
+.plan-menu .plan-button[aria-expanded="true"] {
+  background: var(--muted);
+}
+
+/* Inset: a menu scrolls, and a ring outside a full-width row would be cut. */
+.plan-menu-row:focus-visible,
+.plan-menu .plan-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.plan-menu-row > svg,
+.plan-menu .plan-button > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* What ends a row sits at the row's end. */
+.plan-menu-row > svg:last-child:not(:first-child),
+.plan-menu .plan-button > svg:last-child:not(:first-child),
+.plan-menu .plan-count,
+.plan-menu .plan-avatars-stack {
+  margin-inline-start: auto;
+}
+
+.plan-menu-row > span,
+.plan-switcher-slug {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-overflow {
+  width: 16rem;
+}
+
+.plan-overflow .plan-views {
+  display: grid;
+  gap: 2px;
+}

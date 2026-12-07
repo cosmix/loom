@@ -1,14 +1,16 @@
 //! Build wire views while reading a single records snapshot.
 
 use anyhow::{Context, Result};
+use chrono::DateTime;
 use rusqlite::{Connection, OptionalExtension};
 
-use super::records::{self, ChatRecord, MessageRow, MessageState, TurnOutcome, TurnRow};
+use super::excerpt::message_excerpt;
+use super::records::{self, ChatRecord, ChatState, MessageRow, MessageState, TurnOutcome, TurnRow};
 use crate::plan_server::wire::chat::{
-    ChatRow, MessageView, PromptView, QueuedView, RoomSnapshot, TurnView,
+    ChatRow, LastMessage, MessageView, PromptView, QueuedView, RoomSnapshot, TurnView,
 };
 use crate::plan_server::wire::hosted::PersonView;
-use crate::plan_session::attachments::without_file_paths;
+use crate::plan_session::attachments::{without_file_paths, Attachment};
 use crate::plan_session::model::Turn;
 
 fn profile(db: &Connection, id: &str) -> Result<PersonView> {
@@ -29,15 +31,24 @@ fn profile(db: &Connection, id: &str) -> Result<PersonView> {
         .context("read room participant")?;
     Ok(person.unwrap_or_else(|| PersonView {
         id: id.into(),
-        display_name: id.into(),
+        display_name: crate::plan_server::records::people::UNNAMED.into(),
         email: None,
         avatar: None,
     }))
 }
 
 pub(super) fn chat(db: &Connection, row: ChatRecord) -> Result<ChatRow> {
+    let ended = row.state == ChatState::Ended;
     Ok(ChatRow {
         started_by: profile(db, &row.started_by.0)?,
+        last_message: last_message(db, &row)?,
+        ended_by: row
+            .ended_by
+            .as_ref()
+            .filter(|_| ended)
+            .map(|person| profile(db, &person.0))
+            .transpose()?,
+        ended_at: row.ended_at.filter(|_| ended),
         id: row.id,
         feature: row.feature,
         name: row.name,
@@ -47,6 +58,52 @@ pub(super) fn chat(db: &Connection, row: ChatRecord) -> Result<ChatRow> {
         started_at: row.started_at,
         last_message_at: row.last_message_at,
     })
+}
+
+/// The later of the chat's latest counted message and its stored latest reply; Claude's reply
+/// wins a tie, being written after the message it answers. Reading costs one indexed message row
+/// per chat: the reply's words were stored when its turn ended.
+fn last_message(db: &Connection, chat: &ChatRecord) -> Result<Option<LastMessage>> {
+    let said = records::last_counted_message(db, &chat.id)?;
+    let reply = chat
+        .last_reply_at
+        .as_ref()
+        .zip(chat.last_reply_excerpt.as_ref());
+    if let Some((at, excerpt)) = reply {
+        if said.as_ref().is_none_or(|m| !later(&m.at, at)) {
+            return Ok(Some(LastMessage {
+                author: None,
+                by_claude: true,
+                excerpt: excerpt.clone(),
+                attachment: None,
+                at: at.clone(),
+            }));
+        }
+    }
+    said.map(|m| {
+        let attachments: Vec<Attachment> =
+            serde_json::from_str(&m.attachments_json).context("read room attachments")?;
+        Ok(LastMessage {
+            author: Some(profile(db, &m.author.0)?),
+            by_claude: false,
+            excerpt: message_excerpt(&m.text),
+            attachment: attachments.first().map(|a| a.kind.clone()),
+            at: m.at,
+        })
+    })
+    .transpose()
+}
+
+/// Whether instant `a` is after `b`. Times that do not parse compare as text, which orders RFC
+/// 3339 times written in one offset.
+fn later(a: &str, b: &str) -> bool {
+    match (
+        DateTime::parse_from_rfc3339(a),
+        DateTime::parse_from_rfc3339(b),
+    ) {
+        (Ok(a), Ok(b)) => a > b,
+        _ => a > b,
+    }
 }
 
 pub(super) fn message(row: MessageRow, author: PersonView) -> Result<MessageView> {

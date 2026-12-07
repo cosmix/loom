@@ -1,5 +1,6 @@
-/* A scene: head, a muted canvas holding a production component with numbered pins, notes. It
-   stands on the dialog's ground with no box of its own. */
+/* A scene: its title, one sunken well holding a production component with numbered pins, and
+   the notes. The well is the scene's only box: the component stands in it with no frame of its
+   own, as it stands on the page. */
 .planner-help-scene {
   display: grid;
   gap: var(--space-3);
@@ -17,19 +18,11 @@
   gap: 6px 10px;
 }
 
-.planner-help-scene .planner-help-scene__label {
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-}
-
 .planner-help-scene .planner-help-scene__header h3 {
   margin: 0;
   font-size: var(--type-title);
   font-weight: 600;
+  line-height: var(--leading-ui);
   overflow-wrap: anywhere;
 }
 
@@ -60,8 +53,9 @@
   box-sizing: border-box;
   /* Keep samples readable on phones; the surrounding viewport owns scrolling. */
   min-width: 544px;
+  border: 1px solid var(--hairline);
   border-radius: var(--corner-surface);
-  background: var(--muted);
+  background: var(--background);
 }
 
 /* A scene that fits a phone's dialog by itself shrinks the canvas to it instead of scrolling. */
@@ -74,17 +68,14 @@
 }
 
 /*
- * The component stands on the canvas with a hairline edge and no shadow. `overflow-x: clip` keeps
- * a header that is wider than its stage from growing a scrollbar in the scene, without making the
- * stage a scroll container.
+ * The component stands in the well with no edge, fill or shadow of its own. `overflow-x: clip`
+ * keeps a header that is wider than its stage from growing a scrollbar in the scene, without
+ * making the stage a scroll container.
  */
 .planner-help-scene .planner-help-scene__stage {
   display: flow-root;
   overflow-x: clip;
   transform-origin: top left;
-  border: 1px solid var(--hairline);
-  border-radius: var(--corner-control);
-  background: var(--background);
 }
 
 /* A panel-width scene: the stage hugs the panel and centres, so the canvas gutters stay free for pins. */
@@ -187,7 +178,7 @@
 
 .planner-help-scene .planner-help-scene__notes p {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--type-body);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }

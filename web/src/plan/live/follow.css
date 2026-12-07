@@ -25,3 +25,14 @@
   margin: var(--space-2);
   order: -1;
 }
+
+/* Where the followed person's view ends in a taller follower's view: a quiet rule in the
+   banner's colour frame, drawn over the text it separates and never in the way of input. */
+.live-follow-edge {
+  position: fixed;
+  z-index: 1;
+  height: 0;
+  border-top: 1px dashed var(--follow-colour);
+  opacity: 0.6;
+  pointer-events: none;
+}

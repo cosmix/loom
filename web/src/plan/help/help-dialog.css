@@ -1,53 +1,90 @@
-/* The frame and the topic navigation. The topic article is styled in help-dialog-topic.css. */
+/*
+ * The frame, the rail and its topic rows. The topic pane is styled in help-dialog-topic.css.
+ *
+ * `data-layout` (help-dialog.tsx, NARROW_HELP) is the one breakpoint: `wide` is the rail beside
+ * the pane, `narrow` one column that shows the topic list or a topic. Nothing here repeats it as
+ * a media query.
+ */
 .planner-help {
-  width: min(1040px, calc(100vw - 3rem));
-  max-width: none;
-  height: min(780px, 90dvh);
-  min-height: min(640px, 90dvh);
-  max-height: 90dvh;
   display: flex;
+  width: min(1040px, calc(100vw - 2rem));
+  max-width: none;
+  height: min(820px, calc(100dvh - 3rem));
   padding: 0;
   gap: 0;
   overflow: hidden;
   border-radius: var(--corner-surface);
-  background: var(--background);
+  background: var(--card);
   color: var(--foreground);
   font-family: var(--font-sans);
+  font-size: var(--type-body);
+}
+
+.planner-help[data-layout="narrow"] {
+  width: min(640px, calc(100vw - 1rem));
+  height: min(820px, calc(100dvh - 1rem));
+}
+
+/* Close sits on the rail title's centre line, in the pane's corner and clear of its text column. */
+.planner-help > [data-slot="dialog-close"] {
+  top: 10px;
+  right: 10px;
 }
 
 .planner-help .planner-help-browser {
   display: grid;
   flex: 1;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
 
-.planner-help .planner-help-sidebar {
+.planner-help[data-layout="narrow"] .planner-help-browser {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/*
+ * The rail is a column of its own from the dialog's top edge to its bottom one: the sunken ground
+ * under the pane's raised fill, as the Settings rail is. Its rows span it edge to edge.
+ *
+ * The dialog's `--muted` is mixed from its raised fill (index.css) and all but vanishes on the
+ * sunken ground in a light theme, so the rail mixes the same 6% wash from its own ground.
+ */
+.planner-help .planner-help-rail {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--space-3);
+}
+
+.planner-help[data-layout="wide"] .planner-help-rail {
+  --muted: color-mix(in oklab, var(--foreground) 6%, var(--background));
   border-right: 1px solid var(--hairline);
+  background: var(--background);
 }
 
-.planner-help .planner-help-brand {
-  padding: 0 8px 14px;
+.planner-help .planner-help-rail-head {
+  display: grid;
+  flex: none;
+  gap: 10px;
+  padding: 14px var(--space-3) var(--space-2);
 }
 
-.planner-help .planner-help-brand h2 {
+/* The title, the search glyph and the row glyphs share one left edge, 20px in. */
+.planner-help .planner-help-rail-head h2 {
+  padding-inline: var(--space-2);
+  font-family: var(--font-sans);
   font-size: var(--type-title);
   font-weight: 600;
+  line-height: 20px;
 }
 
 .planner-help .planner-help-search {
   display: flex;
   align-items: center;
-  flex-shrink: 0;
-  gap: 8px;
-  height: 34px;
-  margin: 0 0 var(--space-3);
-  padding: 0 10px;
+  gap: 10px;
+  height: 32px;
+  padding: 0 6px 0 7px;
   border: 1px solid var(--border);
   border-radius: var(--corner-control);
   background: var(--card);
@@ -61,197 +98,216 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-size: 13px;
 }
 
 .planner-help .planner-help-search input::placeholder {
   color: var(--muted-foreground);
 }
 
+/* The field draws no ring of its own: its label does, below. */
 .planner-help .planner-help-search input:focus-visible {
   outline: none;
 }
 
-.planner-help .planner-help-search svg,
-.planner-help .planner-help-pager svg {
+.planner-help .planner-help-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.planner-help .planner-help-search svg {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
+}
+
+/* A key hint is drawn as a key: an edge, a heavier foot, the raised fill. */
+.planner-help .planner-help-search kbd,
+.planner-help .planner-help-keys kbd {
+  height: 20px;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--type-fine);
 }
 
 .planner-help .planner-help-nav {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 2px;
+  min-height: 0;
   overflow-y: auto;
-  padding: 3px;
+  padding-block: var(--space-1);
   overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
+/* Alone and empty, the list gives its room to the empty-search message under the field. */
+.planner-help[data-layout="narrow"] .planner-help-nav:empty {
+  flex: none;
+  padding: 0;
+}
+
+/* A topic row runs from the dialog's left edge to the rail's right one: no inset, no corners. */
 .planner-help .planner-help-topic {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  display: flex;
   align-items: center;
+  flex: none;
   gap: 10px;
   width: 100%;
-  padding: var(--space-2);
-  border-radius: var(--corner-control);
+  min-height: 36px;
+  padding: 0 var(--space-4) 0 20px;
+  color: var(--muted-foreground);
+  font-size: var(--type-body);
+  font-weight: 500;
+  line-height: var(--leading-ui);
   text-align: left;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition:
+    background-color 120ms,
+    color 120ms;
 }
 
-.planner-help .planner-help-topic:hover {
-  background: var(--muted);
-}
-
-.planner-help .planner-help-topic[aria-current="page"] {
-  background: var(--muted);
-}
-
-.planner-help .planner-help-topic[aria-current="page"] strong {
-  font-weight: 600;
-}
-
-/* The topic glyph in the list and the hero share the topic's document hue; there is no tile. */
-.planner-help .planner-help-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  color: var(--planner-help-hue);
-}
-
-.planner-help .planner-help-badge svg {
+.planner-help .planner-help-topic svg {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 
-.planner-help .planner-help-topic-copy,
-.planner-help .planner-help-pager-card > span {
+.planner-help .planner-help-topic-copy {
   display: grid;
   min-width: 0;
-  gap: 2px;
 }
 
-.planner-help .planner-help-topic-copy strong,
-.planner-help .planner-help-pager strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.planner-help .planner-help-topic-copy > span {
+.planner-help .planner-help-topic-label {
   overflow: hidden;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.planner-help .planner-help-detail {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
+@media (hover: hover) and (pointer: fine) {
+  .planner-help .planner-help-topic:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
 }
 
-.planner-help .planner-help-article {
+/* The current topic keeps the hover's wash at rest, at 600, as the spine's current row does. It
+   is set at once: the arrow keys move it, and a keyed move does not fade. */
+.planner-help .planner-help-topic[aria-current="page"] {
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: 600;
+  transition: none;
+}
+
+/* Inset: the rows fill a scroll box, which would clip a ring drawn outside them. */
+.planner-help .planner-help-topic:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* Alone, the list is the dialog's contents page: each row carries its description, wrapped and
+   never cut, and a chevron says it opens. Hairlines divide the rows. */
+.planner-help .planner-help-topic[data-alone] {
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  color: var(--foreground);
+}
+
+.planner-help .planner-help-topic[data-alone] + .planner-help-topic[data-alone] {
+  border-top: 1px solid var(--hairline);
+}
+
+.planner-help .planner-help-topic[data-alone] > svg:first-child {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+
+.planner-help .planner-help-topic[data-alone] .planner-help-topic-copy {
   flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-5) var(--space-6);
-  overscroll-behavior: contain;
+  gap: 2px;
+}
+
+.planner-help .planner-help-topic[data-alone] .planner-help-topic-label {
+  font-size: var(--type-title);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.planner-help .planner-help-topic-about {
+  color: var(--muted-foreground);
+  font-weight: 400;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.planner-help .planner-help-topic-chevron {
+  align-self: center;
+  color: var(--muted-foreground);
+}
+
+/* The keys that open and close the guide, at the rail's foot. A touch screen has neither key,
+   nor the search's `/`. */
+.planner-help .planner-help-search kbd {
+  display: none;
+}
+
+.planner-help .planner-help-keys {
+  display: none;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px var(--space-3);
+  margin: 0;
+  padding: var(--space-3) 20px var(--space-4);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: 20px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .planner-help .planner-help-search kbd {
+    display: inline-flex;
+  }
+
+  .planner-help[data-layout="wide"] .planner-help-keys {
+    display: flex;
+  }
+}
+
+.planner-help .planner-help-keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .planner-help .planner-help-empty {
   display: grid;
   justify-items: center;
+  align-content: center;
+  flex: 1;
   gap: var(--space-3);
   padding: var(--space-7) var(--space-5);
   text-align: center;
 }
 
-.planner-help button:focus-visible,
+.planner-help .planner-help-empty p {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.planner-help .planner-help-pager-card:focus-visible,
 .planner-help .planner-help-search:focus-within {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-/* The search takes focus when the dialog opens. Its resting edge steps aside while the ring is
- * drawn, so the field shows one outline, not an edge with a ring floating off it. */
+/* The search's resting edge steps aside while the ring is drawn, so the field shows one outline,
+ * not an edge with a ring floating off it. */
 .planner-help .planner-help-search:focus-within {
   border-color: transparent;
-}
-
-.planner-help .planner-help-article:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -3px;
-}
-
-/*
- * On a phone the dialog scrolls as a whole: the topic list, then the topic. The desktop grid
- * (a fixed `minmax(0, 1fr)` row, the article scrolling by itself) has no room for the two.
- *
- * A touch device has no Esc, so Close must stay reachable while the dialog scrolls. The button is
- * the dialog's last child; a column flex container with `order: -1` puts it first, where `sticky`
- * holds it at the top of the scrollport. Its negative bottom margin leaves it no row of its own.
- */
-@media (max-width: 767px) {
-  .planner-help {
-    display: flex;
-    flex-direction: column;
-    width: calc(100vw - 1rem);
-    height: 94dvh;
-    max-height: 94dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .planner-help > * {
-    flex: none;
-  }
-
-  .planner-help > [data-slot="dialog-close"] {
-    order: -1;
-    position: sticky;
-    top: 8px;
-    right: auto;
-    z-index: 10;
-    align-self: flex-end;
-    margin: 8px 8px -36px 0;
-    border: 1px solid var(--border);
-    background: var(--background);
-  }
-
-  .planner-help .planner-help-browser,
-  .planner-help .planner-help-sidebar,
-  .planner-help .planner-help-detail {
-    display: block;
-  }
-
-  .planner-help .planner-help-sidebar {
-    padding: 16px 12px 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .planner-help .planner-help-brand {
-    padding: 0 40px 12px 8px;
-  }
-
-  .planner-help .planner-help-search {
-    margin-bottom: 8px;
-  }
-
-  .planner-help .planner-help-nav {
-    overflow: visible;
-  }
-
-  .planner-help .planner-help-article {
-    overflow: visible;
-    padding: 20px 16px;
-  }
 }

@@ -8,14 +8,21 @@ import { chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "@/plan/chat/sheet
 import { openRunsAtom } from "@/plan/concept/view-state";
 import type { Store } from "@/state/store";
 
-import { EDITOR, loadEditorLookup, readAnchor } from "./follow-scroll";
+import { EDITOR, loadEditorLookup, readViewSpan, type ViewPoint } from "./follow-scroll";
 import { routeMode, viewFrame, viewRoute, type FollowView } from "./follow-wire";
 import { followersAtom } from "./presence-atoms";
 
 type Socket = ReturnType<typeof connectPlanSocket>;
 const INTERVAL = 125;
 
-function snapshot(store: Store, location: Location, desktop: boolean): FollowView {
+type Pointer = { at: ViewPoint | null };
+
+function snapshot(
+  store: Store,
+  location: Location,
+  desktop: boolean,
+  pointer: Pointer,
+): FollowView {
   const pageKey = pageKeyOfPath(location.pathname);
   const chatOpen = desktop ? !store.get(chatCollapsedAtom) : store.get(chatSheetOpenAtom);
   return {
@@ -23,7 +30,7 @@ function snapshot(store: Store, location: Location, desktop: boolean): FollowVie
     mode: routeMode(location.pathname),
     editor: document.querySelector("main " + EDITOR) !== null,
     chat: chatOpen ? store.get(openChatIdAtom) : null,
-    anchor: readAnchor(),
+    ...readViewSpan(pointer.at),
     open: pageKey
       ? store.get(openRunsAtom(pageKey)).map((run) => [run.sentenceId, run.parent])
       : undefined,
@@ -38,11 +45,22 @@ function viewPublisher(store: Store, socket: Socket, read: () => FollowView) {
   let previous: string | null = null;
   let time = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let warned = false;
 
   function publish() {
     timer = undefined;
     if (!canPublish(store)) return;
-    const record = read();
+    let record: FollowView;
+    try {
+      record = read();
+    } catch (error) {
+      // A DOM read that fails (a selection the page just changed) skips this tick; the next change
+      // retries. A failure that repeats on every tick would otherwise leave followers on a stale
+      // view with nothing to see, so the first one per session is logged.
+      if (!warned) console.warn("follow view: reading the page failed", error);
+      warned = true;
+      return;
+    }
     const json = JSON.stringify(record);
     if (json === previous) return;
     // Keep navigation and scroll working if an unusually large concept page fills the frame.
@@ -67,27 +85,49 @@ function viewPublisher(store: Store, socket: Socket, read: () => FollowView) {
   };
 }
 
-function attachPublisher(store: Store, socket: Socket, read: () => Location) {
-  const desktop = window.matchMedia(DESKTOP);
-  const publisher = viewPublisher(store, socket, () => snapshot(store, read(), desktop.matches));
+/**
+ * Follows the followers' demand: while someone follows this tab and it shows, it watches the page
+ * and publishes its view; otherwise it watches nothing.
+ */
+function viewDemand(
+  store: Store,
+  desktop: MediaQueryList,
+  pointer: Pointer,
+  publisher: ReturnType<typeof viewPublisher>,
+) {
   let count = 0;
   let stopped = false;
   let observe: (() => void) | undefined;
-
-  function demand() {
-    if (stopped) return;
-    const next = store.get(followersAtom).count;
-    if (next > count || document.hidden) publisher.reset();
-    count = next;
-    if (canPublish(store)) {
-      observe ??= observeView(store, desktop, publisher.change);
-      publisher.change();
-    } else {
+  return {
+    demand() {
+      if (stopped) return;
+      const next = store.get(followersAtom).count;
+      if (next > count || document.hidden) publisher.reset();
+      count = next;
+      if (canPublish(store)) {
+        observe ??= observeView(store, desktop, pointer, publisher.change);
+        publisher.change();
+      } else {
+        publisher.reset();
+        observe?.();
+        observe = undefined;
+      }
+    },
+    stop() {
+      stopped = true;
       publisher.reset();
       observe?.();
-      observe = undefined;
-    }
-  }
+    },
+  };
+}
+
+function attachPublisher(store: Store, socket: Socket, read: () => Location) {
+  const desktop = window.matchMedia(DESKTOP);
+  const pointer: Pointer = { at: null };
+  const publisher = viewPublisher(store, socket, () =>
+    snapshot(store, read(), desktop.matches, pointer),
+  );
+  const { demand, stop } = viewDemand(store, desktop, pointer, publisher);
 
   function onFocus() {
     if (!canPublish(store)) return;
@@ -107,9 +147,7 @@ function attachPublisher(store: Store, socket: Socket, read: () => Location) {
   return {
     change: publisher.change,
     stop() {
-      stopped = true;
-      publisher.reset();
-      observe?.();
+      stop();
       unsubscribe();
       offResync();
       document.removeEventListener("visibilitychange", demand);
@@ -118,7 +156,35 @@ function attachPublisher(store: Store, socket: Socket, read: () => Location) {
   };
 }
 
-function observeView(store: Store, desktop: MediaQueryList, change: () => void): () => void {
+/**
+ * Keeps `pointer` at the mouse's last place in the window, for the line the leader points at; a
+ * touch has no place between touches, and a mouse that left the window points at nothing.
+ */
+function trackPointer(pointer: Pointer, change: () => void, signal: AbortSignal) {
+  const options = { capture: true, passive: true, signal };
+  document.addEventListener(
+    "pointermove",
+    (event) => {
+      pointer.at = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY };
+      change();
+    },
+    options,
+  );
+  const leave = () => {
+    pointer.at = null;
+    change();
+  };
+  document.documentElement.addEventListener("pointerleave", leave, { passive: true, signal });
+  window.addEventListener("blur", leave, { signal });
+  document.addEventListener("selectionchange", change, { signal });
+}
+
+function observeView(
+  store: Store,
+  desktop: MediaQueryList,
+  pointer: Pointer,
+  change: () => void,
+): () => void {
   let editorLookup = false;
   function refresh() {
     if (!editorLookup && document.querySelector("main " + EDITOR)) {
@@ -138,8 +204,12 @@ function observeView(store: Store, desktop: MediaQueryList, change: () => void):
   document.addEventListener("scroll", change, { capture: true, passive: true });
   window.addEventListener("resize", change);
   desktop.addEventListener?.("change", change);
+  const tracking = new AbortController();
+  trackPointer(pointer, change, tracking.signal);
   refresh();
   return () => {
+    tracking.abort();
+    pointer.at = null;
     mutations.disconnect();
     for (const unsubscribe of subscriptions) unsubscribe();
     document.removeEventListener("scroll", change, true);

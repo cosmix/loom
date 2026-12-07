@@ -20,6 +20,11 @@ pub(super) const SCHEMA: SchemaPart = SchemaPart {
     feature_tables: &[],
 };
 
+/// The name shown for a person with no stored profile: an open planner's visitor before they pick
+/// a nickname. Their id is an unreadable hash, so it is never shown in its place. The web's
+/// `UNNAMED` (`plan/live/person-place.ts`) labels a presence entry with no name the same way.
+pub const UNNAMED: &str = "Unnamed";
+
 const BY_ID: &str = "SELECT id, display_name, email, avatar, groups_json FROM people WHERE id = ?1";
 
 /// Returns true for a new person or a change to the stored email address.

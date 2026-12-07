@@ -65,7 +65,7 @@ it("provides the ten topics in order with unique ids and their production conten
   ] = PLANNER_HELP_TOPICS;
   expect(around!.scenes).toHaveLength(1);
   expect(around!.scenes[0]!.Scene).toBe(GettingAroundScene);
-  expect(around!.scenes[0]!.scale).toBe(0.74);
+  expect(around!.scenes[0]!.scale).toBe(0.6);
   expect(reading!.scenes).toBe(READING_SCENES);
   expect(features!.scenes).toBe(FEATURES_SCENES);
   expect(chat!.scenes).toBe(CHAT_SCENES);
@@ -95,8 +95,6 @@ it("gives every topic an intro and description and every scene note non-empty te
   for (const topic of PLANNER_HELP_TOPICS) {
     expect(topic.description.trim().length).toBeGreaterThan(0);
     expect(topic.intro.trim().length).toBeGreaterThan(0);
-    expect(topic.hue).toBeGreaterThanOrEqual(1);
-    expect(topic.hue).toBeLessThanOrEqual(8);
     for (const scene of topic.scenes) {
       expect(scene.notes.length).toBeGreaterThanOrEqual(3);
       expect(scene.notes.length).toBeLessThanOrEqual(6);

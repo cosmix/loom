@@ -82,10 +82,11 @@ impl Visit {
                 colour,
                 location,
                 away: false,
+                // A person's name comes from their tab's profile; the id is never a name.
                 name: if claude {
                     "Claude".into()
                 } else {
-                    person.0.clone()
+                    String::new()
                 },
                 avatar: None,
                 slot,
@@ -94,7 +95,8 @@ impl Visit {
                 claude,
             },
             shared: Shared::default(),
-            coloured_for: name_key(person.0.as_str()),
+            // The first colour is by id (`State::arrive`) and holds until a name arrives.
+            coloured_for: String::new(),
             tabs: Vec::new(),
             last_input: now,
             left_at: None,

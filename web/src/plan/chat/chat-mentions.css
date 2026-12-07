@@ -1,9 +1,9 @@
 /* ── Mentions of the reader (chat-mentions.ts): the count and the notice ─────────────────── */
 
-/* How many times the reader is mentioned: the accent pill the Chat button's decision count is
- * (DESIGN.md, the accent's exceptions), on the button, on a chat's row and on the folded list's
- * line, so the eye carries one mark from the header into the panel. On the button it leads with
- * an at-sign, which tells it from the decisions count beside it. */
+/* How many times the reader is mentioned, on the Chats button's back line and on a chat's row: the
+ * accent pill of `.plan-count` (ui/design.css), so the eye carries one mark from the header into
+ * the panel. The header's Chat button draws it with `Count`. On the back line it leads with an
+ * at-sign, which tells it from a count of anything else. */
 .chat-mention-count {
   display: inline-flex;
   flex: none;
@@ -25,6 +25,84 @@
 .chat-mention-count[data-at]::before {
   content: "@";
   font-weight: 500;
+}
+
+/* ── The lines under an open chat's head (chat-mention-lines.tsx) ───────── */
+
+/* One line for each other chat that mentions the reader: the at-sign in the accent ink, who and
+ * where, the count at the end. The lines stand outdented by their own padding, so their words are
+ * on the gutter and the wash reaches past them into it. A hairline closes the group, so the
+ * transcript's top edge (its fade, where a line scrolled half out of view dims) starts under a
+ * clear boundary and no line of it reads as clipped by the ones above. */
+.chat-room-mentions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0 var(--chat-gutter) var(--space-2);
+  padding: 0 0 var(--space-2);
+  border-block-end: 1px solid var(--hairline);
+  list-style: none;
+}
+
+.chat-room-mentions > li {
+  margin-inline: calc(-1 * var(--space-2));
+}
+
+.chat-room-mention-line,
+.chat-room-mention-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--corner-control);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.chat-room-mention-line > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-ink);
+}
+
+.chat-room-mention-line:focus-visible,
+.chat-room-mention-more:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.chat-room-mention-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-room-mention-text strong {
+  font-weight: 600;
+}
+
+.chat-room-mention-more {
+  color: var(--muted-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-room-mention-line:hover,
+  .chat-room-mention-more:hover {
+    background: var(--muted);
+  }
+
+  .chat-room-mention-more:hover {
+    color: var(--foreground);
+  }
 }
 
 /* ── The notice ─────────────────────────────────────────────────────────── */
@@ -103,5 +181,10 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-mention-notice {
     animation: none;
+  }
+
+  .chat-room-mention-line,
+  .chat-room-mention-more {
+    transition: none;
   }
 }

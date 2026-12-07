@@ -5,15 +5,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { apiPost } from "@/plan/api/client";
 import { youSchema } from "@/plan/api/schema";
 import { MAX_NAME_CHARS } from "@/plan/header/name-prompt";
-import {
-  nicknameDialogOpenAtom,
-  nicknameReturnFocusAtom,
-  useOwnColour,
-} from "@/plan/header/person-menu";
-import { NO_COLOUR, PersonTag, RingedAvatar } from "@/plan/live/person-avatar";
+import { nicknameDialogOpenAtom, nicknameReturnFocusAtom } from "@/plan/header/person-menu";
 import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { ActionError } from "@/plan/ui/action-error";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
+
+import { NicknamePreview } from "./nickname-preview";
 
 import "./nickname-dialog.css";
 
@@ -63,28 +60,6 @@ function useNicknameForm(initialName: string) {
     });
   }
   return { canSave, draft, error, length, nickname, save, saving, setDraft };
-}
-
-/** How the others will see you: your ring and the name as typed, updated while you type. */
-function Preview({ nickname }: { nickname: string }) {
-  const server = useAtomValue(serverInfoAtom);
-  const person = (useAtomValue(youAtom) ?? server?.you)?.person;
-  const colour = useOwnColour(person?.id);
-  const shown = { id: person?.id ?? "", display_name: nickname || "?", avatar: person?.avatar };
-  return (
-    <div className="nickname-preview">
-      <PersonTag
-        avatar={<RingedAvatar person={shown} colour={colour ?? NO_COLOUR} size={44} />}
-        name={nickname || <span className="nickname-preview-empty">Your nickname</span>}
-      >
-        <span className="nickname-preview-caption">
-          {colour
-            ? "How others see you here, in your colour."
-            : "How others see you. Each feature gives you a colour."}
-        </span>
-      </PersonTag>
-    </div>
-  );
 }
 
 type Form = ReturnType<typeof useNicknameForm>;
@@ -149,7 +124,7 @@ function NicknameForm({ required, initialName }: { required: boolean; initialNam
         <DialogDescription>
           Everyone with the link to this planner sees you by this name.
         </DialogDescription>
-        <Preview nickname={form.nickname} />
+        <NicknamePreview nickname={form.nickname} />
         <form
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();

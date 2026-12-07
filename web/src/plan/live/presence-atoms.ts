@@ -3,6 +3,7 @@ import { atom } from "jotai/vanilla";
 import { z } from "@/api/zod";
 import type {
   Colour,
+  LiveFollower,
   LivePresenceEntry,
   LivePresenceMessage,
 } from "@/plan/api/schema-live-presence";
@@ -36,8 +37,11 @@ export const followMoveAtom = atom<{ target: string; feature: string } | null>(n
  * can still arrive; it is ignored, or the tab would navigate to and follow the old target again.
  */
 export const pendingFollowAtom = atom<{ target: string | null } | null>(null);
-const NO_FOLLOWERS = { count: 0, names: [] };
-export const followersAtom = atom<{ count: number; names: readonly string[] }>(NO_FOLLOWERS);
+const NO_FOLLOWERS = { count: 0, followers: [] };
+/** The people following you here, one each however many tabs they follow from, earliest first. */
+export const followersAtom = atom<{ count: number; followers: readonly LiveFollower[] }>(
+  NO_FOLLOWERS,
+);
 
 export const showOthersPointersAtom = projectPref("show-others-pointers", true, z.boolean());
 export const shareMyPointerAtom = projectPref("share-my-pointer", true, z.boolean());
@@ -115,7 +119,8 @@ export function handlePresenceList(store: Store, msg: LivePresenceMessage): void
       });
       break;
     case "following":
-      if (current) store.set(followersAtom, { count: msg.count, names: msg.names });
+      if (current)
+        store.set(followersAtom, { count: msg.followers.length, followers: msg.followers });
       break;
     case "follow":
       if (!current) break;

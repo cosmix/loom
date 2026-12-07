@@ -20,7 +20,6 @@ vi.mock("./open-all", async (importOriginal) => ({
 }));
 vi.mock("./passage-doc", () => ({ useKeptDoc: () => ({ doc: kept.doc, failed: kept.failed }) }));
 vi.mock("./page-header-extras", () => ({
-  PageHeaderExtras: () => null,
   SummaryAction: () => null,
   SummaryDetail: () => null,
 }));

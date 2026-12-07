@@ -245,25 +245,6 @@ it("test_the_bar_is_empty_when_nobody_else_is_here", () => {
   expect(screen.queryByRole("list", { name: "People here" })).toBeNull();
 });
 
-it("test_followers_names_show_when_the_count_is_focused", () => {
-  const { store } = setup([person("ada", "Ada"), person("bo", "Bo")]);
-  act(() =>
-    handlePresenceList(store, {
-      type: TYPE,
-      event: "following",
-      feature: FEATURE,
-      count: 2,
-      names: ["Bo", "Cy"],
-    }),
-  );
-  const followers = screen.getByText("2 following");
-  expect(followers.textContent).toBe("2 following: Bo, Cy");
-  expect(followers.hasAttribute("role")).toBe(false);
-  expect(followers.hasAttribute("aria-label")).toBe(false);
-  act(() => followers.focus());
-  expect(screen.getByRole("tooltip").textContent).toBe("Bo, Cy");
-});
-
 it("test_tooltips_stay_visual_so_nobody_is_announced_twice", () => {
   const { store } = setup([person("ada", "Ada"), person("bo", "Bo")]);
   act(() =>
@@ -271,13 +252,12 @@ it("test_tooltips_stay_visual_so_nobody_is_announced_twice", () => {
       type: TYPE,
       event: "following",
       feature: FEATURE,
-      count: 1,
-      names: ["Bo"],
+      followers: [{ person: "bo", name: "Bo" }],
     }),
   );
   const focused = [
     screen.getByRole("button", { name: `Bo, Editor, ${PLACE}` }),
-    screen.getByText("1 following"),
+    screen.getByRole("group", { name: "Bo is following you" }),
   ];
   for (const element of focused) {
     act(() => element.focus());
@@ -299,8 +279,7 @@ it.each(["focus", "visibilitychange"])(
         type: TYPE,
         event: "following",
         feature: FEATURE,
-        count: 1,
-        names: ["Bo"],
+        followers: [{ person: "bo", name: "Bo" }],
       }),
     );
     expect(sendBinary).toHaveBeenCalledTimes(1);

@@ -131,7 +131,19 @@
           "display_name": "Dana"
         },
         "started_at": "2026-12-05T10:00:00Z",
-        "last_message_at": "2026-12-05T10:00:00Z"
+        "last_message_at": "2026-12-05T10:00:00Z",
+        "last_message": {
+          "author": {
+            "id": "dana",
+            "display_name": "Dana"
+          },
+          "by_claude": false,
+          "excerpt": "Can we split the second stage?",
+          "attachment": null,
+          "at": "2026-12-05T10:00:00Z"
+        },
+        "ended_by": null,
+        "ended_at": null
       }
     ]
   },
@@ -155,7 +167,10 @@
         "display_name": "Dana"
       },
       "started_at": "2026-12-05T10:00:00Z",
-      "last_message_at": "2026-12-05T10:00:00Z"
+      "last_message_at": "2026-12-05T10:00:00Z",
+      "last_message": null,
+      "ended_by": null,
+      "ended_at": null
     },
     "messages": [
       {

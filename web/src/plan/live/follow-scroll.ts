@@ -1,16 +1,37 @@
 import { loadCodeMirror } from "@/plan/editor/load";
 
-import type { FollowAnchor } from "./follow-wire";
-import { offsetAt, pointAt } from "./source-map";
+import {
+  anchorAtLine,
+  anchorAtPoint,
+  firstAnchorBelow,
+  lastAnchorAbove,
+  mappedPoint,
+  textRect,
+  type Point,
+} from "./follow-text";
+import type { FollowAnchor, FollowView } from "./follow-wire";
 
-type Point = { node: Node; offset: number };
-const RUN = "[data-src]";
-const PLAN_RECORD = "[data-doc-container] > article > .md:not(:first-child)";
-const SCOPED = "[data-focus][data-passage], [data-pointer-side][data-pointer-base], " + PLAN_RECORD;
-const SENTENCE = "[data-sentence-id][data-focus]";
 export const EDITOR = "[data-edit-mode]";
 const ROOT = "[data-doc-container], .concept-column, .diff-rendered";
 const SCROLLS = /^(auto|scroll)$/;
+const PINNED = /^(sticky|fixed)$/;
+/** The most room kept between the leader's focus line and the edge of a shorter view. */
+const MARGIN = 48;
+/** The least text a taller view must show below the leader's view before the edge is marked. */
+const EDGE_ROOM = 24;
+
+/**
+ * The part of a view frame that says what the leader sees: the first and last text in their view
+ * and the line they point at or select into (see `applyView` for how a follower uses them).
+ */
+export type ViewSpan = Pick<FollowView, "anchor" | "end" | "focus">;
+/** A pointer position in viewport coordinates. */
+export type ViewPoint = { x: number; y: number };
+export type Edge = { top: number; left: number; width: number };
+type Band = { top: number; bottom: number };
+type Reading = { region: HTMLElement; root: Element | null; chain: HTMLElement[] };
+
+const NOWHERE: ViewSpan = { anchor: null, end: null, focus: null };
 
 let editorLookup: Awaited<ReturnType<typeof loadCodeMirror>> | undefined;
 
@@ -55,53 +76,6 @@ export function watchReadingRoot(editor: boolean, onChange: () => void): () => v
   };
 }
 
-function textRect(node: Node, offset: number): DOMRect | undefined {
-  const length = node.textContent?.length ?? 0;
-  if (length === 0) return;
-  const start = Math.min(offset, length - 1);
-  const range = document.createRange();
-  range.setStart(node, start);
-  range.setEnd(node, start + 1);
-  return range.getBoundingClientRect?.();
-}
-
-/** Find text on the first visible line even when a source run wraps across many lines. */
-function firstVisibleText(element: Element, top: number): Point | null {
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const length = node.textContent?.length ?? 0;
-    if (!length || (textRect(node, length - 1)?.bottom ?? -Infinity) <= top) continue;
-    let low = 0;
-    let high = length - 1;
-    while (low < high) {
-      const mid = (low + high) >>> 1;
-      if ((textRect(node, mid)?.bottom ?? -Infinity) <= top) low = mid + 1;
-      else high = mid;
-    }
-    return { node, offset: low };
-  }
-  return null;
-}
-
-function scopeKey(element: HTMLElement): string {
-  if (element.matches(PLAN_RECORD)) return "record";
-  return element.dataset.pointerSide
-    ? "diff:" + element.dataset.pointerSide + ":" + element.dataset.pointerBase
-    : element.dataset.focus!;
-}
-
-function anchorOf(element: HTMLElement, point: Point): FollowAnchor | null {
-  if (element.matches(SENTENCE)) {
-    const range = document.createRange();
-    range.setStart(element, 0);
-    range.setEnd(point.node, point.offset);
-    return { scope: scopeKey(element), offset: range.toString().length };
-  }
-  const scope = element.closest<HTMLElement>(SCOPED);
-  const offset = offsetAt(point.node, point.offset);
-  return offset === null ? null : { scope: scope && scopeKey(scope), offset };
-}
-
 /**
  * The boxes that scroll `element` in the reading region, innermost first and the region last: a
  * pane inside it with its own scroll (a rendered diff, the editor's host) moves the text as much
@@ -118,9 +92,52 @@ function scrollers(element: Element | null, region: HTMLElement): HTMLElement[] 
   return chain;
 }
 
+function reading(): Reading | null {
+  const region = readingRegion();
+  if (!region) return null;
+  const root = region.querySelector(ROOT);
+  return { region, root, chain: scrollers(root, region) };
+}
+
 /** Where the reading starts: under the lowest top edge of the boxes that clip the text. */
 function visibleTop(chain: readonly HTMLElement[]): number {
   return Math.max(...chain.map((scroller) => scroller.getBoundingClientRect().top));
+}
+
+/**
+ * Narrows `band` to what a pinned box leaves of it: a strip over the text at the band's top or
+ * bottom edge. A pinned box beside the text (the feature spine), or one taller than half the
+ * band, covers no edge of it.
+ */
+function uncovered(band: Band, pinned: DOMRect, text: DOMRect): Band {
+  const { top, bottom } = band;
+  if (pinned.height === 0 || pinned.bottom <= top || pinned.top >= bottom) return band;
+  if (pinned.right <= text.left || pinned.left >= text.right) return band;
+  if (pinned.height > (bottom - top) / 2) return band;
+  return pinned.top + pinned.bottom < top + bottom
+    ? { top: Math.max(top, pinned.bottom), bottom }
+    : { top, bottom: Math.min(bottom, pinned.top) };
+}
+
+/**
+ * The part of the view that shows the text: inside every box that clips it, and clear of the
+ * sticky or fixed chrome beside the text's ancestors (a comments toolbar or diff head pinned to
+ * the top), which the text scrolls under.
+ */
+function viewBand({ region, root, chain }: Reading): Band {
+  const rects = chain.map((scroller) => scroller.getBoundingClientRect());
+  let band = {
+    top: Math.max(...rects.map((rect) => rect.top)),
+    bottom: Math.min(...rects.map((rect) => rect.bottom)),
+  };
+  const text = root?.getBoundingClientRect();
+  for (let node = root; text && node && node !== region; node = node.parentElement) {
+    for (const sibling of node.parentElement?.children ?? []) {
+      if (sibling === node || !PINNED.test(getComputedStyle(sibling).position)) continue;
+      band = uncovered(band, sibling.getBoundingClientRect(), text);
+    }
+  }
+  return band;
 }
 
 /**
@@ -128,75 +145,137 @@ function visibleTop(chain: readonly HTMLElement[]): number {
  * is where the reading starts; a box inside that starts below its view is brought into it, with the
  * text at the top of this box and those outside it.
  */
-function targetLine(chain: readonly HTMLElement[], index: number): number {
-  const line = visibleTop(chain);
+function targetLine(view: Reading, index: number): number {
+  const line = viewBand(view).top;
+  const { chain } = view;
   return line < chain[index].getBoundingClientRect().bottom ? line : visibleTop(chain.slice(index));
 }
 
-export function readAnchor(): FollowAnchor | null {
-  const region = readingRegion();
-  if (!region) return null;
+/** The line the leader points at, or else the end of a selection they made in their view. */
+function focusOf(root: Element, band: Band, pointer: ViewPoint | null): FollowAnchor | null {
+  if (pointer && pointer.y >= band.top && pointer.y < band.bottom) {
+    const pointed = anchorAtLine(root, pointer.x, pointer.y);
+    if (pointed) return pointed;
+  }
+  const selection = document.getSelection();
+  const node = selection?.focusNode;
+  // An element end (a whole paragraph selected) names no character: its offset counts children.
+  if (!selection || selection.isCollapsed || !(node instanceof Text)) return null;
+  const point = { node, offset: selection.focusOffset };
+  const rect = textRect(point.node, point.offset);
+  if (!rect || rect.bottom <= band.top || rect.top >= band.bottom) return null;
+  return anchorAtPoint(root, point);
+}
+
+/** What this tab shows, for its followers; `pointer` is where its mouse last was, if anywhere. */
+export function readViewSpan(pointer: ViewPoint | null): ViewSpan {
+  const view = reading();
+  if (!view) return NOWHERE;
+  const { region, root, chain } = view;
   const editor = region.querySelector(EDITOR);
   if (editor) {
-    const chain = scrollers(editor.querySelector(".cm-editor") ?? editor, region);
-    const scrolled = chain.find((scroller) => scroller.scrollTop > 0) ?? region;
-    const editorAnchor = editorLookup?.readEditorAnchor(scrolled);
-    if (editorAnchor !== undefined) return editorAnchor;
+    const boxes = scrollers(editor.querySelector(".cm-editor") ?? editor, region);
+    const scrolled = boxes.find((scroller) => scroller.scrollTop > 0) ?? region;
+    const anchor = editorLookup?.readEditorAnchor(scrolled);
+    // The live editor keeps the leader's caret in a follower's view itself (editor-binding.ts).
+    if (anchor !== undefined) return { anchor, end: null, focus: null };
   }
-  const root = region.querySelector(ROOT);
-  const chain = scrollers(root, region);
-  if (chain.every((scroller) => scroller.scrollTop === 0)) return null;
-  const top = visibleTop(chain);
-  for (const element of root?.querySelectorAll<HTMLElement>(RUN + ", " + SENTENCE) ?? []) {
-    if (element.getBoundingClientRect().bottom <= top) continue;
-    const point = firstVisibleText(element, top);
-    const anchor = point && anchorOf(element, point);
-    if (anchor) return anchor;
-  }
-  return null;
+  if (!root) return NOWHERE;
+  const band = viewBand(view);
+  return {
+    anchor: chain.every((scroller) => scroller.scrollTop === 0)
+      ? null
+      : firstAnchorBelow(root, band.top),
+    end: lastAnchorAbove(root, band.top, band.bottom),
+    focus: focusOf(root, band, pointer),
+  };
 }
 
-function sentencePoint(element: Element, offset: number): Point | null {
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const length = node.textContent?.length ?? 0;
-    if (offset < length) return { node, offset };
-    offset -= length;
+/**
+ * Moves the text up by `shift`: the innermost box takes what it can of the move, and each box
+ * outside it the rest.
+ */
+function scrollChain(chain: readonly HTMLElement[], shift: number) {
+  for (const scroller of chain) {
+    const before = scroller.scrollTop;
+    scroller.scrollTo?.({ top: before + shift, behavior: "instant" });
+    shift -= scroller.scrollTop - before;
+    if (shift < 1) return;
   }
-  return null;
 }
 
-function mappedPoint(root: Element, anchor: FollowAnchor): Point | null {
-  if (anchor.scope !== null) {
-    const scope = [...root.querySelectorAll<HTMLElement>(SCOPED + ", " + SENTENCE)].find(
-      (element) => scopeKey(element) === anchor.scope,
-    );
-    if (!scope) return null;
-    return scope.matches(SENTENCE)
-      ? sentencePoint(scope, anchor.offset)
-      : pointAt(scope, anchor.offset);
-  }
-  const prose = root.querySelector(PLAN_RECORD)
-    ? root.querySelector("article > .md:first-child")
-    : root;
-  return prose ? pointAt(prose, anchor.offset) : null;
-}
-
-export function applyAnchor(anchor: FollowAnchor | null, editorOpen: boolean): boolean {
-  const region = readingRegion();
-  if (!region) return false;
-  if (editorOpen) return editorLookup?.applyEditorAnchor(region, anchor?.offset ?? 0) ?? false;
-  if (region.querySelector(EDITOR)) return false;
-  const root = region.querySelector(ROOT);
-  const point = anchor && root && mappedPoint(root, anchor);
-  if (anchor && !point) return false;
-  const chain = scrollers(root, region);
-  // The innermost box takes what it can of the move, and each box outside it the rest.
-  for (const [index, scroller] of chain.entries()) {
+/** Puts `point` at the top of the view, or every box at its top for no point. */
+function alignTop(view: Reading, point: Point | null): boolean {
+  for (const [index, scroller] of view.chain.entries()) {
     const rect = point && textRect(point.node, point.offset);
-    if (anchor && !rect) return false;
-    const top = rect ? scroller.scrollTop + rect.top - targetLine(chain, index) : 0;
+    if (point && !rect) return false;
+    const top = rect ? scroller.scrollTop + rect.top - targetLine(view, index) : 0;
     scroller.scrollTo?.({ top, behavior: "instant" });
   }
   return true;
+}
+
+function anchorRect(root: Element, anchor: FollowAnchor | null): DOMRect | undefined {
+  const point = anchor && mappedPoint(root, anchor);
+  return (point && textRect(point.node, point.offset)) || undefined;
+}
+
+/**
+ * With the leader's top at this view's top, a leader's view taller than this one (a taller
+ * window, or narrower text that wraps onto more lines) can leave the line they point at below
+ * this view. The view then moves down just far enough to show that line with a margin, and
+ * never past the end of the leader's view.
+ */
+function revealFocus(view: Reading & { root: Element }, { end, focus }: ViewSpan) {
+  const endRect = anchorRect(view.root, end);
+  const focusRect = anchorRect(view.root, focus);
+  if (!endRect || !focusRect) return;
+  const band = viewBand(view);
+  const margin = Math.min(MARGIN, (band.bottom - band.top) / 4);
+  const shift = Math.min(
+    focusRect.bottom + margin - band.bottom,
+    endRect.bottom - band.bottom,
+    focusRect.top - margin - band.top,
+  );
+  if (shift >= 1) scrollChain(view.chain, shift);
+}
+
+/**
+ * Shows the leader's view in this one. The rule: the leader's first visible text goes to the top
+ * of this view, below its own sticky chrome. When the whole of the leader's view, down to their
+ * last visible text, fits in this view, that is all: a taller view shows the leader's view and
+ * more below it. When it does not fit, and the leader points at or selected a line, the view
+ * moves down only as far as it takes to keep that line in view. With no such line, the tops
+ * stay aligned. Every move is instant, so reduced motion needs nothing else.
+ */
+export function applyView(span: ViewSpan, editorOpen: boolean): boolean {
+  const view = reading();
+  if (!view) return false;
+  const { region, root } = view;
+  if (editorOpen) {
+    return editorLookup?.applyEditorAnchor(region, span.anchor?.offset ?? 0) ?? false;
+  }
+  if (region.querySelector(EDITOR)) return false;
+  const point = span.anchor && root && mappedPoint(root, span.anchor);
+  if (span.anchor && !point) return false;
+  if (!alignTop(view, point)) return false;
+  if (root) revealFocus({ ...view, root }, span);
+  return true;
+}
+
+/**
+ * Where the leader's view ends in this one, when this view shows a line or more of text below it;
+ * null when it does not, or the leader's last text is not in this page.
+ */
+export function leaderEdge(end: FollowAnchor | null): Edge | null {
+  const view = reading();
+  if (!view?.root || !end || view.region.querySelector(EDITOR)) return null;
+  const rect = anchorRect(view.root, end);
+  if (!rect) return null;
+  const band = viewBand(view);
+  const box = view.root.getBoundingClientRect();
+  if (rect.bottom <= band.top || rect.bottom + EDGE_ROOM > Math.min(band.bottom, box.bottom)) {
+    return null;
+  }
+  return { top: rect.bottom, left: box.left, width: box.width };
 }

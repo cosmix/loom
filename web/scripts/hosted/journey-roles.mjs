@@ -79,7 +79,7 @@ async function checkRoleControls(page, role, shot) {
   const owner = role === "owner";
   const canEdit = role === "editor" || owner;
 
-  // A person who has not opened the chat sees its state only in the (collapsed) chat list.
+  // A person who has not opened the chat sees its state only in the chat list.
   await showChatList(page);
   await chat(page)
     .getByText(/^(Ended|Stopped|Finished by the planner)$/)

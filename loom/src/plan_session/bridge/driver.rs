@@ -5,7 +5,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::background::Change;
@@ -149,12 +149,14 @@ impl Session {
                 &denied::denied_notice(&event.payload),
                 step,
             ),
-            "Notification" if wins && is_idle_prompt(&event.payload) => self.on_idle(false, step),
+            "Notification" if wins && is_idle_prompt(&event.payload) => {
+                self.on_idle(false, at, step);
+            }
             "Stop" | "StopFailure" if wins => {
                 if event.event == "Stop" {
                     self.agent_end();
                 }
-                self.on_idle(true, step);
+                self.on_idle(true, at, step);
             }
             "PreCompact" => self.on_pre_compact(&event.payload, step),
             "SessionEnd" if self.flow.ending.close_ready.is_none() => {
@@ -189,12 +191,13 @@ impl Session {
         }
     }
 
-    /// A Stop or StopFailure, an idle prompt or an interrupt record that won: the turn is over.
-    pub(super) fn on_idle(&mut self, stop: bool, step: &mut Step) {
+    /// A Stop or StopFailure, an idle prompt or an interrupt record that won, at `at`: the turn
+    /// is over.
+    pub(super) fn on_idle(&mut self, stop: bool, at: DateTime<Utc>, step: &mut Step) {
         self.settle_now();
         self.flow.turn.confirmed = None;
         self.flow.turn.confirmed_closing = false;
-        self.end_turn(step);
+        self.end_turn_at(Some(at), step);
         self.flow.delivery.paused = false;
         if self.flow.delivery.quiet_until.take().is_some() {
             self.flow.delivery.skip_delivery = true;
@@ -209,7 +212,7 @@ impl Session {
         self.check_close();
     }
 
-    fn closing_done(&self) -> bool {
+    pub(super) fn closing_done(&self) -> bool {
         let closing_done = matches!(self.closing(), Some(Closing::Confirmed | Closing::Skip));
         match self.kind {
             SessionKind::Pressure { .. } => false,
@@ -229,7 +232,7 @@ impl Session {
     }
 
     /// Closing is a state check: background work can drain after the main Stop.
-    fn check_close(&mut self) {
+    pub(super) fn check_close(&mut self) {
         if self.flow.ending.closing_stopped
             && self.closing_done()
             && matches!(self.phase, Phase::Live)
@@ -264,6 +267,7 @@ impl Session {
             self.apply_mark(mark, step);
         }
         self.open_confirmed_record(line, step);
+        self.late_agent_end();
     }
 
     fn apply_mark(&mut self, mark: RecordMark, step: &mut Step) {
@@ -289,7 +293,7 @@ impl Session {
             }
             RecordMark::Interrupted { at } => {
                 self.machine.apply(Input::Interrupted { at });
-                self.on_idle(false, step);
+                self.on_idle(false, at, step);
             }
             // The table read both: a killed agent and a task's evidence move no session state.
             RecordMark::AgentsKilled { .. } | RecordMark::Background { .. } => {}

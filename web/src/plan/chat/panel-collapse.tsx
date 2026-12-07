@@ -2,8 +2,9 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { PanelRightClose } from "lucide-react";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
-import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { HeaderButton } from "@/plan/header/header-buttons";
+import { Count } from "@/plan/ui/count";
 import { mentionCountForFeatureAtom, mentionCountWords } from "./chat-mentions";
 import { ChatGlyph, STATE_NAME } from "./chat-state-glyph";
 import { MentionNoticeHost } from "./mention-notice";
@@ -17,26 +18,18 @@ const TRIGGER = "[data-chat-sheet-trigger]";
 const COLLAPSE = "[data-chat-collapse]";
 
 /** The count is drawn for sight; the button's accessible name carries it for everyone else. */
-function PermissionBadge() {
+function PermissionCount() {
   const count = useAtomValue(pendingPermissionsAtom).length;
-  return count ? (
-    <span className="chat-permission-badge" aria-hidden="true">
-      {count}
-    </span>
-  ) : null;
+  return count ? <Count>{count}</Count> : null;
 }
 
 /**
  * How many times the feature's chats mention the reader and they have yet to look: "@2", the
  * at-sign setting it apart from the decisions count beside it. Drawn for sight, as that count is.
  */
-function MentionBadge() {
+function MentionCount() {
   const count = useAtomValue(mentionCountForFeatureAtom)(useAtomValue(roomFeatureAtom));
-  return count ? (
-    <span className="chat-mention-count" data-at="" aria-hidden="true">
-      {count}
-    </span>
-  ) : null;
+  return count ? <Count prefix="@">{count}</Count> : null;
 }
 
 /** An aria-label replaces a button's contents, so the state and counts are spelled into the name. */
@@ -52,8 +45,8 @@ function useChatButtonName(verb: string): string {
 }
 
 /**
- * The header's Chat button, always present on a chat route. Below 1280px it opens the sheet; from
- * 1280px it is the disclosure for the side panel (`aria-expanded` while the panel is open) and a
+ * The header's Chat button, always present on a chat route. Where the panel is a sheet it opens it; where
+ * the panel docks it is the disclosure for the side panel (`aria-expanded` while the panel is open) and a
  * click collapses or expands it, so the decisions waiting and the mentions unread stay in sight
  * either way. The notice of a new mention hangs under it.
  */
@@ -65,10 +58,10 @@ export function ChatSheetButton() {
   const name = useChatButtonName(verb);
   return (
     <>
-      <Button
-        variant="ghost"
-        data-look="quiet"
-        className="plan-button chat-trigger"
+      <HeaderButton
+        lead={<ChatGlyph />}
+        label="Chat"
+        className="chat-trigger"
         data-chat-sheet-trigger
         aria-label={name}
         aria-haspopup={desktop ? undefined : "dialog"}
@@ -76,17 +69,19 @@ export function ChatSheetButton() {
         aria-controls={desktop ? CHAT_PANEL_ID : undefined}
         onClick={() => (desktop ? setCollapsed(!collapsed) : setOpen(true))}
       >
-        <ChatGlyph />
-        <span>Chat</span>
-        <PermissionBadge />
-        <MentionBadge />
-      </Button>
+        <PermissionCount />
+        <MentionCount />
+      </HeaderButton>
       <MentionNoticeHost />
     </>
   );
 }
 
-/** The side panel's head control; the header's Chat button expands the panel again. */
+/**
+ * The side panel's own control, in the end corner of its first line in every view; the header's
+ * Chat button expands the panel again. The glyph has no word beside it, so the name is its
+ * tooltip too. No key toggles the panel: `c` opens it on the box (composer-hooks.ts).
+ */
 export function CollapseChatButton() {
   const setCollapsed = useSetAtom(chatCollapsedAtom);
   return (
@@ -95,11 +90,12 @@ export function CollapseChatButton() {
       className="chat-head-button"
       data-chat-collapse
       aria-label="Collapse chat"
+      title="Collapse chat"
       aria-expanded
       aria-controls={CHAT_PANEL_ID}
       onClick={() => setCollapsed(true)}
     >
-      <PanelRightClose size={15} aria-hidden="true" />
+      <PanelRightClose size={18} aria-hidden="true" />
     </button>
   );
 }

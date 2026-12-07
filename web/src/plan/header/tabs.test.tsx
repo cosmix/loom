@@ -36,8 +36,11 @@ describe("Tabs", () => {
     expect(notes.getAttribute("href")).toBe("/notes");
     expect(files.getAttribute("aria-current")).toBe("page");
     expect(notes.getAttribute("aria-current")).toBeNull();
-    expect(files.className).toBe("view-tab is-active");
-    expect(notes.className).toBe("view-tab");
+    // Each view is the header's quiet control; the current one is told by `aria-current` alone.
+    for (const link of [files, notes]) {
+      expect(link.classList.contains("plan-button")).toBe(true);
+      expect(link.getAttribute("data-look")).toBe("quiet");
+    }
   });
 
   it("keeps Files labeled and active on nested file routes", () => {
@@ -69,7 +72,6 @@ describe("Tabs", () => {
       const custom = screen.getByRole("link", { name: /Custom/ });
       expect(custom.getAttribute("href")).toBe("/custom");
       expect(custom.getAttribute("aria-current")).toBe("page");
-      expect(custom.className).toBe("view-tab is-active");
       expect(custom.querySelector("svg")).toBeNull();
     },
   );

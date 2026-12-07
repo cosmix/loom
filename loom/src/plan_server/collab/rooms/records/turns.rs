@@ -1,7 +1,8 @@
 use anyhow::{ensure, Context, Result};
-use rusqlite::{params, Connection, Row, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
 use super::select_rows;
+use crate::plan_server::collab::rooms::excerpt::excerpt;
 use crate::plan_server::hosted::identity::PersonId;
 
 record_enum!(TurnOutcome {
@@ -100,16 +101,59 @@ pub fn update_turn(
         )
         .context("update chat turn")?;
     ensure!(changed == 1, "chat turn {id} not found");
-    // A turn holding more than the asker's own item is Claude's reply in the transcript, so its
-    // end is the chat's latest activity. RFC 3339 times in one offset compare as text.
-    if let Some(ended_at) = ended_at.filter(|_| has_reply(items_json)) {
-        tx.execute(
-            "UPDATE chats SET last_message_at = ?2
-             WHERE id = (SELECT chat FROM chat_turns WHERE id = ?1)
-               AND (last_message_at IS NULL OR last_message_at < ?2)",
-            params![id, ended_at],
+    if let Some(ended_at) = ended_at {
+        replied(tx, id, ended_at, items_json)?;
+    }
+    Ok(())
+}
+
+/// Store the items of the turn keyed `turn_key`, running or ended: an ended turn still gains
+/// the records Claude Code wrote after its Stop. Returns the chat of an ended turn whose items
+/// changed, so its room and list are published again.
+pub fn set_turn_items(
+    tx: &Transaction<'_>,
+    turn_key: &str,
+    items_json: &str,
+) -> Result<Option<String>> {
+    let changed: Option<(String, String, Option<String>)> = tx
+        .query_row(
+            "UPDATE chat_turns SET items_json = ?2 WHERE turn_key = ?1 AND items_json != ?2
+             RETURNING id, chat, ended_at",
+            params![turn_key, items_json],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
-        .context("update chat's last activity time")?;
+        .optional()
+        .context("update chat turn items")?;
+    let Some((id, chat, Some(ended_at))) = changed else {
+        return Ok(None);
+    };
+    replied(tx, &id, &ended_at, items_json)?;
+    Ok(Some(chat))
+}
+
+/// A turn holding more than the asker's own item is Claude's reply in the transcript, so its
+/// end is the chat's latest activity. RFC 3339 times in one offset compare as text. The text of
+/// its last `text` item is kept on the chat as the latest reply: a later turn replaces it, and so
+/// do late items of the same turn (`<=`), but never an earlier turn's.
+fn replied(tx: &Transaction<'_>, id: &str, ended_at: &str, items_json: &str) -> Result<()> {
+    if !has_reply(items_json) {
+        return Ok(());
+    }
+    tx.execute(
+        "UPDATE chats SET last_message_at = ?2
+         WHERE id = (SELECT chat FROM chat_turns WHERE id = ?1)
+           AND (last_message_at IS NULL OR last_message_at < ?2)",
+        params![id, ended_at],
+    )
+    .context("update chat's last activity time")?;
+    if let Some(excerpt) = reply_excerpt(items_json) {
+        tx.execute(
+            "UPDATE chats SET last_reply_at = ?2, last_reply_excerpt = ?3
+             WHERE id = (SELECT chat FROM chat_turns WHERE id = ?1)
+               AND (last_reply_at IS NULL OR last_reply_at <= ?2)",
+            params![id, ended_at, excerpt],
+        )
+        .context("update chat's last reply")?;
     }
     Ok(())
 }
@@ -122,6 +166,16 @@ fn has_reply(items_json: &str) -> bool {
             .iter()
             .any(|item| item.get("type").and_then(|kind| kind.as_str()) != Some("user"))
     })
+}
+
+/// The excerpt of the turn's final reply text: its last `text` item, when that has words.
+fn reply_excerpt(items_json: &str) -> Option<String> {
+    let items: Vec<serde_json::Value> = serde_json::from_str(items_json).ok()?;
+    let last = items
+        .iter()
+        .rfind(|item| item.get("type").and_then(|kind| kind.as_str()) == Some("text"))?;
+    let words = excerpt(last.get("markdown")?.as_str()?);
+    (!words.is_empty()).then_some(words)
 }
 
 pub fn turns(conn: &Connection, chat: &str) -> Result<Vec<TurnRow>> {

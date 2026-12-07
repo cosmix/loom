@@ -1,4 +1,4 @@
-/* The chat panel's frame: a fixed column of the page, one hairline on its page-side edge, with
+/* The chat panel's frame: a column of the page, one hairline on its page-side edge, with
  * the body size of the design scale. The transcript sets its own sizes (chat-transcript.css), so
  * the kickoff screen, which mounts it outside the panel, reads the same. Import beside the panel,
  * as concept.css is imported by its reading column. This file carries no tone, shadow or fade:
@@ -24,12 +24,24 @@
   border-inline-start: 1px solid var(--hairline);
 }
 
+/* Where the window cannot dock the panel (panel-width.ts) it is a sheet over the document: as wide
+ * as the docked panel at most, and never the whole window, so a strip of the page stays visible. */
 .chat-sheet {
   display: flex;
   flex-direction: column;
-  width: 100%;
+  width: min(var(--chat-max), calc(100vw - var(--chat-strip)));
   height: 100%;
   max-height: 100dvh;
+}
+
+/* The docked panel takes the width its reader chose (--chat-preferred, set from the stored
+ * preference), less when the window cannot spare it: what is left after the document column's
+ * minimum, never under the panel's minimum. A clamp(), so a resize moves it with no script, and
+ * panel-width.ts's shownRem() states the same rule for the resize handle. The vars come from
+ * PANEL_VARS in the same file. */
+.chat-panel[data-docked] {
+  flex-shrink: 0;
+  width: clamp(var(--chat-min), calc(100vw - var(--chat-doc-min)), var(--chat-preferred));
 }
 
 .chat-panel [role="log"],
@@ -90,12 +102,6 @@
 .chat-resize-handle:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-}
-
-@media (max-width: 63.999rem) {
-  .chat-sheet .chat-resize-handle {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

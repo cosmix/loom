@@ -1,192 +1,217 @@
-import { useAtomValue, useSetAtom, useStore } from "jotai";
-import { ChevronRight, SquarePen } from "lucide-react";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useAtomValue, useStore } from "jotai";
+import { useEffect, useId, useRef, type KeyboardEvent, type RefObject } from "react";
 
+import { useNow } from "@/components/hooks/use-now";
 import type { ChatRow } from "@/plan/api/schema-rooms";
-import { roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
-import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { ChatListRow, MentionLine } from "./chat-list-row";
+import { pendingAttachmentsAtom } from "@/plan/attachments";
+import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
+import { LoadState } from "@/plan/ui/load-state";
+import { useMayStartChat } from "./chat-bar";
+import { ChatListRow, DraftLine, PlaceRow } from "./chat-list-row";
 import { chatMentionsAtom, unseenMentions, type ChatMention } from "./chat-mentions";
-import { composeAfterAtom, focusComposerAtom } from "./composer-hooks";
-import { roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "./room-model";
+import { STATE_NAME } from "./chat-state-glyph";
+import { PendingChips } from "./chips";
+import { focusComposerAtom } from "./composer-hooks";
+import { useSessionTitle } from "./panel-head";
+import { roomDraft, roomDraftsAtom } from "./room-drafts";
+import { roomListsAtom } from "./room-model";
+import { OWN_CHOICE, useRoomNav } from "./room-nav";
 import { ROOM_START_ROLE_NOTE } from "./room-offer";
-import { canStartChatHereAtom } from "./session-home";
-import "./room.css";
+import { lastRoomAtom, roomFocusAtom, roomLobbyAtom } from "./room-panel-state";
+import { canStartChatHereAtom, panelSessionAtom } from "./session-home";
 import "./room-list.css";
-import "./room-head.css";
 
-function newestFirst(left: ChatRow, right: ChatRow): number {
+const activity = (row: ChatRow) => row.last_message_at ?? row.started_at;
+
+/**
+ * The order the rows are read in. First the chats that mention the reader, newest mention first
+ * (`mentions` comes in that order), so a mention is never under the scroll; then the other live
+ * chats by their last message, newest first. Ended chats that mention nobody follow in a group of
+ * their own, in the same order.
+ */
+export function orderChats(rows: ChatRow[], mentions: ChatMention[]) {
+  const rank = new Map(mentions.map((mention, index) => [mention.chat, index]));
+  const place = (row: ChatRow) => rank.get(row.id) ?? mentions.length;
+  const sorted = [...rows].sort(
+    (left, right) =>
+      place(left) - place(right) ||
+      activity(right).localeCompare(activity(left)) ||
+      left.id.localeCompare(right.id),
+  );
+  const tail = (row: ChatRow) => row.state === "ended" && !rank.has(row.id);
+  return { live: sorted.filter((row) => !tail(row)), ended: sorted.filter(tail) };
+}
+
+/**
+ * Lands the focus the reader's own move asked for (room-nav.ts): back from a chat, its row; back
+ * from the new chat, New chat. The list's title stands in for a target that has gone.
+ */
+function useListFocus(root: RefObject<HTMLElement | null>): void {
+  const store = useStore();
+  useEffect(() => {
+    const request = store.get(roomFocusAtom);
+    if (request !== "row" && request !== "new-chat") return;
+    store.set(roomFocusAtom, null);
+    const panel = root.current?.closest<HTMLElement>(".chat-panel") ?? document.body;
+    const last = store.get(lastRoomAtom);
+    const target =
+      request === "row"
+        ? [...panel.querySelectorAll<HTMLElement>("[data-chat-row]")].find(
+            (row) => row.dataset.chatRow === last,
+          )
+        : panel.querySelector<HTMLElement>(".chat-bar-new button");
+    (target ?? panel.querySelector<HTMLElement>("[data-chat-heading]"))?.focus();
+  }, [store, root]);
+}
+
+/**
+ * A request for the box's focus while the list is showing (the `c` key, Mention in chat, Discuss)
+ * takes a person who may start a chat to the new chat, whose box answers it. Anyone else has no
+ * box here, so the request ends: left set, it would pull the focus into the next chat they open.
+ */
+function useComposeRequest(): void {
+  const store = useStore();
+  const requested = useAtomValue(focusComposerAtom);
+  const canStart = useAtomValue(canStartChatHereAtom);
+  useEffect(() => {
+    if (!requested) return;
+    if (canStart) store.set(roomLobbyAtom, "new");
+    else store.set(focusComposerAtom, false);
+  }, [store, requested, canStart]);
+}
+
+const STEPS: Record<string, (at: number, count: number) => number> = {
+  ArrowDown: (at, count) => Math.min(at + 1, count - 1),
+  ArrowUp: (at) => Math.max(at - 1, 0),
+  Home: () => 0,
+  End: (_at, count) => count - 1,
+};
+
+/** The arrow keys, Home and End move between the rows; Tab still visits each one. */
+function moveBetweenRows(event: KeyboardEvent<HTMLElement>): void {
+  const step = STEPS[event.key];
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(".chat-room-row-choice")];
+  const at = rows.indexOf(document.activeElement as HTMLElement);
+  if (!step || at < 0) return;
+  event.preventDefault();
+  rows[step(at, rows.length)]?.focus();
+}
+
+/** The rows that are no chat: the session shown on this feature and the new chat being written. */
+function PlaceRows({ feature }: { feature: string }) {
+  const nav = useRoomNav();
+  const session = useAtomValue(panelSessionAtom);
+  const title = useSessionTitle(session);
+  const draft = roomDraft(useAtomValue(roomDraftsAtom), { feature, chat: null }).text;
+  const canStart = useAtomValue(canStartChatHereAtom);
   return (
-    Number(left.state === "ended") - Number(right.state === "ended") ||
-    right.started_at.localeCompare(left.started_at) ||
-    left.id.localeCompare(right.id)
+    <>
+      {session && (
+        <PlaceRow title={title} open={nav.session} rowId={session.id}>
+          <span className="chat-room-row-line chat-room-row-status">
+            <span className="chat-room-row-by">{STATE_NAME[session.state]}</span>
+          </span>
+        </PlaceRow>
+      )}
+      {canStart && draft.trim() !== "" && (
+        <PlaceRow title="New chat" open={nav.startNew}>
+          <DraftLine text={draft} />
+        </PlaceRow>
+      )}
+    </>
   );
 }
 
-// What a chat here is stays in the room guide (`CHATS_SHARED`), which says it once.
-const NO_CHATS = "No chats yet.";
+type Rows = { feature: string; rows: ChatRow[]; mentions: ChatMention[] };
 
-/** The most mention lines the folded list keeps; the rest are a count that unfolds it. */
-const FOLDED_MENTIONS = 2;
-
-/**
- * With chats to join and none open (`offered`), the list is what the panel has to offer, so it
- * opens. Keyed on that state alone: a list the reader closed stays closed until a chat was open
- * in between.
- */
-function useOfferedList(details: RefObject<HTMLDetailsElement | null>, offered: boolean): void {
-  useEffect(() => {
-    if (offered && details.current) details.current.open = true;
-  }, [details, offered]);
-}
-
-/**
- * An open chat gets the panel's height: the list folds when a chat opens, whichever way it was
- * opened (a row, an offer's Join, a restored selection). The reader can unfold it again; its rows
- * then scroll inside a capped height (room-list.css).
- */
-function useClosedWhileOpen(details: RefObject<HTMLDetailsElement | null>, chat: string | null) {
-  useEffect(() => {
-    if (chat !== null && details.current) details.current.open = false;
-  }, [details, chat]);
-}
-
-/**
- * What the folded list still says: a line for each chat that mentions the reader and is not the
- * one on screen, so a mention is never under a fold. Unfolded, the rows carry the same marks and
- * these lines are not drawn (room-list.css keys that on the disclosure's `open`).
- */
-function FoldedMentions({
-  mentions,
-  open,
-  unfold,
-}: {
-  mentions: ChatMention[];
-  open: (chat: string) => void;
-  unfold: () => void;
-}) {
-  if (!mentions.length) return null;
-  const more = mentions.length - FOLDED_MENTIONS;
+/** The feature's chats as rows, the ended ones under their own heading. */
+function ChatRows({ feature, rows, mentions }: Rows) {
+  const nav = useRoomNav();
+  const now = useNow(60_000);
+  const drafts = useAtomValue(roomDraftsAtom);
+  const last = useAtomValue(lastRoomAtom);
+  const heading = useId();
+  const { live, ended } = orderChats(rows, mentions);
+  const row = (chat: ChatRow, grouped: boolean) => (
+    <ChatListRow
+      key={chat.id}
+      row={chat}
+      now={now}
+      mention={mentions.find((mention) => mention.chat === chat.id)}
+      draft={roomDraft(drafts, { feature, chat: chat.id }).text}
+      last={last === chat.id}
+      grouped={grouped}
+      open={() => nav.open(chat.id)}
+    />
+  );
   return (
-    <ul role="list" aria-label="Chats that mention you" className="chat-room-mentions">
-      {mentions.slice(0, FOLDED_MENTIONS).map((mention) => (
-        <MentionLine key={mention.chat} mention={mention} open={() => open(mention.chat)} />
-      ))}
-      {more > 0 && (
-        <li>
-          <button type="button" className="chat-room-mention-more" onClick={unfold}>
-            {more === 1 ? "1 more chat mentions you" : `${more} more chats mention you`}
-          </button>
+    <ul role="list" aria-label="Feature chats" className="chat-list">
+      <PlaceRows feature={feature} />
+      {live.map((chat) => row(chat, false))}
+      {ended.length > 0 && (
+        <li className="chat-list-ended">
+          <h3 id={heading} className="chat-list-group">
+            Ended <span className="chat-list-group-count">{ended.length}</span>
+          </h3>
+          <ul role="list" aria-labelledby={heading} className="chat-list">
+            {ended.map((chat) => row(chat, true))}
+          </ul>
         </li>
       )}
     </ul>
   );
 }
 
-/** The feature's chats, live ones first, behind the Chats disclosure with their count. */
-function ChatRows({
-  chats,
-  selected,
-  mentions,
-  open,
-}: {
-  chats: ChatRow[];
-  selected: string | null;
-  mentions: ChatMention[];
-  open: (chat: string) => void;
-}) {
+/**
+ * Under the rows, outside their scroll: what the next message carries (a passage or a file
+ * attached while no box is on screen would otherwise wait unseen), and, for a person whose role
+ * starts no chat (`explain`), who does. The empty list says that itself.
+ */
+function ListFoot({ explain }: { explain: boolean }) {
+  const pending = useAtomValue(pendingAttachmentsAtom).length > 0;
   return (
-    <>
-      <summary>
-        <ChevronRight className="chat-room-list-chevron" aria-hidden="true" />
-        Chats
-        <span className="chat-room-list-count">{chats.length}</span>
-      </summary>
-      <ul role="list" aria-label="Feature chats">
-        {chats.map((row) => (
-          <ChatListRow
-            key={row.id}
-            row={row}
-            selected={selected === row.id}
-            mention={mentions.find((mention) => mention.chat === row.id)}
-            open={() => open(row.id)}
-          />
-        ))}
-      </ul>
-    </>
-  );
-}
-
-/** The feature's chats in time order, with the open one among them even before its row arrives. */
-function useChats(feature: string) {
-  const room = useAtomValue(roomSnapshotAtom);
-  const rows = useAtomValue(roomListsAtom).get(feature);
-  const current = room?.chat.feature === feature ? room.chat : null;
-  const other = rows?.filter((row) => row.id !== current?.id) ?? [];
-  const chats = (current ? [...other, current] : other).sort(newestFirst);
-  return { chats, current, loaded: rows !== undefined };
-}
-
-/** New chat, for a person who may start one here: it clears the selection for a first message. */
-function NewChat({ start }: { start: () => void }) {
-  const canStart = useAtomValue(canStartChatHereAtom);
-  const readOnly = (useAtomValue(serverInfoAtom)?.read_only.length ?? 0) > 0;
-  const stopping = useAtomValue(hostedStoppingReasonAtom);
-  if (!canStart || readOnly) return null;
-  return (
-    <DisabledReason reason={stopping} onClick={start} size="sm" look="quiet">
-      <SquarePen aria-hidden="true" /> New chat
-    </DisabledReason>
+    <div className="chat-list-foot">
+      {pending && <p className="plan-fine chat-list-carries">Goes with your next message</p>}
+      <div className="chat-pending-chips">
+        <PendingChips />
+      </div>
+      {explain && <p className="plan-fine chat-room-list-note">{ROOM_START_ROLE_NOTE}</p>}
+    </div>
   );
 }
 
 /**
- * The panel's top bar on a feature: the Chats disclosure with the feature's chats under it, New
- * chat, and the panel's own control (`end`: Collapse chat, or Close chat in the sheet). With no
- * chat yet there is nothing to disclose, so the bar says so in the disclosure's place. The root's
- * class is the one live/follow-input.ts reads a reader's own choice of chat from.
+ * The feature's chats: the panel's body while no chat is open (room-content.tsx), under the bar
+ * that titles it. It takes the height the transcript takes and scrolls inside itself. A feature
+ * with no chat says so, and how one starts: with New chat, or, to a commenter or a viewer, by
+ * whom. The scroller carries the class live/follow-input.ts reads a reader's own choice of chat
+ * from.
  */
-export function ChatList({ feature, end }: { feature: string; end?: ReactNode }) {
-  const store = useStore();
-  const select = useSetAtom(selectRoomAtom);
-  const selected = useAtomValue(selectRoomAtom);
-  const { chats, current, loaded } = useChats(feature);
-  const role = useAtomValue(roleForFeatureAtom)(feature);
-  const mentions = unseenMentions(useAtomValue(chatMentionsAtom), feature, current?.id ?? null);
-  const details = useRef<HTMLDetailsElement>(null);
-  useOfferedList(details, chats.length > 0 && selected === null && current === null);
-  useClosedWhileOpen(details, current?.id ?? null);
-  const choose = (chat: string | null) => {
-    if (details.current) {
-      details.current.open = false;
-      details.current.querySelector("summary")?.focus();
-    }
-    select(chat);
-    if (chat === null) {
-      store.set(composeAfterAtom, null);
-      store.set(focusComposerAtom, true);
-    }
-  };
-  const unfold = () => {
-    if (details.current) details.current.open = true;
-  };
+export function ChatList({ feature }: { feature: string }) {
+  const rows = useAtomValue(roomListsAtom).get(feature);
+  const mentions = unseenMentions(useAtomValue(chatMentionsAtom), feature, null);
+  const mayStart = useMayStartChat();
+  const outranked = !canEditRole(useAtomValue(roleForFeatureAtom)(feature));
+  const root = useRef<HTMLDivElement>(null);
+  useListFocus(root);
+  useComposeRequest();
+  const empty = rows?.length === 0;
+  const how = mayStart ? "Start one with New chat" : undefined;
   return (
-    <div className="chat-room-list">
-      <details ref={details} className="chat-room-fold" hidden={chats.length === 0}>
-        <ChatRows chats={chats} selected={selected} mentions={mentions} open={choose} />
-      </details>
-      <p role="status" className="chat-room-list-none" hidden={chats.length > 0}>
-        {loaded ? NO_CHATS : "Loading chats…"}
-      </p>
-      <div className="chat-room-list-side">
-        <NewChat start={() => choose(null)} />
-        {end}
+    <div ref={root} className="chat-list-view">
+      <div className={`chat-list-scroll ${OWN_CHOICE}`} onKeyDown={moveBetweenRows}>
+        {rows === undefined && <LoadState state="loading" title="Loading chats…" size="compact" />}
+        {empty && (
+          <LoadState
+            state="empty"
+            size="compact"
+            title="No chats yet"
+            message={outranked ? ROOM_START_ROLE_NOTE : how}
+          />
+        )}
+        {rows !== undefined && <ChatRows feature={feature} rows={rows} mentions={mentions} />}
       </div>
-      <FoldedMentions mentions={mentions} open={choose} unfold={unfold} />
-      {role === "commenter" && (
-        <p className="plan-fine chat-room-list-note">{ROOM_START_ROLE_NOTE}</p>
-      )}
+      <ListFoot explain={outranked && !empty} />
     </div>
   );
 }

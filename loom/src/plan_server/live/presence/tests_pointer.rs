@@ -7,7 +7,7 @@ const READ: ConnId = ConnId(2);
 const KEY: &str = "doc:product/alpha/index.md";
 const DOC: &str = "product/alpha/index.md";
 
-/// The mouse half way across and a quarter down the block starting at offset 7.
+/// The mouse 5 line heights right of and 2.5 below the character at offset 7.
 fn pointer(local: u16) -> [u8; 8] {
     let [lo, hi] = local.to_le_bytes();
     [0, lo, hi, 7, 0xf4, 0x01, 0xfa, 0x00]
@@ -83,37 +83,44 @@ fn test_pointer_rejects_malformed_and_oversized_payloads() {
     let registry = pair();
     let mut overlong = vec![0, 5, 0];
     overlong.extend([0x80; 21]);
-    let overflow = [&[0x10, 5, 0][..], &[0xff; 9], &[2]].concat();
+    let overflow = [&[0x10, 5, 0][..], &[0xff; 9], &[2, 5, 0, 2]].concat();
     for bad in [
         &[][..],
         &[0, 5],
         &[0, 5, 0],
         &[3, 5, 0, 0, 0, 0, 0, 0],
-        &[0x13, 5, 0, 1, 2],
-        &[0x20, 5, 0, 1, 2],
+        &[4, 5, 0, 0, 0, 0, 0, 0],
+        &[0x13, 5, 0, 1, 5, 0, 2],
+        &[0x20, 5, 0, 1, 5, 0, 2],
         // A mouse record needs exactly four position bytes after its offset.
         &[0, 5, 0, 7],
         &[0, 5, 0, 7, 0, 0, 0],
         &[0, 5, 0, 7, 0, 0, 0, 0, 0],
         &[0, 5, 0, 0x80, 0, 0, 0, 0],
-        // A selection needs exactly two canonical offsets.
+        // A selection needs exactly two anchored canonical offsets.
         &[0x10, 5, 0, 3],
-        &[0x10, 5, 0, 3, 0x80],
-        &[0x10, 5, 0, 1, 2, 3],
-        &[0x10, 5, 0, 0x80, 0, 1],
+        &[0x10, 5, 0, 1, 2],
+        &[0x10, 5, 0, 3, 5, 0],
+        &[0x10, 5, 0, 3, 5, 0, 0x80],
+        &[0x10, 5, 0, 1, 5, 0, 2, 3],
+        &[0x10, 5, 0, 0x80, 0, 5, 0, 1],
         &overflow,
-        &[0x10, 5, 0, 128, 128, 128, 128, 128, 128, 128, 128, 1],
+        &[
+            0x10, 5, 0, 128, 128, 128, 128, 128, 128, 128, 128, 1, 5, 0, 1,
+        ],
         &overlong,
     ] {
         assert!(registry.relay_pointer(SEND, bad).is_none(), "{bad:?}");
     }
 
-    let maximum = [&[0x12, 5, 0][..], &[0xff; 7], &[1], &[0xff; 7], &[1]].concat();
+    let offset = [&[0xff; 7][..], &[1]].concat();
+    let maximum = [&[0x12, 5, 0][..], &offset, &[5, 0], &offset].concat();
     let (_, relayed) = registry.relay_pointer(SEND, &maximum).unwrap();
-    assert_eq!(&relayed[5..], &maximum[3..]);
-    let oversized = [maximum, vec![0, 0]].concat();
+    assert_eq!(&relayed[5..13], &maximum[3..11]);
+    assert_eq!(&relayed[15..], &maximum[13..]);
+    let oversized = [maximum, vec![0, 0, 0, 0]].concat();
     assert!(registry.relay_pointer(SEND, &oversized).is_none());
-    let mouse = [&[2, 5, 0][..], &[0xff; 7], &[1], &[0xff, 0x7f, 0x00, 0x80]].concat();
+    let mouse = [&[2, 5, 0][..], &offset, &[0xff, 0x7f, 0x00, 0x80]].concat();
     let (_, relayed) = registry.relay_pointer(SEND, &mouse).unwrap();
     assert_eq!(
         &relayed[5..],
@@ -121,6 +128,44 @@ fn test_pointer_rejects_malformed_and_oversized_payloads() {
         "the position passes through unchanged"
     );
     assert!(registry.relay_pointer(SEND, &pointer(6)).is_none());
+}
+
+#[test]
+fn test_a_selection_across_two_anchors_is_relayed_with_both_rewritten() {
+    let registry = pair();
+    let second = "concept:product/alpha/index.md#s2";
+    registry.register_anchor(SEND, 6, second);
+    let unseen = registry.take_unseen_anchors(READ);
+    let wide = |key: &str| unseen.iter().find(|(_, named)| named == key).unwrap().0;
+    let [a_lo, a_hi] = wide(KEY).to_le_bytes();
+    let [b_lo, b_hi] = wide(second).to_le_bytes();
+
+    let (to, relayed) = registry
+        .relay_pointer(SEND, &[0x11, 5, 0, 0x82, 0x01, 6, 0, 4])
+        .unwrap();
+    assert_eq!(to, [READ]);
+    assert_eq!(
+        &relayed[2..],
+        &[0x11, a_lo, a_hi, 0x82, 0x01, b_lo, b_hi, 4]
+    );
+    assert!(
+        registry
+            .relay_pointer(SEND, &[0x11, 5, 0, 1, 7, 0, 4])
+            .is_none(),
+        "every anchor must be registered"
+    );
+}
+
+#[test]
+fn test_a_selection_naming_another_document_is_dropped() {
+    let registry = pair();
+    registry.register_anchor(SEND, 6, "doc:product/beta/index.md");
+    assert!(registry
+        .relay_pointer(SEND, &[0x10, 5, 0, 1, 6, 0, 2])
+        .is_none());
+    assert!(registry
+        .relay_pointer(SEND, &[0x10, 5, 0, 1, 5, 0, 2])
+        .is_some());
 }
 
 #[test]

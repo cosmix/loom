@@ -25,6 +25,30 @@
   );
 }
 
+/* Wide content in a reply, a table above all, stays inside the panel. The turn's items are pinned
+ * to its width (chat-transcript.css), so a table scrolls sideways inside its own box
+ * (markdown.css, .md-table-scroll: focusable, so a keyboard scrolls it) and a code block inside its
+ * own. A head may wrap, so a table fits a narrow panel by wrapping its text before it scrolls. */
+.chat-room-turn .md-table th {
+  white-space: normal;
+}
+
+/* A box that scrolls says so: a soft edge on the side that has more, drawn on the box's own
+ * ground (the scrolled-off edge fades in over `local`, the cue itself stays put). */
+.chat-room-turn .md-table-scroll {
+  --scroll-ground: var(--card);
+  --scroll-cue: color-mix(in oklab, var(--foreground) 16%, transparent);
+  background:
+    linear-gradient(to right, var(--scroll-ground), transparent) left / var(--space-4) 100% local
+      no-repeat,
+    linear-gradient(to left, var(--scroll-ground), transparent) right / var(--space-4) 100% local
+      no-repeat,
+    linear-gradient(to right, var(--scroll-cue), transparent) left / var(--space-2) 100% scroll
+      no-repeat,
+    linear-gradient(to left, var(--scroll-cue), transparent) right / var(--space-2) 100% scroll
+      no-repeat;
+}
+
 /* ── A person's message ─────────────────────────────────────────────────── */
 
 .chat-room-message {

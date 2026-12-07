@@ -88,15 +88,15 @@ it("shows only the check in compact mode when idle", () => {
   expect(screen.getByRole("button", { name: "Activity: idle" }).textContent).toBe("");
 });
 
-it("swaps the chevron while open", () => {
+it("says it is open through aria-expanded and carries no chevron", () => {
   render(<ActivityPill compact={false} />);
   const trigger = screen.getByRole("button", { name: "3 in progress: Needs permission" });
-  expect(trigger.querySelector(".lucide-chevron-down")).toBeTruthy();
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
   fireEvent.click(trigger);
 
-  expect(trigger.querySelector(".lucide-chevron-up")).toBeTruthy();
-  expect(trigger.querySelector(".lucide-chevron-down")).toBeNull();
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  expect(trigger.querySelector("[class*='lucide-chevron']")).toBeNull();
 });
 
 it("shows the number of activities in progress", () => {
@@ -357,8 +357,12 @@ it("sets the popover width and surface", async () => {
 
   const dialog = await screen.findByRole("dialog", { name: "In progress" });
   expect(dialog.classList.contains("w-[min(380px,92vw)]")).toBe(true);
-  expect(dialog.classList.contains("bg-card")).toBe(true);
-  expect(dialog.style.boxShadow).toContain("var(--plan-shadow)");
+  // The surface is the shared popover's: no fill, edge or shadow of its own.
+  expect(dialog.getAttribute("data-slot")).toBe("popover-content");
+  for (const own of ["bg-card", "border", "ring-0"]) {
+    expect(dialog.classList.contains(own)).toBe(false);
+  }
+  expect(dialog.style.boxShadow).toBe("");
 });
 
 it("a pressure run's row carries a determinate progress bar beside its elapsed time", async () => {

@@ -106,24 +106,38 @@ function renderBuilt(
 const changeButtons = (header: HTMLElement) =>
   within(header).queryAllByRole("button", { name: /what changed/i });
 
+/** The Status row saying the section changed since the plan was built. */
+const builtNote = (header: HTMLElement) =>
+  within(header).findByText(
+    (_, node) =>
+      node?.classList.contains("status-note__words") === true &&
+      (node.textContent ?? "").startsWith("Changed since demo-first was built "),
+  );
+
 it("a revised section built by a plan has one See what changed, a menu of both comparisons", async () => {
   const { urls } = renderBuilt("/f/demo/product/section_02");
   const settle = await screen.findByRole("button", { name: "Changed since you settled it" });
   const header = settle.closest("header") as HTMLElement;
-  await within(header).findByText("Changed after demo-first was built");
+  const note = (await builtNote(header)).closest<HTMLElement>('[role="note"]')!;
+  // The note only states and explains: What this means is its one button.
+  expect(
+    within(note)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["What this means"]);
   // The button turns into the menu button once the build notes are known.
   await waitFor(() =>
     expect(changeButtons(header)[0]?.getAttribute("aria-haspopup")).toBe("dialog"),
   );
   const [button] = changeButtons(header);
-  // One press target compares: the marker keeps its words, with no link or button of its own.
+  // One See what changed, and nothing is a link.
   expect(within(header).queryAllByRole("link", { name: /changed|since settled/i })).toEqual([]);
   expect(changeButtons(header)).toHaveLength(1);
 
   fireEvent.click(button!);
   fireEvent.click(await screen.findByRole("button", { name: "Since demo-first was built" }));
 
-  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  await screen.findByRole("dialog", { name: "Changed since demo-first was built" });
   expect(urls().some(({ pathname }) => pathname === "/api/at-commit")).toBe(true);
 });
 
@@ -137,7 +151,7 @@ it("a settled section changed after its plan was built has the one button, openi
 
   fireEvent.click(button);
 
-  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  await screen.findByRole("dialog", { name: "Changed since demo-first was built" });
 });
 
 const pageHeading = () =>
@@ -147,11 +161,11 @@ const pageHeading = () =>
   );
 const builtRequests = (urls: URL[]) => urls.filter(({ pathname }) => pathname === "/api/built");
 
-it("the marker and the button share one /api/built request for a section heading", async () => {
+it("the build note and the button share one /api/built request for a section heading", async () => {
   const { urls } = renderBuilt("/f/demo/product/section_02");
   const settle = await screen.findByRole("button", { name: "Changed since you settled it" });
   const header = settle.closest("header") as HTMLElement;
-  await within(header).findByText("Changed after demo-first was built");
+  await builtNote(header);
   await waitFor(() =>
     expect(changeButtons(header)[0]?.getAttribute("aria-haspopup")).toBe("dialog"),
   );
@@ -188,7 +202,7 @@ it("a reader who does not own the section has the one button for its builds, no 
 
   fireEvent.click(button);
 
-  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  await screen.findByRole("dialog", { name: "Changed since demo-first was built" });
   expect(router.state.location).toBe(where);
   const asked = urls().map(({ pathname }) => pathname);
   expect(asked).not.toContain("/api/settled-version");
@@ -215,7 +229,7 @@ it("an owner of a locked section has the one button for its builds beside the st
 
   fireEvent.click(button);
 
-  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  await screen.findByRole("dialog", { name: "Changed since demo-first was built" });
   expect(urls().map(({ pathname }) => pathname)).not.toContain("/api/history/compare");
 });
 
@@ -229,7 +243,7 @@ it("an owner of a section that cannot be settled has the one button for its buil
 
   fireEvent.click(button);
 
-  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  await screen.findByRole("dialog", { name: "Changed since demo-first was built" });
 });
 
 it("a reader who does not own the section has no button when no plan built from it", async () => {

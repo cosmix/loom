@@ -122,7 +122,7 @@ impl OpeningBudget {
     }
 }
 
-fn without_mentions(text: &str) -> String {
+pub(super) fn without_mentions(text: &str) -> String {
     let mut result = String::new();
     let mut start = 0;
     for mention in claude_mentions(text) {

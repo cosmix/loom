@@ -12,10 +12,7 @@ import { summaryPanelSchema } from "@/plan/api/schema-summaries";
 import { panelLoadAtom } from "@/plan/summaries/state";
 import { authoringAtom, youAtom } from "@/plan/state/atoms";
 
-import { PageHeaderExtras, SummaryAction, SummaryDetail } from "./page-header-extras";
-
-// The build marker fetches its own data; these tests are about the summary action and the extras.
-vi.mock("@/plan/review/built-marker", () => ({ BuiltMarker: () => null }));
+import { SummaryAction, SummaryDetail } from "./page-header-extras";
 
 const ADA = { public_id: "0123456789abcdef", name: "Ada" };
 const fetchMock = vi.fn<typeof fetch>();
@@ -35,9 +32,6 @@ function show(key: string, overrides: Record<string, unknown> = {}, pending = fa
       <SummaryAction page={page} />
       <div data-testid="detail">
         <SummaryDetail page={page} />
-      </div>
-      <div data-testid="extras">
-        <PageHeaderExtras page={page} />
       </div>
     </Provider>,
   );
@@ -74,14 +68,6 @@ it.each([
     "/api/summaries/rebuild",
     expect.objectContaining({ method: "POST", body: JSON.stringify({ ids }) }),
   );
-});
-
-it("leaves Rebuild out of the extras, which render nothing without a build marker", () => {
-  show("overview/demo/product");
-  expect(screen.getByTestId("extras").textContent).toBe("");
-  expect(
-    screen.getByTestId("extras").contains(screen.getByRole("button", { name: "Rebuild" })),
-  ).toBe(false);
 });
 
 it("offers no summary action for a page without a source path", () => {

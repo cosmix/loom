@@ -34,12 +34,12 @@ import {
 } from "./concept-route-support";
 
 const extras = vi.hoisted(() => ({
-  header: vi.fn(() => null),
   chip: vi.fn(() => null),
   action: vi.fn(() => null),
 }));
+// The build notes fetch their own data; these tests are about the page and its key.
+vi.mock("@/plan/review/built-marker", () => ({ useBuiltChips: () => [] }));
 vi.mock("./page-header-extras", () => ({
-  PageHeaderExtras: extras.header,
   SummaryAction: extras.action,
   SummaryDetail: () => null,
 }));
@@ -66,7 +66,6 @@ beforeEach(() => {
   docs = {};
   failing = false;
   fetched.length = 0;
-  extras.header.mockClear();
   extras.chip.mockClear();
   extras.action.mockClear();
   window.sessionStorage.clear();
@@ -92,7 +91,6 @@ describe("summary page header", () => {
     expect(within(header).getByText("Out of date: the source changed")).toBeTruthy();
     const link = within(header).getByRole("link", { name: "Source" });
     expect(link.getAttribute("href")).toBe("/f/demo/source/product/demo/section_01.md");
-    expect(extras.header).toHaveBeenCalled();
   });
   it("a summary page draws no document key, though its page carries key chips", async () => {
     serveOverview();

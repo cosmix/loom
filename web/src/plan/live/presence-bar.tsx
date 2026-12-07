@@ -1,10 +1,8 @@
 import { useAtomValue } from "jotai/react";
-import { Eye } from "lucide-react";
 import { Tooltip } from "radix-ui";
 import { createPortal } from "react-dom";
 
 import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
-import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
@@ -13,7 +11,8 @@ import { FollowOverlay, useFollowController } from "./follow";
 import { PersonTag, PresenceAvatar } from "./person-avatar";
 import { placeOf, presenceLabel, presenceName } from "./person-place";
 import { followersAtom, presenceByFeatureAtom } from "./presence-atoms";
-import { PresenceCard, PersonTooltip, PlaceLine, useChecklist } from "./presence-card";
+import { PresenceCard, PlaceLine, useChecklist } from "./presence-card";
+import { Followers } from "./presence-followers";
 import { usePresenceSender } from "./presence-sender";
 
 export { PresenceAvatar } from "./person-avatar";
@@ -71,7 +70,7 @@ function PeopleStack({ feature, entries }: PeopleProps) {
             label={presenceLabel(entry, checklist)}
             className="people-stack-person"
           >
-            <StackAvatar feature={feature} entry={entry} size={32} />
+            <StackAvatar feature={feature} entry={entry} size={28} />
           </PresenceCard>
         </li>
       ))}
@@ -137,26 +136,6 @@ function PeopleRoster({ feature, entries, hidden }: PeopleProps & { hidden: numb
 }
 
 /**
- * "2 following": how many people follow you here. The names are in the text for assistive
- * technology and in a tooltip on hover and focus; the count takes focus only so that the tooltip
- * reaches a keyboard (it has no role: there is nothing to operate).
- */
-function Followers() {
-  const { count, names } = useAtomValue(followersAtom);
-  if (!count) return null;
-  const listed = names.map(visibleControls).join(", ");
-  return (
-    <PersonTooltip content={<Untrusted text={names.join(", ")} />}>
-      <span className="people-followers" tabIndex={0}>
-        <Eye aria-hidden="true" />
-        {count} following
-        {listed !== "" && <span className="sr-only">: {listed}</span>}
-      </span>
-    </PersonTooltip>
-  );
-}
-
-/**
  * The tab's presence in `feature`, with the bar and follow banner that show it. The presence and
  * the follow last as long as this mount, so a host whose layout moves the bar passes the element
  * to draw it in as `container` (null while there is none) and keeps this mount where it is.
@@ -176,6 +155,7 @@ export function PresenceBar({
   const you = useAtomValue(youAtom)?.person ?? info?.you.person;
   const byFeature = useAtomValue(presenceByFeatureAtom);
   const limit = useStackLimit(placement);
+  const followers = useAtomValue(followersAtom);
   if (!info?.hosted || container === null) return null;
 
   const entries = (feature === null ? undefined : byFeature.get(feature)) ?? [];
@@ -185,9 +165,9 @@ export function PresenceBar({
   const bar = (
     <Tooltip.Provider delayDuration={300}>
       <FollowOverlay shown={follow} />
-      {feature !== null && ordered.length > 0 && (
+      {feature !== null && (ordered.length > 0 || followers.count > 0) && (
         <div className="people-bar" data-placement={placement}>
-          <PeopleStack feature={feature} entries={shown} />
+          {shown.length > 0 && <PeopleStack feature={feature} entries={shown} />}
           {shown.length < ordered.length && (
             <PeopleRoster
               feature={feature}
@@ -195,7 +175,7 @@ export function PresenceBar({
               hidden={ordered.length - shown.length}
             />
           )}
-          <Followers />
+          <Followers feature={feature} roster={ordered} />
         </div>
       )}
     </Tooltip.Provider>

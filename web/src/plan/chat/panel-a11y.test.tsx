@@ -131,7 +131,9 @@ it("a failed or ended chat is announced with the side panel shown", () => {
 
 it("the resize handle announces whole rem while a drag stores fractions", () => {
   pointerSetup();
-  const { store } = mount();
+  const store = storeFor();
+  store.set(panelWidthAtom, 30);
+  mount(store);
   const separator = screen.getByRole("separator", { name: "Resize chat" });
   Object.assign(separator, {
     setPointerCapture: vi.fn(),

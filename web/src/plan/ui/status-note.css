@@ -1,0 +1,209 @@
+/*
+ * The status note (`ui/status-note.tsx`; DESIGN.md, Status notes): a toned glyph, one statement
+ * ending in the explanation button, then at most one action. Tokens and scales of design.css only.
+ *
+ * Two tracks, as a heading's status chip has: the glyph, then everything else. The explanation
+ * button is an icon inside the statement's own inline flow, bound to its last word so a long
+ * statement wraps with it. The action follows on the line and, when it does not fit, wraps under
+ * the words on their edge and never under the glyph. Unlayered, so the rules outrank the
+ * utilities the buttons carry.
+ */
+.status-note {
+  --status-note-glyph: 14px;
+  --status-note-line: 20px;
+  --status-note-band: var(--status-note-line);
+  display: inline-grid;
+  grid-template-columns: var(--status-note-glyph) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  align-items: start;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--type-ui);
+  font-weight: 500;
+  line-height: var(--status-note-line);
+  text-align: start;
+}
+
+/* Beside 14px status words: a document heading's status row. */
+.status-note[data-size="body"] {
+  --status-note-glyph: 16px;
+  --status-note-line: 22px;
+  font-size: var(--type-body);
+}
+
+/* A note with an action holds its first line in a band as tall as the button, so the glyph, the
+   words and the action share one centre whether the action stays on the line or wraps under it. */
+.status-note:has(.status-note__tools) {
+  --status-note-band: max(var(--status-note-line), var(--control-height-sm));
+}
+
+/* The glyph centres on the statement's first line and alone takes the tone. */
+.status-note__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--status-note-band);
+  color: var(--muted-foreground);
+}
+
+.status-note__glyph > svg {
+  width: var(--status-note-glyph);
+  height: var(--status-note-glyph);
+  flex: none;
+}
+
+.status-note[data-tone="ok"] > .status-note__glyph {
+  color: var(--tone-completed);
+}
+
+.status-note[data-tone="warning"] > .status-note__glyph {
+  color: var(--tone-warning);
+}
+
+.status-note[data-tone="danger"] > .status-note__glyph {
+  color: var(--tone-blocked);
+}
+
+.status-note__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+/* The statement is never cut: a long plan slug or path breaks where it must. */
+.status-note__words {
+  min-width: 0;
+  padding-block: calc((var(--status-note-band) - var(--status-note-line)) / 2);
+  overflow-wrap: anywhere;
+}
+
+.status-note__words code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.status-note__tools {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* The anchor of the coarse-pointer hit area below. */
+.status-note__action {
+  position: relative;
+}
+
+/* The explanation button ends the statement. The word joiner before it forbids a break between the
+   last word and the button, so the pair wraps together; a last word wider than the line still
+   breaks inside itself (`overflow-wrap`). The 24px button is pulled into the statement's own line
+   box by negative margins and bottom-aligned, so the line is no taller and the glyph's centre is
+   the text's. */
+.status-note__why-anchor {
+  white-space: nowrap;
+}
+
+.status-note__why-anchor::before {
+  content: "\2060";
+}
+
+.status-note__why {
+  position: relative;
+  width: var(--control-height-sm);
+  margin-block: calc((var(--status-note-line) - var(--control-height-sm)) / 2);
+  margin-inline-start: var(--space-1);
+  padding: 0;
+  vertical-align: bottom;
+}
+
+.status-note__why > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.status-note[data-size="body"] .status-note__action {
+  font-size: var(--type-ui);
+}
+
+/* Under a finger the 24px row buttons take a 32px hit area, upward and downward only, so two
+   neighbours never overlap. */
+@media (pointer: coarse) {
+  :is(.status-note__action, .status-note__why)::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+
+/* ── The explanation ──────────────────────────────────────────────────────── */
+
+/* A popover on the raised surface (DESIGN.md, Floating surfaces): its title and Close on one
+   line, then chrome prose at the 48ch measure the popover's width gives it. */
+.status-note-why {
+  /* On a short screen the popover takes the room there is and scrolls inside it. */
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  font-family: var(--font-sans);
+}
+
+.status-note-why__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.status-note-why__title {
+  margin: 0;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--type-title);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+  letter-spacing: -0.01em;
+}
+
+/* An icon alone: the row button squared, pulled to the popover's edge. */
+.status-note-why__close {
+  width: var(--control-height-sm);
+  margin-inline-end: calc(-1 * var(--space-2));
+  padding: 0;
+}
+
+.status-note-why__body {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--type-body);
+  font-weight: 400;
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.status-note-why__body p {
+  margin: 0;
+}
+
+.status-note-why__body code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* The rule behind the state, after what it means: a step quieter, under a hairline. */
+.status-note-why__rule {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--hairline);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-body);
+}

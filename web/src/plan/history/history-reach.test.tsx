@@ -135,7 +135,9 @@ it("compares changed-while-open against the saved text that was on screen", asyn
   );
   await act(async () => {});
   change();
-  fireEvent.click(await screen.findByRole("link", { name: "changed just now" }));
+  fireEvent.click(
+    await screen.findByRole("link", { name: "Compare", description: "Changed just now" }),
+  );
   await screen.findByRole("group", { name: `Diff of doc/${PATH}` });
   expect(
     urls()
@@ -150,7 +152,7 @@ it("reads the newest saved version once per window however fast the text changes
   const reads = () => urls().filter(({ pathname }) => pathname === "/api/history/compare");
   await waitFor(() => expect(reads()).toHaveLength(1));
   change();
-  await screen.findByRole("link", { name: "changed just now" });
+  await screen.findByRole("link", { name: "Compare", description: "Changed just now" });
   await act(async () => new Promise((done) => setTimeout(done, 1_000)));
   expect(reads()).toHaveLength(1);
 });
@@ -164,7 +166,10 @@ it("compares the two texts seen while open when the earlier text has no saved ve
   );
   await screen.findByText(BEFORE);
   change();
-  const link = await screen.findByRole("link", { name: "changed just now" });
+  const link = await screen.findByRole("link", {
+    name: "Compare",
+    description: "Changed just now",
+  });
   expect(link.getAttribute("href")).toBe(`/files/${PATH}?diff=open`);
   fireEvent.click(link);
   const diff = await screen.findByRole("group", { name: `Diff of doc/${PATH}` });

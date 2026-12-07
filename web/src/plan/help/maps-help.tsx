@@ -169,7 +169,7 @@ const OPEN_ROW: readonly Definition[] = [
 
 export function CoverageHelp(): JSX.Element {
   return (
-    <div className="space-y-7 font-sans">
+    <div className="space-y-8 font-sans">
       <CoverageSpecimen />
       <Definitions title="The tiles" items={TILES} />
       <Definitions title="A heading row" items={ROW_PARTS} />
@@ -227,7 +227,7 @@ const STATUSES: readonly Definition[] = [
 
 export function FindingsHelp(): JSX.Element {
   return (
-    <div className="space-y-7 font-sans">
+    <div className="space-y-8 font-sans">
       <FindingSpecimen />
       <Definitions title="Sessions and actions" items={ACTIONS} />
       <Definitions title="State" items={STATUSES} />

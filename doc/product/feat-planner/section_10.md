@@ -347,20 +347,25 @@ plans that implement it, grouped by state:
   fills the composer the same way for a new plan (above).
 
 **On the product section's summary page.** Section 05 lists "Implemented by:" with each plan's
-state. For a done plan, this section adds a marker when the product section changed after the
-plan was built: the words "Changed after PLAN-token-flow was built" under the heading's row, a
-statement with nothing to press. The comparison with the build date is a choice of the heading's
-See what changed, which stands there whether or not the section reads revised.
+state. For a done plan, this section adds a row to the heading's Status list when the product
+section changed after the plan was built: "Changed since PLAN-token-flow was built on 17 Oct",
+as a statement ending in one icon button, a help glyph named "What this means" (and shown as its
+tooltip), which opens a popover that says what the change means for the plan and points to the
+heading's See what changed for the comparison, and, under a hairline, where the build date comes from and when the row goes. The row has no
+comparison of its own: the comparison opens only from See what changed, as its choice "Since
+PLAN-token-flow was built" (next to "Since you settled it"), which stands there whether or not the
+section reads revised. It shows the section against its text at the last commit before the build
+date, in the dialog titled "Changed since PLAN-token-flow was built".
 
 The build date is the `**Generated:**` date in the plan's run review (`REVIEW-<plan file
 stem>.md`, written at `loom/src/fs/plan_review/mod.rs:81`), the only dated record of a finished
 run in the files. The section's change date is its last commit
 (`git log -1 --format=%cI -- <path>`), or now when the file has uncommitted changes. The diff
 runs from the section's text at the last commit before the build date to the current file. Known
-limits, stated in the marker's tooltip: `loom run` regenerates the review when it runs again on a
+limits, stated in the popover's rule: `loom run` regenerates the review when it runs again on a
 done plan (`loom/src/fs/plan_lifecycle.rs:194`), which moves the date later, and a done plan
-without a review shows no marker. A running plan has no recorded start, so it gets the fixed note
-"This plan is running; changes here do not reach it" instead of a marker. (My call: git and the
+without a review shows no row. A running plan has no recorded start, so it gets the fixed row
+"PLAN-token-flow is running; changes here do not reach it" instead. (My call: git and the
 review are already in the repository, so this needs no new record.)
 
 ## Read-only viewers

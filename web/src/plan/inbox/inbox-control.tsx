@@ -1,8 +1,10 @@
 import { useAtomValue } from "jotai/react";
+import { Inbox } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { HeaderButton } from "@/plan/header/header-buttons";
 import { Popover, PopoverTrigger } from "@/plan/header/popover";
+import { Count } from "@/plan/ui/count";
 
 import { InboxPopover } from "./inbox-popover";
 import { inboxSummaryAtom } from "./state";
@@ -24,9 +26,12 @@ const OVERFLOW_GAP = 18;
 
 export function InboxControl({
   announce = true,
+  folded,
   onNavigate,
 }: {
   announce?: boolean;
+  /** Glyph alone, the unread count still beside it (DESIGN.md, Header). */
+  folded?: boolean;
   onNavigate?: (focusPlace: boolean) => void;
 }) {
   const { unread } = useAtomValue(inboxSummaryAtom);
@@ -34,20 +39,14 @@ export function InboxControl({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          data-look="quiet"
-          className="plan-button"
+        <HeaderButton
+          icon={Inbox}
+          label="Inbox"
           aria-label={unread > 0 ? `Inbox, ${unread} unread` : "Inbox"}
+          folded={folded}
         >
-          Inbox
-          {unread > 0 && (
-            <span className="rounded-full bg-muted px-1.5 text-foreground tabular-nums">
-              {unread}
-            </span>
-          )}
-        </Button>
+          {unread > 0 && <Count>{unread}</Count>}
+        </HeaderButton>
       </PopoverTrigger>
       {announce && <InboxAnnouncement />}
       {open && (

@@ -1,9 +1,12 @@
 import { EllipsisIcon } from "lucide-react";
 import { useCallback, useRef, useState, type Ref, type RefObject } from "react";
 
-import { ThemeToggle } from "@/aurora-ui/theme/ThemeToggle";
-import { Button } from "@/components/ui/button";
-import { HelpButton, SettingsButton } from "@/plan/header/header-buttons";
+import {
+  HeaderButton,
+  HelpButton,
+  SettingsButton,
+  ThemeButton,
+} from "@/plan/header/header-buttons";
 import { PersonMenu } from "@/plan/header/person-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { Presence } from "@/plan/header/presence";
@@ -21,45 +24,69 @@ type OverflowActions = {
 function MoreTrigger({ buttonRef }: { buttonRef?: Ref<HTMLButtonElement> }) {
   return (
     <PopoverTrigger asChild>
-      <Button
-        ref={buttonRef}
-        variant="ghost"
-        size="icon-sm"
-        data-look="quiet"
-        className="plan-button"
-        aria-label="More"
-      >
-        <EllipsisIcon aria-hidden="true" />
-      </Button>
+      <HeaderButton ref={buttonRef} icon={EllipsisIcon} label="More" folded />
     </PopoverTrigger>
   );
 }
 
-/**
- * Below `lg` the header keeps the logo, identity and activity pill; everything else sits behind
- * this menu. Settings and Help close it first so the dialog does not open over a live popover.
- */
-export function Overflow({ onOpenSettings, onOpenHelp, hosted = false, roles }: OverflowActions) {
-  const [open, setOpen] = useState(false);
-  const openingDialog = useRef(false);
-  // Both the roles dialog and the nickname dialog hand focus back to this trigger when they close.
+type MenuRowsProps = Pick<OverflowActions, "onOpenSettings" | "onOpenHelp"> & {
+  hosted: boolean;
+  /** Closes the menu; `handOff` when a dialog takes the focus, so the menu must not take it back. */
+  close: (handOff?: boolean) => void;
+  openRoles?: () => void;
+  more: RefObject<HTMLButtonElement | null>;
+};
+
+/** The menu's rows, in the bar's order: each control with its glyph and its word. */
+function MenuRows({ hosted, close, openRoles, more, onOpenSettings, onOpenHelp }: MenuRowsProps) {
+  // Settings and Help close the menu first, so the dialog does not open over a live popover.
+  const then = (action: () => void) => () => {
+    close();
+    action();
+  };
+  return (
+    <>
+      <Tabs menu onSelect={() => close()} />
+      {!hosted && <Presence worded />}
+      {openRoles && <RolesButton onClick={openRoles} />}
+      {hosted && <InboxControl announce={false} onNavigate={close} />}
+      <PersonMenu row returnFocus={more} onChangeNickname={() => close(true)} />
+      <ThemeButton worded />
+      <SettingsButton onClick={then(onOpenSettings)} />
+      <HelpButton onClick={then(onOpenHelp)} />
+    </>
+  );
+}
+
+/** More's ref: the roles dialog and the nickname dialog hand focus back to it when they close. */
+function useMoreRef(rolesTrigger?: RefObject<HTMLButtonElement | null>) {
   const more = useRef<HTMLButtonElement | null>(null);
-  const rolesTrigger = roles?.trigger;
-  const moreRef = useCallback(
+  const setMore = useCallback(
     (node: HTMLButtonElement | null) => {
       more.current = node;
       if (rolesTrigger) rolesTrigger.current = node;
     },
     [rolesTrigger],
   );
-  const then = (action: () => void) => () => {
+  return [more, setMore] as const;
+}
+
+/**
+ * Below `lg` the header keeps the logo, the place and the activity pill; everything else sits
+ * behind this menu (DESIGN.md, Header).
+ */
+export function Overflow({ onOpenSettings, onOpenHelp, hosted = false, roles }: OverflowActions) {
+  const [open, setOpen] = useState(false);
+  const openingDialog = useRef(false);
+  const [more, moreRef] = useMoreRef(roles?.trigger);
+  const close = (handOff = false) => {
+    openingDialog.current = handOff;
     setOpen(false);
-    action();
   };
   const openRoles =
     roles &&
-    then(() => {
-      openingDialog.current = true;
+    (() => {
+      close(true);
       roles.open();
     });
 
@@ -67,41 +94,24 @@ export function Overflow({ onOpenSettings, onOpenHelp, hosted = false, roles }: 
     <Popover open={open} onOpenChange={setOpen}>
       <MoreTrigger buttonRef={moreRef} />
       {hosted && <InboxAnnouncement />}
-      {/* Portaled out of the header, so it carries the planner root and touch-size class itself. */}
+      {/* Portaled out of the header, so it carries the planner root itself. */}
       <PopoverContent
         data-loom-plan
         aria-label="More"
-        className="header-controls plan-overflow"
+        className="plan-menu plan-overflow"
         onCloseAutoFocus={(event) => {
           if (openingDialog.current) event.preventDefault();
           openingDialog.current = false;
         }}
       >
-        <Tabs onSelect={() => setOpen(false)} />
-        <div className="plan-overflow-row">
-          {hosted ? (
-            <InboxControl
-              announce={false}
-              onNavigate={(focusPlace) => {
-                openingDialog.current = focusPlace;
-                setOpen(false);
-              }}
-            />
-          ) : (
-            <Presence />
-          )}
-          {openRoles && <RolesButton onClick={openRoles} />}
-          <PersonMenu
-            returnFocus={more}
-            onChangeNickname={() => {
-              openingDialog.current = true;
-              setOpen(false);
-            }}
-          />
-          <ThemeToggle />
-          <SettingsButton onClick={then(onOpenSettings)} />
-          <HelpButton onClick={then(onOpenHelp)} />
-        </div>
+        <MenuRows
+          hosted={hosted}
+          close={close}
+          openRoles={openRoles}
+          more={more}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
       </PopoverContent>
     </Popover>
   );

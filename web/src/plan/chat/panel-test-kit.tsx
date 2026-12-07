@@ -14,7 +14,10 @@ import { ChatSheetButton } from "./panel-collapse";
 // The test files own their `vi.mock` calls (vitest hoists them per file); this kit holds the rest of the setup.
 let serial = 0;
 
+/** Tells the panel which side of the docking rule the window is on: a wide window docks it at its
+ * full 40rem, a narrow one makes it the sheet. */
 export function media(desktop: boolean) {
+  vi.stubGlobal("innerWidth", desktop ? 1920 : 1000);
   vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
     matches: query === DESKTOP ? desktop : false,
     media: query,

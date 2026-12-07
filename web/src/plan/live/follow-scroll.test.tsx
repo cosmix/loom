@@ -127,7 +127,11 @@ function relayed(sent: Uint8Array): ArrayBuffer {
 it("test_a_leader_scroll_in_a_document_pane_moves_the_followers_pane", async () => {
   const leader = tab();
   act(() =>
-    handlePresenceList(leader.store, { ...frame, event: "following", count: 1, names: ["Ada"] }),
+    handlePresenceList(leader.store, {
+      ...frame,
+      event: "following",
+      followers: [{ person: "ada", name: "Ada" }],
+    }),
   );
   const { pane } = layOut();
   leader.sendBinary.mockClear();

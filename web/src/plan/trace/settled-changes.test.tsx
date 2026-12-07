@@ -229,7 +229,7 @@ it("two comparisons are one button with a menu, each choice opening the one dial
 
   fireEvent.click(button);
   fireEvent.click(await screen.findByRole("button", { name: `Since ${SLUG} was built` }));
-  await screen.findByRole("dialog", { name: `Changed after ${SLUG} was built` });
+  await screen.findByRole("dialog", { name: `Changed since ${SLUG} was built` });
   await screen.findByRole("group", { name: `Diff of ${SECTION}` });
   expect(asked(request, "/api/at-commit")[0]?.searchParams.get("commit")).toBe(COMMIT);
   expect(where()).toBe(location);
@@ -244,7 +244,7 @@ it("one comparison opens the dialog straight from the button, with no menu", asy
 
   fireEvent.click(button);
 
-  await screen.findByRole("dialog", { name: `Changed after ${SLUG} was built` });
+  await screen.findByRole("dialog", { name: `Changed since ${SLUG} was built` });
   expect(asked(request, "/api/history/compare")).toEqual([]);
   expect(asked(request, "/api/settled-version")).toEqual([]);
 });
@@ -345,7 +345,7 @@ it("a comparison stays open until the reader closes it and does not reopen when 
     builds: BUILDS,
   });
   fireEvent.click(await screen.findByRole("button", { name: "See what changed" }));
-  const name = `Changed after ${SLUG} was built`;
+  const name = `Changed since ${SLUG} was built`;
   await screen.findByRole("dialog", { name });
 
   rerender({ settled: null, compare: SECTION, builds: [] });

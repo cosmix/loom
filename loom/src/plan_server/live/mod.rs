@@ -30,7 +30,7 @@ use super::shutdown::ShutdownStep;
 use super::wire::live::LiveCommand;
 use super::wire::live_writing::WritingCommand;
 use docs::{LiveDocs, LiveEvents, Peer, WriteReason};
-pub(super) use presence::dispatch_presence;
+pub(super) use presence::{dispatch_presence, profile_changed};
 use presence::{install_presence, PresenceRegistry};
 use versions::Versions;
 

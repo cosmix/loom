@@ -21,6 +21,7 @@ import type { LiveDocHandle } from "@/plan/live/provider";
 import { RoleDrop } from "@/plan/live/role-drop";
 import { LiveWriteStatus } from "@/plan/live/status";
 import { useLiveHandle } from "@/plan/live/use-live-text";
+import { StatusNote, StatusNoteAction } from "@/plan/ui/status-note";
 import {
   authorBlockReasonAtom,
   authoringAtom,
@@ -71,12 +72,14 @@ function SourceAddToChat(props: {
 
 function StaleNote(props: { onCompare(): void }): JSX.Element {
   return (
-    <p role="note" className="px-4 py-1 text-[13px] text-muted-foreground">
-      Changed on disk ·{" "}
-      <button type="button" className="underline" onClick={props.onCompare}>
-        Compare
-      </button>
-    </p>
+    <div className="px-4 py-1">
+      <StatusNote
+        tone="warning"
+        action={<StatusNoteAction onPress={props.onCompare}>Compare</StatusNoteAction>}
+      >
+        Changed on disk
+      </StatusNote>
+    </div>
   );
 }
 

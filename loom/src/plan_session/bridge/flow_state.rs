@@ -74,6 +74,9 @@ pub(super) struct Ending {
     pub(super) close_ready: Option<EndOutcome>,
     /// The final turn reached its Stop; background work may still hold the close gate.
     pub(super) closing_stopped: bool,
+    /// The authoring turn a main Stop ended without a done fence in its text: the text can be
+    /// read after the Stop. Cleared when it ends the chat or a newer turn begins.
+    pub(super) stopped_turn: Option<String>,
 }
 
 /// The session's permission requests and the answers that govern them.

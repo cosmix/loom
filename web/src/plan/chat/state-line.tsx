@@ -93,7 +93,7 @@ function stateWords(session: SessionView | null, pending: Permission[], writes: 
 
 /**
  * States whose announcement belongs to ChatAnnouncer, which stays mounted when the panel does
- * not (a closed sheet below 1280px). The polite region here leaves them out, so each is
+ * not (a closed sheet). The polite region here leaves them out, so each is
  * announced once, and the permission words on the line are not hidden behind a duplicate.
  */
 function announcedElsewhere(session: SessionView | null): boolean {

@@ -13,6 +13,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router";
 
 import { pageKeyOfPath } from "@/plan/api/page-key";
 import { getPlanSocket } from "@/plan/api/socket";
+import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
 import { snapshotAtom } from "@/plan/chat/model";
 import { roomListsAtom, selectRoomAtom } from "@/plan/chat/room-model";
 import { isKnownRoom } from "@/plan/chat/room-panel-state";
@@ -26,8 +27,8 @@ import type { Store } from "@/state/store";
 
 import { FollowConcept } from "./follow-concept";
 import { watchFollowInput } from "./follow-input";
+import { useViewMirror } from "./follow-mirror";
 import { useFollowPublisher } from "./follow-publish";
-import { applyAnchor, loadEditorLookup, watchReadingRoot } from "./follow-scroll";
 import { readView, viewRoute, type FollowView } from "./follow-wire";
 import {
   followMoveAtom,
@@ -36,6 +37,7 @@ import {
   presenceByFeatureAtom,
   sendPresence,
 } from "./presence-atoms";
+import { UNNAMED } from "./person-place";
 import { presenceName } from "./presence-card";
 
 import "./follow.css";
@@ -126,46 +128,6 @@ function useChatMirror(
     };
     return store.sub(chatSheetOpenAtom, onChange);
   }, [store, target]);
-}
-
-/**
- * Scrolls to the followed view's anchor once the page can show it, and again whenever the reading
- * root changes under it until the next view (cited pages and runs load after the first apply and
- * move the text). The editor scrolls itself as its document loads, so it is applied once.
- */
-function useAnchorMirror(store: Store, target: string | null, view: FollowView | null) {
-  useLayoutEffect(() => {
-    if (!target || !view) return;
-    const { anchor, editor } = view;
-    let active = true;
-    let frame = 0;
-    let editorReady = !editor;
-    const schedule = () => {
-      if (!active || !editorReady || frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (store.get(followTargetAtom) === target && applyAnchor(anchor, editor) && editor) {
-          stopWatching();
-        }
-      });
-    };
-    const stopWatching = watchReadingRoot(editor, schedule);
-    if (editor) {
-      void loadEditorLookup().then(
-        () => {
-          editorReady = true;
-          schedule();
-        },
-        () => undefined,
-      );
-    }
-    schedule();
-    return () => {
-      active = false;
-      stopWatching();
-      cancelAnimationFrame(frame);
-    };
-  }, [store, target, view]);
 }
 
 function featureRoot(feature: string): string {
@@ -306,6 +268,23 @@ export type FollowShown = {
 };
 
 /**
+ * The followed person's name: their roster row's, else the last one seen for them (a follow move
+ * takes them out of this feature's roster), else {@link UNNAMED}. A person id is never shown.
+ */
+function useFollowedName(entry: LivePresenceEntry | undefined, target: string | null): string {
+  const known = useRef<{ target: string; name: string } | null>(null);
+  const name = entry
+    ? presenceName(entry)
+    : known.current?.target === target
+      ? known.current.name
+      : UNNAMED;
+  useEffect(() => {
+    if (entry && target) known.current = { target, name };
+  }, [entry, target, name]);
+  return name;
+}
+
+/**
  * Receives the followed person's views and applies them to this tab, and publishes this tab's
  * view to its own followers. A mount owns the follow for as long as it lives, so it belongs where
  * a layout change cannot remount it; what it shows is `FollowShown`, drawn by `FollowOverlay`.
@@ -318,6 +297,10 @@ export function useFollowController(feature: string | null): FollowShown | null 
   const target = useAtomValue(followTargetAtom);
   const presence = useAtomValue(presenceByFeatureAtom);
   const [received, setReceived] = useState<Received | null>(null);
+  const entry = feature
+    ? presence.get(feature)?.find(({ person }) => person === target)
+    : undefined;
+  const name = useFollowedName(entry, target);
 
   const receive = useEffectEvent((frame: ArrayBuffer) => {
     const following = store.get(followTargetAtom);
@@ -344,14 +327,13 @@ export function useFollowController(feature: string | null): FollowShown | null 
   useFollowMove(target);
   useFollowPublisher(store, feature ? socket : null, location);
   useChatMirror(store, target, view, feature);
-  useAnchorMirror(store, target, view);
+  useViewMirror(store, target, view, feature && target ? personColour(feature, target) : "");
 
   if (!target || !feature) return null;
-  const entry = presence.get(feature)?.find(({ person }) => person === target);
   return {
     feature,
     target,
-    name: entry ? presenceName(entry) : target,
+    name,
     pageKey: view?.mode === "concept" ? pageKeyOfPath(location.pathname) : null,
     open: view?.open,
     stop: () => stopFollowing(store),
@@ -372,8 +354,6 @@ export function FollowOverlay({ shown }: { shown: FollowShown | null }) {
   );
 }
 
-// `ownId` is accepted for the frozen contract test, which still passes it; the banner takes the
-// followed person's colour, so nothing here reads it.
-export function FollowController({ feature }: { feature: string | null; ownId?: string }) {
+export function FollowController({ feature }: { feature: string | null }) {
   return <FollowOverlay shown={useFollowController(feature)} />;
 }

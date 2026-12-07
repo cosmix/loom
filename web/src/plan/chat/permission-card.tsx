@@ -157,7 +157,7 @@ export function TimeLeft({ expiresAt }: { expiresAt: string }): JSX.Element {
 /**
  * Moves focus to the pinned card once per request, only from a control inside the panel. The
  * assertive announcement is ChatAnnouncer's: this card is unmounted while the sheet is closed
- * (below 1280px the panel is a sheet), and the request must still be heard then.
+ * (where the panel does not dock it is a sheet), and the request must still be heard then.
  */
 function usePinnedFocus(item: Permission) {
   const card = useRef<HTMLDivElement>(null);

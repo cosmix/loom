@@ -1,6 +1,7 @@
 import type { Target, TextPoint } from "./pointer-anchors";
-import { blockOf } from "./pointer-box";
-import type { BoxPoint } from "./pointer-frames";
+import { textOrigin } from "./pointer-box";
+import type { LinePoint } from "./pointer-frames";
+import { lineBoxes, textRects } from "./pointer-tint";
 
 export type Direction = "up" | "down" | "left" | "right";
 type Bounds = Pick<DOMRect, "top" | "right" | "bottom" | "left">;
@@ -12,6 +13,8 @@ export type PointerLayout = {
   maxWidth?: number;
   scroll: () => void;
   selection: Bounds[];
+  /** Only the selection shows: the mouse position is out of date or has no place here. */
+  markerless?: boolean;
 };
 
 const CLIPS = /^(auto|scroll|overlay|hidden|clip)$/;
@@ -97,23 +100,17 @@ function selectionRange(doc: Document, point: TextPoint, end: TextPoint): Range 
   return range;
 }
 
+/** The selected text's rects: inside the target's parts and accepted by its filter. */
 function selectedRects(doc: Document, target: Extract<Target, { point: TextPoint }>): DOMRect[] {
   if (!target.end) return [];
   const selection = selectionRange(doc, target.point, target.end);
-  if (!target.parts) return Array.from(selection.getClientRects?.() ?? []);
-  return target.parts.flatMap((part) => {
-    const content = part.querySelector(":scope > .md") ?? part;
-    if (!selection.intersectsNode(content)) return [];
-    const range = doc.createRange();
-    range.selectNodeContents(content);
-    if (content.contains(selection.startContainer)) {
-      range.setStart(selection.startContainer, selection.startOffset);
-    }
-    if (content.contains(selection.endContainer)) {
-      range.setEnd(selection.endContainer, selection.endOffset);
-    }
-    return Array.from(range.getClientRects?.() ?? []);
-  });
+  const contents = target.parts?.map((part) => part.querySelector(":scope > .md") ?? part);
+  return textRects(
+    selection,
+    (text) =>
+      (!contents || contents.some((content) => content.contains(text))) &&
+      (target.within?.(text) ?? true),
+  );
 }
 
 function clipped(rect: Bounds, bounds: Bounds): Bounds[] {
@@ -129,27 +126,33 @@ function inset(value: number, start: number, end: number): number {
   return Math.min(Math.max(value, start + margin), end - margin);
 }
 
+/** The tint over the text `target` selects, one box per line, clipped to `bounds`. */
+export function selectionBoxes(root: HTMLElement, bounds: Bounds, target: Target): Bounds[] {
+  if (!("point" in target)) return [];
+  const rects = selectedRects(root.ownerDocument, target);
+  return lineBoxes(rects.flatMap((mark) => clipped(mark, bounds)));
+}
+
 type Spot = { x: number; y: number; scroll: () => void };
 
-/** The client point a target shows at: the mouse in its block, a caret, or a folded part. */
-function spotOf(root: HTMLElement, target: Target, at?: BoxPoint): Spot | null {
+/** The client point a target shows at: the mouse beside its text, a caret, or a folded part. */
+function spotOf(root: HTMLElement, target: Target, at?: LinePoint): Spot | null {
   if ("folded" in target) {
     const rect = target.folded.getBoundingClientRect();
     if (rect.height <= 0) return null;
     const scroll = elementScrollTarget(target.folded);
     return { x: rect.left, y: rect.top + rect.height / 2, scroll };
   }
+  const owner = target.point.node.parentElement;
+  if (!owner) return null;
+  const scroll = elementScrollTarget(owner, target.point);
   if (at) {
-    const box = blockOf(target.point.node, root);
-    const rect = box.getBoundingClientRect();
-    if (rect.width <= 0 && rect.height <= 0) return null;
-    const [x, y] = [rect.left + at.x * rect.width, rect.top + at.y * rect.height];
-    return { x, y, scroll: elementScrollTarget(box) };
+    const origin = textOrigin(root.ownerDocument, target.point);
+    if (!origin) return null;
+    return { x: origin.left + at.x * origin.unit, y: origin.top + at.y * origin.unit, scroll };
   }
   const rect = caretRect(root.ownerDocument, target.point);
-  const owner = target.point.node.parentElement;
-  if (!rect || !owner || rect.height <= 0) return null;
-  const scroll = elementScrollTarget(owner, target.point);
+  if (!rect || rect.height <= 0) return null;
   return { x: rect.left, y: rect.top + rect.height / 2, scroll };
 }
 
@@ -157,7 +160,7 @@ export function layoutPointer(
   root: HTMLElement,
   bounds: Bounds,
   target: Target,
-  at?: BoxPoint,
+  at?: LinePoint,
 ): PointerLayout | null {
   if (bounds.left >= bounds.right || bounds.top >= bounds.bottom) return null;
   const spot = spotOf(root, target, at);
@@ -166,10 +169,7 @@ export function layoutPointer(
   const direction = edgeDirection(bounds, x, y) ?? ("folded" in target ? "down" : undefined);
   const edgeX = inset(x, bounds.left, bounds.right);
   const alignRight = edgeX > (bounds.left + bounds.right) / 2;
-  const selection =
-    "point" in target
-      ? selectedRects(root.ownerDocument, target).flatMap((mark) => clipped(mark, bounds))
-      : [];
+  const selection = selectionBoxes(root, bounds, target);
   return direction
     ? {
         x: edgeX,

@@ -20,13 +20,14 @@ import {
   startPlanner,
 } from "./chat-layout-kit.mjs";
 
-// The panel docks from 1280px; under it the chat is a sheet as tall as the window.
+// The panel docks from 81rem (1296px: DOCK_FROM_REM in src/plan/chat/panel-width.ts), at 20rem there;
+// under it the chat is a sheet as tall as the window.
 const PANEL_VIEWPORTS = [
   [1440, 900],
-  [1280, 500],
-  [1280, 420],
-  [1280, 360],
-  [1280, 330],
+  [1296, 500],
+  [1296, 420],
+  [1296, 360],
+  [1296, 330],
   [900, 360],
   [390, 600],
   [390, 420],
@@ -35,8 +36,8 @@ const CASES = [
   ...["long", "decision", "empty", "pressure"].flatMap((scenario) =>
     PANEL_VIEWPORTS.map(([width, height]) => ({ scenario, width, height, route: "/files" })),
   ),
-  { scenario: "long", width: 1280, height: 500, route: KICKOFF },
-  { scenario: "long", width: 1280, height: 360, route: KICKOFF },
+  { scenario: "long", width: 1296, height: 500, route: KICKOFF },
+  { scenario: "long", width: 1296, height: 360, route: KICKOFF },
   { scenario: "long", width: 900, height: 420, route: KICKOFF },
 ];
 // The transcript's floor, and the column height from which the box and Send are in view with no
@@ -104,7 +105,7 @@ function rules(m, { scenario, route }) {
 /** A reader who wheeled back into the transcript is left there when the window changes height. */
 async function readerStaysPut() {
   const chat = await openChat(browser, planner.origin, {
-    viewport: { width: 1280, height: 800 },
+    viewport: { width: 1296, height: 800 },
     scenario: "long",
   });
   const log = chat.page.locator(".chat-transcript");
@@ -115,7 +116,7 @@ async function readerStaysPut() {
     await log.elementHandle(),
   );
   const before = await log.evaluate((node) => node.scrollTop);
-  await chat.page.setViewportSize({ width: 1280, height: 420 });
+  await chat.page.setViewportSize({ width: 1296, height: 420 });
   await chat.page.waitForFunction(() => innerHeight === 420);
   await settle(chat.page);
   checked += 1;
@@ -157,13 +158,13 @@ try {
   // A window made shorter while a decision waits: the transcript gives up height with no scroll
   // event, and must still end on the decision.
   const chat = await openChat(browser, planner.origin, {
-    viewport: { width: 1280, height: 800 },
+    viewport: { width: 1296, height: 800 },
     scenario: "decision",
   });
-  await chat.page.setViewportSize({ width: 1280, height: 420 });
+  await chat.page.setViewportSize({ width: 1296, height: 420 });
   await chat.page.waitForFunction(() => innerHeight === 420);
   await settle(chat.page);
-  await check("panel decision 1280x800 to 1280x420", chat, {
+  await check("panel decision 1296x800 to 1296x420", chat, {
     scenario: "decision",
     route: "/files",
   });

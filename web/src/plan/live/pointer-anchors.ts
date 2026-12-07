@@ -21,9 +21,15 @@ export type ReadingAnchor = {
   recordOffset?: number;
 };
 export type TextPoint = { node: Node; offset: number };
-export type Target = { point: TextPoint; end?: TextPoint; parts?: Element[] } | { folded: Element };
+/**
+ * Where a sample shows: text, with an `end` for a range whose tint covers only the text inside
+ * `parts` and accepted by `within`; or a folded part that holds it.
+ */
+export type Target =
+  | { point: TextPoint; end?: TextPoint; parts?: Element[]; within?: (text: Text) => boolean }
+  | { folded: Element };
 
-const SENTENCE = "[data-sentence-id]";
+export const SENTENCE = "[data-sentence-id]";
 const DIFF = "[data-pointer-side]";
 const RECORD = "[data-doc-container] > article > .md:not(:first-child)";
 
@@ -44,7 +50,7 @@ function conceptKey(view: ReadingAnchor, summary: string | undefined, id: string
   return path === null ? null : `concept:${path}#${id}`;
 }
 
-function sentenceKeyOf(view: ReadingAnchor, sentence: HTMLElement): string | null {
+export function sentenceKeyOf(view: ReadingAnchor, sentence: HTMLElement): string | null {
   return conceptKey(view, sentence.dataset.summary, sentence.dataset.sentenceId!);
 }
 

@@ -31,6 +31,8 @@ pub(super) struct State {
     pub connections: HashMap<ConnId, Membership>,
     pub follows: FollowState,
     pub dirty: HashSet<String>,
+    /// Counts follows, so a person's followers are listed in the order they began.
+    pub follow_seq: u64,
     next_slot: u16,
     last_time: Option<Instant>,
 }
@@ -50,6 +52,8 @@ pub(super) struct Membership {
     pub access: super::access::RelayAccess,
     pub following: FollowTarget,
     pub follow_reply: bool,
+    /// `State::follow_seq` when this tab began following `following`.
+    pub followed_at: u64,
 }
 
 impl PresenceRegistry {
@@ -247,6 +251,7 @@ impl State {
                     access: Default::default(),
                     following: None,
                     follow_reply: false,
+                    followed_at: 0,
                 },
             );
         }

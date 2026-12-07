@@ -270,12 +270,13 @@ it("shows a state word's mark as the two rotating arrows, and no roundel", () =>
   expect(group.querySelectorAll(".lucide-loader-circle, .lucide-rotate-cw")).toHaveLength(0);
 });
 
-it("sets no legend text below 13px", () => {
+it("sets a legend meaning at the body size in the reading ink, and no text below 13px", () => {
   const { container } = render(<PlannerLegend />, { wrapper: MemoryRouter });
 
   expect(container.innerHTML).not.toMatch(/text-\[1[0-2]px\]/);
   for (const meaning of screen.getAllByRole("definition")) {
-    expect(meaning.className).toContain("text-[13px]");
+    expect(meaning.className).toContain("text-[14px]");
+    expect(meaning.className).toContain("text-foreground");
   }
   // No production text-xs markup remains in the legend.
   expect(container.querySelectorAll(".text-xs")).toHaveLength(0);

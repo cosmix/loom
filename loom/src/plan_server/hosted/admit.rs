@@ -11,6 +11,7 @@ use super::oplog::{emit, OpEvent};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::context_hosted::Hosted;
 use crate::plan_server::gate::{self, Admitted, WS_PATH};
+use crate::plan_server::ids::ConnCtx;
 use crate::plan_server::records::people;
 use crate::plan_server::request::ApiResponse;
 use crate::web_server::http::RequestHead;
@@ -139,6 +140,37 @@ fn open_person(
             groups: Vec::new(),
         }),
     )
+}
+
+/// `conn` with its open visitor's stored profile, when that differs from the one the socket was
+/// admitted with; `None` keeps `conn`.
+///
+/// On an open planner the nickname lives only in the people row: a first visit's socket opens
+/// before its nickname is picked (an empty name) and a socket outlives every rename, so the
+/// profile captured at the upgrade goes stale. A provider's profile comes from the upgrade's own
+/// headers and stays as admitted.
+pub(crate) fn with_current_profile(ctx: &PlanContext, conn: &ConnCtx) -> Option<ConnCtx> {
+    let stored = stored_profile(ctx, conn.person.as_deref()?)?;
+    Some(ConnCtx {
+        person: Some(Arc::new(stored)),
+        sign_out_url: conn.sign_out_url.clone(),
+        id: conn.id,
+        browser: conn.browser.clone(),
+        public_id: conn.public_id.clone(),
+    })
+}
+
+/// The profile stored for an open visitor when it differs from `admitted`, else `None`.
+pub(crate) fn stored_profile(ctx: &PlanContext, admitted: &Person) -> Option<Person> {
+    let hosted = ctx.hosted().filter(|h| h.config.provider.is_none())?;
+    let stored = match people::get(&hosted.records, &admitted.id) {
+        Ok(stored) => stored?,
+        Err(error) => {
+            tracing::warn!("could not read an open visitor's nickname: {error:#}");
+            return None;
+        }
+    };
+    (stored != *admitted).then_some(stored)
 }
 
 fn internal(head: &RequestHead, person: Option<&Person>, err: anyhow::Error) -> ApiResponse {

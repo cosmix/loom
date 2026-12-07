@@ -24,7 +24,7 @@
   padding-block-end: var(--space-3);
 }
 
-/* A page's own rows (a locked plan's notice, a section's build marker) follow the state row. */
+/* A page's own rows (a locked plan's notice) follow the state row. */
 .concept-page-column .doc-heading > * {
   grid-column: 1 / -1;
   order: 4;

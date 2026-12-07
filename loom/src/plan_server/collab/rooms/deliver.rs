@@ -1,6 +1,6 @@
 //! Claim one durable message, then call the bridge with the database unlocked.
 use anyhow::{Context, Result};
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, OptionalExtension, Transaction};
 use std::sync::{mpsc, Arc, PoisonError};
 
 use super::{
@@ -40,6 +40,23 @@ fn has_api_error(items: Option<&[Item]>) -> bool {
             )
         })
     })
+}
+
+/// An API error notice that joined the ended turn `key` after its Stop: the turn fails as it
+/// would have had the notice been read before the Stop (`turn_outcome`).
+fn fail_ended_turn(tx: &Transaction<'_>, chat: &str, key: &str, items_json: &str) -> Result<()> {
+    let ended = turns(tx, chat)?
+        .into_iter()
+        .find(|t| t.turn_key.as_deref() == Some(key) && t.outcome == TurnOutcome::Finished);
+    let Some(row) = ended else {
+        return Ok(());
+    };
+    let outcome = turn_outcome(&row, true);
+    if outcome != row.outcome {
+        let (ended_at, stopped_by) = (row.ended_at.as_deref(), row.stopped_by.as_ref());
+        update_turn(tx, &row.id, outcome, ended_at, stopped_by, items_json)?;
+    }
+    Ok(())
 }
 
 impl Worker {
@@ -234,7 +251,9 @@ impl Worker {
         if !turn.message.is_empty() {
             room::message_state(ctx, chat_id, &turn.message, MessageState::Delivered);
         }
-        room::refresh_snapshot(ctx, chat_id)
+        room::refresh_snapshot(ctx, chat_id)?;
+        // A delivered message is now said, so the list's last line may change.
+        room::changed(ctx, chat_id)
     }
 
     fn items(&self, session: &str, turn: &str) -> Option<Vec<Item>> {
@@ -246,18 +265,35 @@ impl Worker {
             .map(|t| t.items)
     }
 
-    pub(super) fn write_items(&self, session: &str, turn: &str) -> Result<()> {
+    /// Store the turn's live items; returns the chat of an ended turn they changed.
+    pub(super) fn write_items(&self, session: &str, turn: &str) -> Result<Option<String>> {
         let Some(items) = self.items(session, turn) else {
-            return Ok(());
+            return Ok(None);
         };
         let json = serde_json::to_string(&items)?;
+        let key = format!("{session}/{turn}");
+        let failed = has_api_error(Some(&items));
         self.store.write(|tx| -> Result<_> {
-            tx.execute(
-                "UPDATE chat_turns SET items_json=?2 WHERE turn_key=?1 AND outcome='running'",
-                [format!("{session}/{turn}"), json],
-            )?;
-            Ok(())
+            let chat = set_turn_items(tx, &key, &json)?;
+            match chat.as_deref() {
+                Some(chat) if failed => fail_ended_turn(tx, chat, &key, &json)?,
+                _ => {}
+            }
+            Ok(chat)
         })
+    }
+
+    /// `write_items`, then publish a room whose ended turn gained records read after its Stop:
+    /// its stored reply and the chat's last activity changed.
+    pub(super) fn store_items(&self, ctx: &PlanContext, session: &str, turn: &str) -> Result<()> {
+        let Some(chat) = self.write_items(session, turn)? else {
+            return Ok(());
+        };
+        let published = room::refresh_snapshot(ctx, &chat).and_then(|()| room::changed(ctx, &chat));
+        if let Err(error) = published {
+            tracing::warn!(%error, %chat, "could not publish a turn's late items");
+        }
+        Ok(())
     }
 
     pub(super) fn ended(

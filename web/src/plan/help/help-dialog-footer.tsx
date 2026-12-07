@@ -1,9 +1,8 @@
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 
-import { Kbd } from "@/components/ui/kbd";
 import { PLANNER_HELP_TOPICS, type PlannerHelpTopic } from "@/plan/help/topics";
 
-/** Previous and next topic cards at the sides, with the open and close keys between them. */
+/** The previous and next topics at the sides, with the topic's place in the guide between them. */
 export function TopicFooter({
   topic,
   onSelect,
@@ -22,8 +21,8 @@ export function TopicFooter({
         />
         <PagerCard topic={PLANNER_HELP_TOPICS[index + 1]} direction="next" onSelect={onSelect} />
       </nav>
-      <p className="planner-help-key-hint">
-        <Kbd>?</Kbd> opens this guide <span aria-hidden="true">·</span> <Kbd>Esc</Kbd> closes
+      <p className="planner-help-position">
+        Topic {index + 1} of {PLANNER_HELP_TOPICS.length}
       </p>
     </footer>
   );

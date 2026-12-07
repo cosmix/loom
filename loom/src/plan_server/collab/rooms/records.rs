@@ -14,20 +14,22 @@ pub use chats::{
     NewChat,
 };
 pub use messages::{
-    insert_message, messages, queued, set_message_state, MessageRow, MessageState, NewMessage,
+    insert_message, last_counted_message, messages, queued, set_message_state, MessageRow,
+    MessageState, NewMessage,
 };
 pub use prompts::{answer_prompt, insert_prompt, open_prompts, NewPrompt, PromptAnswer, PromptRow};
 pub use returned::{insert_returned, take_returned, ReturnedRow};
 #[cfg(test)]
 pub use turns::running_turns;
-pub use turns::{insert_turn, turns, update_turn, NewTurn, TurnOutcome, TurnRow};
+pub use turns::{insert_turn, set_turn_items, turns, update_turn, NewTurn, TurnOutcome, TurnRow};
 
 pub const SCHEMA: SchemaPart = SchemaPart {
     name: "rooms",
     sql: "CREATE TABLE chats (id TEXT PRIMARY KEY, feature TEXT NOT NULL, plan TEXT,
             name TEXT NOT NULL, offer TEXT, started_by TEXT NOT NULL, started_at TEXT NOT NULL,
             state TEXT NOT NULL, session TEXT, ended_by TEXT, ended_at TEXT, end_cause TEXT,
-            last_message_at TEXT, start_client_id TEXT, UNIQUE (feature, started_by, start_client_id));
+            last_message_at TEXT, last_reply_at TEXT, last_reply_excerpt TEXT,
+            start_client_id TEXT, UNIQUE (feature, started_by, start_client_id));
         CREATE TABLE chat_messages (id TEXT PRIMARY KEY, chat TEXT NOT NULL, feature TEXT NOT NULL,
             seq INTEGER NOT NULL, author TEXT NOT NULL, client_id TEXT NOT NULL, text TEXT NOT NULL,
             attachments_json TEXT NOT NULL, to_claude INTEGER NOT NULL, mentions_json TEXT NOT NULL,

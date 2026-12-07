@@ -27,7 +27,7 @@ pub(super) fn profile(store: &Records, id: &PersonId) -> Result<PersonView> {
         .map(PersonView::from)
         .unwrap_or_else(|| PersonView {
             id: id.0.clone(),
-            display_name: id.0.clone(),
+            display_name: people::UNNAMED.into(),
             email: None,
             avatar: None,
         }))

@@ -18,6 +18,16 @@ export const roomStateSchema = z.enum([
   "ended",
   "stopped",
 ]);
+/** The latest thing said in a chat: a person's message, or Claude's final reply of a turn. */
+export const lastMessageSchema = z.strictObject({
+  author: personViewSchema.nullable(),
+  by_claude: z.boolean(),
+  /** One plain line, cut at 140 characters; empty for a message of attachments only. */
+  excerpt: z.string(),
+  /** The first attachment's kind, to say what was sent when there are no words. */
+  attachment: z.enum(["source", "summary", "file"]).nullable(),
+  at: z.string(),
+});
 export const chatRowSchema = z.strictObject({
   id: z.string(),
   feature: z.string(),
@@ -28,6 +38,9 @@ export const chatRowSchema = z.strictObject({
   started_by: personViewSchema,
   started_at: z.string(),
   last_message_at: z.string().nullable(),
+  last_message: lastMessageSchema.nullable(),
+  ended_by: personViewSchema.nullable(),
+  ended_at: z.string().nullable(),
 });
 export const messageStateSchema = z.enum([
   "posted",
@@ -193,6 +206,7 @@ export const roomCommandSchema = z.discriminatedUnion("command", roomCommandSche
 export type RoomCommand = z.infer<typeof roomCommandSchema>;
 
 export type ChatRow = z.infer<typeof chatRowSchema>;
+export type LastMessage = z.infer<typeof lastMessageSchema>;
 export type RoomState = z.infer<typeof roomStateSchema>;
 export type MessageView = z.infer<typeof messageViewSchema>;
 export type MessageState = z.infer<typeof messageStateSchema>;

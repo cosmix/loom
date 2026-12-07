@@ -3,17 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import snapshotFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import hello from "@/plan/api/fixtures/hello.json";
+import { checklistViewSchema } from "@/plan/api/schema";
 import { chatSnapshotSchema } from "@/plan/api/schema-chat";
 import type { InboxSummary } from "@/plan/api/schema-inbox";
 import { applyInboxMessageAtom } from "@/plan/inbox/state";
 import { followTargetAtom } from "@/plan/live/presence-atoms";
-import { connectionEpochAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { connectionEpochAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { mentionNoticeAtom } from "./chat-mentions";
 import { draftAtom } from "./drafts";
 import { watchChatMentions } from "./mention-arrival";
 import { snapshotAtom } from "./model";
 import { roomDraftsAtom } from "./room-drafts";
 import { selectRoomAtom } from "./room-model";
+import { roomLobbyAtom, roomViewAtom } from "./room-panel-state";
 import { screenAtom } from "./screen";
 import { chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "./sheet-state";
 
@@ -168,6 +170,28 @@ describe("a mention that must not take the panel", () => {
     summary([]);
     summary([entry("c1", 1)]);
     expect(store.get(selectRoomAtom)).toBe("other");
+    expect(store.get(mentionNoticeAtom)?.chat).toBe("c1");
+  });
+
+  it("keeps the new chat the reader just opened: an empty box is not idle", () => {
+    const { store, summary } = seat();
+    // An open planner: the reader may start a chat on a feature the project lists.
+    store.set(serverInfoAtom, {
+      ...store.get(serverInfoAtom)!,
+      hosted: { open: true, may_create: true, needs_nickname: false, email_identifies: true },
+    });
+    const [checklist] = hello.checklists.map((item) => checklistViewSchema.parse(item));
+    store.set(projectAtom, {
+      checklists: [{ ...checklist!, feature: "alpha" }],
+      standalone: [],
+      moves: [],
+    });
+    store.set(roomLobbyAtom, "new");
+    expect(store.get(roomViewAtom)).toBe("new");
+    summary([]);
+    summary([entry("c1", 1)]);
+    expect(store.get(selectRoomAtom)).toBeNull();
+    expect(store.get(roomViewAtom)).toBe("new");
     expect(store.get(mentionNoticeAtom)?.chat).toBe("c1");
   });
 

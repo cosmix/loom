@@ -5,7 +5,7 @@ mod views;
 
 pub use room::RoomFrame;
 pub use views::{
-    ChatRow, MessageView, PromptView, QueuedView, ReturnedText, RoomSnapshot, TurnView,
+    ChatRow, LastMessage, MessageView, PromptView, QueuedView, ReturnedText, RoomSnapshot, TurnView,
 };
 
 use crate::plan_server::hosted::identity::PersonId;
