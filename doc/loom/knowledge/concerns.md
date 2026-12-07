@@ -236,3 +236,7 @@ Three open bugs that park a finished stage: `human-review --approve` keeps the s
 Open items after the docs-root plan: validation-only callers that pass the default root, `Offer`'s `Serialize`, a doubled root resolution in the plan-session write check, a duplicated knowledge-dir matcher, `FileSnapshot` following symlinks, unwritten tests and one duplicated style string.
 
 → [Docs Root Follow-Ups](concerns/docs-root-followups.md)
+
+## Global Statistics Follow-Ups
+
+Reader races and caps, page accessibility and layout gaps, duplicated helpers and four checks proposed for repeated mistakes: [global-statistics-followups](concerns/global-statistics-followups.md).

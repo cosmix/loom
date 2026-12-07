@@ -143,6 +143,7 @@ open: a stage session cannot run `loom run`, and its own consumption would count
 ## Quota History
 
 - The quota poller samples every 180 s, so quota slopes need a window of about 30 minutes.
+- Two writers keep the same structure: the daemon under `.loom/work/quota/history/<provider>.jsonl`, and the planning server under `<loom user dir>/plan/<project key>/quota/history/`. The readings are account-wide, so the planning directories hold copies of one another; the statistics reader merges them ([global-statistics](global-statistics.md#reader)).
 - `.loom/work/quota/history/<provider>.jsonl` flips the five-hour `resets_at` between two values one second apart on successive polls. `loom/src/quota/history.rs` `continuity_from_windows` marks a `resets_at` difference of more than `quota::RESET_TOLERANCE_SECS` (300) in either window as `Reset`, and the history store skips a row identical to the last one. The tracker (`tokens/quota_points.rs`) ignores `HistoryContinuity` and segments on `resets_at` with the same constant, because the continuity mark also flags seven-day window changes.
 
 ## Maintainability Baseline
