@@ -160,7 +160,7 @@ export const FEATURES_SCENES: readonly PlannerHelpScene[] = [
         text: "A standalone plan row opens the plan's summary, or its source when it has none.",
       },
       {
-        target: "section[aria-labelledby] summary button",
+        target: "section[aria-labelledby] .shelf__actions button",
         text: "New standalone plan starts a conversation about a change that needs one plan.",
       },
       {

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { describe, expect, it } from "vitest";
 
@@ -58,7 +58,7 @@ function KickoffProbe() {
   return <p>Kickoff state: {JSON.stringify(location.state)}</p>;
 }
 
-function mount(value = project, readOnly = false) {
+function mount(value = project, readOnly = false, defaultOpen = true) {
   const h = harness();
   h.store.set(projectAtom, value);
   if (readOnly) {
@@ -69,7 +69,7 @@ function mount(value = project, readOnly = false) {
   h.mount(
     <MemoryRouter>
       <Routes>
-        <Route path="/" element={<StandaloneShelf />} />
+        <Route path="/" element={<StandaloneShelf defaultOpen={defaultOpen} />} />
         <Route path="/new" element={<KickoffProbe />} />
       </Routes>
     </MemoryRouter>,
@@ -78,7 +78,10 @@ function mount(value = project, readOnly = false) {
 }
 
 const region = () => screen.getByRole("region", { name: "Standalone plans" });
-const details = () => region().querySelector("details") as HTMLDetailsElement;
+/** The disclosure button in the heading, and the region it controls. */
+const disclosure = () => within(region()).getByRole("button", { name: "Standalone plans" });
+const regionBody = () => document.getElementById(disclosure().getAttribute("aria-controls")!)!;
+const head = () => region().querySelector(".shelf__head") as HTMLElement;
 /** The title cells' text, top to bottom. */
 const titles = () =>
   within(region())
@@ -100,7 +103,7 @@ describe("StandaloneShelf", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["", "Plan", "State", "Modified"]);
+    ).toEqual(["", "State", "Plan", "Modified"]);
     expect(screen.getByRole("link", { name: "Fix search" }).getAttribute("href")).toBe(
       "/files/plans/PLAN-100%25-fix.md",
     );
@@ -108,7 +111,17 @@ describe("StandaloneShelf", () => {
     expect(cache.getAttribute("href")).toBe("/files/plans/IN_PROGRESS-PLAN-cache.md");
     const row = cache.closest("tr")!;
     expect(row.textContent).toContain("cache");
-    expect(within(row).getAllByRole("cell")[2]!.textContent).toBe("running");
+    const cells = within(row).getAllByRole("cell");
+    expect(cells).toHaveLength(4);
+    expect(cells[1]!.textContent).toBe("running");
+    // The file name is one node in the plan cell, after the title, with its full text as the title.
+    const slugs = cells[2]!.querySelectorAll(".shelf-table__slugtext");
+    expect(slugs).toHaveLength(1);
+    expect(slugs[0]!.textContent).toBe("cache");
+    expect(slugs[0]!.getAttribute("title")).toBe("cache");
+    expect(cells[2]!.querySelector(".shelf-table__link")!.compareDocumentPosition(slugs[0]!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(within(row).getByRole("checkbox", { name: "Select Cache" })).toBeTruthy();
   });
 
@@ -121,40 +134,68 @@ describe("StandaloneShelf", () => {
       </MemoryRouter>,
     );
 
-    expect(details().open).toBe(true);
+    expect(disclosure().getAttribute("aria-expanded")).toBe("true");
+    expect(regionBody().hidden).toBe(false);
   });
 
-  it("starts collapsed, counts the plans in its summary and keeps one action there", () => {
-    mount();
+  it("starts collapsed behind a disclosure button, with its count and one action in the head", () => {
+    mount(project, false, false);
 
-    const summary = details().querySelector(":scope > summary") as HTMLElement;
-    expect(details().open).toBe(false);
-    expect(summary.textContent).toContain("4 standalone plans");
-    expect(summary.textContent).toContain("bugfixes, performance work and small features");
+    const button = disclosure();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(regionBody().hidden).toBe(true);
+    expect(button.closest("h2")).toBe(within(region()).getByRole("heading"));
+    expect(region().getAttribute("aria-labelledby")).toBe(
+      within(region()).getByRole("heading").getAttribute("id"),
+    );
+    // The number is drawn after the title inside the button and hidden from its name; the words
+    // "4 plans" are what a screen reader gets, beside the heading.
+    expect(button.querySelector(".shelf__count[aria-hidden='true']")?.textContent).toBe("4");
+    expect(button.querySelector(".shelf__count + svg.shelf__chevron")).not.toBeNull();
+    expect(within(head()).getByText("4 plans")).toBeTruthy();
+    expect(button.textContent).toBe("Standalone plans4");
+    expect(region().textContent).toContain("Bugfixes, performance work and small features.");
     expect(
-      within(summary)
+      within(head())
         .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["New standalone plan"]);
-    expect(within(summary).queryByRole("link")).toBeNull();
+        .map((control) => control.textContent),
+    ).toEqual(["Standalone plans4", "New standalone plan"]);
+    expect(within(head()).queryByRole("link")).toBeNull();
+    expect(within(region()).queryByRole("link")).toBeNull();
   });
 
-  it("counts the plans in each state under the closed summary, running first", () => {
-    mount({
-      ...project,
-      standalone: [
-        ...project.standalone,
-        { ...project.standalone[2]!, slug: "b", path: "doc/plans/DONE-PLAN-b.md" },
-      ],
-    });
+  it("opens and closes the region from the disclosure button", () => {
+    mount(project, false, false);
 
-    const states = details().querySelector(":scope > summary .shelf__states") as HTMLElement;
-    expect([...states.children].map((state) => state.textContent)).toEqual([
-      "1 running",
-      "1 written",
-      "2 done",
-      "1 retired",
-    ]);
+    fireEvent.click(disclosure());
+    expect(disclosure().getAttribute("aria-expanded")).toBe("true");
+    expect(regionBody().hidden).toBe(false);
+    expect(titles()).toHaveLength(4);
+
+    fireEvent.click(disclosure());
+    expect(disclosure().getAttribute("aria-expanded")).toBe("false");
+    expect(regionBody().hidden).toBe(true);
+  });
+
+  it("counts the plans in each state in the instrument, closed too, running first", () => {
+    mount(
+      {
+        ...project,
+        standalone: [
+          ...project.standalone,
+          { ...project.standalone[2]!, slug: "b", path: "doc/plans/DONE-PLAN-b.md" },
+        ],
+      },
+      false,
+      false,
+    );
+
+    const states = screen.getByRole("group", { name: "Filter by state" });
+    expect(
+      within(states)
+        .getAllByRole("button")
+        .map((state) => state.textContent),
+    ).toEqual(["1 running", "1 written", "2 done", "1 retired"]);
   });
 
   it("lists the newest plan first, marks Modified as the sorted column and toggles it", () => {
@@ -177,16 +218,13 @@ describe("StandaloneShelf", () => {
     expect(titles()).toEqual(["Cleanup", "Fix search", "Cache", "Old"]);
   });
 
-  it("does not toggle the shelf when the summary's action is clicked", () => {
-    // Read-only, so the click stays on this route and only the summary's handling is observed.
-    mount(project, true);
+  it("leaves the shelf as it is when the head's action is clicked", () => {
+    // Read-only, so the click stays on this route and only the shelf's own state is observed.
+    mount(project, true, false);
 
-    const notCancelled = fireEvent.click(
-      screen.getByRole("button", { name: "New standalone plan" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "New standalone plan" }));
 
-    expect(notCancelled).toBe(false);
-    expect(details().open).toBe(false);
+    expect(disclosure().getAttribute("aria-expanded")).toBe("false");
   });
 
   it("lists every plan with no cap and no more button", () => {
@@ -245,6 +283,25 @@ describe("StandaloneShelf", () => {
     expect(region().textContent).toContain("No plan matches “nothing”.");
   });
 
+  it("takes the search field only while open, and shows every plan once the list is too short", () => {
+    const h = mount({ checklists: [], standalone: standalonePlans(10), moves: [] }, false, false);
+    expect(screen.queryByRole("searchbox", { name: "Filter plans" })).toBeNull();
+    fireEvent.click(disclosure());
+    const search = screen.getByRole("searchbox", { name: "Filter plans" });
+    fireEvent.change(search, { target: { value: "plan 3" } });
+    expect(titles()).toEqual(["Plan 3"]);
+
+    act(() =>
+      h.store.set(projectAtom, { checklists: [], standalone: standalonePlans(9), moves: [] }),
+    );
+
+    expect(screen.queryByRole("searchbox", { name: "Filter plans" })).toBeNull();
+    expect(titles()).toHaveLength(9);
+
+    fireEvent.click(disclosure());
+    expect(screen.queryByRole("searchbox", { name: "Filter plans" })).toBeNull();
+  });
+
   it("selects the shown plans from the header box, which shows a partial selection", () => {
     mount();
     const all = screen.getByRole("checkbox", {
@@ -269,6 +326,84 @@ describe("StandaloneShelf", () => {
     expect(screen.queryByRole("group", { name: "Selected plans" })).toBeNull();
   });
 
+  const selectedBar = () => screen.queryByRole("group", { name: "Selected plans" })?.textContent;
+  const checked = (name: string) =>
+    (screen.getByRole("checkbox", { name: `Select ${name}` }) as HTMLInputElement).checked;
+
+  it("selects only the plans a pressed state leaves shown from the header box", () => {
+    mount();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Filter by state" })).getByRole("button", {
+        name: "1 written",
+      }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Filter by state" })).getByRole("button", {
+        name: "1 done",
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown plans" }));
+
+    expect(selectedBar()).toContain("2 selected");
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    expect([checked("Fix search"), checked("Cleanup"), checked("Cache"), checked("Old")]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it("selects only the plans the text filter leaves shown, and keeps them selected when it changes", () => {
+    mount({ checklists: [], standalone: standalonePlans(10), moves: [] });
+    const filter = screen.getByRole("searchbox", { name: "Filter plans" });
+    fireEvent.change(filter, { target: { value: "plan 1" } });
+    expect(titles()).toEqual(["Plan 1", "Plan 10"]);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all shown plans" }));
+    expect(selectedBar()).toContain("2 selected");
+
+    fireEvent.change(filter, { target: { value: "plan 5" } });
+    expect(titles()).toEqual(["Plan 5"]);
+    expect(selectedBar()).toContain("2 selected");
+    expect(checked("Plan 5")).toBe(false);
+    fireEvent.change(filter, { target: { value: "" } });
+    expect(titles()).toHaveLength(10);
+    expect([checked("Plan 1"), checked("Plan 10"), checked("Plan 2")]).toEqual([true, true, false]);
+  });
+
+  it("keeps the selection count's live region mounted before the first pick, then reads it", () => {
+    mount();
+    const live = region().querySelector("[aria-live='polite']")!;
+    expect(live.textContent).toBe("");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Cache" }));
+
+    expect(region().querySelector("[aria-live='polite']")).toBe(live);
+    expect(live.textContent).toBe("1 selected");
+  });
+
+  it("drops the hot thread when the hot row is filtered away, and keeps it from coming back", () => {
+    mount();
+    const strip = region().querySelector(".state-ruler")!;
+    const written = () =>
+      within(screen.getByRole("group", { name: "Filter by state" })).getByRole("button", {
+        name: "1 written",
+      });
+    fireEvent.pointerEnter(screen.getByRole("link", { name: "Cache" }).closest("tr")!);
+    expect(strip.hasAttribute("data-linked")).toBe(true);
+
+    fireEvent.click(written());
+    expect(screen.queryByRole("link", { name: "Cache" })).toBeNull();
+    expect(strip.hasAttribute("data-linked")).toBe(false);
+    expect(strip.querySelector("[data-hot]")).toBeNull();
+
+    fireEvent.click(written());
+    expect(screen.getByRole("link", { name: "Cache" })).toBeTruthy();
+    expect(strip.hasAttribute("data-linked")).toBe(false);
+  });
+
   it("hints at selection until a plan is picked, then docks the bar after the rows", () => {
     mount();
     const hint = "Select plans to move them into a feature together.";
@@ -288,7 +423,7 @@ describe("StandaloneShelf", () => {
     ).toEqual(["Move to a feature…", "Clear"]);
   });
 
-  it("draws each state as a chip holding its glyph and word", () => {
+  it("draws each state as its glyph and word, with no chip edge", () => {
     mount();
 
     for (const [title, state] of [
@@ -296,10 +431,10 @@ describe("StandaloneShelf", () => {
       ["Old", "retired"],
     ] as const) {
       const row = screen.getByRole("link", { name: title }).closest("tr")!;
-      const chip = row.querySelector(".shelf-table__state .shelf-chip");
-      expect(chip?.getAttribute("data-state")).toBe(state);
-      expect(chip?.textContent).toBe(state);
-      expect(chip?.querySelector("svg[aria-hidden='true']")).not.toBeNull();
+      const mark = row.querySelector(".shelf-table__state .plan-status");
+      expect(mark?.getAttribute("data-state")).toBe(state);
+      expect(mark?.textContent).toBe(state);
+      expect(mark?.querySelector("svg[aria-hidden='true']")).not.toBeNull();
     }
   });
 
@@ -349,10 +484,33 @@ describe("StandaloneShelf", () => {
     expect(screen.getByText('Kickoff state: {"small":true}')).toBeTruthy();
   });
 
+  it("draws one thread per plan in the instrument and marks the hovered row's thread hot", () => {
+    mount();
+    const strip = region().querySelector(".state-ruler")!;
+    expect(strip.querySelectorAll(".thread")).toHaveLength(4);
+    expect(strip.hasAttribute("data-linked")).toBe(false);
+
+    const row = screen.getByRole("link", { name: "Cache" }).closest("tr")!;
+    fireEvent.pointerEnter(row);
+
+    expect(strip.hasAttribute("data-linked")).toBe(true);
+    expect(strip.querySelector("[data-hot]")?.getAttribute("data-slug")).toBe("cache");
+
+    fireEvent.focus(screen.getByRole("checkbox", { name: "Select Old" }));
+    expect(strip.querySelector("[data-hot]")?.getAttribute("data-slug")).toBe("old");
+
+    fireEvent.pointerLeave(row);
+    expect(strip.hasAttribute("data-linked")).toBe(false);
+  });
+
   it("keeps the empty shelf open with its explanation and action", () => {
     mount({ checklists: [], standalone: [], moves: [] });
 
-    expect(details().open).toBe(true);
+    expect(within(region()).getByRole("heading", { name: "Standalone plans" })).toBeTruthy();
+    // No count, no instrument and no second sentence: the explanation stands alone.
+    expect(region().querySelector(".shelf__count, .state-ruler, .shelf__lead")).toBeNull();
+
+    expect(disclosure().getAttribute("aria-expanded")).toBe("true");
     expect(
       screen.getByText("Bugfixes and small changes that need no product spec live here."),
     ).toBeTruthy();

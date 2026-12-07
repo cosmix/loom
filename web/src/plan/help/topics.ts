@@ -81,7 +81,7 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
       "The footer shows the Claude and Codex limits side by side; Settings > Summaries shows the rebuild statistics.",
       'The activity pill lists a running plan, a pressure test, a Codex review or a summary rebuild, and a chat that is starting, drafting a document, needs permission or is waiting for you; a chat that is working does not appear, and the pill reads "Idle" when nothing applies.',
       "A conversation you started and did not finish waits under Unfinished on Home until you continue or delete it; one whose document is already committed no longer shows there.",
-      "Standalone plans stay folded under their count until you open them, and Home shows only the plans no feature owns.",
+      "Standalone plans stay folded until you open them, while their count and one column of marks for each state stay in view; pressing a state opens the table filtered to it. Home shows only the plans no feature owns.",
       "Settings > Web fetches sets when a session may fetch a web page: ask every time, allow listed domains, only listed domains, always allow, or never; on a hosted planner it shows the choice read-only, with the loom config commands the operator runs to change it.",
     ],
   },

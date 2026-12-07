@@ -15,15 +15,13 @@ it("two selected plans move to a feature in one message", async () => {
     projectAtom,
     project({ standalone: standalonePlans(3), checklists: [checklist("demo")] }),
   );
-  const { container } = h.mount(
+  h.mount(
     <MemoryRouter>
       <StandaloneShelf />
     </MemoryRouter>,
   );
 
-  const summary = container.querySelector("summary");
-  expect(summary).not.toBeNull();
-  fireEvent.click(summary!);
+  fireEvent.click(screen.getByRole("button", { name: "Standalone plans" }));
   fireEvent.click(await screen.findByRole("checkbox", { name: "Select Plan 1" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "Select Plan 2" }));
   fireEvent.click(screen.getByRole("button", { name: /Move to a feature/ }));

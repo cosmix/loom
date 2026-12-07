@@ -30,17 +30,18 @@ it("features repair standalone shelf starts collapsed with its count", () => {
   renderWithProject(<shelf.StandaloneShelf />, project({ standalone: standalonePlans(30) }));
 
   const region = screen.getByRole("region", { name: "Standalone plans" });
-  const details = region.querySelector("details");
-  expect(details).not.toBeNull();
-  expect(details?.open).toBe(false);
-  const summary = details?.querySelector(":scope > summary");
-  expect(summary?.textContent?.replace(/\s+/g, " ")).toContain("30 standalone plans");
-  const planLinks = within(region)
-    .queryAllByRole("link")
-    .filter((link) => link.getAttribute("href")?.startsWith("/files/plans/"));
-  for (const link of planLinks) {
-    expect(details?.contains(link)).toBe(true);
-    expect(summary?.contains(link)).toBe(false);
+  const toggle = within(region).getByRole("button", { name: "Standalone plans" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  const body = document.getElementById(toggle.getAttribute("aria-controls")!);
+  expect(body?.hidden).toBe(true);
+  expect(within(region).getByRole("heading", { name: "Standalone plans" })).toBeTruthy();
+  expect(within(region).getByText("30 plans")).toBeTruthy();
+  // Every plan row is inside the closed region, none in the head.
+  const rows = [...region.querySelectorAll("a[href^='/files/plans/']")];
+  expect(rows).toHaveLength(30);
+  for (const link of rows) {
+    expect(body?.contains(link)).toBe(true);
+    expect(toggle.contains(link)).toBe(false);
   }
 });
 

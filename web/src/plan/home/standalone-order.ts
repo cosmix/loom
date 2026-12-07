@@ -13,7 +13,7 @@ export interface Sort {
 export const DEFAULT_SORT: Sort = { key: "modified", direction: "descending" };
 
 // Work in progress first, then what is ready, then what is finished or set aside.
-export const STATE_ORDER: Record<PlanState, number> = {
+const STATE_ORDER: Record<PlanState, number> = {
   running: 0,
   written: 1,
   done: 2,
@@ -52,7 +52,7 @@ function compareModified(a: StandalonePlanView, b: StandalonePlanView, sign: num
   return sign * (left - right);
 }
 
-export interface StateCount {
+interface StateCount {
   state: PlanState;
   count: number;
 }
@@ -64,6 +64,26 @@ export function stateCounts(plans: readonly StandalonePlanView[]): StateCount[] 
   return [...counts]
     .map(([state, count]) => ({ state, count }))
     .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state]);
+}
+
+export interface ThreadGroup {
+  state: PlanState;
+  plans: StandalonePlanView[];
+}
+
+/**
+ * The plans grouped by state that occurs, in STATE_ORDER, newest first inside a group (a plan
+ * with no readable time last): what the head's thread strip draws, one mark per plan.
+ */
+export function threadGroups(plans: readonly StandalonePlanView[]): ThreadGroup[] {
+  const newest = [...plans].sort(
+    (a, b) =>
+      compareModified(a, b, -1) || collator.compare(shortTitle(a.title), shortTitle(b.title)),
+  );
+  return stateCounts(plans).map(({ state }) => ({
+    state,
+    plans: newest.filter((plan) => plan.state === state),
+  }));
 }
 
 /** The picked states with `state` added or removed; an empty set means every state. */

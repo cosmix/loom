@@ -27,7 +27,6 @@
 
 ## Home and sandbox limits
 
-- The standalone table's phone layout uses a viewport `@media` query (`home/standalone-table.css`) while the rest of Home uses container queries on `.home`, so a narrow host such as the help scene keeps the fixed table layout.
 - `fs/locking.rs` `plan_lock_dir` hard-codes `/tmp/loom-plan-locks-<uid>` outside tests: the hosted planner and `import_review` cannot run from a stage sandbox, so `scripts/hosted-journeys.sh` (19 journeys, including the new inbox, levels and restart ones) needs a host run ([sandbox limits](planner-rooms-and-reviews-followups.md#not-yet-run-outside-the-sandbox)). Take the lock directory from the runtime directory or an environment variable.
 
 ## Proposal: A Contract File Nothing Declares

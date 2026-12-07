@@ -1,21 +1,21 @@
 import { useAtomValue } from "jotai";
-import { ChevronRight, FolderInput, Plus } from "lucide-react";
-import { useId, useState, type SyntheticEvent } from "react";
+import { ChevronDown, Plus } from "lucide-react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 
-import type { StandalonePlanView } from "@/plan/api/schema";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { MoveIntoFeatureDialog } from "@/plan/home/move-into-feature";
-import { STATE_TONE, stateCounts } from "@/plan/home/standalone-order";
-import { StandaloneTable } from "@/plan/home/standalone-table";
+import { SELECTION_HINT, SelectionBar, useSelection } from "@/plan/home/shelf-selection";
+import { DEFAULT_SORT, shownPlans } from "@/plan/home/standalone-order";
+import { FILTER_FROM, StandaloneTable } from "@/plan/home/standalone-table";
 import {
-  authorBlockReasonAtom,
-  canAuthorAtom,
-  movesAtom,
-  standaloneAtom,
-} from "@/plan/state/atoms";
+  focusStateFilter,
+  PlanSearch,
+  StateInstrument,
+  useStateFilter,
+} from "@/plan/home/state-filter";
+import { authorBlockReasonAtom, canAuthorAtom, movesAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
-import { PLAN_STATE_WORD_GLYPHS } from "@/plan/ui/glyphs";
 import { plural } from "@/plan/ui/plural";
 
 import "./standalone-shelf.css";
@@ -44,20 +44,12 @@ function MoveRows({ onMove, reason }: { onMove: (path: string) => void; reason: 
   );
 }
 
-/** The one action in the summary row; its click must not open or close the shelf. */
+/** The one action in the head, a sibling of the disclosure button at the row's end. */
 function NewPlanAction({ reason }: { reason: string | null }) {
   const navigate = useNavigate();
-  const keep = (event: SyntheticEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
   return (
-    <div role="presentation" className="shelf__actions" onClick={keep}>
-      <DisabledReason
-        reason={reason}
-        size="sm"
-        onClick={() => navigate("/new", { state: { small: true } })}
-      >
+    <div className="shelf__actions">
+      <DisabledReason reason={reason} onClick={() => navigate("/new", { state: { small: true } })}>
         <Plus aria-hidden="true" />
         New standalone plan
       </DisabledReason>
@@ -65,94 +57,54 @@ function NewPlanAction({ reason }: { reason: string | null }) {
   );
 }
 
-/** What selecting does, on the table's toolbar while nothing is selected. */
-const SELECTION_HINT = (
-  <p className="shelf-bar__hint">Select plans to move them into a feature together.</p>
-);
-
 /**
- * The bar docked under the rows while plans are selected: "<n> selected", Move to a feature… and
- * Clear. It sticks to the foot of the view, so the action stays in reach while the list scrolls.
+ * The head: a disclosure button inside the title (the words, the plan count and the chevron after
+ * it) and the one action at the far end; under it what the shelf holds. The drawn count is out of
+ * the button's name, and the words "4 plans" stand beside it for a screen reader. An empty shelf
+ * keeps the title alone, and its own sentence stands under it.
  */
-function SelectionBar({
+function ShelfHead({
   count,
+  open,
+  regionId,
+  headingId,
   reason,
-  onMove,
-  onClear,
+  onToggle,
 }: {
   count: number;
+  open: boolean;
+  regionId: string;
+  headingId: string;
   reason: string | null;
-  onMove: () => void;
-  onClear: () => void;
+  onToggle: () => void;
 }) {
   return (
-    <div role="group" aria-label="Selected plans" className="shelf-bar">
-      <span className="shelf-bar__count">{`${count} selected`}</span>
-      <DisabledReason reason={reason} onClick={onMove}>
-        <FolderInput aria-hidden="true" />
-        Move to a feature…
-      </DisabledReason>
-      <DisabledReason reason={null} look="quiet" onClick={onClear}>
-        Clear
-      </DisabledReason>
+    <div className="shelf__intro">
+      <div className="shelf__head">
+        <div className="shelf__titleline">
+          <h2 id={headingId} className="shelf__heading">
+            <button
+              type="button"
+              className="shelf__toggle"
+              aria-expanded={open}
+              aria-controls={regionId}
+              onClick={onToggle}
+            >
+              <span className="shelf__title">Standalone plans</span>
+              {count > 0 && (
+                <span className="shelf__count" aria-hidden="true">
+                  {count}
+                </span>
+              )}
+              <ChevronDown aria-hidden="true" className="shelf__chevron" />
+            </button>
+          </h2>
+          {count > 0 && <span className="sr-only">{plural(count, "plan")}</span>}
+        </div>
+        <NewPlanAction reason={reason} />
+      </div>
+      {count > 0 && <p className="shelf__lead">Bugfixes, performance work and small features.</p>}
     </div>
-  );
-}
-
-/** The selected paths that still name a listed plan, in the list's order. */
-function useSelection() {
-  const plans = useAtomValue(standaloneAtom);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
-  const selected = new Set(plans.filter((plan) => picked.has(plan.path)).map((plan) => plan.path));
-  const toggle = (path: string) =>
-    setPicked((current) => {
-      const next = new Set(current);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
-  const select = (paths: string[], on: boolean) =>
-    setPicked((current) => {
-      const next = new Set(current);
-      for (const path of paths) {
-        if (on) next.add(path);
-        else next.delete(path);
-      }
-      return next;
-    });
-  return { plans, selected, toggle, select, clear: () => setPicked(new Set()) };
-}
-
-/** How many plans are in each state, running first; a state with none is left out. */
-function ShelfStates({ plans }: { plans: StandalonePlanView[] }) {
-  const counts = stateCounts(plans);
-  if (counts.length === 0) return null;
-  return (
-    <span className="shelf__states">
-      {counts.map(({ state, count }) => {
-        const Glyph = PLAN_STATE_WORD_GLYPHS[state];
-        return (
-          <span key={state} data-state={state} className="plan-status">
-            <Glyph aria-hidden="true" className={STATE_TONE[state]} />
-            {`${count} ${state}`}
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-function ShelfSummary({ plans, reason }: { plans: StandalonePlanView[]; reason: string | null }) {
-  return (
-    <summary className="shelf__summary">
-      <ChevronRight aria-hidden="true" className="shelf__chevron" />
-      <span className="shelf__head">
-        <span className="shelf__count">{plural(plans.length, "standalone plan")}</span>
-        <span className="shelf__hint">bugfixes, performance work and small features</span>
-      </span>
-      <NewPlanAction reason={reason} />
-      <ShelfStates plans={plans} />
-    </summary>
   );
 }
 
@@ -167,58 +119,146 @@ function ShelfEmpty() {
   );
 }
 
+/** Why authoring is blocked, or null: the server's reason is each control's own description. */
+function useAuthorBlock(): string | null {
+  const canAuthor = useAtomValue(canAuthorAtom);
+  const blockReason = useAtomValue(authorBlockReasonAtom);
+  return canAuthor ? null : (blockReason ?? "Authoring is unavailable");
+}
+
 /**
- * Collapsed by default; an empty shelf opens so its explanation shows. `defaultOpen` lets a host
- * (the help scene) show the table without a click.
+ * The shelf's state: the selection, the state filter, whether it is open (the reader's own choice
+ * once made; until then it opens when told to or when it is empty), the search query and the plan
+ * whose table row is hovered or focused. The query applies only while its field can be shown, so a
+ * list that shrinks below FILTER_FROM never keeps rows hidden behind a field that is gone.
+ */
+function useShelfState(defaultOpen: boolean) {
+  const selection = useSelection();
+  const { plans, selected, select } = selection;
+  const filter = useStateFilter(plans, selected, select);
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? (defaultOpen || plans.length === 0);
+  const [query, setQuery] = useState("");
+  const searchable = plans.length >= FILTER_FROM;
+  const shownQuery = searchable ? query : "";
+  const [hot, setHot] = useState<string | null>(null);
+  const ruler = useRef<HTMLDivElement>(null);
+  const shown = useMemo(
+    () => shownPlans(plans, shownQuery, DEFAULT_SORT, filter.states),
+    [plans, shownQuery, filter.states],
+  );
+  // A row that left the table (a socket update filtered it away) can no longer clear its own hot
+  // mark, so the mark is dropped, while rendering, once its plan is not among the shown rows.
+  if (hot !== null && !shown.some((plan) => plan.path === hot)) setHot(null);
+  return {
+    ...selection,
+    filter,
+    open,
+    setOpen: setChosen,
+    query,
+    setQuery,
+    searchable,
+    shownQuery,
+    hot,
+    setHot,
+    ruler,
+    // The pressed button leaves the page as the filter clears; focus goes to where the reader
+    // keeps filtering instead of falling to the document.
+    showAll: (search: boolean) => {
+      filter.all();
+      focusStateFilter(ruler.current, search);
+    },
+  };
+}
+
+type ShelfState = ReturnType<typeof useShelfState>;
+
+/** The table or the empty shelf's explanation, folded away while the shelf is closed. */
+function ShelfRegion(props: {
+  id: string;
+  shelf: ShelfState;
+  reason: string | null;
+  onMove: (paths: string[]) => void;
+}): ReactNode {
+  const { id, shelf, reason, onMove } = props;
+  const { plans, selected } = shelf;
+  return (
+    <div id={id} hidden={!shelf.open}>
+      {plans.length === 0 && <ShelfEmpty />}
+      {plans.length > 0 && (
+        <StandaloneTable
+          plans={plans}
+          selected={selected}
+          query={shelf.shownQuery}
+          states={shelf.filter.states}
+          onShowAll={() => shelf.showAll(true)}
+          onToggle={shelf.toggle}
+          onSelect={shelf.select}
+          hint={SELECTION_HINT}
+          onHot={shelf.setHot}
+          actions={
+            selected.size > 0 && (
+              <SelectionBar
+                count={selected.size}
+                reason={reason}
+                onMove={() => onMove([...selected])}
+                onClear={shelf.clear}
+              />
+            )
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Closed by default; an empty shelf opens so its explanation shows. `defaultOpen` lets a host
+ * (the help scene) show the table without a click. The state instrument stays in view closed or
+ * open, and pressing one of its columns opens the table filtered to that state.
  */
 export function StandaloneShelf({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const headingId = useId();
-  const { plans, selected, toggle, select, clear } = useSelection();
-  const canAuthor = useAtomValue(canAuthorAtom);
-  const blockReason = useAtomValue(authorBlockReasonAtom);
+  const regionId = useId();
+  const shelf = useShelfState(defaultOpen);
+  const reason = useAuthorBlock();
   const [moving, setMoving] = useState<string[] | null>(null);
-  // The server's reason is each control's own description; no second line repeats it.
-  const reason = canAuthor ? null : (blockReason ?? "Authoring is unavailable");
+  const { plans, selected, open } = shelf;
   return (
     <section aria-labelledby={headingId} className="shelf">
-      {/* The summary row carries the visible count; this names the region. */}
-      <h2 id={headingId} className="sr-only">
-        Standalone plans
-      </h2>
       <MoveRows reason={reason} onMove={(path) => setMoving([path])} />
-      <details className="shelf__details" open={defaultOpen || plans.length === 0}>
-        <ShelfSummary plans={plans} reason={reason} />
-        {plans.length === 0 && <ShelfEmpty />}
-        {/* Mounted before the first pick, so the first "1 selected" is announced: a live region
-            that appears with its text is not. */}
-        <span className="sr-only" aria-live="polite">
-          {selected.size > 0 ? `${selected.size} selected` : ""}
-        </span>
-        {plans.length > 0 && (
-          <StandaloneTable
-            plans={plans}
-            selected={selected}
-            onToggle={toggle}
-            onSelect={select}
-            hint={SELECTION_HINT}
-            actions={
-              selected.size > 0 && (
-                <SelectionBar
-                  count={selected.size}
-                  reason={reason}
-                  onMove={() => setMoving([...selected])}
-                  onClear={clear}
-                />
-              )
-            }
-          />
-        )}
-      </details>
+      <ShelfHead
+        count={plans.length}
+        open={open}
+        regionId={regionId}
+        headingId={headingId}
+        reason={reason}
+        onToggle={() => shelf.setOpen(!open)}
+      />
+      <StateInstrument
+        ref={shelf.ruler}
+        plans={plans}
+        hot={shelf.hot}
+        picked={shelf.filter.states}
+        onToggle={(state) => {
+          shelf.setOpen(true);
+          shelf.filter.toggle(state);
+        }}
+        onAll={() => shelf.showAll(false)}
+      >
+        {open && shelf.searchable && <PlanSearch query={shelf.query} onQuery={shelf.setQuery} />}
+      </StateInstrument>
+      {/* Mounted before the first pick, so the first "1 selected" is announced: a live region
+          that appears with its text is not. */}
+      <span className="sr-only" aria-live="polite">
+        {selected.size > 0 ? `${selected.size} selected` : ""}
+      </span>
+      <ShelfRegion id={regionId} shelf={shelf} reason={reason} onMove={setMoving} />
       <MoveIntoFeatureDialog
         paths={moving ?? []}
         open={moving !== null}
-        onOpenChange={(open) => {
-          if (!open) setMoving(null);
+        onOpenChange={(next) => {
+          if (!next) setMoving(null);
         }}
       />
     </section>

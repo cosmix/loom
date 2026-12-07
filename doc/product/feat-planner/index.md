@@ -78,13 +78,20 @@ open questions in the spec, findings the last run left open, and plans not press
 Features with running work come first and finished features with nothing open come last, drawn
 quieter. A feature is named by its slug everywhere in the app: switcher, eyebrow, cards,
 breadcrumbs, chat and the browser tab. A document keeps its own heading. Standalone plans share a
-shelf, closed until opened and showing its count, with "Add plan" and "Move plan"; they have no six-step checklist or per-plan workflow
-offers. The shelf counts its plans by state, and its table lists each plan's name, its state as a
-chip (the state's glyph and word) and when its file last changed (Modified), newest first,
-sorted by any column from its header. Above the table, toggles named by state with their counts
-("All", "Running 1", "Done 53") narrow it to one or several states, combining with the text
-filter; a selected plan they hide is unselected. Selecting plans docks a bar at the foot of the
-view with the count, "Move to a feature…" and Clear. A row opens its plan's Summary view when the
+section titled "Standalone plans", closed until opened (open when there are none), with the plan
+count beside the title, a short lead line and "New standalone plan" at the end of the head row; a
+misplaced document in the standalone list offers "Move plan" in the same section. They have no
+six-step checklist or per-plan workflow offers. Closed or open, the section shows one column per
+state the list holds (running, written, done, retired): a thread for each plan standing on a rule,
+tall for open work and short for finished work, solid once the plan has run, with the state's
+glyph, the count and the state word under the rule ("2 running", "6 done"). With two states or
+more each column is a toggle that narrows the table to one or several states, combining with the
+text filter and with "Show all"; pressing a column while the section is closed opens it filtered,
+and a selected plan the filter hides is unselected. Opened, the table lists each plan's state (the
+state's glyph and word), its name with the file name after it, and when its file last changed
+(Modified), newest first, sorted by any column from its header. Under the table a hint says that
+selecting plans moves them into a feature; selecting plans replaces it with a bar at the foot of
+the view with the count, "Move to a feature…" and Clear. A row opens its plan's Summary view when the
 plan has a summary and its Source view otherwise. A repository with exactly one feature opens on
 `/f/<name>`.
 

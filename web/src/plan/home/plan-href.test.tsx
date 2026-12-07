@@ -39,6 +39,9 @@ describe("the standalone table rows", () => {
         <StandaloneTable
           plans={[plan("with", true), plan("without", false)]}
           selected={new Set()}
+          query=""
+          states={new Set()}
+          onShowAll={() => {}}
           onToggle={() => {}}
           onSelect={() => {}}
           actions={null}

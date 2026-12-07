@@ -1,93 +1,171 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
 
 import type { StandalonePlanView } from "@/plan/api/schema";
+import { GroupThreads, hasThread } from "@/plan/home/plan-threads";
 import {
   activeStates,
   STATE_TONE,
   stateCounts,
+  threadGroups,
   toggleState,
   type PlanState,
-  type StateCount,
+  type ThreadGroup,
 } from "@/plan/home/standalone-order";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { PLAN_STATE_WORD_GLYPHS } from "@/plan/ui/glyphs";
 
 import "./state-filter.css";
 
-const STATE_LABELS: Record<PlanState, string> = {
-  running: "Running",
-  written: "Written",
-  done: "Done",
-  retired: "Retired",
-};
-
-function Toggle({
-  pressed,
-  count,
-  onClick,
-  children,
-}: {
-  pressed: boolean;
-  count: number;
-  onClick: () => void;
-  children: ReactNode;
-}) {
+/**
+ * One state's column: its threads on the baseline rule, and under the rule the glyph, the count and
+ * the state word. The text is set twice in one grid cell, the second copy hidden and at the pressed
+ * weight, so pressing a group never moves its neighbours.
+ */
+function GroupBody({ group, hot }: { group: ThreadGroup; hot: string | null }) {
+  const { state, plans } = group;
+  const Glyph = PLAN_STATE_WORD_GLYPHS[state];
   return (
-    <button type="button" aria-pressed={pressed} className="state-filter__toggle" onClick={onClick}>
-      {children} <span className="state-filter__count">{count}</span>
+    <>
+      <GroupThreads state={state} plans={plans} hot={hot} />
+      <span className="state-group__label">
+        <Glyph aria-hidden="true" className={STATE_TONE[state]} />
+        <span className="state-group__text" data-text={`${plans.length} ${state}`}>
+          <span>
+            <span className="state-group__count">{plans.length}</span> {state}
+          </span>
+        </span>
+      </span>
+    </>
+  );
+}
+
+/** One state's column: a toggle with two states or more, else a plain column. */
+function StateColumn({
+  group,
+  toggles,
+  picked,
+  hot,
+  onToggle,
+}: {
+  group: ThreadGroup;
+  toggles: boolean;
+  picked: ReadonlySet<PlanState>;
+  hot: string | null;
+  onToggle: (state: PlanState) => void;
+}) {
+  if (!toggles) {
+    return (
+      <div className="state-group" data-state={group.state}>
+        <GroupBody group={group} hot={hot} />
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="state-group"
+      data-state={group.state}
+      data-dimmed={(picked.size > 0 && !picked.has(group.state)) || undefined}
+      aria-pressed={picked.has(group.state)}
+      onClick={() => onToggle(group.state)}
+    >
+      <GroupBody group={group} hot={hot} />
     </button>
   );
 }
 
-/**
- * "All", then one toggle per state the list holds, each with its count. Toggles combine: the
- * table shows the plans in any pressed state, and with none pressed, All is pressed and every
- * plan shows. Nothing renders while the list holds fewer than two states.
- */
-export function StateFilter({
-  counts,
-  total,
-  picked,
-  onToggle,
-  onAll,
-}: {
-  counts: readonly StateCount[];
-  total: number;
+interface StateInstrumentProps {
+  plans: readonly StandalonePlanView[];
+  hot: string | null;
   picked: ReadonlySet<PlanState>;
   onToggle: (state: PlanState) => void;
   onAll: () => void;
-}) {
-  if (counts.length < 2) return null;
+  ref?: Ref<HTMLDivElement>;
+  children?: ReactNode;
+}
+
+/**
+ * The state strip, its legend and the state filter as one instrument: a column per state the list
+ * holds, in running-first order, each plan a thread on the column's rule with the glyph, count and
+ * state word under it. With two states or more each column is a toggle (aria-pressed): toggles
+ * combine, none pressed shows every plan, and "Show all" clears them. Fewer than two states draws
+ * plain columns. While a table row is hovered or focused (`hot`, its plan path) its thread keeps
+ * full strength and the rest dim. `children` (the search field) stand at the row's end.
+ */
+export function StateInstrument(props: StateInstrumentProps) {
+  const { plans, hot, picked, onToggle, onAll, ref, children } = props;
+  const groups = useMemo(() => threadGroups(plans), [plans]);
+  if (groups.length === 0) return null;
+  const toggles = groups.length >= 2;
+  // A hot plan with no thread (past the cap) dims nothing.
+  const linked = hot !== null && hasThread(groups, hot);
+  const columns = groups.map((group) => (
+    <StateColumn
+      key={group.state}
+      group={group}
+      toggles={toggles}
+      picked={picked}
+      hot={hot}
+      onToggle={onToggle}
+    />
+  ));
   return (
-    <div role="group" aria-label="Filter by state" className="state-filter">
-      <Toggle pressed={picked.size === 0} count={total} onClick={onAll}>
-        All
-      </Toggle>
-      {counts.map(({ state, count }) => {
-        const Glyph = PLAN_STATE_WORD_GLYPHS[state];
-        return (
-          <Toggle
-            key={state}
-            pressed={picked.has(state)}
-            count={count}
-            onClick={() => onToggle(state)}
-          >
-            <Glyph aria-hidden="true" className={STATE_TONE[state]} />
-            {STATE_LABELS[state]}
-          </Toggle>
-        );
-      })}
+    <div ref={ref} className="state-ruler" data-linked={linked || undefined}>
+      {toggles ? (
+        <div role="group" aria-label="Filter by state" className="state-ruler__groups">
+          {columns}
+          {picked.size > 0 && (
+            <DisabledReason reason={null} look="quiet" size="sm" onClick={onAll}>
+              Show all
+            </DisabledReason>
+          )}
+        </div>
+      ) : (
+        <div className="state-ruler__groups">{columns}</div>
+      )}
+      {children}
     </div>
+  );
+}
+
+/** The field that narrows the table by title or slug; it ends the instrument's row. */
+export function PlanSearch({
+  query,
+  onQuery,
+}: {
+  query: string;
+  onQuery: (query: string) => void;
+}) {
+  return (
+    <input
+      type="search"
+      className="shelf-filter"
+      aria-label="Filter plans"
+      placeholder="Filter by title or slug"
+      value={query}
+      onChange={(event) => onQuery(event.target.value)}
+    />
   );
 }
 
 const EVERY_STATE: ReadonlySet<PlanState> = new Set();
 
 /**
- * The table's state filter: the counts of the whole list, the states in force (none, meaning
- * every state, while the list holds fewer than two), and the toggles. A selected plan the filter
- * hides is unselected, when a toggle hides it or when the list changes under the filter, so the
- * selection bar never acts on a row the reader cannot see.
+ * Where focus goes when a press that clears the filter unmounts its own button ("Show all", or
+ * "Show all states" in the table): the search field when asked for and drawn, else the first state
+ * toggle of the instrument `ruler`.
+ */
+export function focusStateFilter(ruler: HTMLElement | null, search: boolean) {
+  const field = search ? ruler?.querySelector<HTMLElement>(".shelf-filter") : null;
+  (field ?? ruler?.querySelector<HTMLElement>("button.state-group"))?.focus();
+}
+
+/**
+ * The state filter's state: the counts of the whole list, the states in force (none, meaning
+ * every state, while the list holds fewer than two), and the toggles. A pressed state the list
+ * stops holding is dropped from the presses, so it does not come back pressed when the list holds
+ * it again. A selected plan the filter hides is unselected, when a toggle hides it or when the
+ * list changes under the filter, so the selection bar never acts on a row the reader cannot see.
  */
 export function useStateFilter(
   plans: readonly StandalonePlanView[],
@@ -100,6 +178,8 @@ export function useStateFilter(
     () => (counts.length < 2 ? EVERY_STATE : activeStates(picked, counts)),
     [picked, counts],
   );
+  // Adjusting state while rendering: React re-renders at once, before anything is drawn.
+  if (states.size !== picked.size) setPicked(states);
   const hidden = plans
     .filter((plan) => states.size > 0 && !states.has(plan.state) && selected.has(plan.path))
     .map((plan) => plan.path)
@@ -108,21 +188,8 @@ export function useStateFilter(
     if (hidden !== "") onSelect(hidden.split("\n"), false);
   }, [hidden, onSelect]);
   return {
-    counts,
     states,
     toggle: (state: PlanState) => setPicked(toggleState(states, state)),
     all: () => setPicked(EVERY_STATE),
   };
-}
-
-/** The line a state filter with no matching plan leaves, and the way back to every plan. */
-export function StateFilterEmpty({ onAll }: { onAll: () => void }) {
-  return (
-    <div className="state-filter__empty">
-      <p className="plan-empty">No plans in this state.</p>
-      <DisabledReason reason={null} size="sm" onClick={onAll}>
-        Show all states
-      </DisabledReason>
-    </div>
-  );
 }

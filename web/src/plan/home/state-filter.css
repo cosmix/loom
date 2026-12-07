@@ -1,82 +1,160 @@
-/* The state filter above the standalone plans table: a row of toggles the control height tall,
-   each a hairline-edged pill holding the state's glyph, its word and its count. A pressed toggle is
-   filled with --muted, edged in --foreground and set at 600, so the pressed set reads at rest in
-   every theme; the rows wrap on a phone and never scroll the page sideways (ui/DESIGN.md). */
-.state-filter {
+/* The state instrument under the shelf's lead: one column per state the list holds, its threads
+   (plan-threads.css) on a 2px rule that spans the column and, under the rule, the toned glyph, the
+   count and the state word. It is the strip, its legend and the state filter at once, and it shows
+   closed or open. With two states or more a column is one toggle button: no fill, no pill edge, no
+   shadow; the rule and the label carry rest, hover and pressed, and the unpressed columns' threads
+   drop to 35% while any is pressed. The first column starts on the shelf's edge, the search field
+   ends the row (ui/DESIGN.md). */
+.state-ruler {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-5);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.state-ruler__groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-5);
   min-width: 0;
 }
 
-.state-filter__toggle {
+/* "Show all" is a 24px button: its text sits 3px above the columns' label line, so it drops by
+   that much and the two read on one line. 3px is that measured offset, under the smallest spacing
+   step (--space-1, 4px). */
+.state-ruler__groups > div:not(.state-group) {
+  margin-bottom: -3px;
+}
+
+/* A column is as wide as the wider of its threads and its label. */
+.state-group {
+  --rule: var(--border);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-weight: 500;
+  line-height: var(--leading-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+button.state-group {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner-control);
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: color 120ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.state-group:hover {
+    --rule: var(--muted-foreground);
+    color: var(--foreground);
+  }
+}
+
+button.state-group[aria-pressed="true"] {
+  --rule: var(--foreground);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+button.state-group:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.state-group__label {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  font-size: var(--type-ui);
-  font-weight: 500;
   white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 120ms,
-    border-color 120ms,
-    color 120ms;
 }
 
-.state-filter__toggle > svg {
+.state-group__label > svg {
   width: 14px;
   height: 14px;
   flex: none;
 }
 
-.state-filter__toggle:hover {
-  background: var(--muted);
-  color: var(--foreground);
+/* The text is set twice in one cell, the copy hidden and at the pressed weight, so the column keeps
+   its width when it is pressed. */
+.state-group__text {
+  display: inline-grid;
 }
 
-.state-filter__toggle:focus-visible {
+.state-group__text > span {
+  grid-area: 1 / 1;
+}
+
+.state-group__text::after {
+  content: attr(data-text);
+  grid-area: 1 / 1;
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* While a group is pressed the others' threads step back; a hovered or focused row's own thread
+   keeps full strength whichever way it is dimmed, so the two compose and the row wins. */
+.state-group[data-dimmed] .thread:not([data-hot]),
+.state-ruler[data-linked] .thread:not([data-hot]) {
+  opacity: 0.35;
+}
+
+.shelf-filter {
+  flex: 0 1 18rem;
+  min-width: 0;
+  height: var(--control-height);
+  margin-inline-start: auto;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--corner-control);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--type-ui);
+}
+
+.shelf-filter::placeholder {
+  color: var(--muted-foreground);
+}
+
+.shelf-filter:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-.state-filter__toggle[aria-pressed="true"] {
-  border-color: var(--foreground);
-  background: var(--muted);
-  color: var(--foreground);
-  font-weight: 600;
+/* Too narrow for the field beside the columns: it takes a line of its own under them. */
+@container (max-width: 48rem) {
+  .shelf-filter {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
 }
 
-.state-filter__count {
-  font-variant-numeric: tabular-nums;
-  color: var(--muted-foreground);
-}
-
-.state-filter__toggle[aria-pressed="true"] .state-filter__count {
-  color: var(--foreground);
-}
-
-/* No plan in the picked states: one muted line and the way back, in place of the table. */
-.state-filter__empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding-block: var(--space-4);
-}
-
-.state-filter__empty > .plan-empty {
-  margin: 0;
+/* Phone width: the columns sit closer and the rows they wrap into stand one --space-3 apart. */
+@container (max-width: 37.5rem) {
+  .state-ruler,
+  .state-ruler__groups {
+    gap: var(--space-3);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .state-filter__toggle {
+  button.state-group {
     transition: none;
   }
 }

@@ -1,7 +1,11 @@
 /* The standalone shelf sits on the page ground below the feature cards: no box, no border. Its
-   summary row reads as the section's head; opened, it holds the table of every plan
-   (standalone-table.css), whose rows divide with hairlines (ui/DESIGN.md, Surfaces). */
+   head is the section's title (a disclosure button) with a count and the one action, then what it
+   holds, then the state instrument (state-filter.css) and, opened, the table of every plan
+   (standalone-table.css), whose rows divide with hairlines (ui/DESIGN.md, Surfaces). The title,
+   the lead and the state groups start on the section's edge, as every title on Home does. `.shelf`
+   is the inline-size container the table's responsive rules query. */
 .shelf {
+  container-type: inline-size;
   display: grid;
   gap: var(--space-3);
   min-width: 0;
@@ -15,92 +19,106 @@
   overflow-wrap: anywhere;
 }
 
-/* ── Summary row: chevron, count and hint, the one action at the end, and under the count how
-      many plans are in each state, so the closed shelf still says what is running ──────── */
+/* ── Head: the title, its count and the chevron in one button, the action at the far end, then the lead ── */
 
-.shelf__summary {
+.shelf__intro {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "chevron head action"
-    ". states states";
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  min-height: 36px;
-  cursor: pointer;
-  list-style: none;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .shelf__head {
-  grid-area: head;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shelf__titleline {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--space-2);
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.shelf__states {
-  grid-area: states;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  min-width: 0;
-  color: var(--muted-foreground);
-  font-variant-numeric: tabular-nums;
-}
-
-.shelf__summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The summary opens and closes the shelf: hovering it says so, as a table row's link does. */
-.shelf__summary:hover .shelf__count {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.shelf__summary:hover .shelf__chevron {
-  color: var(--foreground);
-}
-
-.shelf__summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: var(--corner-control);
-}
-
-.shelf__chevron {
-  grid-area: chevron;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-  transition: transform 120ms;
-}
-
-.shelf__details[open] .shelf__chevron {
-  transform: rotate(90deg);
-}
-
+.shelf__heading,
 .shelf__count {
-  font-size: var(--type-title);
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--type-page);
+  line-height: 1.25;
+}
+
+.shelf__heading {
+  min-width: 0;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.shelf__hint {
-  font-size: var(--type-ui);
+.shelf__count {
+  font-weight: 400;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The button is the title, the muted count and the chevron after it. */
+.shelf__toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.shelf__chevron {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  align-self: center;
+  color: var(--muted-foreground);
+  transition: transform 120ms;
+}
+
+/* Pointing down while closed, up while open. */
+.shelf__toggle[aria-expanded="true"] .shelf__chevron {
+  transform: rotate(180deg);
+}
+
+/* Hovering the toggle says it opens and closes the shelf, as a table row's link does. */
+.shelf__toggle:hover .shelf__title {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.shelf__toggle:hover .shelf__chevron {
+  color: var(--foreground);
+}
+
+.shelf__toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.shelf__lead {
+  margin: 0;
+  font-size: var(--type-body);
   color: var(--muted-foreground);
 }
 
 .shelf__actions {
-  grid-area: action;
   display: flex;
   justify-self: end;
   min-width: 0;
   max-width: 100%;
-  cursor: default;
 }
 
 /* A blocked control's reason wraps under its own button, so the action stays on the row. */
@@ -110,35 +128,23 @@
   overflow-wrap: anywhere;
 }
 
-/* An empty shelf's one sentence, on the summary's text edge (past the chevron's track). */
+/* An empty shelf's one sentence. */
 .shelf__empty {
-  padding: var(--space-2) 0 var(--space-3) var(--space-5);
+  max-width: 60ch;
+  padding: 0;
 }
 
-/* ── Selection: the hint on the toolbar, the bar docked under the rows ────── */
+/* ── Selection: the bar in the table's foot slot (standalone-table.css), which sticks to the foot of
+      the view while plans are selected. It is in the page's flow, so it takes the card fill and the
+      border edge and casts no shadow (ui/DESIGN.md, Surfaces). ─────────────────────────── */
 
-.shelf-bar__hint {
-  margin: 0 0 0 auto;
-  font-size: var(--type-ui);
-  color: var(--muted-foreground);
-}
-
-/* While plans are selected the bar sticks to the foot of the view over the rows it acts on. It is
-   in the page's flow, so it takes the card fill and the border edge and casts no shadow
-   (ui/DESIGN.md, Surfaces). It sits under the select column and stops at the table's end when the
-   list is short. */
 .shelf-bar {
-  position: sticky;
-  bottom: var(--space-4);
-  z-index: 3;
-  justify-self: start;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   max-width: 100%;
   min-width: 0;
-  margin-top: var(--space-1);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--corner-surface);
@@ -159,6 +165,18 @@
   min-width: 0;
   max-width: 32ch;
   overflow-wrap: anywhere;
+}
+
+/* Phone width: the action leaves the title's line, so the title keeps one line of its own. */
+@container (max-width: 37.5rem) {
+  .shelf__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shelf__actions {
+    justify-self: start;
+    margin-top: var(--space-1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

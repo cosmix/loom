@@ -237,6 +237,11 @@ it("leads with the invitation band, then the feature cards and the standalone sh
   expect(within(cards).getByRole("link", { name: "billing" }).getAttribute("href")).toBe(
     "/f/billing",
   );
+  const disclosure = within(shelf).getByRole("button", { name: "Standalone plans" });
+  expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+  expect(within(shelf).queryByRole("link", { name: "Fix search" })).toBeNull();
+  fireEvent.click(disclosure);
+  expect(disclosure.getAttribute("aria-expanded")).toBe("true");
   expect(within(shelf).getByRole("link", { name: "Fix search" })).toBeTruthy();
   // The band is the page's lead, outside the grid: every list item is a feature card.
   expect(cards.contains(invitation)).toBe(false);
@@ -256,7 +261,6 @@ it("leads with the invitation band, then the feature cards and the standalone sh
   expect(within(invitation).getByRole("link", { name: "Start a conversation" })).toBeTruthy();
   expect(within(invitation).getByText("Nothing is written until you say so.")).toBeTruthy();
   expect(cards.contains(shelf)).toBe(false);
-  expect(shelf.querySelector("details")?.open).toBe(false);
 });
 
 it("shows no invitation and no empty line to a hosted reader who may not create", () => {

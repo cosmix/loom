@@ -1,76 +1,91 @@
-/* The standalone plans table, a ledger on the page ground: a sticky header under one hairline,
-   rows that divide with hairlines, each row one link to its plan. The plan's name leads in
-   --foreground over its mono slug; state and date are quieter, and the column the table is sorted
-   by is set in --foreground so the order reads at a glance (ui/DESIGN.md, Surfaces). */
+/* The standalone plans table, a ledger on the page ground: a sticky header under one hairline, rows
+   that divide with hairlines, each row one link to its plan, and one foot slot for the selection
+   hint or bar. The plan's name leads in --foreground with its file name after it on the same line;
+   the state and the date are quieter, and the column the table is sorted by is set in
+   --foreground so the order reads at a glance (ui/DESIGN.md, Surfaces).
 
-/* ── Toolbar: the filter on the left, the selection on the right ──────────── */
+   Header and rows are grids on the same tracks, so the columns line up; the select track
+   (--select-track) is the 14px box and the cell's padding on both sides. The container query is the
+   shelf's own width (`.shelf` is an inline-size container): under 37.5rem a row stacks. */
 
 .shelf-table-wrap {
-  display: grid;
+  /* The foot slot's height: the selection bar is one 28px button with --space-2 above and below
+     and a 1px edge, 46px. */
+  --shelf-foot-height: 46px;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding-top: var(--space-3);
-}
-
-.shelf-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-height: 32px;
-}
-
-.shelf-filter {
-  flex: 0 1 18rem;
-  min-width: 0;
-  height: var(--control-height);
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--corner-control);
-  background: var(--background);
-  color: var(--foreground);
-  font-size: var(--type-ui);
-}
-
-.shelf-filter::placeholder {
-  color: var(--muted-foreground);
-}
-
-.shelf-filter:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  padding-top: var(--space-4);
 }
 
 /* ── The table ─────────────────────────────────────────────────────────────── */
 
-/* Rows wash on hover out to a hair beyond the text column, so the text keeps the page's edge.
-   Fixed layout: a long slug truncates in its column instead of widening the table. */
+/* Rows wash on hover out to a hair beyond the text column, so the text keeps the page's edge. */
 .shelf-table {
+  --select-track: calc(14px + 2 * var(--space-2));
+  display: block;
   width: calc(100% + 2 * var(--space-2));
   margin-inline: calc(-1 * var(--space-2));
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
   font-size: var(--type-ui);
   line-height: var(--leading-ui);
   font-variant-numeric: tabular-nums;
 }
 
-.shelf-table th,
-.shelf-table td {
-  padding: var(--space-3) var(--space-2);
-  text-align: left;
-  vertical-align: middle;
+.shelf-table tbody {
+  display: block;
 }
 
-/* The header stays in view while the page scrolls the rows under it. */
-.shelf-table thead th {
+.shelf-table tr {
+  display: grid;
+  grid-template-columns: var(--select-track) 7rem minmax(0, 1fr) 7rem;
+  grid-template-areas: "select state title modified";
+  align-items: center;
+}
+
+/* 10px sits between --space-2 (8px) and --space-3 (12px) on purpose: with the table's 19px line it
+   makes a row 39px tall, the ledger's rhythm, which neither step does. */
+.shelf-table th,
+.shelf-table td {
+  min-width: 0;
+  padding: 10px var(--space-2);
+  text-align: left;
+}
+
+.shelf-table__select {
+  grid-area: select;
+  position: relative;
+}
+
+.shelf-table__state {
+  grid-area: state;
+  white-space: nowrap;
+}
+
+.shelf-table__title {
+  grid-area: title;
+}
+
+.shelf-table .shelf-table__modified {
+  grid-area: modified;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* The header stays in view while the page scrolls the rows under it. It is 41px tall, one line of
+   the select-all box and the sort buttons; a focused row's controls keep the 48px (--space-7)
+   scroll margin below, so the keyboard never leaves one under it (WCAG 2.2, 2.4.11). */
+.shelf-table thead {
   position: sticky;
   top: 0;
   z-index: 2;
-  padding-block: var(--space-2);
+  display: block;
   border-bottom: 1px solid var(--hairline);
   background: var(--background);
+}
+
+.shelf-table thead th {
+  padding-block: var(--space-2);
   font-weight: 500;
   color: var(--muted-foreground);
 }
@@ -80,7 +95,7 @@
   transition: background-color 120ms;
 }
 
-.shelf-table tbody tr + tr > td {
+.shelf-table tbody tr + tr {
   border-top: 1px solid var(--hairline);
 }
 
@@ -89,15 +104,9 @@
   background: var(--muted);
 }
 
-/* The box's column: the 14px box plus the cell's padding on both sides (border-box), 30px, past
-   the 24px target minimum (WCAG 2.5.8). */
-.shelf-table__select {
-  position: relative;
-  width: calc(14px + 2 * var(--space-2));
-}
-
-/* The label fills the whole cell and sits above the row's link, so a tap anywhere in the cell
-   selects the plan and does not open it, though the box itself is 14px. */
+/* The box's column: the 14px box plus the cell's padding on both sides, 30px, past the 24px
+   target minimum (WCAG 2.5.8). The label fills the whole cell and sits above the row's link, so a
+   tap anywhere in the cell selects the plan and does not open it, though the box itself is 14px. */
 .shelf-table__pick {
   position: absolute;
   inset: 0;
@@ -120,33 +129,6 @@
 .shelf-table__sort:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-}
-
-/* Fixed tracks sized to their widest content ("retired" in its chip, "12 Oct 2025"), so the
-   plan's name keeps every other pixel. */
-.shelf-table__state {
-  width: 7.5rem;
-  white-space: nowrap;
-}
-
-.shelf-table .shelf-table__modified {
-  width: 7.5rem;
-  white-space: nowrap;
-  text-align: right;
-}
-
-/* The state chip: the state's toned glyph and its word in a full-radius 22px edge, so the column
-   reads as a run of tokens the eye can scan down. The edge is --border and never the tone; a
-   retired plan's edge is dashed, as an item set aside is (ui/DESIGN.md, Status). */
-.shelf-chip {
-  height: 22px;
-  padding: 0 var(--space-2) 0 var(--space-1);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-}
-
-.shelf-chip[data-state="retired"] {
-  border-style: dashed;
 }
 
 /* A header sorts on click; its arrow shows the order, a muted double arrow that it can. */
@@ -175,20 +157,37 @@
   height: 12px;
 }
 
-.shelf-table__plan {
-  display: grid;
-  gap: 2px;
+/* The plan cell is one wrapping baseline line: the title and its flask, then the file name. A long
+   title wraps and is never cut; the file name is one line cut by an ellipsis and drops under the
+   title when it does not fit beside it. */
+.shelf-table__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
   min-width: 0;
 }
 
-.shelf-table__link {
-  justify-self: start;
-  max-width: 100%;
+.shelf-table__plan {
+  min-width: 0;
   font-size: var(--type-body);
   font-weight: 500;
   color: var(--foreground);
-  text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+.shelf-table__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A focused link or box scrolls clear of the sticky header above (41px, kept to --space-7) and of
+   the sticky selection bar below (its 46px, the 16px it floats off the view's foot and --space-3
+   of air). */
+.shelf-table__link,
+.shelf-table input[type="checkbox"] {
+  scroll-margin-block-start: var(--space-7);
+  scroll-margin-block-end: calc(var(--shelf-foot-height) + var(--space-4) + var(--space-3));
 }
 
 /* The link's box covers the whole row; its focus ring rings the row. */
@@ -213,15 +212,26 @@
   text-underline-offset: 3px;
 }
 
-.shelf-table__slugline {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
+/* The flask sits above the row's link overlay, like the checkbox, so its title tooltip shows. */
+.shelf-table__pressure {
+  position: relative;
+  display: inline-flex;
+  margin-inline-start: var(--space-1);
+  vertical-align: -2px;
+  color: var(--tone-completed);
 }
 
-.shelf-table__slug {
+.shelf-table__pressure > svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* One line cut by an ellipsis, the full name in its title. It sits above the row's link overlay so
+   the tooltip shows; the dead zone is only the text itself. */
+.shelf-table__slugtext {
+  position: relative;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--type-fine);
@@ -230,17 +240,11 @@
   white-space: nowrap;
 }
 
-/* The flask sits above the row's link overlay, like the checkbox, so its title tooltip shows on hover. */
-.shelf-table__pressure {
+/* The date sits above the row's link overlay, like the file name and the flask, so its full-date
+   tooltip shows. As with them, a click on the date's own text does not open the plan: the dead
+   zone is the text itself. */
+.shelf-table__modified time {
   position: relative;
-  display: inline-flex;
-  flex: none;
-  color: var(--tone-completed);
-}
-
-.shelf-table__pressure > svg {
-  width: 13px;
-  height: 13px;
 }
 
 /* State and date are secondary; a running plan's state stands up, finished ones stay quiet. */
@@ -260,93 +264,69 @@
 }
 
 .shelf-table__none {
+  grid-column: 1 / -1;
   padding-block: var(--space-5);
   text-align: center;
 }
 
-/* At phone widths a row stacks: the box beside the title and slug, then the state and the date on
-   one line under them, so the table never scrolls sideways. The header becomes one sticky line:
-   the select-all box and the three sort buttons. */
-@media (max-width: 599.98px) {
-  .shelf-table,
-  .shelf-table tbody {
-    display: block;
-  }
+/* The words and, under a state filter, the way back to every state, on one wrapping line. */
+.shelf-table__none-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+}
 
-  .shelf-table thead {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    display: block;
-    border-bottom: 1px solid var(--hairline);
-    background: var(--background);
-  }
+/* ── The foot: the hint, or the selection bar, in one slot ─────────────────── */
 
+.shelf-foot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--shelf-foot-height);
+}
+
+/* While plans are selected the bar sticks to the foot of the view over the rows it acts on, and
+   stops at the table's end when the list is short. */
+.shelf-foot[data-picking] {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 3;
+}
+
+.shelf-foot__hint {
+  margin: 0;
+  font-size: var(--type-ui);
+  color: var(--muted-foreground);
+}
+
+/* ── Phone width: a row stacks, the box beside the plan, then the state and the date on a line. The
+      header becomes one sticky line: the select-all box and the sort buttons. ───────────────── */
+@container (max-width: 37.5rem) {
   .shelf-table thead tr {
     display: flex;
     align-items: center;
     gap: var(--space-2);
   }
 
-  .shelf-table thead th {
-    position: static;
-    width: auto;
-    border-bottom: 0;
-  }
-
   .shelf-table tbody tr {
-    display: grid;
-    grid-template-columns: 30px minmax(0, 1fr) auto;
+    grid-template-columns: var(--select-track) minmax(0, 1fr) auto;
     grid-template-areas:
-      "select plan plan"
+      "select title title"
       ". state modified";
-    padding-block: var(--space-2);
+    padding-block: var(--space-1);
   }
 
-  .shelf-table tbody tr + tr {
-    border-top: 1px solid var(--hairline);
-  }
-
-  .shelf-table tbody tr + tr > td {
-    border-top: 0;
-  }
-
+  /* 2px: the stacked row already pads --space-1 above and below, so a cell adds only this hair. */
   .shelf-table td {
-    display: block;
-    width: auto;
     padding-block: 2px;
   }
 
   .shelf-table tbody .shelf-table__select {
-    grid-area: select;
+    align-self: start;
     min-height: 24px;
     padding-top: var(--space-1);
-  }
-
-  .shelf-table tbody .shelf-table__title {
-    grid-area: plan;
-  }
-
-  .shelf-table tbody .shelf-table__state {
-    grid-area: state;
-  }
-
-  .shelf-table tbody .shelf-table__modified {
-    grid-area: modified;
-    align-self: center;
-    width: auto;
-  }
-
-  .shelf-table thead .shelf-table__modified {
-    width: auto;
-  }
-
-  .shelf-table tbody .shelf-table__none {
-    grid-column: 1 / -1;
-  }
-
-  .shelf-filter {
-    flex-basis: 100%;
   }
 }
 

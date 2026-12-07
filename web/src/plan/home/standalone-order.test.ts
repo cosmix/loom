@@ -9,6 +9,7 @@ import {
   shortTitle,
   shownPlans,
   stateCounts,
+  threadGroups,
   toggleState,
 } from "@/plan/home/standalone-order";
 
@@ -130,5 +131,32 @@ describe("modifiedLabel", () => {
   it("is null for a missing or unreadable time", () => {
     expect(modifiedLabel(null, now)).toBeNull();
     expect(modifiedLabel("soon", now)).toBeNull();
+  });
+});
+
+describe("threadGroups", () => {
+  it("groups the plans by state in STATE_ORDER, newest first, an unreadable time last", () => {
+    const groups = threadGroups(plans);
+
+    expect(groups.map((group) => group.state)).toEqual(["running", "written", "done"]);
+    expect(groups.map((group) => slugs(group.plans))).toEqual([
+      ["a"],
+      // "Bad time" and "No time" have no readable time: last, by title.
+      ["c", "bad", "none"],
+      ["b"],
+    ]);
+  });
+
+  it("leaves a state with no plan out and draws nothing for no plans", () => {
+    expect(threadGroups(plans.filter((item) => item.state === "done")).length).toBe(1);
+    expect(threadGroups([])).toEqual([]);
+  });
+
+  it("does not reorder the list it is given", () => {
+    const before = slugs(plans);
+
+    threadGroups(plans);
+
+    expect(slugs(plans)).toEqual(before);
   });
 });
