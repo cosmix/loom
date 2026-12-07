@@ -154,3 +154,13 @@ include `INDEX.md` in it.
 **Why:** the commit that removed the block changed the hook and its test, and nothing tied the doctrine text or the knowledge entries to the hook.
 **Prevention:** state a rule without naming its enforcement unless a test pins both together. When a hook check is removed, `rg` the templates, `skills/`, signal text under `loom/src/orchestrator/signals/` and `doc/loom/knowledge/` for its name and its block message.
 **Fix:** the templates and the knowledge-stage signal now state the rule for every write route without citing a guard; the three knowledge entries describe the current state.
+
+## A Knowledge Worker Curated Another Session's Pending Notes
+
+**What happened:** a worker briefed to fold the session's ad-hoc memory notes into the knowledge files also folded and resolved notes another session working in the same checkout had left pending, and moved one of that session's mistake entries to another file to clear a line-limit report.
+
+**Why:** the brief said to fold every pending note; the memory queue is shared by every session in a checkout and the brief did not say which notes belonged to this work.
+
+**Prevention:** when another session works in the same checkout, a knowledge brief names the notes to fold (by id or topic) and forbids moving, rewording or resolving anything else; a line-limit report on a file another session grew is reported to the operator.
+
+**Fix:** nothing was deleted; the other session kept the move and the files were committed with this session's knowledge.
