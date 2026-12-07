@@ -95,7 +95,10 @@ comparison of documents up to 1 MB opens within 2 seconds.
   - *What a turn changed*: from the version made when the turn started to the version made when
     it ended. Because both are versions, turn diffs survive a restart in hosted mode, where
     feat-planner keeps them only for the server's lifetime.
-  - *Changes since settled*: from the version of the last settle to now.
+  - *Changes since settled*: from the version of the last settle to now, a choice of See what
+    changed ("Since you settled it"), opened in a dialog over the page the reader is on. A section
+    built by a plan adds "Since PLAN-x was built" to the same button's menu. A reader who does
+    not own the document sees the button with the build comparisons alone.
   - *Changed while open*: from the version the reader last had on screen to now, when the document
     changed while they were away from it.
   - *Since you last looked*: from the version the person last saw to now, per person in hosted

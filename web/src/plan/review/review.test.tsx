@@ -73,10 +73,6 @@ beforeEach(() => {
       docs: [{ path, change: "changed" }],
     },
     [builtUrl]: { notes: [] },
-    [`/api/at-commit?commit=base&path=${encodeURIComponent(path)}`]: {
-      path,
-      text: "Before the build",
-    },
     "/api/doc?path=product%2Fdemo%2Fsection_01.md": {
       ...docFixture,
       path,
@@ -256,30 +252,22 @@ it("dots on key chip and tree entry", () => {
   expect(screen.queryByRole("img", { name: "changed since you looked" })).toBeNull();
 });
 
-it("marker links diff from base commit", async () => {
+it("marker is words under the heading with nothing to press", async () => {
   replies[builtUrl] = { notes: [changedAfter] };
-  const { store } = mount(<PageHeading page={page} />);
-  const marker = await screen.findByRole("link", { name: "Changed after feat-review was built" });
-  expect(marker.getAttribute("href")).toBe("/files/product/demo/section_01.md?base_commit=base");
-  fireEvent.click(marker);
-  expect((await screen.findByRole("group", { name: "Loaded diff" })).textContent).toBe(
-    JSON.stringify({ before: "Before the build", after: "Current section" }),
-  );
-  expect(fetchMock).toHaveBeenCalledWith(
-    `/api/at-commit?commit=base&path=${encodeURIComponent(path)}`,
+  mount(<PageHeading page={page} />);
+  const marker = await screen.findByText("Changed after feat-review was built");
+  expect(marker.closest("a, button")).toBeNull();
+  expect(screen.queryByRole("link", { name: /was built/ })).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalledWith(
+    expect.stringContaining("/api/at-commit"),
     expect.anything(),
   );
-  expect(fetchMock).toHaveBeenCalledWith(
-    "/api/doc?path=product%2Fdemo%2Fsection_01.md",
-    expect.anything(),
-  );
-  expect(store.get(checkpointAtom)).toEqual(checkpoint);
 });
 
 it("marker tooltip states limits", async () => {
   replies[builtUrl] = { notes: [changedAfter] };
   mount(<PageHeading page={page} />);
-  const marker = await screen.findByRole("link", { name: "Changed after feat-review was built" });
+  const marker = await screen.findByText("Changed after feat-review was built");
   fireEvent.focus(marker);
   const tooltip = await screen.findByRole("tooltip");
   expect(tooltip.textContent).toMatch(

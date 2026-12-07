@@ -7,7 +7,7 @@ import { useKeptDoc } from "@/plan/concept/passage-doc";
 import { featureSourceHref } from "@/plan/feature/source-href";
 
 import { docOfPath, shownSettle } from "./model";
-import { ChangesSinceSettled } from "./settled-changes";
+import { SeeWhatChanged } from "./settled-changes";
 import { SettleGlyph } from "./settle-glyph";
 import { entryText, visionRowText, type StubText } from "./stub-text";
 import { useTrace } from "./state";
@@ -51,7 +51,7 @@ function StubLine({
         <p role="note" className="trace-scope__note">
           <SettleGlyph state="stub_changed" />
           The {place === "vision" ? "vision row" : "metaplan entry"} changed since you settled this{" "}
-          <ChangesSinceSettled settled={doc.path} compare={stub.path} look="inline" />
+          <SeeWhatChanged settled={doc.path} compare={stub.path} look="inline" />
         </p>
       )}
     </div>

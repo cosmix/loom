@@ -115,6 +115,12 @@
   line-height: var(--leading-ui);
 }
 
+/* A reader who does not own the document gets the box for the builds' See what changed alone, and
+   it is empty while no plan built from the section. */
+[data-loom-plan] .trace-settle-control:empty {
+  display: none;
+}
+
 /* A locked document's state: its glyph and words alone, on the buttons' line. */
 [data-loom-plan] .trace-settle-state {
   display: inline-flex;

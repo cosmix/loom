@@ -1,5 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it, vi } from "vitest";
+
+import { hostedInfo } from "@/plan/hosted/hosted-core-contracts-kit";
+import { featureRolesAtom } from "@/plan/members/role-atoms";
+import { routes } from "@/plan/router";
+import { serverInfoAtom } from "@/plan/state/atoms";
 
 import {
   FIRST_PLAN,
@@ -12,6 +18,7 @@ import {
   hrefIs,
   patchDoc,
   renderRoutes,
+  renderWithProject,
   trace,
   useContractFixtures,
 } from "./trace-ui.contracts.helpers";
@@ -40,6 +47,202 @@ it("a changed document offers See what changed", async () => {
     ["link", "button"].flatMap((role) => screen.queryAllByRole(role, { name }));
   await waitFor(() => expect(named("See what changed")).not.toEqual([]));
   expect(named("Changes since settled")).toEqual([]);
+});
+
+const BUILT = { kind: "changed_after", slug: "demo-first", built: "2026-10-17", base_commit: "b" };
+const COMPARISON = {
+  feature: "demo",
+  before: "Earlier.",
+  after: "Now.",
+  from: "1".repeat(40),
+  to: "current",
+  passages: [],
+  contributors: [],
+};
+
+/**
+ * Hosted, with plan demo-first having built from the section it changed after (unless `notes` says
+ * otherwise); the reader is the feature's `role`, an owner when none.
+ */
+function renderBuilt(
+  path: string,
+  options: {
+    role?: "owner" | "viewer";
+    notes?: unknown[];
+    hold?: Promise<void>;
+    /** The opened document answers as one the reader cannot edit (a locked document). */
+    readOnly?: boolean;
+  } = {},
+): { urls: () => URL[]; router: ReturnType<typeof createMemoryRouter> } {
+  const { role = "owner", notes = [BUILT], hold, readOnly = false } = options;
+  const stubbed = globalThis.fetch;
+  const asked: URL[] = [];
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    asked.push(url);
+    if (url.pathname === "/api/built")
+      return (hold ?? Promise.resolve()).then(() => Response.json({ notes }));
+    if (url.pathname === "/api/history/compare") return Promise.resolve(Response.json(COMPARISON));
+    if (url.pathname === "/api/at-commit") {
+      return Promise.resolve(
+        Response.json({ path: url.searchParams.get("path"), text: "Before." }),
+      );
+    }
+    if (readOnly && url.pathname === "/api/doc") {
+      return Promise.resolve(stubbed(input, init))
+        .then((response) => response.json())
+        .then((doc) => Response.json({ ...doc, editable: false }));
+    }
+    return stubbed(input, init);
+  });
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  renderWithProject(<RouterProvider router={router} />, (store) => {
+    store.set(serverInfoAtom, hostedInfo({ hosted: { open: role === "owner" } }));
+    store.set(featureRolesAtom, new Map([["demo", role]]));
+  });
+  return { urls: () => asked, router };
+}
+
+const changeButtons = (header: HTMLElement) =>
+  within(header).queryAllByRole("button", { name: /what changed/i });
+
+it("a revised section built by a plan has one See what changed, a menu of both comparisons", async () => {
+  const { urls } = renderBuilt("/f/demo/product/section_02");
+  const settle = await screen.findByRole("button", { name: "Changed since you settled it" });
+  const header = settle.closest("header") as HTMLElement;
+  await within(header).findByText("Changed after demo-first was built");
+  // The button turns into the menu button once the build notes are known.
+  await waitFor(() =>
+    expect(changeButtons(header)[0]?.getAttribute("aria-haspopup")).toBe("dialog"),
+  );
+  const [button] = changeButtons(header);
+  // One press target compares: the marker keeps its words, with no link or button of its own.
+  expect(within(header).queryAllByRole("link", { name: /changed|since settled/i })).toEqual([]);
+  expect(changeButtons(header)).toHaveLength(1);
+
+  fireEvent.click(button!);
+  fireEvent.click(await screen.findByRole("button", { name: "Since demo-first was built" }));
+
+  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  expect(urls().some(({ pathname }) => pathname === "/api/at-commit")).toBe(true);
+});
+
+it("a settled section changed after its plan was built has the one button, opening that comparison", async () => {
+  renderBuilt("/f/demo/product/section_01");
+  const settle = await screen.findByRole("button", { name: /^Settled/ });
+  const header = settle.closest("header") as HTMLElement;
+  const button = await within(header).findByRole("button", { name: "See what changed" });
+  expect(button.getAttribute("aria-haspopup")).toBeNull();
+  expect(changeButtons(header)).toEqual([button]);
+
+  fireEvent.click(button);
+
+  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+});
+
+const pageHeading = () =>
+  found(
+    () => [...document.querySelectorAll("header")].find((el) => el.querySelector("h1")),
+    "the heading",
+  );
+const builtRequests = (urls: URL[]) => urls.filter(({ pathname }) => pathname === "/api/built");
+
+it("the marker and the button share one /api/built request for a section heading", async () => {
+  const { urls } = renderBuilt("/f/demo/product/section_02");
+  const settle = await screen.findByRole("button", { name: "Changed since you settled it" });
+  const header = settle.closest("header") as HTMLElement;
+  await within(header).findByText("Changed after demo-first was built");
+  await waitFor(() =>
+    expect(changeButtons(header)[0]?.getAttribute("aria-haspopup")).toBe("dialog"),
+  );
+
+  expect(builtRequests(urls())).toHaveLength(1);
+});
+
+it("focus on See what changed survives the build notes arriving", async () => {
+  let release: () => void = () => {};
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  renderBuilt("/f/demo/product/section_02", { hold });
+  const settle = await screen.findByRole("button", { name: "Changed since you settled it" });
+  const header = settle.closest("header") as HTMLElement;
+  const button = await within(header).findByRole("button", { name: "See what changed" });
+  expect(button.getAttribute("aria-haspopup")).toBeNull();
+  button.focus();
+
+  release();
+
+  await waitFor(() => expect(button.getAttribute("aria-haspopup")).toBe("dialog"));
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(changeButtons(header)).toEqual([button]);
+  expect(document.activeElement).toBe(button);
+});
+
+it("a reader who does not own the section has the one button for its builds, no settled comparison", async () => {
+  // Section 02 is revised, so an owner would also be offered the settled comparison.
+  const { urls, router } = renderBuilt("/f/demo/product/section_02", { role: "viewer" });
+  const header = await pageHeading();
+  const button = await within(header).findByRole("button", { name: "See what changed" });
+  expect(button.getAttribute("aria-haspopup")).toBeNull();
+  expect(changeButtons(header)).toEqual([button]);
+  const where = router.state.location;
+
+  fireEvent.click(button);
+
+  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  expect(router.state.location).toBe(where);
+  const asked = urls().map(({ pathname }) => pathname);
+  expect(asked).not.toContain("/api/settled-version");
+  expect(asked).not.toContain("/api/history/compare");
+  expect(builtRequests(urls())).toHaveLength(1);
+});
+
+it("a reader on a plan heading asks for no build notes", async () => {
+  const { urls } = renderBuilt("/f/demo/engineering/first", { role: "viewer" });
+  const header = await pageHeading();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  expect(builtRequests(urls())).toEqual([]);
+  expect(changeButtons(header)).toEqual([]);
+});
+
+it("an owner of a locked section has the one button for its builds beside the state", async () => {
+  const { urls } = renderBuilt("/f/demo/product/section_01", { readOnly: true });
+  const header = await pageHeading();
+  const button = await within(header).findByRole("button", { name: "See what changed" });
+  expect(within(header).queryByRole("button", { name: /^Settled/ })).toBeNull();
+  expect(within(header).getAllByText("Settled").length).toBeGreaterThan(0);
+  expect(changeButtons(header)).toEqual([button]);
+
+  fireEvent.click(button);
+
+  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+  expect(urls().map(({ pathname }) => pathname)).not.toContain("/api/history/compare");
+});
+
+it("an owner of a section that cannot be settled has the one button for its builds", async () => {
+  patchDoc(S01, { settleable: false });
+  renderBuilt("/f/demo/product/section_01");
+  const header = await pageHeading();
+  const button = await within(header).findByRole("button", { name: "See what changed" });
+  expect(within(header).queryByRole("button", { name: /settled/i })).toBeNull();
+  expect(changeButtons(header)).toEqual([button]);
+
+  fireEvent.click(button);
+
+  await screen.findByRole("dialog", { name: "Changed after demo-first was built" });
+});
+
+it("a reader who does not own the section has no button when no plan built from it", async () => {
+  const { urls } = renderBuilt("/f/demo/product/section_01", { role: "viewer", notes: [] });
+  const header = await pageHeading();
+  await waitFor(() => expect(builtRequests(urls())).toHaveLength(1));
+  await waitFor(() => expect(within(header).queryByText(/Loading build markers/)).toBeNull());
+
+  expect(changeButtons(header)).toEqual([]);
+  // The box stays mounted and empty: the state row's `:has(... :empty)` rule hides the row on it.
+  const box = header.querySelector(".trace-settle-control");
+  expect(box).not.toBeNull();
+  expect(box?.childNodes.length).toBe(0);
 });
 
 it("a changed document says so once, on the settle button, with See what changed on its row", async () => {

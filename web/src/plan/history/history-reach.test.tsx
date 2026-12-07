@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import checklist from "@/plan/api/fixtures/checklist.json";
@@ -31,6 +31,11 @@ function readingStore(hosted: boolean) {
   });
   store.set(featureRolesAtom, new Map([["demo", "owner"]]));
   return store;
+}
+
+function Where() {
+  const location = useLocation();
+  return <output aria-label="Location">{location.pathname + location.search}</output>;
 }
 
 function mount(hosted = true, doc = DOC, address = `/f/demo/source/${PATH}`, savedText?: string) {
@@ -65,6 +70,7 @@ function mount(hosted = true, doc = DOC, address = `/f/demo/source/${PATH}`, sav
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[address]}>
+        <Where />
         <Routes>
           <Route path="/f/:feature/source/*" element={<FeatureSourcePage />} />
           <Route path="/files/*" element={<FileMode />} />
@@ -89,7 +95,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("opens History beside a hosted document and compares its settled version via the diff page", async () => {
+it("opens History beside a hosted document and compares its settled version in place", async () => {
   const { urls } = mount();
   const history = await screen.findByRole("button", { name: "History" });
   fireEvent.click(history);
@@ -104,8 +110,12 @@ it("opens History beside a hosted document and compares its settled version via 
   expect(document.activeElement).toBe(close);
   fireEvent.keyDown(close, { key: "Escape" });
   expect(document.activeElement).toBe(history);
-  fireEvent.click(await screen.findByRole("link", { name: "Changes since settled" }));
+  const where = () => screen.getByRole("status", { name: "Location", hidden: true }).textContent;
+  const location = where();
+  fireEvent.click(await screen.findByRole("button", { name: "See what changed" }));
   await screen.findByRole("group", { name: `Diff of doc/${PATH}` });
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(where()).toBe(location);
   expect(
     urls().some(
       (url) =>
@@ -184,6 +194,9 @@ it.each([
     const { urls } = mount(hosted, doc);
     await screen.findByRole("heading", { name: DOC.title, level: 1 });
     expect(screen.queryByRole("button", { name: "History" })).toBeNull();
-    expect(urls().some(({ pathname }) => pathname.startsWith("/api/history"))).toBe(false);
+    // The comparison is See what changed's own lookup of a revised document, not History's.
+    const history = ({ pathname }: URL) =>
+      pathname.startsWith("/api/history") && pathname !== "/api/history/compare";
+    expect(urls().some(history)).toBe(false);
   },
 );

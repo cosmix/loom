@@ -125,19 +125,25 @@ function demoChecklist() {
   });
 }
 
-export function renderWithProject(ui: Parameters<typeof render>[0]): void {
+export function renderWithProject(
+  ui: Parameters<typeof render>[0],
+  setup?: (store: ReturnType<typeof createStore>) => void,
+): void {
   const store = createStore();
   initClient(store);
   store.set(serverInfoAtom, serverInfoSchema.parse({ ...serverInfoFixture, read_only: [] }));
   store.set(authoringAtom, authoringViewSchema.parse({ ...authoringFixture, holder: null }));
   store.set(projectAtom, { checklists: [checklist], standalone: [], moves: [] });
   store.set(activeFeatureAtom, null);
+  setup?.(store);
   render(<Provider store={store}>{ui}</Provider>);
 }
 
 const memory = (path: string) => createMemoryRouter(routes, { initialEntries: [path] });
-export const renderRoutes = (path: string) =>
-  renderWithProject(<RouterProvider router={memory(path)} />);
+export const renderRoutes = (
+  path: string,
+  setup?: (store: ReturnType<typeof createStore>) => void,
+) => renderWithProject(<RouterProvider router={memory(path)} />, setup);
 
 export const norm = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
 export const follows = (first: Node, second: Node) =>

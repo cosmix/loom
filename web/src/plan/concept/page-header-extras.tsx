@@ -36,9 +36,10 @@ export function SummaryDetail({ page }: { page: ConceptPage }): JSX.Element | nu
 }
 
 /**
- * What the header's status grid cannot hold: the build comparison that opens a dialog
- * (`.doc-heading-extras`, `ui/doc-heading.css`). Open questions, "Built by", the summary status
- * with its action and a plan's Pressure-test are chips in `page-heading.tsx`.
+ * What the header's status grid cannot hold: a product section's build marker, words only (the
+ * comparisons are in the heading's See what changed; `.doc-heading-extras`, `ui/doc-heading.css`).
+ * Open questions, "Built by", the summary status with its action and a plan's Pressure-test are
+ * chips in `page-heading.tsx`.
  */
 export function PageHeaderExtras({ page }: { page: ConceptPage }): JSX.Element | null {
   if (page.path === null) return null;

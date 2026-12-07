@@ -1,22 +1,16 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
-import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import docFixture from "@/plan/api/fixtures/files-doc.json";
 import { BuiltMarker } from "./built-marker";
 import { hashesAtom } from "./live";
-
-vi.mock("@/plan/diff/diff-view", () => ({
-  DiffView: () => <div role="group" aria-label="Loaded diff" />,
-}));
 
 const section = "doc/product/section_01.md";
 const builtUrl = "/api/built?section=product%2Fsection_01.md";
 const notes = {
   notes: [{ kind: "changed_after", slug: "feat-review", built: "2026-10-17", base_commit: "base" }],
 };
-const linkName = "Changed after feat-review was built";
+const words = "Changed after feat-review was built";
 let builtCalls: number;
 let gate: Promise<void> | null;
 
@@ -26,15 +20,10 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
-      if (input === builtUrl) {
-        builtCalls += 1;
-        if (builtCalls > 1) await gate;
-        return new Response(JSON.stringify(notes));
-      }
-      if (input.startsWith("/api/at-commit")) {
-        return new Response(JSON.stringify({ path: section, text: "before" }));
-      }
-      return new Response(JSON.stringify({ ...docFixture, path: section, text: "after" }));
+      if (input !== builtUrl) return new Response("{}", { status: 404 });
+      builtCalls += 1;
+      if (builtCalls > 1) await gate;
+      return new Response(JSON.stringify(notes));
     }),
   );
 });
@@ -49,48 +38,54 @@ function mount() {
   store.set(hashesAtom, { head: "c1", docs: { [section]: "one" } });
   render(
     <Provider store={store}>
-      <MemoryRouter>
-        <BuiltMarker section={section} />
-      </MemoryRouter>
+      <BuiltMarker section={section} />
     </Provider>,
   );
   return store;
 }
 
-it("closing the comparison returns focus to the marker link", async () => {
+it("says what changed after the build in words, with nothing to press", async () => {
   mount();
-  const marker = await screen.findByRole("link", { name: linkName });
-  fireEvent.click(marker);
-  await screen.findByRole("group", { name: "Loaded diff" });
-
-  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(marker));
+  await screen.findByText(words);
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByText(words).closest("a, button")).toBeNull();
 });
 
 it("a hashes change keeps the marker on show while the refetch is pending", async () => {
   const store = mount();
-  await screen.findByRole("link", { name: linkName });
+  await screen.findByText(words);
   let release: () => void = () => {};
   gate = new Promise<void>((resolve) => (release = resolve));
 
   act(() => store.set(hashesAtom, { head: "c1", docs: { [section]: "two" } }));
 
   await waitFor(() => expect(builtCalls).toBe(2));
-  expect(screen.getByRole("link", { name: linkName })).toBeTruthy();
+  expect(screen.getByText(words)).toBeTruthy();
   expect(screen.queryByRole("status")).toBeNull();
   await act(async () => release());
-  expect(screen.getByRole("link", { name: linkName })).toBeTruthy();
+  expect(screen.getByText(words)).toBeTruthy();
 });
 
-it("a refetch keeps an open comparison open", async () => {
-  const store = mount();
-  fireEvent.click(await screen.findByRole("link", { name: linkName }));
-  await screen.findByRole("dialog");
+const PLAN = "doc/plans/feat-review/IN_PROGRESS-PLAN-feat-review.md";
 
-  act(() => store.set(hashesAtom, { head: "c1", docs: { [section]: "two" } }));
+it("asks again when a plan document changes, since a note reads the plans and their reviews", async () => {
+  const store = mount();
+  await screen.findByText(words);
+
+  act(() => store.set(hashesAtom, { head: "c1", docs: { [section]: "one", [PLAN]: "started" } }));
 
   await waitFor(() => expect(builtCalls).toBe(2));
-  expect(screen.getByRole("dialog")).toBeTruthy();
+  act(() => store.set(hashesAtom, { head: "c1", docs: { [section]: "one", [PLAN]: "edited" } }));
+  await waitFor(() => expect(builtCalls).toBe(3));
+});
+
+it("does not ask again for a hashes answer that says what the last one did", async () => {
+  const store = mount();
+  await screen.findByText(words);
+
+  act(() => store.set(hashesAtom, { head: "c1", docs: { [section]: "one" } }));
+  await act(async () => {});
+
+  expect(builtCalls).toBe(1);
 });

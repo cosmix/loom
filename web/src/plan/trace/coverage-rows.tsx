@@ -10,7 +10,7 @@ import { featureHref } from "@/plan/feature/use-feature";
 
 import { StateMark } from "./coverage-marks";
 import { rowElementId, type Chain, type CoverageRow, type CoverageSection } from "./coverage-model";
-import { ChangesSinceSettled } from "./settled-changes";
+import { SeeWhatChanged } from "./settled-changes";
 import { summaryHref } from "./model";
 import { visionRowText } from "./stub-text";
 
@@ -178,7 +178,7 @@ function ChangedNote({ chain, section }: { chain: Chain; section: CoverageSectio
   return (
     <p role="note" className="coverage-note">
       The spec under <Untrusted text={chain.plan} /> changed since you settled it.{" "}
-      <ChangesSinceSettled settled={chain.planPath} compare={section.path} look="inline" />
+      <SeeWhatChanged settled={chain.planPath} compare={section.path} look="inline" />
     </p>
   );
 }

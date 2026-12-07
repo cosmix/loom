@@ -15,7 +15,6 @@ import { passageText } from "@/plan/history/passage-blocks";
 import { RestoreDialog, type RestoreTarget } from "@/plan/history/restore-dialog";
 import { canEditRole, roleFeatureAtom, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { serverInfoAtom } from "@/plan/state/atoms";
-import { fetchSettledComparison } from "@/plan/trace/settled-changes";
 import { LoadState } from "@/plan/ui/load-state";
 
 import { DiffView } from "./diff-view";
@@ -135,11 +134,7 @@ function useComparison(path: string, from: string, to: string) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    const request =
-      from === "settled" && to === "current"
-        ? fetchSettledComparison(path, controller.signal)
-        : fetchComparison(path, { from, to }, controller.signal);
-    void request.then((answer) => {
+    void fetchComparison(path, { from, to }, controller.signal).then((answer) => {
       if (!controller.signal.aborted) setResult(answer);
     });
     return () => controller.abort();
@@ -287,12 +282,7 @@ export function DiffPage(props: DiffPageProps): JSX.Element {
   const { path, kind, turn } = props;
   const from = hosted ? (kind === "turn" && turn ? `turn:${turn}` : query.get("from")) : null;
   const to = query.get("to") ?? "current";
-  const label =
-    from === "settled"
-      ? "Changes since settled"
-      : from && kind === "head"
-        ? "Compare versions"
-        : KIND_LABEL[kind];
+  const label = from && kind === "head" ? "Compare versions" : KIND_LABEL[kind];
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <Header label={label} path={path} />

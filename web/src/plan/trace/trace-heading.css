@@ -86,8 +86,10 @@
   margin-top: var(--space-5);
 }
 
+/* The build-only control stays mounted so an open comparison survives; an empty box must not hold the row. */
 .concept-page-column .doc-heading-state:empty,
-.concept-page-column .doc-heading-state__detail:empty {
+.concept-page-column .doc-heading-state__detail:empty,
+.concept-page-column .doc-heading-state:has(> .trace-settle-control:only-child:empty) {
   display: none;
 }
 
@@ -98,7 +100,10 @@
 .concept-page-column
   .doc-heading-state
   :is(.plan-fine, .trace-settle-note, .trace-changes-reason, .doc-heading-state__detail),
-[data-loom-plan] .trace-source-head .trace-settle-control > .trace-changes-reason {
+[data-loom-plan]
+  .trace-source-head
+  .trace-settle-control
+  > :is(.plan-fine, .trace-settle-note, .trace-changes-reason) {
   flex-basis: 100%;
   order: 1;
 }

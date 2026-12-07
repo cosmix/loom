@@ -230,7 +230,25 @@ hashes). The mark is document-level; a plan is settled together with its brief b
   refused), See what changed stays disabled and says the settled version was never committed, so
   there is nothing to compare, and that settling again records it. A hook's rewrite that stayed
   out of the settle commit shows as the change since it; one that went into it is already in that
-  commit, so the comparison shows no difference. This is separate from
+  commit, so the comparison shows no difference. In a hosted planner the same control opens, in
+  the same dialog over the page, the comparison from the document's settle version to now, with
+  its attributions; the reader stays on the page. The control keeps one label and one look in
+  both modes. A product section that a done plan built from has a second comparison to offer: the
+  section against the last commit before that plan's build date, one for each such plan. The
+  heading still holds one See what changed button. With one comparison to offer, a press opens it
+  in the dialog; with two or more, the button carries a chevron and a press opens a menu with one
+  choice each, "Since you settled it" first, then "Since PLAN-token-flow was built", each over a
+  note (the commit or version, the build date). A choice whose settled lookup failed stays
+  enabled: its note says the version did not load, and choosing it tries again. Any other choice
+  that cannot open (a settle that was never committed, a build with no earlier commit, a lookup
+  still being asked) is disabled and gives its reason as its note. The button is disabled only
+  when no choice can open and none can be tried again. A choice closes the
+  menu and opens the dialog, which names the comparison; closing it returns focus to the button.
+  A reader who does not own the document, a document that cannot be settled, and an owner whose
+  document is locked or not yet loaded get no settle button and still get that button on a
+  product section a done plan built from: it offers the build comparisons only, "since you
+  settled it" being the owner's, and with none to offer there is no button.
+  This is separate from
   "What changed since you last looked", which is each browser's own record.
 - **Stubs.** A section or plan shows its stub, the vision row or metaplan entry, above its body,
   linked to its place, with a note when the stub changed since the document was settled. A body
@@ -330,7 +348,9 @@ plans that implement it, grouped by state:
 
 **On the product section's summary page.** Section 05 lists "Implemented by:" with each plan's
 state. For a done plan, this section adds a marker when the product section changed after the
-plan was built: "Changed after PLAN-token-flow was built", with a link to the diff.
+plan was built: the words "Changed after PLAN-token-flow was built" under the heading's row, a
+statement with nothing to press. The comparison with the build date is a choice of the heading's
+See what changed, which stands there whether or not the section reads revised.
 
 The build date is the `**Generated:**` date in the plan's run review (`REVIEW-<plan file
 stem>.md`, written at `loom/src/fs/plan_review/mod.rs:81`), the only dated record of a finished

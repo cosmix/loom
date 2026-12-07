@@ -11,6 +11,7 @@ import {
   serverInfoAtom,
 } from "@/plan/state/atoms";
 
+import { BuildChanges, DocChanges } from "./doc-changes";
 import { changeTarget, settleWords } from "./doc-model";
 import { docOfPath, shownSettle } from "./model";
 import { SettleConfirm } from "./settle-confirm";
@@ -26,7 +27,6 @@ import type { CommitNote } from "./settle-note";
 import { SettleGlyph } from "./settle-glyph";
 import { SettleMenu } from "./settle-menu";
 import { SettleSurface, useNarrow } from "./settle-surface";
-import { ChangesSinceSettled } from "./settled-changes";
 import { useTrace } from "./state";
 
 import "./trace.css";
@@ -115,19 +115,11 @@ function phaseNotice(phase: SettlePhase): string | null {
 }
 
 /**
- * What stands beside the button: why it is disabled, the way to see what changed, an alert, and
- * the commit's words for assistive technology (the button draws them).
+ * What stands beside the button: why it is disabled, an alert, and the commit's words for
+ * assistive technology (the button draws them).
  */
-function SettleAside(props: {
-  feature: string;
-  doc: TraceDoc;
-  flow: Flow;
-  reason: string | null;
-  reasonId: string;
-}): JSX.Element {
-  const { feature, doc, flow, reason, reasonId } = props;
-  const { trace } = useTrace(feature);
-  const target = trace ? changeTarget(trace, doc) : null;
+function SettleAside(props: { flow: Flow; reason: string | null; reasonId: string }): JSX.Element {
+  const { flow, reason, reasonId } = props;
   const notice = phaseNotice(flow.phase);
   return (
     <>
@@ -135,9 +127,6 @@ function SettleAside(props: {
         <span id={reasonId} className="plan-fine text-muted-foreground">
           <Untrusted text={reason} />
         </span>
-      )}
-      {target && (
-        <ChangesSinceSettled settled={target.settled} compare={target.compare} look="button" />
       )}
       {notice !== null && (
         <span role="alert" className="trace-settle-note">
@@ -183,6 +172,7 @@ function SettleTrigger(props: {
   );
 }
 
+/** The settle button and what stands beside it; `SettleBody` holds the box around them. */
 function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string }): JSX.Element {
   const { feature, doc, hash } = props;
   const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
@@ -194,7 +184,7 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
   const menu = useSettleMenu(flow, button);
   const confirming = flow.phase.kind === "confirm";
   return (
-    <div className="trace-settle-control">
+    <>
       <Popover
         open={menu.open && !narrow}
         modal={hosted}
@@ -220,8 +210,8 @@ function SettleInteractive(props: { feature: string; doc: TraceDoc; hash: string
           />
         </SettleSurface>
       </Popover>
-      <SettleAside feature={feature} doc={doc} flow={flow} reason={reason} reasonId={reasonId} />
-    </div>
+      <SettleAside flow={flow} reason={reason} reasonId={reasonId} />
+    </>
   );
 }
 
@@ -230,6 +220,12 @@ function settleSurfaceLabel(doc: TraceDoc, confirming: boolean, hosted: boolean)
   return hosted ? "Settle document?" : CONFIRM_TITLE;
 }
 
+/**
+ * The settle button, or the state alone for a locked document or one whose hash has not loaded,
+ * and the heading's See what changed after it. The comparisons stand at one position in one box
+ * whichever of the two shows, so the hash arriving (or a lock flipping) does not remount them: an
+ * open comparison stays open and focus on the button stays on it.
+ */
 function SettleBody(props: {
   feature: string;
   doc: TraceDoc;
@@ -237,16 +233,23 @@ function SettleBody(props: {
   locked: boolean | undefined;
 }): JSX.Element {
   const { feature, doc, hash, locked } = props;
-  // A locked document, and one whose hash has not loaded, show the state alone.
-  if (locked || hash === null) {
-    return (
-      <span className="trace-settle-state" data-settle={doc.settle}>
-        <SettleGlyph state={doc.settle} />
-        {settleWords(doc.settle, doc.role).chip}
-      </span>
-    );
-  }
-  return <SettleInteractive feature={feature} doc={doc} hash={hash} />;
+  const { trace } = useTrace(feature);
+  const interactive = !locked && hash !== null;
+  // Only a document the reader can settle offers "since you settled it".
+  const target = interactive && trace ? changeTarget(trace, doc) : null;
+  return (
+    <div className="trace-settle-control">
+      {interactive ? (
+        <SettleInteractive feature={feature} doc={doc} hash={hash} />
+      ) : (
+        <span className="trace-settle-state" data-settle={doc.settle}>
+          <SettleGlyph state={doc.settle} />
+          {settleWords(doc.settle, doc.role).chip}
+        </span>
+      )}
+      <DocChanges doc={doc} target={target} />
+    </div>
+  );
 }
 
 /** What `SettleControl` takes as `locked` for an opened document; undefined until one is open. */
@@ -261,8 +264,11 @@ export function docIsLocked(
  * and for a settled or moved one the state with a menu of what the reader may do about it. `path`
  * is the repository path, `hash` the opened document's save hash and `locked` the server's answer
  * for it (`lock !== null` or not `editable`). Renders nothing for a path the trace does not know (a
- * brief, a file outside the feature's documents) or for done work, which is never settled
- * (`shownSettle`: a locked plan, a done feature's vision and metaplan).
+ * brief, a file outside the feature's documents). A locked document, one whose hash has not
+ * loaded, and one that is never settled (`shownSettle`: a locked plan, a done feature's vision and
+ * metaplan, a section of done work) get no settle button; a reader who does not own the document
+ * gets none either. Each still has the heading's See what changed for the plans that built from a
+ * section (`DocChanges` and `BuildChanges`); the locked and not yet loaded ones also show the state.
  */
 export function SettleControl(props: {
   feature: string;
@@ -273,7 +279,12 @@ export function SettleControl(props: {
   const roleForFeature = useAtomValue(roleForFeatureAtom);
   const { trace } = useTrace(props.feature);
   const doc = trace ? docOfPath(trace, props.path) : undefined;
-  if (roleForFeature(props.feature) !== "owner" || !doc || shownSettle(doc) === null) return null;
+  if (!doc) return null;
+  // Whoever does not own the document, and a document that cannot be settled, get no settle
+  // control and still the builds' comparisons.
+  if (roleForFeature(props.feature) !== "owner" || shownSettle(doc) === null) {
+    return <BuildChanges key={doc.path} doc={doc} />;
+  }
   // Keyed by document: a phase or lookup in flight for one must not show under the next.
   return (
     <SettleBody
