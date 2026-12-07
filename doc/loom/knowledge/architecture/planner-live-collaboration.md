@@ -54,7 +54,7 @@ A tab with the same incarnation resumes by y-sync. After a reload or rebuild it 
 
 ## Presence and pointers
 
-- `presence/`: server-assigned colour per visit from a 24-entry palette (index 0 Claude's): `hash_index` of the person id (FNV-1a, same as `web/src/plan/live/palette.ts`) seeds the choice and `assign` takes the free colour farthest from everyone present; past 23 people the least used. 30 s grace, away after 5 idle minutes. Colours, the pointer wire, replay, following across features and the people UI: [Planner Presence and People](planner-presence-and-people.md).
+- `presence/`: server-assigned colour per visit, a hue hashed from the display name (FNV-1a over the lowercased, trimmed name, mod 360) and shifted at least 30 degrees from the hues others on the feature hold and from Claude's hue 41; the web has no palette and shares the hash (`web/src/plan/live/hue.ts`). 30 s grace, away after 5 idle minutes. Colours, the pointer wire, replay, following across features and the people UI: [Planner Presence and People](planner-presence-and-people.md).
 - `PresenceList` goes only to connections present in that feature (sent `Here` for it).
 - Wire `Location` is tagged `kind`: `page { label }`, `document { path, editing, summary, chat? }` (a chat open beside the document), `chat { id, name }`.
 - Reading-view pointers and selections are binary frames; `anchor_id` is rewritten to a per-feature id and `Anchors` is pushed before the first use. Editor cursors use `y-codemirror.next` awareness. "Show others' pointers" hides reading-view pointers only.
