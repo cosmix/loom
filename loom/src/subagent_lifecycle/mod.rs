@@ -53,7 +53,8 @@
 //! Replay does not trust hook validation. It rechecks the schema/version,
 //! producer/identity/state agreement, safe exact identifiers, current
 //! stage-to-Loom-session ownership, exact four-part SubagentStart join, parent
-//! and worker transcript layout, regular no-symlink paths, RFC3339 timestamps,
+//! and worker transcript layout, regular paths whose only symlinks are root's
+//! system links above the leaf (macOS `/var`, `/tmp`), RFC3339 timestamps,
 //! transcript byte length, final-record JSON and digest, and deterministic event
 //! id. Transcript growth invalidates an earlier stop.
 //! Unknown versions, conflicts, malformed complete lines, stale records, and
@@ -85,3 +86,5 @@ pub(crate) use claude_files::reject_symlink_components;
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_paths;

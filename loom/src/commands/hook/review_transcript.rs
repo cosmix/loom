@@ -9,7 +9,7 @@
 
 use std::ffi::OsStr;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
 use serde_json::Value;
@@ -38,13 +38,15 @@ pub(super) fn reviewer_review(
 /// stop event's own: an absolute, normalized, symlink-free regular file at
 /// `<project>/<session_id>/subagents/agent-<agent_id>.jsonl`.
 fn reviewer_report(input: &HarvestInput) -> Result<(Option<String>, Option<String>)> {
-    validate_transcript_identity(input)?;
-    Ok(review_candidates(&read_tail(&input.transcript_path)?))
+    let resolved = validate_transcript_identity(input)?;
+    Ok(review_candidates(&read_tail(&resolved)?))
 }
 
-fn validate_transcript_identity(input: &HarvestInput) -> Result<()> {
+/// The transcript path with its system links resolved, once it is proven to
+/// be the stop event's own; the tail is read from this path, the one checked.
+fn validate_transcript_identity(input: &HarvestInput) -> Result<PathBuf> {
     let path = input.transcript_path.as_path();
-    ensure_plain_path(path)?;
+    let resolved = ensure_plain_path(path)?;
     let identity = TranscriptIdentity::from_path(path)?;
     ensure!(
         path.extension() == Some(OsStr::new("jsonl"))
@@ -52,7 +54,7 @@ fn validate_transcript_identity(input: &HarvestInput) -> Result<()> {
             && identity.agent_id == input.agent_id,
         "the transcript path does not belong to the stop event's session and agent"
     );
-    Ok(())
+    Ok(resolved)
 }
 
 /// The parsed review, preferring the hand-back candidate's block over the
@@ -87,7 +89,7 @@ fn select_review(
     }
 }
 
-fn ensure_plain_path(path: &Path) -> Result<()> {
+fn ensure_plain_path(path: &Path) -> Result<PathBuf> {
     ensure!(
         path.is_absolute()
             && path

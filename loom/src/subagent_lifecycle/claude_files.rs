@@ -83,15 +83,15 @@ pub(super) fn plain_absolute(path: &Path) -> Result<PathBuf, ClaudeEvidenceError
             path.display()
         )));
     }
-    reject_symlink_components(path)?;
-    if !fs::metadata(path)?.is_file() {
+    let resolved = reject_symlink_components(path)?;
+    if !fs::metadata(&resolved)?.is_file() {
         return Err(ClaudeEvidenceError::Unsafe(format!(
             "not a regular file: {}",
             path.display()
         )));
     }
-    let canonical = fs::canonicalize(path)?;
-    if canonical != path {
+    let canonical = fs::canonicalize(&resolved)?;
+    if canonical != resolved {
         return Err(ClaudeEvidenceError::Unsafe(
             "path is not absolute-normalized".into(),
         ));
@@ -99,22 +99,93 @@ pub(super) fn plain_absolute(path: &Path) -> Result<PathBuf, ClaudeEvidenceError
     Ok(canonical)
 }
 
-/// Fail on the first component of `path` that is a symlink.
-pub(crate) fn reject_symlink_components(path: &Path) -> Result<(), ClaudeEvidenceError> {
-    let mut current = PathBuf::new();
-    for component in path.components() {
-        current.push(component.as_os_str());
-        if matches!(component, Component::RootDir) {
+/// The most system links one path may pass through, as Linux's `MAXSYMLINKS`.
+const MAX_LINK_HOPS: usize = 40;
+
+/// Decides whether a symlink above the final component may be followed.
+pub(super) type LinkPolicy = dyn Fn(&Path, &fs::Metadata) -> std::io::Result<bool>;
+
+/// Fail on the first component of `path` that is a symlink, except a system
+/// link above the final component; return `path` with those links resolved.
+///
+/// A system link is one only root could have placed or retargeted: root owns
+/// it and the directory holding it, and that directory is not writable by group
+/// or others. macOS keeps `/var`, `/tmp` and `/etc` as such links, and its
+/// per-user `TMPDIR` lives under `/var/folders`, so refusing them would refuse
+/// every path there. The final component is never followed.
+///
+/// Known gap: each component is checked here and opened later by path, so a
+/// plain directory whose owner may rename it can be swapped for a link
+/// between this walk and the open. Only the final component is closed against
+/// that, by the `O_NOFOLLOW` open.
+pub(crate) fn reject_symlink_components(path: &Path) -> Result<PathBuf, ClaudeEvidenceError> {
+    resolve_allowed_links(path, &is_system_link)
+}
+
+/// Walk `path` one component at a time, expanding each symlink `allowed`
+/// accepts into its target's components so every hop of its chain is checked
+/// the same way; `..` in a target pops the already-verified prefix.
+pub(super) fn resolve_allowed_links(
+    path: &Path,
+    allowed: &LinkPolicy,
+) -> Result<PathBuf, ClaudeEvidenceError> {
+    let mut pending = Vec::new();
+    push_components(&mut pending, path);
+    let mut resolved = PathBuf::new();
+    let mut hops = 0;
+    while let Some(part) = pending.pop() {
+        match part.components().next() {
+            Some(Component::Normal(_)) => resolved.push(&part),
+            Some(Component::ParentDir) => {
+                resolved.pop();
+                continue;
+            }
+            Some(Component::RootDir | Component::Prefix(_)) => {
+                resolved = part;
+                continue;
+            }
+            Some(Component::CurDir) | None => continue,
+        }
+        let metadata = fs::symlink_metadata(&resolved)?;
+        if !metadata.file_type().is_symlink() {
             continue;
         }
-        if fs::symlink_metadata(&current)?.file_type().is_symlink() {
+        if pending.is_empty() || !allowed(&resolved, &metadata)? {
             return Err(ClaudeEvidenceError::Unsafe(format!(
                 "symlinked path: {}",
-                current.display()
+                resolved.display()
             )));
         }
+        hops += 1;
+        if hops > MAX_LINK_HOPS {
+            return Err(ClaudeEvidenceError::Unsafe(format!(
+                "too many symlinks: {}",
+                path.display()
+            )));
+        }
+        let target = fs::read_link(&resolved)?;
+        resolved.pop();
+        push_components(&mut pending, &target);
     }
-    Ok(())
+    Ok(resolved)
+}
+
+/// Push `path`'s components onto `pending` so the first pops first.
+fn push_components(pending: &mut Vec<PathBuf>, path: &Path) {
+    let start = pending.len();
+    pending.extend(
+        path.components()
+            .map(|part| PathBuf::from(part.as_os_str())),
+    );
+    pending[start..].reverse();
+}
+
+fn is_system_link(link: &Path, metadata: &fs::Metadata) -> std::io::Result<bool> {
+    let Some(holder) = link.parent() else {
+        return Ok(false);
+    };
+    let holder = fs::metadata(holder)?;
+    Ok(metadata.uid() == 0 && holder.uid() == 0 && holder.mode() & 0o022 == 0)
 }
 
 pub(super) fn validate_transcript_layout(
