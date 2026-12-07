@@ -119,8 +119,8 @@ From `codex-cli 0.174.0` help output and the openai/codex source and docs:
 - A Codex plugin bundles skills, MCP servers, apps and hooks (`hooks/hooks.json`). It cannot ship custom agents, prompts or standing instructions.
 - There is no per-launch load from a path. `codex plugin marketplace add <local dir|git>` writes `[marketplaces.<name>]` into `$CODEX_HOME/config.toml`; `codex plugin add <plugin>@<marketplace>` copies the plugin into `$CODEX_HOME/plugins/cache/` and writes `[plugins."<plugin>@<marketplace>"] enabled = true`. Installs are user scope only.
 - Plugin skills are namespaced `<plugin>:<skill>`. Plugin hooks need user trust, pinned to a hash of the bundle, so each changed hook script needs approval again.
-- Standing instructions come only from `$CODEX_HOME/AGENTS.md`, project `AGENTS.md`, or per launch `-c developer_instructions=...` (adds a developer message). Skills are also discovered in `~/.agents/skills` and a repository `.agents/skills`; custom agents in `~/.codex/agents/` and project `.codex/agents/`.
-- Native Codex workers run with a private or masked `CODEX_HOME` that exposes only auth and `AGENTS.md`, and receive `developerInstructions` over the app-server wire, so they use none of the installed Codex skills or hooks.
+- Standing instructions come only from `$CODEX_HOME/AGENTS.md`, `<project>/AGENTS.md`, or per launch `-c developer_instructions=...` (adds a developer message). Skills are also discovered in `~/.agents/skills` and a repository `.agents/skills`; custom agents in `~/.codex/agents/` and project `.codex/agents/`.
+- Native Codex workers run with a private or masked `CODEX_HOME` that exposes only auth and `$CODEX_HOME/AGENTS.md`, and receive `developerInstructions` over the app-server wire, so they use none of the installed Codex skills or hooks.
 
 ### What a plugin would cost
 
