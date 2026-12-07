@@ -212,6 +212,9 @@ mod hook_refusal_tests {
         for label in ["pre-commit", "commit-msg", "stripspace"] {
             let mut command = Command::new("sh");
             command.args(["-c", "echo diagnostic >&2; echo detail; exit 1"]);
+            // A concurrent test can delete the process's working directory, and sh then
+            // prints a getcwd warning into the stderr under test.
+            command.current_dir(std::env::temp_dir());
             let error = run_checked(&mut command, label).unwrap_err().to_string();
             let diagnostics = format!("{label} failed:\nstderr:\ndiagnostic\nstdout:\ndetail");
             if label == "stripspace" {
