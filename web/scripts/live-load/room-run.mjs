@@ -104,7 +104,8 @@ export async function roomRequest(client, command, match, signal) {
   }
 }
 
-function postCommand({ chat, text, to_claude = false }) {
+/** Claude answers only a text that says `@claude`; the command has no addressing flag. */
+function postCommand({ chat, text }) {
   return {
     type: "chat",
     command: "post",
@@ -113,7 +114,6 @@ function postCommand({ chat, text, to_claude = false }) {
     client_id: randomUUID(),
     text,
     attachments: [],
-    to_claude,
   };
 }
 
@@ -215,15 +215,8 @@ async function sendPosts({ clients, people, chat, seconds, deliveries, signal })
 
 async function prepareRoom(clients, signal) {
   const [editor] = clients;
-  const { chat, id } = await postRoom(editor, { chat: null, text: "Room load setup" }, signal);
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
-  await waitForRoom(
-    editor,
-    chat,
-    deadline,
-    (room) => room.turns.some((turn) => turn.message === id && turn.outcome === "finished"),
-    "the load room's opening turn to finish",
-  );
+  // Without @claude the opening message starts an idle chat, so there is no turn to wait for.
+  const { chat } = await postRoom(editor, { chat: null, text: "Room load setup" }, signal);
   await Promise.all(clients.slice(1).map((client) => openRoom(client, chat, signal)));
   return chat;
 }

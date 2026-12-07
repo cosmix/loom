@@ -13,9 +13,9 @@ import {
 } from "./live-load/room-run.mjs";
 
 const OWNER = "room-restart-owner";
-const INTERRUPTED = "Hold this turn for the restart.";
-const QUEUED = "Keep this request queued through the restart.";
-const NEW_REQUEST = "Answer the first new request after restarting.";
+const INTERRUPTED = "@claude Hold this turn for the restart.";
+const QUEUED = "@claude Keep this request queued through the restart.";
+const NEW_REQUEST = "@claude Answer the first new request after restarting.";
 const ANSWER_MS = 60_000;
 const REOPEN_OBSERVE_MS = 2500;
 const HOSTED = {
@@ -62,7 +62,7 @@ function outcome(snapshot, message) {
 async function seedEndedRoom(client, signal) {
   const { chat, id } = await postRoom(
     client,
-    { chat: null, text: "Room to end before restart." },
+    { chat: null, text: "@claude Room to end before restart." },
     signal,
   );
   await waitForRoom(
@@ -84,11 +84,7 @@ async function seedEndedRoom(client, signal) {
 
 async function seedRooms(h, signal) {
   return withClient(h, signal, async (client) => {
-    const { chat, id } = await postRoom(
-      client,
-      { chat: null, text: INTERRUPTED, to_claude: true },
-      signal,
-    );
+    const { chat, id } = await postRoom(client, { chat: null, text: INTERRUPTED }, signal);
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
     await waitForRoom(
       client,
@@ -99,7 +95,7 @@ async function seedRooms(h, signal) {
     );
     // Finish setting up the second room with time left for the graceful drain to interrupt.
     const setup = AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
-    const { id: queued } = await postRoom(client, { chat, text: QUEUED, to_claude: true }, setup);
+    const { id: queued } = await postRoom(client, { chat, text: QUEUED }, setup);
     const ended = await seedEndedRoom(client, setup);
     const snapshot = await openRoom(client, chat, setup);
     assert.equal(outcome(snapshot, id), "running");
@@ -135,11 +131,7 @@ async function answerAfterRestart(h, rooms, baseline, signal) {
 
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(ANSWER_MS)]);
     const sentAt = performance.now();
-    const { id } = await postRoom(
-      client,
-      { chat: rooms.chat, text: NEW_REQUEST, to_claude: true },
-      deadline,
-    );
+    const { id } = await postRoom(client, { chat: rooms.chat, text: NEW_REQUEST }, deadline);
     const answered = await waitForRoom(
       client,
       rooms.chat,

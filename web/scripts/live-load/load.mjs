@@ -152,7 +152,9 @@ async function openDoc(participant, edits) {
 }
 
 function sendPointer(participant, pointers, sequence) {
-  const payload = encodePointer({ kind: AnchorKind.Document, anchor: 1, offset: sequence });
+  // The offset carries the sequence the receivers time; the box point is fixed.
+  const at = { x: 0.5, y: 0.5 };
+  const payload = encodePointer({ kind: AnchorKind.Document, anchor: 1, offset: sequence, at });
   const frame = encodeFrame(FrameKind.Pointer, 0, payload);
   pointers.send(`${participant.id}:${sequence}`, participant.id);
   participant.client.sendBinary(frame);
