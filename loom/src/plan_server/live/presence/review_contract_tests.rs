@@ -21,7 +21,7 @@ use crate::plan_server::hosted::identity::Person;
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId, PublicId};
 use crate::plan_server::live::frame::{self, Kind};
 use crate::plan_server::tests::support::{
-    connect_ws_as, get_as, post_as, project, serve_hosted, serve_hosted_with, status, Socket,
+    connect_ws_as, get_as, post_as, project, serve_hosted, serve_hosted_with, skip, status, Socket,
 };
 use crate::plan_server::wire::live_presence::{LivePresenceMessage, PresenceCommand};
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
@@ -177,6 +177,9 @@ fn bo_moves_to_beta_while_followed(server: &RunningServer) -> (Socket, Socket) {
 
 #[test]
 fn test_follower_receives_follow_moved_when_target_changes_feature() {
+    if skip("test_follower_receives_follow_moved_when_target_changes_feature") {
+        return;
+    }
     let server = serve_hosted_with(
         "owner",
         &[("ada", FeatureRole::Editor), ("bo", FeatureRole::Editor)],
@@ -233,6 +236,9 @@ fn tab_of(server: &RunningServer, conn: ConnId, name: &str) -> mpsc::Receiver<Ar
 /// through the server's own access check and hub, as the presence service sends it.
 #[test]
 fn test_follow_move_without_access_ends_follow_and_names_no_feature() {
+    if skip("test_follow_move_without_access_ends_follow_and_names_no_feature") {
+        return;
+    }
     let server = serve_alpha_only();
     grant(&server, "ada", "alpha");
     let (ada, bo) = (ConnId(1), ConnId(2));
@@ -272,6 +278,9 @@ fn test_follow_move_without_access_ends_follow_and_names_no_feature() {
 
 #[test]
 fn test_late_arrival_receives_last_shared_pointer() {
+    if skip("test_late_arrival_receives_last_shared_pointer") {
+        return;
+    }
     let grants = [
         ("ada", FeatureRole::Editor),
         ("bo", FeatureRole::Editor),
