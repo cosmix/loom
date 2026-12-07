@@ -32,7 +32,9 @@ Records parts (`records::schema::all_parts`), one `SchemaPart` per module, each 
 - **inbox:** `inbox_reads`, `last_seen`, `seen_features`.
 
 `comment_mentions` and `chat_mentions` are filled by SQL triggers, so any insert path feeds the
-inbox. A part whose SQL changes is reset on upgrade (no migrations). `doc_key` is `plan:<slug>`
+inbox. A part whose SQL changes is reset on upgrade: `records/schema.rs` hashes each part's
+name and SQL, and a changed hash drops and recreates that whole part, so a release that changes
+the rooms tables wipes the existing chats (no migrations, by project rule). `doc_key` is `plan:<slug>`
 for a plan, across lifecycle prefixes and home moves, and `path:<rel>` otherwise; `doc_path` is the
 last known repository-relative path. A rename that moves a plan between homes must change the
 row's `feature` and every stored text copied from another document as well as `doc_path`
@@ -64,6 +66,7 @@ row's `feature` and every stored text copied from another document as well as `d
   open; another editor or owner in the room answers only once the asker has left. A prompt
   raised for an absent asker gets `raised_at`, which is what makes it an inbox item.
 - **Scopes and lists.** A room frame's scope needs the chat's feature; `rooms::room::Membership` memoizes it (a chat's feature never changes) and evicts it on feature deletion. Bridge and event subscribers run no SQL on the emitting thread: a `RoomChanged` list refresh goes through the room worker, coalesced, and is published before the reply to the request that caused it.
+- **Transcript and panel (web).** A room's transcript is `arrange` (`web/src/plan/chat/room-order.ts`): the messages by sequence, each followed by the turn tied to it, and a turn tied to no drawn message placed before the first message said after it started. The hosted panel has four views under one bar (`roomViewAtom` in `chat/room-panel-state.ts`): `chat` (the selected room), `list` (the feature's chats), `new` (a chat that does not exist yet, its guide over the box) and `session` (a session that is no room); with no chat selected the reader's choice stands, else a session shown here, else `new` for a feature with no chat and a person who may start one, else `list`. Layout and the bar: [Room panel and inbox UI](planner-room-panel-and-inbox-ui.md).
 - **Presence** is per tab: a dropped person counts as gone after 30 s, typing shows for 5 s.
 - **Refusal texts** reach a client only through the allowlist in `refusal.rs`; add a new
   plain-string refusal to `REFUSALS` or raise a typed error, else the sender reads
@@ -167,7 +170,14 @@ feature's own directories, and recomputes that list at execution.
   badge, list rows and the notice follow that atom, and `chat/mention-arrival.ts` opens the chat
   for a person whose panel is idle or raises the notice.
 - `chats.last_message_at` advances on a person's message and on a finished turn that holds a
-  reply (`records/turns.rs::has_reply`); an asker-only turn leaves it.
+  reply (`records/turns.rs::has_reply`); an asker-only turn leaves it. Late items of an ended turn
+  (`set_turn_items`, `update_turn` with items) move it too.
+- **Chat rows.** A `ChatRow` carries `last_message {author, by_claude, excerpt, attachment, at}`
+  and, for an ended chat, `ended_by` and `ended_at`. Claude's latest reply is stored on the chat
+  when its turn ends (`replied()` in `records/turns.rs`: the excerpt of the turn's last `text`
+  item, replaced by a later turn or by late items of the same turn, never by an earlier turn);
+  a person's latest message comes from `last_counted_message`; `views::chat` picks the later of
+  the two, Claude's reply winning a tie, with one indexed message read per chat.
 - A claimed pending grant's `role_log` row counts only while `role_grants` still holds that role.
 - Configured superowners have no `levels` row: ask `levels::level_of_id` or `derive::superowners`.
 - **Last seen.** `seen_features` marks a person's first `GET /api/seen` of a feature, which

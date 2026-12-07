@@ -394,10 +394,3 @@ expects to expire stays short. Reproduce a timing failure by looping the test un
 **Why:** provision entries run sandboxed and see only the worktree. A test whose entry copies the daemon tick (`copy_tick_command`) from a work dir in a `/tmp` TempDir reads a path the entry cannot see under bwrap.
 
 **Prevention:** keep the work dir of such a test inside the worktree's TempDir, and run it through the host job (`loom stage complete`) before trusting a local pass.
-
-## Polling for any answer, then asserting a newer version
-
-**What happened:** `test_compare_from_before_merge_resolves_the_capture_time` waited for the compare route to return 200 and asserted the second merge base; on slower macOS runners the first BeforeMerge version already satisfied the route, so it saw the first base.
-**Why:** versions are made asynchronously after the emit; any 200 did not mean the second version existed.
-**Prevention:** when an async stage produces ordered versions, wait for the exact expected content.
-**Fix:** the loop waits until `before` is the second merge base.

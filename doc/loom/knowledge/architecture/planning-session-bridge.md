@@ -130,8 +130,9 @@ The pending permission set clears only on a main Stop or StopFailure, an interru
 removals; a main transcript record never clears it (another tool's result is a main record). The driver
 applies the records and spool lines of one tick in time order, records first on a tie
 (`Batch::in_time_order`, `bridge/registry.rs`); the table's times and ends are order-robust, so a replay
-that reads the spool before the transcript builds the same table. The driver drains
-the transcript before applying a Stop, so a late record of the closing turn stays in that turn. Process
+that reads the spool before the transcript builds the same table. The driver does not wait for
+the transcript before applying a Stop: Claude Code writes a turn's last assistant records after its
+Stop hook ran, so the mapper places them by stamp ([turn placement](#chat-model)). Process
 identity is checked every `identity_interval` (2 s) through `process::{ProcessIdentity, IdentityStatus}`; a
 death outside `Ending` is `Failed` (`FailureKind::Died`), a failed spawn `FailureKind::Spawn`.
 
@@ -240,12 +241,19 @@ transcript; the bridge keeps it as a cache. The mapper reads the path from `Sess
 (`driver::checked_transcript`) an absolute path of plain components named `<session id>.jsonl`, opened
 no-follow as a regular file; subagent transcripts come from a directory that must not be a symlink. It reads
 complete lines, skips unknown records and any repeated `uuid`, groups assistant blocks by `message.id`
-(usage counted once per id, `provider_data/claude.rs`), routes a record to the turn already holding its
-`message.id` (a tool result to its call's turn), else the open turn, else an implicit turn that `begin_turn`
-adopts. `changed_by_tool` returns a path relative to the project root only when it lies inside with plain
+(usage counted once per id, `provider_data/claude.rs`), places each record by the rules below. `changed_by_tool` returns a path relative to the project root only when it lies inside with plain
 components; other `filePath` values stay as recorded. `SessionView.holder` and `away_until` are filled by
 `plan_server::chat` (`with_holder`) on snapshots and `Session` deltas, not by the bridge. Delta delivery to a
 new tab can repeat an item already in the snapshot ([concerns](../concerns/planning-session-sandbox-limits.md#planning-session-bridge-follow-ups)).
+
+**Turn placement** (module doc of `plan_session/transcript/mod.rs`, `turns.rs` `record_turn`). Placement follows the transcript's own order, because the hooks that open and close turns race the transcript: Claude Code can write a turn's last assistant records after its Stop hook ran, and the bridge may read them after it applied that Stop or after the next prompt opened a turn.
+
+- A record joins the turn that already holds its `message.id` (a tool result joins the turn of its call).
+- A prompt record joins the open turn, else opens one implicitly, and becomes the anchor: the turn the transcript is in. A record of work Claude Code starts itself (a task notification) inside an open turn keeps the anchor, and clears it when no turn is open.
+- Any other main record stamped no later than the anchor turn's end is a late record of that turn and joins it, closed or not, whatever turn is open now. Each turn stores the time of its ending evidence (`ended_at`) for this test. A later record joins the open turn, else opens one implicitly, and moves the anchor.
+- `begin_turn(at)` adopts an open implicit turn only when none of its records predates `at`: one opened by the prompt's own record or by work Claude Code started itself. An implicit turn holding older records (a session resumed mid-turn, records with no prompt before them) is closed and the prompt starts its own turn.
+
+Two readers of the turn at its Stop re-check after late records arrive. The done fence: `agent_end` remembers a stopped turn whose fence is not there yet, and `late_agent_end` (`bridge/done_fence.rs`) ends the chat once no turn is open and the late text holds a valid fence; the next prompt forgets the stopped turn. The room worker: `write_items` stores a turn's live items through `set_turn_items`, which also updates a finished row and moves the chat's last reply and `last_message_at`; an API error notice that joins an ended turn runs `fail_ended_turn`, so the turn fails as it would had the notice been read before the Stop ([rooms](planner-rooms-and-reviews.md#rooms-and-the-room-block), [the mistake](../mistakes/planner-rooms-and-reviews.md#a-turns-last-records-landed-after-its-stop-and-the-next-prompt-adopted-them)).
 
 **Rooms mode.** In a hosted planner several chat sessions run at once. `inner.chat`, `chat_session_id()`, `chat_snapshot()` and `subscribe_chat` serve solo only; every non-summary session publishes its deltas to `subscribe_chat_sessions` with its session id, and `chat_snapshot_of(session)` gives one session's snapshot (`bridge/publish.rs`). A room's updates go out as `ChatFrame::Room(RoomFrame::..)` scoped by the chat row's feature; a hosted session that is no room (a kickoff, a standalone plan's chat) goes out as `ChatFrame::Session { session_id, delta }` and `SessionSnapshot`, scoped by that session's record. `plan_server/chat/hosted_publish.rs` publishes from one worker thread, so no bridge listener runs SQL. A consumer of these streams needs a test in each mode ([the mistake](../mistakes/planner-rooms-and-reviews.md#a-second-publish-stream-silenced-one-mode)).
 

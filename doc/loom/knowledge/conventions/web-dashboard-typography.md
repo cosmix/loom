@@ -18,7 +18,7 @@ The web dashboard's controls, cues and status words are set in the body face (Al
 
 ## Help dialog content
 
-The Web UI help dialog must preserve the complete stage-state legend as a dedicated topic, alongside the broader operating guide. The operator reviews the rendered desktop and mobile dialog before commits.
+The Web UI help dialog must preserve the complete stage-state legend as a dedicated topic, alongside the broader operating guide. The operator reviews the rendered desktop dialog before commits ([review rules](#operator-inspects-ui-work-before-it-is-committed)).
 
 ## Help uses operational illustrations
 
@@ -71,4 +71,11 @@ Wherever the stage modal or the TUI shows a model with a known reasoning effort,
 
 - A single-hue ramp mixes in `oklab`. `color-mix(in oklch, var(--tone-executing) N%, var(--muted))` turns the hue, because `--muted` has another one: blue reads teal or green on light themes.
 - A `position: sticky` child of a grid is confined to its own grid area. `components/statistics/statistics.css` lays the page out as a flex column so the control bar can stick.
+- `position: fixed` always makes a stacking context, so a `z-index` on a child of a fixed host cannot lift it over later positioned siblings: the `z-index` goes on the fixed host (`.chat-mention-notice-host`, under the header's Chat button, carries the `z-50`).
 - `web/src/index.css` folds every `.ledger` table below 900px and hides its `thead` as screen-reader only. A sortable ledger table restores the head (`.ledger.st-plans`, `statistics-lower.css`), or its sort buttons are invisible.
+
+## Operator inspects UI work before it is committed
+
+Visual or layout work on the web client is not committed on the strength of tests and harness screenshots. When the work is finished, start a dev server that mounts the real components with fixture state for every changed surface, give the operator its address and the list of what to look at, and commit only after they have looked. The repository has no mock-data mode: a fixture gallery is built per review (`web/scripts/` harnesses and `web/src/plan/api/fixtures` are the sources). Screenshots of fixture harnesses are evidence for the worker, never a substitute for the operator's look.
+
+The planner does not support phones. Reviews are desktop only; a phone width gets the rule that nothing overlaps and no design effort.

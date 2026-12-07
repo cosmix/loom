@@ -150,7 +150,7 @@
 | [dispute-guards-delivery](mistakes/dispute-guards-delivery.md) | host-job hangs, parallel worker collisions, scaffold wording, hook quirks | 141 |
 | [docs-root-delivery](mistakes/docs-root-delivery.md) | Docs root slips: scripted edits, rustfmt, hook dodges, probe-found move bugs | 62 |
 | [doctrine-and-acceptance](mistakes/doctrine-and-acceptance.md) |  | 399 |
-| [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Waiting on a state a replayed session already holds races the bridge | 11 |
+| [fixture-replay-waits](mistakes/fixture-replay-waits.md) | Test waits on state already held or on any answer race async writes | 18 |
 | [hooks-macos-and-bash32](mistakes/hooks-macos-and-bash32.md) | macOS Bash 3.2 and BSD tool faults that Linux hook runs hid | 96 |
 | [hooks-shell-portability](mistakes/hooks-shell-portability.md) |  | 319 |
 | [host-verify-group-containment](mistakes/host-verify-group-containment.md) |  | 47 |
@@ -207,7 +207,7 @@
 | [subagent-briefing](mistakes/subagent-briefing.md) |  | 394 |
 | [subagent-liveness-and-watch](mistakes/subagent-liveness-and-watch.md) |  | 387 |
 | [subagent-orchestration](mistakes/subagent-orchestration.md) | Agents | 399 |
-| [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 403 |
+| [test-concurrency-and-fixtures](mistakes/test-concurrency-and-fixtures.md) | Races | 396 |
 | [test-sweep-and-fixture-discipline](mistakes/test-sweep-and-fixture-discipline.md) |  | 398 |
 | [testing-and-lint](mistakes/testing-and-lint.md) |  | 397 |
 | [tests-that-cannot-fail](mistakes/tests-that-cannot-fail.md) |  | 392 |

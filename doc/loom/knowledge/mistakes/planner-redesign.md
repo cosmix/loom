@@ -99,3 +99,13 @@
 **Why**: The brief named the themes from memory, without checking `web/src/plan/theme-default.ts` and `aurora-ui/shared/styles/tokens-dark.css`.
 **Prevention**: A mockup brief takes its theme names from `theme-default.ts` (light: ledger; planner dark default: Graphite, `data-dark-theme="gray"`) and says the deliverable is live HTML, with screenshots only for the agent's own check.
 **Fix**: The findings and settings mocks were rethemed to the Graphite tokens, and each index opens the live HTML directions.
+
+## A Status-Note Redesign Added a Second Entry Point for an Action the Heading Already Owned
+
+**What happened:** a redesign of the build note on a product section added a Compare button to the note, although the committed design already had one "See what changed" menu in the heading that holds every comparison.
+
+**Why:** the brief described the surface being redesigned without naming the committed control that owns the action, so the worker added the action where it was drawing.
+
+**Prevention:** before adding a control, find the control that already owns the action (`rg` the action's handler) and name it in the brief. An action has one entry point.
+
+**Fix:** the build note is a row of the heading's Status list with an explanation button and no comparison button; every comparison opens from the heading's "See what changed" menu (`web/src/plan/review/built-marker.tsx`, `web/src/plan/trace/settled-changes.tsx`; [the shell](../architecture/planner-web-shell.md#header-and-dock)).

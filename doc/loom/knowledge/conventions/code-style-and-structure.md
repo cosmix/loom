@@ -138,7 +138,7 @@ some path component, with its extension removed, is `tests`, starts with `tests_
 with `_tests` (`tests/maintainability/scanner.rs::is_test_path`). The production modules
 `impact_tests`, `wiring_tests` and `zero_tests` are excepted and stay capped; a name ending in
 `_test` does not count as a test file. Inline `#[cfg(test)]` modules count toward their production
-file.
+file; a production file near the limit moves its tests to a sibling `<name>_tests.rs` declared with `#[path = "<name>_tests.rs"] mod tests;` (`tokens/tail.rs` does).
 
 `cargo test --test maintainability` enforces the file and function limits in CI. Exceptions are
 recorded in `loom/maintainability-baseline.txt` and may only shrink: a new exception or an increase

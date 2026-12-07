@@ -153,6 +153,8 @@
 
 **Fix:** formatting redone with oxfmt and the bundle rebuilt in the commits after 2eb4100c.
 
+**Recurrence:** the slip ran again on planner files, with `bunx prettier --write` reflowing whole files to 80 columns against `.oxfmtrc.json` because no format script was read first. Fix: `git checkout` the file, reapply the edit, run `web/node_modules/.bin/oxfmt <touched files>`; never prettier.
+
 ## Markdown lint must use the repository configuration
 
 **What happened:** A targeted markdownlint-cli2 check from `web/` used default rules and rejected intentional hostile HTML in a renderer fixture.

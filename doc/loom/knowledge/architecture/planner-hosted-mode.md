@@ -54,6 +54,8 @@ Code: `plan_server/hosted/` (config, check, identity, access, membership, oplog,
 Default field names per kind: `hosted/check/provider.rs::identity_fields`. Sign-out defaults:
 `IdentityGate::sign_out_url`; Authelia has none and needs `plan.sign_out_url`.
 
+**Open nicknames on live sockets.** A socket's `ConnCtx.person` is the profile read at the upgrade, which on an open planner is stale: a first visit's socket opens before its nickname is picked, and a socket outlives every rename. `with_current_profile` (`hosted/admit.rs`) gives each WebSocket text message the stored profile (`ws/dispatch.rs`); a provider's profile comes from the upgrade's headers and stays as admitted. A presence `here` re-reads the stored profile under the delivery lock (`live/presence/service.rs`), and the nickname route calls presence's and the rooms' `profile_changed`. Lock order: the delivery lock, then the records mutex; the nickname save drops the records mutex before `profile_changed` takes the delivery lock, so the two never invert. An unnamed person is labelled `Unnamed` ([presence](planner-presence-and-people.md#people-ui)).
+
 **Admission** (`hosted/admit.rs`): assets pass the Host check only; a refused page `GET` gets an HTML
 "You are not signed in." and `/api/*` or `/ws` get 401 JSON `not_signed_in`. The person row is
 upserted at most once a minute unless the profile changed. Request heads may be 64 KiB (16 KiB in
