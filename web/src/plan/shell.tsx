@@ -7,7 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { isTyping } from "@/lib/is-typing";
 import { PlannerConnectionDialog } from "@/plan/connection-dialog";
 import { Dock } from "@/plan/dock";
-import { Banners } from "@/plan/header/banners";
+import { Banners, OpenPlannerWarning } from "@/plan/header/banners";
 import { PlanHeader } from "@/plan/header/header";
 import { NicknameDialog } from "@/plan/hosted/nickname-dialog";
 import { SignedOut } from "@/plan/hosted/signed-out";
@@ -49,7 +49,10 @@ function useHelpKey() {
   return [open, setOpen] as const;
 }
 
-/** Header, routed page, dock, banners and footer; a 401 replaces all of it with the sign-in notice. */
+/**
+ * Open-planner warning, header, routed page, dock, banners and footer; a 401 replaces all of it
+ * with the sign-in notice.
+ */
 export function PlanShell() {
   const signedOut = useAtomValue(signedOutAtom);
   const unauthorized = useAtomValue(unauthorizedAtom);
@@ -78,6 +81,7 @@ function PlannerContent() {
   const { pathname } = useLocation();
   return (
     <>
+      <OpenPlannerWarning />
       <PlanHeader
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}

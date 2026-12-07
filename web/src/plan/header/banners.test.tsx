@@ -1,24 +1,34 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import hostedInfoFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import serverInfoFixture from "@/plan/api/fixtures/server-info.json";
 import { serverInfoSchema } from "@/plan/api/schema";
-import { Banners } from "@/plan/header/banners";
+import { Banners, OpenPlannerWarning } from "@/plan/header/banners";
 import { serverInfoAtom, stoppingAtom } from "@/plan/state/atoms";
 
 afterEach(cleanup);
 
-function renderBanners(setup: (store: ReturnType<typeof createStore>) => void) {
+const OPEN_PLANNER_TEXT = "Open planner: anyone with this address can join under any name.";
+
+function renderBanners(
+  setup: (store: ReturnType<typeof createStore>) => void,
+  ui: ReactNode = <Banners />,
+) {
   const store = createStore();
   setup(store);
-  render(
-    <Provider store={store}>
-      <Banners />
-    </Provider>,
-  );
+  return render(<Provider store={store}>{ui}</Provider>);
+}
+
+function openPlannerInfo(open: boolean) {
+  return serverInfoSchema.parse({
+    ...hostedInfoFixture,
+    read_only: [],
+    hosted: { ...hostedInfoFixture.hosted, open },
+  });
 }
 
 describe("Banners", () => {
@@ -99,21 +109,29 @@ describe("Banners", () => {
     );
   });
 
-  it("test_warns_about_the_open_planner_without_a_dismiss_control", () => {
-    renderBanners((store) =>
-      store.set(
-        serverInfoAtom,
-        serverInfoSchema.parse({
-          ...hostedInfoFixture,
-          read_only: [],
-          hosted: { ...hostedInfoFixture.hosted, open: true },
-        }),
-      ),
+  it("test_warns_about_the_open_planner_above_the_header_without_a_dismiss_control", () => {
+    renderBanners(
+      (store) => store.set(serverInfoAtom, openPlannerInfo(true)),
+      <OpenPlannerWarning />,
     );
-    expect(screen.getByRole("status").textContent).toBe(
-      "Open planner: anyone with this address can join under any name.",
-    );
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe(OPEN_PLANNER_TEXT);
+    expect(status.querySelector(".hazard-warning")).not.toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("test_keeps_the_open_planner_text_out_of_the_bottom_banners", () => {
+    renderBanners((store) => store.set(serverInfoAtom, openPlannerInfo(true)));
+    expect(screen.queryByText(OPEN_PLANNER_TEXT)).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("test_renders_no_open_planner_warning_for_a_closed_hosted_planner", () => {
+    const { container } = renderBanners(
+      (store) => store.set(serverInfoAtom, openPlannerInfo(false)),
+      <OpenPlannerWarning />,
+    );
+    expect(container.innerHTML).toBe("");
   });
 
   it("announces stopping", () => {

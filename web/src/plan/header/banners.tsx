@@ -2,6 +2,7 @@ import { useAtomValue } from "jotai/react";
 import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { HazardHeader } from "@/aurora-ui/feedback/HazardPanel";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { serverInfoAtom, stoppingAtom } from "@/plan/state/atoms";
 
@@ -31,8 +32,10 @@ function withoutTrailingStop(message: string): string {
 }
 
 /**
- * The shell draws banners under the page so the server's hello frame doesn't shift the page
- * after it has painted. Hosted read-only snapshots carry one message about Claude availability.
+ * The open-planner warning is the one notice above the header, see OpenPlannerWarning.
+ * The shell draws the other banners under the page so the server's hello frame doesn't shift the
+ * page after it has painted. Hosted read-only snapshots carry one message about Claude
+ * availability.
  */
 export function Banners() {
   const server = useAtomValue(serverInfoAtom);
@@ -40,9 +43,6 @@ export function Banners() {
   const stopping = useAtomValue(stoppingAtom) || server?.stopping === true;
   return (
     <>
-      {hosted?.open && (
-        <Banner>Open planner: anyone with this address can join under any name.</Banner>
-      )}
       {server?.remote && !hosted && (
         <Banner>
           This server is plain HTTP. Anyone who can see the traffic can read the link and every
@@ -69,5 +69,22 @@ export function Banners() {
         <Banner>{hosted ? "The planner is restarting" : "loom plan is stopping."}</Banner>
       )}
     </>
+  );
+}
+
+/**
+ * Warns above the header while a hosted planner is open to anyone with the address. It has no
+ * dismiss control: the warning stays for as long as the planner is open.
+ */
+export function OpenPlannerWarning() {
+  const server = useAtomValue(serverInfoAtom);
+  if (!server?.hosted?.open) return null;
+  return (
+    <div role="status" className="shrink-0">
+      <HazardHeader
+        tone="warning"
+        title="Open planner: anyone with this address can join under any name."
+      />
+    </div>
   );
 }
