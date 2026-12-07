@@ -1,0 +1,102 @@
+/* The mention list (mention-list.tsx): the people an `@` can name, over or under the field it
+ * belongs to. A popover surface (ui/DESIGN.md, Floating surfaces): `--popover` with its edge and
+ * the floating shadow. It portals to the body, so no scroll box around the field clips it, and
+ * `data-slot="popover-content"` gives it the raised surface's washes. The field keeps the focus,
+ * so the highlighted row is a `--muted` wash and draws no ring. Tokens only; they sit on :root,
+ * since the list leaves the shell. Unlayered, as the chat's sheets are. */
+
+.mentions-popup {
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* As wide as the field, but readable in a narrow sidebar and never wider than the viewport. */
+  width: min(max(var(--radix-popover-trigger-width), 14rem), 24rem, calc(100vw - 16px));
+  max-height: min(18rem, var(--radix-popover-content-available-height, 18rem));
+  border-radius: var(--corner-surface);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: var(--leading-ui);
+  box-shadow:
+    0 0 0 1px var(--popover-border),
+    var(--plan-shadow),
+    var(--popover-lift);
+  animation: mentions-rise 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.mentions-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* The avatar's ring is drawn outside its 20px face (person-avatar.tsx), so the row keeps room. */
+.mentions-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--corner-control);
+  cursor: pointer;
+}
+
+.mentions-row[aria-selected="true"] {
+  background: var(--muted);
+}
+
+.mentions-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The hint gives way before the name does. */
+.mentions-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentions-note:not(:empty) {
+  padding: var(--space-2) var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+}
+
+.mentions-note p,
+.mentions-keys {
+  margin: 0;
+}
+
+.mentions-keys {
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--hairline);
+  color: var(--muted-foreground);
+  font-size: var(--type-fine);
+}
+
+@keyframes mentions-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mentions-popup {
+    animation: none;
+  }
+}

@@ -87,9 +87,9 @@
 
 /* The chat's bordered box (chat-composer.css) with the tools on a row of their own under the text:
  * Attach, the to Claude switch and a worded Send do not fit beside a line of text in a 20rem
- * panel. Its floor (chat-column.css) is the solo box's plus that row. The box is no container:
- * a container is the containing block of the `position: fixed` mention list inside it
- * (room-mentions.tsx), which would then be placed and clipped in the box's coordinates. */
+ * panel. Its floor (chat-column.css) is the solo box's plus that row. The box is no container;
+ * only the tools row is (below). The mention list (mentions/mention-list.tsx) portals out of
+ * the box, so nothing here places or clips it. */
 .chat-composer-box.chat-room-box {
   --chat-line-floor: 40px;
   min-height: calc(52px + var(--chat-line-floor) + var(--space-1));
@@ -102,7 +102,7 @@
 
 /* Attach sits on the text's start edge (its glyph, not its hover wash), Send on the end edge. */
 /* The tools row is the size container, so Attach can drop its word when the row runs out of
- * width. The mention list is not inside it. */
+ * width. */
 .chat-room-tools {
   gap: 6px;
   margin-inline-start: -8px;
@@ -349,37 +349,6 @@
 
 .chat-room-documents-note:empty {
   display: none;
-}
-
-/* The mention list floats over the composer box at a measured, fixed place (room-mentions.tsx):
- * a popover surface. The text box keeps the focus, so the active option is washed and draws no
- * ring of its own. */
-.chat-room-mentions {
-  position: fixed;
-  z-index: 1;
-  display: grid;
-  box-sizing: border-box;
-  max-height: min(12rem, var(--chat-room-mentions-room, 12rem));
-  padding: var(--space-1);
-  overflow: auto;
-  border: 1px solid var(--popover-border);
-  border-radius: 10px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: var(--plan-shadow), var(--popover-lift);
-}
-
-.chat-room-mentions button {
-  padding: var(--space-1) var(--space-2);
-  border-radius: 6px;
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.chat-room-mentions button:hover,
-.chat-room-mentions button[aria-selected="true"] {
-  background: var(--muted);
 }
 
 .chat-room-status,

@@ -22,7 +22,7 @@ import { messageProblem } from "./message-problem";
 import { sessionAtom } from "./model";
 import { CONTROLS } from "./model-identity";
 import { roomDraft, roomDraftsAtom, roomTargetKey, type RoomTarget } from "./room-drafts";
-import { pickedMentionIds } from "./room-mentions";
+import { pickedMentionIds } from "@/plan/mentions/mention-text";
 import { roomPostAttemptsAtom, sendRoomPost, type RoomPost } from "./room-posts";
 
 type Reader = Pick<Store, "get">;

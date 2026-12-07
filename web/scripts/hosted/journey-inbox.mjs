@@ -115,7 +115,9 @@ async function joinRoom(page, room) {
 
 async function prepareMention(page, name, excerpt) {
   await box(page).fill("@" + name);
-  await chat(page)
+  // The list floats in a portal, outside the chat panel.
+  await page
+    .getByRole("listbox", { name: "Mentions" })
     .getByRole("option", { name: new RegExp("^" + name + " · ") })
     .click();
   await box(page).press("End");

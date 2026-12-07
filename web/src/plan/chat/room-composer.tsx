@@ -4,6 +4,9 @@ import { useId } from "react";
 
 import type { PersonView } from "@/plan/api/schema-person";
 import type { ChatRow } from "@/plan/api/schema-rooms";
+import { MentionList } from "@/plan/mentions/mention-list";
+import { pickedMentionIds } from "@/plan/mentions/mention-text";
+import { useMentions } from "@/plan/mentions/use-mentions";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
@@ -12,7 +15,6 @@ import { useClearFocusRequest, useComposerBox, useFileIntake } from "./composer-
 import { ContextLine } from "./context-line";
 import { draftAtom } from "./drafts";
 import { roomDraft, roomDraftsAtom, type RoomTarget } from "./room-drafts";
-import { MentionList, pickedMentionIds, useRoomMentions } from "./room-mentions";
 import { RoomAttach } from "./room-attach";
 import { useRoomSend } from "./room-send";
 import { reportRoomTyping } from "./room-typing";
@@ -61,7 +63,13 @@ function RoomMessageBox({ chat, canAddress, target, toClaude, submission, foot }
   const { text } = draft;
   const field = useComposerBox(text);
   useClearFocusRequest();
-  const mentions = useRoomMentions(text, canAddress, field, draft.mention);
+  const mentions = useMentions({
+    field,
+    text,
+    claude: canAddress,
+    side: "top",
+    onPick: draft.mention,
+  });
   return (
     <div className="chat-composer-line chat-room-field">
       <textarea
@@ -69,18 +77,14 @@ function RoomMessageBox({ chat, canAddress, target, toClaude, submission, foot }
         aria-label="Message"
         placeholder={toClaude ? TO_CLAUDE : TO_PEOPLE}
         aria-describedby={foot}
-        aria-controls={mentions.entries.length ? mentions.id : undefined}
-        aria-activedescendant={
-          mentions.active >= 0 ? `${mentions.id}-${mentions.active}` : undefined
-        }
+        {...mentions.fieldProps}
         className="chat-composer-field font-sans"
         rows={2}
         value={text}
-        onBlur={mentions.close}
         onChange={(event) => {
-          const { value, selectionStart } = event.currentTarget;
+          const { value } = event.currentTarget;
           draft.type(value);
-          mentions.search(value, selectionStart);
+          mentions.sync(event.currentTarget);
           if (chat && value.trim()) reportRoomTyping(store, chat.id);
         }}
         onKeyDown={(event) => {
@@ -90,7 +94,7 @@ function RoomMessageBox({ chat, canAddress, target, toClaude, submission, foot }
           if (!submission.reason) submission.send();
         }}
       />
-      <MentionList menu={mentions} field={field} />
+      <MentionList menu={mentions} />
     </div>
   );
 }
