@@ -17,13 +17,23 @@ export type RemotePointer = {
   slot: number;
   sample: PointerSample;
   selection?: PointerSample;
+  /** The layout epoch the mouse sample arrived in; `undefined` when no mouse sample is held. */
+  epoch?: number;
 };
 
 type Socket = NonNullable<ReturnType<typeof getPlanSocket>>;
-type Held = { mouse?: MouseSample; selection?: PointerSample };
+type Held = { mouse?: MouseSample; selection?: PointerSample; epoch?: number };
 type Holds = ReadonlyMap<number, Held>;
 
 const HIDE_MS = 30_000;
+/**
+ * How long a sample measured against an older layout stays hidden after the viewer's layout
+ * changed. The sharer's next mouse sample, measured against the new layout, normally arrives
+ * within one sample interval plus network delay. If none comes (the mouse is still, or the
+ * sample went out before the layout changed), the held sample is shown again so a pointer is
+ * never hidden for good.
+ */
+export const LAYOUT_SETTLE_MS = 600;
 const NONE: Holds = new Map();
 
 /**
@@ -49,17 +59,30 @@ function markerOf({ mouse, selection }: Held): PointerSample | undefined {
   return { kind: selection.kind, key: selection.key, offset: selection.selectionEnd! };
 }
 
-/** The pointers of the people holding one in `entries`, newest state per sharer. */
+/**
+ * The pointers of the people holding one in `entries`, newest state per sharer. `stale` names
+ * the pointers to leave out: those whose mouse sample was measured against a layout that is gone.
+ */
 export function remotePointers(
   holds: Holds,
   entries: readonly LivePresenceEntry[] | undefined,
+  stale?: (person: string, epoch: number) => boolean,
 ): RemotePointer[] {
   return (entries ?? []).flatMap((entry) => {
     const held = entry.person ? holds.get(entry.slot) : undefined;
     const sample = held && markerOf(held);
-    return held && sample
-      ? [{ person: entry.person, slot: entry.slot, sample, selection: held.selection }]
-      : [];
+    if (!held || !sample) return [];
+    // A caret from a selection alone does not depend on the sharer's box, so it is never stale.
+    if (held.mouse && stale?.(entry.person, held.epoch!)) return [];
+    return [
+      {
+        person: entry.person,
+        slot: entry.slot,
+        sample,
+        selection: held.selection,
+        epoch: held.mouse ? held.epoch : undefined,
+      },
+    ];
   });
 }
 
@@ -68,6 +91,13 @@ function createRegistry(store: Store, socket: Socket) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
+  // Layout epochs: every mouse sample takes the next number on arrival, and a layout change on a
+  // page takes the next one as that page's floor. A sample numbered at or below the floor was
+  // measured before the change. One counter serves every page, so a sample needs no page at
+  // arrival.
+  let counter = 0;
+  const floors = new Map<string, number>();
+  const settling = new Map<string, ReturnType<typeof setTimeout>>();
   const timerKey = (feature: string, slot: number) => `${feature}\0${slot}`;
 
   function set(feature: string, slot: number, held: Held | undefined) {
@@ -103,7 +133,7 @@ function createRegistry(store: Store, socket: Socket) {
     if (!key) return;
     if (record.type === "pointer") {
       const mouse = { kind: record.kind, key, offset: record.offset, at: record.at };
-      return set(feature, record.slot, { ...held, mouse });
+      return set(feature, record.slot, { ...held, mouse, epoch: ++counter });
     }
     // Equal ends clear the selection.
     const selection =
@@ -126,17 +156,38 @@ function createRegistry(store: Store, socket: Socket) {
     }
   }
 
+  /** The viewed page's layout changed: hold back samples measured before, until they settle. */
+  function layoutChanged(page: string) {
+    floors.set(page, ++counter);
+    clearTimeout(settling.get(page));
+    settling.set(
+      page,
+      setTimeout(() => {
+        settling.delete(page);
+        floors.delete(page);
+        notify();
+      }, LAYOUT_SETTLE_MS),
+    );
+    notify();
+  }
+
   socket.onBinary(receive);
   store.sub(presenceByFeatureAtom, prune);
   // The server replays each sharer's last pointer to a tab that rejoins.
   socket.onResync(() => {
     timers.forEach(clearTimeout);
     timers.clear();
+    settling.forEach(clearTimeout);
+    settling.clear();
+    floors.clear();
     byFeature.clear();
     notify();
   });
   return {
     holds: (feature: string): Holds => byFeature.get(feature) ?? NONE,
+    layoutChanged,
+    /** Samples numbered at or below this on `page` were measured before its layout changed. */
+    floor: (page: string) => floors.get(page) ?? 0,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

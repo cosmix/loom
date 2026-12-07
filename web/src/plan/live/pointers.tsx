@@ -1,5 +1,6 @@
 import { useAtomValue, useStore } from "jotai/react";
 import {
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
@@ -16,10 +17,12 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import type { DocView } from "@/plan/api/schema-files";
 import { getPlanSocket } from "@/plan/api/socket";
 import { ColumnContext } from "@/plan/concept/column-context";
+import { openRunsAtom } from "@/plan/concept/view-state";
 import { featureOfDocPath } from "@/plan/feature/source-href";
 import { docRel } from "@/plan/files/address";
 import { planSourceTail } from "@/plan/files/plan/source-offset";
 import { planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
+import type { Store } from "@/state/store";
 
 import { targetFor, type ReadingAnchor, type ReadingMode } from "./pointer-anchors";
 import { cursorTarget, useCursorPointers, type CursorPointer } from "./pointer-cursors";
@@ -35,6 +38,7 @@ import {
 import { onPage, pointerRegistry, remotePointers, type RemotePointer } from "./pointer-receive";
 import { senderFor } from "./pointer-sender";
 import {
+  followTargetAtom,
   personColour,
   personInk,
   presenceByFeatureAtom,
@@ -86,12 +90,49 @@ function useSharing(socket: Socket, feature: string, root: Props["root"], view: 
   }, [store, socket, feature, root, share]);
 }
 
-function useOthers(socket: Socket, feature: string) {
+/** Which runs a page shows open, as a string that is equal when the set is. */
+const openSet = (store: Store, page: string) =>
+  store
+    .get(openRunsAtom(page))
+    .map((run) => `${run.parent ?? ""}|${run.sentenceId}`)
+    .sort()
+    .join("\n");
+
+/**
+ * A run opening or folding resizes the blocks a mouse sample's fractions refer to. Tell the
+ * registry when the open set of `page` changes, whoever changed it.
+ */
+function useLayoutChanges(registry: ReturnType<typeof pointerRegistry>, page: string | null) {
+  const store = useStore();
+  useEffect(() => {
+    if (!page) return;
+    let before = openSet(store, page);
+    return store.sub(openRunsAtom(page), () => {
+      const now = openSet(store, page);
+      if (now === before) return;
+      before = now;
+      registry.layoutChanged(page);
+    });
+  }, [store, registry, page]);
+}
+
+function useOthers(socket: Socket, feature: string, page: string | null) {
   const store = useStore();
   const registry = pointerRegistry(store, socket);
+  useLayoutChanges(registry, page);
   const holds = useSyncExternalStore(registry.subscribe, () => registry.holds(feature));
+  const floor = useSyncExternalStore(registry.subscribe, () => (page ? registry.floor(page) : 0));
   const entries = useAtomValue(presenceByFeatureAtom).get(feature);
-  return useMemo(() => remotePointers(holds, entries), [holds, entries]);
+  const followed = useAtomValue(followTargetAtom);
+  // Only the person being followed has the viewer's layout: their runs open and fold here as
+  // they do for them, so their fractions are exact and a stale one is wrong. Anyone else's
+  // fractions refer to a layout this viewer never shared, and the viewer's own click moves the
+  // text under the marker as it moves under any marker; hiding it would only make it flicker.
+  const stale = useCallback(
+    (person: string, epoch: number) => person === followed && epoch <= floor,
+    [followed, floor],
+  );
+  return useMemo(() => remotePointers(holds, entries, stale), [holds, entries, stale]);
 }
 
 type OverlayPointer = RemotePointer | CursorPointer;
@@ -222,7 +263,7 @@ function SocketPointers(props: HostedProps & { socket: Socket }) {
   const { root, view, feature, socket, source } = props;
   const show = useAtomValue(showOthersPointersAtom);
   useSharing(socket, feature, root, view);
-  const readers = useOthers(socket, feature);
+  const readers = useOthers(socket, feature, view.column?.pageKey ?? null);
   const cursors = useCursorPointers(root, view, source);
   const pointers = [...readers, ...cursors];
   return show && pointers.length > 0 ? (

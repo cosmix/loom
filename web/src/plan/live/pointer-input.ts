@@ -1,6 +1,7 @@
 import { sampleAt, type ReadingAnchor, type TextPoint } from "./pointer-anchors";
 import { mouseSampleAt } from "./pointer-box";
 import { SAMPLE_INTERVAL_MS, type MouseSample, type PointerSample } from "./pointer-frames";
+import { watchPointerLayout } from "./pointer-layout";
 
 function selectionBoundary(root: HTMLElement, view: ReadingAnchor, point: TextPoint) {
   const sample = sampleAt(root, view, point);
@@ -46,10 +47,11 @@ type Sinks = {
 
 /**
  * Offer where the mouse is over the document, always: a selection never stands in for it. The
- * position is re-measured when the document scrolls under a still mouse. The selection goes to
- * `sinks.selection` as its own range whenever it changes. Measuring reads layout, so a moving
- * mouse is measured once per sample interval (at once, then once more for where it came to
- * rest), the rate the sender transmits at, not on every pointer event.
+ * position is re-measured when the layout changes under a still mouse (scroll, resize, a summary
+ * opening or folding). The selection goes to `sinks.selection` as its own range whenever it
+ * changes. Measuring reads layout, so a moving mouse or a changing layout is measured once per
+ * sample interval (at once, then once more for where it came to rest), the rate the sender
+ * transmits at, not on every pointer event.
  */
 export function trackPointer(
   root: HTMLElement,
@@ -77,21 +79,26 @@ export function trackPointer(
     place(mouse.x, mouse.y, hit);
     sinks.selection?.(selectionAt(root, readView()));
   };
+  /** The element under the held mouse as of now: a mouse that moved on is read when measured. */
+  const hitAtMouse = () => {
+    const hit = mouse && doc.elementFromPoint?.(mouse.x, mouse.y);
+    return hit && root.contains(hit) ? hit : root;
+  };
+  /** Measure at once when the interval has passed, else once more when it has. */
+  const settle = (hit: Element | undefined) => {
+    const wait = measuredAt + SAMPLE_INTERVAL_MS - performance.now();
+    if (wait <= 0) return measure(hit ?? hitAtMouse());
+    timer ??= setTimeout(() => measure(hitAtMouse()), Math.ceil(wait));
+  };
   const move = (event: PointerEvent) => {
     if (event.pointerType === "touch") return;
     mouse = { x: event.clientX, y: event.clientY };
-    const wait = measuredAt + SAMPLE_INTERVAL_MS - performance.now();
-    if (wait <= 0) return measure(event.target instanceof Element ? event.target : root);
-    // The element under a mouse that moved on is read when the measure runs.
-    timer ??= setTimeout(
-      () => measure((mouse && doc.elementFromPoint?.(mouse.x, mouse.y)) || root),
-      Math.ceil(wait),
-    );
+    settle(event.target instanceof Element ? event.target : root);
   };
-  const scrolled = () => {
-    if (!mouse) return;
-    const hit = doc.elementFromPoint?.(mouse.x, mouse.y);
-    if (hit && root.contains(hit)) place(mouse.x, mouse.y, hit);
+  // The document moved under a still mouse (scroll, resize, a run opening or folding): the
+  // fractions sent before refer to a layout that is gone.
+  const relaid = () => {
+    if (mouse) settle(undefined);
   };
   const leave = (event: PointerEvent) => {
     if (event.pointerType === "touch") return;
@@ -108,14 +115,14 @@ export function trackPointer(
   const selectionChanged = () => sinks.selection?.(selectionAt(root, readView()));
   root.addEventListener("pointermove", move, { passive: true });
   root.addEventListener("pointerleave", leave);
-  doc.addEventListener("scroll", scrolled, { capture: true, passive: true });
+  const unwatch = watchPointerLayout(root, relaid);
   doc.addEventListener("visibilitychange", hidden);
   doc.addEventListener("selectionchange", selectionChanged);
   return () => {
     stopTimer();
+    unwatch();
     root.removeEventListener("pointermove", move);
     root.removeEventListener("pointerleave", leave);
-    doc.removeEventListener("scroll", scrolled, true);
     doc.removeEventListener("visibilitychange", hidden);
     doc.removeEventListener("selectionchange", selectionChanged);
   };
