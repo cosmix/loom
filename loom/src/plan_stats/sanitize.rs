@@ -24,9 +24,11 @@ use crate::tokens::BUCKET_SECS;
 /// feed already applies to its other counts (`status/data/sanitize_token_flow.rs`).
 pub const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 
-/// The epoch seconds of the years 0 to 9999: the times a browser reads back from the
-/// RFC 3339 strings and counts the feeds carry.
-pub const DISPLAYABLE_SECS: RangeInclusive<i64> = -62_167_219_200..=253_402_300_799;
+/// The epoch seconds of the years 1000 to 9999: the times a browser reads back from the
+/// RFC 3339 strings and counts the feeds carry. The years 0 to 99 are left out because
+/// `Date` and the `Date.UTC` family map them to 1900 to 1999, and the dashboard's date
+/// parameters start at the year 1000.
+pub const DISPLAYABLE_SECS: RangeInclusive<i64> = -30_610_224_000..=253_402_300_799;
 
 /// Whether a reader may show `record`: known names and times a browser can represent.
 pub(super) fn is_displayable(record: &PlanStatsRecord) -> bool {

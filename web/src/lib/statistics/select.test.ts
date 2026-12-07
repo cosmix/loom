@@ -3,7 +3,17 @@ import { describe, expect, it } from "vitest";
 import { dayFromKey, dayOf, keyOf } from "@/lib/statistics/days";
 import { DEFAULT_PARAMS } from "@/lib/statistics/params";
 import { previousSpan, resolveWindow } from "@/lib/statistics/select";
-import { at, hour, model, NOW, plan, stage, stats, viewOf } from "@/lib/statistics/test-data";
+import {
+  at,
+  hour,
+  model,
+  NOW,
+  plan,
+  stage,
+  stats,
+  usage,
+  viewOf,
+} from "@/lib/statistics/test-data";
 
 const today = dayOf(NOW);
 
@@ -86,6 +96,22 @@ describe("the selection", () => {
     expect(result.plans.map((row) => row.id)).toEqual(["codex"]);
     expect(result.kpis.agentSecs.current).toBe(1800);
     expect(result.heat.cells[1][10]).toBe(0);
+  });
+
+  it("drops a plan whose only entry in the lane has no tokens", () => {
+    const idle = stats([
+      ...data.plans,
+      plan(
+        "idle",
+        [stage([hour(at(17, 12), 600)])],
+        [model("opus"), model("terra", usage(0), "codex")],
+      ),
+    ]);
+
+    const result = viewOf(idle, { lane: "codex" });
+
+    expect(result.plans.map((row) => row.id)).toEqual(["codex"]);
+    expect(result.kpis.agentSecs.current).toBe(1800);
   });
 
   it("keeps a deselected project listed", () => {

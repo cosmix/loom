@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { createStore } from "jotai";
 import { Provider } from "jotai/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import snapshotFixture from "@/api/fixtures/snapshot.json";
 import statisticsFixture from "@/api/fixtures/statistics.json";
@@ -71,6 +71,12 @@ const coverage = (plans: string, hours: string) =>
   });
 
 const dates = () => within(screen.getByRole("group", { name: /^Dates/ }));
+
+// The router loads the page on first visit. Loading it inside the first test lets a busy
+// machine spend that test's 1 s `findBy` budget on module transforms, so load it here.
+beforeAll(async () => {
+  await import("@/routes/statistics");
+}, 30_000);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });

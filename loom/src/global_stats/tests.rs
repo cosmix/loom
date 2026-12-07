@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use super::{collect_global_stats, plan_record, MAX_PLANS};
+use crate::plan_stats::DISPLAYABLE_SECS;
 
 /// 2026-11-03T10:00:00Z.
 const T10: i64 = 1_793_700_000;
@@ -338,6 +339,60 @@ fn a_record_with_any_time_outside_four_digit_years_is_unreadable() {
     for id in planted {
         assert_eq!(plan_record(home.path(), &id), None, "{id}");
     }
+}
+
+/// 0050-03-01T12:00:00Z, a Tuesday. A browser maps the years 0 to 99 to 1900 to 1999.
+const YEAR_FIFTY: i64 = -60_584_155_200;
+
+#[test]
+fn the_displayable_times_start_at_the_first_second_of_year_1000() {
+    let first = DateTime::parse_from_rfc3339("1000-01-01T00:00:00Z").unwrap();
+    assert_eq!(*DISPLAYABLE_SECS.start(), first.timestamp());
+    assert_eq!(*DISPLAYABLE_SECS.start(), -30_610_224_000);
+    assert!(YEAR_FIFTY < *DISPLAYABLE_SECS.start());
+}
+
+#[test]
+fn a_record_or_cost_line_in_the_years_before_1000_is_left_out() {
+    let home = TempDir::new().unwrap();
+    let phases = || vec![span("executing", T10, T10 + 60)];
+    let paths = [
+        "/started_at",
+        "/stages/0/started_at",
+        "/stages/0/phases/0/started_at",
+    ];
+    let mut planted = Vec::new();
+    for (index, path) in paths.iter().enumerate() {
+        let id = format!("y{index}");
+        let mut value = record(&id, T10 + HOUR, phases());
+        *value.pointer_mut(path).expect(path) = json!(iso(YEAR_FIFTY));
+        write_record(home.path(), &id, &value);
+        planted.push(id);
+    }
+    let id = "yw".to_string();
+    let mut value = record(&id, T10 + HOUR, phases());
+    value["working"] = json!({
+        "start": YEAR_FIFTY, "bucket_secs": 30, "main": [1], "subagent": [0], "codex": [0],
+    });
+    write_record(home.path(), &id, &value);
+    planted.push(id);
+    write_text(
+        &home
+            .path()
+            .join("plan/alpha-0123456789ab/summary-cost.jsonl"),
+        &[
+            cost_line(T10, "button", 1),
+            cost_line(YEAR_FIFTY, "button", 9),
+        ]
+        .concat(),
+    );
+
+    let stats = collect_global_stats(home.path());
+
+    assert!(stats.plans.is_empty(), "{:?}", stats.plans);
+    assert_eq!(stats.skipped.unreadable as usize, planted.len());
+    let at: Vec<i64> = stats.upkeep.iter().map(|row| row.at).collect();
+    assert_eq!(at, [T10]);
 }
 
 #[test]
