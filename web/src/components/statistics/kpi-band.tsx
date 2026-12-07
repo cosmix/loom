@@ -40,16 +40,21 @@ function DeltaMark({ change, good }: { change: NonNullable<Change>; good: "up" |
 
 function tiles(view: StatsView): Tile[] {
   const { kpis, unit } = view;
-  const against = (delta: { previous: number | null }) =>
-    delta.previous === null ? "" : `vs the ${plural(view.window.days, "day")} before`;
+  // The comparison is named only where a figure follows it: a previous period of nothing, or a
+  // cost that cannot be rated, has no change to show.
+  const against = (change: Change) =>
+    change === null ? "" : `vs the ${plural(view.window.days, "day")} before`;
   const measure = selectionText(view);
+  const plans = formatDelta(kpis.plans, "relative");
+  const value = measureDelta(view, kpis.value);
+  const perHour = measureDelta(view, kpis.perHour);
   return [
     {
       label: "Plans active",
       value: String(kpis.plans.current),
-      change: formatDelta(kpis.plans, "relative"),
+      change: plans,
       good: "up",
-      sub: against(kpis.plans),
+      sub: against(plans),
     },
     {
       label: "Agent time",
@@ -61,16 +66,16 @@ function tiles(view: StatsView): Tile[] {
     {
       label: view.unitLabel,
       value: measure(kpis.value.current),
-      change: measureDelta(view, kpis.value),
+      change: value,
       good: "down",
-      sub: against(kpis.value),
+      sub: against(value),
     },
     {
       label: `${PER_HOUR[unit]} per active hour`,
       value: measure(kpis.perHour.current),
-      change: measureDelta(view, kpis.perHour),
+      change: perHour,
       good: "down",
-      sub: against(kpis.perHour),
+      sub: against(perHour),
     },
     {
       label: "Cache hit",

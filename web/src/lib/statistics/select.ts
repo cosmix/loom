@@ -1,6 +1,7 @@
 import { dayFromKey, type Day } from "@/lib/statistics/days";
 import type { Range, StatsParams } from "@/lib/statistics/params";
 import type { Flat, Slice } from "@/lib/statistics/slices";
+import { sumTokens } from "@/lib/tokens";
 
 export interface DaySpan {
   from: Day;
@@ -64,12 +65,13 @@ export function projectChosen(filters: Filters, project: string): boolean {
 }
 
 /// The slices of plans that pass the project and lane selection. A plan without
-/// usage in the chosen lane leaves the selection whole, its time included.
+/// tokens in the chosen lane leaves the selection whole, its time included.
 export function eligibleSlices(flat: Flat, filters: Filters, params: StatsParams): Slice[] {
   const keep = flat.plans.map(
     (plan) =>
       projectChosen(filters, plan.project) &&
-      (params.lane === "all" || plan.models.some((use) => use.lane === params.lane)),
+      (params.lane === "all" ||
+        plan.models.some((use) => use.lane === params.lane && sumTokens(use.tokens) > 0)),
   );
   return flat.slices.filter((slice) => keep[slice.plan]);
 }

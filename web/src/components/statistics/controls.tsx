@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 
 import { dayOf } from "@/lib/statistics/days";
-import { hourName, plural, runsText, spanText, WEEKDAY_NAMES } from "@/lib/statistics/labels";
+import { hourRuns, plural, spanText, WEEKDAY_NAMES, weekdayRuns } from "@/lib/statistics/labels";
 import {
   bucketFor,
   toggleIndex,
@@ -113,11 +113,7 @@ function DateGroup({ view, params, onParams }: Props) {
 
 function WeekdayGroup({ view, params, onParams }: Props) {
   const flags = view.selection.weekdays;
-  const text = flags.every(Boolean)
-    ? "all"
-    : runsText(flags, (a, b) =>
-        a === b ? WEEKDAY_NAMES[a] : `${WEEKDAY_NAMES[a]}–${WEEKDAY_NAMES[b]}`,
-      );
+  const text = flags.every(Boolean) ? "all" : weekdayRuns(flags);
   const workdays = same(params.weekdays, WORKDAYS);
   return (
     <Group label={`Weekdays · ${text}`}>
@@ -142,9 +138,7 @@ function WeekdayGroup({ view, params, onParams }: Props) {
 
 function HourGroup({ view, params, onParams }: Props) {
   const flags = view.selection.hours;
-  const text = flags.every(Boolean)
-    ? "all day"
-    : runsText(flags, (a, b) => `${hourName(a)}–${hourName(b + 1)}`);
+  const text = flags.every(Boolean) ? "all day" : hourRuns(flags);
   return (
     <Group label={`Hours · ${text}`}>
       {HOUR_PRESETS.map(({ label, hours }) => (

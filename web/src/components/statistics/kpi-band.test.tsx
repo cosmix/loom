@@ -60,6 +60,38 @@ describe("statistics totals", () => {
     expect(verdict("Agent time")).toBe("flat");
   });
 
+  it("names no comparison where a change from nothing leaves no figure to show", () => {
+    const base = view();
+    render(<KpiBand view={view({ kpis: { ...base.kpis, plans: { current: 3, previous: 0 } } })} />);
+
+    expect(tile("Plans active").textContent).not.toContain("vs");
+    expect(tile("Plans active").querySelector("[data-verdict]")).toBeNull();
+    expect(tile("Fresh tokens").textContent).toContain("vs the 7 days before");
+  });
+
+  it("names no comparison on a cost whose earlier period may hold an unrated model", () => {
+    const base = view();
+    render(
+      <KpiBand
+        view={view({
+          unit: "cost",
+          unitLabel: "Cost at your rates",
+          unpriced: ["unrated"],
+          models: [{ model: "rated" }, { model: "unrated" }],
+          kpis: {
+            ...base.kpis,
+            value: { current: 5, previous: 0 },
+            perHour: { current: 5, previous: 0 },
+          },
+        })}
+      />,
+    );
+
+    expect(tile("Cost at your rates").textContent).not.toContain("vs");
+    expect(tile("Cost per active hour").textContent).not.toContain("vs");
+    expect(tile("Plans active").textContent).toContain("vs the 7 days before");
+  });
+
   it("shows no spend at all while no model has a rate", () => {
     const base = view();
     render(

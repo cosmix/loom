@@ -161,6 +161,20 @@
   opacity: 0.4;
 }
 
+/* The figure of the bar under the pointer or focus; the box keeps its height when empty. */
+
+.st-readout-bars {
+  min-width: 0;
+  min-height: 40px;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.st-readout-bars .st-readout-total {
+  min-height: 1.4em;
+  font-size: 16px;
+}
+
 /* Range slider: the inputs ignore the pointer and their thumbs take it. */
 
 .st-rs {

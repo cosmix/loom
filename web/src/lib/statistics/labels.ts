@@ -46,34 +46,57 @@ export function spanText({ from, to }: DaySpan): string {
   return from === to ? format.format(first) : `${format.format(first)} – ${format.format(last)}`;
 }
 
-/// Each run of set flags, named by `text`, joined by commas.
+/// Each run of set flags, named by `text`, joined by commas. On a circular axis (the hours of a
+/// day, the days of a week) a run that ends at the last flag and one that starts at the first
+/// are one run turning through the end, named from the start of the later to the end of the
+/// earlier ("21:00–04:00", "Fri–Mon") and listed last.
 export function runsText(
   set: readonly boolean[],
   text: (first: number, last: number) => string,
+  circular = false,
 ): string {
-  const out: string[] = [];
+  const runs: [number, number][] = [];
   let start: number | null = null;
   for (let i = 0; i <= set.length; i++) {
     if (i < set.length && set[i]) {
       start ??= i;
     } else if (start !== null) {
-      out.push(text(start, i - 1));
+      runs.push([start, i - 1]);
       start = null;
     }
   }
-  return out.join(", ");
+  if (
+    circular &&
+    runs.length > 1 &&
+    runs[0][0] === 0 &&
+    runs[runs.length - 1][1] === set.length - 1
+  ) {
+    const [, end] = runs.shift()!;
+    runs[runs.length - 1][1] = end;
+  }
+  return runs.map(([first, last]) => text(first, last)).join(", ");
+}
+
+/// The selected weekdays: "Mon–Fri", "Fri–Mon", "Tue, Thu".
+export function weekdayRuns(flags: readonly boolean[]): string {
+  return runsText(
+    flags,
+    (a, b) => (a === b ? WEEKDAY_NAMES[a] : `${WEEKDAY_NAMES[a]}–${WEEKDAY_NAMES[b]}`),
+    true,
+  );
+}
+
+/// The selected hours: "09:00–18:00", "21:00–04:00".
+export function hourRuns(flags: readonly boolean[]): string {
+  return runsText(flags, (a, b) => `${hourName(a)}–${hourName(b + 1)}`, true);
 }
 
 /// "5 Nov – 4 Dec · Mon–Fri · 09:00–18:00".
 export function selectionLabel(span: DaySpan, filters: Filters): string {
   const weekdays = filters.weekdays.every(Boolean)
     ? "every weekday"
-    : runsText(filters.weekdays, (a, b) =>
-        a === b ? WEEKDAY_NAMES[a] : `${WEEKDAY_NAMES[a]}–${WEEKDAY_NAMES[b]}`,
-      );
-  const hours = filters.hours.every(Boolean)
-    ? "all day"
-    : runsText(filters.hours, (a, b) => `${hourName(a)}–${hourName(b + 1)}`);
+    : weekdayRuns(filters.weekdays);
+  const hours = filters.hours.every(Boolean) ? "all day" : hourRuns(filters.hours);
   return `${spanText(span)} · ${weekdays} · ${hours}`;
 }
 
