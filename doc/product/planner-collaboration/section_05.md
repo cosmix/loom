@@ -1,6 +1,6 @@
 # 05 — Feature chats and Claude
 
-Settled: 6bb75d02fbc1 stub 084145b5e224
+Settled: 5d0eb2e3b93c stub 084145b5e224
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
