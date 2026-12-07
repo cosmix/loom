@@ -9,6 +9,7 @@ No stage could run these; each closes when an operator run on the host passes.
 - `scripts/hosted-journeys.sh` (including `rooms`, `rooms-prompts`, `comments`, `reviews`,
   `inbox`): the planner cannot create its save-lock probe in `/tmp/loom-plan-locks-<uid>`. The
   scripts for these journeys have never run, so their steps are unverified.
+  The hosted review plan added `journey-inbox.mjs`, `journey-levels.mjs` and `journey-restart.mjs` edits that share the limit. Its screens were instead shot at 1440 and 390 wide on a solo server with the hello frame rewritten hosted (Home order, the findings To verify lane, Only listed domains, Working together help, the empty inbox and the Attach menu showed no layout defect); the operator command rows scroll sideways at 390 on purpose.
 - `bun web/scripts/rooms-restart.mjs` and
   `bun web/scripts/live-load/room-run.mjs loom/target/debug/loom <out> --people 20 --seconds 120`.
   Unmeasured: room message p95 400 ms, comment arrival 1 s, inbox item 2 s, "your turn" pill
