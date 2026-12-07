@@ -54,9 +54,9 @@ A tab with the same incarnation resumes by y-sync. After a reload or rebuild it 
 
 ## Presence and pointers
 
-- `presence/`: server-assigned colour per visit from a 24-entry palette (index 0 Claude's), `hash_index` of the person id (FNV-1a, same as `web/src/plan/live/palette.ts`) then the next entry at least `MIN_COLOUR_DISTANCE` from everyone; past 23 people the least used. 30 s grace, away after 5 idle minutes.
+- `presence/`: server-assigned colour per visit from a 24-entry palette (index 0 Claude's): `hash_index` of the person id (FNV-1a, same as `web/src/plan/live/palette.ts`) seeds the choice and `assign` takes the free colour farthest from everyone present; past 23 people the least used. 30 s grace, away after 5 idle minutes. Colours, the pointer wire, replay, following across features and the people UI: [Planner Presence and People](planner-presence-and-people.md).
 - `PresenceList` goes only to connections present in that feature (sent `Here` for it).
-- Wire `Location` is tagged `kind`: `page { label }`, `document { path, editing, summary }`, `chat { id, name }`.
+- Wire `Location` is tagged `kind`: `page { label }`, `document { path, editing, summary, chat? }` (a chat open beside the document), `chat { id, name }`.
 - Reading-view pointers and selections are binary frames; `anchor_id` is rewritten to a per-feature id and `Anchors` is pushed before the first use. Editor cursors use `y-codemirror.next` awareness. "Show others' pointers" hides reading-view pointers only.
 - `PlanHub::send_binary_to_conns` bypasses the hosted frame filter that JSON frames pass, so a binary relay checks access itself. View and pointer frames have their own per-connection delivery (`ws/binary.rs`).
 - Web: `live/source-map.ts` maps rendered DOM positions to source offsets; `live/editor-binding.ts` and `cursor-awareness.ts` bind CodeMirror and own undo (CodeMirror `history()` is off for live documents). `diff/diff-view.tsx` passes no source strings to `RenderedDiff`, so diff-side pointer offsets use reconstructed block spacing.

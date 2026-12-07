@@ -138,7 +138,7 @@ The chat panel is the conversation with a planning session. Loom starts the sess
 1. **Pressure test.** A written plan's page offers a pressure test, the `loom pressure` rounds with two model families. Their dated record is appended to the plan's `## Pressure tests` section, and the spine shows which plans have one.
 2. **Run.** The metaplan page, the Plans home, has a Run panel. Start a run does `loom init` and `loom run` for the plan (only `loom run` to resume a stopped one), and Open dashboard links to the [Web Dashboard](#web-dashboard).
 3. **Review.** When plans have run, loom writes `doc/plans/REVIEW-<plan id>.md`: spec conformance, open questions and open findings. The review is never edited. "Review the feature" starts a session with `loom-plan:review`, which records what it finds in the feature's findings ledger, `doc/plans/<feature>/findings.md`.
-4. **Follow-ups.** The Findings page groups the ledger by run review. Plan this and Fold into entry send a finding to a session that adds an entry under `## Follow-ups` in the metaplan, from which the next plan is written; Dismiss closes it with a reason. A finished feature offers "Plan follow-ups" for the same purpose.
+4. **Follow-ups.** The Findings page groups the ledger by run review. Plan this and Fold into entry send a finding to a session that adds an entry under `## Follow-ups` in the metaplan, from which the next plan is written; Dismiss closes it with a reason; tick several cards in To verify or Yours to decide (or **Select all in a lane**) to dismiss up to 200 at once with one reason. A finished feature offers "Plan follow-ups" for the same purpose.
 
 ### File mode
 
@@ -250,7 +250,7 @@ With no provider, **anyone who can reach the planner can join under any name and
 
 In a hosted planner several people, and Claude, edit one document at once. There is no Save button: edits reach the file within about 2 seconds, and the status line shows "Saving…", "Saved" or "Can't write to disk". A change that Claude or git makes to the file on disk is merged into the open document. A browser that was offline sends its unsaved text back, which is merged with what changed meanwhile; overlaps are marked. A restart loses at most the last 2 seconds of typing. The file remains the only copy of the text. A document over 1 MiB cannot be edited.
 
-People see who else is present, each other's pointers and cursors in their own colours, and can follow one another. Solo mode keeps its own editor and Save button.
+People see who else is present, each other's pointers and cursors in their own colours, and can follow one another. A person's card (click their avatar) offers Go to, Follow and Mention; a follower moves with the person from one feature to the next. Each person can change their nickname from the account menu, which also holds the pointer switches. Solo mode keeps its own editor and Save button.
 
 ### History
 
@@ -260,7 +260,7 @@ Versions are git commits on hidden refs under `refs/loom/versions/` in the proje
 
 ### Chat rooms
 
-A hosted feature can have several chats at once. Each is a Claude session that works as a room: anyone signed in can open it from the chat list and read it live, and nobody holds it. Commenters, editors and owners can post. Claude answers only a message that mentions `@claude` or is sent with **to Claude** on, which editors and owners can do. It reads the room's messages since its last turn, with each author's name, and answers one addressed message per turn. Further addressed messages queue in the order sent; only the author can withdraw one or take it back. When as many turns as `plan.claude_turns` allows are already running, the message waits.
+A hosted feature can have several chats at once. Each is a Claude session that works as a room: anyone signed in can open it from the chat list and read it live, and nobody holds it. Commenters, editors and owners can post. Claude answers only a message that mentions `@claude` or is sent with **to Claude** on, which editors and owners can do. It reads the room's messages since its last turn, with each author's name, and answers one addressed message per turn. Further addressed messages queue in the order sent; only the author can withdraw one or take it back. A message can carry files (images, PDFs and text) and project documents through **Attach**; an uploaded file is readable only by the person who uploaded it, and a session sees a copy staged for it alone, never the shared upload store. When as many turns as `plan.claude_turns` allows are already running, the message waits.
 
 A permission prompt belongs to the person whose message started the turn. Once they have left the room, another editor or owner in it can answer. Anyone in the room can **Stop** a turn, which returns queued messages to their authors. A chat keeps running when everyone leaves, and ends when Claude finishes it or an editor or owner chooses **End chat**. After a restart the conversation is kept, a turn that was running shows "interrupted by a restart" and is not repeated, and the next addressed message continues the chat.
 

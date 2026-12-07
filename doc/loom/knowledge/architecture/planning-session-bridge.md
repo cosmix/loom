@@ -90,7 +90,7 @@ the parsed URL (punycode, cut at 2048 characters), `host`, `listable` (the host 
 that covered it, which the transcript line names). `Session::arrival_rule` runs after the recovered answer, the
 cut-input deny and an ending's `deny_new`, then reads `BridgeConfig::fetch_policy` (a shared
 `FetchPolicyCell` the server's `plan_server/web_fetch/` replaces on each Settings save) with the session's
-`RequestBook::fetch_grant` (`flow.requests.fetch_grant`, `bridge/flow_state.rs`): Never denies (`settings`), Always and a listed host allow, the grant allows, else the
+`RequestBook::fetch_grant` (`flow.requests.fetch_grant`, `bridge/flow_state.rs`): Never denies (`settings`); Only allows a listed host and refuses every other, the grant included, with `DenyReason::Settings` and the `ONLY_LISTED` text built per host in `rule_answer` (the bridge always sets the note, so `permission.rs` `deny_text` needs no case); Always and a listed host allow; the grant allows; else the
 card. Always and the grant allow only a non-local host name: an IP literal, `localhost`, `*.localhost`, a
 single label or an unreadable URL goes to the card, because the fetch runs in the unsandboxed Claude Code
 process. The server counts a `revision` in memory (it guards two browsers, not the file); a Settings `POST` with a
@@ -108,7 +108,7 @@ and saves both keys in one atomic replacement (`user_config::set_scoped_all`): i
 either key is set there or `.loom/work/config.toml` exists, else into `~/.loom/config.toml`. A failed save
 leaves both keys and the applied policy unchanged; a `loom config` edit made while the planner runs applies
 at restart. A hosted planner takes the policy from `HostedConfig`, refuses `POST /api/web-fetch`, and refuses
-"Always allow" with "Set by your operator.". Planning sessions can write neither configuration file.
+"Always allow" with "Chosen by whoever runs this planner.". Planning sessions can write neither configuration file.
 
 ## State machine and its two honesty rules
 

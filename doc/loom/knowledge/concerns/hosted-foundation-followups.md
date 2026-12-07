@@ -75,8 +75,7 @@
   name neither a flag nor a key, and section 01 does not state that `plan.repository` is user-file only.
 - A `HEAD` page request without identity gets the JSON 401.
 - Seen text and the review checkpoint are keyed by project only, shared by people in one browser.
-- Person menu: `aria-label="Account menu"` replaces the visible name (WCAG 2.5.3);
-  `nicknameDialogOpenAtom` is defined in `header/` and consumed in `hosted/`.
+- `nicknameDialogOpenAtom` is defined in `header/` and consumed in `hosted/`.
 - `levelChoices` offers the current level; `HostedPolicy` takes `saving` and `save` only to pass a
   read-only panel; the Settings screen-reader description omits the summary switch.
 - The `plan.web_fetch_hosts` write has no test that a symlinked config target is replaced, not written

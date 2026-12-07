@@ -35,8 +35,8 @@ Reviewer suggestions and probe findings of the hosted live collaboration build t
 ## Presence
 
 - `presence/entry.rs`: a person whose tabs are all gone shows as away at once during the 30 s grace; a newly joined visible tab is ordered latest even without input, so an unfocused window can become presenter after a reconnect.
-- `presence/colours.rs`: some palette entries are barely over the 0.10 minimum and six are magentas within 17 degrees; the HSB metric does not model colour blindness.
-- `presence/service.rs`: binary relays check only the sender (recipients are denied only for a removed feature); Feature-scoped sends run the hub filter per recipient while `presence_delivery` is held.
+- `presence/colours.rs`: palette entries 1 and 2 are 0.197 apart and look alike in oklch; the 8-person 0.25 guarantee holds, larger groups see near pairs, and the metric does not model colour blindness. Further presence items: [planner hosted review follow-ups](planner-hosted-review-followups.md#presence).
+- `presence/service.rs`: binary relays check only the sender (recipients are denied only for a removed feature); Feature-scoped sends run the hub filter per recipient while `presence_delivery` is held. The recipient recheck gap is traced in the hosted review follow-ups.
 - `presence/claude.rs`: Claude's entry persists if a `TurnEnded` is lost (bounded by `MAX_TURNS`, no staleness timeout).
 
 ## Web
