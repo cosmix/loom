@@ -1,6 +1,6 @@
 # 08 — Notifications and activity
 
-Settled: 8aa6f3c3f3c3 stub 210f7a49620f
+Settled: 5d59856cf125 stub 210f7a49620f
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
