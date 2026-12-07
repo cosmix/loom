@@ -31,6 +31,12 @@ pub const ALLOWED: &[(&str, &str)] = &[
 /// print it, why the raw call is safe).
 pub const ALLOWED_CALLS: &[(&str, &str, &str)] = &[
     (
+        "src/git/runner/cat_file_tests.rs",
+        "kill(pid,nix::sys::signal::Signal::SIGKILL)",
+        "the kill is the fault under test and is checked; the git child stays owned by \
+         CatFileBatch, whose OwnedProcess reaps it with a bound on drop",
+    ),
+    (
         "src/process/tests.rs",
         "terminate(child.id())",
         "terminate is the code under test; the child is a StandIn waited on with a bound",
