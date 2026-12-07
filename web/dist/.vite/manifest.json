@@ -10,12 +10,23 @@
       "_doc-model.js"
     ]
   },
+  "_atomWithStorage.js": {
+    "file": "assets/atomWithStorage.js",
+    "name": "atomWithStorage",
+    "imports": [
+      "_rolldown-runtime.js",
+      "_react.js",
+      "_zod.js",
+      "_zod2.js"
+    ]
+  },
   "_button.js": {
     "file": "assets/button.js",
     "name": "button",
     "imports": [
       "_rolldown-runtime.js",
-      "_react.js"
+      "_react.js",
+      "_dist.js"
     ]
   },
   "_chunk-2Q5K7J3B.js": {
@@ -72,7 +83,7 @@
     "imports": [
       "_chunk-QDWOWVBQ.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist.js",
+      "_dist2.js",
       "_flow.js"
     ]
   },
@@ -104,7 +115,7 @@
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
       "_graphlib.js",
-      "_quota-meters.js"
+      "_store.js"
     ],
     "dynamicImports": [
       "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-2Q2CQKSF.mjs"
@@ -140,7 +151,7 @@
       "_chunk-Y2CYZVJY.js",
       "_flow.js",
       "_rough.esm.js",
-      "_quota-meters.js"
+      "_store.js"
     ],
     "dynamicImports": [
       "node_modules/mermaid/dist/chunks/mermaid.core/bpmnIcons-APHXDYXF.mjs"
@@ -216,7 +227,7 @@
       "_chunk-QDWOWVBQ.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist.js",
+      "_dist2.js",
       "_flow.js"
     ]
   },
@@ -226,7 +237,7 @@
     "imports": [
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_quota-meters.js"
+      "_store.js"
     ],
     "dynamicImports": [
       "node_modules/katex/dist/katex.mjs"
@@ -319,6 +330,10 @@
   },
   "_dist.js": {
     "file": "assets/dist.js",
+    "name": "dist"
+  },
+  "_dist2.js": {
+    "file": "assets/dist2.js",
     "name": "dist",
     "imports": [
       "_rolldown-runtime.js"
@@ -333,8 +348,9 @@
     "name": "doc-heading",
     "imports": [
       "_rolldown-runtime.js",
+      "_dist.js",
+      "_store.js",
       "_button.js",
-      "_quota-meters.js",
       "_doc-mark.js",
       "_react.js",
       "_router.js",
@@ -354,6 +370,7 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
+      "_dist.js",
       "_button.js",
       "_visible-controls.js"
     ],
@@ -371,11 +388,12 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_router.js",
       "_zod.js",
+      "_atomWithStorage.js",
+      "_router.js",
+      "_zod2.js",
       "_provider.js",
+      "_dist.js",
       "_button.js",
       "_use-media-query.js",
       "_visible-controls.js"
@@ -398,8 +416,8 @@
       "_visible-controls.js",
       "_doc-model.js",
       "_provider.js",
+      "_atomWithStorage.js",
       "_store.js",
-      "_quota-meters.js",
       "_doc-mark.js",
       "_api.js",
       "plan.html"
@@ -430,12 +448,13 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_quota-meters.js",
-      "_router.js",
       "_zod.js",
+      "_atomWithStorage.js",
+      "_store.js",
+      "_router.js",
+      "_zod2.js",
       "_provider.js",
+      "_dist.js",
       "_button.js",
       "_doc-mark.js",
       "_use-media-query.js",
@@ -457,7 +476,7 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_quota-meters.js",
+      "_store.js",
       "_button.js"
     ],
     "css": [
@@ -471,7 +490,7 @@
       "_rolldown-runtime.js",
       "_react.js",
       "_visible-controls.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_users.js",
       "_button.js",
       "_doc-model.js",
@@ -496,7 +515,7 @@
     "name": "mermaid-parser.core",
     "imports": [
       "_chunk-NGNAAXSQ.js",
-      "_quota-meters.js"
+      "_store.js"
     ],
     "dynamicImports": [
       "node_modules/@mermaid-js/parser/dist/chunks/mermaid-parser.core/info-OHQRW6UA.mjs",
@@ -521,10 +540,10 @@
     "name": "page-offer",
     "imports": [
       "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_quota-meters.js",
       "_zod.js",
+      "_atomWithStorage.js",
+      "_store.js",
+      "_zod2.js",
       "_provider.js",
       "_button.js",
       "_users.js",
@@ -541,7 +560,7 @@
     "name": "person-avatar",
     "imports": [
       "_react.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_provider.js",
       "_visible-controls.js",
       "_level-row.js"
@@ -557,53 +576,11 @@
       "_rolldown-runtime.js",
       "_store.js",
       "_visible-controls.js",
-      "_visible-bidi.js",
-      "_react.js",
       "_zod.js",
-      "_router.js"
-    ]
-  },
-  "_quota-meters.css": {
-    "file": "assets/quota-meters.css",
-    "src": "_quota-meters.css"
-  },
-  "_quota-meters.js": {
-    "file": "assets/quota-meters.js",
-    "name": "quota-meters",
-    "imports": [
-      "_rolldown-runtime.js",
+      "_atomWithStorage.js",
       "_react.js",
-      "_store.js",
-      "_router.js",
-      "_button.js",
-      "_use-media-query.js",
-      "_flow.js"
-    ],
-    "css": [
-      "assets/quota-meters.css"
-    ],
-    "assets": [
-      "assets/alegreya-sans-latin-400-normal.woff2",
-      "assets/alegreya-sans-latin-ext-400-normal.woff2",
-      "assets/alegreya-sans-greek-400-normal.woff2",
-      "assets/alegreya-sans-greek-ext-400-normal.woff2",
-      "assets/alegreya-sans-cyrillic-ext-400-normal.woff2",
-      "assets/alegreya-sans-cyrillic-400-normal.woff2",
-      "assets/alegreya-sans-vietnamese-400-normal.woff2",
-      "assets/alegreya-sans-latin-500-normal.woff2",
-      "assets/alegreya-sans-latin-ext-500-normal.woff2",
-      "assets/alegreya-sans-greek-500-normal.woff2",
-      "assets/alegreya-sans-greek-ext-500-normal.woff2",
-      "assets/alegreya-sans-cyrillic-ext-500-normal.woff2",
-      "assets/alegreya-sans-cyrillic-500-normal.woff2",
-      "assets/alegreya-sans-vietnamese-500-normal.woff2",
-      "assets/alegreya-sans-latin-700-normal.woff2",
-      "assets/alegreya-sans-latin-ext-700-normal.woff2",
-      "assets/alegreya-sans-greek-700-normal.woff2",
-      "assets/alegreya-sans-greek-ext-700-normal.woff2",
-      "assets/alegreya-sans-cyrillic-ext-700-normal.woff2",
-      "assets/alegreya-sans-cyrillic-700-normal.woff2",
-      "assets/alegreya-sans-vietnamese-700-normal.woff2"
+      "_zod2.js",
+      "_router.js"
     ]
   },
   "_react.js": {
@@ -622,14 +599,14 @@
     "name": "review-panel",
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_react.js",
       "_router.js",
       "_visible-controls.js",
       "_provider.js",
       "_doc-mark.js",
       "_doc-model.js",
-      "_quota-meters.js",
+      "_store.js",
       "plan.html",
       "_heading-parts.js",
       "_level-row.js",
@@ -655,14 +632,48 @@
       "_react.js"
     ]
   },
+  "_store.css": {
+    "file": "assets/store.css",
+    "src": "_store.css"
+  },
   "_store.js": {
     "file": "assets/store.js",
     "name": "store",
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_visible-bidi.js",
-      "_zod.js"
+      "_atomWithStorage.js",
+      "_router.js",
+      "_dist.js",
+      "_button.js",
+      "_use-media-query.js",
+      "_flow.js"
+    ],
+    "css": [
+      "assets/store.css"
+    ],
+    "assets": [
+      "assets/alegreya-sans-latin-400-normal.woff2",
+      "assets/alegreya-sans-latin-ext-400-normal.woff2",
+      "assets/alegreya-sans-greek-400-normal.woff2",
+      "assets/alegreya-sans-greek-ext-400-normal.woff2",
+      "assets/alegreya-sans-cyrillic-ext-400-normal.woff2",
+      "assets/alegreya-sans-cyrillic-400-normal.woff2",
+      "assets/alegreya-sans-vietnamese-400-normal.woff2",
+      "assets/alegreya-sans-latin-500-normal.woff2",
+      "assets/alegreya-sans-latin-ext-500-normal.woff2",
+      "assets/alegreya-sans-greek-500-normal.woff2",
+      "assets/alegreya-sans-greek-ext-500-normal.woff2",
+      "assets/alegreya-sans-cyrillic-ext-500-normal.woff2",
+      "assets/alegreya-sans-cyrillic-500-normal.woff2",
+      "assets/alegreya-sans-vietnamese-500-normal.woff2",
+      "assets/alegreya-sans-latin-700-normal.woff2",
+      "assets/alegreya-sans-latin-ext-700-normal.woff2",
+      "assets/alegreya-sans-greek-700-normal.woff2",
+      "assets/alegreya-sans-greek-ext-700-normal.woff2",
+      "assets/alegreya-sans-cyrillic-ext-700-normal.woff2",
+      "assets/alegreya-sans-cyrillic-700-normal.woff2",
+      "assets/alegreya-sans-vietnamese-700-normal.woff2"
     ]
   },
   "_trace-gate.css": {
@@ -674,7 +685,7 @@
     "name": "trace-gate",
     "imports": [
       "_react.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_provider.js",
       "plan.html",
       "_heading-parts.js",
@@ -695,10 +706,10 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_quota-meters.js",
       "_zod.js",
+      "_atomWithStorage.js",
+      "_store.js",
+      "_zod2.js",
       "_provider.js",
       "_button.js",
       "_doc-mark.js",
@@ -733,11 +744,11 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_visible-bidi.js",
-      "_store.js",
-      "_quota-meters.js",
-      "_router.js",
       "_zod.js",
+      "_atomWithStorage.js",
+      "_store.js",
+      "_router.js",
+      "_zod2.js",
       "_provider.js",
       "_button.js",
       "_doc-mark.js",
@@ -761,25 +772,26 @@
       "_button.js"
     ]
   },
-  "_visible-bidi.js": {
-    "file": "assets/visible-bidi.js",
-    "name": "visible-bidi",
-    "imports": [
-      "_zod.js"
-    ]
-  },
   "_visible-controls.js": {
     "file": "assets/visible-controls.js",
     "name": "visible-controls",
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_visible-bidi.js",
-      "_zod.js"
+      "_zod.js",
+      "_store.js",
+      "_zod2.js"
     ]
   },
   "_zod.js": {
     "file": "assets/zod.js",
+    "name": "zod",
+    "imports": [
+      "_zod2.js"
+    ]
+  },
+  "_zod2.js": {
+    "file": "assets/zod2.js",
     "name": "zod"
   },
   "index.html": {
@@ -790,11 +802,12 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_router.js",
-      "_quota-meters.js",
-      "_visible-bidi.js",
+      "_store.js",
       "_zod.js",
+      "_zod2.js",
+      "_dist.js",
       "_button.js",
       "_help-shortcuts.js",
       "_use-media-query.js",
@@ -804,7 +817,8 @@
       "node_modules/@xterm/xterm/lib/xterm.mjs",
       "node_modules/@xterm/addon-fit/lib/addon-fit.mjs",
       "node_modules/@xterm/addon-webgl/lib/addon-webgl.mjs",
-      "node_modules/@xterm/addon-unicode11/lib/addon-unicode11.mjs"
+      "node_modules/@xterm/addon-unicode11/lib/addon-unicode11.mjs",
+      "src/routes/statistics.tsx"
     ],
     "css": [
       "assets/index.css"
@@ -1516,7 +1530,7 @@
       "_chunk-QDWOWVBQ.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_dist.js",
+      "_dist2.js",
       "_flow.js"
     ]
   },
@@ -1717,7 +1731,7 @@
       "_chunk-QDWOWVBQ.js",
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
-      "_quota-meters.js"
+      "_store.js"
     ],
     "dynamicImports": [
       "node_modules/mermaid/dist/chunks/mermaid.core/dagre-KIHZ2IZ3.mjs"
@@ -1772,7 +1786,7 @@
       "_chunk-X3CZISLH.js",
       "_chunk-Y2CYZVJY.js",
       "_flow.js",
-      "_dist.js"
+      "_dist2.js"
     ]
   },
   "node_modules/mermaid/dist/chunks/mermaid.core/sizeCapture-2Q2CQKSF.mjs": {
@@ -1956,7 +1970,7 @@
       "_chunk-GZTWQ64R.js",
       "_chunk-OWCVCYLK.js",
       "_chunk-X3CZISLH.js",
-      "_quota-meters.js",
+      "_store.js",
       "_chunk-DZSZGQHW.js",
       "_chunk-ND7LMLKX.js",
       "_chunk-T47YP6PS.js"
@@ -2013,12 +2027,12 @@
     "isEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_react.js",
       "_router.js",
-      "_quota-meters.js",
+      "_store.js",
       "_visible-controls.js",
-      "_zod.js",
+      "_zod2.js",
       "_provider.js",
       "_tree-docs.js",
       "_heading-parts.js",
@@ -2026,12 +2040,13 @@
       "_button.js",
       "_api.js",
       "_doc-model.js",
-      "_visible-bidi.js",
+      "_zod.js",
       "_doc-mark.js",
       "_page-offer.js",
       "_doc-heading.js",
       "_use-media-query.js",
       "_markdown.js",
+      "_dist.js",
       "_person-avatar.js",
       "_flow.js",
       "_level-row.js",
@@ -2082,7 +2097,7 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "plan.html",
       "_react.js",
       "_use-mentions.js",
@@ -2092,9 +2107,9 @@
       "_button.js",
       "_tree-docs.js",
       "_provider.js",
-      "_visible-bidi.js",
+      "_zod.js",
       "_page-offer.js",
-      "_quota-meters.js"
+      "_store.js"
     ]
   },
   "src/plan/comments/hosted-margin.tsx": {
@@ -2136,7 +2151,7 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_visible-controls.js",
       "_react.js",
       "_router.js",
@@ -2145,8 +2160,8 @@
       "_doc-model.js",
       "plan.html",
       "_api.js",
-      "_button.js",
-      "_quota-meters.js"
+      "_store.js",
+      "_button.js"
     ]
   },
   "src/plan/help/help-dialog.tsx": {
@@ -2156,10 +2171,10 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_help-shortcuts.js",
       "_react.js",
-      "_quota-meters.js",
+      "_store.js",
       "_use-media-query.js",
       "_provider.js",
       "_button.js",
@@ -2188,14 +2203,14 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_router.js",
       "_provider.js",
       "plan.html",
       "_visible-controls.js",
       "_button.js",
       "_react.js",
-      "_quota-meters.js",
+      "_store.js",
       "_doc-model.js",
       "_review-panel.js",
       "_heading-parts.js"
@@ -2209,9 +2224,9 @@
     "imports": [
       "_rolldown-runtime.js",
       "_react.js",
-      "_visible-bidi.js",
-      "_quota-meters.js",
       "_zod.js",
+      "_store.js",
+      "_zod2.js",
       "_visible-controls.js",
       "_doc-mark.js",
       "plan.html",
@@ -2225,9 +2240,9 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_react.js",
-      "_quota-meters.js",
+      "_store.js",
       "_visible-controls.js",
       "_heading-parts.js",
       "_doc-heading.js",
@@ -2242,16 +2257,17 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_react.js",
       "_doc-mark.js",
       "_button.js",
-      "_quota-meters.js",
+      "_store.js",
       "_provider.js",
       "_heading-parts.js",
       "plan.html",
       "_doc-model.js",
       "_visible-controls.js",
+      "_dist.js",
       "_api.js",
       "_doc-heading.js"
     ]
@@ -2269,7 +2285,7 @@
       "_provider.js",
       "_coverage-marks.js",
       "_coverage-model.js",
-      "_quota-meters.js",
+      "_store.js",
       "plan.html",
       "_doc-model.js",
       "_trace-gate.js"
@@ -2285,7 +2301,7 @@
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime.js",
-      "_store.js",
+      "_atomWithStorage.js",
       "_react.js",
       "_router.js",
       "_provider.js",
@@ -2296,12 +2312,29 @@
       "_heading-parts.js",
       "_findings-cards.js",
       "_button.js",
-      "_quota-meters.js",
+      "_store.js",
       "_trace-gate.js"
     ],
     "css": [
       "assets/findings-page.css",
       "assets/maps.css"
+    ]
+  },
+  "src/routes/statistics.tsx": {
+    "file": "assets/statistics.js",
+    "name": "statistics",
+    "src": "src/routes/statistics.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime.js",
+      "_atomWithStorage.js",
+      "_react.js",
+      "_router.js",
+      "index.html",
+      "_store.js"
+    ],
+    "css": [
+      "assets/statistics.css"
     ]
   }
 }
