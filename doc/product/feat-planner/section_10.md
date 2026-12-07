@@ -243,20 +243,47 @@ The Findings page (section 11, "After a run") lists the feature's ledger. Each f
 state: open with its severity, being addressed, unverified (no quote checked against the documents
 yet), stale (its quote is no longer in the passage it is about), a duplicate of an earlier
 finding, addressed (with the nodes it changed), could not address (with the reason) or dismissed
-(with the reason). The page offers two sessions and two card actions for the holding browser:
+(with the reason). The page is a board of four lanes in the order a finding moves: To verify
+(unverified and stale), Yours to decide (open, being addressed and could not address), Addressed,
+and Set aside (dismissed and duplicate). Each lane says in plain words what its state means. To
+verify says that nobody has checked these findings yet, and that most come from a finished run's
+code review and so have no quote or severity. The page offers two sessions and four finding
+actions for the holding browser:
 
-- **Address the findings** starts one team session for every open, verified finding (section 09,
-  `loom-plan:address-findings`): it edits the specs and plans the findings are about and marks each
-  finding addressed or could not address. While it runs the button gives way to a status line, the
-  draft team panel shows the team, and each finding it works on reads "Being addressed".
-- **Review the feature** starts the review session that verifies imported findings and records
-  new ones (section 09, `loom-plan:review`).
+- **Address the findings**, the action of Yours to decide, starts one team session for every
+  open, verified finding (section 09, `loom-plan:address-findings`): it edits the specs and plans
+  the findings are about and marks each finding addressed or could not address. While it runs the
+  button gives way to a status line, the draft team panel shows the team, and each finding it
+  works on reads "Being addressed".
+- **Verify with Claude**, the action of To verify, is the `Review the feature` offer under the
+  name of what it does there: it starts the review session that checks each unverified finding's
+  quote against the documents, adds the quote and a severity to one that holds, dismisses one the
+  documents already satisfy, and records new findings (section 09, `loom-plan:review`). It is
+  offered once a plan of the feature has started running; until then the lane says so. While the
+  ledger is empty the page's head offers `Review the feature` itself.
 - **Dismiss**, on a finding that is open, unverified or stale, takes a reason, required, one line
   of at most 200 characters, and sets the finding to `dismissed: <reason>` without a session.
+- **Dismiss selected** does the same for several findings at once, for a reader who may triage.
+  Each card in To verify and in Yours to decide has a checkbox, and each of those lanes has a "Select all in" row. While
+  anything is selected a bar under the board says how many, and offers Dismiss N selected and
+  Clear selection. Dismiss opens one reason form whose reason is recorded on every selected
+  finding, and the page sends one request, `POST /api/findings/status-many` with the feature,
+  the ids, the ledger hash and the status. The request names 1 to 200 distinct ids and applies
+  them to one read of the ledger in one save; an id the ledger does not hold or a repeated id
+  answers 400 and writes nothing. The route is open to the same people as the single-finding
+  route (the triage permission of the collaboration spec, section 02). One request carries every
+  id because each write changes the ledger hash the next write would have to send. A selection
+  is cut to the findings still in those lanes when the ledger reloads.
 - **Reopen**, on a finding that could not be addressed or was dismissed, sets it back to `open`
   without a session. An unaddressed finding stays out of every address run until it is reopened
   (the reason is often a choice to make or a locked plan); once reopened and verified, the next
-  Address the findings run takes it. Neither action is offered while an address run works.
+  Address the findings run takes it. No action that writes a status is offered while an address
+  run works.
+- **Open the passage** is a link in the finding's dialog, on every finding that has not been set
+  aside by the reader or left unaddressed (open, being addressed, unverified, stale, addressed
+  and duplicate). It opens the first document passage the finding's About line names, so the
+  reader can check the quote of an unverified or stale finding against the text without
+  searching.
 
 Finding titles, text, quotes and reasons are shown as text, never as markup.
 

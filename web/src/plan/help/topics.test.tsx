@@ -12,6 +12,7 @@ import { CoverageHelp, FindingsHelp } from "./maps-help";
 import { PRESSURE_SCENES } from "./pressure-scene";
 import { READING_SCENES } from "./reading-scene";
 import { PlannerShortcuts } from "./shortcuts";
+import { TOGETHER_SCENES, TogetherHelp } from "./together-help";
 import { PLANNER_HELP_TOPICS } from "./topics";
 
 beforeEach(() => {
@@ -36,29 +37,42 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("provides the nine topics in order with unique ids and their production content", () => {
+it("provides the ten topics in order with unique ids and their production content", () => {
   expect(PLANNER_HELP_TOPICS.map(({ id, label }) => [id, label])).toEqual([
     ["getting-around", "Getting around"],
     ["reading", "Reading summaries"],
     ["features", "Features"],
     ["chat", "Chat and sessions"],
+    ["together", "Working together"],
     ["pressure", "Pressure tests and runs"],
     ["coverage", "Coverage"],
     ["findings", "Findings"],
     ["legend", "Legend"],
     ["shortcuts", "Shortcuts"],
   ]);
-  expect(new Set(PLANNER_HELP_TOPICS.map(({ id }) => id)).size).toBe(9);
-  const [around, reading, features, chat, pressure, coverage, findings, legend, shortcuts] =
-    PLANNER_HELP_TOPICS;
+  expect(new Set(PLANNER_HELP_TOPICS.map(({ id }) => id)).size).toBe(10);
+  const [
+    around,
+    reading,
+    features,
+    chat,
+    together,
+    pressure,
+    coverage,
+    findings,
+    legend,
+    shortcuts,
+  ] = PLANNER_HELP_TOPICS;
   expect(around!.scenes).toHaveLength(1);
   expect(around!.scenes[0]!.Scene).toBe(GettingAroundScene);
   expect(around!.scenes[0]!.scale).toBe(0.74);
   expect(reading!.scenes).toBe(READING_SCENES);
   expect(features!.scenes).toBe(FEATURES_SCENES);
   expect(chat!.scenes).toBe(CHAT_SCENES);
+  expect(together!.scenes).toBe(TOGETHER_SCENES);
+  expect(together!.Body).toBe(TogetherHelp);
   expect(pressure!.scenes).toBe(PRESSURE_SCENES);
-  for (const topic of [reading!, features!, chat!, pressure!]) {
+  for (const topic of [reading!, features!, chat!, together!, pressure!]) {
     expect(topic.scenes.length).toBeGreaterThanOrEqual(1);
     expect(topic.tips?.length ?? 0).toBeGreaterThan(0);
   }
@@ -229,7 +243,7 @@ it("keeps the scene inert without HTTP requests or a live socket", () => {
 });
 
 it("states the current planner behavior in the notes, tips and intros", () => {
-  const [around, , , chat, pressure] = PLANNER_HELP_TOPICS;
+  const [around, , , chat, , pressure] = PLANNER_HELP_TOPICS;
   expect(around!.scenes[0]!.notes[1]!.text).toMatch(
     /four groups.*Coverage.*Findings.*Not pressure-tested/,
   );
@@ -238,6 +252,12 @@ it("states the current planner behavior in the notes, tips and intros", () => {
   expect(aroundTips).toContain("product overview");
   expect(aroundTips).toContain("Claude and Codex limits");
   expect(aroundTips).toContain("rebuild statistics");
+  expect(aroundTips).toMatch(/Unfinished.*continue or delete/);
+  expect(aroundTips).toMatch(/Standalone plans stay folded/);
+  expect(aroundTips).toMatch(/Web fetches.*only listed domains.*loom config/);
+  expect(around!.scenes[0]!.notes[0]!.text).toMatch(
+    /Start a conversation.*unfinished conversations.*feature cards.*standalone plans/,
+  );
   expect(chat!.intro).toMatch(
     /Chat button.*New chat starts nothing until you send.*ends when you start another or leave.*Stop sits beside Send/,
   );

@@ -1,7 +1,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { CHAT_SCENES, CHAT_TIPS, ChatBackgroundScene, ChatConversationScene } from "./chat-scene";
+import { CHAT_SCENES, ChatBackgroundScene, ChatConversationScene } from "./chat-scene";
+import { CHAT_TIPS } from "./chat-tips";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Help must not request live data")));
@@ -31,8 +32,17 @@ it("provides the composer, conversation and background scenes and concise tips",
     "Background tasks",
   ]);
   expect(CHAT_TIPS.length).toBeGreaterThanOrEqual(1);
-  expect(CHAT_TIPS.length).toBeLessThanOrEqual(3);
+  expect(CHAT_TIPS.length).toBeLessThanOrEqual(5);
   for (const tip of CHAT_TIPS) expect(tip).toMatch(/^[^.!?]+[.!?]$/u);
+});
+
+it("tells a hosted reader how shared chats and attachments work", () => {
+  const shared = CHAT_TIPS.find((tip) => tip.includes("shared with others"));
+  expect(shared).toContain("Chats list");
+  expect(shared).toContain("New chat");
+  expect(shared).toContain("to Claude");
+  const files = CHAT_TIPS.find((tip) => tip.includes("Attach adds a file from your computer"));
+  expect(files).toContain("drop or paste");
 });
 
 // Each note rings one control, so a selector that also matched a neighbour would widen the ring.

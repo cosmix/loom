@@ -103,7 +103,7 @@ through `loom config`:
 | Version pause | Optional, 45 seconds by default. How long nobody may edit a document before the planner makes a version of it ([section 07](section_07.md#when-a-version-is-made)). |
 | Inbox read-item period | Optional, 30 days by default. How long a read inbox item stays listed before it leaves the inbox ([section 08](section_08.md#read-unread-and-how-long-items-stay)). |
 | Claude turns at once | Optional, 4 by default. The cap on Claude turns running together ([section 09](section_09.md#claude-sessions)). |
-| Web fetch rules | Optional. The planner-wide fetch policy and the hosts every session may fetch without asking (below, [Planner settings](#planner-settings)). |
+| Web fetch rules | Optional. The planner-wide fetch policy (`ask`, `listed`, `only`, `always` or `never`) and the hosts it lists: those every session may fetch without asking in `listed`, the only ones it may fetch in `only` (below, [Planner settings](#planner-settings)). |
 
 The Claude account or API key is not in this file: the operator supplies it through the
 planner's environment, as [section 09](section_09.md#claude-sessions) describes. Loom's
@@ -195,7 +195,9 @@ planner. It is the irresponsible choice, offered on purpose for small trusted te
 - Roles do not apply: everyone in an open planner is an owner of every feature and may create
   features, there is no superowner, and the People dialog and Roles control are not shown. A nickname anyone can
   copy cannot back a permission, so enforcing roles on it would mislead.
-- The person menu shows "Change nickname" and no "Sign out".
+- The person menu shows "Change nickname" and no "Sign out". The nickname dialog (also the first
+  visit's "Choose a nickname") takes 1 to 32 characters and shows a preview of the name tag the
+  others will see: the avatar in the person's colour ring and the name as typed.
 
 The rest of this section describes a planner with a provider; where a rule depends on the
 provider, it does not apply to an open planner.
@@ -278,15 +280,35 @@ set with `loom config`.
 
 In hosted mode, settings that apply to the whole planner, and so to every feature and person, are
 set only by the operator, by flag or through `loom config`. Nobody can change them from a browser; this
-includes the web fetch policy and the list of hosts sessions may always fetch. In hosted mode the
-app's Settings show read-only, marked "Set by your operator", those that tell a member what the
-planner will do for them, such as the fetch policy and the always-fetchable hosts; settings that
-concern only the operator, such as the listen address or the provider's details, are not shown. Settings that belong to one person
+includes the web fetch policy and the list of hosts it uses. The policy is `plan.web_fetch_mode`,
+one of `ask`, `listed`, `only`, `always` and `never` (feat-planner [section
+12](../feat-planner/section_12.md), "Fetch policy"), and `plan.web_fetch_hosts` is the host list
+that `listed` lets sessions fetch without asking and that `only` limits them to. A mode the planner
+does not know is a startup problem, never `ask`. In hosted mode the app's Settings show read-only
+those that tell a member what the planner will do for them. The web fetch pane is headed "Chosen by
+whoever runs this planner": it names the mode and what it means, lists the hosts when the mode is
+`listed` or `only`, and shows the two `loom config` commands the operator runs to change them, each
+with a copy button; a fetch card in a chat offers no "Always allow". Settings that concern only the
+operator, such as the listen address or the provider's details, are not shown. Settings that belong to one person
 (theme, layout) stay theirs. Choices that bind one feature or one chat are made under the rules
 of the section that owns them: a fetch permission granted in a chat is [section 05](section_05.md)'s,
 and lasts no longer than that section says. Planner-wide settings stay with the operator even
 for superowners, who manage people: a change from a browser would let one person widen what every
 session may reach without the operator knowing.
+
+## Help
+
+The planner's Help (the header's Help button, or `?`) has a topic for a hosted planner, **Working
+together**, listed after "Chat and sessions". It is written for a person who has just been given a
+link and covers: choosing and changing a nickname on an open planner; the colour ring that
+identifies each person and the people list; sharing a pointer and showing others' pointers;
+following, including across features; the shared chats of a feature, the "to Claude" switch and
+`@name`; attaching a file or a project document in a chat; comments and mentions; Request review
+and answering from the inbox; the inbox; version history; roles, and that everyone owns every
+feature on an open planner; and the operator's web fetch policy. A scene shows a person's card
+with Go to, Follow and Mention in chat. The Chat, Findings and Getting around topics say where a
+hosted planner differs from a solo one. Help in solo mode shows the same topics; the descriptions
+that apply only to hosted mode say so.
 
 ## Open questions
 

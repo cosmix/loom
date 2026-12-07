@@ -1,7 +1,8 @@
 import { ChevronRight } from "lucide-react";
-import { useId, type JSX, type ReactNode } from "react";
+import type { JSX, ReactNode } from "react";
 
 import { ShortcutGroups } from "@/components/help-shortcuts";
+import { type Definition, Definitions } from "@/plan/help/definitions";
 import { FindingSpecimen } from "@/plan/help/finding-specimen";
 import { COVERAGE_SHORTCUTS, SHORTCUTS_LOOK } from "@/plan/help/shortcuts";
 import { SettleMark, StateMark } from "@/plan/trace/coverage-marks";
@@ -15,27 +16,6 @@ import "@/plan/trace/trace.css";
 // shows, then names the parts. The pages read the feature's trace from the server, so the
 // specimens are fed static data rather than mounted from the pages: a help scene never requests
 // live data.
-
-type Definition = readonly [name: string, meaning: string];
-
-function Definitions({ title, items }: { title: string; items: readonly Definition[] }) {
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId} className="space-y-3">
-      <h3 id={headingId} className="font-sans text-[15px] font-semibold text-foreground">
-        {title}
-      </h3>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-        {items.map(([name, meaning]) => (
-          <div key={name}>
-            <dt className="text-[13px] font-semibold leading-5 text-foreground">{name}</dt>
-            <dd className="text-[13px] leading-5 text-muted-foreground">{meaning}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
 
 /** One heading row of the specimen, in the page's own markup (`trace/coverage-rows.tsx`). */
 function SampleRow(props: {
@@ -208,10 +188,21 @@ const ACTIONS: readonly Definition[] = [
     "Starts one session for every open, verified finding: a team with one writer per document edits the specs and plans they are about, and the lead marks each finding addressed, with what changed, or not, with why. The team panel above the findings shows its progress.",
   ],
   [
-    "Review the feature",
-    "Starts a review session that checks each unverified finding against the documents, adds its quote or dismisses it, and records what you saw with a quote of its own.",
+    "Verify with Claude",
+    "The To verify lane's action. It starts a review session that checks each unverified finding against the documents, adds its quote or drops the finding, and records what it saw with a quote of its own.",
   ],
-  ["Dismiss", "Asks for a reason, then records the finding as dismissed with it."],
+  [
+    "Select and dismiss",
+    "Tick cards in To verify or Yours to decide, or Select all in a lane. The bar under the board offers Dismiss N selected, which asks one reason for all of them, up to 200 at a time; Clear selection unticks them.",
+  ],
+  [
+    "Dismiss",
+    "In a finding's dialog, asks for a reason, then records the finding as dismissed with it.",
+  ],
+  [
+    "Open the passage",
+    "A link in the finding's dialog to the passage it is about, so you can read the text before you decide.",
+  ],
 ];
 
 const STATUSES: readonly Definition[] = [
@@ -222,29 +213,22 @@ const STATUSES: readonly Definition[] = [
   ["Being addressed", "An address run is working on it."],
   [
     "Unverified",
-    "It has no quote of the text it is about yet, as a run review's findings arrive. Review the feature verifies it.",
+    "It has no quote of the text it is about yet, as a run review's findings arrive. Verify with Claude checks it.",
   ],
-  ["Stale", "Its quote is no longer in the passage it is about: the text changed since."],
+  [
+    "Stale",
+    "Its quote is no longer in the passage it is about: the text changed since. Verify with Claude checks it again.",
+  ],
   ["Duplicate", "An earlier finding reports the same thing; it is not counted or addressed."],
   ["Addressed", "An address run changed the documents; the headings it changed follow."],
   ["Could not address", "An address run left it, with the reason beside the words."],
   ["Dismissed", "Set aside, with the reason beside the word."],
 ];
 
-const GROUPS: readonly Definition[] = [
-  ["Run of ...", "The findings a run review added when its plan finished, the newest run first."],
-  ["Reviews", "The findings you recorded with Review the feature, after the runs."],
-  [
-    "Lines",
-    "An addressed, unaddressed, dismissed or duplicate finding shrinks to one line with its state.",
-  ],
-];
-
 export function FindingsHelp(): JSX.Element {
   return (
     <div className="space-y-7 font-sans">
       <FindingSpecimen />
-      <Definitions title="Groups" items={GROUPS} />
       <Definitions title="Sessions and actions" items={ACTIONS} />
       <Definitions title="State" items={STATUSES} />
     </div>
@@ -259,6 +243,7 @@ export const COVERAGE_TIPS: readonly string[] = [
 
 export const FINDINGS_TIPS: readonly string[] = [
   "A run review adds its open findings when the plan completes, unverified; one that repeats an earlier finding is not added again.",
-  "Run Review the feature before Address the findings: only verified findings are addressed.",
+  "Run Verify with Claude before Address the findings: only verified findings are addressed.",
+  "Tick findings in To verify or Yours to decide to dismiss several with one reason.",
   "The address of a finding is its card: a link from a coverage row lands on it.",
 ];

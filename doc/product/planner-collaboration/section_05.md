@@ -51,7 +51,14 @@ next chat starts. The vision keeps chats for the life of the feature, and a reco
 is not kept in any useful sense.
 
 The list updates live: a chat started, ended or joined by someone else shows within the latency
-target below.
+target below. With no chat yet the list says "No chats yet. Everyone on this feature can read and
+join the chats here."
+
+While no chat is open the panel shows a short guide in place of the transcript, above the box the
+first message is written in: chats on a feature are shared with everyone on it; Claude answers in
+an open chat only when "to Claude" is on or the message says `@claude`; `@name` brings a person
+in, and the message lands in their inbox. For an editor or owner it also says that the first
+message starts a chat with Claude.
 
 ## Joining and leaving a room
 
@@ -64,7 +71,7 @@ The chat head shows the avatars of the people in the room. While someone in the 
 message, the others see "Dana is typing" under the transcript, for up to three names, then
 "Several people are typing". In a shared room, people otherwise talk over each other and over
 queued turns. This reverses feat-planner section 08's "never shows another browser
-typing" for hosted mode.)
+typing" for hosted mode.
 
 What a person can do in a room follows their role ([section 02](section_02.md#role-permissions)):
 
@@ -115,6 +122,28 @@ context that go with Claude are those of the addressed message's author, as toda
 A message that mentions a person by name (`@dana`) puts an item in that person's inbox when they
 are a member of the feature ([section 08](section_08.md#what-reaches-the-inbox)). Mentions of people do not address
 Claude.
+
+### Writing a message
+
+The composer is one bordered box: the text above a row of tools. The text field's placeholder says
+who reads the message: "Message everyone on this feature — @name to mention someone" while "to
+Claude" is off, "Ask Claude — everyone here sees the reply" while it is on. The tools are
+**Attach**, the "to Claude" switch (an editor's or owner's) and **Send**; Enter sends and
+Shift+Enter breaks a line. Typing `@` opens a list of people to mention above the composer.
+
+**Attach** opens a menu of two choices, each with a note on its limits or why it is off:
+
+- **Upload from your computer** takes PNG, JPEG, GIF, WebP, PDF, text or Markdown files up to
+  10 MiB each, for editors and owners. The same files can be dragged onto the composer or pasted
+  into it, as in the solo composer.
+- **Attach a project document** opens a searchable list of the project's documents by title and
+  path.
+
+A message carries at most 10 attachments. A person can attach only files they uploaded themselves:
+the planner answers an upload id that belongs to someone else, or to nobody, with the same
+refusal, so the answer does not say whether the file exists. Claude sees the attachments of an
+addressed message ([above](#talking-and-addressing-claude)), and people in the room see them
+under the message.
 
 ### Turns and the queue
 

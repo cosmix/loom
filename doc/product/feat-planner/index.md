@@ -66,21 +66,27 @@ edits the documents in `doc/`.
 
 ## The screen
 
-The project home (`/`) lists features, each named by its slug, with a pitch from its vision, a
-six-cell progress strip and document counts. A card also names what asks for the reader: plans
-running, open questions in the spec, findings the last run left open, and plans not
-pressure-tested. Features with running work come first and finished features with nothing open
-come last, drawn quieter. A feature is named by its slug everywhere in the
-app: switcher, eyebrow, cards, breadcrumbs, chat and the browser tab. A document keeps its own
-heading. Standalone plans share a shelf with "Add plan" and "Move plan";
-they have no six-step checklist or per-plan workflow offers. The shelf counts its plans by state,
-and its table lists each plan's name, state and when its file last changed (Modified), newest
-first, sorted by any column from its header. Above the table, toggles named by state with their
-counts ("All", "Running 1", "Done 53") narrow it to one or several states, combining with the
-text filter; a selected plan they hide is unselected. A row opens its plan's Summary view when the
-plan has a summary and its Source view otherwise. An invitation card offers "Start a
-conversation" at `/new`: the kickoff settles whether the work needs a feature or a standalone
-plan before writing anything. A repository with exactly one feature opens on `/f/<name>`.
+The project home (`/`) reads top to bottom: the heading, the "Start a conversation" invitation,
+the unfinished drafts, the feature cards and the standalone plans. The invitation is the page's
+lead band: it offers "Start a conversation" at `/new`, where the kickoff settles whether the work
+needs a feature or a standalone plan before writing anything. "Unfinished" lists the kickoff
+drafts, one row each with the draft's name, the first line of its problem, its age and whether it
+is open or set aside; a draft whose document is committed is not listed (section 08). Below
+them the cards list features, each named by its slug, with a pitch from its vision, a six-cell
+progress strip and document counts. A card also names what asks for the reader: plans running,
+open questions in the spec, findings the last run left open, and plans not pressure-tested.
+Features with running work come first and finished features with nothing open come last, drawn
+quieter. A feature is named by its slug everywhere in the app: switcher, eyebrow, cards,
+breadcrumbs, chat and the browser tab. A document keeps its own heading. Standalone plans share a
+shelf, closed until opened and showing its count, with "Add plan" and "Move plan"; they have no six-step checklist or per-plan workflow
+offers. The shelf counts its plans by state, and its table lists each plan's name, its state as a
+chip (the state's glyph and word) and when its file last changed (Modified), newest first,
+sorted by any column from its header. Above the table, toggles named by state with their counts
+("All", "Running 1", "Done 53") narrow it to one or several states, combining with the text
+filter; a selected plan they hide is unselected. Selecting plans docks a bar at the foot of the
+view with the count, "Move to a feature…" and Clear. A row opens its plan's Summary view when the
+plan has a summary and its Source view otherwise. A repository with exactly one feature opens on
+`/f/<name>`.
 
 ```text
 Logo  feat-planner ▾                     Idle   Home   Files   Settings
@@ -104,7 +110,14 @@ A feature page has one header row above three columns:
 - **Header**: one row. Loom's logo, and Feature Planner wordmark, then a selector for Home and features,
   the activity pill, Files, presence, Share,
   ThemeToggle, Settings and Help. File mode uses `/files/...`, with the file's feature named in
-  the header breadcrumb.
+  the header breadcrumb. Help opens a guide of topics, in this order: Getting around, Reading
+  summaries, Features, Chat and sessions, Working together, Pressure tests and runs, Coverage,
+  Findings and the legend with the keyboard shortcuts. Working together covers a hosted planner
+  (nicknames, people and colours, pointers, following, shared chats and "to Claude", attachments,
+  comments and mentions, review requests, the inbox, history, roles and the operator's web fetch
+  policy); the other topics describe the solo planner and point to it where a hosted planner
+  differs: Home's order and its unfinished conversations, shared chats, the findings board and the
+  five web fetch modes.
 - **Spine**, on the left of every `/f/<feature>` page: a navigation named "Feature documents"
   with one row per group in workflow order (Vision, Product spec, Metaplan, Plans, Run). Each
   row shows a glyph for its state and a count where it has one. Product spec expands
@@ -284,8 +297,9 @@ Each becomes `doc/product/<feature>/section_NN.md`. Order is a first proposal fo
   fresh one, Home lists the rest as "Unfinished", and a draft can be set aside (at once before
   confirmation, within 60 s after, with Stop now), continued (a new kickoff carrying its name,
   size, shape and attachments, and its grant when its document exists) or discarded; a draft
-  that wrote files is deleted together with exactly those files. A draft leaves Unfinished on its
-  own only when its session finished with the document written.
+  that wrote uncommitted files is deleted together with exactly those files, and committed files
+  are never deleted. A draft leaves Unfinished on its own when its session finished with the
+  document written, or when its document is committed.
 - **Draft all (09; D10).** One authoring session leads an agent team of up to five to draft all
   sections or plans. The drafters coordinate so the documents stay consistent.
 - **Reading face (05, 06, 08; D7).** Source Serif 4 is the default body face; Settings offers

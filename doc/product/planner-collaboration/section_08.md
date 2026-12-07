@@ -21,8 +21,16 @@ The control shows the number of unread items; at zero it shows no number. The br
 title starts with the same count in brackets, such as "(3)", while it is above zero, so a person
 who keeps the tab in the background sees that something arrived.
 
-The control opens a popover that scrolls through every kept item, newest first, and filters by
-feature and by kind. There is no separate inbox page: so few events reach the inbox, and read
+The control opens a popover that says under its heading what the inbox is for ("Where people and
+Claude ask for your attention"), then scrolls through every kept item, newest first, and filters
+by feature and by kind. The filters appear once the inbox holds an item; a filter that matches
+nothing reads "No matching items." with **Clear filters**.
+
+An empty inbox says "Your inbox is empty." and then what arrives there, one line each under
+"What arrives here", drawn with the same glyph the item uses: mentions, replies, review requests
+and answers, prompts waiting for the person's answer in a chat they started, and role changes.
+A last line says how to reach someone else in return: write `@name` in a chat or a comment, or
+use Request review on a plan or section. There is no separate inbox page: so few events reach the inbox, and read
 items leave after 30 days, that the list stays short enough for the popover. Home's feature cards add a "3 for you" line
 when the person has unread items in that feature.
 

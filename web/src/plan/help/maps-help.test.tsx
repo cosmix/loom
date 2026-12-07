@@ -140,14 +140,19 @@ describe("the finding specimen", () => {
 });
 
 describe("the findings topic body", () => {
-  it("names the two sessions, Dismiss and every state without live data", async () => {
+  it("names the two sessions, the dismiss actions and every state without live data", async () => {
     render(<FindingsHelp />);
     await Promise.resolve();
 
-    expect(screen.getByRole("heading", { name: "Groups" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Sessions and actions" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "State" })).toBeTruthy();
-    for (const name of ["Address the findings", "Review the feature", "Dismiss"]) {
+    for (const name of [
+      "Address the findings",
+      "Verify with Claude",
+      "Select and dismiss",
+      "Dismiss",
+      "Open the passage",
+    ]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }
     for (const name of [
@@ -162,6 +167,10 @@ describe("the findings topic body", () => {
     ]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }
+    for (const lane of ["To verify", "Yours to decide", "Addressed", "Set aside"]) {
+      expect(screen.getAllByText(lane).length).toBeGreaterThan(0);
+    }
+    expect(screen.queryByText("Review the feature")).toBeNull();
     expect(screen.queryByText("Plan this")).toBeNull();
     expect(screen.queryByText("Fold into entry")).toBeNull();
     expect(globalThis.fetch).not.toHaveBeenCalled();
@@ -172,9 +181,9 @@ describe("the findings topic body", () => {
 it.each([
   ["coverage", COVERAGE_TIPS],
   ["findings", FINDINGS_TIPS],
-])("provides one to three single sentence %s tips", (_page, tips) => {
+])("provides one to four single sentence %s tips", (_page, tips) => {
   expect(tips.length).toBeGreaterThanOrEqual(1);
-  expect(tips.length).toBeLessThanOrEqual(3);
+  expect(tips.length).toBeLessThanOrEqual(4);
   for (const tip of tips) {
     expect(tip.trim()).toMatch(/^[^.!?]+[.!?]$/u);
   }

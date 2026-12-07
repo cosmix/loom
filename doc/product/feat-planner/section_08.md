@@ -123,20 +123,26 @@ restart every draft reads as ended.
   first". A draft that wrote no files shows **Discard**, which deletes the draft. A draft whose
   confirmed target has files on disk shows **Delete** instead. Its in-page confirm (never a browser
   dialog) reads "Delete this draft and the files it wrote?", lists each existing path in
-  monospace, adds "Some of these files are committed; git history still has them." when HEAD
-  holds any of them, and offers **Delete for good** and **Keep it**. Delete for good removes the
+  monospace, and offers **Delete for good** and **Keep it**. Delete for good removes the
   draft and exactly the files its confirmed target names: for a plan `doc/plans/PLAN-<slug>.md`
   and `doc/plans/briefs/<slug>/`; for a feature `doc/product/<name>/index.md`, then the
   `doc/product/<name>/` directory if it is then empty. The server derives these paths from the
   stored target, never from the browser, refuses a stored target that is not the kickoff's own
-  spelling, and never follows a symlink. Discarding a draft that wrote files without deleting them
-  is refused ("This draft wrote files; delete them too or keep the draft"). Deleting a finished
-  plan from its own page is not offered here.
-- **Landed.** A draft lands (is deleted, never listed) only when its session finished, ending on
-  the agent's own done signal with its confirmed document present, or when a locked spelling of
-  the document exists (a plan under any lifecycle prefix, or in `archive/`). A draft whose session
-  was set aside, interrupted, crashed or ended by a restart stays under Unfinished even when its
-  document exists. Ended drafts untouched for 30 days are removed when the server starts.
+  spelling, and never follows a symlink. Committed work is never deleted: when HEAD holds any of
+  the files, the confirm reads "Discard this draft? The files it wrote are committed and stay.",
+  says "Some of these files are committed; git history still has them.", and offers **Discard the
+  draft**, which removes the draft alone; the server refuses Delete for good for such a draft
+  ("<path> is committed; it cannot be deleted here."). Discarding a draft that wrote files without
+  deleting them is refused ("This draft wrote files; delete them too or keep the draft") unless
+  HEAD holds any of them. Deleting a finished plan from its own page is not offered here.
+- **Landed.** A draft lands (is deleted, never listed) when its session finished, ending on
+  the agent's own done signal with its confirmed document present, when a locked spelling of
+  the document exists (a plan under any lifecycle prefix, or in `archive/`), or when it is not
+  live and its confirmed document is committed at HEAD, however the session ended. A feature
+  that was written and committed this way never shows as an unfinished draft of itself. A draft
+  that is not live and whose document exists only in the working tree (the session was set aside,
+  interrupted, crashed or ended by a restart before the commit) stays under Unfinished. Ended
+  drafts untouched for 30 days are removed when the server starts.
 
 ## Message rendering
 
@@ -319,7 +325,7 @@ The holding browser sees two buttons, **Allow** and **Deny**. Deny opens a one-l
 with "Deny" and "Deny with note" actions; the note reaches the session as the deny message
 (section 07). A `WebFetch` card adds two secondary pills after them, **Allow this session** and
 **Always allow docs.rs** (the URL's host; the second only when the URL names a host that can be
-listed), over one `plan-fine` sentence that describes both; section 07 says what each does. Allow
+listed, and never on a hosted planner, where the list is the operator's), over one `plan-fine` sentence that describes both; section 07 says what each does. Allow
 stays the card's one primary. Keyboard: with the pinned card focused, `y` allows and `n` opens
 the deny note; the keys do nothing while the composer has focus. (My call.)
 
@@ -330,18 +336,19 @@ Read-only browsers see the same card without buttons: "Waiting for Dana to decid
 
 After the answer the card collapses to one line:
 
-| Outcome                                        | Line                                                             |
-| ---------------------------------------------- | ---------------------------------------------------------------- |
-| `allowed`                                      | "Allowed: Bash"                                                  |
-| `denied`, `holder`                             | "Denied: Bash", and the note                                     |
-| `denied`, `timeout`                            | "Denied automatically after one hour: Bash"                      |
-| `denied`, `interrupt`                          | "Denied when the turn was stopped: Bash"                         |
-| `denied`, `session_ended` or `server_stopping` | "Denied: the session was ending"                                 |
-| `denied`, `hook_error`                         | "Denied: the permission hook failed: Bash"                       |
-| `allowed`, fetch rule `listed`                 | "Fetch allowed: <url> · docs.rs is listed in Settings"           |
-| `allowed`, fetch rule `always`                 | "Fetch allowed: <url> · Settings allow every fetch"              |
-| `allowed`, fetch rule `session`                | "Fetch allowed: <url> · allowed for this session"                |
-| `denied`, `settings`                           | "Fetch refused: <url> · Web fetches are turned off in Settings." |
+| Outcome                                        | Line                                                              |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| `allowed`                                      | "Allowed: Bash"                                                   |
+| `denied`, `holder`                             | "Denied: Bash", and the note                                      |
+| `denied`, `timeout`                            | "Denied automatically after one hour: Bash"                       |
+| `denied`, `interrupt`                          | "Denied when the turn was stopped: Bash"                          |
+| `denied`, `session_ended` or `server_stopping` | "Denied: the session was ending"                                  |
+| `denied`, `hook_error`                         | "Denied: the permission hook failed: Bash"                        |
+| `allowed`, fetch rule `listed`                 | "Fetch allowed: <url> · docs.rs is listed in Settings"            |
+| `allowed`, fetch rule `always`                 | "Fetch allowed: <url> · Settings allow every fetch"               |
+| `allowed`, fetch rule `session`                | "Fetch allowed: <url> · allowed for this session"                 |
+| `denied`, `settings`, fetch rule `never`       | "Fetch refused: <url> · Web fetches are turned off in Settings."  |
+| `denied`, `settings`, fetch rule `only`        | "Fetch refused: <url> · <host> is not one of the listed domains." |
 
 The line comes from section 07's `permission` item: its `status` (`pending`, `allowed`,
 `denied`), its `deny_reason`, its `note`, the holder's deny note, and for a `WebFetch` request

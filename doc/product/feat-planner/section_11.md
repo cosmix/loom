@@ -422,15 +422,19 @@ under the field, and Start sends the typed text, with any picked suggestions, to
 the entries keep the level-2 entry form (section 01). Once an entry has no plan, step 4's gap offers `Write plan <slug>` and drives
 the rest. Work that is no follow-up of the feature is a new feature, started from the home page.
 
-**The Findings page.** `/f/<f>/findings` is the wave screen: the ledger's findings grouped by the
-run they came from, newest first, then reviews, each with its About nodes as links, the evidence
-quote, its severity and its state, and the actions of section 10, "Triaging findings" (Address the
-findings, Review the feature, Dismiss with a reason, Reopen). The spine's Run group links to it with the
-count of open, verified findings.
+**The Findings page.** `/f/<f>/findings` is a board of four lanes in the order a finding moves:
+To verify, Yours to decide, Addressed and Set aside. Each lane says what its state means and owns
+the action for it: Verify with Claude under To verify, Address the findings under Yours to decide.
+A card shows the finding's id, severity, title and first About node; a press opens the finding in a
+dialog with its evidence quote, its About nodes as links, its state, and the actions of section 10,
+"Triaging findings" (Dismiss with a reason, Reopen, Open the passage). The cards of To verify and
+Yours to decide can be selected and dismissed together with one reason. The spine's Run group links
+to the page with the count of open, verified findings.
 
 **Review the feature.** Once any plan of the feature is running or done, a secondary offer,
 `Review the feature` (`loom-plan:review`, section 09), is available at any time, not only when
-the feature is finished. The session verifies the ledger's unverified entries against the
+the feature is finished. On the Findings page it is the To verify lane's Verify with Claude. The
+session verifies the ledger's unverified entries against the
 documents, asks what the user saw, reads code and documents without writing them, and appends
 findings with evidence and severity to the ledger. Reviewing after wave 1 therefore feeds the plans
 of wave 2.
