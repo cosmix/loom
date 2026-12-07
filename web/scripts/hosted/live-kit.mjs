@@ -62,6 +62,15 @@ export async function showChatList(page) {
  */
 export const sendButton = (chat) => chat.getByRole("button", { name: /^(?:Send|Ask Claude)$/ });
 
+/**
+ * Opens the new chat's box on a feature with no chat yet: its list is the empty state, which ends
+ * in Start a chat for a person who may start one.
+ */
+export async function startFirstChat(page) {
+  const chat = page.getByRole("complementary", { name: "Chat", exact: true });
+  await chat.getByRole("button", { name: "Start a chat", exact: true }).click();
+}
+
 export function documentPath(path = SECTION, feature = FEATURE) {
   const source = path.split("/").map(encodeURIComponent).join("/");
   return `/f/${encodeURIComponent(feature)}/source/${source}`;

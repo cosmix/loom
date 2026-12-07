@@ -9,6 +9,7 @@ import {
   selectLineEnd,
   sendButton,
   showChatList,
+  startFirstChat,
   visitDocument,
   withLiveJourney,
 } from "./live-kit.mjs";
@@ -100,6 +101,7 @@ async function setup(h, person) {
   await Promise.all([dana, sam, priya, mirror, ravi].map((page) => visitDocument(h, page)));
   await Promise.all([dana, sam, priya, ravi].map(readAll));
   await count(mirror, 0).waitFor();
+  await startFirstChat(dana);
   await box(dana).fill("@claude Open the inbox room.");
   await send(dana);
   await text(chat(dana), READY).waitFor({ timeout: 30_000 });

@@ -51,14 +51,20 @@ next chat starts. The vision keeps chats for the life of the feature, and a reco
 is not kept in any useful sense.
 
 The list updates live: a chat started, ended or joined by someone else shows within the latency
-target below. With no chat yet the list says "No chats yet. Everyone on this feature can read and
-join the chats here."
+target below. With no chat yet the list is an empty state for everyone on the feature: "No chats
+yet", then what chats here are: they are shared with everyone on the feature; `@name` brings a
+person in, and the message lands in their inbox; Claude answers in a chat only when a message says
+`@claude`. For an editor or owner it ends in one action, Start a chat, which opens the new chat.
+For a commenter or a viewer it ends in "Editors and owners start chats", with what they can do
+once one exists: a commenter reads it and joins in, a viewer reads it.
 
-While no chat is open the panel shows a short guide in place of the transcript, above the box the
-first message is written in: chats on a feature are shared with everyone on it; Claude answers in
-a chat only when a message says `@claude`; `@name` brings a person in, and the message lands in
-their inbox. For an editor or owner it also says: "Your first message starts a chat. Claude answers
-only when a message says @claude."
+The new chat shows one line in place of the transcript, above the box the first message is written
+in: "Your first message starts the chat. Everyone on this feature can read it."
+
+A passage or a file attached from a document while no chat is open waits in a tray under the list:
+how many are held, each removable, and where they can go ("Open a chat to send them there, or
+start a new one."). Opening a chat or starting one carries them into its box, and the next message
+sent there takes them.
 
 ## Joining and leaving a room
 
@@ -125,7 +131,9 @@ A message that mentions a person by name (`@dana`) puts an item in that person's
 are a member of the feature ([section 08](section_08.md#what-reaches-the-inbox)). A name typed
 after an `@` is a mention when it matches exactly one member of the feature, whether or not it was
 picked from the list; a name that matches nobody, or two members with the same display name when
-neither was picked, mentions no one. Mentions of people do not address Claude.
+neither was picked, mentions no one. The longest name that matches is the one meant: on an open
+planner, where nicknames are unique and a held one is numbered, `@Dana 2` mentions Dana 2 and not
+Dana. Mentions of people do not address Claude.
 
 ### Mentions of you
 

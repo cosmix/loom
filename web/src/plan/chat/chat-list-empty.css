@@ -1,0 +1,132 @@
+/* ── The list with no chat yet (chat-list-empty.tsx) ─────────────────────────────────────────
+ * The panel at rest, drawn from the transcript's own parts (room-transcript.css): two marks in
+ * the avatar's column, the open seat of the first message and Claude's mark, the words hanging
+ * from them as a message hangs from its avatar, and the rail between them. The rail and the seat
+ * are dashed, the planner's sign for what has not happened yet. The title is the hearth's
+ * greeting (chat-surface.css, `.chat-empty-title`); the one accent is the action. */
+
+/* The block takes the list's free height and stands in its upper part, on the gutter the rows'
+ * words stand on: it shares that height out one part above and three below, and never more than
+ * 5rem above, so a tall panel does not strand it in the middle. Under a row that is no chat (the
+ * session shown here, a new chat begun) it follows at a section's distance. */
+.chat-list-empty {
+  --empty-gap: var(--space-3);
+  /* The title's line: the greeting's 26px at its 1.2. */
+  --empty-title-line: calc(26px * 1.2);
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  max-width: 25rem;
+  padding: var(--space-2) var(--space-2) var(--space-3);
+}
+
+.chat-list-empty::before,
+.chat-list-empty::after {
+  flex: 1 1 0;
+  content: "";
+}
+
+.chat-list-empty::before {
+  max-height: 5rem;
+}
+
+.chat-list-empty::after {
+  flex-grow: 3;
+}
+
+.chat-list:not(:empty) + .chat-list-empty::before {
+  max-height: var(--space-4);
+}
+
+.chat-list-empty > * {
+  flex: none;
+}
+
+/* A stop: its mark in the avatar's column, its words beside and under it. */
+.chat-list-empty-stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--chat-avatar) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--empty-gap);
+  row-gap: var(--space-2);
+}
+
+.chat-list-empty-stop > :first-child {
+  grid-row: 1 / span 2;
+}
+
+.chat-list-empty-stop > :not(:first-child) {
+  grid-column: 2;
+}
+
+.chat-list-empty-stop p,
+.chat-list-empty-who {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+  text-wrap: pretty;
+}
+
+/* The words to type, and who starts a chat, in the text ink: what a reader acts on. */
+.chat-list-empty strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* The seat sits on the centre of the title's line, Claude's mark on the centre of its sentence's
+ * first line: an avatar is taller than a line of body text, so the words start lower. */
+.chat-list-empty-seat {
+  width: var(--chat-avatar);
+  height: var(--chat-avatar);
+  margin-block-start: calc((var(--empty-title-line) - var(--chat-avatar)) / 2);
+  fill: none;
+  stroke: var(--rail-line);
+  stroke-dasharray: 1 1;
+  stroke-width: 1.5;
+}
+
+.chat-list-empty-stop > .chat-room-avatar + p {
+  padding-block-start: calc((var(--chat-avatar) - var(--type-body) * var(--leading-body)) / 2);
+}
+
+/* The rail: from under the seat to just over Claude's mark, in the first stop's own height. Three
+ * on and four off, as the pressure rail draws a line that has not run. */
+.chat-list-empty-stop:first-child {
+  padding-block-end: var(--space-5);
+}
+
+.chat-list-empty-stop:first-child::before {
+  position: absolute;
+  inset-block: calc(var(--empty-title-line) / 2 + var(--chat-avatar) / 2 + var(--space-1))
+    var(--space-1);
+  inset-inline-start: calc(var(--chat-avatar) / 2 - 0.75px);
+  width: 1.5px;
+  background: repeating-linear-gradient(to bottom, var(--rail-line) 0 3px, transparent 3px 7px);
+  content: "";
+}
+
+/* Who starts a chat stands on a line of its own, over what the reader does once one exists. */
+.chat-list-empty-who {
+  text-wrap: balance;
+}
+
+.chat-list-empty-who > strong {
+  display: block;
+}
+
+/* What comes next, on the words' edge: the action, or who starts a chat. */
+.chat-list-empty-next {
+  padding-block-start: var(--space-5);
+  padding-inline-start: calc(var(--chat-avatar) + var(--empty-gap));
+}
+
+.chat-list-empty-next:empty {
+  display: none;
+}
+
+.chat-list-start {
+  display: inline-flex;
+}

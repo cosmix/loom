@@ -27,18 +27,17 @@ const lobbyAtom = atom<{ feature: string; view: "list" | "new" } | null>(null);
 /**
  * The view of the feature's panel, null off a hosted feature. A selected chat is the view. With
  * none selected the reader's choice stands (`roomLobbyAtom`); without one, a session shown here
- * keeps the panel, a feature with no chat yet opens on the new chat for a person who may start
- * one (there is nothing to list), and everything else is the list.
+ * keeps the panel and everything else is the list, which says so itself when the feature has no
+ * chat yet (chat-list-empty.tsx). The new chat is only ever the reader's own choice.
  */
 export const roomViewAtom = atom((get): RoomView | null => {
   const feature = get(roomFeatureAtom);
   if (feature === null) return null;
   if (get(selectRoomAtom) !== null) return "chat";
-  const canStart = get(canStartChatHereAtom);
   const lobby = get(lobbyAtom);
-  if (lobby?.feature === feature && (lobby.view === "list" || canStart)) return lobby.view;
-  if (get(panelSessionAtom) !== null) return "session";
-  return canStart && get(roomListsAtom).get(feature)?.length === 0 ? "new" : "list";
+  const stands = lobby?.view === "list" || get(canStartChatHereAtom);
+  if (lobby?.feature === feature && stands) return lobby.view;
+  return get(panelSessionAtom) !== null ? "session" : "list";
 });
 
 /**
@@ -52,7 +51,8 @@ export const roomLobbyAtom = atom(null, (get, set, view: "list" | "new" | null) 
 
 /**
  * Where the focus goes once the view the reader asked for is drawn: `{ chat }`, that chat's title;
- * `row`, the row of the chat they left; `new-chat`, the list's New chat. Set only by the reader's
+ * `row`, the row of the chat they left; `new-chat`, the list's way into a new chat (Start a chat
+ * in a list with no chat, else the bar's New chat). Set only by the reader's
  * own press (room-nav.ts): a chat opened by a mention, an offer or the person they follow leaves
  * the focus where it is, and a request for a chat ends when another one is selected.
  */

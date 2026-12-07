@@ -224,11 +224,15 @@
 
 /* ── The foot ───────────────────────────────────────────────────────────── */
 
-/* What the next message carries and who may start a chat: under the scroller, never scrolled
- * away. With nothing to say it takes no room. */
+/* The attachments the reader holds and who may start a chat: under the scroller, never scrolled
+ * away. With nothing to say it takes no room. It is as tall as what it holds, up to three fifths
+ * of the list, and scrolls inside itself past that, so a short panel keeps its rows in view. */
 .chat-list-foot {
-  flex: none;
+  flex: 0 1 auto;
+  max-height: 60%;
   padding-block-end: var(--space-3);
+  overflow: hidden auto;
+  scrollbar-width: thin;
 }
 
 .chat-list-foot:not(:has(p, [role="group"])) {
@@ -240,12 +244,56 @@
   padding-inline: var(--chat-gutter);
 }
 
-.chat-list-carries {
-  padding-block-end: var(--space-1);
+/* The tray (chat-list-tray.tsx): a chat card on the panel (chat-cards.css), standing where a
+ * chat's box stands, since what it holds is on its way to one. The count, the rows (chat-chips.css,
+ * every remove control in one column), then the ways forward: the sentence, and New chat at the
+ * line's end, under the sentence when the panel is narrow. An upload's note alone (nothing held)
+ * keeps the card. */
+.chat-list-tray {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  margin: 0 var(--chat-gutter) var(--space-2);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  border-radius: var(--chat-card-corner, 14px);
+  background: var(--background);
 }
 
-.chat-list-foot > .chat-pending-chips {
-  padding-block-end: 0;
+.chat-list-tray:not(:has([role="group"])) {
+  display: none;
+}
+
+.chat-list-tray-title {
+  margin: 0;
+  font-size: var(--type-ui);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+}
+
+.chat-list-tray-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-block-start: var(--space-1);
+  padding-inline-end: var(--space-2);
+}
+
+.chat-list-tray-next > p {
+  flex: 1 1 28ch;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  /* Two lines of a like length in a narrow panel, never a last word alone. */
+  text-wrap: balance;
+}
+
+.chat-list-tray-next > span {
+  display: inline-flex;
+  flex: none;
 }
 
 /* A washed row needs no rule: the hairline over it and the one under it step aside. */

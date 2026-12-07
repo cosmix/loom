@@ -235,23 +235,6 @@
   color: var(--muted-foreground);
 }
 
-/* The new chat's guide (room-guide.tsx): three short sentences above the box. The words that name a
- * control or something to type are in the foreground ink. */
-.chat-room-guide-points {
-  display: grid;
-  gap: var(--space-2);
-  max-width: 40ch;
-  margin: 0;
-  padding: 0;
-  color: var(--muted-foreground);
-  list-style: none;
-}
-
-.chat-room-guide-points strong {
-  color: var(--foreground);
-  font-weight: 600;
-}
-
 /* ── Context prompts (context-prompts.tsx); the context chip is in chat-chips.css ── */
 
 /* The prompts are suggestion pills (ui/hearth.css) in a wrapping row above the box; the list

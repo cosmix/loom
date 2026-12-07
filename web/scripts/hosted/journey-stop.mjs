@@ -58,6 +58,7 @@ async function holdChat(page, h) {
 
   const chat = page.getByRole("complementary", { name: "Chat", exact: true });
   const before = new Set(fakeClaudePids());
+  await chat.getByRole("button", { name: "Start a chat", exact: true }).click();
   await chat.getByLabel("Message", { exact: true }).fill("@claude Read this alpha document.");
   await sendButton(chat).click();
   const started = await until(

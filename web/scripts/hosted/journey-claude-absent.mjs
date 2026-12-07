@@ -56,7 +56,9 @@ export default async function (h) {
     await page.getByRole("main").getByText(h.sentinel("alpha"), { exact: true }).waitFor();
     await page.getByRole("link", { name: "Edit", exact: true }).waitFor();
     assert.equal(
-      await page.getByRole("button", { name: /^(New chat|Start a new chat)$/ }).count(),
+      await page
+        .getByRole("button", { name: /^(New chat|Start a chat|Start a new chat)$/ })
+        .count(),
       0,
     );
     await shot(page, "editor-without-claude");

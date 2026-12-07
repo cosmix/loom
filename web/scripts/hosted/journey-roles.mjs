@@ -9,7 +9,7 @@ import {
   until,
   visit,
 } from "../plan-journeys-kit.mjs";
-import { sendButton, showChatList, writeStatus } from "./live-kit.mjs";
+import { sendButton, showChatList, startFirstChat, writeStatus } from "./live-kit.mjs";
 
 export const options = { identity: "headers", claude: "fake", config: { superowners: "ada" } };
 
@@ -52,9 +52,10 @@ async function openPerson(h, id, feature = "alpha") {
 }
 
 async function concludeFixtureChat(page) {
-  // A fresh chat shows a composer. Conclude a real fixture session to expose New chat.
+  // A feature with no chat lists none. Conclude a real fixture session so the list has a row.
   assert.ok(process.env.TMUX_TMPDIR, "the roles journey requires the isolated tmux directory");
   const before = planSockets();
+  await startFirstChat(page);
   const composer = chat(page).locator("textarea");
   // Only a message that addresses Claude starts a turn, and so a fake Claude chat socket.
   await composer.fill("@claude Read the fixture vision.");

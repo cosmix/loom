@@ -4,6 +4,7 @@ import {
   grantRole,
   sendButton,
   showChatList,
+  startFirstChat,
   visitDocument,
   withLiveJourney,
 } from "./live-kit.mjs";
@@ -85,6 +86,7 @@ async function checkDiscussion(h, ada, cass) {
 
 async function checkParallelRooms(h, { person, shot }) {
   const first = await preparePage(h, person, OWNER, "product/alpha/index.md");
+  await startFirstChat(first.page);
   await post(first.page, "@claude Open the glossary room.");
   await reply(first.page, FIRST_REPLY);
   const room = first.snapshots.at(-1);
@@ -173,6 +175,7 @@ async function checkStopAndEnd(ada, bo, cass, shot) {
 
 async function checkCappedRooms(h, { person, shot }) {
   const ada = await preparePage(h, person, OWNER, "product/alpha/index.md");
+  await startFirstChat(ada.page);
   await post(ada.page, "@claude Open the capped glossary room.");
   await reply(ada.page, FIRST_REPLY);
   const room = ada.snapshots.at(-1);

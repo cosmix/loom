@@ -64,19 +64,17 @@ export function PanelHead({ sheet }: { sheet: boolean }) {
  * A hosted feature's head: the bar (chat-bar.tsx), the same first line in every view, then what
  * the view is. The list is its own title, "Chats" with their count. A chat has its title, people
  * and state under the bar, and a line for each other chat that mentions the reader. A new chat
- * says so, in the bar itself when the feature has no chat to go back to. A session that is no
- * room keeps its own head under the bar.
+ * says so under the bar, whose Chats button leads back to the list. A session that is no room
+ * keeps its own head under the bar.
  */
 function RoomPanelHead({ feature, sheet }: { feature: string; sheet: boolean }) {
   const view = useAtomValue(roomViewAtom);
   const rows = useAtomValue(roomListsAtom).get(feature);
   const room = useAtomValue(roomSnapshotAtom);
   const selected = useAtomValue(selectRoomAtom);
-  const session = useAtomValue(panelSessionAtom);
   const bar = { feature, sheet };
   if (view === "list") return <ChatBar {...bar} newChat title="Chats" count={rows?.length} />;
   if (view === "new") {
-    if (!rows?.length && session === null) return <ChatBar {...bar} title="New chat" />;
     return (
       <>
         <ChatBar {...bar} back="Back to chats" />

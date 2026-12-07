@@ -3,14 +3,13 @@ import { useEffect, useId, useRef, type KeyboardEvent, type RefObject } from "re
 
 import { useNow } from "@/components/hooks/use-now";
 import type { ChatRow } from "@/plan/api/schema-rooms";
-import { pendingAttachmentsAtom } from "@/plan/attachments";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
 import { LoadState } from "@/plan/ui/load-state";
-import { useMayStartChat } from "./chat-bar";
+import { ChatListEmpty } from "./chat-list-empty";
 import { ChatListRow, DraftLine, PlaceRow } from "./chat-list-row";
+import { PendingTray } from "./chat-list-tray";
 import { chatMentionsAtom, unseenMentions, type ChatMention } from "./chat-mentions";
 import { STATE_NAME } from "./chat-state-glyph";
-import { PendingChips } from "./chips";
 import { focusComposerAtom } from "./composer-hooks";
 import { useSessionTitle } from "./panel-head";
 import { roomDraft, roomDraftsAtom } from "./room-drafts";
@@ -44,7 +43,8 @@ export function orderChats(rows: ChatRow[], mentions: ChatMention[]) {
 
 /**
  * Lands the focus the reader's own move asked for (room-nav.ts): back from a chat, its row; back
- * from the new chat, New chat. The list's title stands in for a target that has gone.
+ * from the new chat, the way into it (Start a chat in a list with no chat, else the bar's New
+ * chat). The list's title stands in for a target that has gone.
  */
 function useListFocus(root: RefObject<HTMLElement | null>): void {
   const store = useStore();
@@ -54,13 +54,14 @@ function useListFocus(root: RefObject<HTMLElement | null>): void {
     store.set(roomFocusAtom, null);
     const panel = root.current?.closest<HTMLElement>(".chat-panel") ?? document.body;
     const last = store.get(lastRoomAtom);
+    const find = (selector: string) => panel.querySelector<HTMLElement>(selector);
     const target =
       request === "row"
         ? [...panel.querySelectorAll<HTMLElement>("[data-chat-row]")].find(
             (row) => row.dataset.chatRow === last,
           )
-        : panel.querySelector<HTMLElement>(".chat-bar-new button");
-    (target ?? panel.querySelector<HTMLElement>("[data-chat-heading]"))?.focus();
+        : (find(".chat-list-start button") ?? find(".chat-bar-new button"));
+    (target ?? find("[data-chat-heading]"))?.focus();
   }, [store, root]);
 }
 
@@ -98,12 +99,18 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>): void {
 }
 
 /** The rows that are no chat: the session shown on this feature and the new chat being written. */
-function PlaceRows({ feature }: { feature: string }) {
-  const nav = useRoomNav();
+function usePlaces(feature: string) {
   const session = useAtomValue(panelSessionAtom);
   const title = useSessionTitle(session);
-  const draft = roomDraft(useAtomValue(roomDraftsAtom), { feature, chat: null }).text;
   const canStart = useAtomValue(canStartChatHereAtom);
+  const text = roomDraft(useAtomValue(roomDraftsAtom), { feature, chat: null }).text;
+  return { session, title, draft: canStart && text.trim() !== "" ? text : null };
+}
+
+type Places = ReturnType<typeof usePlaces>;
+
+function PlaceRows({ session, title, draft }: Places) {
+  const nav = useRoomNav();
   return (
     <>
       {session && (
@@ -113,7 +120,7 @@ function PlaceRows({ feature }: { feature: string }) {
           </span>
         </PlaceRow>
       )}
-      {canStart && draft.trim() !== "" && (
+      {draft !== null && (
         <PlaceRow title="New chat" open={nav.startNew}>
           <DraftLine text={draft} />
         </PlaceRow>
@@ -131,7 +138,10 @@ function ChatRows({ feature, rows, mentions }: Rows) {
   const drafts = useAtomValue(roomDraftsAtom);
   const last = useAtomValue(lastRoomAtom);
   const heading = useId();
+  const places = usePlaces(feature);
   const { live, ended } = orderChats(rows, mentions);
+  // A list with no rows at all is no list: the empty state stands where it would be.
+  if (rows.length === 0 && !places.session && places.draft === null) return null;
   const row = (chat: ChatRow, grouped: boolean) => (
     <ChatListRow
       key={chat.id}
@@ -146,7 +156,7 @@ function ChatRows({ feature, rows, mentions }: Rows) {
   );
   return (
     <ul role="list" aria-label="Feature chats" className="chat-list">
-      <PlaceRows feature={feature} />
+      <PlaceRows {...places} />
       {live.map((chat) => row(chat, false))}
       {ended.length > 0 && (
         <li className="chat-list-ended">
@@ -163,19 +173,16 @@ function ChatRows({ feature, rows, mentions }: Rows) {
 }
 
 /**
- * Under the rows, outside their scroll: what the next message carries (a passage or a file
- * attached while no box is on screen would otherwise wait unseen), and, for a person whose role
- * starts no chat (`explain`), who does. The empty list says that itself.
+ * Under the rows, outside their scroll: the attachments the reader holds with no chat open
+ * (chat-list-tray.tsx), and, for a person whose role starts no chat (`explain`), who does. The
+ * empty list says that itself. With neither, the foot is absent.
  */
-function ListFoot({ explain }: { explain: boolean }) {
-  const pending = useAtomValue(pendingAttachmentsAtom).length > 0;
+function ListFoot(props: { feature: string; rows: ChatRow[] | undefined; explain: boolean }) {
+  const { feature, rows, explain } = props;
   return (
     <div className="chat-list-foot">
-      {pending && <p className="plan-fine chat-list-carries">Goes with your next message</p>}
-      <div className="chat-pending-chips">
-        <PendingChips />
-      </div>
-      {explain && <p className="plan-fine chat-room-list-note">{ROOM_START_ROLE_NOTE}</p>}
+      <PendingTray feature={feature} rows={rows} />
+      {explain && <p className="plan-fine">{ROOM_START_ROLE_NOTE}</p>}
     </div>
   );
 }
@@ -183,35 +190,26 @@ function ListFoot({ explain }: { explain: boolean }) {
 /**
  * The feature's chats: the panel's body while no chat is open (room-content.tsx), under the bar
  * that titles it. It takes the height the transcript takes and scrolls inside itself. A feature
- * with no chat says so, and how one starts: with New chat, or, to a commenter or a viewer, by
- * whom. The scroller carries the class live/follow-input.ts reads a reader's own choice of chat
- * from.
+ * with no chat draws the empty state where its rows would stand (chat-list-empty.tsx), under the
+ * rows that are no chat when it has any. The scroller carries the class live/follow-input.ts reads
+ * a reader's own choice of chat from.
  */
 export function ChatList({ feature }: { feature: string }) {
   const rows = useAtomValue(roomListsAtom).get(feature);
   const mentions = unseenMentions(useAtomValue(chatMentionsAtom), feature, null);
-  const mayStart = useMayStartChat();
   const outranked = !canEditRole(useAtomValue(roleForFeatureAtom)(feature));
   const root = useRef<HTMLDivElement>(null);
   useListFocus(root);
   useComposeRequest();
   const empty = rows?.length === 0;
-  const how = mayStart ? "Start one with New chat" : undefined;
   return (
     <div ref={root} className="chat-list-view">
       <div className={`chat-list-scroll ${OWN_CHOICE}`} onKeyDown={moveBetweenRows}>
         {rows === undefined && <LoadState state="loading" title="Loading chats…" size="compact" />}
-        {empty && (
-          <LoadState
-            state="empty"
-            size="compact"
-            title="No chats yet"
-            message={outranked ? ROOM_START_ROLE_NOTE : how}
-          />
-        )}
         {rows !== undefined && <ChatRows feature={feature} rows={rows} mentions={mentions} />}
+        {empty && <ChatListEmpty feature={feature} />}
       </div>
-      <ListFoot explain={outranked && !empty} />
+      <ListFoot feature={feature} rows={rows} explain={outranked && !empty} />
     </div>
   );
 }

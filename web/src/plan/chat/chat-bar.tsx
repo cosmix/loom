@@ -1,9 +1,9 @@
 import { useAtomValue, useSetAtom } from "jotai";
 import { ChevronLeft, SquarePen, X } from "lucide-react";
-import { useId } from "react";
+import type { ReactNode } from "react";
 
 import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
-import { DisabledReason } from "@/plan/ui/disabled-reason";
+import { DisabledReason, type ButtonLook } from "@/plan/ui/disabled-reason";
 import { chatMentionsAtom, mentionCountWords, unseenMentions } from "./chat-mentions";
 import { CollapseChatButton } from "./panel-collapse";
 import { selectRoomAtom } from "./room-model";
@@ -67,33 +67,44 @@ function ChatsButton({ feature, name }: { feature: string; name: string }) {
 }
 
 /**
- * New chat, the bar's one worded action. Blocked (the planner is restarting), it stays in place
- * and names its reason, which the bar draws on a line of its own (`reasonId`).
+ * The line under the bar that says why a new chat is blocked. One panel is mounted at a time (the
+ * docked one or the sheet), so one id names it for every button that starts a chat.
  */
-function NewChatPill({ reason, reasonId }: { reason: string | null; reasonId: string }) {
+const START_REASON_ID = "chat-start-reason";
+
+/**
+ * A button that opens the new chat: the bar's New chat, and the list's own (Start a chat in a
+ * list with no chat, New chat beside the attachments a reader holds). Blocked (the planner is
+ * restarting), it stays in place and is described by the bar's reason line, which is drawn once.
+ */
+export function StartChatButton({
+  look = "secondary",
+  children,
+}: {
+  look?: ButtonLook;
+  children: ReactNode;
+}) {
   const nav = useRoomNav();
+  const stopping = useAtomValue(hostedStoppingReasonAtom);
   return (
-    <span className="chat-bar-new">
-      <DisabledReason
-        reason={reason}
-        reasonId={reasonId}
-        onClick={nav.startNew}
-        look="secondary"
-        shape="pill"
-      >
-        <SquarePen aria-hidden="true" /> New chat
-      </DisabledReason>
-    </span>
+    <DisabledReason
+      reason={stopping}
+      reasonId={START_REASON_ID}
+      onClick={nav.startNew}
+      look={look}
+      shape="pill"
+    >
+      {children}
+    </DisabledReason>
   );
 }
 
 /**
  * The first line of a feature's panel, the same in every view: at its start the way back to the
  * chats, or the view's title when there is nowhere to go back to (`title`: the list itself, with
- * the `count` of its chats, or the first chat of a feature); at its end New chat, for a person who
- * may start one, and the panel's own control in the corner. `back` names the Chats button ("Back
- * to chats"; "Chats" from a session, which is not one of them). A blocked New chat says why on a
- * line under the bar.
+ * the `count` of its chats); at its end New chat, for a person who may start one, and the panel's
+ * own control in the corner. `back` names the Chats button ("Back to chats"; "Chats" from a
+ * session, which is not one of them). A blocked New chat says why on a line under the bar.
  */
 export function ChatBar({
   feature,
@@ -110,7 +121,6 @@ export function ChatBar({
   count?: number;
   newChat?: boolean;
 }) {
-  const reason = useId();
   const offered = useMayStartChat() && newChat;
   const stopping = useAtomValue(hostedStoppingReasonAtom);
   return (
@@ -124,11 +134,17 @@ export function ChatBar({
         </h2>
       )}
       <div className="chat-head-side">
-        {offered && <NewChatPill reason={stopping} reasonId={reason} />}
+        {offered && (
+          <span className="chat-bar-new">
+            <StartChatButton>
+              <SquarePen aria-hidden="true" /> New chat
+            </StartChatButton>
+          </span>
+        )}
         <CloseControl sheet={sheet} />
       </div>
       {offered && stopping && (
-        <p id={reason} className="plan-fine chat-bar-reason">
+        <p id={START_REASON_ID} className="plan-fine chat-bar-reason">
           {stopping}
         </p>
       )}

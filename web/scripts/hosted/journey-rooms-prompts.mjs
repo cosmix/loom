@@ -4,6 +4,7 @@ import {
   grantRole,
   sendButton,
   showChatList,
+  startFirstChat,
   visitDocument,
   withLiveJourney,
 } from "./live-kit.mjs";
@@ -43,6 +44,7 @@ async function openAsker(h, page) {
     });
   });
   await visitDocument(h, page);
+  await startFirstChat(page);
   await post(page, "@claude Open the permission room.");
   await line(page, READY).waitFor({ timeout: 30_000 });
   assert.ok(room?.name, "the opening tab received its room snapshot");

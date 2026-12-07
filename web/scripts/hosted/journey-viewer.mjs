@@ -25,7 +25,7 @@ async function checkVision(page, h, shot) {
   await page.getByRole("main").getByText(h.sentinel("alpha"), { exact: true }).waitFor();
   for (const name of [
     "Edit",
-    /^(New chat|Start a new chat)$/,
+    /^(New chat|Start a chat|Start a new chat)$/,
     /^(Mark settled|Settle|Unsettle)/i,
   ]) {
     assert.equal(await controls(page, name).count(), 0, `Viewer's vision control ${name}`);

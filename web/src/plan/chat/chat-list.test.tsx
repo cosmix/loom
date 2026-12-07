@@ -8,13 +8,16 @@ import hello from "@/plan/api/fixtures/hello.json";
 import { checklistViewSchema } from "@/plan/api/schema";
 import { chatSnapshotSchema } from "@/plan/api/schema-chat";
 import type { ChatRow, RoomSnapshot } from "@/plan/api/schema-rooms";
+import { addAttachmentAtom, type ChatAttachment } from "@/plan/attachments";
 import { watchFollowInput } from "@/plan/live/follow-input";
 import { featureRolesAtom, type FeatureRole } from "@/plan/members/role-atoms";
 import { planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
 import { fakePlanSocket } from "@/test/fake-plan-socket";
 import { orderChats } from "./chat-list";
+import { heldWords, nextWords } from "./chat-list-tray";
 import { chatMentionsAtom, type ChatMention } from "./chat-mentions";
 import { focusComposerAtom } from "./composer-hooks";
+import { draftAtom } from "./drafts";
 import { ChatPanel, ChatRegistrations } from "./panel";
 import { installPanelLifecycle, media, storeFor } from "./panel-test-kit";
 import { roomDraftsAtom } from "./room-drafts";
@@ -84,12 +87,23 @@ const mention = (row: ChatRow, count: number, by: string[], hours = 0): ChatMent
   at: hoursAgo(hours),
 });
 
-type Seat = { role?: FeatureRole; rows?: ChatRow[]; mentions?: ChatMention[]; sheet?: boolean };
+type Seat = {
+  role?: FeatureRole;
+  rows?: ChatRow[];
+  mentions?: ChatMention[];
+  sheet?: boolean;
+  /** The server takes no chat (Claude is absent), as the hosted planner reports it. */
+  readOnly?: boolean;
+};
 
-function seat({ role = "editor", rows = ROWS, mentions = [], sheet = false }: Seat = {}) {
+const CLAUDE_ABSENT = { what: "claude", message: "Claude is not available.", fix: "" } as const;
+
+function seat(options: Seat = {}) {
+  const { role = "editor", rows = ROWS, mentions = [], sheet = false } = options;
   const store = storeFor();
   store.set(serverInfoAtom, {
     ...store.get(serverInfoAtom)!,
+    read_only: options.readOnly ? [CLAUDE_ABSENT] : [],
     hosted: { open: false, may_create: false, needs_nickname: false, email_identifies: true },
   });
   // The route's feature is one the project lists, so an editor may start a chat on it.
@@ -120,6 +134,31 @@ const rowOf = (row: ChatRow) =>
   document.querySelector<HTMLButtonElement>(`[data-chat-row="${row.id}"]`)!;
 const bar = () => within(document.querySelector<HTMLElement>(".chat-bar")!);
 const headings = () => screen.getAllByRole("heading").map((heading) => heading.textContent);
+/** The new chat's one line above its box. */
+const GUIDE = "Your first message starts the chat. Everyone on this feature can read it.";
+const passage: ChatAttachment = {
+  kind: "source",
+  path: "doc/product/demo/section_06.md",
+  anchor: "roles",
+  text: "The viewer role reads comments and reviews.",
+  lines: { start: 12, end: 14 },
+  stageId: null,
+  hash: null,
+};
+const file: ChatAttachment = {
+  kind: "file",
+  id: "f1",
+  name: "review-notes.pdf",
+  media_type: "application/pdf",
+  bytes: 48_213,
+};
+const hold = (store: ReturnType<typeof storeFor>, ...held: ChatAttachment[]) =>
+  act(() => held.forEach((item) => store.set(addAttachmentAtom, item)));
+/** The attachments in the box of the chat on screen. */
+const boxed = () =>
+  within(document.querySelector<HTMLElement>(".chat-composer")!).getByRole("group", {
+    name: "Pending attachments",
+  });
 
 describe("the order of the rows", () => {
   it("puts the chats that mention the reader first, newest mention first", () => {
@@ -145,7 +184,7 @@ describe("the list view", () => {
     expect(store.get(roomViewAtom)).toBe("list");
     expect(headings()).toEqual(["Chats 4", "Ended 1"]);
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "About chats here" })).toBeNull();
+    expect(screen.queryByText(GUIDE)).toBeNull();
   });
 
   it("says a chat's state when it has something to say, and who started it otherwise", async () => {
@@ -415,7 +454,7 @@ describe("New chat", () => {
     expect(bar().getByRole("button", { name: "New chat" })).toBeTruthy();
   });
 
-  it("opens a new chat on the box, under its own title, with the guide above the box", async () => {
+  it("opens a new chat on the box, under its own title, with one line above the box", async () => {
     const { store } = seat();
     await list();
     fireEvent.click(bar().getByRole("button", { name: "New chat" }));
@@ -423,26 +462,13 @@ describe("New chat", () => {
     const box = await screen.findByRole("textbox", { name: "Message" });
     expect(document.activeElement).toBe(box);
     expect(headings()).toEqual(["New chat"]);
-    const guide = within(screen.getByRole("region", { name: "About chats here" }));
-    expect(guide.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Your first message starts the chat. Everyone on this feature can read it.",
-      "Claude answers only messages that say @claude.",
-      "@name notifies a person and opens the chat for them.",
-    ]);
+    // What chats are is the empty list's to say: the new chat says only what sending does.
+    expect(screen.getByText(GUIDE).closest(".chat-room-guide")!.textContent).toBe(GUIDE);
     // The view is the new chat: its bar offers the way back and no second New chat.
     expect(bar().queryByRole("button", { name: "New chat" })).toBeNull();
     fireEvent.click(bar().getByRole("button", { name: "Back to chats" }));
     await list();
     expect(document.activeElement).toBe(bar().getByRole("button", { name: "New chat" }));
-  });
-
-  it("is the panel itself on a feature with no chat yet, with nowhere to go back to", async () => {
-    const { store } = seat({ rows: [] });
-    const box = await screen.findByRole("textbox", { name: "Message" });
-    expect(store.get(roomViewAtom)).toBe("new");
-    expect(headings()).toEqual(["New chat"]);
-    expect(bar().queryByRole("button", { name: /chats/ })).toBeNull();
-    expect(document.activeElement).not.toBe(box);
   });
 
   it("takes the request for the box from the list, as the c key and Mention in chat make it", async () => {
@@ -470,18 +496,291 @@ describe("New chat", () => {
       expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
     },
   );
+});
 
-  it.each<FeatureRole>(["commenter", "viewer"])(
-    "leaves a %s the list on a feature with no chat, which says who starts one",
+describe("a feature with no chat yet", () => {
+  const state = async () => within(await screen.findByRole("region", { name: "No chats yet" }));
+  const start = () => screen.getByRole("button", { name: "Start a chat" });
+
+  it.each<FeatureRole>(["editor", "commenter", "viewer"])(
+    "lands a %s on the list, which says what chats here are",
     async (role) => {
       const { store } = seat({ role, rows: [] });
-      expect(await screen.findByText("No chats yet")).toBeTruthy();
+      const empty = await state();
       expect(store.get(roomViewAtom)).toBe("list");
-      expect(headings()).toContain("Chats");
-      expect(screen.getAllByText("Editors and owners start chats")).toHaveLength(1);
+      expect(headings()).toEqual(["Chats", "No chats yet"]);
       expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+      expect(screen.queryByRole("list", { name: "Feature chats" })).toBeNull();
+      expect(empty.getByText(/^Chats here are shared/).textContent).toBe(
+        "Chats here are shared with everyone on this feature. @name brings a person in.",
+      );
+      expect(empty.getByText(/^Claude answers/).textContent).toBe(
+        "Claude answers when a message says @claude.",
+      );
+      expect(bar().getByRole("button", { name: "Collapse chat" })).toBeTruthy();
+      expect(screen.queryByText("Loading chats…")).toBeNull();
     },
   );
+
+  it("gives a person who may start one a single primary, after the bar in the tab order", async () => {
+    seat({ rows: [] });
+    const empty = await state();
+    const controls = within(screen.getByRole("complementary", { name: "Chat" }))
+      .getAllByRole("button")
+      .map((button) => button.textContent);
+    expect(controls).toEqual([" New chat", "", "Start a chat"]);
+    expect(empty.getAllByRole("button")).toEqual([start()]);
+    expect(start().dataset.look).toBe("primary");
+    expect(bar().getByRole("button", { name: "New chat" }).dataset.look).toBe("secondary");
+    expect(empty.queryByText(/Editors and owners/)).toBeNull();
+  });
+
+  it("tells an editor on a server that takes no chat when one can start, with no button", async () => {
+    seat({ rows: [], readOnly: true });
+    const empty = await state();
+    expect(empty.queryByRole("button")).toBeNull();
+    expect(
+      empty.getByText("You can start a chat once Claude is available on this planner."),
+    ).toBeTruthy();
+    expect(empty.queryByText(/Editors and owners/)).toBeNull();
+  });
+
+  it("opens the new chat on its box, and comes back with the focus on Start a chat", async () => {
+    const { store } = seat({ rows: [] });
+    await state();
+    fireEvent.click(start());
+    expect(store.get(roomViewAtom)).toBe("new");
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(document.activeElement).toBe(box);
+    expect(headings()).toEqual(["New chat"]);
+    expect(screen.getByText(GUIDE)).toBeTruthy();
+    // The new chat says none of what the empty list said.
+    expect(screen.queryByText(/Claude answers/)).toBeNull();
+    fireEvent.click(bar().getByRole("button", { name: "Back to chats" }));
+    await state();
+    expect(store.get(roomViewAtom)).toBe("list");
+    expect(document.activeElement).toBe(start());
+  });
+
+  it("comes back to Start a chat from the bar's New chat too", async () => {
+    seat({ rows: [] });
+    await state();
+    fireEvent.click(bar().getByRole("button", { name: "New chat" }));
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.click(bar().getByRole("button", { name: "Back to chats" }));
+    await state();
+    expect(document.activeElement).toBe(start());
+  });
+
+  it("takes a request for the box to the new chat, with what was attached", async () => {
+    const { store } = seat({ rows: [] });
+    await state();
+    act(() => {
+      store.set(addAttachmentAtom, passage);
+      store.set(focusComposerAtom, true);
+    });
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(store.get(roomViewAtom)).toBe("new");
+    expect(document.activeElement).toBe(box);
+    expect(boxed().textContent).toContain("The viewer role reads comments and reviews.");
+    expect(store.get(draftAtom).attachments).toEqual([passage]);
+  });
+
+  it.each<[FeatureRole, string]>([
+    ["commenter", "Once one exists, you can read it and join in."],
+    ["viewer", "Once one exists, you can read it."],
+  ])("tells a %s who starts chats and what they do once one exists", async (role, then) => {
+    const { store } = seat({ role, rows: [] });
+    const empty = await state();
+    expect(empty.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+    const who = empty.getByText("Editors and owners start chats.").parentElement!;
+    expect(who.textContent).toBe("Editors and owners start chats. " + then);
+    // The state says it once: the foot's note is the populated list's.
+    expect(screen.getAllByText(/Editors and owners start chats/)).toHaveLength(1);
+    // A request for the box has no box to land in: it ends here.
+    act(() => store.set(focusComposerAtom, true));
+    expect(store.get(focusComposerAtom)).toBe(false);
+    expect(store.get(roomViewAtom)).toBe("list");
+  });
+
+  it("keeps the row of a new chat the reader began to write above the state", async () => {
+    const { store } = seat({ rows: [] });
+    await state();
+    act(() =>
+      store.set(roomDraftsAtom, { feature: "demo", chat: null }, (draft) => ({
+        ...draft,
+        text: "Should plans inherit reviewers?",
+      })),
+    );
+    const begun = (await list()).getByRole("button");
+    expect(begun.textContent).toBe("New chatDraft Should plans inherit reviewers?");
+    expect(begun.compareDocumentPosition(start()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("the attachments a reader holds with no chat open", () => {
+  const tray = () => within(document.querySelector<HTMLElement>(".chat-list-tray")!);
+  const send = (text: string) => {
+    const box = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+  };
+
+  it("draws no tray while nothing is held", async () => {
+    seat();
+    await list();
+    expect(tray().queryByRole("heading")).toBeNull();
+    expect(tray().queryByRole("group", { name: "Pending attachments" })).toBeNull();
+    expect(tray().queryByRole("button")).toBeNull();
+    expect(document.querySelector(".chat-list-tray")!.textContent).toBe("");
+  });
+
+  it("says how many are held and where they can go, and lets each be removed", async () => {
+    const { store } = seat();
+    await list();
+    hold(store, file, passage);
+    expect(tray().getByRole("heading").textContent).toBe("2 attachments ready to send");
+    expect(tray().getByText("Open a chat to send them there, or start a new one.")).toBeTruthy();
+    // The list has no box, so nothing here is a "next message".
+    expect(screen.queryByText(/next message/)).toBeNull();
+    expect(tray().getByRole("button", { name: "New chat" }).dataset.look).toBe("secondary");
+    fireEvent.click(tray().getByRole("button", { name: "Remove review-notes.pdf" }));
+    expect(tray().getByRole("heading").textContent).toBe("1 passage ready to send");
+    expect(tray().getByText("Open a chat to send it there, or start a new one.")).toBeTruthy();
+    expect(store.get(draftAtom).attachments).toEqual([passage]);
+    fireEvent.click(tray().getByRole("button", { name: /^Remove / }));
+    expect(tray().queryByRole("heading")).toBeNull();
+    expect(tray().queryByRole("button")).toBeNull();
+  });
+
+  it("carries them into the box of the chat a row opens, and sends them there", async () => {
+    const { store, fake } = seat();
+    await list();
+    hold(store, passage);
+    fireEvent.click(rowOf(idle));
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(boxed().textContent).toContain("The viewer role reads comments and reviews.");
+    send("About this passage");
+    await waitFor(() =>
+      expect(fake.sent).toContainEqual(
+        expect.objectContaining({
+          command: "post",
+          chat: idle.id,
+          text: "About this passage",
+          attachments: [expect.objectContaining({ path: passage.path, anchor: "roles" })],
+        }),
+      ),
+    );
+    expect(store.get(draftAtom).attachments).toEqual([]);
+  });
+
+  it("carries them into New chat, whose first message takes them", async () => {
+    const { store, fake } = seat();
+    await list();
+    hold(store, passage);
+    fireEvent.click(tray().getByRole("button", { name: "New chat" }));
+    const box = await screen.findByRole("textbox", { name: "Message" });
+    expect(store.get(roomViewAtom)).toBe("new");
+    expect(document.activeElement).toBe(box);
+    expect(boxed().textContent).toContain("The viewer role reads comments and reviews.");
+    send("A new chat about it");
+    await waitFor(() =>
+      expect(fake.sent).toContainEqual(
+        expect.objectContaining({
+          command: "post",
+          chat: null,
+          feature: "demo",
+          attachments: [expect.objectContaining({ path: passage.path })],
+        }),
+      ),
+    );
+  });
+
+  it("keeps them through a chat the reader only looks into", async () => {
+    const { store, fake } = seat();
+    await list();
+    hold(store, passage);
+    fireEvent.click(rowOf(idle));
+    act(() => store.set(roomSnapshotAtom, room(idle)));
+    await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.click(bar().getByRole("button", { name: "Back to chats" }));
+    await list();
+    expect(tray().getByRole("heading").textContent).toBe("1 passage ready to send");
+    expect(fake.sent).not.toContainEqual(expect.objectContaining({ command: "post" }));
+  });
+
+  it("points an empty list's holder at Start a chat, with no second button", async () => {
+    const { store } = seat({ rows: [] });
+    await screen.findByRole("region", { name: "No chats yet" });
+    hold(store, passage);
+    expect(tray().getByText("Start a chat to send it.")).toBeTruthy();
+    expect(tray().queryByRole("button", { name: "New chat" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start a chat" }));
+    await screen.findByRole("textbox", { name: "Message" });
+    expect(boxed().textContent).toContain("The viewer role reads comments and reviews.");
+  });
+
+  it("tells a commenter to open a chat, beside who starts one", async () => {
+    const { store } = seat({ role: "commenter" });
+    await list();
+    hold(store, passage);
+    expect(tray().getByText("Open a chat to send it there.")).toBeTruthy();
+    expect(tray().queryByRole("button", { name: "New chat" })).toBeNull();
+    expect(screen.getByText("Editors and owners start chats")).toBeTruthy();
+  });
+
+  it("tells an editor on a server that takes no chat what they can do with what they hold", async () => {
+    const { store } = seat({ readOnly: true });
+    await list();
+    hold(store, passage);
+    expect(tray().getByText("Open a chat to send it there.")).toBeTruthy();
+    expect(tray().queryByRole("button", { name: "New chat" })).toBeNull();
+  });
+
+  it("promises an editor on such a server a chat only once one can be started", async () => {
+    const { store } = seat({ rows: [], readOnly: true });
+    await screen.findByRole("region", { name: "No chats yet" });
+    hold(store, passage);
+    expect(tray().getByText("You can send it once a chat can be started.")).toBeTruthy();
+    expect(screen.queryByText(/Start a chat to send/)).toBeNull();
+  });
+
+  it("counts what is held in the rows' own words", () => {
+    expect(heldWords([passage])).toBe("1 passage");
+    expect(heldWords([passage, { ...passage, anchor: "gate" }])).toBe("2 passages");
+    expect(heldWords([file])).toBe("1 file");
+    expect(heldWords([file, { ...file, id: "f2" }])).toBe("2 files");
+    expect(heldWords([file, passage])).toBe("2 attachments");
+  });
+
+  it("says a way forward that exists for the reader's role and the chats there are", () => {
+    const ways = {
+      count: 2,
+      mayStart: true,
+      paused: false,
+      writes: true,
+      listed: true,
+      live: true,
+    };
+    expect(nextWords(ways)).toBe("Open a chat to send them there, or start a new one.");
+    expect(nextWords({ ...ways, live: false })).toBe("Start a new chat to send them.");
+    expect(nextWords({ ...ways, live: false, listed: false })).toBe("Start a chat to send them.");
+    expect(nextWords({ ...ways, mayStart: false })).toBe("Open a chat to send them there.");
+    expect(nextWords({ ...ways, mayStart: false, live: false })).toBe(
+      "You can send them once a chat is open.",
+    );
+    expect(nextWords({ ...ways, mayStart: false, paused: true })).toBe(
+      "Open a chat to send them there.",
+    );
+    expect(nextWords({ ...ways, mayStart: false, paused: true, live: false })).toBe(
+      "You can send them once a chat can be started.",
+    );
+    expect(nextWords({ ...ways, mayStart: false, writes: false })).toBe(
+      "Your role reads chats and cannot send in them.",
+    );
+  });
 });
 
 describe("the panel's own control", () => {
