@@ -109,3 +109,23 @@
 **Prevention:** before adding a control, find the control that already owns the action (`rg` the action's handler) and name it in the brief. An action has one entry point.
 
 **Fix:** the build note is a row of the heading's Status list with an explanation button and no comparison button; every comparison opens from the heading's "See what changed" menu (`web/src/plan/review/built-marker.tsx`, `web/src/plan/trace/settled-changes.tsx`; [the shell](../architecture/planner-web-shell.md#header-and-dock)).
+
+## Changing a Panel's Default View Broke the Hosted Browser Journeys
+
+**What happened:** an empty feature stopped opening on the new chat and opened on the list with its empty state. The first-post steps of `web/scripts/hosted/journey-*.mjs`, which filled the Message box right after visiting, no longer found it.
+
+**Why:** only the vitest consumers of the view were traced; the journeys select the same controls and live outside `web/src`.
+
+**Prevention:** after changing a panel's default view, `rg web/scripts/hosted` for the controls the journeys use before calling the change complete.
+
+**Fix:** the journeys reach the box through the list's Start a chat or the bar's New chat.
+
+## An Admission-Time Repair for Nicknames Shared Before the Uniqueness Rule Was Built, Then Removed
+
+**What happened:** open-planner nicknames became unique at save time. A second change renumbered, on a visitor's first admission after a server start, a name two people already held from before the rule, and told open tabs about it. It was removed; the save-time rule and the `GET /api/nickname` check stay.
+
+**Why:** the brief asked for the repair, although the project allows no migration routines. A rule that only pre-change rows can trip is not worth request-path code.
+
+**Prevention:** a data state that only rows from before the change can have is left alone or reset by the operator; never add request-path code to repair it.
+
+**Fix:** the repair, its once-per-process memory in admission and its tests were deleted.
