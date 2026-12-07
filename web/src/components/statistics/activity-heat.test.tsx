@@ -35,6 +35,14 @@ describe("ActivityHeat", () => {
     expect(screen.getByRole("img", { name: "Agent hours by weekday and hour" })).toBeTruthy();
   });
 
+  it("hides the busiest-hours table through a wrapper, since sr-only on a table leaves its caption", () => {
+    render(<ActivityHeat view={view()} />);
+
+    const table = screen.getByRole("table", { name: "Busiest hours in the selection" });
+    expect(table.classList.contains("sr-only")).toBe(false);
+    expect(table.parentElement?.classList.contains("sr-only")).toBe(true);
+  });
+
   it("fades a cell outside the selection", () => {
     render(<ActivityHeat view={view()} />);
 

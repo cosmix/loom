@@ -66,23 +66,27 @@ function HeatGrid({ view }: { view: StatsView }) {
 
 function BusiestTable({ cells }: { cells: Cell[] }) {
   return (
-    <table className="sr-only">
-      <caption>Busiest hours in the selection</caption>
-      <thead>
-        <tr>
-          <th scope="col">Weekday and hour</th>
-          <th scope="col">Agent time</th>
-        </tr>
-      </thead>
-      <tbody>
-        {cells.map((cell) => (
-          <tr key={cellName(cell)}>
-            <th scope="row">{cellName(cell)}</th>
-            <td>{formatSpan(cell.secs)}</td>
+    // The wrapper carries `sr-only`: on a table the clip and the 1px box land on the table grid
+    // box while `position` lands on the wrapper box, so the caption would stay visible.
+    <div className="sr-only">
+      <table>
+        <caption>Busiest hours in the selection</caption>
+        <thead>
+          <tr>
+            <th scope="col">Weekday and hour</th>
+            <th scope="col">Agent time</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {cells.map((cell) => (
+            <tr key={cellName(cell)}>
+              <th scope="row">{cellName(cell)}</th>
+              <td>{formatSpan(cell.secs)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
