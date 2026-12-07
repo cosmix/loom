@@ -11,10 +11,11 @@ import {
 } from "react";
 
 import type { PersonView } from "@/plan/api/schema";
+import { presenceHereAtom } from "@/plan/live/presence-atoms";
 import { presentPeopleAtom } from "@/plan/members/presence";
 import { youAtom } from "@/plan/state/atoms";
 
-import { entryName, mentionEntries, type MentionEntry } from "./mention-entries";
+import { entryName, mentionEntries, withPresentPeople, type MentionEntry } from "./mention-entries";
 import { insertMention, mentionQueryAt, type MentionQuery } from "./mention-text";
 import { usePeople } from "./use-people";
 
@@ -89,10 +90,13 @@ function useRows(menu: Menu, claude: boolean) {
   const here = useAtomValue(presentPeopleAtom);
   const you = useAtomValue(youAtom)?.person?.id ?? null;
   const prefix = menu.query?.prefix.trim() ?? "";
+  const present = useAtomValue(presenceHereAtom);
   const lookup = usePeople(menu.query ? menu.opening : null, prefix);
+  // Who is in this feature is named even when the lookup is empty, capped or failed.
+  const people = useMemo(() => withPresentPeople(lookup.people, present), [lookup.people, present]);
   const entries = useMemo(
-    () => mentionEntries({ prefix, people: lookup.people, claude, here, you }),
-    [prefix, lookup.people, claude, here, you],
+    () => mentionEntries({ prefix, people, claude, here, you }),
+    [prefix, people, claude, here, you],
   );
   // With a space in it the query is likely ordinary text after an `@`: no match then shows nothing.
   const quiet = entries.length === 0 && lookup.status === "ready" && /\s/u.test(prefix);

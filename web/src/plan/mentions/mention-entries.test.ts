@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 
-import { mentionEntries, type EntryContext, type MentionEntry } from "./mention-entries";
+import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
+
+import {
+  mentionEntries,
+  withPresentPeople,
+  type EntryContext,
+  type MentionEntry,
+} from "./mention-entries";
 
 const ada = { id: "ada", display_name: "Ada Lovelace", email: "ada@example.test" };
 const bo = { id: "bo", display_name: "Bo Reyes", email: "bo@example.test" };
@@ -56,5 +63,32 @@ it("keeps the reader in the list, after the others of the same fit", () => {
     "Cy Reyes",
     "Dee Stewart-Reyes",
     "Ada Lovelace",
+  ]);
+});
+
+const seen = (person: string, name: string, claude = false) =>
+  ({
+    person,
+    name,
+    claude,
+    avatar: person === "dot" ? "https://avatar.test/dot.png" : undefined,
+  }) as LivePresenceEntry;
+
+it("adds present people the lookup lacks, keeping the lookup's row and leaving Claude out", () => {
+  const merged = withPresentPeople(
+    [ada],
+    [seen("ada", "Ada"), seen("dot", "Dot Fenn"), seen("", "Claude", true), seen("c", "x", true)],
+  );
+  expect(merged).toEqual([
+    ada,
+    { id: "dot", display_name: "Dot Fenn", avatar: "https://avatar.test/dot.png" },
+  ]);
+});
+
+it("leaves out a present person whose presence carries no name, so no id is ever written", () => {
+  expect(withPresentPeople([], [seen("nick:1", ""), seen("nick:2", "  ")])).toEqual([]);
+  expect(withPresentPeople([bo], [seen("nick:1", ""), seen("dot", "Dot Fenn")])).toEqual([
+    bo,
+    { id: "dot", display_name: "Dot Fenn", avatar: "https://avatar.test/dot.png" },
   ]);
 });

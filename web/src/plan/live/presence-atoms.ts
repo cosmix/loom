@@ -46,6 +46,14 @@ const currentFeatureAtom = atom((get) => {
   return feature === undefined ? get(roleFeatureAtom) : feature;
 });
 
+const NOBODY: readonly LivePresenceEntry[] = [];
+
+/** Who is in the feature this tab is in now; nobody away from a feature. */
+export const presenceHereAtom = atom((get) => {
+  const feature = get(currentFeatureAtom);
+  return (feature === null ? undefined : get(presenceByFeatureAtom).get(feature)) ?? NOBODY;
+});
+
 const watching = new WeakSet<Store>();
 // The planner tab uses one store, including for synchronous colour lookups.
 let colourStore: WeakRef<Store> | undefined;

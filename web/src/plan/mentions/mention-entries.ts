@@ -1,4 +1,5 @@
 import type { PersonView } from "@/plan/api/schema";
+import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
 
 /** One row of the list: Claude (where the field may address it) or a person. */
 export type MentionEntry =
@@ -12,6 +13,29 @@ export function entryKey(entry: MentionEntry): string {
 /** The name an inserted mention carries. */
 export function entryName(entry: MentionEntry): string {
   return entry.kind === "claude" ? "claude" : entry.person.display_name;
+}
+
+/**
+ * The lookup's people plus everyone in the feature now, once each by id. The lookup's row wins
+ * (it knows the email); a present person it does not list (it is capped, it can fail, and an open
+ * planner has no profiles) gets a row from their presence. Claude has a row of its own, and a
+ * present person with no name has none: a pick would write their id into the text.
+ */
+export function withPresentPeople(
+  found: readonly PersonView[],
+  present: readonly LivePresenceEntry[],
+): PersonView[] {
+  const people = new Map(found.map((person) => [person.id, person]));
+  for (const entry of present) {
+    const name = entry.name.trim();
+    if (entry.claude || entry.person === "" || name === "" || people.has(entry.person)) continue;
+    people.set(entry.person, {
+      id: entry.person,
+      display_name: name,
+      avatar: entry.avatar ?? null,
+    });
+  }
+  return [...people.values()];
 }
 
 const lower = (text: string) => text.toLocaleLowerCase();
