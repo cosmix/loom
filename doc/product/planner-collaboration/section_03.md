@@ -1,6 +1,6 @@
 # 03 — Presence and live pointers
 
-Settled: 8584bddbf275 stub d3eefceae5c8
+Settled: f193aa304d71 stub d3eefceae5c8
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
