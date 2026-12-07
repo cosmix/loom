@@ -52,7 +52,6 @@ function room(): RoomSnapshot {
     queue: [],
     prompts: [prompt],
     returned: [],
-    to_claude: false,
   } as unknown as RoomSnapshot;
 }
 

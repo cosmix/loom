@@ -8,7 +8,7 @@ import { MentionList } from "@/plan/mentions/mention-list";
 import { pickedMentionIds } from "@/plan/mentions/mention-text";
 import { useMentions } from "@/plan/mentions/use-mentions";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { hostedStoppingReasonAtom, serverInfoAtom } from "@/plan/state/atoms";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { DisabledReason } from "@/plan/ui/disabled-reason";
 import { PendingChips } from "./chips";
 import { useClearFocusRequest, useComposerBox, useFileIntake } from "./composer-hooks";
@@ -16,19 +16,17 @@ import { ContextLine } from "./context-line";
 import { draftAtom } from "./drafts";
 import { roomDraft, roomDraftsAtom, type RoomTarget } from "./room-drafts";
 import { RoomAttach } from "./room-attach";
-import { useRoomSend } from "./room-send";
+import { addressesClaude, useRoomSend } from "./room-send";
 import { reportRoomTyping } from "./room-typing";
 import { Untrusted } from "./visible-controls";
 
 const KEYS = "Enter to send · Shift+Enter for a new line";
-const TO_PEOPLE = "Message everyone on this feature — @name to mention someone";
-const TO_CLAUDE = "Ask Claude — everyone here sees the reply";
+const PLACEHOLDER = "Message everyone here. @claude asks Claude, @name mentions a person";
+const CLAUDE_WILL_ANSWER = "Claude will answer in this chat";
 
 type Submission = ReturnType<typeof useRoomSend>;
 type RoomInputProps = { chat: ChatRow | null; target: RoomTarget; canAddress: boolean };
 type RoomBoxProps = RoomInputProps & {
-  /** Whether the next message goes to Claude: the placeholder and the switch show it. */
-  toClaude: boolean;
   submission: Submission;
   /** The id of the foot line, which describes the text box and a blocked Send. */
   foot: string;
@@ -57,7 +55,7 @@ function useDraftText(target: RoomTarget) {
   };
 }
 
-function RoomMessageBox({ chat, canAddress, target, toClaude, submission, foot }: RoomBoxProps) {
+function RoomMessageBox({ chat, canAddress, target, submission, foot }: RoomBoxProps) {
   const store = useStore();
   const draft = useDraftText(target);
   const { text } = draft;
@@ -75,7 +73,7 @@ function RoomMessageBox({ chat, canAddress, target, toClaude, submission, foot }
       <textarea
         ref={field}
         aria-label="Message"
-        placeholder={toClaude ? TO_CLAUDE : TO_PEOPLE}
+        placeholder={PLACEHOLDER}
         aria-describedby={foot}
         {...mentions.fieldProps}
         className="chat-composer-field font-sans"
@@ -122,75 +120,39 @@ function RoomRetries({ submission }: { submission: Submission }) {
 }
 
 /**
- * The switch that sends the next message to Claude. Off, the message is for the people in the
- * chat. A native checkbox in the switch role, so it keeps its keyboard, its `checked` and its
- * `disabled`; room.css draws the track from them.
+ * The fine lines under the box. The first is Send's reason while it is blocked; else, when the
+ * words address Claude, that Claude will answer; else the keys. Then what the message shares.
  */
-function ToClaudeSwitch({
-  checked,
-  disabled,
-  onChange,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label className="chat-room-toggle">
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.currentTarget.checked)}
-      />
-      to Claude
-    </label>
-  );
-}
-
-/** The fine lines under the box: Send's reason or the keys, then what the message will do. */
-function RoomFoot({
-  id,
-  reason,
-  opening,
-}: {
-  id: string;
-  reason: string | null;
-  opening: boolean;
-}) {
+function RoomFoot({ id, reason, asks }: { id: string; reason: string | null; asks: boolean }) {
   const sharesFiles = useAtomValue(draftAtom).attachments.some((item) => item.kind === "file");
   return (
     <div className="chat-composer-foot">
-      <p id={id} className="chat-composer-hint" aria-live="polite">
-        <Untrusted text={reason ?? KEYS} />
+      <p
+        id={id}
+        className="chat-composer-hint"
+        aria-live="polite"
+        data-claude={!reason && asks ? "" : undefined}
+      >
+        <Untrusted text={reason ?? (asks ? CLAUDE_WILL_ANSWER : KEYS)} />
       </p>
-      {opening && <p>Sending starts a chat with Claude</p>}
       {sharesFiles && <p>Everyone in this chat can open the files you attach</p>}
     </div>
   );
 }
 
 /**
- * The tools under the text: Attach at the start, then the switch (an editor's, once the chat
- * exists), and Send at the end with its word. Send's reason, when blocked, is the foot line.
+ * The tools under the text: Attach at the start and Send at the end. Send says what pressing it
+ * does: "Ask Claude" once the words address Claude (`asks`), "Send" for a message to the people
+ * here. Its reason, when blocked, is the foot line.
  */
-function RoomTools({ chat, target, canAddress, toClaude, submission, foot }: RoomBoxProps) {
-  const store = useStore();
-  const stopping = useAtomValue(hostedStoppingReasonAtom);
-  const readOnly = !!useAtomValue(serverInfoAtom)?.read_only.length;
+function RoomTools({
+  submission,
+  foot,
+  asks,
+}: Pick<RoomBoxProps, "submission" | "foot"> & { asks: boolean }) {
   return (
     <div className="chat-composer-actions chat-room-tools">
       <RoomAttach />
-      {canAddress && chat && (
-        <ToClaudeSwitch
-          checked={toClaude}
-          disabled={!!stopping || readOnly || chat.state === "wrapping_up"}
-          onChange={(checked) =>
-            store.set(roomDraftsAtom, target, (draft) => ({ ...draft, toClaude: checked }))
-          }
-        />
-      )}
       <DisabledReason
         reason={submission.reason}
         reasonId={foot}
@@ -198,7 +160,7 @@ function RoomTools({ chat, target, canAddress, toClaude, submission, foot }: Roo
         shape="pill"
         onClick={submission.send}
       >
-        Send
+        {asks ? "Ask Claude" : "Send"}
       </DisabledReason>
     </div>
   );
@@ -210,14 +172,11 @@ function RoomTools({ chat, target, canAddress, toClaude, submission, foot }: Roo
  * attach" covers it from inside while a file is dragged over it.
  */
 function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
-  const draft = roomDraft(useAtomValue(roomDraftsAtom), target);
-  const stopping = useAtomValue(hostedStoppingReasonAtom);
+  const { text } = roomDraft(useAtomValue(roomDraftsAtom), target);
   const submission = useRoomSend(chat, target);
   const { dragging, ...intake } = useFileIntake();
   const foot = useId();
-  // A chat's first message always goes to Claude; after that the switch decides.
-  const toClaude = canAddress && !stopping && (chat === null || draft.toClaude);
-  const shared = { chat, target, canAddress, toClaude, submission, foot };
+  const asks = addressesClaude(text, canAddress);
   return (
     <div className="chat-composer-input">
       <div
@@ -229,8 +188,14 @@ function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
           <ContextLine />
           <PendingChips />
         </div>
-        <RoomMessageBox {...shared} />
-        <RoomTools {...shared} />
+        <RoomMessageBox
+          chat={chat}
+          target={target}
+          canAddress={canAddress}
+          submission={submission}
+          foot={foot}
+        />
+        <RoomTools submission={submission} foot={foot} asks={asks} />
         {dragging && (
           <p className="chat-drop-target">
             <Paperclip size={16} aria-hidden="true" />
@@ -238,7 +203,7 @@ function RoomComposerInput({ chat, target, canAddress }: RoomInputProps) {
           </p>
         )}
       </div>
-      <RoomFoot id={foot} reason={submission.reason} opening={chat === null} />
+      <RoomFoot id={foot} reason={submission.reason} asks={asks} />
       <RoomRetries submission={submission} />
     </div>
   );

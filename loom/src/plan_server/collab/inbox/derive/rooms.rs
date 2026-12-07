@@ -13,6 +13,15 @@ pub(super) const MENTIONS: &str =
          WHERE x.person = ?1 AND m.author <> ?1 AND m.state NOT IN ('withdrawn', 'returned')
          ORDER BY m.rowid DESC";
 
+fn group(chat: &str) -> String {
+    format!("chat:{chat}")
+}
+
+/// The read-state key of a chat's mention group.
+pub fn mention_key(chat: &str) -> String {
+    format!("{}:{}", ItemKind::Mention.as_str(), group(chat))
+}
+
 pub(super) fn mentions(conn: &Connection, person: &PersonId) -> Result<Vec<InboxItem>> {
     select_rows(conn, MENTIONS, [&person.0], |row| {
         let chat: String = row.get("chat")?;
@@ -20,7 +29,7 @@ pub(super) fn mentions(conn: &Connection, person: &PersonId) -> Result<Vec<Inbox
             chat: chat.clone(),
             message: row.get("id")?,
         };
-        read_item(row, ItemKind::Mention, place, &format!("chat:{chat}"))
+        read_item(row, ItemKind::Mention, place, &group(&chat))
     })
     .context("derive chat mentions")
 }

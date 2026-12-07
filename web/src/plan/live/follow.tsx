@@ -14,11 +14,14 @@ import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { pageKeyOfPath } from "@/plan/api/page-key";
 import { getPlanSocket } from "@/plan/api/socket";
 import { snapshotAtom } from "@/plan/chat/model";
+import { roomListsAtom, selectRoomAtom } from "@/plan/chat/room-model";
+import { isKnownRoom } from "@/plan/chat/room-panel-state";
+import { screenAtom } from "@/plan/chat/screen";
 import { panelSessionAtom } from "@/plan/chat/session-home";
 import { chatCollapsedAtom, chatSheetOpenAtom, DESKTOP, revealChat } from "@/plan/chat/sheet-state";
 import { clearedChatAtom } from "@/plan/chat/shown-session";
 import { Untrusted } from "@/plan/chat/visible-controls";
-import { planSocketAtom } from "@/plan/state/atoms";
+import { planSocketAtom, serverInfoAtom } from "@/plan/state/atoms";
 import type { Store } from "@/state/store";
 
 import { FollowConcept } from "./follow-concept";
@@ -49,6 +52,28 @@ function stopFollowing(store: Store, hadTarget = false): boolean {
   return true;
 }
 
+/** Whether this tab shows `chat` as its own solo session or kickoff, rather than as a room. */
+function showsSession(store: Store, chat: string): boolean {
+  return store.get(selectRoomAtom) === null && store.get(panelSessionAtom)?.id === chat;
+}
+
+/**
+ * A hosted view names a room, or the leader's kickoff or solo session. Only an id the feature
+ * lists as a room is selected; the room list landing reruns the mirror, so a room not listed yet
+ * is taken then. Any other id is a session: shown when this tab shows the same one, else the
+ * selection stays as it is. The route's screen closes the previous feature's room when it lands,
+ * so a room is taken only once the screen is this feature's.
+ */
+function applyHostedChat(store: Store, chat: string, feature: string) {
+  if (!showsSession(store, chat) && isKnownRoom(store, feature, chat)) {
+    if (store.get(screenAtom)?.feature !== feature) return;
+    revealChat(store);
+    store.set(selectRoomAtom, chat);
+  } else if (store.get(panelSessionAtom)?.id === chat) {
+    revealChat(store);
+  }
+}
+
 function applyChat(store: Store, chat: string | null, feature: string) {
   // The dock can show the current or most recently concluded session supplied by this tab's feed.
   if (chat && store.get(clearedChatAtom) === chat) {
@@ -57,12 +82,20 @@ function applyChat(store: Store, chat: string | null, feature: string) {
       store.set(clearedChatAtom, null);
     }
   }
+  const hosted = store.get(serverInfoAtom)?.hosted != null;
+  if (chat && hosted) {
+    applyHostedChat(store, chat, feature);
+    return;
+  }
   if (chat && store.get(panelSessionAtom)?.id === chat) {
     revealChat(store);
-  } else if (window.matchMedia(DESKTOP).matches) {
-    if (!store.get(chatCollapsedAtom)) store.set(chatCollapsedAtom, true);
-  } else if (store.get(chatSheetOpenAtom)) {
-    store.set(chatSheetOpenAtom, false);
+  } else {
+    if (hosted) store.set(selectRoomAtom, null);
+    if (window.matchMedia(DESKTOP).matches) {
+      if (!store.get(chatCollapsedAtom)) store.set(chatCollapsedAtom, true);
+    } else if (store.get(chatSheetOpenAtom)) {
+      store.set(chatSheetOpenAtom, false);
+    }
   }
 }
 
@@ -73,6 +106,9 @@ function useChatMirror(
   feature: string | null,
 ) {
   const sessionId = useAtomValue(panelSessionAtom)?.id;
+  const room = useAtomValue(selectRoomAtom);
+  const lists = useAtomValue(roomListsAtom);
+  const screenFeature = useAtomValue(screenAtom)?.feature;
   const syncing = useRef(false);
   useLayoutEffect(() => {
     if (!target || !view || !feature || store.get(followTargetAtom) !== target) return;
@@ -82,7 +118,7 @@ function useChatMirror(
     } finally {
       syncing.current = false;
     }
-  }, [feature, sessionId, store, target, view]);
+  }, [feature, lists, room, screenFeature, sessionId, store, target, view]);
   useLayoutEffect(() => {
     if (!target) return;
     const onChange = () => {

@@ -49,9 +49,10 @@ it("names the words the hosted screens use, without live data", () => {
   ]) {
     expect(screen.getByRole("heading", { name: title })).toBeTruthy();
   }
-  for (const name of ["Share my pointer", "Show others' pointers", "to Claude", "Request review"]) {
+  for (const name of ["Share my pointer", "Show others' pointers", "@claude", "Request review"]) {
     expect(screen.getAllByText(name).length).toBeGreaterThan(0);
   }
+  expect(document.body.textContent).not.toMatch(/to Claude switch|switch is on/i);
   expect(document.body.textContent).toContain("Upload from your computer");
   expect(document.body.textContent).toContain("Attach a project document");
   expect(globalThis.fetch).not.toHaveBeenCalled();

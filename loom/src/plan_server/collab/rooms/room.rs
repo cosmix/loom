@@ -9,6 +9,7 @@ use anyhow::{ensure, Context, Result};
 use super::list::refresh_list;
 pub(super) use super::list::{changed, message_state, publish, publish_queue};
 use super::{records, views};
+use crate::plan_server::collab::inbox;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{denied_text, Action};
 use crate::plan_server::hosted::identity::Person;
@@ -103,6 +104,16 @@ pub(super) fn people(ctx: &PlanContext, chat: &str) -> Vec<PersonView> {
         .collect()
 }
 
+/// The ids of people with the room open now; a member in the leave grace after a dropped
+/// socket is listed by [`people`] but is not reading.
+pub(super) fn reading(ctx: &PlanContext, chat: &str) -> HashSet<String> {
+    members(ctx)
+        .values()
+        .filter(|member| member.chat == chat && member.leave_at.is_none())
+        .map(|member| member.person.id.clone())
+        .collect()
+}
+
 fn people_changed(ctx: &PlanContext, chat: &str) {
     broadcast(
         ctx,
@@ -164,15 +175,20 @@ pub(super) fn open(ctx: &PlanContext, conn: &ConnCtx, person: &Person, chat: &st
     allow_join(ctx, person, chat)?;
     let store = Records::of(ctx).context("Room snapshots require a hosted planner.")?;
     join(ctx, conn.id, chat, person);
-    let (snapshot, session) = store.write(|tx| -> Result<_> {
+    let (snapshot, session, cleared) = store.write(|tx| -> Result<_> {
         let (mut snapshot, session) = views::snapshot(tx, chat)?;
         snapshot.returned = records::take_returned(tx, chat, &person.id)?
             .into_iter()
             .map(Into::into)
             .collect();
-        Ok((snapshot, session))
+        // Opening the room is reading what mentioned the person there.
+        let cleared = inbox::read::mark_chat_read(tx, &person.id, &snapshot.chat.feature, chat)?;
+        Ok((snapshot, session, cleared))
     })?;
     direct(ctx, conn.id, snapshot_frame(ctx, chat, snapshot, session));
+    if let Some(person) = conn.person.clone().filter(|_| cleared) {
+        inbox::after_commit(ctx, person, None);
+    }
     Ok(())
 }
 

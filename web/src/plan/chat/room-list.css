@@ -1,0 +1,337 @@
+/* ── The Chats bar (chat-list.tsx, chat-list-row.tsx) ────────────────────────────────────────
+ * The top of a feature's panel: the Chats disclosure at the start, New chat and the panel's own
+ * control at the end, on one line. Unfolded, the rows take the panel's width under that line and
+ * scroll inside a cap, so the head, the transcript and the composer keep the height. Folded, a
+ * chat that mentions the reader keeps one line under the bar. Operate surface: the panel's own
+ * tokens, type and radius; a row answers hover and selection with the --muted wash and nothing
+ * else (DESIGN.md, Focus and hover). */
+
+/* The disclosure spans the whole first row so its rows take the column's width; the side shares
+ * that row with its summary, over the disclosure's empty corner. `--chat-ground` is the colour
+ * behind an avatar, which a stack cuts each avatar out of. */
+.chat-room-list {
+  --chat-ground: var(--card);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-2);
+  padding: var(--space-3) var(--chat-gutter) 0;
+}
+
+.chat-room-fold {
+  grid-area: 1 / 1 / 2 / -1;
+  min-width: 0;
+}
+
+.chat-room-list-none {
+  grid-area: 1 / 1;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--control-height);
+}
+
+.chat-room-list-side {
+  display: flex;
+  grid-area: 1 / 2;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--control-height);
+}
+
+/* The panel's control is the bar's height here, so the bar is one line of 28px controls. */
+.chat-room-list-side .chat-head-button {
+  width: var(--control-height);
+  height: var(--control-height);
+}
+
+/* The disclosure: a quiet control, its chevron on the gutter, the count after the word. */
+.chat-room-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: fit-content;
+  height: var(--control-height);
+  margin-inline-start: calc(-1 * var(--space-1));
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--corner-control);
+  font-size: var(--type-ui);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms;
+}
+
+.chat-room-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-room-list-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+  transition: transform 120ms;
+}
+
+.chat-room-fold[open] .chat-room-list-chevron {
+  transform: rotate(90deg);
+}
+
+.chat-room-list-count {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-room-fold > summary:focus-visible,
+.chat-room-row-choice:focus-visible,
+.chat-room-mention-line:focus-visible,
+.chat-room-mention-more:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ── Rows ───────────────────────────────────────────────────────────────── */
+
+/* The rows are outdented by their own padding, so their words stand on the gutter and the wash
+ * reaches past them into it. The scroller clips on both axes, so a row draws its focus ring
+ * inside its own edge. Its cap is three rows and half of a fourth, less in a short window: it
+ * leaves the open chat's head whole inside the panel's top block, which takes at most half the
+ * panel (chat-column.css; the bar and the head are 11rem of that half), and leaves the guide its
+ * three points over the box. The foot fades over the scroller's own padding, so a row cut by the
+ * cap reads as going on and the last row, scrolled to, is clear of the fade. */
+.chat-room-fold > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  max-height: max(4.5rem, min(15rem, 50vh - 11rem));
+  margin: var(--space-1) calc(-1 * var(--space-2)) 0;
+  padding: 0 0 var(--space-4);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--space-4)), transparent);
+}
+
+.chat-room-row-choice {
+  display: grid;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--corner-control);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.chat-room-row-choice:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The open chat keeps the wash a hovered row takes: a ground, never a weight, a size or an
+ * accent, so a row does not move when it is chosen. */
+.chat-room-row-choice[aria-current="true"] {
+  --chat-ground: var(--muted);
+  background: var(--muted);
+}
+
+/* Each line is its own row, so the title's width never depends on the people under it. The
+ * second line is an avatar tall whatever it holds, so every row is the same height. */
+.chat-room-row-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.chat-room-row-line + .chat-room-row-line {
+  min-height: var(--chat-avatar);
+}
+
+.chat-room-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-body);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A chat that has ended steps back: its title takes the muted ink, at the same weight. */
+.chat-room-row[data-state="ended"] .chat-room-row-title {
+  color: var(--muted-foreground);
+}
+
+.chat-room-row-time {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chat-room-row-line > .chat-room-state {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ── Mentions ───────────────────────────────────────────────────────────── */
+
+/* A chat that mentions the reader says who did where its state would be, in the text ink at the
+ * middle weight, with the at-sign in the accent ink and the count at the line's end. */
+.chat-room-mention-words {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-ui);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.chat-room-mention-words, .chat-room-mention-line) > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--accent-ink);
+}
+
+/* Folded, the list keeps a line for each chat that mentions the reader. Unfolded, the rows carry
+ * the same words, so the lines are not drawn twice. */
+.chat-room-mentions {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: var(--space-1) calc(-1 * var(--space-2)) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-room-fold[open] ~ .chat-room-mentions {
+  display: none;
+}
+
+.chat-room-mention-line,
+.chat-room-mention-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--corner-control);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.chat-room-mention-line:focus-visible,
+.chat-room-mention-more:focus-visible {
+  outline-offset: -2px;
+}
+
+.chat-room-mention-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-room-mention-text strong {
+  font-weight: 600;
+}
+
+.chat-room-mention-more {
+  color: var(--muted-foreground);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-room-fold > summary:hover,
+  .chat-room-row-choice:hover,
+  .chat-room-mention-line:hover,
+  .chat-room-mention-more:hover {
+    --chat-ground: var(--muted);
+    background: var(--muted);
+  }
+
+  .chat-room-mention-more:hover {
+    color: var(--foreground);
+  }
+}
+
+/* Who may start a chat, for a person who may not: a fine line under the bar. */
+.chat-room-list .chat-room-list-note {
+  grid-column: 1 / -1;
+  margin: var(--space-1) 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-room-fold > summary,
+  .chat-room-list-chevron,
+  .chat-room-row-choice,
+  .chat-room-mention-line,
+  .chat-room-mention-more {
+    transition: none;
+  }
+}
+
+/* ── The guide, while no chat is open (room-guide.tsx) ──────────────────── */
+
+/* The panel's one heading then, at the page size, over what a chat here is: three short points,
+ * each led by its glyph, on the hearth above the box (chat-surface.css aligns the block to the
+ * foot, as the solo greeting is). */
+.chat-room-guide {
+  justify-items: stretch;
+  gap: var(--space-4);
+  padding-block: var(--space-4) var(--space-3);
+}
+
+.chat-room-guide .chat-empty-title {
+  max-width: 18ch;
+  font-size: var(--type-page);
+  font-weight: 600;
+  line-height: var(--leading-ui);
+  text-wrap: balance;
+}
+
+.chat-room-guide .chat-empty-title:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.chat-room-guide .chat-room-guide-points {
+  gap: var(--space-3);
+  max-width: 44ch;
+}
+
+.chat-room-guide-points > li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  line-height: var(--leading-body);
+}
+
+/* The glyph sits on the first line's centre: a 16px box in a 21px line. */
+.chat-room-guide-points > li > svg {
+  width: 16px;
+  height: 16px;
+  margin-block-start: calc((var(--type-body) * var(--leading-body) - 16px) / 2);
+  color: var(--muted-foreground);
+}

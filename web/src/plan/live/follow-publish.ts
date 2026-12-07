@@ -3,7 +3,7 @@ import type { Location } from "react-router";
 
 import { pageKeyOfPath } from "@/plan/api/page-key";
 import type { connectPlanSocket } from "@/plan/api/socket";
-import { panelSessionAtom } from "@/plan/chat/session-home";
+import { openChatIdAtom } from "@/plan/chat/room-panel-state";
 import { chatCollapsedAtom, chatSheetOpenAtom, DESKTOP } from "@/plan/chat/sheet-state";
 import { openRunsAtom } from "@/plan/concept/view-state";
 import type { Store } from "@/state/store";
@@ -22,7 +22,7 @@ function snapshot(store: Store, location: Location, desktop: boolean): FollowVie
     route: viewRoute(location),
     mode: routeMode(location.pathname),
     editor: document.querySelector("main " + EDITOR) !== null,
-    chat: chatOpen ? (store.get(panelSessionAtom)?.id ?? null) : null,
+    chat: chatOpen ? store.get(openChatIdAtom) : null,
     anchor: readAnchor(),
     open: pageKey
       ? store.get(openRunsAtom(pageKey)).map((run) => [run.sentenceId, run.parent])
@@ -131,7 +131,7 @@ function observeView(store: Store, desktop: MediaQueryList, change: () => void):
   const mutations = new MutationObserver(refresh);
   if (main) mutations.observe(main, { childList: true, subtree: true, characterData: true });
   const subscriptions = [
-    store.sub(panelSessionAtom, change),
+    store.sub(openChatIdAtom, change),
     store.sub(chatCollapsedAtom, change),
     store.sub(chatSheetOpenAtom, change),
   ];

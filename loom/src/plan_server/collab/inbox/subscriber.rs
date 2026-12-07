@@ -161,7 +161,8 @@ fn enqueue_priority(send: &mpsc::Sender<Work>, urgent: &mpsc::Sender<Priority>, 
     }
 }
 
-pub(super) fn after_commit(ctx: &PlanContext, person: Arc<Person>, seen: Option<String>) {
+/// Push the person's summary (and a `Changed` for `seen`) once a write that moved it committed.
+pub fn after_commit(ctx: &PlanContext, person: Arc<Person>, seen: Option<String>) {
     let sender = ROUTES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

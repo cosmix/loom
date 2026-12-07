@@ -51,10 +51,17 @@ An item reaches a person's inbox for these events:
 Rules for those events:
 
 - A person's own actions never reach their own inbox.
-- A mention names a person known to the planner. The composer's mention list offers everyone who
-  has signed in; a name that matches nobody is not turned into a mention. `@claude` addresses Claude and reaches no inbox. There are no role
+- A mention names a person known to the planner, picked from the composer's mention list (which
+  offers everyone who has signed in) or typed as `@name` when exactly one person bears that
+  display name. A name that matches nobody, or two people when neither was picked, is not turned
+  into a mention. `@claude` addresses Claude and reaches no inbox. There are no role
   mentions: `@editors` or `@owners` is plain text and reaches no one, so every mention names one
   person.
+- A chat's mentions of a person are one item (below). Opening that chat marks the item read, and a
+  mention that arrives while the person has the chat open is read on arrival. The chat button's
+  badge ([section 05](section_05.md#mentions-of-you)) counts the same unread mentions of the
+  feature's chats, so it, the chat list's marks and the inbox count agree; the server pushes all
+  of them from the one inbox summary.
 - Mentioning a viewer is allowed, to direct their attention: they receive the item and can read
   the place it points to, though they cannot reply.
 - A permission prompt reaches only the starter's inbox, even though, because the starter left the

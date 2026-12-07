@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 it("inbox_empty_state_explains_what_arrives_here", async () => {
-  const summary = { unread: 0, waiting: [], per_feature: [] };
+  const summary = { unread: 0, waiting: [], per_feature: [], chat_mentions: [] };
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => Response.json({ items: [], total: 0, summary, read_period_days: 30 })),

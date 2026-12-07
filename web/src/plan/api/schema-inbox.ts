@@ -49,10 +49,22 @@ export const inboxItemViewSchema = z.strictObject({
   waiting_name: z.string().nullable(),
 });
 
+// A person's unread mentions in one chat: how many, who wrote them (oldest first) and when the
+// newest arrived.
+const chatMentionViewSchema = z.strictObject({
+  feature: z.string(),
+  chat: z.string(),
+  title: z.string(),
+  count: countSchema,
+  authors: z.array(z.string()),
+  at: z.string(),
+});
+
 export const inboxSummarySchema = z.strictObject({
   unread: countSchema,
   waiting: z.array(inboxItemViewSchema),
   per_feature: z.array(z.strictObject({ feature: z.string(), unread: countSchema })),
+  chat_mentions: z.array(chatMentionViewSchema),
 });
 
 const inbox = { type: z.literal("inbox") };
@@ -95,5 +107,7 @@ export const inboxEmptyBodySchema = z.strictObject({});
 
 export type InboxItemView = z.infer<typeof inboxItemViewSchema>;
 export type InboxSummary = z.infer<typeof inboxSummarySchema>;
+/** The summary without its chat mentions: what the inbox list and the badges read. */
+export type InboxCounts = Omit<InboxSummary, "chat_mentions">;
 export type InboxView = z.infer<typeof inboxViewSchema>;
 export type SeenView = z.infer<typeof seenViewSchema>;

@@ -51,7 +51,7 @@ fn test_delivery_returns_renamed_head_and_sends_next() {
         .unwrap();
     assert_eq!(returned.len(), 1);
     assert_eq!(returned[0].message, accepted["id"]);
-    assert_eq!(returned[0].text, text);
+    assert_eq!(returned[0].text, format!("@claude {text}"));
 }
 
 #[test]

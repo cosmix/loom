@@ -616,8 +616,8 @@ fn chat_start(client_id: &str, feature: Option<&str>) -> Value {
 fn room_opening(client_id: &str, feature: &str) -> Value {
     json!({
         "type": "chat", "command": "post", "chat": null, "feature": feature,
-        "plan": null, "offer": null, "client_id": client_id, "text": "hello",
-        "attachments": [], "to_claude": true
+        "plan": null, "offer": null, "client_id": client_id,
+        "text": "@claude hello", "attachments": []
     })
 }
 

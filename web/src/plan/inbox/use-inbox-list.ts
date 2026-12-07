@@ -2,9 +2,9 @@ import { useAtomValue, useStore } from "jotai/react";
 import { useEffect, useReducer, useRef, useState } from "react";
 
 import { apiPost } from "@/plan/api/client";
-import { inboxOkSchema, type InboxItemView, type InboxSummary } from "@/plan/api/schema-inbox";
+import { inboxOkSchema, type InboxCounts, type InboxItemView } from "@/plan/api/schema-inbox";
 
-import { fetchInbox, inboxRefreshAtom, inboxSummaryAtom } from "./state";
+import { applyInboxSummaryAtom, fetchInbox, inboxRefreshAtom, inboxSummaryAtom } from "./state";
 
 export function useInboxList() {
   const store = useStore();
@@ -23,7 +23,7 @@ export function useInboxList() {
       if (result.ok) {
         setState({ items: result.value.items, revision });
         if (store.get(inboxSummaryAtom) === before)
-          store.set(inboxSummaryAtom, result.value.summary);
+          store.set(applyInboxSummaryAtom, result.value.summary);
       } else {
         setState((current) => ({ ...current, error: result.message }));
       }
@@ -41,10 +41,10 @@ type Failure = { message: string; retry: () => void };
  * ones are unknown here, so only listed items move the counts; the pushed summary settles the rest.
  */
 export function readSummary(
-  summary: InboxSummary,
+  summary: InboxCounts,
   items: InboxItemView[],
   action: ReadAction,
-): InboxSummary {
+): InboxCounts {
   const keys = new Set(action?.keys);
   const changes = (item: InboxItemView) => action === null || keys.has(item.key);
   const unread = action !== null && !action.read;

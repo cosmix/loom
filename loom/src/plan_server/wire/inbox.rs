@@ -123,6 +123,7 @@ pub enum InboxMessage {
         unread: u32,
         waiting: Vec<InboxItemView>,
         per_feature: Vec<FeatureCount>,
+        chat_mentions: Vec<ChatMention>,
     },
     Changed {
         feature: String,
@@ -136,6 +137,7 @@ pub struct InboxSummary {
     pub unread: u32,
     pub waiting: Vec<InboxItemView>,
     pub per_feature: Vec<FeatureCount>,
+    pub chat_mentions: Vec<ChatMention>,
 }
 
 impl From<InboxSummary> for InboxMessage {
@@ -144,6 +146,7 @@ impl From<InboxSummary> for InboxMessage {
             unread: summary.unread,
             waiting: summary.waiting,
             per_feature: summary.per_feature,
+            chat_mentions: summary.chat_mentions,
         }
     }
 }
@@ -155,6 +158,18 @@ pub struct InboxView {
     pub total: u32,
     pub summary: InboxSummary,
     pub read_period_days: u64,
+}
+
+/// A person's unread mentions in one chat: how many, who wrote them (display names, oldest
+/// first) and when the newest arrived.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct ChatMention {
+    pub feature: String,
+    pub chat: String,
+    pub title: String,
+    pub count: u32,
+    pub authors: Vec<String>,
+    pub at: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -180,7 +195,11 @@ mod tests {
                 "waiting": {"kind": "waiting"}, "actor_view": null, "feature_name": null,
                 "place_label": "Chat", "waiting_name": null
             }],
-            "per_feature": [{"feature": "f", "unread": 1}]
+            "per_feature": [{"feature": "f", "unread": 1}],
+            "chat_mentions": [{
+                "feature": "f", "chat": "c", "title": "Chat", "count": 2,
+                "authors": ["Ada", "Bo"], "at": "2026-12-05T10:00:00Z"
+            }]
         });
         let message = serde_json::from_value::<PlanMessage>(frame.clone()).unwrap();
         assert_eq!(serde_json::to_value(message).unwrap(), frame);

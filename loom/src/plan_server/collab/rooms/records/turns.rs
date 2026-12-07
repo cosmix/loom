@@ -100,7 +100,28 @@ pub fn update_turn(
         )
         .context("update chat turn")?;
     ensure!(changed == 1, "chat turn {id} not found");
+    // A turn holding more than the asker's own item is Claude's reply in the transcript, so its
+    // end is the chat's latest activity. RFC 3339 times in one offset compare as text.
+    if let Some(ended_at) = ended_at.filter(|_| has_reply(items_json)) {
+        tx.execute(
+            "UPDATE chats SET last_message_at = ?2
+             WHERE id = (SELECT chat FROM chat_turns WHERE id = ?1)
+               AND (last_message_at IS NULL OR last_message_at < ?2)",
+            params![id, ended_at],
+        )
+        .context("update chat's last activity time")?;
+    }
     Ok(())
+}
+
+/// Whether the turn's items hold something besides the asker's `user` item. Items that do not
+/// parse count as a reply, so a malformed record still moves the chat's activity time.
+fn has_reply(items_json: &str) -> bool {
+    serde_json::from_str::<Vec<serde_json::Value>>(items_json).map_or(true, |items| {
+        items
+            .iter()
+            .any(|item| item.get("type").and_then(|kind| kind.as_str()) != Some("user"))
+    })
 }
 
 pub fn turns(conn: &Connection, chat: &str) -> Result<Vec<TurnRow>> {

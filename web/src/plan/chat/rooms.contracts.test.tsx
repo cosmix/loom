@@ -75,7 +75,7 @@ function roomOf(people: Person[], extra: Partial<RoomSnapshot> & Obj = {}): Room
   const turns = [{ id: "t1", asker: PRIYA, message: "m1", outcome: "running", stopped_by: null }];
   const view = { ...turns[0], turn };
   const room = { chat, messages: [message], turns: [view], queue: [], prompts: [] };
-  return { ...room, returned: [], to_claude: false, ...extra } as unknown as RoomSnapshot;
+  return { ...room, returned: [], ...extra } as unknown as RoomSnapshot;
 }
 
 type Prompt = RoomSnapshot["prompts"][number];
@@ -222,12 +222,11 @@ it("chat rooms a commenter's composer offers no way to address Claude", async ()
     expect(names.some((name) => name.includes(someone.display_name))).toBe(true);
   expect(names.some((name) => /claude/i.test(name))).toBe(false);
 
+  // An editor has no switch either: @claude, offered first in the list, is the one way to ask.
   const editor = await sitIn({ you: PRIYA, role: "editor", room });
-  const toggles = toClaudeControls(editor.chat, ["checkbox", "switch"]);
-  expect(toggles).toHaveLength(1);
-  const on =
-    toggles[0].getAttribute("aria-checked") ?? String((toggles[0] as HTMLInputElement).checked);
-  expect(on).toBe("false");
+  expect(toClaudeControls(editor.chat, ["checkbox", "switch", "button"])).toEqual([]);
+  fireEvent.change(composerOf(editor.chat) as HTMLTextAreaElement, { target: { value: "@" } });
+  expect(text((await screen.findAllByRole("option"))[0])).toMatch(/^Claude/);
   const line = editor.chat.getByText("Please tidy section 3");
   expect(text(ancestorWith(line, "Dana"))).toContain("Dana");
   expect(editor.chat.queryAllByRole("button", { name: /withdraw/i })).toEqual([]);

@@ -42,7 +42,6 @@ const room: RoomSnapshot = {
   turns: [],
   prompts: [],
   returned: [],
-  to_claude: false,
 };
 
 installPanelLifecycle();
@@ -85,8 +84,10 @@ it("posts the picked person's id without addressing Claude", async () => {
   fireEvent.keyDown(box, { key: "Enter" });
 
   const post = fake.sent.find((message) => message.type === "chat" && message.command === "post");
-  expect(post).toMatchObject({ text: "Hello @Priya ", to_claude: false, mentions: ["priya"] });
+  expect(post).toMatchObject({ text: "Hello @Priya ", mentions: ["priya"] });
   if (!post) throw new Error("Post was not sent");
+  // The words alone say whom a message addresses: the command carries no flag for Claude.
+  expect(post).not.toHaveProperty("to_claude");
   fake.receive({
     type: "chat",
     frame: "room",
@@ -138,7 +139,8 @@ it("offers Withdraw only on the editor's own queued message", async () => {
   });
   const queue = within(panel.getByRole("region", { name: "Queued messages" }));
   const [mine, theirs] = queue.getAllByRole("listitem");
-  expect(within(mine).getByText(/waiting for Claude to be free/)).toBeTruthy();
+  expect(within(mine).getByText("Waiting for Claude to be free")).toBeTruthy();
+  expect(within(theirs).queryByText("Waiting for Claude to be free")).toBeNull();
   expect(within(theirs).queryByRole("button", { name: "Withdraw" })).toBeNull();
   fireEvent.click(within(mine).getByRole("button", { name: "Withdraw" }));
   expect(fake.sent).toContainEqual(
@@ -192,31 +194,66 @@ it("refuses only messages addressed to Claude while the room wraps up", async ()
   expect(
     fake.sent.filter((message) => message.type === "chat" && message.command === "typing"),
   ).toHaveLength(1);
-  expect(panel.getByRole<HTMLInputElement>("switch", { name: "to Claude" }).disabled).toBe(true);
 
   fireEvent.change(box, { target: { value: "Thanks everyone" } });
   expect(panel.queryByText("This chat is ending")).toBeNull();
   fireEvent.keyDown(box, { key: "Enter" });
-  expect(posts()).toEqual([
-    expect.objectContaining({ text: "Thanks everyone", to_claude: false, mentions: [] }),
-  ]);
+  expect(posts()).toEqual([expect.objectContaining({ text: "Thanks everyone", mentions: [] })]);
 });
 
-const TO_PEOPLE = "Message everyone on this feature — @name to mention someone";
-const TO_CLAUDE = "Ask Claude — everyone here sees the reply";
+const PLACEHOLDER = "Message everyone here. @claude asks Claude, @name mentions a person";
 
-it("names who reads the message in the placeholder, following the to Claude switch", async () => {
+it("has no to Claude switch and one placeholder, whoever writes", async () => {
   const { store, panel, box } = await mount();
-  const toClaude = panel.getByRole<HTMLInputElement>("switch", { name: "to Claude" });
-  expect(toClaude.checked).toBe(false);
-  expect(box.placeholder).toBe(TO_PEOPLE);
-  fireEvent.click(toClaude);
-  expect(toClaude.checked).toBe(true);
-  expect(box.placeholder).toBe(TO_CLAUDE);
-  // A commenter cannot address Claude, so the box never offers to.
+  expect(panel.queryByRole("switch")).toBeNull();
+  expect(panel.queryByRole("checkbox")).toBeNull();
+  expect(box.placeholder).toBe(PLACEHOLDER);
+  fireEvent.change(box, { target: { value: "@claude tidy section 3" } });
+  expect(box.placeholder).toBe(PLACEHOLDER);
   act(() => store.set(featureRolesAtom, new Map([["demo", "commenter"]])));
-  expect(panel.queryByRole("switch", { name: "to Claude" })).toBeNull();
-  expect(box.placeholder).toBe(TO_PEOPLE);
+  expect(box.placeholder).toBe(PLACEHOLDER);
+});
+
+const WILL_ANSWER = "Claude will answer in this chat";
+
+it("shows that Claude will answer only while the words say @claude", async () => {
+  const { panel, box } = await mount();
+  fireEvent.change(box, { target: { value: "Thanks everyone" } });
+  expect(panel.getByRole("button", { name: "Send" })).toBeTruthy();
+  expect(panel.queryByText(WILL_ANSWER)).toBeNull();
+
+  fireEvent.change(box, { target: { value: "@claude tidy section 3" } });
+  expect(panel.getByRole("button", { name: "Ask Claude" })).toBeTruthy();
+  expect(panel.queryByRole("button", { name: "Send" })).toBeNull();
+  const line = panel.getByText(WILL_ANSWER);
+  expect(line.closest('[aria-live="polite"]')).toBeTruthy();
+  expect(box.getAttribute("aria-describedby")).toBe(line.closest("p")?.id);
+
+  // A name that only starts with it, or an address, is not Claude.
+  for (const text of ["@claudette tidy section 3", "write to me@claude.example"]) {
+    fireEvent.change(box, { target: { value: text } });
+    expect(panel.getByRole("button", { name: "Send" })).toBeTruthy();
+    expect(panel.queryByText(WILL_ANSWER)).toBeNull();
+  }
+  fireEvent.change(box, { target: { value: "/compact" } });
+  expect(panel.getByRole("button", { name: "Ask Claude" })).toBeTruthy();
+});
+
+it("never tells a commenter that Claude will answer", async () => {
+  const { store, panel, box } = await mount();
+  act(() => store.set(featureRolesAtom, new Map([["demo", "commenter"]])));
+  fireEvent.change(box, { target: { value: "@claude tidy section 3" } });
+  expect(panel.getByRole("button", { name: "Send" })).toBeTruthy();
+  expect(panel.queryByText(WILL_ANSWER)).toBeNull();
+});
+
+it("posts a message that says @claude without a flag: the server reads the words", async () => {
+  const { fake, box } = await mount();
+  fireEvent.change(box, { target: { value: "@claude tidy section 3" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+  const post = fake.sent.find((message) => message.type === "chat" && message.command === "post");
+  expect(post).toMatchObject({ chat: "room", text: "@claude tidy section 3" });
+  expect(post).not.toHaveProperty("to_claude");
 });
 
 it("labels Send and names the keys in the foot once the message can go", async () => {

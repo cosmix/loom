@@ -9,7 +9,12 @@ import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import { serverInfoSchema } from "@/plan/api/schema";
 import { chatSnapshotSchema } from "@/plan/api/schema-chat";
 import { conceptPageSchema } from "@/plan/api/schema-concept";
-import { snapshotAtom } from "@/plan/chat/model";
+import { applyChatFrame, snapshotAtom } from "@/plan/chat/model";
+import { roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "@/plan/chat/room-model";
+import { bridgeSession, roomOf, roomTurn } from "@/plan/chat/room-test-kit";
+import { screenAtom } from "@/plan/chat/screen";
+import { ScreenSync } from "@/plan/chat/screen-sync";
+import { panelSessionAtom } from "@/plan/chat/session-home";
 import { chatSheetOpenAtom } from "@/plan/chat/sheet-state";
 import { conceptPageAtom } from "@/plan/concept/page-state";
 import { openRunsAtom } from "@/plan/concept/view-state";
@@ -321,5 +326,161 @@ it("test_mirrors_the_available_chat_without_stopping_follow", () => {
   expect(store.get(chatSheetOpenAtom)).toBe(true);
   receiveBinary(relay(START, 10, { mode: "concept", chat: null }));
   expect(store.get(chatSheetOpenAtom)).toBe(false);
+  expect(store.get(followTargetAtom)).toBe("bo");
+});
+
+const ROOM = "room-1";
+
+function listRooms(store: ReturnType<typeof setup>["store"], feature: string, ...ids: string[]) {
+  act(() =>
+    store.set(roomListsAtom, new Map([[feature, ids.map((id) => roomOf(id, feature).chat)]])),
+  );
+}
+
+function seatRoom(store: ReturnType<typeof setup>["store"]) {
+  act(() => {
+    store.set(screenAtom, { feature: FEATURE, plan: null });
+    store.set(roomSnapshotAtom, roomOf(ROOM, FEATURE));
+    store.set(chatSheetOpenAtom, true);
+  });
+}
+
+it("test_hosted_publisher_names_the_room_after_its_session_starts", async () => {
+  const { store, viewers, sendBinary } = setup();
+  seatRoom(store);
+  viewers(1);
+  expect(sendBinary).toHaveBeenCalledTimes(1);
+  act(() =>
+    applyChatFrame(store, roomTurn(ROOM, { op: "session", session: bridgeSession("bridge-1") })),
+  );
+  // The panel's session is now the bridge session; a person following this tab needs the room.
+  expect(store.get(panelSessionAtom)?.id).toBe("bridge-1");
+  // Let the publisher's 125ms throttle pass: a view naming the bridge session would be sent now.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  const chats = sendBinary.mock.calls.map(([bytes]) => {
+    const payload = decodeFrame(bytes)?.payload;
+    return (JSON.parse(new TextDecoder().decode(payload)) as FollowView).chat;
+  });
+  expect(new Set(chats)).toEqual(new Set([ROOM]));
+});
+
+it("test_hosted_follower_is_taken_into_the_followed_room", () => {
+  const { store, follow, receiveBinary } = setup();
+  act(() => store.set(screenAtom, { feature: FEATURE, plan: null }));
+  listRooms(store, FEATURE, ROOM);
+  follow();
+  receiveBinary(relay(START, 10, { mode: "concept", chat: ROOM }));
+  expect(store.get(selectRoomAtom)).toBe(ROOM);
+  expect(store.get(chatSheetOpenAtom)).toBe(true);
+  receiveBinary(relay(START, 10, { mode: "concept", chat: null }));
+  expect(store.get(selectRoomAtom)).toBeNull();
+  expect(store.get(chatSheetOpenAtom)).toBe(false);
+  expect(store.get(followTargetAtom)).toBe("bo");
+});
+
+it("test_hosted_follower_never_selects_a_chat_that_is_no_room", () => {
+  const { store, follow, receiveBinary } = setup();
+  act(() => store.set(screenAtom, { feature: FEATURE, plan: null }));
+  listRooms(store, FEATURE, ROOM);
+  follow();
+  // The leader has a kickoff or a solo session open: its id names no room of the feature.
+  receiveBinary(relay(START, 10, { mode: "concept", chat: "kickoff-1" }));
+  expect(store.get(selectRoomAtom)).toBeNull();
+  expect(store.get(chatSheetOpenAtom)).toBe(false);
+  expect(store.get(followTargetAtom)).toBe("bo");
+});
+
+it("test_hosted_follower_takes_the_followed_room_once_the_list_holds_it", () => {
+  const { store, follow, receiveBinary } = setup();
+  act(() => store.set(screenAtom, { feature: FEATURE, plan: null }));
+  follow();
+  receiveBinary(relay(START, 10, { mode: "concept", chat: ROOM }));
+  expect(store.get(selectRoomAtom)).toBeNull();
+  listRooms(store, FEATURE, ROOM);
+  expect(store.get(selectRoomAtom)).toBe(ROOM);
+  expect(store.get(chatSheetOpenAtom)).toBe(true);
+});
+
+it("test_hosted_follower_who_picks_another_room_ends_the_follow_and_keeps_it", () => {
+  const { store, follow, receiveBinary, sent } = setup();
+  act(() => store.set(screenAtom, { feature: FEATURE, plan: null }));
+  listRooms(store, FEATURE, ROOM);
+  const list = document.body.appendChild(document.createElement("div"));
+  list.className = "chat-room-list";
+  const row = list.appendChild(document.createElement("button"));
+  row.addEventListener("click", () => store.set(selectRoomAtom, "other-room"));
+  follow();
+  receiveBinary(relay(START, 10, { mode: "concept", chat: ROOM }));
+  expect(store.get(selectRoomAtom)).toBe(ROOM);
+
+  act(() => {
+    fireEvent.click(row);
+  });
+  expect(store.get(followTargetAtom)).toBeNull();
+  expect(sent).toEqual([{ type: "live_presence", command: "follow", target: null }]);
+  expect(store.get(selectRoomAtom)).toBe("other-room");
+  expect(store.get(chatSheetOpenAtom)).toBe(true);
+  list.remove();
+});
+
+function RoutedFollower() {
+  const { pathname } = useLocation();
+  const feature = /^\/f\/([^/]+)/.exec(pathname)?.[1] ?? null;
+  return (
+    <>
+      <ScreenSync />
+      <FollowController feature={feature} />
+    </>
+  );
+}
+
+it("test_hosted_follower_who_trails_a_person_into_another_feature_lands_in_their_room", async () => {
+  const store = createStore();
+  const fake = fakePlanSocket();
+  store.set(serverInfoAtom, serverInfoSchema.parse(hostedFixture));
+  store.set(planSocketAtom, fake.socket);
+  store.set(presenceRouteFeatureAtom, FEATURE);
+  render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={[START]}>
+        <RoutedFollower />
+        <Page />
+      </MemoryRouter>
+    </Provider>,
+  );
+  // The follower sits in an alpha room while the person they follow moves to beta's room.
+  act(() => store.set(roomSnapshotAtom, roomOf("alpha-room", FEATURE)));
+  const bo = {
+    person: "bo",
+    name: "Bo",
+    slot: 10,
+    role: "editor" as const,
+    sharing: false,
+    claude: false,
+    colour: { hue: 40 },
+    away: false,
+    location: { kind: "page", label: "Product overview" } as const,
+  };
+  const frame = (feature: string) => ({ type: "live_presence" as const, feature });
+  act(() => {
+    handlePresenceList(store, { ...frame(FEATURE), event: "presence_list", entries: [bo] });
+    handlePresenceList(store, { ...frame(FEATURE), event: "follow", target: "bo" });
+    handlePresenceList(store, {
+      ...frame(FEATURE),
+      event: "follow_moved",
+      target: "bo",
+      to_feature: "beta",
+    });
+  });
+  await waitFor(() => expect(route()).toMatch(/^\/f\/beta(\/|$)/));
+  act(() => {
+    store.set(presenceRouteFeatureAtom, "beta");
+    handlePresenceList(store, { ...frame("beta"), event: "presence_list", entries: [bo] });
+    handlePresenceList(store, { ...frame("beta"), event: "follow", target: "bo" });
+  });
+  act(() => store.set(roomListsAtom, new Map([["beta", [roomOf("beta-room", "beta").chat]]])));
+  fake.receiveBinary(relay("/f/beta/product", 10, { mode: "concept", chat: "beta-room" }));
+  await waitFor(() => expect(store.get(selectRoomAtom)).toBe("beta-room"));
+  expect(store.get(chatSheetOpenAtom)).toBe(true);
   expect(store.get(followTargetAtom)).toBe("bo");
 });

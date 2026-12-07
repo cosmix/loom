@@ -38,10 +38,9 @@ fn hello() -> (Post, PersonView) {
         plan: None,
         offer: None,
         client_id: "one".into(),
-        text: "hello".into(),
+        text: "@claude hello".into(),
         attachments: vec![],
         threads: Vec::new(),
-        to_claude: true,
         mentions: vec![],
     };
     let person = PersonView {

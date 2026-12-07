@@ -20,6 +20,7 @@ use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::wire::inbox::{InboxItem, ItemKind, Place, WaitState};
 
 pub use membership::superowners;
+pub use rooms::mention_key;
 
 /// Load visible items for a signed-in person. Resolve access and levels outside the records lock.
 pub fn items_for_person(
@@ -99,7 +100,7 @@ fn derive(
     group(items, &reads, now, read_period)
 }
 
-fn timestamp(at: &str) -> Result<DateTime<Utc>> {
+pub(super) fn timestamp(at: &str) -> Result<DateTime<Utc>> {
     Ok(DateTime::parse_from_rfc3339(at)
         .context("parse inbox timestamp")?
         .with_timezone(&Utc))

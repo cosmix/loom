@@ -165,7 +165,7 @@ impl Fixture {
             .session
             .expect("addressed post started a room session");
         self.event(&session, "SessionStart", json!({"source":"startup"}));
-        let needle = format!("\"text\":\"{chat}\"");
+        let needle = format!("\"text\":\"@claude {chat}\"");
         until(|| {
             self.host
                 .0

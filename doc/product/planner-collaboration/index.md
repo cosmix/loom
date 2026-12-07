@@ -205,8 +205,8 @@ number from the first cell of each row (`01` maps to `section_01.md`).
   one. In hosted mode every chat is a room the feature's members can join, and several chats can be
   live in one feature at once; the feature's chat list shows each live chat and who is in it.
 - **Claude answers only when addressed (05).** People talk freely in a chat. Claude responds to a
-  message that mentions `@claude` or is sent with the "to Claude" toggle, and it reads the room's
-  conversation since its last turn. A message addressed to Claude during a turn queues, and
+  message that mentions `@claude` or is a slash command, a chat's first message included, and it
+  reads the room's conversation since its last turn. A message addressed to Claude during a turn queues, and
   everyone sees the queue.
 - **Prompts belong to the person who asked (05, 08).** The person whose message started a turn
   answers that turn's permission prompts; everyone sees the prompt and who answered it. If that

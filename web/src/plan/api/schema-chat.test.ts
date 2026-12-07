@@ -268,7 +268,6 @@ describe("hosted chat wire", () => {
     offer: null,
     text: "@Dana please take a look",
     attachments: [],
-    to_claude: true,
     mentions: ["dana"],
   };
 
@@ -311,6 +310,10 @@ describe("hosted chat wire", () => {
         attachments: [{ kind: "link", id: "upload", name: "notes.txt" }],
       }).success,
     ).toBe(false);
+  });
+
+  it("rejects a to_claude field on Post: only the words address Claude", () => {
+    expect(roomCommandSchema.safeParse({ ...post, to_claude: true }).success).toBe(false);
   });
 
   it("test_reject_extra_correlation_id_on_open", () => {

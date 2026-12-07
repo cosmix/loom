@@ -56,9 +56,9 @@ join the chats here."
 
 While no chat is open the panel shows a short guide in place of the transcript, above the box the
 first message is written in: chats on a feature are shared with everyone on it; Claude answers in
-an open chat only when "to Claude" is on or the message says `@claude`; `@name` brings a person
-in, and the message lands in their inbox. For an editor or owner it also says that the first
-message starts a chat with Claude.
+a chat only when a message says `@claude`; `@name` brings a person in, and the message lands in
+their inbox. For an editor or owner it also says: "Your first message starts a chat. Claude answers
+only when a message says @claude."
 
 ## Joining and leaving a room
 
@@ -82,20 +82,22 @@ What a person can do in a room follows their role ([section 02](section_02.md#ro
 | Editor           | As a commenter, plus addresses Claude, answers prompts, withdraws its own queued messages, starts and ends chats. |
 | Owner            | As an editor.                                                                                   |
 
-A commenter's composer has no "to Claude" toggle, and `@claude` is not offered in its mention
-list. A commenter's message that contains `@claude` is sent to people only, with a note under it:
+`@claude` is not offered in a commenter's mention list. A commenter's message that contains `@claude` is sent to people only, with a note under it:
 "Only editors and owners can address Claude." Sending the words as written keeps the person's
 message instead of refusing it. Slash commands count as addressing Claude.
 
 ## Starting a chat
 
 Editors and owners start chats, from the same offers as today (feat-planner section 08,
-"Starting a chat") or by sending a message to Claude when no chat is open in the panel. A
-commenter sees the offers without the button, with "Editors and owners start chats".
-A chat is a Claude session working on the documents, which is what addressing Claude means.
-There are no people-only chats: a commenter cannot open a room without Claude. Discussion not
-meant for Claude goes in comments ([section 06](section_06.md)) or in a chat an editor started; a
-second kind of chat would need its own list entry, rules and hand-over to Claude for little gain.
+"Starting a chat") or by sending a first message when no chat is open in the panel. A commenter
+sees the offers without the button, with "Editors and owners start chats", and cannot start a chat.
+
+A first message that says `@claude` (or is a slash command) starts the chat with Claude, and
+Claude answers it. A first message that does not says nothing to Claude: the chat exists, the
+message shows in it for the people who open it, and the chat runs with Claude idle and no session.
+The first message that does say `@claude` starts Claude's session, which reads everything said in
+the room so far. Accepting an offer starts the chat with Claude, as the offer's opening addresses
+it. Discussion that Claude need not see can also go in comments ([section 06](section_06.md)).
 
 Accepting an offer while another chat is live no longer asks to end it: the new chat starts
 alongside, and several chats can be live in one feature at once. When a live chat was started from
@@ -110,9 +112,9 @@ permission prompts are theirs (below).
 ## Talking and addressing Claude
 
 People talk freely in a chat. A message reaches the other people in the room and nothing else
-happens. Claude answers only a message that is addressed to it: one that mentions `@claude` or is
-sent with the "to Claude" toggle on. The toggle stays as the person left it for that chat, off
-when a chat is first opened.
+happens. Claude answers only a message that is addressed to it: one that says `@claude` as a
+whole word, or a slash command. The same holds for the message that starts a chat. A message
+shows a "to Claude" mark when it addressed Claude.
 
 When Claude takes an addressed message, it reads the room's conversation since its last turn:
 every message, from every person, with each author's name, followed by the addressed message
@@ -120,16 +122,30 @@ itself. It does not see a message that was withdrawn. The attachments and the vi
 context that go with Claude are those of the addressed message's author, as today.
 
 A message that mentions a person by name (`@dana`) puts an item in that person's inbox when they
-are a member of the feature ([section 08](section_08.md#what-reaches-the-inbox)). Mentions of people do not address
-Claude.
+are a member of the feature ([section 08](section_08.md#what-reaches-the-inbox)). A name typed
+after an `@` is a mention when it matches exactly one member of the feature, whether or not it was
+picked from the list; a name that matches nobody, or two members with the same display name when
+neither was picked, mentions no one. Mentions of people do not address Claude.
+
+### Mentions of you
+
+The chat button shows a badge with the number of the person's unread mentions in this feature's
+chats. In the chat list, the row of a chat that mentioned them names who did ("Dana mentioned
+you"). Opening the chat clears the badge and the row's mark, and marks the chat's inbox item read,
+so the badge, the row and the inbox count agree. A mention that arrives while the person has the
+chat open is read at once.
+
+A mention that arrives while the person's chat panel is open with no chat selected and an empty
+composer opens that chat for them. Otherwise a notice reads "<Name> mentioned you in <chat title>"
+with **Open**.
 
 ### Writing a message
 
-The composer is one bordered box: the text above a row of tools. The text field's placeholder says
-who reads the message: "Message everyone on this feature — @name to mention someone" while "to
-Claude" is off, "Ask Claude — everyone here sees the reply" while it is on. The tools are
-**Attach**, the "to Claude" switch (an editor's or owner's) and **Send**; Enter sends and
-Shift+Enter breaks a line. Typing `@` opens a list of people to mention above the composer.
+The composer is one bordered box: the text above a row of tools. The text field's placeholder reads
+"Message everyone here. @claude asks Claude, @name mentions a person". The tools are **Attach**
+and **Send**; Enter sends and Shift+Enter breaks a line. Typing `@` opens a list of people to
+mention above the composer; a typed `@name` that matches exactly one member is a mention without
+being picked.
 
 **Attach** opens a menu of two choices, each with a note on its limits or why it is off:
 

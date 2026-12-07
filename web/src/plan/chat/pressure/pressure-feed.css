@@ -7,8 +7,6 @@
  */
 
 .pressure-feed {
-  /* The rail's line: the text colour at a quarter, a line that names no status. */
-  --rail-line: color-mix(in oklch, var(--foreground) 24%, transparent);
   /* The cards a step can hold (a decision, the holder's message) take the transcript's corner. */
   --chat-card-corner: 14px;
   --chat-ease: cubic-bezier(0.16, 1, 0.3, 1);

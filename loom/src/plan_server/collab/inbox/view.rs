@@ -3,7 +3,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use super::labels::Labels;
+use super::{chat_mentions, labels::Labels};
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::identity::PersonId;
 use crate::plan_server::records::{people, Records};
@@ -38,7 +38,7 @@ pub fn views(ctx: &PlanContext, items: Vec<InboxItem>) -> Result<Vec<InboxItemVi
 
 /// Count unread items per feature and view the items waiting on the person. The server owns
 /// this rule: items of standalone documents (empty feature) count in the total only.
-pub fn summary(ctx: &PlanContext, items: &[InboxItem]) -> Result<InboxSummary> {
+pub fn summary(ctx: &PlanContext, person: &PersonId, items: &[InboxItem]) -> Result<InboxSummary> {
     let mut unread = 0u32;
     let mut counts = BTreeMap::new();
     for item in items.iter().filter(|item| item.unread) {
@@ -67,6 +67,7 @@ pub fn summary(ctx: &PlanContext, items: &[InboxItem]) -> Result<InboxSummary> {
         unread,
         waiting,
         per_feature,
+        chat_mentions: chat_mentions::of(ctx, person, items)?,
     })
 }
 

@@ -349,3 +349,74 @@ fn test_take_returned_deletes_only_that_rooms_personal_texts() -> Result<()> {
     tx.commit()?;
     Ok(())
 }
+
+#[test]
+fn test_update_turn_with_items_moves_chat_last_message_time() -> Result<()> {
+    let mut conn = database()?;
+    let tx = conn.transaction()?;
+    insert_chat(&tx, &new_chat("room"))?;
+    insert_message(&tx, &new_message("room", "request"))?;
+    insert_turn(&tx, &new_turn("turn"))?;
+    let items = r#"[{"type":"text","id":"reply","markdown":"done"}]"#;
+    update_turn(&tx, "turn", TurnOutcome::Finished, Some(LATER), None, items)?;
+    assert_eq!(
+        chat(&tx, "room")?.unwrap().last_message_at.as_deref(),
+        Some(LATER)
+    );
+    Ok(())
+}
+
+#[test]
+fn test_update_turn_with_only_the_asker_item_keeps_the_time() -> Result<()> {
+    let mut conn = database()?;
+    let tx = conn.transaction()?;
+    insert_chat(&tx, &new_chat("room"))?;
+    insert_message(&tx, &new_message("room", "request"))?;
+    insert_turn(&tx, &new_turn("asked"))?;
+    let items = r#"[{"type":"user","id":"u","text":"hi","attachments":[],"delivery":"delivered","origin":null,"command":null}]"#;
+    update_turn(
+        &tx,
+        "asked",
+        TurnOutcome::Finished,
+        Some(LATER),
+        None,
+        items,
+    )?;
+    assert_eq!(
+        chat(&tx, "room")?.unwrap().last_message_at.as_deref(),
+        Some(AT),
+        "the asker's own item is not Claude's reply"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_update_turn_without_items_or_earlier_than_last_message_keeps_the_time() -> Result<()> {
+    let mut conn = database()?;
+    let tx = conn.transaction()?;
+    insert_chat(&tx, &new_chat("room"))?;
+    insert_message(&tx, &new_message("room", "request"))?;
+    insert_turn(&tx, &new_turn("empty"))?;
+    insert_turn(&tx, &new_turn("early"))?;
+    update_turn(&tx, "empty", TurnOutcome::Finished, Some(LATER), None, "[]")?;
+    assert_eq!(
+        chat(&tx, "room")?.unwrap().last_message_at.as_deref(),
+        Some(AT),
+        "a turn with no items is not a message"
+    );
+    let items = r#"[{"type":"text","id":"reply","markdown":"done"}]"#;
+    let before = "2026-12-05T09:00:00Z";
+    update_turn(
+        &tx,
+        "early",
+        TurnOutcome::Finished,
+        Some(before),
+        None,
+        items,
+    )?;
+    assert_eq!(
+        chat(&tx, "room")?.unwrap().last_message_at.as_deref(),
+        Some(AT)
+    );
+    Ok(())
+}

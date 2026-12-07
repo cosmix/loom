@@ -930,10 +930,9 @@ fn start_test_room(f: &Fixture, tab: &Tab) -> String {
             plan: None,
             offer: None,
             client_id: "post".into(),
-            text: "Hello".into(),
+            text: "@claude Hello".into(),
             attachments: Vec::new(),
             threads: Vec::new(),
-            to_claude: true,
             mentions: Vec::new(),
         },
     );

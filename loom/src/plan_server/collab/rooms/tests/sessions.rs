@@ -185,7 +185,10 @@ fn test_queue_hands_off_three_authors_in_post_order() {
         f.event(&session, "Stop", json!({}));
         until(|| f.host.0.lock().unwrap().len() >= index + 2);
         let paste = f.host.0.lock().unwrap()[index + 1].clone();
-        assert!(paste.contains(&format!("\"text\":\"{text}\"")), "{paste}");
+        assert!(
+            paste.contains(&format!("\"text\":\"@claude {text}\"")),
+            "{paste}"
+        );
         f.event(&session, "UserPromptSubmit", json!({"prompt":paste}));
         until(|| f.store.read(|db| turns(db, "room")).unwrap().len() == index + 2);
         assert_eq!(
@@ -232,9 +235,9 @@ fn test_room_delivery_timeout_returns_message_and_delivers_next_queued_post() {
     ada.send(&f.ctx, post(Some("room"), "retry", "another", true));
     let returned = ada.frame(|v| v["room"] == "returned");
     assert_eq!(returned["texts"][0]["person"], "ada");
-    assert_eq!(returned["texts"][0]["text"], "pending");
+    assert_eq!(returned["texts"][0]["text"], "@claude pending");
     until(|| f.host.0.lock().unwrap().len() == 3);
-    assert!(f.host.0.lock().unwrap()[2].contains("\"text\":\"another\""));
+    assert!(f.host.0.lock().unwrap()[2].contains("\"text\":\"@claude another\""));
 }
 
 #[test]

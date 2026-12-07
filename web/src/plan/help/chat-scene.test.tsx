@@ -40,7 +40,8 @@ it("tells a hosted reader how shared chats and attachments work", () => {
   const shared = CHAT_TIPS.find((tip) => tip.includes("shared with others"));
   expect(shared).toContain("Chats list");
   expect(shared).toContain("New chat");
-  expect(shared).toContain("to Claude");
+  expect(shared).toContain("@claude");
+  expect(shared).not.toMatch(/switch|toggle/i);
   const files = CHAT_TIPS.find((tip) => tip.includes("Attach adds a file from your computer"));
   expect(files).toContain("drop or paste");
 });

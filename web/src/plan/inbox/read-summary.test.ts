@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { InboxItemView, InboxSummary } from "@/plan/api/schema-inbox";
+import type { InboxCounts, InboxItemView } from "@/plan/api/schema-inbox";
 
 import { readSummary } from "./use-inbox-list";
 
@@ -26,7 +26,7 @@ function item(key: string, patch: Partial<InboxItemView> = {}): InboxItemView {
 
 // 7 unread in all: the list shows 2 of them, a standalone one among them.
 const items = [item("a"), item("b", { feature: "" }), item("c", { unread: false })];
-const summary: InboxSummary = {
+const summary: InboxCounts = {
   unread: 7,
   waiting: [],
   per_feature: [

@@ -62,7 +62,6 @@ function startAnother(store: Store, offer: Offer): void {
           client_id: newId(),
           text,
           attachments: [],
-          to_claude: true,
         },
   );
 }
@@ -197,7 +196,7 @@ export function RoomOfferStatus({ feature }: { feature: string }) {
   const mayStart = canEditRole(useAtomValue(roleForFeatureAtom)(feature));
   if (!mayStart || attempt?.post.feature !== feature) return null;
   return (
-    <div role="status" className="chat-room-list">
+    <div role="status" className="chat-room-offer-status">
       <span>{attempt.pending ? "Starting chat…" : "Not sent"}</span>
       {!attempt.pending && (
         <button

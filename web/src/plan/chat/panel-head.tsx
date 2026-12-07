@@ -47,7 +47,9 @@ function usePlace(session: SessionView | null): string {
  * list of those tasks under it while its disclosure is pressed, and New chat at the side beside
  * Close chat in the sheet or Collapse chat in the side panel. It has no menu: ending a chat is New
  * chat. A pressure run's head is this one too: its sub-line names the round, and Stop stands at
- * the side while the run is live. Both bodies of panel.tsx render this head.
+ * the side while the run is live. Both bodies of panel.tsx render this head. On a feature the
+ * Chats bar comes first and holds New chat and the close control, so the head under it is the open
+ * chat's alone.
  */
 export function PanelHead({ sheet }: { sheet: boolean }) {
   const feature = useAtomValue(roomFeatureAtom);
@@ -55,13 +57,12 @@ export function PanelHead({ sheet }: { sheet: boolean }) {
   const chat = feature !== null && room?.chat.feature === feature ? room.chat : null;
   return (
     <>
-      {feature !== null && <ChatList feature={feature} />}
+      {feature !== null && <ChatList feature={feature} end={<CloseControl sheet={sheet} />} />}
       {chat ? (
         <header className="chat-head">
           <RoomHead chat={chat} />
           <div className="chat-head-side">
             <EndRoomButton chat={chat} />
-            <CloseControl sheet={sheet} />
           </div>
         </header>
       ) : (
@@ -94,6 +95,8 @@ function SessionHead({ sheet, featureRoom }: { sheet: boolean; featureRoom: bool
   const background = useBackgroundDisclosure(session);
   const run = usePressureRun();
   const pressure = session?.kind === "pressure" ? run : null;
+  // A feature's panel with no chat open has one heading, the guide's (room-guide.tsx).
+  if (featureRoom && !session) return null;
   return (
     <header className="chat-head">
       <div className="chat-head-text">
@@ -124,7 +127,7 @@ function SessionHead({ sheet, featureRoom }: { sheet: boolean; featureRoom: bool
       <div className="chat-head-side">
         {pressure && <StopRunButton key={pressure.started_ms} run={pressure} />}
         {!featureRoom && <NewChatButton variant="head" />}
-        <CloseControl sheet={sheet} />
+        {!featureRoom && <CloseControl sheet={sheet} />}
       </div>
     </header>
   );

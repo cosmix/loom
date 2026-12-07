@@ -28,11 +28,18 @@ fn room(ctx: &PlanContext, feature: &str, id: &str) {
         .unwrap();
 }
 
+/// `claude` addresses Claude the only way a message can: by saying `@claude`.
 fn post(chat: Option<&str>, client: &str, text: &str, claude: bool) -> Value {
+    let text = if claude {
+        format!("@claude {text}")
+    } else {
+        text.to_owned()
+    };
     json!({"command":"post", "chat":chat, "feature":"alpha", "client_id":client,
-        "text":text, "attachments":[], "to_claude":claude})
+        "text":text, "attachments":[]})
 }
 
+mod addressing;
 mod files;
 mod harness;
 

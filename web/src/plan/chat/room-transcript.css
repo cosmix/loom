@@ -1,0 +1,146 @@
+/* ── The room's transcript (room-transcript.tsx, room-message.tsx) ───────────────────────────
+ * Minutes in the margin: every person's message hangs from their avatar, name and time on one
+ * line and the words under it, with no box and no side rule. A message addressed to Claude drops
+ * the rail line from its author's avatar to Claude's mark, so the question and its answer read as
+ * one bound exchange; nothing said between people is ruled. Claude's reply is the chat's prose
+ * (chat-transcript.css) at the panel's full measure under Claude's name. */
+
+/* The log is the working surface: it takes the height the head and the composer leave and scrolls
+ * inside itself (chat-column.css gives its frame the share and the floor). Its padding keeps the
+ * first and the last line off the frame's edges, and the edges fade so a line scrolled half out
+ * of view reads as continuing. The log is no container: a sent chip's quote is fixed inside it
+ * (chat-chips.css). */
+.chat-transcript.chat-room-transcript {
+  --chat-fade: var(--space-3);
+  padding-block: var(--space-3) var(--space-4);
+  scroll-padding-block: var(--space-3) var(--space-4);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in oklab, black 55%, transparent) calc(var(--chat-fade) * 0.5),
+    black var(--chat-fade),
+    black calc(100% - var(--chat-fade)),
+    color-mix(in oklab, black 55%, transparent) calc(100% - var(--chat-fade) * 0.5),
+    transparent
+  );
+}
+
+/* ── A person's message ─────────────────────────────────────────────────── */
+
+.chat-room-message {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--chat-avatar) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-2);
+}
+
+.chat-room-message > .chat-room-avatar {
+  grid-area: 1 / 1 / span 3 / 2;
+}
+
+.chat-room-message > :not(.chat-room-avatar) {
+  grid-column: 2;
+}
+
+/* The name, whom the message addresses, and the time at the line's end. */
+.chat-room-message-author,
+.chat-room-turn-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  line-height: var(--leading-ui);
+}
+
+:is(.chat-room-message-author, .chat-room-turn-head) > strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--type-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-room-address,
+.chat-room-message-time {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  white-space: nowrap;
+}
+
+/* "replying to <name>" gives way before Claude's name does. */
+.chat-room-turn-head > .chat-room-address {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-room-message-time {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The words, at the user's size (chat-transcript.css): the size they were typed at. */
+.chat-room-message-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--type-title);
+  line-height: var(--leading-body);
+}
+
+.chat-room-message-body > p {
+  margin: 0;
+}
+
+.chat-room-message .chat-room-message-note {
+  margin: var(--space-1) 0 0;
+}
+
+/* A message that carries on its author's entry: the words alone, close under the ones before. */
+.chat-transcript-flow > .chat-turn[data-continues] {
+  margin-block-start: calc(var(--space-1) - var(--space-4));
+}
+
+/* ── The ask thread ─────────────────────────────────────────────────────── */
+
+/* From under the asker's avatar, through the gap between the message and the turn (the turn
+ * wrapper's --space-3), to just over Claude's mark: the one rule in the transcript. */
+.chat-room-message[data-to-claude]:has(+ .chat-room-turn)::before {
+  content: "";
+  position: absolute;
+  inset-block: calc(var(--chat-avatar) + var(--space-1)) calc(var(--space-1) - var(--space-3));
+  inset-inline-start: calc(var(--chat-avatar) / 2 - 0.75px);
+  border-inline-start: 1.5px solid var(--rail-line);
+}
+
+/* ── Claude's turn ──────────────────────────────────────────────────────── */
+
+/* Claude's mark and name on the avatar's centre line; the reply under them. */
+.chat-room-turn-head {
+  align-items: center;
+  min-height: var(--chat-avatar);
+}
+
+/* An exchange with Claude is a unit: a little more air before what the people say next. */
+.chat-transcript-flow > .chat-turn:has(> .chat-room-turn) + .chat-turn {
+  margin-block-start: var(--space-2);
+}
+
+/* A turn with nothing to report under it leaves no gap for the footer it does not draw. */
+.chat-room-turn > .chat-turn-footer:empty {
+  display: none;
+}
+
+/* ── Decisions that wait ────────────────────────────────────────────────── */
+
+/* An open decision stands under the log, over the composer, on the panel's gutter as every other
+ * part is: the card (chat-decision.css) is not flush with the panel's edges. */
+.chat-room-frame > .chat-decision {
+  flex: none;
+  margin: 0 var(--chat-gutter) var(--space-2);
+}

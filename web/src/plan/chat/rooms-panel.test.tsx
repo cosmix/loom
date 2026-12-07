@@ -44,7 +44,6 @@ const room: RoomSnapshot = {
   queue: [],
   prompts: [],
   returned: [],
-  to_claude: false,
 };
 const offer = {
   id: "write-section:05",
@@ -113,7 +112,9 @@ it("starts another room through Post and opens it when acknowledged", () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Start another" }));
   const post = fake.sent.find((message) => message.type === "chat" && message.command === "post");
-  expect(post).toMatchObject({ chat: null, feature: "demo", offer: offer.id, to_claude: true });
+  expect(post).toMatchObject({ chat: null, feature: "demo", offer: offer.id });
+  // An offer's opening is Claude's by the offer it names; the command carries no flag for it.
+  expect(post).not.toHaveProperty("to_claude");
   if (!post) throw new Error("Missing offer post");
   fake.receive(
     chatMessageSchema.parse({
@@ -269,7 +270,80 @@ it("renders an unprompted turn without attributing a question", async () => {
     ],
   });
   const reply = within(await screen.findByRole("region", { name: "Claude turn" }));
-  expect(reply.queryByText("Dana asked")).toBeNull();
+  expect(reply.getByText("Claude")).toBeTruthy();
+  expect(reply.queryByText(/replying to/)).toBeNull();
+});
+
+it("heads a turn with Claude and whose question it answers, under the message it answers", async () => {
+  const asked = {
+    id: "asked",
+    chat: row.id,
+    seq: 1,
+    author: dana,
+    text: "@claude tidy section 3",
+    attachments: [],
+    to_claude: true,
+    note: null,
+    state: "delivered" as const,
+    turn: "answer",
+    at,
+  };
+  seat("editor", true, {
+    ...room,
+    messages: [asked],
+    turns: [
+      {
+        id: "answer",
+        message: asked.id,
+        asker: dana,
+        outcome: "finished",
+        stopped_by: null,
+        turn_key: null,
+        turn: turn({ id: "answer", changed_files: [] }),
+      },
+    ],
+  });
+  const reply = await screen.findByRole("region", { name: "Claude turn" });
+  expect(within(reply).getByText("Claude")).toBeTruthy();
+  expect(within(reply).getByText("replying to Dana")).toBeTruthy();
+  // The thread line is drawn from the message to the turn that follows it in the same wrapper.
+  const question = within(screen.getByRole("log")).getByRole("article");
+  expect(question.hasAttribute("data-to-claude")).toBe(true);
+  expect(question.nextElementSibling).toBe(reply);
+});
+
+it("writes one person's messages in a row as one entry, and a question to Claude on its own", async () => {
+  const said = (id: string, seq: number, text: string, extra: object = {}) => ({
+    id,
+    chat: row.id,
+    seq,
+    author: dana,
+    text,
+    attachments: [],
+    to_claude: false,
+    note: null,
+    state: "posted" as const,
+    turn: null,
+    at,
+    ...extra,
+  });
+  seat("editor", true, {
+    ...room,
+    messages: [
+      said("one", 1, "First thought"),
+      said("two", 2, "Second thought"),
+      said("ask", 3, "@claude what do you think?", { to_claude: true }),
+      said("late", 4, "Much later", { at: "2026-12-03T11:00:00Z" }),
+    ],
+  });
+  const log = within(await screen.findByRole("log", { name: "Chat transcript" }));
+  const continues = log
+    .getAllByRole("article")
+    .map((article) => article.hasAttribute("data-continues"));
+  expect(continues).toEqual([false, true, false, false]);
+  // The name is drawn once for the entry and stays in the markup of the message that carries on.
+  expect(log.getAllByText("Dana")).toHaveLength(4);
+  expect(log.getAllByText("Dana").filter((name) => name.closest(".sr-only"))).toHaveLength(1);
 });
 
 const chatsList = () => screen.getByText("Chats").closest("details")!;
@@ -292,9 +366,20 @@ it("leaves the Chats list closed with a chat open or with no chat to join", () =
     store.set(roomSnapshotAtom, null);
     store.set(roomListsAtom, new Map([[row.feature, []]]));
   });
+  // With no chat there is nothing to disclose: the bar says so in the disclosure's place.
   expect(chatsList().open).toBe(false);
-  expect(within(chatsList()).getByText("No chats yet.")).toBeTruthy();
-  expect(chatsList().textContent).not.toContain("Everyone on this feature");
+  expect(chatsList().hidden).toBe(true);
+  const none = screen.getByText("No chats yet.");
+  expect(none.getAttribute("role")).toBe("status");
+  expect(none.hidden).toBe(false);
+  expect(none.closest(".chat-room-list")).toBe(chatsList().closest(".chat-room-list"));
+});
+
+it("says the chats are loading until the feature's list arrives", () => {
+  const { store } = seat("editor");
+  act(() => store.set(roomListsAtom, new Map()));
+  expect(screen.getByText("Loading chats…").hidden).toBe(false);
+  expect(screen.queryByText("No chats yet.")).toBeNull();
 });
 
 it("says how chats here reach people and Claude, with one New chat button in the head", async () => {
@@ -305,18 +390,32 @@ it("says how chats here reach people and Claude, with one New chat button in the
   const guide = within(
     await screen.findByRole("region", { name: "Chat with the people on this feature" }),
   );
-  const said = guide.getByRole("list").textContent;
-  expect(said).toContain(
+  const said = guide.getAllByRole("listitem").map((item) => item.textContent);
+  expect(said).toEqual([
     "Everyone on this feature can read the chats here; commenters and above can write in them.",
+    "Your first message starts a chat. Claude answers only when a message says @claude.",
+    "@name brings a person in: they are notified and the chat opens for them.",
+  ]);
+  // The guide's title is the panel's one heading: no bare "Chat" stands above it.
+  const headings = within(screen.getByRole("complementary", { name: "Chat" })).getAllByRole(
+    "heading",
   );
-  expect(said).toContain(
-    "Your first message starts a chat with Claude. In an open chat, Claude answers only when to Claude is on, or when you write @claude.",
-  );
-  expect(said).toContain("@name brings a person in: the message lands in their inbox.");
+  expect(headings.map((heading) => heading.textContent)).toEqual([
+    "Chat with the people on this feature",
+  ]);
+  expect(headings[0].hasAttribute("data-chat-heading")).toBe(true);
 
   // The guide has no second way in: New chat in the panel head is the one button.
   expect(guide.queryByRole("button")).toBeNull();
-  const box = await screen.findByRole("textbox", { name: "Message" });
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+  // The first message is written under the same words as every other, and nothing under the box
+  // says it will reach Claude.
+  expect(box.placeholder).toBe(
+    "Message everyone here. @claude asks Claude, @name mentions a person",
+  );
+  expect(screen.queryByRole("switch")).toBeNull();
+  expect(screen.queryByText(/Sending starts a chat/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
   expect(document.activeElement).not.toBe(box);
   fireEvent.click(screen.getByRole("button", { name: "New chat" }));
   expect(document.activeElement).toBe(box);
@@ -327,10 +426,51 @@ it("shows the guide to a commenter without the first-message sentence, and not a
   const guide = within(
     await screen.findByRole("region", { name: "Chat with the people on this feature" }),
   );
-  expect(guide.getByRole("list").textContent).not.toContain("Your first message");
+  expect(guide.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+    "Everyone on this feature can read the chats here; commenters and above can write in them.",
+    "@name brings a person in: they are notified and the chat opens for them.",
+  ]);
   expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
   expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
   act(() => store.set(roomSnapshotAtom, room));
   await screen.findByRole("textbox", { name: "Message" });
   expect(screen.queryByRole("region", { name: "Chat with the people on this feature" })).toBeNull();
+});
+
+it("folds the chats list when a chat opens by any route, and the open chat's row is current", () => {
+  const { store } = seat("editor");
+  const details = document.querySelector("details") as HTMLDetailsElement;
+  // Chats to join and none open: the list is what the panel offers, so it is unfolded.
+  expect(details.open).toBe(true);
+  act(() => store.set(roomSnapshotAtom, room));
+  expect(details.open).toBe(false);
+  fireEvent.click(screen.getByText("Chats"));
+  const list = within(screen.getByRole("list", { name: "Feature chats" }));
+  const [live, ended] = list.getAllByRole("button");
+  expect(live.getAttribute("aria-current")).toBe("true");
+  expect(ended.getAttribute("aria-current")).toBeNull();
+});
+
+it("gives a row a title, a state, a relative time and who started it, once", () => {
+  const stamp = new Date(Date.now() - 3 * 3600_000).toISOString();
+  const { store } = seat("editor");
+  act(() =>
+    store.set(roomListsAtom, new Map([[row.feature, [{ ...row, last_message_at: stamp }]]])),
+  );
+  const list = within(screen.getByRole("list", { name: "Feature chats" }));
+  const [choice] = list.getAllByRole("button");
+  expect(choice.getAttribute("title")).toBe("Started by Dana");
+  const time = choice.querySelector("time")!;
+  expect(time.textContent).toBe("3 h ago");
+  expect(time.getAttribute("title")).toMatch(/^Last message: /);
+  expect(choice.textContent).not.toContain("Started by");
+  // The row's avatars name nobody twice: the group with the names is the open chat's head.
+  expect(choice.querySelector('[role="group"]')).toBeNull();
+});
+
+it("keeps the avatars of a room inside their box, so no clip can cut their ring", () => {
+  seat("editor", true, room);
+  const avatar = document.querySelector<HTMLElement>(".chat-room-people .people-avatar")!;
+  expect(avatar.style.getPropertyValue("--presence-avatar-size")).toBe("28px");
+  expect(avatar.style.getPropertyValue("--people-bleed")).toBe("0px");
 });

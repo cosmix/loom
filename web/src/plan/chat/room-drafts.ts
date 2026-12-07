@@ -3,10 +3,10 @@ import { atom } from "jotai";
 import type { PersonView } from "@/plan/api/schema-person";
 import type { ReturnedText } from "@/plan/api/schema-rooms";
 
-type RoomDraft = { text: string; toClaude: boolean; mentions: PersonView[] };
+type RoomDraft = { text: string; mentions: PersonView[] };
 export type RoomTarget = { feature: string; chat: string | null };
 
-const emptyDraft: RoomDraft = { text: "", toClaude: false, mentions: [] };
+const emptyDraft: RoomDraft = { text: "", mentions: [] };
 const draftsAtom = atom<ReadonlyMap<string, RoomDraft>>(new Map());
 const seenReturnsAtom = atom<ReadonlySet<string>>(new Set<string>());
 

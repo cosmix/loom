@@ -239,8 +239,7 @@
         "note": "Read only"
       }
     ],
-    "returned": [],
-    "to_claude": false
+    "returned": []
   },
   {
     "frame": "room",

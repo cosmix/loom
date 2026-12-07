@@ -302,7 +302,7 @@ The planner's Help (the header's Help button, or `?`) has a topic for a hosted p
 together**, listed after "Chat and sessions". It is written for a person who has just been given a
 link and covers: choosing and changing a nickname on an open planner; the colour ring that
 identifies each person and the people list; sharing a pointer and showing others' pointers;
-following, including across features; the shared chats of a feature, the "to Claude" switch and
+following, including across features; the shared chats of a feature, addressing Claude with `@claude` and
 `@name`; attaching a file or a project document in a chat; comments and mentions; Request review
 and answering from the inbox; the inbox; version history; roles, and that everyone owns every
 feature on an open planner; and the operator's web fetch policy. A scene shows a person's card

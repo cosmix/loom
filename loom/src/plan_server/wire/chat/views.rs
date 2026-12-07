@@ -53,7 +53,6 @@ pub struct RoomSnapshot {
     pub queue: Vec<QueuedView>,
     pub prompts: Vec<PromptView>,
     pub returned: Vec<ReturnedText>,
-    pub to_claude: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

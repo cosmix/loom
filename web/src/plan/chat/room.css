@@ -1,95 +1,114 @@
-.chat-room-list {
+/* ── The room's composer (room-content.tsx, room-controls.tsx, room-composer.tsx) ────────────
+ * The foot of the panel while a chat is open or about to start: what is going on above the box
+ * (who is typing, what is queued, Stop), the box, and the fine line under it. The parts set their
+ * own space below themselves, so a part with nothing to say takes no room and leaves no gap. */
+
+.chat-composer.chat-room-composer {
+  gap: 0;
+}
+
+.chat-room-controls {
   display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--chat-gutter) 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.chat-room-list details {
-  flex: 1;
-  min-width: 0;
+.chat-room-controls > * {
+  margin: 0;
 }
 
-.chat-room-list summary {
-  width: fit-content;
-  cursor: pointer;
+.chat-room-controls > :not(:empty) {
+  margin-block-end: var(--space-2);
 }
 
-.chat-room-list ul {
-  max-height: min(28vh, 15rem);
-  margin-block-start: var(--space-2);
-  overflow: auto;
+/* Who is typing and what a stop did: fine lines in the muted ink, on the box's text edge. */
+.chat-room-typing,
+.chat-room-status {
+  padding-inline: var(--space-2);
 }
 
-.chat-room-list-row {
-  border-block-start: 1px solid var(--hairline);
-  padding-block: var(--space-1);
+.chat-room-status > p {
+  margin: 0;
 }
 
-.chat-room-list-choice {
-  display: grid;
-  width: 100%;
+/* ── Queued messages ────────────────────────────────────────────────────── */
+
+/* A queued message is its author and its first line, with its author's two actions at the line's
+ * end; under them, what it waits for. The strip sits on the box's text edge. The shared row
+ * (chat-composer.css) is one clipped line; here it is a grid, and only the words clip. */
+.chat-room-controls .chat-queue {
   gap: var(--space-1);
-  border-radius: var(--corner-control);
-  padding: var(--space-1);
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
+  padding-inline: var(--space-2);
 }
 
-.chat-room-list-choice:hover,
-.chat-room-list-choice[aria-current="true"] {
-  background: var(--muted);
+.chat-room-controls .chat-queue-row {
+  display: grid;
+  grid-template-columns: var(--chat-avatar) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: var(--chat-avatar);
 }
 
-.chat-room-head-state,
-.chat-room-state,
-.chat-room-people,
-.chat-room-message-author {
+.chat-room-controls .chat-queue-row > span {
+  overflow: visible;
+  white-space: normal;
+}
+
+.chat-room-controls .chat-queue-row > .chat-room-avatar {
+  grid-row: 1 / span 2;
+}
+
+.chat-room-controls .chat-queue-row > :is(.chat-room-queue-line, .chat-room-queue-note) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-room-queue-line {
+  grid-area: 1 / 2;
+}
+
+.chat-room-queue-line:last-child {
+  grid-column: 2 / -1;
+}
+
+.chat-room-queue-line strong {
+  font-weight: 600;
+}
+
+.chat-room-queue-note {
+  grid-area: 2 / 2 / 3 / -1;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+.chat-room-queue-actions {
+  display: flex;
+  grid-area: 1 / 3;
+  gap: var(--space-1);
+}
+
+.chat-room-stop {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-2);
+  padding-inline: var(--space-2);
 }
 
-.chat-room-head-state,
-.chat-room-state,
-.chat-room-address {
-  font-size: var(--type-ui);
-  color: var(--muted-foreground);
+.chat-room-stop > p {
+  margin: 0;
 }
 
-.chat-room-people {
-  gap: var(--space-2);
-}
-
-.chat-room-message {
-  display: grid;
-  gap: var(--space-1);
-  border-inline-start: 2px solid var(--hairline);
-  padding-inline-start: var(--space-2);
-}
-
-.chat-room-message-body {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.chat-room-message[data-to-claude] .chat-room-message-body {
-  background: var(--muted);
-  border-radius: var(--corner-control);
-  padding: var(--space-2);
-}
-
-/* ── The composer (room-composer.tsx) ──────────────────────────────────────── */
+/* ── The box ────────────────────────────────────────────────────────────── */
 
 /* The chat's bordered box (chat-composer.css) with the tools on a row of their own under the text:
- * Attach, the to Claude switch and a worded Send do not fit beside a line of text in a 20rem
- * panel. Its floor (chat-column.css) is the solo box's plus that row. The box is no container;
- * only the tools row is (below). The mention list (mentions/mention-list.tsx) portals out of
- * the box, so nothing here places or clips it. */
+ * a worded Attach and a Send that says what it does ("Send", "Ask Claude") do not fit beside a
+ * line of text in a 20rem panel. Its floor (chat-column.css) is the solo box's plus that row. The
+ * box is no container; only the tools row is (below). The mention list
+ * (mentions/mention-list.tsx) portals out of the box, so nothing here places or clips it. */
 .chat-composer-box.chat-room-box {
   --chat-line-floor: 40px;
   min-height: calc(52px + var(--chat-line-floor) + var(--space-1));
@@ -118,16 +137,16 @@
   padding: 0 var(--space-2);
 }
 
-/* With the switch on the row, a row under 16.75rem (a box of 16.25rem of content, and the row's
- * 8px outdent) has no room for Attach's word. */
-@container chat-room-tools (max-width: 16.75rem) {
-  .chat-room-tools:has(.chat-room-toggle) .chat-room-attach {
+/* A row under 13rem (a sheet on the narrowest phone) has no room for Attach's word beside "Ask
+ * Claude": the paperclip stands alone and the word stays in the button's name. */
+@container chat-room-tools (max-width: 13rem) {
+  .chat-room-tools .chat-room-attach {
     width: 32px;
     padding: 0;
     justify-content: center;
   }
 
-  .chat-room-tools:has(.chat-room-toggle) .chat-room-attach-word {
+  .chat-room-tools .chat-room-attach-word {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -137,89 +156,59 @@
   }
 }
 
-/* The to Claude switch: a native checkbox in the switch role, drawn as a track and a thumb. Off,
- * a hollow track in the muted ink; on, the accent fill with the thumb at its end, so the state is
- * a position and a fill together, never a hue alone. */
-.chat-room-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 var(--space-2) 0 6px;
-  border-radius: 999px;
-  color: var(--muted-foreground);
-  font-size: var(--type-body);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 120ms,
-    color 120ms;
+/* ── Under the box ──────────────────────────────────────────────────────── */
+
+.chat-room-composer .chat-composer-foot {
+  margin-block-start: var(--space-2);
 }
 
-.chat-room-toggle:hover,
-.chat-room-toggle:has(input:checked) {
+/* The words address Claude: the line that says Claude will answer is in the text ink, so it reads
+ * as an answer to what was typed and not as the resting hint. */
+.chat-room-composer .chat-composer-hint[data-claude] {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+/* A message the server did not take: its words, why, and Resend at the end, on a tonal block. */
+.chat-room-retry {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--corner-surface);
+  background: var(--muted);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+}
+
+.chat-room-retry > [role="status"] {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.chat-room-retry strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.chat-room-retry p {
+  margin: 0;
   color: var(--foreground);
 }
 
-.chat-room-toggle:hover {
-  background: var(--muted);
-}
-
-.chat-room-toggle input {
-  position: relative;
-  box-sizing: border-box;
-  flex: none;
-  width: 28px;
-  height: 16px;
-  margin: 0;
-  border: 1px solid var(--muted-foreground);
-  border-radius: 999px;
-  background: transparent;
-  appearance: none;
-  cursor: inherit;
-  transition:
-    background-color 120ms,
-    border-color 120ms;
-}
-
-.chat-room-toggle input::before {
-  content: "";
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--muted-foreground);
-  transition:
-    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 120ms;
-}
-
-.chat-room-toggle input:checked {
-  border-color: var(--accent-ink);
-  background: var(--primary);
-}
-
-.chat-room-toggle input:checked::before {
-  background: var(--primary-foreground);
-  transform: translateX(12px);
-}
-
-.chat-room-toggle input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.chat-room-toggle:has(input:disabled) {
-  background: transparent;
+/* An offer's chat that is starting or was not sent (room-offer.tsx): a line under the head. */
+.chat-room-offer-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--chat-gutter) 0;
   color: var(--muted-foreground);
-  cursor: not-allowed;
-}
-
-.chat-room-toggle input:disabled {
-  opacity: 0.5;
+  font-size: var(--type-ui);
 }
 
 /* ── The Attach menu and the document list (room-attach.tsx) ───────────────── */
@@ -349,24 +338,4 @@
 
 .chat-room-documents-note:empty {
   display: none;
-}
-
-.chat-room-status,
-.chat-room-typing,
-.chat-room-stop,
-.chat-room-retry {
-  margin-block: var(--space-1);
-}
-
-.chat-room-status:empty,
-.chat-room-typing:empty {
-  margin: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-room-toggle,
-  .chat-room-toggle input,
-  .chat-room-toggle input::before {
-    transition: none;
-  }
 }

@@ -22,6 +22,7 @@ import { messageProblem } from "./message-problem";
 import { sessionAtom } from "./model";
 import { CONTROLS } from "./model-identity";
 import { roomDraft, roomDraftsAtom, roomTargetKey, type RoomTarget } from "./room-drafts";
+import { ROOM_START_ROLE_NOTE } from "./room-offer";
 import { pickedMentionIds } from "@/plan/mentions/mention-text";
 import { roomPostAttemptsAtom, sendRoomPost, type RoomPost } from "./room-posts";
 
@@ -29,12 +30,23 @@ type Reader = Pick<Store, "get">;
 
 const preparingAtom = atom<ReadonlySet<string>>(new Set<string>());
 
-function address(text: string, toClaude: boolean, canAddress: boolean) {
+const CLAUDE_MENTION = /(?<![\p{L}\p{N}\p{M}_@])@claude(?![\p{L}\p{N}\p{M}_@]|\.[\p{L}\p{N}_])/giu;
+
+/**
+ * Whether the words address Claude: an editor's or owner's message that says @claude as a whole
+ * word, or is a slash command. Nothing else does, a chat's first message included. `clean` is what
+ * Claude is sent.
+ */
+function address(text: string, canAddress: boolean) {
   const clean = text.replace(CONTROLS, "");
-  const mention = /(?<![\p{L}\p{N}\p{M}_@])@claude(?![\p{L}\p{N}\p{M}_@]|\.[\p{L}\p{N}_])/giu;
   const addressed =
-    canAddress && (toClaude || mention.test(text) || clean.trimStart().startsWith("/"));
-  return { addressed, clean: addressed ? clean.replace(mention, "") : clean };
+    canAddress && (text.search(CLAUDE_MENTION) !== -1 || clean.trimStart().startsWith("/"));
+  return { addressed, clean: addressed ? clean.replace(CLAUDE_MENTION, "") : clean };
+}
+
+/** Whether Claude will answer `text` once sent: what the composer shows before Send is pressed. */
+export function addressesClaude(text: string, canAddress: boolean): boolean {
+  return address(text, canAddress).addressed;
 }
 
 function postBlock(
@@ -46,8 +58,7 @@ function postBlock(
   const role = store.get(roleForFeatureAtom)(feature);
   if (!store.get(serverInfoAtom)?.hosted || !(role === "commenter" || canEditRole(role)))
     return "Posting is unavailable";
-  if ((addressed || chat === null) && !canEditRole(role))
-    return "Only editors and owners can address Claude.";
+  if (chat === null && !canEditRole(role)) return ROOM_START_ROLE_NOTE;
   // Messages to people still reach the room while it wraps up; only ones addressed to Claude wait.
   if (chat?.state === "wrapping_up" && addressed) return "This chat is ending";
   if (chat?.state === "ended") return "This chat has ended";
@@ -86,8 +97,7 @@ function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
   const { attachmentFields, shown } = attachmentsOf(attached);
   const docs = attachmentFields.attachments;
   const canAddress = canEditRole(store.get(roleForFeatureAtom)(target.feature));
-  const toClaude = canAddress && (chat === null || draft.toClaude);
-  const { addressed, clean } = address(draft.text, toClaude, canAddress);
+  const { addressed, clean } = address(draft.text, canAddress);
   const commands = commandsForSend(store.get(sessionAtom), store.get(commandsAtom));
   // Slash commands from a commenter are ordinary people messages.
   const slash = addressed && clean.trimStart().startsWith("/");
@@ -103,7 +113,6 @@ function prepare(store: Reader, chat: ChatRow | null, target: RoomTarget) {
     attached,
     attachmentFields,
     shown,
-    toClaude,
     addressed,
     reason,
     withDocuments,
@@ -134,7 +143,6 @@ async function postDraft(store: Store, chat: ChatRow | null, target: RoomTarget)
       offer: null,
       client_id: newId(),
       text: current.draft.text,
-      to_claude: current.toClaude,
       ...current.attachmentFields,
       attachments: current.withDocuments(withViewed) ? attachments : withViewed,
       mentions: pickedMentionIds(current.draft.text, current.draft.mentions),

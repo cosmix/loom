@@ -2,68 +2,30 @@ import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 
 import type { Turn } from "@/plan/api/schema-chat";
-import type { MessageView, RoomSnapshot, TurnView } from "@/plan/api/schema-rooms";
-import { Chip, useOpenChip } from "./chips";
-import { FileChip } from "./file-chip";
-import { MessagePassages } from "./items";
+import type { RoomSnapshot, TurnView } from "@/plan/api/schema-rooms";
 import { turnsAtom } from "./model";
+import { continuesEntry, RoomMessage } from "./room-message";
 import { RoomPermission } from "./room-permission";
 import { acknowledgedMessages, roomPostAttemptsAtom } from "./room-posts";
-import { RoomAvatar } from "./room-people";
+import { ClaudeAvatar } from "./room-people";
 import { TurnFooter } from "./turn-footer";
 import { TurnItems, TypingBubble } from "./turn-items";
 import { useFollow } from "./use-follow";
 import { Untrusted } from "./visible-controls";
+import "./room-transcript.css";
 
-function MessageAttachments({ attachments }: Pick<MessageView, "attachments">) {
-  const open = useOpenChip();
-  if (!attachments.length) return null;
+/** Who a turn is from: Claude's mark and name, and whose question it answers when it has one. */
+function TurnHead({ feature, asker }: { feature: string; asker: string | null }) {
   return (
-    <div role="group" aria-label="Sent attachments" className="chat-chips">
-      {attachments.map((attachment, index) =>
-        attachment.kind === "file" && attachment.file ? (
-          <FileChip key={index} file={attachment.file} />
-        ) : (
-          <Chip
-            key={index}
-            attachment={attachment}
-            quote={attachment.quote}
-            changed={attachment.changed_since_selected}
-            locked={attachment.locked !== null}
-            onOpen={open(attachment)}
-          />
-        ),
+    <header className="chat-room-turn-head">
+      <ClaudeAvatar feature={feature} />
+      <strong>Claude</strong>
+      {asker !== null && (
+        <span className="chat-room-address">
+          <Untrusted text={"replying to " + asker} />
+        </span>
       )}
-    </div>
-  );
-}
-
-function RoomMessage({ message, feature }: { message: MessageView; feature: string }) {
-  const { author, attachments, to_claude, text, note } = message;
-  return (
-    <article className="chat-room-message" data-to-claude={to_claude || undefined}>
-      <div className="chat-room-message-author">
-        <RoomAvatar person={author} feature={feature} />
-        <strong>
-          <Untrusted text={author.display_name} />
-        </strong>
-        {to_claude && <span className="chat-room-address">to Claude</span>}
-      </div>
-      <div className="chat-room-message-body">
-        <MessagePassages attachments={attachments} />
-        {text && (
-          <p className="whitespace-pre-wrap break-words">
-            <Untrusted text={text} />
-          </p>
-        )}
-        <MessageAttachments attachments={attachments} />
-      </div>
-      {note && (
-        <p className="plan-fine">
-          <Untrusted text={note} />
-        </p>
-      )}
-    </article>
+    </header>
   );
 }
 
@@ -73,12 +35,8 @@ function RoomTurn({ view, room }: { view: TurnView; room: RoomSnapshot }) {
   const prompts = room.prompts.filter((prompt) => prompt.turn === view.id);
 
   return (
-    <section className="chat-turn" aria-label="Claude turn">
-      {view.message && (
-        <p className="plan-fine">
-          <Untrusted text={asker.display_name + " asked"} />
-        </p>
-      )}
+    <section className="chat-turn chat-room-turn" aria-label="Claude turn">
+      <TurnHead feature={room.chat.feature} asker={view.message ? asker.display_name : null} />
       <RoomReply turn={turn} room={room} />
       {prompts
         .filter(({ answer }) => answer != null)
@@ -118,11 +76,18 @@ function RoomConversation({ room, live }: { room: RoomSnapshot; live: Turn[] }) 
     .sort((a, b) => a.seq - b.seq);
   return (
     <>
-      {messages.map((message) => {
+      {messages.map((message, index) => {
         const turn = byMessage.get(message.id);
+        const previous = messages[index - 1];
+        const continues = continuesEntry(
+          previous,
+          previous !== undefined && byMessage.has(previous.id),
+          message,
+        );
         return (
-          <div className="chat-turn" key={message.id}>
-            <RoomMessage message={message} feature={room.chat.feature} />
+          // inbox/room-place.tsx finds a message by its place among these wrappers.
+          <div className="chat-turn" data-continues={continues || undefined} key={message.id}>
+            <RoomMessage message={message} feature={room.chat.feature} continues={continues} />
             {turn && <RoomTurn view={turn} room={room} />}
           </div>
         );
@@ -133,7 +98,8 @@ function RoomConversation({ room, live }: { room: RoomSnapshot; live: Turn[] }) 
           <RoomTurn key={turn.id} view={turn} room={room} />
         ))}
       {live.map((turn) => (
-        <section key={turn.id} className="chat-turn" aria-label="Claude turn">
+        <section key={turn.id} className="chat-turn chat-room-turn" aria-label="Claude turn">
+          <TurnHead feature={room.chat.feature} asker={null} />
           <RoomReply turn={turn} room={room} />
           <TurnFooter turn={turn} turnKey={null} />
           {room.chat.state === "working" && turn.open && <TypingBubble />}
@@ -156,7 +122,7 @@ export function RoomTranscript({ room }: { room: RoomSnapshot }) {
   const live = useMemo(() => turns.slice(room.turns.length), [turns, room.turns.length]);
   const scroll = useFollow(turns, room.messages);
   return (
-    <div className="chat-transcript-frame">
+    <div className="chat-transcript-frame chat-room-frame">
       <div
         ref={scroll.scroller}
         onScroll={scroll.onScroll}
@@ -165,7 +131,7 @@ export function RoomTranscript({ room }: { room: RoomSnapshot }) {
         aria-live="polite"
         aria-relevant="additions"
         tabIndex={0}
-        className="chat-transcript min-h-0 flex-1 overflow-y-auto overscroll-contain font-sans"
+        className="chat-transcript chat-room-transcript min-h-0 flex-1 overflow-y-auto overscroll-contain font-sans"
         style={{ unicodeBidi: "plaintext", direction: "ltr", overflowAnchor: "none" }}
       >
         <div ref={scroll.content} className="chat-transcript-flow">

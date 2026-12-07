@@ -126,7 +126,7 @@ impl Online {
         if !force && last == Some(&items) {
             return Ok(());
         }
-        let summary = view::summary(ctx, &items)
+        let summary = view::summary(ctx, &person.id, &items)
             .with_context(|| format!("summarize the inbox of {}", person.id.0))?;
         let places = Source::of_items(ctx, &items)
             .with_context(|| format!("index the inbox places of {}", person.id.0))?;

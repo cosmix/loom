@@ -48,7 +48,6 @@ const room: RoomSnapshot = {
   turns: [],
   prompts: [],
   returned: [],
-  to_claude: false,
 };
 
 afterEach(() => {

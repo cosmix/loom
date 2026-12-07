@@ -1,0 +1,107 @@
+/* ── Mentions of the reader (chat-mentions.ts): the count and the notice ─────────────────── */
+
+/* How many times the reader is mentioned: the accent pill the Chat button's decision count is
+ * (DESIGN.md, the accent's exceptions), on the button, on a chat's row and on the folded list's
+ * line, so the eye carries one mark from the header into the panel. On the button it leads with
+ * an at-sign, which tells it from the decisions count beside it. */
+.chat-mention-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: var(--type-fine);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-mention-count[data-at]::before {
+  content: "@";
+  font-weight: 500;
+}
+
+/* ── The notice ─────────────────────────────────────────────────────────── */
+
+/* The host is always on the page (it is the live region) and takes no room: it is fixed under the
+ * Chat button's end edge, which names itself as the anchor. Without anchor positioning it stands
+ * at the page's top end corner, under the header's first row. */
+.chat-trigger {
+  anchor-name: --chat-trigger;
+}
+
+.chat-mention-notice-host {
+  position: fixed;
+  inset-block-start: var(--space-7);
+  inset-inline-end: var(--space-4);
+  width: 0;
+  height: 0;
+}
+
+@supports (position-anchor: --chat-trigger) {
+  .chat-mention-notice-host {
+    position-anchor: --chat-trigger;
+    inset-block-start: calc(anchor(bottom) + var(--space-2));
+    inset-inline-end: anchor(right);
+  }
+}
+
+/* A raised surface, as a popover is (index.css joins it by its data-slot): the --popover fill,
+ * the popover edge and the floating shadow. One line when it fits: the at-sign, the words, Open
+ * and Dismiss. */
+.chat-mention-notice {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(26rem, 100vw - 2 * var(--space-4));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--popover-border);
+  border-radius: var(--corner-surface);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--plan-shadow), var(--popover-lift);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  line-height: var(--leading-ui);
+  animation: chat-mention-notice-in 120ms ease-out backwards;
+}
+
+.chat-mention-notice-glyph {
+  width: 14px;
+  height: 14px;
+  color: var(--accent-ink);
+}
+
+.chat-mention-notice-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-mention-notice-text strong {
+  font-weight: 600;
+}
+
+@keyframes chat-mention-notice-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(-1 * var(--space-1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-mention-notice {
+    animation: none;
+  }
+}

@@ -31,7 +31,7 @@ const item: InboxItemView = {
 };
 
 function inboxResponse(items: InboxItemView[], unread: number) {
-  const summary = { unread, waiting: [], per_feature: [] };
+  const summary = { unread, waiting: [], per_feature: [], chat_mentions: [] };
   return Response.json({ items, total: items.length, summary, read_period_days: 30 });
 }
 
@@ -106,6 +106,7 @@ it("test_refresh_open_inbox_when_summary_arrives", async () => {
       unread: 0,
       waiting: [],
       per_feature: [],
+      chat_mentions: [],
     }),
   );
   await screen.findByText("Your inbox is empty.");

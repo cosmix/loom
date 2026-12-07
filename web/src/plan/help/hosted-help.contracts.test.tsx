@@ -63,7 +63,7 @@ it("gives hosted planners a Working together topic right after Chat and sessions
   expect(text).toMatch(/nickname/i);
   expect(text).toContain("Follow");
   expect(text).toContain("Mention in chat");
-  expect(text).toContain("to Claude");
+  expect(text).toContain("@claude");
   expect(text).toContain("Request review");
   expect(text).toMatch(/inbox/i);
   expect(text).toContain("Upload from your computer");

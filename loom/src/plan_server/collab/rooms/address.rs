@@ -15,8 +15,10 @@ pub enum Addressing {
     ToPeople { note: Option<String> },
 }
 
-pub fn classify(text: &str, to_claude: bool, role: FeatureRole) -> Addressing {
-    let directed = to_claude
+/// `opens_with_claude` marks a chat opening that addresses Claude by design (an offer);
+/// every other message addresses Claude only through `@claude` or a slash command.
+pub fn classify(text: &str, opens_with_claude: bool, role: FeatureRole) -> Addressing {
+    let directed = opens_with_claude
         || claude_mentions(text).next().is_some()
         || slash_line(&sanitize(text)).is_some();
     if directed && permits(role, Action::AddressClaude, false) {

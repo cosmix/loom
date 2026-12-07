@@ -400,7 +400,6 @@ fn test_solo_post_is_refused_with_its_client_id() {
         text: "hello".into(),
         attachments: Vec::new(),
         threads: Vec::new(),
-        to_claude: false,
         mentions: Vec::new(),
     };
     assert_eq!(f.command(&tab, post), refused("the chat is not available"));

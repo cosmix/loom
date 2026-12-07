@@ -465,7 +465,7 @@ fn test_room_frames_cover_every_wire_tag() {
 #[test]
 fn test_post_without_mentions_defaults_to_empty() {
     let post = serde_json::json!({"type": "chat", "command": "post", "feature": "alpha",
-        "client_id": "p1", "text": "Hi", "attachments": [], "to_claude": false});
+        "client_id": "p1", "text": "Hi", "attachments": []});
     let cmd: ClientMessage = serde_json::from_value(post).unwrap();
     assert!(
         matches!(cmd, ClientMessage::Chat(ChatCommand::Post { mentions, chat: None, .. })

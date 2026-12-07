@@ -151,12 +151,12 @@ fn a_commenter_mention_of_claude_reaches_people_only() {
         ("please look @claude", false, Editor, None),
         ("mail@claude.dev", false, Editor, quiet),
     ];
-    for (text, to_claude, role, want) in cases {
-        let got = people_note(classify(text, to_claude, role));
+    for (text, opens_with_claude, role, want) in cases {
+        let got = people_note(classify(text, opens_with_claude, role));
         assert_eq!(
             got.as_ref().map(Option::as_deref),
             want,
-            "classify({text:?}, {to_claude}, {role:?})"
+            "classify({text:?}, {opens_with_claude}, {role:?})"
         );
     }
 }

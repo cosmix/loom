@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 
 import type { LiveLocation, PresenceCommand } from "@/plan/api/schema-live-presence";
 import { getPlanSocket } from "@/plan/api/socket";
+import { openChatIdAtom } from "@/plan/chat/room-panel-state";
 import { panelSessionAtom } from "@/plan/chat/session-home";
 import { chatCollapsedAtom, chatSheetOpenAtom } from "@/plan/chat/sheet-state";
 import { viewedOfPath, type ViewedDocument } from "@/plan/chat/viewed-document";
@@ -311,13 +312,14 @@ function useCurrentPlace(feature: string | null): CurrentPlace {
   const editing = useEditing(feature !== null && viewed.kind === "file", pathname);
   const panel = useChatPanel(feature !== null, pathname);
   const chat = useAtomValue(panelSessionAtom);
+  const chatId = useAtomValue(openChatIdAtom);
   const title = useChatTitle(panel);
   const collapsed = useAtomValue(chatCollapsedAtom);
   const sheetOpen = useAtomValue(chatSheetOpenAtom);
   const inSheet = panel?.closest(".chat-sheet") != null;
   const chatActive = panel?.isConnected && (inSheet ? sheetOpen : !collapsed);
   const where = documentLocation(viewed, pathname, editing);
-  const open = chatActive && chat ? { id: chat.id, name: title || chat.name } : null;
+  const open = chatActive && chat && chatId ? { id: chatId, name: title || chat.name } : null;
   return { route: route.key, location: withChat(where, open) };
 }
 

@@ -55,6 +55,7 @@ function mount(items: InboxItemView[], route = "/") {
         unread: items.filter((item) => item.unread).length,
         waiting: [],
         per_feature: [],
+        chat_mentions: [],
       },
       read_period_days: 30,
     });
@@ -237,6 +238,7 @@ it("test_refreshes_the_grouped_item_after_summary_push", async () => {
       unread: 1,
       waiting: [],
       per_feature: [{ feature: "demo", unread: 1 }],
+      chat_mentions: [],
     }),
   );
   expect(await screen.findByRole("link", { name: /2 mentions.*New excerpt/ })).toBeTruthy();

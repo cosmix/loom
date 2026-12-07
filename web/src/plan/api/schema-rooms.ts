@@ -90,7 +90,6 @@ export const roomSnapshotSchema = z.strictObject({
   queue: z.array(queuedViewSchema),
   prompts: z.array(promptViewSchema),
   returned: z.array(returnedTextSchema),
-  to_claude: z.boolean(),
 });
 
 export const roomFrameSchema = z.discriminatedUnion("room", [
@@ -186,7 +185,6 @@ export const roomCommandSchemas = [
     threads: z
       .array(z.strictObject({ attachment: z.number().int().min(0), thread: z.string() }))
       .optional(),
-    to_claude: z.boolean(),
     mentions: z.array(z.string()).optional(),
   }),
 ] as const;

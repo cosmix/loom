@@ -1,7 +1,5 @@
 //! Validate an addressed message before committing it and acknowledge only committed rows.
 
-use std::collections::HashSet;
-
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
@@ -9,11 +7,12 @@ use super::address::{classify, Addressing};
 use super::compose::RoomLine;
 use super::records::{self, ChatRecord, ChatState, MessageState, NewChat, NewMessage};
 use super::{room, thread_lines, views};
+use crate::plan_server::collab::inbox;
 use crate::plan_server::context::PlanContext;
 use crate::plan_server::hosted::access::{Action, FeatureRole};
 use crate::plan_server::hosted::identity::{Person, PersonId};
 use crate::plan_server::ids::ConnCtx;
-use crate::plan_server::records::{people, Records};
+use crate::plan_server::records::Records;
 use crate::plan_server::uploads;
 use crate::plan_server::wire::chat::{MessageView, RoomFrame, ThreadRef};
 use crate::plan_server::wire::hosted::PersonView;
@@ -23,6 +22,10 @@ use crate::plan_session::attachments::{
 use crate::plan_session::input::{check_delivered, sanitize, InputRefusal};
 
 mod budget;
+mod mention;
+
+pub(super) use mention::mentioned;
+pub use mention::mentions;
 
 pub(super) struct Post {
     pub chat: Option<String>,
@@ -33,51 +36,7 @@ pub(super) struct Post {
     pub text: String,
     pub attachments: Vec<AttachmentInput>,
     pub threads: Vec<ThreadRef>,
-    pub to_claude: bool,
     pub mentions: Vec<PersonId>,
-}
-
-pub fn mentions(text: &str, picked: &[PersonId], people: &[PersonView]) -> Vec<PersonId> {
-    let mut seen = HashSet::new();
-    picked
-        .iter()
-        .filter(|id| {
-            people
-                .iter()
-                .any(|person| person.id == id.0 && named(text, &person.display_name))
-                && seen.insert(&id.0)
-        })
-        .cloned()
-        .collect()
-}
-
-fn word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-fn named(text: &str, name: &str) -> bool {
-    !name.is_empty()
-        && text.match_indices('@').any(|(i, _)| {
-            !text[..i].chars().next_back().is_some_and(word)
-                && text[i + 1..]
-                    .strip_prefix(name)
-                    .is_some_and(|tail| !tail.chars().next().is_some_and(word))
-        })
-}
-
-fn mentioned(store: &Records, text: &str, picked: &[PersonId]) -> Result<Vec<PersonId>> {
-    let mut candidates = Vec::new();
-    let mut queried = HashSet::new();
-    for person in people::get_many(store, picked)? {
-        if named(text, &person.display_name) && queried.insert(person.display_name.clone()) {
-            candidates.extend(
-                people::suggest(store, &person.display_name, usize::MAX)?
-                    .iter()
-                    .map(PersonView::from),
-            );
-        }
-    }
-    Ok(mentions(text, picked, &candidates))
 }
 
 impl Post {
@@ -142,7 +101,7 @@ impl Post {
         } else {
             check_delivered(&format_message(&text, &attachments))?;
         }
-        let picked = mentioned(store, &text, &self.mentions)?;
+        let picked = mentioned(ctx, store, &self.feature, &text, &self.mentions)?;
         Ok(NewMessage {
             chat: self.chat.clone().unwrap_or_default(),
             feature: self.feature.clone(),
@@ -196,6 +155,10 @@ fn store_post(
     }
     if let Some(start) = start {
         message.chat = records::insert_chat(tx, start)?;
+        if !message.to_claude {
+            // No session until the first message that addresses Claude.
+            records::set_chat_state(tx, &message.chat, ChatState::Idle)?;
+        }
     }
     let chat = records::chat(tx, &message.chat)?.context("No feature here.")?;
     ensure!(chat.feature == message.feature, "No feature here.");
@@ -246,10 +209,12 @@ fn authorize(ctx: &PlanContext, person: &Person, post: &Post, now: &str) -> Resu
         post.threads.is_empty() || role >= FeatureRole::Editor,
         thread_lines::PostRefusal::RoleTooLow
     );
-    let addressing = classify(&post.text, post.to_claude || post.chat.is_none(), role);
+    // An offer opening starts its chat with Claude by design; any other message addresses
+    // Claude only by saying so.
+    let opens_with_claude = post.chat.is_none() && post.offer.is_some();
+    let addressing = classify(&post.text, opens_with_claude, role);
     let start = if post.chat.is_none() {
         room::require(ctx, person, &post.feature, Action::StartChat)?;
-        ctx.refuse_claude().map_err(anyhow::Error::msg)?;
         Some(post.start(ctx, person, now)?)
     } else {
         None
@@ -259,6 +224,38 @@ fn authorize(ctx: &PlanContext, person: &Person, post: &Post, now: &str) -> Resu
         ctx.refuse_claude().map_err(anyhow::Error::msg)?;
     }
     Ok(Authorized { addressing, start })
+}
+
+/// A mentioned person who has the chat open reads the message as it arrives: mark their
+/// mention group read before the event reaches the inbox, so no badge flashes for it.
+fn read_by_present(ctx: &PlanContext, store: &Records, message: &MessageView, mentions: &str) {
+    let present = room::reading(ctx, &message.chat);
+    let Ok(mentioned) = serde_json::from_str::<Vec<PersonId>>(mentions) else {
+        return;
+    };
+    let reading: Vec<_> = mentioned
+        .iter()
+        .filter(|id| **id != PersonId(message.author.id.clone()))
+        .filter(|id| present.contains(&id.0))
+        .collect();
+    if reading.is_empty() {
+        return;
+    }
+    let feature = crate::plan_server::chat::scope::room_feature(ctx, &message.chat);
+    let marked = store.write(|tx| -> Result<_> {
+        for id in reading {
+            inbox::read::mark_chat_read(
+                tx,
+                id,
+                feature.as_deref().unwrap_or_default(),
+                &message.chat,
+            )?;
+        }
+        Ok(())
+    });
+    if let Err(error) = marked {
+        tracing::warn!(%error, "could not mark an open chat's mention read");
+    }
 }
 
 pub(super) fn post(
@@ -288,9 +285,13 @@ pub(super) fn post(
     let message = post.prepare(ctx, &store, person, &grant, existing.as_ref())?;
     ctx.refuse_if_stopping().map_err(anyhow::Error::msg)?;
     let start = grant.start.as_ref();
+    let mentions = message.mentions_json.clone();
     let stored = store.write(|tx| store_post(tx, &post, start, message, person.into()))?;
     match stored {
-        Stored::New(message) => Ok(room::publish(ctx, conn, post, *message, person)),
+        Stored::New(message) => {
+            read_by_present(ctx, &store, &message, &mentions);
+            Ok(room::publish(ctx, conn, post, *message, person))
+        }
         Stored::Repeat(chat, id) => {
             acknowledge(ctx, conn, chat, id, post.client_id);
             Ok(None)

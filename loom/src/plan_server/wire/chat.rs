@@ -92,7 +92,6 @@ pub enum ChatCommand {
         attachments: Vec<AttachmentInput>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         threads: Vec<ThreadRef>,
-        to_claude: bool,
         #[serde(default)]
         mentions: Vec<PersonId>,
     },

@@ -4,7 +4,8 @@ import { useLocation, useNavigate } from "react-router";
 import type { LiveLocation, LivePresenceEntry } from "@/plan/api/schema-live-presence";
 import { focusComposerAtom } from "@/plan/chat/composer-hooks";
 import { roomDraftsAtom } from "@/plan/chat/room-drafts";
-import { roomSnapshotAtom, selectRoomAtom } from "@/plan/chat/room-model";
+import { roomListsAtom, roomSnapshotAtom, selectRoomAtom } from "@/plan/chat/room-model";
+import { screenAtom } from "@/plan/chat/screen";
 import { screenOfPath } from "@/plan/chat/session-home";
 import { revealChat } from "@/plan/chat/sheet-state";
 import { sourceHref } from "@/plan/feature/source-href";
@@ -32,6 +33,58 @@ function goToDocument(store: Store, feature: string, path: string, summary?: boo
   return (summary && checklist && summaryPathnameOfSource(checklist, source)) || source;
 }
 
+/** How long a Go to waits for its navigation and the feature's room list before giving up. */
+const ROOM_WAIT_MS = 10_000;
+
+/** The one pending `openRoom` watch of each store: stops it. */
+const pendingWatches = new WeakMap<Store, () => void>();
+
+/**
+ * Opens `chat` as a room once this tab's screen is `feature`'s and the feature's room list holds
+ * it: the screen closes the previous feature's room when a route lands, so a selection made before
+ * that is lost. A list that does not hold the chat yet may be older than it (a chat started
+ * moments ago), so the watch goes on until the list does; a chat it never holds is a kickoff or a
+ * solo session, no room. The watch ends when the room is selected, when the screen lands on another
+ * feature, when the reader selects another chat themselves, when a later `openRoom` replaces it, or
+ * after `ROOM_WAIT_MS`, so a navigation that never happens (a leave guard refusing it) leaves no
+ * subscription behind. The feature switch this waits for clears the selection to null; only a
+ * different chat selected counts as the reader's own choice, a null does not.
+ */
+export function openRoom(store: Store, feature: string, chat: string): void {
+  pendingWatches.get(store)?.();
+  revealChat(store);
+  const settled = (): boolean => {
+    if (store.get(screenAtom)?.feature !== feature) return false;
+    const held = store
+      .get(roomListsAtom)
+      .get(feature)
+      ?.some((room) => room.id === chat);
+    if (held) store.set(selectRoomAtom, chat);
+    return held === true;
+  };
+  if (settled()) return;
+  const stops: Array<() => void> = [];
+  const end = () => {
+    clearTimeout(timer);
+    for (const stop of stops) stop();
+    if (pendingWatches.get(store) === end) pendingWatches.delete(store);
+  };
+  const timer = setTimeout(end, ROOM_WAIT_MS);
+  pendingWatches.set(store, end);
+  stops.push(
+    store.sub(selectRoomAtom, () => {
+      const selected = store.get(selectRoomAtom);
+      if (selected !== null && selected !== chat) end();
+    }),
+    store.sub(screenAtom, () => {
+      if (store.get(screenAtom)?.feature !== feature || settled()) end();
+    }),
+    store.sub(roomListsAtom, () => {
+      if (settled()) end();
+    }),
+  );
+}
+
 /** Takes the reader to where a person is: their page, their document, or their chat. */
 export function useGoTo(feature: string, place: LiveLocation): () => void {
   const store = useStore();
@@ -55,7 +108,7 @@ export function useGoTo(feature: string, place: LiveLocation): () => void {
         return;
       }
       if (screenOfPath(pathname).feature !== feature) void navigate(home);
-      revealChat(store);
+      openRoom(store, feature, place.id);
     }
   };
 }

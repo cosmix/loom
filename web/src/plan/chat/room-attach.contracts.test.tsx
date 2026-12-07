@@ -35,7 +35,6 @@ const room: RoomSnapshot = {
   turns: [],
   prompts: [],
   returned: [],
-  to_claude: false,
 };
 const stored = { id: "f1", name: "notes.txt", media_type: "text/plain", bytes: 5 };
 

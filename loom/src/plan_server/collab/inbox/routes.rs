@@ -97,7 +97,7 @@ fn ok() -> ApiResponse {
 fn list(req: &ApiRequest<'_>) -> Answer {
     let (hosted, person) = signed_in(req)?;
     let mut items = derive::items_for_person(req.ctx, person, Utc::now()).map_err(internal)?;
-    let summary = view::summary(req.ctx, &items).map_err(internal)?;
+    let summary = view::summary(req.ctx, &person.id, &items).map_err(internal)?;
     let total = u32::try_from(items.len()).unwrap_or(u32::MAX);
     // The list is newest first; the popover shows the newest items and the summary counts all.
     items.truncate(LIST_LIMIT);

@@ -173,7 +173,6 @@ pub(super) fn snapshot(tx: &Connection, chat_id: &str) -> Result<(RoomSnapshot, 
         messages,
         turns,
         prompts: prompts(tx, chat_id)?,
-        to_claude: false,
         returned: Vec::new(),
     };
     Ok((snapshot, session))

@@ -35,6 +35,10 @@
   --corner-surface: 10px;
   --control-height: 28px;
   --control-height-sm: 24px;
+
+  /* A rail: the line that joins the stops of one sequence (a pressure run's steps, a question and
+     Claude's answer to it). The text colour at a quarter, so it names no status. */
+  --rail-line: color-mix(in oklch, var(--foreground) 24%, transparent);
 }
 
 @media (max-width: 480px) {

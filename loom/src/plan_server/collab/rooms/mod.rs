@@ -56,7 +56,6 @@ pub fn handle(
             text,
             attachments,
             threads,
-            to_claude,
             mentions,
         } => post_and_hand_off(
             ctx,
@@ -71,7 +70,6 @@ pub fn handle(
                 text,
                 attachments,
                 threads,
-                to_claude,
                 mentions,
             },
         ),

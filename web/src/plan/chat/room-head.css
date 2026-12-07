@@ -1,0 +1,139 @@
+/* ── The open chat's head, a chat's state and the people in it (room-head.tsx, room-state.tsx,
+ * room-people.tsx) ──────────────────────────────────────────────────────────────────────── */
+
+/* An avatar in the chat is 28px, the smallest whose ring is drawn inside its box
+ * (room-people.tsx, `AVATAR_SIZE`): the transcript's gutter, a row's second line and the stack's
+ * count are sized from it. */
+.chat-panel,
+.chat-transcript,
+.chat-composer {
+  --chat-avatar: 28px;
+}
+
+/* The panel's header (chat-surface.css) as a grid of two rows. Row one is the title with End chat
+ * on its centre line; row two is the quiet one, the state and the people. RoomHead's wrapper
+ * hands its parts to the grid. */
+.chat-head:has(> .chat-room-head) {
+  --chat-ground: var(--card);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title actions"
+    "meta meta";
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-3) var(--space-2);
+}
+
+.chat-head .chat-room-head {
+  display: contents;
+}
+
+.chat-room-head .chat-head-title {
+  grid-area: title;
+}
+
+.chat-head:has(> .chat-room-head) > .chat-head-side {
+  grid-area: actions;
+  min-height: var(--control-height);
+}
+
+.chat-room-head-meta {
+  display: flex;
+  grid-area: meta;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--chat-avatar);
+}
+
+.chat-room-head-state {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An idle chat says nothing in its head (DESIGN.md, Status); the people take the line. */
+.chat-room-head-state:has(> .chat-room-state[data-state="idle"]) {
+  display: none;
+}
+
+/* ── State: one glyph and one word ──────────────────────────────────────── */
+
+.chat-room-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--type-ui);
+  line-height: var(--leading-ui);
+  white-space: nowrap;
+}
+
+.chat-room-state-glyph {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+/* A state that is happening now is said in the text ink; one that waits on a person carries the
+ * warning tone on its glyph alone, as the decision card does. */
+.chat-room-state:is(
+  [data-state="starting"],
+  [data-state="working"],
+  [data-state="needs_answer"],
+  [data-state="wrapping_up"]
+) {
+  color: var(--foreground);
+}
+
+.chat-room-state[data-state="needs_answer"] .chat-room-state-glyph {
+  color: var(--tone-warning);
+}
+
+/* ── People ─────────────────────────────────────────────────────────────── */
+
+/* A stack: each avatar overlaps the one before it and is cut out of the ground behind the stack
+ * (`--chat-ground`, which a washed row restates), so the faces read apart without a gap. */
+.chat-room-people {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-width: 100%;
+}
+
+.chat-room-avatar {
+  display: inline-flex;
+  flex: none;
+  border-radius: 50%;
+}
+
+.chat-room-people > * + * {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.chat-room-people > * {
+  box-shadow: 0 0 0 2px var(--chat-ground, var(--card));
+}
+
+/* The count that stands in for the avatars a stack leaves out. */
+.chat-room-people-more {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: var(--chat-avatar);
+  height: var(--chat-avatar);
+  padding-inline: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--chat-ground, var(--card));
+  color: var(--muted-foreground);
+  font-size: var(--type-fine);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

@@ -44,15 +44,19 @@ function roomStore(text: string) {
   });
   store.set(youAtom, me);
   store.set(connectionAtom, { phase: "open", everOpen: true, lastMessageAt: null });
-  store.set(roomDraftsAtom, target, () => ({ text, toClaude: false, mentions: [] }));
+  store.set(roomDraftsAtom, target, () => ({ text, mentions: [] }));
   return store;
 }
 
 /** Presses send and returns what the one post was sent with. */
-async function sendFrom(store: ReturnType<typeof roomStore>) {
+async function sendFrom(
+  store: ReturnType<typeof roomStore>,
+  room: ChatRow | null = chat,
+  where: RoomTarget = target,
+) {
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(Provider, { store }, children);
-  const { result } = renderHook(() => useRoomSend(chat, target), { wrapper });
+  const { result } = renderHook(() => useRoomSend(room, where), { wrapper });
   await act(async () => {
     result.current.send();
   });
@@ -79,6 +83,23 @@ describe("room send addressing", () => {
     ["é@claude hi", false],
   ])("text %j addresses Claude: %s", async (text, expected) => {
     expect(await addressesClaude(text)).toBe(expected);
+  });
+
+  it("sends no to_claude field: the words alone address Claude", async () => {
+    const { post } = await sendFrom(roomStore("@claude hi"));
+    expect(post).not.toHaveProperty("to_claude");
+  });
+
+  it.each([
+    ["Shall we start on section 2?", false],
+    ["@claude start on section 2", true],
+  ])("a chat's first message %j addresses Claude: %s", async (text, expected) => {
+    const first: RoomTarget = { feature: "plan", chat: null };
+    const store = roomStore("");
+    store.set(roomDraftsAtom, first, () => ({ text, mentions: [] }));
+    const { post, addressed } = await sendFrom(store, null, first);
+    expect(post.chat).toBeNull();
+    expect(addressed).toBe(expected);
   });
 });
 

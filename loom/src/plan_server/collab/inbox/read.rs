@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Result};
 use chrono::{DateTime, Utc};
-use rusqlite::Transaction;
+use rusqlite::{params, Transaction};
 
 use super::{derive, records};
 use crate::plan_server::collab::sql::select_rows;
@@ -57,4 +57,30 @@ pub(super) fn mark_current(
         }
     }
     Ok(())
+}
+
+/// Mark a chat's mention group read for a person who has the chat open, as of now. True when
+/// the group held an unread mention, so the caller has a summary to push. Stamped inside the
+/// caller's write: a mention committed earlier carries an earlier `at`, a later one stays unread.
+pub fn mark_chat_read(
+    tx: &Transaction<'_>,
+    person: &PersonId,
+    feature: &str,
+    chat: &str,
+) -> Result<bool> {
+    let key = derive::mention_key(chat);
+    let unread: bool = tx.query_row(
+        "SELECT EXISTS(
+             SELECT 1 FROM chat_mentions x JOIN chat_messages m ON m.id = x.message
+             WHERE x.person = ?1 AND m.chat = ?2 AND m.author <> ?1
+               AND m.state NOT IN ('withdrawn', 'returned')
+               AND m.at > COALESCE((SELECT read_at FROM inbox_reads
+                                    WHERE person = ?1 AND item_key = ?3), ''))",
+        params![person.0, chat, key],
+        |row| row.get(0),
+    )?;
+    if unread {
+        records::set_read(tx, person, feature, &key, Some(&Utc::now().to_rfc3339()))?;
+    }
+    Ok(unread)
 }

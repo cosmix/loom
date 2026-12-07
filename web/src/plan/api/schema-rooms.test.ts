@@ -73,7 +73,6 @@ const room = {
   queue: [queued],
   prompts: [prompt],
   returned: [returned],
-  to_claude: true,
 };
 const accepted = { room: "accepted", chat: row.id, client_id: "post-1", id: message.id };
 const roomFrames = [

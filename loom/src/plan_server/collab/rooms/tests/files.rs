@@ -72,7 +72,7 @@ fn test_a_delivered_room_file_is_staged_for_its_session_and_never_shows_its_path
     ada.send(
         &f.ctx,
         json!({"command":"post","chat":"room","feature":"alpha","client_id":"file",
-            "text":"read this","to_claude":true,
+            "text":"@claude read this",
             "attachments":[{"kind":"file","id":id,"name":"notes.txt"}]}),
     );
     f.event(&session, "Stop", json!({}));

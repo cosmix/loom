@@ -29,7 +29,6 @@
     "client_id": "p1",
     "text": "Hello @Dana",
     "attachments": [],
-    "to_claude": false,
     "mentions": ["dana"]
   },
   {
@@ -48,7 +47,6 @@
     "client_id": "p2",
     "text": "Review this",
     "attachments": [],
-    "to_claude": true,
     "mentions": []
   }
 ]

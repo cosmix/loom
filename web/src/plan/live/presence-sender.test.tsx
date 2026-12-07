@@ -8,7 +8,9 @@ import chatFixture from "@/plan/api/fixtures/chat-snapshot.json";
 import hostedFixture from "@/plan/api/fixtures/server-info-hosted.json";
 import { checklistViewSchema, serverInfoSchema } from "@/plan/api/schema";
 import { chatSnapshotSchema } from "@/plan/api/schema-chat";
-import { snapshotAtom } from "@/plan/chat/model";
+import { applyChatFrame, snapshotAtom } from "@/plan/chat/model";
+import { roomSnapshotAtom } from "@/plan/chat/room-model";
+import { bridgeSession, roomOf, roomTurn } from "@/plan/chat/room-test-kit";
 import { storageKey } from "@/plan/chat/storage";
 import { presentPeopleAtom } from "@/plan/members/presence";
 import { planSocketAtom, projectAtom, serverInfoAtom } from "@/plan/state/atoms";
@@ -169,6 +171,22 @@ it("test_sender_reports_the_chat_alone_only_when_no_document_is_shown", () => {
   expect(sent.at(-1)).toMatchObject({
     command: "here",
     location: { kind: "document", path: PATH, summary: true, chat: { id: chat.id } },
+  });
+});
+
+it("test_sender_reports_the_room_not_the_bridge_session_it_runs_on", () => {
+  const { sent, store } = setup();
+  act(() => {
+    store.set(roomSnapshotAtom, roomOf("room-1", "alpha"));
+    applyChatFrame(
+      store,
+      roomTurn("room-1", { op: "session", session: bridgeSession("bridge-1") }),
+    );
+  });
+  fireEvent.focusIn(screen.getByRole("button", { name: "Chat transcript" }));
+  expect(sent.at(-1)).toMatchObject({
+    command: "here",
+    location: { kind: "chat", id: "room-1" },
   });
 });
 

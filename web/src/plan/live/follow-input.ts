@@ -1,7 +1,7 @@
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 const FORM_FIELD = "input, textarea, select, [contenteditable]:not([contenteditable=false])";
 const TEXT =
-  "main :is(.md, .concept-column, .cm-content, pre, .diff-rendered), .chat-transcript, [data-chat-sheet-trigger], [data-chat-collapse]";
+  "main :is(.md, .concept-column, .cm-content, pre, .diff-rendered), .chat-transcript, .chat-room-list, [data-chat-sheet-trigger], [data-chat-collapse]";
 
 function scrollbar(event: PointerEvent): boolean {
   if (!(event.target instanceof HTMLElement) || event.button !== 0) return false;

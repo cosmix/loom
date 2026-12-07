@@ -113,7 +113,7 @@ everything the Owner column allows, on every feature.
 | Edit documents ([04](section_04.md)) | — | — | Yes | Yes |
 | Accept or reject a suggested edit | — | — | Yes | Yes |
 | Start a chat, from an offer or New chat | — | — | Yes | Yes |
-| Address Claude (`@claude` or the "to Claude" toggle) | — | — | Yes | Yes |
+| Address Claude (`@claude` or a slash command) | — | — | Yes | Yes |
 | Answer a permission prompt in a turn they started | — | — | Yes | Yes |
 | Answer a permission prompt whose turn starter has left the room | — | — | Yes | Yes |
 | End a chat | — | — | Yes | Yes |

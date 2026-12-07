@@ -190,6 +190,22 @@ function addMessage(snapshot: RoomSnapshot, message: MessageView): RoomSnapshot 
   };
 }
 
+/**
+ * A Claude turn that closes with something to read is the room's latest message. The delta carries
+ * the turn's duration but no clock, so its end is the turn's start plus that duration.
+ */
+function withTurnEnd(snapshot: RoomSnapshot, turns: Turn[], delta: ChatDelta): RoomSnapshot {
+  if (delta.op !== "turn_updated" || delta.open) return snapshot;
+  const turn = turns.find(({ id }) => id === delta.turn_id);
+  if (!turn || turn.items.every((item) => item.type === "user")) return snapshot;
+  const end = new Date(Date.parse(turn.started_at) + (delta.duration_ms ?? 0));
+  const last = snapshot.chat.last_message_at;
+  if (Number.isNaN(end.getTime()) || (last !== null && Date.parse(last) >= end.getTime())) {
+    return snapshot;
+  }
+  return { ...snapshot, chat: { ...snapshot.chat, last_message_at: end.toISOString() } };
+}
+
 function mergeReturned(current: ReturnedText[], added: ReturnedText[]): ReturnedText[] {
   return added.reduce(
     (texts, text) => upsert(texts, text, (item) => item.message === text.message),
@@ -255,7 +271,7 @@ function reduceRoomTurn(room: Room, delta: ChatDelta, reduce: ReduceDelta): Room
       return turn && turn !== view.turn ? { ...view, turn } : view;
     }),
   };
-  return { ...next, snapshot };
+  return { ...next, snapshot: withTurnEnd(snapshot, live.turns, delta) };
 }
 
 type Increment = Exclude<RoomFrame, RoomEvent<"list" | "snapshot" | "accepted" | "not_sent">>;

@@ -192,7 +192,7 @@ impl Tab {
     /// Post `hello` to Claude in the room with one file attachment.
     fn post_file(&self, ctx: &Arc<PlanContext>, client: &str, id: &str, name: &str) {
         let command = json!({"command":"post", "chat":ROOM, "feature":"alpha",
-            "client_id":client, "text":"hello", "to_claude":true,
+            "client_id":client, "text":"@claude hello",
             "attachments":[{"kind":"file", "id":id, "name":name}]});
         dispatch(
             ctx,

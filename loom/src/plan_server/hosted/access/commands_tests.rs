@@ -259,7 +259,6 @@ fn post(chat: Option<String>) -> ChatCommand {
         text: "hello".into(),
         attachments: vec![],
         threads: Vec::new(),
-        to_claude: false,
         mentions: vec![],
     }
 }

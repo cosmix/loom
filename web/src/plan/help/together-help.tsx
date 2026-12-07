@@ -114,11 +114,11 @@ const POINTERS: readonly Definition[] = [
 const CHATS: readonly Definition[] = [
   [
     "Shared chats",
-    "Everyone on a feature can read its chats, and commenters and above can write in them. The Chats list opens one and New chat starts one; your first message starts a chat with Claude.",
+    "Everyone on a feature can read its chats, and commenters and above can write in them. The Chats list opens one and New chat starts one; your first message starts a chat, and Claude stays idle in it until a message says @claude.",
   ],
   [
-    "to Claude",
-    "In an open chat, Claude answers only when the to Claude switch is on or you write @claude. Otherwise the message is for the people.",
+    "@claude",
+    "In an open chat, Claude answers only a message that says @claude or a slash command, and the Send button then reads Ask Claude. Any other message is for the people.",
   ],
   [
     "@name",
