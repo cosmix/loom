@@ -24,7 +24,7 @@ import type { Store } from "@/state/store";
 import { FollowConcept } from "./follow-concept";
 import { watchFollowInput } from "./follow-input";
 import { useFollowPublisher } from "./follow-publish";
-import { applyAnchor, loadEditorLookup } from "./follow-scroll";
+import { applyAnchor, loadEditorLookup, watchReadingRoot } from "./follow-scroll";
 import { readView, viewRoute, type FollowView } from "./follow-wire";
 import {
   followMoveAtom,
@@ -92,6 +92,11 @@ function useChatMirror(
   }, [store, target]);
 }
 
+/**
+ * Scrolls to the followed view's anchor once the page can show it, and again whenever the reading
+ * root changes under it until the next view (cited pages and runs load after the first apply and
+ * move the text). The editor scrolls itself as its document loads, so it is applied once.
+ */
 function useAnchorMirror(store: Store, target: string | null, view: FollowView | null) {
   useLayoutEffect(() => {
     if (!target || !view) return;
@@ -99,18 +104,16 @@ function useAnchorMirror(store: Store, target: string | null, view: FollowView |
     let active = true;
     let frame = 0;
     let editorReady = !editor;
-    const main = document.querySelector("main");
-    const observer = new MutationObserver(schedule);
-    function schedule() {
+    const schedule = () => {
       if (!active || !editorReady || frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (store.get(followTargetAtom) === target && applyAnchor(anchor, editor)) {
-          observer.disconnect();
+        if (store.get(followTargetAtom) === target && applyAnchor(anchor, editor) && editor) {
+          stopWatching();
         }
       });
-    }
-    if (main) observer.observe(main, { childList: true, subtree: true, characterData: true });
+    };
+    const stopWatching = watchReadingRoot(editor, schedule);
     if (editor) {
       void loadEditorLookup().then(
         () => {
@@ -123,7 +126,7 @@ function useAnchorMirror(store: Store, target: string | null, view: FollowView |
     schedule();
     return () => {
       active = false;
-      observer.disconnect();
+      stopWatching();
       cancelAnimationFrame(frame);
     };
   }, [store, target, view]);
@@ -256,9 +259,22 @@ function FollowBanner({ name, colour, stop }: { name: string; colour: string; st
   return sheetOpen && sheet ? createPortal(banner, sheet) : banner;
 }
 
-// `ownId` is accepted for the planner shell and the frozen contract test, which still pass it;
-// the banner takes the followed person's colour, so nothing here reads it.
-export function FollowController({ feature }: { feature: string | null; ownId?: string }) {
+/** What a tab that follows someone shows: the banner, and the concept runs the leader has open. */
+export type FollowShown = {
+  feature: string;
+  target: string;
+  name: string;
+  pageKey: string | null;
+  open: FollowView["open"];
+  stop: () => void;
+};
+
+/**
+ * Receives the followed person's views and applies them to this tab, and publishes this tab's
+ * view to its own followers. A mount owns the follow for as long as it lives, so it belongs where
+ * a layout change cannot remount it; what it shows is `FollowShown`, drawn by `FollowOverlay`.
+ */
+export function useFollowController(feature: string | null): FollowShown | null {
   const store = useStore();
   const fallback = useAtomValue(planSocketAtom);
   const socket = getPlanSocket(store) ?? fallback;
@@ -296,17 +312,32 @@ export function FollowController({ feature }: { feature: string | null; ownId?: 
 
   if (!target || !feature) return null;
   const entry = presence.get(feature)?.find(({ person }) => person === target);
-  const pageKey = view?.mode === "concept" ? pageKeyOfPath(location.pathname) : null;
+  return {
+    feature,
+    target,
+    name: entry ? presenceName(entry) : target,
+    pageKey: view?.mode === "concept" ? pageKeyOfPath(location.pathname) : null,
+    open: view?.open,
+    stop: () => stopFollowing(store),
+  };
+}
+
+export function FollowOverlay({ shown }: { shown: FollowShown | null }) {
+  const store = useStore();
+  if (!shown) return null;
+  const { feature, target, pageKey, open } = shown;
   return (
     <>
-      {pageKey && view?.open && (
-        <FollowConcept pageKey={pageKey} store={store} target={target} open={view.open} />
+      {pageKey && open && (
+        <FollowConcept pageKey={pageKey} store={store} target={target} open={open} />
       )}
-      <FollowBanner
-        name={entry ? presenceName(entry) : target}
-        colour={personColour(feature, target)}
-        stop={() => stopFollowing(store)}
-      />
+      <FollowBanner name={shown.name} colour={personColour(feature, target)} stop={shown.stop} />
     </>
   );
+}
+
+// `ownId` is accepted for the frozen contract test, which still passes it; the banner takes the
+// followed person's colour, so nothing here reads it.
+export function FollowController({ feature }: { feature: string | null; ownId?: string }) {
+  return <FollowOverlay shown={useFollowController(feature)} />;
 }

@@ -233,3 +233,13 @@
 **Prevention:** a change under `web/src` is not done until `bun run build` has run in `web/` and the changed `web/dist` files are in the commit.
 
 **Fix:** rebuilt `web/dist` and committed it.
+
+## A Header Breakpoint Remount Ended Every Follow
+
+**What happened:** following stopped on its own, and with it the mirroring of opened paragraphs and scroll. The leader stopped publishing views, and the follower's target was cleared.
+
+**Why:** `header/header.tsx` mounted separate wide and narrow `HeaderPresence` trees. Crossing 1024px unmounted one. Its cleanup nulled `presenceRouteFeatureAtom`, which ran `clearPresenceOnNavigation` and wiped `followTargetAtom` and `followersAtom`, and `useLeaveOnExit` sent `leave`, which removed the server's follow edges. The server does not resend an unchanged follower count, so the leader stayed silent. A jsdom two-tab test with a fixed viewport could not see it.
+
+**Prevention:** lifecycle state (presence, follow, socket joins) lives in a mount that layout never replaces. Responsive variants portal their markup and do not remount the owner. A test resizes across every breakpoint a stateful component spans.
+
+**Fix:** one `HeaderPresence` mount portals into a wide or narrow slot (`header-follow.test.tsx` covers the crossing).

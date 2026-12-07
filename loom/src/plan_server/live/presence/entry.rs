@@ -170,14 +170,19 @@ impl Visit {
                 self.tabs[index..].rotate_left(1);
             }
         } else {
-            self.tabs.push(Tab {
+            let tab = Tab {
                 conn,
                 location: report.location,
                 hidden: report.hidden,
                 input: report.input,
                 sharing: true,
                 profile: None,
-            });
+            };
+            // A tab joining without input (a reconnect, or a page the person is not using) must
+            // not take the preferred place from the tab in use: it would take the views that
+            // followers see. A tab joining with input is the one in use.
+            let at = if report.input { self.tabs.len() } else { 0 };
+            self.tabs.insert(at, tab);
         }
         if report.input {
             self.last_input = now;

@@ -33,7 +33,7 @@ function Shell() {
   useLayoutEffect(() => store.set(presenceRouteFeatureAtom, feature), [store, feature]);
   return (
     <>
-      <FollowController feature={feature} ownId="ada" />
+      <FollowController feature={feature} />
       <div role="region" aria-label="Route">
         {pathname}
       </div>

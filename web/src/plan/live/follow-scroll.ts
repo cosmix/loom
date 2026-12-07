@@ -10,6 +10,7 @@ const SCOPED = "[data-focus][data-passage], [data-pointer-side][data-pointer-bas
 const SENTENCE = "[data-sentence-id][data-focus]";
 export const EDITOR = "[data-edit-mode]";
 const ROOT = "[data-doc-container], .concept-column, .diff-rendered";
+const SCROLLS = /^(auto|scroll)$/;
 
 let editorLookup: Awaited<ReturnType<typeof loadCodeMirror>> | undefined;
 
@@ -22,6 +23,36 @@ function readingRegion(): HTMLElement | null {
     document.querySelector<HTMLElement>("[data-reading-scroll]") ??
     document.querySelector<HTMLElement>("main")
   );
+}
+
+/**
+ * Calls `onChange` whenever the followed text can have moved: the reading root (the document, or
+ * the editor when `editor`) appeared or was replaced, or its own content changed. Other changes on
+ * the page, as the people bar or a chat, only make it check that its root is still in the page.
+ * Returns the function that stops watching.
+ */
+export function watchReadingRoot(editor: boolean, onChange: () => void): () => void {
+  const page = document.querySelector("main");
+  if (!page) return () => undefined;
+  let root: Element | null = null;
+  const content = new MutationObserver(onChange);
+  const locate = () => {
+    if (root?.isConnected) return;
+    const found = readingRegion()?.querySelector(editor ? EDITOR : ROOT) ?? null;
+    if (found === root) return;
+    content.disconnect();
+    root = found;
+    if (!root) return;
+    content.observe(root, { childList: true, subtree: true, characterData: true });
+    onChange();
+  };
+  const layout = new MutationObserver(locate);
+  layout.observe(page, { childList: true, subtree: true });
+  locate();
+  return () => {
+    layout.disconnect();
+    content.disconnect();
+  };
 }
 
 function textRect(node: Node, offset: number): DOMRect | undefined {
@@ -71,13 +102,51 @@ function anchorOf(element: HTMLElement, point: Point): FollowAnchor | null {
   return offset === null ? null : { scope: scope && scopeKey(scope), offset };
 }
 
+/**
+ * The boxes that scroll `element` in the reading region, innermost first and the region last: a
+ * pane inside it with its own scroll (a rendered diff, the editor's host) moves the text as much
+ * as the region does.
+ */
+function scrollers(element: Element | null, region: HTMLElement): HTMLElement[] {
+  const chain: HTMLElement[] = [];
+  for (let node = element; node && node !== region; node = node.parentElement) {
+    if (node instanceof HTMLElement && SCROLLS.test(getComputedStyle(node).overflowY)) {
+      chain.push(node);
+    }
+  }
+  chain.push(region);
+  return chain;
+}
+
+/** Where the reading starts: under the lowest top edge of the boxes that clip the text. */
+function visibleTop(chain: readonly HTMLElement[]): number {
+  return Math.max(...chain.map((scroller) => scroller.getBoundingClientRect().top));
+}
+
+/**
+ * The line `chain[index]` brings the text to. While the boxes inside it start within its view, that
+ * is where the reading starts; a box inside that starts below its view is brought into it, with the
+ * text at the top of this box and those outside it.
+ */
+function targetLine(chain: readonly HTMLElement[], index: number): number {
+  const line = visibleTop(chain);
+  return line < chain[index].getBoundingClientRect().bottom ? line : visibleTop(chain.slice(index));
+}
+
 export function readAnchor(): FollowAnchor | null {
   const region = readingRegion();
-  if (!region || (region.scrollTop === 0 && !region.querySelector(EDITOR))) return null;
-  const editorAnchor = editorLookup?.readEditorAnchor(region);
-  if (editorAnchor !== undefined) return editorAnchor;
+  if (!region) return null;
+  const editor = region.querySelector(EDITOR);
+  if (editor) {
+    const chain = scrollers(editor.querySelector(".cm-editor") ?? editor, region);
+    const scrolled = chain.find((scroller) => scroller.scrollTop > 0) ?? region;
+    const editorAnchor = editorLookup?.readEditorAnchor(scrolled);
+    if (editorAnchor !== undefined) return editorAnchor;
+  }
   const root = region.querySelector(ROOT);
-  const top = region.getBoundingClientRect().top;
+  const chain = scrollers(root, region);
+  if (chain.every((scroller) => scroller.scrollTop === 0)) return null;
+  const top = visibleTop(chain);
   for (const element of root?.querySelectorAll<HTMLElement>(RUN + ", " + SENTENCE) ?? []) {
     if (element.getBoundingClientRect().bottom <= top) continue;
     const point = firstVisibleText(element, top);
@@ -120,9 +189,14 @@ export function applyAnchor(anchor: FollowAnchor | null, editorOpen: boolean): b
   if (region.querySelector(EDITOR)) return false;
   const root = region.querySelector(ROOT);
   const point = anchor && root && mappedPoint(root, anchor);
-  const rect = point && textRect(point.node, point.offset);
-  if (anchor && !rect) return false;
-  const top = rect ? region.scrollTop + rect.top - region.getBoundingClientRect().top : 0;
-  region.scrollTo?.({ top, behavior: "instant" });
+  if (anchor && !point) return false;
+  const chain = scrollers(root, region);
+  // The innermost box takes what it can of the move, and each box outside it the rest.
+  for (const [index, scroller] of chain.entries()) {
+    const rect = point && textRect(point.node, point.offset);
+    if (anchor && !rect) return false;
+    const top = rect ? scroller.scrollTop + rect.top - targetLine(chain, index) : 0;
+    scroller.scrollTo?.({ top, behavior: "instant" });
+  }
   return true;
 }

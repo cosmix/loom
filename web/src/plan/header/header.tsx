@@ -48,25 +48,44 @@ function useHeaderRoles() {
   };
 }
 
-function HeaderPresence({ placement }: { placement?: "cluster" | "row" }) {
+/**
+ * One mount for the whole header: the tab's presence and follow live as long as it does, so the
+ * breakpoint only moves where the bar is drawn (the cluster's slot or the narrow row).
+ */
+function HeaderPresence({ narrow, slots }: { narrow: boolean; slots: PresenceSlots }) {
   const { pathname } = useLocation();
   const { feature } = screenOfPath(pathname);
   const features = useAtomValue(featuresAtom);
   return (
     <PresenceBar
       feature={features.some((item) => item.feature === feature) ? feature : null}
-      placement={placement}
+      placement={narrow ? "row" : "cluster"}
+      container={narrow ? slots.row : slots.cluster}
     />
   );
+}
+
+type PresenceSlots = { cluster: HTMLElement | null; row: HTMLElement | null };
+
+function usePresenceSlots() {
+  const [cluster, setCluster] = useState<HTMLElement | null>(null);
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  return { slots: { cluster, row }, setCluster, setRow };
 }
 
 function HeaderControls({
   narrow,
   sample,
   hosted,
+  presenceSlot,
   onOpenSettings,
   onOpenHelp,
-}: HeaderActions & { narrow: boolean; sample: boolean; hosted: boolean }) {
+}: HeaderActions & {
+  narrow: boolean;
+  sample: boolean;
+  hosted: boolean;
+  presenceSlot: (element: HTMLElement | null) => void;
+}) {
   const roles = useHeaderRoles();
   const { open } = roles;
   return (
@@ -83,7 +102,11 @@ function HeaderControls({
         <>
           {hosted && <InboxControl />}
           <Tabs />
-          {hosted ? !sample && <HeaderPresence /> : <Presence />}
+          {hosted ? (
+            !sample && <span className="plan-presence-slot" ref={presenceSlot} />
+          ) : (
+            <Presence />
+          )}
           {open && <RolesButton onClick={open} ref={roles.trigger} />}
           <PersonMenu />
           <ThemeToggle />
@@ -115,6 +138,7 @@ export function PlanHeader({
 }: HeaderActions & { sample?: boolean }) {
   const narrow = !useMediaQuery(WIDE_QUERY);
   const hosted = useAtomValue(serverInfoAtom)?.hosted != null;
+  const presence = usePresenceSlots();
   useResendStoredName();
   useMembershipEvents();
 
@@ -144,16 +168,14 @@ export function PlanHeader({
             narrow={narrow}
             sample={sample}
             hosted={hosted}
+            presenceSlot={presence.setCluster}
             onOpenSettings={onOpenSettings}
             onOpenHelp={onOpenHelp}
           />
         </div>
-        {narrow && hosted && !sample && (
-          <div className="plan-people-row">
-            <HeaderPresence placement="row" />
-          </div>
-        )}
+        {narrow && hosted && !sample && <div className="plan-people-row" ref={presence.setRow} />}
       </div>
+      {hosted && !sample && <HeaderPresence narrow={narrow} slots={presence.slots} />}
     </header>
   );
 }

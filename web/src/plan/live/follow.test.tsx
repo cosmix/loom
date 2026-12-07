@@ -69,7 +69,7 @@ function setup() {
   render(
     <Provider store={store}>
       <MemoryRouter initialEntries={[START]}>
-        <FollowController feature={FEATURE} ownId="ada" />
+        <FollowController feature={FEATURE} />
         <Page />
       </MemoryRouter>
     </Provider>,

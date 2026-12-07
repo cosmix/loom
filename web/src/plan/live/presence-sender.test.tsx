@@ -201,6 +201,8 @@ it("test_sender_throttles_input_until_away_and_reports_visibility", () => {
 it.each(["focus", "visibilitychange"])("reports input immediately on %s", (event) => {
   let hidden = false;
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+  // A window without focus joins without claiming input.
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
   const { sent, unmount } = setup();
   fireEvent.keyDown(window, { key: "a" });
   expect(sent.at(-1)).toMatchObject({ command: "here", input: true });
@@ -240,6 +242,7 @@ it("test_sender_replays_preferences_and_follow_after_clearing_reconnected_anchor
   store.set(anchorsByFeatureAtom, new Map([["alpha", new Map([[2, "doc:a"]])]]));
   resync();
   expect(store.get(anchorsByFeatureAtom).size).toBe(0);
+  // The focused window rejoins as the tab in use, so an idle tab rejoining after it keeps no view.
   expect(sent.slice(-3)).toEqual([
     {
       type: TYPE,
@@ -247,13 +250,39 @@ it("test_sender_replays_preferences_and_follow_after_clearing_reconnected_anchor
       feature: "alpha",
       location: overview,
       hidden: false,
-      input: false,
+      input: true,
     },
     { type: TYPE, command: "share_pointer", on: false },
     { type: TYPE, command: "follow", target: "p-bo" },
   ]);
   unmount();
   expect(sent.at(-1)).toEqual({ type: TYPE, command: "leave" });
+});
+
+it("test_input_after_the_window_lost_focus_claims_the_tab_at_once", () => {
+  const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const { sent, resync } = setup();
+  const inputs = () => sent.filter((frame) => "input" in frame && frame.input).length;
+  expect(inputs()).toBe(0);
+  resync();
+  expect(inputs()).toBe(0);
+
+  fireEvent.keyDown(window, { key: "a" });
+  expect(inputs()).toBe(1);
+  fireEvent.wheel(window);
+  expect(inputs()).toBe(1);
+  // Another window takes focus; a wheel over this one, beside it, is this tab in use again.
+  fireEvent.blur(window);
+  fireEvent.pointerMove(window);
+  expect(inputs()).toBe(1);
+  fireEvent.wheel(window);
+  expect(inputs()).toBe(2);
+  fireEvent.wheel(window);
+  expect(inputs()).toBe(2);
+
+  focused.mockReturnValue(true);
+  resync();
+  expect(inputs()).toBe(3);
 });
 
 it("test_pointer_preferences_persist_in_the_browser", () => {

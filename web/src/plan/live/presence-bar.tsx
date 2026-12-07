@@ -1,6 +1,7 @@
 import { useAtomValue } from "jotai/react";
 import { Eye } from "lucide-react";
 import { Tooltip } from "radix-ui";
+import { createPortal } from "react-dom";
 
 import type { LivePresenceEntry } from "@/plan/api/schema-live-presence";
 import { Untrusted, visibleControls } from "@/plan/chat/visible-controls";
@@ -8,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/plan/header/popover";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { serverInfoAtom, youAtom } from "@/plan/state/atoms";
 
-import { FollowController } from "./follow";
+import { FollowOverlay, useFollowController } from "./follow";
 import { PersonTag, PresenceAvatar } from "./person-avatar";
 import { placeOf, presenceLabel, presenceName } from "./person-place";
 import { followersAtom, presenceByFeatureAtom } from "./presence-atoms";
@@ -155,27 +156,35 @@ function Followers() {
   );
 }
 
+/**
+ * The tab's presence in `feature`, with the bar and follow banner that show it. The presence and
+ * the follow last as long as this mount, so a host whose layout moves the bar passes the element
+ * to draw it in as `container` (null while there is none) and keeps this mount where it is.
+ */
 export function PresenceBar({
   feature,
   placement = "cluster",
+  container,
 }: {
   feature: string | null;
   placement?: Placement;
+  container?: Element | null;
 }) {
   usePresenceSender(feature);
+  const follow = useFollowController(feature);
   const info = useAtomValue(serverInfoAtom);
   const you = useAtomValue(youAtom)?.person ?? info?.you.person;
   const byFeature = useAtomValue(presenceByFeatureAtom);
   const limit = useStackLimit(placement);
-  if (!info?.hosted) return null;
+  if (!info?.hosted || container === null) return null;
 
   const entries = (feature === null ? undefined : byFeature.get(feature)) ?? [];
   const ordered = entries.filter((entry) => entry.person !== you?.id);
   const shown = ordered.length > limit ? ordered.slice(0, limit - 1) : ordered;
 
-  return (
+  const bar = (
     <Tooltip.Provider delayDuration={300}>
-      <FollowController feature={feature} ownId={you?.id} />
+      <FollowOverlay shown={follow} />
       {feature !== null && ordered.length > 0 && (
         <div className="people-bar" data-placement={placement}>
           <PeopleStack feature={feature} entries={shown} />
@@ -191,4 +200,5 @@ export function PresenceBar({
       )}
     </Tooltip.Provider>
   );
+  return container === undefined ? bar : createPortal(bar, container);
 }
