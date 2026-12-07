@@ -275,6 +275,7 @@ export const planStatsSchema = z
     schema_version: z.literal(1),
     plan_id: z.string(),
     plan_name: z.string(),
+    project: z.string().nullish(),
     started_at: z.string(),
     ended_at: z.string(),
     wall_secs: z.number().int().nonnegative(),

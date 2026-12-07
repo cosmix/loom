@@ -15,6 +15,7 @@ use super::sanitize::sanitize;
 use crate::fs::stage_store::list_all_stages;
 use crate::fs::work_dir::load_config;
 use crate::models::stage::{Stage, StageStatus};
+use crate::planning::runtime::project_name;
 use crate::tokens::plan_totals::{plan_tokens, PlanTokens};
 use crate::tokens::BUCKET_SECS;
 
@@ -37,7 +38,25 @@ pub fn build(work_dir: &Path) -> Result<PlanStatsRecord> {
     let stages = list_all_stages(work_dir)?;
     let ids: BTreeSet<String> = stages.iter().map(|stage| stage.id.clone()).collect();
     let tokens = plan_tokens(work_dir, &ids).context("cannot total the plan's tokens")?;
-    assemble(&run, plan_name, stages, &tokens)
+    let mut record = assemble(&run, plan_name, stages, &tokens)?;
+    record.project = project_of(work_dir);
+    // Flattened like every other string, and refitted: the name adds bytes.
+    sanitize(&mut record);
+    fit_to_limit(&mut record)?;
+    Ok(record)
+}
+
+/// The name of the repository `work_dir` (`<repo>/.loom/work`) belongs to, `None`
+/// when it cannot be resolved.
+fn project_of(work_dir: &Path) -> Option<String> {
+    let root = work_dir.parent()?.parent()?;
+    // A relative `.loom/work` leaves an empty root: the current directory.
+    let root = if root.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        root
+    };
+    project_name(root).ok().filter(|name| !name.is_empty())
 }
 
 /// The record of `run` from its stages and token totals, with no file access.
@@ -53,6 +72,7 @@ pub(super) fn assemble(
         schema_version: SCHEMA_VERSION,
         plan_id: run.plan_id(),
         plan_name,
+        project: None,
         started_at,
         ended_at,
         wall_secs: (ended_at - started_at).num_seconds().max(0),

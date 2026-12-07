@@ -72,6 +72,7 @@ fn fixture_record() -> PlanStatsRecord {
         plan_id: "20260904T110000Z-web-dashboard-fixture-0b8f5d2e-4c1a-4a57-9f6e-2d7c1b3a9e10"
             .to_owned(),
         plan_name: "Web Dashboard Fixture".to_owned(),
+        project: None,
         started_at: at("2026-09-04T11:00:00Z"),
         ended_at: at("2026-09-04T12:00:00Z"),
         wall_secs: 3_600,

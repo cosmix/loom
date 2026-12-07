@@ -3,16 +3,19 @@
 //! The home copy outlives `loom clean`. A name is published by hard-linking a synced
 //! temporary file, so the first record of a run stays and a reader never sees a partial one.
 
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::os::unix::io::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
+use serde::Deserialize;
 
-use super::record::{PlanStatsRecord, MAX_RECORD_BYTES};
+use super::record::{PlanStatsRecord, MAX_RECORD_BYTES, SCHEMA_VERSION};
+use super::sanitize::{is_displayable, sanitize};
 use crate::fs::cache_io;
 use crate::fs::safe_fs::{open_safely, safe_create_dir_all_in_workdir};
-use crate::fs::safe_read::{is_not_found, read_bounded_at};
+use crate::fs::safe_read::{is_not_found, list_dir_no_follow, read_bounded_at, OverLimit};
 use crate::fs::safe_replace::create_new::publish_new_in_dir;
 
 /// Directory of the archive below the loom home.
@@ -116,6 +119,117 @@ pub(super) fn archived(home: &Path, plan_id: &str) -> Result<Option<PlanStatsRec
             );
         }
     }
+    Ok(record)
+}
+
+/// What [`scan_archive`] read, and what it had to leave out.
+#[derive(Debug, Default)]
+pub struct ArchiveScan {
+    /// Neutralized records, newest file name first.
+    pub records: Vec<PlanStatsRecord>,
+    /// The archive held more record files than the limit.
+    pub truncated: bool,
+    /// Files that are not a readable record, and an archive that cannot be listed.
+    pub unreadable: u32,
+    /// Files over [`MAX_RECORD_BYTES`].
+    pub oversize: u32,
+    /// Records of a schema version this build does not know.
+    pub unsupported: u32,
+}
+
+/// Why one archive file gave no record.
+enum Refused {
+    Unreadable,
+    Oversize,
+    Unsupported,
+}
+
+/// The one field read before a record is parsed in full: a later schema may hold keys
+/// this build refuses, and must still be told apart from a corrupt file.
+#[derive(Deserialize)]
+struct VersionProbe {
+    schema_version: u64,
+}
+
+/// Reads the `limit` newest record files of the archive below `home`. An absent archive
+/// is an empty scan.
+pub fn scan_archive(home: &Path, limit: usize) -> ArchiveScan {
+    let mut scan = ArchiveScan::default();
+    let (dir, names) = match record_files(home) {
+        Ok(Some(found)) => found,
+        Ok(None) => return scan,
+        Err(error) => {
+            tracing::debug!("cannot list the plan stats archive: {error:#}");
+            scan.unreadable = 1;
+            return scan;
+        }
+    };
+    scan.truncated = names.len() > limit;
+    for name in names.iter().take(limit) {
+        match read_record(&dir, Path::new(name)) {
+            Ok(record) if is_named_for(&record, name) => scan.records.push(record),
+            // A copy under another name would count its run a second time.
+            Ok(_) => scan.unreadable = scan.unreadable.saturating_add(1),
+            Err(Refused::Unreadable) => scan.unreadable = scan.unreadable.saturating_add(1),
+            Err(Refused::Oversize) => scan.oversize = scan.oversize.saturating_add(1),
+            Err(Refused::Unsupported) => scan.unsupported = scan.unsupported.saturating_add(1),
+        }
+    }
+    scan
+}
+
+/// The record whose id is exactly `plan_id`: 1 to [`MAX_STEM_LEN`] characters of
+/// `[A-Za-z0-9_-]`. Any other id names no record; it is never mapped to a file stem.
+pub fn read_archived(home: &Path, plan_id: &str) -> Option<PlanStatsRecord> {
+    let safe = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+    if !(1..=MAX_STEM_LEN).contains(&plan_id.len()) || !plan_id.bytes().all(safe) {
+        return None;
+    }
+    let dir = open_existing_archive_dir(home).ok()??;
+    let name = OsString::from(format!("{plan_id}.json"));
+    let record = read_record(&dir, Path::new(&name)).ok()?;
+    is_named_for(&record, &name).then_some(record)
+}
+
+/// Whether `record` sits in the file its id names.
+fn is_named_for(record: &PlanStatsRecord, name: &OsStr) -> bool {
+    Path::new(name)
+        .file_stem()
+        .is_some_and(|stem| stem == record.plan_id.as_str())
+}
+
+/// The archive directory and its `*.json` entry names, newest name first.
+fn record_files(home: &Path) -> Result<Option<(OwnedFd, Vec<OsString>)>> {
+    let Some(dir) = open_existing_archive_dir(home)? else {
+        return Ok(None);
+    };
+    let mut names: Vec<OsString> = list_dir_no_follow(&dir, Path::new(""))?
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| Path::new(name).extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    names.sort_unstable_by(|a, b| b.cmp(a));
+    Ok(Some((dir, names)))
+}
+
+/// One record file, read without following a link and neutralized for display.
+fn read_record(dir: &OwnedFd, name: &Path) -> std::result::Result<PlanStatsRecord, Refused> {
+    let bytes = read_bounded_at(dir, name, MAX_RECORD_BYTES).map_err(|error| {
+        if error.downcast_ref::<OverLimit>().is_some() {
+            Refused::Oversize
+        } else {
+            Refused::Unreadable
+        }
+    })?;
+    let probe: VersionProbe = serde_json::from_slice(&bytes).map_err(|_| Refused::Unreadable)?;
+    if probe.schema_version != u64::from(SCHEMA_VERSION) {
+        return Err(Refused::Unsupported);
+    }
+    let mut record = PlanStatsRecord::from_json(&bytes).map_err(|_| Refused::Unreadable)?;
+    if !is_displayable(&record) {
+        return Err(Refused::Unreadable);
+    }
+    sanitize(&mut record);
     Ok(record)
 }
 

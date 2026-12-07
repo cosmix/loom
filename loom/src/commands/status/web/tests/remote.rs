@@ -26,14 +26,14 @@ fn token() -> String {
 }
 
 /// `ServeOptions` for a remote dashboard with terminals left disabled.
-fn dashboard_options() -> ServeOptions {
+pub(super) fn dashboard_options() -> ServeOptions {
     ServeOptions {
         dashboard_token: Some(token()),
-        terminal_token: None,
+        ..ServeOptions::default()
     }
 }
 
-fn skip_without_wildcard(test_name: &str) -> bool {
+pub(super) fn skip_without_wildcard(test_name: &str) -> bool {
     skip_unless(
         TcpListener::bind("0.0.0.0:0").is_ok(),
         test_name,
@@ -44,7 +44,7 @@ fn skip_without_wildcard(test_name: &str) -> bool {
 /// Start a dashboard on a wildcard listener bound to an ephemeral port.
 /// Panics rather than skips on bind failure: callers guard with
 /// [`skip_without_wildcard`] first.
-fn start_dashboard(base: PathBuf, options: ServeOptions) -> (u16, Arc<AtomicBool>) {
+pub(super) fn start_dashboard(base: PathBuf, options: ServeOptions) -> (u16, Arc<AtomicBool>) {
     let listener = TcpListener::bind("0.0.0.0:0").expect("bind wildcard listener");
     let port = listener.local_addr().expect("listener address").port();
     let running = Arc::new(AtomicBool::new(true));
@@ -74,7 +74,7 @@ fn set_cookie_header(response: &str) -> Option<&str> {
 
 /// Bootstrap a valid cookie against `port`, returning the `name=value` pair
 /// a subsequent request's `Cookie` header needs.
-fn bootstrap_cookie(port: u16) -> String {
+pub(super) fn bootstrap_cookie(port: u16) -> String {
     let response = request(port, &bootstrap_request(port, &token(), None));
     assert!(response.starts_with("HTTP/1.1 302"), "{response}");
     let header = set_cookie_header(&response).expect("bootstrap response carries Set-Cookie");
@@ -103,7 +103,7 @@ fn serve_fails_closed_on_a_malformed_token() {
     let running = Arc::new(AtomicBool::new(true));
     let options = ServeOptions {
         dashboard_token: Some("not-a-valid-token".to_owned()),
-        terminal_token: None,
+        ..ServeOptions::default()
     };
     let result = web::serve(listener, base, running, options);
     assert!(
@@ -336,6 +336,7 @@ fn remote_terminals_still_require_the_cookie() {
     let options = ServeOptions {
         dashboard_token: Some(token()),
         terminal_token: Some(token()),
+        ..ServeOptions::default()
     };
     let (port, running) = start_dashboard(base, options);
     let origin = format!("http://127.0.0.1:{port}");

@@ -22,13 +22,20 @@ pub(super) struct DashboardRouter {
     pub(super) broadcaster: Broadcaster,
     pub(super) base: PathBuf,
     pub(super) lane: Option<TerminalLane>,
+    /// Where the statistics routes read; `None` is the loom user directory.
+    pub(super) stats_home: Option<PathBuf>,
     /// The terminal lane's token and cookie, for the bootstrap a loopback
     /// dashboard runs when terminals are enabled.
     lane_auth: Option<Auth>,
 }
 
 impl DashboardRouter {
-    pub(super) fn new(broadcaster: Broadcaster, base: PathBuf, lane: Option<TerminalLane>) -> Self {
+    pub(super) fn new(
+        broadcaster: Broadcaster,
+        base: PathBuf,
+        lane: Option<TerminalLane>,
+        stats_home: Option<PathBuf>,
+    ) -> Self {
         let lane_auth = lane
             .as_ref()
             .map(|lane| Auth::new(lane.token.clone(), lane.cookie_name.clone()));
@@ -36,6 +43,7 @@ impl DashboardRouter {
             broadcaster,
             base,
             lane,
+            stats_home,
             lane_auth,
         }
     }
@@ -81,10 +89,10 @@ impl Router for DashboardRouter {
     /// upgrade request to the terminal or snapshot WebSocket lane. Hands the
     /// stream back for anything else.
     ///
-    /// No dashboard cookie is checked here: viewing needs none on any bind.
-    /// The routes that change something check it themselves - the terminal
-    /// lane in `terminal::upgrade::admit`, `/api/config` writes in
-    /// `config_api`.
+    /// No dashboard cookie is checked here: viewing this run needs none on any
+    /// bind. The routes that need one check it themselves - the terminal lane
+    /// in `terminal::upgrade::admit`, `/api/config` writes in `config_api`, and
+    /// the cross-project reads in `statistics_api`.
     fn upgrade(
         &self,
         mut stream: TcpStream,

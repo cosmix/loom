@@ -128,8 +128,18 @@ fn log_relpath(paths: &RuntimePaths) -> Result<&str> {
 /// fall out of estimates and totals. An absent ledger is empty; unsafe paths, other read errors
 /// and a tail holding no complete record are reported.
 pub fn read_log(paths: &RuntimePaths) -> Result<Vec<CostLine>> {
-    let relative = log_relpath(paths)?;
-    let Some(file) = open_regular_no_follow(&paths.dir, relative, libc::O_RDONLY)? else {
+    read_log_at(&paths.summary_cost)
+}
+
+/// [`read_log`] of the ledger at `path`. The directory holding it and the file itself are
+/// opened without following a symlink.
+pub fn read_log_at(path: &Path) -> Result<Vec<CostLine>> {
+    let dir = path.parent().context("summary cost log has no directory")?;
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("summary cost log path is not UTF-8")?;
+    let Some(file) = open_regular_no_follow(dir, name, libc::O_RDONLY)? else {
         return Ok(Vec::new());
     };
     let bytes = read_tail(file, MAX_LOG_BYTES as u64)?;

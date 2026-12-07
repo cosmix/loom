@@ -1,0 +1,333 @@
+/* The lower sections, the rate card and the page states. Cards, titles, buttons, tables,
+ * legends and bars are the classes of `statistics.css`. Tokens only. */
+
+.st-lower-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.st-mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+/* Weekday against hour */
+.st-heat-peak {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+.st-heat {
+  display: grid;
+  grid-template-columns: 38px repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 10px;
+}
+.st-heat-day {
+  align-self: center;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.st-hc {
+  aspect-ratio: 1 / 1;
+  min-height: 10px;
+  border-radius: 2px;
+}
+.st-hc-out {
+  opacity: 0.22;
+}
+.st-heat-ticks {
+  display: grid;
+  grid-template-columns: 38px repeat(4, 1fr);
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.st-heat-scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13.5px;
+  color: var(--muted-foreground);
+}
+.st-heat-scale i {
+  width: 16px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* Subscription headroom */
+.st-quota {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+.st-quota-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.st-quota h4 {
+  margin: 0;
+  font-weight: 700;
+}
+.st-quota h4 span {
+  font-weight: 400;
+}
+.st-quota-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.st-quota-figures div {
+  display: flex;
+  gap: 5px;
+}
+.st-quota-figures dt {
+  color: var(--muted-foreground);
+}
+.st-quota-figures dd {
+  margin: 0;
+  font-weight: 700;
+}
+.st-quota-plot {
+  position: relative;
+  height: 84px;
+  border-top: 1px dashed var(--tone-blocked);
+  border-bottom: 1px solid var(--border);
+}
+.st-quota-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.st-quota-line {
+  fill: none;
+  stroke: var(--tone-executing);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.st-quota-limit {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.st-quota-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+/* Plans */
+.st-sort {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.st-sort-on {
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.st-plan-name {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.st-plan-name:hover {
+  text-decoration: underline;
+}
+.st-plan-name[aria-expanded="true"] {
+  color: var(--accent-ink);
+}
+.st-sort:focus-visible,
+.st-plan-name:focus-visible,
+.st-rate-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.st-show-all {
+  margin-top: 12px;
+}
+@media (min-width: 900px) {
+  .st-plans table {
+    min-width: 900px;
+  }
+  .st-plans .st-phase-cell {
+    width: 150px;
+  }
+}
+/* The folded ledger hides its head from sight; this one holds the sort buttons, so it stays. */
+@media (max-width: 899px) {
+  .ledger.st-plans thead {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+  .ledger.st-plans thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+  .ledger.st-plans thead th:last-child {
+    display: none;
+  }
+}
+
+/* One plan's breakdown */
+.st-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 18px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popover);
+}
+.st-detail-name {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.st-detail-error {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.st-detail-error p {
+  margin: 0;
+  color: var(--tone-blocked);
+}
+.st-detail-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+/* Planner upkeep */
+.st-upkeep {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.st-upkeep li {
+  display: grid;
+  grid-template-columns: minmax(0, 110px) minmax(0, 1fr) 7ch;
+  align-items: center;
+  gap: 12px;
+}
+.st-upkeep-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* Segments share the largest project's scale, so a gap would add width to the shorter bars. */
+.st-upkeep-bar {
+  gap: 0;
+}
+.st-upkeep-total {
+  text-align: right;
+}
+
+.st-notes {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 14.5px;
+}
+
+/* Rate card */
+.st-rates {
+  background: var(--popover);
+}
+.st-rate-input {
+  box-sizing: border-box;
+  width: 80px;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  font: inherit;
+  font-size: 14px;
+  text-align: right;
+}
+.st-rate-input[aria-invalid="true"] {
+  border-color: var(--tone-blocked);
+}
+
+/* Page states */
+.st-state {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.st-state-title {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+.st-state-text {
+  max-width: 62ch;
+  margin: 0;
+}
+.st-state-error {
+  border-color: var(--tone-blocked);
+}
+.st-btn.st-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 700;
+  text-decoration: none;
+}
+.st-loading {
+  justify-items: stretch;
+}
+.st-loading-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.st-skipped {
+  margin: 0;
+}

@@ -100,6 +100,19 @@ fn route_prefers_assets_then_api_then_spa_fallback() {
     assert_eq!(connection::route("/api/bogus"), Route::Missing);
     assert_eq!(connection::route("/assets/nope.js"), Route::Missing);
     assert_eq!(connection::route("/stages/anything"), Route::Spa);
+    assert_eq!(connection::route("/statistics"), Route::Spa);
+}
+
+#[test]
+fn route_selects_the_statistics_reads() {
+    assert_eq!(connection::route("/api/statistics"), Route::Statistics);
+    assert_eq!(
+        connection::route("/api/statistics/plans/20261103T100000Z-a-1"),
+        Route::StatisticsPlan
+    );
+    for path in ["/api/statistics/plans/../x", "/api/statisticsx"] {
+        assert_eq!(connection::route(path), Route::Missing, "{path}");
+    }
 }
 
 #[test]

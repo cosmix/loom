@@ -30,6 +30,10 @@ pub struct PlanStatsRecord {
     /// is initialized; the archive file is named after it.
     pub plan_id: String,
     pub plan_name: String,
+    /// The project the run belongs to, as `planning::runtime::project_name`
+    /// gives it; absent when the root could not be resolved, and optional on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     pub started_at: DateTime<Utc>,
     pub ended_at: DateTime<Utc>,
     pub wall_secs: i64,

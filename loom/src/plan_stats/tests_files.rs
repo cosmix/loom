@@ -198,6 +198,16 @@ fn a_planted_current_copy_with_names_the_build_never_writes_is_not_shown() {
 }
 
 #[test]
+fn a_planted_current_copy_with_a_time_in_the_year_10000_is_not_shown() {
+    let root = TempDir::new().unwrap();
+    let work_dir = finished_state(root.path());
+    let mut record = record_with("Demo plan");
+    record.ended_at = chrono::DateTime::from_timestamp(253_402_300_800, 0).unwrap();
+    write_current(&work_dir, &record).unwrap();
+    assert_eq!(read_current(&work_dir), None);
+}
+
+#[test]
 fn a_symlinked_current_copy_is_not_followed() {
     let root = TempDir::new().unwrap();
     let work_dir = finished_state(root.path());
@@ -359,6 +369,21 @@ fn an_all_skipped_plan_archives_with_no_duration() {
     assert_eq!(record.started_at, record.ended_at);
     assert_eq!(record.skipped_count(), 2);
     assert_eq!(record.completed_count(), 0);
+}
+
+#[test]
+fn a_built_record_names_its_project_and_an_unnamed_one_keeps_the_old_shape() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().join("my project");
+    let work_dir = finished_state(&root);
+    let record = super::build::build(&work_dir).unwrap();
+    assert_eq!(record.project.as_deref(), Some("my_project"));
+
+    let unnamed = record_with("x");
+    assert_eq!(unnamed.project, None);
+    let json = unnamed.to_json().unwrap();
+    assert!(!String::from_utf8_lossy(&json).contains("\"project\""));
+    assert_eq!(PlanStatsRecord::from_json(&json).unwrap(), unnamed);
 }
 
 #[test]

@@ -5,6 +5,9 @@
 //! to one printable line (no control or bidi characters), and every count is clamped to what a
 //! JavaScript number holds exactly, so a planted `1e300` cannot reach a width calculation.
 
+use std::ops::RangeInclusive;
+
+use chrono::{DateTime, Utc};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -19,13 +22,51 @@ use crate::tokens::BUCKET_SECS;
 
 /// The largest integer a JavaScript number holds exactly (2^53 - 1), the limit the status
 /// feed already applies to its other counts (`status/data/sanitize_token_flow.rs`).
-const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+pub const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+
+/// The epoch seconds of the years 0 to 9999: the times a browser reads back from the
+/// RFC 3339 strings and counts the feeds carry.
+pub const DISPLAYABLE_SECS: RangeInclusive<i64> = -62_167_219_200..=253_402_300_799;
+
+/// Whether a reader may show `record`: known names and times a browser can represent.
+pub(super) fn is_displayable(record: &PlanStatsRecord) -> bool {
+    has_known_names(record) && has_displayable_times(record)
+}
+
+/// Whether every time of `record`, the end of its working series included, is in
+/// [`DISPLAYABLE_SECS`].
+fn has_displayable_times(record: &PlanStatsRecord) -> bool {
+    let stages = record.stages.iter().flat_map(|stage| {
+        let spans = stage.phases.iter();
+        [stage.started_at, stage.completed_at]
+            .into_iter()
+            .chain(spans.flat_map(|span| [Some(span.started_at), span.ended_at]))
+            .flatten()
+    });
+    let shown = |time: DateTime<Utc>| DISPLAYABLE_SECS.contains(&time.timestamp());
+    [record.started_at, record.ended_at]
+        .into_iter()
+        .chain(stages)
+        .all(shown)
+        && record.working.as_ref().is_none_or(has_displayable_series)
+}
+
+fn has_displayable_series(working: &WorkingStats) -> bool {
+    let columns = [&working.main, &working.subagent, &working.codex];
+    let buckets = columns.iter().map(|column| column.len()).max().unwrap_or(0);
+    let length = working
+        .bucket_secs
+        .max(0)
+        .saturating_mul(i64::try_from(buckets).unwrap_or(i64::MAX));
+    DISPLAYABLE_SECS.contains(&working.start)
+        && DISPLAYABLE_SECS.contains(&working.start.saturating_add(length))
+}
 
 /// Whether every enumerated string of `record` is one the build writes: a stage type and
 /// status that round-trip through their serde names, and a lane that is `claude` or `codex`.
 /// The web schema is strict about exactly these, so a record failing here (a planted file)
 /// is refused rather than shown.
-pub(super) fn has_known_names(record: &PlanStatsRecord) -> bool {
+fn has_known_names(record: &PlanStatsRecord) -> bool {
     record.stages.iter().all(|stage| {
         is_serde_name::<StageType>(&stage.stage_type) && is_serde_name::<StageStatus>(&stage.status)
     }) && record
@@ -44,6 +85,7 @@ fn is_serde_name<T: Serialize + DeserializeOwned>(name: &str) -> bool {
 pub(super) fn sanitize(record: &mut PlanStatsRecord) {
     flatten(&mut record.plan_id);
     flatten(&mut record.plan_name);
+    record.project.iter_mut().for_each(flatten);
     record.wall_secs = clamp_secs(record.wall_secs);
     record.execution_secs = clamp_secs(record.execution_secs);
     clamp_usage(&mut record.totals);

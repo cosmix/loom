@@ -1,0 +1,166 @@
+/* The usage chart, the legends and bars, and the model table of the statistics page. */
+
+.st-usage-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px;
+}
+.st-readout {
+  display: grid;
+  min-width: 150px;
+  text-align: right;
+}
+.st-readout-total {
+  font-size: 20px;
+  font-weight: 800;
+}
+.st-plot {
+  margin-top: 16px;
+  padding-left: 56px;
+}
+.st-bars {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 230px;
+  border-bottom: 1px solid var(--border);
+}
+.st-bars[data-density="dense"] {
+  gap: 1px;
+}
+.st-bars[data-density="packed"] {
+  gap: 0;
+}
+/* The first model of `view.models` sits on the axis. */
+.st-bar {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.st-bar:hover,
+.st-bar:focus-visible {
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+}
+.st-bar-seg {
+  width: 100%;
+  min-height: 0;
+  border-radius: 1px;
+}
+.st-bar-seg:last-child {
+  border-radius: 3px 3px 1px 1px;
+}
+.st-gridline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed color-mix(in oklch, var(--border) 80%, transparent);
+  pointer-events: none;
+}
+.st-gridline-label {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.st-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.st-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+}
+.st-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.st-swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.st-hbar {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--muted);
+}
+.st-hbar > span {
+  display: block;
+  height: 100%;
+}
+.st-hbar-thin {
+  height: 10px;
+}
+.st-phase-rows {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.st-phase-row {
+  display: grid;
+  gap: 5px;
+}
+.st-scroll {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+.st-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+.st-table th {
+  padding: 0 10px 8px 0;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.st-table tbody tr {
+  border-bottom: 1px solid var(--ledger-rule);
+}
+.st-table td {
+  padding: 9px 10px 9px 0;
+  vertical-align: middle;
+}
+.st-table .st-num {
+  text-align: right;
+}
+.st-share {
+  display: grid;
+  grid-template-columns: minmax(48px, 1fr) 4ch;
+  align-items: center;
+  gap: 8px;
+}
+.st-kinds {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.st-kinds .st-legend {
+  margin-top: 0;
+}
