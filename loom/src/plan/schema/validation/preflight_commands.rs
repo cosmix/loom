@@ -43,19 +43,38 @@ fn selector<'a>(argv: &'a [&Word], flag: &str) -> Option<&'a str> {
 fn config_path(argv: &[&Word], tool: &str, config: &str, cwd: &Path) -> PathBuf {
     let selected = match tool {
         "cargo" => selector(argv, "--manifest-path").map(|value| cwd.join(value)),
-        "bun" => selector(argv, "--project-dir").map(|value| cwd.join(value).join(config)),
+        "bun" => selector(argv, "--cwd").map(|value| cwd.join(value).join(config)),
         "go" => selector(argv, "-C").map(|value| cwd.join(value).join(config)),
         _ => None,
     };
     selected.unwrap_or_else(|| cwd.join(config))
 }
 
-fn warn(stage: &str, command: &str, cwd: &Path, warnings: &mut Vec<String>) {
+/// Whether `argv` is `bun <file>`: bun runs a script file without a manifest.
+fn bun_runs_file(argv: &[&Word]) -> bool {
+    argv.get(1)
+        .is_some_and(|word| !word.value.starts_with('-') && word.value.contains(['/', '.']))
+}
+
+fn warn(stage: &str, command: &str, root: &Path, warnings: &mut Vec<String>) {
+    // A leading `cd <dir>` moves every later command of the criterion; this is
+    // a warning lint, so `cd` inside a subshell is treated the same way.
+    let mut cwd = root.to_path_buf();
     visit_argvs(command, 0, &mut |argv| {
         let executable = argv[0];
         if argv.iter().any(|word| word.expands) {
             return;
         }
+        if executable.value == "cd" {
+            if let Some(dir) = argv.get(1) {
+                cwd = cwd.join(&dir.value);
+            }
+            return;
+        }
+        if executable.command_name() == "bun" && bun_runs_file(argv) {
+            return;
+        }
+        let cwd = cwd.as_path();
         let Some(&(tool, config)) = TOOLS
             .iter()
             .find(|(tool, _)| *tool == executable.command_name())
@@ -135,3 +154,7 @@ fn warn_prefixed_regression_file(stage: &StageDefinition, warnings: &mut Vec<Str
         }
     }
 }
+
+#[cfg(test)]
+#[path = "preflight_commands_tests.rs"]
+mod tests;
