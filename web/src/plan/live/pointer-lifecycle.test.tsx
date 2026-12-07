@@ -237,6 +237,16 @@ it("test_the_name_chip_uses_the_person_colour_and_its_ink", () => {
   expect(wrapper.style.getPropertyValue("--pointer-ink")).toBe(personInk(FEATURE, BO.person));
 });
 
+it("test_a_pointer_with_no_display_name_shows_the_person_id", () => {
+  const { store, receive, mount } = setup();
+  const frame = { type: "live_presence", feature: FEATURE, event: "presence_list" } as const;
+  handlePresenceList(store, { ...frame, entries: [ME, { ...BO, name: "" }] });
+  mount();
+  receive(mouse(20, 30));
+  const chip = document.querySelector<HTMLElement>(".live-pointer-name")!;
+  expect(chip.textContent).toBe(BO.person);
+});
+
 it("test_a_follow_navigation_within_one_feature_keeps_the_overlay_mounted", () => {
   const { store, mount } = setup();
   const add = vi.spyOn(HTMLElement.prototype, "addEventListener");

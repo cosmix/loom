@@ -24,6 +24,7 @@ import { planSocketAtom, serverInfoAtom, youAtom } from "@/plan/state/atoms";
 import { targetFor, type ReadingAnchor, type ReadingMode } from "./pointer-anchors";
 import { cursorTarget, useCursorPointers, type CursorPointer } from "./pointer-cursors";
 import { PointerDisplay } from "./pointer-display";
+import { presenceName } from "./person-place";
 import { trackPointer } from "./pointer-input";
 import {
   layoutPointer,
@@ -186,7 +187,7 @@ function OtherPointers(props: {
             key={pointer.person}
             layout={layout}
             sample={pointer.sample}
-            name={cursor?.user.name ?? entry.name ?? entry.person}
+            name={cursor?.user.name || presenceName(entry)}
             colour={personColour(feature, pointer.person)}
             ink={personInk(feature, pointer.person)}
             selectionColour={cursor?.user.colorLight}
