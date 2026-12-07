@@ -380,9 +380,11 @@ The rebuild budget counts plan summaries but not brief changes, so a brief edit 
   running, and that covers a heading an actionable finding is about, reads as "revisit before
   writing" or "revisit before running" until its plan runs.
 - **Untrusted text.** Item text is written by agents. The title is the first 80 characters of the
-  text on one line; the paragraph is the whole text on one line, and a paragraph that starts with
-  `#` gets a leading backslash, so a finding never creates a heading. The app shows finding
-  text, titles and reasons as plain text.
+  text on one line, except for an imported item longer than that: its title is cut at the last
+  word boundary within 80 characters and ends in an ellipsis (a text with no space in its first 80
+  characters is cut at 80). The paragraph is the whole text on one line, and a paragraph that
+  starts with `#` gets a leading backslash, so a finding never creates a heading. The app shows
+  finding text, titles and reasons as plain text.
 - **Where the file lands.** Import runs in the daemon's host job against the main checkout, so
   the new entries are an uncommitted change there, like the summaries the planner rebuilds. The
   user commits them. Writes refuse a symlinked `findings.md` or a symlinked directory above it

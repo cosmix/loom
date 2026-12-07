@@ -136,8 +136,8 @@ and briefs under `doc/plans/briefs/<slug>/`. They have their own lifecycle (writ
 pressure-tested, running, done or retired), no six-step checklist, and write `Implements: none`.
 Work with a product spec, a metaplan, or several related plans belongs in a feature.
 
-The home screen shows standalone plans on one shelf with "Add plan" and
-"Move plan". The shelf has no per-plan workflow offers.
+The home screen shows standalone plans on one shelf, the last block of the page, with "Add plan"
+and "Move plan". The shelf has no per-plan workflow offers.
 
 ### Pressure tests
 
@@ -305,11 +305,12 @@ Two pages join the feature's screens, each with a spine row (vision, "The screen
   the vision's rows, the headings of each written section, the metaplan entries, the plans with
   their stages, and the findings, in columns. Selecting a card highlights its lineage across the
   columns. Filters are All, Uncovered, Changed since settled and Open findings.
-- **Findings**, `/f/<f>/findings`, lists the ledger's findings, grouped by the run review they
-  came from (newest first) and then reviews. Each shows what it concerns, its quote, its severity
-  and its state (section 10, "Triaging findings"). The page's actions are Address the findings,
-  Review the feature and, on a finding, Dismiss (with a reason) or Reopen (on one that could not
-  be addressed or was dismissed).
+- **Findings**, `/f/<f>/findings`, lists the ledger's findings as four lanes in the order a finding
+  moves (To verify, Yours to decide, Addressed, Set aside). Each shows what it concerns, its
+  quote, its severity and its state (section 10, "Triaging findings"). The page's actions are
+  Verify with Claude (the `Review the feature` offer), Address the findings and, on a finding,
+  Dismiss (with a reason, singly or for several selected findings at once), Reopen (on one that
+  could not be addressed or was dismissed) and Open the passage.
 
 ## Where a feature opens
 

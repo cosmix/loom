@@ -42,7 +42,8 @@ A **comment thread** is a conversation about one **passage** of one document.
   comment, oldest first. Nested replies add little on passages this short.
 - **Content.** A comment is Markdown, at most 10,000 characters, rendered like chat text. A comment
   may mention a member with `@` and their display name; the composer offers only the feature's
-  members, and a mention raises an inbox item for that person ([section 08](section_08.md)). A
+  members and says under the text, "Write @name to notify someone", and a mention raises an inbox
+  item for that person ([section 08](section_08.md)). A
   reply raises an inbox item for everyone who wrote in the thread.
 - **Editing and deleting.** The author of a comment may edit or delete it. An edited comment shows
   "edited" with the time. A deleted comment leaves "Comment deleted" in its place so the replies
@@ -150,12 +151,17 @@ An owner requests review of a document from named members.
 
 - **Which documents.** Any document that can be settled: the vision, a product section, the
   metaplan or a plan without a lifecycle prefix.
-- **Asking.** The document's **Request review** action lets an owner pick members with comment
-  rights or more and add an optional note of at most 1,000 characters. Each named person gets an
-  inbox item ([section 08](section_08.md)). Viewers cannot be asked, because they cannot answer;
-  the picker shows them greyed with their role.
-- **The review panel.** The document's header shows a review summary, for example "2 of 3
-  approved · 1 stale", which opens the review panel: every reviewer asked, with their state
+- **Asking.** An owner always sees a **Request review** button, with a clipboard-check glyph and
+  its words, among the actions in the heading of a document that can be settled, whether or not
+  anyone has been asked. It opens the picker directly: a scrolling list of up to 50 people, each
+  row a checkbox, the avatar, the name and the person's role, and an optional note of at most
+  1,000 characters. Each named person gets an inbox item ([section 08](section_08.md)). Viewers
+  cannot be asked, because they cannot answer; the picker shows them greyed with their role. The
+  list holds people who have opened this planner; with none, it says that people appear once they
+  have opened the planner. In an open planner everyone is an owner, so everyone sees the button.
+- **The review panel.** The heading also shows a review status beside the button: "Reviews" while
+  nobody has been asked, then a summary, for example "2 of 3 approved · 1 stale". It opens the
+  review panel, which keeps its own quiet Request review: every reviewer asked, with their state
   (requested, approved, changes requested, stale), the version their answer was given on, and
   when, followed by members who answered without being asked, marked "unrequested". Anyone in the
   feature sees the panel.

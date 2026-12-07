@@ -45,33 +45,49 @@ they arrived, the viewer's own avatar first.
 - An avatar is the person's picture from the sign-in provider, or their initials when there is
   none, drawn on their identity colour ([section 01](section_01.md#identity)); either way it is
   ringed in that colour. Away people are dimmed.
-- Up to 8 avatars show; the rest collapse into "+N", which opens the full list.
+- The stack shows 3 avatars in the header cluster (5 from 1440px of window width) and 8 on the
+  narrow header's own row; the rest collapse into "+N", which opens the full list.
 - Hovering or focusing an avatar shows the person's name, their role in the feature, their
-  location, and whether they are editing. Location names the place in the words the planner
-  already uses: "Product overview", "section_04 summary", "section_04.md", "section_04.md
-  (editing)", or a chat's name ("Chat: Draft section 06").
-- Clicking an avatar offers **Go to** (open the same place once) and **Follow** (below).
+  location, and whether they are editing. Location names the place by its title, in the words the
+  planner already uses: "On Product overview", "Reading Section 04: Example", "Editing Section 04:
+  Example", a plan by its title, "Vision", "Metaplan", or a chat's name ("In the chat Draft
+  section 06").
+- Pressing an avatar opens that person's **card**, a menu with the person's name, colour ring,
+  role and where they are, and the actions **Go to** (open the same place once), **Follow**
+  (**Stop following** while it is on, below) and **Mention in chat** (starts a message to them in
+  the open chat, or in a new one, and puts the cursor in the composer; it is offered to everyone
+  who may post there). The card is a menu: arrow keys move between its actions and Escape closes
+  it and returns focus to the avatar.
+- The viewer's own avatar opens a menu with the viewer's name and colour ring, **Change nickname**
+  in an open planner ([section 01](section_01.md#hosting-without-a-sign-in-provider)) or People
+  and Sign out otherwise, and the two pointer switches (below), each showing whether it is on or
+  off.
 - The navigation tree shows small avatars beside each document someone present is on, at most 3
-  with "+N". The chat list's "who is in each chat" belongs to
+  with "+N" (the ring in the person's colour). The chat list's "who is in each chat" belongs to
   [section 05](section_05.md).
 - A person joining, leaving or moving shows in the presence bar within 1 second.
 
 ## Identity colours
 
-- Each member of a feature has an **identity colour** used for their avatar ring, pointer, cursor,
-  selection tint and follow frame.
+- Each member of a feature has an **identity colour** used for their avatar ring (a 2px ring with
+  a 2px gap around the picture or initials, on every avatar), pointer, cursor, selection tint and
+  follow frame.
 - The colour comes from who the person is, so the same person gets the same colour on every
   visit and teammates learn it.
 - Two people present at the same time always have clearly different colours, never two that are
-  merely similar shades. When a person's own colour would be too close to that of someone already
-  present, the later arrival is shown in a clearly different colour for that visit and gets their
-  own colour back on a later visit.
+  merely similar shades. The first person present gets the colour their identity hashes to; each
+  later arrival gets the unused colour farthest from everyone already present, so the colours
+  spread around the whole palette. Any 8 people who arrive in turn differ by at least 0.25 on the
+  planner's colour distance, and no two colours of the palette are closer than 0.13. A person gets
+  their own colour back when they are first to arrive.
 - Claude's colour is always Claude's orange. That colour is not reserved: a person may be given it
   too, and Claude's logo avatar and its name label tell them apart.
-- The palette has at least 12 colours, each readable against the page in both the light and the
-  dark theme, and distinguishable for the common forms of colour blindness.
-- Colour is never the only sign of who someone is: every pointer and cursor carries a name label
-  when it moves, and the presence bar names people on hover and to screen readers.
+- The palette has 24 colours, Claude's orange and 23 for people, with hues spread around the
+  circle and a lightness chosen per theme, each readable against the page in both the light and
+  the dark theme. A pointer's name chip is filled with the person's colour and carries the text
+  colour paired with it, at least 4.5:1.
+- Colour is never the only sign of who someone is: every pointer and cursor carries a name label,
+  and the presence bar names people on hover and to screen readers.
 
 ## Live pointers in reading views
 
@@ -81,9 +97,12 @@ present person sees the **pointers** of everyone else viewing the same page.
 - A pointer marks the place in the text the other person is pointing at, never a screen position.
   People have different window widths, fonts and zoom, so a pointer over the word "retention" in
   Dana's view sits over "retention" in yours.
-- A pointer shows as an arrow in the person's colour with a name label. The label shows while the
-  pointer moves and fades after 3 seconds of stillness; the pointer hides after 30 seconds of
-  stillness and returns when it moves.
+- A pointer shows as an arrow in the person's colour with a name label, a chip filled with that
+  colour. The label shows whenever the pointer shows; it never fades on its own. The pointer
+  hides after 30 seconds of stillness and returns when it moves, and hides at once on every
+  viewer when the person's pointer leaves the document or the person moves to another page. A person who opens the page later sees each sharer's last pointer at
+  once, without waiting for it to move. A selection never replaces the pointer's position: the
+  arrow stays where the mouse is and the selected text is tinted beside it.
 - When the text under someone's pointer is not on your screen (scrolled away, or inside a sentence
   you have folded in concept mode), a small marker at the edge of the reading column shows their
   name and the direction; clicking it scrolls there. In concept mode a pointer on a sentence you
@@ -92,11 +111,15 @@ present person sees the **pointers** of everyone else viewing the same page.
   ([feat-planner section 05](../feat-planner/section_05.md#several-viewers)).
 - Text a person selects in a reading view shows to others as a light tint in their colour,
   because people point at passages by selecting them while they talk.
-- Pointers move smoothly: while a pointer is moving, others see at least 8 updates a second, and
-  the pointer glides between them. The rate is provisional: it is to be tuned by trying it in use.
-- A **Show others' pointers** toggle in the presence bar hides everyone else's pointers and
-  selections in this browser; presence and the avatars stay. It is remembered per browser.
-- A **Share my pointer** toggle in the presence bar hides the person's own pointer and selections
+- Pointers move smoothly: a moving pointer is sampled 20 times a second, and the other person's
+  view moves the arrow at a constant speed across each 50 ms between samples, so a steady
+  movement reads as one motion without stops. A person whose chat panel is open beside a
+  document still sends and receives pointers on that document. Pointers keep working while
+  either person follows someone, and a follow that moves within one document does not drop them.
+- A **Show others' pointers** switch in the viewer's own avatar menu hides everyone else's
+  pointers and selections in this browser; presence and the avatars stay. It is remembered per
+  browser.
+- A **Share my pointer** switch in the same menu hides the person's own pointer and selections
   in reading views from everyone else. They still show as present, with their location, so
   nobody is in a feature unseen; the toggle only lets a person read without being watched. Their
   editor cursor stays shown while they edit, since co-editors need to see where text is changing.
@@ -124,7 +147,7 @@ document's source sees everyone else's **cursor** and **selection**.
 A person can **follow** another person's view, as when a teammate walks the room through a
 document. This reverses feat-planner's "no follow mode" for hosted mode.
 
-- **Follow** is chosen from a person's avatar. From then on the follower's view goes where the
+- **Follow** is chosen from a person's card. From then on the follower's view goes where the
   followed person goes: the same feature page, document, mode (concept or file), chat, and scroll
   position, and in concept mode the same opened and folded sentences.
 - The follower sees what the followed person points at and, when they edit, their cursor kept in
@@ -132,8 +155,12 @@ document. This reverses feat-planner's "no follow mode" for hosted mode.
   the followed person's cursor centred, until they stop following.
 - A banner in the follower's colour frame reads "Following Dana" with **Stop**. Following stops
   when the follower presses Stop or Escape, scrolls, clicks into the text, types, or opens another
-  place, and when the followed person leaves the feature. Any action of the follower's own means they
-  want their view back.
+  place, and when the followed person leaves the feature altogether (closes the tab or goes to
+  the project home). Any action of the follower's own means they want their view back.
+- When the followed person moves to another feature, the follower is taken there too: the planner
+  opens that feature at the place the followed person is, and the follow continues, with the
+  banner still reading "Following Dana". When the follower may not see the feature the person
+  moved to, the follow ends instead.
 - The followed person sees "2 following" beside their own avatar, with the followers' names on
   hover, so they know they are presenting.
 - Following someone who is themselves following leads to the person at the front of the chain.
@@ -159,10 +186,10 @@ document. This reverses feat-planner's "no follow mode" for hosted mode.
 ## Accessibility
 
 - The presence bar is a list a screen reader announces with each person's name, role, location
-  and away state. Joins and leaves are not announced aloud, to avoid noise.
+  and away state. Joins and leaves are not announced aloud, to avoid noise. A person's card is a
+  menu with the keyboard behaviour above; the own-avatar switches state on or off in words.
 - Pointers, cursors and selection tints are hidden from screen readers.
-- Under reduced motion, pointers jump to their new place instead of gliding, and labels appear and
-  disappear without fading.
+- Under reduced motion, pointers jump to their new place instead of gliding.
 - Follow, Stop and Go to are reachable from the keyboard through the presence bar.
 
 ## Deferred to planning

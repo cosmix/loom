@@ -343,25 +343,30 @@ the policy at each request, so a change applies to a running session from its ne
 first rule that matches answers:
 
 1. **Never**: denied, with the message "Web fetches are turned off in Settings."
-2. **Always allow**: allowed.
-3. **Allow listed domains**, when the URL's host is on the allowlist: allowed.
-4. **The session's grant**: allowed.
-5. Otherwise the card asks, as above.
+2. **Only listed domains**: allowed when the URL's host is on the allowlist; every other fetch is
+   denied without a card, with the message "Web fetches are limited to the listed domains, and
+   <host> is not one of them." The session's grant does not apply.
+3. **Always allow**: allowed.
+4. **Allow listed domains**, when the URL's host is on the allowlist: allowed.
+5. **The session's grant**: allowed.
+6. Otherwise the card asks, as above.
 
-Rules 2 and 4 never reach a URL whose host is an IP address (any form the URL parser reads as
+Rules 3 and 5 never reach a URL whose host is an IP address (any form the URL parser reads as
 one: dotted, decimal, hex, IPv6), `localhost` or any name under it, or a single label such as
 `intranet`, nor a URL whose host cannot be read: those fetches show a card in every mode but
-Never, which still denies. A fetch runs in Claude Code's own process, outside the sandbox, so such
-a host reaches cloud metadata endpoints and services on the holder's machine or network; only the
-holder's click on that card allows it. (The allowlist cannot hold these hosts either, section 12.)
+Never and Only listed domains, which deny them (the allowlist cannot hold these hosts either,
+section 12). A fetch runs in Claude Code's own process, outside the sandbox, so such a host
+reaches cloud metadata endpoints and services on the holder's machine or network; only the
+holder's click on that card allows it.
 
-Never wins over a session grant. A fetch a rule answers shows no card and no attention ping; the
-chat shows it as one quiet transcript line with the URL and the rule ("Fetch allowed:
-<https://api.docs.rs/v1> · docs.rs is listed in Settings", naming the allowlist entry that matched;
-"Fetch refused: <https://docs.rs/serde> · Web fetches are turned off in Settings."), so the holder
-sees every fetch that left the session. The URL shows as the fetch reads it, with the host in
-punycode so a look-alike name is visible, and a URL past 2048 characters ends in "…" (the card's
-input shows the request whole). The
+Never and Only listed domains win over a session grant. A fetch a rule answers shows no card and
+no attention ping; the chat shows it as one quiet transcript line with the URL and the rule
+("Fetch allowed: <https://api.docs.rs/v1> · docs.rs is listed in Settings", naming the allowlist
+entry that matched; "Fetch refused: <https://docs.rs/serde> · Web fetches are turned off in
+Settings."; "Fetch refused: <https://example.org/> · example.org is not one of the listed
+domains."), so the holder sees every fetch that left the session. The URL shows as the fetch
+reads it, with the host in punycode so a look-alike name is visible, and a URL past 2048
+characters ends in "…" (the card's input shows the request whole). The
 hook protocol is unchanged: the server writes the answer file as soon as the request arrives. A
 request the card could not show whole, a recovered answer and an ending's denial come first, as
 above.
@@ -377,11 +382,13 @@ A `WebFetch` card adds two secondary choices beside Allow and Deny, for the hold
   through the same check as Allow and Deny; nothing a session writes reaches it.
 - **Always allow <host>** lists the URL's host, as the server reads it from the request, in
   Settings, then allows this fetch and every open fetch card the list now covers. In Ask every
-  time it also switches Settings to Allow listed domains, the only mode the list applies in; the
+  time it also switches Settings to Allow listed domains, so the entry takes effect; the
   button's description says so. (My call: a button that listed the host and left the next fetch
   asking would read as broken.) It is offered only when the URL's host can be listed (the card
   carries that as a flag of its own): an IP address, `localhost`, a single label and a name with an
-  underscore cannot, and the server refuses the command for them too.
+  underscore cannot, and the server refuses the command for them too. A hosted planner's card never
+  offers it, and the server refuses the command there: the list belongs to the operator (section
+  12).
 
 Every allow without a person has the same cost: text injected into the session can make it fetch a
 URL that carries what the session read. The transcript line keeps each such fetch visible, and Ask

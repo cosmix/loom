@@ -232,14 +232,20 @@ number from the first cell of each row (`01` maps to `section_01.md`).
 - **Presence (03).** Avatars show who is in the feature and which document each person is on.
   Reading views show live pointers; the editor shows cursors and selections. A person can stop
   sharing their own pointer but stays shown as present with their location. A person can follow
-  another's view. This reverses the planner's "no follow mode" for hosted mode.
+  another's view, also when the followed person moves to another feature. Every pointer carries
+  its owner's name in their colour. This reverses the planner's "no follow mode" for hosted mode.
 - **In-app notifications only (08).** An inbox collects mentions, replies, review requests,
   role changes and prompts waiting on the person. Email is out of scope.
 - **All planner configuration lives in loom's configuration (01, 08).** Every planner setting is
   stored in loom's configuration file and is reached through `loom config`, the planner's flags
   and the web UI. There is no separate hosted configuration file. In hosted mode the web UI shows
   planner-wide settings read-only: they are the operator's, and superowners manage people, not
-  settings ([section 01](section_01.md#planner-settings)).
+  settings ([section 01](section_01.md#planner-settings)). The web fetch pane names the operator's
+  choice and the `loom config` commands that change it.
+- **Help covers working together (all sections).** The planner's Help has a topic, "Working
+  together", for what hosted mode adds, so a person who opens a shared planner finds how to pick a
+  nickname, read the colours and pointers, follow, chat with people, attach files, ask for a
+  review and use the inbox ([section 01](section_01.md#help)).
 - **The planner writes specs and plans, nothing more (09).** In hosted mode nobody runs `loom run`
   or pressure runs from the planner; the system runs `loom plan`. The planner does not branch, push
   or open pull requests: the hosting environment decides how to handle the repository.

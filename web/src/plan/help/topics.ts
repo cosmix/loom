@@ -6,13 +6,15 @@ import {
   LayersIcon,
   MessagesSquareIcon,
   ScrollTextIcon,
+  UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
 
 import { INSTRUMENT_GLYPHS } from "@/plan/ui/glyphs";
 
-import { CHAT_SCENES, CHAT_TIPS } from "./chat-scene";
+import { CHAT_SCENES } from "./chat-scene";
+import { CHAT_TIPS } from "./chat-tips";
 import { FEATURES_SCENES, FEATURES_TIPS } from "./features-scene";
 import { GettingAroundScene } from "./getting-around-scene";
 import { PlannerLegend } from "./legend";
@@ -21,6 +23,7 @@ import type { PlannerHelpScene } from "./pinned-scene";
 import { PRESSURE_SCENES, PRESSURE_TIPS } from "./pressure-scene";
 import { READING_SCENES, READING_TIPS } from "./reading-scene";
 import { PlannerShortcuts } from "./shortcuts";
+import { TOGETHER_SCENES, TOGETHER_TIPS, TogetherHelp } from "./together-help";
 
 export interface PlannerHelpTopic {
   id: string;
@@ -51,7 +54,7 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
         notes: [
           {
             target: ['[aria-label="Loom planner home"]', ".plan-identity"],
-            text: "The Loom logo returns to the planner home, and the selector opens Home or a feature. Choose Home to browse features and standalone plans.",
+            text: "The Loom logo returns to the planner home, and the selector opens Home or a feature. Home opens with Start a conversation, then lists your unfinished conversations, the feature cards and the standalone plans.",
           },
           {
             target: 'nav[aria-label="Feature documents"]',
@@ -77,6 +80,9 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
       "A feature opens on its product overview; the metaplan opens as a summary, and its Source is one click away.",
       "The footer shows the Claude and Codex limits side by side; Settings > Summaries shows the rebuild statistics.",
       'The activity pill lists a running plan, a pressure test, a Codex review or a summary rebuild, and a chat that is starting, drafting a document, needs permission or is waiting for you; a chat that is working does not appear, and the pill reads "Idle" when nothing applies.',
+      "A conversation you started and did not finish waits under Unfinished on Home until you continue or delete it; one whose document is already committed no longer shows there.",
+      "Standalone plans stay folded under their count until you open them, and Home shows only the plans no feature owns.",
+      "Settings > Web fetches sets when a session may fetch a web page: ask every time, allow listed domains, only listed domains, always allow, or never; on a hosted planner it shows the choice read-only, with the loom config commands the operator runs to change it.",
     ],
   },
   {
@@ -103,13 +109,25 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
   {
     id: "chat",
     label: "Chat and sessions",
-    description: "Talk to a session, attach passages and answer permission requests.",
+    description: "Talk to a session, attach passages or files and answer permission requests.",
     Icon: MessagesSquareIcon,
     hue: 4,
     intro:
-      "Sessions work on your documents while you chat; their tool use and changes appear inline. The chat panel stays beside the page on wide screens and opens from the header's Chat button on narrow ones. New chat starts nothing until you send your first message, a chat ends when you start another or leave the planner, and Stop sits beside Send while a turn runs.",
+      "Sessions work on your documents while you chat; their tool use and changes appear inline. The chat panel stays beside the page on wide screens and opens from the header's Chat button on narrow ones. New chat starts nothing until you send your first message, a chat ends when you start another or leave the planner, and Stop sits beside Send while a turn runs. On a planner shared with others the chats on a feature are shared; Working together covers them.",
     scenes: CHAT_SCENES,
     tips: CHAT_TIPS,
+  },
+  {
+    id: "together",
+    label: "Working together",
+    description: "Share a hosted planner: nicknames, following, shared chats and reviews.",
+    Icon: UsersIcon,
+    hue: 2,
+    intro:
+      "A hosted planner is shared with other people. Pick a nickname, see who is on a feature and in which colour, share your pointer or follow someone's view, chat with them and with Claude, ask for a review and answer from your inbox.",
+    scenes: TOGETHER_SCENES,
+    Body: TogetherHelp,
+    tips: TOGETHER_TIPS,
   },
   {
     id: "pressure",
@@ -137,11 +155,12 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
   {
     id: "findings",
     label: "Findings",
-    description: "What reviews found, each with its quote, and one session to address them all.",
+    description:
+      "What reviews found: verify what is unchecked, decide, and address them in one session.",
     Icon: INSTRUMENT_GLYPHS.findings,
     hue: 3,
     intro:
-      "The Findings page is the feature's ledger of what reviews found, grouped by the run that found it. A finding counts once it quotes the text it is about and that quote is still there; repeats are marked as duplicates. Address the findings starts one team session for all of them. Its well closes the spine's Plans group: one pip per finding, filled while it waits to be addressed, with the open count and the review it came from.",
+      "The Findings page is the feature's ledger of what reviews found, as four lanes in the order a finding moves: To verify, Yours to decide, Addressed and Set aside. A finding counts once it quotes the text it is about and that quote is still there; repeats are marked as duplicates. Verify with Claude checks the unverified ones, and Address the findings starts one team session for the verified ones. Its well closes the spine's Plans group: one pip per finding, filled while it waits to be addressed, with the open count and the review it came from.",
     scenes: [],
     Body: FindingsHelp,
     tips: FINDINGS_TIPS,

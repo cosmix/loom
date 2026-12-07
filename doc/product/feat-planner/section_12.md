@@ -389,7 +389,7 @@ other answer is the holder's own choice.)
 
 **Fetch policy.** `WebFetch` stays an `ask` rule in authoring and pressure sessions; the server
 answers the hook's request itself when a standing rule covers it, in section 07's order: Never,
-Always allow, a listed host, the session's grant, then the card. The policy is two keys of loom's
+Only listed domains, Always allow, a listed host, the session's grant, then the card. The policy is two keys of loom's
 configuration, `plan.web_fetch_mode` and `plan.web_fetch_hosts`, each read from the project's
 `.loom/work/config.toml` before the user's `~/.loom/config.toml`. Every browser reads it
 (`GET /api/web-fetch`, with a revision); only the authoring holder changes it (`POST
@@ -403,15 +403,24 @@ session's write set. `loom plan` refuses to start on an unknown mode or an inval
 value that turns bad before the planner reads it gives Never, and the terminal says "web fetches
 disabled" with the reason. An edit made with `loom config` while the planner runs takes effect at
 its next start. On a hosted planner the policy is the operator's: it is read from the hosted
-configuration, Settings show it read-only, and no browser changes it ([planner collaboration,
-Planner settings](../planner-collaboration/section_01.md#planner-settings)).
+configuration, no browser changes it, and a fetch card there offers no "Always allow". Settings →
+Web fetches names the mode and, in the two modes that use it, the host list, and shows the
+commands the operator runs to change them ([planner collaboration, Planner
+settings](../planner-collaboration/section_01.md#planner-settings)). `loom plan --hosted` lists a
+mode it does not know among its startup problems and refuses to start; it never reads one as Ask.
 
-| Mode                     | A fetch is                                         | What it costs                                                                                                        |
-| ------------------------ | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Ask every time (default) | a card, unless the session's grant covers it       | a person approves each fetch                                                                                         |
-| Allow listed domains     | allowed when its host is listed, else a card       | injected text can send what the session read to a listed host without approval; list hosts you trust                 |
-| Always allow             | allowed, except a local or unreadable host: a card | injected text can send what the session read to any public host without approval; the transcript lines are the check |
-| Never                    | denied ("Web fetches are turned off in Settings.") | no page reaches a session, a session grant included; `WebSearch` still works                                         |
+| Mode                     | A fetch is                                                   | What it costs                                                                                                        |
+| ------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Ask every time (default) | a card, unless the session's grant covers it                 | a person approves each fetch                                                                                         |
+| Allow listed domains     | allowed when its host is listed, else a card                 | injected text can send what the session read to a listed host without approval; list hosts you trust                 |
+| Only listed domains      | allowed when its host is listed, else refused without a card | injected text can send what the session read to a listed host without approval; no other host is reachable           |
+| Always allow             | allowed, except a local or unreadable host: a card           | injected text can send what the session read to any public host without approval; the transcript lines are the check |
+| Never                    | denied ("Web fetches are turned off in Settings.")           | no page reaches a session, a session grant included; `WebSearch` still works                                         |
+
+In Only listed domains a refused fetch is answered "Web fetches are limited to the listed domains,
+and <host> is not one of them." and the session's grant does not change that; a local or
+unreadable host is refused too, because the list cannot hold it. Adding a host to the list from a
+card moves Ask every time to Allow listed domains and leaves the other four modes as they are.
 
 A session grant ("Allow this session", section 07) costs what Always allow costs, for one session.
 
@@ -423,7 +432,8 @@ metadata endpoints (`169.254.169.254`) and services on the holder's machine or n
 reason. Never still denies it. A public name that resolves to a private address is not caught;
 the transcript lines are the check.
 
-**Allowlist.** The list is kept whatever the mode and applies only in Allow listed domains. An
+**Allowlist.** The list is kept whatever the mode and applies only in Allow listed domains and
+Only listed domains. An
 entry is a bare host name of two labels or more: no scheme, port, path, userinfo, wildcard,
 percent escape or IP address. It is stored lowercase with an IDN in punycode, duplicates dropped,
 at most 100 entries, and the saved policy at most 4 KiB, half the 8 KiB JSON body the POST route
@@ -433,14 +443,18 @@ allow" refuses to grow the list past them. `localhost` and names under it are no
 listed when its `http` or `https` host, lowercase and in punycode with a trailing dot dropped,
 equals an entry or ends in `.` and the entry: `docs.rs` covers `docs.rs` and `api.docs.rs`, never
 `evildocs.rs`, on any port. A URL that does not parse, another scheme and an IP address host are
-never listed, so their fetches ask. An entry covers every subdomain, and nothing refuses a public
+never listed, so their fetches ask (Only listed domains refuses them). An entry covers every subdomain, and nothing refuses a public
 suffix such as `co.uk`, so the holder lists the narrowest host they trust. (My call: a public
 suffix list would add a dependency for a case only the holder can create.)
 
-Settings → Web fetches shows the four modes as radio rows, each with its cost on one line, and
-under Allow listed domains the list, each entry with Remove, and an Add field; every change saves
-at once. Another browser sees the same rows disabled, with the line "Only the browser holding
-authoring changes these".
+Settings → Web fetches shows the five modes as radio rows, each with its cost on one line, and
+under Allow listed domains or Only listed domains the list, each entry with Remove, and an Add
+field; every change saves at once. Another browser sees the same rows disabled, with the line
+"Only the browser holding authoring changes these". On a hosted planner the pane is headed "Chosen
+by whoever runs this planner" and shows no radio rows: it names the chosen mode with its one-line
+meaning, the host list (read-only) when the mode is listed or only, and the two commands the
+operator runs, each with a copy button: `loom config --key plan.web_fetch_mode
+<ask|listed|only|always|never>` and `loom config --key plan.web_fetch_hosts "example.com,docs.example.org"`.
 
 ### No way for a session to approve itself
 

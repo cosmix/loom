@@ -181,7 +181,7 @@ At start the planner checks flags and files together and exits with one line per
 | `plan.key_source` | HTTPS URL or `file:<path>` of the assertion keys; Pomerium defaults to its JWKS under the public URL |
 | `plan.assertion_header` | Header carrying the signed assertion |
 | `plan.id_field`, `plan.name_field`, `plan.email_field`, `plan.avatar_field`, `plan.groups_field` | Claim or header names for the person's id, name, email, avatar and groups |
-| `plan.web_fetch_mode`, `plan.web_fetch_hosts` | `ask` (default), `listed`, `always` or `never`, and the hosts fetched without asking |
+| `plan.web_fetch_mode`, `plan.web_fetch_hosts` | `ask` (default: a card for every fetch), `listed` (hosts in `plan.web_fetch_hosts` need no card, others ask), `only` (hosts in `plan.web_fetch_hosts` are the only ones fetched, any other is refused), `always` (any public host) or `never`. Hosted planners show the choice read-only in Settings, with the `loom config` commands for the operator to change it |
 | `plan.summaries_auto` | Rebuild summaries automatically (default `true`) |
 | `plan.version_pause_secs` | Seconds without an edit that close a burst of edits into one version in a document's history (default `45`) |
 | `plan.claude_turns` | **Claude turns at once**: how many turns may run across all chats (default `4`; `0` runs as 1 with a warning). Open and idle chats are not counted |
@@ -920,8 +920,8 @@ The keys, with their built-in defaults:
 | `plan.plan_authoring_model`        | `opus`          | `haiku`, `sonnet`, `opus`, `fable`                                      | per key       |
 | `plan.plan_authoring_effort`       | `high`          | `low`, `medium`, `high`, `xhigh`, `max`                                 | per key       |
 | `plan.sandbox`                     | `true`          | `true`, `false`                                                         | per key       |
-| `plan.web_fetch_mode`              | `ask`           | `ask`, `listed`, `always`, `never`                                      | per key       |
-| `plan.web_fetch_hosts`             | empty           | comma-separated hosts                                                   | per key       |
+| `plan.web_fetch_mode`              | `ask`           | `ask`, `listed`, `only`, `always`, `never`                              | per key       |
+| `plan.web_fetch_hosts`             | empty           | comma-separated hosts, used by `listed` and `only`                      | per key       |
 | `plan.summaries_auto`              | `true`          | `true`, `false`                                                         | per key       |
 | `models.standard_model`            | `sonnet`      | `haiku`, `sonnet`, `opus`, `fable`                                       | per key       |
 | `models.standard_effort`           | `high`        | `low`, `medium`, `high`, `xhigh`, `max`                                  | per key       |
@@ -941,7 +941,7 @@ The keys, with their built-in defaults:
 
 `plan.sandbox` decides whether the planning sessions (the authoring chat, summary runs and pressure runs) run under Claude Code's OS sandbox. Set it to `false` and the sandbox is dropped for them: their shell commands can write anywhere you can and reach the network, and bubblewrap and socat are no longer required on the host. The permission rules and the guard hook that screens file tools stay in force. The plan server reads it once when it starts, so a change applies from the next `loom plan` start.
 
-`plan.web_fetch_mode` and `plan.web_fetch_hosts` hold the planner's web fetch policy, and `plan.summaries_auto` its automatic summary rebuilds; Settings in the planner edits them in solo mode; the dashboard's settings dialog does not show them. The other `plan.*` keys in the [Hosted Planner](#hosted-planner) settings apply only to hosted mode.
+`plan.web_fetch_mode` and `plan.web_fetch_hosts` hold the planner's web fetch policy, and `plan.summaries_auto` its automatic summary rebuilds. The mode is `ask` (a decision card for every fetch), `listed` (a host in `plan.web_fetch_hosts`, or under it, is fetched without a card and any other host asks), `only` (a listed host is fetched without a card and every other host is refused without one, whatever a chat allowed), `always` (any host is fetched without a card, except a local or single-label host, which still asks) or `never`; `plan.web_fetch_hosts` is read in `listed` and `only` and ignored in the other three. An unknown mode makes a hosted planner refuse to start. Settings in the planner edits them in solo mode; on a hosted planner Settings shows the policy read-only, headed "Chosen by whoever runs this planner", with the `loom config --key plan.web_fetch_mode <ask|listed|only|always|never>` and `loom config --key plan.web_fetch_hosts "example.com,docs.example.org"` commands the operator runs to change it. The dashboard's settings dialog does not show them. The other `plan.*` keys in the [Hosted Planner](#hosted-planner) settings apply only to hosted mode.
 
 ### Docs root
 
