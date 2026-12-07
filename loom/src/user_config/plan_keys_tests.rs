@@ -57,6 +57,18 @@ fn test_hosted_keys_resolve_defaults_and_explicit_values() {
 }
 
 #[test]
+fn test_web_fetch_mode_only_parses_through_the_key_spec() {
+    let key = spec("plan.web_fetch_mode").unwrap();
+    let value = key.parse("only").unwrap();
+    let doc = format!("[plan]\nweb_fetch_mode = {}\n", value.to_toml_literal());
+    assert_eq!(
+        parse_document(&doc).unwrap().value_of(key),
+        (value, Origin::Set)
+    );
+    assert!(key.parse("sometimes").is_err());
+}
+
+#[test]
 fn test_hosted_keys_reject_wrong_toml_types() {
     for key in HOSTED_KEYS {
         let doc = format!("[plan]\n{} = []\n", key.field);

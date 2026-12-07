@@ -12,6 +12,7 @@ use super::tests_kinds_fixture::{expected_common, expected_common_for, expected_
 use super::{
     assert_planning_settings, build_settings, ensure_runtime_grants, HookSpec, SandboxInputs,
 };
+use crate::plan_session::attachments::session_files;
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::planning::paths::LockedSet;
 use crate::planning::runtime::{runtime_paths_under, RuntimePaths};
@@ -126,7 +127,7 @@ fn summary_whole_json_snapshot() {
         format!("Edit(/{}/**)", f.runtime.drafts.display()),
         format!("Read(/{}/**)", f.runtime.drafts.display()),
         format!("Read(/{}/**)", f.runtime.claims.display()),
-        format!("Read(/{}/**)", f.runtime.attachments.display()),
+        format!("Read(/{}/**)", session_files(f.session.path()).display()),
         "Bash(loom plan summary *)"
     ]);
     expected["permissions"]["deny"] = json!([
@@ -383,4 +384,31 @@ fn pressure_touch_rule_is_the_exact_completion_command() {
             f.session.marker().display()
         ))]
     );
+}
+
+/// Uploads are owned per uploader: no session's settings grant a read of the shared store, and
+/// a session may read its own staged files.
+#[test]
+fn no_kind_reads_the_shared_upload_store() {
+    let f = Fixture::new();
+    let store = f.runtime.attachments.to_string_lossy().into_owned();
+    let own = session_files(f.session.path());
+    for kind in kinds() {
+        let settings = f.build(&kind, &[]).unwrap();
+        assert!(
+            !settings.to_string().contains(&store),
+            "{kind:?}: {settings}"
+        );
+        let allow_read = &settings["sandbox"]["filesystem"]["allowRead"];
+        assert!(
+            allow_read.as_array().unwrap().contains(&json!(own)),
+            "{kind:?}"
+        );
+        // A pressure session gets no runtime file rules: it is never sent a message.
+        if !matches!(kind, SessionKind::Pressure { .. }) {
+            let rule = format!("Read(/{}/**)", own.display());
+            let allow = settings["permissions"]["allow"].as_array().unwrap();
+            assert!(allow.contains(&json!(rule)), "{kind:?}: {allow:?}");
+        }
+    }
 }

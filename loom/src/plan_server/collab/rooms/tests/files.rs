@@ -2,55 +2,14 @@
 //! no role cannot, and a delivered file reaches Claude by path while no browser, and no
 //! recorded turn, ever carries that path.
 
-use std::sync::Arc;
-
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::harness::{Fixture, Tab};
 use super::room;
 use crate::plan_server::collab::rooms::records;
 use crate::plan_server::collab::rooms::test_host::until;
-use crate::plan_server::context::PlanContext;
-use crate::plan_server::hosted::identity::{Person, PersonId};
-use crate::plan_server::ids::{BrowserId, PublicId};
-use crate::plan_server::request::{ApiRequest, QueryParams};
-use crate::plan_server::uploads;
-use crate::web_server::http::parse_head;
-
-/// `POST /api/attachments` of a small text file as `who`: the status and the answer.
-fn upload(ctx: &Arc<PlanContext>, who: &str) -> (u16, Value) {
-    let route = uploads::routes().remove(0);
-    let head = parse_head(
-        b"POST /api/attachments HTTP/1.1\r\nHost: localhost\r\n\
-          Content-Type: text/plain\r\nContent-Length: 6\r\n\r\n",
-    )
-    .unwrap()
-    .unwrap();
-    let response = (route.handler)(&ApiRequest {
-        person: Some(Arc::new(Person {
-            id: PersonId(who.into()),
-            display_name: who.into(),
-            email: None,
-            avatar: None,
-            groups: Vec::new(),
-        })),
-        sign_out_url: None,
-        ctx,
-        head: &head,
-        browser: &BrowserId::mint().unwrap(),
-        public_id: &PublicId::mint(),
-        query: QueryParams::parse(Some("name=notes.txt")).unwrap(),
-        body: b"notes\n".to_vec(),
-    });
-    let answer = serde_json::from_slice(&response.body).unwrap();
-    (response.status, answer)
-}
-
-fn uploaded(ctx: &Arc<PlanContext>, who: &str) -> String {
-    let (status, answer) = upload(ctx, who);
-    assert_eq!(status, 200, "{who}: {answer}");
-    answer["id"].as_str().unwrap().to_owned()
-}
+use crate::plan_server::collab::rooms::test_upload::{upload, uploaded};
+use crate::plan_session::attachments::session_files;
 
 #[test]
 #[serial_test::serial]
@@ -74,7 +33,28 @@ fn test_an_editor_uploads_while_a_room_session_runs_and_others_cannot() {
 
 #[test]
 #[serial_test::serial]
-fn test_a_delivered_room_file_never_shows_its_path() {
+fn test_an_editor_uploads_while_another_persons_kickoff_runs_beside_a_room() {
+    let f = Fixture::new();
+    room(&f.ctx, "alpha", "room");
+    f.role("ada", "editor");
+    f.role("bo", "editor");
+    let ada = Tab::new(&f.ctx, "ada");
+    ada.open(&f.ctx, "room");
+    f.working(&ada, "room");
+    uploaded(&f.ctx, "bo");
+    // The admin's kickoff is a running non-room session bo may not address.
+    Tab::new(&f.ctx, "admin").send(
+        &f.ctx,
+        json!({"command":"start","client_id":"k1","offer":"kickoff-small",
+               "feature":null,"plan":null,"text":"read","attachments":[]}),
+    );
+    until(|| f.bridge.sessions().len() >= 2);
+    uploaded(&f.ctx, "bo");
+}
+
+#[test]
+#[serial_test::serial]
+fn test_a_delivered_room_file_is_staged_for_its_session_and_never_shows_its_path() {
     let f = Fixture::new();
     room(&f.ctx, "alpha", "room");
     f.role("ada", "editor");
@@ -85,7 +65,10 @@ fn test_a_delivered_room_file_never_shows_its_path() {
     bo.open(&f.ctx, "room");
     let id = uploaded(&f.ctx, "ada");
     let session = f.working(&ada, "room");
-    let dir = f.ctx.runtime().attachments.to_string_lossy().into_owned();
+    // Every upload path, the store's and a session's staged copy, lies under the runtime dir.
+    let dir = f.ctx.runtime().dir.to_string_lossy().into_owned();
+    let store = f.ctx.runtime().attachments.to_string_lossy().into_owned();
+    let staged = session_files(&f.ctx.runtime().sessions.join(&session));
     ada.send(
         &f.ctx,
         json!({"command":"post","chat":"room","feature":"alpha","client_id":"file",
@@ -93,21 +76,14 @@ fn test_a_delivered_room_file_never_shows_its_path() {
             "attachments":[{"kind":"file","id":id,"name":"notes.txt"}]}),
     );
     f.event(&session, "Stop", json!({}));
-    let pasted = || {
-        f.host
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|t| t.contains(&id))
-            .cloned()
-    };
-    until(|| pasted().is_some());
-    let paste = pasted().unwrap();
+    until(|| pasted(&f, &id).is_some());
+    let paste = pasted(&f, &id).unwrap();
+    let file = staged.join(format!("{id}.txt"));
     assert!(
-        paste.contains(&dir),
-        "Claude reads the file by path: {paste}"
+        paste.contains(&file.to_string_lossy().into_owned()) && !paste.contains(&store),
+        "Claude reads the session's own copy by path: {paste}"
     );
+    assert_eq!(std::fs::read(&file).unwrap(), b"notes\n");
     let sent = bo.frame(|frame| {
         assert!(!frame.to_string().contains(&dir), "{frame}");
         frame["room"] == "turn" && frame.to_string().contains("notes.txt")
@@ -119,6 +95,17 @@ fn test_a_delivered_room_file_never_shows_its_path() {
     f.role("cy", "viewer");
     let snapshot = Tab::new(&f.ctx, "cy").open(&f.ctx, "room").to_string();
     assert!(snapshot.contains("notes.txt") && !snapshot.contains(&dir));
+}
+
+/// The text pasted into the host's terminal that names the upload `id`, once one is.
+fn pasted(f: &Fixture, id: &str) -> Option<String> {
+    f.host
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|t| t.contains(id))
+        .cloned()
 }
 
 /// Wait until a recorded turn holds the file's chip, then check no turn names its path.

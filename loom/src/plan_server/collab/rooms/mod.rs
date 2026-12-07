@@ -101,4 +101,7 @@ fn post_and_hand_off(
 pub(super) mod test_host;
 
 #[cfg(test)]
+mod test_upload;
+
+#[cfg(test)]
 mod tests;

@@ -10,12 +10,14 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use loom::plan_session::attachments::session_files;
 use loom::plan_session::sandbox::ensure_runtime_grants;
 use loom::planning::runtime::RuntimePaths;
 use support::*;
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 const SESSION: &str = "LOOM_PLAN_SESSION";
+const SESSION_ID: &str = "seatbelt-1";
 
 /// Why Seatbelt cannot run here, or `None` when a trivial profile starts. A nested Seatbelt
 /// (this test running inside another sandbox) refuses `sandbox_apply`.
@@ -46,7 +48,9 @@ fn quoted(path: &Path) -> String {
 /// Seatbelt matches resolved paths, so every path here is canonical (`/private/var/...`).
 fn profile(rt: &RuntimePaths) -> String {
     let root = quoted(&rt.planning_root);
-    let reads = [&rt.drafts, &rt.claims, &rt.summaries_lock, &rt.attachments];
+    // The upload store is never granted; the session reads the files staged in its own directory.
+    let session_files = session_files(&rt.sessions.join(SESSION_ID));
+    let reads = [&rt.drafts, &rt.claims, &rt.summaries_lock, &session_files];
     let writes = [&rt.drafts, &rt.claims, &rt.summaries_lock];
     let allow = |kind: &str, paths: &[&PathBuf]| -> String {
         paths
@@ -95,7 +99,7 @@ fn confined(root: &Path, home: &Path, rt: &RuntimePaths, args: &[&str]) -> Outpu
         .args(args)
         .current_dir(root)
         .env("LOOM_HOME", home)
-        .env(SESSION, "seatbelt-1");
+        .env(SESSION, SESSION_ID);
     command
         .output()
         .expect("run loom plan summary under sandbox-exec")

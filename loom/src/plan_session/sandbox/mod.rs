@@ -51,6 +51,7 @@ use crate::fs::safe_fs::{
     open_safely, safe_create_dir_all, safe_create_dir_all_in_workdir, safe_open_dirfd,
     safe_write_with_mode_in_workdir,
 };
+use crate::plan_session::attachments::create_session_files;
 use crate::plan_session::kind::{SessionDir, SessionKind};
 use crate::plan_session::scope::{self, writes, SessionScope};
 use crate::planning::paths::LockedSet;
@@ -198,7 +199,13 @@ fn sandbox_layer(build: &Build<'_>) -> Result<Value> {
         return Ok(json!({ "enabled": false }));
     }
     let (deny_write, allow_write) = filesystem::write_lists(build)?;
-    let reads = read_denies(inputs.home, inputs.project_root, &inputs.runtime.dir)?;
+    let session = inputs.session_dir.path();
+    let reads = read_denies(
+        inputs.home,
+        inputs.project_root,
+        &inputs.runtime.dir,
+        session,
+    )?;
     let mut allow_read = reads.carve_outs;
     if matches!(build.target, Target::Pressure { .. }) {
         allow_read.push(filesystem::text(&build.done)?);
@@ -218,11 +225,11 @@ fn sandbox_layer(build: &Build<'_>) -> Result<Value> {
     }))
 }
 
-/// Create the runtime directory and its grants: `drafts/`, `claims/` and `attachments/` (0700)
-/// and an empty `summaries.lock` (0600) when absent. An existing lock file is never truncated or locked.
+/// Create the runtime directory and its grants: `drafts/` and `claims/` (0700) and an empty
+/// `summaries.lock` (0600) when absent. An existing lock file is never truncated or locked.
 pub fn ensure_runtime_grants(runtime: &RuntimePaths) -> Result<()> {
     create_runtime_dir(runtime)?;
-    for dir in [&runtime.drafts, &runtime.claims, &runtime.attachments] {
+    for dir in [&runtime.drafts, &runtime.claims] {
         safe_create_dir_all(&runtime.dir, relative(&runtime.dir, dir)?, PRIVATE_DIR_MODE)
             .with_context(|| format!("cannot create {}", dir.display()))?;
     }
@@ -250,8 +257,8 @@ pub fn ensure_runtime_grants(runtime: &RuntimePaths) -> Result<()> {
 }
 
 /// Write `settings.json` and `guard.json` (0600, no-follow) into the session directory, after
-/// ensuring the runtime grants, creating a pressure session's `done/`, scanning the locked set
-/// and asserting the settings.
+/// ensuring the runtime grants, creating the session's files directory and a pressure session's
+/// `done/`, scanning the locked set and asserting the settings.
 pub fn write_session_sandbox(
     inputs: &SandboxInputs<'_>,
     extra_hooks: &[HookSpec],
@@ -260,6 +267,7 @@ pub fn write_session_sandbox(
     let session = inputs.session_dir.path();
     let dirfd = safe_open_dirfd(session)
         .with_context(|| format!("cannot open the session directory {}", session.display()))?;
+    create_session_files(session)?;
     if matches!(inputs.kind, SessionKind::Pressure { .. }) {
         let done = inputs.session_dir.done();
         let rel = relative(session, &done)?;

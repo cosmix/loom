@@ -307,8 +307,11 @@ fn test_attachments_require_address_claude_for_a_feature_chat() {
             &session_read(route, UNKNOWN),
         );
     }
+    // The chat's feature is gone, so no running session grants the upload; the role checks
+    // decide, and ada may start a feature. The upload resolves only for her, so it grants nothing
+    // a session she cannot address could read.
     let missing = upload("ada", "missing feature");
-    assert_eq!(status(&missing), 404, "{missing}");
+    assert_eq!(status(&missing), 200, "{missing}");
     server.ctx.services().bridge().unwrap().abort();
     server.stop().unwrap();
 }

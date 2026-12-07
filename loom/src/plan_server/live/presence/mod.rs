@@ -21,6 +21,8 @@ mod tests;
 #[cfg(test)]
 mod tests_follow;
 #[cfg(test)]
+mod tests_follow_delivery;
+#[cfg(test)]
 mod tests_moves;
 #[cfg(test)]
 mod tests_pointer;

@@ -23,6 +23,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 
 use fixture::{fixture, Fixture, LOCKED_PLAN, LOOM, SECRET, SESSION_ID, SUMMARY_ID, SYMBOL};
+use loom::plan_session::attachments::session_files;
 use loom::plan_session::kind::SessionKind;
 use loom::plan_session::sandbox::{write_session_sandbox, SandboxInputs};
 use loom::plan_session::scope::writes::{self, WriteGrant};
@@ -152,16 +153,19 @@ fn writes_to_the_planning_root_and_runtime_never_reach_the_host() {
     );
 }
 
-/// The attachments directory is an `allowRead` carve-out with no write grant: a session reads
-/// an uploaded file with its tools and cannot change it or add to the directory.
+/// The session's staged files directory is an `allowRead` carve-out with no write grant: a
+/// session reads a file sent to it with its tools and cannot change it or add to the directory.
+/// The shared upload store is not granted at all.
 #[test]
 #[serial]
 fn an_attachment_is_readable_and_not_writable() {
     let Some((fx, confined)) = confined("an_attachment_is_readable_and_not_writable") else {
         return;
     };
-    let file = fx.runtime.attachments.join("0123456789abcdef.txt");
-    let probe = fx.runtime.attachments.join("probe");
+    // The directory exists from the sandbox write; a file staged there is as the product leaves it.
+    let files = session_files(fx.session.path());
+    let file = files.join("0123456789abcdef.txt");
+    let probe = files.join("probe");
     fs::write(&file, "attached text\n").unwrap();
 
     let read = confined.run(&format!("cat {}", quote(&file)), &[]);

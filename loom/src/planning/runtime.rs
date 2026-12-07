@@ -38,7 +38,8 @@ pub struct RuntimePaths {
     pub drafts: PathBuf,
     /// Directory of claims.
     pub claims: PathBuf,
-    /// Directory of uploaded chat attachments (read-only to a planning session).
+    /// The upload store: uploaded chat files, never granted to a planning session. A session
+    /// reads copies staged under its own directory (`attachments::session_files`).
     pub attachments: PathBuf,
     /// Lock file serialising summary writes.
     pub summaries_lock: PathBuf,
@@ -76,7 +77,7 @@ impl RuntimePaths {
     /// Runtime files are addressed from the loom user directory, never from a descriptor of the
     /// runtime directory itself: on macOS a planning session's Seatbelt profile denies reading
     /// the planning root and allows only the session grants (`drafts/`, `claims/`,
-    /// `summaries.lock`, `attachments/`), so the runtime directory cannot be opened there while
+    /// `summaries.lock`, and the session's own staged files), so the runtime directory cannot be opened there while
     /// a single no-follow open of a grant path can (`safe_fs::open_safely`).
     pub(crate) fn below_base<'a>(&self, path: &'a Path) -> Result<&'a Path> {
         let base = self.base()?;

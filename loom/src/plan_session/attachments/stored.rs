@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::context::format_chars::is_format;
@@ -96,23 +97,45 @@ pub fn sidecar_name(id: &str) -> String {
     format!("{id}.json")
 }
 
+/// A stored record that carries a [`Sidecar`]: the sidecar itself, or a wrapper that adds fields
+/// to it. [`read_sidecar_as`] and [`locate_as`] read any such record through one validated path.
+pub trait HasSidecar {
+    fn sidecar(&self) -> &Sidecar;
+}
+
+impl HasSidecar for Sidecar {
+    fn sidecar(&self) -> &Sidecar {
+        self
+    }
+}
+
 /// The sidecar of `id`, or `None` for an id of the wrong shape, a missing or unreadable file,
 /// or a sidecar naming a media type outside the allow list.
 pub fn read_sidecar(dir: &Path, id: &str) -> Option<Sidecar> {
+    read_sidecar_as(dir, id)
+}
+
+/// [`read_sidecar`] for a record type `T` that wraps the sidecar's fields.
+pub fn read_sidecar_as<T: DeserializeOwned + HasSidecar>(dir: &Path, id: &str) -> Option<T> {
     if !valid_id(id) {
         return None;
     }
     let bytes = read_bounded(dir, Path::new(&sidecar_name(id)), SIDECAR_MAX).ok()?;
-    let sidecar: Sidecar = serde_json::from_slice(&bytes).ok()?;
-    extension(&sidecar.media_type)?;
-    Some(sidecar)
+    let record: T = serde_json::from_slice(&bytes).ok()?;
+    extension(&record.sidecar().media_type)?;
+    Some(record)
 }
 
 /// The stored file of `id` and its sidecar, when both exist and the file is a regular file (a
 /// symlink in its place is refused).
 pub fn locate(dir: &Path, id: &str) -> Option<(PathBuf, Sidecar)> {
-    let sidecar = read_sidecar(dir, id)?;
-    let path = data_path(dir, id, &sidecar.media_type)?;
+    locate_as(dir, id)
+}
+
+/// [`locate`] for a record type `T` that wraps the sidecar's fields.
+pub fn locate_as<T: DeserializeOwned + HasSidecar>(dir: &Path, id: &str) -> Option<(PathBuf, T)> {
+    let record: T = read_sidecar_as(dir, id)?;
+    let path = data_path(dir, id, &record.sidecar().media_type)?;
     let meta = std::fs::symlink_metadata(&path).ok()?;
-    meta.is_file().then_some((path, sidecar))
+    meta.is_file().then_some((path, record))
 }

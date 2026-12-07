@@ -58,6 +58,17 @@ impl PresenceRegistry {
         self.lock().set_following(conn, None);
     }
 
+    /// Whether `conn` acted after a follow move was computed for it in `feature`: it follows
+    /// someone again, or its tab is now in another feature. A tab the registry no longer knows
+    /// has not: whatever is sent to it reaches no one.
+    pub(super) fn moved_on(&self, conn: ConnId, feature: &str) -> bool {
+        let state = self.lock();
+        state
+            .connections
+            .get(&conn)
+            .is_some_and(|member| member.following.is_some() || member.feature != feature)
+    }
+
     #[cfg(test)]
     pub fn following(&self, conn: ConnId) -> FollowTarget {
         self.lock().connections.get(&conn)?.following.clone()

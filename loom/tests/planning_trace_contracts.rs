@@ -335,5 +335,5 @@ fn finding_title_cuts_on_a_char_boundary() {
     let ledger = read(&root, LEDGER);
     let parsed = findings::parse(&ledger).findings;
     assert_eq!(parsed.len(), 1, "ledger:\n{ledger}");
-    assert_eq!(parsed[0].title, "é".repeat(80));
+    assert_eq!(parsed[0].title, format!("{}…", "é".repeat(79)));
 }

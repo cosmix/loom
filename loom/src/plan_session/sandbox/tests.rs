@@ -97,9 +97,9 @@ fn authoring_settings_match_whole_json_snapshot() -> Result<()> {
             "enabled": true, "failIfUnavailable": true,
             "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
             "network": {"strictAllowlist": true},
-            "filesystem": expected_filesystem(&f.root, &f.home, &f.runtime),
+            "filesystem": expected_filesystem(&f.root, &f.home, &f.runtime, f.session.path()),
         },
-        "permissions": expected_permissions(&f.root, &f.runtime),
+        "permissions": expected_permissions(&f.root, &f.runtime, f.session.path()),
         "worktree": {"bgIsolation": "none"},
         "hooks": {"PreToolUse": [{
             "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",

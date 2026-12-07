@@ -13,6 +13,7 @@ mod files;
 mod forge;
 mod pasted;
 mod resolve;
+mod staged;
 
 #[derive(Deserialize)]
 struct Case {

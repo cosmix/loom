@@ -344,7 +344,7 @@ fn attach_hosted(ctx: &PlanContext) {
         .is_ok());
 }
 
-fn hosted_kickoff(person: &str) -> (Fixture, Tab, LaunchSpec) {
+pub(super) fn hosted_kickoff(person: &str) -> (Fixture, Tab, LaunchSpec) {
     let f = Fixture::with_mode(false, true);
     let tab = f.connect_as(
         &browser(),
@@ -598,7 +598,7 @@ fn test_hosted_recovery_keeps_input_without_a_holder() {
     assert_eq!(super::returned::load(&f.ctx).entries.len(), 2);
 }
 
-fn confirm_feature(f: &Fixture, tab: &Tab, name: &str) -> Value {
+pub(super) fn confirm_feature(f: &Fixture, tab: &Tab, name: &str) -> Value {
     f.command(
         tab,
         ChatCommand::ConfirmKickoff {

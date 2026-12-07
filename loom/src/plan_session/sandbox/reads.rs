@@ -8,6 +8,7 @@ use anyhow::Result;
 
 use super::filesystem::text;
 use crate::fs::permissions::state_root::{resolve_state_root, token_deny_paths};
+use crate::plan_session::attachments::session_files;
 use crate::planning::runtime::DRAFTS_DIR;
 use crate::sandbox::settings::policy::mandatory_deny_read;
 
@@ -16,9 +17,10 @@ use crate::sandbox::settings::policy::mandatory_deny_read;
 const TERMINAL_HISTORY_DIR: &str = "terminal-history";
 
 /// The runtime grants under the runtime directory, as `RuntimePaths` names them
-/// (`planning/runtime.rs`, `RuntimePaths::new`): `drafts`, `claims`, `summaries.lock`, and the
-/// uploaded `attachments`, which a session reads and never writes (no write grant names it).
-const RUNTIME_GRANTS: [&str; 4] = [DRAFTS_DIR, "claims", "summaries.lock", "attachments"];
+/// (`planning/runtime.rs`, `RuntimePaths::new`): `drafts`, `claims` and `summaries.lock`. The
+/// shared upload store is never one: a session reads only the files sent to it, staged under its
+/// own directory ([`session_files`]), which it never writes (no write grant names it).
+const RUNTIME_GRANTS: [&str; 3] = [DRAFTS_DIR, "claims", "summaries.lock"];
 
 /// The strings a planning session's settings emit for reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,11 +28,12 @@ pub struct ReadDenies {
     /// `denyRead`: `~/`-prefixed credential entries, then absolute paths (the state-root token
     /// files in the `//abs` form `token_deny_paths` produces).
     pub denied: Vec<String>,
-    /// `allowRead`: the runtime grants every kind keeps readable.
+    /// `allowRead`: the runtime grants every kind keeps readable, then the session's files.
     pub carve_outs: Vec<String>,
 }
 
-/// The read denies of a session over `root` whose runtime directory is `runtime_dir`.
+/// The read denies of the session in `session_dir` over `root` whose runtime directory is
+/// `runtime_dir`.
 ///
 /// Sessions deny the mandatory credential paths and the canonical parent of
 /// `runtime_dir`, following any `LOOM_HOME` redirect. They also deny
@@ -40,7 +43,12 @@ pub struct ReadDenies {
 /// A path that is not valid UTF-8 is refused: the planning root, the home root and the state
 /// root are resolved through symlinks, so a valid input can still reach a non-UTF-8 name, and a
 /// lossy conversion would deny a path that does not exist instead of the real one.
-pub fn read_denies(home: &Path, root: &Path, runtime_dir: &Path) -> Result<ReadDenies> {
+pub fn read_denies(
+    home: &Path,
+    root: &Path,
+    runtime_dir: &Path,
+    session_dir: &Path,
+) -> Result<ReadDenies> {
     let mut denied: Vec<String> = mandatory_deny_read()
         .into_iter()
         .map(str::to_owned)
@@ -55,10 +63,11 @@ pub fn read_denies(home: &Path, root: &Path, runtime_dir: &Path) -> Result<ReadD
         denied.extend(token_deny_paths(&text(&state_root)?));
         denied.push(text(&state_root.join(TERMINAL_HISTORY_DIR))?);
     }
-    let carve_outs = RUNTIME_GRANTS
+    let mut carve_outs = RUNTIME_GRANTS
         .iter()
         .map(|name| text(&runtime_dir.join(name)))
-        .collect::<Result<_>>()?;
+        .collect::<Result<Vec<_>>>()?;
+    carve_outs.push(text(&session_files(session_dir))?);
     Ok(ReadDenies { denied, carve_outs })
 }
 

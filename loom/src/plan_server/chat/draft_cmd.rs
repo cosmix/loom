@@ -177,8 +177,11 @@ fn discard_files(
     match (delete_files, foreign) {
         (true, true) => Err(SIZE_MISMATCH.to_owned()),
         (true, false) => {
-            drop_pending(ctx, draft)?;
-            drafts::remove_written(ctx.root(), target).map(drop)
+            // The delete refuses (a committed file, a symlink) before it removes anything, so a
+            // refused discard keeps the feature reservation. A release that then fails leaves
+            // the draft in place, and the retry finds no files left to remove.
+            drafts::remove_written(ctx.root(), target)?;
+            drop_pending(ctx, draft)
         }
         (false, false) if wrote_uncommitted_files(ctx, target) => Err(WROTE_FILES.to_owned()),
         (false, _) => drop_pending(ctx, draft),
