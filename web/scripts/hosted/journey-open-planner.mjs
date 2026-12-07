@@ -24,9 +24,10 @@ export default async function (h) {
     const banner = page.getByText(BANNER, { exact: true });
     await banner.waitFor();
     const header = page.locator("header.plan-header");
-    const name = header.getByText(NICKNAME, { exact: true });
+    // The header folds the account button to its avatar, so the name is only in its accessible name.
+    const name = header.getByRole("button", { name: `${NICKNAME}, Account menu`, exact: true });
     await name.waitFor();
-    await header.getByRole("button", { name: "Account menu" }).click();
+    await name.click();
     const account = page.getByRole("dialog", { name: "Account" });
     await account.getByRole("button", { name: "Change nickname", exact: true }).waitFor();
     assert.equal(await account.getByText("Sign out", { exact: true }).count(), 0);

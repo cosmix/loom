@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
-import { grantRole, showChatList, visitDocument, withLiveJourney } from "./live-kit.mjs";
+import {
+  grantRole,
+  sendButton,
+  showChatList,
+  visitDocument,
+  withLiveJourney,
+} from "./live-kit.mjs";
 
 const READY = "The prompt room is ready.";
 const ALLOWED = "The permission turn is complete.";
@@ -22,7 +28,7 @@ const line = (page, text) => chat(page).getByText(text, { exact: true });
 
 async function post(page, text) {
   await chat(page).getByRole("textbox", { name: "Message", exact: true }).fill(text);
-  await button(page, "Send").click();
+  await sendButton(chat(page)).click();
 }
 
 async function openAsker(h, page) {

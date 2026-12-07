@@ -13,8 +13,10 @@ async function checkAccount(h, id, name) {
     const response = await page.goto(h.url);
     assert.equal(response?.status(), 200, `home status for ${id}`);
     const header = page.locator("header.plan-header");
-    await header.getByText(name, { exact: true }).waitFor();
-    await header.getByRole("button", { name: "Account menu" }).click();
+    // The header folds the account button to its avatar, so the name is only in its accessible name.
+    const trigger = header.getByRole("button", { name: `${name}, Account menu`, exact: true });
+    await trigger.waitFor();
+    await trigger.click();
     const account = page.getByRole("dialog", { name: "Account" });
     const link = account.getByRole("link", { name: "Sign out", exact: true });
     const href = await link.getAttribute("href");

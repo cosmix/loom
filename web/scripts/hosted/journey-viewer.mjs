@@ -63,7 +63,8 @@ async function checkOtherPages(page, h, shot) {
 
   await visit(page, h.origin, "/");
   const shelf = page.getByRole("region", { name: "Standalone plans", exact: true });
-  await shelf.getByText("1 standalone plan", { exact: true }).click();
+  // The shelf starts folded; its title is the disclosure button (the count beside it is drawn only).
+  await shelf.getByRole("button", { name: "Standalone plans", exact: true }).click();
   await shelf.getByRole("link", { name: "Shelf", exact: true }).click();
   await page.getByRole("main").getByText("A standalone plan.", { exact: true }).waitFor();
   assert.equal(await controls(page, "Edit").count(), 0, "Carol has no Edit on PLAN-shelf");

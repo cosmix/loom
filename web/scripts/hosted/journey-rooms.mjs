@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { startHosted } from "./harness.mjs";
-import { grantRole, showChatList, visitDocument, withLiveJourney } from "./live-kit.mjs";
+import {
+  grantRole,
+  sendButton,
+  showChatList,
+  visitDocument,
+  withLiveJourney,
+} from "./live-kit.mjs";
 
 const OWNER = ["ada", { name: "Ada" }];
 const EDITOR = ["bo", { name: "Bo" }];
@@ -30,7 +36,7 @@ const stop = (page) => button(page, "Stop for everyone");
 
 async function post(page, text) {
   await message(page).fill(text);
-  await button(page, "Send").click();
+  await sendButton(chat(page)).click();
 }
 
 function reply(page, text) {

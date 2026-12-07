@@ -7,6 +7,7 @@ import {
   grantRole,
   openEditor,
   selectLineEnd,
+  sendButton,
   showChatList,
   visitDocument,
   withLiveJourney,
@@ -43,7 +44,7 @@ const text = (root, value) => root.getByText(value, { exact: true });
 const dialog = (page, name) => page.getByRole("dialog", { name, exact: true });
 const chat = (page) => page.getByRole("complementary", { name: "Chat", exact: true });
 const box = (page) => chat(page).getByRole("textbox", { name: "Message", exact: true });
-const send = (page) => button(chat(page), "Send").click();
+const send = (page) => sendButton(chat(page)).click();
 const inbox = (page) => button(page, /^Inbox(?:, \d+ unread)?$/);
 const count = (page, unread) => button(page, unread ? "Inbox, " + unread + " unread" : "Inbox");
 const inboxPanel = (page) => dialog(page, "Inbox");

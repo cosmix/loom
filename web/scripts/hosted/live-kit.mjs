@@ -56,6 +56,12 @@ export async function showChatList(page) {
   await chat.getByRole("heading", { name: /^Chats(?: \d+)?$/ }).waitFor();
 }
 
+/**
+ * The chat composer's send button. It reads "Ask Claude" while the words address Claude
+ * (@claude first, or a slash command) and "Send" for a message to the people in the chat.
+ */
+export const sendButton = (chat) => chat.getByRole("button", { name: /^(?:Send|Ask Claude)$/ });
+
 export function documentPath(path = SECTION, feature = FEATURE) {
   const source = path.split("/").map(encodeURIComponent).join("/");
   return `/f/${encodeURIComponent(feature)}/source/${source}`;

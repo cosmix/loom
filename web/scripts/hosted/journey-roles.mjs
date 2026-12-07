@@ -9,7 +9,7 @@ import {
   until,
   visit,
 } from "../plan-journeys-kit.mjs";
-import { showChatList, writeStatus } from "./live-kit.mjs";
+import { sendButton, showChatList, writeStatus } from "./live-kit.mjs";
 
 export const options = { identity: "headers", claude: "fake", config: { superowners: "ada" } };
 
@@ -56,8 +56,9 @@ async function concludeFixtureChat(page) {
   assert.ok(process.env.TMUX_TMPDIR, "the roles journey requires the isolated tmux directory");
   const before = planSockets();
   const composer = chat(page).locator("textarea");
-  await composer.fill("Read the fixture vision.");
-  await button(chat(page), "Send").click();
+  // Only a message that addresses Claude starts a turn, and so a fake Claude chat socket.
+  await composer.fill("@claude Read the fixture vision.");
+  await sendButton(chat(page)).click();
   const sockets = await until(
     "the fake Claude chat socket",
     () => {

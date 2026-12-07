@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { chatFrames, fakeClaudePids, until } from "../plan-journeys-kit.mjs";
 import { startHosted } from "./harness.mjs";
+import { sendButton } from "./live-kit.mjs";
 
 export const options = { claude: "fake", config: { superowners: "ada" } };
 
@@ -57,8 +58,8 @@ async function holdChat(page, h) {
 
   const chat = page.getByRole("complementary", { name: "Chat", exact: true });
   const before = new Set(fakeClaudePids());
-  await chat.getByLabel("Message", { exact: true }).fill("Read this alpha document.");
-  await chat.getByRole("button", { name: "Send", exact: true }).click();
+  await chat.getByLabel("Message", { exact: true }).fill("@claude Read this alpha document.");
+  await sendButton(chat).click();
   const started = await until(
     "the fake Claude process for the alpha chat",
     () => {
