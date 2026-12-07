@@ -219,3 +219,23 @@
 **Prevention:** a scroll container whose descendants may be absolutely positioned gets `position: relative`. Put `sr-only` on a block wrapper, never on a table. Check layout bugs in a real browser: jsdom computes no layout.
 
 **Fix:** `<main>` in `web/src/routes/shell.tsx` is `relative`, and `BusiestTable` (`web/src/components/statistics/activity-heat.tsx`) wraps its table in an `sr-only` div. Verified in Chromium: document scrollHeight equals the viewport, and the footer stays at the bottom.
+
+## Disk Values the Browser Cannot Hold Blanked the Statistics Page
+
+**What happened:** the statistics reader forwarded on-disk times with no range check. One corrupt quota row, or an archive record dated in year 10000, produced a value the strict zod schema or `Date` rejects, and the whole page failed. Years 0 to 99 passed the first bound and were then drawn on 1900s days.
+
+**Why:** the wire types were checked for shape and never for the range JavaScript can represent: `z.number().int()` refuses integers above 2^53 - 1, and `Date.UTC` and `new Date(y, m, d)` map years 0 to 99 to 1900 to 1999.
+
+**Prevention:** bound every number and date a server forwards from disk to what the client parser accepts, and apply the bound to every sibling source (archive, quota history, cost ledger).
+
+**Fix:** `plan_stats/sanitize.rs` `DISPLAYABLE_SECS` (years 1000 to 9999) and `MAX_SAFE_INTEGER`, applied by all three readers.
+
+## Unpriced Usage Read as Zero in Three Review Rounds
+
+**What happened:** a model with no rate showed as `$0.00` on the statistics page. Fixing the totals and the rate card left per-day, per-bucket and per-profile figures; the next fix scoped the missing-rate list to the selection, while the calendar, weekday and hour bars and metric rows draw on slices outside it.
+
+**Why:** each fix brief covered only the figures the review finding named, and the list of what is missing followed the selection instead of the data each figure reads.
+
+**Prevention:** apply a display rule at the one shared formatter and give the fix worker the full list of renderers of the value. Derive a "what is missing" list from the same slice set as the widest figure that uses it, and keep the rule for selection totals separate.
+
+**Fix:** `lib/statistics/breakdown.ts::unpricedModels` over every eligible slice; `components/statistics/format.ts` `selectionText` and `measureText`.

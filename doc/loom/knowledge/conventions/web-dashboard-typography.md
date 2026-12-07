@@ -66,3 +66,9 @@ Trap: `themes.contracts` and `doc-tokens` tests parse `index.css` with a `/([^{}
 ## Models read `model/effort`
 
 Wherever the stage modal or the TUI shows a model with a known reasoning effort, it writes `model/effort` with no spaces: `opus/high`, `claude-sonnet-5-5/medium`, `gpt-6.1-terra/xhigh (requested)`; with no effort known, the model alone. One formatter per side: `modelWithEffort` in `web/src/lib/format.ts` and `model_with_effort` in `loom/src/utils/model_display.rs`; `execution_models` strings are built with the Rust one, so both dashboards show the same text. The operator chose this form over `model · effort` as more compact.
+
+## Dashboard CSS Traps
+
+- A single-hue ramp mixes in `oklab`. `color-mix(in oklch, var(--tone-executing) N%, var(--muted))` turns the hue, because `--muted` has another one: blue reads teal or green on light themes.
+- A `position: sticky` child of a grid is confined to its own grid area. `components/statistics/statistics.css` lays the page out as a flex column so the control bar can stick.
+- `web/src/index.css` folds every `.ledger` table below 900px and hides its `thead` as screen-reader only. A sortable ledger table restores the head (`.ledger.st-plans`, `statistics-lower.css`), or its sort buttons are invisible.

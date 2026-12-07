@@ -57,7 +57,7 @@
 
 ## Recurrences: Proposed Checks
 
-- **Completion refuses a gitignored build output** (three stages here, and [before](../mistakes/completion-runtime.md#stage-completion-refused-on-an-untracked-target-file-its-own-build-wrote-2026-10-28)). `handoff/completion/content.rs::reject_untracked` lists ignored files first and all untracked files second, so a file a build writes between the two reads as unignored. Fix: list all untracked first, or re-check each refused path against the ignore rules.
+- **Completion refuses a gitignored build output** (three stages here, and [before](../mistakes/completion-runtime.md#stage-completion-refused-on-an-untracked-target-file-its-own-build-wrote-2026-10-28)). `handoff/completion/content.rs::reject_untracked` lists ignored files first and all untracked files second, so a file a build writes between the two reads as unignored. Fix: list all untracked first, or re-check each refused path against the ignore rules. A rerun fired while the host job is still building also cancels that job, and one follow-up job can report the digest of empty input (`e3b0c442...`): wait for a pending job with one rerun at a time.
 - **A doctrine edit misses a byte mirror** (`KNOWLEDGE_CONSUMPTION_CONTRACT`, recitation digests, `loom/tests` copies). Proposal: `loom plan verify` warns when a stage owns `CLAUDE.md.template` or a hook text and none of the tests that pin their bytes.
 - **A heredoc that mentions completion is refused** by the completion guard (two stages here and distillation). Proposal: the guard ignores heredoc bodies of commands that are not `loom`.
 - **A new lint allow is caught only at integration-verify.** Proposal: standard-stage acceptance in this repository runs `--test file_shape_contracts`.

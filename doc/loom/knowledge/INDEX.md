@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 238 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 242 |
 
 ## Tier 2 — Topics
 
@@ -36,12 +36,13 @@
 | [directory-structure](architecture/directory-structure.md) | Tree | 50 |
 | [docs-root](architecture/docs-root.md) | Docs root: name rule, resolution, docs.root, hook/web delivery, loom docs move | 52 |
 | [execution-containment](architecture/execution-containment.md) |  | 346 |
+| [global-statistics](architecture/global-statistics.md) | Statistics view: cross-project reader, routes, wire fixture, view model | 49 |
 | [hook-system](architecture/hook-system.md) |  | 382 |
 | [knowledge-hierarchy](architecture/knowledge-hierarchy.md) | KB fs | 320 |
 | [memory-spool](architecture/memory-spool.md) |  | 211 |
 | [merge-flow](architecture/merge-flow.md) |  | 157 |
 | [orchestrator-loop](architecture/orchestrator-loop.md) | Ticks | 181 |
-| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 302 |
+| [plan-lifecycle-and-fields](architecture/plan-lifecycle-and-fields.md) |  | 304 |
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, committed guard, per-session upload staging | 24 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
@@ -72,9 +73,9 @@
 | [target-guard](architecture/target-guard.md) | Tip | 180 |
 | [terminal-backends](architecture/terminal-backends.md) |  | 199 |
 | [token-accounting-and-receipts](architecture/token-accounting-and-receipts.md) | Ledger | 261 |
-| [usage-evidence](architecture/usage-evidence.md) |  | 255 |
+| [usage-evidence](architecture/usage-evidence.md) |  | 256 |
 | [verification-v2-gates](architecture/verification-v2-gates.md) | Gates | 314 |
-| [web-dashboard](architecture/web-dashboard.md) | Web | 137 |
+| [web-dashboard](architecture/web-dashboard.md) | Web | 139 |
 | [web-terminal](architecture/web-terminal.md) |  | 199 |
 
 ### entry-points
@@ -119,7 +120,7 @@
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 153 |
 | [plan-web](conventions/plan-web.md) |  | 235 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
-| [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 68 |
+| [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 74 |
 
 ### mistakes
 
@@ -216,7 +217,7 @@
 | [verification-harness](mistakes/verification-harness.md) |  | 399 |
 | [verification-v2-delivery](mistakes/verification-v2-delivery.md) | v2 | 396 |
 | [visibility-and-reachability](mistakes/visibility-and-reachability.md) |  | 151 |
-| [web-dashboard](mistakes/web-dashboard.md) | UI | 221 |
+| [web-dashboard](mistakes/web-dashboard.md) | UI | 241 |
 | [web-dashboard-server](mistakes/web-dashboard-server.md) | Races | 288 |
 | [web-terminal](mistakes/web-terminal.md) | TTY | 173 |
 | [writer-reader-address](mistakes/writer-reader-address.md) | Keys | 115 |
@@ -232,6 +233,7 @@
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
 | [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 18 |
 | [dry-run-verification-gaps](concerns/dry-run-verification-gaps.md) | Dry-run check gaps: bwrap exit 1 masks setup failure; after_stage flake cause | 15 |
+| [global-statistics-followups](concerns/global-statistics-followups.md) | Open items of the statistics view and checks proposed for repeated mistakes | 33 |
 | [hosted-foundation-followups](concerns/hosted-foundation-followups.md) | Hosted mode gaps, unverified paths, perf and proposed gate checks | 94 |
 | [knowledge-cli-gaps](concerns/knowledge-cli-gaps.md) |  | 82 |
 | [logic-probe-followups](concerns/logic-probe-followups.md) | Logic probe snapshot gaps, open suggestions and proposed recurrence checks | 38 |
