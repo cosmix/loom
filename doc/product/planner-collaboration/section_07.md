@@ -1,6 +1,6 @@
 # 07 — Version history
 
-Settled: 019714cc06cf stub 4d0939df7948
+Settled: 46e6659913ce stub 4d0939df7948
 
 Part of the [Planner Collaboration — Product Vision](index.md).
 
