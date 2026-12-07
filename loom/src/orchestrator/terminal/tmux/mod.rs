@@ -365,6 +365,8 @@ mod probe_contract_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+pub(crate) mod tests_dead_socket;
+#[cfg(test)]
 mod tests_history;
 #[cfg(test)]
 mod tests_history_support;

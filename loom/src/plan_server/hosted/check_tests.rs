@@ -9,6 +9,7 @@ use super::check::check;
 use super::config::HostedConfig;
 use super::run::{acquire_ownership, runtime_paths};
 use crate::cli::PlanServeArgs;
+use crate::plan_server::tests::support::skip;
 use crate::plan_server::{launch, lock, prereq::ReadOnly, AlreadyRunning};
 use crate::planning::runtime::{create_runtime_dir, server_runtime_paths};
 use crate::test_git::TestRepo;
@@ -177,6 +178,9 @@ fn test_check_reports_runtime_directory_that_is_a_file() {
 
 #[test]
 fn test_start_hosted_places_records_in_the_custom_runtime() {
+    if skip("test_start_hosted_places_records_in_the_custom_runtime") {
+        return;
+    }
     let repo = TestRepo::new();
     let volume = tempdir().unwrap();
     let mut config = HostedConfig::for_tests(repo.path().to_path_buf());

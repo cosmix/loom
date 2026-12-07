@@ -83,7 +83,7 @@ fn leave_dead_socket(path: &Path) {
     let parent = path.parent().unwrap();
     fs::create_dir_all(parent).unwrap();
     fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).unwrap();
-    drop(std::os::unix::net::UnixListener::bind(path).unwrap());
+    crate::orchestrator::terminal::tmux::tests_dead_socket::leave_dead_socket(path);
 }
 
 #[test]

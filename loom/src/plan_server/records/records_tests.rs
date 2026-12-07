@@ -75,6 +75,9 @@ fn test_backup_chooses_distinct_private_copies_in_same_second() {
     let dir = tempfile::tempdir().unwrap();
     let records = notes(dir.path());
     insert_note(&records);
+    // `Records::open` hands `back_up` its canonical directory: SQLite's
+    // no-follow open refuses any symlinked ancestor, macOS's `/var` among them.
+    let canonical = dir.path().canonicalize().unwrap();
     let now = DateTime::parse_from_rfc3339("2026-04-03T02:01:00Z")
         .unwrap()
         .with_timezone(&Utc);
@@ -83,7 +86,7 @@ fn test_backup_chooses_distinct_private_copies_in_same_second() {
         "records.sqlite.20260403T020100Z-2.old",
         "records.sqlite.20260403T020100Z-3.old",
     ] {
-        let path = records.read(|conn| back_up(conn, dir.path(), now)).unwrap();
+        let path = records.read(|conn| back_up(conn, &canonical, now)).unwrap();
         assert_eq!(path.file_name().unwrap(), name);
         assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         let copy = Connection::open(path).unwrap();

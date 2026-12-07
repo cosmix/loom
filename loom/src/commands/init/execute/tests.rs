@@ -222,7 +222,7 @@ fn init_clean_proceeds_past_a_dead_viewer_socket() {
         return;
     }
     std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
-    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    crate::orchestrator::terminal::tmux::tests_dead_socket::leave_dead_socket(&socket);
 
     super::cleanup_previous_run(&repo.root, true).unwrap();
 

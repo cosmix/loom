@@ -13,8 +13,7 @@ fn teardown_removes_a_socket_nothing_listens_on() {
     let path = socket_path_for(socket);
     require_unix_socket!("teardown_removes_a_socket_nothing_listens_on", &path);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let listener = UnixListener::bind(&path).unwrap();
-    drop(listener);
+    super::tests_dead_socket::leave_dead_socket(&path);
 
     teardown_socket(socket).unwrap();
 

@@ -3,6 +3,7 @@
 use super::*;
 use crate::orchestrator::terminal::tmux::socket::tests::{server_socket_dir, TmuxTmpDirGuard};
 use crate::orchestrator::terminal::tmux::socket_path_for;
+use crate::orchestrator::terminal::tmux::tests_dead_socket::leave_dead_socket;
 use crate::orchestrator::terminal::tmux::viewer::viewer_socket_name;
 use crate::process::sandbox_probe::skip_without_unix_socket;
 use tempfile::TempDir;
@@ -21,7 +22,7 @@ fn state_cleanup_proceeds_past_a_dead_viewer_socket() {
         return;
     }
     fs::create_dir_all(socket.parent().unwrap()).unwrap();
-    drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+    leave_dead_socket(&socket);
     let mut stats = CleanStats::default();
 
     retire_viewer_and_clean_state(temp_dir.path(), &mut stats).unwrap();

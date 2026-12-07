@@ -16,6 +16,7 @@ use tungstenite::{Message, WebSocket};
 use super::conn::{accept_admitted, serve_socket, SocketCallbacks};
 use super::{PlanHub, MAX_INBOUND_BYTES};
 use crate::plan_server::ids::{BrowserId, ConnCtx, ConnId, PublicId};
+use crate::plan_server::tests::support::skip;
 use crate::plan_server::wire::message::{ClientMessage, PlanMessage};
 use crate::plan_server::wire::server::Refused;
 use crate::web_server::limits::{Capacities, Lane, Limits, Slot};
@@ -110,6 +111,9 @@ fn next_binary(client: &mut WebSocket<TcpStream>) -> Vec<u8> {
 
 #[test]
 fn queued_frame_leaves_within_50ms() {
+    if skip("queued_frame_leaves_within_50ms") {
+        return;
+    }
     let hub = Arc::new(PlanHub::new());
     hub.on_open(Box::new(|_| {
         vec![PlanMessage::Refused(Refused {

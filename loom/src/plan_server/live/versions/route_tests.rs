@@ -747,15 +747,23 @@ fn test_compare_from_before_merge_resolves_the_capture_time() {
     let second_at = unix_ms();
     let route = |at: u64| format!("/api/history/compare?path={ALPHA}&from=before_merge:{at}");
     let deadline = Instant::now() + Duration::from_secs(5);
-    while status(&get_as(&server, "vic", &route(second_at))) != 200 {
+    // Versions are made off the emitting thread, in order: an answer for
+    // `second_at` that still names the first base only means the second is not
+    // made yet, so wait for the second base itself.
+    let second = loop {
+        let answer = get_as(&server, "vic", &route(second_at));
+        if status(&answer) == 200 {
+            let body = expect_status(&answer, 200);
+            if body["before"] == "# alpha\n\nsecond merge base\n" {
+                break body;
+            }
+        }
         assert!(
             Instant::now() < deadline,
-            "the BeforeMerge version was not made"
+            "the second BeforeMerge version was not made"
         );
         thread::sleep(Duration::from_millis(25));
-    }
-    let second = expect_status(&get_as(&server, "vic", &route(second_at)), 200);
-    assert_eq!(second["before"], "# alpha\n\nsecond merge base\n");
+    };
     let first = expect_status(&get_as(&server, "vic", &route(first_at)), 200);
     assert_eq!(first["before"], "# alpha\n\nfirst merge base\n");
     assert_ne!(first["from"], second["from"]);

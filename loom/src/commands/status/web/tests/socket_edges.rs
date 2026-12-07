@@ -21,6 +21,35 @@ fn hold_every_slot(port: u16) -> Vec<TcpStream> {
         .collect()
 }
 
+/// One request to a full pool, read back whole. The refusal never waits for
+/// the client (`connection::reject_unavailable`), so a request that lands
+/// after its single read pass leaves unread bytes and the close becomes an RST
+/// that may discard the 503; macOS reports that as `ConnectionReset` where
+/// Linux still delivers the queued answer. A reset is the documented race, so
+/// the request is sent again on a fresh connection.
+fn request_at_the_cap(port: u16, request: &str) -> String {
+    for _ in 0..5 {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect to test server");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("set read timeout");
+        let mut response = String::new();
+        let outcome = stream
+            .write_all(request.as_bytes())
+            .and_then(|()| stream.read_to_string(&mut response));
+        match outcome {
+            Ok(_) => return response,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe
+                ) => {}
+            Err(error) => panic!("read response: {error}"),
+        }
+    }
+    panic!("every request at the cap was reset");
+}
+
 /// A `/ws` upgrade request whose `Host` is `host` and whose `Origin` is
 /// `origin`, when there is one.
 fn upgrade(host: &str, origin: Option<&str>) -> String {
@@ -41,7 +70,7 @@ fn a_connection_past_the_cap_is_answered_503() {
     let (port, running) = start(base);
 
     let held = hold_every_slot(port);
-    let response = request(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    let response = request_at_the_cap(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     drop(held);
     stop(running);
 
@@ -55,18 +84,10 @@ fn a_connection_past_the_cap_is_answered_503() {
     );
 }
 
-#[test]
-fn a_rejected_connection_does_not_wait_for_a_trickling_client() {
-    if skip_without_loopback("a_rejected_connection_does_not_wait_for_a_trickling_client") {
-        return;
-    }
-    let (_temp, base) = workspace();
-    let (port, running) = start(base);
-    let held = hold_every_slot(port);
-
-    // Each trickler is refused at the cap. A refusal that drained its client
-    // in place would spend up to 300 ms of the accept loop on every one.
-    let tricklers = (0..6)
+/// Each trickler is refused at the cap. A refusal that drained its client
+/// in place would spend up to 300 ms of the accept loop on every one.
+fn start_tricklers(port: u16) -> Vec<thread::JoinHandle<()>> {
+    (0..6)
         .map(|_| {
             thread::spawn(move || {
                 let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) else {
@@ -80,7 +101,19 @@ fn a_rejected_connection_does_not_wait_for_a_trickling_client() {
                 }
             })
         })
-        .collect::<Vec<_>>();
+        .collect()
+}
+
+#[test]
+fn a_rejected_connection_does_not_wait_for_a_trickling_client() {
+    if skip_without_loopback("a_rejected_connection_does_not_wait_for_a_trickling_client") {
+        return;
+    }
+    let (_temp, base) = workspace();
+    let (port, running) = start(base);
+    let held = hold_every_slot(port);
+
+    let tricklers = start_tricklers(port);
     thread::sleep(Duration::from_millis(100));
 
     let mut probe = TcpStream::connect(("127.0.0.1", port)).expect("connect probe");
@@ -99,9 +132,21 @@ fn a_rejected_connection_does_not_wait_for_a_trickling_client() {
     drop(held);
     stop(running);
 
-    assert!(read.is_ok(), "the probe waited on the tricklers: {read:?}");
+    // A reset is the race `request_at_the_cap` documents: the probe was
+    // answered and closed at once, possibly losing the 503, which still shows
+    // it was not kept waiting. Only a timeout means it waited.
+    let reset = read.as_ref().is_err_and(|error| {
+        matches!(
+            error.kind(),
+            std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe
+        )
+    });
     assert!(
-        response.starts_with(b"HTTP/1.1 503"),
+        read.is_ok() || reset,
+        "the probe waited on the tricklers: {read:?}"
+    );
+    assert!(
+        reset || response.starts_with(b"HTTP/1.1 503"),
         "{}",
         String::from_utf8_lossy(&response)
     );

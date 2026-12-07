@@ -23,6 +23,23 @@ use crate::verify::contracts::store::{FreezeRecord, FrozenFile, FREEZE_RECORD_VE
 
 const SID: &str = "session-wait-test";
 
+/// Asserts the wait gave up its lease. The lease descriptor is `O_CLOEXEC`, but
+/// a test thread that spawns a process forks the whole descriptor table, and the
+/// child holds the shared `flock` until its `exec` closes the descriptor; on
+/// macOS that exec can take long enough to meet a probe, which reads `Held`.
+/// A probe that settles on `Free` shortly after is the lease released.
+fn assert_lease_free(scratch: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let seen = probe(scratch, "s1", SID);
+        if seen == LeaseProbe::Free {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the lease stayed {seen:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 struct Fixture {
     _tmp: TempDir,
     work: PathBuf,
@@ -187,7 +204,7 @@ fn refuses_when_a_codex_worker_is_out() {
         text.starts_with("refused: a worker of this session is still out;"),
         "{text}"
     );
-    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+    assert_lease_free(&fixture.scratch);
 }
 
 #[test]
@@ -338,7 +355,7 @@ fn holds_the_lease_while_waiting() {
 
     assert!(matches!(outcome, WaitOutcome::Resumed(_)), "{outcome:?}");
     assert_eq!(seen, Some(LeaseProbe::Held));
-    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+    assert_lease_free(&fixture.scratch);
     assert!(!fixture.scratch.join(ROUND_FILE).exists());
 }
 
@@ -369,7 +386,7 @@ fn a_sibling_keeps_waiting_then_pending() {
     );
     let round = std::fs::read_to_string(fixture.scratch.join(ROUND_FILE)).unwrap();
     assert!(round.contains("\"disputes\":[1,2]"), "{round}");
-    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+    assert_lease_free(&fixture.scratch);
 }
 
 #[test]
@@ -529,7 +546,7 @@ fn a_deadline_without_the_lock_asks_for_an_immediate_rerun() {
         text.contains("run `loom stage verdict s1 --wait 0` again now, in this turn"),
         "{text}"
     );
-    assert_eq!(probe(&fixture.scratch, "s1", SID), LeaseProbe::Free);
+    assert_lease_free(&fixture.scratch);
 }
 
 #[test]
