@@ -117,7 +117,9 @@ fn assert_stopped(fx: &Fixture, running: &JobRecord) {
     );
 }
 
+// Serial: the confined acceptance run reads HOME and PATH, which serial tests replace.
 #[test]
+#[serial_test::serial]
 fn merge_resolved_kills_a_running_check_before_the_gates_run() {
     if !confined_commands_runnable() {
         return;
@@ -140,7 +142,9 @@ fn merge_resolved_kills_a_running_check_before_the_gates_run() {
     );
 }
 
+// Serial for the same reason as above.
 #[test]
+#[serial_test::serial]
 fn a_resolver_exit_kills_a_running_check_before_the_gates_run() {
     if !confined_commands_runnable() {
         return;
@@ -165,6 +169,7 @@ fn a_resolver_exit_kills_a_running_check_before_the_gates_run() {
 /// The gates block the tick, so a job started just before them would spend its
 /// deadline waiting for the next tick to look at it.
 #[test]
+#[serial_test::serial]
 fn stopping_the_check_starts_no_queued_job_of_another_stage() {
     if !confined_commands_runnable() {
         return;
@@ -193,7 +198,9 @@ fn stopping_the_check_starts_no_queued_job_of_another_stage() {
     assert_eq!(current.state, JobState::Queued);
 }
 
+// Serial for the same reason as above.
 #[test]
+#[serial_test::serial]
 fn merge_resolved_cancels_a_queued_check_no_child_runs_for() {
     if !confined_commands_runnable() {
         return;
