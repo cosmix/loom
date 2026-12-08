@@ -318,8 +318,9 @@ export const CHAT_ASIDE = 'aside[aria-label="Chat"]';
  * The Coverage page's row toggles (`button.coverage-row__toggle`) are skipped: one row is drawn per
  * heading and real sections share heading titles, so a repeated toggle label is data, not one
  * offer drawn twice.
- * The per-finding actions (`.maps-actions`) are skipped for the same reason: every open finding
- * draws its own Plan this, Fold into entry and Dismiss, each acting on a different finding.
+ * The Findings page's action containers (`.maps-actions`: its head, each group block, each finding
+ * row and the selection bar) are skipped for the same reason: they repeat Discuss in chat, Plan a
+ * fix, Drop and Reopen, each acting on a different scope.
  */
 export const BUTTON_LABELS = (chatSelector) => {
   const shown = (el) =>

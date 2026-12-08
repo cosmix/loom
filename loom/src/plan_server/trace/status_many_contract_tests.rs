@@ -23,7 +23,7 @@ fn ledger(count: usize) -> String {
     let mut text = String::from("# Findings\n");
     for n in 1..=count {
         text.push_str(&format!(
-            "\n## F-{n} Flag {n}\n\nAbout: section_01#one\nStatus: open\n\nRename flag {n}.\n"
+            "\n## F-{n} Flag {n}\n\nStatus: open\n\nRename flag {n}.\n"
         ));
     }
     text
@@ -48,13 +48,13 @@ fn alpha(ledger_text: &str) -> (TempDir, Arc<PlanContext>) {
     (dir, ctx)
 }
 
-/// `POST /api/findings/status-many` with `ids` and `hash`, dismissing with the reason `noise`.
+/// `POST /api/findings/status-many` with `ids` and `hash`, dropping with the reason `noise`.
 fn post(ctx: &Arc<PlanContext>, ids: &[String], hash: &str) -> (u16, String) {
     let body = json!({
         "feature": "alpha",
         "ids": ids,
         "hash": hash,
-        "status": { "kind": "dismissed", "detail": "noise" },
+        "status": { "kind": "dropped", "detail": "noise" },
     });
     let head = b"POST /api/findings/status-many HTTP/1.1\r\nHost: localhost\r\n\r\n";
     let request = ApiRequest {
@@ -102,7 +102,7 @@ fn bulk_dismissal_writes_every_id_or_none() {
     let after = read(dir.path());
     for id in ["F-1", "F-2"] {
         let line = status_line(&after, id);
-        assert_eq!(line.as_deref(), Some("Status: dismissed: noise"), "{after}");
+        assert_eq!(line.as_deref(), Some("Status: dropped: noise"), "{after}");
     }
     assert_eq!(
         status_line(&after, "F-3").as_deref(),

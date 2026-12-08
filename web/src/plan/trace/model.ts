@@ -1,8 +1,9 @@
-import type { Gap, NodeRef, SettleState, TraceDoc, TraceView } from "@/plan/api/schema-trace";
+import type { Gap, SettleState, TraceDoc, TraceView } from "@/plan/api/schema-trace";
 import { fileName } from "@/plan/concept/passages";
 import type { GlyphKind } from "@/plan/feature/spine-model";
 import { featureSourceHref } from "@/plan/feature/source-href";
 import { featureHref } from "@/plan/feature/use-feature";
+import { plural } from "@/plan/ui/plural";
 
 // Pure reads of a feature's trace for the browser: labels, links, the spine head and turn impact.
 // Nothing here fetches or renders; `state.ts` holds the trace and the components draw these.
@@ -97,38 +98,6 @@ export function shortSlug(feature: string, slug: string): string {
   return slug.startsWith(prefix) && slug.length > prefix.length ? slug.slice(prefix.length) : slug;
 }
 
-function entryAt(trace: TraceView, node: NodeRef) {
-  return node.anchor
-    ? trace.entries.find((entry) => entry.anchor === node.anchor)
-    : trace.entries.find((entry) => entry.plan === node.path);
-}
-
-/** "Revisit <entry>" before its plan is written, or "Revisit <plan>" before running it once it is. */
-function revisitHead(trace: TraceView, feature: string, gap: Gap): FrontierHead {
-  const doc = docOfPath(trace, gap.node.path);
-  const entry = entryAt(trace, gap.node);
-  const unwritten = doc?.role === "plan" ? doc.progress === "stub" : entry?.plan === null;
-  const base = { verb: "Revisit", detail: null, glyph: "attention" } as const;
-  if (unwritten) {
-    const anchor = entry?.anchor ?? gap.node.anchor;
-    return {
-      ...base,
-      name: entry?.title ?? doc?.title ?? fileName(gap.node.path),
-      nameIsSlug: false,
-      reason: "Before writing its plan",
-      to: `${featureHref(feature, "metaplan")}${anchor ? `#${encodeURIComponent(anchor)}` : ""}`,
-    };
-  }
-  // A gap on a metaplan entry names the entry's written plan.
-  const plan = doc?.role === "plan" || !entry?.plan ? doc : docOfPath(trace, entry.plan);
-  return {
-    ...base,
-    ...planName(feature, plan, plan?.title ?? entry?.title ?? fileName(gap.node.path)),
-    reason: "Before running it",
-    to: plan ? summaryHref(feature, plan) : featureHref(feature, "metaplan"),
-  };
-}
-
 /** A plan is named by its short slug; any other document, or a plan without one, by its title. */
 function planName(feature: string, doc: TraceDoc | undefined, title: string) {
   return doc?.slug
@@ -136,23 +105,11 @@ function planName(feature: string, doc: TraceDoc | undefined, title: string) {
     : { name: title, nameIsSlug: false };
 }
 
-/** Counts up to twenty read as words ("three findings"); a larger count stays a number. */
-const COUNT_WORDS = (
-  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen " +
-  "fifteen sixteen seventeen eighteen nineteen twenty"
-).split(" ");
-
-/** "3 findings" as the head names it; a gap that carries no count says "findings". */
-function findingsName(count: number | null): string {
-  if (count === null) return "findings";
-  const words = COUNT_WORDS[count] ?? String(count);
-  return count === 1 ? `${words} finding` : `${words} findings`;
-}
-
+/** "Decide 3 findings": the attention number; a gap that carries no count says "findings". */
 function triageHead(feature: string, count: number | null): FrontierHead {
   return {
-    verb: "Triage",
-    name: findingsName(count),
+    verb: "Decide",
+    name: count === null ? "findings" : plural(count, "finding"),
     nameIsSlug: false,
     reason: "From the last run",
     detail: null,
@@ -213,7 +170,6 @@ function docHead(trace: TraceView, feature: string, gap: Gap): FrontierHead {
 export function frontierHead(trace: TraceView, feature: string): FrontierHead | null {
   const gap = trace.frontier[0];
   if (!gap) return null;
-  if (gap.kind === "revisit") return revisitHead(trace, feature, gap);
   if (gap.kind === "triage") return triageHead(feature, gap.count);
   if (gap.kind === "uncovered") {
     const heading = headingsOf(trace, gap.node)[0];

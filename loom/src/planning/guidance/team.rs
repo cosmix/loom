@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use super::opening::plan_bundle;
-use super::{address_run, AuthoringStart, StartError};
+use super::{AuthoringStart, StartError};
 use crate::plan_session::scope::SessionScope;
 use crate::planning::checklist::Offer;
 use crate::planning::kinds::{plan_path, section_path};
@@ -79,14 +79,6 @@ pub fn team_scope(
     offer_id: &str,
     feature: &str,
 ) -> anyhow::Result<Option<SessionScope>> {
-    if offer_id == Offer::AddressFindings.id() {
-        let run = address_run(project, feature)?;
-        return Ok(Some(SessionScope::address(
-            run.documents,
-            run.ledger,
-            &project.tree.docs_root,
-        )?));
-    }
     if !matches!(offer_id, "draft-all-sections" | "draft-all-plans") {
         return Ok(None);
     }

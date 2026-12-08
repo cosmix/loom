@@ -10,9 +10,9 @@
 //! `implements-duplicate`, `implements-anchor-missing`, `stage-line-unknown`,
 //! `covers-bad-token`, `covers-anchor-missing`, `stray-plan-copy`, `duplicate-plan-slug`,
 //! `broken-reference`, `broken-brief-reference`, and from each feature's trace
-//! `settled-duplicate`, `settled-bad`, `about-unresolved`, `findings-bad-entry`,
-//! `findings-duplicate-id`, `findings-bad-status`, `findings-bad-severity` and
-//! `findings-evidence-missing`.
+//! `settled-duplicate`, `settled-bad`, `findings-bad-entry`, `findings-duplicate-id`,
+//! `findings-bad-status`, `findings-old-format` and `findings-unknown-group`.
+//! Plans and metaplans can also report `findings-unknown-resolves`.
 
 use std::path::Path;
 use std::path::PathBuf;

@@ -73,6 +73,7 @@ function atlasTrace(frontier: Gap[] = []): TraceView {
     headings: [],
     entries: [],
     findings: [],
+    finding_groups: [],
     gaps: [],
     frontier,
     problems: [],

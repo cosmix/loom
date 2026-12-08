@@ -46,6 +46,11 @@ function toInput(a: Attachment): AnyAttachmentInput {
     if (!a.file) throw new Error("A file attachment has no stored file to resend");
     return { kind, id: a.file.id, name: a.file.name };
   }
+  // A findings chip resends its scope; the server reads the findings' text again.
+  if (kind === "findings") {
+    if (!a.findings) throw new Error("A findings attachment has no scope to resend");
+    return { kind, ...a.findings };
+  }
   return {
     kind,
     path: a.path,

@@ -3,7 +3,6 @@
 use crate::fs::docs_root::DocsRoot;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -98,46 +97,6 @@ fn draft_all_plans_scopes_the_missing_plans_and_their_bundles() {
                 "doc/plans/demo/briefs/one".into(),
                 "doc/plans/demo/briefs/two".into(),
             ],
-        }
-    );
-    assert_eq!(
-        s.extra_env,
-        vec![(crate::claude::AGENT_TEAMS_ENV.to_owned(), "1".into())]
-    );
-}
-
-#[test]
-fn address_findings_scopes_the_named_documents_and_the_ledger() {
-    let f = team_fixture();
-    let files = [
-        (
-            "doc/product/demo/section_01.md",
-            "# Written\n\nThe written section promises this.\n",
-        ),
-        (
-            "doc/plans/demo/findings.md",
-            "# Findings\n\n## F-1 Promise\n\nAbout: section_01\n\
-             Evidence: written section promises this\nSeverity: high\nStatus: open\n\nWrong.\n",
-        ),
-    ];
-    for (path, text) in files {
-        fs::write(f.ctx.root().join(path), text).unwrap();
-    }
-    *f.ctx.project_mut() = Project::load(f.ctx.root()).unwrap();
-    let tab = f.connect(&browser());
-    let s = launch(&f, &tab, "address-findings", Some("demo"));
-
-    assert_eq!(
-        scope::load(&s.dir, &DocsRoot::default()).unwrap(),
-        SessionScope::Team {
-            run: TeamRun::Address {
-                ledger: "doc/plans/demo/findings.md".into()
-            },
-            documents: vec![
-                "doc/product/demo/section_01.md".into(),
-                "doc/plans/demo/findings.md".into(),
-            ],
-            bundles: Vec::new(),
         }
     );
     assert_eq!(
@@ -331,16 +290,4 @@ fn team_events_load_documents_from_persisted_scope_without_dispatch_start() {
     assert_eq!(view["session"], id);
     assert_eq!(view["documents"], json!(["doc/product/demo/section_02.md"]));
     assert_team_replayed_after_chat(&f, &view);
-}
-
-// Regression: an address run's ledger was a document row no teammate ever writes, so the panel
-// read it as queued and the run never finished.
-#[test]
-fn an_address_team_frame_leaves_out_the_ledger() {
-    let ledger = PathBuf::from("doc/plans/demo/findings.md");
-    let documents = vec!["doc/product/demo/section_02.md".into(), ledger.clone()];
-    let (_f, _id, view) = persisted_team_frame(
-        SessionScope::address(documents, ledger, &DocsRoot::default()).unwrap(),
-    );
-    assert_eq!(view["documents"], json!(["doc/product/demo/section_02.md"]));
 }

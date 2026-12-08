@@ -1,33 +1,25 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { BULK_MAX } from "./findings-actions";
-import type { Lane, LaneKey } from "./findings-model";
+import { overLimit } from "./findings-actions";
 
-// Which cards of the board are ticked. Only the lanes that wait on the reader can be dismissed, so
-// only they offer a checkbox. The ticked ids are kept as a set and read through the lanes drawn
-// now, so a finding that left its lane (dismissed, verified, gone from a reloaded ledger) is no
-// longer counted, and `ids` always runs in board order. A tick for a finding that left is also
-// dropped, so one that comes back later is not ticked.
-
-/** The lanes whose cards can be ticked. */
-export const SELECTABLE_LANES: readonly LaneKey[] = ["verify", "decide"];
+// Which rows are ticked, across blocks. The ticked ids are read through the rows drawn now, in
+// ledger order, so a finding that left the view (dropped, moved to another tile) is never acted on
+// unseen. A tick for a row that left is dropped, so one that comes back later is not ticked.
 
 export interface Selection {
-  /** The ticked findings that are still in a selectable lane, in board order. */
+  /** The ticked findings that are still drawn, in ledger order. */
   ids: string[];
   /** Whether more are ticked than one request takes. */
   tooMany: boolean;
   has: (id: string) => boolean;
-  /** Ticks or unticks every finding in `ids`. */
-  set: (ids: readonly string[], on: boolean) => void;
+  /** `set` and `clear` keep their identity, so a memoized row is not redrawn by another's tick. */
+  set: (id: string, on: boolean) => void;
   clear: () => void;
 }
 
-export function useSelection(lanes: readonly Lane[]): Selection {
+/** `drawn` is the ids of the rows on screen, in ledger order. */
+export function useSelection(drawn: readonly string[]): Selection {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
-  const drawn = lanes
-    .filter(({ key }) => SELECTABLE_LANES.includes(key))
-    .flatMap(({ entries }) => entries.map(({ finding }) => finding.id));
   const ids = drawn.filter((id) => ticked.has(id));
   const drawnKey = drawn.join("\n");
   useEffect(() => {
@@ -37,19 +29,14 @@ export function useSelection(lanes: readonly Lane[]): Selection {
       return kept.length === held.size ? held : new Set(kept);
     });
   }, [drawnKey]);
-  return {
-    ids,
-    tooMany: ids.length > BULK_MAX,
-    has: (id) => ticked.has(id),
-    set: (changed, on) =>
-      setTicked((held) => {
-        const next = new Set(held);
-        for (const id of changed) {
-          if (on) next.add(id);
-          else next.delete(id);
-        }
-        return next;
-      }),
-    clear: () => setTicked(new Set()),
-  };
+  const set = useCallback((id: string, on: boolean) => {
+    setTicked((held) => {
+      const next = new Set(held);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const clear = useCallback(() => setTicked(new Set()), []);
+  return { ids, tooMany: overLimit(ids.length) !== null, has: (id) => ticked.has(id), set, clear };
 }

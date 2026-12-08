@@ -1,28 +1,25 @@
-//! The findings ledger: its findings with `About:` resolved and their checks, the headings they
-//! concern, and the entries they ask to revisit.
+//! The findings ledger, with plan resolutions and spec headings.
 
+use std::collections::HashMap;
 use std::path::Path;
 
-use super::{metaplan_path, verify, Cx};
-use crate::planning::findings::{self, split_tokens, Finding, FindingStatus};
-use crate::planning::kinds::{section_path, vision_path};
-use crate::planning::metaplan::MetaplanEntry;
-use crate::planning::slug::{PlanEntry, PlanState};
-use crate::planning::trace::tokens::{tokens, Token};
+use super::{count, Cx};
+use crate::planning::findings::{self, Finding, FindingGroup, FindingStatus, Importance, Ledger};
+use crate::planning::kinds::{classify, section_path, DocKind};
+use crate::planning::project::{Feature, Project};
+use crate::planning::slug::PlanState;
 use crate::planning::trace::{
-    CoverKind, CoverRef, FindingCheck, NodeRef, TraceEntry, TraceFinding, TraceHeading,
-    TraceProblem,
+    FindingState, NodeRef, TraceEntry, TraceFinding, TraceFindingGroup, TraceHeading, TraceProblem,
 };
 
-/// The problem code of an open finding whose quote is in none of the passages it is about.
-pub const EVIDENCE_MISSING: &str = "findings-evidence-missing";
-
-/// The ledger's findings in file order with their checks, its problems, those of every token
-/// that names nothing, and one for each open finding whose evidence is missing.
-pub(super) fn findings(cx: &Cx, problems: &mut Vec<TraceProblem>) -> Vec<TraceFinding> {
+/// Load the ledger, reporting parse problems and deriving state and heading for each entry.
+pub(super) fn findings(
+    cx: &Cx,
+    problems: &mut Vec<TraceProblem>,
+) -> (Vec<TraceFinding>, Vec<TraceFindingGroup>) {
     let path = findings::ledger_path(cx.name(), cx.root());
     let Some(text) = cx.text(&path) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let ledger = findings::parse(text);
     problems.extend(ledger.problems.into_iter().map(|problem| TraceProblem {
@@ -31,158 +28,178 @@ pub(super) fn findings(cx: &Cx, problems: &mut Vec<TraceProblem>) -> Vec<TraceFi
         line: Some(problem.line),
         message: problem.message,
     }));
-    let about: Vec<Vec<NodeRef>> = ledger
+    let resolutions = resolutions(cx.project, cx.feature);
+    let findings: Vec<_> = ledger
         .findings
-        .iter()
-        .map(|finding| nodes(cx, &path, finding, &finding.about, "About:", problems))
-        .collect();
-    let checks = verify::checks(cx, &ledger.findings, &about);
-    let found = ledger.findings.into_iter().zip(about).zip(checks);
-    found
-        .map(|((finding, about), check)| {
-            if finding.status.is_open() && check == FindingCheck::Stale {
-                problems.push(TraceProblem {
-                    code: EVIDENCE_MISSING,
-                    path: path.clone(),
-                    line: heading_line(cx, &path, &finding.id),
-                    message: format!(
-                        "{}: the Evidence quote is in none of the passages About: names",
-                        finding.id
-                    ),
-                });
-            }
-            let changed = match &finding.status {
-                FindingStatus::Addressed(detail) => {
-                    let named = split_tokens(detail);
-                    nodes(cx, &path, &finding, &named, "Status: addressed", problems)
-                }
-                _ => Vec::new(),
-            };
+        .into_iter()
+        .map(|finding| {
+            let (state, plan) = state_of(&finding, &resolutions);
+            let heading = finding
+                .where_
+                .as_deref()
+                .and_then(|where_| heading(cx, where_));
             TraceFinding {
                 finding,
-                about,
-                check,
-                changed,
+                state,
+                plan: plan.map(str::to_owned),
+                heading,
+            }
+        })
+        .collect();
+    let groups = groups(ledger.groups, &findings);
+    (findings, groups)
+}
+
+type Resolutions<'a> = HashMap<&'a str, (FindingState, &'a str)>;
+
+/// Index resolving plans by finding id. The plans map iterates in slug order.
+fn resolutions<'a>(project: &'a Project, feature: &'a Feature) -> Resolutions<'a> {
+    let mut resolved = HashMap::new();
+    for plan in project.tree.plans.values() {
+        if plan.feature.as_deref() != Some(feature.name.as_str())
+            || plan.state == PlanState::Retired
+        {
+            continue;
+        }
+        let state = match plan.state {
+            PlanState::Done => FindingState::Done,
+            _ => FindingState::Planned,
+        };
+        let ids = project.resolves.get(&plan.slug).into_iter().flatten();
+        for id in ids {
+            let previous = resolved
+                .entry(id.as_str())
+                .or_insert((state, plan.slug.as_str()));
+            if state == FindingState::Done && previous.0 != FindingState::Done {
+                *previous = (state, plan.slug.as_str());
+            }
+        }
+    }
+    for entry in feature.metaplans.iter().flat_map(|(_, entries)| entries) {
+        let Some(slug) = entry.slug.as_deref() else {
+            continue;
+        };
+        if project.tree.plan(slug).is_none() {
+            for id in &entry.resolves {
+                resolved
+                    .entry(id.as_str())
+                    .or_insert((FindingState::Planned, slug));
+            }
+        }
+    }
+    resolved
+}
+
+fn state_of<'a>(finding: &Finding, resolved: &Resolutions<'a>) -> (FindingState, Option<&'a str>) {
+    let state = match finding.status {
+        FindingStatus::Dropped(_) => FindingState::Dropped,
+        FindingStatus::Closed(_) => FindingState::Closed,
+        FindingStatus::Duplicate(_) => FindingState::Duplicate,
+        FindingStatus::Open => {
+            if let Some(&(state, slug)) = resolved.get(finding.id.as_str()) {
+                return (state, Some(slug));
+            }
+            FindingState::Open
+        }
+    };
+    (state, None)
+}
+
+fn heading(cx: &Cx, where_: &str) -> Option<NodeRef> {
+    let (path, anchor) = where_.split_once('#')?;
+    let path = Path::new(path);
+    let DocKind::ProductSection { feature, .. } = classify(path, cx.root()) else {
+        return None;
+    };
+    if feature.as_deref() != Some(cx.name()) {
+        return None;
+    }
+    cx.project.docs.get(path)?.sections.find(anchor)?;
+    Some(NodeRef {
+        path: path.to_path_buf(),
+        anchor: Some(anchor.to_owned()),
+    })
+}
+
+fn groups(groups: Vec<FindingGroup>, findings: &[TraceFinding]) -> Vec<TraceFindingGroup> {
+    let mut members = HashMap::<&str, Vec<&TraceFinding>>::new();
+    for finding in findings {
+        if let Some(group) = &finding.finding.group {
+            members.entry(group.as_str()).or_default().push(finding);
+        }
+    }
+    groups
+        .into_iter()
+        .map(|mut group| {
+            let members = members.remove(group.id.as_str()).unwrap_or_default();
+            let open = members
+                .iter()
+                .filter(|found| found.state == FindingState::Open);
+            let open_count = count(open.clone().count());
+            group.importance = shown(&group, open.map(|found| found.finding.importance));
+            TraceFindingGroup {
+                group,
+                members: members
+                    .iter()
+                    .map(|found| found.finding.id.clone())
+                    .collect(),
+                open_count,
             }
         })
         .collect()
 }
 
-/// The nodes `raw` names, each once, with a problem for each token that names nothing.
-fn nodes(
-    cx: &Cx,
-    ledger: &Path,
-    finding: &Finding,
-    raw: &[String],
-    line: &str,
-    problems: &mut Vec<TraceProblem>,
-) -> Vec<NodeRef> {
-    let mut out = Vec::new();
-    for token in raw {
-        match resolve(cx, token) {
-            Ok(node) if !out.contains(&node) => out.push(node),
-            Ok(_) => {}
-            Err(reason) => problems.push(TraceProblem {
-                code: "about-unresolved",
-                path: ledger.to_path_buf(),
-                line: heading_line(cx, ledger, &finding.id),
-                message: format!("{}: {line} token `{token}` {reason}", finding.id),
-            }),
-        }
-    }
-    out
+/// A group's shown importance: its own when pinned, else the highest of its members in trace
+/// state open, else its own.
+fn shown(group: &FindingGroup, open: impl Iterator<Item = Importance>) -> Importance {
+    let highest = open.max().filter(|_| !group.pinned);
+    highest.unwrap_or(group.importance)
 }
 
-/// The 1-based line of entry `id`'s heading in the ledger.
-fn heading_line(cx: &Cx, ledger: &Path, id: &str) -> Option<usize> {
-    let doc = cx.project.docs.get(ledger)?;
-    let prefix = format!("{id} ");
-    let heading = doc
-        .sections
-        .headings
-        .iter()
-        .find(|h| h.level == 2 && h.title.starts_with(&prefix))?;
-    Some(heading.span.start_line + 1)
+/// The importance the trace shows for `group`, from a `ledger` read apart from the loaded
+/// project, for a writer that stores what the reader saw.
+pub fn shown_importance(
+    project: &Project,
+    feature: &Feature,
+    ledger: &Ledger,
+    group: &FindingGroup,
+) -> Importance {
+    let resolved = resolutions(project, feature);
+    let members = ledger.findings.iter();
+    let open = members.filter(|found| {
+        found.group.as_ref() == Some(&group.id)
+            && state_of(found, &resolved).0 == FindingState::Open
+    });
+    shown(group, open.map(|found| found.importance))
 }
 
-/// The node one token names in this feature, or why it names none.
-fn resolve(cx: &Cx, raw: &str) -> Result<NodeRef, String> {
-    let (found, _) = tokens(raw);
-    let [token] = found.as_slice() else {
-        return Err("is not a section, vision, metaplan or plan token".to_owned());
-    };
-    let name = cx.name();
-    let (path, anchor) = match token {
-        Token::Section(section) => (
-            section_path(name, section.number, cx.root()),
-            &section.anchor,
-        ),
-        Token::Vision(anchor) => (vision_path(name, cx.root()), anchor),
-        Token::Metaplan(anchor) => (metaplan_path(name, cx.root()), anchor),
-        Token::Plan { slug, anchor } => match cx.project.tree.plan(slug) {
-            Some(plan) => (plan.path.clone(), anchor),
-            None => return Err(format!("names no plan `{slug}`")),
-        },
-    };
-    let Some(doc) = cx.project.docs.get(&path) else {
-        return Err(format!("names {}, which does not exist", path.display()));
-    };
-    if let Some(anchor) = anchor.as_deref() {
-        if doc.sections.find(anchor).is_none() {
-            return Err(format!("names no `{anchor}` in {}", path.display()));
-        }
-    }
-    let anchor = anchor.clone();
-    Ok(NodeRef { path, anchor })
-}
-
-/// Attach each finding to every heading its `About:` names, and to every heading of a section
-/// it names whole.
+/// Attach open finding ids to the Coverage headings they name.
 pub(super) fn attach(headings: &mut [TraceHeading], findings: &[TraceFinding]) {
-    for finding in findings {
-        let id = &finding.finding.id;
-        for node in &finding.about {
-            let named = headings.iter_mut().filter(|heading| {
-                heading.path == node.path
-                    && node
-                        .anchor
-                        .as_ref()
-                        .is_none_or(|anchor| *anchor == heading.anchor)
-            });
-            for heading in named {
-                if !heading.findings.contains(id) {
-                    heading.findings.push(id.clone());
-                }
-            }
+    for finding in findings
+        .iter()
+        .filter(|found| found.state == FindingState::Open)
+    {
+        let Some(node) = &finding.heading else {
+            continue;
+        };
+        let heading = headings.iter_mut().find(|heading| {
+            heading.path == node.path && Some(heading.anchor.as_str()) == node.anchor.as_deref()
+        });
+        if let Some(heading) = heading {
+            heading.findings.push(finding.finding.id.clone());
         }
     }
 }
 
-/// The metaplan entries in document order, each with the findings to revisit before its plan
-/// runs.
-pub(super) fn entries(
-    cx: &Cx,
-    headings: &[TraceHeading],
-    findings: &[TraceFinding],
-) -> Vec<TraceEntry> {
+/// The metaplan entries in document order.
+pub(super) fn entries(cx: &Cx) -> Vec<TraceEntry> {
     let mut out = Vec::new();
-    for (metaplan, entries) in &cx.feature.metaplans {
+    for (_, entries) in &cx.feature.metaplans {
         for entry in entries {
             let plan = entry
                 .slug
                 .as_deref()
                 .and_then(|slug| cx.project.tree.plan(slug));
-            let started = plan.is_some_and(|plan| plan.state != PlanState::Written);
-            let revisit = if started {
-                Vec::new()
-            } else {
-                let at = Revisit {
-                    metaplan,
-                    entry,
-                    plan,
-                };
-                at.ids(headings, findings)
-            };
             let covers = entry.covers.iter().map(|section| NodeRef {
                 path: section_path(cx.name(), section.number, cx.root()),
                 anchor: section.anchor.clone(),
@@ -193,44 +210,8 @@ pub(super) fn entries(
                 slug: entry.slug.clone(),
                 plan: plan.map(|plan| plan.path.clone()),
                 covers: covers.collect(),
-                revisit,
             });
         }
     }
     out
-}
-
-/// An entry whose plan has not started running, and its plan when it is written.
-struct Revisit<'a> {
-    metaplan: &'a Path,
-    entry: &'a MetaplanEntry,
-    plan: Option<&'a PlanEntry>,
-}
-
-impl Revisit<'_> {
-    /// The actionable findings on a heading it covers or its written plan implements, in ledger
-    /// order.
-    fn ids(&self, headings: &[TraceHeading], findings: &[TraceFinding]) -> Vec<String> {
-        let wanted = |finding: &&TraceFinding| {
-            finding.actionable()
-                && headings.iter().any(|heading| {
-                    heading.findings.contains(&finding.finding.id)
-                        && heading.covered_by.iter().any(|cover| self.reaches(cover))
-                })
-        };
-        let found = findings.iter().filter(wanted);
-        found.map(|finding| finding.finding.id.clone()).collect()
-    }
-
-    /// Whether `cover` is this entry, or its written plan or one of the plan's stages.
-    fn reaches(&self, cover: &CoverRef) -> bool {
-        match cover.kind {
-            CoverKind::Entry => {
-                cover.path == self.metaplan && cover.anchor.as_ref() == Some(&self.entry.anchor)
-            }
-            CoverKind::Plan | CoverKind::Stage => {
-                self.plan.is_some_and(|plan| cover.path == plan.path)
-            }
-        }
-    }
 }

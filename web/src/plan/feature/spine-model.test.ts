@@ -4,6 +4,7 @@ import checklistFixture from "@/plan/api/fixtures/checklist.json";
 import traceFixture from "@/plan/api/fixtures/trace.json";
 import { checklistViewSchema, type ChecklistView } from "@/plan/api/schema";
 import { traceViewSchema, type DocRole, type SettleState } from "@/plan/api/schema-trace";
+import { ledgerEntry } from "@/plan/trace/entry-kit";
 
 import { groupOfPathname, rowGlyph, spineGroups, summaryPathnameOfSource } from "./spine-model";
 
@@ -265,8 +266,12 @@ describe("the instrument rows", () => {
   });
 
   it("read the trace's figures, and nothing before the trace loads", () => {
-    const loaded = spineGroups(atlas(), trace);
-    // The fixture: four headings, all covered; one open finding (F-1) and one dismissed (F-2).
+    const findingsLedger = [
+      ledgerEntry({ id: "F-1" }),
+      ledgerEntry({ id: "F-2", state: "dropped" }),
+    ];
+    const loaded = spineGroups(atlas(), { ...trace, findings: findingsLedger });
+    // The fixture: four headings, all covered. The ledger: one open entry and one dropped.
     expect(groupOf(loaded, "product").children.at(-1)!.instrument).toMatchObject({
       id: "coverage",
       reading: { covered: 4, total: 4, gaps: [] },

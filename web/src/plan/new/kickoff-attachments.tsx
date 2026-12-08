@@ -25,7 +25,8 @@ function AttachmentGlyph({ document }: { document: PickedDocument }) {
 /** What stands after the name: an upload's size, or a document's file name. */
 function attachmentDetail(document: PickedDocument): string | null {
   if (document.file) return formatBytes(document.file.bytes);
-  if (document.attachment.kind === "file") return null;
+  // An upload without its meta, or a scope of findings, has no document to name.
+  if (!("path" in document.attachment)) return null;
   return docRel(document.attachment.path).split("/").pop() ?? null;
 }
 

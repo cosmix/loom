@@ -13,10 +13,9 @@ const metaplans = [{ path: "doc/plans/x/index.md", title: "Roadmap" }];
 const candidate: CandidateView = {
   id: "F-1",
   kind: "finding",
-  stage: "Chat polish",
-  stage_id: "chat-polish",
-  text: "Settings statistics look bland",
-  review: "doc/plans/REVIEW-PLAN-x-01.md",
+  title: "Settings statistics look bland",
+  count: 1,
+  importance: "high",
 };
 
 function feature(name: string, states: string[], patch: Record<string, unknown> = {}) {
@@ -99,23 +98,21 @@ it("is built only when the server says all done and every live plan is done", ()
   expect(built("ready_all_done", [])).toBe(false);
 });
 
-it("seeds a follow-up with the candidate, its kind, review file and stage id", () => {
+it("seeds a follow-up with the candidate's id and title, a group with its count", () => {
   expect(followUpSeed(candidate)).toBe(
-    "F-1: Settings statistics look bland (open finding from REVIEW-PLAN-x-01.md, stage chat-polish)",
+    "F-1: Settings statistics look bland (open finding in the findings ledger)",
   );
-  expect(followUpSeed({ ...candidate, kind: "question" })).toBe(
-    "F-1: Settings statistics look bland (open question from REVIEW-PLAN-x-01.md, stage chat-polish)",
+  const group: CandidateView = { ...candidate, id: "G-2", kind: "group", title: "Budgets" };
+  expect(followUpSeed({ ...group, count: 3 })).toBe(
+    "G-2: Budgets (3 open findings in the findings ledger)",
+  );
+  expect(followUpSeed({ ...group, count: 1 })).toBe(
+    "G-2: Budgets (1 open finding in the findings ledger)",
   );
 });
 
-it("seeds a hand-written finding without a stage, and only its first line", () => {
-  const byHand = {
-    ...candidate,
-    id: "F-7",
-    stage: "review",
-    stage_id: "",
-    text: "Found by hand\nsecond line",
-    review: "doc/plans/x/findings.md",
-  };
-  expect(followUpSeed(byHand)).toBe("F-7: Found by hand (open finding from findings.md)");
+it("seeds only the first line of a title", () => {
+  expect(followUpSeed({ ...candidate, title: "Found by hand\nsecond line" })).toBe(
+    "F-1: Found by hand (open finding in the findings ledger)",
+  );
 });

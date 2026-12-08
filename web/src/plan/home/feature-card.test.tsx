@@ -126,9 +126,7 @@ describe("FeatureCard", () => {
       ],
       plans: { listed: 3, total: 3, written: 3, running: 1, done: 0 },
       untested: 2,
-      candidates: [
-        { id: "f1", kind: "finding", stage: "S", stage_id: "s", text: "t", review: "r" },
-      ],
+      candidates: [{ id: "G-1", kind: "group", title: "Budgets", count: 3, importance: "high" }],
     };
     const { container } = renderHome(<FeatureCard checklist={value} />);
 
@@ -137,7 +135,12 @@ describe("FeatureCard", () => {
       within(status)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["1 plan running", "3 open questions", "1 open finding", "2 not pressure-tested"]);
+    ).toEqual([
+      "1 plan running",
+      "3 open questions",
+      "1 finding to decide",
+      "2 not pressure-tested",
+    ]);
     // "running" is a state verb, so its mark is the turning two-arrow glyph, not the live dot.
     const running = status.querySelector("[data-kind='running']")!;
     expect(running.querySelector("svg.lucide-refresh-cw.plan-arrow-spinner")).not.toBeNull();

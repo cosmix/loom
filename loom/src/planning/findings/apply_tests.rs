@@ -1,0 +1,147 @@
+//! Apply rules the contracts leave open: groups, duplicates, plans and pinned groups.
+
+use std::collections::BTreeSet;
+
+use serde_json::{json, Value};
+
+use super::apply::{apply_sort, ApplyContext, ApplyOutcome, SortResult, SubmittedBatch};
+use super::{parse, FindingStatus};
+
+const LEDGER: &str = "# Findings
+
+## G-1 Pinned group
+
+Importance: low
+Pinned: yes
+
+Kept as a person wrote it.
+
+## G-2 Open group
+
+Importance: normal
+
+Old summary.
+
+## F-1 One
+
+Where: src/link.rs:1
+Status: open
+Note: an earlier note
+
+Text one.
+
+## F-2 Two
+
+Status: open
+
+Text two.
+
+## F-3 Three
+
+Status: open
+
+Text three.
+";
+
+fn apply(result: Value) -> ApplyOutcome {
+    let ids = ["F-1".to_owned(), "F-2".to_owned(), "F-3".to_owned()];
+    let batch = SubmittedBatch::of(LEDGER, &ids);
+    let context = ApplyContext::new(
+        batch,
+        |_, _| false,
+        |plan, stage| plan == "later" && stage != Some("missing"),
+    )
+    .with_blocked(|path| path == "src/link.rs");
+    let result: SortResult = serde_json::from_value(result).unwrap();
+    apply_sort(LEDGER, &result, &context)
+}
+
+fn reasons(outcome: &ApplyOutcome) -> BTreeSet<(&str, &str)> {
+    let refused = outcome.refused.iter();
+    refused
+        .map(|r| (r.id.as_str(), r.reason.as_str()))
+        .collect()
+}
+
+#[test]
+fn a_pinned_group_keeps_its_words_and_an_unpinned_one_takes_new_ones() {
+    let outcome = apply(json!({"groups": [
+        {"id": "G-1", "title": "Renamed", "importance": "high"},
+        {"id": "G-2", "title": "Renamed", "summary": "New summary.", "importance": "high"},
+        {"id": "G-7", "title": "Nothing"},
+    ]}));
+
+    let ledger = parse(&outcome.text);
+    assert_eq!(ledger.groups[0].title, "Pinned group");
+    assert_eq!(ledger.groups[1].title, "Renamed");
+    assert_eq!(ledger.groups[1].summary, "New summary.");
+    assert_eq!(
+        reasons(&outcome),
+        BTreeSet::from([("G-1", "pinned"), ("G-7", "unknown group")])
+    );
+}
+
+#[test]
+fn a_duplicate_names_an_earlier_entry_and_a_closure_may_cite_a_plan() {
+    let outcome = apply(json!({"entries": [
+        {"id": "F-1", "duplicate_of": "F-2"},
+        {"id": "F-2", "duplicate_of": "F-1"},
+        {"id": "F-3", "close": {"reason": "planned", "citation": {"plan": "later"}}},
+    ]}));
+
+    let ledger = parse(&outcome.text);
+    assert_eq!(
+        ledger.findings[1].status,
+        FindingStatus::Duplicate("F-1".into())
+    );
+    assert_eq!(
+        ledger.findings[2].status,
+        FindingStatus::Closed("planned (later)".into())
+    );
+    assert_eq!(
+        reasons(&outcome),
+        BTreeSet::from([("F-1", "missing duplicate target")])
+    );
+}
+
+#[test]
+fn a_refused_decision_leaves_the_ledger_as_it_was() {
+    let outcome = apply(
+        json!({"groups": [{"id": "new-1", "title": " "}], "entries": [
+            {"id": "F-1", "close": {"reason": "gone", "citation": {"gone": "src/link.rs"}}},
+            {"id": "F-2", "group": "new-1", "importance": "high"},
+            {"id": "F-3", "close":
+                {"reason": "planned", "citation": {"plan": "later", "stage": "missing"}}},
+        ]}),
+    );
+
+    assert_eq!(outcome.text, LEDGER);
+    assert_eq!(outcome.applied, 0);
+    assert_eq!(outcome.refused.len(), 3, "{:?}", outcome.refused);
+}
+
+#[test]
+fn a_gone_citation_naming_another_path_says_it_is_not_the_entrys_own() {
+    let outcome = apply(json!({"entries": [
+        {"id": "F-1", "close": {"reason": "gone", "citation": {"gone": "src/other.rs"}}},
+    ]}));
+
+    assert_eq!(
+        reasons(&outcome),
+        BTreeSet::from([("F-1", "the gone citation is not the entry's own Where path")])
+    );
+}
+
+#[test]
+fn a_later_decision_replaces_the_note() {
+    let outcome = apply(json!({"entries": [{"id": "F-1", "importance": "high"}]}));
+
+    assert_eq!(parse(&outcome.text).findings[0].note, None);
+}
+
+#[test]
+fn an_unused_new_group_is_not_written() {
+    let outcome = apply(json!({"groups": [{"id": "new-1", "title": "Unused"}]}));
+
+    assert_eq!(outcome.text, LEDGER);
+}

@@ -3,7 +3,7 @@
  * help specimen in `help/maps-help.tsx`): the tiles, the sections and the column header here, the
  * heading rows and an open row in maps-columns.css, imported first so the narrow steps at the end
  * of this sheet win on equal specificity (a CSS @import always cascades first). The findings
- * ledger is maps-findings.css. Every rule sits on the scales of ui/design.css and the tokens of
+ * list is findings-page.css. Every rule sits on the scales of ui/design.css and the tokens of
  * index.css; nothing names a colour. ui/DESIGN.md, Page rhythm ("Map pages") and Status.
  *
  * Titles, headings and the standfirst are the chrome face (`--font-sans`) at the feature-document
@@ -14,25 +14,17 @@
 
 /* ── Page head ─────────────────────────────────────────────────────────────── */
 
-/* Coverage is a table of four columns, so it takes 62rem; Findings keeps a 48rem reading width. */
-[data-loom-plan] .plan-page:has(> .coverage) {
+/* Both map pages are lists on a 62rem page. */
+[data-loom-plan] .plan-page:has(> .coverage, > .findings-page) {
   max-width: calc(62rem + 2 * var(--page-gutter));
 }
 
-[data-loom-plan] .plan-page:has(> .maps-findings-head, > .maps-findings) {
-  max-width: calc(48rem + 2 * var(--page-gutter));
-}
-
-[data-loom-plan]
-  .plan-page:has(> .coverage, > .maps-findings-head, > .maps-findings)
-  > .plan-page__head {
+[data-loom-plan] .plan-page:has(> .coverage, > .findings-page) > .plan-page__head {
   gap: 0;
   margin-bottom: var(--space-6);
 }
 
-[data-loom-plan]
-  .plan-page:has(> .coverage, > .maps-findings-head, > .maps-findings)
-  .plan-page-title {
+[data-loom-plan] .plan-page:has(> .coverage, > .findings-page) .plan-page-title {
   margin: var(--space-4) 0 0;
   font-family: var(--font-sans);
   font-size: 40px;
@@ -43,18 +35,13 @@
 }
 
 /* The breadcrumb over the title (`map-page.tsx`), the document heading's trail at --type-ui. */
-[data-loom-plan]
-  .plan-page:has(> .coverage, > .maps-findings-head, > .maps-findings)
-  .plan-page__head
-  > nav {
+[data-loom-plan] .plan-page:has(> .coverage, > .findings-page) .plan-page__head > nav {
   min-width: 0;
   font-size: var(--type-ui);
 }
 
 /* The standfirst: the chrome face a step over the reading size, as a document's scope line. */
-[data-loom-plan]
-  .plan-page:has(> .coverage, > .maps-findings-head, > .maps-findings)
-  .plan-page__lede {
+[data-loom-plan] .plan-page:has(> .coverage, > .findings-page) .plan-page__lede {
   max-width: 46ch;
   margin: var(--space-3) 0 0;
   color: var(--foreground);
@@ -65,9 +52,7 @@
 }
 
 @media (max-width: 479.98px) {
-  [data-loom-plan]
-    .plan-page:has(> .coverage, > .maps-findings-head, > .maps-findings)
-    .plan-page-title {
+  [data-loom-plan] .plan-page:has(> .coverage, > .findings-page) .plan-page-title {
     font-size: 32px;
   }
 }

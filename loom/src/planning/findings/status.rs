@@ -1,109 +1,113 @@
-//! A finding's `Status:` and `Severity:` values.
+//! The values of a finding's status and importance metadata.
 
-use super::text::reason;
+use serde::Deserialize;
+
+use super::{id_number, text};
 use crate::utils::text::single_line;
 
 /// Where a finding stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum FindingStatus {
-    /// Not yet addressed.
+    #[default]
     Open,
-    /// Addressed by an edit; the detail names what changed, as comma-separated `About:` tokens
-    /// (`section_04#rebuild-budget, PLAN-x.md`).
-    Addressed(String),
-    /// An address session tried and could not address it, with why.
-    Unaddressed(String),
-    /// Dismissed by a reader or a review, with the reason.
-    Dismissed(String),
+    Dropped(String),
+    Closed(String),
+    Duplicate(String),
 }
 
 impl FindingStatus {
-    /// The text after `Status:`. Details pass the same sanitizers a write applies, so a status
-    /// without a usable detail renders bare and reads back as a reported bad status.
+    /// The text after the status key.
     pub fn render(&self) -> String {
         match self {
             Self::Open => "open".to_owned(),
-            Self::Addressed(changed) => with_detail("addressed", " ", changed),
-            Self::Unaddressed(why) => {
-                with_detail("unaddressed", ": ", &reason(why).unwrap_or_default())
-            }
-            Self::Dismissed(why) => {
-                with_detail("dismissed", ": ", &reason(why).unwrap_or_default())
-            }
+            Self::Dropped(why) => match text::reason(why) {
+                Some(why) => format!("dropped: {why}"),
+                None => "dropped".to_owned(),
+            },
+            Self::Closed(why) => format!("closed: {}", text::closure(why)),
+            Self::Duplicate(id) => format!("duplicate of {}", single_line(id)),
         }
     }
 
-    /// Whether the status carries a usable detail (`Open` has none to carry).
     pub fn is_valid(&self) -> bool {
         match self {
-            Self::Open => true,
-            Self::Addressed(changed) => !single_line(changed).is_empty(),
-            Self::Unaddressed(why) | Self::Dismissed(why) => reason(why).is_some(),
+            Self::Open | Self::Dropped(_) => true,
+            Self::Closed(why) => !text::closure(why).is_empty(),
+            Self::Duplicate(id) => id_number(id, "F-").is_some(),
         }
     }
 
-    /// Whether the finding still waits for someone to act on it.
     pub fn is_open(&self) -> bool {
         *self == Self::Open
     }
 
     pub(super) fn parse(value: &str) -> Option<Self> {
-        let value = value.trim();
-        if value == "open" {
+        match value {
+            "open" => Some(Self::Open),
+            "dropped" => Some(Self::Dropped(String::new())),
+            _ => {
+                if let Some(why) = value.strip_prefix("dropped: ") {
+                    return text::reason(why).map(Self::Dropped);
+                }
+                if let Some(why) = value.strip_prefix("closed: ") {
+                    let why = text::closure(why);
+                    return (!why.is_empty()).then_some(Self::Closed(why));
+                }
+                let id = value.strip_prefix("duplicate of ")?;
+                id_number(id, "F-")?;
+                Some(Self::Duplicate(id.to_owned()))
+            }
+        }
+    }
+
+    pub(super) fn parse_legacy(value: &str) -> Option<Self> {
+        if let Some(why) = legacy_detail(value, "addressed") {
+            let why = text::closure(why);
+            return Some(Self::Closed(if why.is_empty() {
+                "addressed".into()
+            } else {
+                why
+            }));
+        }
+        if legacy_detail(value, "unaddressed").is_some() {
             return Some(Self::Open);
         }
-        if let Some(why) = value.strip_prefix("dismissed:") {
-            return reason(why).map(Self::Dismissed);
-        }
-        if let Some(why) = value.strip_prefix("unaddressed:") {
-            return reason(why).map(Self::Unaddressed);
-        }
-        // `addressed <tokens>`, also read with the colon the other two statuses take.
-        let rest = value.strip_prefix("addressed")?;
-        let changed = match rest.strip_prefix(':') {
-            Some(after) => after,
-            None if rest.starts_with(char::is_whitespace) => rest,
-            None => return None,
-        };
-        let changed = changed.trim();
-        (!changed.is_empty()).then(|| Self::Addressed(changed.to_owned()))
+        legacy_detail(value, "dismissed")
+            .map(|why| Self::Dropped(text::reason(why).unwrap_or_default()))
     }
 }
 
-fn with_detail(word: &str, separator: &str, detail: &str) -> String {
-    let detail = single_line(detail);
-    if detail.is_empty() {
-        word.to_owned()
-    } else {
-        format!("{word}{separator}{detail}")
+fn legacy_detail<'a>(value: &'a str, status: &str) -> Option<&'a str> {
+    let rest = value.strip_prefix(status)?;
+    if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+        return Some(rest.trim());
     }
+    rest.strip_prefix(':').map(str::trim)
 }
 
-/// How much a finding matters, as its `Severity:` line names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Severity {
-    /// The feature would ship broken or contradict its spec.
-    High,
-    /// Something is missing or under-specified that a reader or builder would trip on.
-    Medium,
-    /// Wording, consistency or polish.
+/// How much a finding or group matters, ordered from least to most.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Importance {
     Low,
+    #[default]
+    Normal,
+    High,
 }
 
-impl Severity {
-    /// The word a `Severity:` line holds.
+impl Importance {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::High => "high",
-            Self::Medium => "medium",
+            Self::Normal => "normal",
             Self::Low => "low",
         }
     }
 
-    pub(super) fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         match value.trim() {
             "high" => Some(Self::High),
-            "medium" => Some(Self::Medium),
+            "normal" => Some(Self::Normal),
             "low" => Some(Self::Low),
             _ => None,
         }

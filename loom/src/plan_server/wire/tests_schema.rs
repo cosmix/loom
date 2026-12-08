@@ -140,8 +140,6 @@ fn all_offers() -> Vec<Offer> {
         | Offer::PressureTest { .. }
         | Offer::StartRun
         | Offer::PlanFollowUps
-        | Offer::ReviewFeature
-        | Offer::AddressFindings
         | Offer::DraftAllSections { .. }
         | Offer::DraftAllPlans { .. }
         | Offer::MoveIntoFeature { .. } => {}
@@ -151,8 +149,6 @@ fn all_offers() -> Vec<Offer> {
     offers.extend([
         Offer::StartRun,
         Offer::PlanFollowUps,
-        Offer::ReviewFeature,
-        Offer::AddressFindings,
         Offer::MoveIntoFeature {
             path: "doc/product/index.md".into(),
         },
@@ -171,8 +167,6 @@ fn all_offer_kinds() -> Vec<OfferKind> {
         | OfferKind::PressureTest
         | OfferKind::StartRun
         | OfferKind::PlanFollowUps
-        | OfferKind::ReviewFeature
-        | OfferKind::AddressFindings
         | OfferKind::DraftAllSections
         | OfferKind::DraftAllPlans
         | OfferKind::MoveIntoFeature => {}
@@ -187,8 +181,6 @@ fn all_offer_kinds() -> Vec<OfferKind> {
         OfferKind::PressureTest,
         OfferKind::StartRun,
         OfferKind::PlanFollowUps,
-        OfferKind::ReviewFeature,
-        OfferKind::AddressFindings,
         OfferKind::DraftAllSections,
         OfferKind::DraftAllPlans,
         OfferKind::MoveIntoFeature,

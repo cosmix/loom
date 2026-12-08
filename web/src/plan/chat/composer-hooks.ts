@@ -14,6 +14,7 @@ import type { CommandsView } from "@/plan/api/schema-session-commands";
 import { MAX_ATTACHMENT_BYTES, type AttachmentDraft } from "@/plan/attachments";
 import { docAttachment } from "@/plan/attachments/doc-attachment";
 import { attachFiles, uploadStatusAtom } from "@/plan/attachments/intake";
+import { isDocumentDraft } from "@/plan/attachments/types";
 import { fetchDoc } from "@/plan/files/api";
 import { treeAtom } from "@/plan/files/atoms";
 import { inKnowledge } from "@/plan/files/docs-root";
@@ -139,6 +140,11 @@ export function asDelivered(input: AnyAttachmentInput): Attachment {
   const flags = { locked: null, changed_since_selected: false };
   // A file travels by id and carries no quote, so only its header line counts toward the limit.
   if (input.kind === "file") return { kind: "file", path: "", quote: "", ...none, ...flags };
+  // A findings scope's path and quote are the server's too; its chip reads from `findings`.
+  if (input.kind === "findings") {
+    const { kind, ...findings } = input;
+    return { kind, path: "", quote: "", ...none, ...flags, findings };
+  }
   const { selected_hash: _hash, ...rest } = input;
   return { ...rest, ...flags };
 }
@@ -280,7 +286,7 @@ export function useDeliveredAttachments(): Attachment[] {
   const tree = useAtomValue(treeAtom);
   const entries = tree ? treeDocs(tree) : [];
   return draft.attachments.map((item) => {
-    if (item.kind === "file") return asDelivered(toAttachmentInput(item));
+    if (!isDocumentDraft(item)) return asDelivered(toAttachmentInput(item));
     const input = toAttachmentInput(item);
     return {
       ...input,

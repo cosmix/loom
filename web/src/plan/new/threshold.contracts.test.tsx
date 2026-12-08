@@ -40,10 +40,9 @@ function atlas(): ChecklistView {
       {
         id: "F-1",
         kind: "finding",
-        stage: "Chat polish",
-        stage_id: "chat-polish",
-        text: "Settings statistics look bland",
-        review: "doc/plans/REVIEW-PLAN-atlas-01.md",
+        title: "Settings statistics look bland",
+        count: 1,
+        importance: "high",
       },
     ],
   });

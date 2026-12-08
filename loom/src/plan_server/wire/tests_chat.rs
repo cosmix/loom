@@ -195,7 +195,7 @@ scalar_coverage!(
     AttachmentKind,
     "kind",
     None,
-    [Source, Summary, File]
+    [Source, Summary, File, Findings]
 );
 scalar_coverage!(
     locked_tag_variants_in_fixtures,
@@ -408,7 +408,7 @@ fn a_start_whose_attachment_has_a_misspelt_field_is_refused() {
         .iter()
         .map(|attachment| match attachment {
             AttachmentInput::Document(document) => document.selected_hash.as_deref(),
-            AttachmentInput::File(_) => None,
+            AttachmentInput::File(_) | AttachmentInput::Findings(_) => None,
         })
         .collect();
     assert_eq!(hashes, [Some("sha256:ab")]);

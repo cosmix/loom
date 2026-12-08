@@ -39,8 +39,9 @@ export const noticeKindSchema = z.enum([
   "info",
 ]);
 export const attachmentKindSchema = z.enum(["source", "summary"]);
-// A delivered chip also has the `file` kind: an upload, named by id and never by path.
-export const chipKindSchema = z.enum(["source", "summary", "file"]);
+// A delivered chip also has the `file` kind (an upload, named by id and never by path) and the
+// `findings` kind (a scope of a feature's findings, named by their ids).
+export const chipKindSchema = z.enum(["source", "summary", "file", "findings"]);
 export const lockedTagSchema = z.enum(["running", "done", "retired", "knowledge", "brief"]);
 
 // Paths and rests_on addresses retain their repo-relative wire form (doc/...).
@@ -59,13 +60,21 @@ export const fileMetaSchema = z.strictObject({
   media_type: z.string(),
   bytes: u64,
 });
-// A file chip has `path: ""` and `file` set; the other kinds omit `file`.
+const findingsFields = {
+  feature: z.string(),
+  ids: z.array(z.string()),
+  group: z.string().nullable(),
+  label: z.string(),
+};
+export const findingsMetaSchema = z.strictObject(findingsFields);
+// A file chip has `path: ""` and `file` set, a findings chip `findings`; the other kinds omit both.
 export const attachmentSchema = z.strictObject({
   kind: chipKindSchema,
   ...attachmentFields,
   changed_since_selected: z.boolean(),
   locked: lockedTagSchema.nullable(),
   file: fileMetaSchema.optional(),
+  findings: findingsMetaSchema.optional(),
 });
 export const attachmentInputSchema = z.strictObject({
   kind: attachmentKindSchema,
@@ -78,7 +87,16 @@ export const fileAttachmentInputSchema = z.strictObject({
   id: z.string(),
   name: z.string(),
 });
-export const anyAttachmentInputSchema = z.union([fileAttachmentInputSchema, attachmentInputSchema]);
+// A findings scope travels by its ids; the server reads their text from the feature's ledger.
+export const findingsAttachmentInputSchema = z.strictObject({
+  kind: z.literal("findings"),
+  ...findingsFields,
+});
+export const anyAttachmentInputSchema = z.union([
+  fileAttachmentInputSchema,
+  findingsAttachmentInputSchema,
+  attachmentInputSchema,
+]);
 
 export const failureSchema = z.strictObject({
   kind: failureKindSchema,
@@ -359,6 +377,7 @@ export type Attachment = z.infer<typeof attachmentSchema>;
 export type FileMeta = z.infer<typeof fileMetaSchema>;
 export type AttachmentInput = z.infer<typeof attachmentInputSchema>;
 export type FileAttachmentInput = z.infer<typeof fileAttachmentInputSchema>;
+export type FindingsAttachmentInput = z.infer<typeof findingsAttachmentInputSchema>;
 export type AnyAttachmentInput = z.infer<typeof anyAttachmentInputSchema>;
 export type Failure = z.infer<typeof failureSchema>;
 export type SessionView = z.infer<typeof sessionViewSchema>;

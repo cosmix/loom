@@ -49,8 +49,6 @@ export const OFFER_KINDS = [
   "draft_all_sections",
   "draft_all_plans",
   "move_into_feature",
-  "review_feature",
-  "address_findings",
 ] as const;
 export const PLAN_MESSAGE_TYPES = [
   "hello",
@@ -188,13 +186,13 @@ export const planRowViewSchema = z.strictObject({
   pressure_date: z.string().nullable(),
   listed: z.boolean(),
 });
+/** A kickoff candidate: a findings group or one finding the planner can take up. */
 export const candidateViewSchema = z.strictObject({
   id: z.string(),
-  kind: z.enum(["finding", "question"]),
-  stage: z.string(),
-  stage_id: z.string(),
-  text: z.string(),
-  review: z.string(),
+  kind: z.enum(["group", "finding"]),
+  title: z.string(),
+  count: u32,
+  importance: z.enum(["high", "normal", "low"]),
 });
 export const checklistViewSchema = z.strictObject({
   feature: z.string(),

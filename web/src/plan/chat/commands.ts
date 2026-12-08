@@ -5,10 +5,16 @@ import type {
   ChatCommand,
   CommandResult,
   FileAttachmentInput,
+  FindingsAttachmentInput,
 } from "@/plan/api/schema-chat";
 import type { RoomCommand } from "@/plan/api/schema-rooms";
 import type { connectPlanSocket } from "@/plan/api/socket";
-import type { AttachmentDraft, ChatAttachment, FileDraft } from "@/plan/attachments/types";
+import type {
+  AttachmentDraft,
+  ChatAttachment,
+  FileDraft,
+  FindingsDraft,
+} from "@/plan/attachments/types";
 import { repoRel } from "@/plan/files/address";
 import { newId } from "@/plan/id";
 import type { ReviewCommand, SuggestedPassage } from "@/plan/review/api";
@@ -39,11 +45,17 @@ const commands = new WeakMap<Store, PendingCommands>();
 const NOT_CONNECTED = "Not connected; the message is kept";
 
 export function toAttachmentInput(draft: FileDraft): FileAttachmentInput;
+export function toAttachmentInput(draft: FindingsDraft): FindingsAttachmentInput;
 export function toAttachmentInput(draft: AttachmentDraft): AttachmentInput;
 export function toAttachmentInput(draft: ChatAttachment): AnyAttachmentInput;
 export function toAttachmentInput(draft: ChatAttachment): AnyAttachmentInput {
   // An upload goes by the id the server issued: no path, no quote.
   if (draft.kind === "file") return { kind: "file", id: draft.id, name: draft.name };
+  // A findings scope goes by its ids; the server reads their text from the ledger.
+  if (draft.kind === "findings") {
+    const { kind, feature, ids, group, label } = draft;
+    return { kind, feature, ids, group, label };
+  }
   if (draft.kind === "source") {
     return {
       kind: "source",

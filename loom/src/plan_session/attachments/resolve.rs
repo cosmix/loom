@@ -58,6 +58,7 @@ pub fn resolve_located(
             media_type: sidecar.media_type,
             bytes: sidecar.bytes,
         }),
+        findings: None,
     })
 }
 
@@ -85,8 +86,8 @@ pub fn resolve(
     project: &Project,
     input: DocumentAttachmentInput,
 ) -> Result<Attachment, AttachmentError> {
-    if input.kind == AttachmentKind::File {
-        // A document input never names a stored file; those arrive as `AttachmentInput::File`.
+    if matches!(input.kind, AttachmentKind::File | AttachmentKind::Findings) {
+        // A document input never names a stored file or findings; those have inputs of their own.
         return Err(AttachmentError::NotADocument);
     }
     let docs =
@@ -123,6 +124,7 @@ pub fn resolve(
         changed_since_selected: changed,
         locked: locked_tag(project, &rel, &docs),
         file: None,
+        findings: None,
     })
 }
 
@@ -154,7 +156,7 @@ fn check_sentence(input: &DocumentAttachmentInput) -> Result<(), AttachmentError
     let sentence = input.summary_sentence.as_deref();
     let valid = match input.kind {
         AttachmentKind::Source => sentence.is_none(),
-        AttachmentKind::File => false,
+        AttachmentKind::File | AttachmentKind::Findings => false,
         AttachmentKind::Summary => {
             sentence == input.anchor.as_deref() && sentence.is_some_and(is_sentence_id)
         }
@@ -203,7 +205,7 @@ fn current_hash(
         AttachmentKind::Summary => summary_hash(project, &input.path, docs)
             .map(Some)
             .ok_or(AttachmentError::NotADocument),
-        AttachmentKind::File => Err(AttachmentError::NotADocument),
+        AttachmentKind::File | AttachmentKind::Findings => Err(AttachmentError::NotADocument),
     }
 }
 

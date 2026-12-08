@@ -11,7 +11,7 @@ use std::net::IpAddr;
 
 use super::types::parse_web_host;
 use crate::validation::clap_id_validator;
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 
 /// Bare `loom plan`: serve the planning app for the project in the current directory.
 #[derive(Args, Debug, Clone)]
@@ -110,6 +110,68 @@ pub enum PlanCommands {
         #[command(subcommand)]
         command: SummaryCommands,
     },
+
+    /// Settle and add the entries of a feature's findings ledger
+    Findings {
+        #[command(subcommand)]
+        command: FindingsCommands,
+    },
+}
+
+/// `loom plan findings <subcommand>`.
+#[derive(Subcommand)]
+pub enum FindingsCommands {
+    /// Reopen, drop or close findings; an unknown id writes nothing
+    Set {
+        /// The feature whose ledger holds the findings
+        #[arg(long)]
+        feature: String,
+
+        /// Finding ids, for example F-1,F-2
+        #[arg(long, value_delimiter = ',', required = true)]
+        ids: Vec<String>,
+
+        /// The new status
+        #[arg(long, value_enum)]
+        status: FindingStatusArg,
+
+        /// Why; required for closed, optional for dropped
+        #[arg(long)]
+        reason: Option<String>,
+    },
+
+    /// Add an open finding and print its id
+    Add {
+        /// The feature whose ledger takes the finding
+        #[arg(long)]
+        feature: String,
+
+        /// What was found
+        #[arg(long)]
+        text: String,
+
+        /// Where it is: a repository-relative path, with an optional :line
+        #[arg(long = "where")]
+        where_: Option<String>,
+
+        /// How much it matters
+        #[arg(long, value_enum, default_value = "normal")]
+        importance: ImportanceArg,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum FindingStatusArg {
+    Open,
+    Dropped,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ImportanceArg {
+    High,
+    Normal,
+    Low,
 }
 
 /// `loom plan summary <subcommand>`.

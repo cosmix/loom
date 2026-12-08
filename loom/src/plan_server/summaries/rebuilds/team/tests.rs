@@ -245,21 +245,6 @@ fn a_teammate_idle_before_the_leads_next_turn_waits_for_that_turn_to_end() {
     assert_eq!(probe.starts(), vec![owned(&[ID1, PRODUCT])]);
 }
 
-/// An address run edits documents that exist: their summaries take the background path, so its
-/// end starts nothing at once.
-#[test]
-fn an_address_team_run_presses_nothing() {
-    let rig = Rig::new(false);
-    let ledger = PathBuf::from("doc/plans/demo/findings.md");
-    let documents = vec![PathBuf::from(S1), ledger.clone()];
-    let address = SessionScope::address(documents, ledger, &DocsRoot::default()).expect("scope");
-    let (_f, _ctx, probe, rebuilds) = edited_in_turn(&address);
-    rebuilds.on_bridge_event(&rig.bridge, &team(CHAT, TeammateState::Working));
-    rebuilds.on_bridge_event(&rig.bridge, &team(CHAT, TeammateState::Idle));
-    rebuilds.on_bridge_event(&rig.bridge, &turn_ended(CHAT, "t1"));
-    assert!(probe.starts().is_empty(), "{:?}", probe.starts());
-}
-
 /// A teammate the lead shut down can stay "working" in its transcript: the session's end still
 /// builds what the team wrote.
 #[test]

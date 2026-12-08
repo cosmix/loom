@@ -52,27 +52,10 @@ fn lookup_accepts_draft_all_offers() {
 }
 
 #[test]
-fn review_feature_starts_only_from_the_features_offers() {
-    let (_temp, mut project) = fixture();
-    let id = Offer::ReviewFeature.id();
-    assert_eq!(
-        AuthoringStart::from_offer_id(&id, &project, Some("f")),
-        Err(StartError::NotOffered(id.clone()))
-    );
-
-    project.features[0].checklist.secondary = vec![Offer::ReviewFeature];
-    assert_eq!(
-        AuthoringStart::from_offer_id(&id, &project, Some("f")),
-        Ok(AuthoringStart::Offer(Offer::ReviewFeature))
-    );
-    assert_eq!(
-        AuthoringStart::Offer(Offer::ReviewFeature).feature(None),
-        Err(StartError::FeatureRequired)
-    );
-    assert_eq!(
-        AuthoringStart::Offer(Offer::ReviewFeature).feature(Some("f")),
-        Ok(Some("f"))
-    );
+fn an_offer_without_its_own_feature_still_needs_a_selected_one() {
+    let start = AuthoringStart::Offer(Offer::PlanFollowUps);
+    assert_eq!(start.feature(None), Err(StartError::FeatureRequired));
+    assert_eq!(start.feature(Some("f")), Ok(Some("f")));
 }
 
 #[test]

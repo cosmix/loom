@@ -5,7 +5,12 @@ import { Link, useLocation, useNavigate } from "react-router";
 import type { Item, Turn } from "@/plan/api/schema-chat";
 import type { TreeEntry } from "@/plan/api/schema-files";
 import { forgetPreview, uploadStatusAtom } from "@/plan/attachments/intake";
-import { pendingAttachmentsAtom, type ChatAttachment } from "@/plan/attachments";
+import {
+  pendingAttachmentsAtom,
+  type AttachmentDraft,
+  type ChatAttachment,
+} from "@/plan/attachments";
+import { isDocumentDraft } from "@/plan/attachments/types";
 import { openDiff } from "@/plan/diff/open-diff";
 import { toAddress } from "@/plan/files/address";
 import { treeAtom } from "@/plan/files/atoms";
@@ -16,6 +21,7 @@ import { chipLabel, chipSource, summaryIdOf, type LabelInput } from "./chip-labe
 import { ChipMark } from "./chip-mark";
 import { ChipRemove } from "./chip-remove";
 import { toAttachmentInput } from "./commands";
+import { asDelivered } from "./composer-hooks";
 import { ErrorLine } from "./error-line";
 import { FileChip } from "./file-chip";
 import { usePendingDraft } from "./pending-draft";
@@ -39,6 +45,8 @@ export function useOpenChip() {
   const location = useLocation();
   const planFeature = usePlanFeature();
   return (a: LabelInput): (() => void) | null => {
+    // A findings chip names ids, not a document to open.
+    if (a.kind === "findings") return null;
     if (a.kind === "summary") {
       const href = summaryLink(summaryIdOf(a.path), planFeature, a.summary_sentence);
       return href === null
@@ -196,10 +204,9 @@ function chipKeys(drafts: ChatAttachment[]): string[] {
   const seen = new Map<string, number>();
   return drafts.map((draft) => {
     // The quote can be large; its length plus the identity fields is enough with the counter.
-    const base =
-      draft.kind === "file"
-        ? JSON.stringify(draft)
-        : JSON.stringify({ ...draft, text: draft.text.length });
+    const base = isDocumentDraft(draft)
+      ? JSON.stringify({ ...draft, text: draft.text.length })
+      : JSON.stringify(draft);
     const occurrence = seen.get(base) ?? 0;
     seen.set(base, occurrence + 1);
     return `${occurrence}:${base}`;
@@ -208,6 +215,18 @@ function chipKeys(drafts: ChatAttachment[]): string[] {
 
 function PendingChip({ draft, onRemove }: { draft: ChatAttachment; onRemove: () => void }) {
   if (draft.kind === "file") return <FileChip file={draft} onRemove={onRemove} />;
+  if (draft.kind === "findings") {
+    return (
+      <Chip
+        attachment={asDelivered(toAttachmentInput(draft))}
+        quote=""
+        locked={false}
+        changed={false}
+        onOpen={null}
+        onRemove={onRemove}
+      />
+    );
+  }
   return <PendingDocumentChip draft={draft} onRemove={onRemove} />;
 }
 
@@ -215,7 +234,7 @@ function PendingDocumentChip({
   draft,
   onRemove,
 }: {
-  draft: Exclude<ChatAttachment, { kind: "file" }>;
+  draft: AttachmentDraft;
   onRemove: () => void;
 }) {
   const hashes = useAtomValue(hashesAtom);
@@ -348,6 +367,7 @@ export function SentChips({ item, turn }: { item: Extract<Item, { type: "user" }
             onOpen={open(a)}
           >
             {result?.files &&
+              a.kind !== "findings" &&
               (changed ? (
                 <Link to={href} className="chat-chip-note chat-link-button">
                   △ changed in this turn

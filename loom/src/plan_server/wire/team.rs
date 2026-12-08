@@ -9,8 +9,7 @@ use crate::plan_session::bridge::team::TeammateStatus;
 pub struct DraftTeamView {
     pub session: String,
     /// The documents the run's teammates write, repository-relative: a draft run's missing
-    /// documents, or the documents an address run edits (its ledger, which only the lead
-    /// writes, left out).
+    /// documents.
     pub documents: Vec<String>,
     pub teammates: Vec<TeammateStatus>,
 }

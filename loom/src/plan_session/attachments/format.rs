@@ -2,7 +2,7 @@
 //!
 //! Also holds the block's shared syntax (tags, names, escaping) that `parse` reads back.
 
-use super::{Attachment, AttachmentKind, FileMeta, LockedTag, QUOTE_CHARS};
+use super::{Attachment, AttachmentKind, FileMeta, FindingsMeta, LockedTag, QUOTE_CHARS};
 
 pub(super) const OPEN_TAG: &str = "<loom-attachments>";
 pub(super) const CLOSE_TAG: &str = "</loom-attachments>";
@@ -45,6 +45,7 @@ pub(super) fn kind_name(kind: &AttachmentKind) -> &'static str {
         AttachmentKind::Source => "source",
         AttachmentKind::Summary => "summary",
         AttachmentKind::File => "file",
+        AttachmentKind::Findings => "findings",
     }
 }
 
@@ -53,6 +54,7 @@ pub(super) fn kind_from(name: &str) -> Option<AttachmentKind> {
         "source" => Some(AttachmentKind::Source),
         "summary" => Some(AttachmentKind::Summary),
         "file" => Some(AttachmentKind::File),
+        "findings" => Some(AttachmentKind::Findings),
         _ => None,
     }
 }
@@ -115,6 +117,9 @@ fn header(number: usize, attachment: &Attachment) -> String {
     if let Some(file) = &attachment.file {
         return file_header(number, &attachment.path, file);
     }
+    if let Some(findings) = &attachment.findings {
+        return findings_header(number, &attachment.path, findings);
+    }
     let kind = kind_name(&attachment.kind);
     let mut header = format!("[{number}] {kind} {}", address(attachment));
     if let Some((from, to)) = attachment.lines {
@@ -136,11 +141,27 @@ fn header(number: usize, attachment: &Attachment) -> String {
 /// `\` and `"` escaped, so no name can end the quote early or add a field; `parse` reads it
 /// back. The path is the stored file's, which the session reads with its Read tool.
 fn file_header(number: usize, path: &str, file: &FileMeta) -> String {
-    let name = file.name.replace('\\', "\\\\").replace('"', "\\\"");
+    let name = escape_quoted(&file.name);
     format!(
         "[{number}] file {path} ({}, {} bytes) \"{name}\"",
         file.media_type, file.bytes
     )
+}
+
+/// `[n] findings <ledger path> F-1,F-2[ group=G-3] "<label>"`. The label is quoted like a file's
+/// name.
+fn findings_header(number: usize, path: &str, findings: &FindingsMeta) -> String {
+    let group = findings.group.as_ref();
+    let group = group.map_or_else(String::new, |group| format!(" group={group}"));
+    format!(
+        "[{number}] findings {path} {}{group} \"{}\"",
+        findings.ids.join(","),
+        escape_quoted(&findings.label)
+    )
+}
+
+fn escape_quoted(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 /// `path#anchor`: `path#stage:<id>` for a stage, the sentence id for a summary without an anchor.
@@ -167,7 +188,7 @@ fn is_cut_marker(line: &str) -> bool {
 /// The quote's lines. A quote over `QUOTE_CHARS` characters keeps the lines that fit in that
 /// many characters (newlines counted), then the marker. A quote already ending in a marker is
 /// left alone, so a parsed message formats back to itself.
-fn quote_lines(quote: &str) -> Vec<String> {
+pub(super) fn quote_lines(quote: &str) -> Vec<String> {
     let lines: Vec<&str> = quote.split('\n').collect();
     let total = quote.chars().count();
     if total <= QUOTE_CHARS || lines.last().is_some_and(|line| is_cut_marker(line)) {

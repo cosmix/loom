@@ -88,6 +88,8 @@ pub struct Project {
     pub moves: Vec<Offer>,
     /// The `Implements:` declaration of every readable plan, by slug.
     pub implements: BTreeMap<String, ImplementsLine>,
+    /// Finding ids named by each readable plan, by slug.
+    pub resolves: BTreeMap<String, Vec<String>>,
     /// Convention problems, sorted by path, line and code.
     pub problems: Vec<Problem>,
     /// The locked documents.
@@ -206,7 +208,7 @@ fn derive(
 ) -> Result<Project> {
     let locked = LockedSet::scan(&root)?;
     let docs = parse::project_docs(&tree, &sources, &locked);
-    let (implements, pressure) = parse::parse_plans(&tree, &sources);
+    let (implements, resolves, pressure) = parse::parse_plans(&tree, &sources);
     let features = tree
         .feature_names()
         .into_iter()
@@ -226,6 +228,7 @@ fn derive(
         features,
         standalone,
         implements,
+        resolves,
         problems: Vec::new(),
         locked,
         sources,

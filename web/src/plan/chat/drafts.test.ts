@@ -247,3 +247,17 @@ it("drops a stored draft whose file chip has an extra field such as a path", () 
 it("merging treats two copies of one file chip as the same by content", () => {
   expect(mergeAttachments([uploaded], [{ ...uploaded }])).toEqual([uploaded]);
 });
+
+it("reloads a saved findings chip", () => {
+  const chip = {
+    kind: "findings",
+    feature: "atlas",
+    ids: ["F-1", "F-2"],
+    group: null,
+    label: "2 findings",
+  };
+  const saved = { text: "", attachments: [chip] };
+  localStorage.setItem(storageKey("draft-findings", "draft"), JSON.stringify(saved));
+  const store = mountedStore("draft-findings");
+  expect(store.get(draftAtom)).toEqual(saved);
+});

@@ -5,6 +5,7 @@
 use super::stages::StageInfo;
 use super::Journals;
 use crate::fs::memory::{MemoryEntry, MemoryEntryType, ReceiptOutcome};
+use crate::planning::run_review::{is_evidence_ref, MAX_EVIDENCE_REFS};
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 
@@ -28,6 +29,26 @@ pub fn review_item_line(stage_name: &str, stage_id: &str, text: &str) -> String 
         .replace('*', "\\*");
     let text = collapse(text);
     format!("- **{name}** (`{stage_id}`): {text}")
+}
+
+/// Write an item with up to three valid evidence references.
+fn review_item_line_with_evidence(
+    stage_name: &str,
+    stage_id: &str,
+    text: &str,
+    evidence: &[String],
+) -> String {
+    let mut line = review_item_line(stage_name, stage_id, text);
+    let refs: Vec<_> = evidence
+        .iter()
+        .map(String::as_str)
+        .filter(|reference| is_evidence_ref(reference))
+        .take(MAX_EVIDENCE_REFS)
+        .collect();
+    if !refs.is_empty() {
+        line.push_str(&format!(" (evidence: {})", refs.join(", ")));
+    }
+    line
 }
 
 /// List the `spec-conformance:` decisions and questions, prefix removed.
@@ -106,33 +127,40 @@ fn latest_outcomes(journals: &Journals) -> HashMap<&str, ReceiptOutcome> {
         .collect()
 }
 
-/// The `(stage name, stage id, text)` of each entry `pick` keeps, in stage then journal order.
+/// Render the entries `pick` keeps in stage then journal order.
 fn select<'a>(
-    stages: &'a [StageInfo],
+    stages: &[StageInfo],
     journals: &'a Journals,
     pick: impl Fn(&'a MemoryEntry) -> Option<&'a str>,
-) -> Vec<(&'a str, &'a str, &'a str)> {
+) -> Vec<String> {
     let mut items = Vec::new();
     for stage in stages {
         let Some(entries) = journals.get(&stage.id) else {
             continue;
         };
-        for text in entries.iter().filter_map(&pick) {
-            items.push((stage.name.as_str(), stage.id.as_str(), text));
+        for entry in entries {
+            if let Some(text) = pick(entry) {
+                items.push(review_item_line_with_evidence(
+                    &stage.name,
+                    &stage.id,
+                    text,
+                    &entry.evidence,
+                ));
+            }
         }
     }
     items
 }
 
-fn append_section(doc: &mut String, heading: &str, empty: &str, items: &[(&str, &str, &str)]) {
+fn append_section(doc: &mut String, heading: &str, empty: &str, items: &[String]) {
     doc.push_str(heading);
     doc.push_str("\n\n");
     if items.is_empty() {
         doc.push_str(empty);
         doc.push('\n');
     }
-    for (name, id, text) in items {
-        doc.push_str(&review_item_line(name, id, text));
+    for line in items {
+        doc.push_str(line);
         doc.push('\n');
     }
     doc.push('\n');

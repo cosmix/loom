@@ -24,7 +24,6 @@ import { registerOfferAction } from "@/plan/offers/actions";
 import { OfferButton } from "@/plan/offers/offer-button";
 import { registerSendToAuthor } from "@/plan/review/send-to-author";
 import { authoringAtom, connectionAtom, planSocketAtom, stoppingAtom } from "@/plan/state/atoms";
-import { Actions, Reopen } from "@/plan/trace/findings-controls";
 import { SettleAllButton } from "@/plan/trace/settle-all";
 import { SettleControl } from "@/plan/trace/settle-control";
 import { traceAtom } from "@/plan/trace/state";
@@ -165,7 +164,7 @@ it("test_viewers_do_not_see_the_locked_edit_control", () => {
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 });
 
-it("test_settle_and_triage_controls_disappear_at_their_respective_role_thresholds", () => {
+it("test_settle_controls_disappear_below_their_role_threshold", () => {
   const store = setup("owner");
   const view = {
     ...trace,
@@ -177,20 +176,11 @@ it("test_settle_and_triage_controls_disappear_at_their_respective_role_threshold
   };
   store.set(traceAtom("demo"), { trace: view, error: null });
   vi.stubGlobal("fetch", () => new Promise(() => {}));
-  const context = {
-    trace: view,
-    feature: "demo",
-    entry: view.findings[0]!,
-    ledger: { hash: "sha256:ledger", problem: null },
-    addressing: false,
-  };
   render(
     <Provider store={store}>
       <MemoryRouter>
         <SettleControl feature="demo" path={path} hash={doc.hash} />
         <SettleAllButton feature="demo" role="section" />
-        <Actions {...context} onDismissed={vi.fn()} />
-        <Reopen {...context} onReopened={vi.fn()} />
       </MemoryRouter>
     </Provider>,
   );
@@ -198,13 +188,4 @@ it("test_settle_and_triage_controls_disappear_at_their_respective_role_threshold
   expect(screen.getByRole("button", { name: "Settle all specs" })).toBeTruthy();
   changeRole(store, "editor");
   expect(screen.queryByRole("button", { name: /settle/i })).toBeNull();
-  expect(screen.getByRole("button", { name: /^Reopen/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /^Dismiss/ }));
-  expect(screen.getByRole("textbox", { name: "Reason for dismissing" })).toBeTruthy();
-
-  changeRole(store, "commenter");
-  expect(screen.queryByRole("textbox", { name: "Reason for dismissing" })).toBeNull();
-  expect(screen.queryByRole("button", { name: /^Reopen/ })).toBeNull();
-  changeRole(store, "editor");
-  expect(screen.getByRole("button", { name: /^Dismiss/ })).toBeTruthy();
 });

@@ -42,7 +42,7 @@ fn vision_offer_labels_name_the_action_and_section() {
 }
 
 #[test]
-fn metaplan_and_review_offer_labels_name_the_action() {
+fn metaplan_offer_labels_name_the_action() {
     for (offer, expected) in [
         (
             Offer::StartMetaplan {
@@ -51,7 +51,6 @@ fn metaplan_and_review_offer_labels_name_the_action() {
             "Start the metaplan",
         ),
         (Offer::PlanFollowUps, "Plan follow-ups"),
-        (Offer::ReviewFeature, "Review the feature"),
     ] {
         assert_eq!(AuthoringStart::Offer(offer).label(), expected);
     }

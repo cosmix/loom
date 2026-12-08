@@ -1,5 +1,6 @@
 //! The `<loom-attachments>` block of a delivered message: format, parse and resolve.
 
+mod findings;
 mod format;
 mod parse;
 mod pasted;
@@ -9,6 +10,7 @@ pub mod stored;
 #[cfg(test)]
 mod tests;
 
+pub use findings::resolve_findings;
 pub use format::format_message;
 pub use parse::{parse_message, parse_unwrapped};
 pub use pasted::unwrap_pasted;
@@ -29,6 +31,8 @@ pub enum AttachmentKind {
     Summary,
     /// An uploaded file, named by its stored id rather than a document path.
     File,
+    /// Entries of a feature's findings ledger, named by their ids.
+    Findings,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +63,10 @@ pub struct Attachment {
     /// browser receives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<FileMeta>,
+    /// What a findings chip names. Set exactly when `kind` is `Findings`, whose `path` is the
+    /// ledger and whose `quote` holds the entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub findings: Option<FindingsMeta>,
 }
 
 /// An uploaded file as the browser sees it: the id `POST /api/attachments` answered, the display
@@ -71,11 +79,22 @@ pub struct FileMeta {
     pub bytes: u64,
 }
 
-/// An attachment as a browser sends it: a stored file by id, or a document selection.
+/// A scope of a feature's findings: one group, a selection or one entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindingsMeta {
+    pub feature: String,
+    pub ids: Vec<String>,
+    pub group: Option<String>,
+    pub label: String,
+}
+
+/// An attachment as a browser sends it: a stored file by id, findings by id, or a document
+/// selection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum AttachmentInput {
     File(FileAttachmentInput),
+    Findings(FindingsAttachmentInput),
     Document(DocumentAttachmentInput),
 }
 
@@ -94,6 +113,25 @@ pub struct FileAttachmentInput {
     pub kind: FileTag,
     pub id: String,
     pub name: String,
+}
+
+/// The only tag a findings input carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FindingsTag {
+    Findings,
+}
+
+/// `{"kind": "findings", "feature": ..., "ids": [...], "group": ..., "label": ...}`. The server
+/// reads the entries' text from the feature's ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FindingsAttachmentInput {
+    pub kind: FindingsTag,
+    pub feature: String,
+    pub ids: Vec<String>,
+    pub group: Option<String>,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

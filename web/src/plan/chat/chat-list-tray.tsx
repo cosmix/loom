@@ -3,24 +3,22 @@ import { SquarePen } from "lucide-react";
 
 import type { ChatRow } from "@/plan/api/schema-rooms";
 import { pendingAttachmentsAtom, type ChatAttachment } from "@/plan/attachments";
+import { isDocumentDraft } from "@/plan/attachments/types";
 import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
+import { plural } from "@/plan/ui/plural";
 import { StartChatButton, useMayStartChat } from "./chat-bar";
 import { PendingChips } from "./chips";
 import { OWN_CHOICE } from "./room-nav";
 import { canStartChatHereAtom } from "./session-home";
 
-const counted = new Intl.PluralRules("en");
-
 /**
  * What the reader holds, counted in the words the rows use for it (chat-list-row.tsx,
- * `quietLine`): "1 passage", "2 files", and "3 attachments" for some of each.
+ * `quietLine`): "1 passage", "2 files", and "attachments" for a findings scope or some of each.
  */
 export function heldWords(pending: ChatAttachment[]): string {
-  const files = pending.filter((item) => item.kind === "file").length;
-  const one = counted.select(pending.length) === "one";
-  if (files === pending.length) return `${pending.length} ${one ? "file" : "files"}`;
-  if (files === 0) return `${pending.length} ${one ? "passage" : "passages"}`;
-  return `${pending.length} attachments`;
+  if (pending.every((item) => item.kind === "file")) return plural(pending.length, "file");
+  if (pending.every(isDocumentDraft)) return plural(pending.length, "passage");
+  return plural(pending.length, "attachment");
 }
 
 /** What a reader may do with what they hold, and where: the facts the tray's sentence turns on. */

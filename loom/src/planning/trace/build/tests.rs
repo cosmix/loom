@@ -336,7 +336,7 @@ fn refresh_builds_the_same_trace_as_a_fresh_load() {
     let mut project = fx.load();
     fx.put(
         LEDGER,
-        "# Findings\n\n## F-1 One\n\nAbout: section_01#one\nStatus: open\n\nText.\n",
+        "# Findings\n\n## F-1 One\n\nWhere: doc/product/demo/section_01.md#one\nStatus: open\n\nText.\n",
     );
     fx.put(&section(1), "# S1\n\n## One\n\nText.\n\n## Two\n\nMore.\n");
     let batch = Batch {

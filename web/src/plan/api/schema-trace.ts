@@ -19,15 +19,21 @@ export const GAP_KINDS = [
   "revised",
   "stub_changed",
   "upstream_changed",
-  "revisit",
   "settle",
   "uncovered",
   "triage",
 ] as const;
-export const FINDING_KINDS = ["open", "addressed", "unaddressed", "dismissed"] as const;
-export const SEVERITIES = ["high", "medium", "low"] as const;
-/** What the trace's checks found, first match wins in this order (`FindingCheck`). */
-export const FINDING_CHECKS = ["duplicate", "unverified", "stale", "verified"] as const;
+export const FINDING_KINDS = ["open", "dropped", "closed", "duplicate"] as const;
+/** The trace state of a ledger entry: its own status, or the plan that resolves it. */
+export const FINDING_STATES = [
+  "open",
+  "planned",
+  "done",
+  "dropped",
+  "closed",
+  "duplicate",
+] as const;
+export const IMPORTANCES = ["high", "normal", "low"] as const;
 export const SETTLE_COMMIT_STATES = ["committed", "unchanged", "not_committed"] as const;
 
 const u32 = z.number().int().min(0).max(4294967295);
@@ -38,8 +44,8 @@ export const settleStateSchema = z.enum(SETTLE_STATES);
 export const coverKindSchema = z.enum(COVER_KINDS);
 export const gapKindSchema = z.enum(GAP_KINDS);
 export const findingKindSchema = z.enum(FINDING_KINDS);
-export const severitySchema = z.enum(SEVERITIES);
-export const findingCheckKindSchema = z.enum(FINDING_CHECKS);
+export const findingStateSchema = z.enum(FINDING_STATES);
+export const importanceSchema = z.enum(IMPORTANCES);
 
 export const nodeRefSchema = z.strictObject({ path: z.string(), anchor: z.string().nullable() });
 export const settledLineSchema = z.strictObject({
@@ -84,34 +90,46 @@ export const traceEntrySchema = z.strictObject({
   slug: z.string().nullable(),
   plan: z.string().nullable(),
   covers: z.array(nodeRefSchema),
-  revisit: z.array(z.string()),
 });
 export const findingStatusSchema = z.strictObject({
   kind: findingKindSchema,
   detail: z.string().nullable(),
 });
+/**
+ * One ledger entry. `where` is one repository path (optionally `:line`) or a `<plan> › <stage>`
+ * fallback; `note` is the sort's one-line note; `sorted` false means the sort has not read the
+ * current text. Text, title, note and status detail are agent-written: render them as text only.
+ */
 export const findingSchema = z.strictObject({
   id: z.string(),
   title: z.string(),
-  about: z.array(z.string()),
-  /** The `Evidence:` quote as written. */
-  evidence: z.string().nullable(),
-  severity: severitySchema.nullable(),
-  source: z.string().nullable(),
-  status: findingStatusSchema,
   text: z.string(),
-});
-/** A duplicate names the earlier entry it repeats; every other check has `duplicate_of` null. */
-export const findingCheckSchema = z.strictObject({
-  kind: findingCheckKindSchema,
-  duplicate_of: z.string().nullable(),
+  where: z.string().nullable(),
+  source: z.string().nullable(),
+  group: z.string().nullable(),
+  importance: importanceSchema,
+  status: findingStatusSchema,
+  decided_by: z.string().nullable(),
+  note: z.string().nullable(),
+  sorted: z.boolean(),
+  pinned: z.boolean(),
 });
 export const traceFindingSchema = z.strictObject({
   finding: findingSchema,
-  about: z.array(nodeRefSchema),
-  check: findingCheckSchema,
-  /** For an addressed finding, the nodes its status names as changed. */
-  changed: z.array(nodeRefSchema),
+  state: findingStateSchema,
+  /** The slug of the plan that resolves the entry. */
+  plan: z.string().nullable(),
+  /** The Coverage heading a spec `where` maps to. */
+  heading: nodeRefSchema.nullable(),
+});
+/** A group of ledger entries; `members` are entry ids in ledger order. */
+export const findingGroupSchema = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  importance: importanceSchema,
+  pinned: z.boolean(),
+  members: z.array(z.string()),
 });
 export const gapSchema = z.strictObject({
   kind: gapKindSchema,
@@ -129,6 +147,7 @@ export const traceViewSchema = z.strictObject({
   headings: z.array(traceHeadingSchema),
   entries: z.array(traceEntrySchema),
   findings: z.array(traceFindingSchema),
+  finding_groups: z.array(findingGroupSchema),
   gaps: z.array(gapSchema),
   frontier: z.array(gapSchema),
   problems: z.array(traceProblemSchema),
@@ -206,8 +225,8 @@ export type SettleState = z.infer<typeof settleStateSchema>;
 export type CoverKind = z.infer<typeof coverKindSchema>;
 export type GapKind = z.infer<typeof gapKindSchema>;
 export type FindingKind = z.infer<typeof findingKindSchema>;
-export type Severity = z.infer<typeof severitySchema>;
-export type FindingCheckKind = z.infer<typeof findingCheckKindSchema>;
+export type FindingState = z.infer<typeof findingStateSchema>;
+export type Importance = z.infer<typeof importanceSchema>;
 export type NodeRef = z.infer<typeof nodeRefSchema>;
 export type SettledLine = z.infer<typeof settledLineSchema>;
 export type TraceDoc = z.infer<typeof traceDocSchema>;
@@ -217,6 +236,7 @@ export type TraceEntry = z.infer<typeof traceEntrySchema>;
 export type FindingStatus = z.infer<typeof findingStatusSchema>;
 export type Finding = z.infer<typeof findingSchema>;
 export type TraceFinding = z.infer<typeof traceFindingSchema>;
+export type FindingGroup = z.infer<typeof findingGroupSchema>;
 export type Gap = z.infer<typeof gapSchema>;
 export type TraceProblem = z.infer<typeof traceProblemSchema>;
 export type TraceView = z.infer<typeof traceViewSchema>;

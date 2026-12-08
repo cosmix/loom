@@ -132,61 +132,32 @@ describe("frontierHead", () => {
       "/f/demo/vision",
     ],
     [
-      gap("revisit", METAPLAN, "2-second-plan-secondmd", 1),
-      {
-        verb: "Revisit",
-        name: "2. Second (`PLAN-second.md`)",
-        reason: "Before writing its plan",
-        glyph: attention,
-      },
-      "/f/demo/metaplan#2-second-plan-secondmd",
-    ],
-    [
-      gap("revisit", FIRST, null, 1),
-      {
-        verb: "Revisit",
-        name: "first",
-        nameIsSlug: true,
-        reason: "Before running it",
-        glyph: attention,
-      },
-      "/f/demo/engineering/first",
-    ],
-    [
       gap("uncovered", S01, "two"),
       { verb: "Cover", name: "Two", reason: "No plan covers this heading", glyph: "not-written" },
       "/f/demo/coverage#section_01%3Atwo",
     ],
     [
       gap("triage", "doc/plans/demo/findings.md", null, 1),
-      { verb: "Triage", name: "one finding", reason: "From the last run", glyph: "findings" },
+      { verb: "Decide", name: "1 finding", reason: "From the last run", glyph: "findings" },
       "/f/demo/findings",
     ],
     [
       gap("triage", "doc/plans/demo/findings.md", null, null),
-      { verb: "Triage", name: "findings", reason: "From the last run", glyph: "findings" },
+      { verb: "Decide", name: "findings", reason: "From the last run", glyph: "findings" },
       "/f/demo/findings",
     ],
     [
       gap("triage", "doc/plans/demo/findings.md", null, 3),
-      { verb: "Triage", name: "three findings", reason: "From the last run", glyph: "findings" },
+      { verb: "Decide", name: "3 findings", reason: "From the last run", glyph: "findings" },
       "/f/demo/findings",
     ],
     [
       gap("triage", "doc/plans/demo/findings.md", null, 21),
-      { verb: "Triage", name: "21 findings", reason: "From the last run", glyph: "findings" },
+      { verb: "Decide", name: "21 findings", reason: "From the last run", glyph: "findings" },
       "/f/demo/findings",
     ],
   ])("words %j", (gapOf, said, to) => {
     expect(headOf(gapOf)).toEqual({ nameIsSlug: false, detail: null, ...said, to });
-  });
-
-  it("names a written plan reached through its metaplan entry", () => {
-    expect(headOf(gap("revisit", METAPLAN, "1-first-plan-firstmd", 1))).toMatchObject({
-      verb: "Revisit",
-      name: "first",
-      to: "/f/demo/engineering/first",
-    });
   });
 
   it("falls back to the file name for a document the trace does not hold", () => {

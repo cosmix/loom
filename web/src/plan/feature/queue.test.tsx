@@ -213,10 +213,10 @@ describe("section queue", () => {
       tokens: { input: 0, cache_write: 0, cache_read: 0, output: 0 },
     });
 
-    function teamStore(teammates: ReturnType<typeof mate>[], offer: string | null = null) {
+    function teamStore(teammates: ReturnType<typeof mate>[]) {
       const store = createStore();
       store.set(snapshotAtom, {
-        session: sessionViewSchema.parse({ ...snapshotFixture.session, id: "draft", offer }),
+        session: sessionViewSchema.parse({ ...snapshotFixture.session, id: "draft", offer: null }),
         turns: [],
         queue: [],
         previous: null,
@@ -233,14 +233,6 @@ describe("section queue", () => {
       expect(row!.getByText("Ada")).toBeTruthy();
       expect(row!.queryByText("Missing")).toBeNull();
       expect(row!.queryByRole("button")).toBeNull();
-    });
-
-    it("words a row of an address run as the team panel does", () => {
-      renderQueue(base, "section", teamStore([mate("working", PATH, [PATH])], "address-findings"));
-
-      const [row] = rowsOf("Section queue").map((item) => within(item));
-      expect(row!.getByText("Editing")).toBeTruthy();
-      expect(row!.queryByText("Drafting")).toBeNull();
     });
 
     it("reads a section no teammate has started as Queued, never Missing with a Write button", () => {

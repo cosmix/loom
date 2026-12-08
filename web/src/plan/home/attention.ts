@@ -6,7 +6,7 @@ export interface Attention {
   running: number;
   /** Open questions across the product spec's sections. */
   questions: number;
-  /** Findings and questions the last run review left open. */
+  /** What waits in the findings ledger: one per important open group or ungrouped entry. */
   findings: number;
   /** Written plans with no pressure test on record. */
   untested: number;

@@ -12,14 +12,17 @@ import {
   settlePoints,
   settleWords,
 } from "./doc-model";
+import { ledgerEntry, mapLedger } from "./entry-kit";
 import { coverageHref } from "./model";
 
 const S01 = "doc/product/demo/section_01.md";
 const S02 = "doc/product/demo/section_02.md";
 const FIRST = "doc/plans/demo/PLAN-first.md";
 
+/** The fixture trace under a ledger of its own: F-1 open at heading Two. */
 function trace(): TraceView {
-  return traceViewSchema.parse(structuredClone(fixture));
+  const view = traceViewSchema.parse(structuredClone(fixture));
+  return mapLedger(view, [ledgerEntry({ id: "F-1" })], { two: ["F-1"] });
 }
 
 const doc = (view: TraceView, path: string) => view.documents.find((item) => item.path === path)!;
@@ -48,7 +51,7 @@ describe("coverageOfHeading", () => {
     expect(coverageOfHeading(trace(), S01, "two")).toEqual({
       title: "Two",
       plans: [{ slug: "first", to: "/f/demo/engineering/first", stages: ["build"] }],
-      open: 1,
+      open: [{ id: "F-1", label: "Entry F-1" }],
     });
   });
 
@@ -57,7 +60,7 @@ describe("coverageOfHeading", () => {
     expect(covered?.plans).toEqual([
       { slug: "first", to: "/f/demo/engineering/first", stages: [] },
     ]);
-    expect(covered?.open).toBe(0);
+    expect(covered?.open).toEqual([]);
   });
 
   it("keeps an entry alone as a plan not yet written, linked to its metaplan entry", () => {
@@ -77,8 +80,8 @@ describe("coverageOfHeading", () => {
 
   it("counts only open findings", () => {
     const view = trace();
-    view.findings[0]!.finding.status = { kind: "dismissed", detail: "no" };
-    expect(coverageOfHeading(view, S01, "two")?.open).toBe(0);
+    view.findings[0]!.state = "planned";
+    expect(coverageOfHeading(view, S01, "two")?.open).toEqual([]);
   });
 });
 

@@ -11,6 +11,8 @@ mod store;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_findings;
+#[cfg(test)]
 mod tests_store;
 
 use std::sync::Arc;
@@ -18,7 +20,9 @@ use std::sync::Arc;
 use super::chat::SessionAccess;
 use super::context::PlanContext;
 use super::gate::media_type;
-use super::hosted::access::{denied_response, AccessDenied, Action, FeatureRole, RouteAccess};
+use super::hosted::access::{
+    denied_response, AccessDenied, Action, FeatureRole, RouteAccess, Target,
+};
 use super::hosted::identity::Person;
 use super::hosted::identity::PersonId;
 use super::hosted::membership::creation;
@@ -26,7 +30,8 @@ use super::request::{ApiRequest, ApiResponse};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 use crate::plan_session::attachments::stored::MEDIA_TYPES;
 use crate::plan_session::attachments::{
-    resolve, resolve_file, Attachment, AttachmentError, AttachmentInput,
+    resolve, resolve_file, resolve_findings, Attachment, AttachmentError, AttachmentInput,
+    FindingsAttachmentInput,
 };
 use crate::planning::project::Project;
 use crate::planning::runtime::create_runtime_dir;
@@ -111,7 +116,8 @@ fn upload(req: &ApiRequest<'_>) -> ApiResponse {
 /// Resolve one attachment a client named, for `person`. Hosted, a stored file resolves only for
 /// the person who uploaded it: anyone else, or no person, gets the `UnknownFile` an id that was
 /// never stored gets, so a foreign id's existence does not leak. Solo uploads have no uploader
-/// and resolve for the one user. `project` is the caller's guard, never taken again here.
+/// and resolve for the one user. Findings resolve, hosted, only for a person who may read the
+/// feature's documents. `project` is the caller's guard, never taken again here.
 pub(super) fn resolve_for(
     ctx: &PlanContext,
     project: &Project,
@@ -121,12 +127,35 @@ pub(super) fn resolve_for(
     let files = &ctx.runtime().attachments;
     match input {
         AttachmentInput::Document(document) => resolve(project, document),
+        AttachmentInput::Findings(findings) => findings_for(ctx, project, findings, person),
         AttachmentInput::File(file) if !ctx.is_hosted() => resolve_file(files, file),
         AttachmentInput::File(file) => match person {
             Some(person) => resolve_owned(files, file, person),
             None => Err(AttachmentError::UnknownFile(file.id)),
         },
     }
+}
+
+fn findings_for(
+    ctx: &PlanContext,
+    project: &Project,
+    input: FindingsAttachmentInput,
+    person: Option<&PersonId>,
+) -> Result<Attachment, AttachmentError> {
+    if ctx.is_hosted() {
+        let target = Target::Feature(input.feature.clone());
+        let readable = person.is_some_and(|person| {
+            let access = ctx.access();
+            access
+                .require_id(person, &target, Action::ReadDocuments, false)
+                .is_ok()
+        });
+        // The answer a missing ledger gets, so a hidden feature's existence does not leak.
+        if !readable {
+            return Err(AttachmentError::NotADocument);
+        }
+    }
+    resolve_findings(project, input)
 }
 
 fn check_upload_access<'a>(req: &'a ApiRequest<'_>) -> Result<&'a Person, AccessDenied> {

@@ -19,7 +19,8 @@ export function AttachDocument() {
       add({ kind: "file", ...file });
       return;
     }
-    if (attachment.kind === "file") return;
+    // The starter picks documents and files; the other input kinds never come from it.
+    if (attachment.kind === "file" || attachment.kind === "findings") return;
     add({
       kind: "source",
       path: attachment.path,

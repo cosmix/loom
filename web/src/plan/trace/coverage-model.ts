@@ -1,5 +1,4 @@
 import type {
-  Finding,
   ProgressKind,
   SettleState,
   TraceDoc,
@@ -9,7 +8,7 @@ import type {
 import { fileName } from "@/plan/concept/passages";
 import { featureSourceHref } from "@/plan/feature/source-href";
 import { featureHref } from "@/plan/feature/use-feature";
-import { isActionable } from "@/plan/trace/findings-model";
+import { openAt, type HeadingFinding } from "@/plan/trace/heading-findings";
 import { docOfPath, shortSlug, shownSettle, summaryHref, withoutNumber } from "@/plan/trace/model";
 
 // The coverage page as data: the spec grouped by section, one row per heading with the plans and
@@ -70,8 +69,8 @@ export interface CoverageRow {
   anchor: string;
   title: string;
   chains: Chain[];
-  /** The findings about this heading that still wait for a decision. */
-  open: Pick<Finding, "id" | "title">[];
+  /** The open findings mapped to this heading. */
+  open: HeadingFinding[];
   state: RowState;
 }
 
@@ -166,19 +165,12 @@ function stateOf(chains: Chain[]): RowState {
 
 function rowOf(trace: TraceView, feature: string, heading: TraceHeading): CoverageRow {
   const chains = chainsOf(trace, feature, heading);
-  // Open means actionable, as the Findings page counts it: unverified, stale and duplicate
-  // findings wait on a review, not on this heading's plans.
-  const open = heading.findings.flatMap((id) => {
-    const found = trace.findings.find(({ finding }) => finding.id === id);
-    if (found === undefined || !isActionable(found)) return [];
-    return [{ id: found.finding.id, title: found.finding.title }];
-  });
   return {
     key: `${heading.path}#${heading.anchor}`,
     anchor: heading.anchor,
     title: heading.title,
     chains,
-    open,
+    open: openAt(trace, heading),
     state: stateOf(chains),
   };
 }

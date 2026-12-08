@@ -1,164 +1,153 @@
-import { useAtomValue } from "jotai/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { useLocation } from "react-router";
 
-import type { OfferView } from "@/plan/api/schema";
 import type { TraceView } from "@/plan/api/schema-trace";
-import { sessionAtom } from "@/plan/chat/model";
-import { DraftTeamPanel } from "@/plan/feature/draft-team-panel";
-import { offerOfKind } from "@/plan/feature/page-offer";
+import { Untrusted } from "@/plan/chat/visible-controls";
 import { useFeature } from "@/plan/feature/use-feature";
 import { hashAnchor } from "@/plan/files/address";
-import { canEditRole, roleForFeatureAtom } from "@/plan/members/role-atoms";
-import { OfferButton } from "@/plan/offers/offer-button";
-import type { ButtonLook } from "@/plan/ui/disabled-reason";
 import { LoadState } from "@/plan/ui/load-state";
-import { plural } from "@/plan/ui/plural";
 
-import { Board } from "./findings-cards";
-import {
-  addressOffer,
-  addressRunLive,
-  boardLanes,
-  ledgerSummary,
-  nothingWaits,
-  openCount,
-} from "./findings-model";
+import { FindingBlock } from "./findings-block";
+import { blocksOf, tileOf, viewOf, type BlockView, type Tile } from "./findings-blocks";
+import { useGate, type Ask, type FindingsContext, type OpenAsk } from "./findings-context";
+import { FindingsDialogs } from "./findings-dialogs";
+import { useFollowFocus } from "./findings-focus";
+import { Summary, Tiles } from "./findings-head";
+import { openCount } from "./findings-model";
 import { SelectionBar } from "./findings-select";
 import { useSelection } from "./findings-selection";
-import { FindingSheet } from "./findings-sheet";
-import { VerifyControl } from "./findings-verify";
 import { useLedgerHash } from "./ledger-hash";
 import { MapPage } from "./map-page";
 import { useTrace } from "./state";
 import { TraceGate } from "./trace-gate";
 
 import "./maps.css";
-import "./maps-findings.css";
-import "./trace.css";
+import "./findings-page.css";
 
-// `/f/<feature>/findings`: the ledger of what reviews found, as a board of four lanes in the order
-// a finding moves (To verify, Yours to decide, Addressed, Set aside). Each lane owns the offer for
-// its state: Verify with Claude (the review of the feature, which verifies imported findings and
-// records new ones) under To verify, Address the findings (one team session for every open, verified finding) under Yours to
-// decide. A card opens its finding in a dialog, which holds Dismiss and Reopen; the two lanes that
-// wait on the reader also take ticks, and a bar under the board dismisses the ticked findings in one
-// request. The team panel
-// shows the address run while it is live. Before the board exists (the trace loading, failed or
-// holding no findings) the head draws the Review button, since the page owns that offer whatever
-// state the trace is in.
+// `/f/<feature>/findings`: what the runs left undone, as groups on hairlines. The four tiles filter
+// by what became of a finding. A group, a ticked selection or one finding takes the same actions:
+// Discuss in chat and Plan a fix (which preload the chat and send nothing), Drop, and moving
+// findings between groups. Every action depends on the ledger and the reader's role only. The look
+// is `findings-page.css`.
 
 const LEDE =
-  "Problems that reviews found in this feature's spec and plans. Each moves left to right: verified, decided by you, fixed by a team.";
-const LEDE_QUIET =
-  "Nothing waits for you. Every problem the reviews found is fixed in the documents or set aside.";
+  "What the runs left undone, sorted by Claude. Discuss a group, plan a fix, or drop it.";
+const LEDE_QUIET = "Nothing waits for you.";
 
-/** Opens the finding a `#finding-F-3` address names, and scrolls its card into view. */
-function useOpenFromHash(ready: boolean, open: (id: string) => void): void {
+/**
+ * The chosen tile: Open on arrival, Planned when nothing is open. A `#finding-<id>` address
+ * chooses the tile that holds the entry and scrolls to its row.
+ */
+function useTileFilter(trace: TraceView): [Tile, (tile: Tile) => void] {
   const { hash } = useLocation();
+  const [filter, setFilter] = useState<Tile>(() => (openCount(trace) > 0 ? "open" : "planned"));
+  const [reveal, setReveal] = useState<string | null>(null);
+  // The address is the trigger: a refreshed trace must not move the reader back to it.
+  const follow = useEffectEvent((address: string) => {
+    const anchor = hashAnchor(address);
+    const entry = trace.findings.find(({ finding }) => `finding-${finding.id}` === anchor);
+    if (entry === undefined) return;
+    setFilter(tileOf(entry));
+    setReveal(anchor);
+  });
+  useEffect(() => follow(hash), [hash]);
   useEffect(() => {
-    const anchor = hashAnchor(hash);
-    if (!ready || anchor === null) return;
-    const id = /^finding-(.+)$/.exec(anchor)?.[1];
-    if (id === undefined) return;
-    document.getElementById(anchor)?.scrollIntoView?.();
-    open(id);
-  }, [ready, hash, open]);
+    if (reveal === null) return;
+    document.getElementById(reveal)?.scrollIntoView?.();
+    setReveal(null);
+  }, [reveal]);
+  return [filter, setFilter];
 }
 
-function AddressControl(props: { trace: TraceView; feature: string; look: ButtonLook }) {
-  const { trace, feature, look } = props;
-  const session = useAtomValue(sessionAtom);
-  const live = addressRunLive(session, feature);
-  const offer = addressOffer(trace, feature);
-  if (live) {
-    return (
-      <p className="plan-fine maps-findings-run" role="status">
-        Addressing {plural(openCount(trace), "finding")} with a team
-      </p>
-    );
-  }
-  return offer ? <OfferButton offer={offer} look={look} /> : null;
+/** The open dialog, which keeps the ledger hash of the moment it opened. */
+function useAsk(hash: string | null) {
+  const [ask, setAsk] = useState<OpenAsk | null>(null);
+  // A drop opened ahead of the first read takes that read's hash, and keeps it.
+  if (ask !== null && ask.hash === null && hash !== null) setAsk({ ...ask, hash });
+  const open = useCallback((next: Ask) => setAsk({ ...next, hash }), [hash]);
+  return { ask, open, close: () => setAsk(null) };
 }
 
-interface ReviewOffer {
-  offer: OfferView | undefined;
-  look: ButtonLook;
+/** The ids of every row on screen, in ledger order. */
+function drawnIds(trace: TraceView, views: readonly BlockView[]): string[] {
+  const drawn = new Set(
+    views.flatMap(({ rows, claude }) => [...rows, ...claude].map(({ finding }) => finding.id)),
+  );
+  return trace.findings.map(({ finding }) => finding.id).filter((id) => drawn.has(id));
 }
 
-function FindingsBody(props: { trace: TraceView; feature: string; review: ReviewOffer }) {
-  const { trace, feature, review } = props;
-  const session = useAtomValue(sessionAtom);
+function Findings({ trace, feature }: { trace: TraceView; feature: string }) {
   const ledger = useLedgerHash(feature, trace);
-  const addressing = addressRunLive(session, feature);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const roleForFeature = useAtomValue(roleForFeatureAtom);
-  const lanes = boardLanes(trace.findings, addressing);
-  const selection = useSelection(lanes);
-  useOpenFromHash(trace.findings.length > 0, setOpenId);
-  if (trace.findings.length === 0) {
-    return (
-      <p className="plan-empty maps-findings">
-        No findings yet. A run review adds its open findings here, and a review of the feature
-        verifies them and adds the ones you record.
-      </p>
-    );
-  }
-  const context = { trace, feature, ledger, addressing };
-  // One primary on the page: Address the findings, unless the checklist's own next step is a review.
-  const addressLook = review.look === "primary" ? "secondary" : "primary";
-  const actions = {
-    verify: (
-      <VerifyControl
-        offer={review.offer}
-        look={review.look}
-        waiting={(lanes.find(({ key }) => key === "verify")?.entries.length ?? 0) > 0}
-      />
-    ),
-    decide: <AddressControl trace={trace} feature={feature} look={addressLook} />,
-  };
+  const gate = useGate(feature, ledger, useId());
+  const { ask, open, close } = useAsk(ledger.hash);
+  const [filter, setFilter] = useTileFilter(trace);
+  const blocks = useMemo(() => blocksOf(trace), [trace]);
+  // `views` and `ctx` change only with what they are made of, so a tick leaves the blocks alone.
+  const views = useMemo(() => viewOf(blocks, filter), [blocks, filter]);
+  const selection = useSelection(useMemo(() => drawnIds(trace, views), [trace, views]));
+  const { notice, follow } = useFollowFocus(views);
+  const ctx = useMemo<FindingsContext>(
+    () => ({ trace, feature, ledger, gate, follow, ask: open }),
+    [trace, feature, ledger, gate, follow, open],
+  );
   return (
-    <div className="maps-findings">
-      {addressing && <DraftTeamPanel feature={feature} />}
-      <Board
-        {...context}
-        lanes={lanes}
-        onOpen={setOpenId}
-        actions={actions}
-        selection={canEditRole(roleForFeature(feature)) ? selection : undefined}
-      />
-      <SelectionBar {...context} selection={selection} />
-      <FindingSheet
-        {...context}
-        entry={trace.findings.find(({ finding }) => finding.id === openId)}
-        onClose={() => setOpenId(null)}
-      />
-    </div>
+    <>
+      <Summary ctx={ctx} blocks={blocks} />
+      <Tiles ctx={ctx} filter={filter} onChange={setFilter} />
+      {/* Always in the DOM, so an emptied filter is announced when the words appear. */}
+      <div role="status">
+        {views.length === 0 && <p className="plan-empty">No finding matches this filter.</p>}
+      </div>
+      {views.map((view) => (
+        <FindingBlock
+          key={view.block.key}
+          ctx={ctx}
+          view={view}
+          has={selection.has}
+          onTick={selection.set}
+        />
+      ))}
+      <SelectionBar ctx={ctx} selection={selection} />
+      {/* Mounted before any change, so what became of one is announced. */}
+      <span className="sr-only" role="status">
+        <Untrusted text={notice} />
+      </span>
+      <FindingsDialogs ctx={ctx} ask={ask} onClose={close} />
+    </>
   );
 }
 
-/** `/f/:feature/findings`: the ledger as four lanes, and the feature's two finding sessions. */
+function Ledger({ trace, feature }: { trace: TraceView; feature: string }) {
+  if (trace.findings.length === 0) {
+    return (
+      <p className="plan-empty">
+        Nothing left over. When a run finishes, what its reviewers flagged and nobody fixed is
+        sorted and listed here.
+      </p>
+    );
+  }
+  // The ticks, the filter and an open dialog belong to one feature.
+  return <Findings key={feature} trace={trace} feature={feature} />;
+}
+
+/** `/f/:feature/findings`: the findings ledger, grouped. */
 export function FindingsPage() {
   const { checklist } = useFeature();
   const { trace } = useTrace(checklist?.feature ?? "");
   if (!checklist) return <LoadState state="loading" title="Loading the feature" />;
-  const offer = offerOfKind(checklist, "review_feature");
-  const look = checklist.primary?.kind === "review_feature" ? "primary" : "secondary";
-  const board = trace !== null && trace.findings.length > 0;
-  const lede = trace !== null && nothingWaits(trace.findings) ? LEDE_QUIET : LEDE;
+  const quiet = trace !== null && trace.findings.length > 0 && openCount(trace) === 0;
   return (
-    <MapPage feature={checklist.feature} page="findings" title="Findings" lede={lede}>
-      {(board || offer) && (
-        <div className="maps-findings-head">
-          {board && <p className="maps-findings-summary">{ledgerSummary(trace.findings)}</p>}
-          {!board && offer && <OfferButton offer={offer} look={look} />}
-        </div>
-      )}
-      <TraceGate noun="the findings">
-        {(loaded, feature) => (
-          <FindingsBody trace={loaded} feature={feature} review={{ offer, look }} />
-        )}
-      </TraceGate>
+    <MapPage
+      feature={checklist.feature}
+      page="findings"
+      title="Findings"
+      lede={quiet ? LEDE_QUIET : LEDE}
+    >
+      <div className="findings-page">
+        <TraceGate noun="the findings">
+          {(loaded, feature) => <Ledger trace={loaded} feature={feature} />}
+        </TraceGate>
+      </div>
     </MapPage>
   );
 }

@@ -65,8 +65,6 @@ pub enum SessionScope {
 pub enum TeamRun {
     /// Draft all missing sections or plans: every document is new.
     Draft,
-    /// Address the findings: existing documents, and the ledger only the lead writes.
-    Address { ledger: PathBuf },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,30 +104,6 @@ impl SessionScope {
         bundles: Vec<PathBuf>,
         root: &DocsRoot,
     ) -> Result<SessionScope> {
-        Self::checked_team(TeamRun::Draft, documents, bundles, root)
-    }
-
-    /// The scope of an address run: the documents it may edit, `ledger` among them.
-    pub fn address(
-        documents: Vec<PathBuf>,
-        ledger: PathBuf,
-        root: &DocsRoot,
-    ) -> Result<SessionScope> {
-        Self::checked_team(TeamRun::Address { ledger }, documents, Vec::new(), root)
-    }
-
-    fn checked_team(
-        run: TeamRun,
-        documents: Vec<PathBuf>,
-        bundles: Vec<PathBuf>,
-        root: &DocsRoot,
-    ) -> Result<SessionScope> {
-        if let TeamRun::Address { ledger } = &run {
-            ensure!(
-                documents.contains(ledger),
-                "An address scope lists its ledger among its documents"
-            );
-        }
         ensure!(
             !documents.is_empty(),
             "A team scope needs at least one document"
@@ -152,7 +126,7 @@ impl SessionScope {
             );
         }
         Ok(Self::Team {
-            run,
+            run: TeamRun::Draft,
             documents,
             bundles,
         })
@@ -254,11 +228,9 @@ pub fn load(dir: &SessionDir, root: &DocsRoot) -> Result<SessionScope> {
         .with_context(|| format!("{} is not a session scope", dir.scope().display()))?;
     match &scope {
         SessionScope::Team {
-            run,
-            documents,
-            bundles,
+            documents, bundles, ..
         } => {
-            SessionScope::checked_team(run.clone(), documents.clone(), bundles.clone(), root)?;
+            SessionScope::team(documents.clone(), bundles.clone(), root)?;
         }
         SessionScope::Kickoff(KickoffScope {
             grant: Some(grant), ..

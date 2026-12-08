@@ -1,84 +1,54 @@
 import { describe, expect, it } from "vitest";
 
 import traceFixture from "@/plan/api/fixtures/trace.json";
-import { traceViewSchema, type TraceView } from "@/plan/api/schema-trace";
+import { traceViewSchema, type FindingState, type TraceView } from "@/plan/api/schema-trace";
+import { ledgerEntry } from "@/plan/trace/entry-kit";
 
 import { instrumentChild, instrumentOf } from "./spine-instruments";
 
 const fixture = (): TraceView => traceViewSchema.parse(structuredClone(traceFixture));
 
+/** The fixture trace with a ledger of its own: one entry per `[state, source]`, in file order. */
+function ledger(...entries: [FindingState, string | null][]): TraceView {
+  const trace = fixture();
+  trace.findings = entries.map(([state, source], index) =>
+    ledgerEntry({ id: `F-${index + 1}`, state, source }),
+  );
+  trace.finding_groups = [];
+  return trace;
+}
+
 describe("the Findings instrument", () => {
-  it("counts the open and decided findings, and names the groups the page draws, newest run first", () => {
-    const trace = fixture();
-    // F-1 is open from the run of `first`; F-2 is dismissed with no run review (Reviews).
+  const first = "REVIEW-PLAN-demo-01-first.md#open-findings (build, 1a2b)";
+  const second = "REVIEW-DONE-PLAN-demo-02-second.md#open-findings";
+
+  it("counts the open and decided entries, and names who filed them, newest run first", () => {
+    const trace = ledger(["open", first], ["dropped", null], ["open", second]);
     expect(instrumentOf("findings", "demo", trace)).toEqual({
       id: "findings",
       reading: {
-        open: 1,
+        open: 2,
         decided: 1,
-        unverified: 0,
-        sources: [{ run: "first" }, { run: null }],
+        sources: [{ run: "02-second" }, { run: "01-first" }, { run: null }],
       },
     });
-
-    trace.findings[1]!.finding.source = "REVIEW-DONE-PLAN-demo-02-second.md#open-findings";
-    expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({
-      sources: [{ run: "02-second" }, { run: "first" }],
-    });
-
-    for (const { finding } of trace.findings) {
-      finding.status = { kind: "dismissed", detail: "not needed" };
-    }
-    expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({ open: 0, decided: 2 });
   });
 
-  it.each(["duplicate", "unverified", "stale"] as const)(
-    "does not count an open %s finding as decided",
-    (kind) => {
-      const trace = fixture();
-      trace.findings[0]!.check = { kind, duplicate_of: kind === "duplicate" ? "F-2" : null };
+  it.each(["planned", "done", "dropped", "closed", "duplicate"] as const)(
+    "counts a %s entry as decided, whatever its own status says",
+    (state) => {
+      const trace = ledger(["open", first], [state, first]);
       expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({
-        open: 0,
+        open: 1,
         decided: 1,
-      });
-    },
-  );
-
-  it.each(["unverified", "stale"] as const)(
-    "counts an open %s finding as waiting to be verified",
-    (kind) => {
-      const trace = fixture();
-      trace.findings[0]!.check = { kind, duplicate_of: null };
-      expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({ unverified: 1 });
-    },
-  );
-
-  it("leaves a duplicate and a decided unverified finding out of the verify count", () => {
-    const trace = fixture();
-    trace.findings[0]!.check = { kind: "duplicate", duplicate_of: "F-2" };
-    trace.findings[1]!.check = { kind: "unverified", duplicate_of: null };
-    expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({ unverified: 0 });
-  });
-
-  it.each(["addressed", "unaddressed", "dismissed"] as const)(
-    "counts a %s finding as decided",
-    (kind) => {
-      const trace = fixture();
-      trace.findings[0]!.finding.status = { kind, detail: "x" } as never;
-      expect(instrumentOf("findings", "demo", trace).reading).toMatchObject({
-        open: 0,
-        decided: 2,
       });
     },
   );
 
   it("reads an empty ledger as nothing open, nothing decided and no source", () => {
-    const trace = fixture();
-    trace.findings = [];
-    expect(instrumentOf("findings", "demo", trace).reading).toEqual({
+    expect(instrumentOf("findings", "demo", ledger()).reading).toEqual({
       open: 0,
       decided: 0,
-      unverified: 0,
       sources: [],
     });
   });

@@ -253,8 +253,13 @@ fn import_review_findings(root: &Path, plan: &Path, review: &Path) -> Result<()>
     };
     let text = fs::read_to_string(review)
         .with_context(|| format!("Failed to read run review {}", review.display()))?;
-    findings::import_review(root, plan_rel, &text)
-        .context("Failed to import run review findings")?;
+    findings::import_run_review(
+        root,
+        plan_rel,
+        review.strip_prefix(root).unwrap_or(review),
+        &text,
+    )
+    .context("Failed to import run review findings")?;
     Ok(())
 }
 

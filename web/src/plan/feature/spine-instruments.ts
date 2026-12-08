@@ -2,7 +2,7 @@ import type { TraceView } from "@/plan/api/schema-trace";
 import type { SpineChild } from "@/plan/feature/spine-model";
 import { featureHref } from "@/plan/feature/use-feature";
 import { buildCoverage } from "@/plan/trace/coverage-model";
-import { cardState, groupFindings, laneOf, openCount, shortRun } from "@/plan/trace/findings-model";
+import { openCount, runOf, shortRun } from "@/plan/trace/findings-model";
 
 // The spine's two instruments: the ledgers read over a group's documents. Coverage closes the
 // Product spec group and Findings the Plans group; each well carries its figures from the trace,
@@ -29,18 +29,16 @@ export interface CoverageReading {
 }
 
 /**
- * The Findings well's reading: what still waits for a decision, what is decided (a finding whose status is
- * no longer open: addressed, unaddressed or dismissed), the open ones whose quote nobody has checked yet
- * (the page's To verify lane), and the groups the Findings page draws, newest run first.
+ * The Findings well's reading: the open entries, the decided ones (any other trace state: planned,
+ * done, dropped, closed or duplicate) and who filed them, newest run first.
  */
 export interface FindingsReading {
   open: number;
   decided: number;
-  unverified: number;
   sources: FindingsSource[];
 }
 
-/** One group of the Findings page: a run review's short label (`03-run`), null for your reviews. */
+/** Who filed: a run review's short label (`03-run`), or null for your own reviews. */
 export interface FindingsSource {
   run: string | null;
 }
@@ -75,17 +73,28 @@ function coverageReading(trace: TraceView, feature: string): CoverageReading {
   };
 }
 
+/**
+ * The run reviews the entries came from, newest first, then your own reviews. The `Source:` line
+ * has no date and an import appends, so the run whose first entry sits later is the newer one.
+ */
+function sourcesOf(trace: TraceView, feature: string): FindingsSource[] {
+  const runs = new Set<string>();
+  let yours = false;
+  for (const { finding } of trace.findings) {
+    const run = runOf(finding.source);
+    if (run === null) yours = true;
+    else runs.add(run);
+  }
+  const sources: FindingsSource[] = [...runs]
+    .reverse()
+    .map((run) => ({ run: shortRun(run, feature) }));
+  if (yours) sources.push({ run: null });
+  return sources;
+}
+
 function findingsReading(trace: TraceView, feature: string): FindingsReading {
   const open = openCount(trace);
-  return {
-    open,
-    decided: trace.findings.filter(({ finding }) => finding.status.kind !== "open").length,
-    unverified: trace.findings.filter((entry) => laneOf(cardState(entry, false)) === "verify")
-      .length,
-    sources: groupFindings(trace.findings).map((group) => ({
-      run: group.run === null ? null : shortRun(group.run, feature),
-    })),
-  };
+  return { open, decided: trace.findings.length - open, sources: sourcesOf(trace, feature) };
 }
 
 export function instrumentOf(

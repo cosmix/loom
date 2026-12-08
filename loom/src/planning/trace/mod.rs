@@ -1,5 +1,5 @@
 //! The planning trace of a feature: its documents, spec headings, metaplan entries and
-//! findings, linked by the edge lines of `doc/` (`Covers:`, `Implements:`, `About:`), with each
+//! findings, linked by declarations in `doc/` and the findings ledger, with each
 //! document's settle state, the gaps the links leave open and the next few to close.
 //!
 //! `build_trace` runs for every feature at the end of the project's derive step (each load and
@@ -15,15 +15,17 @@ pub mod gate;
 pub mod settle;
 pub mod tokens;
 
+#[cfg(test)]
+mod resolves_contract_tests;
+
 use std::path::PathBuf;
 
-use crate::planning::findings::Finding;
+use crate::planning::findings::{Finding, FindingGroup, Importance};
 
-pub use build::build_trace;
+pub use build::{build_trace, shown_importance};
 pub use settle::SettledLine;
 
-/// A trace problem: a malformed `Settled:` line, an `About:` token naming nothing, or a
-/// problem of the findings ledger. `loom plan check` reports them with the others.
+/// A malformed settle mark or a problem of the findings ledger, reported by `loom plan check`.
 pub type TraceProblem = crate::planning::problems::Problem;
 
 /// One feature's planning trace.
@@ -38,12 +40,32 @@ pub struct Trace {
     pub entries: Vec<TraceEntry>,
     /// The findings ledger, in file order.
     pub findings: Vec<TraceFinding>,
+    /// Ledger groups in file order with derived importance and membership.
+    pub finding_groups: Vec<TraceFindingGroup>,
     /// Every gap, ordered by kind (the `GapKind` order) and then spine order.
     pub gaps: Vec<Gap>,
     /// The first gaps to close: at most five, one per document.
     pub frontier: Vec<Gap>,
-    /// Malformed `Settled:` lines, unresolved `About:` tokens and ledger problems.
+    /// Malformed settle marks and ledger problems.
     pub problems: Vec<TraceProblem>,
+}
+
+impl Trace {
+    /// The open high-importance groups that need a decision.
+    pub(crate) fn attention_groups(&self) -> impl Iterator<Item = &TraceFindingGroup> {
+        self.finding_groups
+            .iter()
+            .filter(|group| group.open_count > 0 && group.group.importance == Importance::High)
+    }
+
+    /// The open high-importance findings that do not belong to a group.
+    pub(crate) fn attention_findings(&self) -> impl Iterator<Item = &TraceFinding> {
+        self.findings.iter().filter(|found| {
+            found.state == FindingState::Open
+                && found.finding.group.is_none()
+                && found.finding.importance == Importance::High
+        })
+    }
 }
 
 /// One document of the trace.
@@ -146,7 +168,7 @@ pub struct TraceHeading {
     pub title: String,
     /// The entries, plans and stages covering it.
     pub covered_by: Vec<CoverRef>,
-    /// The ids of the findings whose `About:` names it or its whole section, in ledger order.
+    /// Open findings mapped to the heading, in ledger order.
     pub findings: Vec<String>,
 }
 
@@ -189,45 +211,35 @@ pub struct TraceEntry {
     pub plan: Option<PathBuf>,
     /// The nodes its `Covers:` line names.
     pub covers: Vec<NodeRef>,
-    /// For a plan not yet running: the ids of the actionable findings on a heading it covers or
-    /// its written plan implements, in ledger order.
-    pub revisit: Vec<String>,
 }
 
-/// A ledger finding with its `About:` tokens resolved and its evidence checked.
+/// A ledger finding with its derived trace state and spec heading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TraceFinding {
-    /// The finding as the ledger holds it.
     pub finding: Finding,
-    /// The nodes its resolving `About:` tokens name, in token order.
-    pub about: Vec<NodeRef>,
-    /// What the deterministic checks found.
-    pub check: FindingCheck,
-    /// For an `addressed` finding, the nodes its status names as changed, in token order.
-    pub changed: Vec<NodeRef>,
+    pub state: FindingState,
+    /// Slug of the plan or metaplan entry resolving this finding.
+    pub plan: Option<String>,
+    pub heading: Option<NodeRef>,
 }
 
-impl TraceFinding {
-    /// Open and verified: the findings the Findings page counts and an address session takes.
-    pub fn actionable(&self) -> bool {
-        self.finding.status.is_open() && self.check == FindingCheck::Verified
-    }
+/// A finding's status after applying plan resolutions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindingState {
+    Open,
+    Planned,
+    Done,
+    Dropped,
+    Closed,
+    Duplicate,
 }
 
-/// What the trace's checks say about a finding, first match wins in this order.
+/// A finding group with its derived importance and members in ledger order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FindingCheck {
-    /// An earlier entry reports the same thing (`findings::same_finding`) and is open and itself
-    /// verified, or was addressed and this one brings no new evidence: this one adds nothing.
-    Duplicate(String),
-    /// No `Evidence:` quote of at least three words, no `Severity:`, or no `About:` node that
-    /// resolves: nothing has checked it against the documents yet.
-    Unverified,
-    /// Its quote is in none of the passages its `About:` nodes name: the text changed since, or
-    /// the quote was never there.
-    Stale,
-    /// The quote is in a passage it is about.
-    Verified,
+pub struct TraceFindingGroup {
+    pub group: FindingGroup,
+    pub members: Vec<String>,
+    pub open_count: u32,
 }
 
 /// Something the trace says is left to do.
@@ -237,7 +249,7 @@ pub struct Gap {
     pub kind: GapKind,
     /// The node to act on.
     pub node: NodeRef,
-    /// How many findings it carries (`Revisit`, `Triage`).
+    /// How many groups and findings need triage.
     pub count: Option<u32>,
 }
 
@@ -250,12 +262,10 @@ pub enum GapKind {
     StubChanged,
     /// A settled plan whose implemented spec changed.
     UpstreamChanged,
-    /// A plan not yet running that findings ask to revisit.
-    Revisit,
     /// A written section or plan that is still a draft.
     Settle,
     /// A spec heading nothing covers.
     Uncovered,
-    /// Actionable findings waiting to be addressed.
+    /// High-importance open groups and ungrouped findings awaiting a decision.
     Triage,
 }

@@ -5,6 +5,9 @@
 //! the review snapshot under its settle version. Both queue their branch commit.
 
 pub mod changed;
+mod findings_import;
+mod group_route;
+mod move_route;
 mod settle_all;
 mod settle_commit;
 mod settle_head;
@@ -21,6 +24,12 @@ mod view_route;
 mod commit_route_tests;
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod group_tests;
+#[cfg(test)]
+mod import_contract_tests;
+#[cfg(test)]
+mod move_contract_tests;
 #[cfg(test)]
 mod route_tests;
 #[cfg(test)]
@@ -49,13 +58,14 @@ use super::hosted::access::TargetFrom::{DocQuery, PathTail, Query};
 use super::hosted::access::{Action, RouteAccess};
 use super::routes::{BodyKind, Method, Role, RouteSpec};
 
-/// Install the settle commit worker's queue.
+/// Install the settle commit worker's queue and the import of past runs' findings.
 pub fn install(ctx: &Arc<PlanContext>) {
     settle_queue::install(ctx);
+    findings_import::install(ctx);
 }
 
-/// `GET /api/trace/<feature>`, `POST /api/settle`, `POST /api/settle-all`,
-/// `POST /api/findings/status` and `GET /api/settled-version`.
+/// `GET /api/trace/<feature>`, `POST /api/settle`, `POST /api/settle-all`, the findings routes
+/// and `GET /api/settled-version`.
 pub fn routes() -> Vec<RouteSpec> {
     let feature_access = |action, from| RouteAccess::Feature { action, from };
     let mut routes = vec![
@@ -96,7 +106,7 @@ pub fn routes() -> Vec<RouteSpec> {
     routes
 }
 
-/// `POST /api/findings/status` and `POST /api/findings/status-many`.
+/// `POST /api/findings/status`, `/status-many`, `/move` and `/group`.
 fn findings_routes() -> Vec<RouteSpec> {
     vec![
         RouteSpec {
@@ -114,6 +124,22 @@ fn findings_routes() -> Vec<RouteSpec> {
             role: Role::HolderOrTake,
             access: RouteAccess::Handler,
             handler: status_many_route::status_many_route,
+        },
+        RouteSpec {
+            method: Method::Post,
+            path: "/api/findings/move",
+            body: BodyKind::Json,
+            role: Role::HolderOrTake,
+            access: RouteAccess::Handler,
+            handler: move_route::move_route,
+        },
+        RouteSpec {
+            method: Method::Post,
+            path: "/api/findings/group",
+            body: BodyKind::Json,
+            role: Role::HolderOrTake,
+            access: RouteAccess::Handler,
+            handler: group_route::group_route,
         },
     ]
 }

@@ -1,22 +1,10 @@
-//! Whether two ledger entries report the same thing.
-//!
-//! Reviewers raise one issue in several wordings: two review rounds of a stage, a stage and its
-//! integration verification, the run review of the next plan. Two entries are the same finding
-//! when they point at the same place and most of the smaller claim's words are in the larger one.
-//! The place is the cited `path:line` when both texts lead with one (the same file, lines at
-//! most [`NEAR_LINES`] apart); when only one does, the same `Evidence:` quote; when neither does,
-//! that quote or the same primary node: each entry's first `About:` token is among the other's
-//! tokens. The first token is the
-//! node the change belongs in (an imported entry's is its plan stage), so the plan's
-//! `Implements:` tokens every imported entry repeats never place two entries together. A shared
-//! quote alone is not enough: one sentence can show two problems. The measure is deterministic
-//! and cheap; it misses a rewording that shares few words, which a review session still catches
-//! by reading the ledger. Revisit the thresholds when a real ledger shows two distinct findings
-//! merged or one finding kept twice.
+//! Deduplication by location and distinctive claim words.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use super::Finding;
+use crate::planning::run_review::reference_location;
 
 /// Words too common to tell two claims apart.
 const STOP_WORDS: [&str; 34] = [
@@ -32,57 +20,41 @@ const SHARE: (usize, usize) = (3, 5);
 /// function or of the condition, which a run review's reworded item moves by up to about twenty.
 const NEAR_LINES: u64 = 30;
 
-/// Whether `a` and `b` report the same thing.
+/// Whether two findings make similar claims about the same place.
 pub fn same_finding(a: &Finding, b: &Finding) -> bool {
-    let same_quote = match (&a.evidence, &b.evidence) {
-        (Some(x), Some(y)) => {
-            let x = normalized_quote(x);
-            !x.is_empty() && x == normalized_quote(y)
+    a.where_
+        .as_deref()
+        .zip(b.where_.as_deref())
+        .is_some_and(|(x, y)| same_place(x, y))
+        && similar(&claim_words(a), &claim_words(b))
+}
+
+fn same_place(a: &str, b: &str) -> bool {
+    match (reference_location(a), reference_location(b)) {
+        (Some((x, i)), Some((y, j))) => {
+            Path::new(x.trim_start_matches("./")) == Path::new(y.trim_start_matches("./"))
+                && i.zip(j).is_none_or(|(i, j)| i.abs_diff(j) <= NEAR_LINES)
         }
+        (None, None) => a == b,
         _ => false,
-    };
-    let same_place = match (cited(&a.text), cited(&b.text)) {
-        (Some((x, i)), Some((y, j))) => x == y && i.abs_diff(j) <= NEAR_LINES,
-        (None, None) => same_quote || same_primary_node(a, b),
-        _ => same_quote,
-    };
-    same_place && similar(&claim_words(a), &claim_words(b))
+    }
 }
 
-/// Each entry's first `About:` token is one of the other's tokens.
-fn same_primary_node(a: &Finding, b: &Finding) -> bool {
-    let holds = |x: &Finding, y: &Finding| x.about.first().is_some_and(|t| y.about.contains(t));
-    holds(a, b) && holds(b, a)
-}
-
-/// A quote as the evidence check compares it: Markdown emphasis and code marks and surrounding
-/// quotation marks removed, whitespace runs collapsed to one space, lowercase.
-pub fn normalized_quote(text: &str) -> String {
-    let marks = |c: char| matches!(c, '*' | '_' | '`');
-    let quotes: &[char] = &['"', '\'', '\u{201c}', '\u{201d}', '\u{2018}', '\u{2019}'];
-    let plain: String = text.chars().filter(|c| !marks(*c)).collect();
-    let words: Vec<&str> = plain
-        .trim()
-        .trim_matches(quotes)
+/// A leading file reference, with optional line and trailing prose punctuation.
+pub(super) fn cited(text: &str) -> Option<&str> {
+    let token = text
         .split_whitespace()
-        .collect();
-    words.join(" ").to_lowercase()
+        .next()?
+        .trim_end_matches([',', ';', '.']);
+    reference_location(token).map(|_| token)
 }
 
-/// The file and line a review item cites first, from a leading `path:line`.
-fn cited(text: &str) -> Option<(&str, u64)> {
-    let first = text.split_whitespace().next()?;
-    let (path, line) = first.rsplit_once(':')?;
-    let line = line.trim_end_matches([',', ';', '.']).parse().ok()?;
-    path.contains('.').then_some((path, line))
-}
-
-/// The claim's distinctive words: the title and the text, split on anything not a letter, digit
-/// or `_`, lowercase, with words under three letters, numbers, [`STOP_WORDS`] and the words of
-/// the cited path dropped. An imported entry's title repeats its text's leading `path:line`, and
-/// two entries are compared only when that path is the same, so its words would count twice.
+/// Exclude the words of the shared path from the claim overlap.
 fn claim_words(finding: &Finding) -> BTreeSet<String> {
-    let path: BTreeSet<String> = cited(&finding.text)
+    let path = finding
+        .where_
+        .as_deref()
+        .and_then(reference_location)
         .map(|(path, _)| words(path))
         .unwrap_or_default();
     let claim = format!("{} {}", finding.title, finding.text);

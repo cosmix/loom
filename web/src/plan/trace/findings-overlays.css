@@ -1,0 +1,123 @@
+/*
+ * What floats over the Findings page: its dropdown menus (`findings-menu.tsx`) and its three small
+ * dialogs (`findings-dialogs.tsx`). Both are portalled to the body. Theme tokens only.
+ */
+
+/* ── Menus ─────────────────────────────────────────────────────────────────── */
+
+/* Portalled to the body, so the content carries `data-loom-plan` itself. */
+.findings-menu {
+  z-index: 51;
+  min-width: 11rem;
+  max-width: min(22rem, calc(100vw - 2rem));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--popover-border);
+  border-radius: var(--corner-control);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--plan-shadow), var(--popover-lift);
+  font-size: var(--type-body);
+}
+
+.findings-menu :is([role="menuitem"], [role="menuitemradio"]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--menu-row-height);
+  padding: var(--space-1) var(--space-2);
+  border-radius: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.findings-menu [data-highlighted] {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  background: color-mix(in oklab, var(--foreground) 6%, var(--popover));
+}
+
+.findings-menu [data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.findings-menu__end,
+.findings-menu__hint {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.findings-menu svg {
+  width: 16px;
+  height: 16px;
+}
+
+.findings-menu__hint {
+  color: var(--muted-foreground);
+  font-size: var(--type-fine);
+}
+
+.findings-menu__rule {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--popover-border);
+}
+
+/* ── Dialogs ───────────────────────────────────────────────────────────────── */
+
+.findings-dialog {
+  display: grid;
+  gap: var(--space-3);
+  width: min(32rem, calc(100vw - 2rem));
+  max-width: none;
+  padding: var(--space-5);
+  border-radius: 14px;
+}
+
+[data-loom-plan] .findings-dialog__title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+[data-loom-plan] .findings-dialog__note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+}
+
+[data-loom-plan] .findings-dialog__form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+[data-loom-plan] .findings-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+[data-loom-plan] .findings-field :is(input, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--corner-control);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--type-title);
+}
+
+[data-loom-plan] .findings-field :is(input, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

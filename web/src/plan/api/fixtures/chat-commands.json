@@ -75,6 +75,13 @@
         "kind": "file",
         "id": "0123456789abcdef",
         "name": "sketch.png"
+      },
+      {
+        "kind": "findings",
+        "feature": "demo",
+        "ids": ["F-1", "F-2"],
+        "group": "G-1",
+        "label": "G-1 · 2 findings"
       }
     ]
   },

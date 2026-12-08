@@ -209,41 +209,44 @@ fn locked_plan_cannot_be_settled() {
     server.stop().unwrap();
 }
 
-/// `POST /api/findings/status` dismissing `F-1` of the demo ledger with `detail`.
-fn dismiss(server: &RunningServer, cookies: &str, ledger: &str, detail: &str) -> String {
+/// `POST /api/findings/status` dropping `F-1` of the demo ledger with `detail`.
+fn drop_finding(server: &RunningServer, cookies: &str, ledger: &str, detail: &str) -> String {
     let body = json!({
         "feature": "demo",
         "id": "F-1",
         "hash": normalized_hash(ledger),
-        "status": { "kind": "dismissed", "detail": detail },
+        "status": { "kind": "dropped", "detail": detail },
     });
     post_json(server, "/api/findings/status", cookies, &body.to_string())
 }
 
 #[test]
-fn finding_dismissal_is_one_line() {
-    if skip("finding_dismissal_is_one_line") {
+fn finding_drop_is_one_line() {
+    if skip("finding_drop_is_one_line") {
         return;
     }
-    let ledger =
-        "# Findings\n\n## F-1 Flag\n\nAbout: section_01#one\nStatus: open\n\nRename the flag.\n";
+    let ledger = "# Findings\n\n## F-1 Flag\n\nStatus: open\n\nRename the flag.\n";
     let dir = demo(&[(LEDGER, ledger)]);
     let server = serve(&dir);
     let cookies = bootstrap(&server);
-    let saved = dismiss(&server, &cookies, ledger, "not needed\n## F-2 x");
+    let saved = drop_finding(&server, &cookies, ledger, "not needed\n## F-2 x");
     assert_eq!(status(&saved), 200, "{saved}");
     let written = read(&dir, LEDGER);
     let lines: Vec<&str> = written.lines().collect();
     assert!(
-        lines.contains(&"Status: dismissed: not needed ## F-2 x"),
+        lines.contains(&"Status: dropped: not needed ## F-2 x"),
         "ledger:\n{written}"
     );
     let entries = lines.iter().filter(|l| l.starts_with("## F-")).count();
     assert_eq!(entries, 1, "ledger:\n{written}");
 
-    let empty = dismiss(&server, &cookies, &written, "");
-    assert_eq!(status(&empty), 400, "{empty}");
-    assert_eq!(read(&dir, LEDGER), written);
+    let empty = drop_finding(&server, &cookies, &written, "");
+    assert_eq!(status(&empty), 200, "{empty}");
+    let written = read(&dir, LEDGER);
+    assert!(
+        written.lines().any(|l| l == "Status: dropped"),
+        "ledger:\n{written}"
+    );
     server.stop().unwrap();
 }
 

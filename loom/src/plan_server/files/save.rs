@@ -67,11 +67,32 @@ pub fn save_document(
     save_with_author(ctx, browser, req, Author::Repository)
 }
 
+/// [`save_document`] for a route whose gate has already settled authoring
+/// (`Role::HolderOrTake`): it refuses a browser another holder displaced, and a server that is
+/// stopping, and takes nothing.
+pub(crate) fn save_gated(
+    ctx: &PlanContext,
+    browser: &BrowserId,
+    req: SaveRequest<'_>,
+) -> Result<SaveOutcome, SaveRefusal> {
+    save(ctx, browser, req, Author::Repository, Take::HolderOnly)
+}
+
 pub(crate) fn save_with_author(
     ctx: &PlanContext,
     browser: &BrowserId,
     req: SaveRequest<'_>,
     author: Author,
+) -> Result<SaveOutcome, SaveRefusal> {
+    save(ctx, browser, req, author, Take::TakeIfFree)
+}
+
+fn save(
+    ctx: &PlanContext,
+    browser: &BrowserId,
+    req: SaveRequest<'_>,
+    author: Author,
+    take: Take,
 ) -> Result<SaveOutcome, SaveRefusal> {
     check_authoring(ctx, browser)?;
     let docs_root = ctx
@@ -107,8 +128,7 @@ pub(crate) fn save_with_author(
         let validation = validation.clone();
         return Ok(SaveOutcome::Invalid { validation });
     }
-    ctx.require_authoring(browser, Take::TakeIfFree)
-        .map_err(SaveRefusal::Authoring)?;
+    settle_authoring(ctx, browser, take)?;
     if ctx.is_hosted() {
         return save_live(ctx, req, author, validation);
     }
@@ -166,6 +186,18 @@ fn check_authoring(ctx: &PlanContext, browser: &BrowserId) -> Result<(), SaveRef
     match ctx.require_authoring(browser, Take::HolderOnly) {
         Ok(()) | Err(Refusal::NoHolder) => Ok(()),
         Err(refusal) => Err(SaveRefusal::Authoring(refusal)),
+    }
+}
+
+/// The last authoring check before the write, taking authoring when `take` allows it.
+fn settle_authoring(ctx: &PlanContext, browser: &BrowserId, take: Take) -> Result<(), SaveRefusal> {
+    match take {
+        // Taking authoring refuses a stopping server; a caller that takes nothing asks itself.
+        Take::HolderOnly if ctx.is_stopping() => Err(SaveRefusal::Authoring(Refusal::Stopping)),
+        Take::HolderOnly => check_authoring(ctx, browser),
+        Take::TakeIfFree => ctx
+            .require_authoring(browser, take)
+            .map_err(SaveRefusal::Authoring),
     }
 }
 

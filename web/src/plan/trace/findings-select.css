@@ -1,9 +1,8 @@
 /*
- * Selecting findings to dismiss together (`findings-select.tsx`): a box on each card of the lanes
- * that wait on the reader, a select-all row under a lane's head, the bar that names the selection,
- * and the dialog with the one reason. Every rule sits on the scales of ui/design.css and the tokens
- * of index.css; nothing names a colour. The bar is an edged strip, not a raised one (DESIGN.md,
- * Surfaces and borders: no shadows).
+ * Ticking findings across blocks (`findings-row.tsx`) and the bar that names the selection
+ * (`findings-select.tsx`). Every rule sits on the scales of ui/design.css and the theme tokens;
+ * nothing names a colour. The bar is an edged strip in the page's flow, so it casts no shadow
+ * (ui/DESIGN.md, Surfaces and borders).
  */
 
 /* ── Box ───────────────────────────────────────────────────────────────────── */
@@ -11,16 +10,16 @@
 /* A 28px hit area around the 16px box (24px is the WCAG 2.2 floor). */
 [data-loom-plan] .findings-pick {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  min-width: 28px;
-  min-height: 28px;
+  width: 28px;
+  height: 28px;
+  margin-top: -4px;
   cursor: pointer;
 }
 
 [data-loom-plan] .findings-pick input {
-  flex: none;
   width: 16px;
   height: 16px;
   margin: 0;
@@ -28,55 +27,22 @@
   cursor: pointer;
 }
 
+[data-loom-plan] .findings-pick input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 [data-loom-plan] .findings-pick input:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-/* ── Card ──────────────────────────────────────────────────────────────────── */
-
-[data-loom-plan] .findings-card {
-  position: relative;
-}
-
-/* The box sits over the card's top-left corner, above the button that opens the finding, so a
-   click on it ticks and does not open; the id and severity row makes room for it. */
-[data-loom-plan] .findings-card > .findings-pick {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 1;
-}
-
-[data-loom-plan] .findings-card[data-pick] .findings-card__top {
-  padding-inline-start: 24px;
-}
-
-/* A ticked card takes the heavier edge and a faint wash; the box says it too. */
-[data-loom-plan] .findings-card[data-selected] > button {
-  border-color: var(--foreground);
-  background: color-mix(in oklab, var(--foreground) 5%, var(--card));
-}
-
-/* ── Lane ──────────────────────────────────────────────────────────────────── */
-
-[data-loom-plan] .findings-lane__pick {
-  color: var(--muted-foreground);
-  font-size: var(--type-ui);
-}
-
-[data-loom-plan] .findings-lane__why {
-  margin: 0;
-  max-width: 36ch;
-}
-
 /* ── Bar ───────────────────────────────────────────────────────────────────── */
 
-/* It rides the foot of the viewport while the lanes scroll under it. It sits in the flow after the
-   last lane, so the end of the board is never under it, and a card or box that takes focus scrolls
-   clear of it: the clearance covers the bar at its tallest (two lines on a phone) and its offset. */
-[data-loom-plan] .maps-findings:has(.findings-bar) .findings-card > button,
-[data-loom-plan] .maps-findings:has(.findings-bar) .findings-pick input {
+/* It rides the foot of the viewport while the list scrolls under it. It sits in the flow after the
+   last block, so the end of the list is never under it, and a control that takes focus scrolls
+   clear of it (WCAG 2.2, 2.4.11): the clearance covers the bar at two lines and its offset. */
+[data-loom-plan] .findings-page:has(.findings-bar) .findings-row :is(input, button, a) {
   scroll-margin-bottom: 8rem;
 }
 
@@ -84,56 +50,21 @@
   position: sticky;
   bottom: var(--space-4);
   z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
   margin-top: var(--space-5);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--foreground);
+  border: 1px solid var(--border);
   border-radius: var(--corner-surface);
   background: var(--card);
 }
 
 [data-loom-plan] .findings-bar__count {
-  margin-right: auto;
-  color: var(--foreground);
+  margin-inline-end: auto;
   font-size: var(--type-body);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Dialog ────────────────────────────────────────────────────────────────── */
-
-.findings-bulk {
-  display: grid;
-  gap: var(--space-3);
-  width: min(32rem, calc(100vw - 2rem));
-  max-width: none;
-  padding: var(--space-5);
-  border-radius: 14px;
-}
-
-[data-loom-plan] .findings-bulk__title {
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-
-[data-loom-plan] .findings-bulk__note {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: var(--type-body);
-  line-height: var(--leading-body);
-  text-wrap: pretty;
-}
-
-/* The form is the dialog's body here, so it drops the rule and the gap it has in a finding's foot. */
-[data-loom-plan] .findings-bulk .maps-dismiss {
-  margin: 0;
-  padding: 0;
-  border-top: 0;
+[data-loom-plan] .findings-bar__line {
+  flex-basis: 100%;
+  min-width: 0;
 }

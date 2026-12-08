@@ -2,13 +2,12 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 
-use super::status_route::{check_feature, status_of, update_ledger};
+use super::status_route::{apply_status, check_feature, status_of, update_ledger};
 use crate::plan_server::request::{ApiRequest, ApiResponse};
 use crate::plan_server::wire::trace::FindingStatusView;
-use crate::planning::findings::set_status;
 
 /// Most findings one request may change.
-const MAX_STATUS_IDS: usize = 200;
+pub(super) const MAX_STATUS_IDS: usize = 200;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,28 +26,35 @@ pub fn status_many_route(req: &ApiRequest<'_>) -> ApiResponse {
     if let Err(response) = check_feature(req, &body.feature) {
         return response;
     }
-    if body.ids.is_empty() || body.ids.len() > MAX_STATUS_IDS {
-        return ApiResponse::error(
-            400,
-            "bad_request",
-            &format!("ids must contain 1 to {MAX_STATUS_IDS} entries"),
-        );
-    }
-    if body.ids.iter().collect::<HashSet<_>>().len() != body.ids.len() {
-        return ApiResponse::error(400, "bad_request", "ids must not contain duplicates");
+    if let Err(response) = check_ids(&body.ids) {
+        return response;
     }
     let status = match status_of(&body.status) {
         Ok(status) => status,
         Err(message) => return ApiResponse::error(400, "bad_request", message),
     };
     update_ledger(req, &body.feature, &body.hash, |text| {
-        let mut text = text.to_owned();
-        for id in &body.ids {
-            text = set_status(&text, id, &status)
-                .map_err(|_| format!("the ledger has no such finding: {id}"))?;
-        }
-        Ok(text)
+        apply_status(req, text, &body.ids, &status)
     })
+}
+
+/// Refuse an id list that is empty, longer than [`MAX_STATUS_IDS`] or repeats an id.
+pub(super) fn check_ids(ids: &[String]) -> Result<(), ApiResponse> {
+    if ids.is_empty() || ids.len() > MAX_STATUS_IDS {
+        return Err(ApiResponse::error(
+            400,
+            "bad_request",
+            &format!("ids must contain 1 to {MAX_STATUS_IDS} entries"),
+        ));
+    }
+    if ids.iter().collect::<HashSet<_>>().len() != ids.len() {
+        return Err(ApiResponse::error(
+            400,
+            "bad_request",
+            "ids must not contain duplicates",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -70,15 +76,14 @@ fn test_status_many_route_requires_triage_permission() {
         .join(ledger_path("alpha", &DocsRoot::default()));
     std::fs::create_dir_all(ledger.parent().expect("ledger directory"))
         .expect("make ledger directory");
-    let text =
-        "# Findings\n\n## F-1 Flag\n\nAbout: section_01#one\nStatus: open\n\nRename the flag.\n";
+    let text = "# Findings\n\n## F-1 Flag\n\nStatus: open\n\nRename the flag.\n";
     std::fs::write(&ledger, text).expect("write ledger");
     // The save only edits a discovered document, so the project reloads with the ledger in it.
     let root = server.ctx.root().to_path_buf();
     *server.ctx.project_mut() = crate::planning::project::Project::load(&root).expect("load");
     let body = serde_json::json!({
         "feature": "alpha", "ids": ["F-1"], "hash": normalized_hash(text),
-        "status": {"kind": "dismissed", "detail": "noise"}
+        "status": {"kind": "dropped", "detail": "noise"}
     });
     let post = |person| {
         post_as(

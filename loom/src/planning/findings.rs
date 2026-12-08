@@ -1,326 +1,324 @@
-//! The findings ledger of a feature, `<root>/plans/<feature>/findings.md`.
-//!
-//! The ledger is plain Markdown: a `# Findings` title, then one `## F-<n> <title>` entry per
-//! finding with its `About:`, `Evidence:`, `Severity:`, `Source:` and `Status:` lines, a blank
-//! line and one text paragraph. `parse` reads it without the project, `entry_text` and
-//! `set_status` write it, `import_review` appends the open findings and questions of a finished
-//! run's review that the ledger does not already hold, and `same_finding` tells two entries that
-//! report one thing apart from two that do not.
-//!
-//! Finding text is agent-written. Everything written passes the sanitizers in `text` so a finding
-//! can never open a heading or a code fence of its own.
+//! A feature's Markdown findings ledger, with level-two finding and group headings.
 
+pub mod apply;
 mod body;
+mod edit;
 mod import;
+pub mod pending;
 mod same;
 mod status;
 mod text;
+pub mod write;
 
 #[cfg(test)]
 mod tests;
 
 #[cfg(test)]
+mod apply_contract_tests;
+
+#[cfg(test)]
+mod apply_tests;
+
+#[cfg(test)]
+mod write_contract_tests;
+
+#[cfg(test)]
+mod write_tests;
+
+#[cfg(test)]
 mod import_tests;
 
-use anyhow::{bail, Result};
+#[cfg(test)]
+mod ledger_contract_tests;
+
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use crate::fs::docs_root::DocsRoot;
 use crate::planning::kinds;
-use crate::planning::sections::sections_of;
+use crate::planning::sections::{normalized_hash, sections_of};
+use crate::planning::trace::settle::short_hash;
 use crate::utils::text::single_line;
-use body::scan;
+use body::{scan, Body};
 
+pub use edit::{
+    append_entry, set_group, set_importance, set_note, set_pinned, set_sorted, set_status,
+    upsert_group, NewEntry,
+};
 pub use import::import_review;
-pub use same::{normalized_quote, same_finding};
-pub use status::{FindingStatus, Severity};
+pub(crate) use import::import_run_review;
+pub use pending::import_pending;
+pub use same::same_finding;
+pub use status::{FindingStatus, Importance};
 pub use text::{paragraph, reason, title};
 
-/// The ledger's file name inside a feature's plan home.
 pub const LEDGER_FILE: &str = "findings.md";
+pub const MAX_GROUP_MEMBERS: usize = 200;
 
-/// The problem code of a level-2 heading that is not `F-<n> <title>`.
 pub const BAD_ENTRY: &str = "findings-bad-entry";
-/// The problem code of an id used by more than one entry.
 pub const DUPLICATE_ID: &str = "findings-duplicate-id";
-/// The problem code of a missing or unknown `Status:` value.
 pub const BAD_STATUS: &str = "findings-bad-status";
-/// The problem code of a `Severity:` value that is not `high`, `medium` or `low`.
-pub const BAD_SEVERITY: &str = "findings-bad-severity";
+pub const OLD_FORMAT: &str = "findings-old-format";
+pub const UNKNOWN_GROUP: &str = "findings-unknown-group";
 
 /// One ledger entry.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Finding {
-    /// `F-<n>`.
     pub id: String,
-    /// The heading text after the id.
     pub title: String,
-    /// The `About:` tokens as written.
-    pub about: Vec<String>,
-    /// The `Evidence:` value: a verbatim quote of the text the finding is about.
-    pub evidence: Option<String>,
-    /// The `Severity:` value; `None` when absent or unknown.
-    pub severity: Option<Severity>,
-    /// The `Source:` value, when present.
-    pub source: Option<String>,
-    /// The `Status:` value; open when missing or unknown.
-    pub status: FindingStatus,
-    /// The text paragraph.
     pub text: String,
+    pub where_: Option<String>,
+    pub source: Option<String>,
+    pub group: Option<String>,
+    pub importance: Importance,
+    pub status: FindingStatus,
+    pub decided_by: Option<String>,
+    pub note: Option<String>,
+    pub sorted: Option<String>,
+    pub pinned: bool,
 }
 
-/// A convention problem in the ledger.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FindingGroup {
+    pub id: String,
+    pub title: String,
+    pub summary: String,
+    pub importance: Importance,
+    pub pinned: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerProblem {
-    /// One of [`BAD_ENTRY`], [`DUPLICATE_ID`], [`BAD_STATUS`] and [`BAD_SEVERITY`].
     pub code: &'static str,
-    /// The 1-based line of the entry's heading.
+    /// The 1-based line of the problem.
     pub line: usize,
-    /// One sentence naming the problem.
     pub message: String,
 }
 
-/// A parsed ledger.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Ledger {
-    /// The valid entries in file order.
     pub findings: Vec<Finding>,
-    /// What the parser skipped or defaulted.
+    pub groups: Vec<FindingGroup>,
     pub problems: Vec<LedgerProblem>,
 }
 
-/// The ledger's path inside a repository.
+/// What an entry's `Sorted:` line records of the text it was sorted with.
+pub fn sorted_hash(text: &str) -> String {
+    short_hash(&normalized_hash(text))
+}
+
 pub fn ledger_path(feature: &str, root: &DocsRoot) -> PathBuf {
     kinds::plans_dir(Some(feature), root).join(LEDGER_FILE)
 }
 
-/// Read a ledger. Headings that are not `F-<n> <title>` are skipped and reported; fenced
-/// headings are not headings at all.
 pub fn parse(text: &str) -> Ledger {
     let doc = sections_of(text);
-    let lines: Vec<&str> = text.lines().collect();
+    let lines: Vec<_> = text.lines().collect();
     let mut ledger = Ledger::default();
+    let mut ids = HashSet::new();
+    let mut group_refs = Vec::new();
+    let mut warned_legacy = false;
     for heading in doc.headings.iter().filter(|h| h.level == 2) {
         let line = heading.span.start_line + 1;
         let Some((id, title)) = split_heading(&heading.title) else {
-            ledger.problems.push(LedgerProblem {
-                code: BAD_ENTRY,
+            ledger.problem(
+                BAD_ENTRY,
                 line,
-                message: format!(
-                    "`## {}` is not an entry heading `## F-<n> <title>`",
-                    heading.title
-                ),
-            });
+                format!("invalid ledger heading: {}", heading.title),
+            );
             continue;
         };
-        if ledger.findings.iter().any(|f| f.id == id) {
-            ledger.problems.push(LedgerProblem {
-                code: DUPLICATE_ID,
+        let end = heading.span.end_line.min(lines.len());
+        let lines = &lines[line.min(end)..end];
+        let body = scan(lines);
+        if !warned_legacy {
+            warned_legacy = ledger.record_legacy(&body, line, lines);
+        }
+        if !ids.insert(id) {
+            ledger.problem(
+                DUPLICATE_ID,
                 line,
-                message: format!("{id} is used by more than one entry"),
-            });
+                format!("{id} is used by more than one entry"),
+            );
             continue;
         }
-        let end = heading.span.end_line.min(lines.len());
-        let from = (heading.span.start_line + 1).min(end);
-        let finding = read_entry(id, title, &lines[from..end], line, &mut ledger.problems);
-        ledger.findings.push(finding);
+        let text = text::unescape(&lines[body.text_start..].join("\n"));
+        if id.starts_with("G-") {
+            ledger.groups.push(read_group(id, title, text, &body));
+            continue;
+        }
+        if let Some((at, _)) = body.get("Group:") {
+            group_refs.push((ledger.findings.len(), line + at + 1));
+        }
+        ledger.push_finding(finding_fields(id, title, text, &body), &body, line);
     }
+    ledger.resolve_groups(group_refs);
     ledger
 }
 
-fn read_entry(
-    id: &str,
-    title: &str,
-    lines: &[&str],
-    line: usize,
-    problems: &mut Vec<LedgerProblem>,
-) -> Finding {
-    let body = scan(lines);
-    let status = match body.status.map(|(_, value)| FindingStatus::parse(value)) {
-        Some(Some(status)) => status,
-        _ => {
-            problems.push(LedgerProblem {
-                code: BAD_STATUS,
+impl Ledger {
+    fn push_finding(&mut self, mut finding: Finding, body: &Body<'_>, line: usize) {
+        match read_status(body) {
+            Some(status) => finding.status = status,
+            None => self.problem(
+                BAD_STATUS,
                 line,
-                message: format!("{id} has a missing or unknown Status, read as open"),
-            });
-            FindingStatus::Open
+                format!(
+                    "{} has a missing or unknown Status, read as open",
+                    finding.id
+                ),
+            ),
         }
-    };
-    let severity = body.severity.and_then(Severity::parse);
-    if body.severity.is_some() && severity.is_none() {
-        problems.push(LedgerProblem {
-            code: BAD_SEVERITY,
+        self.findings.push(finding);
+    }
+
+    fn problem(&mut self, code: &'static str, line: usize, message: String) {
+        self.problems.push(LedgerProblem {
+            code,
             line,
-            message: format!("{id} has a Severity that is not high, medium or low"),
+            message,
         });
     }
+
+    fn record_legacy(&mut self, body: &Body<'_>, heading: usize, lines: &[&str]) -> bool {
+        let status_line = lines[..body.text_start].iter().position(|line| {
+            line.strip_prefix("Status:")
+                .is_some_and(|value| FindingStatus::parse_legacy(value.trim()).is_some())
+        });
+        let first = body.first_legacy.into_iter().chain(status_line).min();
+        let Some(at) = first else {
+            return false;
+        };
+        let line = heading + at + 1;
+        self.problem(
+            OLD_FORMAT,
+            line,
+            format!("old findings format at line {line}"),
+        );
+        true
+    }
+
+    fn resolve_groups(&mut self, references: Vec<(usize, usize)>) {
+        let known: HashSet<_> = self.groups.iter().map(|g| g.id.as_str()).collect();
+        for (index, line) in references {
+            let finding = &mut self.findings[index];
+            if finding
+                .group
+                .as_deref()
+                .is_some_and(|group| !known.contains(group))
+            {
+                let group = finding.group.take().unwrap_or_default();
+                self.problems.push(LedgerProblem {
+                    code: UNKNOWN_GROUP,
+                    line,
+                    message: format!("{} names missing group {group}", finding.id),
+                });
+            }
+        }
+    }
+}
+
+fn read_status(body: &Body<'_>) -> Option<FindingStatus> {
+    let value = body.value("Status:")?;
+    FindingStatus::parse(value).or_else(|| FindingStatus::parse_legacy(value))
+}
+
+fn finding_fields(id: &str, title: &str, text: String, body: &Body<'_>) -> Finding {
+    let value = |key| body.value(key).map(str::to_owned);
     Finding {
         id: id.to_owned(),
         title: title.to_owned(),
-        about: body.about.map(split_tokens).unwrap_or_default(),
-        evidence: body
-            .evidence
-            .map(str::to_owned)
-            .filter(|quote| !quote.is_empty()),
-        severity,
-        source: body.source.map(|s| s.trim().to_owned()),
-        status,
-        text: text::unescape(&lines[body.text_start..].join("\n")),
+        text,
+        where_: value("Where:"),
+        source: value("Source:"),
+        group: value("Group:"),
+        importance: read_importance(body),
+        decided_by: value("Decided-by:"),
+        note: body.value("Note:").and_then(reason),
+        sorted: value("Sorted:"),
+        pinned: body.value("Pinned:") == Some("yes"),
+        status: FindingStatus::Open,
     }
 }
 
-/// The comma-separated tokens of an `About:` line or an `addressed` status, empty ones dropped.
-pub fn split_tokens(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|token| !token.is_empty())
-        .map(str::to_owned)
-        .collect()
+fn read_group(id: &str, title: &str, summary: String, body: &Body<'_>) -> FindingGroup {
+    FindingGroup {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        summary,
+        importance: read_importance(body),
+        pinned: body.value("Pinned:") == Some("yes"),
+    }
 }
 
-/// `(id, title)` of an entry heading `F-<n> <title>`; `n` is a positive integer without leading
-/// zeros.
+fn read_importance(body: &Body<'_>) -> Importance {
+    body.value("Importance:")
+        .and_then(Importance::parse)
+        .unwrap_or_default()
+}
+
 fn split_heading(heading: &str) -> Option<(&str, &str)> {
     let (id, title) = heading.split_once(' ')?;
     let title = title.trim();
-    (id_number(id).is_some() && !title.is_empty()).then_some((id, title))
+    let valid = id_number(id, "F-").is_some() || id_number(id, "G-").is_some();
+    (valid && !title.is_empty()).then_some((id, title))
 }
 
-fn id_number(id: &str) -> Option<u64> {
-    let digits = id.strip_prefix("F-")?;
+fn id_number(id: &str, prefix: &str) -> Option<u64> {
+    let digits = id.strip_prefix(prefix)?;
     let number: u64 = digits.parse().ok()?;
     (number >= 1 && digits == number.to_string()).then_some(number)
 }
 
-/// The next free id: one past the highest `F-<n>` of the ledger.
 pub fn next_id(ledger: &Ledger) -> String {
-    format!("F-{}", next_number(ledger))
+    next_entry_id("F-", ledger.findings.iter().map(|f| f.id.as_str()))
 }
 
-fn next_number(ledger: &Ledger) -> u64 {
-    let highest = ledger
-        .findings
-        .iter()
-        .filter_map(|f| id_number(&f.id))
-        .max()
-        .unwrap_or(0);
-    highest + 1
+pub fn next_group_id(ledger: &Ledger) -> String {
+    next_entry_id("G-", ledger.groups.iter().map(|g| g.id.as_str()))
 }
 
-/// One entry as it is written to the ledger, ending in a newline.
-///
-/// Title and text are sanitized here (see [`title`] and [`paragraph`]); `about` and `source`
-/// are flattened to one line. An empty `about` writes no `About:` line.
-pub fn entry_text(
-    id: &str,
-    title: &str,
-    about: &[String],
-    source: Option<&str>,
-    status: &FindingStatus,
-    text: &str,
-) -> String {
-    let mut out = format!("## {id} {}\n\n", self::title(title));
-    if !about.is_empty() {
-        let tokens: Vec<String> = about.iter().map(|t| single_line(t)).collect();
-        out.push_str(&format!("About: {}\n", tokens.join(", ")));
+fn next_entry_id<'a>(prefix: &str, ids: impl Iterator<Item = &'a str> + Clone) -> String {
+    let numbers = ids.filter_map(|id| id_number(id, prefix));
+    let highest = numbers.clone().max().unwrap_or(0);
+    let next = highest.checked_add(1).unwrap_or_else(|| {
+        let occupied: HashSet<_> = numbers.collect();
+        (1..).find(|n| !occupied.contains(n)).expect("an unused id")
+    });
+    format!("{prefix}{next}")
+}
+
+/// Render one finding in ledger format.
+pub fn entry_text(finding: &Finding) -> String {
+    let mut out = format!("## {} {}\n\n", finding.id, title(&finding.title));
+    let clean = |value: &Option<String>| value.as_deref().map(single_line);
+    for (key, value) in [
+        ("Where:", clean(&finding.where_)),
+        ("Source:", clean(&finding.source)),
+        ("Group:", clean(&finding.group)),
+        ("Importance:", Some(finding.importance.as_str().to_owned())),
+        ("Status:", Some(finding.status.render())),
+        ("Decided-by:", clean(&finding.decided_by)),
+        ("Note:", finding.note.as_deref().and_then(reason)),
+        ("Sorted:", clean(&finding.sorted)),
+        ("Pinned:", finding.pinned.then(|| "yes".to_owned())),
+    ] {
+        if let Some(value) = value {
+            out.push_str(&format!("{key} {value}\n"));
+        }
     }
-    if let Some(source) = source {
-        out.push_str(&format!("Source: {}\n", single_line(source)));
-    }
-    out.push_str(&format!(
-        "Status: {}\n\n{}\n",
-        status.render(),
-        paragraph(text)
-    ));
+    out.push_str(&format!("\n{}\n", paragraph(&finding.text)));
     out
 }
 
-/// Rewrite the `Status:` line of entry `id` (inserting it when absent) and nothing else.
-///
-/// Errors on an unknown id and on a status without a usable detail.
-pub fn set_status(ledger_text: &str, id: &str, status: &FindingStatus) -> Result<String> {
-    if !status.is_valid() {
-        bail!("the status {:?} has no usable detail", status.render());
-    }
-    let doc = sections_of(ledger_text);
-    let Some(heading) = doc
-        .headings
-        .iter()
-        .filter(|h| h.level == 2)
-        .find(|h| split_heading(&h.title).is_some_and(|(found, _)| found == id))
-    else {
-        bail!("{id} is not an entry of the ledger");
-    };
-    let mut lines: Vec<String> = ledger_text
-        .split_inclusive('\n')
-        .map(str::to_owned)
-        .collect();
-    let start = heading.span.start_line;
-    let end = heading.span.end_line.min(lines.len());
-    let views: Vec<&str> = lines
-        .iter()
-        .map(|l| l.trim_end_matches(['\n', '\r']))
-        .collect();
-    let found = scan(&views[(start + 1).min(end)..end]);
-    let edit = match (found.status, found.last_meta) {
-        (Some((index, _)), _) => Edit::Replace(start + 1 + index),
-        (None, Some(last)) => Edit::After(start + 1 + last),
-        (None, None) => Edit::Fresh(start),
-    };
-    let status_line = format!("Status: {}", status.render());
-    edit.apply(&mut lines, &status_line);
-    Ok(lines.concat())
-}
-
-/// Where a `Status:` line goes.
-enum Edit {
-    /// Over the existing line at this index.
-    Replace(usize),
-    /// After the metadata line at this index.
-    After(usize),
-    /// An entry without metadata: under the heading at this index.
-    Fresh(usize),
-}
-
-impl Edit {
-    fn apply(self, lines: &mut Vec<String>, status_line: &str) {
-        let is_blank = |line: Option<&String>| line.is_some_and(|l| l.trim().is_empty());
-        match self {
-            Self::Replace(index) => {
-                let old = &lines[index];
-                let ending = &old[old.trim_end_matches(['\n', '\r']).len()..];
-                let replaced = format!("{status_line}{ending}");
-                lines[index] = replaced;
-            }
-            Self::After(index) => insert(lines, index + 1, vec![format!("{status_line}\n")]),
-            Self::Fresh(heading) => {
-                let mut position = heading + 1;
-                let mut added = Vec::new();
-                if is_blank(lines.get(position)) {
-                    position += 1;
-                } else {
-                    added.push("\n".to_owned());
-                }
-                added.push(format!("{status_line}\n"));
-                if lines.get(position).is_some_and(|l| !l.trim().is_empty()) {
-                    added.push("\n".to_owned());
-                }
-                insert(lines, position, added);
-            }
-        }
-    }
-}
-
-/// Insert `added` at `position`, first ending the line above it when the file had no final
-/// newline.
-fn insert(lines: &mut Vec<String>, position: usize, added: Vec<String>) {
-    if let Some(above) = position.checked_sub(1).and_then(|i| lines.get_mut(i)) {
-        if !above.ends_with('\n') {
-            above.push('\n');
-        }
-    }
-    lines.splice(position..position, added);
+/// Render one group in ledger format.
+pub fn group_text(group: &FindingGroup) -> String {
+    let pinned = if group.pinned { "Pinned: yes\n" } else { "" };
+    format!(
+        "## {} {}\n\nImportance: {}\n{pinned}\n{}\n",
+        group.id,
+        title(&group.title),
+        group.importance.as_str(),
+        paragraph(&group.summary)
+    )
 }

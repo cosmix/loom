@@ -20,6 +20,9 @@ import {
   MessageCircleQuestion,
   Minus,
   PencilLine,
+  SignalHigh,
+  SignalLow,
+  SignalMedium,
   SlidersHorizontal,
   StickyNote,
   Telescope,
@@ -29,6 +32,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { MarkView } from "@/plan/api/schema";
+import type { Importance } from "@/plan/api/schema-trace";
 import { LiveDot } from "@/plan/ui/activity-glyphs";
 import { ArrowSpinner } from "@/plan/ui/spinner";
 
@@ -99,6 +103,18 @@ export const VIEW_GLYPHS: Record<ViewId, LucideIcon> = {
   home: House,
   files: FolderTree,
 };
+
+const IMPORTANCE_GLYPHS: Record<Importance, LucideIcon> = {
+  high: SignalHigh,
+  normal: SignalMedium,
+  low: SignalLow,
+};
+
+/** A finding group's importance as signal bars; decoration, the word beside it says which. */
+export function ImportanceGlyph({ importance }: { importance: Importance }) {
+  const Icon = IMPORTANCE_GLYPHS[importance];
+  return <Icon className="plan-importance" data-importance={importance} aria-hidden="true" />;
+}
 
 /** The two trace ledgers, as the spine's instrument rows and the Help topics draw them. */
 export const INSTRUMENT_GLYPHS: Record<"coverage" | "findings", LucideIcon> = {

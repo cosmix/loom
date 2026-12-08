@@ -246,6 +246,7 @@ fn test_attachment_only_message_has_no_words_and_names_its_kind() -> Result<()> 
         changed_since_selected: false,
         locked: None,
         file: None,
+        findings: None,
     };
     let json = serde_json::to_string(&[file])?;
     say_with(&mut conn, "bea", "  ", &json, MessageState::Posted, T1)?;

@@ -31,5 +31,19 @@ export type FileDraft = {
   bytes: number;
 };
 
+/** A findings scope preloaded by Discuss in chat: the ids travel, the server resolves the text. */
+export type FindingsDraft = {
+  kind: "findings";
+  feature: string;
+  ids: string[];
+  group: string | null;
+  label: string;
+};
+
 /** What the chat's chip list and saved draft hold. */
-export type ChatAttachment = AttachmentDraft | FileDraft;
+export type ChatAttachment = AttachmentDraft | FileDraft | FindingsDraft;
+
+/** Whether a chip is a passage of a document, the one family that has a path and a quote. */
+export function isDocumentDraft(item: ChatAttachment): item is AttachmentDraft {
+  return item.kind === "source" || item.kind === "summary";
+}
