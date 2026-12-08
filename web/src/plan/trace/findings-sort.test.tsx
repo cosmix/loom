@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import docFixture from "@/plan/api/fixtures/files-doc.json";
 import traceFixture from "@/plan/api/fixtures/trace.json";
 import { traceViewSchema, type TraceView } from "@/plan/api/schema-trace";
 import { atlas, renderPage } from "@/plan/feature/pages-kit";
@@ -24,7 +23,11 @@ function sortOf(state: Sort["state"], patch: Partial<Sort> = {}): Sort {
 
 /** The fixture trace, which holds one ungrouped entry not sorted yet, with `sort` as its state. */
 function traceWith(sort: Sort): TraceView {
-  return { ...traceViewSchema.parse(structuredClone(traceFixture)), findings_sort: sort };
+  const parsed = traceViewSchema.parse({
+    ...structuredClone(traceFixture),
+    ledger_hash: "sha256:ledger",
+  });
+  return { ...parsed, findings_sort: sort };
 }
 
 /** `traceWith`, with every entry sorted: the page has no "Not sorted yet" block. */
@@ -54,9 +57,6 @@ beforeEach(() => {
       return Promise.resolve(json(answer.body, answer.status));
     }
     if (pathname === "/api/trace/atlas") return Promise.resolve(json(served));
-    if (pathname === "/api/doc") {
-      return Promise.resolve(json({ ...docFixture, hash: "sha256:ledger" }));
-    }
     return Promise.resolve(json({ error: "not_found" }, 404));
   });
 });
@@ -130,6 +130,14 @@ describe("the sort line", () => {
   it("names the setting when sorting is off, with no Sort now", async () => {
     await mount(traceWith(sortOf("off")));
     expect(screen.getByText("Sorting is off in settings"));
+    expect(sortNow()).toBeNull();
+  });
+
+  it("says the setting could not be read rather than that sorting is off in settings", async () => {
+    const detail = "the setting plan.findings_sort could not be read";
+    await mount(traceWith(sortOf("off", { detail })));
+    expect(screen.getByText(`Sorting is off: ${detail}`));
+    expect(screen.queryByText("Sorting is off in settings")).toBeNull();
     expect(sortNow()).toBeNull();
   });
 });

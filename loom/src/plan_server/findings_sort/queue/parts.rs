@@ -10,9 +10,7 @@ use std::time::Instant;
 use super::{SortSetting, SortSpawner};
 use crate::plan_server::findings_sort::SortMode;
 use crate::plan_session::bridge::BridgeError;
-
-/// The most entries one sort session is given.
-const BATCH: usize = 40;
+use crate::planning::guidance::sort::MAX_BATCH;
 
 pub(super) type IdsOf = Box<dyn Fn(&str) -> Vec<String> + Send + Sync>;
 
@@ -50,7 +48,7 @@ impl Run {
         self.snapshot
             .iter()
             .filter(|id| !self.sent.contains(*id))
-            .take(BATCH)
+            .take(MAX_BATCH)
             .cloned()
             .collect()
     }

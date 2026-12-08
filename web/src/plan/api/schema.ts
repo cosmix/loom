@@ -16,7 +16,7 @@ import { runMessageSchemas } from "./schema-run";
 import { reviewWireCommandSchema, reviewWireMessageSchema } from "./schema-review";
 import { reviewsMessageSchema } from "./schema-reviews";
 import { summaryMessageSchemas } from "./schema-summaries";
-import { traceMessageSchemas } from "./schema-trace";
+import { importanceSchema, traceMessageSchemas } from "./schema-trace";
 
 export * from "../history/api";
 export {
@@ -192,7 +192,7 @@ export const candidateViewSchema = z.strictObject({
   kind: z.enum(["group", "finding"]),
   title: z.string(),
   count: u32,
-  importance: z.enum(["high", "normal", "low"]),
+  importance: importanceSchema,
 });
 export const checklistViewSchema = z.strictObject({
   feature: z.string(),

@@ -222,6 +222,120 @@ fn a_timed_out_sort_is_finished_once_and_changes_nothing() {
 }
 
 #[test]
+fn a_session_that_failed_without_a_result_says_why() {
+    let (_, queue, _) = queue();
+    queue.request("alpha", Trigger::TraceLoad);
+
+    let why = "the session could not start: cannot record ~/x as trusted";
+    queue.session_failed("s-1", why);
+
+    assert_eq!(phase(&queue, "alpha"), failed(why));
+}
+
+#[test]
+fn a_failed_session_that_left_a_result_is_judged_by_its_result() {
+    let (fake, queue, _) = queue();
+    *fake.outcome.lock().unwrap() = Some(SortFinish::Applied {
+        applied: 1,
+        refused: 0,
+    });
+    queue.request("alpha", Trigger::TraceLoad);
+
+    queue.session_failed("s-1", "the session failed: it stopped");
+
+    assert_eq!(phase(&queue, "alpha"), (SortPhase::Idle, None));
+}
+
+#[test]
+fn a_result_the_ledger_could_not_take_is_not_called_unreadable() {
+    let (fake, queue, _) = queue();
+    *fake.outcome.lock().unwrap() = Some(SortFinish::Unapplied("lock busy".to_owned()));
+    queue.request("alpha", Trigger::TraceLoad);
+    queue.session_ended("s-1");
+    let unapplied = "the result could not be written to the ledger";
+    assert_eq!(phase(&queue, "alpha"), failed(unapplied));
+
+    *fake.outcome.lock().unwrap() = Some(SortFinish::Malformed("not json".to_owned()));
+    queue.request("alpha", Trigger::SortNow);
+    queue.session_ended("s-2");
+    assert_eq!(
+        phase(&queue, "alpha"),
+        failed("the result could not be read")
+    );
+}
+
+#[test]
+fn an_unreadable_setting_is_off_and_says_so() {
+    let fake = Arc::new(Fake::default());
+    let queue = SortQueue::new(
+        fake.clone(),
+        Box::new(|| SortSetting::Unreadable),
+        Box::new(|_| vec!["F-1".to_owned()]),
+        Box::new(|_| vec!["F-1".to_owned()]),
+        Box::new(Instant::now),
+    );
+    let unreadable = "the setting plan.findings_sort could not be read";
+
+    assert_eq!(
+        phase(&queue, "alpha"),
+        (SortPhase::Off, Some(unreadable.to_owned()))
+    );
+    let refused = Requested::Refused(unreadable.to_owned());
+    assert_eq!(queue.request("alpha", Trigger::SortNow), refused);
+    for trigger in [Trigger::TraceLoad, Trigger::PlanDone] {
+        assert_eq!(queue.request("alpha", trigger), Requested::Ignored);
+    }
+    assert!(starts(&fake).is_empty());
+}
+
+#[test]
+fn a_timed_out_sort_whose_late_result_is_applied_no_longer_reads_timed_out() {
+    let (fake, queue, now) = queue();
+    queue.request("alpha", Trigger::TraceLoad);
+    *now.lock().unwrap() += Duration::from_secs(20 * 60);
+    queue.tick();
+    assert_eq!(phase(&queue, "alpha"), failed("the sort timed out"));
+    *fake.outcome.lock().unwrap() = Some(SortFinish::Applied {
+        applied: 1,
+        refused: 0,
+    });
+    fake.changed.lock().unwrap().clear();
+
+    queue.session_ended("s-1");
+
+    let late = "the sort timed out; its late result was applied";
+    assert_eq!(phase(&queue, "alpha"), failed(late));
+    assert_eq!(*fake.changed.lock().unwrap(), ["alpha"]);
+}
+
+#[test]
+fn a_late_result_that_leaves_nothing_unsorted_clears_the_failure() {
+    let fake = Arc::new(Fake::default());
+    let now = Arc::new(Mutex::new(Instant::now()));
+    let unsorted = Arc::new(Mutex::new(vec!["F-1".to_owned()]));
+    let (clock, left) = (now.clone(), unsorted.clone());
+    let queue = SortQueue::new(
+        fake.clone(),
+        Box::new(|| SortSetting::Auto),
+        Box::new(move |_| left.lock().unwrap().clone()),
+        Box::new(|_| Vec::new()),
+        Box::new(move || *clock.lock().unwrap()),
+    );
+    queue.request("alpha", Trigger::TraceLoad);
+    *now.lock().unwrap() += Duration::from_secs(20 * 60);
+    queue.tick();
+    *fake.outcome.lock().unwrap() = Some(SortFinish::Applied {
+        applied: 1,
+        refused: 0,
+    });
+    unsorted.lock().unwrap().clear();
+
+    queue.session_ended("s-1");
+
+    assert_eq!(phase(&queue, "alpha"), (SortPhase::Idle, None));
+}
+
+#[test]
 fn shutdown_stops_the_running_sort_and_accepts_nothing_more() {
     let (fake, queue, _) = queue();
     queue.request("alpha", Trigger::TraceLoad);

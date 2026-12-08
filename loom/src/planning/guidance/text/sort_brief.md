@@ -6,7 +6,7 @@ never ask a question. Load the skill loom-plan:sort-findings and follow it.
 Mode: {{MODE}}
 
 - Findings ledger: `{{LEDGER}}`. Read it if you need an entry outside the batch; never edit it.
-- Result file: `{{RESULT}}`
+- Result file: `{{RESULT}}`. It is the only file you may write.
 
 ## Result
 

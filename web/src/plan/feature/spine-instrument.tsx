@@ -1,3 +1,4 @@
+import { useAtomValue } from "jotai/react";
 import { Fragment, useId, type ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -9,6 +10,7 @@ import type {
   Instrument,
 } from "@/plan/feature/spine-instruments";
 import { INSTRUMENT_NAMES } from "@/plan/feature/spine-instruments";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { INSTRUMENT_GLYPHS } from "@/plan/ui/glyphs";
 
 import "@/plan/feature/spine-instrument.css";
@@ -197,6 +199,10 @@ function footOf(instrument: Instrument): ReactNode {
   );
 }
 
+function isEmptyLedger({ id, reading }: Instrument): boolean {
+  return id === "findings" && reading !== null && reading.open + reading.decided === 0;
+}
+
 /** The well: its icon, the linked label and figure, the strip and the footnote. */
 export function InstrumentWell({
   instrument,
@@ -211,8 +217,11 @@ export function InstrumentWell({
   const footId = useId();
   const Icon = INSTRUMENT_GLYPHS[instrument.id];
   const waiting = instrument.id === "findings" && (instrument.reading?.open ?? 0) > 0;
-  const figure = figureOf(instrument);
-  const foot = footOf(instrument);
+  // A read-only server imports no run review (D5): an empty ledger there is not "all clear".
+  const readOnly = (useAtomValue(serverInfoAtom)?.read_only.length ?? 0) > 0;
+  const unread = readOnly && isEmptyLedger(instrument);
+  const figure = unread ? null : figureOf(instrument);
+  const foot = unread ? <>run reviews are not imported while read-only</> : footOf(instrument);
   return (
     <li className="plan-spine__instrument" data-instrument={instrument.id}>
       <div className="plan-spine__instrument-top">

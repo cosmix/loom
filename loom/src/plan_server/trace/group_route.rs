@@ -9,6 +9,10 @@ use crate::planning::findings::{parse, upsert_group, FindingGroup, Importance};
 use crate::planning::trace::shown_importance;
 use crate::utils::text::single_line;
 
+/// The longest group summary, in characters: three sentences (common.md D1) of at most 200
+/// characters each, the cap of a finding's reason (`planning::findings::reason`).
+const MAX_SUMMARY_CHARS: usize = 600;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GroupRequest {
@@ -32,6 +36,14 @@ pub fn group_route(req: &ApiRequest<'_>) -> ApiResponse {
     let blank = |title: &String| single_line(title).is_empty();
     if body.title.as_ref().is_some_and(blank) {
         return ApiResponse::error(400, "bad_request", "a group needs a title");
+    }
+    let long = |summary: &String| single_line(summary).chars().count() > MAX_SUMMARY_CHARS;
+    if body.summary.as_ref().is_some_and(long) {
+        return ApiResponse::error(
+            400,
+            "bad_request",
+            &format!("a group summary is at most {MAX_SUMMARY_CHARS} characters"),
+        );
     }
     update_ledger(req, &body.feature, &body.hash, |text| {
         edited(req, text, &body)

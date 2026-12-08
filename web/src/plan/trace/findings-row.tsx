@@ -7,6 +7,7 @@ import type { FindingState, TraceFinding } from "@/plan/api/schema-trace";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { ImportanceGlyph } from "@/plan/ui/glyphs";
 
+import { placeOf } from "./findings-blocks";
 import type { FindingsContext, Send } from "./findings-context";
 import { IMPORTANCE_WORDS, sourceLine, stateWord } from "./findings-model";
 import { RowActions } from "./findings-row-actions";
@@ -24,10 +25,13 @@ const STATE_ICONS: Record<Exclude<FindingState, "open">, LucideIcon> = {
   duplicate: Copy,
 };
 
-/** The `Where:` line: a spec passage links to its Coverage row, any other path is copyable text. */
+/**
+ * The `Where:` line: a spec passage links to its Coverage row, any other path is copyable text. A
+ * `<plan> › <stage>` fallback names no path; the source line beside it says the same.
+ */
 function Where({ entry, feature }: { entry: TraceFinding; feature: string }) {
   const { where } = entry.finding;
-  if (where === null) return null;
+  if (where === null || placeOf(where) === null) return null;
   return (
     <span className="findings-row__where">
       Where:{" "}

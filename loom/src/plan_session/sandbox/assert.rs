@@ -250,6 +250,7 @@ mod tests {
             (SessionKind::Authoring, "auto", "default"),
             (pressure, "auto", "default"),
             (SessionKind::Summary, "default", "auto"),
+            (SessionKind::FindingsSort, "default", "auto"),
         ];
         for (kind, right, wrong) in cases {
             let mut settings = good();

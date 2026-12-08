@@ -7,7 +7,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::apply::SubmittedBatch;
-use super::write::{add_entry, apply_result_file, set_statuses};
+use super::write::{add_entry, apply_result_file, set_statuses, UnreadableResult};
 use super::{parse, FindingStatus, Importance};
 
 const LEDGER: &str = "doc/plans/alpha/findings.md";
@@ -82,8 +82,24 @@ fn a_result_that_cannot_be_read_is_consumed_and_writes_nothing() {
     let error = apply_result_file(root, "alpha", &result, &batch).unwrap_err();
 
     assert!(format!("{error:#}").contains("could not be read"));
+    assert!(error.downcast_ref::<UnreadableResult>().is_some());
     assert!(!result.exists());
     assert_eq!(fs::read_to_string(root.join(LEDGER)).unwrap(), text);
+}
+
+#[test]
+fn a_ledger_that_cannot_take_a_result_is_no_unreadable_result() {
+    let dir = project();
+    let root = dir.path();
+    let result = root.join("result.json");
+    fs::write(&result, "{\"entries\": []}").unwrap();
+
+    let error = apply_result_file(root, "alpha", &result, &SubmittedBatch::default()).unwrap_err();
+
+    assert!(
+        error.downcast_ref::<UnreadableResult>().is_none(),
+        "{error:#}"
+    );
 }
 
 #[test]

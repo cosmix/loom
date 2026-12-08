@@ -151,7 +151,7 @@ export const PLANNER_HELP_TOPICS: readonly PlannerHelpTopic[] = [
       "What runs left undone, sorted by Claude: discuss it, plan a follow-up or drop it.",
     Icon: INSTRUMENT_GLYPHS.findings,
     intro:
-      "The Findings page lists what the feature's runs left undone, sorted by Claude into groups. Its well closes the spine's Plans group: one pip per finding, filled while it is open, with the open count and where the findings came from.",
+      "The Findings page lists what the feature's runs left undone, sorted by Claude into groups. The Findings well at the foot of Plans shows one pip per finding, filled while it is open, with the open count and where the findings came from.",
     scenes: [],
     Body: FindingsHelp,
     tips: FINDINGS_TIPS,

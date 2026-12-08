@@ -110,7 +110,7 @@ it("starts from the newest page for each filter and retains known people", async
     return [version("edit")];
   });
   renderPanel();
-  await screen.findByText("Ada");
+  await screen.findByRole("checkbox", { name: /^Select Edit/ });
   fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "claude_turn" } });
   await screen.findByRole("checkbox", { name: /^Select Claude turn/ });
   expect(screen.getByText("· Chat chat-1")).toBeTruthy();

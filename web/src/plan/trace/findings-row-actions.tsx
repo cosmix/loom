@@ -82,7 +82,7 @@ function MoreMenu(props: RowActionProps) {
           </DropdownMenu.Item>
           {tileOf(entry) !== "closed" && (
             <DropdownMenu.Item
-              disabled={ctx.gate.openReason !== null}
+              disabled={ctx.gate.writeReason !== null}
               onSelect={() => ctx.ask({ kind: "drop", ids: [id], send, from: handOff() })}
             >
               Drop…

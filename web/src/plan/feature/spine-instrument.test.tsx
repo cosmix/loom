@@ -1,14 +1,24 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { Provider } from "jotai/react";
+import { createStore } from "jotai/vanilla";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { FindingsSource, Instrument } from "@/plan/feature/spine-instruments";
+import { hostedInfo } from "@/plan/hosted/hosted-core-contracts-kit";
+import { serverInfoAtom } from "@/plan/state/atoms";
 
 import { InstrumentWell } from "./spine-instrument";
 
 afterEach(cleanup);
 
-function renderWell(instrument: Instrument, current = false) {
+/** A well beside a server that is read-only (`readOnly`) or writable, as the banner would say. */
+function renderWell(instrument: Instrument, current = false, readOnly = false) {
+  const store = createStore();
+  store.set(
+    serverInfoAtom,
+    hostedInfo(readOnly ? { hosted: null } : { hosted: null, read_only: [] }),
+  );
   const router = createMemoryRouter(
     [
       {
@@ -22,7 +32,11 @@ function renderWell(instrument: Instrument, current = false) {
     ],
     { initialEntries: ["/"] },
   );
-  render(<RouterProvider router={router} />);
+  render(
+    <Provider store={store}>
+      <RouterProvider router={router} />
+    </Provider>,
+  );
 }
 
 /** The well's one link, found by its accessible name and (where it has one) its description. */
@@ -249,6 +263,22 @@ describe("the Findings well", () => {
     const exact = link("Findings 20 open").closest("li")!;
     expect(dots(exact)).toHaveLength(40);
     expect(exact.querySelector(".plan-spine__instrument-strip")?.textContent).not.toContain("+");
+  });
+
+  it("says run reviews are not imported, not all clear, while the server is read-only", () => {
+    renderWell({ id: "findings", reading: { open: 0, decided: 0, sources: [] } }, false, true);
+    const well = link("Findings", "run reviews are not imported while read-only").closest("li")!;
+    expect(well.textContent).not.toContain("all clear");
+    expect(dots(well)).toEqual([]);
+  });
+
+  it("still reads all clear for a ledger whose findings are all decided, read-only or not", () => {
+    renderWell(
+      { id: "findings", reading: { open: 0, decided: 2, sources: [{ run: "03-run" }] } },
+      false,
+      true,
+    );
+    link("Findings all clear", "from the 03-run review · 2 decided");
   });
 
   it("reads an empty ledger as all clear with nothing filed", () => {

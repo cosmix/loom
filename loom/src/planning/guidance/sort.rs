@@ -1,13 +1,13 @@
 //! The background session that sorts a batch of one feature's findings: its brief, its opening and
 //! the data it decides on.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{ensure, Context, Result};
 use serde::Serialize;
 
 use crate::plan::parser::parse_plan_metadata;
-use crate::plan_session::kind::SessionDir;
+use crate::plan_session::kind::{sort_result, SessionDir};
 use crate::planning::discover::read_doc;
 use crate::planning::findings::{self, Finding, Ledger};
 use crate::planning::kinds::is_feature_name;
@@ -18,7 +18,7 @@ use crate::planning::runtime::RuntimePaths;
 use crate::planning::slug::PlanState;
 
 /// The most entries one session is given.
-const MAX_BATCH: usize = 40;
+pub const MAX_BATCH: usize = 40;
 
 /// Which entries a sort run covers and what it decides about them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +39,6 @@ impl SortMode {
             }
         }
     }
-}
-
-/// `<runtime>/drafts/findings-sort-<session>.json`, the session-private result file.
-pub fn result_path(runtime: &RuntimePaths, session: &str) -> PathBuf {
-    runtime.drafts.join(format!("findings-sort-{session}.json"))
 }
 
 pub(super) fn opening_message(feature: &str) -> String {
@@ -106,9 +101,7 @@ pub(super) fn brief(
         ids.len()
     );
     let session = session_dir
-        .path()
-        .file_name()
-        .and_then(|name| name.to_str())
+        .id()
         .context("the session directory has no session id")?;
     let ledger_rel = findings::ledger_path(feature, &project.tree.docs_root);
     let text = read_doc(&project.root, &ledger_rel)
@@ -127,7 +120,7 @@ pub(super) fn brief(
         .replace("{{LEDGER}}", &ledger_rel.display().to_string())
         .replace(
             "{{RESULT}}",
-            &result_path(runtime, session).display().to_string(),
+            &sort_result(&runtime.dir, session).display().to_string(),
         )
         .replace("{{DATA}}", &data))
 }

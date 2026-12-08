@@ -137,6 +137,7 @@ export function sampleTrace(): TraceView {
     ],
     finding_groups: [SAMPLE_GROUP],
     findings_sort: { state: "idle", detail: null, unsorted: 0 },
+    ledger_hash: null,
     gaps: [],
     frontier: [],
     problems: [],

@@ -13,7 +13,7 @@ use super::{
     assert_planning_settings, build_settings, ensure_runtime_grants, HookSpec, SandboxInputs,
 };
 use crate::plan_session::attachments::session_files;
-use crate::plan_session::kind::{SessionDir, SessionKind};
+use crate::plan_session::kind::{sort_result, sort_result_dir, SessionDir, SessionKind};
 use crate::planning::paths::LockedSet;
 use crate::planning::runtime::{runtime_paths_under, RuntimePaths};
 
@@ -264,14 +264,19 @@ fn findings_sort_whole_json_snapshot() {
         "loom",
         "planning-omissions.md"
     ]));
-    expected["sandbox"]["filesystem"]["allowWrite"] = json!([f.runtime.drafts]);
+    // Its own result directory alone: never the drafts every chat writes.
+    let own = sort_result_dir(&f.runtime.dir, f.session.id().unwrap());
+    expected["sandbox"]["filesystem"]["allowWrite"] = json!([own]);
+    expected["sandbox"]["filesystem"]["allowRead"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(own));
+    let result = sort_result(&f.runtime.dir, f.session.id().unwrap());
     expected["permissions"]["allow"] = json!([
         "Read",
         "Grep",
         "Glob",
-        format!("Edit(/{}/**)", f.runtime.drafts.display()),
-        format!("Read(/{}/**)", f.runtime.drafts.display()),
-        format!("Read(/{}/**)", f.runtime.claims.display()),
+        format!("Edit(/{})", result.display()),
         format!("Read(/{}/**)", session_files(f.session.path()).display()),
     ]);
     expected["permissions"]["deny"] = json!([

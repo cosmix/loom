@@ -61,8 +61,10 @@ Section 09 gives the sessions their skills; these are the conventions the skills
 - A level-1 heading as the first line of every document.
 - In each product section: the back-link line, decisions under headings that name the topic,
   open questions under a heading named `Open questions` (section 01).
-- In each metaplan entry heading: the plan file name in backticks, before the plan exists.
-- In each plan: an `Implements:` line under the title; brief paths written out in full.
+- In each metaplan entry heading: the plan file name in backticks, before the plan exists. An
+  entry whose plan is to fix findings carries a `Resolves:` line.
+- In each plan: an `Implements:` line under the title, with a `Resolves:` line under it when the
+  plan fixes findings; brief paths written out in full.
 - Cross-references as relative links with GitHub anchors, or as `{{DOCS}}/` path tokens.
 - Stable headings: a session rewording a heading that summaries cite does so on purpose, since
   it costs a rebuild.

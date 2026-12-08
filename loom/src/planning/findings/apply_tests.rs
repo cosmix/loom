@@ -81,6 +81,17 @@ fn a_pinned_group_keeps_its_words_and_an_unpinned_one_takes_new_ones() {
     );
 }
 
+/// A result that only revises a group still changed the ledger: it decided something.
+#[test]
+fn a_group_revision_counts_as_applied_and_an_unchanged_group_does_not() {
+    let outcome = apply(json!({"groups": [{"id": "G-2", "title": "Renamed"}]}));
+    assert_eq!(outcome.applied, 1);
+    assert_ne!(outcome.text, LEDGER);
+
+    let unchanged = json!({"groups": [{"id": "G-2", "title": "Open group"}]});
+    assert_eq!(apply(unchanged).applied, 0);
+}
+
 #[test]
 fn a_duplicate_names_an_earlier_entry_and_a_closure_may_cite_a_plan() {
     let outcome = apply(json!({"entries": [

@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
-use super::sort::{result_path, SortMode};
+use super::sort::SortMode;
 use super::{
     render_session_guidance, AuthoringStart, GuidanceModels, ModelEffort, SessionGuidance,
     SessionGuidanceKind,
 };
-use crate::plan_session::kind::SessionDir;
+use crate::plan_session::kind::{sort_result, SessionDir};
 use crate::planning::findings::apply::SortResult;
 use crate::planning::project::Project;
 use crate::planning::runtime::{runtime_paths_under, RuntimePaths};
@@ -249,15 +249,16 @@ fn the_session_is_told_its_mode_result_file_and_skill() {
     let fixture = Fixture::new();
     let sort = sort_of(&["F-2"], SortMode::Unsorted);
     let (guidance, brief) = fixture.render("session-one", &sort).unwrap();
-    let result = result_path(&fixture.runtime, "session-one");
+    let result = sort_result(&fixture.runtime.dir, "session-one");
 
     assert_eq!(
         result,
         fixture
             .runtime
-            .drafts
-            .join("findings-sort-session-one.json")
+            .dir
+            .join("findings-sort/session-one/result.json")
     );
+    assert!(!result.starts_with(&fixture.runtime.drafts), "{result:?}");
     assert!(brief.contains(&result.display().to_string()), "{brief}");
     assert!(brief.contains("Mode: sort."), "{brief}");
     assert!(guidance.opening_message.contains("loom-plan:sort-findings"));

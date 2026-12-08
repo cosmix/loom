@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import docFixture from "@/plan/api/fixtures/files-doc.json";
 import traceFixture from "@/plan/api/fixtures/trace.json";
 import { atlas, renderPage } from "@/plan/feature/pages-kit";
 import { planSocketAtom } from "@/plan/state/atoms";
@@ -17,7 +16,7 @@ type SortWire = {
 
 /** The fixture trace (it holds an ungrouped entry not sorted yet) with `sort` as its sort state. */
 function traceWith(sort: SortWire): unknown {
-  return { ...structuredClone(traceFixture), findings_sort: sort };
+  return { ...structuredClone(traceFixture), findings_sort: sort, ledger_hash: "sha256:ledger" };
 }
 
 let trace: unknown = null;
@@ -36,9 +35,6 @@ beforeEach(() => {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const { pathname } = new URL(String(input), "http://localhost");
     if (pathname === "/api/trace/atlas") return Promise.resolve(json(200, trace));
-    if (pathname === "/api/doc") {
-      return Promise.resolve(json(200, { ...docFixture, hash: "sha256:ledger" }));
-    }
     if (init?.method === "POST" && pathname.startsWith("/api/findings/")) {
       posts.push({
         path: pathname,

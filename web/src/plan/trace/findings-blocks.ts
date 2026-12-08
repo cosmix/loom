@@ -3,7 +3,6 @@ import { plural } from "@/plan/ui/plural";
 
 import {
   findingsById,
-  groupImportance,
   groupIsOpen,
   IMPORTANCE_RANK,
   isOpen,
@@ -68,7 +67,7 @@ export function blocksOf(trace: TraceView): Block[] {
     key: group.id,
     title: group.title,
     group,
-    importance: groupImportance(group, byId),
+    importance: group.importance,
     entries: group.members.flatMap((id) => byId.get(id) ?? []),
   }));
   const rank = (block: Block) => (block.kind === "group" ? IMPORTANCE_RANK[block.importance] : 0);
@@ -131,12 +130,24 @@ export function actionIds(block: Block): string[] {
   return blockIds(block).filter((id) => !finished.has(id));
 }
 
+/**
+ * What a Drop over a ticked selection takes: the open and planned entries among `ids`. A closure,
+ * a dropped entry or one a plan finished keeps what became of it.
+ */
+export function droppableIds(trace: TraceView, ids: readonly string[]): string[] {
+  const byId = findingsById(trace);
+  return ids.filter((id) => {
+    const entry = byId.get(id);
+    return entry !== undefined && (tileOf(entry) === "open" || tileOf(entry) === "planned");
+  });
+}
+
 /** The open members of every open group whose importance is high, in ledger order. */
 export function importantIds(trace: TraceView): string[] {
   const byId = findingsById(trace);
   const wanted = new Set(
     trace.finding_groups
-      .filter((g) => groupIsOpen(g, byId) && groupImportance(g, byId) === "high")
+      .filter((g) => groupIsOpen(g, byId) && g.importance === "high")
       .flatMap((g) => g.members),
   );
   return trace.findings
@@ -157,7 +168,7 @@ export function ledgerLine(trace: TraceView, blocks: readonly Block[]): string {
 }
 
 /** The repository path of a `Where:` line, without its line number; null for `<plan> › <stage>`. */
-function placeOf(where: string | null): string | null {
+export function placeOf(where: string | null): string | null {
   if (where === null || where.includes("›")) return null;
   return where.replace(/:\d+(?:-\d+)?$/, "");
 }

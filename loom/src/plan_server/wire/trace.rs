@@ -30,6 +30,9 @@ pub struct TraceView {
     /// Where the feature's findings sort stands. The conversion from a trace reads `idle`; the
     /// route that knows the sort queue overwrites it.
     pub findings_sort: FindingsSortView,
+    /// The findings ledger's save hash, from the same read the findings came from; null when the
+    /// feature has no ledger.
+    pub ledger_hash: Option<String>,
     /// Every gap, in frontier-kind order.
     pub gaps: Vec<GapView>,
     /// The first gaps to close: at most five.

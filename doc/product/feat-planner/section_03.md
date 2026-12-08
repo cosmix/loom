@@ -381,9 +381,10 @@ The reset path answers 200 for an unknown address, so the form says a mail was s
   or starting with `spec-conformance:`, is `high`; every other one is `normal`. An item is skipped
   when the ledger already holds its `Source:` line (the review heading, the stage and a 12-hex
   hash of the item text) or the same finding in other words, whatever its status: the same place
-  (one path, with lines at most 30 apart when both name a line and any line when only one does, or
-  the same `<plan slug> › <stage id>`) and at least five shared words, three fifths of the smaller
-  claim's. Importing a review twice adds nothing. A standalone plan imports nothing.
+  (one path, with lines at most 30 apart when both name a line, and a path with no line matching
+  the same path with any line, or the same `<plan slug> › <stage id>`) and at least five shared
+  words, three fifths of the smaller claim's. Importing a review twice adds nothing. A standalone
+  plan imports nothing.
 - **When import runs.** When a plan completes, in the daemon's host job. The planning server also
   imports every run review of a feature that its ledger lacks, so earlier runs are listed too:
   once at start, then when the watcher sees a change in the feature's plans folder or a run review

@@ -114,7 +114,9 @@ fn save(
     if current.len() > MAX_EDIT_BYTES {
         return Err(SaveRefusal::TooLarge);
     }
-    if !ctx.is_hosted() {
+    // A hosted save compares against the live text, which a locked disk writer (the sort) may
+    // have outrun. A gated caller built its text from a disk read, so the disk must still match.
+    if !ctx.is_hosted() || take == Take::HolderOnly {
         let current_hash = normalized_hash(&current);
         if current_hash != req.opened_hash {
             return Ok(SaveOutcome::Conflict {

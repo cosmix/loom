@@ -1,12 +1,6 @@
 import type { ChecklistView } from "@/plan/api/schema";
 import type { TraceFinding, TraceView } from "@/plan/api/schema-trace";
-import {
-  findingsById,
-  groupImportance,
-  isOpen,
-  runOf,
-  shortRun,
-} from "@/plan/trace/findings-model";
+import { isOpen, runOf, shortRun } from "@/plan/trace/findings-model";
 import { shortSlug } from "@/plan/trace/model";
 
 /** What a completed run left for the reader: its groups still open, and the important ones. */
@@ -43,12 +37,11 @@ function newestRun(trace: TraceView, checklist: ChecklistView): TraceFinding[] {
 export function runLeftovers(trace: TraceView, checklist: ChecklistView): RunLeftovers | null {
   const open = newestRun(trace, checklist).filter(isOpen);
   if (open.length === 0) return null;
-  const byId = findingsById(trace);
   const groups = new Map(trace.finding_groups.map((group) => [group.id, group]));
   const important = new Map<string, boolean>();
   for (const { finding } of open) {
     const group = finding.group === null ? undefined : groups.get(finding.group);
-    const importance = group ? groupImportance(group, byId) : finding.importance;
+    const importance = group ? group.importance : finding.importance;
     important.set(group?.id ?? finding.id, importance === "high");
   }
   return { groups: important.size, important: [...important.values()].filter(Boolean).length };

@@ -15,11 +15,12 @@ import {
   type Tile,
 } from "./findings-blocks";
 import type { FindingsContext } from "./findings-context";
+import { loadTrace } from "./state";
 
 // Under the standfirst: what the ledger holds, the page's one primary while an important group is
 // open, and the four count tiles that filter the list (Coverage's tiles).
 
-/** The primary over the important findings, and Retry after a failed read of the ledger. */
+/** The primary over the important findings, and Retry while the trace holds no ledger hash. */
 function HeadActions({ ctx }: { ctx: FindingsContext }) {
   const store = useStore();
   const overId = useId();
@@ -41,7 +42,12 @@ function HeadActions({ ctx }: { ctx: FindingsContext }) {
         </DisabledReason>
       )}
       {ledger.problem !== null && (
-        <DisabledReason look="quiet" size="sm" reason={null} onClick={() => void ledger.refresh()}>
+        <DisabledReason
+          look="quiet"
+          size="sm"
+          reason={null}
+          onClick={() => void loadTrace(store, feature)}
+        >
           Retry
         </DisabledReason>
       )}

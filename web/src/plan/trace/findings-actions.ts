@@ -1,7 +1,6 @@
 import { apiPost, type ApiResult } from "@/plan/api/client";
 import { saveResultSchema, type SaveResult } from "@/plan/api/schema-files";
 import type { Importance } from "@/plan/api/schema-trace";
-import { docsRoot } from "@/plan/files/docs-root";
 
 // The ledger changes the Findings page posts: a drop (with an optional reason), a reopen, a move to
 // a group and an edit of a group. Every request carries the ledger hash read with the trace on
@@ -18,11 +17,6 @@ export interface GroupChange {
   title?: string;
   summary?: string;
   importance?: Importance;
-}
-
-/** The ledger's repository path. */
-export function ledgerPath(feature: string): string {
-  return `${docsRoot()}/plans/${feature}/findings.md`;
 }
 
 /**

@@ -7,19 +7,27 @@ use super::{count, Cx};
 use crate::planning::findings::{self, Finding, FindingGroup, FindingStatus, Importance, Ledger};
 use crate::planning::kinds::{classify, section_path, DocKind};
 use crate::planning::project::{Feature, Project};
+use crate::planning::sections::normalized_hash;
 use crate::planning::slug::PlanState;
 use crate::planning::trace::{
     FindingState, NodeRef, TraceEntry, TraceFinding, TraceFindingGroup, TraceHeading, TraceProblem,
 };
 
+/// What one read of the ledger text yields.
+#[derive(Default)]
+pub(super) struct LedgerRead {
+    pub findings: Vec<TraceFinding>,
+    pub groups: Vec<TraceFindingGroup>,
+    /// The `normalized_hash` of the text the entries were parsed from, the hash the save routes
+    /// compare; `None` when there is no ledger.
+    pub hash: Option<String>,
+}
+
 /// Load the ledger, reporting parse problems and deriving state and heading for each entry.
-pub(super) fn findings(
-    cx: &Cx,
-    problems: &mut Vec<TraceProblem>,
-) -> (Vec<TraceFinding>, Vec<TraceFindingGroup>) {
+pub(super) fn findings(cx: &Cx, problems: &mut Vec<TraceProblem>) -> LedgerRead {
     let path = findings::ledger_path(cx.name(), cx.root());
     let Some(text) = cx.text(&path) else {
-        return (Vec::new(), Vec::new());
+        return LedgerRead::default();
     };
     let ledger = findings::parse(text);
     problems.extend(ledger.problems.into_iter().map(|problem| TraceProblem {
@@ -47,7 +55,11 @@ pub(super) fn findings(
         })
         .collect();
     let groups = groups(ledger.groups, &findings);
-    (findings, groups)
+    LedgerRead {
+        findings,
+        groups,
+        hash: Some(normalized_hash(text)),
+    }
 }
 
 type Resolutions<'a> = HashMap<&'a str, (FindingState, &'a str)>;

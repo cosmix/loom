@@ -11,7 +11,7 @@ import type { Store } from "@/state/store";
 
 import { failureOf, moveFindings, type MoveTarget } from "./findings-actions";
 import type { Follow } from "./findings-focus";
-import { ledgerBlock, type LedgerHash } from "./ledger-hash";
+import type { LedgerHash } from "./ledger-hash";
 import { loadTrace } from "./state";
 
 // What the Findings page hands its blocks, rows and bar: who may act and why not, how a change is
@@ -22,13 +22,8 @@ export interface Gate {
   triage: boolean;
   /** Why nothing can run (read-only server, someone else authoring); blocks the chat actions too. */
   reason: string | null;
-  /** `reason`, else why a ledger change cannot be sent yet. */
+  /** `reason`, else why a ledger change cannot be sent: the trace holds no ledger hash. */
   writeReason: string | null;
-  /**
-   * `reason`, else why the ledger could not be read: what blocks Drop, whose dialog may open while
-   * the first read is on its way and waits for it itself.
-   */
-  openReason: string | null;
   /** The element that draws `writeReason`, which every blocked button is described by. */
   reasonId: string;
 }
@@ -38,11 +33,10 @@ export function useGate(feature: string, ledger: LedgerHash, reasonId: string): 
   const roleForFeature = useAtomValue(roleForFeatureAtom);
   const { reason } = useOfferGate(undefined);
   const triage = canEditRole(roleForFeature(feature));
-  const writeReason = reason ?? ledgerBlock(ledger);
-  const openReason = reason ?? ledger.problem;
+  const writeReason = reason ?? ledger.problem;
   return useMemo(
-    () => ({ triage, reason, writeReason, openReason, reasonId }),
-    [triage, reason, writeReason, openReason, reasonId],
+    () => ({ triage, reason, writeReason, reasonId }),
+    [triage, reason, writeReason, reasonId],
   );
 }
 
@@ -55,13 +49,14 @@ const STILL_SAVING = "Still saving the last change. Try again in a moment.";
 const saving = new WeakSet<Store>();
 
 /**
- * The changes one block or the bar sends. Saved or refused, the trace and the ledger hash are read
- * again before the next one, which would otherwise be refused for the change just made.
+ * The changes one block or the bar sends. Saved or refused, the trace is read again before the next
+ * one, which would otherwise be refused for the change just made: the new ledger hash comes with it.
  */
-export function useLedgerWrite(
-  feature: string,
-  refresh: LedgerHash["refresh"],
-): { failure: string | null; send: Send; reset: () => void } {
+export function useLedgerWrite(feature: string): {
+  failure: string | null;
+  send: Send;
+  reset: () => void;
+} {
   const store = useStore();
   const [failure, setFailure] = useState<string | null>(null);
   const reset = useCallback(() => setFailure(null), []);
@@ -73,13 +68,16 @@ export function useLedgerWrite(
         return false;
       }
       saving.add(store);
-      const failed = failureOf(await post());
-      setFailure(failed);
-      await Promise.all([loadTrace(store, feature), refresh()]);
-      saving.delete(store);
-      return failed === null;
+      try {
+        const failed = failureOf(await post());
+        setFailure(failed);
+        await loadTrace(store, feature);
+        return failed === null;
+      } finally {
+        saving.delete(store);
+      }
     },
-    [store, feature, refresh],
+    [store, feature],
   );
   return { failure, send, reset };
 }
@@ -90,16 +88,13 @@ export type Ask = { send: Send; from: HTMLElement | null } & (
   | { kind: "rename"; group: FindingGroup }
 );
 
-/**
- * An ask as its dialog holds it: with the ledger hash it sends, the one held when it opened. A drop
- * opened ahead of the first read holds null until that read answers, and takes its hash.
- */
+/** An ask as its dialog holds it: with the ledger hash it sends, the one held when it opened. */
 export type OpenAsk = Ask & { hash: string | null };
 
 export interface FindingsContext {
   trace: TraceView;
   feature: string;
-  /** The ledger hash that goes with `trace`; a change is sent only with it. */
+  /** The ledger hash the trace carries; a change is sent only with it. */
   ledger: LedgerHash;
   gate: Gate;
   /** Opens a dialog, which keeps the ledger hash of this moment. */

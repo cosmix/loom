@@ -17,8 +17,9 @@ use crate::user_config::{self, keys, ConfigValue};
 
 const KEY: &str = "plan.findings_sort";
 
-/// The project's setting, then the user's. One that cannot be read counts as `off`, so no
-/// session starts that the person may have turned off; it is logged once until it reads again.
+/// The project's setting, then the user's. One that cannot be read is `Unreadable`, which sorts
+/// nothing, so no session starts that the person may have turned off; it is logged once until it
+/// reads again.
 pub(super) fn setting(root: &Path) -> SortSetting {
     static REPORTED: AtomicBool = AtomicBool::new(false);
     let value = keys::spec(KEY).and_then(|spec| user_config::load_strict(root, spec));
@@ -39,7 +40,7 @@ pub(super) fn setting(root: &Path) -> SortSetting {
             "findings sort: off, could not read {KEY}: {reason}"
         ));
     }
-    SortSetting::Off
+    SortSetting::Unreadable
 }
 
 /// The open, unpinned findings the sort has not read in their current text, in ledger order.

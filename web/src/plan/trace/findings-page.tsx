@@ -1,3 +1,4 @@
+import { useAtomValue } from "jotai/react";
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import { useLocation } from "react-router";
 
@@ -5,6 +6,7 @@ import type { TraceView } from "@/plan/api/schema-trace";
 import { Untrusted } from "@/plan/chat/visible-controls";
 import { useFeature } from "@/plan/feature/use-feature";
 import { hashAnchor } from "@/plan/files/address";
+import { serverInfoAtom } from "@/plan/state/atoms";
 import { LoadState } from "@/plan/ui/load-state";
 
 import { FindingBlock } from "./findings-block";
@@ -63,8 +65,6 @@ function useTileFilter(trace: TraceView): [Tile, (tile: Tile) => void] {
 /** The open dialog, which keeps the ledger hash of the moment it opened. */
 function useAsk(hash: string | null) {
   const [ask, setAsk] = useState<OpenAsk | null>(null);
-  // A drop opened ahead of the first read takes that read's hash, and keeps it.
-  if (ask !== null && ask.hash === null && hash !== null) setAsk({ ...ask, hash });
   const open = useCallback((next: Ask) => setAsk({ ...next, hash }), [hash]);
   return { ask, open, close: () => setAsk(null) };
 }
@@ -99,7 +99,7 @@ function Blocks(props: {
 
 function Findings({ trace, feature }: { trace: TraceView; feature: string }) {
   const sortLineId = useId();
-  const ledger = useLedgerHash(feature, trace);
+  const ledger = useLedgerHash(trace);
   const gate = useGate(feature, ledger, useId());
   const { ask, open, close } = useAsk(ledger.hash);
   const [filter, setFilter] = useTileFilter(trace);
@@ -137,11 +137,14 @@ function Findings({ trace, feature }: { trace: TraceView; feature: string }) {
 }
 
 function Ledger({ trace, feature }: { trace: TraceView; feature: string }) {
+  // A read-only server imports no run review (D5), so an empty ledger there says nothing about runs.
+  const readOnly = (useAtomValue(serverInfoAtom)?.read_only.length ?? 0) > 0;
   if (trace.findings.length === 0) {
     return (
       <p className="plan-empty">
-        Nothing left over. When a run finishes, what its reviewers flagged and nobody fixed is
-        sorted and listed here.
+        {readOnly
+          ? "Run reviews are not imported while the planner is read-only. What they flagged is listed here once it is not."
+          : "Nothing left over. When a run finishes, what its reviewers flagged and nobody fixed is sorted and listed here."}
       </p>
     );
   }

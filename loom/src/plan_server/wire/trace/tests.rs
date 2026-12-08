@@ -127,6 +127,12 @@ fn trace_fixture_matches_serde_output() {
     assert_eq!(parsed, view);
 }
 
+#[test]
+fn the_fixture_view_carries_the_hash_of_the_ledger_it_shows() {
+    let hash = crate::planning::sections::normalized_hash(LEDGER);
+    assert_eq!(fixture_view().ledger_hash.as_deref(), Some(hash.as_str()));
+}
+
 /// The web schema test parses the web copy; it must stay the bytes the writer test checks
 /// (`web/.oxfmtrc.json` ignores the file so the formatter leaves them alone).
 #[test]

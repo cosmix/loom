@@ -7,7 +7,7 @@ import type {
 } from "@/plan/api/schema-trace";
 
 // Pure reads of the findings ledger as the trace carries it: the words a state and an importance
-// read as, the open counts, a group's shown importance and the source line of an entry. Finding text is agent-written; callers render the ledger's strings as text (`Untrusted`).
+// read as, the open counts and the source line of an entry. Finding text is agent-written; callers render the ledger's strings as text (`Untrusted`).
 
 /** What an importance reads as on the page. */
 export const IMPORTANCE_WORDS: Record<Importance, string> = {
@@ -54,19 +54,6 @@ function openMembers(group: FindingGroup, byId: Map<string, TraceFinding>): Trac
     const entry = byId.get(id);
     return entry !== undefined && isOpen(entry) ? [entry] : [];
   });
-}
-
-/**
- * A group's shown importance: its own when pinned; else the highest importance among its members in
- * state open; else its own.
- */
-export function groupImportance(group: FindingGroup, byId: Map<string, TraceFinding>): Importance {
-  if (group.pinned) return group.importance;
-  const open = openMembers(group, byId);
-  if (open.length === 0) return group.importance;
-  return open
-    .map((entry) => entry.finding.importance)
-    .reduce((best, next) => (IMPORTANCE_RANK[next] < IMPORTANCE_RANK[best] ? next : best));
 }
 
 /** Whether the group has at least one member in state open. */

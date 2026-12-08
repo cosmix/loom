@@ -99,7 +99,7 @@ function ScopeButtons({ ctx, block, ids, send }: BlockProps & { ids: string[] })
       )}
       {fixable.length > 0 && (
         <DisabledReason
-          {...blockedBy(fixable.length, ctx.gate.openReason)}
+          {...blockedBy(fixable.length, ctx.gate.writeReason)}
           look="quiet"
           onClick={drop}
         >

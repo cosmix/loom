@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::GuardPolicy;
 use crate::fs::lexical::normalize_lexically;
 use crate::fs::permissions::state_root::resolve_state_root;
-use crate::plan_session::kind::{SessionDir, SessionKind};
+use crate::plan_session::kind::{sort_result_dir, SessionDir, SessionKind};
 use crate::plan_session::sandbox::read_denies;
 
 /// Pseudo-file trees that reach another path through a magic link (`/proc/self/cwd/...`,
@@ -167,8 +167,13 @@ impl ReadRules {
             .iter()
             .filter_map(|entry| rule_path(entry, home))
             .collect();
-        if matches!(policy.kind, SessionKind::Pressure { .. }) {
-            grants.push(SessionDir::new(policy.session_dir.clone()).done());
+        let session = SessionDir::new(policy.session_dir.clone());
+        match (&policy.kind, session.id()) {
+            (SessionKind::Pressure { .. }, _) => grants.push(session.done()),
+            (SessionKind::FindingsSort, Some(id)) => {
+                grants.push(sort_result_dir(&policy.runtime_dir, id));
+            }
+            _ => {}
         }
         let carve_outs = grants.iter().flat_map(|grant| grant_forms(grant)).collect();
         Ok(ReadRules { denied, carve_outs })

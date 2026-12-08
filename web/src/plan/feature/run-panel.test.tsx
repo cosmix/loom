@@ -380,10 +380,14 @@ it("says what the newest completed run left open, by group, and links to the pag
     ledgerEntry({ id: "F-4", source: from("two"), importance: "high" }),
     ledgerEntry({ id: "F-5", source: from("two"), state: "dropped" }),
     ledgerEntry({ id: "F-6", source: from("two") }),
-    // G-1 is important through a member this run did not file.
+    // G-1 is important through a member this run did not file: the server shows the group so.
     ledgerEntry({ id: "F-7", group: "G-1", importance: "high" }),
   ];
-  serveWithTrace(ledger(findings, [ledgerGroup({ id: "G-1", members: ["F-2", "F-3", "F-7"] })]));
+  serveWithTrace(
+    ledger(findings, [
+      ledgerGroup({ id: "G-1", importance: "high", members: ["F-2", "F-3", "F-7"] }),
+    ]),
+  );
   renderPage(<MetaplanPage />, PATH, ran, { holder: "me" });
 
   const link = await left();
