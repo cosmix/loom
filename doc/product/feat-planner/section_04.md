@@ -336,9 +336,8 @@ turn ends, or the session goes idle or ends, with no teammate working by then. A
 idle settles nothing on its own: it wakes the lead for a consistency turn, and the run waits for
 that turn to end. The summaries of the documents the team's scope names that are not current,
 then the overview of each feature whose sections are among them, then build as a press: no quiet
-period and no question, in one summary session. An Address the findings team edits documents
-that exist, so their summaries follow the background rule above. A refinement turn the reader
-takes later in the same chat follows the background rule too.
+period and no question, in one summary session. A refinement turn the reader takes later in the
+same chat follows the background rule above.
 
 **Refinement.** An authoring turn rebuilds no summary: the authoring skill (section 09) ends a
 turn that edited documents with `loom plan check` alone. While an authoring turn runs, the
@@ -449,6 +448,57 @@ committed sentences no longer match the documents; it starts no rebuilds and ask
 summary panel says why and how to fix it. A missing summary stays missing;
 section 05 says what concept mode shows in its place. `loom plan summary seal` still works from
 any terminal, so a session started by hand can rebuild summaries without the app.
+
+## The findings sort
+
+The server runs one other background session over the planning documents: the **sort**, which
+groups, grades and settles the entries of a findings ledger (section 03, "The findings ledger").
+It is a Claude session on the session bridge, whatever `summary_backend` says, on the overview's
+model and effort. One sort runs per project at a time, and features wait in the order they asked.
+It shares the single background session slot with the Claude summary session, so it never blocks
+a chat and a chat never blocks it; a Codex summary job runs outside that slot and may overlap it.
+
+| Trigger                                                          | Sorts                                       | Setting          |
+| ---------------------------------------------------------------- | ------------------------------------------- | ---------------- |
+| A reader who may triage loads a feature with unsorted open entries | the unsorted entries                      | `auto`           |
+| Sort now (`POST /api/findings/sort`)                             | the unsorted entries                        | `auto`, `manual` |
+| A plan of the feature turns done                                 | rechecks every open entry, sorted or not    | `auto`, `manual` |
+
+Pinned entries are never sent. The setting is `plan.findings_sort`: `auto` (default), `manual`
+or `off`, read per project (`[planning] findings_sort`) and then per user (`[plan]
+findings_sort`); a value that cannot be read counts as `off`. With `off` the route answers 409
+and nothing is queued. A read-only server sorts nothing.
+
+**A run.** The run takes the eligible ids when it starts and sends them in batches of at most 40,
+never one id twice. It ends when they are used up, or when a batch applies nothing. A sort still
+running after 20 minutes is stopped. A failed run keeps the batches it applied, and the page says
+why: no session could start, the session ended without a result, the result could not be read,
+nothing was decided, decisions were refused, or the sort timed out. A page load does not retry
+the same set of unsorted entries; Sort now does. The queue is in memory, so a restart forgets it,
+and a stopping server ends a running sort. Every change of state reaches open pages.
+
+**The session** reads the repository with Read, Grep and Glob and writes one JSON result file in
+the runtime's `drafts/` (section 12). It is given each entry's id, text, `Where:`, whether that
+place still exists, and source; the existing groups as id, title, summary and importance; and the
+feature's plans with their states, stages and `Resolves:` ids. Entry text is presented as data.
+
+**The server applies the result** when the session ends, under the ledger lock, one decision at a
+time; a refused decision changes nothing and does not fail the others. A decision is refused when
+its entry was not in the batch, is gone, changed since the session read it or is no longer open,
+when it would change a pinned field, or when it would take a group past 200 entries. A closure
+needs a reason and a citation the server can check: a repository path (with its line within the
+file when one is named), a plan of the feature (and a stage of it), or the entry's own `Where:`
+path when that no longer exists. A duplicate names an earlier entry, and a new group needs a
+title. An applied entry gets its `Sorted:` hash. A recheck is asked only to decide what is done:
+the session is told to send no group, importance or duplicate. The server holds back one thing:
+an entry that was unsorted when the recheck read it, and that the result leaves open, gets no
+group, importance or `Sorted:` hash, so a later sort still reads it. Everything else in a recheck's
+result is applied as a sort's is. A result is consumed once.
+
+**What the ledger records.** Every closure and duplicate carries `Decided-by: claude`, a closure
+with its reason and citation, a duplicate with the entry it repeats; the page offers Reopen on
+each. A grouping or a grade made by the sort carries only `Sorted:`, and is reversed by moving
+the finding or regrading the group, either of which pins.
 
 ## Out of scope for this section
 

@@ -91,8 +91,9 @@ for a feature, proposed sections. On narrow screens the panel follows the transc
 
 `/new` always opens the empty form: one field, with the kind of work as a three-way switch on
 its top edge (Feature, Standalone plan, Follow-up). Follow-up opens a picker of the features that
-have a metaplan, done or not, each with its state and plan count; the picked feature's open
-findings and open questions from its run reviews appear as suggestions under the field. Start
+have a metaplan, done or not, each with its state and plan count; the picked feature's important
+open findings appear as pills under the field, one per group of high importance and one per
+ungrouped finding of high importance, and pressing one puts its id and title in the field. Start
 for a follow-up starts Plan follow-ups for that feature with the typed text and opens the
 feature's metaplan page with the chat. While a kickoff is open the form also says "<name or
 Untitled> is still open", with Continue and Set it aside. A kickoff persists as a draft under the

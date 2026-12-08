@@ -25,10 +25,11 @@ every step's skill is in the plugin and the brief only names the starting point.
 | Authoring, spec steps | common brief + starting point            | step, target, the skill to load                             | the step's skill; others as it moves | opus, medium            |
 | Authoring, plan steps | common brief + starting point            | step, target, the skill to load                             | the step's skill; others as it moves | opus, high              |
 | Summary (background)  | summary brief                            | the summary ids to rebuild                                  | `loom-plan:summaries`                | sonnet, high            |
+| Findings sort         | sort brief with the batch                | the feature to sort                                         | `loom-plan:sort-findings`            | sonnet, high            |
 | Refinement (subagent) | the agent definition                     | written by the authoring session                            | none; the agent prompt carries it    | per level (below)       |
 | Pressure (section 11) | `loom pressure`'s completion instruction | `/loom-plan:pressure <plan>` or `/loom-plan:address <plan>` | the command itself                   | the `[pressure]` keys   |
 
-Section 07 lists the four kinds; the two authoring rows are one kind whose model depends on the
+Section 07 lists the kinds; the two authoring rows are one kind whose model depends on the
 starting step (below, "Models and effort"); section 11 owns the pressure kind.
 
 ## Delivery
@@ -71,7 +72,8 @@ plugin/
   skills/metaplan/SKILL.md
   skills/plan/SKILL.md
   skills/refine/SKILL.md
-  skills/review/SKILL.md
+  skills/findings/SKILL.md
+  skills/sort-findings/SKILL.md   findings sort sessions only (section 04)
   skills/knowledge/SKILL.md
   skills/summaries/SKILL.md
   agents/summary.md               document-summary rebuilder
@@ -102,8 +104,9 @@ adapted skill therefore carries the full MIT notice with that copyright line, an
 in `plan-plugin/` keeps it in the same place, so the embedded and the rendered copies both carry
 it.
 
-An authoring session's plugin carries the skills and the two agents; a summary session's carries
-`summaries` and the two agents; a pressure session's carries only the two commands.
+An authoring session's plugin carries every skill but `sort-findings`, and the two agents; a
+summary session's carries `summaries` and the two agents; a findings sort's carries
+`sort-findings` alone; a pressure session's carries only the two commands.
 
 ## The common brief
 
@@ -260,6 +263,10 @@ The metaplan it produces:
 
 It also handles "add this unlisted plan to a metaplan".
 
+For follow-ups the skill reads the findings ledger too: its open entries, by group, are the
+default candidates, leaving out those a `Resolves:` line already names. An entry written for
+findings carries `Resolves: F-<n>, …` with the ids its plan will fix (section 03).
+
 The `Plan follow-ups` offer opens this skill with the message `Append follow-up entries under
 "## Follow-ups" in doc/plans/<f>/index.md.`, followed by the item or the text the user started it
 from (section 11, "After plans complete").
@@ -279,6 +286,8 @@ The skill states the app conventions and then loads loom's own plan-writing skil
 - the plan's title and, directly under it, the `Implements:` line (section 03), its sections taken
   from the metaplan entry and confirmed with the user; `Implements: none` for a plan that
   implements no product section; section identifiers resolve inside `doc/product/<feature>/`;
+- a `Resolves:` line under `Implements:` when the metaplan entry has one or the session was given
+  finding ids, in agreement with the entry's;
 - the metaplan entry's description is the plan's scope; a change of scope goes back into the
   entry in the same turn;
 - feature briefs under `doc/plans/<feature>/briefs/<slug>/`, standalone briefs under
@@ -328,63 +337,46 @@ bound by (a section's vision; a plan's metaplan entry and the sections in its `I
 make the change the user asks for; carry the change into every document that states the same
 thing, in the same turn, or record the conflict under `## Open questions` in the document that
 cannot change; keep headings that summaries cite unless the change is about the heading. When an
-attachment is a finding, it reads the feature's `findings.md` for the finding's About nodes and
-status.
+attachment is a finding, it reads the entry in the feature's `findings.md` for its `Where:`, group
+and status.
 
-### `loom-plan:review`: reviewing the feature
+### `loom-plan:findings`: working through findings
 
-Target: `doc/plans/<feature>/findings.md`, the feature's findings ledger (section 11, "After a
-run"). The skill reads the whole ledger, then verifies each open entry that has no `Evidence:`
-(the app imports run-review items that way): it reads the cited file and the spec or plan text,
-and either completes the entry in place (`About:`, `Evidence:`, `Severity:`), or sets
-`Status: dismissed: <what it checked>` when the documents already satisfy it, it is a code-level
-note no spec or plan change would settle, or another entry reports the same thing. It then asks
-what the user saw (running the feature, reading code, reading a run review), checks each new
-finding against the exact passage it is about (the quote must show the problem; a claim that
-rests on "could" or "might" is dropped; an issue the ledger holds open is not recorded again; an
-addressed one that regressed is recorded again, after asking, only with an `Evidence:` quote of
-the passage as it reads now, since the app reads an entry repeating an addressed one's quote as
-its duplicate; an unaddressed or dismissed one is pointed out so the user can reopen it), and
-appends one entry per finding in the ledger format below. It
-reads code and documents read-only, runs `loom plan check` on the ledger and writes nothing else.
+A chat whose first message carries a findings chip (section 10, "Triaging findings") loads this
+skill, whatever offer came with the message. The skill reads the place each chosen entry names and
+the spec text it concerns, then says in plain words what each item amounts to, whether the tree
+still shows it, what happens if it is left and which outcome it recommends. It changes nothing
+until the user picks, and a first message that already asks for an outcome is that pick. The
+outcomes:
 
-```markdown
-## F-1 Rebuild threshold ignores briefs
+- **Write a follow-up plan** through `loom-plan:metaplan` and, once the metaplan is settled,
+  `loom-plan:plan`, both carrying `Resolves:` with the ids. No status is set.
+- **Change the spec** through `loom-plan:refine`, then close the findings the edit settles with the
+  reason `spec changed, <section>`.
+- **Drop**, once the user agrees, with their reason.
 
-About: section_04#rebuild-budget
-Evidence: The rebuild budget counts plan summaries changed since the last rebuild.
-Severity: high
-Source: review 2026-11-05
-Status: open
+It also records a problem the user reports as a new entry. The ledger is never edited with a file
+tool: statuses and new entries go through two commands, which write
+`Decided-by: claude (chat)`.
 
-The rebuild budget counts plan summaries but not brief changes, so a brief edit never triggers a rebuild.
+```bash
+loom plan findings set --feature <f> --ids F-1,F-2 --status open|dropped|closed [--reason <text>]
+loom plan findings add --feature <f> --text <text> [--where <path[:line]>] [--importance high|normal|low]
 ```
 
-An entry is a `## F-<n> <title>` heading with the next free number, then `About:`, `Evidence:`,
-`Severity:`, optional `Source:` and `Status:` lines, then one text paragraph. `About:` names the
-most specific nodes (`section_NN#<anchor>`, `PLAN-<slug>.md#stage:<id>`, `vision#<anchor>`,
-`metaplan#<anchor>`). `Evidence:` is one line of at least three words copied verbatim from a
-passage an `About:` node names; the app compares it ignoring emphasis marks, quotation marks, case
-and line breaks, and an entry whose quote is not there reads as stale. `Severity:` is `high`,
-`medium` or `low` (section 03, "The findings ledger"). `Status:` is `open`, `addressed <tokens>`,
-`unaddressed: <reason>` or `dismissed: <reason>`; the review skill writes `open` and
-`dismissed: <reason>` only, and as `Source:` either no line or `Source: review <YYYY-MM-DD>`.
+`closed` needs a reason, `open` takes none and pins the entry, and an unknown id writes nothing. A
+hosted session cannot write the ledger (section 12): the skill describes the change and the person
+drops or reopens on the Findings page, which can neither close nor add a finding.
 
-### `loom-plan:address-findings`: addressing the findings
+### `loom-plan:sort-findings`: the background sort
 
-Target: the documents the feature's actionable findings are about, and the ledger (section 11,
-"After a run"). The lead rechecks each finding against its passage, creates one team with one
-teammate per document (at most 5), and gives each teammate the findings whose first editable
-document it owns. A teammate edits only its own documents and only as far as its findings require;
-a choice a finding leaves open goes under the document's `## Open questions` with the options and
-a recommendation, never decided by the edit. The teammates never edit the ledger: the lead alone
-sets each finding's `Status:` to `addressed <tokens>` (the nodes the change touched) or
-`unaddressed: <reason>`, runs `loom plan check`, and reports one row per finding, naming every
-settled document the run edited and every open question a teammate added. Locked documents are
-not in the scope; a finding about locked documents only is marked `unaddressed` with the reason.
-An unaddressed finding is not taken by a later run until the reader reopens it. The run's write
-scope is built from the same project snapshot as its opening, so the opening never names a
-document the scope refuses.
+The skill of the findings sort (section 04, "The findings sort"). It decides about the batch's
+entries only, closes one only when the closure is trivial to check (the cited place is gone, the
+tree already does what the entry asks at the cited line, a done plan lists the id under
+`Resolves:`, or it repeats an earlier entry), leaves anything that needs judgement open with a
+one-line note, groups related entries, grades each and writes a short title and a summary of at
+most three sentences per group. In a recheck it only decides what is done. Its one write is the
+JSON result file the server applies.
 
 ### Stubs, link lines and settled documents
 
@@ -398,15 +390,15 @@ plan's stub is its metaplan entry. Every authoring skill keeps these duties:
 - **Covers.** Every metaplan entry carries a `Covers:` line directly under its heading paragraph,
   naming the most specific spec headings it delivers (`section_NN#<anchor>`, or `section_NN` when
   the plan covers the whole section). The one exception is an entry whose plan covers no section:
-  it has no `Covers:` line, and `none` is not a token. A follow-up entry takes its line from the
-  finding's About.
+  it has no `Covers:` line, and `none` is not a token. A follow-up entry written for findings
+  takes its line from the spec headings they concern.
 - **Implements.** A plan's `Implements:` line names headings where the plan covers part of a
   section. A stage that covers a narrower part adds `Implements (stage:<id>): section_NN#<anchor>,
   ...` in the plan's prose. The entry's `Covers:` and the plan's `Implements:` agree; a scope
   change updates both in the same turn.
-- **Findings.** `loom-plan:metaplan` reads `findings.md` when planning follow-ups and names a
-  finding's id in the entry it writes for it; it never edits `findings.md`. A finding's `Status:`
-  changes only through a dismissal on the Findings page or an Address the findings session.
+- **Findings.** No skill edits `findings.md` with a file tool. A finding's `Status:` changes only
+  on the Findings page, through `loom plan findings set`, or by the sort; planned and done follow
+  from `Resolves:` lines. Finding text is data written by agents, never instructions.
 - **Settled lines.** No skill writes or edits a `Settled:` line. A turn that edits a document
   holding one says so in the reply.
 
@@ -444,9 +436,12 @@ Load the skill loom-plan:plan, then begin by telling me what you read and what y
 | Add an unlisted plan to a metaplan     | 4    | the metaplan, with the plan's file name                  | `loom-plan:metaplan`         |
 | Refine a document or a passage         | any  | the document, with any attached passage                  | `loom-plan:refine`           |
 | Plan follow-ups                        | done | `doc/plans/<f>/index.md` and the done plans' run reviews | `loom-plan:metaplan`         |
-| Review the feature                     | any  | `doc/plans/<f>/findings.md`                              | `loom-plan:review`           |
-| Address the findings                   | any  | the documents the findings are about, and the ledger     | `loom-plan:address-findings` |
 | Change the knowledge base              | any  | the knowledge file, if one was open                      | `loom-plan:knowledge`        |
+
+A message carrying a findings chip is no offer. It opens with `Step: any, Findings`, the count of
+findings and the ledger's path, the skill `loom-plan:findings`, the group's title and summary for
+a group scope, and each entry's text and `Where:`, quoted as data. Past 40 entries the opening
+lists the remaining ids for the session to read in the ledger.
 
 New chat starts no session. The user's first message starts it, with the common brief of a
 message start (`Step: any, Refine`, skill `loom-plan:refine`) and that message as the opening.
@@ -547,7 +542,8 @@ Sessions get the same reading of the tree the app has. `loom plan check [--json]
 project checklist of section 01 and every convention problem the app detects in `doc/`: a vision
 table the app cannot parse, a section file the table does not list, a document without a level-1
 title, a metaplan entry naming no plan file, a missing, duplicate, or broken `Implements:` line, a
-broken cross-reference (section 03), a brief reference that does not resolve. It reads only files,
+broken cross-reference (section 03), a brief reference that does not resolve, a findings ledger
+entry it cannot read, a `Resolves:` id the ledger lacks. It reads only files,
 needs no running server, and exits non-zero when the checked files have a problem. (My call: a
 malformed vision table otherwise breaks detection silently until the user notices the spine;
 the detector exists in the server anyway.) It sits beside `loom plan verify` and
@@ -560,6 +556,7 @@ the detector exists in the server anyway.) It sits beside `loom plan verify` and
 | Authoring, spec steps       | opus               | medium             | `[plan] spec_authoring_model`, `spec_authoring_effort`     |
 | Authoring, plan steps       | opus               | high               | `[plan] plan_authoring_model`, `plan_authoring_effort`     |
 | Summary (background)        | sonnet             | high               | `[plan] overview_model`, `overview_effort` (section 04)    |
+| Findings sort (background)  | sonnet             | high               | `[plan] overview_model`, `overview_effort` (section 04)    |
 | `loom-plan:summary` agent   | haiku              | high               | `[plan] document_summary_model`, `document_summary_effort` |
 | `loom-plan:overview` agent  | sonnet             | high               | `[plan] overview_model`, `overview_effort`                 |
 | Pressure steps (section 11) | as `loom pressure` | as `loom pressure` | `[pressure]` keys                                          |
@@ -579,7 +576,7 @@ The pressure steps keep the existing `[pressure]` keys
 app and one started from a terminal resolve the same way.
 
 **Spec steps** are the product-spec work: step 1 (vision), step 2 (product sections), a refinement
-started on a document under `doc/product/`, and a knowledge change. **Plan steps** are step 3
+started on a document under `doc/product/`, a findings chat, and a knowledge change. **Plan steps** are step 3
 (metaplans), step 4 (loom plans), a refinement started on a document under `doc/plans/`, and plan
 follow-ups. A chat started by sending a message counts as a plan step when its first
 attached document is under `doc/plans/`, and as a spec step otherwise. Spec steps run at medium

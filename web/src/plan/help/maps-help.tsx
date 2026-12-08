@@ -93,7 +93,11 @@ function SampleDetail(): JSX.Element {
         </section>
         <section className="coverage-col" data-col="findings">
           <h3>Findings</h3>
-          <p className="plan-fine">F-3 Stops have no time window</p>
+          <ul>
+            <li>
+              <span className="plan-fine coverage-finding-id">F-3</span> Stops have no time window
+            </li>
+          </ul>
         </section>
       </div>
     </div>
@@ -180,54 +184,84 @@ export function CoverageHelp(): JSX.Element {
   );
 }
 
-const ACTIONS: readonly Definition[] = [
+const ARRIVALS: readonly Definition[] = [
   [
-    "Address the findings",
-    "Starts one session for every open, verified finding: a team with one writer per document edits the specs and plans they are about, and the lead marks each finding addressed, with what changed, or not, with why. The team panel above the findings shows its progress.",
+    "From a run",
+    "When one of the feature's plans completes, what its reviewers flagged and nobody fixed is listed here, with its open questions. A repeat of an earlier finding is not added again.",
   ],
   [
-    "Verify with Claude",
-    "The To verify lane's action. It starts a review session that checks each unverified finding against the documents, adds its quote or drops the finding, and records what it saw with a quote of its own.",
-  ],
-  [
-    "Select and dismiss",
-    "Tick cards in To verify or Yours to decide, or Select all in a lane. The bar under the board offers Dismiss N selected, which asks one reason for all of them, up to 200 at a time; Clear selection unticks them.",
-  ],
-  [
-    "Dismiss",
-    "In a finding's dialog, asks for a reason, then records the finding as dismissed with it.",
-  ],
-  [
-    "Open the passage",
-    "A link in the finding's dialog to the passage it is about, so you can read the text before you decide.",
+    "Importance",
+    "Important, Worth doing or Minor. Open questions and spec-conformance items arrive as Important.",
   ],
 ];
 
+const SORT: readonly Definition[] = [
+  [
+    "Groups",
+    "Claude sorts new findings in a background session. It groups related ones under a title and a summary, grades them and marks repeats as duplicates.",
+  ],
+  [
+    "Closed by Claude",
+    "A finding whose place is gone, that the tree already satisfies or that a finished plan names is closed with that citation, at the foot of its group. Reopen puts it back.",
+  ],
+  ["Claude's note", "A finding that needs judgement stays open, with a note of what Claude found."],
+  [
+    "Sort now",
+    "Sorting starts when the page opens with unsorted findings, or when you press Sort now. A finished plan has the open, unpinned ones checked again.",
+  ],
+  [
+    "plan.findings_sort",
+    "This setting is auto by default; manual leaves new findings until you press Sort now, though a finished plan still starts a check. Off sorts nothing.",
+  ],
+  [
+    "Pinned",
+    "Moving or reopening a finding, or editing a group, pins it. The sort does not change what you set.",
+  ],
+];
+
+const SCOPES: readonly Definition[] = [
+  [
+    "One finding",
+    "The row has Discuss in chat, and its menu has Plan a fix, Drop and Move to group.",
+  ],
+  [
+    "A selection",
+    "Tick findings from any group, and a bar offers those four actions for up to 200 at once.",
+  ],
+  [
+    "A group",
+    "Discuss in chat, Plan a fix and Drop act on its findings that are not set aside; the last two leave out done ones. Its menu renames it or sets its importance.",
+  ],
+];
+
+const ACTIONS: readonly Definition[] = [
+  [
+    "Discuss in chat",
+    "Opens the chat with the findings attached as one chip, and sends nothing. At the top of the page it takes the open findings of the important groups.",
+  ],
+  [
+    "Plan a fix",
+    'Attaches them the same way and, in an empty message box, writes "Write a follow-up plan that fixes these." for you to send.',
+  ],
+  ["Drop", "Sets findings aside with an optional reason. Reopen puts one back."],
+  ["Move to group", "Moves findings to another group or to a new one."],
+];
+
 const STATUSES: readonly Definition[] = [
-  [
-    "Open",
-    "Verified and waiting to be addressed, with its severity; counted in the page's tally, on the spine and on the Run panel's Findings link.",
-  ],
-  ["Being addressed", "An address run is working on it."],
-  [
-    "Unverified",
-    "It has no quote of the text it is about yet, as a run review's findings arrive. Verify with Claude checks it.",
-  ],
-  [
-    "Stale",
-    "Its quote is no longer in the passage it is about: the text changed since. Verify with Claude checks it again.",
-  ],
-  ["Duplicate", "An earlier finding reports the same thing; it is not counted or addressed."],
-  ["Addressed", "An address run changed the documents; the headings it changed follow."],
-  ["Could not address", "An address run left it, with the reason beside the words."],
-  ["Dismissed", "Set aside, with the reason beside the word."],
+  ["Open", "No plan or metaplan entry names it, and it is not set aside."],
+  ["Planned", "A plan or a metaplan entry of the feature names it on a Resolves: line."],
+  ["Done", "A completed plan names it on its Resolves: line."],
+  ["Closed", "Dropped, closed with a citation or a reason, or a duplicate; the row says which."],
 ];
 
 export function FindingsHelp(): JSX.Element {
   return (
     <div className="space-y-8 font-sans">
-      <Definitions title="Sessions and actions" items={ACTIONS} />
-      <Definitions title="State" items={STATUSES} />
+      <Definitions title="What lands here" items={ARRIVALS} />
+      <Definitions title="Sorting" items={SORT} />
+      <Definitions title="What you can act on" items={SCOPES} />
+      <Definitions title="Actions" items={ACTIONS} />
+      <Definitions title="The tiles" items={STATUSES} />
     </div>
   );
 }
@@ -239,8 +273,7 @@ export const COVERAGE_TIPS: readonly string[] = [
 ];
 
 export const FINDINGS_TIPS: readonly string[] = [
-  "A run review adds its open findings when the plan completes, unverified; one that repeats an earlier finding is not added again.",
-  "Run Verify with Claude before Address the findings: only verified findings are addressed.",
-  "Tick findings in To verify or Yours to decide to dismiss several with one reason.",
-  "The address of a finding is its card: a link from a coverage row lands on it.",
+  "The chat says what each finding amounts to before you choose a follow-up plan, a spec change or a drop.",
+  "A link from a Coverage row opens this page on that finding.",
+  "A hosted chat cannot change the list, so drop or reopen findings on this page.",
 ];

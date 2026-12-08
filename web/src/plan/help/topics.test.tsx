@@ -85,6 +85,13 @@ it("provides the ten topics in order with unique ids and their production conten
   expect(findings!.Body).toBe(FindingsHelp);
   expect(findings!.scenes).toEqual([]);
   expect(findings!.tips?.length ?? 0).toBeGreaterThan(0);
+  // Help search reads only the label, the description and the intro.
+  const searched = [findings!.label, findings!.description, findings!.intro]
+    .join(" ")
+    .toLowerCase();
+  for (const word of ["findings", "sort", "discuss", "follow-up"]) {
+    expect(searched, word).toContain(word);
+  }
   expect(legend!.Body).toBe(PlannerLegend);
   expect(legend!.scenes).toEqual([]);
   expect(shortcuts!.Body).toBe(PlannerShortcuts);
