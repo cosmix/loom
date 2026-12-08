@@ -14,7 +14,7 @@
 | [conventions.md](conventions.md) | Coding conventions discovered in the codebase | 243 |
 | [mistakes.md](mistakes.md) | Mistakes made and lessons learned - what to avoid | 250 |
 | [stack.md](stack.md) | Dependencies, frameworks, and tooling used in the project | 120 |
-| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 242 |
+| [concerns.md](concerns.md) | Technical debt, warnings, and issues to address | 246 |
 
 ## Tier 2 — Topics
 
@@ -46,17 +46,17 @@
 | [plan-server](architecture/plan-server.md) | Chat | 302 |
 | [planner-drafts-and-uploads-hardening](architecture/planner-drafts-and-uploads-hardening.md) | Draft landing, committed guard, per-session upload staging | 24 |
 | [planner-feature-screens](architecture/planner-feature-screens.md) | Spine | 113 |
-| [planner-findings-selection-and-import](architecture/planner-findings-selection-and-import.md) | Bulk dismiss route and board selection, verify button, imported titles | 21 |
+| [planner-findings-selection-and-import](architecture/planner-findings-selection-and-import.md) | Findings ledger, import, Resolves, routes, sort session, findings chat, page | 77 |
 | [planner-hosted-mode](architecture/planner-hosted-mode.md) | loom plan --hosted: identity, records, roles, access checks, stop, harness | 196 |
 | [planner-live-collaboration](architecture/planner-live-collaboration.md) | Hosted live co-editing, disk merge, writer, versions, presence | 97 |
 | [planner-presence-and-people](architecture/planner-presence-and-people.md) | Colours, pointer wire, replay, follow across features, people UI | 50 |
 | [planner-room-panel-and-inbox-ui](architecture/planner-room-panel-and-inbox-ui.md) | Room composer, guide, inbox empty state, review entry in the heading | 33 |
 | [planner-rooms-and-reviews](architecture/planner-rooms-and-reviews.md) | Hosted chat rooms, turn gate, comments, reviews, settle, inbox, last seen | 226 |
 | [planner-web-shell](architecture/planner-web-shell.md) | Shell | 162 |
-| [planning-document-model](architecture/planning-document-model.md) | Docs | 266 |
+| [planning-document-model](architecture/planning-document-model.md) | Docs | 267 |
 | [planning-session-bridge](architecture/planning-session-bridge.md) |  | 380 |
 | [planning-session-sandbox](architecture/planning-session-sandbox.md) |  | 182 |
-| [planning-trace](architecture/planning-trace.md) |  | 145 |
+| [planning-trace](architecture/planning-trace.md) |  | 135 |
 | [read-gate](architecture/read-gate.md) |  | 221 |
 | [remote-control](architecture/remote-control.md) |  | 80 |
 | [run-handoff](architecture/run-handoff.md) |  | 52 |
@@ -118,7 +118,7 @@
 | [guidance-channels-and-plugin-scope](conventions/guidance-channels-and-plugin-scope.md) |  | 135 |
 | [host-job-test-guards](conventions/host-job-test-guards.md) | macOS host-job denials, sandbox_probe guards, strict-CI skips | 84 |
 | [model-and-effort-config](conventions/model-and-effort-config.md) |  | 153 |
-| [plan-web](conventions/plan-web.md) |  | 247 |
+| [plan-web](conventions/plan-web.md) |  | 256 |
 | [plan-yaml-and-hooks](conventions/plan-yaml-and-hooks.md) |  | 201 |
 | [web-dashboard-typography](conventions/web-dashboard-typography.md) |  | 81 |
 
@@ -173,6 +173,7 @@
 | [plan-server-delivery](mistakes/plan-server-delivery.md) | Slips | 376 |
 | [plan-stats-phase-timing](mistakes/plan-stats-phase-timing.md) | Phase spans and timeline bars that ended a stage at completed_at | 13 |
 | [planner-design-brainstorm](mistakes/planner-design-brainstorm.md) | Stubs | 141 |
+| [planner-findings-delivery](mistakes/planner-findings-delivery.md) | Findings page, chip, import and plan-check mistakes from the findings rethink | 103 |
 | [planner-follow-ups-delivery](mistakes/planner-follow-ups-delivery.md) | Slips | 196 |
 | [planner-hosted-review-delivery](mistakes/planner-hosted-review-delivery.md) | Hosted review: grant errors, scaffold gaps, brief ownership, jsdom blind spots | 103 |
 | [planner-polish](mistakes/planner-polish.md) | Polish | 165 |
@@ -229,7 +230,7 @@
 | --- | --- | --- |
 | [agent-rule-bending-hardening](concerns/agent-rule-bending-hardening.md) |  | 351 |
 | [automatic-knowledge-source-graph-followups](concerns/automatic-knowledge-source-graph-followups.md) | Gap | 68 |
-| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 323 |
+| [code-quality-and-hook-debt](concerns/code-quality-and-hook-debt.md) | Debt | 335 |
 | [consolidation-followups](concerns/consolidation-followups.md) |  | 127 |
 | [contract-autonomy-followups](concerns/contract-autonomy-followups.md) |  | 116 |
 | [docs-root-followups](concerns/docs-root-followups.md) | Docs root: default-root callers, test gaps, symlink nits | 18 |
@@ -241,12 +242,13 @@
 | [loom-ask-and-read-gate](concerns/loom-ask-and-read-gate.md) |  | 106 |
 | [merge-and-recovery-edge-cases](concerns/merge-and-recovery-edge-cases.md) | Edges | 99 |
 | [native-codex-qualification](concerns/native-codex-qualification.md) |  | 116 |
-| [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 221 |
-| [planner-hosted-review-followups](concerns/planner-hosted-review-followups.md) | Open items: presence, findings board, drafts, sandbox limits | 34 |
+| [planner-findings-followups](concerns/planner-findings-followups.md) | Open items on the findings sort, ledger, chat opening and page | 28 |
+| [planner-follow-ups-followups](concerns/planner-follow-ups-followups.md) | Planner, chat, guidance, kickoff and typed-config open follow-ups | 219 |
+| [planner-hosted-review-followups](concerns/planner-hosted-review-followups.md) | Open items: presence, drafts, uploads, sandbox limits | 27 |
 | [planner-live-collaboration-followups](concerns/planner-live-collaboration-followups.md) | Open items of hosted live co-editing, versions and presence | 69 |
 | [planner-rooms-and-reviews-followups](concerns/planner-rooms-and-reviews-followups.md) | Rooms, reviews, inbox: unrun checks and open review suggestions | 115 |
 | [planner-ui-repair-followups](concerns/planner-ui-repair-followups.md) | UI | 215 |
-| [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 169 |
+| [planning-document-model-followups](concerns/planning-document-model-followups.md) |  | 166 |
 | [planning-session-sandbox-limits](concerns/planning-session-sandbox-limits.md) |  | 234 |
 | [platform-and-commit-gaps](concerns/platform-and-commit-gaps.md) |  | 223 |
 | [review-remediation-followups](concerns/review-remediation-followups.md) | Open review suggestions and findings left out of the remediation plan | 111 |

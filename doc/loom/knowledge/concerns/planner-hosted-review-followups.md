@@ -1,6 +1,6 @@
 # Planner Hosted Review Followups
 
-> Open items: presence, findings board, drafts, sandbox limits
+> Open items: presence, drafts, uploads, sandbox limits
 
 ## Presence
 
@@ -11,13 +11,6 @@
 - The edge chip of a pointer is mouse-only (`pointer-display.tsx`, `tabIndex -1` in an aria-hidden layer). A full-mode pointer sample after switching to summary of the same document still passes `anchored_on`; harmless.
 - The solo `.plan-avatar` in `header/header.css` uses oklch literals and a hue variable against `ui/DESIGN.md`'s no-colour-literal rule; `live/people-card.css` keeps raw pixel values that have no token.
 
-## Findings board
-
-- Bulk dismiss can dismiss "Could not address" findings in Yours to decide, while a single finding's dialog offers only Reopen for them (`trace/findings-selection.ts`, `findings-sheet.tsx`). Excluding them changes the four-checkbox assertion in `findings-board.test.tsx`; decide whether the two paths agree or record the choice.
-- The two lanes each draw a checkbox named "Select all in lane"; add the lane name (`findings-cards.tsx`).
-- The "offered once a plan has started running" line under To verify also shows under an empty lane (`findings-verify.tsx`); show it only when the lane has cards.
-- Both `OfferButton` and `findings-verify.tsx` draw the verify action; delete the local button once `OfferButton` takes a label and an always-button mode.
-
 ## Drafts and uploads
 
 - `Files::landed` runs `git rev-parse` for every non-live targeted draft on each `stored()` read and publish while the drafts mutex is held. Bounded by the 30-day sweep; cache per publish if draft counts grow.
@@ -27,7 +20,7 @@
 
 ## Home and sandbox limits
 
-- `fs/locking.rs` `plan_lock_dir` hard-codes `/tmp/loom-plan-locks-<uid>` outside tests: the hosted planner and `import_review` cannot run from a stage sandbox, so `scripts/hosted-journeys.sh` (19 journeys, including the new inbox, levels and restart ones) needs a host run ([sandbox limits](planner-rooms-and-reviews-followups.md#not-yet-run-outside-the-sandbox)). Take the lock directory from the runtime directory or an environment variable.
+- `fs/locking.rs` `plan_lock_dir` hard-codes `/tmp/loom-plan-locks-<uid>` outside tests: the hosted planner and the findings ledger writers cannot run from a stage sandbox, so `scripts/hosted-journeys.sh` (19 journeys, including the new inbox, levels and restart ones) needs a host run ([sandbox limits](planner-rooms-and-reviews-followups.md#not-yet-run-outside-the-sandbox)). Take the lock directory from the runtime directory or an environment variable.
 
 ## Proposal: A Contract File Nothing Declares
 
