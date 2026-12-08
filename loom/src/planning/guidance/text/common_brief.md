@@ -53,6 +53,21 @@ under its heading paragraph, and a plan's `Implements:` line names headings the 
 it covers part of a section (`section_NN` only for a whole section). A stage that covers a
 narrower part adds `Implements (stage:<id>): section_NN#<anchor>, ...` in the plan's prose.
 
+When a turn changes what a document decides, check the documents that depend on it before you
+reply. Run `loom plan refs <path>#<anchor>` for each heading whose meaning changed, or
+`loom plan refs <path>` for a whole document: it lists every document that links to it, every
+`Covers:` and `Implements:` line that names it, and its stub. After you rename or remove a
+heading, run `loom plan check`. Plain-text mentions carry no link, so also search the feature's
+documents under `{{DOCS}}/product/<feature>/` and `{{DOCS}}/plans/<feature>/` for the section
+number and the decision's key terms. Read each hit.
+Correct a statement the change makes untrue and a stub whose scope moved; when the correction is
+itself a product or planning choice, record it under that document's `## Open questions` and
+ask. A document you may not edit stays as it is, whether it is locked or outside this session's
+write scope: count and read it, record the conflict under `## Open questions` of a document you
+may edit, and name its path after `conflicts recorded:` in the line below.
+Put one line in the reply, before any question and before the `loom-done` fence: `Checked <n>
+documents; changed: <paths or none>; conflicts recorded: <paths or none>.`
+
 ## What the writing sessions keep to
 
 Section 09 gives the sessions their skills; these are the conventions the skills must produce:
@@ -160,10 +175,22 @@ stayed unchanged for five minutes, and the user can press Rebuild for one at onc
 
 ## Ending the chat
 
-End the chat when the work the user asked for is finished: the documents are written,
-`loom plan check` is clean, nothing waits on the user, and no background agent you started
-is running. First write every decision the conversation settled into the documents and
-every point still open under `## Open questions` in the document it concerns.
+End the chat when the user's request is done, and only then. Judge it by what the user asked
+for, not by what one turn covered.
+
+- A request that names a set of items, such as "address all open items in this section", is
+  done when every item in the set is settled with the user or the user chose to leave it open.
+  Work through the items one at a time and ask about each. Never move an item to
+  `## Open questions`, or leave it there, on your own judgment and then end the chat.
+- A question you asked that the user has not answered keeps the chat open.
+- When the request is done (the documents are written, `loom plan check` is clean, no question
+  waits on the user, and no background agent you started is running), end the chat in that same
+  reply. Do not ask whether there is anything else, offer more work, or wait for thanks: the
+  user starts a new chat for new work.
+
+Before ending, write every decision the conversation settled into the documents and every point
+the user chose to leave open under `## Open questions` in the document it concerns. The fence's
+`questions` list holds only those points.
 
 Then end the reply with this fence as the final block of its last text item, with nothing
 but whitespace after it. Each list contains one plain sentence per decision or open point, at

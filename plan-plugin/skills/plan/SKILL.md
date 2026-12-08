@@ -186,6 +186,10 @@ read revised: say so in the reply ("the plan was settled; it now reads revised")
 stub is its metaplan entry: when the plan's scope moves past the entry, update the entry in the
 same turn or ask.
 
+After a turn that changes what this document decides, run the session brief's dependents check:
+`loom plan refs <path>#<anchor>` for each changed heading, a search of the feature's documents
+for plain-text mentions, and the `Checked <n> documents; ...` line in the reply.
+
 ## Finish the turn
 
 After any turn that edited documents, run `loom plan check` and fix what it reports

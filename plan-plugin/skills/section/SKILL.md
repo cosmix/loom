@@ -131,6 +131,10 @@ team mode, report such statements instead of writing them. When this section's s
 its row, update the row in
 the same turn or ask.
 
+After a turn that changes what this document decides, run the session brief's dependents check:
+`loom plan refs <path>#<anchor>` for each changed heading, a search of the feature's documents
+for plain-text mentions, and the `Checked <n> documents; ...` line in the reply.
+
 ## Close the session
 
 When the closing-write message arrives, ask no further questions. Write any settled
