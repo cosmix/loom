@@ -35,6 +35,9 @@ fn populated() -> Checkpoint {
     main.file.offset = 100;
     main.file.inode = 42;
     main.unreadable = 3;
+    checkpoint
+        .agent(&source(AgentKind::Subagent, "agent-0b7"))
+        .parent = Some("agent-0a1".into());
     let codex = checkpoint.agent(&source(AgentKind::Codex, "codex-01a1396b"));
     codex.ingest(&codex_count(NOW, [21255, 12160, 110]));
     let lookup = ThreadLookup {

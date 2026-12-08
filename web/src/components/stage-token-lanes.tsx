@@ -17,6 +17,8 @@ interface LaneRow {
   job?: CodexJob;
   /// The id of the agent that spawned this one, when that agent has a row here.
   parent: string | null;
+  /// The label of that parent, shown on the lane so the link is read, not only drawn.
+  parentLabel?: string;
   /// The members this agent spawned; absent when it spawned none.
   team?: Team;
 }
@@ -74,7 +76,17 @@ function TeamNote({ team }: { team: Team }) {
   );
 }
 
-function LaneIdentity({ agent, job, team }: { agent: AgentFlow; job?: CodexJob; team?: Team }) {
+function LaneIdentity({
+  agent,
+  job,
+  team,
+  parentLabel,
+}: {
+  agent: AgentFlow;
+  job?: CodexJob;
+  team?: Team;
+  parentLabel?: string;
+}) {
   const label = agentLabel(agent);
   // A finished job is never live, even while its transcript still reads as active.
   const live = agent.active && job?.phase !== "terminal";
@@ -95,6 +107,11 @@ function LaneIdentity({ agent, job, team }: { agent: AgentFlow; job?: CodexJob; 
         {isCodexLane(agent) && <span className={`${CHIP} text-muted-foreground`}>codex</span>}
         {team && <TeamNote team={team} />}
       </span>
+      {parentLabel && (
+        <span data-testid="lane-parent" className="text-[11px] text-muted-foreground wrap-anywhere">
+          {`spawned by ${parentLabel}`}
+        </span>
+      )}
       {/* Below `sm` the model and id stack: side by side, the id is left no width. */}
       <span className="flex min-w-0 items-baseline font-mono text-[11px] text-muted-foreground max-sm:flex-col max-sm:items-start">
         <span className="shrink-0">
@@ -121,6 +138,7 @@ function Lane({
   series,
   job,
   parent,
+  parentLabel,
   team,
   max,
   window,
@@ -136,7 +154,7 @@ function Lane({
       data-parent={parent ?? undefined}
       className={`grid grid-cols-[minmax(0,20rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 max-md:grid-cols-[minmax(0,1fr)_auto_auto] ${parent === null ? "" : MEMBER}`}
     >
-      <LaneIdentity agent={agent} job={job} team={team} />
+      <LaneIdentity agent={agent} job={job} team={team} parentLabel={parentLabel} />
       <HeatStrip
         values={series}
         max={max}

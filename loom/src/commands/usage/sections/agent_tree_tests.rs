@@ -203,3 +203,23 @@ fn a_parentless_agent_is_compared_with_the_main_session_of_its_own_project() {
         (1, 0, 0)
     );
 }
+
+#[test]
+fn a_team_line_carries_no_control_byte_from_any_field() {
+    let hostile = |name: &str| format!("{name}\u{1b}]0;x\u{7}\r\n\u{0}\u{85}");
+    let mut lead = agent("lead", LEAD, None, 5);
+    lead.agent_id = Some(hostile("lead"));
+    lead.agent_type = Some(hostile("type"));
+    lead.stage_id = Some(hostile("stage"));
+    let mut member = agent("m", ENG, Some(&hostile("lead")), 5);
+    member.agent_type = Some(hostile("member"));
+    let rows = teams(&[lead, member]);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+
+    let line = team_line(&rows[0]);
+
+    assert!(!line.chars().any(char::is_control), "{line:?}");
+    for part in ["type", "lead", "member", "stage"] {
+        assert!(line.contains(part), "{line:?}");
+    }
+}

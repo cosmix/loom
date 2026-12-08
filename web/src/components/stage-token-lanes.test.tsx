@@ -87,6 +87,22 @@ it("draws a lane with an unknown parent or its own id as parent as a plain lane"
   expect(screen.queryByTestId("lane-team")).toBeNull();
 });
 
+it("names each member's parent in its lane so depth reaches a screen reader", () => {
+  renderWith((base) => {
+    const [a, b, c] = [row(base, "a", null), row(base, "b", "a"), row(base, "c", "b")];
+    return [
+      Object.assign(a, { agent_type: "lead-a" }),
+      Object.assign(b, { agent_type: "mid-b" }),
+      Object.assign(c, { agent_type: "leaf-c" }),
+    ];
+  });
+
+  const spawnedBy = (label: string) => screen.getByText(`spawned by ${label}`).closest("li");
+  expect(spawnedBy("mid-b")?.getAttribute("data-agent-id")).toBe("c");
+  expect(spawnedBy("lead-a")?.getAttribute("data-agent-id")).toBe("b");
+  expect(screen.getAllByText(/^spawned by /)).toHaveLength(2);
+});
+
 it("keeps the incoming order when a member precedes its lead", () => {
   renderWith((base) => [row(base, "member", "lead"), row(base, "lead", null)]);
 

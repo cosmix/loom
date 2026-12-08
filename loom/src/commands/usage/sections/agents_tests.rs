@@ -25,7 +25,12 @@ fn request(model: &str) -> Request {
     }
 }
 
-fn transcript(scope: Scope, session_id: &str, prompt: Option<&str>, models: &[&str]) -> Transcript {
+pub(super) fn transcript(
+    scope: Scope,
+    session_id: &str,
+    prompt: Option<&str>,
+    models: &[&str],
+) -> Transcript {
     Transcript {
         path: std::path::PathBuf::from("test.jsonl"),
         scope,

@@ -86,8 +86,20 @@ fn print_row(
     state_width: usize,
     model_width: usize,
 ) {
-    let model = display_model(summary.model.as_deref());
     println!(
+        "{}",
+        row_line(summary, agent_id_width, state_width, model_width)
+    );
+}
+
+fn row_line(
+    summary: &SubagentSummary,
+    agent_id_width: usize,
+    state_width: usize,
+    model_width: usize,
+) -> String {
+    let model = display_model(summary.model.as_deref());
+    format!(
         "{:<agent_id_width$} {:<state_width$} {:>9} {:>5}  {:<last_tool_width$} {:<agent_type_width$} {:<model_width$} {:>reqs_width$} {:>peak_tokens_width$} {}",
         summary.agent_id,
         state_label(summary),
@@ -106,7 +118,7 @@ fn print_row(
         reqs_width = REQS_WIDTH,
         peak_tokens_width = PEAK_TOKENS_WIDTH,
         agent_id_width = agent_id_width,
-    );
+    )
 }
 
 fn state_label(summary: &SubagentSummary) -> &'static str {
@@ -160,6 +172,15 @@ mod tests {
     #[test]
     fn parent_is_the_last_column() {
         assert!(table_header(28, 10, MODEL_WIDTH).ends_with("PEAK TOK PARENT"));
+    }
+
+    #[test]
+    fn a_parentless_row_prints_a_dash_in_the_parent_column() {
+        let mut summary = super::super::summary::empty("agent".into(), 0, None);
+        assert!(summary.parent.is_none());
+        assert!(row_line(&summary, 28, 10, MODEL_WIDTH).ends_with(" -"));
+        summary.parent = Some("lead-1".into());
+        assert!(row_line(&summary, 28, 10, MODEL_WIDTH).ends_with(" lead-1"));
     }
 
     #[test]

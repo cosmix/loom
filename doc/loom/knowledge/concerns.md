@@ -190,9 +190,7 @@ A new stage worktree has no build state, so its first compile or install is cold
 
 ## Concept Mode Open Items
 
-Reviewer suggestions left open on concept mode: engine-failure and claims-fallback paths that name no pages or call no listener, a summary hash read apart from its evaluation, accessibility and path-rendering gaps, passage provenance scope, and presence not wired to concept pages.
-
-→ [Planning Document Model Followups](concerns/planning-document-model-followups.md#concept-mode-server-gaps)
+Reviewer suggestions left open on concept mode: engine-failure and claims-fallback paths that name no pages or call no listener, a summary hash read apart from its evaluation, accessibility and path-rendering gaps, passage provenance scope, and presence not wired to concept pages. → [Planning Document Model Followups](concerns/planning-document-model-followups.md#concept-mode-server-gaps)
 
 ## Planning Session Sandbox Limits
 
@@ -233,9 +231,7 @@ Three open bugs that park a finished stage: `human-review --approve` keeps the s
 
 ## Docs Root Follow-Ups
 
-Open items after the docs-root plan: validation-only callers that pass the default root, `Offer`'s `Serialize`, a doubled root resolution in the plan-session write check, a duplicated knowledge-dir matcher, `FileSnapshot` following symlinks, unwritten tests and one duplicated style string.
-
-→ [Docs Root Follow-Ups](concerns/docs-root-followups.md)
+Open items after the docs-root plan: validation-only callers that pass the default root, `Offer`'s `Serialize`, a doubled root resolution in the plan-session write check, a duplicated knowledge-dir matcher, `FileSnapshot` following symlinks, unwritten tests and one duplicated style string. → [Docs Root Follow-Ups](concerns/docs-root-followups.md)
 
 ## Global Statistics Follow-Ups
 
@@ -248,3 +244,7 @@ Open reviewer suggestions on the findings sort, ledger writers, chat opening siz
 ## Claude Quota Poller Gaps
 
 An expired OAuth token shows as `HTTP 401` and grows the backoff to 15 minutes. A refreshed token then waits out that backoff. Lock files of retired tokens pile up in `~/.loom/quota/`. → [Claude Quota Poller Gaps](concerns/claude-quota-poller.md).
+
+## Knowledge Retrieval Reach
+
+Only planners, leads, orchestrators and the logic prober are told to retrieve context through `loom knowledge context --query` and `loom map`. The worker and reviewer agent files, the subagent preamble and Explore briefs are not, and `loom-code-reviewer` has no Bash to run them. A follow-up plan states the rule on every agent surface when the knowledge directory exists. → [Knowledge Retrieval Reach](concerns/knowledge-retrieval-reach.md)

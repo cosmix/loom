@@ -11,6 +11,7 @@ mod flow_build;
 mod flow_tree;
 mod messages;
 pub mod model;
+pub(crate) mod parent_cycles;
 mod pass_memo;
 pub mod plan_totals;
 mod planner;
