@@ -1,5 +1,10 @@
 import type { PlanModelStats, TokenUsage } from "@/api/schema";
-import type { GlobalStats, PlanDigest, StageDigest } from "@/api/statistics";
+import {
+  WORKING_CELL_SECS,
+  type GlobalStats,
+  type PlanDigest,
+  type StageDigest,
+} from "@/api/statistics";
 import { DEFAULT_PARAMS, type StatsParams } from "@/lib/statistics/params";
 import type { RateCard } from "@/lib/statistics/rates";
 import { buildView, type StatsView } from "@/lib/statistics/view";
@@ -72,19 +77,50 @@ export function plan(
     execution_secs: stages.reduce((sum, s) => sum + s.execution_secs, 0),
     stages,
     models,
+    working: null,
   };
 }
 
-export function stats(plans: PlanDigest[], rest: Partial<GlobalStats> = {}): GlobalStats {
+/// `digest` with a working series from `start` (rounded down to a cell): one cell per entry
+/// of `main`, and `subagent` and `codex` zero where not given.
+export function withWorking(
+  digest: PlanDigest,
+  start: number,
+  main: number[],
+  subagent: number[] = main.map(() => 0),
+  codex: number[] = main.map(() => 0),
+): PlanDigest {
+  const cell = start - (((start % WORKING_CELL_SECS) + WORKING_CELL_SECS) % WORKING_CELL_SECS);
+  return {
+    ...digest,
+    working: {
+      start: cell,
+      cell_secs: WORKING_CELL_SECS,
+      main,
+      subagent,
+      codex,
+    },
+  };
+}
+
+type Skipped = GlobalStats["skipped"];
+
+/// The rest of a payload; `skipped.working` may be left out and reads as 0.
+type Rest = Partial<Omit<GlobalStats, "skipped">> & {
+  skipped?: Omit<Skipped, "working"> & Partial<Pick<Skipped, "working">>;
+};
+
+export function stats(plans: PlanDigest[], rest: Rest = {}): GlobalStats {
+  const { skipped, ...others } = rest;
   return {
     schema_version: 1,
     generated_at: "2026-11-20T12:00:00Z",
     plans,
     truncated: false,
-    skipped: { unreadable: 0, oversize: 0, unsupported: 0 },
+    skipped: { unreadable: 0, oversize: 0, unsupported: 0, working: 0, ...skipped },
     quota: [],
     upkeep: [],
-    ...rest,
+    ...others,
   };
 }
 

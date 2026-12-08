@@ -40,6 +40,7 @@ describe("flatten", () => {
 
     expect(flat.plans[0].project).toBe(UNLABELLED);
     expect(flat.plans[0].agentSecs).toBe(900);
+    expect(flat.plans[0]).toMatchObject({ wallSecs: 7200, executionSecs: 900, stages: 1 });
     expect(flat.modelIds).toEqual(["alpha", "mike", "zulu"]);
     expect(flat.firstActive).toEqual(new Date(2026, 10, 3, 23));
   });
