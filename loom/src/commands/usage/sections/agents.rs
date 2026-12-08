@@ -372,5 +372,8 @@ fn mentions_agent_type(prompt: &str, name: &str) -> bool {
 }
 
 #[cfg(test)]
+#[path = "agents_parent_tests.rs"]
+mod parent_tests;
+#[cfg(test)]
 #[path = "agents_tests.rs"]
 mod tests;

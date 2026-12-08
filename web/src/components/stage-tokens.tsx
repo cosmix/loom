@@ -7,6 +7,7 @@ import { HeatStrip, Sparkline } from "@/components/sparkline";
 import { TokenLanes } from "@/components/stage-token-lanes";
 import { matchCodexJobs, unmatchedCodexJobs } from "@/lib/codex-jobs";
 import {
+  agentLabel,
   agentTeams,
   cacheHitPercent,
   carryForward,
@@ -77,13 +78,18 @@ function laneSeries(
 function laneRows(flow: StageFlow, lanes: number[][], jobs: ReadonlyMap<string, CodexJob>) {
   const ids = new Set(flow.agents.map((agent) => agent.id));
   const teams = agentTeams(flow.agents);
-  return flow.agents.map((agent, index) => ({
-    agent,
-    series: lanes[index] ?? [],
-    job: jobs.get(agent.id),
-    parent: parentAmong(agent, ids),
-    team: teams.get(agent.id),
-  }));
+  const labels = new Map(flow.agents.map((agent) => [agent.id, agentLabel(agent)]));
+  return flow.agents.map((agent, index) => {
+    const parent = parentAmong(agent, ids);
+    return {
+      agent,
+      series: lanes[index] ?? [],
+      job: jobs.get(agent.id),
+      parent,
+      parentLabel: parent === null ? undefined : labels.get(parent),
+      team: teams.get(agent.id),
+    };
+  });
 }
 
 function Chip({ value, label, trend }: { value: string; label: string; trend: Trend }) {

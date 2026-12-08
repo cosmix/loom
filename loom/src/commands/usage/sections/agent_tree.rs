@@ -8,6 +8,7 @@ use crate::commands::usage::accounting::UsageSummary;
 use crate::commands::usage::transcript::{Scope, Transcript};
 use crate::commands::usage::transcript_types::SYNTHETIC_MODEL;
 use crate::context::untrusted::inline_safe;
+use crate::tokens::parent_cycles::without_cycles;
 
 use super::agents::agent_type;
 use super::fmt::{format_f64, format_u64, heading};
@@ -91,39 +92,6 @@ impl<'a> SubagentIndex<'a> {
 
 fn key<'a>(transcript: &'a Transcript, agent_id: &'a str) -> AgentKey<'a> {
     (&transcript.project_slug, &transcript.session_id, agent_id)
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Visit {
-    Unvisited,
-    OnPath,
-    Done,
-}
-
-/// Drops the parent of every node that lies on a cycle (a self-parent is a
-/// cycle of one). A node whose parent lies on a cycle keeps it. Each node is
-/// walked once.
-fn without_cycles(mut parents: Vec<Option<usize>>) -> Vec<Option<usize>> {
-    let mut state = vec![Visit::Unvisited; parents.len()];
-    let mut path = Vec::new();
-    for start in 0..parents.len() {
-        let mut next = Some(start);
-        while let Some(node) = next.filter(|node| state[*node] == Visit::Unvisited) {
-            state[node] = Visit::OnPath;
-            path.push(node);
-            next = parents[node];
-        }
-        if let Some(entry) = next.filter(|node| state[*node] == Visit::OnPath) {
-            let from = path.iter().position(|node| *node == entry).unwrap_or(0);
-            for node in &path[from..] {
-                parents[*node] = None;
-            }
-        }
-        for node in path.drain(..) {
-            state[node] = Visit::Done;
-        }
-    }
-    parents
 }
 
 /// One row per agent that has members or is a lead engineer, listed when it or

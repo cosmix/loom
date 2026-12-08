@@ -6,11 +6,14 @@
 mod helpers;
 #[path = "agent_tree_contracts/support.rs"]
 mod support;
+#[path = "agent_tree_contracts/usage_support.rs"]
+mod usage_support;
 
 use chrono::{Duration, SecondsFormat, Utc};
 use loom::tokens::TokenUsage;
 use serde_json::{json, Value};
 use support::*;
+use usage_support::*;
 
 const LEAD: &str = "a0000000000000001";
 const M1: &str = "a0000000000000002";

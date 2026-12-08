@@ -33,6 +33,8 @@ mod tests_kinds;
 #[cfg(test)]
 mod tests_kinds_fixture;
 #[cfg(test)]
+mod tests_kinds_more;
+#[cfg(test)]
 mod tests_scope;
 
 use std::borrow::Cow;

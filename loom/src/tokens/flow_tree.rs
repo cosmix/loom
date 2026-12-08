@@ -4,7 +4,8 @@
 
 use super::accumulate::{AgentState, StageAgents};
 use super::model::AgentKind;
-use std::collections::{HashMap, HashSet};
+use super::parent_cycles::without_cycles;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// An agent key and its state.
@@ -15,11 +16,28 @@ pub(super) type Row<'a> = (&'a str, &'a AgentState);
 /// child is on no parent cycle. A self-parent is a cycle of one; an agent whose
 /// parent is on a cycle keeps that parent.
 pub(super) fn effective_parents(agents: &StageAgents) -> HashMap<&str, &str> {
-    let mut parents = session_parents(agents);
-    for key in cycle_members(&parents) {
-        parents.remove(key);
+    let parents = session_parents(agents);
+    // Number every key a link names, run the shared cycle rule, then keep the
+    // links that survive.
+    let mut keys: Vec<&str> = Vec::new();
+    let mut positions: HashMap<&str, usize> = HashMap::new();
+    for (child, parent) in &parents {
+        for key in [*child, *parent] {
+            positions.entry(key).or_insert_with(|| {
+                keys.push(key);
+                keys.len() - 1
+            });
+        }
     }
-    parents
+    let links = keys
+        .iter()
+        .map(|key| parents.get(key).map(|parent| positions[parent]))
+        .collect();
+    let kept = without_cycles(links);
+    keys.iter()
+        .zip(kept)
+        .filter_map(|(key, parent)| Some((*key, keys[parent?])))
+        .collect()
 }
 
 /// `base` with the rows that have no parent kept in their order, and each child
@@ -67,26 +85,6 @@ fn session_parents(agents: &StageAgents) -> HashMap<&str, &str> {
 /// The directory of the agent's transcript: one per Claude session.
 fn session_dir(agent: &AgentState) -> Option<&Path> {
     Path::new(&agent.file.path).parent()
-}
-
-/// The keys of `parents` that following parents from them returns to.
-fn cycle_members<'a>(parents: &HashMap<&'a str, &'a str>) -> Vec<&'a str> {
-    let mut visited = HashSet::new();
-    let mut looped = Vec::new();
-    for start in parents.keys().copied() {
-        let mut walk = Vec::new();
-        let mut next = Some(start);
-        while let Some(key) = next.filter(|key| visited.insert(*key)) {
-            walk.push(key);
-            next = parents.get(key).copied();
-        }
-        // The walk ended at a root, at an agent an earlier walk settled, or
-        // back on itself: only the last closes a cycle.
-        if let Some(at) = next.and_then(|back| walk.iter().position(|key| *key == back)) {
-            looped.extend_from_slice(&walk[at..]);
-        }
-    }
-    looped
 }
 
 #[cfg(test)]
