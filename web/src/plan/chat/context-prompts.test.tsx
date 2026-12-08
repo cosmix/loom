@@ -4,9 +4,10 @@ import { afterEach, expect, it } from "vitest";
 
 import fixture from "@/plan/api/fixtures/chat-snapshot.json";
 import { chatSnapshotSchema } from "@/plan/api/schema-chat";
+import { openQuestionsAtom } from "@/plan/review/live";
 import { source } from "./composer-harness";
 import { focusComposerAtom } from "./composer-hooks";
-import { ContextPrompts, promptsOf } from "./context-prompts";
+import { ContextPrompts, openItemsPromptOf, promptsOf } from "./context-prompts";
 import { draftAtom } from "./drafts";
 import { snapshotAtom } from "./model";
 import { contextDismissedAtom, viewedDocumentAtom, type ViewedKind } from "./viewed-document";
@@ -35,9 +36,13 @@ const PROMPTS: Array<[NonNullable<ViewedKind>, string[]]> = [
   ],
 ];
 
-function mount(kind: ViewedKind, state: "idle" | "ended" | null = null) {
+function mount(
+  kind: ViewedKind,
+  state: "idle" | "ended" | null = null,
+  path: string | null = null,
+) {
   const store = createStore();
-  store.set(viewedDocumentAtom, { kind, path: null, name: "page" });
+  store.set(viewedDocumentAtom, { kind, path, name: "page" });
   const session = state ? { ...chatSnapshotSchema.parse(fixture).session!, state } : null;
   store.set(snapshotAtom, { session, turns: [], queue: [], previous: null });
   render(
@@ -93,4 +98,29 @@ it("a click fills the draft and asks the composer to focus", () => {
   fireEvent.click(screen.getByRole("button", { name: "What does this conflict with?" }));
   expect(store.get(draftAtom)).toEqual({ text: "What does this conflict with?", attachments: [] });
   expect(store.get(focusComposerAtom)).toBe(true);
+});
+
+it.each<[ViewedKind, string | null]>([
+  ["section", "Address all open items in this section"],
+  ["plan", "Address all open items in this plan"],
+  ["vision", null],
+  ["product-overview", null],
+  ["metaplan", null],
+  ["file", null],
+  [null, null],
+])("the open-items prompt of a %s page", (kind, prompt) => {
+  expect(openItemsPromptOf(kind)).toBe(prompt);
+});
+
+it.each<["section" | "plan", string]>([
+  ["section", "doc/product/alpha/section_01.md"],
+  ["plan", "doc/plans/alpha/PLAN-alpha.md"],
+  ["plan", "doc/plans/PLAN-standalone.md"],
+])("the open-items prompt leads a %s page only while %s has open items", (kind, path) => {
+  const store = mount(kind, null, path);
+  expect(listed()).toEqual(promptsOf(kind));
+  act(() => store.set(openQuestionsAtom, { [path]: 1 }));
+  expect(listed()).toEqual([openItemsPromptOf(kind), ...promptsOf(kind)]);
+  act(() => store.set(openQuestionsAtom, { [path]: 0 }));
+  expect(listed()).toEqual(promptsOf(kind));
 });

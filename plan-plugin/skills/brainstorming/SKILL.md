@@ -75,7 +75,8 @@ explain what the answer would change.
 
 If the user did not ask for a discussion, offer briefly to proceed with the
 available information. If they opt out, state significant choices plainly,
-record the known intent and your proposals in the document each binds, and end.
+record the known intent and your proposals in the document each binds, and return
+to the step skill that loaded you.
 
 ## Run the conversation
 
@@ -158,9 +159,12 @@ list of your calls so the user can check them.
 
 Get the user's approval of the written understanding; agreement with an idea
 does not approve text they have not seen. Keep all work within the document
-limits throughout. End when the discussion settles, with decisions recorded
-and remaining questions under `## Open questions`, each with options and a
-recommendation. Make no hand-off to a plan-writing skill; return to the step skill that loaded you.
+limits throughout. The discussion is settled when every point the user raised or
+asked you to work through is decided or the user chose to leave it open. Record
+the decisions, and put the points the user left open under `## Open questions`,
+each with options and a recommendation. Whether the chat then ends is the session
+brief's `Ending the chat` to decide.
+Make no hand-off to a plan-writing skill; return to the step skill that loaded you.
 
 If the session-ending message says nobody will answer further questions,
 ask none. Record any settled decisions still missing and all open points with

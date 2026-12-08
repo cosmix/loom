@@ -209,6 +209,8 @@ fn session_model<'a>(
 }
 
 #[cfg(test)]
+mod ending_contract_tests;
+#[cfg(test)]
 mod findings_start_contract_tests;
 #[cfg(test)]
 mod opening_size_contracts;

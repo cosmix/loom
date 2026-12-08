@@ -108,6 +108,10 @@ edits the vision and it has one, say so in the reply ("the vision was settled; i
 revised"). Editing a row of the table also changes the stub of the section it names, so say
 which sections' stubs changed.
 
+After a turn that changes what this document decides, run the session brief's dependents check:
+`loom plan refs <path>#<anchor>` for each changed heading, a search of the feature's documents
+for plain-text mentions, and the `Checked <n> documents; ...` line in the reply.
+
 ## Close the session
 
 When the closing-write message arrives, ask no further questions. Write any settled

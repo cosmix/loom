@@ -105,6 +105,15 @@ pub enum PlanCommands {
         json: bool,
     },
 
+    /// List the documents that depend on a planning document or one of its headings
+    Refs {
+        /// Repo-relative path, optionally with #<anchor>
+        target: String,
+        /// Machine-readable JSON output
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Seal, brief, report and release plan and spec summaries (no server needed)
     Summary {
         #[command(subcommand)]

@@ -59,9 +59,10 @@ const KICKOFF_WRITER_ASKS: [&str; 4] = [
     "Bash(loom plan summary release*)",
 ];
 /// Read-only authoring commands stay allowed in every scope.
-const AUTHORING_READ_ONLY_BASH: [&str; 3] = [
+const AUTHORING_READ_ONLY_BASH: [&str; 4] = [
     "Bash(loom plan verify *)",
     "Bash(loom plan check*)",
+    "Bash(loom plan refs*)",
     "Bash(loom map *)",
 ];
 /// Open authoring permits both writers; Team and Kickoff need approval for knowledge writes.

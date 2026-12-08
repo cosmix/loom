@@ -32,12 +32,16 @@ has `Implements: none`, and has no metaplan.
    points go under its `## Deferred to planning`, never under `## Open questions`, and the
    vision's `## Planning notes` bind how you work.
 4. Carry the change into every document that states the same thing in the same turn.
+   Find them with the session brief's dependents check: run
+   `loom plan refs <path>#<anchor>` for each heading whose meaning changed, search the
+   feature's documents for plain-text mentions, and read every hit.
    For a product section, that includes the feature's vision (`index.md` and its
    `## Decisions`): correct any statement the change makes untrue.
    If you cannot reconcile a related document, record the conflict under its
    `## Open questions`, naming the conflicting statements, options, and your
-   recommendation. If that document is locked, preserve it and record the conflict
-   in the affected editable spec or proposed metaplan entry instead; explain the limit.
+   recommendation. If you may not edit that document, because it is locked or outside
+   this session's write scope, preserve it and record the conflict in the affected
+   editable spec or proposed metaplan entry instead; explain the limit.
 5. Keep headings that summaries cite unless the requested change concerns the heading
    itself. Keep cross-references consistent with any deliberate heading change.
 6. Never write or edit a `Settled:` line; the app's Mark settled action writes it. When a
@@ -50,6 +54,12 @@ has `Implements: none`, and has no metaplan.
    the whole marker in the same turn; when the reason is not obvious, keep it as
    plain prose. Leave no `(My call` text in the document. A decision the user has not
    confirmed keeps its marker.
+8. When the user asks you to address the open items of a document, the items are the list items
+   under its `## Open questions` and every `(My call` marker in it. Name them, with their count,
+   in your first reply, then take them one at a time: give the options and your recommendation,
+   ask, record the answer in the document, remove the item or the marker, and go on to the next.
+   An item the user chooses to leave open stays, with the user's reason. The chat ends only as
+   the session brief's `Ending the chat` says: not while an item is unanswered.
 
 Write only the target and affected editable documents under `doc/`, including an
 agreed new metaplan entry under `doc/plans/<feature>/`. Never edit code or configuration.

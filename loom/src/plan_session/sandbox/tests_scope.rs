@@ -113,6 +113,7 @@ fn open_authoring_allows_doc_loom_writers() -> Result<()> {
     assert!(allow.contains(&json!("Bash(loom plan summary *)")));
     assert!(allow.contains(&json!("Bash(loom plan verify *)")));
     assert!(allow.contains(&json!("Bash(loom plan check*)")));
+    assert!(allow.contains(&json!("Bash(loom plan refs*)")));
     assert!(allow.contains(&json!("Bash(loom map *)")));
     Ok(())
 }
@@ -138,6 +139,7 @@ fn unconfirmed_kickoff_authoring_prompts_for_doc_loom_writers() -> Result<()> {
     assert!(allow.contains(&json!("Bash(loom plan summary status*)")));
     assert!(allow.contains(&json!("Bash(loom plan verify *)")));
     assert!(allow.contains(&json!("Bash(loom plan check*)")));
+    assert!(allow.contains(&json!("Bash(loom plan refs*)")));
     assert!(allow.contains(&json!("Bash(loom map *)")));
     Ok(())
 }
@@ -166,6 +168,7 @@ fn confirmed_kickoff_authoring_prompts_for_doc_loom_writers() -> Result<()> {
     assert!(allow.contains(&json!("Bash(loom plan summary status*)")));
     assert!(allow.contains(&json!("Bash(loom plan verify *)")));
     assert!(allow.contains(&json!("Bash(loom plan check*)")));
+    assert!(allow.contains(&json!("Bash(loom plan refs*)")));
     assert!(allow.contains(&json!("Bash(loom map *)")));
     Ok(())
 }
@@ -183,6 +186,7 @@ fn team_authoring_allows_summaries_and_prompts_for_knowledge_writes() -> Result<
     assert!(allow.contains(&json!("Bash(loom plan summary *)")));
     assert!(allow.contains(&json!("Bash(loom plan verify *)")));
     assert!(allow.contains(&json!("Bash(loom plan check*)")));
+    assert!(allow.contains(&json!("Bash(loom plan refs*)")));
     assert!(allow.contains(&json!("Bash(loom map *)")));
     Ok(())
 }

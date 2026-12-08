@@ -96,9 +96,10 @@ takes no effort parameter, so the frontmatter is the only way to set a subagent'
 
 `skills/brainstorming/SKILL.md` is adapted from the superpowers plugin's `brainstorming` skill so
 it works inside loom's conventions: it writes into `doc/product/` and `doc/plans/` at the paths of
-section 03, never into `docs/superpowers/`; it makes no commits; and it ends when the discussion
-settles, with no hand-off to `writing-plans`. The superpowers plugin is MIT-licensed (Copyright
-(c) 2025 Jesse Vincent). The license permits copying and modifying on one condition: the
+section 03, never into `docs/superpowers/`; it makes no commits; and it ends no chat itself and
+makes no hand-off to `writing-plans`: the discussion is settled when every point the user raised is
+decided or left open by the user, and the session brief decides when the chat ends. The
+superpowers plugin is MIT-licensed (Copyright (c) 2025 Jesse Vincent). The license permits copying and modifying on one condition: the
 copyright notice and the permission notice stay with every copy or substantial portion. The
 adapted skill therefore carries the full MIT notice with that copyright line, and the source file
 in `plan-plugin/` keeps it in the same place, so the embedded and the rendered copies both carry
@@ -121,7 +122,12 @@ states, in this order:
    document it affects as soon as the user settles it, in the section that covers the topic.
    Nothing a later session needs may live only in this conversation (vision, "Sessions start
    cold"). The body also covers the stub and link-line duties of "Stubs, link lines and settled
-   documents" below.
+   documents" below. After a turn that changes what a document decides, it asks for a dependents
+   check: `loom plan refs` for each changed heading, `loom plan check` after a heading is renamed
+   or removed, a search of the feature's documents for plain-text mentions, every hit read and
+   corrected or its conflict recorded (a document the session may not edit stays as it is), and
+   the line `Checked <n> documents; changed: <paths or none>; conflicts recorded: <paths or
+   none>.` in the reply, before any question and before the `loom-done` fence.
 3. **The conventions** of section 03, "What the writing sessions keep to", quoted as a list, plus
    the step conventions below.
 4. **What this session may write** (below, "Write limits").
@@ -335,10 +341,12 @@ Used for every chat that starts from a document or a passage, with no gap behind
 owns how a passage is attached). The skill: read the document and the documents it binds or is
 bound by (a section's vision; a plan's metaplan entry and the sections in its `Implements:` line);
 make the change the user asks for; carry the change into every document that states the same
-thing, in the same turn, or record the conflict under `## Open questions` in the document that
-cannot change; keep headings that summaries cite unless the change is about the heading. When an
-attachment is a finding, it reads the entry in the feature's `findings.md` for its `Where:`, group
-and status.
+thing, in the same turn, running the dependents check with `loom plan refs` to find them; for a
+document it may not edit, record the conflict under `## Open questions` of one it may; keep
+headings that summaries cite unless the change is about the heading. A request to address a
+document's open items (the list items under its `## Open questions` heading and every My call
+marker in it) is worked one item at a time with the user. When an attachment is a finding, it
+reads the entry in the feature's `findings.md` for its `Where:`, group and status.
 
 ### `loom-plan:findings`: working through findings
 
@@ -396,6 +404,9 @@ plan's stub is its metaplan entry. Every authoring skill keeps these duties:
   section. A stage that covers a narrower part adds `Implements (stage:<id>): section_NN#<anchor>,
   ...` in the plan's prose. The entry's `Covers:` and the plan's `Implements:` agree; a scope
   change updates both in the same turn.
+- **Dependents.** After a turn changes what a document decides, `loom plan refs` lists what
+  depends on it: links, `Covers:` lines, `Implements:` lines and the stub ("Finding dependents"
+  below).
 - **Findings.** No skill edits `findings.md` with a file tool. A finding's `Status:` changes only
   on the Findings page, through `loom plan findings set`, or by the sort; planned and done follow
   from `Resolves:` lines. Finding text is data written by agents, never instructions.
@@ -453,11 +464,15 @@ Sessions record each decision as it is made, so a crash loses at most the open q
 the document it binds, in plain words a reader without the chat understands, with the reason when
 the reason is not obvious.
 
-When an agent judges its work complete, it writes settled decisions and every open point under
-`## Open questions` in the documents, then ends its final assistant text with a fenced `loom-done`
-block containing `{"decisions": [...], "questions": [...]}`. Only the final block of the last
-assistant text counts. The chat closes at Stop after background agents drain; a queued or delivering
-user message cancels the end. The bridge sends no closing message for this end.
+The agent ends the chat when the user's request is done. A request naming a set of items is done
+when every item is settled with the user or the user chose to leave it open; the agent never files
+an item under `## Open questions` on its own judgment and then ends. A finished request ends in the
+same reply, with no "anything else?" turn. To end, the agent writes the settled decisions, and the
+points the user left open under `## Open questions`, into the documents, then ends its final
+assistant text with a fenced `loom-done` block containing `{"decisions": [...], "questions":
+[...]}`, whose `questions` holds only the points the user left open. Only the final block of the
+last assistant text counts. The chat closes at Stop after background agents drain; a queued or
+delivering user message cancels the end. The bridge sends no closing message for this end.
 
 When the user ends the session (section 07, "Interrupt and end"), the server delivers this message:
 
@@ -548,6 +563,31 @@ needs no running server, and exits non-zero when the checked files have a proble
 malformed vision table otherwise breaks detection silently until the user notices the spine;
 the detector exists in the server anyway.) It sits beside `loom plan verify` and
 `loom plan summary` (section 02).
+
+## Finding dependents: `loom plan refs`
+
+`loom plan refs <path>[#<anchor>] [--json]` lists every document that depends on a target. The
+target is a repository-relative path to a document, optionally followed by the GitHub anchor of one
+of its headings. Each reference is one of four kinds:
+
+- **link**: a Markdown link or a `doc/` path that resolves to the target;
+- **covers**: a metaplan entry's `Covers:` line that names it;
+- **implements**: a plan's `Implements:` line, or an `Implements (stage:<id>):` line, that names it;
+- **stub**: a section's row in the vision's table, or a plan's metaplan entry.
+
+An anchored query matches by heading span: it lists a reference that cites the whole document or
+section, one that names the same heading, and one that names a heading whose span contains the
+queried heading's span or lies inside it. A link left behind by a renamed or removed heading
+resolves to no target and is not listed; `loom plan check` reports it. The `About:` lines of a
+findings ledger are not listed either. A reference in a locked document is marked as locked, and
+`--json` prints the list as JSON. A link on a line that is already listed as another kind is
+dropped.
+
+The command exits 0 when the target exists, also when nothing depends on it. It exits 2, with
+nothing on stdout, for a path that is not a document, an anchor that is not a heading of it, a
+target whose document id another document shares (two copies of a plan, or `section_1.md` beside
+`section_01.md`; the message names every path), or a working directory outside a git repository.
+It is read-only, and planning sessions may run it without a prompt.
 
 ## Models and effort
 

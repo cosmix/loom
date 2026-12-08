@@ -79,6 +79,9 @@ fn dispatch_plan(command: Option<PlanCommands>, serve: PlanServeArgs) -> Result<
             dry_run,
         }) => plan::verify::execute(&path, strict, json, no_color, dry_run),
         Some(PlanCommands::Check { json }) => crate::commands::plan::check::execute(json),
+        Some(PlanCommands::Refs { target, json }) => {
+            crate::commands::plan::refs::execute(&target, json)
+        }
         Some(PlanCommands::Findings { command }) => {
             crate::commands::plan::findings::execute(command)
         }
