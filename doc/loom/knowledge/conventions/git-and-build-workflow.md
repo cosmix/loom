@@ -228,3 +228,15 @@ Before adding lines to any function: `rg '<fn name>' loom/maintainability-baseli
 - Subagents of one stage share `$TMPDIR`: give each worker its own log directory.
 - `$LOOM_SCRATCH_DIR` is RAM-backed; a scratch copy of the crate with its own `CARGO_TARGET_DIR` takes about 9 GB, so delete that target directory right after use.
 - The completion guards read a Bash heredoc's body: source or prose that mentions `loom` together with completing a stage is refused as an unpinned command. Write such text with the file tools.
+
+## Repository Hooks Run From the Main Checkout
+
+This repository sets no `core.hooksPath`. Git runs hooks from `.git/hooks`, which every linked worktree shares:
+
+- `pre-commit` is loom's section (forbidden `.loom/work`/`.worktrees` paths), which then execs `pre-commit.loom-original`.
+- `pre-commit.loom-original` and `pre-push` are wrappers that run the main checkout's tracked `loom/.githooks/<hook>`. They find the main checkout as `$(git rev-parse --git-common-dir)/..`, never as `--show-toplevel`.
+- `reference-transaction` is loom's target-guard hook, so attestation is `Active` here ([target guard](../architecture/target-guard.md)).
+
+Why the main checkout's copy: a commit in a stage worktree runs the hook as it stands on `main`, not the branch's copy. A session that edits `loom/.githooks/*` on its branch cannot weaken the gate its own commits pass, a branch cut before a hook fix still runs the fix, and a broken hook edit does not block the stage that made it. A wrapper that resolves `--show-toplevel` loses all three.
+
+Limits: the hooks live in `.git/hooks`, which is untracked, so a fresh clone needs the two wrappers written by hand before `loom repair --fix`. Pointing `core.hooksPath` at `loom/.githooks` again turns loom's two hooks off, because loom never writes into a tracked hooks directory. A change to `loom/.githooks/*` on `main` reaches every later commit, so review it like any gate change.
